@@ -11,6 +11,10 @@
 #include <vector>
 
 #include "AIAdapterTypes.h"
+#include "../../../Platform/AIExtendedReturn.h"
+#if !defined(_MSC_VER)
+#include "../../../Platform/X87Compat.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -19,6 +23,10 @@ class IBase;
 
 namespace ai {
 
+// [CHOSEN, not recovered] Shared native engine/AI return carrier, independent of
+// the engine's client/dedicated selection because both engines load the same AI image.
+using TerrainAltitudeScalar = bf2x87::AIInterfaceReturn<float>;
+
 class IAITerrain
 {
 public:
@@ -26,7 +34,7 @@ public:
     virtual ~IAITerrain();
 
     virtual float getHeight(float x, float z) const = 0;
-    virtual float getAltitude(const Vec3& position) const = 0;
+    virtual TerrainAltitudeScalar getAltitude(const Vec3& position) const = 0;
     virtual float getTerrainAltitude(const Vec3& position) const = 0;
     virtual float getTerrainAltitude(float x, float z) const = 0;
     virtual unsigned char getMaterial(float x, float z) const = 0;
@@ -34,7 +42,7 @@ public:
     virtual bool isInsideCombatArea(IAIPlayer* player) const = 0;
     virtual void getNormal(float x, float z, Vec3& normal) const = 0;
     virtual float getHeightAndNormal(float x, float z, Vec3& normal, unsigned char& material) const = 0;
-    virtual float getSlope(float x, float z) const = 0;
+    virtual bf2x87::AIExtendedReturn getSlope(float x, float z) const = 0;
     virtual float getWaterLevel(float x, float z) const = 0;
     virtual float getSeaWaterLevel() const = 0;
     virtual bool findTerrainPoint(const Vec3& from, const Vec3& to, float step, Vec3& hit) const = 0;
@@ -62,7 +70,7 @@ public:
     virtual ~BFTerrain();
 
     virtual float getHeight(float x, float z) const;
-    virtual float getAltitude(const Vec3& position) const;
+    virtual TerrainAltitudeScalar getAltitude(const Vec3& position) const;
     virtual float getTerrainAltitude(const Vec3& position) const;
     virtual float getTerrainAltitude(float x, float z) const;
     virtual unsigned char getMaterial(float x, float z) const;
@@ -70,7 +78,7 @@ public:
     virtual bool isInsideCombatArea(IAIPlayer* player) const;
     virtual void getNormal(float x, float z, Vec3& normal) const;
     virtual float getHeightAndNormal(float x, float z, Vec3& normal, unsigned char& material) const;
-    virtual float getSlope(float x, float z) const;
+    virtual bf2x87::AIExtendedReturn getSlope(float x, float z) const;
     virtual float getWaterLevel(float x, float z) const;
     virtual float getSeaWaterLevel() const;
     virtual bool findTerrainPoint(const Vec3& from, const Vec3& to, float step, Vec3& hit) const;

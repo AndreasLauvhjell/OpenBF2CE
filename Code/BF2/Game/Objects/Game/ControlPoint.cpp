@@ -1,6 +1,7 @@
 // Control-point capture, ownership, flag motion, and replication.
 
 #include "ControlPoint.h"
+#include "../ObjectTickArithmetic.h"
 #include "TriggerManager.h"
 
 #include "../../../Core/Ids.h"
@@ -68,6 +69,7 @@ ControlPoint::ControlPoint(const ControlPointTemplate* objectTemplate)
 }
 
 // 49 bytes (D1) / 62 (D0) - the size is Bundle's chain being run, all of it implicit here.
+// BF2.exe 0x005EAB00; dedicated PE 0x0058D6A0; ELF D0 0x0816E880.
 ControlPoint::~ControlPoint() {}
 
 void ControlPoint::addRef()  { ++m_refCount; }
@@ -192,14 +194,21 @@ void ControlPoint::updateFlagPosition()
     if (!flag)
         return;
 
+#if !(DEDICATED && !defined(_MSC_VER))
     const float span = m_template->hoistMinMax.y - m_template->hoistMinMax.x;
     float t = m_takeOverCounter;
     if (t < 0.0f)      t = 0.0f;
     else if (t > 1.0f) t = 1.0f;
+#endif
 
     Vec3 pos;
     pos.x = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    pos.y = object_tick_arithmetic::flagHeight(m_takeOverCounter,
+        m_template->hoistMinMax.x,m_template->hoistMinMax.y,m_flagPoleHeight);
+#else
     pos.y = (t * span + m_template->hoistMinMax.x) * m_flagPoleHeight;
+#endif
     pos.z = 0.0f;
     flag->setRelativePosition(pos);
 }
@@ -288,8 +297,13 @@ void ControlPoint::handleUpdate(float dt, unsigned int)
         return;
     if (!(fabsf(m_takeOverChangePerSecond) > 9.9999997e-6f))    // +0x14C
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    const auto counter = object_tick_arithmetic::capture(m_takeOverChangePerSecond,dt,
+        m_takeOverCounter,m_takeOverCounter);
+#else
     const float counter = m_takeOverChangePerSecond * dt + m_takeOverCounter;   // +0x154
     m_takeOverCounter = counter;
+#endif
     if (counter > 1.0f)
     {
         m_takeOverCounter = 1.0f;
@@ -298,7 +312,11 @@ void ControlPoint::handleUpdate(float dt, unsigned int)
         python::PyRef args = python::buildArgs(self, 1);
         python::pythonHost()->handleEvent(static_cast<ScriptEvent>(kScriptEventControlPointStatus), args.get());
     }
+#if DEDICATED && !defined(_MSC_VER)
+    else if (!(counter < bf2x87::wide(0))) // ELF 0816EC42: JA only on 0 > counter.
+#else
     else if (counter >= 0.0f)
+#endif
     {
         updateFlagPosition();
         return;
@@ -433,10 +451,19 @@ void ControlPoint::setTakeOverChangePerSecond(float rate)
 {
     if (m_takeOverCounter >= 1.0f && rate > 0.0f)
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0816ED27/2B includes unordered counter; 2F/31 refuses only 0 > rate.
+    if (!(m_takeOverCounter <= 0.0f) || !(rate < 0.0f))
+#else
     if (0.0f < m_takeOverCounter || 0.0f <= rate)
+#endif
     {
         m_takeOverChangePerSecond = rate;                                    // +0x14C
+#if DEDICATED && !defined(_MSC_VER)
+        m_takeOverChangeTime=bf2x87::store(bf2x87::wide(WorldPref::getWorldTime()));
+#else
         m_takeOverChangeTime = static_cast<float>(WorldPref::getWorldTime()); // +0x150
+#endif
     }
 }
 

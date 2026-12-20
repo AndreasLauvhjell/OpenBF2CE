@@ -1,0 +1,61 @@
+basis,seed,population_sha256,address,server,judgment,detail
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x00462C90,0x0042F9A0,right,vector resize; post-delete continuation and ret 14
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x004919F0,0x0058DE00,right,vector assignment; stride 8 loops and ret 4
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0059E2F0,0x006269B0,right,deleting destructor; member 4c and conditional delete then ret 4
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x005B2670,0x00549120,right,service destruction; repeated virtual destroy and array frees
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x005B8F20,0x0055A900,right,pointer growth; maximum 0fffffff and copy/zero/free order
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x005BF8B0,0x00562D40,right,global owned cleanup; pointer cleared after free
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x005F5FD0,0x005990B0,right,weak assignment; retain/release at 20c and ret 4
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x005F9570,0x00597040,right,child propagation; local-player lookup and cleanup
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0060D8C0,0x005AC6E0,right,weak reset; member 44 and null path
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006111F0,0x005B0340,right,component update; float/tick branches and free 78
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x00617E30,0x005B70B0,right,"member 20 weak release, returning free, final vtable restoration and ret"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0061BD00,0x005BB300,right,"member 14 weak release, reset flags/coordinates and ret"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0062BE00,0x004DA140,right,reference decrement; slot 50 and virtual deletion
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0062BEB0,0x005E0310,right,"array free at 54, base destruction and conditional scalar delete; ret 4"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x00659190,0x00611790,right,list reset and tree-filter traversal; repeated virtual getters and post-free continuation
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006797F0,0x00617EE0,right,"stride 4 ring growth; max 0fffffff, copy/zero and buffer free before publish"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0067A8F0,0x006197B0,right,"list clear helper, returning free and head reset"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0067ADA0,0x00619A90,right,"nullable owner; clear helper, free head and free owner"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006A6100,0x0065B690,right,bucket chains; repeated returning deletes and null each bucket
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006A8BD0,0x0065D7F0,right,"nested list clear; inner nodes, head and outer node frees"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006A9250,0x00659900,right,"two-pass object trees; temporary lists, cleanup and two terminal length_error throws; 1486 bytes"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006B0D50,0x0066F860,right,"two tree payload walks, recursive node cleanup, pointer array and string destruction"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x006CEFE0,0x00682150,right,"stride 18 virtual release loop, buffer free and triple reset"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0072C3B0,0x006EBCB0,right,"nested child destruction, owner free and conditional deleting-destructor flag; ret 4"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x007E4B90,0x007060D0,right,"comma tokenization; buffer free, vector append and trailing-empty handling"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x007F4CB0,0x00716E60,right,array headers and stride 48 teardown; scalar/array delete continuations and member triples
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x007F8F40,0x0071BA60,right,tree payload destruction; 190 reached bytes; jumped-over 8d4900 at +6d in both PEs
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x007FA590,0x0071D480,right,"list erase, count decrement and pending-byte scan; two ret 4 paths"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x0081BED0,0x00749EE0,right,"member container/string destruction, returning frees and string-destructor import tail"
+flow,2026120301,a2b98e0aa88aeac1ff664009aa45c6292b5531602a567415c5cdd8b5d7fe5eed,0x00820230,0x0074B3C0,right,"pointer array delete/reallocate 40-byte records, zero fields and constructor call loop"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0045E3A0,0x0042A050,right,GS; local 1c/20 slot shift and two return epilogues
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x004C39A0,0x004524E0,right,GS; string fallback and return; slot shift by four
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x004EF660,0x004672A0,right,"GS plus dedicated lea esp,[esp] alignment; 1c/20 locals and two ret 1c epilogues"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x004F8890,0x00471D60,right,frame; stride 20 vector append; argument +8 after push esi maps to ebp +8
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00546820,0x00544140,right,"GS; local 9c/a0, field 22c and two ret 4 paths"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0058F300,0x00532CB0,right,GS; lookup/dispatch/string return and local 1c/20 cells
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0059F380,0x0054D250,right,"GS; default/string assembly, paired 434320/40fd30 helper"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x005B3130,0x0054A490,right,frame plus lea ebx alignment; recursive twin and argument after three pushes
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x005F1750,0x0058F3D0,right,frame; constructor argument after two pushes; paired 626e70/6142c0
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x005F3EC0,0x00591A30,right,"frame; constructor argument after push ebx, fields 150..188 and optional 4c allocation"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x005FDD00,0x0059A430,right,frame; interface adjustments 154/80 and three ret 4 paths
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0060B410,0x005A9F30,right,GS; local 9c/a0; field 1c and string construction sequence
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00615D40,0x005B4F10,right,GS; local 9c/a0; byte fields 8/9 and string import sequence
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0063CAF0,0x00592B50,right,frame; argument +4 to ebp +8 and member 28c setter
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0064E6B0,0x00606CF0,right,frame; three interface IDs and identical setne/sub/and sequence
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00653E40,0x0060C690,right,frame; interface IDs and identical setne/sub/and sequence
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0067CFC0,0x00623570,right,"frame; interface ID, identical setne/sub/and and ret 4"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00682F20,0x0062D0A0,right,"frame; vector copy d0/d4/d8, tiny-value zeroing and argument mapping"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00682FD0,0x0062D150,right,"frame; z/y floating loads, raw x and member copy 104/108/10c"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0068EF88,0x00640D6A,right,GS; two string temporaries at 1c/38 to 20/3c; leave epilogue
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00692501,0x00644E98,right,GS; local 1c/20 string and leave epilogue; mode 2 unchanged
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x006EA140,0x0069F570,right,frame; second argument +8 to ebp +c; vector add/zero at 38/3c/40
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x006EA5D0,0x0069EA40,right,frame; counter bc and vector b0..b8; both returns
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x006F38B0,0x006A80F0,right,frame; vector normalization and tiny-value zeroing at 20/24/28
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x0071D320,0x006DB5D0,right,"GS; 1c/20 string input, paired 4021d0/401bf0 and virtual slot 1c"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x007FF1A0,0x00722ED0,right,"GS; 9c/a0 buffer and 1c/20 string cells, field 30 and virtual slot 14"
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00822720,0x0074E360,right,frame; indexed getter at member c and argument mapping
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00822760,0x0074E3A0,right,frame; indexed setter; two arguments and ret 8
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x008248A0,0x0074FF70,right,frame; global virtual slot 4 and neg/sbb/neg identical
+compiler-variant-twin,2026120302,29699d04fc74efdd1c55564f93ea27db85a14802c6bfa42a28d457257ba5abd0,0x00824AE0,0x00750270,right,"frame; argument after push esi, nullable virtual slot 80 and member 20 store"

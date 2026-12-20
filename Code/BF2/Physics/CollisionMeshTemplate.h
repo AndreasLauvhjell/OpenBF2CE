@@ -12,10 +12,23 @@
 
 #include "../Math/Mat4.h"
 #include "../Math/Vec3.h"
-#include "CollisionGeometry.h"                   // CollisionGeom / CollisionLod / CollisionFace / Bsp
+#include "Bsp.h"
 
 namespace dice {
 namespace hfe {
+
+namespace io { class IStream; class INonlinearStream; }
+namespace geom {
+class IGeometry;
+// ELF 0x083A6250 / 0x083A63D0: attested type, 20-byte records. Field names [INFERRED].
+struct DebugXMeshFaceColorInfo
+{
+    int firstIndex;
+    int indexCount;
+    Vec3 color;
+};
+static_assert(sizeof(DebugXMeshFaceColorInfo) == 20, "debug face-color record width");
+}
 
 // See Physics/ICollisionMesh.h - the u16 triple attested in getAdjacentCollisionFaceIndices'
 // mangling. Forward declarations; neither template is recovered.
@@ -26,10 +39,13 @@ namespace world {
 
 class CollisionFaceInfo;
 class IObjectTemplate;
+struct CollisionGeom;
+struct CollisionFace;
 
 class CollisionMeshTemplate
 {
 public:
+    struct Lod;
     CollisionMeshTemplate();
 
     // Releases debug meshes, raw LOD storage, then the material mapping with scalar delete.
@@ -46,8 +62,8 @@ public:
     void addVertex(int geom, int lod, const Vec3& v);              // 153 B - push + bbox expand
     void addFace(int geom, int lod, unsigned int a, unsigned int b, unsigned int c,
                  unsigned short material);
-    CollisionLod* getValidLod(int geom, int lod);                  // 43 B - the lod slot, no create
-    const CollisionLod* getValidLod(int geom, int lod) const;
+    Lod* getValidLod(int geom, int lod);                  // 43 B - the lod slot, no create
+    const Lod* getValidLod(int geom, int lod) const;
     void verifyPivot() const;                                       // 5 B - empty, shipped
     void setUseCollisionAsFirstPerson();                            // Drops the first geometry and shifts following entries.
     // Load finalization assigns vertex materials and marks the mesh loaded.
@@ -55,6 +71,12 @@ public:
     void buildDebugMeshes(bool wreck);
     void destroyDebugMeshes(bool wreck);
     void buildDebugMesh(int geom, int lod, bool wreck);
+    void createDebugMesh(geom::IGeometry** output, const std::string& name,
+        int vertexCount, int faceCount, unsigned char* vertices, unsigned short* indices,
+        std::vector<geom::DebugXMeshFaceColorInfo> colors);
+    void extractAdjacencyFromDebugMesh(const std::string& name, int vertexCount, int faceCount,
+        unsigned char* vertices, unsigned short* indices,
+        std::vector<geom::DebugXMeshFaceColorInfo> colors, unsigned short** output);
     void debugInfoToLog(int level) const;
                                                                    // Requires coll-load-debugmeshes to be enabled.
 
@@ -83,7 +105,7 @@ public:
         float& outPlaneDist, float& outAlong, int* outMaterial, CollisionFaceInfo* faceInfo,
         bool frontFaces, bool firstHit) const;
     // Queries a swept sphere and appends contact outputs. secondary is unused.
-    // [PLATFORM] PE clamps the remapped LOD slot; ELF uses the unchecked getValidLod helper.
+    // Remapped LOD slots are clamped by the const helper (inlined in the PE).
     bool getDistanceToSphere(int geom, int lod, bool secondary,
         const Mat4& objectToWorld, const Mat4& worldToObject,
         const Vec3& center, const Vec3& velocity, float radius,
@@ -101,8 +123,8 @@ public:
                        bool a, bool b, bool c);
     int  getEdgeIndexVectorSize(int geom, int lod) const;
     const unsigned short* getEdgeIndexVector(int geom, int lod) const;   // 41 B data ptr / null
-    const CollisionLod* getValidLodRaw(int geom, int lod) const;   // 45 B  raw slot, checked
-    CollisionLod* getValidLodRaw(int geom, int lod);
+    const Lod* getValidLodRaw(int geom, int lod) const;   // 45 B  raw slot, checked
+    Lod* getValidLodRaw(int geom, int lod);
     float getMaxBoundingRadius() const;                            // Returns the first valid LOD radius, not the largest radius.
     bool getBoundingBoxMinMax(Vec3& outMin, Vec3& outMax) const;   // 374 B union; "found any"
     bool sameInstance(int geomA, int lodA, int geomB, int lodB) const;   // 175 B (raw index)
@@ -130,8 +152,12 @@ public:
     short           m_versionToLoad2;          // +0x36
 };
 
+typedef CollisionMeshTemplate::Lod CollisionLod;
+
 } // namespace world
 } // namespace hfe
 } // namespace dice
+
+#include "CollisionGeometry.h"
 
 #endif // PHYSICS_COLLISIONMESHTEMPLATE_H

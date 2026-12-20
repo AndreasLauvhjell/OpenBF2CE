@@ -1,5 +1,6 @@
 // static init: ELF 0x3969C0 (__tcf_0 0x396A20, _GLOBAL__I 0x396A50): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "AIConsole.h"
 
@@ -1015,7 +1016,12 @@ float AIConsole::getCurrentPitchAngle() const
     float dot = second.x * first.x + second.y * first.y + second.z * first.z;
     if (dot < -1.0f) dot = -1.0f;
     if (dot > 1.0f) dot = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 00396333..00396345: convert the live angle before returning.
+    return bf2x87::store(bf2x87::mul(bf2x87::libAcosf(dot), bf2x87::wide(57.2957763671875f))); // ELF 00396333
+#else
     return std::acos(dot) * 57.2957763671875f;
+#endif
 }
 
 // ELF 0x396410. Projects onto YZ, retaining the shipped pitch/yaw naming.
@@ -1050,7 +1056,12 @@ float AIConsole::getCurrentYawAngle() const
     float dot = second.x * first.x + second.y * first.y + second.z * first.z;
     if (dot < -1.0f) dot = -1.0f;
     if (dot > 1.0f) dot = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 003965C3..003965D5.
+    return bf2x87::store(bf2x87::mul(bf2x87::libAcosf(dot), bf2x87::wide(57.2957763671875f))); // ELF 003965C3
+#else
     return std::acos(dot) * 57.2957763671875f;
+#endif
 }
 
 } // namespace ai

@@ -37,23 +37,15 @@ extern hud::BF2HudManager* hudManager;
 namespace io { extern IBase* inputManager; }
 namespace hud {
 namespace {
-// PE404580 uses the MSVC __allshl helper, whose count>=64 arm returns zero.
-// Its fixed nonnegative callers here never enter the negative-index boundary.
 bool inputPressed(const io::GameInput& input, int index)
 {
-    return index < 74 && static_cast<unsigned char>(index) < 64
-        && (input.mappingFlags & (1ULL << static_cast<unsigned char>(index)))
-        && input.inputs[index] > 0.5f;
+    return input.getInputAsBool(static_cast<io::GameInputMap>(index));
 }
 void clearMappedInput(io::GameInput& input, int index)
 {
     // The only callers supply2 or a value clamped38..46. PE6C8F00's range
     // diagnostic therefore cannot execute; preserve its mapping-gated store.
     if (input.mappingFlags & (1ULL << index)) input.inputs[index] = 0.0f;
-}
-void toggleHudMode(BF2HudManager* hud, int mode)
-{
-    hud->setMode(hud->getMode() == mode ? 0 : mode, true);
 }
 world::IPlayerControlObject* findParentControlObject(world::IObject* object)
 {
@@ -77,8 +69,8 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
     if (gameLogic->getGameStatus() != 1) return true;
     m_field229 = pressed(12) || pressed(11);
     m_field22a = pressed(9) || pressed(10);
-    if (pressed(71)) { toggleHudMode(this, 28); goto commonTail; }
-    if (pressed(72)) { toggleHudMode(this, 29); goto commonTail; }
+    if (pressed(71)) { toggleHudMode(28); goto commonTail; }
+    if (pressed(72)) { toggleHudMode(29); goto commonTail; }
     if (pressed(2)) {
         if (isChatActive()) {
             closeChat(); clearMappedInput(input, 2); goto commonTail;
@@ -101,8 +93,8 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
         if (player->getIsCommander() && player->getIsAlive() && !isPlayerAlive(player)) {
             if (!hudAmmo->canChangeWeapon(player->getVehicle())) goto commonTail;
             findParentControlObject(player->getVehicle()); // Return is discarded by758A42.
-            toggleHudMode(this, 15);
-        } else toggleHudMode(this, player->getIsSquadLeader() ? 17 : 18);
+            toggleHudMode(15);
+        } else toggleHudMode(player->getIsSquadLeader() ? 17 : 18);
         goto commonTail;
     }
     if (pressed(51) && m_field138 && !game->isPlayingDemo()) {
@@ -164,7 +156,7 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
     }
     if (pressed(52) && !game->isPlayingDemo()) {
         auto* player = world::playerManager->getLocalHumanPlayer();
-        if (player && !player->getIsCommander()) toggleHudMode(this, player->getIsSquadLeader() ? 17 : 18);
+        if (player && !player->getIsCommander()) toggleHudMode(player->getIsSquadLeader() ? 17 : 18);
         goto commonTail;
     }
     if (pressed(33)) {
@@ -186,7 +178,7 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
     if (game->isPlayingDemo()) { setMode(0, false); goto commonTail; }
     if (pressed(35)) {
         auto* player = world::playerManager->getLocalHumanPlayer();
-        if (player && player->getIsAlive()) toggleHudMode(this, 2);
+        if (player && player->getIsAlive()) toggleHudMode(2);
         goto commonTail;
     }
     if (pressed(36)) {
@@ -212,14 +204,14 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
         auto* player = world::playerManager->getLocalHumanPlayer();
         if (player) {
             if (!player->getIsAlive() || isPlayerAlive(player)) {
-                toggleHudMode(this, 1);
+                toggleHudMode(1);
                 if (getMode() == 1 && gameLogic) {
                     hudManager->disableVOHelpMessage(75);
                     gameLogic->selectSpawnGroup(player, 0); setDone(false);
                 } else setDone(true);
             } else {
                 const bool modeOne = getMode() == 1;
-                toggleHudMode(this, 1); setDone(modeOne);
+                toggleHudMode(1); setDone(modeOne);
             }
         }
         goto commonTail;

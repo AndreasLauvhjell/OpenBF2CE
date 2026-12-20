@@ -53,11 +53,11 @@ PACKAGES = {
     # [CHOSEN, not recovered] The macOS port: one package set per architecture. The client hosts
     # local games, so it carries the AI library as the server does.
     "macos-arm64": {
-        "client": ("bin_macos", ("bf2_client", "libdice_py.dylib", "libaidll.dylib")),
+        "client": ("bin_macos", ("bf2_client", "libdice_py.dylib", "libaidll.dylib", "libopenal.1.dylib")),
         "server": ("bin_macos", ("bf2", "libdice_py.dylib", "libaidll.dylib")),
     },
     "macos-x86_64": {
-        "client": ("bin_macos", ("bf2_client", "libdice_py.dylib", "libaidll.dylib")),
+        "client": ("bin_macos", ("bf2_client", "libdice_py.dylib", "libaidll.dylib", "libopenal.1.dylib")),
         "server": ("bin_macos", ("bf2", "libdice_py.dylib", "libaidll.dylib")),
     },
 }
@@ -104,8 +104,61 @@ def openal_patches(build_info):
     return patches
 
 
-def openal_notice(build_info, bits):
-    """[CHOSEN, not recovered] The LGPL notice for a Windows client's bundled BF2OpenAL.dll.
+def validate_openal_stage(stage, platform, client_library, arch, deployment_target="11.0"):
+    """Check exact source, current patches, EAX option and the library being packaged.
+
+    Shared with Linux artifact staging, which has a separate ELF packaging contract.
+    Returns the build record, source archive and verified patch paths.
+    """
+    build = stage / "BUILD.txt"
+    if not build.is_file():
+        raise ValueError("Required package input is missing or empty: {} (OpenAL Soft)".format(build))
+    info = build.read_text(encoding="utf-8")
+    recorded = re.search(r"^Source changes: .*$", info, re.M)
+    expected = openal_expected_changes("x64")
+    if not recorded or recorded.group() != expected:
+        raise ValueError("{} does not record the current patch set {}; rebuild with Code/Build/build_openal_soft.py and --client-dir".format(build, expected))
+    if "-DALSOFT_EAX=ON" not in info.split():
+        raise ValueError("{} does not record ALSOFT_EAX=ON".format(build))
+    target = re.search(r"^Target platform: (\S+) (\S+)$", info, re.M)
+    compatible = (arch, "universal") if platform == "macos" else (arch,)
+    if not target or target.group(1) != platform or target.group(2) not in compatible:
+        raise ValueError("{} does not record target platform {} {}".format(build, platform, arch))
+    built_arch = target.group(2)
+    generator = "Ninja" if platform == "windows" else "Unix Makefiles"
+    library = {"windows": "OpenAL32.dll renamed BF2OpenAL.dll", "linux": "libopenal.so.1",
+               "macos": "libopenal.1.dylib"}[platform]
+    if not re.search(r"^Built with: \S[^\n]* " + re.escape(built_arch + ", CMake/" + generator
+                     + ", target OpenAL (" + library + ")") + r"$", info, re.M):
+        raise ValueError("{} does not record a matching Built with line".format(build))
+    if platform == "macos":
+        architectures = "arm64;x86_64" if built_arch == "universal" else built_arch
+        for option in ("-DCMAKE_OSX_ARCHITECTURES=" + architectures,
+                       "-DCMAKE_OSX_DEPLOYMENT_TARGET=" + deployment_target,
+                       "-DALSOFT_REQUIRE_COREAUDIO=ON", "-DALSOFT_BACKEND_COREAUDIO=ON"):
+            if option not in info.split():
+                raise ValueError("{} does not record {}".format(build, option))
+    sources = sorted(stage.glob("openal-soft-*.tar.bz2"))
+    if len(sources) != 1:
+        raise ValueError("Expected one OpenAL Soft source tarball in {}".format(stage))
+    pinned = re.search(r"^Source SHA-256: ([0-9a-f]{64})$", info, re.M)
+    if not pinned or pinned.group(1) != sha256(sources[0]):
+        raise ValueError("{} does not match the SHA-256 in {}".format(sources[0], build))
+    staged = stage / {"windows": "BF2OpenAL.dll", "linux": "libopenal.so.1", "macos": "libopenal.1.dylib"}[platform]
+    if client_library.is_file() and client_library.stat().st_size and (
+            not staged.is_file() or sha256(staged) != sha256(client_library)):
+        raise ValueError("{} is not the staged {}; rebuild with Code/Build/build_openal_soft.py and --client-dir".format(client_library, staged))
+    patches = []
+    for name, digest in openal_patches(info):
+        path = stage / name
+        if not path.is_file() or sha256(path) != digest:
+            raise ValueError("{} does not match the SHA-256 in {}".format(path, build))
+        patches.append(path)
+    return info, sources[0], patches
+
+
+def openal_notice(build_info, bits, platform="windows", license_dir="licenses"):
+    """[CHOSEN, not recovered] The LGPL notice for a client's bundled OpenAL Soft.
 
     It lies beside that DLL; the wording holds both in a per-role ZIP and in a client folder of
     the combined Windows release package. A build with source patches says so and names where the
@@ -127,7 +180,7 @@ def openal_notice(build_info, bits):
             "OpenAL-Soft-COPYING.txt in the package's licenses folder. The exact source tarball\n"
             "it was built from is attached to the same release (openal-soft-<version>.tar.bz2)\n"
             "and can be downloaded from the source URL below.\n\n")
-    return (
+    notice = (
         changed
         + build_info +
         "\nReplacing it: BF2.exe loads BF2OpenAL.dll from its own folder first. Put any other\n"
@@ -135,6 +188,56 @@ def openal_notice(build_info, bits):
         "under that name. Alternatively choose \"System OpenAL\" in the audio settings to use\n"
         "an installed {bits} OpenAL32.dll.\n".format(bits=bits)
     )
+    if platform != "windows":
+        library = "libopenal.1.dylib" if platform == "macos" else "libopenal.so.1"
+        description = changed.replace("BF2OpenAL.dll", library)
+        if platform == "macos":
+            description = description.replace(library + " beside this notice", library + " in Contents/MacOS of OpenBF2.app (beside bf2_client)")
+        notice = description + build_info + (
+            "\nReplacing it: put a compatible {bits} OpenAL Soft build under the same name\n"
+            "beside bf2_client, or in {folder}. Non-system providers require the bundled\n"
+            "library. A missing or unloadable bundle reports a load failure, including in\n"
+            "developer builds; there is no system OpenAL fallback.\n").format(
+                bits=bits, folder="Contents/Frameworks" if platform == "macos" else "../lib")
+        if platform == "macos":
+            notice += (
+                "\nWork on a copy of OpenBF2.app outside /Applications, and replace\n"
+                "Contents/MacOS/libopenal.1.dylib. This notice and\n"
+                "the source materials live in Contents/Resources/OpenAL-Soft/. Library\n"
+                "validation is enabled in the released app. After replacement, re-sign your\n"
+                "local copy without the hardened runtime (adjust the app path if needed):\n"
+                "codesign --force --deep --sign - --options=0 --preserve-metadata=entitlements ./OpenBF2.app\n"
+                "This replaces the Developer ID signature with an ad hoc signature and removes\n"
+                "hardened-runtime protections, including library validation. The changed app\n"
+                "identity makes macOS ask for microphone permission again for voice chat.\n"
+                "The modified app is no longer notarized; Gatekeeper\n"
+                "may refuse a quarantined copy. After verifying your local build, use macOS\n"
+                "Privacy & Security > Open Anyway to approve it; do not remove quarantine from\n"
+                "untrusted downloads.\n")
+        notice += ("\nOn macOS and Linux the two System OpenAL rows load no library and are refused,\n"
+                   "even with a system library installed or allow-any-system-openal enabled.\n")
+    if platform == "windows":
+        return notice
+    if platform == "linux":
+        notice += "\nThe exact source archive is also included in " + license_dir + "/.\n"
+    return notice.replace("licenses\\OpenAL-Soft-patches", license_dir + "/OpenAL-Soft-patches").replace(
+        "package's licenses folder", "package's " + license_dir + " folder")
+
+
+def universal_macos_openal_notice(notices):
+    """Join the architecture build records and state the common replacement procedure once."""
+    records = []
+    replacement = None
+    for notice in notices:
+        record, separator, procedure = notice.partition("\nReplacing it:")
+        if not separator or (replacement is not None and procedure != replacement):
+            raise ValueError("macOS OpenAL notices must have the same replacement procedure")
+        records.append(record)
+        replacement = procedure
+    if len(records) != 2:
+        raise ValueError("Universal OpenAL Soft requires two architecture notices")
+    return ("Universal OpenAL Soft: the following arm64 and x86_64 builds were joined with lipo.\n"
+            + "\n".join(records) + "\nReplacing it:" + replacement)
 
 
 # [CHOSEN, not recovered] The Microsoft Visual C++ runtime ships app-local beside every Windows
@@ -470,44 +573,21 @@ def package(args):
             files["licenses/MojoShader-LICENSE.txt"] = deps / "mojoshader/LICENSE.txt"
             files["licenses/meshoptimizer-LICENSE.md"] = external / "meshoptimizer/LICENSE.md"
             files["licenses/FFmpeg-COPYING.LGPLv2.1.txt"] = external / "ffmpeg-bink/COPYING.LGPLv2.1"
-        if role.startswith("client") and args.platform.startswith("windows-"):
-            # [CHOSEN, not recovered] The bundled OpenAL Soft (LGPL), in each built Windows client: its
+        if role.startswith("client") and args.platform.startswith(("windows-", "macos-")):
+            # [CHOSEN, not recovered] The bundled OpenAL Soft (LGPL), in every client: its
             # licence, a notice and the exact source tarball (written beside the ZIP; release.yml
             # attaches one copy).
             openal = args.build_dir / "openal-soft"
             files["licenses/OpenAL-Soft-COPYING.txt"] = openal / "COPYING"
-            build_info = openal / "BUILD.txt"
-            if not build_info.is_file():
-                raise ValueError("Required package input is missing or empty: {} (OpenAL Soft)".format(build_info))
+            platform = "windows" if args.platform.startswith("windows-") else "macos"
+            library = "BF2OpenAL.dll" if platform == "windows" else "libopenal.1.dylib"
+            info, source_archive, patches = validate_openal_stage(
+                openal, platform, args.build_dir / directory / library, args.platform.split("-", 1)[1])
             package_notices["OpenAL-Soft-NOTICE.txt"] = openal_notice(
-                build_info.read_text(encoding="utf-8"), "64-bit" if args.platform == "windows-x64" else "32-bit")
-            sources = sorted(openal.glob("openal-soft-*.tar.bz2"))
-            if len(sources) != 1:
-                raise ValueError("Expected one OpenAL Soft source tarball in {}".format(openal))
-            pinned = re.search(r"^Source SHA-256: ([0-9a-f]{64})$", build_info.read_text(encoding="utf-8"), re.M)
-            if not pinned or pinned.group(1) != sha256(sources[0]):
-                raise ValueError("{} does not match the SHA-256 in {}".format(sources[0], build_info))
-            companions.append(sources[0])
-            # The stage must hold the current patch set, and the client folder the stage's DLL: an
-            # older stage or a stale copy would ship without the patches, or with a false notice.
-            arch = "x64" if args.platform == "windows-x64" else "x86"
-            rerun = ("; run Code/Build/build_openal_soft.py --arch {} --stage-dir {} --work-dir <scratch> "
-                     "--client-dir {} again").format(arch, openal, args.build_dir / directory)
-            recorded = re.search(r"^Source changes: .*$", build_info.read_text(encoding="utf-8"), re.M)
-            expected = openal_expected_changes(arch)
-            if not recorded or recorded.group() != expected:
-                raise ValueError("{} records {}, but the current patch set is {}{}".format(
-                    build_info, recorded.group() if recorded else "no source changes", expected, rerun))
-            # (A missing or empty client DLL is reported with the other runtime files below.)
-            staged_dll, client_dll = openal / "BF2OpenAL.dll", args.build_dir / directory / "BF2OpenAL.dll"
-            if client_dll.is_file() and client_dll.stat().st_size and (
-                    not staged_dll.is_file() or sha256(staged_dll) != sha256(client_dll)):
-                raise ValueError("{} is not the staged {}{}".format(client_dll, staged_dll, rerun))
-            # The source patches the stage records (build_openal_soft.py copies them beside the DLL).
-            for patch, digest in openal_patches(build_info.read_text(encoding="utf-8")):
-                if not (openal / patch).is_file() or sha256(openal / patch) != digest:
-                    raise ValueError("{} does not match the SHA-256 in {}".format(openal / patch, build_info))
-                files[OPENAL_PATCH_DIR + patch] = openal / patch
+                info, "32-bit" if args.platform == "windows-x86" else "64-bit", platform)
+            companions.append(source_archive)
+            for patch in patches:
+                files[OPENAL_PATCH_DIR + patch.name] = patch
         if role.startswith("client") and args.platform == "windows-x64":
             # renddx9.cmd x64 statically links the FFmpeg-based Bink replacement; x86 keeps binkw32.dll.
             files["licenses/FFmpeg-COPYING.LGPLv2.1.txt"] = external / "ffmpeg-bink/COPYING.LGPLv2.1"
@@ -610,7 +690,7 @@ LICENCES = {
     "licenses/gameswf.txt": "gameswf (clients)",
     "licenses/gameswf-base.txt": "gameswf base library (clients)",
     "licenses/FFmpeg-COPYING.LGPLv2.1.txt": "FFmpeg Bink decoders in the x64 client's RendDX9.dll",
-    "licenses/OpenAL-Soft-COPYING.txt": "OpenAL Soft, the clients' BF2OpenAL.dll (LGPL)",
+    "licenses/OpenAL-Soft-COPYING.txt": "OpenAL Soft, the clients' sound library (LGPL)",
     "licenses/ImGui-LICENSE.txt": "Dear ImGui (editor)",
     "licenses/ImGuizmo-LICENSE.txt": "ImGuizmo (editor)",
     VC_RUNTIME_NOTICE_ENTRY: "Microsoft Visual C++ runtime DLLs in every folder",
@@ -873,7 +953,11 @@ def assemble_release(args):
                 notice_entry = entries.get("OpenAL-Soft-NOTICE.txt")
                 if not notice_entry or not notice_entry[1]:
                     raise ValueError("{} contains BF2OpenAL.dll but lacks OpenAL-Soft-NOTICE.txt".format(path))
-                for patch, digest in openal_patches(notice_entry[1].decode("utf-8")):
+                notice = notice_entry[1].decode("utf-8")
+                recorded = re.search(r"^Source changes: .*$", notice, re.M)
+                if not recorded or recorded.group() != openal_expected_changes(role_platform.split("-", 1)[1]):
+                    raise ValueError("{} does not record the current patch set in OpenAL-Soft-NOTICE.txt".format(path))
+                for patch, digest in openal_patches(notice):
                     entry = OPENAL_PATCH_DIR + patch
                     if entry not in entries:
                         raise ValueError("{} lacks {} recorded in OpenAL-Soft-NOTICE.txt".format(path, entry))
@@ -956,16 +1040,39 @@ def assemble_release(args):
     print(archive_path)
 
 
-MACOS_CLIENT_FILES = ("bf2_client", "libdice_py.dylib", "libaidll.dylib")
+MACOS_CLIENT_FILES = ("bf2_client", "libdice_py.dylib", "libaidll.dylib", "libopenal.1.dylib")
+
+
+def validate_openal_source_directory(directory):
+    """Refuse a macOS client handoff without its current notice and exact LGPL sources."""
+    notice = directory / "OpenAL-Soft-NOTICE.txt"
+    if not notice.is_file() or not notice.stat().st_size:
+        raise ValueError("Required OpenAL-Soft-NOTICE.txt is missing or empty: {}".format(notice))
+    text = notice.read_text(encoding="utf-8")
+    changes = re.findall(r"^Source changes: .*$", text, re.M)
+    if not changes or any(line != openal_expected_changes("universal") for line in changes):
+        raise ValueError("{} does not record the current patch set".format(notice))
+    for name, digest in openal_patches(text):
+        patch = directory / OPENAL_PATCH_DIR / name
+        if not patch.is_file() or sha256(patch) != digest:
+            raise ValueError("{} is missing or does not match the notice SHA-256".format(patch))
+    archives = list(directory.glob("openal-soft-*.tar.bz2"))
+    pinned = re.findall(r"^Source SHA-256: ([0-9a-f]{64})$", text, re.M)
+    if len(archives) != 1 or not pinned or any(value != sha256(archives[0]) for value in pinned):
+        raise ValueError("{} lacks the exact OpenAL Soft source tarball recorded in its notice".format(directory))
+    copying = directory / "licenses/OpenAL-Soft-COPYING.txt"
+    if not copying.is_file() or not copying.stat().st_size:
+        raise ValueError("Required OpenAL Soft COPYING is missing or empty: {}".format(copying))
 
 
 def macos_build_info(args):
     """[CHOSEN, not recovered] build-info for openbf2-macos.dmg, written beside it. The disk image
-    is built by the setup repository, which copies only the client's three files, so the record
-    cannot live inside the image."""
+    is built by the setup repository. The record identifies the universal runtime inputs handed
+    to that build, independently of its bundle resources."""
     for path in [args.dmg] + [args.client_dir / item for item in MACOS_CLIENT_FILES]:
         if not path.is_file() or path.stat().st_size == 0:
             raise ValueError("Required input is missing or empty: {}".format(path))
+    validate_openal_source_directory(args.client_dir)
     if not re.fullmatch(r"[0-9a-f]{40}", args.setup_revision or ""):
         raise ValueError("--setup-revision must be a full 40-character commit SHA")
     release = args.macos_signing == "developer-id"

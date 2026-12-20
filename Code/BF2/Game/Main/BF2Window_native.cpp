@@ -222,7 +222,7 @@ BF2Window::~BF2Window()
 {
 }
 
-bool BF2Window::createFromSettings(const std::string& title, int width, int height,
+bool BF2Window::open(const std::string& title, int width, int height,
                                    bool fullscreen, bool hideCursor, int iconId)
 {
     const int y = *Vars::getInt("opt-window-y", -1);
@@ -237,7 +237,7 @@ void BF2Window::setHwnd(HWND hwnd)
 
 // Win32 resizes the outer frame to fit the client size; the host keeps the top-left corner and
 // reports the new size back as WM_SIZE.
-void BF2Window::resizeClient(int width, int height)
+void BF2Window::resize(int width, int height)
 {
     clientHost().resizeClient(width, height);
 }

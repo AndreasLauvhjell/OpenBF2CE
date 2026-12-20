@@ -27,6 +27,9 @@ SliderNode::SliderNode()
 // BF2.exe 0x00833AB0
 TypeDescriptor* SliderNode::getClassType()                // 833AB0, singletonA39E34
 {
+    // BF2.exe 0x008337A0 addInstance.
+    // BF2.exe 0x008337B0 removeInstance.
+    // BF2.exe 0x008337C0 getInstanceCount.
     static ClassTypeDescriptor<SliderNode, Node> type("dice::meme::SliderNode");
     return &type;
 }

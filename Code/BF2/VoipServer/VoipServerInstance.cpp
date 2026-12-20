@@ -27,12 +27,14 @@ namespace BF2VoipServer {
 
 // BF2VoipServer.dll 0x10003B90
 CBF2VoipServerInstance::CBF2VoipServerInstance()
+    : m_routing(nullptr)
 {
     std::memset(&m_field08D8, 0, sizeof(m_field08D8));
     std::memset(&m_challengeString, 0, sizeof(m_challengeString));
     std::memset(&m_field09B8, 0, sizeof(m_field09B8));
     std::memset(&m_versionString, 0, sizeof(m_versionString));
-    std::memset(m_routing, 0, sizeof(m_routing));
+    // ELF 0x084ECD20 clears the routing bytes again after member initialization.
+    std::memset(&m_routing, 0, sizeof(m_routing));
     std::memset(m_playerNames, 0, sizeof(m_playerNames));
     m_instanceId = -1;
     m_listenPort = 0;
@@ -705,7 +707,7 @@ void CBF2VoipServerInstance::pushOutputString(std::string text)
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2ResetRouting()
 {
     VOIP::VRESULT result = RemoveAllClients();
-    std::memset(m_routing, 0, sizeof(m_routing));
+    std::memset(&m_routing, 0, sizeof(m_routing));
     return result;
 }
 
@@ -721,12 +723,12 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2RemovePlayer(const BF2VoipP
     unsigned int slot = client->m_playerId;
     if (slot > 0x3F)
     {
-        m_routing[64].m_flags = 0;
-        m_routing[64].m_sessionId = 0;
+        m_routing.players[64].m_flags = 0;
+        m_routing.players[64].m_sessionId = 0;
         return RemoveClient(data.m_sessionId);
     }
-    m_routing[slot].m_flags = 0;
-    m_routing[slot].m_sessionId = 0;
+    m_routing.players[slot].m_flags = 0;
+    m_routing.players[slot].m_sessionId = 0;
     return RemoveClient(data.m_sessionId);
 }
 
@@ -736,13 +738,13 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2RemovePlayer(const BF2VoipP
 {
     if (static_cast<unsigned int>(index) > 0x3F)
     {
-        m_routing[64].m_flags = 0;
-        m_routing[64].m_sessionId = 0;
+        m_routing.players[64].m_flags = 0;
+        m_routing.players[64].m_sessionId = 0;
     }
     else
     {
-        m_routing[index].m_flags = 0;
-        m_routing[index].m_sessionId = 0;
+        m_routing.players[index].m_flags = 0;
+        m_routing.players[index].m_sessionId = 0;
     }
     BF2VoipPacketData::RemovePlayerData removeData;
     removeData.m_sessionId = data.m_sessionId;
@@ -771,35 +773,12 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2SetPlayerData(const BF2Voip
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2SetPlayerData(const BF2VoipPacketData::SetPlayerData& data)
 {
     unsigned short channel = data.m_channel;
-    if (channel > 0x3F)
-    {
-        if (channel == 255)
-        {
-            m_routing[64].m_flags = 0;
-            m_routing[64].m_sessionId = data.m_sessionId;
-            if (data.m_team == 2)
-                m_routing[64].m_flags = 0x80;
-            if (data.m_isCommander)
-                m_routing[64].m_flags |= 0x40;
-            if (data.m_isSquadLeader)
-                m_routing[64].m_flags |= 0x20;
-            m_routing[64].m_flags = static_cast<unsigned char>(m_routing[64].m_flags | data.m_squadIndex);
-        }
-        channel = data.m_channel;
-    }
-    else
-    {
-        m_routing[channel].m_flags = 0;
-        m_routing[channel].m_sessionId = data.m_sessionId;
-        if (data.m_team == 2)
-            m_routing[channel].m_flags = 0x80;
-        if (data.m_isCommander)
-            m_routing[channel].m_flags |= 0x40;
-        if (data.m_isSquadLeader)
-            m_routing[channel].m_flags |= 0x20;
-        m_routing[channel].m_flags = static_cast<unsigned char>(m_routing[channel].m_flags | data.m_squadIndex);
-        channel = data.m_channel;
-    }
+    // ELF 0x084EE1E4..0x084EE1F2 selects a slot; 0x084EF6C6 calls setData.
+    if (channel <= 0x3F)
+        m_routing.setData(&m_routing.players[channel], data);
+    else if (channel == 255)
+        m_routing.setData(&m_routing.players[64], data);
+    channel = data.m_channel;
 
     VOIP::ClientData client;
     std::memset(&client, 0, sizeof(client));
@@ -939,51 +918,49 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2FullRoutingDataSet(const ch
     if (!data || length != 260)
         return static_cast<VOIP::VRESULT>(-4);
 
-    unsigned char packet[260];
-    std::memset(packet, 0, sizeof(packet));
-    std::memcpy(packet, data, sizeof(packet));
+    // ELF 0x084EF71D constructs the packet before comparing all 260 bytes.
+    BF2VoipPacketData::FullRoutingDataSet packet(data);
 
-    if (std::memcmp(packet, m_routing, sizeof(packet)) == 0)
+    if (std::memcmp(&packet, &m_routing, sizeof(packet)) == 0)
         return VOIP::VRESULT_SUCCESS;
 
     CDebugStandard::GetInstance()->Output(CDebugStandard::DEBUG_OUTPUT_ROUTING, "");
     CDebugStandard::GetInstance()->Output(CDebugStandard::DEBUG_OUTPUT_ROUTING, "BEGIN Handling Packet Full Routing Data Set - Mismatch Detected ");
 
-    if (std::memcmp(packet + 256, &m_routing[64], 4) != 0)
+    if (std::memcmp(&packet.players[64], &m_routing.players[64], 4) != 0)
     {
-        m_debugRouting.OutputRDMismatch(this, 255, m_routing[64],
-                                        *reinterpret_cast<BF2VoipPacketData::RoutingDataPlayer*>(packet + 256));
-        if (m_routing[64].m_flags)
+        m_debugRouting.OutputRDMismatch(this, 255, m_routing.players[64],
+                                        packet.players[64]);
+        if (m_routing.players[64].m_flags)
         {
             char message[512];
-            std::sprintf(message, "  Routing Data Mismatch - Removing Server's Client Session Id: %d", m_routing[64].m_sessionId);
+            std::sprintf(message, "  Routing Data Mismatch - Removing Server's Client Session Id: %d", m_routing.players[64].m_sessionId);
             CDebugStandard::GetInstance()->Output(CDebugStandard::DEBUG_OUTPUT_ROUTING, message);
-            HandlePacketBF2RemovePlayer(m_routing[64], 255);
+            HandlePacketBF2RemovePlayer(m_routing.players[64], 255);
         }
-        if (packet[256])
+        if (packet.players[64].m_flags)
         {
             char message[512];
             std::sprintf(message, "  Routing Data Mismatch - Adding Server's Client Session Id: %d",
-                         reinterpret_cast<BF2VoipPacketData::RoutingDataPlayer*>(packet + 256)->m_sessionId);
+                         packet.players[64].m_sessionId);
             CDebugStandard::GetInstance()->Output(CDebugStandard::DEBUG_OUTPUT_ROUTING, message);
-            HandlePacketBF2SetPlayerData(*reinterpret_cast<BF2VoipPacketData::RoutingDataPlayer*>(packet + 256), 255);
+            HandlePacketBF2SetPlayerData(packet.players[64], 255);
         }
     }
 
     for (int index = 0; index < 64; ++index)
     {
-        BF2VoipPacketData::RoutingDataPlayer* packetSlot =
-            reinterpret_cast<BF2VoipPacketData::RoutingDataPlayer*>(packet + index * 4);
-        if (std::memcmp(packetSlot, &m_routing[index], 4) != 0)
+        BF2VoipPacketData::RoutingDataPlayer* packetSlot = &packet.players[index];
+        if (std::memcmp(packetSlot, &m_routing.players[index], 4) != 0)
         {
-            m_debugRouting.OutputRDMismatch(this, index, m_routing[index], *packetSlot);
-            if (m_routing[index].m_flags)
+            m_debugRouting.OutputRDMismatch(this, index, m_routing.players[index], *packetSlot);
+            if (m_routing.players[index].m_flags)
             {
                 char message[512];
                 std::sprintf(message, "  Routing Data Mismatch - Removing Client Id: %d  Session Id: %d",
-                             index, m_routing[index].m_sessionId);
+                             index, m_routing.players[index].m_sessionId);
                 CDebugStandard::GetInstance()->Output(CDebugStandard::DEBUG_OUTPUT_ROUTING, message);
-                HandlePacketBF2RemovePlayer(m_routing[index], index);
+                HandlePacketBF2RemovePlayer(m_routing.players[index], index);
             }
             if (packetSlot->m_flags)
             {

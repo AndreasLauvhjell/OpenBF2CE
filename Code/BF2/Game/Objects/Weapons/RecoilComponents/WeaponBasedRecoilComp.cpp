@@ -3,6 +3,8 @@
 // and cross-checked against PE 0x5A8770..0x5A9166.
 
 #include "WeaponBasedRecoilComp.h"
+#include "../../../../Platform/X87Compat.h"
+#include "../../TickConversion.h"
 
 #include <cmath>
 #include <sstream>
@@ -29,6 +31,22 @@ namespace {
 // [CHOSEN, not recovered] the retail 30.0f tick rate is read at use as tickrate::ticksPerSecondF().
 const std::vector<float> g_emptyRecoilVector;
 
+#if DEDICATED && !defined(_MSC_VER)
+float recoilSeconds(unsigned int ticks)
+{
+    // ELF 0x0827E5F2..0x0827E60C / 0x0827E7EB..0x0827E80B:
+    // signed CVTSI2SS, then FDIVS and FSTPS.
+    return bf2x87::store(bf2x87::div(
+        bf2x87::wide(static_cast<float>(bf2x87::lowWord(ticks))),bf2x87::wide(30)));
+}
+bf2x87::Real recoilDisplacement(float lane, float size)
+{
+    // ELF 0x0827E6C7..0x0827E72B / 0x0827E8F8..0x0827E952:
+    // intermediate FSTS copies leave each product live.
+    return bf2x87::mul(bf2x87::mul(bf2x87::mul(bf2x87::wide(lane),
+        bf2x87::wide(size)),bf2x87::wide(0.050000001f)),bf2x87::wide(-0.5f));
+}
+#endif
 } // namespace
 
 IWeaponRecoilComp::~IWeaponRecoilComp()
@@ -45,6 +63,7 @@ RecoilComp::RecoilComp(RecoilCompTemplate* objectTemplate)
     WeaponComp::m_refCount = 1;
 }
 
+// BF2.exe 0x0067D050; dedicated PE 0x006236F0; ELF D0 0x0827C000.
 RecoilComp::~RecoilComp()
 {
 }
@@ -124,6 +143,7 @@ WeaponBasedRecoilComp::WeaponBasedRecoilComp(WeaponBasedRecoilCompTemplate* obje
 {
 }
 
+// BF2.exe 0x00609CE0; dedicated PE 0x005A9100; ELF D0 0x0827E560.
 WeaponBasedRecoilComp::~WeaponBasedRecoilComp()
 {
 }
@@ -163,7 +183,14 @@ void WeaponBasedRecoilComp::initComponent(WeaponInitEvent&)
 // row, then restore the exact saved translation and clear both tick latches.
 void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
 {
-    if (m_weaponTemplate->getRecoilSpeed() <= 0.0f || m_recoilEndTick == 0)
+#if DEDICATED && !defined(_MSC_VER)
+    if (!bf2x87::quietGreater(bf2x87::wide(m_weaponTemplate->getRecoilSpeed()),bf2x87::wide(0))
+        || m_recoilEndTick == 0)
+#else
+    // Both PE arms use FCOM/TEST AH,41: unordered also refuses.
+    if (!bf2x87::greater(bf2x87::wide(m_weaponTemplate->getRecoilSpeed()),bf2x87::wide(0))
+        || m_recoilEndTick == 0)
+#endif
         return;
 
     if (m_recoilEndTick < static_cast<unsigned int>(WorldPref::getTickCount()))
@@ -180,6 +207,21 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
             return;
         }
 
+#if DEDICATED && !defined(_MSC_VER)
+        const float seconds = recoilSeconds(m_returnEndTick -
+            static_cast<unsigned int>(WorldPref::getTickCount()));
+        Mat4 transform = m_initObject->getRelativeTransformation();
+        const auto x = recoilDisplacement(transform.m[8],m_weaponTemplate->getRecoilSize());
+        const auto y = recoilDisplacement(transform.m[9],m_weaponTemplate->getRecoilSize());
+        const auto z = recoilDisplacement(transform.m[10],m_weaponTemplate->getRecoilSize());
+        const auto phase = bf2x87::div(bf2x87::wide(seconds),
+            bf2x87::wide(m_weaponTemplate->getRecoilSpeedGBPeriod()));
+        // ELF 0x0827E96E..0x0827E9AE: phase and lane products stay
+        // live through the saved-position additions before Mat4 stores.
+        transform.m[12] = bf2x87::store(bf2x87::add(bf2x87::mul(x,phase),bf2x87::wide(m_savedRelativePosition.x)));
+        transform.m[13] = bf2x87::store(bf2x87::add(bf2x87::mul(y,phase),bf2x87::wide(m_savedRelativePosition.y)));
+        transform.m[14] = bf2x87::store(bf2x87::add(bf2x87::mul(z,phase),bf2x87::wide(m_savedRelativePosition.z)));
+#else
         const float seconds = static_cast<float>(
             m_returnEndTick - static_cast<unsigned int>(WorldPref::getTickCount()))
             / tickrate::ticksPerSecondF();
@@ -199,10 +241,30 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
         transform.m[12] = m_savedRelativePosition.x + x * phase;
         transform.m[13] = m_savedRelativePosition.y + y * phase;
         transform.m[14] = m_savedRelativePosition.z + z * phase;
+#endif
         m_initObject->setRelativeTransformation(transform);
         return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    const float seconds = recoilSeconds(m_recoilEndTick -
+        static_cast<unsigned int>(WorldPref::getTickCount()));
+    Mat4 transform = m_initObject->getRelativeTransformation();
+    // ELF FSTPS at 0x0827E72F/0x0827E735/0x0827E743 spills all
+    // three displacements across sinf. Its argument is binary32. At
+    // 0x0827E758..0x0827E771 the ELF consumes ST(0) without a result store.
+    // The fixed library value policy retains that return through all three products.
+    const float x = bf2x87::store(recoilDisplacement(transform.m[8],m_weaponTemplate->getRecoilSize()));
+    const float y = bf2x87::store(recoilDisplacement(transform.m[9],m_weaponTemplate->getRecoilSize()));
+    const float z = bf2x87::store(recoilDisplacement(transform.m[10],m_weaponTemplate->getRecoilSize()));
+    const float argument = bf2x87::store(bf2x87::mul(bf2x87::add(bf2x87::mul(
+        bf2x87::wide(0.5f),bf2x87::wide(m_weaponTemplate->getRecoilSpeedPeriod())),
+        bf2x87::wide(seconds)),bf2x87::wide(m_weaponTemplate->getRecoilSpeed())));
+    const auto phase = bf2x87::wide(bf2x87::libSinf(argument)); // ELF calls 0827E758
+    transform.m[12] = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(x),phase),bf2x87::wide(m_savedRelativePosition.x)));
+    transform.m[13] = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(y),phase),bf2x87::wide(m_savedRelativePosition.y)));
+    transform.m[14] = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(z),phase),bf2x87::wide(m_savedRelativePosition.z)));
+#else
     const float seconds = static_cast<float>(
         m_recoilEndTick - static_cast<unsigned int>(WorldPref::getTickCount()))
         / tickrate::ticksPerSecondF();
@@ -224,23 +286,24 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
     transform.m[12] = m_savedRelativePosition.x + x * phase;
     transform.m[13] = m_savedRelativePosition.y + y * phase;
     transform.m[14] = m_savedRelativePosition.z + z * phase;
+#endif
     m_initObject->setRelativeTransformation(transform);
 }
 
-// , 493 B.  Ordering is significant: wake/apply force and the
+// ELF 0x0827EAB0; dedicated PE 0x005A8E40. Ordering is significant: wake/apply force and the
 // optional explosion precede the saved-relative-position snapshot and both timer writes; the PCO
 // walk and camera impulse come last.
 void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
 {
     IObject* const root = getRootParent(m_initObject);
-    const float force = m_weaponTemplate->getRecoilForce();
-    if (force > 0.0f)
+    if (m_weaponTemplate->getRecoilForce() > 0.0f)
     {
         IPhysicsNode* const physics = static_cast<IPhysicsNode*>(
             object_detail::LayoutAccess::physicsNode(root));
         physics->setIsAwake();
 
         const Mat4& transform = m_initObject->getAbsoluteTransformation();
+        const float force = m_weaponTemplate->getRecoilForce();
         Vec3 acceleration;
         acceleration.x = -transform.m[8] * force;
         acceleration.y = -transform.m[9] * force;
@@ -248,12 +311,14 @@ void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
         physics->addAccelerationAtAbsolutePosition(
             m_initObject->getAbsolutePosition(), acceleration);
 
-        if (force > 5.0f)
+        const float explosionForce = m_weaponTemplate->getRecoilForce();
+        if (explosionForce > 5.0f)
         {
-            const float explosionRadius = force > 12.0f ? 12.0f : force;
+            const float explosionRadius = explosionForce > 12.0f ? 12.0f : explosionForce;
+            const Vec3& position = m_initObject->getAbsolutePosition();
             GameLogicExplosion::handleExplosion(
-                m_initObject->getAbsolutePosition(), explosionRadius, 0, 0.0f,
-                0, 0, 0, 0, 0, force, 0, 0, 1.0f, true, false);
+                position, explosionRadius, 0, 0.0f,
+                0, 0, 0, 0, 0, m_weaponTemplate->getRecoilForce(), 0, 0, 1.0f, true, false);
         }
     }
 
@@ -269,18 +334,18 @@ void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
     // between the snapshot and the timers; it needs a device (archived, Code/Archive/NovintFalcon).
 
     const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
-    const int recoilTicks = static_cast<int>(
-        (m_weaponTemplate->getRecoilSpeedPeriod() * tickrate::ticksPerSecondF()) * 0.5f);
+    const unsigned int recoilTicks = tick_conversion::recoil(m_weaponTemplate->getRecoilSpeedPeriod());
     m_recoilEndTick = tick + recoilTicks;
-    const int returnTicks = static_cast<int>(
-        m_weaponTemplate->getRecoilSpeedGBPeriod() * tickrate::ticksPerSecondF());
+    const unsigned int returnTicks = tick_conversion::recoilReturn(m_weaponTemplate->getRecoilSpeedGBPeriod());
     m_returnEndTick = m_recoilEndTick + returnTicks;
 
     IPlayerControlObject* pco = 0;
-    for (IObject* object = m_initObject; object && !pco; object = object->getParent())
+    for (IObject* object = m_initObject; object; object = object_detail::LayoutAccess::parent(object))
     {
         pco = static_cast<IPlayerControlObject*>(
             object->queryInterface(IID_IPlayerControlObject));
+        if (pco)
+            break;
     }
 
     if (pco)
@@ -323,6 +388,7 @@ bool RecoilCompTemplate::makeScript(io::IStream* stream)
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();
 }
 
+// BF2.exe 0x0060A5E0; bf2_w32ded.exe 0x005A9030.
 WeaponBasedRecoilCompTemplate::WeaponBasedRecoilCompTemplate()
     : RecoilCompTemplate()
     , m_refCount(1)
@@ -340,6 +406,7 @@ WeaponBasedRecoilCompTemplate::WeaponBasedRecoilCompTemplate()
     setRecoilSpeedGB(0.0f);
 }
 
+// BF2.exe 0x0060A660; dedicated PE 0x005A9170; ELF D0 0x0827F780.
 WeaponBasedRecoilCompTemplate::~WeaponBasedRecoilCompTemplate()
 {
 }

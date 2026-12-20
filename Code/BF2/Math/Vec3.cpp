@@ -1,6 +1,9 @@
 // Shared vectors, basis construction, coordinate helpers, and text serialization.
 
 #include "Vec3.h"
+#include "../Platform/X87Compat.h"
+#include <cstdint>
+#include <cstring>
 #include <cmath>        // makeOrthonormalBasis
 #include <istream>      // the console Vec3 text form below
 #include <ostream>
@@ -17,9 +20,192 @@ std::ios_base::Init boxStreamInit;
 std::ios_base::Init coordinateStreamInit;
 // static init: ELF 0x49C8D0 / 0x49C930 / 0x49C960; engine 0x83B9DD0 / 0x83B9E20 / 0x83B9E30.
 std::ios_base::Init basisStreamInit;
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 083FB1D0/083FB240/083FB2B0 and AI 0036BF10/0036BF90/0036C010.
+bf2x87::Real coordinateSquare(float a,float b,float c,float d)
+{
+    using namespace bf2x87;
+    const Real first=sub(wide(a),wide(b)),second=sub(wide(c),wide(d));
+    return add(mul(first,first),mul(second,second));
+}
+// ELF 083FB310/083FB360/083FB3B0 and AI 0036C080/0036C0E0/0036C140.
+bf2x87::Real coordinateMagnitudeSquare(float a,float b)
+{ return bf2x87::add(bf2x87::mul(bf2x87::wide(a),bf2x87::wide(a)),bf2x87::mul(bf2x87::wide(b),bf2x87::wide(b))); }
+// ELF 083FB190/083FB200/083FB270/083FB2E0/083FB330/083FB380;
+// AI 0036BEC0/0036BF40/0036BFC0/0036C040/0036C0A0/0036C100.
+bf2x87::Real coordinateRoot(bf2x87::Real value)
+{
+    const auto root=bf2x87::squareRoot(value);
+    return bf2x87::isNaN(root) ? bf2x87::wide(::sqrtf(bf2x87::store(value))) : root;
+}
+// [INFERRED] Factoring of the inlined line-query arithmetic. Stores precede
+// normalization; its first squared length can still consume live differences.
+struct LineVector { bf2x87::Real x,y,z; };
+LineVector lineDifference(const Vec3& to,const Vec3& from)
+{ using namespace bf2x87; return {sub(wide(to.x),wide(from.x)),sub(wide(to.y),wide(from.y)),sub(wide(to.z),wide(from.z))}; }
+LineVector lineLoad(const Vec3& v)
+{ return {bf2x87::wide(v.x),bf2x87::wide(v.y),bf2x87::wide(v.z)}; }
+Vec3 lineStore(const LineVector& v)
+{ return {bf2x87::store(v.x),bf2x87::store(v.y),bf2x87::store(v.z)}; }
+bf2x87::Real lineDot(const LineVector& a,const LineVector& b)
+{ using namespace bf2x87; return add(add(mul(a.x,b.x),mul(a.y,b.y)),mul(a.z,b.z)); }
+Vec3 lineUnit(const LineVector& live,bool storedUnit=false,bool storedZero=false)
+{
+    using namespace bf2x87;
+    Vec3 result=lineStore(live);
+    const Real square=lineDot(live,live);
+    Real difference=sub(square,wide(1));
+    if (storedUnit) difference=wide(store(difference));
+    if (less(bf2x87::abs(difference),wide(0x1p-23f))) return result;
+    if (less(bf2x87::abs(storedZero?wide(store(square)):square),wide(0x1p-23f))) return {0,0,0};
+    const Real inverse=div(wide(1),coordinateRoot(square));
+    result.x=store(mul(wide(result.x),inverse));
+    result.y=store(mul(wide(result.y),inverse));
+    result.z=store(mul(inverse,wide(result.z)));
+    return result;
+}
+#endif
 }
 
 namespace Math {
+
+#if !DEDICATED
+// [INFERRED] Factoring of the client vector helpers' x87 operand handling.
+namespace {
+#if defined(BF2X87_CLIENT_FLOAT)
+// The vector helpers use x87 NaN selection even when finite client arithmetic is binary32.
+bf2x87::Real vectorNaN(bf2x87::Operand stack, bf2x87::Operand other)
+{
+    if (!bf2x87::isNaN(stack)) return static_cast<bf2x87::Real>(other);
+    if (!bf2x87::isNaN(other)) return static_cast<bf2x87::Real>(stack);
+    std::uint64_t a, b;
+    std::memcpy(&a, &stack, sizeof(a));
+    std::memcpy(&b, &other, sizeof(b));
+    const std::uint64_t magnitude = 0x7fffffffffffffffULL;
+    return static_cast<bf2x87::Real>((a & magnitude) > (b & magnitude) ||
+        ((a & magnitude) == (b & magnitude) && !(a >> 63)) ? stack : other);
+}
+
+// A signaling memory operand loses to an already quiet stack NaN. FLD would quiet
+// it first and change that selection, so retain its original classification.
+bf2x87::Operand vectorMemoryOperand(bf2x87::Operand stack, float memory)
+{
+    std::uint32_t bits;
+    std::memcpy(&bits, &memory, sizeof(bits));
+    const bool signaling = (bits & 0x7fffffffU) - 0x7f800001U < 0x003fffffU;
+    const bf2x87::Operand loaded = bf2x87::wideQuiet(memory);
+    return signaling && bf2x87::isNaN(stack) ? stack : loaded;
+}
+#endif
+
+bf2x87::Real vectorStackAdd(bf2x87::Operand stack, bf2x87::Operand other)
+{
+#if defined(BF2X87_CLIENT_FLOAT)
+    if (bf2x87::isNaN(stack) || bf2x87::isNaN(other)) return vectorNaN(stack, other);
+#endif
+    return bf2x87::add(stack, other);
+}
+
+bf2x87::Real vectorMemoryAdd(bf2x87::Operand stack, float memory)
+{
+#if defined(BF2X87_CLIENT_FLOAT)
+    return vectorStackAdd(stack, vectorMemoryOperand(stack, memory));
+#else
+    return bf2x87::add(stack, bf2x87::wideQuiet(memory));
+#endif
+}
+
+bf2x87::Real vectorMemoryMultiply(bf2x87::Operand stack, float memory)
+{
+#if defined(BF2X87_CLIENT_FLOAT)
+    const bf2x87::Operand other = vectorMemoryOperand(stack, memory);
+    if (bf2x87::isNaN(stack) || bf2x87::isNaN(other)) return vectorNaN(stack, other);
+    return bf2x87::mul(stack, other);
+#else
+    return bf2x87::mul(stack, bf2x87::wide(memory));
+#endif
+}
+}
+
+// BF2.exe 0x007CBC10; compares x before loading y. FUCOMPP stays quiet for qNaNs.
+// Method name and placement [INFERRED] from the two-float pointer-position caller.
+bool Vec2::operator==(const Vec2& other) const
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand firstX = bf2x87::wideQuiet(x);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand secondX = bf2x87::wideQuiet(other.x);
+    if (!(firstX == secondX)) return false;
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand firstY = bf2x87::wideQuiet(y);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand secondY = bf2x87::wideQuiet(other.y);
+    return firstY == secondY;
+}
+
+// BF2.exe 0x005EA630. FCOMP makes unordered sums unequal as well.
+bool Vec2::differsBeyondEpsilon(const Vec2& other) const
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Real differenceY = bf2x87::abs(bf2x87::sub(
+        bf2x87::wideQuiet(y), bf2x87::wideQuiet(other.y)));
+    const bf2x87::Real differenceX = bf2x87::abs(bf2x87::sub(
+        bf2x87::wideQuiet(x), bf2x87::wideQuiet(other.x)));
+    return !bf2x87::lessEqual(bf2x87::add(differenceY, differenceX),
+        bf2x87::wide(0.00000011920928955078125f));
+}
+
+// BF2.exe 0x00647CC0. [INFERRED] helper name; 0x006482EF discards its result.
+void Vec3::setScaledSum(const Vec3& a, const Vec3& b, float scale)
+{
+    // Keep the two FLDs before the prefill, including their NaN effects.
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand az = bf2x87::wideQuiet(a.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand ay = bf2x87::wideQuiet(a.y);
+    std::uint32_t ax;
+    std::memcpy(&ax, &a.x, sizeof(ax));
+    y = bf2x87::store(ay);
+    std::memcpy(&x, &ax, sizeof(ax));
+    z = bf2x87::store(az);
+    const bf2x87::Real px = vectorMemoryMultiply(bf2x87::wideQuiet(scale), b.x);
+    const float py = bf2x87::store(vectorMemoryMultiply(bf2x87::wideQuiet(scale), b.y));
+    const float pz = bf2x87::store(vectorMemoryMultiply(bf2x87::wideQuiet(scale), b.z));
+    x = bf2x87::store(vectorMemoryAdd(px, x));
+    y = bf2x87::store(vectorMemoryAdd(ay, py));
+    z = bf2x87::store(vectorStackAdd(bf2x87::wide(pz), az));
+}
+
+// BF2.exe 0x008007C0. [INFERRED] method name; hidden result, t, then four value words.
+Vec4 Vec4::lerp(float t, Vec4 other) const
+{
+    const bf2x87::Real scale = bf2x87::sub(bf2x87::wide(1.0f), bf2x87::wide(t));
+    Vec4 result;
+    result.x = bf2x87::store(vectorStackAdd(vectorMemoryMultiply(scale, x),
+        vectorMemoryMultiply(bf2x87::wideQuiet(t), other.x)));
+    result.y = bf2x87::store(vectorStackAdd(vectorMemoryMultiply(scale, y),
+        vectorMemoryMultiply(bf2x87::wideQuiet(t), other.y)));
+    result.z = bf2x87::store(vectorStackAdd(vectorMemoryMultiply(scale, z),
+        vectorMemoryMultiply(bf2x87::wideQuiet(t), other.z)));
+    result.w = bf2x87::store(vectorStackAdd(vectorMemoryMultiply(scale, w),
+        vectorMemoryMultiply(bf2x87::wideQuiet(t), other.w)));
+    return result;
+}
+#endif
 
 
 // [CHOSEN, not recovered] Stable zero-vector storage for reference-returning accessors.
@@ -74,6 +260,48 @@ void snapSmall(Vec3& v)
 
 int Vec3::makeOrthonormalBasis(Vec3& forward, Vec3& up)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x083B9840..0x083B9D69. Cross-product stores leave their values live for squared lengths.
+    using namespace bf2x87;
+    const auto squared=[](Real x,Real y,Real z) { return add(add(mul(x,x),mul(y,y)),mul(z,z)); };
+    const auto length=[&](const Vec3& v) { return squared(wide(v.x),wide(v.y),wide(v.z)); };
+    const auto crossLength=[&](Vec3& out,const Vec3& a,const Vec3& b) {
+        const Real x=sub(mul(wide(b.z),wide(a.y)),mul(wide(b.y),wide(a.z))); out.x=store(x);
+        const Real y=sub(mul(wide(b.x),wide(a.z)),mul(wide(b.z),wide(a.x))); out.y=store(y);
+        const Real z=sub(mul(wide(b.y),wide(a.x)),mul(wide(b.x),wide(a.y))); out.z=store(z);
+        return squared(x,y,z);
+    };
+    const auto normalize=[&](Vec3& v,Real sq,bool liveDifference) {
+        Real difference=sub(sq,wide(1));
+#if !defined(BF2_IMAGE_AIDLL)
+        if (!liveDifference) difference=wide(store(difference));
+#endif
+        if (less(bf2x87::abs(difference),wide(BASIS_EPS))) return true;
+#if defined(BF2_IMAGE_AIDLL)
+        // libaidll.so 0x0049C2D1/361/43E/598 keeps sq-1 live, but tests
+        // the magnitude of a binary32 sq copy. The up rebuild at 0049C51A
+        // keeps both tests live, as does the server's up rebuild.
+        const Real magnitude=liveDifference ? sq : wide(store(sq));
+#else
+        const Real magnitude=sq;
+#endif
+        if (less(bf2x87::abs(magnitude),wide(BASIS_EPS))) return false;
+        Real root=squareRoot(sq);
+        if (isNaN(root)) root=wide(std::sqrt(store(sq)));
+        const Real inv=div(wide(1),root);
+        v.x=store(mul(wide(v.x),inv));
+        v.y=store(mul(wide(v.y),inv));
+        v.z=store(mul(inv,wide(v.z)));
+        return true;
+    };
+    if (!normalize(forward,length(forward),false)) { zero(forward); return -20003; }
+    if (!normalize(up,length(up),false)) { zero(up); return -20003; }
+    if (!normalize(*this,crossLength(*this,forward,up),false)) { zero(*this); return -20003; }
+    if (!normalize(up,crossLength(up,*this,forward),true)) zero(up);
+    if (!normalize(forward,crossLength(forward,up,*this),false)) { zero(forward); return -20003; }
+    snapSmall(*this); snapSmall(forward); snapSmall(up);
+    return 0;
+#else
     if (!normaliseIfNeeded(forward)) { zero(forward); return -20003; }
     if (!normaliseIfNeeded(up))      { zero(up);      return -20003; }
 
@@ -92,6 +320,7 @@ int Vec3::makeOrthonormalBasis(Vec3& forward, Vec3& up)
     snapSmall(forward);
     snapSmall(up);
     return 0;
+#endif
 }
 
 const Vec3& Vec3::getIdentity()
@@ -254,18 +483,36 @@ void subVec2ToVec3XZ(const Vec2& in, Vec3& out)
 void rotateXZ(const Vec3& in, Vec3& out, float radians)
 {
     out.y = 0.0f;
-    const float c = std::cos(radians);
+    const float c =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF calls 0036C215 / 083FB463
+#else
+std::cos
+#endif
+(radians);
+#if DEDICATED && !defined(_MSC_VER)
+    // bf2 083FB440..083FB4A1; libaidll 0036C1E0..0036C256.
+    using namespace bf2x87;
+    const Real s=wide(bf2x87::libSinf(radians)); // ELF calls 0036C220 / 083FB46E
+    out.x=store(sub(mul(wide(in.x),wide(c)),mul(wide(in.z),s)));
+    out.z=store(add(mul(s,wide(in.x)),mul(wide(c),wide(in.z))));
+#else
     const float s = std::sin(radians);
     out.x = in.x * c - in.z * s;
     out.z = s * in.x + c * in.z;
+#endif
 }
 
 // ELF 0x36BF10; engine ELF 0x83FB1D0. Float arithmetic is explicit in the amd-64 SSE body.
-float distXZSqr(const Vec3& a, const Vec3& b)
+CoordinateScalar distXZSqr(const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateSquare(a.x,b.x,a.z,b.z));
+#else
     const float dx = a.x - b.x;
     const float dz = a.z - b.z;
     return dx * dx + dz * dz;
+#endif
 }
 
 // libaidll.so 0x36AF30 (the engine's Math TU, beside vec3ToVec2XZ).
@@ -288,18 +535,71 @@ void getVec2NormalFromVec3XZ(const Vec3& in, Vec2& out)
 // libaidll.so 0x36C2E0.
 bool lineIntersect(const Vec2& a, const Vec2& b, const Vec2& c, const Vec2& d, float& t, float& s)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083FB533..083FB5DC; AI 0036C2FF..0036C3AC: denominator remains live
+    // across t's store; s then reloads its inputs, including any alias of t.
+    using namespace bf2x87;
+    const Real denominator=sub(mul(sub(wide(b.x),wide(a.x)),sub(wide(d.y),wide(c.y))),
+        mul(sub(wide(d.x),wide(c.x)),sub(wide(b.y),wide(a.y))));
+    if (!isNaN(denominator) && denominator==wide(0)) return false;
+    const Real first=mul(sub(wide(a.y),wide(c.y)),sub(wide(d.x),wide(c.x)));
+    const Real second=mul(sub(wide(d.y),wide(c.y)),sub(wide(a.x),wide(c.x)));
+    const Real numerator=sub(first,second);
+    store(second);
+    t=store(div(numerator,denominator));
+    s=store(div(sub(mul(sub(wide(a.y),wide(c.y)),sub(wide(b.x),wide(a.x))),
+        mul(sub(wide(a.x),wide(c.x)),sub(wide(b.y),wide(a.y)))),denominator));
+    return true;
+#else
     const float denominator = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
     if (denominator == 0.0f)
         return false;
     t = ((a.y - c.y) * (d.x - c.x) - (d.y - c.y) * (a.x - c.x)) / denominator;
     s = ((a.y - c.y) * (b.x - a.x) - (a.x - c.x) * (b.y - a.y)) / denominator;
     return true;
+#endif
 }
 
 // ELF libaidll 0x36B0F0; engine bf2 0x83FA4C0. The temporary output is stored before the
 // origin is reread, so output aliasing a retains the shipped double-add behavior.
 bool lineIntersect(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, Vec3& output)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 083FA4C0..083FA926; AI 0036B0F0..0036B5FE.
+    const LineVector firstLive=lineDifference(b,a);
+    const Vec3 first=lineStore(firstLive),firstUnit=lineUnit(firstLive);
+    const LineVector secondLive=lineDifference(d,c);
+    const Vec3 second=lineStore(secondLive),secondUnit=lineUnit(secondLive);
+    const Real parallel=wide(store(sub(bf2x87::abs(lineDot(lineLoad(firstUnit),lineLoad(secondUnit))),wide(1))));
+    if (less(bf2x87::abs(parallel),wide(0.001f))) return false;
+    const Vec3 origin=a;
+    const LineVector offsetLive=lineDifference(c,a);
+    const Real ox=wide(store(offsetLive.x)),oy=wide(store(offsetLive.y)),oz=offsetLive.z;
+    const Real cx=sub(mul(wide(first.y),wide(second.z)),mul(wide(first.z),wide(second.y)));
+    const Real cy=sub(mul(wide(first.z),wide(second.x)),mul(wide(first.x),wide(second.z)));
+    const Real cz=sub(mul(wide(first.x),wide(second.y)),mul(wide(first.y),wide(second.x)));
+    const Real tx=sub(mul(oy,wide(second.z)),mul(wide(second.y),oz));
+    const Real ty=sub(mul(oz,wide(second.x)),mul(wide(second.z),ox));
+    const Real tz=sub(mul(ox,wide(second.y)),mul(wide(second.x),oy));
+#if defined(BF2_IMAGE_AIDLL)
+    const Real denominator=add(mul(cz,cz),add(mul(cy,cy),mul(cx,cx)));
+#else
+    const Real denominator=add(add(mul(cx,cx),mul(cy,cy)),mul(cz,cz));
+#endif
+    if (denominator==wide(0)) {
+        if (add(add(mul(ty,ty),mul(tx,tx)),mul(tz,tz))!=wide(0)) return false;
+        output=origin;
+        return true;
+    }
+    const Real parameter=div(add(mul(tz,cz),add(mul(ty,cy),mul(tx,cx))),denominator);
+    const Real x=mul(wide(first.x),parameter),y=mul(wide(first.y),parameter),z=mul(parameter,wide(first.z));
+    output={store(x),store(y),store(z)};
+    output.x=store(add(x,wide(a.x)));
+    output.y=store(add(y,wide(a.y)));
+    output.z=store(add(z,wide(a.z)));
+    return true;
+#else
     const Vec3 first = {b.x - a.x, b.y - a.y, b.z - a.z};
     Vec3 firstUnit = first;
     if (!Math::normaliseIfNeeded(firstUnit))
@@ -335,11 +635,49 @@ bool lineIntersect(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, V
     output.y += a.y;
     output.z += a.z;
     return true;
+#endif
 }
 
 // ELF libaidll 0x36B6C0; engine bf2 0x83FAA20.
 bool linePointOnSegment(const Vec3& point, const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 083FAA20..083FAE27; AI 0036B6C0..0036BB0F.
+    const LineVector live=lineDifference(b,a);
+    const Vec3 direction=lineStore(live),offset=lineStore(lineDifference(point,a));
+    const Vec3 unitDirection=lineUnit(live);
+#if defined(BF2_IMAGE_AIDLL)
+    const Vec3 unitOffset=lineUnit(lineLoad(offset),false,true);
+    const Real nearDistance=coordinateRoot(lineDot(lineLoad(offset),lineLoad(offset)));
+#else
+    const Vec3 unitOffset=lineUnit(lineLoad(offset),true,false);
+    const Real nearDistance=wide(store(coordinateRoot(lineDot(lineLoad(offset),lineLoad(offset)))));
+#endif
+    if (less(bf2x87::abs(nearDistance),wide(0.001f))) return true;
+    Real dotDifference=sub(lineDot(lineLoad(unitOffset),lineLoad(unitDirection)),wide(1));
+#if defined(BF2_IMAGE_AIDLL)
+    dotDifference=wide(store(dotDifference));
+#endif
+    if (greater(bf2x87::abs(dotDifference),wide(0.001f))) return false;
+    const Real segmentLength=coordinateRoot(lineDot(lineLoad(direction),lineLoad(direction)));
+    const Real offsetLength=coordinateRoot(lineDot(lineLoad(offset),lineLoad(offset)));
+    const Real difference=sub(segmentLength,offsetLength);
+#if defined(BF2_IMAGE_AIDLL)
+    const Real differenceTest=difference;
+#else
+    const Real differenceTest=wide(store(difference));
+#endif
+    if (greater(bf2x87::abs(differenceTest),wide(0.001f)) && less(difference,wide(0))) return false;
+    const Real scale=div(segmentLength,offsetLength);
+    const LineVector error={sub(mul(wide(offset.x),scale),wide(direction.x)),
+        sub(mul(wide(offset.y),scale),wide(direction.y)),sub(mul(scale,wide(offset.z)),wide(direction.z))};
+    Real square=lineDot(error,error);
+#if defined(BF2_IMAGE_AIDLL)
+    square=wide(store(square));
+#endif
+    return less(bf2x87::abs(square),wide(0.001f));
+#else
     const Vec3 direction = {b.x - a.x, b.y - a.y, b.z - a.z};
     const Vec3 offset = {point.x - a.x, point.y - a.y, point.z - a.z};
     Vec3 unitDirection = direction;
@@ -367,6 +705,7 @@ bool linePointOnSegment(const Vec3& point, const Vec3& a, const Vec3& b)
     const Vec3 error = {projected.x - direction.x, projected.y - direction.y,
                          projected.z - direction.z};
     return std::fabs(error.x * error.x + error.y * error.y + error.z * error.z) < 0.001f;
+#endif
 }
 
 // ELF libaidll 0x36B610; engine bf2 0x83FA980.
@@ -396,16 +735,29 @@ bool pointWithinPolygon2d(const Vec3& point, Vec3* polygon, int count)
         ++i;
         Vec2 b = { 0.0f, 0.0f };
         vec3ToVec2XZ(polygon[i % count], b);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083FB882..083FB8B9 / AI 0036C6E6..0036C724: FCHS before the normal store.
+        using namespace bf2x87;
+        const Vec2 normal{store(sub(wide(b.y),wide(a.y))),store(-sub(wide(b.x),wide(a.x)))};
+#else
         Vec2 edge;
         edge.x = b.x - a.x;
         edge.y = b.y - a.y;
         Vec2 normal;
         getNormal(edge, normal);
+#endif
         Vec2 p = { 0.0f, 0.0f };
         vec3ToVec2XZ(point, p);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083FB8D2..083FB900 / AI 0036C739..0036C767: offsets and dot stay live.
+        const Real dot=add(mul(sub(wide(p.x),wide(a.x)),wide(normal.x)),
+            mul(sub(wide(p.y),wide(a.y)),wide(normal.y)));
+        if (greater(wide(0),dot)) return false;
+#else
         const float dot = (p.x - a.x) * normal.x + (p.y - a.y) * normal.y;
         if (0.0f > dot)
             return false;
+#endif
     }
     return true;
 }
@@ -413,6 +765,20 @@ bool pointWithinPolygon2d(const Vec3& point, Vec3* polygon, int count)
 // libaidll.so 0x36C790. The same test on 2D vertices; the point is read once.
 bool pointWithinPolygon2d(const Vec2& point, Vec2* polygon, int count)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083FB946..083FB9D2 / AI 0036C7BC..0036C858: no normal or offset spill
+    // before either product; the point is captured before the first edge.
+    using namespace bf2x87;
+    const Real px=wide(point.x),py=wide(point.y);
+    for (int i=0;i<count;) {
+        const Vec2& a=polygon[i++];
+        const Vec2& b=polygon[i%count];
+        const Real dx=sub(wide(b.x),wide(a.x)),dy=sub(wide(b.y),wide(a.y));
+        const Real dot=add(mul(sub(px,wide(a.x)),dy),mul(-dx,sub(py,wide(a.y))));
+        if (greater(wide(0),dot)) return false;
+    }
+    return true;
+#else
     for (int i = 0; i < count;)
     {
         const Vec2& a = polygon[i];
@@ -428,14 +794,22 @@ bool pointWithinPolygon2d(const Vec2& point, Vec2* polygon, int count)
             return false;
     }
     return true;
+#endif
 }
 
-// Computes (centre - minimum) + centre in double precision before each float store.
+// Computes (centre - minimum) + centre before each float store.
 // Stores x before reading y; output may alias either input. Returns output.
 Vec2& getBoxMaxCorner(const Vec2& minimum, const Vec2& centre, Vec2& output)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083F7AFC..083F7B10 / AI 00366D8C..00366DA0: no intermediate store.
+    using namespace bf2x87;
+    output.x=store(add(sub(wide(centre.x),wide(minimum.x)),wide(centre.x)));
+    output.y=store(add(sub(wide(centre.y),wide(minimum.y)),wide(centre.y)));
+#else
     output.x = static_cast<float>((static_cast<double>(centre.x) - minimum.x) + centre.x);
     output.y = static_cast<float>((static_cast<double>(centre.y) - minimum.y) + centre.y);
+#endif
     return output;
 }
 
@@ -462,8 +836,15 @@ bool insideCornerBox(const Vec2& point, const Vec2& minimum, const Vec2& maximum
 // libaidll.so 0x366DB0.
 void getBoxCentre(const Vec2& minimum, Vec2& centre, const Vec2& maximum)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083F7B32..083F7B42 / AI 00366DCE..00366DDE: sum stays live through halving.
+    using namespace bf2x87;
+    centre.x=store(mul(add(wide(maximum.x),wide(minimum.x)),wide(0.5f)));
+    centre.y=store(mul(add(wide(maximum.y),wide(minimum.y)),wide(0.5f)));
+#else
     centre.x = (maximum.x + minimum.x) * 0.5f;
     centre.y = (maximum.y + minimum.y) * 0.5f;
+#endif
 }
 
 // ELF 0x366F60 (libaidll.so), engine ELF 0x83F7CC0: preserve the early axis collapses.
@@ -565,6 +946,50 @@ bool getBoxIntersections(const Vec2& a, const Vec2& b, const Vec2& c, const Vec2
 void getIntersection(const Vec2& minimum, const Vec2& maximum, const Vec2& normal,
                      const Vec2& point, Vec2& out)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083F7F30..083F8163 / AI 003671E0..0036744A. The height
+    // comparison pops its live value; the width survives the X-edge tests.
+    using namespace bf2x87;
+    const float maxX=maximum.x,minX=minimum.x,maxY=maximum.y,minY=minimum.y;
+    const Real width=sub(wide(maxX),wide(minX));
+    const Real height=sub(wide(maxY),wide(minY));
+    const float savedHeight=store(height);
+    if (width==wide(0) || height==wide(0)) { out=point; return; }
+    const float nx=normal.x;
+    const Real dx=wide(normal.y),dy=-wide(nx);
+    const Real offset=-add(mul(dy,wide(point.y)),mul(dx,wide(point.x)));
+    const float minProduct=store(mul(wide(minX),dx));
+    const float atMinimum=store(add(add(mul(dy,wide(minY)),wide(minProduct)),offset));
+    const Real atMaximum=add(add(mul(dy,wide(maxY)),mul(wide(maxX),dx)),offset);
+    const float savedMaximum=store(atMaximum);
+    const auto inRange=[](Real t) { return greaterEqual(t,wide(0)) && greaterEqual(wide(1),t); };
+    if (greater(wide(normal.y),wide(0))) {
+        const Real t=div(atMaximum,mul(dx,width));
+        if (inRange(t)) {
+            out.y=maxY;
+            out.x=store(sub(wide(maxX),mul(t,width)));
+            return;
+        }
+    } else if (greater(wide(0),wide(normal.y))) {
+        const Real t=div(-wide(atMinimum),mul(dx,width));
+        if (inRange(t)) {
+            out.y=minY;
+            out.x=store(add(mul(t,width),wide(minX)));
+            return;
+        }
+    }
+    if (greater(wide(0),wide(nx))) {
+        const Real t=div(-wide(atMinimum),mul(wide(savedHeight),dy));
+        if (!inRange(t)) return;
+        out.x=minX;
+        out.y=store(add(wide(minY),mul(t,wide(savedHeight))));
+    } else if (greater(wide(nx),wide(0))) {
+        const Real t=div(wide(savedMaximum),mul(wide(savedHeight),dy));
+        if (!inRange(t)) return;
+        out.x=maxX;
+        out.y=store(sub(wide(maxY),mul(t,wide(savedHeight))));
+    }
+#else
     const float width = maximum.x - minimum.x;
     const float height = maximum.y - minimum.y;
     if (width == 0.0f || height == 0.0f)
@@ -614,17 +1039,33 @@ void getIntersection(const Vec2& minimum, const Vec2& maximum, const Vec2& norma
         out.x = maximum.x;
         out.y = maximum.y - t * height;
     }
+#endif
 }
 
-// libaidll.so 0x36C470 (recovered by ai-w1-b-entries for the mouse-turret entries). The cosine is
+// libaidll.so 0x0036C470; engine ELF 0x083FB680. The cosine is
 // clamped twice in the image (same value); the angle to the left normal gives the magnitude, and
 // a negative dot product folds it onto the far half circle.
-float getSignedDiffAngleToDir(const Vec2& a, const Vec2& b)
+CoordinateScalar getSignedDiffAngleToDir(const Vec2& a, const Vec2& b)
 {
     Vec2 normal;
     normal.x = 0.0f;
     normal.y = 0.0f;
     getNormal(a, normal);
+#if DEDICATED && !defined(_MSC_VER)
+    // bf2 083FB680..083FB748; libaidll 0036C470..0036C564.
+    using namespace bf2x87;
+    Real c=add(mul(wide(b.y),wide(normal.y)),mul(wide(b.x),wide(normal.x)));
+    // Both ordered clamps preserve an unordered cosine.
+    for (int i=0;i<2;++i) {
+        if (greater(wide(-1),c)) c=wide(-1);
+        else if (greater(c,wide(1))) c=wide(1);
+    }
+    const Real angle=sub(wide(1.57079637f),wide(bf2x87::libAcosf(store(c)))); // ELF calls 0036C4F3 / 083FB6E6
+    const Real dot=add(mul(wide(b.y),wide(a.y)),mul(wide(b.x),wide(a.x)));
+    if (greaterEqual(dot,wide(0))) return static_cast<CoordinateScalar>(angle);
+    const Real sign=greater(angle,wide(0)) ? wide(1) : less(angle,wide(0)) ? wide(-1) : wide(0);
+    return static_cast<CoordinateScalar>(sub(mul(sign,wide(3.14159274f)),angle));
+#else
     float c = b.x * normal.x + b.y * normal.y;
     if (!(-1.0f <= c))
         c = -1.0f;
@@ -639,12 +1080,27 @@ float getSignedDiffAngleToDir(const Vec2& a, const Vec2& b)
         angle = sign * 3.14159274f - angle;
     }
     return angle;
+#endif
 }
 
 // libaidll.so 0x36C570 (listing). As getSignedDiffAngleToDir with `normal` supplied; the dot product
 // is clamped only when it is ordered and outside [-1, 1], and the flip applies unless b.a >= 0.
-float getSignedDiffAngleToDirWithNormal(const Vec2& a, const Vec2& normal, const Vec2& b)
+CoordinateScalar getSignedDiffAngleToDirWithNormal(const Vec2& a, const Vec2& normal, const Vec2& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // bf2 083FB750..083FB804; libaidll 0036C570..0036C648.
+    using namespace bf2x87;
+    Real c=add(mul(wide(b.x),wide(normal.x)),mul(wide(b.y),wide(normal.y)));
+    for (int i=0;i<2;++i) {
+        if (greater(wide(-1),c)) c=wide(-1);
+        else if (greater(c,wide(1))) c=wide(1);
+    }
+    const Real angle=sub(wide(1.57079637f),wide(bf2x87::libAcosf(store(c)))); // ELF calls 0036C5D6 / 083FB79C
+    const Real dot=add(mul(wide(b.y),wide(a.y)),mul(wide(b.x),wide(a.x)));
+    if (greaterEqual(dot,wide(0))) return static_cast<CoordinateScalar>(angle);
+    const Real sign=greater(angle,wide(0)) ? wide(1) : less(angle,wide(0)) ? wide(-1) : wide(0);
+    return static_cast<CoordinateScalar>(sub(mul(sign,wide(3.14159274f)),angle));
+#else
     float c = b.y * normal.y + b.x * normal.x;
     if (-1.0f > c)
         c = -1.0f;
@@ -659,10 +1115,11 @@ float getSignedDiffAngleToDirWithNormal(const Vec2& a, const Vec2& normal, const
         angle = sign * 3.14159274f - angle;
     }
     return angle;
+#endif
 }
 
-// libaidll.so 0x36C3B0
-float getSignedDiffAngleToDirXZ(const Vec3& a, const Vec3& b)
+// ELF 083FB5E0..083FB623; libaidll 0036C3B0..0036C404: forward ST(0) without a store.
+CoordinateScalar getSignedDiffAngleToDirXZ(const Vec3& a, const Vec3& b)
 {
     Vec2 a2;
     a2.x = a.x;
@@ -673,8 +1130,8 @@ float getSignedDiffAngleToDirXZ(const Vec3& a, const Vec3& b)
     return getSignedDiffAngleToDir(a2, b2);
 }
 
-// libaidll.so 0x36C410
-float getSignedDiffAngleToDirYZ(const Vec3& a, const Vec3& b)
+// ELF 083FB630..083FB675; libaidll 0036C410..0036C466: forward ST(0) without a store.
+CoordinateScalar getSignedDiffAngleToDirYZ(const Vec3& a, const Vec3& b)
 {
     Vec2 a2;
     a2.x = a.y;
@@ -730,93 +1187,165 @@ void flipVec3XZ(Vec3& value)
 }
 
 // ELF 0x36BEC0; engine ELF 0x83FB190.
-float distXZ(const Vec3& a, const Vec3& b)
+CoordinateScalar distXZ(const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateRoot(coordinateSquare(a.x,b.x,a.z,b.z)));
+#else
     return std::sqrt(distXZSqr(a, b));
+#endif
 }
 
 // ELF 0x36BF40; engine ELF 0x83FB200.
-float distXY(const Vec3& a, const Vec3& b)
+CoordinateScalar distXY(const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateRoot(coordinateSquare(a.x,b.x,a.y,b.y)));
+#else
     return std::sqrt(distXYSqr(a, b));
+#endif
 }
 
 // ELF 0x36BF90; engine ELF 0x83FB240.
-float distXYSqr(const Vec3& a, const Vec3& b)
+CoordinateScalar distXYSqr(const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateSquare(a.x,b.x,a.y,b.y));
+#else
     const float x = a.x - b.x;
     const float y = a.y - b.y;
     return x * x + y * y;
+#endif
 }
 
 // ELF 0x36BFC0; engine ELF 0x83FB270.
-float distYZ(const Vec3& a, const Vec3& b)
+CoordinateScalar distYZ(const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateRoot(coordinateSquare(a.y,b.y,a.z,b.z)));
+#else
     return std::sqrt(distYZSqr(a, b));
+#endif
 }
 
 // ELF 0x36C010; engine ELF 0x83FB2B0.
-float distYZSqr(const Vec3& a, const Vec3& b)
+CoordinateScalar distYZSqr(const Vec3& a, const Vec3& b)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateSquare(a.y,b.y,a.z,b.z));
+#else
     const float y = a.y - b.y;
     const float z = a.z - b.z;
     return y * y + z * z;
+#endif
 }
 
 // ELF 0x36C040; engine ELF 0x83FB2E0.
-float magnitudeXY(const Vec3& value)
+CoordinateScalar magnitudeXY(const Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateRoot(coordinateMagnitudeSquare(value.x,value.y)));
+#else
     return std::sqrt(magnitudeXYSqr(value));
+#endif
 }
 
 // ELF 0x36C080; engine ELF 0x83FB310.
-float magnitudeXYSqr(const Vec3& value)
+CoordinateScalar magnitudeXYSqr(const Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateMagnitudeSquare(value.x,value.y));
+#else
     return value.x * value.x + value.y * value.y;
+#endif
 }
 
 // ELF 0x36C0A0; engine ELF 0x83FB330.
-float magnitudeXZ(const Vec3& value)
+CoordinateScalar magnitudeXZ(const Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateRoot(coordinateMagnitudeSquare(value.x,value.z)));
+#else
     return std::sqrt(magnitudeXZSqr(value));
+#endif
 }
 
 // ELF 0x36C0E0; engine ELF 0x83FB360.
-float magnitudeXZSqr(const Vec3& value)
+CoordinateScalar magnitudeXZSqr(const Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateMagnitudeSquare(value.x,value.z));
+#else
     return value.x * value.x + value.z * value.z;
+#endif
 }
 
 // ELF 0x36C100; engine ELF 0x83FB380.
-float magnitudeYZ(const Vec3& value)
+CoordinateScalar magnitudeYZ(const Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateRoot(coordinateMagnitudeSquare(value.y,value.z)));
+#else
     return std::sqrt(magnitudeYZSqr(value));
+#endif
 }
 
 // ELF 0x36C140; engine ELF 0x83FB3B0.
-float magnitudeYZSqr(const Vec3& value)
+CoordinateScalar magnitudeYZSqr(const Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(coordinateMagnitudeSquare(value.y,value.z));
+#else
     return value.y * value.y + value.z * value.z;
+#endif
 }
 
 // ELF 0x36C160; engine ELF 0x83FB3D0.
 void rotateXY(const Vec3& in, Vec3& out, float radians)
 {
     out.z = 0.0f;
-    const float c = std::cos(radians);
+    const float c =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF calls 0036C195 / 083FB3F3
+#else
+std::cos
+#endif
+(radians);
+#if DEDICATED && !defined(_MSC_VER)
+    // bf2 083FB3D0..083FB431; libaidll 0036C160..0036C1D6.
+    using namespace bf2x87;
+    const Real s=wide(bf2x87::libSinf(radians)); // ELF calls 0036C1A0 / 083FB3FE
+    out.x=store(sub(mul(wide(in.x),wide(c)),mul(wide(in.y),s)));
+    out.y=store(add(mul(s,wide(in.x)),mul(wide(c),wide(in.y))));
+#else
     const float s = std::sin(radians);
     out.x = in.x * c - in.y * s;
     out.y = s * in.x + c * in.y;
+#endif
 }
 
 // ELF 0x36C260; engine ELF 0x83FB4B0.
 void rotateYZ(const Vec3& in, Vec3& out, float radians)
 {
     out.x = 0.0f;
-    const float c = std::cos(radians);
+    const float c =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF calls 0036C294 / 083FB4D2
+#else
+std::cos
+#endif
+(radians);
+#if DEDICATED && !defined(_MSC_VER)
+    // bf2 083FB4B0..083FB513; libaidll 0036C260..0036C2D8.
+    using namespace bf2x87;
+    const Real s=wide(bf2x87::libSinf(radians)); // ELF calls 0036C29F / 083FB4DD
+    out.y=store(sub(mul(wide(in.y),wide(c)),mul(wide(in.z),s)));
+    out.z=store(add(mul(s,wide(in.y)),mul(wide(c),wide(in.z))));
+#else
     const float s = std::sin(radians);
     out.y = in.y * c - in.z * s;
     out.z = s * in.y + c * in.z;
+#endif
 }
 
 namespace {
@@ -904,6 +1433,24 @@ int getLineIntersections(const Vec2& a, const Vec2& b, const Vec2& c, const Vec2
 // ELF 0x36BB10; engine ELF 0x83FAE30.
 bool allPointsOnSameLine(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 083FAE30..083FB18B; AI 0036BB10..0036BEBC.
+    const Vec3 first=lineUnit(lineDifference(b,a));
+    Vec3 current=lineUnit(lineDifference(c,a));
+    for (int i=0;i<2;++i) {
+        const Real error=sub(bf2x87::abs(lineDot(lineLoad(first),lineLoad(current))),wide(1));
+        if (greater(lineDot(lineLoad(first),lineLoad(first)),wide(0.001f)) &&
+            greater(lineDot(lineLoad(current),lineLoad(current)),wide(0.001f)) &&
+            greater(bf2x87::abs(error),wide(0.001f))) return false;
+#if defined(BF2_IMAGE_AIDLL)
+        current=lineUnit(lineDifference(d,a),false,true);
+#else
+        current=lineUnit(lineDifference(d,a),true,false);
+#endif
+    }
+    return true;
+#else
     Vec3 first = geometryDifference(b, a);
     normaliseGeometry(first);
     Vec3 current = geometryDifference(c, a);
@@ -919,6 +1466,7 @@ bool allPointsOnSameLine(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3
         normaliseGeometry(current);
     }
     return true;
+#endif
 }
 
 

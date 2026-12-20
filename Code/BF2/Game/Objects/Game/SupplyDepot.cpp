@@ -1,6 +1,9 @@
 // Path: [INFERRED], see SupplyDepot.h.
 // ..0x81BD027; dedicated PE 0x571E60..0x5740A0 (reset 0x5736F0).
 #include "SupplyDepot.h"
+#include "AreaDistanceArithmetic.h"
+#include "../ObjectTickArithmetic.h"
+#include "../ActiveObjectArithmetic.h"
 #include "../../../Core/Ids.h"
 #include "../../../Core/System.h"
 #include "../../../IO/Stream/IStream.h"
@@ -130,6 +133,8 @@ SupplyDepot::SupplyDepot(const SupplyDepotTemplate* objectTemplate)
 #if defined(_MSC_VER)
         // [PLATFORM] PE 0x573A96 multiplies by float bits 0x3D088889; ELF divides by 30.
         m_lastUpdate = static_cast<float>(bf2crt::rand() % tickrate::ticksPerSecond()) * tickrate::tickSeconds();
+#elif DEDICATED
+        m_lastUpdate=object_tick_arithmetic::depotPhase(bf2crt::rand());
 #else
         m_lastUpdate = static_cast<float>(bf2crt::rand() % tickrate::ticksPerSecond()) / tickrate::ticksPerSecondF();
 #endif
@@ -158,18 +163,35 @@ void SupplyDepot::handleUpdate(float, unsigned int)
     // [PLATFORM] PE 0x5736A0 retains the getter's double through subtraction; ELF 0x81BA670
     // stores both first and second reads to float before using them.
     const double now = WorldPref::getWorldTime();
+#elif DEDICATED
+    const float now=bf2x87::store(bf2x87::wide(WorldPref::getWorldTime()));
 #else
     const float now = static_cast<float>(WorldPref::getWorldTime());
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::greater(bf2x87::sub(bf2x87::wide(now),bf2x87::wide(m_lastUpdate)),
+            bf2x87::wide(m_depotTemplate->m_updateInterval)))
+#else
     if (now - m_lastUpdate > m_depotTemplate->m_updateInterval)
+#endif
     {
 #if defined(_MSC_VER)
         const double updateTime = WorldPref::getWorldTime();
+#elif DEDICATED
+        const float updateTime=bf2x87::store(bf2x87::wide(WorldPref::getWorldTime()));
 #else
         const float updateTime = static_cast<float>(WorldPref::getWorldTime());
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+        update(bf2x87::store(bf2x87::sub(bf2x87::wide(updateTime),bf2x87::wide(m_lastUpdate))));
+#else
         update(static_cast<float>(updateTime - m_lastUpdate));
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        m_lastUpdate=bf2x87::store(bf2x87::wide(WorldPref::getWorldTime()));
+#else
         m_lastUpdate = static_cast<float>(WorldPref::getWorldTime());
+#endif
     }
 }
 void SupplyDepot::update(float dt)
@@ -181,18 +203,34 @@ void SupplyDepot::update(float dt)
     {
         if (m_ammo[i] != -1.0f)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_ammo[i]=active_object_arithmetic::regenerate(m_ammo[i],dt,m_depotTemplate->m_ammoRegeneration[i],m_depotTemplate->m_maxAmmo[i]);
+#else
             m_ammo[i] += dt * m_depotTemplate->m_ammoRegeneration[i];
             if (m_ammo[i] > m_depotTemplate->m_maxAmmo[i]) m_ammo[i] = m_depotTemplate->m_maxAmmo[i];
+#endif
         }
         if (m_ammo[i] != 0.0f)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_ammoTime[i]=bf2x87::store(bf2x87::sub(bf2x87::wide(m_ammoTime[i]),bf2x87::wide(dt)));
+#else
             m_ammoTime[i] -= dt;
+#endif
             if (m_ammoTime[i] < 0.0f)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                m_ammoToGive[i]=active_object_arithmetic::depotAmount(m_ammoTime[i],m_depotTemplate->m_ammoRate[i]);
+#else
                 m_ammoToGive[i] = static_cast<int>(-m_ammoTime[i] * m_depotTemplate->m_ammoRate[i]);
+#endif
                 if (m_ammoToGive[i] > 0)
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    m_ammoTime[i]=active_object_arithmetic::depotTime(m_ammoTime[i],m_ammoToGive[i],m_depotTemplate->m_inverseAmmoRate[i]);
+#else
                     m_ammoTime[i] += static_cast<float>(m_ammoToGive[i]) * m_depotTemplate->m_inverseAmmoRate[i];
+#endif
                     m_hasAmmo = true;
                 }
             }
@@ -204,10 +242,18 @@ void SupplyDepot::update(float dt)
         {
             if (m_health != -1.0f)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                m_health=active_object_arithmetic::regenerateHealth(m_health,dt,m_depotTemplate->m_healthRegeneration,m_depotTemplate->m_maxHealth);
+#else
                 m_health += dt * m_depotTemplate->m_healthRegeneration;
                 if (m_health > m_depotTemplate->m_maxHealth) m_health = m_depotTemplate->m_maxHealth;
+#endif
             }
+#if DEDICATED && !defined(_MSC_VER)
+            m_healthToGive=active_object_arithmetic::tickProduct(dt,m_depotTemplate->m_healRate);
+#else
             m_healthToGive = dt * m_depotTemplate->m_healRate;
+#endif
         }
         workOnSoldiers();
     }
@@ -217,8 +263,12 @@ void SupplyDepot::update(float dt)
             for (std::size_t i = 0; i < m_repair.size(); ++i)
                 if (m_repair[i] != -1.0f)
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    m_repair[i]=active_object_arithmetic::regenerate(m_repair[i],dt,m_depotTemplate->m_repairRegeneration[i],m_depotTemplate->m_maxRepair[i]);
+#else
                     m_repair[i] += dt * m_depotTemplate->m_repairRegeneration[i];
                     if (m_repair[i] > m_depotTemplate->m_maxRepair[i]) m_repair[i] = m_depotTemplate->m_maxRepair[i];
+#endif
                 }
         workOnVehicles();
     }
@@ -242,6 +292,18 @@ void SupplyDepot::reloadAmmo(IObject* object)
                 if (m_ammoToGive[i] && weapon->getAmmoType() != m_depotTemplate->m_ammoTypes[i]) continue;
                 if (m_ammo[i] == -1.0f)
                     weapon->reloadAmmo(m_ammoToGive[i], false);
+#if DEDICATED && !defined(_MSC_VER)
+                else if (active_object_arithmetic::limitedAmmo(m_ammo[i],m_ammoToGive[i]))
+                {
+                    const unsigned unused=weapon->reloadAmmo(bf2x87::lowUInt32(bf2x87::wide(m_ammo[i])),false);
+                    m_ammo[i]=active_object_arithmetic::ammoLeft(m_ammo[i],m_ammoToGive[i],unused,true);
+                }
+                else
+                {
+                    const unsigned unused=weapon->reloadAmmo(m_ammoToGive[i],false);
+                    m_ammo[i]=active_object_arithmetic::ammoLeft(m_ammo[i],m_ammoToGive[i],unused,false);
+                }
+#else
                 else if (m_ammo[i] <= static_cast<float>(m_ammoToGive[i]))
                 {
                     const unsigned int unused = weapon->reloadAmmo(static_cast<unsigned int>(m_ammo[i]), false);
@@ -252,6 +314,7 @@ void SupplyDepot::reloadAmmo(IObject* object)
                     const unsigned int unused = weapon->reloadAmmo(m_ammoToGive[i], false);
                     m_ammo[i] -= static_cast<float>(m_ammoToGive[i]) - static_cast<float>(unused);
                 }
+#endif
             }
         }
     }
@@ -276,7 +339,11 @@ void SupplyDepot::repairVehicle(IObject* object)
         {
             // Preserve the shipped integer truncations and the amount sent to heal, including
             // sending the whole requested amount even if the missing health is smaller.
+#if DEDICATED && !defined(_MSC_VER)
+            const bool limited=active_object_arithmetic::limitedRepair(m_repair[i],m_depotTemplate->m_repairRate[i]);
+#else
             const bool limited = m_repair[i] <= m_depotTemplate->m_repairRate[i];
+#endif
 #if defined(_MSC_VER)
             const float amount = limited ? m_repair[i] : m_depotTemplate->m_repairRate[i];
 #endif
@@ -287,11 +354,23 @@ void SupplyDepot::repairVehicle(IObject* object)
             // /0x573054 snapshots before them.
             const float amount = limited ? m_repair[i] : m_depotTemplate->m_repairRate[i];
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+            const int leftover=active_object_arithmetic::repairLeftover(amount,maximum,current);
+#else
             const int leftover = static_cast<int>(amount - (maximum - current));
+#endif
             const float rereadAmount = limited ? m_repair[i] : m_depotTemplate->m_repairRate[i];
+#if DEDICATED && !defined(_MSC_VER)
+            const int used=active_object_arithmetic::repairUsed(rereadAmount,leftover);
+#else
             const int used = static_cast<int>(leftover < 0 ? rereadAmount : rereadAmount - static_cast<float>(leftover));
+#endif
             armor->heal(rereadAmount);
+#if DEDICATED && !defined(_MSC_VER)
+            m_repair[i]=active_object_arithmetic::repairStock(m_repair[i],used);
+#else
             m_repair[i] -= static_cast<float>(used);
+#endif
         }
         return;
     }
@@ -311,7 +390,16 @@ void SupplyDepot::workOnSoldiers()
         if (!player->getIsAlive()) continue;
         IObject* soldier = player->getDefaultVehicle();
         if (!soldier) continue;
+#if DEDICATED && !defined(_MSC_VER)
+        if (soldier->getParent())
+        {
+            const IObject* soldierRoot=getRootParent(soldier); // ELF 081BA2FC
+            const IObject* depotRoot=getRootParent(this); // 081BA309
+            if (soldierRoot!=depotRoot) continue;
+        }
+#else
         if (soldier->getParent() && getRootParent(soldier) != getRootParent(this)) continue;
+#endif
         if (player->getTeam() != m_team && m_team != 0) continue;
 #if defined(_MSC_VER)
         // [PLATFORM] PE 0x572530/0x572539 reads target first; ELF 0x81BA32E reads depot first.
@@ -321,9 +409,14 @@ void SupplyDepot::workOnSoldiers()
         const Vec3& position = getAbsolutePosition();
         const Vec3& target = soldier->getAbsolutePosition();
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real range=area_distance_arithmetic::distance(position,target);
+        if (!bf2x87::greater(range,bf2x87::wide(m_depotTemplate->m_radius)))
+#else
         const float dx = target.x-position.x, dy = target.y-position.y, dz = target.z-position.z;
         // Both ports admit unordered comparisons; <= would change the NaN branch.
         if (!(std::sqrt(dx*dx+dy*dy+dz*dz) > m_depotTemplate->m_radius))
+#endif
         {
             if (m_hasAmmo && canReload) reloadAmmo(soldier);
             if (m_hasHeal && canHeal) healSoldier(soldier);
@@ -355,8 +448,13 @@ void SupplyDepot::workOnVehicles()
         const Vec3& position = getAbsolutePosition();
         const Vec3& target = object->getAbsolutePosition();
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real range=area_distance_arithmetic::distance(position,target);
+        if (!bf2x87::greater(range,bf2x87::wide(m_depotTemplate->m_radius)))
+#else
         const float dx = target.x-position.x, dy = target.y-position.y, dz = target.z-position.z;
         if (!(std::sqrt(dx*dx+dy*dy+dz*dz) > m_depotTemplate->m_radius))
+#endif
         {
             if (m_hasAmmo && canReload) reloadAmmo(object);
             if (m_hasRepair && canRepair) repairVehicle(object);
@@ -374,6 +472,8 @@ void SupplyDepot::reset()
 #if defined(_MSC_VER)
     // uses the same multiply as its constructor; ELF uses division.
     m_lastUpdate = static_cast<float>(bf2crt::rand() % tickrate::ticksPerSecond()) * tickrate::tickSeconds();
+#elif DEDICATED
+    m_lastUpdate=object_tick_arithmetic::depotPhase(bf2crt::rand());
 #else
     m_lastUpdate = static_cast<float>(bf2crt::rand() % tickrate::ticksPerSecond()) / tickrate::ticksPerSecondF();
 #endif

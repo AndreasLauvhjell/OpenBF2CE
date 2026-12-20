@@ -130,8 +130,8 @@ public:
     virtual int  collectAdditionalSquadResources(int amount, int side, ISAI* sai);
                                                                    // slot 24,
     virtual bool releaseSurplus(int side);                         // slot 25, ELF 0x33A6A0
-    virtual float gravity(const Vec3& position, int side);         // slot 26,
-    virtual float gravity(const Vec2& position, int side);         // slot 27,
+    virtual CoordinateScalar gravity(const Vec3& position, int side); // slot 26
+    virtual CoordinateScalar gravity(const Vec2& position, int side); // slot 27
     virtual bool retainBot(int side, int a, ISAI* sai);            // slot 28,
     virtual float getXExtent(int side) const;                      // slot 29,
     virtual float getZExtent(int side) const;                      // slot 30,
@@ -140,7 +140,7 @@ public:
                           int unit, ISAI* sai);                    // slot 32, ELF 0x33C340
 
     // Additional virtual overload declared after the inherited slots.
-    virtual float gravity(float distance, int side);               // slot 33,
+    virtual CoordinateScalar gravity(float distance, int side);   // slot 33; ELF 0033AA80 returns live.
 
     // Non-virtual area operations called by AIStrategicObjectManager and the console bindings.
     void addFlankPosition(Vec3 first, Vec3 second);                // ELF 0x338EC0

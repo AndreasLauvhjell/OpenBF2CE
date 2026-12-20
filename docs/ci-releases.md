@@ -114,7 +114,7 @@ from them.
 | `openbf2-windows.zip` | `x64\` the x64 client, `server\` the x86 dedicated server, `editor\` the x86 editor, `licenses\`, `LICENSE`, `README.txt`, `build-info.json`; no 64-bit `d3dx9_25.dll` (required separately for the client). Release runs sign its programs and DLLs when signing is configured ([Windows signing](#windows-signing)) |
 | `openbf2-linux.zip` | the x64 dedicated server: `bf2`, `libdice_py.so`, `libaidll.so`, `licenses/`, `LICENSE`, `README.txt`, `build-info.json` |
 | `openbf2-linux-x86_64-client.tar.gz` | `OpenBF2/`: the Qt installer/launcher, native Vulkan client, bundled runtime, setup manifests, licenses and checked provenance; no game media or user profiles |
-| `openal-soft-1.25.2.tar.bz2` | the pinned LGPL source tarball for the Windows x64 client's `BF2OpenAL.dll` ([OpenAL Soft](#openal-soft-in-the-windows-clients)); with the patches in `licenses/OpenAL-Soft-patches` it is the exact source. Opt-in x86 builds use the same tarball and patches |
+| `openal-soft-1.25.2.tar.bz2` | the pinned LGPL source of every client's OpenAL Soft ([library contract](#openal-soft-in-every-client)), including the shipped Windows x64 `BF2OpenAL.dll` and opt-in x86 builds; with the bundled `OpenAL-Soft-patches` it is the exact source |
 
 Each asset has a `.sha256` beside it. Releases do not carry the per-architecture Windows ZIPs,
 the x64 Windows server (PunkBuster's server library exists only as 32-bit `pbsv.dll`), the
@@ -155,7 +155,7 @@ written. The `Windows package` job runs it on Ubuntu after both Windows jobs and
 `release-windows` artifact; on release runs it also waits for the `Windows installer` job and, when that job signed,
 takes the ZIPs it signed ([Windows signing](#windows-signing)).
 
-All three setup checkouts are pinned to `c9e9994b5ec509fa1f115d530f263677f4e22c97`
+All three setup checkouts are pinned to `d6a1fec50ea70626fa8f19d0b01841c908f67d10`
 in `build.yml` (Windows installer, macOS app, Linux `LINUX_SETUP_REVISION`).
 The setup app carries the OpenBF2 release as its version. On a tag or release run the three jobs that build it
 (the Windows installer, the macOS app and the Linux client) take the tag without its `v` (`v0.3.0-rc2` gives
@@ -269,7 +269,104 @@ editor) carries the Visual C++ runtime app-local, beside its executable, as reta
   `https://aka.ms/vs/17/redist.txt`). Each Windows package carries
   `licenses/Microsoft-VC-Runtime.txt`, which names the files, their origin and those terms.
 
-### OpenAL Soft in the Windows clients
+### OpenAL Soft in every client
+
+`[CHOSEN, not recovered]` Every client uses OpenAL Soft 1.25.2 with `ALSOFT_EAX=ON`
+and the same ordered patches from `Code/Build/openal-soft-patches/`, built by
+`Code/Build/build_openal_soft.py`. Dedicated servers have no OpenAL dependency.
+
+| Platform | Build and bundled file | Provider loading |
+| --- | --- | --- |
+| Windows x86/x64 | MSVC/Ninja, `BF2OpenAL.dll` | Windows application-folder lookup; explicit System OpenAL still uses `OpenAL32.dll`. |
+| Linux | Native C++/Unix Makefiles, `libopenal.so.1`, ALSA and PulseAudio backends | Absolute executable directory first, then `../lib/`; no system-library fallback. |
+| macOS | AppleClang/Unix Makefiles, `libopenal.1.dylib`, required CoreAudio backend | Absolute executable directory first, then `../Frameworks/`; no Apple framework fallback. |
+
+On POSIX non-system rows require the bundled library. On macOS and Linux the two System
+OpenAL rows load no library and are refused, even with a system library installed or
+`allow-any-system-openal` enabled. Windows retains its installed `OpenAL32.dll` lookup
+and the game's original EAX 5 acceptance test. The bundle never unlocks UltraHigh on POSIX.
+Non-system rows pass a null
+device name because upstream's `DirectSound*`/`MMSYSTEM` aliases exist only on Windows.
+The provider table and its saved indices stay intact. EAX detection, preset loading and
+listener/source updates remain shared client code. The EAX API uses fixed-width 32-bit
+integers even on LP64 hosts (112-byte listener, 72-byte source blocks).
+On every platform the preset parser reproduces MSVCR71 `atol`'s modulo-2^32 accumulation
+and negation before assigning EAX fields, including oversized text and unsigned flags.
+Float fields still call `atof` and narrow its double result to float: BF2Audio's import
+`0x100391BC` is MSVCR71 `atof` (`0x7C354E3D`). The original decimal conversion returns
+signed infinity on overflow and signed zero on extreme underflow, as the native path does;
+the inspected City/Openlandscape presets use finite decimal values. Legacy non-decimal
+syntax is not normalized here: MSVCR71 accepts `D` exponents but rejects `inf`, `nan` and
+hexadecimal floats, unlike current runtimes. No float conversion policy is changed.
+
+macOS uses deployment target 11.0, equal to the client preset. The script supports thin
+`--arch arm64` and `--arch x86_64` stages for CI's `lipo` merge, or `--arch universal` for
+one universal library build. All optional device backends other than CoreAudio are disabled;
+upstream's Null and loopback backends remain available. `0002-coreaudio-callback-diagnostic.patch`
+keeps Clang's `nonblocking` callback-conversion diagnostic as a warning for `coreaudio.cpp`
+only. OpenAL otherwise promotes it to an error even with `ALSOFT_WERROR=OFF`; changing the
+deployment target does not change the SDK's callback typedef. The patch changes no runtime
+behavior and leaves other platforms' objects unchanged.
+
+Linux's pinned SDK calls the same builder, verifies its pinned archive against the SDK lock,
+and retains its stage under `share/openbf2/openal-soft`. Artifact staging verifies the
+current patch record and library identity before stripping and setting relative RPATHs.
+All package stages must record the matching platform, architecture and compiler CMake reports;
+macOS stages must also record the client's deployment target and required CoreAudio backend.
+It copies the exact archive, patches and COPYING into `share/licenses/`, with
+`lib/OpenAL-Soft-NOTICE.txt` beside the library. The workflow runs the loopback EAX check
+against the SDK library before artifact packaging. SDK cache inputs include the shared
+build script and patches.
+
+`Code/Tests/openal_loader_runtime.py` relocates `bf2_openal_loader_probe` and checks
+adjacent-library preference, the alternate package folder, refusal of a missing bundle
+despite a search-path library, and refusal of an unloadable adjacent copy. The native macOS
+and Linux workflow legs run it without an output device.
+It requires the explicit System OpenAL refusal with and without a bundle, after a bundle
+was loaded, and with an installed search-path library. A constructor canary proves the
+search-path library is loadable but never loaded by a System row on either POSIX platform.
+`bf2_eax_reverb_check` drives the game's real provider initialization, preset parser, listener
+update, WAV loading, scheduler and sample playback against the staged library's loopback
+device. It uses native EAX blocks, checks modulo-2^32 integer parsing, and compares mono,
+stereo and plain music-style source tails. A synthetic preset supplies all content; the
+world raycasts and music worker are not executed. The standalone
+`bf2_openal_eax_stereo_check` also checks streaming-buffer cleanup.
+Without a library path, both EAX checks print a one-line skip reason and exit 77.
+The loader probe requires its Python driver and stays outside `*_check` discovery.
+
+macOS per-architecture client ZIPs carry the dylib, `OpenAL-Soft-NOTICE.txt`,
+`licenses/OpenAL-Soft-COPYING.txt` and `licenses/OpenAL-Soft-patches/`; the exact source archive
+and checksum accompany the ZIPs. The workflow merges the dylibs with the other universal
+client images and passes notices and sources to the setup application. Standalone release
+signing includes the dylib and updates its staged copy before packaging.
+The macOS notice locates the library at `Contents/MacOS/libopenal.1.dylib`, with source
+materials at `Contents/Resources/OpenAL-Soft/`. It documents replacing the library and
+re-signing a copy outside `/Applications` ad hoc without the hardened runtime. The changed
+app identity makes macOS ask for microphone permission again; the notice explains the
+Gatekeeper/quarantine implications. Universal notices carry this procedure once after both
+architecture build records. Released apps retain library
+validation; no disable-library-validation entitlement is added.
+
+The separate installer repository must extend its fixed three-file macOS contract: embed
+`libopenal.1.dylib` in `Contents/MacOS` beside `bf2_client`, verify both architectures and its
+system-only dependencies, sign it before the enclosing app (Developer ID, hardened runtime,
+timestamp and the app's Team ID for releases; ad-hoc for local builds), and preserve
+`OpenAL-Soft-NOTICE.txt`, `licenses/OpenAL-Soft-COPYING.txt`, `licenses/OpenAL-Soft-patches/`
+and `openal-soft-1.25.2.tar.bz2` under `Contents/Resources/OpenAL-Soft/`. Its embed, bundle,
+signing and disk-image fixtures must include those inputs. Its pinned revision must then
+be updated in this workflow. Until that contract is updated, the app distribution is incomplete.
+Linux's installer must retain the artifact's source/patch notices and `lib/libopenal.so.1`
+without substituting the host copy. No installer source is maintained here.
+
+Developer builds have the same load contract: a missing library produces the existing
+provider-load warning and disables audio; it never silently selects an EAX-less framework.
+Run the shared script with `--platform macos|linux`, `--arch`, `--stage-dir <build>/openal-soft`,
+`--work-dir <build>/openal-work`, and `--client-dir <build>/bin_macos|bin_linux`. `--tarball`
+uses a local checksum-verified archive. See [building](building.md) for device-free commands.
+
+#### Windows details
+
+<a id="openal-soft-in-the-windows-clients"></a>
 
 `[CHOSEN, not recovered]` Retail's `BF2OpenAL.dll` is Creative's 32-bit OpenAL wrapper, renamed.
 An x64 process cannot load it. The Windows x64 client package and each opt-in x86 client
@@ -295,6 +392,8 @@ their legacy device names to its default device and implements the EAX extension
   sounds (issue 82; reason and addresses in
   [reconstruction choices](reconstruction-choices.md)). The device-free
   `bf2_openal_eax_stereo_check` verifies the staged DLL (see **Check** below).
+  `0002-coreaudio-callback-diagnostic.patch` keeps the macOS callback warning visible; it
+  changes no Windows object.
 - **Build.** CMake/Ninja with MSVC, in each leg that builds a client, for its architecture: `LIBTYPE=SHARED`,
   `ALSOFT_EAX=ON`, the static MSVC runtime (`FORCE_STATIC_VCRT=ON`,
   `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`; the script checks that the DLL has no VC++ runtime
@@ -324,8 +423,8 @@ their legacy device names to its default device and implements the EAX extension
 - **Check.** `bf2_openal_eax_stereo_check <library>` loads an OpenAL Soft, renders through
   `ALC_SOFT_loopback` (no audio device, no output) under an indoor EAX 3 room set as
   `OpenALProvider::updateReverb` sets it, and requires a reverb tail after 200 ms for a mono
-  source and none for a stereo one. It needs a library built with `ALSOFT_EAX=ON`, which only
-  the Windows stage is; the unpatched 1.25.2 fails it. Build the target, then run
+  source and none for a stereo one. It needs a library built with `ALSOFT_EAX=ON`, as every
+  client stage is; the unpatched 1.25.2 fails it. Build the target, then run
   `<build>\bf2_openal_eax_stereo_check.exe <build>\openal-soft\BF2OpenAL.dll`. The gate is
   that explicit run: the x64 CI leg does it right after building the stage; the x86 leg
   does so only when its client is enabled. A local Windows client build should do the
@@ -567,6 +666,13 @@ event is a published release or the ref is a `v*` tag (`BF2_RELEASE_SIGNING` in
 jobs use the protected environment `release`; pull requests, branch pushes and forks
 run without an environment and never see its secrets. A release run with missing
 secrets fails instead of shipping ad-hoc binaries.
+
+The two jobs run on the hosted `macos-15` image. When the repository variable `MACOS_RUNNER`
+holds a runner label, runs other than pull requests use that runner instead. A leg's checks
+run only where the runner's architecture is the leg's own: an Apple silicon runner checks the
+arm64 leg and an Intel runner the x86_64 leg, and the other leg is built without being run.
+Such a runner brings Homebrew, Perl and rustup itself; the jobs install only the Homebrew
+formulae and the Perl module that are missing and upgrade nothing.
 
 `build.yml` is a reusable workflow, and a reusable workflow only receives environment
 secrets when its caller passes secrets on, so `ci.yml` and `release.yml` call it with

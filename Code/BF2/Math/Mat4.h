@@ -23,6 +23,11 @@ struct Mat4
                                         // hands it to the geometry to hide a part
     static const Mat4& getTexScaleBias();
     Mat4 operator*(const Mat4& rhs) const;
+#if !DEDICATED
+    void operator*=(const Mat4& rhs);
+    void transformPoint(Vec3& point) const;
+#endif
+    void transformPoint(const Vec3& point, Vec3& out) const;
     void mult(const Mat4& lhs, const Mat4& rhs);
 
     // Writes all sixteen elements of lhs * rhs. Use the specialized products only for their narrower contracts.
@@ -43,7 +48,8 @@ struct Mat4
 
 
 // Parses and prints four bracketed rows of four slash-separated floats in memory order.
-// [CHOSEN] Stream-operator packaging. Malformed first-use input can differ from the original identity-initialized parser.
+// [CHOSEN] Stream-operator packaging. The Vec4 extractor's initialized temporary
+// gives malformed first-use input a defined fallback; retail leaves it unwritten.
 
 std::istream& operator>>(std::istream& in, Mat4& m);
 std::ostream& operator<<(std::ostream& out, const Mat4& m);
@@ -51,6 +57,10 @@ std::ostream& operator<<(std::ostream& out, const Mat4& m);
 // Gets Euler angles in Z, X, Y degree order. Script-facing rotation reverses and negates this order.
 void getRotationZXY(const Mat4& m, float& zDegrees, float& xDegrees, float& yDegrees);
 void setRotationZXY(Mat4& m, float zDegrees, float xDegrees, float yDegrees);
+#if !DEDICATED
+// Script-facing rotation uses negated Z, Y, X components.
+void setObjectRotation(Mat4& m, const Vec3& rotation);
+#endif
 
 // Overwrites the complete matrix, including translation, with the requested rotation.
 void setRotateXDeg(Mat4& m, float degrees);

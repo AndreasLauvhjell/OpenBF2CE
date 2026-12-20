@@ -1,6 +1,9 @@
 // Animation trigger lifecycle, tree structure, playback, and script serialization.
 
 #include "Trigger.h"
+#include "../../Platform/X87Compat.h"
+#include <cstdint>
+#include <cstring>
 
 #include "AnimationSystem.h"
 #include "Bundle.h"
@@ -169,6 +172,22 @@ IdleTrigger::IdleTrigger()
 {
 }
 Trigger::TriggerType IdleTrigger::getType() const { return TRIGGERTYPE_IDLE; }
+#if !DEDICATED
+// BF2.exe 0x007F29FC. Nonvirtual member; name/header placement [INFERRED].
+// The idleTime executor passes this IdleTrigger and a const two-float value.
+void IdleTrigger::setIdleTime(const hfe::Vec2& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand maximum = bf2x87::wideQuiet(value.y);
+    std::uint32_t minimum;
+    std::memcpy(&minimum, &value.x, sizeof(minimum));
+    m_idleTimeMax = bf2x87::store(maximum);
+    std::memcpy(&m_idleTimeMin, &minimum, sizeof(minimum));
+    std::memcpy(&m_nextIdleTime, &value.x, sizeof(m_nextIdleTime));
+}
+#endif
 std::string IdleTrigger::getTypeName() const      { return std::string("IdleTrigger"); }
 
 MessageTrigger::MessageTrigger()
@@ -431,7 +450,12 @@ void MovementTrigger::applyAnimations(AnimationSystem& system)
             forward = -1.0f;
         else if (forward > 1.0f)
             forward = 1.0f;
-        const float blend = asinf(forward) * 0.63661975f;                    // * 2/pi
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08353F17..08353F53: multiply before the float argument store.
+        const float blend = bf2x87::store(bf2x87::mul(bf2x87::libAsinf(forward), bf2x87::wide(0.63661975f))); // ELF calls 08353F17
+#else
+        const float blend = asinf(forward) * 0.63661975f;
+#endif
         const bool backward = system.m_movement.z < -0.01f;
         const int side = (system.m_movement.x < 0.01f ? 1 : 0) + 2;           // +0x14
         if (player->m_blendIndexA == -1)

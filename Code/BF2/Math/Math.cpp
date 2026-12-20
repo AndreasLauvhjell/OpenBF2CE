@@ -4,12 +4,20 @@
 #include <iostream>
 
 #include "Math.h"
+#include "ProportionalArithmetic.h"
 
 #include <cmath>
 
 namespace dice {
 namespace hfe {
 
+#if !DEDICATED
+// BF2.exe 0x00464640; name [INFERRED]. Both branches use signed IDIV.
+int signedModulo(int value, int divisor)
+{
+    return value < 0 ? value % divisor + divisor : value % divisor;
+}
+#endif
 
 // Initialization succeeds without allocating resources.
 // ELF 0x49BAA0; bf2 0x83B7EF0.
@@ -41,11 +49,14 @@ void PController::init(const float* target, float rate)
 
 // Does nothing without a target. Thresholds are strict; the negative clamp selects error for NaN.
 // Negative steps and rates are accepted.
-// ELF 0x49BC00; bf2 0x83B7FC0. [PLATFORM] The two x87 builds spill different intermediate
-// values around fabs; native float arithmetic follows their shared source-level operations.
+// ELF 0x49BC00; bf2 0x83B7FC0. [PLATFORM] The two ELF images spill different
+// intermediate values around fabs; the dedicated engine retains its live error below.
 // BF2.exe 0x006DBDE0: FILD steps, FMUL rate, FMUL error; dedicated ELF keeps its own ordering.
 void PController::update(int steps)
 {
+#if DEDICATED && !defined(_MSC_VER) && !defined(BF2_IMAGE_AIDLL)
+    if (m_target) proportional_arithmetic::step(*m_target,m_rate,steps,m_value);
+#else
     if (!m_target)
         return;
     const float error = *m_target - m_value;
@@ -83,12 +94,16 @@ void PController::update(int steps)
     m_value += change;
     if (std::fabs(m_value) < 0.000099999997f)
         m_value = 0.0f;
+#endif
 }
 
 // bf2 ELF 0x83B9710; this helper has no symbol in libaidll.
 #if !defined(BF2_IMAGE_AIDLL)
-float smooth_in_out(float current, float target, float* velocity, float smoothTime, float dt)
+SmoothingResult smooth_in_out(float current, float target, float* velocity, float smoothTime, float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return smoothing_arithmetic::step(current,target,velocity,smoothTime,dt);
+#else
     const float omega = 2.0f / smoothTime;
     const float x = omega * dt;
     const float exp = 1.0f / (1.0f + x + 0.47999999f * x * x + 0.235f * x * x * x);
@@ -100,6 +115,7 @@ float smooth_in_out(float current, float target, float* velocity, float smoothTi
     if (std::fabs(*velocity) < 0.000099999997f)
         *velocity = 0.0f;
     return target + (change + temp) * exp;
+#endif
 }
 #endif
 

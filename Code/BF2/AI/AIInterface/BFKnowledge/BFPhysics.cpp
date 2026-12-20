@@ -22,6 +22,7 @@ IAIPhysics::IAIPhysics()
 }
 
 // ELF 0x840E890 / 0x840E910 / 0x840E990.
+// BF2.exe 0x00826910; dedicated PE 0x00753650; ELF 0x840E890.
 IAIPhysics::~IAIPhysics()
 {
     if (CommonSingletonServer::m_iaiPhysics == this)

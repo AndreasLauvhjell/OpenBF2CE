@@ -294,6 +294,7 @@ GameSpyBackend::GameSpyBackend(MatchMakingServer::Server* mmServer)
 #endif
 }
 
+// BF2.exe 0x005A16B0; dedicated PE 0x00616E90: deleting form with member/base cleanup inlined.
 GameSpyBackend::~GameSpyBackend()
 {
     if (m_isInitialized)

@@ -5,6 +5,7 @@
 #define GAME_OBJECTS_WEAPONS_DEVIATIONCOMPONENTS_SOLDIERDEVIATIONCOMP_H
 
 #include "DeviationComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -29,6 +30,10 @@ public:
     virtual void reset();
     virtual float getMinDeviation() const;
     virtual float getMaxDeviation() const;
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native carrier for unspilled ST(0), without a virtual-slot change.
+    bf2x87::Real getMaxDeviationExtended() const;
+#endif
     virtual void setAIDeviation(float deviation);
 
 private:

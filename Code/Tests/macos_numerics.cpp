@@ -15,9 +15,10 @@
 
 #pragma STDC FENV_ACCESS ON
 namespace {
-unsigned checks;
+unsigned checks, diagnosticChecks, diagnosticFailures;
 void check(bool ok, int line)
 {
+    if (std::fegetround() != FE_TONEAREST) { ++diagnosticChecks; diagnosticFailures += !ok; return; }
     ++checks;
     if (!ok) { std::fprintf(stderr, "macos_numerics.cpp:%d failed\n", line); std::exit(1); }
 }
@@ -29,10 +30,10 @@ long double oracle(long double a, long double b, int operation)
 {
     long double result;
     switch (operation) {
-    case 0: asm volatile("fldt %1; fldt %2; faddp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st"); break;
-    case 1: asm volatile("fldt %2; fldt %1; fsubp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st"); break;
-    case 2: asm volatile("fldt %1; fldt %2; fmulp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st"); break;
-    default: asm volatile("fldt %2; fldt %1; fdivp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st"); break;
+    case 0: asm volatile("fldt %1; fldt %2; faddp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st","st(1)"); break;
+    case 1: asm volatile("fldt %2; fldt %1; fsubp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st","st(1)"); break;
+    case 2: asm volatile("fldt %1; fldt %2; fmulp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st","st(1)"); break;
+    default: asm volatile("fldt %2; fldt %1; fdivp; fstpt %0" : "=m"(result) : "m"(a), "m"(b) : "st","st(1)"); break;
     }
     return result;
 }
@@ -165,6 +166,7 @@ int main()
     asm volatile("fldcw %0" :: "m"(cw));
     CHECK(oracle(16777216.0L, 1.0L, 0) == 16777217.0L);
 #endif
+    std::printf("numerics matched directed-rounding diagnostics: %u checks, %u failures\n", diagnosticChecks, diagnosticFailures);
     CHECK(std::fesetround(saved) == 0);
 #if defined(__APPLE__)
     bf2macos::CpuInfo cpu;

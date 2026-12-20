@@ -143,6 +143,9 @@ SetVariableSineAction::SetVariableSineAction() : m_brakingDistance(0.0f) {}
 // BF2.exe 0x00833090
 TypeDescriptor* SetVariableSineAction::getClassType()
 {
+    // BF2.exe 0x00832E50 addInstance.
+    // BF2.exe 0x00832E60 removeInstance.
+    // BF2.exe 0x00832E70 getInstanceCount.
     static ClassTypeDescriptor<SetVariableSineAction, SetVariableSoftAction>
         type("dice::meme::SetVariableSineAction");
     return &type;

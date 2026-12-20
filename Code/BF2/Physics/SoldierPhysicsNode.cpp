@@ -1,6 +1,9 @@
 // Path:     [INFERRED] Physics/SoldierPhysicsNode.cpp - see the header.
 
 #include "SoldierPhysicsNode.h"
+#include "../Platform/X87Compat.h"
+#include "DragArithmetic.h"
+#include "SoldierArithmetic.h"
 
 #include <math.h>
 
@@ -11,6 +14,7 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/Game/Soldier.h"   // updateLatencyState samples getPose() (+0x278)
 #include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -133,6 +137,7 @@ const Mat4& SoldierPhysicsNode::getPrevTransformation() const
     return m_prevTransformation;
 }
 
+// BF2.exe 0x006EA310; dedicated PE 0x0069F740; ELF 0x08376CB0.
 void SoldierPhysicsNode::setPrevTransformation(const Mat4& m)
 {
     m_prevTransformationIsObjects = false;
@@ -177,6 +182,11 @@ void SoldierPhysicsNode::addFrictionAtAbsolutePosition(const Vec3&, const Vec3& 
 {
     if (!m_enabled)
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    m_positionalFriction=soldier_arithmetic::frictionMean(m_positionalFriction,f,m_frictionCount);
+    const unsigned int next=static_cast<unsigned int>(m_frictionCount)+1u;
+    std::memcpy(&m_frictionCount,&next,sizeof(next));
+#else
     const float n = static_cast<float>(m_frictionCount);
     const float sz = m_positionalFriction.z * n + f.z;
     const float sx = m_positionalFriction.x * n + f.x;
@@ -186,6 +196,7 @@ void SoldierPhysicsNode::addFrictionAtAbsolutePosition(const Vec3&, const Vec3& 
     m_positionalFriction.y = sy * inv;
     m_positionalFriction.z = sz * inv;
     ++m_frictionCount;
+#endif
 }
 
 // / : this class's simple positional drag. Like the
@@ -193,6 +204,23 @@ void SoldierPhysicsNode::addFrictionAtAbsolutePosition(const Vec3&, const Vec3& 
 // acceleration call and no epsilon snap. Both retail ports preserve the component-wise arithmetic.
 void SoldierPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08375AA0..0x08375BCA. The scaled velocity spills across getWind.
+    using namespace bf2x87;
+    if (!m_enabled) return;
+    const Vec3 scaled{store(mul(wide(m_positionalSpeed.x),wide(dragMod))),
+        store(mul(wide(m_positionalSpeed.y),wide(dragMod))),
+        store(mul(wide(dragMod),wide(m_positionalSpeed.z)))};
+    const Vec3 wind=physicsSystem()->getWind();
+    const Real inv=div(wide(1),wide(m_mass));
+    const auto drag=[&](float v,float w) {
+        return mul(mul(mul(mul(mul(sub(wide(v),wide(w)),wide(3.1415927f)),wide(radius)),
+            wide(radius)),wide(m_drag)),inv);
+    };
+    m_positionalAcceleration.x=store(sub(wide(m_positionalAcceleration.x),drag(scaled.x,wind.x)));
+    m_positionalAcceleration.y=store(sub(wide(m_positionalAcceleration.y),drag(scaled.y,wind.y)));
+    m_positionalAcceleration.z=store(sub(wide(m_positionalAcceleration.z),drag(scaled.z,wind.z)));
+#else
     if (!m_enabled)
         return;
     const Vec3 wind = physicsSystem()->getWind();
@@ -206,6 +234,7 @@ void SoldierPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
     m_positionalAcceleration.x = m_positionalAcceleration.x - ax * invMass;
     m_positionalAcceleration.y = m_positionalAcceleration.y - ay * invMass;
     m_positionalAcceleration.z = m_positionalAcceleration.z - az * invMass;
+#endif
 }
 
 // updatePositionalDragAdvanced - / This is the
@@ -221,6 +250,31 @@ void SoldierPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
 void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float areaX,
                                                        float velocityFactor)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08375BD0..0x083760DA. All three axis-length tests use live denominators.
+    using namespace drag_arithmetic;
+    if (!m_enabled) return;
+    const Mat4& transformation=getAbsoluteTransformation();
+    const Vec3 scaled{store(mul(wide(m_positionalSpeed.x),wide(velocityFactor))),
+        store(mul(wide(m_positionalSpeed.y),wide(velocityFactor))),
+        store(mul(wide(velocityFactor),wide(m_positionalSpeed.z)))};
+    const Vec3 wind=physicsSystem()->getWind();
+    const Vector live{sub(wide(scaled.x),wide(wind.x)),sub(wide(scaled.y),wide(wind.y)),
+        sub(wide(scaled.z),wide(wind.z))};
+    const Vec3 relative{store(live.x),store(live.y),store(live.z)};
+    const float scale=store(div(mul(root(squared(live)),wide(-m_drag)),wide(m_mass)));
+    Vec3 sum{0,0,0};
+    accumulate(sum,project(relative,transformation.m,false),mul(wide(scale),wide(areaX)));
+    accumulate(sum,project(relative,transformation.m+4,false),mul(wide(scale),wide(areaY)));
+    const Vector step=lastStep(sum,project(relative,transformation.m+8,false),mul(wide(scale),wide(areaZ)));
+    m_positionalAcceleration.x=store(add(mul(wide(clipped(m_positionalSpeed.x,step.x)),wide(30)),
+        wide(m_positionalAcceleration.x)));
+    m_positionalAcceleration.y=store(add(mul(wide(clipped(m_positionalSpeed.y,step.y)),wide(30)),
+        wide(m_positionalAcceleration.y)));
+    m_positionalAcceleration.z=store(add(mul(wide(clipped(m_positionalSpeed.z,step.z)),wide(30)),
+        wide(m_positionalAcceleration.z)));
+    snapSmall(m_positionalAcceleration);
+#else
     if (!m_enabled)
         return;
 
@@ -261,11 +315,36 @@ void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, 
     drag.y = clipSoldierDragComponent(m_positionalSpeed.y, drag.y) * tickrate::ticksPerSecondF();
     drag.z = clipSoldierDragComponent(m_positionalSpeed.z, drag.z) * tickrate::ticksPerSecondF();
 
+#if !DEDICATED
+    addPositionalAcceleration(drag);
+#else
     m_positionalAcceleration.x += drag.x;
     m_positionalAcceleration.y += drag.y;
     m_positionalAcceleration.z += drag.z;
     snapSmall(m_positionalAcceleration);
+#endif
+#endif
 }
+
+#if !DEDICATED
+// BF2.exe 0x006EA330; name [INFERRED]. The x component loads self first;
+// y and z load the argument first. All three sums are stored before snapping.
+void SoldierPhysicsNode::addPositionalAcceleration(const Vec3& value)
+{
+    m_positionalAcceleration.x = bf2x87::store(bf2x87::add(
+        bf2x87::wideQuiet(m_positionalAcceleration.x), bf2x87::wideQuiet(value.x)));
+    m_positionalAcceleration.y = bf2x87::store(bf2x87::add(
+        bf2x87::wideQuiet(value.y), bf2x87::wideQuiet(m_positionalAcceleration.y)));
+    m_positionalAcceleration.z = bf2x87::store(bf2x87::add(
+        bf2x87::wideQuiet(value.z), bf2x87::wideQuiet(m_positionalAcceleration.z)));
+    if (bf2x87::less(bf2x87::abs(bf2x87::wideQuiet(m_positionalAcceleration.x)), bf2x87::wide(EPS)))
+        m_positionalAcceleration.x = 0.0f;
+    if (bf2x87::less(bf2x87::abs(bf2x87::wideQuiet(m_positionalAcceleration.y)), bf2x87::wide(EPS)))
+        m_positionalAcceleration.y = 0.0f;
+    if (bf2x87::less(bf2x87::abs(bf2x87::wideQuiet(m_positionalAcceleration.z)), bf2x87::wide(EPS)))
+        m_positionalAcceleration.z = 0.0f;
+}
+#endif
 
 const Vec3& SoldierPhysicsNode::getTangentSpeed(const Vec3&)
 {
@@ -280,6 +359,44 @@ const Vec3& SoldierPhysicsNode::getPositionalFriction() const { return m_positio
 // BF2.exe 0x006EABD0
 void SoldierPhysicsNode::updatePositionalPhysics(float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x083760F0..0x0837640D. Damping and half sums remain live until their field stores.
+    using namespace drag_arithmetic;
+    if (!m_enabled) return;
+    const Real sq=squared({wide(m_positionalAcceleration.x),wide(m_positionalAcceleration.y),
+        wide(m_positionalAcceleration.z)});
+    if (greater(sq,wide(1000000))) {
+        const Real k=div(wide(1000),root(sq));
+        m_positionalAcceleration.y=store(mul(wide(m_positionalAcceleration.y),k));
+        m_positionalAcceleration.x=store(mul(wide(m_positionalAcceleration.x),k));
+        m_positionalAcceleration.z=store(mul(wide(m_positionalAcceleration.z),k));
+    }
+    if (greater(squared({wide(m_positionalFriction.x),wide(m_positionalFriction.y),wide(m_positionalFriction.z)}),
+        wide(62500))) zero(m_positionalFriction);
+    if (*g_phyPrintVar!=-1) printDebug();
+    addPositionalSpeed(m_localLinearSpeed);
+    const Vec3 before=m_positionalSpeed;
+    const Vec3 step{store(mul(add(wide(m_positionalFriction.x),wide(m_positionalAcceleration.x)),wide(dt))),
+        store(mul(add(wide(m_positionalFriction.y),wide(m_positionalAcceleration.y)),wide(dt))),
+        store(mul(add(wide(m_positionalFriction.z),wide(m_positionalAcceleration.z)),wide(dt)))};
+    addPositionalSpeed(step);
+    Real water=wide(m_underWater);
+    if (!greater(wide(1),water)) water=wide(1);
+    if (greater(water,wide(0.050000001f)) && greater(wide(0.5f),water)) water=wide(0.5f);
+    const Real damping=add(mul(sub(wide(1),water),wide(*g_posDampVar)),mul(water,wide(*g_posDampWaterVar)));
+    const Vector speed{mul(wide(m_positionalSpeed.x),damping),mul(wide(m_positionalSpeed.y),damping),
+        mul(damping,wide(m_positionalSpeed.z))};
+    m_positionalSpeed={store(speed.x),store(speed.y),store(speed.z)};
+    m_linearIntegrationVelocity={store(mul(add(wide(before.x),speed.x),wide(0.5f))),
+        store(mul(add(speed.y,wide(before.y)),wide(0.5f))),
+        store(mul(add(speed.z,wide(before.z)),wide(0.5f)))};
+    const Vec3& here=getAbsolutePosition();
+    const Vec3 there{store(add(wide(here.x),mul(wide(dt),wide(m_linearIntegrationVelocity.x)))),
+        store(add(wide(here.y),mul(wide(dt),wide(m_linearIntegrationVelocity.y)))),
+        store(add(wide(here.z),mul(wide(dt),wide(m_linearIntegrationVelocity.z))))};
+    setAbsolutePosition(there);
+    zero(m_positionalAcceleration); zero(m_positionalFriction); zero(m_localLinearSpeed);
+#else
     if (!m_enabled)
         return;
 
@@ -347,6 +464,7 @@ void SoldierPhysicsNode::updatePositionalPhysics(float dt)
     m_localLinearSpeed.x = 0.0f;
     m_localLinearSpeed.y = 0.0f;
     m_localLinearSpeed.z = 0.0f;
+#endif
 }
 
 // see the header. The dropped getRootNode() and the second getDragMod are the
@@ -354,6 +472,23 @@ void SoldierPhysicsNode::updatePositionalPhysics(float dt)
 // is discarded - is not.
 void SoldierPhysicsNode::updatePhysics(float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08376410..0x083764CC. Keep even the discarded second drag-modifier call.
+    using namespace bf2x87;
+    if (!m_enabled) return;
+    getRootNode();
+    if (greater(wide(m_drag),wide(0))) {
+        const float u=greater(wide(1),wide(m_underWater)) ? m_underWater : 1.0f;
+        const float dragMod=getDragMod(u);
+        updatePositionalDragAdvanced(0.25f,0.25f,0.89999998f,dragMod);
+        const float next=greater(wide(1),wide(m_underWater)) ? m_underWater : 1.0f;
+        (void)getDragMod(next);
+    }
+    updatePositionalPhysics(dt);
+    const float g=physicsSystem()->getGravity();
+    m_frictionCount=0;
+    m_positionalAcceleration.y=store(add(mul(wide(g),wide(m_gravityModifier)),wide(m_positionalAcceleration.y)));
+#else
     if (!m_enabled)
         return;
     getRootNode();
@@ -369,6 +504,7 @@ void SoldierPhysicsNode::updatePhysics(float dt)
     const float g = physicsSystem()->getGravity();
     m_frictionCount = 0;
     m_positionalAcceleration.y = g * m_gravityModifier + m_positionalAcceleration.y;
+#endif
 }
 
 void SoldierPhysicsNode::setHasSeparatePhysicsUpdate(bool v) { m_hasSeparatePhysicsUpdate = v; }
@@ -462,7 +598,12 @@ void SoldierPhysicsNode::updateLatencyState()
 const Mat4& SoldierPhysicsNode::getLatencyCompensatedTransformation(float latency, int* pose)
 {
     const float samplePeriod = tickrate::tickSeconds();
-    if (!m_enabled || !m_latency || latency <= samplePeriod)
+    if (!m_enabled || !m_latency ||
+#if DEDICATED && !defined(_MSC_VER)
+        bf2x87::greaterEqual(bf2x87::wide(samplePeriod),bf2x87::wide(latency)))
+#else
+        latency <= samplePeriod)
+#endif
     {
         if (pose)
             *pose = -1;
@@ -470,17 +611,39 @@ const Mat4& SoldierPhysicsNode::getLatencyCompensatedTransformation(float latenc
     }
 
     float integralSamples = 0.0f;
-    const float fractionalSamples = modff(latency / samplePeriod, &integralSamples);
+    const float fractionalSamples = modff(
+#if DEDICATED && !defined(_MSC_VER)
+        bf2x87::store(bf2x87::div(bf2x87::wide(latency),bf2x87::wide(samplePeriod))),
+#else
+        latency / samplePeriod,
+#endif
+        &integralSamples);
+#if DEDICATED && !defined(_MSC_VER)
+    const float blend=bf2x87::store(bf2x87::sub(bf2x87::wide(1),bf2x87::wide(fractionalSamples)));
+    int sampleCount=bf2x87::toIntTruncate(bf2x87::wide(integralSamples));
+#else
     const float blend = 1.0f - fractionalSamples;
 
     int sampleCount = static_cast<int>(integralSamples);
+#endif
     if (sampleCount >= latencyRingSize() - 1)
         sampleCount = latencyRingSize() - 2;
 
-    int newerIndex = m_latencyIndex - sampleCount;
+    int newerIndex;
+#if DEDICATED && !defined(_MSC_VER)
+    const unsigned int indexBits=static_cast<unsigned int>(m_latencyIndex)-static_cast<unsigned int>(sampleCount);
+    std::memcpy(&newerIndex,&indexBits,sizeof(newerIndex));
+#else
+    newerIndex = m_latencyIndex - sampleCount;
+#endif
     if (newerIndex < 0)
         newerIndex += latencyRingSize();
-    if (newerIndex >= latencyRingSize())
+    if (
+#if DEDICATED && !defined(_MSC_VER)
+        static_cast<unsigned int>(newerIndex) >= static_cast<unsigned int>(latencyRingSize()))
+#else
+        newerIndex >= latencyRingSize())
+#endif
         newerIndex = latencyRingSize() - 1;
 
     int olderIndex = newerIndex - 1;
@@ -496,12 +659,18 @@ const Mat4& SoldierPhysicsNode::getLatencyCompensatedTransformation(float latenc
 
     static Mat4 compensated = Mat4::getIdentity();
     rotation.toMat(compensated);
+#if DEDICATED && !defined(_MSC_VER)
+    compensated.m[12]=soldier_arithmetic::interpolate(m_latency[olderIndex].position.x,m_latency[newerIndex].position.x,blend);
+    compensated.m[13]=soldier_arithmetic::interpolate(m_latency[olderIndex].position.y,m_latency[newerIndex].position.y,blend);
+    compensated.m[14]=soldier_arithmetic::interpolate(m_latency[olderIndex].position.z,m_latency[newerIndex].position.z,blend);
+#else
     compensated.m[12] = m_latency[olderIndex].position.x
         + (m_latency[newerIndex].position.x - m_latency[olderIndex].position.x) * blend;
     compensated.m[13] = m_latency[olderIndex].position.y
         + (m_latency[newerIndex].position.y - m_latency[olderIndex].position.y) * blend;
     compensated.m[14] = m_latency[olderIndex].position.z
         + (m_latency[newerIndex].position.z - m_latency[olderIndex].position.z) * blend;
+#endif
 
     if (pose)
         *pose = m_latency[olderIndex].pose;
@@ -536,7 +705,13 @@ void SoldierPhysicsNode::printDebug() const {}
 
 float SoldierPhysicsNode::getDragMod(float u)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x083765C0; updatePhysics stores the live return to its drag argument.
+    using namespace bf2x87;
+    return store(sub(add(mul(wide(u), wide(25)), wide(1)), wide(u)));
+#else
     return u * 25.0f + 1.0f - u;
+#endif
 }
 
 } // namespace world

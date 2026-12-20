@@ -98,6 +98,7 @@ class ExtendedFloat {
             int exponent = exponent_;
             if (sig >= (UInt(1) << Precision)) { sig >>= 1; ++exponent; }
             if (exponent > Bias) {
+                std::feraiseexcept(FE_OVERFLOW | FE_INEXACT);
                 const int mode = std::fegetround();
                 result |= mode == FE_TOWARDZERO || (mode == FE_DOWNWARD && !negative_) ||
                     (mode == FE_UPWARD && negative_) ? infinityBits - 1 : infinityBits;
@@ -107,10 +108,23 @@ class ExtendedFloat {
                 result |= (Bits(exponent + Bias) << fraction) |
                     (static_cast<Bits>(sig) & ((Bits(1) << fraction) - 1));
             }
+            const bool inexact = shift >= 64 ? significand_ != 0 :
+                (UInt(significand_) & ((UInt(1) << shift) - 1)) != 0;
+            if (inexact) {
+                std::feraiseexcept(FE_INEXACT);
+                if (!(result & infinityBits)) std::feraiseexcept(FE_UNDERFLOW);
+            }
         }
         T output; std::memcpy(&output, &result, sizeof output); return output;
     }
 public:
+    // Import a binary80 value exactly, including gradual underflow and NaN payloads.
+    static ExtendedFloat fromBinary80(std::uint64_t sig,std::uint16_t se)
+    {
+        const int exp=se&0x7fff;
+        if(exp==0x7fff)return raw(se>>15,sig&0x7fffffffffffffffULL,special);
+        return pack(se>>15,sig,(exp?exp-16383:-16382)-63);
+    }
     ExtendedFloat() = default;
     ExtendedFloat(double value)
     {
@@ -190,6 +204,36 @@ public:
     static ExtendedFloat infinity(bool negative = false) { return raw(negative, 0, special); }
     static ExtendedFloat invalid()
     { std::feraiseexcept(FE_INVALID); return raw(true, 1ULL << 62, special); }
+    // Correctly rounded binary80 square root. The integer radicand has at
+    // most 128 bits; its exact remainder decides rounding without a binary64
+    // approximation or a second rounding. Precision is always 64 bits.
+    ExtendedFloat squareRoot() const
+    {
+        if (isNaN()) {
+            if (!(significand_ & (1ULL << 62))) std::feraiseexcept(FE_INVALID);
+            return raw(negative_, significand_ | (1ULL << 62), special);
+        }
+        if (!isInf() && !significand_) return *this; // preserve negative zero
+        if (negative_) return invalid();
+        if (isInf()) return *this;
+        UInt remainder = UInt(significand_) << ((exponent_ % 2) ? 64 : 63);
+        UInt root = 0;
+        for (UInt bit = UInt(1) << 126; bit; bit >>= 2) {
+            if (remainder >= root + bit) {
+                remainder -= root + bit;
+                root = (root >> 1) + bit;
+            } else root >>= 1;
+        }
+        if (remainder) {
+            std::feraiseexcept(FE_INEXACT);
+            const int mode = std::fegetround();
+            // A half-integer root has a fractional square, so no integer
+            // radicand ties. remainder > root is strictly above the midpoint.
+            if (mode == FE_UPWARD || (mode == FE_TONEAREST && remainder > root)) ++root;
+        }
+        const int exponent = exponent_ >= 0 ? exponent_ / 2 : (exponent_ - 1) / 2;
+        return pack(false, root, exponent - 63);
+    }
     ExtendedFloat operator-() const { auto result = *this; result.negative_ = !negative_; return result; }
     friend ExtendedFloat abs(ExtendedFloat value) { value.negative_ = false; return value; }
     friend bool operator==(ExtendedFloat a, ExtendedFloat b)

@@ -4,6 +4,9 @@
 // duplicate collision pairs until the next generation.
 
 #include "ResponsePhysicsManager.h"
+#include "ResponseArithmetic.h"
+#include "../Platform/X87Compat.h"
+#include "SoldierResolutionArithmetic.h"
 
 #include <string.h>
 
@@ -56,6 +59,8 @@ extern std::vector<Vec3> collisionIntersectFaces;
 namespace {
 float s_cullRadiusScale     = 0.06f;
 float s_unresolvedFloatB4   = 3.0f;                     // 0x8ABABB4  [UNRESOLVED]
+// [CHOSEN, not recovered] Direct mutable storage replaces the ELF's global-anonymous
+// const float& g_lodCollisionMinLodDistance at 0x08ABABC0 and its temporary at 0x08ABABBC.
 float s_cullMinRadius       = 25.0f;
 int   s_unresolvedIntC4     = 0;                        // 0x8ABABC4  [UNRESOLVED]
 int   s_useBoxPrefilter     = 1;
@@ -68,6 +73,13 @@ std::vector<IObject*> s_soldierCandidates;
 int   s_obbStageEntered     = 0;                        // 0x8ABAC0C  [CHOSEN] name
 int   s_obbStagePassed      = 0;                        // 0x8ABAC10  [CHOSEN] name
 
+} // anonymous namespace
+} } } // dice::hfe::world
+
+namespace {
+using namespace dice::hfe;
+using namespace dice::hfe::world;
+
 // Client collision culler; true means skip. Servers and locally created objects always remain.
 // Uses camera distance, exempting projectiles when the radius is nonpositive.
 struct CollisionTestCuller
@@ -76,13 +88,39 @@ struct CollisionTestCuller
     Vec3  m_cameraPosition;                             // +0x04
     float m_radiusSq;                                   // +0x10  = (s_cullRadiusScale * fov)^2
 
-    bool cull(IObject* object, float radius) const
+    // ELF 0x08372AA0: non-const member in the global anonymous namespace.
+    bool cull(IObject* object, float radius)
     {
         typedef object_detail::LayoutAccess L;
 
         if (!m_enabled || object->isCreatedByLocalPlayer())          // IObject slot 84
             return false;
 
+#if DEDICATED
+        using namespace bf2x87;
+        if (!(radius > 0.0f))
+        {
+            const IObjectTemplate* t = L::objectTemplate(object);
+            if (t && t->getClassID() == CID_GenericProjectileTemplate)
+                return false;
+        }
+        const Vec3& p = object->getAbsolutePosition();
+        // ELF 0x08372B03..0x08372BA2: FSTS spills do not pop/reload the
+        // differences. Products and (y*y+x*x)+z*z remain extended through FUCOMI.
+        const Real dx = sub(wide(p.x), wide(m_cameraPosition.x));
+        const Real dy = sub(wide(p.y), wide(m_cameraPosition.y));
+        const Real dz = sub(wide(p.z), wide(m_cameraPosition.z));
+        const Real distance = add(mul(dz, dz), add(mul(dy, dy), mul(dx, dx)));
+        Real threshold = mul(wide(radius), wide(radius));
+        if (!(radius > 0.0f))
+        {
+            threshold = mul(wide(s_cullMinRadius), wide(s_cullMinRadius));
+            // FCMOVBE selects the stored radius also for unordered comparisons.
+            if (!quietGreater(threshold, wide(m_radiusSq)))
+                threshold = wide(m_radiusSq);
+        }
+        return quietGreater(distance, threshold);
+#else
         if (radius > 0.0f)
         {
             const Vec3& p = object->getAbsolutePosition();           // slot 27
@@ -101,12 +139,15 @@ struct CollisionTestCuller
         const float dy = p.y - m_cameraPosition.y;
         const float dz = p.z - m_cameraPosition.z;
         float r2 = s_cullMinRadius * s_cullMinRadius;
-        if (r2 <= m_radiusSq)
+        if (!(r2 > m_radiusSq))
             r2 = m_radiusSq;
         return dz * dz + dy * dy + dx * dx > r2;
+#endif
     }
 };
 } // namespace
+
+namespace dice { namespace hfe { namespace world {
 
 // Returns the first object with response physics and flag 0x100, checking self then
 // descendants depth-first. Returns null when none qualifies.
@@ -162,6 +203,7 @@ ResponsePhysicsManager::ResponsePhysicsManager()
 
 // Deletes only the frame marker. Response lists borrow object-owned responses and must
 // not delete or release them during manager destruction.
+// BF2.exe 0x006FF880; dedicated PE 0x006B5810: deleting form with the marker delete inlined.
 ResponsePhysicsManager::~ResponsePhysicsManager()
 {
     if (m_startFrameMarker)
@@ -394,6 +436,15 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
     {
         // The sphere query - hulls and tumbling points.
         const Vec3& pos = obj->getAbsolutePosition();                      // slot 27
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083702A8..0837034A: half products, root, cap and radius sum remain live.
+        using namespace response_arithmetic;
+        const Vec3 centre=stored(minus(load(pos),times(load(sweep),wide(0.5f))));
+        Real r=root(squaredXYZ(load(sweep)));
+        const Real cap=div(wide(s_maxSweepSpeed),wide(30));
+        if (greater(r,cap)) r=cap;
+        objectManager->getObjectsFromGrid(centre,store(add(r,wide(radius))),s_collisionObjects,&predicator);
+#else
         Vec3 centre;
         centre.x = pos.x - sweep.x * 0.5f;
         centre.y = pos.y - sweep.y * 0.5f;
@@ -403,6 +454,7 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
         if (r > cap)
             r = cap;
         objectManager->getObjectsFromGrid(centre, r + radius, s_collisionObjects, &predicator);   // +0x40
+#endif
         return;
     }
 
@@ -410,7 +462,12 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
     if (LatencyCompensation::m_isEnabled)
     {
         void* projectile = obj ? obj->queryInterface(IID_IProjectileObject) : 0;
-        if (projectile && LatencyCompensation::getLatency(projectileOwner(projectile)) > 0.0f)
+        if (projectile &&
+#if DEDICATED && !defined(_MSC_VER)
+            LatencyCompensation::getLatencyLive(projectileOwner(projectile)) > bf2x87::wide(0))
+#else
+            LatencyCompensation::getLatency(projectileOwner(projectile)) > 0.0f)
+#endif
         {
             const Vec3& pos = obj->getAbsolutePosition();
             Vec3 from;
@@ -615,6 +672,24 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
             const Mat4& otherTransform = other->getAbsoluteTransformation();
 
             // 5. the sphere test
+#if DEDICATED && !defined(_MSC_VER)
+            using namespace response_arithmetic;
+            // ELF 08371702..08371817: differences stay live through squares; distance spills across callbacks.
+            const Vec3 mine{myTransform.m[12],myTransform.m[13],myTransform.m[14]};
+            const Vec3 theirs{otherTransform.m[12],otherTransform.m[13],otherTransform.m[14]};
+            const float dist2=store(squaredXYZ(difference(theirs,mine)));
+            IPhysicsNode* const otherRootNode=static_cast<IPhysicsNode*>(L::physicsNode(otherRoot));
+            const Vec3& v=rootNode->getPositionalSpeed();
+            Real mySweep=mul(mul(squaredXYZ(load(v)),wide(dt)),wide(0.25f));
+            Real otherSweep=wide(0);
+            if (otherRootNode) {
+                mySweep=wide(store(mySweep));
+                const Vec3& ov=otherRootNode->getPositionalSpeed();
+                otherSweep=mul(mul(squaredXYZ(load(ov)),wide(dt)),wide(0.25f));
+            }
+            const Real reach=add(add(add(mySweep,wide(myRadius)),wide(otherRadius)),otherSweep);
+            if (greater(wide(dist2),mul(reach,reach))) continue;
+#else
             const float dx = otherTransform.m[12] - myTransform.m[12];
             const float dy = otherTransform.m[13] - myTransform.m[13];
             const float dz = otherTransform.m[14] - myTransform.m[14];
@@ -633,6 +708,7 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
             const float reach = otherSweep + myRadius + otherRadius + mySweep;
             if (dist2 > reach * reach)
                 continue;
+#endif
 
             // 6. the box prefilter - the smaller sphere inside the larger box
             if (s_useBoxPrefilter == 1)
@@ -671,7 +747,12 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
                     if (s_obbTestMode == 1)
                         testObb = true;
                     else if (s_obbTestMode == 2)
+#if DEDICATED && !defined(_MSC_VER)
+                        // ELF 08371AD1..08371B00: root and radius sum stay live for the ordered upper test.
+                        testObb=greater(response_arithmetic::root(wide(dist2)),mul(add(wide(myRadius),wide(otherRadius)),wide(s_obbDistanceFactor)));
+#else
                         testObb = sqrtf(dist2) > (myRadius + otherRadius) * s_obbDistanceFactor;
+#endif
                     if (testObb)
                     {
                         const Vec3& zero = Vec3::getZero();
@@ -692,6 +773,29 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
             if (mesh->getVertexCount(1) <= 3 && otherMesh->getVertexCount(lod) <= 3)
                 continue;
 
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 08371887..08371A68: retain the quotient and reload the response after callbacks.
+            const auto currentResponse=[&]() { return static_cast<IResponsePhysics*>(L::responsePhysics(obj)); };
+            const Real ratio=div(wide(myRadius),wide(otherRadius));
+            if (greater(wide(0.25f),ratio)) {
+                currentResponse()->checkObjectVsObject(obj,other,dt,false);
+                if (obj==root && other->hasCollisionLod(4)==true)
+                    rp->checkObjectVsObject(other,obj,dt,true);
+            } else if (!greater(ratio,wide(4))) {
+                currentResponse()->checkObjectVsObject(other,obj,dt,false);
+                currentResponse()->checkObjectVsObject(obj,other,dt,false);
+            } else {
+                IPhysicsNode* const otherNode=static_cast<IPhysicsNode*>(L::physicsNode(other));
+                IPhysicsNode* const myNode=static_cast<IPhysicsNode*>(L::physicsNode(obj));
+                bool bothMobile=false;
+                if (myNode && myNode->getIsMobile()==true && otherNode)
+                    bothMobile=otherNode->getIsMobile()!=false;
+                currentResponse()->checkObjectVsObject(other,obj,dt,false);
+                if (bothMobile) currentResponse()->checkObjectVsObject(obj,other,dt,false);
+                else if (other==otherRoot && obj->hasCollisionLod(4)==true)
+                    rp->checkObjectVsObject(obj,other,dt,true);
+            }
+#else
             IResponsePhysics* const myRp =
                 static_cast<IResponsePhysics*>(L::responsePhysics(obj));  // re-read, as shipped
             const float ratio = myRadius / otherRadius;
@@ -719,6 +823,7 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
                 else if (other == otherRoot && obj->hasCollisionLod(4) == true)
                     rp->checkObjectVsObject(obj, other, dt, true);
             }
+#endif
         }
     }
 }
@@ -806,22 +911,37 @@ void ResponsePhysicsManager::checkSoldierObjectVsObjects(float dt, IObject* obj)
             const Vec3& otherVelocity = otherRootNode
                 ? otherRootNode->getLinearIntegrationVelocity()
                 : Vec3::getZero();
+#if DEDICATED && !defined(_MSC_VER)
+            const float reachSq=soldier_resolution_arithmetic::reachSquared(
+                myVelocity,otherVelocity,radius,otherRadius,dt);
+#else
             const float vx = myVelocity.x - otherVelocity.x;
             const float vy = myVelocity.y - otherVelocity.y;
             const float vz = myVelocity.z - otherVelocity.z;
             const float reach = radius + otherRadius
                               - sqrtf(vz * vz + vy * vy + vx * vx) * dt;
             const float reachSq = reach * reach;
+#endif
 
             const Vec3& otherPosition = other->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            if (bf2x87::greater(drag_arithmetic::squared(
+                    soldier_contact_arithmetic::difference(position,otherPosition)),bf2x87::wide(reachSq)))
+                continue;
+#else
             const float dx = position.x - otherPosition.x;
             const float dy = position.y - otherPosition.y;
             const float dz = position.z - otherPosition.z;
             if (!(dz * dz + dy * dy + dx * dx <= reachSq))
                 continue;
+#endif
 
             bool inside = true;
+#if DEDICATED && !defined(_MSC_VER)
+            if (s_useBoxPrefilter == 1 && otherRadius > radius)
+#else
             if (s_useBoxPrefilter == 1 && !(otherRadius <= radius))
+#endif
             {
                 // This virtual-call order is visible in both ports.
                 const Mat4& otherInv = other->getInvAbsoluteTransformation();
@@ -1010,8 +1130,15 @@ void ResponsePhysicsManager::updateAllObjects(float dt)
         culler.m_cameraPosition.x = cameraTransform.m[12];
         culler.m_cameraPosition.y = cameraTransform.m[13];
         culler.m_cameraPosition.z = cameraTransform.m[14];
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08370986..0837098D: square the live product before its sole float store.
+        using namespace bf2x87;
+        const Real r=mul(wide(s_cullRadiusScale),wide(fov));
+        culler.m_radiusSq=store(mul(r,r));
+#else
         const float r = s_cullRadiusScale * fov;
         culler.m_radiusSq = r * r;
+#endif
     }
 
     // 1. soldiers: check

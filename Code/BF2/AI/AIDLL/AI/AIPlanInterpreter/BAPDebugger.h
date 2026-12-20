@@ -47,7 +47,7 @@ private:
     typedef std::map<BAPStatement*, std::pair<BotScriptDebugger::DebugLevel, int> > StatementMap;
     /* +0x04 */ StatementMap m_placeZeroStatements;   // DebugPlace 0
     /* +0x10 */ StatementMap m_placeOneStatements;    // DebugPlace 1
-    /* +0x1C */ std::list<BAPStatement*> m_stack;     // pushStatement prepends, popStatement pops the back
+    /* +0x1C */ std::list<BAPStatement*> m_stack;     // pushStatement appends, popStatement pops the back
     /* +0x20 */ BotScriptDebugger::DebugLevel m_debugLevel;   // = 3
 };
 

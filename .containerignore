@@ -1,0 +1,7 @@
+# The Linux SDK recipe is the only container build context.
+**
+!tools/linux/release/Containerfile
+!tools/linux/release/sdk-sources.json
+!tools/linux/release/build-sdk.py
+!Code/Build/build_openal_soft.py
+!Code/Build/openal-soft-patches/*.patch

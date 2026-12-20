@@ -15,6 +15,8 @@
 // ---- client glue (Game/PunkBuster/PbClient.cpp; client image only) -------------------------------
 void  PbClientInitialize(void* instance);              // 0x436060
 void  PbClientConnect();                               // 0x436220 [INFERRED] name: event 0x75 on join
+// Sends the SDK disable event through the same load/reload path as connect.
+void  PbClientSendDisableEvent();                       // [INFERRED] name
 char* PbClAddEvent(int type, int length, char* data);  // 0x436000
 void  PbClientTrapConsole(char* command, int length);  // 0x436020
 void  PbClientProcessEvents();                         // 0x436150
@@ -54,11 +56,5 @@ int   PB_GlQuery(char*);                               // 0x4D9DD0 / 0x84F88A0 [
 void  PB_handlePacket(char* data, int length, const char* from);  // 0x4D9DE0 / 0x84F88B0
 char* PB_examineSetting(char* name);                   // 0x4D9F80 / 0x84F7F50
 bool  PB_get_sv_punkbusterInstalled();                 // 0x4D9F40 / 0x84F8A10
-
-// The console pre-dispatch hook BF2Engine::init registers (BF2.exe 0x402FD0): PB_SV_* commands go to
-// the server glue, other PB_* commands to the client glue; true for any PB_ command.
-// [CHOSEN, not recovered] placement: the ELF has it in BF2Engine.cpp's anonymous namespace; it lives
-// here so the routing test can link it without the engine.
-bool HandleCommandHookPB(const char* command, int length);
 
 #endif

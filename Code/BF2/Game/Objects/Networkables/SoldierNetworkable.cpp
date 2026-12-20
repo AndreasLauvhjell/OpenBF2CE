@@ -6,6 +6,13 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/StateHistoryArithmetic.h"
+#include "../../../Physics/SoldierNetworkArithmetic.h"
+#include "../../../Physics/ObjectNetworkArithmetic.h"
+
+// Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
+// mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
+// (BF2.exe 0x4F9A26..0x4F9A35; dedicated PE 0x471E46..0x471E55).
 
 #include <cmath>
 #include <cstdio>
@@ -251,11 +258,16 @@ unsigned int SoldierNetworkable::getMinimumBitSize() const
 
 // newest minus oldest over the count; the ring pointer is NOT null-tested
 // (m_count is only ever nonzero after setNetUpdate ran, which implies init did).
-float SoldierNetworkable::getAverageUpdateDeltaTime() const
+io::UpdateInterval SoldierNetworkable::getAverageUpdateDeltaTime() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!m_count) return bf2x87::wide(0);
+    return state_history_arithmetic::interval(m_updates[m_head].time,m_updates[m_tail].time,static_cast<unsigned>(m_count));
+#else
     if (m_count == 0)
         return 0.0f;
     return (m_updates[m_head].time - m_updates[m_tail].time) / static_cast<float>(m_count);
+#endif
 }
 
 // / 0x8246140, 47 B: the ring accessors the wire pair goes through
@@ -362,9 +374,13 @@ void SoldierNetworkable::updateStateMask(unsigned int* stateMask)
         const Mat4& abs = soldier->getAbsoluteTransformation();
         bool same = false;
         if (prev->used)
+#if DEDICATED && !defined(_MSC_VER)
+            same = soldier_network_arithmetic::unchanged(prev->absoluteTrans,Vec3{abs.m[12],abs.m[13],abs.m[14]});
+#else
             same = std::fabs(prev->absoluteTrans.x - abs.m[12]) <= eps
                 && std::fabs(prev->absoluteTrans.y - abs.m[13]) <= eps
                 && std::fabs(prev->absoluteTrans.z - abs.m[14]) <= eps;
+#endif
         if (same)
         {
             rec->absoluteTrans = prev->absoluteTrans;
@@ -384,36 +400,52 @@ void SoldierNetworkable::updateStateMask(unsigned int* stateMask)
             const Vec3& speed = phys->getPositionalSpeed();
             same = false;
             if (prev->used)
+#if DEDICATED && !defined(_MSC_VER)
+            same = soldier_network_arithmetic::unchanged(prev->positionalSpeed,speed);
+#else
                 same = std::fabs(prev->positionalSpeed.x - speed.x) <= eps
                     && std::fabs(prev->positionalSpeed.y - speed.y) <= eps
                     && std::fabs(prev->positionalSpeed.z - speed.z) <= eps;
+#endif
             if (same) rec->positionalSpeed = prev->positionalSpeed;
             else      { *stateMask |= 0x80; rec->positionalSpeed = speed; }
 
             const Vec3& accel = phys->getPositionalAcceleration();
             same = false;
             if (prev->used)
+#if DEDICATED && !defined(_MSC_VER)
+            same = soldier_network_arithmetic::unchanged(prev->positionalAcceleration,accel);
+#else
                 same = std::fabs(prev->positionalAcceleration.x - accel.x) <= eps
                     && std::fabs(prev->positionalAcceleration.y - accel.y) <= eps
                     && std::fabs(prev->positionalAcceleration.z - accel.z) <= eps;
+#endif
             if (same) rec->positionalAcceleration = prev->positionalAcceleration;
             else      { *stateMask |= 0x100; rec->positionalAcceleration = accel; }
 
             const Vec3& friction = phys->getPositionalFriction();
             same = false;
             if (prev->used)
+#if DEDICATED && !defined(_MSC_VER)
+            same = soldier_network_arithmetic::unchanged(prev->positionalFriction,friction);
+#else
                 same = std::fabs(prev->positionalFriction.x - friction.x) <= eps
                     && std::fabs(prev->positionalFriction.y - friction.y) <= eps
                     && std::fabs(prev->positionalFriction.z - friction.z) <= eps;
+#endif
             if (same) rec->positionalFriction = prev->positionalFriction;
             else      { *stateMask |= 0x200; rec->positionalFriction = friction; }
 
             const Vec3& linear = phys->getLocalLinearSpeed();
             same = false;
             if (prev->used)
+#if DEDICATED && !defined(_MSC_VER)
+            same = soldier_network_arithmetic::unchanged(prev->localLinearSpeed,linear);
+#else
                 same = std::fabs(prev->localLinearSpeed.x - linear.x) <= eps
                     && std::fabs(prev->localLinearSpeed.y - linear.y) <= eps
                     && std::fabs(prev->localLinearSpeed.z - linear.z) <= eps;
+#endif
             if (same) rec->localLinearSpeed = prev->localLinearSpeed;
             else      { *stateMask |= 0x40000; rec->localLinearSpeed = linear; }
         }
@@ -501,11 +533,21 @@ void SoldierNetworkable::updateStateMask(unsigned int* stateMask)
         static_cast<world::ArmorGLComp*>(L::armorComponent(soldier));
     if (armor)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        Real hp=wide(armor->getHitPoints());
+        if (!greater(hp,wide(0))) hp=wide(0);
+        const float ceiled=::ceilf(store(hp));
+        const float maximum=armor->getMaxHitPoints();
+        // ELF 0824669A..082466B0: binary32 spill before CVTTSS2SI.
+        const int quantised=toIntTruncate(wide(store(mul(div(wide(ceiled),wide(maximum)),wide(255)))));
+#else
         float hp = armor->getHitPoints();
         if (hp <= 0.0f)
             hp = 0.0f;
         const int quantised = static_cast<int>(
             std::ceil(hp) / armor->getMaxHitPoints() * 255.0f);
+#endif
         if (prev->used && prev->hitPoints == quantised)
             rec->hitPoints = prev->hitPoints;
         else { *stateMask |= 0x40; rec->hitPoints = quantised; }
@@ -652,7 +694,7 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 5);
+            while ((1u << (bits & 31u)) - 1 < 5);
             unsigned int scratch = pose;
             stream.writeBits(&scratch, bits);
         }
@@ -672,7 +714,7 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 5);
+            while ((1u << (bits & 31u)) - 1 < 5);
             unsigned int scratch = requestedPose;
             stream.writeBits(&scratch, bits);
         }
@@ -750,30 +792,46 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
         {
             if (mask & 0x2)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->facingDegrees,360.0f,4095);
+#else
                 float n = (rec->facingDegrees / 360.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 4095.0f);
+#endif
                 stream.writeBits(&q, 12);
             }
             if (mask & 0x4)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->lookLeftRightAngle,90.0f,4095);
+#else
                 float n = (rec->lookLeftRightAngle / 90.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 4095.0f);
+#endif
                 stream.writeBits(&q, 12);
             }
             if (mask & 0x8)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->pendingTurn,180.0f,4095);
+#else
                 float n = (rec->pendingTurn / 180.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 4095.0f);
+#endif
                 stream.writeBits(&q, 12);
             }
             if (mask & 0x10)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->lookUpDownAngle,90.0f,4095);
+#else
                 float n = (rec->lookUpDownAngle / 90.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 4095.0f);
+#endif
                 stream.writeBits(&q, 12);
             }
         }
@@ -793,7 +851,7 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
                 unsigned int bits = 0;
                 do
                     ++bits;
-                while ((1u << bits) - 1 < 4);              // -> 3 bits, the house rounding
+                while ((1u << (bits & 31u)) - 1 < 4);              // -> 3 bits, the house rounding
                 unsigned int scratch = weaponZoom;
                 stream.writeBits(&scratch, bits);
             }
@@ -812,7 +870,7 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
                 unsigned int bits = 0;
                 do
                     ++bits;
-                while ((1u << bits) - 1 < 2);              // -> 2 bits
+                while ((1u << (bits & 31u)) - 1 < 2);              // -> 2 bits
                 unsigned int scratch = weaponState;
                 stream.writeBits(&scratch, bits);
             }
@@ -837,16 +895,24 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
         {
             if (mask & 0x400)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->smoothedForward,50.0f,65535);
+#else
                 float n = (rec->smoothedForward / 50.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 65535.0f);
+#endif
                 stream.writeBits(&q, 16);
             }
             if (mask & 0x800)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->smoothedStrafe,50.0f,65535);
+#else
                 float n = (rec->smoothedStrafe / 50.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 65535.0f);
+#endif
                 stream.writeBits(&q, 16);
             }
         }
@@ -854,16 +920,24 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
         {
             if (mask & 0x400)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->smoothedForward,50.0f,1023);
+#else
                 float n = (rec->smoothedForward / 50.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 1023.0f);
+#endif
                 stream.writeBits(&q, 10);
             }
             if (mask & 0x800)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::packSigned(rec->smoothedStrafe,50.0f,1023);
+#else
                 float n = (rec->smoothedStrafe / 50.0f + 1.0f) * 0.5f;
                 if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
                 unsigned int q = static_cast<unsigned int>(n * 1023.0f);
+#endif
                 stream.writeBits(&q, 10);
             }
         }
@@ -878,9 +952,13 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
         {
             if (mask & 0x4000)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::pack(bf2x87::wide(rec->sprintStamina),127);
+#else
                 float stamina = rec->sprintStamina;
                 if (stamina < 0.0f) stamina = 0.0f; else if (stamina > 1.0f) stamina = 1.0f;
                 unsigned int q = static_cast<unsigned int>(stamina * 127.0f);
+#endif
                 stream.writeBits(&q, 7);
             }
             if (mask & 0x4000)                             // the same bit, tested again - shipped
@@ -891,9 +969,13 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
         }
         else if (mask & 0x4000)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            unsigned int q = soldier_network_arithmetic::pack(bf2x87::wide(rec->sprintStamina),31);
+#else
             float stamina = rec->sprintStamina;
             if (stamina < 0.0f) stamina = 0.0f; else if (stamina > 1.0f) stamina = 1.0f;
             unsigned int q = static_cast<unsigned int>(stamina * 31.0f);
+#endif
             stream.writeBits(&q, 5);
         }
 
@@ -902,8 +984,13 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
             static_cast<const world::SoldierTemplate*>(soldier->getTemplate())->getInventorySize();
         if (mask & 0x1000)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned value=static_cast<unsigned>(rec->itemIndex)+1u;
+            const unsigned upper=static_cast<unsigned>(inventorySize)+1u;
+#else
             const unsigned int value = static_cast<unsigned int>(rec->itemIndex + 1);
             const unsigned int upper = static_cast<unsigned int>(inventorySize + 1);
+#endif
             if (value > upper)
             {
                 stream.setError(4);
@@ -913,13 +1000,17 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
             }
             else
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const unsigned bits=object_network_arithmetic::rangeBits(upper);
+#else
                 unsigned int bits = 0;
                 if (inventorySize != -2)
                 {
                     do
                         ++bits;
-                    while (static_cast<unsigned int>(inventorySize + 2) > (1u << bits) - 1);
+                    while (static_cast<unsigned int>(inventorySize + 2) > (1u << (bits & 31u)) - 1);
                 }
+#endif
                 unsigned int scratch = value;
                 stream.writeBits(&scratch, bits);
             }
@@ -934,9 +1025,13 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
         // ability - full precision only
         if (precision == io::StatePrecisionFull && (mask & 0x20000))
         {
+#if DEDICATED && !defined(_MSC_VER)
+            unsigned int q = soldier_network_arithmetic::packSigned(rec->currentAbility,1.0f,127);
+#else
             float n = (rec->currentAbility + 1.0f) * 0.5f;
             if (n < 0.0f) n = 0.0f; else if (n > 1.0f) n = 1.0f;
             unsigned int q = static_cast<unsigned int>(n * 127.0f);
+#endif
             stream.writeBits(&q, 7);
         }
 
@@ -956,15 +1051,19 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
                 unsigned int bits = 0;
                 do
                     ++bits;
-                while ((1u << bits) - 1 < 0x100);          // -> nine bits for 0..255
+                while ((1u << (bits & 31u)) - 1 < 0x100);          // -> nine bits for 0..255
                 unsigned int scratch = ladderId;
                 stream.writeBits(&scratch, bits);
             }
             if (rec->ladderId)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::pack(bf2x87::wide(rec->ladderState),4095);
+#else
                 float state = rec->ladderState;
                 if (state < 0.0f) state = 0.0f; else if (state > 1.0f) state = 1.0f;
                 unsigned int q = static_cast<unsigned int>(state * 4095.0f);
+#endif
                 stream.writeBits(&q, 12);
             }
         }
@@ -976,9 +1075,13 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
             stream.writeBits(&ziplineId, 16);
             if (rec->ziplineId)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int q = soldier_network_arithmetic::pack(bf2x87::wide(rec->ziplineState),4095);
+#else
                 float state = rec->ziplineState;
                 if (state < 0.0f) state = 0.0f; else if (state > 1.0f) state = 1.0f;
                 unsigned int q = static_cast<unsigned int>(state * 4095.0f);
+#endif
                 stream.writeBits(&q, 12);
             }
         }
@@ -990,7 +1093,7 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 0x10);               // -> 5 bits for 0..15
+            while ((1u << (bits & 31u)) - 1 < 0x10);               // -> 5 bits for 0..15
             unsigned int scratch = static_cast<unsigned int>(rec->ammoStatus);
             stream.writeBits(&scratch, bits);
         }
@@ -1053,8 +1156,14 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         if (armor)
         {
             armor->setLastDamageType(rec->lastDamageType);
+#if DEDICATED && !defined(_MSC_VER)
+            const float fraction=soldier_network_arithmetic::ratio(static_cast<unsigned>(rec->hitPoints),255);
+            const float maximum=armor->getMaxHitPoints();
+            armor->setHitPoints(bf2x87::store(bf2x87::mul(bf2x87::wide(maximum),bf2x87::wide(fraction))));
+#else
             armor->setHitPoints(armor->getMaxHitPoints()
                                 * (static_cast<float>(rec->hitPoints) / 255.0f));
+#endif
         }
     }
 
@@ -1063,7 +1172,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         unsigned int bits = 0;
         do
             ++bits;
-        while ((1u << bits) - 1 < 5);
+        while ((1u << (bits & 31u)) - 1 < 5);
         unsigned int pose = 0;
         stream.readBits(&pose, bits);
         rec->pose = static_cast<int>(pose);
@@ -1073,7 +1182,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         unsigned int bits = 0;
         do
             ++bits;
-        while ((1u << bits) - 1 < 5);
+        while ((1u << (bits & 31u)) - 1 < 5);
         unsigned int requestedPose = 0;
         stream.readBits(&requestedPose, bits);
         rec->requestedPose = static_cast<int>(requestedPose);
@@ -1136,41 +1245,57 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 12);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->facingDegrees = soldier_network_arithmetic::unpackSigned(q,4095,0.00048840052f,360.0f);
+#else
                 float centred = static_cast<float>(q) / 4095.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.00048840052f)
                     centred = 0.0f;
                 rec->facingDegrees = centred * 360.0f;
+#endif
             }
             if (mask & 0x4)
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 12);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->lookLeftRightAngle = soldier_network_arithmetic::unpackSigned(q,4095,0.00048840052f,90.0f);
+#else
                 float centred = static_cast<float>(q) / 4095.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.00048840052f)
                     centred = 0.0f;
                 rec->lookLeftRightAngle = centred * 90.0f;
+#endif
             }
             if (mask & 0x8)
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 12);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->pendingTurn = soldier_network_arithmetic::unpackSigned(q,4095,0.00048840052f,180.0f);
+#else
                 float centred = static_cast<float>(q) / 4095.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.00048840052f)
                     centred = 0.0f;
                 rec->pendingTurn = centred * 180.0f;
+#endif
             }
             if (mask & 0x10)
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 12);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->lookUpDownAngle = soldier_network_arithmetic::unpackSigned(q,4095,0.00048840052f,90.0f);
+#else
                 float centred = static_cast<float>(q) / 4095.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.00048840052f)
                     centred = 0.0f;
                 rec->lookUpDownAngle = centred * 90.0f;
+#endif
             }
         }
 
@@ -1179,7 +1304,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 4);
+            while ((1u << (bits & 31u)) - 1 < 4);
             unsigned int weaponZoom = 0;
             stream.readBits(&weaponZoom, bits);
             rec->weaponZoom = static_cast<int>(weaponZoom);
@@ -1188,7 +1313,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 2);
+            while ((1u << (bits & 31u)) - 1 < 2);
             unsigned int weaponState = 0;
             stream.readBits(&weaponState, bits);
             rec->weaponState = static_cast<int>(weaponState);
@@ -1216,21 +1341,29 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 16);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->smoothedForward = soldier_network_arithmetic::unpackSigned(q,65535,0.000030518044f,50.0f);
+#else
                 float centred = static_cast<float>(q) / 65535.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.000030518044f)
                     centred = 0.0f;
                 rec->smoothedForward = centred * 50.0f;
+#endif
             }
             if (mask & 0x800)
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 16);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->smoothedStrafe = soldier_network_arithmetic::unpackSigned(q,65535,0.000030518044f,50.0f);
+#else
                 float centred = static_cast<float>(q) / 65535.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.000030518044f)
                     centred = 0.0f;
                 rec->smoothedStrafe = centred * 50.0f;
+#endif
             }
         }
         else
@@ -1239,21 +1372,29 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 10);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->smoothedForward = soldier_network_arithmetic::unpackSigned(q,1023,0.0019550342f,50.0f);
+#else
                 float centred = static_cast<float>(q) / 1023.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.0019550342f)
                     centred = 0.0f;
                 rec->smoothedForward = centred * 50.0f;
+#endif
             }
             if (mask & 0x800)
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 10);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->smoothedStrafe = soldier_network_arithmetic::unpackSigned(q,1023,0.0019550342f,50.0f);
+#else
                 float centred = static_cast<float>(q) / 1023.0f;
                 centred = centred + centred - 1.0f;
                 if (std::fabs(centred) <= 0.0019550342f)
                     centred = 0.0f;
                 rec->smoothedStrafe = centred * 50.0f;
+#endif
             }
         }
 
@@ -1270,7 +1411,11 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 7);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->sprintStamina = soldier_network_arithmetic::ratio(q,127);
+#else
                 rec->sprintStamina = static_cast<float>(q) / 127.0f;
+#endif
             }
             if (mask & 0x4000)
             {
@@ -1283,7 +1428,11 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         {
             unsigned int q = 0;
             stream.readBits(&q, 5);
+#if DEDICATED && !defined(_MSC_VER)
+            rec->sprintStamina = soldier_network_arithmetic::ratio(q,31);
+#else
             rec->sprintStamina = static_cast<float>(q) / 31.0f;
+#endif
         }
 
         // item index
@@ -1291,13 +1440,17 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             static_cast<const world::SoldierTemplate*>(soldier->getTemplate())->getInventorySize();
         if (mask & 0x1000)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned bits=object_network_arithmetic::rangeBits(static_cast<unsigned>(inventorySize)+1u);
+#else
             unsigned int bits = 0;
             if (inventorySize != -2)
             {
                 do
                     ++bits;
-                while (static_cast<unsigned int>(inventorySize + 2) > (1u << bits) - 1);
+                while (static_cast<unsigned int>(inventorySize + 2) > (1u << (bits & 31u)) - 1);
             }
+#endif
             unsigned int value = 0;
             stream.readBits(&value, bits);
             rec->itemIndex = static_cast<int>(value) - 1;
@@ -1314,11 +1467,15 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         {
             unsigned int q = 0;
             stream.readBits(&q, 7);
+#if DEDICATED && !defined(_MSC_VER)
+            rec->currentAbility = soldier_network_arithmetic::unpackSigned(q,127,0.015748031f,1.0f);
+#else
             float centred = static_cast<float>(q) / 127.0f;
             centred = centred + centred - 1.0f;
             if (std::fabs(centred) <= 0.015748031f)
                 centred = 0.0f;
             rec->currentAbility = centred;
+#endif
         }
 
         // ladder / zipline
@@ -1327,7 +1484,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 0x100);
+            while ((1u << (bits & 31u)) - 1 < 0x100);
             unsigned int ladderId = 0;
             stream.readBits(&ladderId, bits);
             rec->ladderId = ladderId;
@@ -1335,7 +1492,11 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 12);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->ladderState = soldier_network_arithmetic::ratio(q,4095);
+#else
                 rec->ladderState = static_cast<float>(q) / 4095.0f;
+#endif
             }
         }
         if (mask & 0x100000)
@@ -1347,7 +1508,11 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             {
                 unsigned int q = 0;
                 stream.readBits(&q, 12);
+#if DEDICATED && !defined(_MSC_VER)
+                rec->ziplineState = soldier_network_arithmetic::ratio(q,4095);
+#else
                 rec->ziplineState = static_cast<float>(q) / 4095.0f;
+#endif
             }
         }
 
@@ -1356,7 +1521,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             unsigned int bits = 0;
             do
                 ++bits;
-            while ((1u << bits) - 1 < 0x10);
+            while ((1u << (bits & 31u)) - 1 < 0x10);
             unsigned int ammo = 0;
             stream.readBits(&ammo, bits);
             rec->ammoStatus = static_cast<int>(ammo);
@@ -1470,9 +1635,15 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
                         getUpdate((static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask());
                     if (before)
                     {
+#if DEDICATED && !defined(_MSC_VER)
+                        const auto dt=bf2x87::sub(bf2x87::wide(rec->time),bf2x87::wide(before->time));
+                        if (bf2x87::greater(dt,bf2x87::wide(0)))
+                            yawRate=soldier_network_arithmetic::yawRate(before->facingDegrees,rec->facingDegrees,dt);
+#else
                         const float dt = rec->time - before->time;
                         if (dt > 0.0f)
                             yawRate = (rec->facingDegrees - before->facingDegrees) / (dt / 1000.0f);
+#endif
                     }
                 }
                 phys->setPositionalSpeed(rec->positionalSpeed);
@@ -1635,6 +1806,96 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
 // 2 = interpolated between the two records bracketing (now - interpolationTime)
 void SoldierNetworkable::predict(float now)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace a=soldier_network_arithmetic;
+    typedef world::object_detail::LayoutAccess L;
+    if (m_forceFullUpdate) return;
+    m_next=m_head;
+    world::SoldierPhysicsNode* const phys=static_cast<world::SoldierPhysicsNode*>(L::physicsNode(m_object));
+    UPDATE* const newest=getUpdate(static_cast<unsigned>(m_head));
+    if (!newest) return;
+    UPDATE* const previous=getUpdate((static_cast<unsigned>(m_head)+3)&3);
+    if (!previous) return;
+    Real ringDt=wide(0);
+    if (phys) {
+        float yaw=0;
+        if (static_cast<unsigned>(m_count)>1) {
+            ringDt=sub(wide(newest->time),wide(previous->time));
+            if (greater(ringDt,wide(0))) yaw=a::yawRate(previous->facingDegrees,newest->facingDegrees,ringDt);
+        }
+        // ELF 08247882: the virtual mobility query spills the time difference.
+        const float savedDt=store(ringDt);
+        if (phys->getIsMobile()) {
+            phys->setPositionalSpeed(newest->positionalSpeed);
+            phys->setRotationalSpeed(Vec3{0,yaw,0});
+        }
+        ringDt=wide(savedDt);
+    }
+    // ELF 082478B1..082478C8: the manager's integer is zero extended.
+    Real t=sub(wide(now),wide(static_cast<unsigned>(io::networkManager->getInterpolationTime())));
+    if (greater(t,wide(newest->time))) {
+        const Real limit=wide(static_cast<unsigned>(io::networkManager->getExtrapolationTime()));
+        const Real elapsed=sub(t,wide(newest->time));
+        if (!greaterEqual(limit,elapsed)) {
+            world::Soldier* const soldier=static_cast<world::Soldier*>(m_object);
+            if (!L::parent(soldier)) {
+                if (!soldier->m_ragDoll) predict_setSoldierTransformation(soldier,identityAt(newest->absoluteTrans));
+                m_dword10=0;
+            }
+            setPredictedState(static_cast<world::Soldier*>(m_object),0,newest,0);
+            return;
+        }
+        Real span=ringDt;
+        if (span==wide(0)) span=limit;
+        world::Soldier* const soldier=static_cast<world::Soldier*>(m_object);
+        if (!L::parent(soldier) && !soldier->m_ragDoll) {
+            const Vec3 position=a::extrapolate(newest->absoluteTrans,newest->positionalSpeed,elapsed,span);
+            if (!soldier->m_ragDoll) predict_setSoldierTransformation(soldier,identityAt(position));
+            m_dword10=1;
+        }
+        setPredictedState(static_cast<world::Soldier*>(m_object),0,newest,0);
+        return;
+    }
+    // ELF 08247B0F..08247B30: float search argument and a separate double spill.
+    const float searchTime=store(t);
+    const double savedTime=storeDouble(t);
+    unsigned lo=0,hi=0;
+    UPDATE* high=0;
+    UPDATE* low=0;
+    bool bracketed=findEmbracingIndices(searchTime,&lo,&hi);
+    if (bracketed) {
+        high=getUpdate(hi);
+        low=getUpdate(lo);
+        bracketed=high && low;
+    }
+    t=wide(savedTime);
+    Real span=wide(0);
+    if (bracketed) span=sub(wide(high->time),wide(low->time));
+    if (!bracketed || !greater(span,wide(0)) || !greater(wide(500),span)) {
+        world::Soldier* const soldier=static_cast<world::Soldier*>(m_object);
+        if (!L::parent(soldier)) {
+            if (!soldier->m_ragDoll) predict_setSoldierTransformation(soldier,identityAt(newest->absoluteTrans));
+            m_dword10=0;
+        }
+        setPredictedState(static_cast<world::Soldier*>(m_object),0,newest,0);
+        return;
+    }
+    float fraction=1;
+    if (greater(span,wide(1))) fraction=store(div(sub(t,wide(low->time)),span));
+    Mat4 m=Mat4::getIdentity();
+    setRotationZXY(m,a::interpolate(low->facingDegrees,high->facingDegrees,fraction),
+        a::interpolate(low->lookUpDownAngle,high->lookUpDownAngle,fraction),0);
+    m.m[12]=a::interpolate(low->absoluteTrans.x,high->absoluteTrans.x,fraction);
+    m.m[13]=a::interpolate(low->absoluteTrans.y,high->absoluteTrans.y,fraction);
+    m.m[14]=a::interpolate(low->absoluteTrans.z,high->absoluteTrans.z,fraction);
+    world::Soldier* const soldier=static_cast<world::Soldier*>(m_object);
+    if (!L::parent(soldier) && !soldier->m_ragDoll) {
+        predict_setSoldierTransformation(soldier,m);
+        m_dword10=2;
+    }
+    setPredictedState(static_cast<world::Soldier*>(m_object),low,high,fraction);
+#else
     typedef world::object_detail::LayoutAccess L;
 
     if (m_forceFullUpdate)
@@ -1763,6 +2024,7 @@ void SoldierNetworkable::predict(float now)
         m_dword10 = 2;
     }
     setPredictedState(soldier, loRec, hiRec, fraction);
+#endif
 }
 
 // setPredictedState - 0x8247280, 1,133 B - predict's apply. update2's pose/look land on the
@@ -1796,13 +2058,29 @@ void SoldierNetworkable::setPredictedState(world::Soldier* soldier, const UPDATE
     {
         float stamina = update2->sprintStamina;
         if (update1)
+#if DEDICATED && !defined(_MSC_VER)
+            stamina = soldier_network_arithmetic::interpolate(update1->sprintStamina,stamina,fraction);
+#else
             stamina = update1->sprintStamina + (stamina - update1->sprintStamina) * fraction;
+#endif
         pco->setSprintStamina(stamina);
     }
 
     const unsigned int ladderId = soldier->getLadderId();
     if (ladderId)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (update1)
+        {
+            const float state = soldier_network_arithmetic::interpolate(update1->ladderState, update2->ladderState, fraction);
+            world::ladderMap[static_cast<int>(ladderId)]->setCurrentState(soldier, state);
+        }
+        else
+        {
+            world::Ladder* const ladder = world::ladderMap[static_cast<int>(ladderId)];
+            ladder->setCurrentState(soldier, current->ladderState);
+        }
+#else
         world::Ladder* const ladder = world::ladderMap[static_cast<int>(ladderId)];
         if (update1)
         {
@@ -1814,11 +2092,24 @@ void SoldierNetworkable::setPredictedState(world::Soldier* soldier, const UPDATE
         {
             ladder->setCurrentState(soldier, current->ladderState);
         }
+#endif
     }
 
     const unsigned int ziplineId = soldier->getZiplineId();
     if (ziplineId)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (update1)
+        {
+            const float state = soldier_network_arithmetic::interpolate(update1->ziplineState, update2->ziplineState, fraction);
+            world::ziplineMap[static_cast<int>(ziplineId)]->setCurrentState(soldier, state);
+        }
+        else
+        {
+            world::Zipline* const zipline = world::ziplineMap[static_cast<int>(ziplineId)];
+            zipline->setCurrentState(soldier, current->ziplineState);
+        }
+#else
         world::Zipline* const zipline = world::ziplineMap[static_cast<int>(ziplineId)];
         if (update1)
         {
@@ -1830,6 +2121,7 @@ void SoldierNetworkable::setPredictedState(world::Soldier* soldier, const UPDATE
         {
             zipline->setCurrentState(soldier, current->ziplineState);
         }
+#endif
     }
 
     setSoldierStateHACK();

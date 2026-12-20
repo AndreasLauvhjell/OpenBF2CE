@@ -5,8 +5,6 @@
 #include "../../../Core/ClassManager.h"
 #include "../../../Core/Ids.h"
 #include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
-#include <cstdio>
-#include <cstdlib>
 
 namespace dice { namespace hfe {
 extern ClassManager* classManager;
@@ -32,18 +30,9 @@ void ParticleSystemBase::destroy(bool force)
     {
         if (m_parent && m_parent->getTemplate()->getClassID() == CID_EffectBundleTemplate)
         {
-#if DEDICATED
-            // [TEMP] [CHOSEN, not recovered] The dedicated EffectBundle TU omits
-            // this body. [RETIRE-WHEN: particle-parent-instance-removal] Replace this
-            // stop with the call below after ELF 81F9EE0 is available in the server
-            // image, and validate parent-list removal before manager removal.
-            std::fprintf(stderr, "[FRONTIER] dice::hfe::world::ParticleSystemBase::destroy: "
-                "dice::hfe::world::EffectBundle::removeParticleSystemInstance unavailable\n");
-            std::fflush(stderr);
-            std::abort();
-#else
+            // ELF 0x0820CC8B..0x0820CCA0; the shared body at 0x081F9EE0
+            // removes the first matching instance and its corresponding view mask.
             static_cast<EffectBundle*>(m_parent)->removeParticleSystemInstance(m_instance);
-#endif
         }
         geom::IParticleSystemManager* manager = static_cast<geom::IParticleSystemManager*>(
             classManager->getSingleton(std::string("ParticleSystemManager")));

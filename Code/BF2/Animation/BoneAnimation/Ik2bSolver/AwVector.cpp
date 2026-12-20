@@ -1,6 +1,7 @@
 // Vector operations used by the two-bone IK solver.
 
 #include "AwVector.h"
+#include "../../../Platform/X87Compat.h"
 
 #include "AwQuaternion.h"
 
@@ -51,7 +52,7 @@ unsigned AwVector::dominantAxis() const
     return absY > absZ ? 1u : 2u;
 }
 
-double AwVector::angle(const AwVector& rhs) const
+VectorAngleScalar AwVector::angle(const AwVector& rhs) const
 {
     AwVector lhsNormal(*this);
     AwVector rhsNormal(rhs);
@@ -63,7 +64,12 @@ double AwVector::angle(const AwVector& rhs) const
         return 0.0;
     if (cosine <= -1.0)
         return kPi;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF call 0835A9EB: returned live; solveIK stores it at 0835B259.
+    return bf2x87::libAcos(cosine); // ELF calls 0835A9EB
+#else
     return acos(cosine);
+#endif
 }
 
 } // namespace maya

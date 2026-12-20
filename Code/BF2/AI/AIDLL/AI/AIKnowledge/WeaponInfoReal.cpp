@@ -21,7 +21,7 @@ bool WeaponInfoReal::isReadyToFire() const { return m_weapon->isReadyToFire(); }
 double WeaponInfoReal::getTimeOfFiring() const { return m_weapon->getTimeOfFiring(); }
 float WeaponInfoReal::getHeat() const { return m_weapon->getHeat(); }
 bool WeaponInfoReal::usesHeat() const { return m_weapon->usesHeat(); }
-float WeaponInfoReal::getSecurity() const { return 1.0f; }
-float WeaponInfoReal::getSecurity(double) const { return 1.0f; }
+CoordinateScalar WeaponInfoReal::getSecurity() const { return 1.0f; }
+CoordinateScalar WeaponInfoReal::getSecurity(double) const { return 1.0f; }
 
 } } }

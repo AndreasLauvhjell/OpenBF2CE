@@ -4,6 +4,8 @@
 #ifndef AI_AIDLL_AI_AIBOT_BOTMEMORY_H       // [INFERRED] guard style
 #define AI_AIDLL_AI_AIBOT_BOTMEMORY_H
 
+#include "../../../../Math/Vec3.h"
+
 namespace dice {
 namespace hfe {
 namespace ai {
@@ -17,8 +19,8 @@ public:
     ~BotMemory();
 
     void reset();
-    // ELF 0x18F2D0 returns a float (x87 st0): the urgency factor for behaviour at time.
-    float modifyBehaviourUrgency(BotBehaviour* behaviour, double time);
+    // Returns the curve's live urgency factor for behaviour at time.
+    CoordinateScalar modifyBehaviourUrgency(BotBehaviour* behaviour, double time);
 
     // Retail x86 field offsets.
     /*  0 */ int    m_int0;         // = -1 and BotMain writes it again from outside

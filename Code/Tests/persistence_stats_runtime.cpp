@@ -96,9 +96,9 @@ const char* getSecretKey() { return "hW6m9a"; }
     std::abort();
 }
 void ServerGameLogic::setUnlocks(world::IPlayer*, std::map<int, int>*) { frontier("ServerGameLogic::setUnlocks"); }
+python::PythonHost* pythonHost() { frontier("pythonHost"); }
 namespace python {
 PyRef::~PyRef() {}
-PythonHost* pythonHost() { frontier("pythonHost"); }
 void PythonHost::handleEvent(ScriptEvent, PyObject*) { frontier("PythonHost::handleEvent"); }
 PyRef buildArgs(const int&, world::IPlayer* const&, const std::string&) { frontier("buildArgs"); }
 PyRef buildArgs(const int&, world::IPlayer* const&, const std::vector<int>&) { frontier("buildArgs"); }

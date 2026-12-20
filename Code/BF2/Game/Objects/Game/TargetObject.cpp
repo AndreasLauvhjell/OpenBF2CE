@@ -1,6 +1,7 @@
 // Target-object lifecycle and activation.
 
 #include "TargetObject.h"
+#include "../ObjectTickArithmetic.h"
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"
@@ -44,6 +45,7 @@ TargetObject::TargetObject(const TargetObjectTemplate* objectTemplate)
 }
 
 // /0x81C0270/0x81C02A0 - vptr restores + Bundle::~Bundle only.
+// BF2.exe 0x005E9840; dedicated PE 0x0058B220; ELF D0 0x081C02A0.
 TargetObject::~TargetObject() {}
 
 // init - 0x81C0330, 66 B. Bundle::init, then message 29 to self at delay 0.0 - the target wants
@@ -206,8 +208,15 @@ void TargetObject::updateActiveStatus(TemplateMessage message, IPlayer* player)
             if (IPlayer* local = playerManager->getLocalHumanPlayer())              // +0x30
                 if (local->getTeam() == m_occupantTeam)
                     delay = -1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+            const float deadline = object_tick_arithmetic::targetDeadline(delay,
+                static_cast<unsigned int>(m_emptySinceTick));
+            if (!object_tick_arithmetic::targetExpired(
+                    static_cast<unsigned int>(WorldPref::getTickCount()),deadline))
+#else
             const float deadline = delay * tickrate::ticksPerSecondF() + static_cast<float>(m_emptySinceTick);
             if (static_cast<float>(WorldPref::getTickCount()) <= deadline)
+#endif
             {
                 active = m_targetActive;
                 objectManager->postMessage(this, static_cast<TemplateMessage>(31), 2.0f);   // +0xD0

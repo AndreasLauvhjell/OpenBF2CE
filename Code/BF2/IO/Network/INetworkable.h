@@ -5,6 +5,7 @@
 #define IO_NETWORK_INETWORKABLE_H
 
 #include "../../Core/IBase.h"
+#include "UpdateInterval.h"
 
 namespace dice {
 namespace hfe {
@@ -36,7 +37,7 @@ public:
     virtual bool getBaseLine(BaseLineData&) = 0;          // vptr +0x38
     virtual void setGhostActive(bool);                    // +0x3C
     virtual unsigned int getMinimumBitSize() const;       // +0x40
-    virtual float getAverageUpdateDeltaTime() const;      // +0x44
+    virtual UpdateInterval getAverageUpdateDeltaTime() const;      // +0x44
 
     // Sets the policy pointer and copies its priority when non-null. A null pointer leaves priority unchanged. [INFERRED] Name.
     void setNetworkableInfo(INetworkableInfo* info);

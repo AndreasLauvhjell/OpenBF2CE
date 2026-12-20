@@ -2,6 +2,7 @@
 // New values enter at the front as untyped strings; their first typed access fixes the type.
 
 #include "Vars.h"
+#include "../../Platform/X87Compat.h"
 
 #include <cstdio>       // sprintf, sscanf
 #include <cstdlib>      // atoi, atof, free
@@ -64,7 +65,19 @@ struct ConfigValue
         }
         else if ( myType == CONFIG_FLOAT )
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0814D08E/93: narrow the parser result with FSTP, independently of MXCSR.
+#if defined(BF2X87_NATIVE_EXTENDED)
+            // Keep the extended load observable: Clang otherwise folds double -> extended
+            // -> float into CVTSD2SS, which follows MXCSR rather than the x87 control word.
+            volatile bf2x87::Real parsed = bf2x87::wide(atof(myValue.c_str()));
+            myFloat = bf2x87::store(parsed);
+#else
+            myFloat = bf2x87::store(bf2x87::wide(atof(myValue.c_str())));
+#endif
+#else
             myFloat = (float)atof(myValue.c_str());
+#endif
         }
         else if ( myType == CONFIG_INT )
         {

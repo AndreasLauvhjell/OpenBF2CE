@@ -40,6 +40,9 @@ Bf2EffectNode::~Bf2EffectNode() { releaseEffectNodeName(m_name); }
 TypeDescriptor* Bf2EffectNode::getClassType()
 {
     // Complete eight-slot metadata935FE0; independent counter A221B8.
+    // BF2.exe 0x007C2010 addInstance.
+    // BF2.exe 0x007C2020 removeInstance.
+    // BF2.exe 0x007C2030 getInstanceCount.
     static ClassTypeDescriptor<Bf2EffectNode, EffectNode> type("dice::meme::Bf2EffectNode");
     return &type;
 }

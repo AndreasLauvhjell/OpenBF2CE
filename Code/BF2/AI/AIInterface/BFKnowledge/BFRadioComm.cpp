@@ -24,6 +24,7 @@ IBFRadioComm::IBFRadioComm()
         classManager->registerSimpleSingleton(std::string("IBFRadioComm"), this);
 }
 
+// BF2.exe 0x00825DA0; dedicated PE 0x00752AB0; ELF 0x840F070.
 IBFRadioComm::~IBFRadioComm()
 {
     if (CommonSingletonServer::m_iBFRadioComm == this)

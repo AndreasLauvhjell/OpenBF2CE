@@ -1,10 +1,12 @@
 // [INFERRED] Source placement.
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SquadCoordinator operations.
 
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered]
+#if !defined(_MSC_VER)
+#include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "SquadCoordinator.h"
+#include "../AIUtils/EventArithmetic.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x1A8DE0, __tcf_0 0x1A8E40, _GLOBAL__I 0x1A8E70).
@@ -118,7 +120,13 @@ static bool maneuverMemberWithinRange(const Vec3& position, const Vec3& squadPos
 // ELF keeps all three differences wide and sums (dy*dy+dx*dx)+dz*dz. Equality/NaN keep the record.
 static bool shooterMovedAway(const Vec3& firePosition, const Vec3& position)
 {
-#if defined(_MSC_VER) && defined(_M_IX86)
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001A5A2A..001A5A7A: live differences and (dy*dy+dx*dx)+dz*dz.
+    const bf2x87::Real x=bf2x87::wide(firePosition.x)-bf2x87::wide(position.x);
+    const bf2x87::Real y=bf2x87::wide(firePosition.y)-bf2x87::wide(position.y);
+    const bf2x87::Real z=bf2x87::wide(firePosition.z)-bf2x87::wide(position.z);
+    return (y*y+x*x)+z*z>bf2x87::wide(25);
+#elif defined(_MSC_VER) && defined(_M_IX86)
     const Vec3* const fire = &firePosition;
     const Vec3* const member = &position;
     const float threshold = 25.0f;
@@ -214,8 +222,7 @@ static float leaderGotoDistanceSq(const Vec3& position, const Vec3& gotoPosition
     const long double dy = static_cast<float>(static_cast<long double>(position.y) - gotoPosition.y);
     const long double dz = static_cast<float>(static_cast<long double>(position.z) - gotoPosition.z);
 #else
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     const bf2x87::Real dx = static_cast<bf2x87::Real>(gotoPosition.x) - position.x;
     const bf2x87::Real dy = static_cast<bf2x87::Real>(gotoPosition.y) - position.y;
     const bf2x87::Real dz = static_cast<bf2x87::Real>(gotoPosition.z) - position.z;
@@ -225,7 +232,11 @@ static float leaderGotoDistanceSq(const Vec3& position, const Vec3& gotoPosition
     const long double dz = static_cast<long double>(gotoPosition.z) - position.z;
 #endif
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store((dx * dx + dy * dy) + dz * dz);
+#else
     return static_cast<float>((dx * dx + dy * dy) + dz * dz);
+#endif
 #endif
 }
 
@@ -442,7 +453,11 @@ void SquadCoordinator::updateNeedOrdersMessage(double time)
                       m_strategicAreaAssignment->getStatus(m_side + 1) == 0)))
                 {
                     // The one path that keeps the running timer.
+#if DEDICATED && !defined(_MSC_VER)
+                    if (!squad_tick_arithmetic::expired(time,m_needOrderMessageTimer,20.0)) // ELF 001A3C3E..001A3C4B
+#else
                     if (!(time > m_needOrderMessageTimer + 20.0))
+#endif
                         return;
                     static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)
                         ->requestNewCommanderOrder(m_squadIndex + 1, leader->getPlayer());
@@ -593,12 +608,20 @@ int SquadCoordinator::chooseSquadManeuver()
     const float x = m_v28.x;
     const float z = m_v28.z;
     const float height = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(x, z);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001A578D..001A57DB: both ordered gates consume the live squared sum.
+    const bf2x87::Real distanceSq=squad_tick_arithmetic::square({x,height,z},m_v108);
+    if (bf2x87::wide(30000.f)>distanceSq && distanceSq>bf2x87::wide(2500.f)
+        && m_b56 && m_strategicAreaAssignment
+        && static_cast<int>(m_strategicAreaAssignment->getStatus(m_side+1))==1)
+#else
     const float dx = x - m_v108.x;
     const float dy = height - m_v108.y;
     const float dz = z - m_v108.z;
     const float distanceSq = dx * dx + dy * dy + dz * dz;
     if (distanceSq < 30000.0f && 2500.0f < distanceSq && m_b56 && m_strategicAreaAssignment
         && static_cast<int>(m_strategicAreaAssignment->getStatus(m_side + 1)) == 1)
+#endif
     {
         if (m_i148 != 2)
         {
@@ -733,7 +756,11 @@ void SquadCoordinator::squadManeuverStaticFlank()
     if (!m_formation->hasSquadMembers() || !m_strategicAreaAssignment)
         return;
     m_b157 = true;
+#if DEDICATED && !defined(_MSC_VER)
+    if (!squad_tick_arithmetic::flankDraw(AIRandom::m_instance->next()))
+#else
     if (!(AIRandom::m_instance->nextFloat() < 0.65f))
+#endif
         return;
     SquadMember* const leader = m_squadMembers[m_formation->getSquadMemberIndexAtSlot(0)];
     if (m_strategicAreaAssignment->getClosestFlankingPositions(m_v108, m_positions[0], m_positions[1])
@@ -795,7 +822,12 @@ int SquadCoordinator::getStrategicStrength(StrategicStrengthType type)
         IAIObject* const vehicle = player->getCurrentVehicle();
         if (!vehicle)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        InformationManager* const manager=informationManager; // ELF 001A807A precedes 001A8095.
+        Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
         Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+#endif
         if (info && info->getUnit())
             total = total + info->getUnit()->getStrategicStrengths()[type];
     }
@@ -814,7 +846,12 @@ bool SquadCoordinator::getValidSaPos(SquadMember* member, Vec3& position)
         IAIObject* const vehicle = member->getPlayer()->getCurrentVehicle();
         if (vehicle)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            InformationManager* const manager=informationManager; // ELF 001A7C4F precedes 001A7C6A.
+            Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
             Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+#endif
             if (info && info->getUnit() && info->getMobile())
             {
                 position = object->getOrderPos(info->getMobile()->getVehicleNumber(), m_side + 1);
@@ -834,7 +871,12 @@ bool SquadCoordinator::getValidSaPos(SquadMember* member, AIStrategicArea* area,
         IAIObject* const vehicle = member->getPlayer()->getCurrentVehicle();
         if (vehicle)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            InformationManager* const manager=informationManager; // ELF 001A7DA2 precedes 001A7DBD.
+            Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
             Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+#endif
             if (info && info->getUnit() && info->getMobile())
             {
                 position = area->getOrderPos(info->getMobile()->getVehicleNumber(), m_side + 1);
@@ -900,7 +942,11 @@ void SquadCoordinator::requestRepair(const Vec3& position)
     m_v176 = position;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     m_b196 = false;
+#if DEDICATED && !defined(_MSC_VER)
+    m_d188 = bf2x87::storeDouble(bf2x87::wide(now)+bf2x87::wide(60.0f)); // ELF 001A49A8..001A49AE
+#else
     m_d188 = now + 60.0f;
+#endif
 }
 
 // ELF 0x1A6F30 (560 bytes). A squad order from a human squad leader (not `commander`) only moves
@@ -917,8 +963,12 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
         if (m_squadMembers.size() == 0)
             return;
         bool same = false;
+#if DEDICATED && !defined(_MSC_VER)
+        same=event_arithmetic::samePosition(m_v200,position,true); // ELF 001A6FB9..001A7021
+#else
         if (std::fabs(position.x - m_v200.x) <= 1.1920929e-07f && std::fabs(position.y - m_v200.y) <= 1.1920929e-07f)
             same = std::fabs(position.z - m_v200.z) <= 1.1920929e-07f;
+#endif
         if (same || leader->isBot())
             return;
         m_b220 = true;
@@ -934,7 +984,11 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
             return;
     }
     m_missionStatus = 1;
+#if DEDICATED && !defined(_MSC_VER)
+    m_d132 = bf2x87::storeDouble(bf2x87::wide(10.0f)+bf2x87::wide(m_d124)); // ELF 001A7103..001A7106
+#else
     m_d132 = m_d124 + 10.0f;
+#endif
     m_v64 = position;
     m_i76 = type;
     m_requestedArea = 0;
@@ -958,9 +1012,19 @@ bool SquadCoordinator::getRandomValidPosition(SquadMember* member, Vec3& positio
     {
         // The image keeps each draw in x87 precision: u * 2^-32, doubled, times the radius.
         const float lowX = position.x - radius;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real drawX=bf2x87::wide(random->next())*bf2x87::wide(0x1p-32f);
+        candidate.x=bf2x87::store((drawX+drawX)*bf2x87::wide(radius)+bf2x87::wide(lowX)); // ELF 001A7A95..001A7A9F.
+#else
         candidate.x = static_cast<float>(static_cast<double>(random->next()) * 2.3283064e-10f * 2.0 * radius + lowX);
+#endif
         const float lowZ = position.z - radius;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real drawZ=bf2x87::wide(random->next())*bf2x87::wide(0x1p-32f);
+        candidate.z=bf2x87::store((drawZ+drawZ)*bf2x87::wide(radius)+bf2x87::wide(lowZ)); // ELF 001A7B02..001A7B17.
+#else
         candidate.z = static_cast<float>(static_cast<double>(random->next()) * 2.3283064e-10f * 2.0 * radius + lowZ);
+#endif
         candidate.y = terrain->getTerrainAltitude(candidate.x, candidate.z);
         if (isValidPosition(member, candidate))
         {
@@ -1120,7 +1184,12 @@ bool SquadCoordinator::isPosOnWater(SquadMember* member, Vec3& position)
     IAIObject* const vehicle = member->getPlayer()->getCurrentVehicle();
     if (!vehicle)
         return true;
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager; // ELF 001A4DF9 precedes 001A4E09.
+    Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
     Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+#endif
     const int equipment = info->getUnit()->getEquipmentType();
     unsigned char material;
     IAIPathfinding::instance->getMaterial(position, info->getMobile()->getVehicleNumber(), equipment, material);
@@ -1241,10 +1310,14 @@ int SquadCoordinator::getSquadId()
 // PE sums z squared, y squared, then x squared. No square root or component-wise epsilon.
 bool SquadCoordinator::squadHasPosition()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return event_arithmetic::squadHasPosition(m_v108);
+#else
     const float x = -m_v108.x;
     const float y = -m_v108.y;
     const float z = -m_v108.z;
     return !(z * z + y * y + x * x < 0.001f);
+#endif
 }
 
 // PE inlined at : four stores in this order.
@@ -1684,12 +1757,16 @@ bool SquadCoordinator::isSameMission(BotSquad::OrderType type, const Vec3& posit
 {
     if (m_i40 != static_cast<int>(type) || m_i44 != object)
         return false;
+#if DEDICATED && !defined(_MSC_VER)
+    return event_arithmetic::samePosition(m_v28,position); // ELF 001A6A00..001A6A56
+#else
     const float epsilon = 1.1920929e-07f;
     if (epsilon < std::fabs(m_v28.x - position.x))
         return false;
     if (epsilon < std::fabs(m_v28.y - position.y))
         return false;
     return epsilon >= std::fabs(m_v28.z - position.z);
+#endif
 }
 
 // ELF 0x1A3270 (D1, 470 B; recovered on the client track). Each

@@ -89,10 +89,10 @@ void seed(Profiler& profiler)
     timer.m_field28 = 3;
     timer.m_field2C = 8;
     timer.m_field3C = 3;
-    timer.m_field54 = static_cast<unsigned int>(-8);
-    timer.m_field58 = 16;
-    timer.m_field5C = 12;
-    timer.m_field60 = 20;
+    timer.m_totalBytesDelta = static_cast<unsigned int>(-8);
+    timer.m_accumulatedBytesDelta = 16;
+    timer.m_totalCallsDelta = 12;
+    timer.m_accumulatedCallsDelta = 20;
     profiler.m_field1114 = 4;
     profiler.m_field1118 = 8;
     profiler.m_field1124 = 20;
@@ -132,6 +132,58 @@ int main()
     g_system = &clock;
     Profiler profiler(false);
     check(clock.reads == 3, "advancing clock completes constructor calibration");
+    {
+        Profiler::Timer tree;
+        tree.m_children[3] = new Profiler::Timer(3, 0.0f);
+        tree.m_children[7] = new Profiler::Timer(7, 0.0f);
+        tree.m_children[7]->m_children[3] = new Profiler::Timer(3, 0.0f);
+        Profiler::Timer& first = *tree.m_children[3];
+        Profiler::Timer& nested = *tree.m_children[7]->m_children[3];
+        first.m_field08 = 0xffffffffU;
+        nested.m_field08 = 2;
+        first.m_field2C = 2;
+        nested.m_field2C = 3;
+        first.m_field10 = 7;
+        nested.m_field10 = 4;
+        first.m_field18 = 10;
+        nested.m_field18 = 14;
+        first.m_totalBytesDelta = 11;
+        nested.m_totalBytesDelta = 12;
+        first.m_accumulatedBytesDelta = 21;
+        nested.m_accumulatedBytesDelta = 22;
+        first.m_totalCallsDelta = 31;
+        nested.m_totalCallsDelta = 32;
+        first.m_accumulatedCallsDelta = 41;
+        nested.m_accumulatedCallsDelta = 42;
+        first.m_totalBytesSnapshot = 99;
+        first.m_accumulatedBytesSnapshot = 0x123456789abcdefLL;
+        Profiler::Timer sum;
+        profiler.sumTimer(tree.m_children, &sum, 3);
+#if defined(_WIN32)
+        check(sum.m_field08 == 1 && sum.m_field0C == 1 && sum.m_field2C == 5,
+              "recursive timer sum and qword carry");
+        check(sum.m_field10 == 4 && sum.m_field18 == 14 && sum.m_field28 == 0,
+              "timer extrema and divisor reset");
+        check(sum.m_totalBytesDelta == 23 && sum.m_accumulatedBytesDelta == 43 &&
+              sum.m_totalCallsDelta == 63 && sum.m_accumulatedCallsDelta == 83,
+              "four allocation accumulators");
+#else
+        check(sum.m_field08 == 0 && sum.m_field0C == 0 && sum.m_field2C == 0 &&
+              sum.m_totalBytesDelta == 0 && sum.m_accumulatedBytesDelta == 0 &&
+              sum.m_totalCallsDelta == 0 && sum.m_accumulatedCallsDelta == 0,
+              "ELF timer sum is empty");
+        profiler.sumTimer(nullptr, nullptr, -1);
+        unsigned int id = 1024;
+        profiler.startTimer(id, "unused", 1.0f);
+        profiler.stopTimer(id);
+        check(id == 1024, "ELF timer instrumentation leaves ids unchanged");
+#endif
+        tree.clear();
+        check(first.m_totalBytesDelta == 0 && nested.m_accumulatedCallsDelta == 0 &&
+              first.m_totalBytesSnapshot == 99 &&
+              first.m_accumulatedBytesSnapshot == 0x123456789abcdefLL,
+              "recursive clear preserves allocation snapshots");
+    }
     clock.reads = 0;
     text(profiler.generateReport(1.0f, 2, false), "No profiling data available\n", "empty plain report");
     text(profiler.generateReport(1.0f, 2, true), "No profiling data available\n", "empty XML report");

@@ -27,19 +27,32 @@ extern const char* const g_gameName;   // "battlefield2" (ds:0x8986550)
 enum AuthResult
 {
     AR_AUTHORIZED   = 0,   // > authOk (after the PunkBuster gate)
-    AR_KEY_INVALID  = 1,   // > authFailed(19)
-    AR_KEY_DISABLED = 2,   // > authFailed(20)
+    AR_FAILURE_19   = 1,   // > authFailed(19); not produced by auth_cb_/refresh_cb_
+    AR_KEY_REJECTED = 2,   // > authFailed(20); other nonempty SDK error
     AR_NO_AUTH      = 3,   // > authOk (no validation server reachable - the LAN outcome)
-    AR_KEY_IN_USE   = 4    // > authFailed(37)
+    AR_KEY_DISABLED = 4    // > authFailed(37); disabled-key SDK text
 };
 
 // The status callback GameServer::init registers (cdkey_auth_callback). context is the GameServer*.
 typedef void (*AuthStatusCallback)(int localId, AuthResult result, void* context);
 
+// Data-free authentication interface. The destructor has a body despite its pure slot.
+class Authenticator
+{
+public:
+    // ELF vtable 0x0888D960: two destructor entries and five operations are pure.
+    virtual ~Authenticator() = 0;
+    virtual void setStatusCallback(AuthStatusCallback callback, void* context) = 0;
+    virtual const char* getChallengeString() = 0;
+    virtual unsigned int connectPlayer(int gameId, int localId, unsigned int userIp,
+                                      const char* challenge, const char* response) = 0;
+    virtual void disconnectPlayer(int gameId, int localId) = 0;
+    virtual void update() = 0;
+};
+
 // CD-key authenticator with callback, server context, and Internet/LAN mode.
-// [INFERRED] The data-free Authenticator base is folded into this concrete class.
 // Preserve virtual declaration order; the original x86 layout is 16 bytes.
-class GameSpyCDKeyAuthenticator
+class GameSpyCDKeyAuthenticator : public Authenticator
 {
 public:
     explicit GameSpyCDKeyAuthenticator(bool internetServer);

@@ -61,6 +61,7 @@ CommanderManager::CommanderManager(const CommanderManager& other)
 
 // Destroys the commander camera through the game, clears its weak handle, and
 // releases the applicant list. The repeated weak-handle clear is harmless.
+// BF2.exe 0x004E7510; dedicated PE 0x0045F8D0; ELF 0x0811AEF0/0x0811AFF0.
 CommanderManager::~CommanderManager()
 {
     world::IObject* const camera = m_commanderCam.get();
@@ -131,6 +132,7 @@ bool CommanderManager::setCommander(int playerId, Team* team)
     return setCommander(-1, team, playerId);
 }
 
+// BF2.exe 0x004E86B0; dedicated PE 0x0045FAE0; ELF 0x0811B570.
 bool CommanderManager::setCommander(int, Team* team, int playerId)
 {
     if (playerId == -1)

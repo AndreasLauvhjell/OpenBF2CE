@@ -130,6 +130,7 @@ PostProcessCompTemplate::PostProcessCompTemplate()
     // _padD is likewise deliberately not initialized.
 }
 
+// BF2.exe 0x0065A250: deleting wrapper also destroys the two string members.
 PostProcessCompTemplate::~PostProcessCompTemplate()
 {
 }

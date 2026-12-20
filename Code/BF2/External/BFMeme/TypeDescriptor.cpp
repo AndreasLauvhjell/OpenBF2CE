@@ -1,6 +1,7 @@
 // Path [INFERRED]. Full PE instructions 0x82BB60/0x82BAC0/0x82B9A0;
 // default virtual table 0x92FF18 and scalar deleting destructor 0x7D1D70.
 #include "TypeDescriptor.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include <cstring>
 namespace dice { namespace meme {
@@ -16,7 +17,7 @@ TypeDescriptor::TypeDescriptor(const char* name)
     TypeDescriptor* current = firstType;
     while (current)
     {
-        if (std::strcmp(getShortName(), current->getShortName()) < 0) break;
+        if (compareRuntimeStrings(getShortName(), current->getShortName()) < 0) break;
         previous = current;
         current = current->m_next;
     }
@@ -45,9 +46,9 @@ unsigned int TypeDescriptor::getInstanceSize() { return 0; }
 TypeDescriptor* TypeDescriptor::find(const char* name)
 {
     for (TypeDescriptor* type = firstType; type; type = type->m_next)
-        if (!std::strcmp(type->m_name, name)) return type;
+        if (!compareRuntimeStrings(type->m_name, name)) return type;
     for (TypeDescriptor* type = firstType; type; type = type->m_next)
-        if (!std::strcmp(type->getShortName(), name)) return type;
+        if (!compareRuntimeStrings(type->getShortName(), name)) return type;
     return nullptr;
 }
 // BF2.exe 0x0082B9A0

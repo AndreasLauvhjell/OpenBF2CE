@@ -46,7 +46,7 @@ public:
     virtual bool getImpactTime(double&) const = 0;   // no body, slot +0x3C
     virtual bool getImpactPosition(Vec3&, double) const = 0;   // no body, slot +0x40; Aimer::getImpactPosition's bool
 
-    float getAveragePitchAngle();   // 0x1CD9E0
+    CoordinateScalar getAveragePitchAngle();   // ELF 0x1CD9E0 returns its live result.
     Vec3& correctAim(Bot*);   // 0x1CDA20: zeroes and returns FireCorrectionData +0x2C
 
     /* +0x14 */ Vec3 m_offset;                 // = 0; the subclasses store their aim offset

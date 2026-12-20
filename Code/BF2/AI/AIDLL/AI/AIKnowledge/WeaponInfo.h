@@ -24,8 +24,8 @@ public:
     virtual double getTimeOfFiring() const = 0;           // +8
     virtual float  getHeat() const = 0;                   // +9
     virtual bool   usesHeat() const = 0;                  // +10; base has a legal definition
-    virtual float  getSecurity() const = 0;               // +11
-    virtual float  getSecurity(double time) const = 0;    // +12
+    virtual CoordinateScalar getSecurity() const = 0;               // +11
+    virtual CoordinateScalar getSecurity(double time) const = 0;    // +12
 
     int getFireRate() const;
     float getReloadTime() const;

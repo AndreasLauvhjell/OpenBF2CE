@@ -2,6 +2,7 @@
 // Contents: recovered SimpleObject construction, teardown, and bounded overrides.
 
 #include "SimpleObject.h"
+#include "../../../Platform/X87Compat.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "SimpleObjectTemplate.h"
 #include "../../../Math/PortableX87.h"
@@ -311,6 +312,7 @@ SimpleObject::SimpleObject(const SimpleObjectTemplate* objectTemplate)
         Object::updateFlags(0x1000u, 0);
 }
 
+// BF2.exe 0x00627D40; dedicated PE 0x006150F0; ELF D2 0x081EE910.
 SimpleObject::~SimpleObject()
 {
     const SimpleObjectTemplate* objectTemplate =
@@ -482,7 +484,14 @@ void SimpleObject::handleVisualUpdate(float, float)
 
         const float phase = animated->m_rotation;
         Mat4 rotation = Mat4::getIdentity();
-#if !DEDICATED
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        // ELF 081EF89F..081EF8FE: each product precedes the first float store.
+        rotation.m[0] = store(mul(libCosf(phase), wide(objectTemplate->m_animatedUVRotationScale.x))); // ELF calls 081EF89F
+        rotation.m[1] = store(mul(-libSinf(phase), wide(objectTemplate->m_animatedUVRotationScale.y))); // ELF calls 081EF8B3
+        rotation.m[4] = store(mul(libSinf(phase), wide(objectTemplate->m_animatedUVRotationScale.x))); // ELF calls 081EF8D9
+        rotation.m[5] = store(mul(libCosf(phase), wide(objectTemplate->m_animatedUVRotationScale.y))); // ELF calls 081EF8ED
+#elif !DEDICATED
         // BF2.exe 0x00627A4D..0x00627A8A: FCOS/FSIN stay unstored through each multiply.
         const bf2x87::Operand cosine = bf2x87::cosineOperand(bf2x87::wide(phase));
         const bf2x87::Operand sine = bf2x87::sineOperand(bf2x87::wide(phase));

@@ -2,6 +2,7 @@
 
 #ifndef MATH_MATH_H     // [INFERRED] guard style
 #define MATH_MATH_H
+#include "SmoothingArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -9,6 +10,10 @@ namespace hfe {
 // Initialization returns success; shutdown has no result.
 bool initMath();
 void closeMath();
+#if !DEDICATED
+// Negative inputs add the divisor even when the signed remainder is zero.
+int signedModulo(int value, int divisor);
+#endif
 
 namespace world { class PlayerControlObject; class GroundContactSound; }
 
@@ -32,7 +37,8 @@ private:
 
 // Returns a critically damped step from current toward target and updates velocity in place.
 // Uses smoothTime for response duration and dt for elapsed time.
-float smooth_in_out(float current, float target, float* velocity, float smoothTime, float dt);
+// Retain the native dedicated ST0 value until its caller's observed store.
+SmoothingResult smooth_in_out(float current, float target, float* velocity, float smoothTime, float dt);
 
 } // namespace hfe
 } // namespace dice

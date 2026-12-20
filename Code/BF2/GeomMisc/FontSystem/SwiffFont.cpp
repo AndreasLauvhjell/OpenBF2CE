@@ -613,12 +613,6 @@ bool DifFont::load(const ui::MenuViewport& viewport)
     if (::dice::hfe::classManager)
         m_fontRenderer = ::dice::hfe::classManager->getSingleton(renddx9abi::HostString("FontRenderer"));
 
-    ::renddx9abi::logf("DifFont::load(\"%s\"): %u glyphs, %u kerning pairs, atlas %ux%u -> 0x%p"
-                       "  projFrom vp=(%d,%d,%d,%d)",
-                       path.c_str(), static_cast<unsigned int>(m_glyphs.size()),
-                       static_cast<unsigned int>(m_kerns.size()), m_atlasW, m_atlasH,
-                       m_atlas,
-                       (int) m_projVp[0], (int) m_projVp[1], (int) m_projVp[2], (int) m_projVp[3]);
     return true;
 }
 
@@ -1900,8 +1894,8 @@ void SwiffFontObject::assignText(const wchar_t* text)
     m_textLen = n;
 }
 
-// sub_100A4F20 - store the text, then compute the alignment x-offset from the box width.
 static bool swiffFontTraceOn();   // [TEMP] RW-89, defined beside configure() below
+// sub_100A4F20 - store the text, then compute the alignment x-offset from the box width.
 void SwiffFontObject::setText(const wchar_t* text, int flag)
 {
     if (swiffFontTraceOn())

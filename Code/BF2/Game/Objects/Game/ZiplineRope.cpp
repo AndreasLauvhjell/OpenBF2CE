@@ -21,6 +21,7 @@ ZiplineRope::ZiplineRope(const ZiplineRopeTemplate* objectTemplate)
 }
 
 // /0x81CDCC0/0x81CDCF0; PE 0x57B280 family: no owned tail state.
+// BF2.exe 0x005DA3E0; dedicated PE 0x0057EE50; ELF D0 0x081CDCF0.
 ZiplineRope::~ZiplineRope()
 {
 }

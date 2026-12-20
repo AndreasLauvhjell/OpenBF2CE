@@ -6,6 +6,8 @@
 #ifndef ANIMATION_BONEANIMATION_COMPRESSEDANIM_H     // [INFERRED] guard style
 #define ANIMATION_BONEANIMATION_COMPRESSEDANIM_H
 
+#include "../../Platform/X87Compat.h"
+
 namespace dice {
 namespace hfe {
     struct Quat;
@@ -14,6 +16,12 @@ namespace hfe {
 }
 namespace anim {
 
+#if DEDICATED && !defined(_MSC_VER)
+// [CHOSEN, not recovered] Native ABI carrier for the decoded live ELF sample.
+using AnimationSampleScalar=bf2x87::Real;
+#else
+using AnimationSampleScalar=float;
+#endif
 
 // Six-channel table per bone, with 16-bit quantized samples. [CHOSEN] Field names.
 
@@ -31,7 +39,7 @@ struct CompressedAnim
     /* +0x04 */ BoneData*      boneData;        // ctor 0; load: new BoneData[boneCount]
 
     // Non-const, as mangled (_ZN..., not _ZNK...).
-    float GetValue(int bone, int frame, int channel);
+    AnimationSampleScalar GetValue(int bone, int frame, int channel);
     void  GetQuat(int bone, int frame, hfe::Quat& out);          // channels 0..3
     void  GetTrans(int bone, int frame, hfe::Vec3& out);         // channels 4..6
 };

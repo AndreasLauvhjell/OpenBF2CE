@@ -15,6 +15,7 @@ AsyncMultiStream::AsyncMultiStream(IAsyncStream* stream)
 }
 
 // ELF 0x0847EA90 / 0x0847EB20 / 0x0847EBB0: stream release precedes entry teardown.
+// BF2.exe 0x006CF290; bf2_w32ded.exe 0x00682250; ELF 0x0847EB20.
 AsyncMultiStream::~AsyncMultiStream() {}
 
 // ELF 0x0847F070 / 0x0847F0A0. The operation discriminator is assigned by addRead/addWrite.
@@ -141,6 +142,8 @@ AsyncMultiStreamer::AsyncMultiStreamer()
 }
 
 // Destroys the list nodes without deleting the referenced streams. Remaining stream objects leak.
+// BF2.exe 0x006CE910; ELF complete destructor 0x0847E810. The PE restores
+// 911B9C and tail-calls the list destructor at 6AC0C2 on this+8.
 AsyncMultiStreamer::~AsyncMultiStreamer()
 {
     // The vptr restore at 0x847E7A2 and the list teardown are both the compiler's, not statements.

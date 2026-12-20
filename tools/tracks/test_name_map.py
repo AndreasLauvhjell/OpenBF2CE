@@ -102,6 +102,36 @@ void second() {}
             self.assertEqual([(p.address, p.elf) for p in found],
                              [(0x401000, 0x8001000), (0x401010, 0x8001010)])
 
+    def test_image_prefix_names_require_the_same_body_comparison(self):
+        pools = {nm.CLIENT: {0x401000, 0x401010}, nm.DED: {0x501000},
+                 'bf2': {0x8001000, 0x8001010}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = 'Code/BF2/Fixture.cpp'
+            path = root / rel
+            path.parent.mkdir(parents=True)
+            path.write_text('''void Player::update() {
+#if !DEDICATED
+if (client()) {
+#else
+if (server()) {
+#endif
+tick();
+} }
+// BF2.exe 0x401000; bf2_w32ded.exe 0x501000; ELF 0x8001000.
+void Player::checked() {}
+// BF2.exe 0x401010; ELF 0x8001010.
+void Player::other() {}
+''')
+            self.assertEqual(nm.citation_pairs(root, pools), [])
+            write_csv(root / nm.client_bodies.IMAGE_PREFIX_BODIES,
+                      ['address', 'server', 'file', 'symbol'],
+                      [dict(address='0x401000', server='0x501000',
+                            file=rel, symbol='Player::checked')])
+            found = nm.citation_pairs(root, pools)
+            self.assertEqual({(p.image, p.address, p.elf) for p in found},
+                             {(nm.CLIENT, 0x401000, 0x8001000), (nm.DED, 0x501000, 0x8001000)})
+
     def test_rtti_destructor_pair_overload_reversal_and_whole_table(self):
         elf = [(100, "F::~F()", "destructor"), (101, "F::~F()", "destructor"),
                (102, "F::f(int)", "function"), (103, "F::f(float)", "function"),

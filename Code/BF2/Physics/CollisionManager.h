@@ -35,6 +35,7 @@ class ICollisionManager : public IBase
 {
 public:
     // first. Slots +0x10 / +0x14. Moving this declaration down moves thirty-five slots.
+    // BF2.exe 0x0070A420; ELF complete destructor835B9B0/835B9C0.
     virtual ~ICollisionManager() {}
 
     virtual void init()                                             = 0;   // +0x18

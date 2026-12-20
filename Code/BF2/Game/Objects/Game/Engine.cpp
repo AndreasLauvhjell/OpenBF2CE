@@ -5,9 +5,14 @@
 
 #include "Engine.h"
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick engine factors
+#include <typeinfo>
+#include "../../../Physics/EngineArithmetic.h"
+#include "../../../Physics/ResponseArithmetic.h"
+#include "../../../Platform/X87Compat.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/IBase.h"
@@ -35,6 +40,63 @@ extern IBase* basicPhysicsSystem;                            // ds:0x8B2784C - C
 extern IBase* heightmapCluster;                              // ds:0x8ABAF24 - Core/Globals.cpp
 
 namespace {
+#if DEDICATED && !defined(_MSC_VER)
+    float trackRotationRatio(float rotation, float maximum)
+    {
+        // ELF 0x082A0BFB loads zero; the three FUCOMPI tests consume
+        // their other operands. That zero is still ST(1) at 0x082A0C53.
+        return bf2x87::quietGreater(bf2x87::wide(maximum),bf2x87::wide(0))
+            ? bf2x87::store(bf2x87::div(bf2x87::wide(rotation),bf2x87::wide(maximum))) : 0.0f;
+    }
+    // ELF 0x082A1108..0x082A1133: CVTSI2SS stores the clamped count;
+    // the quotient stays extended until the speed-limit product is stored.
+    float trackTurnLimit(float sum, int count, float speed)
+    {
+        using namespace bf2x87;
+        const float divisor = static_cast<float>(count > 0 ? count : 1);
+        return store(mul(div(wide(sum),wide(divisor)),wide(speed)));
+    }
+
+    // ELF 0x082A1159..0x082A120E. Called after the rotational-speed query:
+    // reload the friction fields, multiply ratio*acceleration first, and store
+    // only the signed turn before querying the current acceleration vector.
+    float trackTurn(float ratio, float acceleration, float sum, int count, float input)
+    {
+        using namespace bf2x87;
+        const float divisor = static_cast<float>(count > 0 ? count : 1);
+        const Real turn = mul(mul(wide(ratio),wide(acceleration)),div(wide(sum),wide(divisor)));
+        return store(quietGreater(wide(0),wide(input)) ? -turn : turn);
+    }
+
+    Vec3 addTrackTurn(const Vec3& acceleration, float turn)
+    {
+        using namespace bf2x87;
+        // The ELF adds Vec3(0,turn,0); copying x/z would retain -0 and sNaNs.
+        return {store(add(wide(acceleration.x),wide(0))),
+                store(add(wide(turn),wide(acceleration.y))),
+                store(add(wide(0),wide(acceleration.z)))};
+    }
+
+    struct TrackTurnResult { float threshold, turn; bool applied; };
+    struct TrackTurnFields { float acceleration, sum; int count; };
+    template<class Node, class Reload>
+    TrackTurnResult applyTrackTurn(float ratio, float sum, int count,
+        float speedLimit, float input, Node& node, Reload reload)
+    {
+        // Reload the template pointer and friction fields after the query.
+        TrackTurnResult result{trackTurnLimit(sum,count,speedLimit),0.0f,false};
+        if (bf2x87::quietGreater(bf2x87::wide(result.threshold),
+                bf2x87::abs(bf2x87::wide(node.getRotationalSpeed().y))))
+        {
+            const TrackTurnFields fields=reload();
+            result.turn = trackTurn(ratio,fields.acceleration,fields.sum,fields.count,input);
+            const Vec3 next = addTrackTurn(node.getRotationalAcceleration(),result.turn);
+            node.setRotationalAcceleration(next);
+            result.applied = true;
+        }
+        return result;
+    }
+#endif
     // in image order. The debug/show pair and brake-only values are retained by the
     // static initialiser but are not read by this class's recovered bodies.
     int*   const g_debugEngine          = hfe::Vars::getInt("debug-engine", 0);
@@ -114,10 +176,19 @@ void Engine::reset()
 // wake policy. Both shipped ports were read; typed virtual calls replace their ABI-specific slots.
 void Engine::handleUpdate(float dt, unsigned int flags)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace engine_arithmetic;
+#endif
     if ((flags & 4u) == 0 && m_float1F4 > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const Real remaining=sub(wide(m_float1F4),wide(dt));
+        m_float1F4=store(remaining);
+        if (lessEqual(remaining,wide(0)))
+#else
         m_float1F4 -= dt;
         if (m_float1F4 <= 0.0f)
+#endif
         {
             m_float1F4 = -1.0f;
             updateFlags(0u, 0x800u);
@@ -149,17 +220,32 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         }
         else
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const float initial=m_template->getDefaultAngleOfAttack();
+            const float maximum=m_template->getMaxAngleOfAttack();
+            wantedAngle=store(mapInputToWantedAngle(direction*m_rotationInput.z,maximum,initial));
+#else
             wantedAngle = mapInputToWantedAngle(direction * m_rotationInput.z,
                 m_template->getMaxAngleOfAttack(), m_template->getDefaultAngleOfAttack());
+#endif
             attackSpeed = m_template->m_attackSpeed;
         }
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 082A13E4 -> 082A0BA6 stores the live map result in the angle field.
+        m_currentAngle=attackSpeed>0 ? bf2x87::store(mapWantedAngleToAngle(wantedAngle,dt,m_currentAngle,attackSpeed)) : wantedAngle;
+#else
         if (attackSpeed > 0.0f)
             wantedAngle = mapWantedAngleToAngle(wantedAngle, dt, m_currentAngle, attackSpeed);
         m_currentAngle = wantedAngle;
+#endif
         m_rotationInput.z = m_template->m_acceleration.z > 0.0f ? 1.0f : -1.0f;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    if ((m_template->getEngineType()&0x10)!=0)
+#else
     if ((engineType & 0x10) != 0)
+#endif
         m_rotationInput.z = 1.0f;
 
     if (!getParent())
@@ -174,16 +260,33 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     // MSVC-layout counterpart at +0x238. Using m_minRotation.x here made the authored positive
     // tank yaw range (`setMaxRotation 1/0/1`) normalize to zero and disabled both differential
     // track RPM and the direct tracked-turn acceleration below.
+#if DEDICATED && !defined(_MSC_VER)
+    xRotationRatio = trackRotationRatio(m_currentRotation.x,m_template->m_maxRotation.x);
+#else
     if (m_template->m_maxRotation.x > 0.0f)
         xRotationRatio = m_currentRotation.x / m_template->m_maxRotation.x;
+#endif
 
     if ((flags & 4u) == 0 && m_soundInput > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const Real next=sub(wide(m_soundInput),div(wide(dt),wide(m_template->m_gearChangeTime)));
+        m_soundInput=store(less(next,wide(0)) ? wide(0) : next);
+#else
         m_soundInput -= dt / m_template->m_gearChangeTime;
         if (m_soundInput < 0.0f)
             m_soundInput = 0.0f;
+#endif
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082A0CA6/082A0CBE load binary64 thresholds, not float literals.
+    m_byte1DC=braking(m_rotationInput.z,m_input);
+    const bool tracked=(m_template->getEngineType()&6)==6;
+    float feedback=m_float1C8;
+    Real nextInput;
+    if ((m_template->getEngineType()&0x20)!=0 && m_template->m_constantRpm)
+#else
     m_byte1DC = (m_rotationInput.z < -0.1f && m_input > 0.0f)
              || (m_rotationInput.z >  0.1f && m_input < 0.0f);
 
@@ -191,6 +294,7 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     float feedback = m_float1C8;
     float nextInput;
     if ((engineType & 0x20) != 0 && m_template->m_constantRpm)
+#endif
     {
         nextInput = 1.0f;
     }
@@ -199,37 +303,100 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         float inertia;
         if (tracked)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            feedback=store(mul(wide(feedback),wide(*g_feedbackModifier)));
+            const Real speed=drag_arithmetic::root(moment_arithmetic::squaredXYZ(moment_arithmetic::load(physicsNode->getPositionalSpeed())));
+            static float c1=store(mul(wide(0.75f),wide(m_template->m_differential)));
+            Real factor=sub(wide(1),div(speed,wide(c1)));
+            if (less(factor,wide(0))) factor=wide(0);
+            if (greater(factor,wide(1))) factor=wide(1);
+            feedback=store(mul(factor,wide(feedback)));
+#else
             feedback *= *g_feedbackModifier;
             const float speed = length3(physicsNode->getPositionalSpeed());
             static float c1 = 0.75f * m_template->m_differential;
             feedback *= clampFloat(1.0f - speed / c1, 0.0f, 1.0f);
+#endif
             inertia = *g_phyTankEngineInertia;
         }
         else
         {
             inertia = *g_phyEngineInertia;
         }
+#if DEDICATED && !defined(_MSC_VER)
+        nextInput=add(wide(m_input),mul(sub(sub(wide(turnRatio),wide(feedback)),mul(wide(m_input),wide(0.5f))),wide(inertia)));
+#else
         // [CHOSEN, not recovered] phy-engine-inertia / phy-tank-engine-inertia are per-tick blend steps
         // tuned at 30 Hz; scaled by 30 / rate so RPM rises as fast per second (1.0 at 30 Hz).
         nextInput = m_input + inertia * tickrate::retailTickScale() * (turnRatio - feedback - m_input * 0.5f);
+#endif
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (tracked && std::fabs(store(nextInput))>0.01f && (m_trackContact&3u)==3u)
+#else
     if (tracked && std::fabs(nextInput) > 0.01f && (m_trackContact & 3u) == 3u)
+#endif
     {
+#if DEDICATED && !defined(_MSC_VER)
+        applyTrackTurn(xRotationRatio,m_dword210,m_dword214,m_template->m_trackTurnSpeed,
+            store(nextInput),*physicsNode,[this] {
+                return TrackTurnFields{m_template->m_trackTurnAcceleration,m_dword210,m_dword214};
+            });
+#else
+#if !DEDICATED
+        // BF2.exe 6806C4..6806EF stores only after multiplying the ST0 quotient.
+        const bf2x87::Real speedFriction = getMeanTrackFriction();
+        const float turnSpeed = bf2x87::store(bf2x87::mul(speedFriction,
+            bf2x87::wideQuiet(m_template->m_trackTurnSpeed)));
+        const bool canTurn = bf2x87::less(
+            bf2x87::abs(bf2x87::wideQuiet(physicsNode->getRotationalSpeed().y)),
+            bf2x87::wideQuiet(turnSpeed));
+#else
         const int contactCount = m_dword214 < 1 ? 1 : m_dword214;
         const float meanFriction = m_dword210 / static_cast<float>(contactCount);
-        if (meanFriction * m_template->m_trackTurnSpeed
-            > std::fabs(physicsNode->getRotationalSpeed().y))
+        const bool canTurn = meanFriction * m_template->m_trackTurnSpeed
+            > std::fabs(physicsNode->getRotationalSpeed().y);
+#endif
+        if (canTurn)
         {
+#if !DEDICATED
+            // The second call follows the virtual physics query; do not cache the first result.
+            // BF2.exe 6806F3..680708 multiplies twice before its float store.
+            const bf2x87::Real accelerationFriction = getMeanTrackFriction();
+            const bf2x87::Real scaledFriction = bf2x87::mul(accelerationFriction,
+                bf2x87::wideQuiet(m_template->m_trackTurnAcceleration));
+            float turnAcceleration = bf2x87::store(bf2x87::mul(scaledFriction,
+                bf2x87::wideQuiet(xRotationRatio)));
+            if (bf2x87::less(bf2x87::wideQuiet(nextInput), bf2x87::wide(0.0f)))
+                turnAcceleration = bf2x87::store(-bf2x87::wideQuiet(turnAcceleration));
+            const Vec3& previous = physicsNode->getRotationalAcceleration();
+#if defined(BF2X87_NATIVE_EXTENDED)
+            volatile
+#endif
+            const bf2x87::Operand z = bf2x87::wideQuiet(previous.z);
+            const bf2x87::Operand requestedY = bf2x87::wideQuiet(turnAcceleration);
+            const bf2x87::Operand previousY = bf2x87::wideQuiet(previous.y);
+            const bf2x87::Real y = bf2x87::add(requestedY, previousY);
+            Vec3 acceleration;
+            std::memcpy(&acceleration.x, &previous.x, sizeof(acceleration.x));
+            acceleration.y = bf2x87::store(y);
+            acceleration.z = bf2x87::store(z);
+#else
             float turnAcceleration = meanFriction * m_template->m_trackTurnAcceleration
                                    * xRotationRatio;
             if (nextInput < 0.0f)
                 turnAcceleration = -turnAcceleration;
             Vec3 acceleration = physicsNode->getRotationalAcceleration();
             acceleration.y += turnAcceleration;
+#endif
             physicsNode->setRotationalAcceleration(acceleration);
         }
+#endif
     }
+#if DEDICATED && !defined(_MSC_VER)
+    nextInput=wide(store(nextInput));
+#endif
     resetTrackFriction();
 
     if (!m_engineRunning)
@@ -245,25 +412,46 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     // ..0x62A9BE). Stock transport-helicopter helper engines have a zero
     // maxRotation.z, so turnRatio can be 0/0 on entry. A conventional lower/upper
     // clamp preserves that NaN and poisons thrust and the root vehicle's position.
+#if DEDICATED && !defined(_MSC_VER)
+    if (!less(nextInput,wide(1.2f))) nextInput=wide(1.2f);
+    if (less(nextInput,wide(-1))) nextInput=wide(-1);
+#else
     nextInput = nextInput < 1.2f ? nextInput : 1.2f;
     if (nextInput < -1.0f)
         nextInput = -1.0f;
+#endif
     if (m_template->m_heatIncrement > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        Real heat=add(mul(wide(m_template->m_heatIncrement),bf2x87::abs(nextInput)),wide(m_heat));
+        m_heat=store(heat);
+        heat=sub(heat,wide(m_template->m_coolingFactor));
+        m_heat=store(heat);
+        if (greaterEqual(heat,wide(1)))
+#else
         // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz.
         m_heat += m_template->m_heatIncrement * std::fabs(nextInput) * tickrate::retailTickScale();
         m_heat -= m_template->m_coolingFactor * tickrate::retailTickScale();
         if (m_heat >= 1.0f)
+#endif
         {
             m_engineRunning = false;
             nextInput = 0.0f;
             m_heat = 1.0f;
         }
+#if DEDICATED && !defined(_MSC_VER)
+        else if (less(heat,wide(0)))
+#else
         else if (m_heat < 0.0f)
+#endif
         {
             m_heat = 0.0f;
         }
     }
+#if DEDICATED && !defined(_MSC_VER)
+    if (std::fabs(store(nextInput))<0.01f) nextInput=wide(0);
+    m_input=store(nextInput);
+#else
     // [CHOSEN, not recovered] Retail snaps |input| < 0.01 to zero every tick (ELF 0x82A0A70, the
     // last test before the store). From rest the first step is inertia x turnRatio per 30 Hz tick;
     // at a higher rate the step is scaled by 30 / rate, so it stayed under 0.01 and a jet or heli
@@ -275,9 +463,14 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     if (std::fabs(nextInput) < inputDeadzone)
         nextInput = 0.0f;
     m_input = nextInput;
+#endif
     m_float1D4 = xRotationRatio;
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (greater(nextInput,wide(m_template->m_gearUp)) && m_soundInput==0
+#else
     if (m_input > m_template->m_gearUp && m_soundInput == 0.0f
+#endif
         && m_gear < m_template->m_numberOfGears)
         ++m_gear;
     if (m_input < m_template->m_gearDown && m_gear > 1)
@@ -289,10 +482,18 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     if (m_lightSource)
     {
         const LightSourceTemplate* const lightTemplate =
+#if DEDICATED && !defined(_MSC_VER)
+            static_cast<const LightSourceTemplate*>(object_detail::LayoutAccess::objectTemplate(m_lightSource));
+#else
             static_cast<const LightSourceTemplate*>(m_lightSource->getTemplate());
+#endif
         if (lightTemplate->getAffectingType() == 2)
             static_cast<LightSource*>(m_lightSource)->setAttenuationIntensity(
+#if DEDICATED && !defined(_MSC_VER)
+                store(add(mul(wide(std::fabs(m_soundRpm)),wide(0.9f)),wide(0.1f))));
+#else
                 std::fabs(m_soundRpm) * 0.9f + 0.1f);
+#endif
     }
 
     m_float1CC = m_float1C8;
@@ -331,6 +532,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
 // preserve the shipped virtual operations while avoiding the different ELF/MSVC vtable offsets.
 void Engine::updatePhysics(float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "EnginePhysics.inl"
+#else
     (void)dt;                                                                  // shipped parameter is unused
 
     IObject* const root = getRootParent(this);
@@ -385,8 +589,17 @@ void Engine::updatePhysics(float dt)
                 float forceScalar = -dot3(forward, airFlow)
                                   * (std::fabs(m_currentAngle) + 1.0f)
                                   / m_template->m_noPropellerEffectAtSpeed;
+#if DEDICATED && !defined(_MSC_VER)
+                forceScalar=bf2x87::store(bf2x87::add(bf2x87::mul(forceIntoEngine(0),bf2x87::wide(m_currentAngle)),bf2x87::wide(forceScalar)));
+#else
                 forceScalar += forceIntoEngine(0.0f) * m_currentAngle;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 082A1E06..082A1E11 multiplies the live ST0 density.
+                forward.y=bf2x87::store(bf2x87::mul(getAirDensity(enginePosition.y),bf2x87::wide(forward.y)));
+#else
                 forward.y *= getAirDensity(enginePosition.y);
+#endif
 
                 const Vec3& positionalSpeed = physicsNode->getPositionalSpeed();
                 Vec3 horizontalSpeed = { positionalSpeed.x, 0.0f, positionalSpeed.z };
@@ -482,7 +695,12 @@ void Engine::updatePhysics(float dt)
                 Vec3 forward = {
                     engineTransform.m[8], engineTransform.m[9], engineTransform.m[10]
                 };
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 082A2430 spills density before querying speed.
+                const float density=bf2x87::store(getAirDensity(enginePosition.y));
+#else
                 const float density = getAirDensity(enginePosition.y);
+#endif
                 const float relativeInput = m_input
                     - density * dot3(physicsNode->getPositionalSpeed(), forward)
                     / m_template->m_noPropellerEffectAtSpeed;
@@ -559,23 +777,42 @@ void Engine::updatePhysics(float dt)
             }
         }
     }
+#endif
 }
 
 // 1 - clamp(height / airDensityZeroAtHeight, 0, 1); a negative ratio -> 1.
-float Engine::getAirDensity(float height) const
+LiveScalar Engine::getAirDensity(float height) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return engine_arithmetic::airDensity(height,
+        bf2x87::wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getAirDensityZeroAtHeight()));
+#else
     const float zeroAt = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getAirDensityZeroAtHeight();   // +0x30
     const float ratio = height / zeroAt;
     if (ratio < 0.0f)
         return 1.0f;
     return 1.0f - (ratio <= 1.0f ? ratio : 1.0f);
+#endif
 }
 
 // v = |input| * 0.1 + |arg + input| * (arg + input); the absolute transform's
 // forward row (m[8..10]) scaled by v goes through feedbackLoop with the row itself; the answer is
 // getCurrentRatio() * v.
-float Engine::forceIntoEngine(float input)
+LiveScalar Engine::forceIntoEngine(float input)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082A1730..082A17DA: the sum and force scale stay live through vector stores.
+    using namespace engine_arithmetic;
+    const float argument=store(wide(input));
+    const Mat4& t=getAbsoluteTransformation();
+    const Real sum=add(wide(argument),wide(m_input));
+    const Real scale=add(mul(bf2x87::abs(sum),sum),mul(wide(std::fabs(m_input)),wide(0.1f)));
+    Vec3 forward{t.m[8],t.m[9],t.m[10]};
+    const Vec3 force{store(mul(wide(t.m[8]),scale)),store(mul(wide(t.m[9]),scale)),store(mul(wide(t.m[10]),scale))};
+    const float saved=store(scale);
+    feedbackLoop(force,forward);
+    return mul(bf2x87::engineRegister(getCurrentRatio()),wide(saved));
+#else
     const Mat4& t = getAbsoluteTransformation();                                     // vslot +0x84
     const float sum = input + m_input;                                               // +0x1C4
     const float v = std::fabs(m_input) * 0.1f + std::fabs(sum) * sum;
@@ -583,6 +820,7 @@ float Engine::forceIntoEngine(float input)
     Vec3 force;   force.x = t.m[8] * v; force.y = t.m[9] * v; force.z = t.m[10] * v;
     feedbackLoop(force, forward);
     return bf2x87::store(bf2x87::mul(bf2x87::engineRegister(getCurrentRatio()), v));      // vslot +0x1BC
+#endif
 }
 
 
@@ -594,6 +832,17 @@ bf2x87::EngineValue Engine::getCurrentRatio() const
     return bf2x87::div(numerator, bf2x87::engineRegister(m_template->getGearRatio(m_gear)));
 }
 bf2x87::EngineValue Engine::getCurrentTorque() const  { return bf2x87::engineRegister(m_template->getTorque(m_input)); }
+
+#if !DEDICATED
+// BF2.exe 0x00680190; name [INFERRED] from the tracked-steering caller.
+// The divisor is loaded as a signed integer, and the quotient stays in ST0 until
+// the caller multiplies it. Real carries that result through the native numeric policy.
+bf2x87::Real Engine::getMeanTrackFriction() const
+{
+    const int count = m_dword214 < 1 ? 1 : m_dword214;
+    return bf2x87::div(bf2x87::wideQuiet(m_dword210), bf2x87::wideExact(count));
+}
+#endif
 
 void Engine::debugDraw() {}
 
@@ -696,6 +945,11 @@ void Engine::feedbackLoop(Vec3 force, const Vec3& direction)
 // BF2.exe 0x00680150.
 void Engine::setTrackHasContact(float side)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082A2710..0x082A2741: both unordered comparisons leave the mask unchanged.
+    if (side<0.0f) m_trackContact|=1u;
+    else if (side>0.0f) m_trackContact|=2u;
+#else
     if (side >= 0.0f)
     {
         if (side > 0.0f)
@@ -703,14 +957,25 @@ void Engine::setTrackHasContact(float side)
     }
     else
         m_trackContact |= 1u;
+#endif
 }
 
 // the forward row's y (m[9]) smoothed into m_slope by the phy-engine-slope var.
-float Engine::getSlope()
+LiveScalar Engine::getSlope()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082A2750..082A2787 writes a float cache and returns the live sum.
+    using namespace engine_arithmetic;
+    const Mat4& t=getAbsoluteTransformation();
+    const Real old=wide(m_slope);
+    const Real next=add(mul(sub(wide(t.m[9]),old),wide(*g_phyEngineSlope)),old);
+    m_slope=store(next);
+    return next;
+#else
     const Mat4& t = getAbsoluteTransformation();                                     // vslot +0x84
     m_slope = m_slope + (t.m[9] - m_slope) * *g_phyEngineSlope;
     return m_slope;
+#endif
 }
 
 } // namespace world

@@ -661,7 +661,8 @@ class Source:
         self.returns = collections.defaultdict(set)
         self.selectors = {}
         self.bases = collections.defaultdict(list)
-        self.contracts = {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
+        self.contracts = {path: (ROOT / path).is_file() and
+                               hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
                           for path, digest in MACRO_CONTRACTS.items()}
         wanted = set()
         for s in sites:

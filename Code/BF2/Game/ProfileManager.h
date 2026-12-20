@@ -26,6 +26,8 @@ struct OnlineProfile {
 };
 
 struct ProfileInformation {
+    // BF2.exe 0x004A7570: only the id is initialized; the trailing integers remain untouched.
+    ProfileInformation() : profileId(0) {}
     // PE4A4920 maps GPGetInfoResponseArg into this native record.
     int profileId;               // retail+00
     std::string nick;            // retail+04
@@ -108,6 +110,7 @@ private:
     void        setCurrentProfile(const std::string& email, const std::string& password,
                                   int profileId, const std::string& uniqueNick);
     void        fetchProfileList(std::vector<OnlineProfileEntry>& entries);
+    void        installErrorCallback();
     bool        createStatsPlayer(int profileId, const std::string& country, const std::string& nick);
 
     int m_refCount;                           // retail+04

@@ -1,6 +1,7 @@
 // Navigation island ownership, GTS import orchestration and navigation debug meshes.
 
 #include "QuadTreeManager.h"
+#include "../../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x310FA0, __tcf_0 0x311000, _GLOBAL__I 0x311030).
@@ -368,7 +369,11 @@ void QuadTreeManager::drawClusterNeighbourIndices(const Vec3& point)
             // Preserve the x87 expression's precision until the final float store.
             const long double random = static_cast<long double>(AIRandom::m_instance->next()) *
                                        2.3283064365386962890625e-10f;
+#if DEDICATED && !defined(_MSC_VER)
+            position.y = bf2x87::store((3.0L - 1.0L) * random + 1.0L + position.y);
+#else
             position.y = static_cast<float>((3.0L - 1.0L) * random + 1.0L + position.y);
+#endif
             m_drawn.push_back(
                 static_cast<IDPStaticCreator*>(CommonSingletonServer::m_iDPStaticCreator)
                     ->createStatic3dText(60.0f, 0xFFFFFFu, position, text.str(), 0,

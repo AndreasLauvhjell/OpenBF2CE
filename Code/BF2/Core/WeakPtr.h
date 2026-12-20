@@ -45,6 +45,8 @@ public:
         return *this;
     }
 
+    // BF2.exe 0x0045E060 for WeakPtr<world::IObject>; BfSound::evaluate
+    // calls this on its ignore-object handle before constructing the predicator.
     T* get() const
     {
         return m_ctrl ? m_ctrl->target : 0;

@@ -3,6 +3,7 @@
 // "AI/AIDLL/AI/AIUtils/DebugRendering/DPAIObjectLine.cpp".
 
 #include "DPDynamicPrimitives.h"
+#include "../../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x370B70, __tcf_0 0x370BD0, _GLOBAL__I 0x370C00).
@@ -86,7 +87,13 @@ bool DPAIObjectLine::draw(IDebugRenderer* renderer)
             x = -1.0f;
         else if (x > 1.0f)
             x = 1.0f;
-        float angle = std::acos(x);
+        float angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored // ELF 0037078C
+#else
+std::acos
+#endif
+(x);
         if (z < 0.0f)
         {
             if (angle < 0.0f)

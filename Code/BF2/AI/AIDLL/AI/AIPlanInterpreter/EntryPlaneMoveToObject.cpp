@@ -72,6 +72,33 @@ bool EntryPlaneMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool
         throttle = ((input->mappingFlags >> 3) & 1ULL) ? input->inputs[3] : 0.0f;
         const Vec3& targetPosition = target->getPosition();
         const Vec3& currentPosition = info->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+        using bf2x87::wide;
+        using R = bf2x87::Real;
+        const R x = wide(targetPosition.x) - wide(currentPosition.x);
+        const R y = wide(targetPosition.y) - wide(currentPosition.y);
+        const R z = wide(targetPosition.z) - wide(currentPosition.z);
+        R distanceSquared = (y * y + x * x) + z * z;
+        IPIMobile* const targetMobile = target->getMobile();
+        R range = wide(moveTo->m_float18);
+        R targetSpeed;
+        if (targetMobile)
+        {
+            // ELF 002C2EC7/002C2ECD: both live values spill across the callback.
+            range = wide(bf2x87::store(range));
+            distanceSquared = wide(bf2x87::store(distanceSquared));
+            targetSpeed = wide(targetMobile->getSpeedMagnitude());
+        }
+        else
+            targetSpeed = wide(moveTo->m_maxArriveSpeed);
+        if (range * range >= distanceSquared)
+            updateLinear(bf2x87::store(targetSpeed), speed, moveTo->m_int40[0], throttle, -1.0f, 1.0f, 1.0f);
+        else if ((range + range) * (range + range) >= distanceSquared)
+            updateLinear(bf2x87::store((distanceSquared * targetSpeed) / range), speed,
+                         moveTo->m_int40[0], throttle, -1.0f, 1.0f, 1.0f);
+        else
+            throttle = 1.0f;
+#else
         const float x = targetPosition.x - currentPosition.x;
         const float y = targetPosition.y - currentPosition.y;
         const float z = targetPosition.z - currentPosition.z;
@@ -92,6 +119,7 @@ bool EntryPlaneMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool
         }
         else
             throttle = 1.0f;
+#endif
         moveTo->m_int40[0] = speed;
     }
     else

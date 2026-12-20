@@ -7,6 +7,7 @@
 #include "EntryCarResetControls.h"
 
 #include "CarControl.h"
+#include "ControlArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAResetControls.h"
 #include "../AIKnowledge/Information.h"
@@ -56,7 +57,12 @@ bool EntryCarResetControls::execute(BotScript* script, Bot* bot, bool& ok, bool&
     equipment->getTransformation();                                   // +0x3C, discarded
     const Vec3 facing = equipment->getFaceing();
     const Vec3& speed = mobile->getSpeed();
+#if !defined(_MSC_VER)
+    const float forwardSpeed = bf2x87::store(control_arithmetic::dotYXZ(
+        bf2x87::wide(speed.x), bf2x87::wide(speed.y), bf2x87::wide(speed.z), facing.x, facing.y, facing.z));
+#else
     const float forwardSpeed = speed.y * facing.y + speed.x * facing.x + speed.z * facing.z;
+#endif
     ok = CarControl::resetControls(bot, bot->getInput(), reset->m_resetMove, reset->m_resetLook,
                                    reset->m_resetTrigger, forwardSpeed) != 0;
     return true;

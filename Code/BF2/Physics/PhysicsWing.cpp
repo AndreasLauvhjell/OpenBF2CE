@@ -1,6 +1,7 @@
 // Wing lift and airflow integration. [INFERRED] Source path.
 
 #include "PhysicsWing.h"
+#include "WingArithmetic.h"
 
 #include <math.h>
 
@@ -145,8 +146,16 @@ void PhysicsWing::setIsAwake()
 // Returns lift from airflow speed, surface-normal angle and scale; zero speed yields zero.
 // The second Vec3 is unused. Preserve the angle curve and repeated upper clamp.
 // BF2.exe 0x00684C60.
-float calculateLift(const Vec3& airflow, const Vec3&, const Vec3& surfaceNormal, float scale)
+LiveScalar calculateLift(const Vec3& airflow, const Vec3&, const Vec3& surfaceNormal, float scale)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#if defined(BF2_WING_ASIN)
+    // [TEMP] The separate replay archive supplies the image's recorded libm answer.
+    return wing_arithmetic::lift(airflow,surfaceNormal,scale,BF2_WING_ASIN);
+#else
+    return wing_arithmetic::lift(airflow,surfaceNormal,scale);
+#endif
+#else
     const float speed = sqrtf(airflow.x * airflow.x + airflow.y * airflow.y + airflow.z * airflow.z);
     if (speed == 0.0f)
         return 0.0f;
@@ -175,6 +184,7 @@ float calculateLift(const Vec3& airflow, const Vec3&, const Vec3& surfaceNormal,
     }
 
     return (curve * 0.75f + dot * 0.25f) * speed * speed * scale * 0.0024999999f;
+#endif
 }
 
 // Applies lift along the wing's local Y axis after its optional start delay; dt is unused.
@@ -184,6 +194,9 @@ float calculateLift(const Vec3& airflow, const Vec3&, const Vec3& surfaceNormal,
 // preserve the expression rather than combining the two distinct lift terms.
 void PhysicsWing::updatePhysics(float)                                               // dt is unread
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "WingPhysics.inl"
+#else
     // 1. the start delay.
     if (m_template->m_startDelay > 0.0f)                                             // template +0x238
     {
@@ -310,6 +323,7 @@ void PhysicsWing::updatePhysics(float)                                          
     if (value > 1.0f)  value = 1.0f;
     if (value < -1.0f) value = -1.0f;
     static_cast<Wing*>(m_object)->m_liftRegulator = value;                           // object +0x1B4
+#endif
 }
 
 } // namespace world

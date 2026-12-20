@@ -47,7 +47,7 @@ public:
                                                         //   being the only pair of setters.
     };
 
-    // Timer-tree node with one child slot per timer ID. Its 512-pointer table uses 2156 bytes on x86.
+    // Timer-tree node with one child slot per timer ID. Allocation snapshots survive clear().
     struct Timer
     {
         Timer();
@@ -75,18 +75,19 @@ public:
         float        m_guardTime;                       // +0x34  <- ctor arg 2
         unsigned int m_field38;                         // +0x38  see the ctor note in the .cpp
         unsigned int m_field3C;                         // +0x3C  cleared by clear()
-        unsigned int m_field40;                         // +0x40  never written by ctor or clear()
-        unsigned int m_field44;                         // +0x44  "
-        unsigned int m_field48;                         // +0x48  "
-        unsigned int m_field4C;                         // +0x4C  "
-        unsigned int m_field50;                         // +0x50  "
-        unsigned int m_field54;                         // +0x54  cleared by clear() only
-        unsigned int m_field58;                         // +0x58  cleared by clear() only
-        unsigned int m_field5C;                         // +0x5C  cleared by clear() only
-        unsigned int m_field60;                         // +0x60  cleared by clear() only
-        unsigned int m_field64;                         // +0x64  never written by ctor or clear()
-        float        m_field68;                         // +0x68  = 10.0f (0x41200000) by both ctors
-        Timer*       m_children[512];                   // +0x6C .. +0x86B
+        // PE startTimer 0x456410 and stopTimer 0x455B94: four allocation snapshots.
+        // MSVC x86 aligns the qword at +0x48 (padding at +0x44); ELF i386 uses +0x44.
+        unsigned int m_totalBytesSnapshot;              // +0x40 in both images
+        long long    m_accumulatedBytesSnapshot;        // PE +0x48; ELF +0x44
+        unsigned int m_totalCallsSnapshot;              // PE +0x50; ELF +0x4C
+        unsigned int m_accumulatedCallsSnapshot;        // PE +0x54; ELF +0x50
+        unsigned int m_totalBytesDelta;                 // PE +0x58; ELF +0x54
+        unsigned int m_accumulatedBytesDelta;           // PE +0x5C; ELF +0x58
+        unsigned int m_totalCallsDelta;                 // PE +0x60; ELF +0x5C
+        unsigned int m_accumulatedCallsDelta;            // PE +0x64; ELF +0x60
+        unsigned int m_field64;                         // ELF +0x64; PE +0x68; not initialized
+        float        m_field68;                         // ELF +0x68; PE +0x6C; = 10.0f
+        Timer*       m_children[512];                   // ELF +0x6C; PE +0x70
     };
 
     // ELF 0x083C8160 reads the id, string and six unsigned timing values from map nodes.
@@ -188,7 +189,7 @@ public:
     void         registerThread(unsigned int a, unsigned int b, const std::string& name);
                                                                 // empty
     void         unregisterThread(unsigned int id);             // empty
-    void         sumTimer(Timer** children, Timer* sum, int id); // empty; ELF 0x083C9FE0 mangling
+    void         sumTimer(Timer** children, Timer* sum, int id);
     std::string  reportPerTimer();                              // real
     void         drawGraph();                                   // empty
 

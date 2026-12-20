@@ -46,6 +46,7 @@ AITemplateCover::AITemplateCover()
 }
 
 // Deletes the polygon virtually, then frees the portal arrays and corner storage in order.
+// BF2.exe 0x00822060; bf2_w32ded.exe 0x0074D4F0; ELF 0x084164F0.
 AITemplateCover::~AITemplateCover()
 {
     delete m_polygon;

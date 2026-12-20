@@ -10,7 +10,6 @@
 #include "../IGameClient.h"     // demo.* playback commands - the game's client interface
 #include "../IGame.h"           // IGame::queryInterface - demo.*'s IGameClient lookup
 #include "../Utility/Vars.h"    // vars.set's receiver - Vars::set(std::string, std::string)
-#include "../Python/PythonHost.h"
 #include "../../Scene/Object/PlayerManager.h"   // game.radioMessage's sender - the local human
 #include "BF2ClientSeams.h"     // BF2Render::toggleFullscreen - game.toggleFullscreen's target
 #include <string>
@@ -25,7 +24,6 @@ namespace {
 
 // Stands in for the original's file-scope list (ELF 0x8AD45A8). ModuleBF2::init registers it.
 const char* const kGameConsoleTag = "hfe.game";
-const char* const kModuleGameConsoleTag = "hfe.moduleGame";
 
 } // namespace
 
@@ -54,14 +52,6 @@ void engineShutdownGame()
     ::dice::hfe::bf2Engine->shutdownGame(true);
 }
 } // namespace
-#if DEDICATED
-BF2_CONSOLE_METHOD_1_2_DISCARD_ACTIVE(hostServer, engineHostServer, bool, ::dice::hfe::bf2Engine != 0,
-                              std::string, std::string, kGameConsoleTag)
-#endif
-BF2_CONSOLE_METHOD_0_ACTIVE(startGame, engineStartGame, ::dice::hfe::bf2Engine != 0,
-                            kGameConsoleTag)
-BF2_CONSOLE_METHOD_0_ACTIVE(shutdownGame, engineShutdownGame, ::dice::hfe::bf2Engine != 0,
-                            kGameConsoleTag)
 
 #if !DEDICATED
 // playMovie takes a filename and flag. Flag 1 prevents skipping; other flags
@@ -75,13 +65,6 @@ void enginePlayMovie(const std::string& name, int flag)
 // BF2.exe 0x435738: capture the name and flag before publishing the void result.
 BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(playMovie, enginePlayMovie, ::dice::hfe::bf2Engine != 0, std::string, int, kGameConsoleTag)
 #endif
-
-// Variable commands at access level 2.
-BF2_CONSOLE_OBJECT("Vars", 2, 0)
-
-// Sets a registered variable from script text. Discards Vars::set's return value,
-// as required by the console method's void result metadata.
-BF2_CONSOLE_METHOD_2(set, ::dice::hfe::Vars::set, std::string, std::string, kGameConsoleTag)
 
 // Game console methods at access level 2.
 BF2_CONSOLE_OBJECT("Game", 2, 0)
@@ -145,6 +128,9 @@ BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(sayTeam, gameSayTeam, queryGameServer() != 0,
 
 // ELF defaults 0x08571937 / executor 0x085742F0; dedicated PE defaults 0x00759920 /
 // constructor 0x004112D0; BF2.exe constructor 0x00434E10: Game.lockFps, access 1.
+BF2_CONSOLE_OBJECT("Game", 1, 0)
+
+// game.lockFps - PE ctor 0x434E10; the ELF also names it game.lockFps.
 BF2_CONSOLE_PROPERTY(lockFps, int, ::dice::hfe::bf2Engine, setLockFPS, getLockFPS, kGameConsoleTag)
 
 // Controls the Alt+Enter gate, initially disabled. Requires a live engine.
@@ -164,6 +150,10 @@ void gameToggleFullscreen()
 } // namespace
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(toggleFullscreen, gameToggleFullscreen,
                                    ::dice::hfe::bf2Engine->getBF2Render() != 0, kGameConsoleTag)
+
+// ELF ModuleBF2 instance order: Game commands, Vars.set, Demo, then bf2Engine.
+BF2_CONSOLE_OBJECT("Vars", 2, 0)
+BF2_CONSOLE_METHOD_2(set, ::dice::hfe::Vars::set, std::string, std::string, kGameConsoleTag)
 
 // demo.recordDemo / demo.stopRecording - dedicated PE defaults 0x759A2E ("demo", access 1,
 // category 0); ctors 0x411970 / 0x411B40 (vtable off_785498 / off_785528), both file-static and
@@ -191,7 +181,10 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(stopRecording, demoStopRecording, ::dice::hfe
 //   game->queryInterface(IID_IGameClient) : 0`, re-queried by the executor).
 // Dedicated PE 0x00411C80/0x00411D30/0x00411EB0/0x00411FC0/0x00412080 and ELF
 // 0x08575820/0x085759F0/0x08575DA0/0x08575FB0/0x085761A0 register the same five commands.
+// The ELF registers the same bindings: shutdown 0x08575820, playback
+// 0x085759F0/0x08575DA0/0x08575FB0/0x085761A0, with defaults 1/0 then 2/0.
 namespace {
+// BF2.exe 0x00402F70; bf2_w32ded.exe 0x00424E80.
 IGameClient* demoGameClient()
 {
     return ::dice::hfe::game
@@ -205,6 +198,8 @@ void demoTogglePauseOrPlay() { demoGameClient()->togglePause(); }
 } // namespace
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(shutdownDemo, demoShutdown, ::dice::hfe::bf2Engine != 0,
                                    kGameConsoleTag)
+// ELF defaults 0x08570F76.
+BF2_CONSOLE_OBJECT("demo", 2, 0)
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(restartDemo, demoRestart, demoGameClient() != 0, kGameConsoleTag)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(togglePlayerDemo, demoTogglePlayer, demoGameClient() != 0, bool,
                                    kGameConsoleTag)
@@ -213,118 +208,15 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(toggleCameraDemo, demoToggleCamera, demoGameC
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(toggleDemoPauseOrPlay, demoTogglePauseOrPlay, demoGameClient() != 0,
                                    kGameConsoleTag)
 
-// BF2.exe defaults 0x84376F; constructors 0x428884/0x428A0F/0x428B84,
-// parsers 0x428962/0x428AA8/0x428C0F, executors 0x428915/0x428B2F/0x428C5C.
-// Dedicated PE defaults 0x761000; constructors 0x4CCDE0/0x4CD040/0x4CD270,
-// parsers 0x4CCF80/0x4CD170/0x4CD360, executors 0x4CCF10/0x4CD210/0x4CD3C0.
-// Both images dispatch directly through game; their shared gate tests only that pointer.
-BF2_CONSOLE_OBJECT("squadManager", 2, 0)
-// ELF ConsoleClass590..593 executors 0x087B5310 / 0x087B5690 / 0x087B5850 /
-// 0x087B5BC0; BF2.exe 0x42862C / 0x42870E / 0x428784 / 0x428860.
-// Static, void commands; the shared gate tests only the global game pointer.
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(joinSquad, ::dice::hfe::game->joinSquad,
-                                   ::dice::hfe::game != 0, int, kModuleGameConsoleTag)
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(leaveSquad, ::dice::hfe::game->leaveSquad,
-                                   ::dice::hfe::game != 0, int, kModuleGameConsoleTag)
-BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(makeMeCommander, ::dice::hfe::game->makeMeCommander,
-                                   ::dice::hfe::game != 0, kModuleGameConsoleTag)
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(popNextCommanderApplicant, ::dice::hfe::game->popNextCommanderApplicant,
-                                   ::dice::hfe::game != 0, int, kModuleGameConsoleTag)
-namespace {
-// The executor copies the name before passing it by reference to the game.
-void squadChangeSquadName(std::string name, bool flag)
-{
-    ::dice::hfe::game->changeSquadName(name, flag);
-}
-} // namespace
-BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(changeSquadName, squadChangeSquadName,
-                                   ::dice::hfe::game != 0, std::string, bool, kModuleGameConsoleTag)
-BF2_CONSOLE_METHOD_2_RET_ACTIVE(listSquadMembers, ::dice::hfe::game->listSquadMembers,
-                                std::string, ::dice::hfe::game != 0, int, int, kModuleGameConsoleTag)
-BF2_CONSOLE_METHOD_1_RET_ACTIVE(listSquads, ::dice::hfe::game->listSquads,
-                                std::string, ::dice::hfe::game != 0, int, kModuleGameConsoleTag)
-
-// BF2.exe defaults 0x84385D, constructor 0x428EA2, executor 0x429004 and
-// converter 0x429A14; dedicated PE 0x4CD740/0x4CD9E0/0x4CE520.
-// Every accepted arity passes nine strings by value, padding omitted arguments empty.
-BF2_CONSOLE_OBJECT("pythonHost", 2, 0)
-// ELF ConsoleClass624 executor 0x087B7A20; BF2.exe 0x428E79.
-BF2_CONSOLE_METHOD_0_RET_ACTIVE(reinitialize, python::pythonHost()->reinitialize, bool,
-                                python::pythonHost() != 0, kModuleGameConsoleTag)
-namespace {
-class PythonSendCommandConsole : public ConsoleObjectBaseImpl
-{
-public:
-    PythonSendCommandConsole()
-    {
-        m_objectName = consoleDefaultName();
-        m_functionName = "sendCommand";
-        m_access = consoleDefaultAccess();
-        m_category = consoleDefaultCategory();
-        m_type = 0;
-        m_minNoArgs = 1;
-        m_maxNoArgs = 9;
-        m_returnType = "bool";
-        m_hasReturnValue = false;
-        m_isDynamic = true;
-        for (int i = 0; i < 9; ++i)
-        {
-            m_argTypes[i] = "std::string";
-            m_argNeedsConversion[i] = 0;
-        }
-        consoleBindingList(kModuleGameConsoleTag).push_back(this);
-    }
-    bool isObjectActive() const { return python::pythonHost() != 0; }
-    void executeObjectMethod()
-    {
-        if (m_argCount < 1 || m_argCount > 9)
-            return;
-        std::string args[9];
-        for (int i = 0; i < m_argCount; ++i)
-            args[i] = BF2_CC_ARG(std::string, i);
-        m_hasReturnValue = true;
-        // ELF 0x087B919E..0x087B9248 copies all nine parameters before selecting the host.
-        std::string parameter8(args[8]);
-        std::string parameter7(args[7]);
-        std::string parameter6(args[6]);
-        std::string parameter5(args[5]);
-        std::string parameter4(args[4]);
-        std::string parameter3(args[3]);
-        std::string parameter2(args[2]);
-        std::string parameter1(args[1]);
-        std::string parameter0(args[0]);
-        auto* host = python::pythonHost();
-        m_returnValue = host->consoleSendCommand(
-            std::move(parameter0), std::move(parameter1), std::move(parameter2),
-            std::move(parameter3), std::move(parameter4), std::move(parameter5),
-            std::move(parameter6), std::move(parameter7), std::move(parameter8));
-    }
-    void setArgFromString(int index, const std::string& value)
-    {
-        BF2_CC_CONVERT(std::string, 1)
-        BF2_CC_CONVERT(std::string, 2)
-        BF2_CC_CONVERT(std::string, 3)
-        BF2_CC_CONVERT(std::string, 4)
-        BF2_CC_CONVERT(std::string, 5)
-        BF2_CC_CONVERT(std::string, 6)
-        BF2_CC_CONVERT(std::string, 7)
-        BF2_CC_CONVERT(std::string, 8)
-        BF2_CC_CONVERT(std::string, 9)
-    }
-    BF2_CC_RETURN_AS_STRING
-    BF2_CC_COMMON_HOOKS
-private:
-    bool m_returnValue;
-};
-PythonSendCommandConsole s_pythonSendCommandConsole;
-} // namespace
-
-// ModuleGame owns these bindings in both images (BF2.exe list 0x98913C).
-ConsoleObjectList& moduleGameConsoleObjects()
-{
-    return consoleBindingList(kModuleGameConsoleTag);
-}
-
+BF2_CONSOLE_OBJECT("bf2Engine", 2, 0)
+BF2_CONSOLE_METHOD_0_ACTIVE(startGame, engineStartGame, ::dice::hfe::bf2Engine != 0,
+                            kGameConsoleTag)
+BF2_CONSOLE_METHOD_0_ACTIVE(shutdownGame, engineShutdownGame, ::dice::hfe::bf2Engine != 0,
+                            kGameConsoleTag)
+#if DEDICATED
+BF2_CONSOLE_METHOD_1_2_DISCARD_ACTIVE(hostServer, engineHostServer, bool, ::dice::hfe::bf2Engine != 0,
+                              std::string, std::string, kGameConsoleTag)
+#endif
 // Handed to the console registry by ModuleBF2::init, the way the original registers 0x8AD45A8.
 ConsoleObjectList& gameConsoleObjects()
 {
@@ -333,3 +225,6 @@ ConsoleObjectList& gameConsoleObjects()
 
 } // namespace hfe
 } // namespace dice
+
+// ELF 0x08570AC5: final defaults of this original TU.
+BF2_CONSOLE_OBJECT("bf2Engine", 2, 0)

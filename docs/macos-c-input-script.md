@@ -25,6 +25,13 @@ The world pass draws without switches
 
 ## Harness overview
 
+The client environment switches and their gated diagnostics remain available
+through 0.3.0; removal belongs to a later release. Loopback scripts use them to
+observe round, input, hosting and replication state. Their diagnostic queries
+and output execute only while their switch is enabled. Recovery ledger ties
+describe the underlying retail behavior with these diagnostics disabled; gated
+instrumentation is intentional test tooling, not recovered behavior.
+
 `tools/macos/loopback/loopback.py` (run with `/usr/bin/python3`; options in `--help`) starts a
 sandboxed dedicated server and the macOS client on one machine and joins them:
 

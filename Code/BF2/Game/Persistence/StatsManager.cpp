@@ -11,6 +11,7 @@
 namespace dice { namespace hfe {
 namespace gamespy { const char* getSecretKey(); }
 StatsManager::StatsManager() : m_refCount(1), m_game(0) {}
+// BF2.exe 0x0046C980; bf2_w32ded.exe 0x005C80B0; ELF 0x082F8EA0.
 StatsManager::~StatsManager() { disconnect(); }
 IBase* StatsManager::create(unsigned int iid, IBase* outer)
 {

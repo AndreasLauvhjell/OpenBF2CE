@@ -4,6 +4,8 @@
 // Historical tracking: [RETIRE-WHEN: player-updatestatemask]
 
 #include "Player.h"
+#include "../../Platform/X87Compat.h"
+#include "../Objects/ActiveObjectArithmetic.h"
 
 #include "../../Core/Debug.h"
 #include "../../Core/VehicleAbilitySettings.h"      // [CHOSEN] openbf2.sv.vehicleAbility.tickScale
@@ -1971,6 +1973,19 @@ void Player::setCallForEngineer(bool /*enabled*/)
 {
 }
 
+#if !DEDICATED
+// Sets the night-vision texture without updating the HUD gauge.
+// BF2.exe 0x004FB000; shares the latch with setNightVisionHudItem.
+void Player::setNightVisionMaskOverlay(bool enabled)
+{
+    if (isDedicated() || enabled == m_byte32C)
+        return;
+    const std::string texture(enabled ? "menu/hud/texture/Ingame/Player/nightvision.tga" : "");
+    postSetNoiseTextureName(postProductionFrameWork(), texture);
+    m_byte32C = enabled;
+}
+#endif
+
 // Advance render-frame effects, FOV interpolation, and local HUD state using deltaTime.
 // This is separate from fixed-step update; setFov only supplies the target and rate.
 void Player::handleFrameUpdate(float deltaTime)
@@ -2216,6 +2231,18 @@ void Player::handleGasClouds(float deltaTime)
         // cloud - player, in that order.
         const Vec3& cloud = system->getPosition();
         const Vec3& here = vehicle->getAbsolutePosition();          // IObject slot 27
+#if DEDICATED && !defined(_MSC_VER)
+        const float dx = bf2x87::store(bf2x87::sub(bf2x87::wide(cloud.x),bf2x87::wide(here.x)));
+        const float dy = bf2x87::store(bf2x87::sub(bf2x87::wide(cloud.y),bf2x87::wide(here.y)));
+        const float dz = bf2x87::store(bf2x87::sub(bf2x87::wide(cloud.z),bf2x87::wide(here.z)));
+        const bf2x87::Real radius = bf2x87::wide(system->getGasCloudRadius());
+        const bf2x87::Real radiusSquared = bf2x87::mul(radius,radius);
+        const bf2x87::Real distanceSquared = active_object_arithmetic::gasDistanceSquared(dx,dy,dz);
+        if (active_object_arithmetic::gasNear(radiusSquared,distanceSquared))
+            m_isNearGasCloud = true;
+        if (!active_object_arithmetic::gasInside(radiusSquared,active_object_arithmetic::gasDistanceSquared(dx,dy,dz)))
+            continue;
+#else
         const float dx = cloud.x - here.x;
         const float dy = cloud.y - here.y;
         const float dz = cloud.z - here.z;
@@ -2231,6 +2258,7 @@ void Player::handleGasClouds(float deltaTime)
 
         if (distanceSquared >= radiusSquared)
             continue;
+#endif
 
         // The template is fetched again for the equality test, and once more for each of the
         // three values - five +0x8C calls per blurring system in all. Preserved.
@@ -2270,7 +2298,11 @@ void Player::handleBlurryVision(float deltaTime)
 
     if (m_gasDamage > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        m_gasDamage = bf2x87::store(bf2x87::sub(bf2x87::wide(m_gasDamage),bf2x87::wide(deltaTime)));
+#else
         m_gasDamage -= deltaTime;
+#endif
 
         if (world::playerManager->getLocalHumanPlayer() == this
             && defaultVehicle
@@ -2279,7 +2311,12 @@ void Player::handleBlurryVision(float deltaTime)
         {
             const Vec3 up = { 0.0f, 1.0f, 0.0f };
             const Vec3 position = defaultVehicle->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            const float damage = active_object_arithmetic::tickProduct(deltaTime,m_field2E4);
+            gameLogic->giveDamage(defaultVehicle, damage,
+#else
             gameLogic->giveDamage(defaultVehicle, deltaTime * m_field2E4,
+#endif
                                   0, 0, 0, -1, 0, 0,
                                   position, up, -1, false, true, false);
         }
@@ -2288,11 +2325,19 @@ void Player::handleBlurryVision(float deltaTime)
     }
     else
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real remaining = active_object_arithmetic::decay(m_field2F4,deltaTime);
+        if (bf2x87::greater(remaining,bf2x87::wide(0)))
+        {
+            m_blurValue = active_object_arithmetic::blur(remaining,m_field2F8);
+        }
+#else
         m_field2F4 -= deltaTime;
         if (m_field2F4 > 0.0f)
         {
             m_blurValue = m_field2F4 / m_field2F8;
         }
+#endif
         else
         {
             m_blurValue = 0.0f;
@@ -2405,9 +2450,14 @@ void Player::handleNightVision(float deltaTime)
 // twice on the refresh frame.  Power depletion sends the event only from a local non-server player.
 void Player::handleNightVision(float deltaTime)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (active_object_arithmetic::refreshNightVision(g_system->getExactTime(),m_field31C))
+        m_field31C = active_object_arithmetic::nightVisionStamp(g_system->getExactTime());
+#else
     const float exactTime = static_cast<float>(g_system->getExactTime());
     if (exactTime - m_field31C >= 1.0f)
         m_field31C = static_cast<float>(g_system->getExactTime());
+#endif
 
     if (m_field324 <= 0.0f)
     {
@@ -2423,8 +2473,12 @@ void Player::handleNightVision(float deltaTime)
         m_field324 = 0.0f;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    active_object_arithmetic::nightVisionTimer(m_playerNightVisionChangeTimer,deltaTime);
+#else
     if (m_playerNightVisionChangeTimer > 0.0f)
         m_playerNightVisionChangeTimer -= deltaTime;
+#endif
 }
 #endif
 
@@ -2555,16 +2609,6 @@ void Player::setNightVisionHudItem(bool enabled)
     m_byte32C = enabled;
 }
 
-// BF2.exe 0x4FB000 (client): the same latch and slot with the .tga overlay spelling; no gauge.
-// BF2.exe 0x004FB000.
-void Player::setNightVisionMaskOverlay(bool enabled)
-{
-    if (isDedicated() || enabled == m_byte32C)
-        return;
-    const std::string texture(enabled ? "menu/hud/texture/Ingame/Player/nightvision.tga" : "");
-    postSetNoiseTextureName(postProductionFrameWork(), texture);
-    m_byte32C = enabled;
-}
 #else
 //  / 0x80F7D30, both 5 B; PE emits matching nullsubs.  They are intentionally not
 // folded out at source level because retail still evaluates arguments and calls them.
@@ -3212,8 +3256,7 @@ void Player::forceSetRemoteClientAmmo(unsigned int firedMask)
 
 // Snapshot enabled weapon slots for ghost replication; missing slots are cleared.
 // The spare-magazine flag records whether more than one magazine remains.
-// [FRONTIER] Specialized weapon components remain incomplete (RW-6b);
-// componentless weapons retain their default values.
+// BF2.exe 0x004FF9A0; dedicated PE 0x00476840; ELF 0x080ED390.
 void Player::updateGhostFiringState()
 {
     world::IPlayerControlObject* weaponVehicle = getWeaponVehicle();
@@ -3290,7 +3333,13 @@ float Player::updateHitFromDirection(const Vec3& direction)
         }
     }
 
-    const float angle = std::fmod(std::atan2(horizontal.x, horizontal.z), 6.2831855f);
+    const float angle = std::fmod(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtan2fStored // ELF calls 080F7F9D
+#else
+std::atan2
+#endif
+(horizontal.x, horizontal.z), 6.2831855f);
     m_hitFromDirection = angle;
     m_someHitCounter = 2;
     return angle;
@@ -3447,7 +3496,7 @@ void Player::updateFiringState(unsigned int slotMask, world::IObject* object)
                 static int frArmed = -1;
                 if (frArmed < 0)
                     frArmed = std::getenv("BF2_TRACE_FIRERATE") ? 1 : 0;
-                const int frId = getId();
+                const int frId = frArmed ? getId() : -1;
                 if (frArmed && frId >= 0 && frId < 64)
                 {
                     // keyed by player as well as slot: one shared latch made two players at
@@ -3612,7 +3661,7 @@ bool Player::getStateSync(io::BitStream* stream, world::IObject* object)
                 static int frSendArmed = -1;
                 if (frSendArmed < 0)
                     frSendArmed = std::getenv("BF2_TRACE_FIRERATE") ? 1 : 0;
-                const int frSendId = getId();
+                const int frSendId = frSendArmed ? getId() : -1;
                 if (frSendArmed && slot == 0 && frSendId >= 0 && frSendId < 64)
                 {
                     static unsigned int frSendLast[64];
@@ -4100,6 +4149,7 @@ void Player::setSquadId(unsigned int id)
 }
 
 
+// BF2.exe 0x00504030; dedicated PE 0x00472800.
 void Player::setSquadId(unsigned short id)
 {
     m_squadId = id;                                      // ELF +0xF0 / PE +0x10C
@@ -4125,6 +4175,7 @@ void Player::setIsSquadLeader(bool leader)
 }
 
 
+// BF2.exe 0x005040F0; dedicated PE 0x00472880; ELF 0x080F5000.
 void Player::setIsSquadLeader(int leader)
 {
     m_isSquadLeader = leader != 0;                       // ELF +0xF5 / PE +0x111
@@ -4144,6 +4195,7 @@ void Player::setIsCommander(bool commander)
 }
 
 
+// BF2.exe 0x00504180; dedicated PE 0x00472960.
 void Player::setIsCommander(int commander)
 {
     const bool wasCommander = m_isCommander;
@@ -5176,6 +5228,7 @@ void Player::setDefaultVehicle(world::IObject* vehicle)
 // Replace the controlled vehicle and seat. A null vehicle enters the free camera
 // unless already in one; clear the default vehicle when it matches the old vehicle.
 // For a new vehicle, send messages 2 then 4 and adopt its active camera.
+// BF2.exe 0x004FDC30; bf2_w32ded.exe 0x00474D60; ELF 0x080EB850.
 bool Player::_setVehicle(world::IObject* vehicle, int seat)
 {
     world::IObject* oldVehicle = 0;
@@ -5254,7 +5307,14 @@ bool Player::_setVehicle(world::IObject* vehicle, int seat)
     m_camera = 0;                                                     // +0x68
 
     if (freeCamera && !freeCamera->isObjectDestroyed())                // slot +0x3C
-        game->enterVehicle(this, freeCamera, false);                   // IGame +0xA4
+    {
+        // The virtual destruction check can change the weak handle. Both PEs reload
+        // it at 0x4FDCD4 / 0x474E04, as does the ELF at 0x80EBA80.
+        world::IObject* currentFreeCamera = 0;
+        if (m_freeCameraWeak)
+            currentFreeCamera = static_cast<WeakPtr<world::IObject>::Ctrl*>(m_freeCameraWeak)->target;
+        game->enterVehicle(this, currentFreeCamera, false);            // IGame +0xA4
+    }
 
     return true;    // Always succeeds.
 }

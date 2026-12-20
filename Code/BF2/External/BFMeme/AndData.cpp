@@ -11,6 +11,9 @@ AndData::AndData(const char* name) : LogicalData(name) {}   // 794DD0, both oper
 TypeDescriptor* AndData::getClassType()
 {
     // Full metadata, independent static counterA399B0; factory passes null name.
+    // BF2.exe 0x0082ECB0 addInstance.
+    // BF2.exe 0x0082ECC0 removeInstance.
+    // BF2.exe 0x0082ECD0 getInstanceCount.
     static ClassTypeDescriptor<AndData, LogicalData> type("dice::meme::AndData");
     return &type;
 }

@@ -81,9 +81,10 @@ int ItemContainerTemplate::getItemIndex() const { return m_itemIndex; }
 void ItemContainerTemplate::setItemType(int itemType) { m_itemType = itemType; }
 int ItemContainerTemplate::getItemType() const { return m_itemType; }
 
+// BF2.exe 0x005F1920; ELF 81838B8 passes the header to insert 81838D3.
 void ItemContainerTemplate::replaceItem(const std::string& item)
 {
-    m_items.insert(m_items.begin(), item);
+    m_items.push_back(item);
 }
 
 } // namespace world

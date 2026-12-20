@@ -133,6 +133,7 @@ protected:
 class IAIObjectCover : public IAIObjectPlugIn
 {
 public:
+    // BF2.exe 0x00828CF0; bf2_w32ded.exe 0x007564E0.
     explicit IAIObjectCover(IAIObject* object) : m_object(object) {}
     virtual ~IAIObjectCover() {}
 

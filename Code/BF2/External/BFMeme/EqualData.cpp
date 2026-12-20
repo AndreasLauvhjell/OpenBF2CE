@@ -11,6 +11,9 @@ EqualData::EqualData(const char* name) : LogicalData(name) {} // Both operands n
 TypeDescriptor* EqualData::getClassType()
 {
     // Complete eight-slot descriptor; independent counterA3999C.
+    // BF2.exe 0x0082EA80 addInstance.
+    // BF2.exe 0x0082EA90 removeInstance.
+    // BF2.exe 0x0082EAA0 getInstanceCount.
     static ClassTypeDescriptor<EqualData, LogicalData> type("dice::meme::EqualData");
     return &type;
 }

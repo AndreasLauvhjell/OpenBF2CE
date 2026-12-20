@@ -83,6 +83,7 @@ void Team::removeSquad(int squadId)
 // Deletes owned squads before clearing the list of borrowed unused-squad pointers.
 // Round reset separately stands down the commander before clearing election state,
 // and preserves squad membership, leaders and privacy. [CHOSEN] reset returns void.
+// BF2.exe 0x004E5780; dedicated PE 0x0045DC50; ELF 0x0811AA60.
 void Team::removeAllSquads()
 {
     for (std::map<unsigned char, Squad*>::iterator i = m_squads.begin(); i != m_squads.end(); ++i)
@@ -94,6 +95,7 @@ void Team::removeAllSquads()
     m_unusedSquads.clear();                                 // +0x10
 }
 
+// BF2.exe 0x004E94F0; dedicated PE 0x00460A10.
 void Team::reset()
 {
     m_commanderManager.setCommander(-1, this);              // the 2-arg overload

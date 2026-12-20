@@ -1,3 +1,8 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 // [TEMP] Real System suffix/setSize/paint with callback observers. /FORCE is
 // limited to uncalled surrounding UI work; no production method is shadowed.
 #include "../BF2/External/BFMeme/System.h"
@@ -12,7 +17,9 @@
 #include <cstring>
 #include <cmath>
 #include <limits>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 using namespace dice::meme;
 namespace {
 int checks=0, failures=0, order[32], used=0,lastLine=0;
@@ -47,8 +54,8 @@ public:
     bool geometry(float x,float y,float w,float h)const
     { return m_originX==x && m_originY==y && m_width==w && m_height==h; }
     const Rect* boundsAddress()const { return reinterpret_cast<const Rect*>(&m_originX); }
-    const NodeState* stateAddress()const { return reinterpret_cast<const NodeState*>(&m_field028); }
-    void interaction(float target,float current) { m_field028=target;m_field02c=current; }
+    const NodeState* stateAddress()const { return &m_interactionState; }
+    void interaction(float target,float current) { m_interactionState.target=target;m_interactionState.current=current; }
     int sizeCalls;bool sameAddress,editSize,inject;Node* injected;
     float oldSize[2],newSize[2],seenWidth,seenHeight,seenX,seenY;
 };
@@ -82,7 +89,9 @@ public:
 void suffixTests()
 {
     System base(20,30);Node first,second;Surface observed;
+#if defined(_M_IX86) || defined(__i386__)
     CHECK(sizeof(System)==88);
+#endif
     CHECK(base.getPointerOwner()==nullptr);
     base.setPointerOwner(&first);CHECK(base.getPointerOwner()==&first);
     base.setPointerOwner(&second);CHECK(base.getPointerOwner()==&second);
@@ -201,13 +210,16 @@ void namedHelperTests()
 }
 int main()
 {
+#if defined(_WIN32)
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* info)->LONG {
         std::fprintf(stderr,"Fixture exception %08lx at %p after line%d\n",
             info->ExceptionRecord->ExceptionCode,info->ExceptionRecord->ExceptionAddress,lastLine);
         std::fflush(stderr);return EXCEPTION_EXECUTE_HANDLER;
     });
+#endif
     suffixTests();sizeTests();paintTests();namedHelperTests();
     std::printf("System suffix/setSize/paint/named helpers: %d checks, %d failures\n",checks,failures);
     return failures?1:0;
 }
+#endif

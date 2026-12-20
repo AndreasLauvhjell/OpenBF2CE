@@ -52,6 +52,16 @@ io::PlayerInputMap pcoIdToPositionSelect(int pcoId)
 }
 } // anonymous namespace
 
+// ELF 0x08418D80 / 0x08418DD0: stores the supplied arrays without allocating or clearing them.
+AITemplateUnit::AITemplateUnit(int maxAmmo, int* battleStrengths, int* strategicStrengths,
+                               int equipmentType)
+    : m_maxAmmo(maxAmmo), m_battleStrengths(battleStrengths), m_strategicStrengths(strategicStrengths),
+      m_equipmentType(equipmentType), m_initialized(false), m_useNoPathfindingToGetToObject(false),
+      m_hasExposedSoldier(false), m_alwaysTargetSoldier(false), m_cullDistance(1000.0f),
+      m_cullDistanceSquared(1000000.0f), m_selectKey(io::PIPositionSelect1)
+{
+}
+
 // Allocates battle then strategic strength arrays, zeroing strategic before battle.
 // Re-queries the configured strength count for each loop iteration.
 AITemplateUnit::AITemplateUnit()
@@ -69,6 +79,7 @@ AITemplateUnit::AITemplateUnit()
 }
 
 // the battle array, then the strategic one.
+// BF2.exe 0x00811CB0; bf2_w32ded.exe 0x0073CFE0; ELF 0x084193D0.
 AITemplateUnit::~AITemplateUnit()
 {
     delete[] m_battleStrengths;

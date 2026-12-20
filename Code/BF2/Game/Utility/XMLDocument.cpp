@@ -81,10 +81,12 @@ std::string XMLNode::getAttribute(const std::string& name) const
 }
 
 // XMLDocument adds no state beyond XMLNode; base construction and destruction manage its tree.
+// BF2.exe 0x0059E700; bf2_w32ded.exe 0x00626BE0.
 XMLDocument::XMLDocument()
 {
 }
 
+// BF2.exe 0x0059E740; bf2_w32ded.exe 0x00626C20.
 XMLDocument::~XMLDocument()
 {
 }

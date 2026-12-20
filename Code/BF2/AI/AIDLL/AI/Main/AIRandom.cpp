@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "AIRandom.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include "CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"   // IBFTimer::getWallClockTime
@@ -48,13 +49,27 @@ void AIRandom::init()
     {
         // Use the AI timer's wall clock for automatic seeding.
         const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
-        m_seed = static_cast<int>(timer->getWallClockTime() * 1000000.0);
+        // ELF 0x003B35E5..0x003B35FF / AIDLL.dll 0x1003595B..0x10035977:
+        // truncate to a qword, then retain its low word.
+        // The ELF timer (0x0841C0F0 -> 0x083D24A9) returns its quotient
+        // unstored; IBFTimer's double interface materializes it here. The PE
+        // FMUL QWORD uses the caller's precision control; the client thread's
+        // control word at this seed site has not been measured.
+#if defined(_MSC_VER)
+        const auto microseconds = bf2x87::toInt64Truncate(timer->getWallClockTime() * 1000000.0);
+#else
+        const auto microseconds = bf2x87::toInt64Truncate(bf2x87::mul(
+            bf2x87::wide(timer->getWallClockTime()), bf2x87::wide(1000000.0f)));
+#endif
+        m_seed = static_cast<int>(static_cast<unsigned int>(microseconds));
     }
 
     int x = m_seed & 0x7FFFFFFF;
     for (int i = 0; i < kStateSize; ++i)
     {
-        unsigned int p = static_cast<unsigned int>(24112 * x);
+        // ELF 0x003B3530..0x003B35A1 / dedicated PE 0x10082D90 ->
+        // 0x10082BD0: wrapping product bits, with a nonnegative masked seed.
+        unsigned int p = 24112u * static_cast<unsigned int>(x);
         unsigned int v = ((static_cast<unsigned int>(24112 * (x & 0xFFFF)) >> 16)
                           + static_cast<unsigned int>(24112 * (x >> 16))) >> 15;
         v += ((p >> 16) & 0x7FFF) << 16;
@@ -63,7 +78,7 @@ void AIRandom::init()
         if (y < 0)
             y = static_cast<int>(v);
 
-        p = static_cast<unsigned int>(26143 * y);
+        p = 26143u * static_cast<unsigned int>(y);
         v = ((static_cast<unsigned int>(26143 * (y & 0xFFFF)) >> 16)
              + static_cast<unsigned int>(26143 * (y >> 16))) >> 15;
         v += ((p >> 16) & 0x7FFF) << 16;

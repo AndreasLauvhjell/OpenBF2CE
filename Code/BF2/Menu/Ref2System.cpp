@@ -222,23 +222,20 @@ bool Ref2System::preUpdate(float delta) // 7AD8B0..7AE6A3, all instructions read
                     state = 1.0f;
                     // System82A2D0 loads+20 then tail-calls this guarded wrapper.
                     // Reload the pointer for every event; return values are ignored.
-                    meme::pointerEvent1(this, static_cast<meme::Pointer*>(m_field020),
-                                        eventCode, user + 1, 1);
+                    pointerEvent1(eventCode, user + 1, 1);
                 } else if (repeats) {
                     const int previous = static_cast<int>(state);
                     state = repeatRate * delta + state;
                     const int current = static_cast<int>(state);
                     if (current > repeatThreshold && previous != current) {
                         const int count = static_cast<int>(state - (repeatThreshold - 1.0f));
-                        meme::pointerEvent1(this, static_cast<meme::Pointer*>(m_field020),
-                                            eventCode, user + 1, count);
+                        pointerEvent1(eventCode, user + 1, count);
                     }
                 }
             } else if (state != 0.0f) {
                 state = 0.0f;
                 // System82A2E0 has the matching pointerEvent2 tail-call.
-                meme::pointerEvent2(this, static_cast<meme::Pointer*>(m_field020),
-                                    eventCode, user + 1);
+                pointerEvent2(eventCode, user + 1);
             }
         };
         // Retail order is neither input-enum nor state-index order. Slot9 is

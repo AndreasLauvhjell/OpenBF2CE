@@ -216,8 +216,10 @@ GameClient::~GameClient()
 // the quartet
 //  / 6BBD40 / 4D2B20 are the bodies GameServer's table points at too (comdat-folded: both
 // classes keep the refcount at +0xB0), so the shapes are GameServer's.
+// BF2.exe 0x004D2B10; dedicated PE 0x0044FBC0; ELF GameServer alias 0x080B92A0.
 void  GameClient::addRef() { ++m_refCount; }
 int   GameClient::getRef() { return m_refCount; }
+// BF2.exe 0x004D2B20; dedicated PE 0x0044FBE0; ELF GameServer alias 0x080B92E0.
 int   GameClient::release()
 {
     const int r = --m_refCount;
@@ -375,14 +377,6 @@ bool GameClient::load()
     io::fileManager->setFileResolveMode(resolveMode);
     const int resolveMode2 = io::fileManager->getFileResolveMode();
     io::fileManager->setFileResolveMode(1);
-    // [TEMP] [CHOSEN, not recovered] - poster identity. [RETIRE-WHEN: bone-staging-index]
-    // The other poster of ECCore 3; see the twin note in GameServer::loadPath. Both posts are
-    // attested (this one from PE 4D2E90), and handleEvent has no re-entry guard, so whichever
-    // configuration runs both in one process destroys every loaded animation on the second pass.
-    std::fprintf(stderr, "[TEMP][ANIMSWEEP] ECCore 3 posted by GameClient::load (path=%s)\n",
-                 levelPath.c_str());
-    std::fflush(stderr);
-
     eventManager->postEvent(ECCore, 3, 0, 0.0f);
     eventManager->postEvent(ECCore, 7, 0, 0.0f);
     io::fileManager->setFileResolveMode(resolveMode2);
@@ -787,7 +781,7 @@ bool GameClient::stepWorld(float dt)
             static int traceArmed = -1;
             if (traceArmed < 0)
                 traceArmed = std::getenv("BF2_TRACE_REMOTE_FIRE") ? 1 : 0;
-            const int id = player->getId();
+            const int id = traceArmed ? player->getId() : -1;
             if (traceArmed && id >= 0 && id < 256)
             {
                 static unsigned int lastMask[256];
@@ -1159,17 +1153,15 @@ bool GameClient::radioMessage(TargetChannel channel, const std::string& message,
         return true;
     }
 
-    RadioMessageEvent* event = new (std::nothrow) RadioMessageEvent();  // operator new(0x18), 4D21EC
-    if (event)
+    void* allocation = ::operator new(sizeof(RadioMessageEvent), std::nothrow); // 4D21EC
+    RadioMessageEvent* event = nullptr;
+    if (allocation)
     {
         const int team = player->getTeam();                           // PE +0xE4 - called first here
         const int id   = player->getId();                             // PE +0x50 = ELF +0x54
-        event->m_messageId = static_cast<unsigned char>(messageId);
-        event->m_senderId  = static_cast<unsigned char>(id);
-        event->m_team      = static_cast<unsigned char>(team);
-        event->m_field0F   = static_cast<unsigned char>(extra);
-        event->m_channel   = static_cast<int>(channel);               // +0x10 - the channel
-        event->m_type      = 3;
+        event = new (allocation) RadioMessageEvent(static_cast<int>(channel), 3,
+            static_cast<unsigned char>(messageId), static_cast<unsigned char>(id),
+            static_cast<unsigned char>(team), static_cast<unsigned char>(extra));
     }
     sendGameEvent(0xFFFFFFFFu, event);                                // PE +0x8C = ELF +0x90
 
@@ -1224,17 +1216,15 @@ bool GameClient::radioMessageFromPlayer(TargetChannel channel, const std::string
         return true;
     }
 
-    RadioMessageEvent* event = new (std::nothrow) RadioMessageEvent();
-    if (event)
+    void* allocation = ::operator new(sizeof(RadioMessageEvent), std::nothrow);
+    RadioMessageEvent* event = nullptr;
+    if (allocation)
     {
         const int team = player->getTeam();                           // the only virtual read here
-        event->m_messageId = static_cast<unsigned char>(messageId);
         // The argument, not getId() - the caller already names the speaker.
-        event->m_senderId  = static_cast<unsigned char>(playerId);
-        event->m_team      = static_cast<unsigned char>(team);
-        event->m_field0F   = static_cast<unsigned char>(extra);
-        event->m_channel   = static_cast<int>(channel);
-        event->m_type      = 3;
+        event = new (allocation) RadioMessageEvent(static_cast<int>(channel), 3,
+            static_cast<unsigned char>(messageId), static_cast<unsigned char>(playerId),
+            static_cast<unsigned char>(team), static_cast<unsigned char>(extra));
     }
     sendGameEvent(0xFFFFFFFFu, event);
 
@@ -2014,10 +2004,47 @@ bool GameClient::destroyObject(unsigned short networkableId)
     return true;
 }
 
+#if !DEDICATED
+// BF2.exe 0x004D6D20. The image encodes the player id into a two-word protected
+// argument before calling 0x004D6C00. [CHOSEN, not recovered] Plain-id signature
+// follows docs/reconstruction-choices.md#plain-arithmetic (owner 2026-12-02).
+bool GameClient::enterVehicle(int playerId, unsigned short networkableId, bool flag)
+{
+    return enterVehicleById(playerId, networkableId, flag);
+}
+
 // Resolve the player and network object, record the object in the player's free
 // camera trace handle, then enter it. Missing players or objects return false.
 // The player must have a free camera; low network ids report its absence as fatal,
 // while higher ids reach the same unchecked camera access.
+// BF2.exe 0x004D6C00. The image decodes the protected player id for the lookup
+// and again for the fatal diagnostic. [CHOSEN, not recovered] Plain-id signature
+// follows docs/reconstruction-choices.md#plain-arithmetic (owner 2026-12-02).
+bool GameClient::enterVehicleById(int playerId, unsigned short networkableId, bool flag)
+{
+    // This is the body between a done click and a soldier.
+    // PlayerManager has NO destructor slot in its table - the IBase quartet runs straight into
+    // addPlayer at +0x10 - so the one-slot shift that applies to IPlayer does NOT apply here, and
+    // the client's +0x20 is this tree's +0x20.
+    world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);
+    if (!player)
+        return false;
+
+    if (networkableId < 0x282 && !player->getFreeCamera())
+        Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1944, "") << "TBM: no freeCamera for player "
+                                                      << playerId;
+
+    world::IObject* const object = io::networkManager->getObject(networkableId);
+    if (!object)
+        return false;
+
+    // Requires a free camera; records the entered object through a weak reference
+    // so the camera can follow it. No null guard is present.
+    static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
+
+    return game->enterVehicle(player, object, flag);   // client +0xA0 = this tree's +0xA4
+}
+#else
 bool GameClient::enterVehicle(int playerId, unsigned short networkableId, bool flag)
 {
     // This is the body between a done click and a soldier.
@@ -2038,61 +2065,35 @@ bool GameClient::enterVehicle(int playerId, unsigned short networkableId, bool f
 
     // Requires a free camera; records the entered object through a weak reference
     // so the camera can follow it. No null guard is present.
-    static_cast<world::FreeCamera*>(player->getFreeCamera())->m_traceObject = object->getWeakPtr();
+    static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
 
     return game->enterVehicle(player, object, flag);   // client +0xA0 = this tree's +0xA4
 }
+#endif
 
-//  IS already IN this tree - `world::findOwningPlayerControlObject` (Game/Objects/
-// IObject.h, PE 0x440060, written). An earlier draft of this block re-implemented it in an
-// anonymous namespace, which is exactly the duplication IObject.h's own note warns about for two
-// other files. Use the shared declaration.
-namespace {
-// [INFERRED] Shared exit helper. Prefer a soldier's used vehicle, then search the
-// object's own PCO chain. exitPlayerInstead selects exitPlayer rather than exit.
-void releaseFromPlayerControlObject(world::IObject* object, bool exitPlayerInstead)
-{
-    if (!object)
-        return;
-
-    world::IPlayerControlObject* pco = 0;
-    if (void* const soldier = object->queryInterface(world::IID_ISoldier))                   // 50391
-        pco = world::findOwningPlayerControlObject(
-            static_cast<world::ISoldier*>(soldier)->getUsedVehicle());                // PE +0x30
-    if (!pco)
-        pco = world::findOwningPlayerControlObject(object);
-    if (!pco)
-        return;
-
-    // The occupant's own PCO is told it exited before this one is exited - two different objects.
-    if (world::IPlayerControlObject* const occupant =
-            world::findOwningPlayerControlObject(pco->getOccupingObject()))                  // +0x14
-        occupant->onExit();                                                           // +0x2C
-
-    if (exitPlayerInstead)
-        pco->exitPlayer();                                                            // +0x24
-    else
-        pco->exit();                                                                  // +0x20
-}
-}
-
-// Exits the selected player's vehicle and reenables physics for local players.
-// Keep separate getVehicle calls: releaseFromPlayerControlObject can change the
-// answer midway, and the initial call's result is intentionally discarded.
+// Looks up the player before forwarding the vehicle-exit request.
 // BF2.exe 0x004D4180.
 bool GameClient::exitVehicle(int playerId, bool exitPlayerInstead)
 {
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);   // +0x20
     if (!player)
         return false;
+    return exitVehicleForPlayer(player, exitPlayerInstead);
+}
 
+// Exits the player's vehicle and reenables physics for local players. Requires a
+// player; vehicle queries retain their ordering across the control-object release.
+// BF2.exe 0x004D3B90; helper name [INFERRED]. The caller at 0x004D4180 proves
+// the primary GameClient receiver, IPlayer pointer, Boolean argument and AL result.
+bool GameClient::exitVehicleForPlayer(world::IPlayer* player, bool exitPlayerInstead)
+{
     player->getVehicle();                                                             // discarded
 
     // The two container hand-offs. A ladder is released through the PCO pair; a zipline is exited
     // directly, without the occupant's onExit.
     if (player->getVehicle()
             && player->getVehicle()->getTemplate()->getClassID() == world::CID_LadderContainerTemplate)
-        releaseFromPlayerControlObject(player->getVehicle(), false);
+        internal_exitPco(player->getVehicle());       // BF2.exe call at 0x004D3BD2
     if (player->getVehicle()
             && player->getVehicle()->getTemplate()->getClassID() == world::CID_ZiplineContainerTemplate)
         world::findOwningPlayerControlObject(player->getVehicle())->exit();                   // unguarded
@@ -2108,7 +2109,10 @@ bool GameClient::exitVehicle(int playerId, bool exitPlayerInstead)
     if (!world::findOwningPlayerControlObject(vehicle))
         return false;
 
-    releaseFromPlayerControlObject(vehicle, exitPlayerInstead);
+    if (exitPlayerInstead)
+        internal_exitPlayerPco(vehicle);             // BF2.exe 0x004D3C63 -> 0x00440A80
+    else
+        internal_exitPco(vehicle);                   // BF2.exe 0x004D3C6A -> 0x00440A10
 
     if (player->getVehicle())
     {
@@ -2127,10 +2131,7 @@ bool GameClient::exitVehicle(int playerId, bool exitPlayerInstead)
         {
             disablePhysics(player->getVehicle(), false);
             resetPhysics(player->getVehicle(), false);
-            // The camera follows what was just left - the same store enterVehicle makes, and the
-            // measured PE +0x2EC / ELF +0x28C member. See FreeCamera.h.
-            static_cast<world::FreeCamera*>(player->getFreeCamera())->m_traceObject =
-                vehicle->getWeakPtr();
+            static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(vehicle);
         }
     }
 

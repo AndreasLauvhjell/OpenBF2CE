@@ -6,12 +6,12 @@ dice::hfe::world::GenericProjectileTemplate,26,0,26,24,0
 dice::hfe::world::EffectBundleTemplate,18,0,18,18,0
 dice::hfe::world::BinTreeCuller,20,3,17,17,0
 dice::hfe::world::ControlPoint,16,0,16,14,0
+dice::hfe::world::SupplyObject,14,0,14,13,0
 dice::hfe::world::PlayerControlObjectTemplate,13,0,13,0,0
 dice::hfe::world::SimpleObjectTemplate,13,0,13,5,0
 dice::hfe::world::TurnableRemoteControlledObject,13,0,13,13,0
 dice::hfe::world::DropVehicle,14,3,11,9,0
 dice::hfe::world::ObjectSpawner,11,0,11,8,0
-dice::hfe::world::SupplyObject,11,0,11,10,0
 dice::hfe::world::PlayerControlObject,10,0,10,4,0
 dice::hfe::world::Zipline,10,0,10,5,0
 dice::hfe::world::FireComp,9,0,9,8,0
@@ -23,7 +23,6 @@ dice::hfe::world::BspBuilder,8,0,8,8,0
 dice::hfe::world::CameraTemplate,8,0,8,2,0
 dice::hfe::world::GenericFireArm,7,0,7,7,0
 dice::hfe::world::HelpHudCompTemplate,7,0,7,6,0
-dice::hfe::world::ParticleTemplate,7,0,7,6,0
 dice::hfe::world::SoldierTemplate,7,0,7,3,0
 dice::hfe::world::WarningHudCompTemplate,7,0,7,6,0
 dice::hfe::world::ArmorGLCompTemplate,6,0,6,0,0
@@ -39,12 +38,8 @@ dice::hfe::world::WindAffector,5,0,5,0,5
 dice::hfe::world::WindAffectorTemplate,5,0,5,2,0
 dice::hfe::world::AbilityGLCompTemplate,4,0,4,0,0
 dice::hfe::world::AmmoCompTemplate,4,0,4,0,0
-dice::hfe::world::EmitterTemplate,4,0,4,4,0
 dice::hfe::world::EngineBase,4,0,4,4,0
 dice::hfe::world::GenericProjectile,4,0,4,4,0
-dice::hfe::world::ObjectSpawnerTemplate,4,0,4,4,0
-dice::hfe::world::PortalEvent,4,0,4,0,4
-dice::hfe::world::PortalPassing,4,0,4,0,4
 dice::hfe::world::RadioGLComp,4,0,4,4,0
 dice::hfe::world::RotationalBundleTemplate,4,0,4,0,0
 dice::hfe::world::SupplyDepot,4,0,4,4,0
@@ -69,7 +64,6 @@ dice::hfe::world::AmbientEffectAreaManager,2,0,2,0,2
 dice::hfe::world::AmbientEffectAreaTemplate,2,0,2,0,0
 dice::hfe::world::BspV8,2,0,2,2,0
 dice::hfe::world::Camera,2,0,2,0,0
-dice::hfe::world::CollisionMeshTemplate,2,0,2,0,0
 dice::hfe::world::DestroyableWindowTemplate,2,0,2,0,0
 dice::hfe::world::DestroyableWindowsBundleTemplate,2,0,2,1,0
 dice::hfe::world::GrapplingHookRopeContainer,2,0,2,2,0
@@ -97,8 +91,8 @@ dice::hfe::world::HeightmapCluster,1,0,1,1,0
 dice::hfe::world::KitTemplate,1,0,1,0,0
 dice::hfe::world::MaterialManager,1,0,1,0,1
 dice::hfe::world::Object,1,0,1,0,1
-dice::hfe::world::ObjectFlagPredicator,1,0,1,1,0
 dice::hfe::world::ObjectInterfacePredicator,1,0,1,1,0
+dice::hfe::world::ParticleTemplate,1,0,1,0,0
 dice::hfe::world::PostProcessCompTemplate,1,0,1,0,0
 dice::hfe::world::PreDestinedFollowComp,1,0,1,0,1
 dice::hfe::world::RecoilComp,1,0,1,0,0

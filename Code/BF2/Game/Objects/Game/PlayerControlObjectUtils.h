@@ -9,6 +9,9 @@ class IObject;
 class IPlayer;
 class IPlayerControlObject;
 
+// Searches self, sibling subtrees, then children for an EngineTemplate of type 33.
+IObject* findHelicopterMainEngineObject(IObject* object);
+
 // Searches descendants of a non-null PCO, excluding nested PCO subtrees.
 IObject* getEntryPoint(IPlayerControlObject* pco);
 // Requires a free owning PCO, live armor and an EntryPointTemplate within the selected radius.

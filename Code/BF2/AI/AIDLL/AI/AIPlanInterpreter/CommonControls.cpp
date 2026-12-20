@@ -1,11 +1,14 @@
 // Shared vehicle steering helpers for CarControl and TankControl (libaidll.so CommonControls TU).
 // static init: the <iostream> guard object only (ELF 0x2B0910, __tcf_0 0x2B0970, _GLOBAL__I 0x2B09A0).
-// Bodies recovered from the ELF listings (objdump with GOT/rodata resolved; Ghidra cross-check).
+// Bodies recovered from the libaidll.so ELF; addresses identify each body below.
 // Comparisons are written as compiled, so NaN takes the branch the x87/SSE code takes.
-// [PLATFORM] the image keeps intermediate sums in x87 extended precision; the native build rounds
-// each float operation.
+// The dedicated obstacle-space projection preserves the ELF's live offsets and selective
+// dot-product stores. The other control helpers have separate arithmetic comparisons.
 
 #include "CommonControls.h"
+#include "../../../../Platform/X87Compat.h"
+#include "../AIUtils/ObstacleSpaceArithmetic.h"
+#include "../AIUtils/TickArithmetic.h"
 
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotNavigation.h"
@@ -43,7 +46,12 @@ inline Information* lookupInformation(unsigned int handle)
 void CommonControls::updateSpaceWithObstacles(Bot* bot, const Vec3& origin, const Vec3& direction, float& front,
                                               float& back, unsigned int ignore)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager;
+    Information* const self=manager->getInformation(bot->getCurrentEquipment());
+#else
     Information* const self = lookupInformation(bot->getCurrentEquipment());
+#endif
     BotNavigation* const navigation = bot->getBotNavigation();
     const std::vector<unsigned int>& obstacles = navigation->getObstacles();
     for (unsigned int i = 0; i < obstacles.size(); ++i)
@@ -59,6 +67,9 @@ void CommonControls::updateSpaceWithObstacles(Bot* bot, const Vec3& origin, cons
             continue;
         const float radius = physical->getSmallestRadius();
         const Vec3& position = obstacle->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+        obstacle_space_arithmetic::update(position,origin,direction,radius,front,back);
+#else
         Vec3 offset;
         offset.x = position.x - origin.x;
         offset.y = position.y - origin.y;
@@ -99,6 +110,7 @@ void CommonControls::updateSpaceWithObstacles(Bot* bot, const Vec3& origin, cons
                     back = space;
             }
         }
+#endif
     }
 }
 
@@ -122,6 +134,131 @@ bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* p
                                      float& avoidAngle, float& tangentAngle, float speedSign, bool& touching,
                                      AvoidSide side, bool tight)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace tick_arithmetic;
+    static float obstacleRadiusTweak=.8f,outOfOurWayTweak=.7f;
+    IPIMobile* const mobile=info->getMobile();
+    const float radius=physical->getRadius();
+    BotNavigation* const navigation=bot->getBotNavigation();
+    const std::vector<unsigned int>& obstacles=navigation->getObstacles();
+    float bestDistanceSqr=99999;
+    dotForward=0;
+    collidedSeen=false;
+    unsigned int best=0xFFFFFFFFu;
+    for (unsigned int i=0;i<obstacles.size();++i) {
+        const unsigned int handle=obstacles[i];
+        if (collided!=0xFFFFFFFFu && collided==handle) collidedSeen=true;
+        if (0>speedSign) continue;
+        Information* const other=lookupInformation(handle);
+        if (info==other || !other) continue;
+        IPIPhysical* const otherPhysical=other->getPhysical();
+        if (!otherPhysical || other->isOfType(ITSoldier)) continue;
+        const float combined=bf2x87::store(wide(otherPhysical->getRadius())+wide(radius));
+        const Vec3& ownPosition=info->getPosition();
+        const Vec3& otherPosition=other->getPosition();
+        const R x=wide(otherPosition.x)-wide(ownPosition.x),
+                y=wide(otherPosition.y)-wide(ownPosition.y),z=wide(otherPosition.z)-wide(ownPosition.z);
+        const Vec2 offset={bf2x87::store(x),bf2x87::store(z)};
+        const float distanceSqr=bf2x87::store(z*z+(y*y+x*x));
+        const Vec3& ownSpeed=mobile->getSpeed();
+        const Vec3 facing=info->getFaceing();
+        const R minimum=radius>5 ? wide(radius) : wide(5);
+        const R reach=(tick_arithmetic::forward(ownSpeed,facing)*wide(1)+minimum)+wide(combined);
+        if (wide(distanceSqr)>reach*reach) continue;
+        if (wide(distanceSqr)>wide(speed)*wide(speed)) {
+            const R px=wide(offset.x)-wide(velocity.x),py=wide(offset.y)-wide(velocity.y);
+            if (px*px+py*py>wide(combined)*wide(combined)) continue;
+        }
+        R along=dot2(forward,offset);
+        if (wide(0)>along) continue;
+        const R length=bf2x87::rootFloat(wide(offset.x)*wide(offset.x)+wide(offset.y)*wide(offset.y));
+        // ELF 002AF8ED..002AF928: the fallback spills along while calling sqrtf.
+        if (bf2x87::isNaN(length)) along=wide(bf2x87::store(along));
+        const R cosine=along/length;
+        const R px=wide(offset.x)-wide(forward.x)*along,
+                py=wide(offset.y)-wide(forward.y)*along;
+        const R perpendicular=px*px+py*py;
+        if (perpendicular>wide(combined)*wide(combined)) continue;
+        if (wide(.5f)>cosine && collided!=handle && collided!=0xFFFFFFFFu) continue;
+        if (wide(bestDistanceSqr)>perpendicular) {
+            bestDistanceSqr=bf2x87::store(perpendicular);
+            best=handle;
+        }
+    }
+    if (best==0xFFFFFFFFu) {
+        if (collidedSeen) {
+            const unsigned int handle=collided;
+            best=lookupInformation(handle) ? handle : best;
+        }
+        if (best==0xFFFFFFFFu) return false;
+    }
+    Information* const target=lookupInformation(best);
+    if (!target) return best!=0xFFFFFFFFu;
+    IPIPhysical* const targetPhysical=target->getPhysical();
+    IPIMobile* const targetMobile=target->getMobile();
+    if (targetMobile) targetMobile->getSpeedMagnitude();
+    const R liveRadius=wide(targetPhysical->getRadius())*wide(obstacleRadiusTweak)+wide(radius);
+    const float avoidRadius=bf2x87::store(liveRadius);
+    const float avoidRadiusSqr=bf2x87::store(liveRadius*liveRadius);
+    const Vec2 ownPosition={info->getPosition().x,info->getPosition().z};
+    const Vec2 targetPosition={target->getPosition().x,target->getPosition().z};
+    const R x=wide(targetPosition.x)-wide(ownPosition.x),y=wide(targetPosition.y)-wide(ownPosition.y);
+    Vec2 toTarget={bf2x87::store(x),bf2x87::store(y)};
+    const float distance=bf2x87::store(bf2x87::rootFloat(x*x+y*y));
+    if (1e-05f>distance) return false;
+    const R inverse=wide(1)/wide(distance);
+    const R nx=wide(toTarget.x)*inverse,ny=inverse*wide(toTarget.y);
+    toTarget.x=bf2x87::store(nx); toTarget.y=bf2x87::store(ny);
+    dotForward=bf2x87::store(ny*wide(forward.y)+nx*wide(forward.x));
+    touching=wide(targetPhysical->getRadius())+wide(radius)>wide(distance);
+    Vec2 ahead=ownPosition;
+    const float aheadTime=tight ? .25f : .5f;
+    ahead.x=bf2x87::store(wide(aheadTime)*wide(mobile->getSpeed().x)+wide(ahead.x));
+    const Vec3& currentSpeed=mobile->getSpeed();
+    const R ax=wide(targetPosition.x)-wide(ahead.x);
+    const R ayPosition=wide(aheadTime)*wide(currentSpeed.z)+wide(ahead.y);
+    ahead.y=bf2x87::store(ayPosition);
+    const R ay=wide(targetPosition.y)-ayPosition;
+    Vec2 toTargetAhead={bf2x87::store(ax),bf2x87::store(ay)};
+    const R aheadDistance=bf2x87::rootFloat(ax*ax+ay*ay);
+    const R aheadInverse=wide(1)/aheadDistance;
+    const R anx=wide(toTargetAhead.x)*aheadInverse,any=aheadInverse*wide(toTargetAhead.y);
+    toTargetAhead.x=bf2x87::store(anx); toTargetAhead.y=bf2x87::store(any);
+    if (wide(avoidRadius)>aheadDistance) {
+        Vec2 sideDirection={};
+        if (side==static_cast<AvoidSide>(2)) {
+            sideDirection.x=bf2x87::store(any); sideDirection.y=bf2x87::store(-anx);
+        } else {
+            sideDirection.x=bf2x87::store(-any); sideDirection.y=bf2x87::store(anx);
+        }
+        avoidAngle=bf2x87::store(getSignedDiffAngleToDir(forward,sideDirection));
+        tangentAngle=-666;
+    } else {
+        const R ratio=clamp(wide(avoidRadius)/aheadDistance);
+        avoidAngle=bf2x87::libAsinfStored(bf2x87::store(ratio)); // ELF 002AFEA2
+        const R angle=getSignedDiffAngleToDir(forward,toTargetAhead);
+        tangentAngle=bf2x87::store(angle);
+        avoidAngle=bf2x87::store(side==static_cast<AvoidSide>(2) ? angle+wide(avoidAngle) : angle-wide(avoidAngle));
+    }
+    outOfOurWay=projectionMiss(forward,wide(dotForward),distance,ownPosition,targetPosition)
+        >wide(avoidRadiusSqr)*wide(outOfOurWayTweak);
+    const R alongDesired=dot2(toTarget,direction);
+    bool clear=projectionMiss(direction,alongDesired,distance,ownPosition,targetPosition)>wide(avoidRadiusSqr);
+    if (!clear && wide(-.1f)>alongDesired && speedSign>0) clear=true;
+    passing=clear;
+    if (wide(0)>dot2(toTarget,direction) && dot2(forward,direction)>wide(0)) {
+        collided=0xFFFFFFFFu;
+        passing=true;
+        obstacle=0xFFFFFFFFu;
+        outOfOurWay=true;
+        return false;
+    }
+    const float headingDot=bf2x87::store(dot2(forward,direction));
+    if (std::fabs(headingDot)>.85f) angleToObstacle=bf2x87::store(getSignedDiffAngleToDir(direction,toTarget));
+    else angleToObstacle=bf2x87::store(getSignedDiffAngleToDir(forward,toTarget));
+    obstacle=best;
+    return best!=0xFFFFFFFFu;
+#else
     static float radiusTweak = 0.9f;           // .data 0x4BCB84, not read by the body
     static float obstacleRadiusTweak = 0.8f;   // .data 0x4BCB88
     static float outOfOurWayTweak = 0.7f;      // .data 0x4BCB8C
@@ -269,8 +406,15 @@ bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* p
             clamped = -1.0f;
         else if (ratio > 1.0f)
             clamped = 1.0f;
-        avoidAngle = std::asin(clamped);
-        const float angle = getSignedDiffAngleToDir(forward, toTargetAhead);
+        avoidAngle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAsinfStored
+#else
+std::asin
+#endif
+(clamped);
+        // ELF 002AFEBF..002AFEE9 stores a copy to tangentAngle without popping ST(0).
+        const CoordinateScalar angle = getSignedDiffAngleToDir(forward, toTargetAhead);
         tangentAngle = angle;
         if (side == static_cast<AvoidSide>(2))
             avoidAngle = angle + avoidAngle;
@@ -313,6 +457,7 @@ bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* p
         angleToObstacle = getSignedDiffAngleToDir(forward, toTarget);
     obstacle = best;
     return best != 0xFFFFFFFFu;
+#endif
 }
 
 // ELF 0x2AFF80. The speed limit for following the slowest vehicle ahead. At or below 2 m/s
@@ -325,6 +470,10 @@ bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* p
 float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& velocity, float speed,
                                     const Vec3& position, bool& stop)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    using R=bf2x87::Real;
+#endif
     static float maxDist = 8.0f;   // .data 0x4BCB90
 
     stop = false;
@@ -334,7 +483,11 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
     const std::vector<unsigned int>& obstacles = navigation->getObstacles();
     const Vec3 facing = info->getFaceing();
     const Vec3 facingAgain = info->getFaceing();
+#if DEDICATED && !defined(_MSC_VER)
+    const R facingDot=tick_arithmetic::forward(velocity,facingAgain);
+#else
     const float facingDot = facingAgain.x * velocity.x + facingAgain.y * velocity.y + facingAgain.z * velocity.z;
+#endif
     float sign = 1.0f;
     if (!(facingDot > 0.0f))
         sign = (0.0f > facingDot) ? -1.0f : 0.0f;
@@ -371,11 +524,25 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
         const Mat4& transformation = other->getTransformation();
         const Vec3 local = otherPhysical->getSphereLocalOffset();
         const float* const m = transformation.m;
+#if DEDICATED && !defined(_MSC_VER)
+        offset.x=bf2x87::store((wide(m[4])*wide(local.y)+wide(m[0])*wide(local.x))+wide(m[8])*wide(local.z));
+        offset.y=bf2x87::store((wide(m[5])*wide(local.y)+wide(m[1])*wide(local.x))+wide(m[9])*wide(local.z));
+        offset.z=bf2x87::store((wide(m[6])*wide(local.y)+wide(m[2])*wide(local.x))+wide(m[10])*wide(local.z));
+#else
         offset.x = m[0] * local.x + m[4] * local.y + m[8] * local.z;
         offset.y = m[1] * local.x + m[5] * local.y + m[9] * local.z;
         offset.z = m[2] * local.x + m[6] * local.y + m[10] * local.z;
+#endif
         const Vec3& otherPosition = other->getPosition();
         Vec3 centre;
+#if DEDICATED && !defined(_MSC_VER)
+        const R cx=wide(offset.x)+wide(otherPosition.x),cy=wide(offset.y)+wide(otherPosition.y),
+                cz=wide(offset.z)+wide(otherPosition.z);
+        centre={bf2x87::store(cx),bf2x87::store(cy),bf2x87::store(cz)};
+        const R x=cx-wide(position.x),y=cy-wide(position.y),z=cz-wide(position.z);
+        Vec3 toCentre={bf2x87::store(x),bf2x87::store(y),bf2x87::store(z)};
+        float distance=bf2x87::store(bf2x87::rootFloat(z*z+(y*y+x*x)));
+#else
         centre.x = offset.x + otherPosition.x;
         centre.y = offset.y + otherPosition.y;
         centre.z = offset.z + otherPosition.z;
@@ -384,19 +551,50 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
         toCentre.y = centre.y - position.y;
         toCentre.z = centre.z - position.z;
         float distance = std::sqrt(toCentre.x * toCentre.x + toCentre.y * toCentre.y + toCentre.z * toCentre.z);
+#endif
         const float otherRadius = otherPhysical->getSmallestRadius();
+#if DEDICATED && !defined(_MSC_VER)
+        const R liveRadii=wide(ownPhysical->getSmallestRadius())+wide(otherRadius);
+#else
         const float radii = otherRadius + ownPhysical->getSmallestRadius();
+#endif
         if (distance > 1e-05f)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const R inverse=wide(1)/wide(distance);
+            toCentre.x=bf2x87::store(wide(toCentre.x)*inverse);
+            toCentre.y=bf2x87::store(wide(toCentre.y)*inverse);
+            toCentre.z=bf2x87::store(inverse*wide(toCentre.z));
+#else
             const float inverse = 1.0f / distance;
             toCentre.x = toCentre.x * inverse;
             toCentre.y = toCentre.y * inverse;
             toCentre.z = inverse * toCentre.z;
+#endif
         }
+#if DEDICATED && !defined(_MSC_VER)
+        distance=bf2x87::store(wide(distance)-liveRadii);
+#else
         distance = distance - radii;
+#endif
         if (distance > 15.0f)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const float radii=bf2x87::store(liveRadii);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        const float otherSpeed = bf2x87::store(otherMobile->getSpeedMagnitude()); // ELF 002B03A0
+#else
         const float otherSpeed = otherMobile->getSpeedMagnitude();
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        const R along=tick_arithmetic::forward(toCentre,heading);
+        const R reach=wide(distance)+wide(radii);
+        const R mx=wide(centre.x)-((wide(heading.x)*along)*reach+wide(position.x)),
+                my=wide(centre.y)-((wide(heading.y)*along)*reach+wide(position.y)),
+                mz=wide(centre.z)-((wide(heading.z)*along)*reach+wide(position.z));
+        if (mz*mz+(my*my+mx*mx)>wide(radii)*wide(radii)) continue;
+#else
         const float along = heading.x * toCentre.x + heading.y * toCentre.y + heading.z * toCentre.z;
         const float reach = distance + radii;
         Vec3 projected;
@@ -409,6 +607,7 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
         miss.z = centre.z - projected.z;
         if (miss.x * miss.x + miss.y * miss.y + miss.z * miss.z > radii * radii)
             continue;
+#endif
         if (other->isOfType(ITSoldier))
         {
             // 0x2B049C: a soldier ahead is only a horn candidate.
@@ -428,23 +627,39 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
         // 0x2B054C
         Vec3 otherVelocity = otherMobile->getSpeed();
         const bool moving = otherSpeed > 0.5f;
+#if DEDICATED && !defined(_MSC_VER)
+        const R liveRating=tick_arithmetic::forward(otherVelocity,heading)-wide(1);
+        float rating=bf2x87::store(liveRating>wide(0) ? liveRating : wide(0));
+#else
         float rating = heading.x * otherVelocity.x + heading.y * otherVelocity.y + heading.z * otherVelocity.z - 1.0f;
         if (!(rating > zero))
             rating = zero;
+#endif
         if (moving)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const R inverse=wide(1)/wide(otherSpeed);
+            otherVelocity.x=bf2x87::store(wide(otherVelocity.x)*inverse);
+            otherVelocity.y=bf2x87::store(wide(otherVelocity.y)*inverse);
+            otherVelocity.z=bf2x87::store(wide(otherVelocity.z)*inverse);
+#else
             const float inverse = 1.0f / otherSpeed;
             otherVelocity.x = otherVelocity.x * inverse;
             otherVelocity.y = otherVelocity.y * inverse;
             otherVelocity.z = otherVelocity.z * inverse;
+#endif
         }
         const Vec3& otherSpeedVector = otherMobile->getSpeed();
         const Vec3& ownSpeedVector = ownMobile->getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        const bool fastApproach=tick_arithmetic::squared3(otherSpeedVector,ownSpeedVector)>wide(100);
+#else
         Vec3 relative;
         relative.x = otherSpeedVector.x - ownSpeedVector.x;
         relative.y = otherSpeedVector.y - ownSpeedVector.y;
         relative.z = otherSpeedVector.z - ownSpeedVector.z;
         const bool fastApproach = relative.x * relative.x + relative.y * relative.y + relative.z * relative.z > 100.0f;
+#endif
         if (fastApproach && static_cast<BotMain*>(bot)->getMoveToStatus() == 0)
         {
             rating = -20.0f;
@@ -452,7 +667,11 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
         }
         if (distance > maxDist && !fastApproach)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const R otherDot=tick_arithmetic::forward(otherVelocity,heading);
+#else
         const float otherDot = otherVelocity.x * heading.x + otherVelocity.y * heading.y + otherVelocity.z * heading.z;
+#endif
         if (moving && 0.6f > otherDot && otherDot > -0.75f && !fastApproach)
             continue;
         if (static_cast<BotMain*>(bot)->getIgnoreObstacles()

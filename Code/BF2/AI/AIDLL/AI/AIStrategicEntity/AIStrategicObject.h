@@ -94,8 +94,9 @@ public:
     virtual int  collectAdditionalSquadResources(int amount, int side, ISAI* sai) = 0;    // slot 24
     virtual bool releaseSurplus(int side) = 0;                                            // slot 25
 
-    virtual float gravity(const Vec3& position, int side);             // slot 26,
-    virtual float gravity(const Vec2& position, int side);             // slot 27,
+    // ELF 003432C0/003432E0: native carriers preserve the virtual ST0 result.
+    virtual CoordinateScalar gravity(const Vec3& position, int side); // slot 26
+    virtual CoordinateScalar gravity(const Vec2& position, int side); // slot 27
 
     virtual bool retainBot(int side, int a, ISAI* sai) = 0;                               // slot 28
 

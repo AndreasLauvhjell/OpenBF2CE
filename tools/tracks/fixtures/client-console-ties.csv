@@ -2,27 +2,27 @@ address,file,previous_file,reason
 0x0050BB35,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Exact source owner preserved; all folded owners tied
 0x0050BBB2,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Exact source owner preserved; all folded owners tied
 0x0050BC2A,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Exact source owner preserved; all folded owners tied
-0x00513E3E,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00513EAF,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00513F61,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00513FD2,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x0051401F,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00514084,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x005140F5,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x0051410D,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x0051415A,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x005145C7,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x005159DD,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515A4E,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515A9B,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515B00,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515B71,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515BBE,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515C23,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515C94,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x00515CE1,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
-0x0051A676,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,Exact source owner preserved; all folded owners tied
-0x0051A6E7,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,Exact source owner preserved; all folded owners tied
+0x00513E3E,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00513EAF,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00513F61,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00513FD2,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x0051401F,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00514084,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x005140F5,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x0051410D,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x0051415A,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x005145C7,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x005159DD,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515A4E,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515A9B,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515B00,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515B71,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515BBE,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515C23,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515C94,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x00515CE1,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Weapons/ModuleWeapon.cpp,Exact source owner preserved; all folded owners tied
+0x0051A676,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,Exact source owner preserved; all folded owners tied
+0x0051A6E7,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,Exact source owner preserved; all folded owners tied
 0x005284B8,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,receiver-cid: list 0x009AFBD8 insert 0x00528506; GameLogicObjTemplBFModule init 0x00505E4F register 0x00505E60; image CID 38063
 0x00528529,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,receiver-cid: list 0x009AFBD8 insert 0x00528506; GameLogicObjTemplBFModule init 0x00505E4F register 0x00505E60; image CID 38063
 0x0052853B,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp,receiver-cid: list 0x009AFBD8 insert 0x00528506; GameLogicObjTemplBFModule init 0x00505E4F register 0x00505E60; image CID 38063
@@ -69,24 +69,24 @@ address,file,previous_file,reason
 0x00560DC3,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Exact source owner preserved; all folded owners tied
 0x00560E34,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Exact source owner preserved; all folded owners tied
 0x00560E81,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Exact source owner preserved; all folded owners tied
-0x0056B5ED,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B63B; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
-0x0056B65E,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B63B; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
-0x0056B6AB,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B63B; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
-0x0056B6FF,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B74D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
-0x0056B770,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B74D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
-0x0056B7BD,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B74D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
-0x0056BF56,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056BFA4; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
-0x0056BFC7,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056BFA4; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
-0x0056C014,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056BFA4; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
-0x0056C068,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C0B6; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
-0x0056C0D9,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C0B6; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
-0x0056C126,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C0B6; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
-0x0056C8BF,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C90D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
-0x0056C930,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C90D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
-0x0056C97D,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C90D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
-0x0056C9D1,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056CA1F; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
-0x0056CA42,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056CA1F; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
-0x0056CA8F,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFxParticles.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056CA1F; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
+0x0056B5ED,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B63B; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
+0x0056B65E,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B63B; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
+0x0056B6AB,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B63B; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
+0x0056B6FF,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B74D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
+0x0056B770,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B74D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
+0x0056B7BD,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056B74D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38095
+0x0056BF56,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056BFA4; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
+0x0056BFC7,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056BFA4; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
+0x0056C014,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056BFA4; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
+0x0056C068,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C0B6; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
+0x0056C0D9,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C0B6; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
+0x0056C126,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C0B6; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38097
+0x0056C8BF,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C90D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
+0x0056C930,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C90D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
+0x0056C97D,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056C90D; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
+0x0056C9D1,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056CA1F; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
+0x0056CA42,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056CA1F; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
+0x0056CA8F,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,receiver-cid: list 0x009D28D4 insert 0x0056CA1F; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38199
 0x00570C10,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Exact source owner preserved; all folded owners tied
 0x0057101C,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Vehicle/ModuleWorldObjTemplVehicle.cpp,list: list 0x009D28D4 insert 0x00571076; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38021
 0x00571099,Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp,Code/BF2/Game/Objects/Vehicle/ModuleWorldObjTemplVehicle.cpp,list: list 0x009D28D4 insert 0x00571076; GameLogicObjTemplFxModule init 0x0055F311 register 0x0055F322; image CID 38021

@@ -44,7 +44,7 @@ jobs:
         working-directory: packages
         shell: bash
         run: |
-          # The Windows x64 client bundles OpenAL Soft (LGPL): the release carries the exact source.
+          # Every client bundles OpenAL Soft (LGPL): the release carries the exact source.
           # Windows package notes: only the x64 client ships; it cannot join PunkBuster servers.
           # The plain ZIP has no 64-bit d3dx9_25.dll and needs it separately; the installer supplies it.
           shopt -s nullglob
@@ -70,10 +70,14 @@ jobs:
           # build.yml fails release runs without D3DX; check the archive itself as well.
           python3 - <<'EOF'
           import json
+          import hashlib
+          from pathlib import Path
           import os
           import re
           import tarfile
           import zipfile
+
+          source_archive = next(Path(".").glob("openal-soft-*.tar.bz2"))
 
           with zipfile.ZipFile("openbf2-windows.zip") as archive:
               names = set(archive.namelist())
@@ -91,7 +95,9 @@ jobs:
           changes = re.search(r"^Source changes: (.*)$", openal_notice, re.M)
           assert changes, "OpenAL-Soft-NOTICE.txt lacks Source changes"
           patches = re.findall(r"([A-Za-z0-9._-]+\.patch) \(SHA-256 [0-9a-f]{64}\)", changes.group(1))
+          # Deliberate: this release contract requires the current EAX stereo patch.
           assert patches, "OpenAL-Soft-NOTICE.txt lists no source patches"
+          expected_changes = changes.group(1)
           for patch in patches:
               entry = "licenses/OpenAL-Soft-patches/" + patch
               assert "openbf2-windows/" + entry in names, "openbf2-windows.zip lacks " + entry
@@ -106,8 +112,23 @@ jobs:
                   assert "openbf2-linux/" + entry in archive.namelist(), "Linux server archive lacks " + entry
           with tarfile.open("openbf2-linux-x86_64-client.tar.gz", "r:gz") as archive:
               names = set(archive.getnames())
-              for entry in ("bin/OpenBF2", "bin/bf2_client", "lib/libdice_py.so", "lib/libaidll.so", "lib/libdxvk_d3d9.so.0"):
+              for entry in ("bin/OpenBF2", "bin/bf2_client", "lib/libdice_py.so", "lib/libaidll.so", "lib/libdxvk_d3d9.so.0", "lib/libopenal.so.1", "share/licenses/OpenAL-Soft-COPYING.txt"):
                   assert "OpenBF2/" + entry in names, "Linux client archive lacks " + entry
+              notice = "OpenBF2/lib/OpenAL-Soft-NOTICE.txt"
+              assert notice in names, "Linux client archive lacks " + notice
+              text = archive.extractfile(notice).read().decode("utf-8")
+              changes = re.search(r"^Source changes: (.*)$", text, re.M)
+              assert changes and changes.group(1) == expected_changes, "Linux OpenAL notice lacks the current patch record"
+              for patch, digest in re.findall(r"([A-Za-z0-9._-]+\.patch) \(SHA-256 ([0-9a-f]{64})\)", changes.group(1)):
+                  entry = "OpenBF2/share/licenses/OpenAL-Soft-patches/" + patch
+                  assert entry in names, "Linux client archive lacks " + entry
+                  assert hashlib.sha256(archive.extractfile(entry).read()).hexdigest() == digest, "Linux OpenAL patch differs from its notice: " + patch
+              source = "OpenBF2/share/licenses/" + source_archive.name
+              assert source in names, "Linux client archive lacks " + source
+              digest = hashlib.sha256(archive.extractfile(source).read()).hexdigest()
+              assert digest == hashlib.sha256(source_archive.read_bytes()).hexdigest(), "Linux OpenAL source differs from the release tarball"
+              pinned = re.search(r"^Source SHA-256: ([0-9a-f]{64})$", text, re.M)
+              assert pinned and pinned.group(1) == digest, "Linux OpenAL source differs from its notice"
               info = json.load(archive.extractfile("OpenBF2/share/openbf2/release.json"))
               assert info["architecture"] == "x86_64" and info["glibc"] == "2.35", "Wrong Linux client baseline"
           EOF

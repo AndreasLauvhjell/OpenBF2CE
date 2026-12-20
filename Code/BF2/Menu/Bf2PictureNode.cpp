@@ -1,6 +1,7 @@
 // Menu picture node. [INFERRED] Source placement.
 // Unimplemented inherited Node operations retain their diagnostic stops.
 #include "Bf2PictureNode.h"
+#include "../External/BFMeme/RuntimeStrings.h"
 #if !DEDICATED
 #include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/System.h"
@@ -72,6 +73,9 @@ TypeDescriptor* Bf2PictureNode::getClassType()
 {
     // Complete eight-slot metadata935108; independent counter A20F4C. Eager
     // 869D60 registers the same descriptor before any HUD script runs.
+    // BF2.exe 0x007AC9A0 addInstance.
+    // BF2.exe 0x007AC9B0 removeInstance.
+    // BF2.exe 0x007AC9C0 getInstanceCount.
     static ClassTypeDescriptor<Bf2PictureNode, PictureNode> type("dice::meme::Bf2PictureNode");
     return &type;
 }
@@ -175,7 +179,7 @@ bool Bf2PictureNode::updateSelf(System* system, const NodeState* state,
             m_previousTextureName = clonePictureName(m_requestedTextureName);
         }
         if (m_previousTextureName != unsetTextureName &&
-            std::strlen(m_previousTextureName) > 0)
+            runtimeStringLength(m_previousTextureName) > 0)
             m_texture = system->loadTexture(m_previousTextureName, true);
         else
             m_texture = 0; // an empty or unset name clears the handle

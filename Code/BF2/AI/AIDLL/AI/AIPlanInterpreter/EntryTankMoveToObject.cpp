@@ -6,6 +6,7 @@
 // static init: ELF 0x2C5940 (__tcf_0 0x2C59A0, _GLOBAL__I 0x2C59D0): the <iostream> guard object only.
 
 #include "EntryTankMoveToObject.h"
+#include "../AIUtils/PlanArithmetic.h"
 
 #include "TankControl.h"
 #include "../AIBot/BotMain.h"
@@ -87,7 +88,11 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = TankControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                        plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                         speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         done = true;
         return true;
     }
@@ -96,7 +101,11 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = TankControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                        plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                         speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         return true;
     }
 
@@ -107,6 +116,10 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
     forward.x = info->getTransformation().m[8];
     forward.y = info->getTransformation().m[10];
     (void)forward;
+#if DEDICATED && !defined(_MSC_VER)
+    Vec2 direction;
+    const float distance = plan_arithmetic::vehicleDirection(point,position,direction,1e-06f);
+#else
     Vec2 toTarget;
     toTarget.x = point.x - position.x;
     toTarget.y = point.y - position.y;
@@ -118,10 +131,14 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         direction.x = direction.x * inverse;
         direction.y = inverse * direction.y;
     }
+#endif
     float turnFactor = 1.0f;
     float largestAngle;
     if (std::fabs(mobile->getSpeedMagnitude()) > 3.0f && moveTo->getLargestAngleDiff(largestAngle))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        turnFactor = plan_arithmetic::turnFactor(largestAngle,.35f,2.5f,.7f);
+#else
         float excess = 0.0f;
         if (0.0f <= std::fabs(largestAngle) - 0.35f)
             excess = std::fabs(largestAngle) - 0.35f;
@@ -129,6 +146,7 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         if (1.0f < excess * 2.5f)
             scaled = 1.0f;
         turnFactor = 1.0f - scaled * 0.7f;
+#endif
     }
 
     float mode;
@@ -141,7 +159,11 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = TankControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                        plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                         speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         done = true;
         return true;
     }
@@ -149,6 +171,11 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         return true;
 
     const float maxSpeed = mobile->getMaxSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    const float remainingSqr = plan_arithmetic::approachSquared(point,position);
+    const float selectedSpeed = plan_arithmetic::tankSpeed(remainingSqr,physical->getSmallestRadius(),
+                                                          fallOffDistanceSqr,turnFactor,maxSpeed);
+#else
     Vec2 remaining;
     remaining.x = point.x - position.x;
     remaining.y = point.y - position.y;
@@ -162,8 +189,13 @@ bool EntryTankMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
             approachFactor = 0.35f;
     }
     const float factor = (approachFactor < turnFactor) ? approachFactor : turnFactor;
+#endif
     ok = TankControl::controlTowardsDirection(info, controlInfo, mobile, physical, bot->getInput(), direction,
+#if DEDICATED && !defined(_MSC_VER)
+                                              selectedSpeed, mode, angle, reference, limit) != 0;
+#else
                                               factor * maxSpeed, mode, angle, reference, limit) != 0;
+#endif
     return true;
 }
 

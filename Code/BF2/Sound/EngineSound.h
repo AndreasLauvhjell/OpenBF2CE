@@ -7,6 +7,9 @@
 #include "ISoundNode.h"
 #include "ISoundEvaluator.h"
 #include "../Math/Vec3.h"
+#if DEDICATED && !defined(_MSC_VER)
+#include "../Platform/X87Compat.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -18,6 +21,12 @@ namespace world { class EngineTemplate; class EngineBase; class IObject; }
 class EngineSound : public ISoundNode
 {
 public:
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native carrier for the ELF's live sway return.
+    using SwayReturn = bf2x87::Real;
+#else
+    using SwayReturn = float;
+#endif
     EngineSound(const world::EngineTemplate* engineTemplate, world::EngineBase* engine,
                 world::IObject* root, const EngineSoundTemplate* soundTemplate,
                 const float* rpmSource);
@@ -27,9 +36,15 @@ public:
 
     void  setIsRunning(bool running, bool forceStop, bool notLocal);
     void  setVelocity(const Vec3& velocity);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083F1C3D pops the last x87 value before the field stores and return;
+    // caller 082A387A consumes no result. The PE return contract is unverified.
+    void update(bool engineOn, float input, int material);
+#else
     float update(bool engineOn, float input, int material);
+#endif
     float updateAudioRpm(bool engineOn, float input, int material);
-    float updateSwayEffect(bool engineOn);
+    SwayReturn updateSwayEffect(bool engineOn);
     void  resetAudioRpm();
     void  playGearShift();
     static void initTemplates(world::EngineTemplate* engineTemplate);

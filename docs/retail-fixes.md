@@ -1191,6 +1191,81 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp`,
   `Code/Tests/fx_sound_runtime.cpp`
 
+### Collision checks skip unopened report files
+
+- **Retail:** `CollisionCheck.checkStaticCollisionMeshes` constructs a default `io::File`
+  without opening it, then writes each checked mesh report and a final summary. The writes
+  are unguarded at Linux ia-32 `0x0858236D` / `0x0858250F`, dedicated PE
+  `0x00480A61` / `0x00480B72`, and `BF2.exe` `0x00536D55` / `0x00536E00`.
+  `File::write` dereferences the null stream (ELF `0x08435982`, dedicated PE
+  `0x00660345` / `0x00660356`, client `0x006ACF05` / `0x006ACF16`), so even
+  an empty map crashes when the summary is written.
+- **OpenBF2:** Skips each write while the file is not open. The command still runs its
+  collision checks, formats its diagnostics and submits its lines and labels. A console
+  diagnostic must not take the program down. Missing LODs are handled by the adjacent fix.
+- **Applies to:** Client and server; all platforms containing the command.
+- **Retail clients:** Only this local diagnostic's unopened-file writes differ. Network
+  messages, collision simulation, content formats and client/server session behavior do
+  not change; unmodified retail clients and servers are unaffected.
+- **Source:** `Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp`;
+  fixture `Code/Tests/console_collision_check_runtime.h`.
+
+### Collision checks skip missing LODs
+
+- **Retail:** `CollisionCheck.checkStaticCollisionMeshes` stops when a mesh lacks the
+  requested LOD, before writing its report: Linux ia-32 branches at `0x085820E4`
+  to `abort` at `0x08582BFE`; the dedicated PE executes `INT3` at `0x004806D2`
+  and the client PE at `0x00536AD6`.
+- **OpenBF2:** Skips that mesh and checks the next object. The existing report stream
+  retains `Checking collision mesh <name> on lodlevel <lod>`, then adds
+  `Skipping collision mesh: requested LOD is not available.` The reason distinguishes
+  an unavailable LOD from a malformed mesh. The active console receives that report;
+  an open report file receives it too. Retail's per-object stream has no visible file
+  output while the file remains unopened. No faces or vertices of the missing LOD are read.
+- **Applies to:** Rebuilt BF2 client and dedicated engine images on every platform
+  containing the command (retail references: BF2.exe, bf2_w32ded.exe and Linux ia-32 bf2).
+- **Retail clients:** This local diagnostic changes no collision simulation, network
+  messages, content formats or session behavior. Unmodified retail clients are unaffected.
+- **Source:** `Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp`;
+  `Code/Tests/console_collision_check_runtime.h` visits a missing LOD before a valid mesh,
+  checks the console text and verifies that the command returns.
+
+### Particle template reads refuse absent descriptors
+
+- **Retail:** Particle templates start with a null renderer descriptor at `+0x3C`
+  (`ParticleSystemTemplateBase` constructors, ELF `0x0820DF10` / `0x0820E000`).
+  Emitter initialization (`0x0820D3D0..0x0820D4F1`) creates it only when the
+  `ParticleSystemManager` singleton exists. Sprite (`0x082125D0`), Mesh (`0x08203BC0`),
+  Trail (`0x08214050`) and NSA (`0x08204F70`) use the same conditional creation, so
+  they also retain null descriptors on a dedicated server without that factory.
+  Reading `ObjectTemplate.timeToLive` then crashes: getter `0x0820F750` loads
+  `+0x3C` and dereferences it at `0x0820F75C`. The complete
+  [getter inventory](tracks/bf2/particle-template-reads.csv) records 105 unguarded
+  descriptor reads: 42 base, 12 sprite-base, 15 Sprite, 4 Mesh, 13 Trail, 14 NSA and
+  5 Emitter getters. It also records the seven descriptor getters with retail guards.
+  The Windows getter bodies have not been inspected; the crash evidence above is ELF-only.
+- **OpenBF2:** The common console binding read entry refuses these unavailable reads
+  with exactly `Method is not active!`, the console's existing inactive-binding answer.
+  No getter result is invented. Binding-scoped read policies leave setters, unrelated
+  template properties, local emitter/view fields and the seven already guarded getters
+  unchanged. Every read with an existing descriptor still calls its original getter.
+  Every zero-argument execution also performs a `std::map` lookup. An Fx property read
+  first calls `getType`, `getObjectName`, `compareIgnoreCase` and `activeParticleBase`
+  (up to five virtual calls); these queries have no side effects.
+  This guard covers text commands and direct/binary binding execution; direct C++ getters
+  and descriptor-dependent script saving retain their caller preconditions.
+- **Applies to:** Rebuilt BF2 client and dedicated engine images on every platform
+  (BF2.exe, bf2_w32ded.exe and native bf2). A client with a descriptor retains
+  its retail read behavior; a client missing its renderer receives the same refusal.
+- **Retail clients:** Only local authoring-console reads without renderer resources differ.
+  Setters, content loading, descriptor layout, file formats, network messages and gameplay
+  behavior are unchanged; unmodified retail clients are unaffected.
+- **Source:** `Code/BF2/Core/ConsoleObjectBase.cpp`,
+  `Code/BF2/Game/Objects/Fx/ModuleWorldObjTemplFx.cpp`,
+  `Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.h`;
+  `Code/Tests/console_bindings_runtime.cpp` checks absent-descriptor reads on all five
+  leaf types and normal descriptor-backed client reads through the real bindings.
+
 ### Windows computer names keep all 15 characters
 
 - **Retail:** `GetComputerNameA` receives capacity 15 (`BF2.exe` `0x004C4717`,

@@ -60,8 +60,27 @@ bool EffectProperties::effectPropertiesUsed() const
 // updateVar - 0x81FDB60, 130 B: ramp `value` across `range`, clamped to [0,1]; a descending range
 // (x >= y) inverts the ramp. Branch structure transcribed exactly (the comparisons' orientation
 // is what decides the NaN edge cases).
-float EffectProperties::updateVar(float value, const Vec2& range)
+EffectPropertyScalar EffectProperties::updateVar(float value, const Vec2& range)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081FDB60..081FDBE0: no intermediate/result store in either ramp.
+    using namespace bf2x87;
+    const Real v=wide(value),low=wide(range.x),high=wide(range.y);
+    const auto clamp=[](Real ramp) {
+        if (less(ramp,wide(0))) return wide(0);
+        if (greater(ramp,wide(1))) return wide(1);
+        return ramp;
+    };
+    if (greater(high,low))
+    {
+        if (greaterEqual(v,high)) return wide(1);
+        if (greater(low,v)) return wide(0);
+        return clamp(div(sub(v,low),sub(high,low)));
+    }
+    if (greaterEqual(v,low)) return wide(0);
+    if (greater(high,v)) return wide(1);
+    return sub(wide(1),clamp(div(sub(v,high),sub(low,high))));
+#else
     if (range.y > range.x)
     {
         if (value >= range.y)
@@ -84,6 +103,7 @@ float EffectProperties::updateVar(float value, const Vec2& range)
     if (t >= 0.0f)
         clamped = (t <= 1.0f) ? t : 1.0f;
     return 1.0f - clamped;
+#endif
 }
 
 // each - raw table index, NO bounds check, as shipped.

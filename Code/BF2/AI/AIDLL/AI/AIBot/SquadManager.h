@@ -8,6 +8,7 @@
 #include <map>
 #include <vector>
 #include "../../../../Math/Vec3.h"
+#include "../../../../Platform/AIExtendedReturn.h"
 #include "BotSquad.h"                  // BotSquad::OrderType
 
 namespace dice {
@@ -76,7 +77,7 @@ public:
     bool  haveCampingHumans(int side, Vec2& position);            // ELF 0x1B0610
     bool  haveHumanPlayerOnOwnSide(int side);                     // ELF 0x1AE5B0
     float getArtillerySafeDistance();                             // ELF 0x1AEE60
-    float getDistanceToClosestSquad(const Vec3& position, int side);   // ELF symbol; requested from ai-bot
+    bf2x87::AIExtendedReturn getDistanceToClosestSquad(const Vec3& position, int side);
     SquadCoordinator* getClosestAvailableSquad(AIStrategicArea* area, const Vec3& position, int side,
                                                bool attack, int& strength);   // ELF symbol; requested from ai-bot
     bool  friendliesCloseTo(Vec3 position, float radius, int side); // ELF 0x1B07F0

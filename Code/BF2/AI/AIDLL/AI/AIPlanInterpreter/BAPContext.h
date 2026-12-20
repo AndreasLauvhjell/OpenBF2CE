@@ -25,10 +25,10 @@ public:
     void clear();
 
     // [CHOSEN, not recovered] added by ai-w1-e-fire (coord/ai-requests.md 2026-11-01); the owner may
-    // rename it. Every plan variable the fire patterns create is put at the front of the list:
-    // BBPFireInfantery::createPlanInternal calls `std::list<BotScriptVariable*>::insert(begin(), &v)`
-    // right after each inlined BAPVariable construction (0x2654C6, 0x265547, ... 0x27127A).
-    void addVariable(BotScriptVariable* variable) { m_variables.insert(m_variables.begin(), variable); }
+    // rename it. The wrapper preserves append order: ELF BBPFireInfantery::createPlanInternal
+    // loads [context] (the header, not header->next) at 2654A3/265524/271257 and passes it
+    // to list::insert at 2654C6/265547/27127A after the inlined variable constructions.
+    void addVariable(BotScriptVariable* variable) { m_variables.push_back(variable); }
 
 private:
     /* 0 */ std::list<BotScriptVariable*> m_variables;   // the whole object

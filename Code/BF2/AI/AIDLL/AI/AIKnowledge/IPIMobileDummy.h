@@ -29,9 +29,16 @@ public:
     virtual void setLostContact() {}                                    // +6 ELF 0x2EEF40
     virtual const Vec3& getSpeed() { return m_speed; }                  // +7 ELF 0x2EEF60
     virtual const Vec3& getRotationalSpeed() { return m_rotationalSpeed; } // +8 ELF 0x2EEF70
-    virtual float getSpeedMagnitude()                                   // +9 ELF 0x2EEF80
+    virtual CoordinateScalar getSpeedMagnitude()                        // +9 ELF 0x2EEF80
     {
+#if DEDICATED && !defined(_MSC_VER)
+        using bf2x87::wide;
+        return static_cast<CoordinateScalar>(bf2x87::rootFloat(
+            (wide(m_speed.y) * wide(m_speed.y) + wide(m_speed.x) * wide(m_speed.x))
+            + wide(m_speed.z) * wide(m_speed.z)));
+#else
         return std::sqrt(m_speed.x * m_speed.x + m_speed.y * m_speed.y + m_speed.z * m_speed.z);
+#endif
     }
     virtual void getPositionEstimate(Vec3& position);                   // +11
     virtual void getPositionEstimate(double time, Vec3& position);      // +12

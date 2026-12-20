@@ -26,6 +26,96 @@ class Image:
 
 
 class ClientClassify(unittest.TestCase):
+    def test_reviewed_shared_body_requires_fragments_and_complete_bytes(self):
+        class Bytes:
+            data = b'abcd'
+            def off(self, address):
+                return 0 if address == 16 else None
+        metadata = {8: {'size': '2'}}
+        ranges = {8: [(16, 2)]}
+        with patch.object(e, 'REVIEWED_SHA256', hashlib.sha256(Bytes.data).hexdigest()), \
+             patch.object(e, 'REVIEWED_BODIES', {16: (4, 'library', 'complete helper')}), \
+             patch.object(e, 'REVIEWED_SHARED_BODIES', {16: (8, ((16, 2),), b'abcd')}), \
+             patch.object(e, 'REVIEWED_VENDOR_BODIES', {}), \
+             patch.object(e, 'REVIEWED_GAMESPY_BODIES', {}):
+            self.assertIn(16, e.reviewed_evidence(Bytes(), metadata, ranges)[1])
+            with self.assertRaisesRegex(ValueError, 'shared body mismatch'):
+                e.reviewed_evidence(Bytes(), metadata, {8: [(16, 3)]})
+            self.assertEqual(e.reviewed_evidence(Bytes(), {}, ranges), ({}, {}))
+            with patch.object(e, 'REVIEWED_SHARED_BODIES', {16: (8, ((16, 2),), b'abce')}):
+                with self.assertRaisesRegex(ValueError, 'shared body mismatch'):
+                    e.reviewed_evidence(Bytes(), metadata, ranges)
+
+    def test_shared_sdk_tail_requires_exact_bytes_and_exported_owner(self):
+        class Bytes:
+            data = b'\xff\x61\x2c'
+            def off(self, address):
+                return 0 if address == 0x58dd00 else None
+        evidence = {0x58dd00: (3, 'gvGetDeviceVolume shared callback tail')}
+        metadata = {0x451070: {'size': '16'}}
+        ranges = {0x451070: [(0x451070, 13), (0x58dd00, 3)]}
+        with patch.object(e, 'REVIEWED_SHA256', hashlib.sha256(Bytes.data).hexdigest()), \
+             patch.object(e, 'REVIEWED_BODIES', {}), \
+             patch.object(e, 'REVIEWED_VENDOR_BODIES', {}), \
+             patch.object(e, 'REVIEWED_GAMESPY_BODIES', evidence):
+            generated, libraries = e.reviewed_evidence(Bytes(), metadata, ranges)
+            self.assertFalse(generated)
+            self.assertEqual(libraries[0x58dd00][0][0], 'GameSpy')
+            # A shared-range owner may itself be a reviewed short entry whose
+            # metadata size includes its independently called tail.
+            with patch.object(e, 'REVIEWED_SHARED_GAME_SPY', {0x58dd00: (0x58dd00, Bytes.data)}):
+                own = {0x58dd00: {'size': '16'}}
+                own_ranges = {0x58dd00: [(0x58dd00, 3), (0x451070, 13)]}
+                self.assertIn(0x58dd00, e.reviewed_evidence(Bytes(), own, own_ranges)[1])
+                with self.assertRaisesRegex(ValueError, 'shared GameSpy tail mismatch'):
+                    e.reviewed_evidence(Bytes(), own, {0x58dd00: [(0x58dd00, 16)]})
+            with self.assertRaisesRegex(ValueError, 'shared GameSpy tail mismatch'):
+                e.reviewed_evidence(Bytes(), metadata, {0x451070: [(0x58dd00, 2)]})
+            with self.assertRaisesRegex(ValueError, 'shared GameSpy tail mismatch'):
+                e.reviewed_evidence(Bytes(), {0x451070: {'size': '13'}}, ranges)
+            self.assertEqual(e.reviewed_evidence(Bytes(), {}, ranges), ({}, {}))
+        Bytes.data = b'\xff\x61\x28'
+        with patch.object(e, 'REVIEWED_SHA256', hashlib.sha256(Bytes.data).hexdigest()), \
+             patch.object(e, 'REVIEWED_BODIES', {}), \
+             patch.object(e, 'REVIEWED_VENDOR_BODIES', {}), \
+             patch.object(e, 'REVIEWED_GAMESPY_BODIES', evidence):
+            with self.assertRaisesRegex(ValueError, 'shared GameSpy tail mismatch'):
+                e.reviewed_evidence(Bytes(), metadata, ranges)
+
+    def test_non_entries_require_exact_ledger_key_image_container_and_bytes(self):
+        class Bytes:
+            data = b"table bytes and function bytes"
+            def off(self, address):
+                return address - 16 if 16 <= address < 16 + len(self.data) else None
+        pe = Bytes()
+        digest = hashlib.sha256(pe.data[:11]).hexdigest()
+        spec = {17: (99, 16, 27, digest, "inside table fixture")}
+        ledger = [{"address": "0x00000011", "size": "99"},
+                  {"address": "0x00000012", "size": "99"}]
+        with patch.object(e, "REVIEWED_SHA256", hashlib.sha256(pe.data).hexdigest()), \
+                patch.object(e, "REVIEWED_NON_ENTRIES", spec):
+            rows = e.non_entries(pe, ledger)
+            self.assertEqual([(r["address"], r["body"], r["evidence"]) for r in rows],
+                             [("0x00000011", "artifact", "reviewed-non-entry")])
+            self.assertIn(digest, rows[0]["via"])
+            self.assertEqual(e.non_entries(pe, ledger[1:]), [])
+            with self.assertRaisesRegex(ValueError, "size/container mismatch"):
+                e.non_entries(pe, [{"address": "0x00000011", "size": "98"}])
+            for start, end, changed in ((18, 27, digest), (16, 28, digest),
+                                        (16, 27, "0" * 64), (16, 100, digest)):
+                with patch.object(e, "REVIEWED_NON_ENTRIES", {17: (99, start, end, changed, "fixture")}):
+                    with self.assertRaises(ValueError):
+                        e.non_entries(pe, ledger)
+            pe.data += b"changed"
+            self.assertEqual(e.non_entries(pe, ledger), [])
+
+    @unittest.skipUnless(os.environ.get("BF2_RETAIL_GAME_DIR"), "retail input not configured")
+    def test_non_entries_match_original_bytes_and_imported_ledger(self):
+        root = Path(__file__).resolve().parents[2]
+        pe = e.Image(Path(os.environ["BF2_RETAIL_GAME_DIR"]) / "BF2.exe")
+        rows = e.non_entries(pe, e.client.load_ledger(root / "docs/tracks/client/ledger.csv"))
+        self.assertEqual({int(r["address"], 16) for r in rows}, set(e.REVIEWED_NON_ENTRIES))
+
     def test_reviewed_entries_require_exact_image_and_individual_address(self):
         class Bytes:
             data = b"synthetic image"
@@ -135,10 +225,10 @@ class ClientClassify(unittest.TestCase):
         self.assertTrue({0x004C29A0, 0x004EA750, 0x004F7640, 0x00509FD2}.issubset(libraries))
         self.assertTrue({0x004CC740, 0x0050B357, 0x0050BF62, 0x00522009,
                          0x00526E76, 0x00528392}.issubset(generated))
-        # Do not admit handwritten bodies, unresolved overloads, protection wrappers,
-        # split analysis blocks, or MD5 through the STL-only reviewed-library schema.
+        # Do not admit handwritten bodies, unresolved overloads, protection wrappers
+        # or split analysis blocks through the STL-only reviewed-library schema.
         self.assertTrue({0x004C2660, 0x004C6A30, 0x004C7770, 0x004D1C10,
-                         0x004D3B90, 0x004D4EA0, 0x004DA4A0, 0x005268C8}.isdisjoint(
+                         0x004D3B90, 0x004D4EA0, 0x005268C8}.isdisjoint(
             set(generated) | set(libraries)))
 
         self.assertTrue({0x00536446, 0x00536523, 0x005368E0}.issubset(libraries))
@@ -156,12 +246,44 @@ class ClientClassify(unittest.TestCase):
                          0x005E2EA0, 0x00606950, 0x00607670}.issubset(generated))
         # Vendor provenance recorded privately does not invent an STL rule. Authored
         # bodies, unidentified accessors and interior labels remain outside this table.
-        self.assertTrue({0x005771DD, 0x0057E00E, 0x0057F314, 0x0058DBD0,
-                         0x0058DF40, 0x0058DFB9, 0x005912C0, 0x0059EB30,
+        self.assertTrue({0x005771DD, 0x0057E00E, 0x0057F314,
+                         0x0058DF40, 0x0058DFB9, 0x005912C0,
                          0x0059F6A0, 0x005A4BFC, 0x005AC9F0, 0x005B01C0,
                          0x005C0DF0, 0x005F2D70, 0x005F5BD0, 0x005FFD80,
                          0x00608CA0, 0x006092B0, 0x006096D0, 0x0061BEE0}.isdisjoint(
             set(generated) | set(libraries)))
+
+        # Individually read SDK bodies, including differences from the later
+        # vendored SDK, now have provenance rather than an STL-neighbour claim.
+        self.assertTrue({0x0059EB30, 0x0059FC60, 0x0059FEA0,
+                         0x005AF7E0}.issubset(libraries))
+        self.assertTrue({0x0058DBD0, 0x0058DD00}.issubset(libraries))
+        self.assertTrue({0x0065E710, 0x0065E7F0, 0x0065EF90, 0x0065F070,
+                         0x0068B0D0, 0x0068BA60}.issubset(libraries))
+        self.assertTrue({0x0059BF70, 0x006674E0, 0x00667500, 0x00667A40,
+                         0x00668030}.issubset(libraries))
+        self.assertTrue({0x005A42D0, 0x005A42E0, 0x005A4300, 0x005A4310,
+                         0x005A4320, 0x005A4340, 0x005A4350, 0x005A4360,
+                         0x005A4370, 0x005A4380, 0x005A4390, 0x005A43A0,
+                         0x005A43B0}.issubset(libraries))
+        # The interface constructor is now explicitly written, as is IKitTemplate's.
+        self.assertTrue({0x0070A450, 0x00823FB0}.isdisjoint(set(generated) | set(libraries)))
+        # Tail-only authored forwarders have source bodies; vendor forwarders
+        # retain their independently identified SDK provenance.
+        self.assertTrue({0x004013E0, 0x004C30D0, 0x00698AF0,
+                         0x00737D60, 0x00737D70}.isdisjoint(set(generated) | set(libraries)))
+        self.assertTrue({0x0058DC00, 0x0059BF60, 0x0059EED0, 0x0059EF10,
+                         0x0059EF70, 0x0059F840, 0x00668020}.issubset(libraries))
+        self.assertTrue({0x0042FE20, 0x0043002E, 0x00410BB3, 0x007100A6}.issubset(libraries))
+        self.assertTrue({0x007D3960, 0x0068F7F8, 0x006A4270}.issubset(generated))
+        self.assertIn(0x004822B0, generated)
+        self.assertIn(0x0074B7C0, libraries)
+        self.assertIn(0x004DA4A0, libraries)
+        self.assertEqual(libraries[0x004DA4A0][0][0], "PunkBuster SDK (RSA-derived MD5)")
+        self.assertTrue({0x006A52A0, 0x00836D10, 0x00836710,
+                         0x00653600, 0x004D3B90, 0x0068C580,
+                         0x004E3250, 0x004E30C0, 0x0068CF71,
+                         0x006A5C90}.isdisjoint(set(generated) | set(libraries)))
 
     def test_unwind_requires_validated_runtime_and_exclusive_references(self):
         pe = Image()

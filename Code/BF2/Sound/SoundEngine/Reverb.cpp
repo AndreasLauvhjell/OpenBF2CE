@@ -10,12 +10,33 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
 
 namespace dice {
 namespace hfe {
 
 namespace {
 const char* const kFile = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Sound\\SoundEngine\\Reverb.cpp";
+
+std::int32_t presetLong(const char* text)
+{
+    // BF2Audio.dll 0x100150B0 calls MSVCR71!atol (import 0x100391C0).
+    // MSVCR71.dll 0x7C351D80 accumulates and negates in 32 bits without overflow
+    // checks. Keep that result on every platform, independently of the host CRT.
+    while (*text == ' ' || (*text >= '\t' && *text <= '\r'))
+        ++text;
+    const bool negative = *text == '-';
+    if (*text == '+' || negative)
+        ++text;
+    std::uint32_t value = 0;
+    while (*text >= '0' && *text <= '9')
+        value = value * 10u + static_cast<unsigned int>(*text++ - '0');
+    if (negative)
+        value = 0u - value;
+    // Materialize the signed word without an out-of-range unsigned-to-signed cast.
+    return value <= 0x7fffffffu ? static_cast<std::int32_t>(value)
+        : -1 - static_cast<std::int32_t>(0xffffffffu - value);
+}
 }
 
 // BF2Audio.dll 0x10015070.
@@ -53,21 +74,21 @@ bool Reverb::load(const char* name)
     EAXLISTENERPROPERTIES& p = m_preset;
     std::strtok(text, "\n");
     std::strtok(0, "\n");
-    p.ulEnvironment          = (unsigned long) std::atol(std::strtok(0, "\n"));
+    p.ulEnvironment          = static_cast<std::uint32_t>(presetLong(std::strtok(0, "\n")));
     std::strtok(0, "\n"); p.flEnvironmentSize      = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flEnvironmentDiffusion = (float) std::atof(std::strtok(0, "\n"));
-    std::strtok(0, "\n"); p.lRoom                  = std::atol(std::strtok(0, "\n"));
-    std::strtok(0, "\n"); p.lRoomHF                = std::atol(std::strtok(0, "\n"));
-    std::strtok(0, "\n"); p.lRoomLF                = std::atol(std::strtok(0, "\n"));
+    std::strtok(0, "\n"); p.lRoom                  = presetLong(std::strtok(0, "\n"));
+    std::strtok(0, "\n"); p.lRoomHF                = presetLong(std::strtok(0, "\n"));
+    std::strtok(0, "\n"); p.lRoomLF                = presetLong(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flDecayTime            = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flDecayHFRatio         = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flDecayLFRatio         = (float) std::atof(std::strtok(0, "\n"));
-    std::strtok(0, "\n"); p.lReflections           = std::atol(std::strtok(0, "\n"));
+    std::strtok(0, "\n"); p.lReflections           = presetLong(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flReflectionsDelay     = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.vReflectionsPan.x      = (float) std::atof(std::strtok(0, "\n"));
                           p.vReflectionsPan.y      = (float) std::atof(std::strtok(0, "\n"));
                           p.vReflectionsPan.z      = (float) std::atof(std::strtok(0, "\n"));
-    std::strtok(0, "\n"); p.lReverb                = std::atol(std::strtok(0, "\n"));
+    std::strtok(0, "\n"); p.lReverb                = presetLong(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flReverbDelay          = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.vReverbPan.x           = (float) std::atof(std::strtok(0, "\n"));
                           p.vReverbPan.y           = (float) std::atof(std::strtok(0, "\n"));
@@ -80,7 +101,7 @@ bool Reverb::load(const char* name)
     std::strtok(0, "\n"); p.flHFReference          = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flLFReference          = (float) std::atof(std::strtok(0, "\n"));
     std::strtok(0, "\n"); p.flRoomRolloffFactor    = (float) std::atof(std::strtok(0, "\n"));
-    std::strtok(0, "\n"); p.ulFlags                = (unsigned long) std::atol(std::strtok(0, "\n"));
+    std::strtok(0, "\n"); p.ulFlags                = static_cast<std::uint32_t>(presetLong(std::strtok(0, "\n")));
     std::memcpy(&m_current, &m_preset, sizeof(m_current));
     m_dirty = true;
     renddx9abi::engineFree(text);

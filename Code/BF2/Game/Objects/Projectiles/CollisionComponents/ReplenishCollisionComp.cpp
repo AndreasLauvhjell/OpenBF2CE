@@ -3,6 +3,7 @@
 // bf2_w32ded.exe (0x5B5370..0x5B56xx).
 
 #include "ReplenishCollisionComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <sstream>
 #include <string>
@@ -43,6 +44,7 @@ ReplenishCollisionComp::ReplenishCollisionComp(ReplenishCollisionCompTemplate* o
     m_initObject = 0;
 }
 
+// BF2.exe 0x006163B0; dedicated PE 0x005B5740; ELF D0 0x08289950.
 ReplenishCollisionComp::~ReplenishCollisionComp() {}
 
 void ReplenishCollisionComp::addRef() { ++m_refCount; }
@@ -127,12 +129,20 @@ bool ReplenishCollisionComp::handleCollision(IObject* target, const Vec3& veloci
         IObject* const launcher = projectile->getLauncherVehicle();
         if (launcher && launcher == getRootParent(target))
         {
-            // Both ports convert the unsigned tick values to float before adding/comparing.
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x08289A1D..0x08289A46: launch tick loads exactly
+            // before adding 30 and storing; the current tick never spills.
+            const float rejectUntil = bf2x87::store(bf2x87::add(
+                bf2x87::wide(static_cast<unsigned int>(projectile->m_dword1BC)),bf2x87::wide(30)));
+            if (bf2x87::quietGreater(bf2x87::wide(rejectUntil),
+                    bf2x87::wide(static_cast<unsigned int>(WorldPref::getTickCount()))))
+#else
             const float rejectUntil =
                 static_cast<float>(static_cast<unsigned int>(projectile->m_dword1BC)) + tickrate::ticksPerSecondF();
             const float now =
                 static_cast<float>(static_cast<unsigned int>(WorldPref::getTickCount()));
             if (now < rejectUntil)
+#endif
                 return false;
         }
     }

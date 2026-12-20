@@ -6,6 +6,7 @@
 #include <sstream>
 #include <cstdlib>
 #include <cstdio>
+#include "../Platform/FloatPrecision.h"
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
@@ -16,26 +17,26 @@
 namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
-std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Main/GameConsole.cpp
+std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #endif
-std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/GameServer/ServerSettingsConsole.cpp
-std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/MapListConsole.cpp
+std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
+std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
-std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/CombatAreaConsole.cpp
+std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
+std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
 #if !DEDICATED
 std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleGame list 0x98913C
 std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.con binding
-std::list<ConsoleObject*>& localProfileConsoleObjects();    // Game/LocalProfileConsole.cpp, the Profile.con object
-std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Main/BF2RenderConsole.cpp, renderer.*
-std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/SettingsConsole.cpp, the five profile-file objects
+std::list<ConsoleObject*>& localProfileConsoleObjects();    // Game/Module.cpp, the Profile.con object
+std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/Module.cpp, the five profile-file objects
 #endif
-std::list<ConsoleObject*>& banListConsoleObjects();         // Game/GameServer/BanListConsole.cpp
+std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace io {
-std::list<ConsoleObject*>& fileManagerConsoleObjects();     // IO/File/FileManagerConsole.cpp
-std::list<ConsoleObject*>& controlMapConsoleObjects();      // IO/Input/ControlMapConsole.cpp
+std::list<ConsoleObject*>& fileManagerConsoleObjects();     // IO/Module.cpp
+std::list<ConsoleObject*>& controlMapConsoleObjects();      // IO/Module.cpp
 std::list<ConsoleObject*>& networkConsoleObjects();         // IO/Network/NetworkConsole.cpp
 }
 namespace world {
@@ -1008,32 +1009,8 @@ bool ModuleBF2::close()
 // BF2.exe 0x004107C3.
 bool ModuleGame::init()
 {
-    consoleObjects()->registerConsoleObjects(listAt(0x8B1704C));
-    // 0x8B1704C is the hudInformationLayer TU's list (map/sv/python/renderer/SquadManager
-    // defaults); this tree's recovered sv bindings live in Game/GameServer/ServerSettingsConsole.cpp.
-    consoleObjects()->registerConsoleObjects(serverSettingsConsoleObjects());
-    // Map-list bindings execute maplist.con commands.
-    consoleObjects()->registerConsoleObjects(mapListConsoleObjects());
-    // the `GameLogic` object - and it is load-bearing, not cosmetic: `gameLogic.setKit` is
-    // driven fourteen times per level from server/Init.con, and without this registration those
-    // lines are a silent no-op (an unmatched console object is not an error) and the kit maps
-    // stay empty. See Game/GameLogic/GameLogicConsole.cpp.
-    consoleObjects()->registerConsoleObjects(gameLogicConsoleObjects());
-    // Combat-area bindings apply the authored battlefield boundaries from level scripts.
-    consoleObjects()->registerConsoleObjects(combatAreaConsoleObjects());
+    // ELF 0x087AB0C2 / BF2.exe 0x004107D2: one list, in its static declaration order.
     consoleObjects()->registerConsoleObjects(moduleGameConsoleObjects());
-#if !DEDICATED
-    // PE4107C3 registers list 0x98913C before the event handlers. These four
-    // static command constructors append to that same ModuleGame list.
-    consoleObjects()->registerConsoleObjects(menuTeamConsoleObjects());
-    consoleObjects()->registerConsoleObjects(swiffHostConsoleObjects());
-    // Renderer screen-mode console bindings.
-    consoleObjects()->registerConsoleObjects(bf2RenderConsoleObjects());
-    // Profile-file bindings populate account names and settings. [INFERRED] Module placement.
-    consoleObjects()->registerConsoleObjects(localProfileConsoleObjects());
-    // Bindings used by Audio, Video, General, Haptic and ServerSettings profile files.
-    consoleObjects()->registerConsoleObjects(settingsConsoleObjects());
-#endif
     eventManager->registerEventHandler((EventCategory)10, this, 0);
     eventManager->registerEventHandler((EventCategory)0,  this, 0);
     eventManager->registerEventHandler((EventCategory)5,  this, 0);
@@ -1143,7 +1120,9 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
                 const float played =
                     static_cast<ILocalProfileManager*>(g_localProfileManager)->getTotalPlayedTime();   // +0xB4
                 static_cast<ILocalProfileManager*>(g_localProfileManager)->setTotalPlayedTime(
-                    static_cast<float>(WorldPref::getWorldTime() + played));                           // +0xB8
+                    // BF2.exe 0x00410A0A..0x00410A19: FADDS at PC24,
+                    // then the argument store; the double clock load is exact.
+                    bf2fp24::add(WorldPref::getWorldTime(), played));                                  // +0xB8
             }
         }
     }
@@ -1160,38 +1139,27 @@ bool ModuleGame::close()
     eventManager->unregisterEventHandler((EventCategory)5,  this);
     eventManager->unregisterEventHandler((EventCategory)0,  this);
     eventManager->unregisterEventHandler((EventCategory)10, this);
-    consoleObjects()->unregisterConsoleObjects(listAt(0x8B1704C));
-    consoleObjects()->unregisterConsoleObjects(serverSettingsConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(mapListConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(gameLogicConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(combatAreaConsoleObjects());
+    // ELF 0x087AB1AB: unregister that same list after the event handlers.
     consoleObjects()->unregisterConsoleObjects(moduleGameConsoleObjects());
-#if !DEDICATED
-    consoleObjects()->unregisterConsoleObjects(menuTeamConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(localProfileConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(swiffHostConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(bf2RenderConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(settingsConsoleObjects());
-#endif
     return true;
 }
 
 bool ModuleGameLogic::init()
 {
-    consoleObjects()->registerConsoleObjects(listAt(0x8ACC02C));
-    // Register admin level, ban, kick and player-list commands in their original order.
-    consoleObjects()->registerConsoleObjects(banListConsoleObjects());
+    // ELF 0x0852592F: all three groups share this list and its declaration order.
+    consoleObjects()->registerConsoleObjects(gameLogicConsoleObjects());
     // Register the player class used by game logic.
     world::playerManager->registerPlayerClass(world::CID_Player, std::string("Player"));
     return true;
 }
 bool ModuleGameLogic::close()
 {
-    consoleObjects()->unregisterConsoleObjects(listAt(0x8ACC02C));
-    consoleObjects()->unregisterConsoleObjects(banListConsoleObjects());
+    // ELF 0x085259B7.
+    consoleObjects()->unregisterConsoleObjects(gameLogicConsoleObjects());
     return true;
 }
 
+// ELF 0x08778900.
 BF2_MODULE_NOOP_INIT (ModuleNetworkables)
 BF2_MODULE_NOOP_CLOSE(ModuleNetworkables)
 
@@ -1211,6 +1179,7 @@ bool MathModule::init()
     console::manager->registerNameForType("const Vec4&", "vec4");
     return true;
 }
+// BF2.exe 0x006D9039: closeMath, then true.
 bool MathModule::close() { closeMath(); return true; }
 
 #if !DEDICATED
@@ -1329,12 +1298,8 @@ void addConstantFloatHelper(const std::string& name, float value)
 
 bool ModuleIO::init()
 {
-    consoleObjects()->registerConsoleObjects(listAt(0x8AC8CB0));
-
-    // [CHOSEN] ModuleIO registers file-manager commands until their original owning module is identified.
+    // ELF 0x084FF753: reflection/settings, input, then file operations share one list.
     consoleObjects()->registerConsoleObjects(io::fileManagerConsoleObjects());
-    // Registers control-map commands alongside the file-manager commands from the same source unit.
-    consoleObjects()->registerConsoleObjects(io::controlMapConsoleObjects());
 
     consoleObjects()->registerTypeConversion("string", "std::string");
     g_system->resetExactTime();
@@ -1416,8 +1381,14 @@ bool ModuleIO::init()
 
     return true;
 }
-BF2_MODULE_CONSOLE_CLOSE(ModuleIO, 0x8AC8CB0)
+// ELF 0x085029E7.
+bool ModuleIO::close()
+{
+    consoleObjects()->unregisterConsoleObjects(io::fileManagerConsoleObjects());
+    return true;
+}
 
+// ELF 0x084FD170.
 BF2_MODULE_NOOP_INIT (FileModule)
 BF2_MODULE_NOOP_CLOSE(FileModule)
 
@@ -1436,6 +1407,7 @@ bool NetworkModule::close()
 }
 
 // PE57E764 supplies both slots; ELF84FDA00/84FDA10 also return true without work.
+// ELF 0x084FDA00.
 BF2_MODULE_NOOP_INIT (InputDX8Module)
 BF2_MODULE_NOOP_CLOSE(InputDX8Module)
 
@@ -1484,6 +1456,7 @@ ConsoleObjectList& boneAnimationConsoleObjects();
 // Creates the animation managers and registers this module's adjusted event-listener interface.
 // These managers are constructed here rather than through singleton registry rows.
 // The module and its template manager register separate handlers on ECCore; preserve their order.
+// BF2.exe 0x007EB7E1; dedicated PE 0x0070D53F.
 bool AnimModule::init()
 {
     // Register animation-system console bindings before initializing animation storage.
@@ -1719,24 +1692,26 @@ bool ObjTemplPortalModule::close()
     return true;
 }
 
+// ELF 0x087FA870.
 BF2_MODULE_CONSOLE_INIT (ObjTemplBaseModule, 0x8B1ED68)
 BF2_MODULE_CONSOLE_CLOSE(ObjTemplBaseModule, 0x8B1ED68)
 
-// Registers terrain and collision-template console commands.
+// ELF 0x08841990/0x088419C0; BF2.exe 0x006DE96A/0x006DE97D.
+// Both original lists append physics, heightmap, then collision-manager bindings.
 bool PhysicsModule::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8B278D8));
+    consoleObjects()->registerConsoleObjects(physicsConsoleObjects());
     consoleObjects()->registerConsoleObjects(heightmapConsoleObjects());
     consoleObjects()->registerConsoleObjects(collisionManagerConsoleObjects());
-    consoleObjects()->registerConsoleObjects(physicsConsoleObjects());
     return true;
 }
 bool PhysicsModule::close()
 {
     consoleObjects()->unregisterConsoleObjects(listAt(0x8B278D8));
+    consoleObjects()->unregisterConsoleObjects(physicsConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(heightmapConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(collisionManagerConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(physicsConsoleObjects());
     return true;
 }
 
@@ -1747,6 +1722,7 @@ bool BFMaterialSystemModule::init()
     consoleObjects()->registerConsoleObjects(materialSystemConsoleObjects());
     return true;
 }
+// ELF 0x08561370.
 BF2_MODULE_NOOP_CLOSE   (BFMaterialSystemModule)          //  registers, never unregisters   (PE 0x4DA630: `mov al, 1`)
 
 // Registers score-system console commands.
@@ -1756,6 +1732,7 @@ bool ScoreSystemModule::init()
     consoleObjects()->registerConsoleObjects(scoreSystemConsoleObjects());
     return true;
 }
+// ELF 0x08557990.
 BF2_MODULE_NOOP_CLOSE   (ScoreSystemModule)               //  registers, never unregisters
 
 // Registers the HUD list when the module is constructed (clients only in game startup).
@@ -1948,15 +1925,20 @@ bool GameLogicObjTemplBFModule::init()
         { CID_DropVehicleTemplate,              "DropVehicle" },
     };
 
-    // [UNRESOLVED] Numeric values and registration call for these Boolean and collision-group constants.
-    static const char* const kConstants[] = { "c_True", "c_False", "c_CGLandscape",
-        "c_CGStaticObjects", "c_CGLadders", "c_CGProjectiles" };
-    (void)kConstants;
-
     // Game-object and weapon template bindings share the same registration list.
     consoleObjects()->registerConsoleObjects(objTemplGameConsoleObjects());
+    consoleObjects()->registerConsoleObjects(listAt(0x8AD54F8));
 
-    BF2_REGISTER_TEMPLATE_NAMES(0x8AD54F8, n)
+    // ELF 0x08577D94..0x08577ED5, after template class publication.
+    for (unsigned i = 0; i < sizeof(n) / sizeof(n[0]); ++i)
+        objectTemplateManager->registerTemplateClass(n[i].cid,std::string(n[i].name));
+    addConstantHelper("c_True",1);
+    addConstantHelper("c_False",0);
+    addConstantHelper("c_CGLandscape",1);
+    addConstantHelper("c_CGStaticObjects",2);
+    addConstantHelper("c_CGLadders",4);
+    addConstantHelper("c_CGProjectiles",8);
+    return true;
 }
 bool GameLogicObjTemplBFModule::close()
 {

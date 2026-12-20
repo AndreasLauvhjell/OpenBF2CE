@@ -85,7 +85,8 @@ void BAPDebugger::clearDebugStatement()
 // ELF 0x2A8AE0.
 void BAPDebugger::pushStatement(BAPStatement* statement)
 {
-    m_stack.insert(m_stack.begin(), statement);
+    // ELF 2A8AF8 passes the header, so popStatement's back is the newest statement.
+    m_stack.push_back(statement);
 }
 
 // ELF 0x2A8B30. Answers 0 on an empty stack (counted with size()). When the back is not the

@@ -17,6 +17,7 @@ namespace hfe {
 namespace world {
 
 // Starts with one reference and an empty borrowed-node list.
+// BF2.exe 0x006FEEE0; bf2_w32ded.exe 0x006B3A70.
 PhysicsNodeManager::PhysicsNodeManager()
     : m_refCount(1)          // 0x8361744 `mov dword ptr [ebx+4], 1` - one-reference rule
     , m_physicsNodeList()
@@ -25,6 +26,7 @@ PhysicsNodeManager::PhysicsNodeManager()
 }
 
 // Destroys list storage without deleting or releasing the borrowed physics nodes.
+// BF2.exe 0x006FEF10; dedicated PE 0x006B3C70; ELF 0x8361780.
 PhysicsNodeManager::~PhysicsNodeManager()
 {
 }

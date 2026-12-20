@@ -219,10 +219,7 @@ void HudInformationAdapter::setMapZoom(int level)
     } else if (hudManager->isCommanderShown()) {
         m_field014 = level;
     } else {
-        // Inlined source interpretation of complete helper74FEB0: one mode
-        // query, then the two comparisons. No further virtual slot is implied.
-        const int mode = hudManager->getMode();
-        if (mode == 17 || mode == 18) m_field018 = level;
+        if (hudManager->isSquadMode()) m_field018 = level;
         else m_field010 = level;
     }
 }
@@ -231,8 +228,7 @@ int HudInformationAdapter::getMapZoom()
 {
     if (!hudManager->getMap()->isExpandedMap()) return m_mapZoom;
     if (hudManager->isCommanderShown()) return m_field014;
-    const int mode = hudManager->getMode(); // complete helper74FEB0
-    return mode == 17 || mode == 18 ? m_field018 : m_field010;
+    return hudManager->isSquadMode() ? m_field018 : m_field010;
 }
 // BF2.exe 0x00787260
 void HudInformationAdapter::setTeam(int team)

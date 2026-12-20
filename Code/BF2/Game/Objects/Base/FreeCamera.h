@@ -151,6 +151,8 @@ public:
     const Mat4& getTransformationFollowPlayer(float);
     const Mat4& getTransformationDeath(float);
     IObject* getTraceObject();
+    // Retains the object's weak handle, or clears it for a null object.
+    void setTraceObject(IObject*);
     void resetTraceCamera();
     // Cycles living human teammates, excluding the occupant; keeps the old ID if none qualify.
     void followNextPlayer(bool);                     // each
@@ -158,13 +160,6 @@ public:
 private:
     // Replication reads the followed-player ID directly.
     friend class dice::hfe::FreeCameraNetworkable;
-    // Parachute::detachSoldier writes the released Soldier's WeakPtr straight into +0x28C after
-    // retaining this camera during exitPlayer (ELF 0x81955D0 / PE 0x599DA0).
-    friend class Parachute;
-    // The same field, the same way, from the client: GameClient::enterVehicle tells the camera
-    // what the player just got into. Named rather than opened, exactly as Parachute is.
-    friend class dice::hfe::GameClient;
-
     // layout +0x13C..+0x293, from the 1,028-byte C1 constructor. The three base vptrs at +0x13C /
     // +0x140 +0x144 are the compiler's - they are listed so the numbering reads straight.
     // [CHOSEN] names unless noted; the offsets are the ELF's and are recorded, not enforced.

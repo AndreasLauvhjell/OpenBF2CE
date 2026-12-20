@@ -1,0 +1,13 @@
+address,server,name,detail
+0x00406450,0x00403380,BF2Engine::playDemo,Client has shutdownGame and activateMenu calls absent from the dedicated sequence.
+0x004D5420,0x0064C890,object layout difference,Non-stack layout accesses differ; stack-slot normalization cannot establish equality.
+0x004E1C30,0x0045C070,client lightmap-rendering query,Client isLightmapRenderingNode call is absent from the dedicated sequence.
+0x004E1CA0,0x0045C0D0,client lightmap-rendering query,Client has the extra isLightmapRenderingNode call; removal is not an approved compiler transform.
+0x00504030,0x00472800,online-client initialization,Client has extra calls and isDedicated dispatch absent from the paired dedicated body.
+0x005040F0,0x00472880,online-client initialization,Client-only call and isDedicated arm are not compiler protection or frame changes.
+0x00504180,0x00472960,online-client initialization,Several additional client calls and isDedicated dispatch; no instruction-idiom equivalence allowed.
+0x00590E60,0x00534320,dedicated-mode selection,Client runtime isDedicated branch and string construction/destruction differ from the dedicated body.
+0x005A7180,0x0054EF80,dedicated-mode selection,Client extra isDedicated call prevents instruction-sequence equality.
+0x005A9860,0x00551020,dedicated-mode selection,Client extra isDedicated call prevents instruction-sequence equality.
+0x005C94E0,0x00569910,different setters,Client setFlagCapture stores +6C; the imported dedicated setFlagReturn stores +70. Primary vtable slot 41 pairs client 5C94E0 with dedicated 579450 instead; this false pair must stay refused.
+0x007172C9,0x006D3500,ConsoleClass144::executeObjectMethod,Client instruction/call sequence differs beyond frame/protection code; no hook-name-only acceptance.

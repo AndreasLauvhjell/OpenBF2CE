@@ -15,7 +15,7 @@ wrapper validation.
 
 The client leg of the `linux` matrix in [build.yml](../.github/workflows/build.yml) checks out
 the event's exact engine commit and pins setup to
-`c9e9994b5ec509fa1f115d530f263677f4e22c97`. That setup revision includes the Qt
+`d6a1fec50ea70626fa8f19d0b01841c908f67d10`. That setup revision includes the Qt
 frontend, SDL microphone backend, explicit build-root audits and isolation of
 diagnostic scratch configuration from the production application, the
 GCC 15 text-reader lookup fix and Complete Edition support, and passes the
@@ -23,7 +23,7 @@ online services to the client as `+onlineProviderConfig <file>`. It can also use
 Battlefield 2 1.50 installation that is already on the computer, in place. Its Qt runtime
 adds QtNetwork and the `tls/libqopensslbackend.so` plugin (a provider file
 downloaded by URL; it loads the host's libssl at run time). Its
-[artifact contract](https://github.com/kr4uzi/openbf2-setup/blob/c9e9994b5ec509fa1f115d530f263677f4e22c97/docs/linux-distribution.md)
+[artifact contract](https://github.com/kr4uzi/openbf2-setup/blob/d6a1fec50ea70626fa8f19d0b01841c908f67d10/docs/linux-distribution.md)
 is checked by setup's own packager; this repository supplies its engine and
 runtime inputs rather than duplicating the installer.
 Tag/release builds pass `OPENBF2_RELEASE` (the engine tag without its `v`) through
@@ -86,6 +86,16 @@ are materialized as ordinary files. Staging copies are stripped and receive
 relative `$ORIGIN` runtime paths; original build products remain untouched.
 Files shared by the two inputs must have identical bytes.
 
+`[CHOSEN, not recovered]` OpenAL is the same pinned, EAX-enabled OpenAL Soft and patch set
+as Windows and macOS, built by `Code/Build/build_openal_soft.py` inside the SDK. Its stage
+contains the exact checksum-verified tarball, patches, COPYING and build options. Staging
+refuses a missing/currently mismatched patch record or library copy. The artifact retains
+the source archive and patches in `share/licenses/`, with `lib/OpenAL-Soft-NOTICE.txt` beside
+`lib/libopenal.so.1`. The loader tries beside the executable and then `../lib` by absolute
+path; system `LD_LIBRARY_PATH` libraries cannot replace this explicit OpenAL lookup.
+`build-client.sh` runs both device-free EAX checks before packaging; neither opens an output
+device. See [the shared library contract](ci-releases.md#openal-soft-in-every-client).
+
 Setup's auditor verifies architecture, glibc ceiling, symbol-version providers,
 library closure, relative loader paths, file inventories and dependency
 provenance. `SETUP_ARTIFACT_BUILD_ROOTS_FILE` supplies a local JSON list of actual
@@ -115,11 +125,14 @@ Use a separate committed checkout for release validation. The sibling setup
 checkout may contain owner notes or ongoing changes; do not clean or overwrite it.
 Pin a fresh checkout to the setup revision above. Build and export the SDK:
 
+The repository's `.containerignore` limits the context to the SDK recipe, pinned sources
+and shared OpenAL builder/patches; local build outputs are excluded.
+
 ```sh
 podman build --format oci --layers \
   --build-arg SDK_SOURCE_REVISION=<engine-commit> \
   --tag localhost/openbf2-linux-sdk:ci \
-  --file tools/linux/release/Containerfile tools/linux/release
+  --file tools/linux/release/Containerfile .
 podman save --format oci-archive --output /absolute/scratch/sdk.oci \
   localhost/openbf2-linux-sdk:ci
 python3 tools/linux/release/sdk-image.py /absolute/scratch/sdk.oci

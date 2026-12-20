@@ -115,12 +115,17 @@ public:
     virtual bool predicate(IObject* object);
 };
 
-// Accepts objects a player can control. Uses the base flag/culling behavior with mask zero.
-class PCOPredicator : public ObjectFlagPredicator
+// Accepts objects a player can control. ELF typeinfo 0x088C99C4 names ObjectPredicator as its base.
+class PCOPredicator : public ObjectPredicator
 {
 public:
-    PCOPredicator() : ObjectFlagPredicator(0) {}                    // inlined at every use site
+    // ELF inlined construction at 0x080EAA73: vptr, then zero own mask at 0x080EAA7A.
+    PCOPredicator() : m_flags(0) {}                    // inlined at every use site
     virtual bool predicate(IObject* object);
+    // ELF 0x0830D4A0 / 0x0830D4B0: this class emits its own two overrides.
+    virtual unsigned int getFlags() const { return m_flags; }
+    virtual bool performCulling(IObject*) { return true; }
+    unsigned int m_flags; // ELF +0x04
 };
 
 // Filters ability targets by root armor and positive material damage modifier.

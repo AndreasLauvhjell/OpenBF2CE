@@ -1,6 +1,7 @@
 // Rotational-point collision responses. [INFERRED] Source path.
 
 #include "RotationalPointResponsePhysics.h"
+#include "ResponseArithmetic.h"
 
 #include <float.h>
 #include <math.h>
@@ -33,6 +34,11 @@ float s_objectCollisionSurfaceOffset     = 0.001f;
 
 inline void normalizeObjectCollisionDirection(Vec3& value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08374883..08374ABC retains the squared norm and reciprocal.
+    response_arithmetic::normalize(value,response_arithmetic::dot(
+        response_arithmetic::load(value),response_arithmetic::load(value)));
+#else
     const float lengthSq = value.y * value.y + value.x * value.x + value.z * value.z;
     if (fabsf(lengthSq - 1.0f) >= FLT_EPSILON)
     {
@@ -48,6 +54,7 @@ inline void normalizeObjectCollisionDirection(Vec3& value)
             value.x = value.y = value.z = 0.0f;
         }
     }
+#endif
 }
 } // namespace
 
@@ -115,9 +122,15 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
     const Vec3& otherLinearVelocity = otherNode->getLinearIntegrationVelocity();
 #endif
     Vec3 direction;
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace response_arithmetic;
+    // ELF 0837401D..0837406C: differences stay live through the time products.
+    direction=stored(times(difference(ownLinearVelocity,otherLinearVelocity),wide(dt)));
+#else
     direction.x = (ownLinearVelocity.x - otherLinearVelocity.x) * dt;
     direction.y = (ownLinearVelocity.y - otherLinearVelocity.y) * dt;
     direction.z = (ownLinearVelocity.z - otherLinearVelocity.z) * dt;
+#endif
 
 #if defined(_MSC_VER)
     const Vec3& objectPosition = object->getAbsolutePosition();
@@ -126,9 +139,13 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
     const Vec3& rootPosition = getRootParent(object)->getAbsolutePosition();
     const Vec3& objectPosition = object->getAbsolutePosition();
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+    direction=stored(plus(difference(objectPosition,rootPosition),load(direction)));
+#else
     direction.x += objectPosition.x - rootPosition.x;
     direction.y += objectPosition.y - rootPosition.y;
     direction.z += objectPosition.z - rootPosition.z;
+#endif
 
     const Vec3& currentPosition = object->getAbsolutePosition();          // repeated, as shipped
     Vec3 rayStart;
@@ -163,6 +180,17 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
             const Vec3& speedForGate = pointNode->getPositionalSpeed();
             if (speedForGate.y < 0.0f)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 08374576..0837459A: unordered selects the live gravity product;
+                // its negation spills before the second speed query.
+                const Real gravityAlongNormal=mul(div(wide(static_cast<IPhysicsSystem*>(
+                    basicPhysicsSystem)->getGravity()),wide(30)),wide(hitNormal.y));
+                const Real speedY=wide(speedForGate.y);
+                const float removed=store(-(greater(speedY,gravityAlongNormal) ? speedY : gravityAlongNormal));
+                Vec3 speed=pointNode->getPositionalSpeed();
+                speed=stored(plus(load(speed),Vector{wide(0),wide(removed),wide(0)}));
+                pointNode->setPositionalSpeed(speed);
+#else
                 const float gravityAlongNormal =
                     static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
                     / tickrate::ticksPerSecondF() * hitNormal.y;
@@ -173,19 +201,31 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                 Vec3 speed = pointNode->getPositionalSpeed();             // queried again
                 speed.y += -amountToRemove;
                 pointNode->setPositionalSpeed(speed);
+#endif
             }
         }
     }
     else
     {
         const Vec3& acceleration = pointNode->getPositionalAcceleration();
+#if DEDICATED && !defined(_MSC_VER)
+        const Real accelerationIntoOldNormal=dot(load(acceleration),load(m_contactNormal));
+#else
         const float accelerationIntoOldNormal =
             acceleration.y * m_contactNormal.y
           + acceleration.x * m_contactNormal.x
           + acceleration.z * m_contactNormal.z;
+#endif
         if (accelerationIntoOldNormal < 0.0f)
         {
             Vec3 speed = pointNode->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 08374BCA..08374BE3 stores the dot before the gravity callback.
+            const float speedIntoOldNormal=store(add(add(mul(wide(speed.x),wide(m_contactNormal.x)),
+                mul(wide(speed.y),wide(m_contactNormal.y))),mul(wide(speed.z),wide(m_contactNormal.z))));
+            const Real restingThreshold=mul(mul(div(wide(static_cast<IPhysicsSystem*>(
+                basicPhysicsSystem)->getGravity()),wide(30)),wide(0.5f)),wide(1.5f));
+#else
             const float speedIntoOldNormal =
                 speed.x * m_contactNormal.x
               + speed.y * m_contactNormal.y
@@ -193,13 +233,19 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
             const float restingThreshold =
                 static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
                 / tickrate::ticksPerSecondF() * 0.5f * 1.5f;
+#endif
             if (speedIntoOldNormal > restingThreshold && speedIntoOldNormal < 0.0099999998f)
             {
                 Vec3 gravityDirection;
                 gravityDirection.x = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+                gravityDirection.y=store(div(mul(wide(static_cast<IPhysicsSystem*>(
+                    basicPhysicsSystem)->getGravity()),wide(2)),wide(900)));
+#else
                 gravityDirection.y =
                     (static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() * 2.0f)
                     / 900.0f;
+#endif
                 gravityDirection.z = 0.0f;
 
 #if defined(_MSC_VER)
@@ -230,9 +276,13 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                     correctedPosition.z = hitPosition.z - centreOffset.z;
                     object->setAbsolutePosition(correctedPosition);
 
+#if DEDICATED && !defined(_MSC_VER)
+                    speed=stored(minus(load(speed),times(load(m_contactNormal),wide(speedIntoOldNormal))));
+#else
                     speed.x -= speedIntoOldNormal * m_contactNormal.x;
                     speed.y -= speedIntoOldNormal * m_contactNormal.y;
                     speed.z -= speedIntoOldNormal * m_contactNormal.z;
+#endif
 
                     MaterialManager* const materials =
                         static_cast<MaterialManager*>(materialManager);
@@ -247,6 +297,11 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                     const float surfaceFriction =
                         materials->getFrictionForMaterial(m_contactMaterial);
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+                    Real friction=mul(add(wide(surfaceFriction),wide(ownFriction)),wide(0.5f));
+                    if (!less(friction,wide(1))) friction=wide(1);
+                    speed=stored(times(load(speed),sub(wide(1),friction)));
+#else
                     float friction = (ownFriction + surfaceFriction) * 0.5f;
                     if (friction >= 1.0f)
                         friction = 1.0f;
@@ -254,6 +309,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                     speed.x *= grip;
                     speed.y *= grip;
                     speed.z *= grip;
+#endif
                     pointNode->setPositionalSpeed(speed);
 
                     const float oppositeGravity =
@@ -277,11 +333,19 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
         currentStart.y = rayStart.y + centreOffset.y;
         currentStart.z = rayStart.z + centreOffset.z;
         Vec3 currentDirection = direction;
+#if DEDICATED && !defined(_MSC_VER)
+        const float originalLength=store(root(squaredXYZ(load(direction))));
+#else
         const float originalLength = sqrtf(direction.z * direction.z
                                          + direction.y * direction.y
                                          + direction.x * direction.x);
+#endif
         bool meshPhase = false;
+#if DEDICATED && !defined(_MSC_VER)
+        int iterationsLeft=bf2x87::lowWord(static_cast<std::int64_t>(s_objectCollisionIterations)+1);
+#else
         int iterationsLeft = s_objectCollisionIterations + 1;
+#endif
 
         for (;;)
         {
@@ -316,6 +380,21 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                 Vec3 normalDirection = currentDirection;
                 normalizeObjectCollisionDirection(normalDirection);
 
+#if DEDICATED && !defined(_MSC_VER)
+                iterationsLeft=bf2x87::lowWord(static_cast<std::int64_t>(iterationsLeft)-1);
+                // ELF 08374906..08374A24: stored hit copies do not narrow the
+                // live adjusted point, slide projection or norm.
+                const Vector adjusted=plus(times(load(normalDirection),-wide(s_objectCollisionSurfaceOffset)),
+                    load(hitPosition));
+                adjustedHit=stored(adjusted);
+                if (iterationsLeft==0) break;
+                const Vector remaining=minus(plus(load(currentStart),load(currentDirection)),adjusted);
+                const Real intoNormal=dot(load(hitNormal),remaining);
+                const Vector next=minus(remaining,times(load(hitNormal),intoNormal));
+                currentDirection=stored(next);
+                if (greater(wide(s_objectCollisionMinDirectionRatio),
+                    div(root(squaredXYZ(next)),wide(originalLength)))) break;
+#else
                 --iterationsLeft;
                 adjustedHit.x = hitPosition.x
                               - s_objectCollisionSurfaceOffset * normalDirection.x;
@@ -342,6 +421,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                                             + currentDirection.z * currentDirection.z);
                 if (s_objectCollisionMinDirectionRatio > newLength / originalLength)
                     break;                                                   // no zero-length guard
+#endif
 
                 currentStart = adjustedHit;
                 meshPhase = true;
@@ -370,14 +450,23 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
         return;
 
     const Vec3& positionAtContact = object->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    const Vector delta=difference(hitPosition,positionAtContact);
+    const Real depthSq=dot(delta,delta);
+#else
     const float dx = hitPosition.x - positionAtContact.x;
     const float dy = hitPosition.y - positionAtContact.y;
     const float dz = hitPosition.z - positionAtContact.z;
     const float depthSq = dz * dz + dy * dy + dx * dx;
+#endif
     if (!(depthSq > m_contactDepthSq))
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    m_contactDepthSq=store(depthSq);
+#else
     m_contactDepthSq = depthSq;
+#endif
     m_contactObject = other;
     m_contactPoint = hitPosition;
     m_contactPosition = object->getAbsolutePosition();                     // queried again
@@ -427,6 +516,19 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
     IHeightmapCluster* const cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
 
     const float lowest = node->getCenterOfCollisionOffset().y + position.y;   // +0xEC
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace response_arithmetic;
+    // ELF 0837502F..08375047: compare the live difference, retaining its stored copy across callbacks.
+    const Real terrainDepth=sub(wide(lowest),cluster->getHeightAndNormalInWorldCoords(position.x,position.z,normal,material));
+    float depth=store(terrainDepth);
+    if (greater(terrainDepth,wide(0)) && node->getUnderWater()<=0)
+    {
+        const Real waterDepth=sub(wide(lowest),wide(cluster->getWaterLevelInWorldCoords(position)));
+        if (lessEqual(waterDepth,wide(0))) {
+            depth=store(waterDepth); normal={0,1,0}; material=1;
+        }
+    }
+#else
     float depth = lowest
         - cluster->getHeightAndNormalInWorldCoords(position.x, position.z, normal, material);   // slot 33
     if (depth > 0.0f && node->getUnderWater() <= 0.0f)                    // +0x10C
@@ -441,14 +543,22 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
             material = 1;
         }
     }
+#endif
     if (!(depth <= 0.0f))
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08375056..0837506F: square stays live until after the winner test.
+    const Real depthSq=mul(wide(depth),wide(depth));
+    if (!greater(depthSq,wide(m_contactDepthSq))) return;
+    m_contactDepthSq=store(depthSq);
+#else
     const float depthSq = depth * depth;
     if (!(depthSq > m_contactDepthSq))
         return;
 
     m_contactDepthSq = depthSq;
+#endif
     m_contactObject = 0;
     m_contactPoint = position;
     m_contactPoint.y = m_contactPoint.y - depth;
@@ -485,11 +595,17 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
         return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083751C0..0837520D: unordered depth chooses zero, not a NaN negation.
+    const Real below=sub(wide(m_contactPoint.y),wide(cluster->getWaterLevelInWorldCoords(m_contactPoint)));
+    m_underWaterDepth=less(below,wide(0)) ? store(-below) : 0;
+#else
     const float below = m_contactPoint.y - cluster->getWaterLevelInWorldCoords(m_contactPoint);
     if (below >= 0.0f)
         m_underWaterDepth = 0.0f;
     else
         m_underWaterDepth = -below;
+#endif
     node->setUnderWater(m_underWaterDepth);                               // +0x108
 }
 
@@ -498,6 +614,45 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
 // to velocity; angular velocity reverses and scales with resulting speed.
 void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace response_arithmetic;
+    // ELF 08373BB2..08373BC3: unordered contact depth enters response.
+    if (m_contactDepthSq<0) return;
+    m_contactOwnMaterial=m_object->getMaterial();
+    const Vec3 penetration=stored(difference(m_contactPoint,m_contactPosition));
+    getObject()->handleCollision(m_contactObject,m_contactSpeed,m_contactNormal,penetration,
+        m_contactOwnMaterial,m_contactMaterial,0,0);
+    node->setUnderWater(m_underWaterDepth);
+    MaterialManager* const materials=static_cast<MaterialManager*>(materialManager);
+    Material* const surface=materials->getMaterialPtr(static_cast<unsigned int>(m_contactMaterial));
+    if (!surface->getHasWaterPhysics()) {
+        const Vec3& position=node->getAbsolutePosition();
+        node->setAbsolutePosition(stored(minus(load(position),times(load(m_contactNormal),wide(m_contactFraction)))));
+        // ELF 08373D05..08373D6A: tangent adds the live normal projection before its own store.
+        const Real into=sub(sub(mul(-wide(m_contactSpeed.y),wide(m_contactNormal.y)),
+            mul(wide(m_contactSpeed.x),wide(m_contactNormal.x))),mul(wide(m_contactSpeed.z),wide(m_contactNormal.z)));
+        const Vector liveNormal=times(load(m_contactNormal),into);
+        const Vec3 normalPart=stored(liveNormal);
+        const Vec3 tangent=stored(plus(liveNormal,load(m_contactSpeed)));
+        const float ownElasticity=materials->getElasticityForMaterial(m_contactOwnMaterial);
+        const float elasticSum=store(add(wide(materials->getElasticityForMaterial(m_contactMaterial)),wide(ownElasticity)));
+        const float elasticity=store(mul(wide(0.5f),wide(elasticSum)));
+        const float ownFriction=materials->getFrictionForMaterial(m_contactOwnMaterial);
+        Real friction=mul(add(wide(materials->getFrictionForMaterial(m_contactMaterial)),wide(ownFriction)),wide(0.5f));
+        // ELF 08373E39..08373E49: unordered friction selects one.
+        if (!less(friction,wide(1))) friction=wide(1);
+        const Real grip=sub(wide(1),friction);
+        const Vec3 newSpeed=stored(plus(times(load(normalPart),wide(elasticity)),times(load(tangent),grip)));
+        node->setPositionalSpeed(newSpeed);
+        const Vec3& rotation=node->getRotationalSpeed();
+        // ELF 08373ECA..08373F4F: norm, upper clamp and sign reversal stay live.
+        Real speed=squaredXYZ(load(newSpeed));
+        if (!less(speed,wide(1))) speed=wide(1);
+        const Real factor=!greater(wide(0.1f),speed) ? speed : wide(0);
+        node->setRotationalSpeed(stored(times(load(rotation),-factor)));
+    }
+    m_contactDepthSq=-1;
+#else
     if (!(0.0f <= m_contactDepthSq))
         return;
 
@@ -562,6 +717,7 @@ void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
     }
 
     m_contactDepthSq = -1.0f;
+#endif
 }
 
 } // namespace world

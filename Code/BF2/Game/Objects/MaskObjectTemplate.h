@@ -39,6 +39,10 @@ public:
     // Nonvirtual in the template vtable; console methods 0x818D8B0 / 0x818D8D0.
     void setMaskType(MaskObjectType);
     MaskObjectType getMaskType() const;
+#if !DEDICATED
+    void setMaskOffset(Vec3 value);
+    Vec3 getMaskOffset() const;
+#endif
 
 protected:
     friend struct GameTemplateConsoleAccess;

@@ -2,6 +2,8 @@
 
 #include "ControlPointNetworkable.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/StateHistoryArithmetic.h"
+#include "../../../Physics/ControlPointStateArithmetic.h"
 
 #include <cmath>
 
@@ -154,7 +156,7 @@ namespace {
 void writeSigned3(io::BitStream& stream, int value)
 {
     unsigned int sign; unsigned int magnitude;
-    if (value < 0) { sign = 1; magnitude = static_cast<unsigned int>(-value); }
+    if (value < 0) { sign = 1; magnitude = 0u-static_cast<unsigned int>(value); }
     else           { sign = 0; magnitude = static_cast<unsigned int>(value); }
     stream.writeBits(&sign, 1);
     stream.writeBits(&magnitude, 3);
@@ -167,26 +169,33 @@ void writeFlag3(io::BitStream& stream, bool value)   // bits 3 / 4: the sign slo
 }
 void writeUnit16(io::BitStream& stream, float value)   // bit 2's two floats
 {
+#if DEDICATED && !defined(_MSC_VER)
+    unsigned int q=control_point_state_arithmetic::pack(value);
+#else
     double t = (static_cast<double>(value) / 1.25 + 1.0) * 0.5;
     if (t < 0.0)      t = 0.0;
     else if (t > 1.0) t = 1.0;
     unsigned int q = static_cast<unsigned int>(static_cast<int>(t * 65535.0));   // truncation
+#endif
     stream.writeBits(&q, 16);
 }
 // The mirror: q / 65535.0 (double) rounded to a float, doubled minus one in x87, a dead zone
 // (|f| <= flt_88B28D4 = 0x38000080 = 3.0518044e-05 -> 0), times 1.25. The ELF's two decodes are
 // not quite twins: the first tests |f| on the extended value, the second (SSE andnps) on the
-// float-rounded copy. Both spelled as the first here - a value that lands within one float ulp of
-// 2^-15 is the only case that could tell them apart, and it decodes to ~0 either way.
-float readUnit16(io::BitStream& stream)
+// float-rounded copy. The native dedicated helper preserves that distinction.
+float readUnit16(io::BitStream& stream,bool storedMagnitude)
 {
     unsigned int q = 0;
     stream.readBits(&q, 16);
+#if DEDICATED && !defined(_MSC_VER)
+    return control_point_state_arithmetic::unpack(q,storedMagnitude);
+#else
     const float t = static_cast<float>(q / 65535.0);
     double f = static_cast<double>(t) + static_cast<double>(t) - 1.0;   // `fadd st, st` = t + t
     if (!(std::fabs(f) > 3.0518044e-05))
         f = 0.0;
     return static_cast<float>(f * 1.25);
+#endif
 }
 int readSigned3(io::BitStream& stream)
 {
@@ -235,7 +244,7 @@ void ControlPointNetworkable::setNetUpdate(io::BitStream& stream, float /*update
     BaseLine& rec = m_baselines[m_next];
     if (mask & 0x01) rec.team = readSigned3(stream);
     if (mask & 0x02) { unsigned int b = 0; stream.readBits(&b, 1); rec.bool158 = (b == 1); }
-    if (mask & 0x04) { rec.takeOverCounter = readUnit16(stream); rec.takeOverChangePerSecond = readUnit16(stream); }
+    if (mask & 0x04) { rec.takeOverCounter = readUnit16(stream,false); rec.takeOverChangePerSecond = readUnit16(stream,true); }
     if (mask & 0x08) rec.allowCaptureByTeam1 = (readSigned3(stream) != 0);
     if (mask & 0x10) rec.allowCaptureByTeam2 = (readSigned3(stream) != 0);
     if (mask & 0x20) rec.flagTeam = readSigned3(stream);
@@ -268,13 +277,19 @@ void ControlPointNetworkable::setNetUpdate(io::BitStream& stream, float /*update
 }
 
 // / 59 B / 5 B.
+// BF2.exe 0x0054D54B; dedicated PE 0x004D9FC0; ELF 0x08232400.
 unsigned int ControlPointNetworkable::getMinimumBitSize() const { return 6; }
 
-float ControlPointNetworkable::getAverageUpdateDeltaTime() const
+io::UpdateInterval ControlPointNetworkable::getAverageUpdateDeltaTime() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!m_count) return bf2x87::wide(0);
+    return state_history_arithmetic::interval(m_baselines[m_head].time,m_baselines[m_tail].time,static_cast<unsigned>(m_count));
+#else
     if (m_count == 0)
         return 0.0f;
     return (m_baselines[m_head].time - m_baselines[m_tail].time) / static_cast<float>(m_count);
+#endif
 }
 
 void ControlPointNetworkable::predict(float) {}

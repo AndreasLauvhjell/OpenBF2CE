@@ -158,10 +158,10 @@ class Progress(unittest.TestCase):
         page = progress.build_page(self.root)
         universe = markdown_rows(page, "Original binary inventory")
         for cells in universe[2:]:
-            self.assertEqual(sum(int(cells[j]) for j in range(3, 10)), int(cells[2]))
+            self.assertEqual(sum(int(cells[j]) for j in range(3, 11)), int(cells[2]))
         client_image = next(c for c in universe[2:] if c[0] == "BF2.exe")
-        self.assertEqual(client_image[10], "0 / 8")
-        self.assertIn("present: 1", client_image[11])
+        self.assertEqual(client_image[11], "0 / 8")
+        self.assertIn("present: 1", client_image[12])
         table = markdown_rows(page, "Ledger summary")
         for i, cells in enumerate(table[2:]):
             name, directory, image, _ = progress.PARTS[i]
@@ -214,7 +214,7 @@ class Progress(unittest.TestCase):
         before = path.read_bytes()
         page = progress.build_page(self.root)
         renderer = next(r for r in markdown_rows(page, "Original binary inventory") if r[0] == "RendDX9.dll")
-        self.assertEqual(renderer[2:10], ["9", "1", "1", "1", "2", "1", "1", "2"])
+        self.assertEqual(renderer[2:11], ["9", "1", "1", "1", "2", "1", "1", "0", "2"])
         self.assertEqual(path.read_bytes(), before)
         self.assertIn("top table also counts", page)
         self.assertIn("renderer ledger itself is unchanged", page)
@@ -337,6 +337,11 @@ class Progress(unittest.TestCase):
             write_csv(path, fields, changed)
             self.assert_check_rejects("client bodies:")
 
+    def test_inventory_artifacts_do_not_count_as_recovered_generated_or_open(self):
+        counts = progress.body_counts([{"body": "artifact"}, {"body": "done"},
+                                       {"body": "generated"}, {"body": ""}], "body")
+        self.assertEqual(counts, (1, 0, 1, 0, 0, 0, 1, 1))
+
     def test_client_recovered_total_splits_direct_reviews_and_server_twins(self):
         ledger = self.root / "docs/tracks/client/ledger.csv"
         rows, fields = client.read_table(ledger, client.FIELDS)
@@ -352,7 +357,7 @@ class Progress(unittest.TestCase):
         page = progress.build_page(self.root)
         image = next(r for r in markdown_rows(page, "Original binary inventory") if r[0] == "BF2.exe")
         self.assertEqual(image[3], "3")
-        self.assertEqual(image[10], "4 / 4")
+        self.assertEqual(image[11], "4 / 4")
         self.assertIn("| Direct source ties | 1 | 10 |", page)
         self.assertIn("| Recorded source reviews (review) | 1 | 10 |", page)
         self.assertIn("| server-twin | 1 | 10 |", page)
@@ -384,6 +389,33 @@ class Progress(unittest.TestCase):
         result = self.cli("--check")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("not measured: BF2Editor.exe", result.stdout)
+
+    def test_new_twin_routes_require_the_matching_proof_and_remain_separate(self):
+        ledger = self.root / 'docs/tracks/client/ledger.csv'
+        rows, columns = client.read_table(ledger, client.FIELDS)
+        rows[0].update(kind='minor', status='todo', server='0x00501000')
+        write_csv(ledger, columns, rows)
+        path = self.root / 'docs/tracks/client/bodies.csv'
+        bodies, fields = client.read_table(path, client_bodies.FIELDS)
+        bodies[0].update(body='done', evidence='compiler-variant-twin', via='0x00501000')
+        write_csv(path, fields, bodies)
+        with self.assertRaisesRegex(ValueError, 'missing twin-route proof'):
+            progress.load_bodies(self.root, rows)
+        proof_path = self.root / 'docs/tracks/client/twin-routes.csv'
+        proof = dict(address=bodies[0]['address'], server='0x00501000', size=bodies[0]['size'],
+                     route='compiler-variant-twin', basis='compiler-variant-twin')
+        write_csv(proof_path, list(proof), [proof])
+        progress.load_bodies(self.root, rows)
+        page = progress.build_page(self.root)
+        self.assertIn('| compiler-variant-twin | 1 | 10 |', page)
+        self.assertIn('| Direct source ties | 0 | 0 |', page)
+        bodies[0]['evidence'] = 'server-twin'
+        write_csv(path, fields, bodies)
+        with self.assertRaisesRegex(ValueError, 'missing twin-route proof'):
+            progress.load_bodies(self.root, rows)
+        proof.update(route='server-twin', basis='flow')
+        write_csv(proof_path, list(proof), [proof])
+        progress.load_bodies(self.root, rows)
 
 
 if __name__ == "__main__":

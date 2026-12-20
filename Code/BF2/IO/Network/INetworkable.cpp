@@ -100,7 +100,7 @@ void INetworkable::setGhostActive(bool active)
 }
 
 // Returns zero by default. Components with timing histories override this method.
-float INetworkable::getAverageUpdateDeltaTime() const
+UpdateInterval INetworkable::getAverageUpdateDeltaTime() const
 {
     return 0.0f;
 }

@@ -1,6 +1,7 @@
 // Path/type names [INFERRED]. PE tables 9497F0/949850/9498B0/94ECE0;
 // all implemented instructions read.
 #include "NamedObjectRegistry.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include "Object.h"
 #include "Stream.h"
@@ -95,7 +96,7 @@ bool NameTreeContainer::insert(System* system, Object* object, const char* conta
     NameTreeNode* previous = nullptr;
     NameTreeNode* current = m_children;
     while (current) {
-        if (current->getObject() && std::strcmp(current->getName(), name) > 0) break;
+        if (current->getObject() && compareRuntimeStrings(current->getName(), name) > 0) break;
         previous = current; current = current->next;
     }
     void* allocation = ::operator new(sizeof(NameTreeObjectEntry));
@@ -113,12 +114,12 @@ NameTreeNode* NameTreeContainer::createContainer(System* system, const char* pat
     char name[256];
     if (rest) {
         const unsigned int count = static_cast<unsigned int>(rest - path);
-        std::memcpy(name, path, count); name[count] = 0; ++rest;
-    } else std::strcpy(name, path);
+        copyRuntimeBytes(name, path, count); name[count] = 0; ++rest;
+    } else copyRuntimeString(name, path);
     NameTreeNode* previous = nullptr;
     NameTreeNode* current = m_children;
     while (current) {
-        const int comparison = std::strcmp(current->getName(), name);
+        const int comparison = compareRuntimeStrings(current->getName(), name);
         if (!comparison) {
             if (!current->isContainer()) return nullptr;
             return rest ? current->createContainer(system, rest) : current;
@@ -185,8 +186,8 @@ Object* NameTreeContainer::findObject(System* system, const char* path)
             if (rest) {
                 char name[128];
                 const unsigned int count = static_cast<unsigned int>(rest - path);
-                std::memcpy(name, path, count); name[count] = 0;
-                if (!std::strcmp(m_name, name)) {
+                copyRuntimeBytes(name, path, count); name[count] = 0;
+                if (!compareRuntimeStrings(m_name, name)) {
                     Object* object = m_children->findObject(system, rest + 1);
                     if (object) return object;
                 }
@@ -208,7 +209,7 @@ NameTreeNode* NameTreeContainer::findEntry(System* system, Object* object)
 NameTreeNode* NameTreeContainer::findChild(const char* name)
 {
     for (NameTreeNode* node = m_children; node; node = node->next)
-        if (!std::strcmp(node->getName(), name)) return node;
+        if (!compareRuntimeStrings(node->getName(), name)) return node;
     return nullptr;
 }
 // BF2.exe 0x0083AA80
@@ -226,8 +227,8 @@ NameTreeNode* NameTreeContainer::findParent(Object* object)
 bool NameTreeContainer::objectPath(Object* object, char* buffer, int capacity)
 {
     if (m_children) {
-        const unsigned int length = static_cast<unsigned int>(std::strlen(buffer));
-        if (m_name) { std::strcpy(buffer + length, m_name); std::strcat(buffer + length, "/"); }
+        const unsigned int length = runtimeStringLength(buffer);
+        if (m_name) { copyRuntimeString(buffer + length, m_name); appendRuntimeString(buffer + length, "/"); }
         if (m_children->objectPath(object, buffer, capacity)) return true;
         buffer[length] = 0;
     }
@@ -236,10 +237,10 @@ bool NameTreeContainer::objectPath(Object* object, char* buffer, int capacity)
 // BF2.exe 0x0083ABA0
 bool NameTreeContainer::nodePath(NameTreeNode* node, char* buffer, int capacity)
 {
-    if (node == this) { std::strcat(buffer, m_name); return true; }
+    if (node == this) { appendRuntimeString(buffer, m_name); return true; }
     if (m_children) {
-        const unsigned int length = static_cast<unsigned int>(std::strlen(buffer));
-        if (m_name) { std::strcpy(buffer + length, m_name); std::strcat(buffer + length, "/"); }
+        const unsigned int length = runtimeStringLength(buffer);
+        if (m_name) { copyRuntimeString(buffer + length, m_name); appendRuntimeString(buffer + length, "/"); }
         if (m_children->nodePath(node, buffer, capacity)) return true;
         buffer[length] = 0;
     }
@@ -303,7 +304,7 @@ bool NameTreeObjectEntry::close(System* system)
 Object* NameTreeObjectEntry::findObject(System* system, const char* path)
 {
     if (!path || separator(path)) return nullptr;
-    const int comparison = std::strcmp(m_object->getName(), path);
+    const int comparison = compareRuntimeStrings(m_object->getName(), path);
     if (!comparison) return m_object;
     if (comparison > 0) return nullptr;
     return next ? next->findObject(system, path) : nullptr;
@@ -314,13 +315,13 @@ NameTreeNode* NameTreeObjectEntry::findEntry(System* system, Object* object)
 // BF2.exe 0x0083A3E0
 bool NameTreeObjectEntry::objectPath(Object* object, char* buffer, int capacity)
 {
-    if (m_object == object) { std::strcat(buffer, object->getName()); return true; }
+    if (m_object == object) { appendRuntimeString(buffer, object->getName()); return true; }
     return next ? next->objectPath(object, buffer, capacity) : false;
 }
 // BF2.exe 0x0083A430
 bool NameTreeObjectEntry::nodePath(NameTreeNode* node, char* buffer, int capacity)
 {
-    if (this == node) { std::strcat(buffer, m_object->getName()); return true; }
+    if (this == node) { appendRuntimeString(buffer, m_object->getName()); return true; }
     return next ? next->nodePath(node, buffer, capacity) : false;
 }
 // BF2.exe 0x0083A270

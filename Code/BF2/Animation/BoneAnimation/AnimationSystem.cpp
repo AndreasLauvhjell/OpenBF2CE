@@ -2,7 +2,6 @@
 #include "AnimationSystem.h"
 
 #include <cmath>                          // fabsf - getPlayingAnimationLength's backward arm
-#include <cstdio>                         // [TEMP] fprintf/fflush - the short-circuit tracer
 #include <cstring>                        // strlen - create()
 #include <sstream>
 
@@ -115,6 +114,7 @@ bool AnimationSystemTemplate::getUseCameraSpring() const { return m_cameraSpring
 // clearing it twice does not double-free. And the clear here has the same missing ~CameraSpring as
 // the destructor - the two sites agree with each other, which is why this reads as a habit rather
 // than a one-off typo.
+// BF2.exe 0x007F6150; bf2_w32ded.exe 0x00719120; ELF 0x08336460.
 void AnimationSystemTemplate::setUseCameraSpring(bool use)
 {
     if (use)
@@ -230,6 +230,7 @@ AnimationSystemTemplateManager::AnimationSystemTemplateManager()
 
 // Deletes all registered templates regardless of their reference counts.
 
+// BF2.exe 0x007F7C10; bf2_w32ded.exe 0x0071A440.
 AnimationSystemTemplateManager::~AnimationSystemTemplateManager()
 {
     if (m_deferLoading)
@@ -393,24 +394,11 @@ void AnimationSystemTemplateManager::handleEvent(hfe::EventCategory category, un
                                 const_cast<char*>("Loading AnimationSystems.."), 0.0f);
     }
 
-    // [TEMP] [CHOSEN, not recovered] Traces deferred-load short circuits and template lifetime.
-    // [RETIRE-WHEN: bone-staging-index] Remove after repeated level loads preserve animation ownership and indices.
-    static int s_handleEventCalls = 0;
-    const int callNumber = ++s_handleEventCalls;
-    int reran = 0;
-
     for (std::map<std::string, AnimationSystemTemplate*, hfe::NoCaseStringCompare>::iterator it =
              m_templates.begin(); it != m_templates.end(); ++it)
     {
-        if (it->second->loadScript(it->first))  // the key is the path
-            ++reran;                            // [TEMP]
+        it->second->loadScript(it->first);  // the key is the path; the result is discarded
     }
-
-    // [TEMP] - see above.
-    std::fprintf(stderr, "[TEMP][ANIMSWEEP] handleEvent #%d: %u templates registered, %d re-read "
-                         "their script.\n",
-                 callNumber, static_cast<unsigned>(m_templates.size()), reran);
-    std::fflush(stderr);
 
     {
         hfe::NextLoadPart part = { animationManager->getNumAnimationsToLoad(), 0.5f, "Animations" };
@@ -456,6 +444,7 @@ float signOf(float v)
 
 // Initializes playback state with full weight and references to templ.
 
+// BF2.exe 0x007F7950; bf2_w32ded.exe 0x0071A2A0.
 AnimationSystem::AnimationSystem(AnimationSystemTemplate& templ)
     : m_triggerPose(0)
     , m_triggerMessages(0)
@@ -487,6 +476,7 @@ AnimationSystem::AnimationSystem(AnimationSystemTemplate& templ)
 }
 
 // Releases every running bundle player.
+// BF2.exe 0x007F7200; bf2_w32ded.exe 0x00719D50.
 AnimationSystem::~AnimationSystem()
 {
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
@@ -541,8 +531,7 @@ void AnimationSystem::disable(bool disable_)
 }
 
 // operator new(0x4C) - a BundlePlayer is 76 bytes.
-// it does not ADD the player to m_players. The caller does; playBundle is [FRONTIER] and is where
-// that happens.
+// ELF 0x08336960 creates the player; playBundle (0x08337780) inserts it into m_players.
 BundlePlayer* AnimationSystem::createBundlePlayer(Bundle* bundle, Trigger* trigger)
 {
     return new BundlePlayer(*bundle, *trigger);

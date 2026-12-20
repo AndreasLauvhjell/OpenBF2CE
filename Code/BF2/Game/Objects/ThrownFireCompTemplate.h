@@ -29,12 +29,15 @@ public:
     void setPullbackTime(float value);
     void setTimeToReachMaxStrengthSlow(float value);
 
-    // These two properties are generated direct-field console bindings in retail, so no named
-    // out-of-line accessor survives.  The source spellings are inferred from their exact console
-    // names; the stores and runtime consumers are recovered in both ports.
+    // randomRotationSpeed is a direct-field console property. Accessor spellings
+    // follow the console names; the client rotation setter has a separate body.
     void setRandomRotationSpeed(float value) { m_randomRotationSpeed = value; }
     float getRandomRotationSpeed() const { return m_randomRotationSpeed; }
+#if !DEDICATED
+    void setProjectileStartRotation(Vec3 value);
+#else
     void setProjectileStartRotation(const Vec3& value) { m_projectileStartRotation = value; }
+#endif
     const Vec3& getProjectileStartRotation() const { return m_projectileStartRotation; }
 
     float getTimeToReachMaxStrengthSlow() const { return m_timeToReachMaxStrengthSlow; }

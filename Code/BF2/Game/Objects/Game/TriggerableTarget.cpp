@@ -3,6 +3,7 @@
 // still inherit SimpleObject::handleUpdate.
 #include "Triggerable.h"
 #include "TriggerableManager.h"
+#include "TriggerTargetArithmetic.h"
 #include "../TemplateLeaves.h"
 #include "../../../Core/Ids.h"
 #include "../../../Scene/Object/ObjectUtil.h"
@@ -141,8 +142,12 @@ void TriggerableTarget::activate()
     {
         if (m_reverse) { m_current=m_endPoint; m_finish=m_startPoint; }
         else { m_current=m_startPoint; m_finish=m_endPoint; }
+#if DEDICATED && !defined(_MSC_VER)
+        trigger_target_arithmetic::activate(m_direction,m_finish,m_current);
+#else
         m_direction=subtract(m_finish,m_current);
         normalize(m_direction);
+#endif
     }
     if (m_startupSound) m_startupSound->play();
 }
@@ -183,8 +188,12 @@ void TriggerableTarget::handleUpdate(IObject*,Triggerable* trigger,float deltaTi
         m_state=2;
         return;
     case 2:
+#if DEDICATED && !defined(_MSC_VER)
+        if(!trigger_target_arithmetic::advanceDelay(m_delay,deltaTime))return;
+#else
         m_delay-=deltaTime;
         if (!(m_delay<=0)) return;
+#endif
         if (trigger->m_template->m_bool19D && m_cyclesRemaining!=m_template->m_cycles
             && trigger->isOccupied()) return;
         m_delay=m_template->m_delayBeforeCycle;
@@ -200,12 +209,17 @@ void TriggerableTarget::handleUpdate(IObject*,Triggerable* trigger,float deltaTi
             bool finished=false;
             if (m_template->m_movementType==0)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const auto movement=trigger_target_arithmetic::translate(m_current,m_finish,m_direction,deltaTime,m_template->m_movementSpeed);
+                m_current=movement.position;finished=movement.finished;
+#else
                 const float speed=deltaTime*m_template->m_movementSpeed;
                 const Vec3 remaining=subtract(m_finish,m_current);
                 const Vec3 step={speed*m_direction.x,speed*m_direction.y,speed*m_direction.z};
                 if (length(step)<length(remaining))
                 { m_current.x+=step.x; m_current.y+=step.y; m_current.z+=step.z; }
                 else { m_current=m_finish; finished=true; }
+#endif
                 setAbsolutePosition(m_current);
             }
             else if (m_template->m_movementType==1)
@@ -213,21 +227,42 @@ void TriggerableTarget::handleUpdate(IObject*,Triggerable* trigger,float deltaTi
                 for (int i=0;i<3;++i)
                 {
                     float& value=(&m_current.x)[i];
+#if DEDICATED && !defined(_MSC_VER)
+                    value=trigger_target_arithmetic::rotate(value,(&m_direction.x)[i],m_template->m_movementSpeed,deltaTime);
+#else
                     value+=(&m_direction.x)[i]*m_template->m_movementSpeed*deltaTime;
                     if (value>360) value-=360;
                     if (value< -360) value+=360;
+#endif
                 }
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 081C76A2..081C77D0 inlines the rotation setter with
+                // FLD/FST copies of the first lanes of its last three rows.
+                const Mat4& source=getParent()?getRelativeTransformation():getAbsoluteTransformation();
+                Mat4 transform=source;
+                transform.m[4]=bf2x87::store(bf2x87::wideQuiet(source.m[4]));
+                transform.m[8]=bf2x87::store(bf2x87::wideQuiet(source.m[8]));
+                transform.m[12]=bf2x87::store(bf2x87::wideQuiet(source.m[12]));
+                setRotationZXY(transform,-m_current.z,-m_current.y,-m_current.x);
+                if(getParent())setRelativeTransformation(transform);else setAbsoluteTransformation(transform);
+                if(trigger_target_arithmetic::rotationFinished(m_current,m_finish,deltaTime,m_template->m_movementSpeed))finished=true;
+#else
                 setRot(m_current);
                 if (deltaTime*m_template->m_movementSpeed>=std::fabs(length(subtract(m_finish,m_current))))
                     finished=true;
+#endif
             }
             if (finished) { deactivate(); m_state=4; }
             if (m_movingSound) m_movingSound->play();
         }
         return;
     case 4:
+#if DEDICATED && !defined(_MSC_VER)
+        if(!trigger_target_arithmetic::advanceDelay(m_delay,deltaTime))return;
+#else
         m_delay-=deltaTime;
         if (!(m_delay<=0)) return;
+#endif
         if (trigger->m_template->m_bool19D && trigger->isOccupied()) return;
         if (m_cyclesRemaining>0) { m_delay=m_template->m_delayBeforeCycle; m_state=2; }
         else { m_delay=m_template->m_delayBeforeEnd; m_state=5; }

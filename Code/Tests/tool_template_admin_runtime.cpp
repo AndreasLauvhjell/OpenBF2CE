@@ -102,7 +102,7 @@ void deletion(Factories& factories)
         const unsigned int firstId = first.getId(), secondId = second.getId();
         calls.clear();
         admin.deleteAllTemplates();
-        verify(calls == std::vector<std::string>({"second", "first"}), "template releases follow list order");
+        verify(calls == std::vector<std::string>({"first", "second"}), "template releases follow creation order");
         verify(first.refs == 0 && second.refs == 0, "one release per template");
         verify(manager.getGlobalTemplateList()->empty(), "global template list cleared");
         verify(!manager.getTemplate("FIRST") && !manager.getTemplate("second"), "template name index cleared");

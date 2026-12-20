@@ -161,17 +161,23 @@ void rotation()
 
     seed(maps);
     maps.m_entries[0].name.assign("a\0b", 3);
-    maps.m_entries[0].mapSize = -2;
+    // ELF 0x0806303F/4A and 0x08063189 preserve an unsigned 16-bit map size.
+    maps.m_entries[0].mapSize = 65534;
     maps.m_currentMap = -1;
     maps.internalSetDirty();
     const unsigned char* block = maps.getDataBlock();
     const unsigned char expected[] = {3,0,255,255,3,0,'a',0,'b',2,0,'c','q',254,255};
-    check(std::memcmp(block, expected, sizeof(expected)) == 0, "rotation wire lengths, embedded NUL, signed size and index bits");
+    check(std::memcmp(block, expected, sizeof(expected)) == 0, "rotation wire lengths, embedded NUL, unsigned size and index bits");
     MapList decoded;
     decoded.updateFromDataBlock(block, 0);
     check(decoded.m_entries.size() == 3 && decoded.m_entries[0].name == std::string("a\0b", 3)
-          && decoded.m_entries[0].mapSize == -2 && decoded.m_currentMap == 65535,
+          && decoded.m_entries[0].mapSize == 65534 && decoded.m_currentMap == 65535,
           "rotation decoder preserves embedded bytes and unsigned current index, ignoring size");
+    // ELF 0x08061C9E/0x08061CA9 and 0x08061EFE/0x08061F09 zero-extend the size
+    // before unsigned ostream insertion in both listing forms.
+    check(decoded.formatListForConsole(true).find(" cq 65534\n") != std::string::npos &&
+          decoded.formatListForConsole(false).find(" cq 65534\n") != std::string::npos,
+          "rotation listings print high map sizes unsigned");
     delete[] maps.m_dataBlock;
     maps.m_dataBlock = nullptr;
 }

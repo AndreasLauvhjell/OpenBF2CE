@@ -26,8 +26,10 @@ int g_XPackGameID = 1256;   // ds:0x888DF4C   verify against the ELF dwords next
                             //   path does not depend on the value (gcd_getkeyhash returns "").
 } // namespace gamespy
 
-// Maps SDK results to authorization status; missing error text maps to AR_NO_AUTH.
+// Maps SDK results to the shipped status numbers; missing text maps to AR_NO_AUTH.
 // These callbacks run on the internet authentication path.
+// BF2.exe 66C5B0..66C5B9 and ELF 80BF2A3..80BF2AA select 4 for equal
+// disabled-key text and 2 for every other nonempty error.
 static AuthResult mapGcdResult(int authenticated, char* errmsg)
 {
     if (authenticated)
@@ -35,21 +37,31 @@ static AuthResult mapGcdResult(int authenticated, char* errmsg)
     if (errmsg && *errmsg)
         return (compareIgnoreCase(errmsg,
                     "Your CD Key is disabled. Contact customer service.") == 0)
-               ? AR_KEY_DISABLED : AR_KEY_INVALID;
+               ? AR_KEY_DISABLED : AR_KEY_REJECTED;
     return AR_NO_AUTH;
 }
 
+// BF2.exe 0x0066C570, folded with refresh_cb_; ELF 0x080BF250.
 void auth_cb_(int /*gameId*/, int localId, int authenticated, char* errmsg, void* instance)
 {
     GameSpyCDKeyAuthenticator* a = static_cast<GameSpyCDKeyAuthenticator*>(instance);
     a->m_statusCallback(localId, mapGcdResult(authenticated, errmsg), a->m_gameServer);
 }
 
+// BF2.exe 0x0066C570; both callbacks passed at 66C6A5/66C6AA; ELF 0x080BF2C0.
 void refresh_cb_(int /*gameId*/, int localId, int authenticated, char* errmsg, void* instance)
 {
     GameSpyCDKeyAuthenticator* a = static_cast<GameSpyCDKeyAuthenticator*>(instance);
     a->m_statusCallback(localId, mapGcdResult(authenticated, errmsg), a->m_gameServer);
 }
+
+// BF2.exe 0x0066C760 / ELF D2 0x080BDFA0, D1 0x080BDFB0.
+// PE resets the folded six-pure-slot table8C6CB4; ELF resets888D968,
+// whose seven entries (including both destructor positions) are __cxa_pure_virtual.
+// ELF 0x080BDFA0 / 0x080BDFB0 / 0x080BDFC0: vptr restoration, then delete for D0.
+// [INFERRED] Split placement here; ELF FILE Authenticator.cpp follows ServerSettings.cpp
+// and precedes GameSpyBackend.cpp.
+Authenticator::~Authenticator() {}
 
 // GameSpyCDKeyAuthenticator
 GameSpyCDKeyAuthenticator::GameSpyCDKeyAuthenticator(bool internetServer)
@@ -59,7 +71,9 @@ GameSpyCDKeyAuthenticator::GameSpyCDKeyAuthenticator(bool internetServer)
 {
 }
 
-GameSpyCDKeyAuthenticator::~GameSpyCDKeyAuthenticator()   // vptr restore only (base is empty)
+// BF2.exe 0x0066C600 / ELF D2 0x080BF390, D1 0x080BF3B0.
+// Derived vptr restore followed by the data-free Authenticator destructor.
+GameSpyCDKeyAuthenticator::~GameSpyCDKeyAuthenticator()
 {
 }
 

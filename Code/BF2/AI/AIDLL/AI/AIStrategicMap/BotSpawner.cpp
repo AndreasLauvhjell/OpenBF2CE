@@ -210,7 +210,8 @@ bool BotSpawner::findSuitableSpawnGroup(const Vec3& position, Bot* bot)
     {
         if (searchGame->isEligibleSpawnpoint(side, *it))
         {
-            const float distance = distXZSqr(searchGame->getSpawnPointPosition(*it), position);
+            // ELF 0035D42A..0035D435 compares ST(0) before storing the new best.
+            const CoordinateScalar distance = distXZSqr(searchGame->getSpawnPointPosition(*it), position);
             if (distance < best)
             {
                 best = distance;

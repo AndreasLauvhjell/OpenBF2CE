@@ -1,0 +1,38 @@
+{
+  "candidates": 1481,
+  "counts": {
+    "ambiguous: insufficient independent evidence": 181,
+    "body differs in searched neighbourhood; another function or compiler variant remains open": 161,
+    "comparison incomplete: explicit stopping conditions retained": 112,
+    "corrected pairing": 1,
+    "recorded console identity retained; alternative shape belongs to another function": 1,
+    "resolved by bounded function run": 352,
+    "resolved by caller/source/data constraints": 15,
+    "unique local body shape; operand proof remains separate": 657,
+    "wrong pairing: table and constructor evidence selects proposed counterpart": 1
+  },
+  "ambiguous_counts": {
+    "ambiguous: insufficient independent evidence": 181,
+    "resolved by bounded function run": 352,
+    "resolved by caller/source/data constraints": 15
+  },
+  "difference_counts": {
+    "another function: recorded FlashBang destructor has additional cleanup": 1,
+    "branch-destination": 44,
+    "call-counterpart-unproved": 13,
+    "call-target": 2,
+    "checked cookie/frame normalization (operand identity pending)": 13,
+    "constant": 5,
+    "extra-or-missing-instructions": 108,
+    "field-offset": 4,
+    "instruction-or-register": 113,
+    "normalization not established": 30,
+    "receiver materialization and scheduling variant (body proof pending)": 1
+  },
+  "search_radius": 32,
+  "admissions_changed": false,
+  "image_sha256": [
+    "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae"
+  ]
+}

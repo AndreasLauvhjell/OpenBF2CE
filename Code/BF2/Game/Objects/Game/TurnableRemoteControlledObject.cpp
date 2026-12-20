@@ -1,6 +1,11 @@
 // Turnable remote-controlled object and artillery mission behavior.
 
 #include "TurnableRemoteControlledObject.h"
+#include "../../../Platform/X87Compat.h"
+#include "TraversalArithmetic.h"
+#include "MissionArithmetic.h"
+#include "../ObjectLayoutAccess.h"
+#include "../WindArithmetic.h"
 
 #include "../../../Core/Ids.h"
 #include "../RemoteControlledObjectTemplate.h"
@@ -43,7 +48,13 @@ float projectedAngle(const Vec3& a, const Vec3& b, int firstAxis, int secondAxis
         {
             if (cosine < -1.0f)
                 cosine = -1.0f;
-            angle = std::acos(cosine);
+            angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored
+#else
+std::acos
+#endif
+(cosine);
         }
     }
     return angle;
@@ -70,6 +81,7 @@ TurnableRemoteControlledObject::TurnableRemoteControlledObject(const TurnableRem
 {
 }
 
+// BF2.exe 0x00600EC0; dedicated PE 0x005A02C0; ELF D0 0x081CAF10.
 TurnableRemoteControlledObject::~TurnableRemoteControlledObject() {}                 // ~RemoteControlledObject
 
 // The quartet on the +0x150 count - 0x81CC620 / 0x81CC650 / 0x81CC670 / 0x81CC6C0.
@@ -101,15 +113,23 @@ void TurnableRemoteControlledObject::initMission(Vec3& target)
     if (!m_owner)
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    IObject* parent=object_detail::LayoutAccess::parent(m_owner);
+#else
     IObject* parent = m_owner->getParent();
+#endif
     if (parent)
     {
         Mat4 inverse;
         inverse.setInverse(parent->getAbsoluteTransformation());
         Vec3 local;
+#if DEDICATED && !defined(_MSC_VER)
+        local=wind_arithmetic::rotated(inverse.m,target);
+#else
         local.x = inverse.m[0] * target.x + inverse.m[4] * target.y + inverse.m[8]  * target.z;
         local.y = inverse.m[1] * target.x + inverse.m[5] * target.y + inverse.m[9]  * target.z;
         local.z = inverse.m[2] * target.x + inverse.m[6] * target.y + inverse.m[10] * target.z;
+#endif
         target = local;
     }
     m_targetDirection = target;
@@ -132,6 +152,16 @@ void TurnableRemoteControlledObject::initMission(Vec3& target)
         m_fixedAxis = 2;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    const bool positive=mission_arithmetic::positiveSide(component(m_targetDirection,m_fixedAxis),
+        component(m_targetDirection,m_rotationAxis),component(m_initialHostForward,m_rotationAxis),
+        component(m_initialHostForward,m_fixedAxis));
+    m_turnDirection=positive ? 1 : -1;
+    if (m_template->rcType==5) m_turnDirection=-m_turnDirection;
+    m_targetAngle=bf2x87::store(bf2x87::abs(mission_arithmetic::angle(component(m_initialHostForward,m_rotationAxis),
+        component(m_initialHostForward,m_fixedAxis),component(m_targetDirection,m_rotationAxis),
+        component(m_targetDirection,m_fixedAxis))));
+#else
     const float side =
         -component(m_targetDirection, m_fixedAxis) * component(m_initialHostForward, m_rotationAxis) +
          component(m_targetDirection, m_rotationAxis) * component(m_initialHostForward, m_fixedAxis);
@@ -141,6 +171,7 @@ void TurnableRemoteControlledObject::initMission(Vec3& target)
 
     m_targetAngle = std::fabs(projectedAngle(m_targetDirection, m_initialHostForward,
                                              m_rotationAxis, m_fixedAxis));
+#endif
     if (m_template->rcType == 5)
         m_targetAngle = -m_targetAngle;
 
@@ -165,6 +196,13 @@ int TurnableRemoteControlledObject::updateMission(float deltaTime)
     currentForward.y = hostTransform.m[9];
     currentForward.z = hostTransform.m[10];
 
+#if DEDICATED && !defined(_MSC_VER)
+    const float storedAngle=bf2x87::store(mission_arithmetic::angle(component(m_initialHostForward,m_rotationAxis),
+        component(m_initialHostForward,m_fixedAxis),component(currentForward,m_rotationAxis),
+        component(currentForward,m_fixedAxis),true));
+    const bf2x87::Real angle=mission_arithmetic::wrapped(storedAngle,3.1415927f,-3.1415927f);
+    if (!bf2x87::greaterEqual(bf2x87::wide(m_previousAngle),angle))
+#else
     float angle = projectedAngle(m_initialHostForward, currentForward,
                                  m_rotationAxis, m_fixedAxis);
     const float pi = 3.1415927f;
@@ -175,19 +213,36 @@ int TurnableRemoteControlledObject::updateMission(float deltaTime)
     angle = std::fabs(angle);
 
     if (m_previousAngle < angle)
+#endif
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::greater(bf2x87::abs(bf2x87::wide(m_targetAngle)),angle))
+#else
         if (std::fabs(m_targetAngle) > angle)
+#endif
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_previousAngle=bf2x87::store(angle);
+#else
             m_previousAngle = angle;
+#endif
 
             Vec3 step = Vec3::getZero();
+#if DEDICATED && !defined(_MSC_VER)
+            component(step,m_rotationAxis)=mission_arithmetic::step(m_turnDirection,turnRadians);
+#else
             component(step, m_rotationAxis) =
                 static_cast<float>(m_turnDirection) * turnRadians * 57.295776f;
+#endif
 
             Mat4 rotation = Mat4::getIdentity();
             setRotationZXY(rotation, -step.z, -step.y, -step.x);
             Mat4 result;
+#if DEDICATED && !defined(_MSC_VER)
+            result.mult(rotation,m_owner->getRelativeTransformation());
+#else
             result.mult(rotation, hostTransform);
+#endif
             setHostObjectRelativeTransformation(result);
             return m_status;
         }
@@ -207,12 +262,19 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
     if (!m_owner)
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081CBA70..081CBA81 uses the template field without a null guard.
+    const IObjectTemplate* objectTemplate=object_detail::LayoutAccess::objectTemplate(m_owner);
+    RotationalBundleTemplate* rotationalTemplate=static_cast<RotationalBundleTemplate*>(
+        const_cast<IObjectTemplate*>(objectTemplate)->queryImplementation(CID_RotationalBundleTemplate));
+#else
     const IObjectTemplate* objectTemplate = m_owner->getTemplate();
     RotationalBundleTemplate* rotationalTemplate = objectTemplate
         ? static_cast<RotationalBundleTemplate*>(
               const_cast<IObjectTemplate*>(objectTemplate)->queryImplementation(
                   CID_RotationalBundleTemplate))
         : 0;
+#endif
 
     if (!rotationalTemplate)
     {
@@ -220,6 +282,10 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
         return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081CBA8C captures the owner again after the template query.
+    RotationalBundle* const host=static_cast<RotationalBundle*>(m_owner);
+#endif
     float z;
     float x;
     float y;
@@ -229,6 +295,12 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
     rotation.y = -x;
     rotation.z = -z;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081CBAF9 uses the captured owner's template, not the queried implementation.
+    rotationalTemplate=static_cast<RotationalBundleTemplate*>(const_cast<IObjectTemplate*>(
+        object_detail::LayoutAccess::objectTemplate(host)));
+    bool withinLimits=true;
+#endif
     for (int axis = 0; axis < 3; ++axis)
     {
         const float minimum = component(rotationalTemplate->m_minRotation, axis);
@@ -236,20 +308,41 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
         const float value = component(rotation, axis);
         if ((std::fabs(minimum) > FLT_EPSILON && value < minimum) ||
             (std::fabs(maximum) > FLT_EPSILON && value > maximum))
+#if DEDICATED && !defined(_MSC_VER)
+            withinLimits=false;
+#else
             return;
+#endif
     }
+#if DEDICATED && !defined(_MSC_VER)
+    if (!withinLimits) return;
+#endif
 
+#if !DEDICATED || defined(_MSC_VER)
     RotationalBundle* host = static_cast<RotationalBundle*>(m_owner);
+#endif
     host->setCurrentRotation(rotation);
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081CBBCD..081CBC06: unordered is outside the zero band.
+    using namespace bf2x87;
+    if (!greaterEqual(wide(FLT_EPSILON),bf2x87::abs(wide(m_lastRotation.x))) ||
+        !greaterEqual(wide(FLT_EPSILON),bf2x87::abs(wide(m_lastRotation.y))) ||
+        !greaterEqual(wide(FLT_EPSILON),bf2x87::abs(wide(m_lastRotation.z))))
+#else
     if (std::fabs(m_lastRotation.x) > FLT_EPSILON ||
         std::fabs(m_lastRotation.y) > FLT_EPSILON ||
         std::fabs(m_lastRotation.z) > FLT_EPSILON)
+#endif
     {
         Vec3 speed;
+#if DEDICATED && !defined(_MSC_VER)
+        speed=traversal_arithmetic::rotationalSpeed(rotation,m_lastRotation);
+#else
         speed.x = (rotation.x - m_lastRotation.x) * tickrate::tickSeconds();
         speed.y = (rotation.y - m_lastRotation.y) * tickrate::tickSeconds();
         speed.z = (rotation.z - m_lastRotation.z) * tickrate::tickSeconds();
+#endif
         host->setCurrentRotationalSpeed(speed);
         m_lastRotation = rotation;
     }

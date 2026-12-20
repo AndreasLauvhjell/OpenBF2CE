@@ -10,6 +10,7 @@
 #define AI_AIDLL_AI_AIKNOWLEDGE_FIREOBJECT_H
 
 #include "../../../../Math/Vec3.h"
+#include "../../../../Platform/AIExtendedReturn.h"
 
 namespace dice {
 namespace hfe {
@@ -26,7 +27,7 @@ public:
     // ELF 0x2D84D0: |distance of `position` from the shot's XZ line| <= radius.
     bool isWithinRadius(const Vec3& position, float radius);
     // ELF 0x2D86B0: strengths[type] / ((float)(now - time) * decay + 1).
-    float getBattleStrength(int type);
+    bf2x87::AIExtendedReturn getBattleStrength(int type);
 
     bool isDirect() const { return m_direct; }      // [INFERRED] inline reader (BotSenses reads +0)
     double getTime() const { return m_time; }       // [INFERRED] inline reader (BotSenses reads +0x20)

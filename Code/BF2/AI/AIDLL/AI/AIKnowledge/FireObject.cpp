@@ -1,6 +1,7 @@
 // A reported shot. Evidence: libaidll.so 1.5.3153 (ia-32), see FireObject.h.
 
 #include "FireObject.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2D8710, __tcf_0 0x2D8770, _GLOBAL__I 0x2D87A0).
@@ -85,12 +86,17 @@ bool FireObject::isWithinRadius(const Vec3& position, float radius)
 
 // ELF 0x2D86B0: `flds (+4)[type]`; IBFTimer +8 (getGameTime) - +0x20, rounded to float, times
 // +0x28, plus 1.0; divide.
-float FireObject::getBattleStrength(int type)
+bf2x87::AIExtendedReturn FireObject::getBattleStrength(int type)
 {
     const float* const strengths = m_strengths;
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
+#if DEDICATED && !defined(_MSC_VER)
+    const double now=timer->getGameTime();
+    return squad_tick_arithmetic::fireStrength(now,m_time,m_decay,strengths[type]); // ELF 002D86E3..002D86FB
+#else
     const float age = static_cast<float>(timer->getGameTime() - m_time);
     return strengths[type] / (age * m_decay + 1.0f);
+#endif
 }
 
 } // namespace ai

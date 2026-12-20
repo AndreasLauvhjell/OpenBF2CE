@@ -3,16 +3,21 @@
 
 #include "Soldier.h"
 #include "SoldierTemplate.h"
+#include "../../../Physics/SoldierArithmetic.h"
+#include "../../../Physics/SoldierAnimationArithmetic.h"
 
 #include <cmath>            // asinf / fabsf / sqrtf
 #include <cfloat>           // FLT_EPSILON
 #include <cstdio>           // fprintf / fflush - the [FRONTIER] stops
+#include "../../../Physics/SoldierPoseArithmetic.h"
+#include "../../../Physics/SoldierContactArithmetic.h"
 #include <cstdlib>          // rand / abort
 #include <vector>           // the used-bone list the geometry fills (RW-199)
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/System.h"                              // WorldPref::getTickCount
 #include "../../../Core/IBase.h"
+#include "../../../Core/ClassManager.h"
 #include "../../../Math/Mat4.h"
 #include "../../../Math/Vec3.h"
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"  // IAnimationSystem
@@ -50,6 +55,7 @@
 
 namespace dice {
 namespace hfe {
+extern ClassManager* classManager;
 namespace world {
 
 // ELF 0x081B7340: default bone 6 and no secondary bone; only these indices remap.
@@ -187,7 +193,12 @@ public:
     virtual bool predicate(IObject* object)
     {
         return object->getTemplate()->getClassID() != CID_SoldierTemplate
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 081B8484 JBE retains an unordered radius.
+            && !bf2x87::greater(bf2x87::wide(0.5f),bf2x87::wide(object->getPhysicBoundingRadius()))
+#else
             && object->getPhysicBoundingRadius() >= 0.5f                     // IObject slot 38
+#endif
             && ObjectFlagPredicator::predicate(object);
     }
 };
@@ -274,6 +285,13 @@ void accumulateRotationalBundleRotations(IObject* object, Vec3& out)
             static const int outIndex[3] = { 1, 0, 2 };
             for (int i = 0; i < 3; ++i)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                if (soldier_animation_arithmetic::driven(component(maxSpeed,i)))
+                {
+                    component(out,outIndex[i])=soldier_animation_arithmetic::accumulatedRotation(
+                        component(current,i),component(minRotation,i),component(maxRotation,i),component(out,outIndex[i]));
+                }
+#else
                 if (fabsf(component(maxSpeed, i)) > 0.001f)
                 {
                     float value;
@@ -296,6 +314,7 @@ void accumulateRotationalBundleRotations(IObject* object, Vec3& out)
                     }
                     component(out, outIndex[i]) = value + component(out, outIndex[i]);
                 }
+#endif
             }
         }
     }
@@ -326,8 +345,11 @@ float Soldier::soldierInAirAction(const Vec3& speed)
             from.y = position.y + -1.0f;
             from.z = position.z;
 
-            const float height = *anim_startLandAtHeight;
             Vec3 ray;
+#if DEDICATED && !defined(_MSC_VER)
+            ray=soldier_pose_arithmetic::landingRay(speed,*anim_startLandAtHeight);
+#else
+            const float height = *anim_startLandAtHeight;
             ray.x = speed.x * height;
             ray.y = speed.y * height;
             ray.z = height * speed.z;
@@ -361,6 +383,7 @@ float Soldier::soldierInAirAction(const Vec3& speed)
                 ray.y = ray.y * height;
                 ray.z = height * ray.z;
             }
+#endif
 
             IObject* hitObject = 0;
             Vec3 hitPoint;
@@ -375,9 +398,8 @@ float Soldier::soldierInAirAction(const Vec3& speed)
             {
                 Vec3 groundPoint;
                 groundPoint.x = 0.0f; groundPoint.y = -10000.0f; groundPoint.z = 0.0f;
-                // the ELF asks the ClassManager for "HeightmapCluster" by name here; the tree
-                // reads the same registered singleton through its global, as dropKit does.
-                IHeightmapCluster* const cluster = reinterpret_cast<IHeightmapCluster*>(heightmapCluster);
+                IHeightmapCluster* const cluster=static_cast<IHeightmapCluster*>(
+                    classManager->getSingleton(std::string("HeightmapCluster")));
                 Vec3 to;
                 to.x = ray.x + from.x;
                 to.y = ray.y + from.y;
@@ -445,6 +467,12 @@ void Soldier::updateAnimationSystems(float dt)
     tangent.x = 0.0f; tangent.y = 0.0f; tangent.z = 0.0f;
     node->getCollidingMeshTangentSpeed(tangent);
 
+#if DEDICATED && !defined(_MSC_VER)
+    speed=soldier_pose_arithmetic::tangentAdjusted(speed,tangent);
+    const auto sx=bf2x87::wide(speed.x),sz=bf2x87::wide(speed.z);
+    float horizontalSpeed=bf2x87::store(drag_arithmetic::root(bf2x87::add(bf2x87::mul(sz,sz),
+        bf2x87::add(bf2x87::wide(0),bf2x87::mul(sx,sx)))));
+#else
     const bool tangentIsZero = fabsf(tangent.x - 0.0f) <= FLT_EPSILON
                             && fabsf(tangent.y - 0.0f) <= FLT_EPSILON
                             && fabsf(tangent.z - 0.0f) <= FLT_EPSILON;
@@ -460,10 +488,16 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     float horizontalSpeed = sqrtf(speed.z * speed.z + 0.0f + speed.x * speed.x);
+#endif
     if (horizontalSpeed > 0.001f)
     {
         const Mat4& frame = getMovementMatrix();
+#if DEDICATED && !defined(_MSC_VER)
+        movement.z=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(frame.m[8]),bf2x87::wide(speed.x)),
+            bf2x87::mul(bf2x87::wide(frame.m[10]),bf2x87::wide(speed.z))));
+#else
         movement.z = frame.m[8] * speed.x + frame.m[10] * speed.z;
+#endif
         if (getIsSprinting())
         {
             movement.x = 0.0f;
@@ -471,8 +505,16 @@ void Soldier::updateAnimationSystems(float dt)
         else
         {
             const Mat4& frame2 = getMovementMatrix();
+#if DEDICATED && !defined(_MSC_VER)
+            movement.x=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(frame2.m[0]),bf2x87::wide(speed.x)),
+                bf2x87::mul(bf2x87::wide(frame2.m[2]),bf2x87::wide(speed.z))));
+#else
             movement.x = frame2.m[0] * speed.x + frame2.m[2] * speed.z;
+#endif
         }
+#if DEDICATED && !defined(_MSC_VER)
+        movement=soldier_contact_arithmetic::travelDirection(movement);
+#else
         const float n = movement.x * movement.x + movement.y * movement.y + movement.z * movement.z;
         if (fabsf(n - 1.0f) >= FLT_EPSILON)
         {
@@ -488,6 +530,7 @@ void Soldier::updateAnimationSystems(float dt)
                 movement.x = 0.0f; movement.y = 0.0f; movement.z = 0.0f;
             }
         }
+#endif
     }
     else
     {
@@ -501,7 +544,11 @@ void Soldier::updateAnimationSystems(float dt)
     if (IObject* const parent = L::parent(this))                              // +0x28 in a vehicle
     {
         getRotationalBundleRotation(parent, rotation);
+#if DEDICATED && !defined(_MSC_VER)
+        rotation.y=bf2x87::store(bf2x87::add(bf2x87::div(bf2x87::wide(m_facingDegrees),bf2x87::wide(360)),bf2x87::wide(rotation.y)));
+#else
         rotation.y = m_facingDegrees / 360.0f + rotation.y;                  // +0x1F0
+#endif
         if (rotation.x < -1.0f) rotation.x = -1.0f; else if (rotation.x > 1.0f) rotation.x = 1.0f;
         if (rotation.y < -1.0f) rotation.y = -1.0f; else if (rotation.y > 1.0f) rotation.y = 1.0f;
         if (rotation.z < -1.0f) rotation.z = -1.0f; else if (rotation.z > 1.0f) rotation.z = 1.0f;
@@ -533,8 +580,16 @@ void Soldier::updateAnimationSystems(float dt)
             // a jumping soldier who can fire: hold the item still and snap the direction
             syncItemMovement = false;
             movementDt = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+            if (!bf2x87::greater(bf2x87::abs(bf2x87::wide(movement.z)),bf2x87::wide(0.5f)))
+#else
             if (fabsf(movement.z) <= 0.5f)
+#endif
             {
+#if DEDICATED && !defined(_MSC_VER)
+                movement.x=movement.x>0 ? 1 : (movement.x<0 ? -1 : 0);
+                movement.z=0;
+#else
                 float side;
                 if (movement.x <= 0.0f)
                 {
@@ -546,6 +601,7 @@ void Soldier::updateAnimationSystems(float dt)
                     side = 1.0f;
                 movement.x = side;
                 movement.z = 0.0f;
+#endif
             }
             else
             {
@@ -844,6 +900,10 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     const Mat4& cam = cameraObject->getAbsoluteTransformation();             // slot 33
     const Mat4& mine = getAbsoluteTransformation();
 
+#if DEDICATED && !defined(_MSC_VER)
+    float pitchDeg=soldier_pose_arithmetic::lookAngle(&mine.m[4],&cam.m[8],false);
+    const float yawDeg=soldier_pose_arithmetic::lookAngle(&mine.m[0],&cam.m[8],true);
+#else
     float pitchSin = mine.m[5] * cam.m[9] + mine.m[4] * cam.m[8] + mine.m[6] * cam.m[10];
     if (pitchSin < -1.0f) pitchSin = -1.0f; else if (pitchSin > 1.0f) pitchSin = 1.0f;
     float pitchDeg = asinf(pitchSin) * -57.295776f;
@@ -851,6 +911,7 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     float yawSin = mine.m[1] * cam.m[9] + mine.m[0] * cam.m[8] + mine.m[2] * cam.m[10];
     if (yawSin < -1.0f) yawSin = -1.0f; else if (yawSin > 1.0f) yawSin = 1.0f;
     const float yawDeg = -asinf(yawSin) * -57.295776f;
+#endif
 
     int pose = m_pose;                                                       // +0x1FC
     if (pose == 3)
@@ -862,6 +923,10 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     {
         if (armor->getStatus() != 1)                                         // alive
         {
+#if DEDICATED && !defined(_MSC_VER)
+            if (soldier_pose_arithmetic::settle(m_headPosition.x,dt))
+                m_headPosition.y=bf2x87::store(bf2x87::add(bf2x87::wide(yawDeg),bf2x87::wide(m_headPosition.z)));
+#else
             float settle = m_headPosition.x - dt;                            // +0x234
             if (0.0f > settle)
                 settle = 0.0f;
@@ -870,6 +935,7 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
             m_headPosition.x = settle;
             if (settle == 0.0f)
                 m_headPosition.y = yawDeg + m_headPosition.z;                // +0x238 <- +0x23C
+#endif
 
             if (getActiveWeapon(0))
             {
@@ -881,6 +947,9 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
                     resetHeadMovements();
             }
 
+#if DEDICATED && !defined(_MSC_VER)
+            headYaw=soldier_pose_arithmetic::head(m_float230,m_headPosition.y,dt,*soldier_lookSmooth);
+#else
             float target = m_headPosition.y;
             const float rate = fabsf(m_float230 - target) * *soldier_lookSmooth;   // +0x230
             if (m_float230 <= target)
@@ -921,6 +990,7 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
                 m_float230 = 0.0f;
             }
             headYaw = target;
+#endif
 
             if (m_soldierLookIdleTime > 0.0f)                                // +0x240
             {
@@ -1009,27 +1079,45 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
         Mat4 handle = Mat4::getIdentity();
         handle.rotMult(ik->getRotationLeftMat(), local);                     // +0x3C
         const Vec3& positionLeft = ik->getPositionLeft();                    // +0x30
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 left=soldier_arithmetic::skeletonPoint(local.m,positionLeft);
+        handle.m[12]=left.x; handle.m[13]=left.y; handle.m[14]=left.z;
+#else
         handle.m[12] = local.m[4] * positionLeft.y + local.m[0] * positionLeft.x + local.m[8] * positionLeft.z + local.m[12];
         handle.m[13] = local.m[9] * positionLeft.z + local.m[5] * positionLeft.y + local.m[1] * positionLeft.x + local.m[13];
         handle.m[14] = positionLeft.z * local.m[10] + positionLeft.y * local.m[6] + positionLeft.x * local.m[2] + local.m[14];
+#endif
         const Vec3& poleLeft = ik->getPoleVectorLeft();                      // +0x44
         Vec3 target;
+#if DEDICATED && !defined(_MSC_VER)
+        target=soldier_pose_arithmetic::direction(local.m,poleLeft);
+#else
         target.x = local.m[8] * poleLeft.z + local.m[4] * poleLeft.y + local.m[0] * poleLeft.x;
         target.y = local.m[9] * poleLeft.z + local.m[5] * poleLeft.y + local.m[1] * poleLeft.x;
         target.z = poleLeft.z * local.m[10] + poleLeft.y * local.m[6] + poleLeft.x * local.m[2];
+#endif
         m_collisionSkeleton->applyIk(18, 19, target, handle);
 
         handle = Mat4::getIdentity();
         handle.rotMult(ik->getRotationRightMat(), local);                    // +0x58
         const Vec3& positionRight = ik->getPositionRight();                  // +0x4C
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 right=soldier_arithmetic::skeletonPoint(local.m,positionRight);
+        handle.m[12]=right.x; handle.m[13]=right.y; handle.m[14]=right.z;
+#else
         handle.m[12] = local.m[4] * positionRight.y + local.m[0] * positionRight.x + local.m[8] * positionRight.z + local.m[12];
         handle.m[13] = local.m[9] * positionRight.z + local.m[5] * positionRight.y + local.m[1] * positionRight.x + local.m[13];
         handle.m[14] = positionRight.z * local.m[10] + positionRight.y * local.m[6] + positionRight.x * local.m[2] + local.m[14];
+#endif
         const Vec3& poleRight = ik->getPoleVectorRight();                    // +0x60
         Vec3 targetRight;
+#if DEDICATED && !defined(_MSC_VER)
+        targetRight=soldier_pose_arithmetic::direction(local.m,poleRight);
+#else
         targetRight.x = local.m[8] * poleRight.z + local.m[4] * poleRight.y + local.m[0] * poleRight.x;
         targetRight.y = local.m[9] * poleRight.z + local.m[5] * poleRight.y + local.m[1] * poleRight.x;
         targetRight.z = poleRight.z * local.m[10] + poleRight.y * local.m[6] + poleRight.x * local.m[2];
+#endif
         m_collisionSkeleton->applyIk(34, 34, targetRight, handle);
     }
 
@@ -1125,6 +1213,9 @@ bool Soldier::applyCameraAnimation(const Mat4& input, Mat4& output)
 // The ELF mangling proves (float, float&, float); PE passes the reference in ECX.
 void applySpringFunction(float stiffness, float& displacement, float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    displacement=soldier_arithmetic::spring(stiffness,displacement,dt,*anim_soldier_spring_clamp);
+#else
     float step = displacement * displacement * stiffness * dt;
     if (step < *anim_soldier_spring_clamp)
         step = *anim_soldier_spring_clamp;
@@ -1140,6 +1231,7 @@ void applySpringFunction(float stiffness, float& displacement, float dt)
         if (displacement >= -0.0001f)
             displacement = 0.0f;
     }
+#endif
 }
 
 // Soldier::updateFirstPersonAnimations - ELF 0x81B3D40 (2,560 B), client PE
@@ -1183,13 +1275,24 @@ void Soldier::updateFirstPersonAnimations(float dt)
     applySpringFunction(spring.stiffness.x, displacement.x, dt);
     applySpringFunction(spring.stiffness.y, displacement.y, dt);
     applySpringFunction(spring.stiffness.z, displacement.z, dt);
+#if DEDICATED && !defined(_MSC_VER)
+    displacement.x=bf2x87::store(bf2x87::sub(bf2x87::wide(displacement.x),bf2x87::mul(
+        bf2x87::mul(bf2x87::wide(dt),bf2x87::wide(m_yawDeltaThisTick)),bf2x87::wide(spring.look.x))));
+    displacement.y=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::mul(bf2x87::wide(dt),
+        bf2x87::wide(m_pitchDeltaThisTick)),bf2x87::wide(spring.look.y)),bf2x87::wide(displacement.y)));
+#else
     displacement.x -= spring.look.x * m_yawDeltaThisTick * dt;
     displacement.y += spring.look.y * m_pitchDeltaThisTick * dt;
+#endif
 
     SoldierPhysicsNode* const node = static_cast<SoldierPhysicsNode*>(L::physicsNode(this));
     Vec3 speed = node->getAbsolutePositionalSpeed();
     Vec3 tangent = { 0.0f, 0.0f, 0.0f };
     node->getCollidingMeshTangentSpeed(tangent);
+#if DEDICATED && !defined(_MSC_VER)
+    speed=soldier_pose_arithmetic::tangentAdjusted(speed,tangent);
+    soldier_pose_arithmetic::moveSpring(displacement,speed,movement.m,spring.move,dt);
+#else
     if (!(std::fabs(tangent.x) <= FLT_EPSILON
           && std::fabs(tangent.y) <= FLT_EPSILON
           && std::fabs(tangent.z) <= FLT_EPSILON))
@@ -1208,19 +1311,39 @@ void Soldier::updateFirstPersonAnimations(float dt)
            + speed.x * movement.m[8]) * spring.move.z * dt;
     displacement.y += (speed.z * movement.m[6] + speed.y * movement.m[5]
                        + speed.x * movement.m[4]) * spring.move.y * dt;
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x081B4124..0x081B418B: recoil*dt and the three spring
+    // products stay live through their displacement additions.
+    // [CHOSEN, not recovered] Divided by the tick scale, as in the other arm (1.0 at 30 Hz).
+    const auto recoil=bf2x87::div(bf2x87::mul(getRecoilExtended(true),bf2x87::wide(dt)),
+                                  bf2x87::wide(tickrate::retailTickScale()));
+    const auto springX=bf2x87::add(bf2x87::mul(bf2x87::wide(spring.fire.x),recoil),bf2x87::wide(displacement.x));
+    displacement.x=bf2x87::store(springX);
+    displacement.y=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(spring.fire.y),recoil),bf2x87::wide(displacement.y)));
+    displacement.z=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(spring.fire.z),recoil),bf2x87::wide(displacement.z)));
+#else
     // [CHOSEN, not recovered] getPitchRecoil is a per-tick increment, scaled by 30 / rate away from 30 Hz;
     // dividing by that scale keeps this visual spring kick as at 30 Hz. 1.0 at 30 Hz.
     const float recoil = getPitchRecoil() * dt / tickrate::retailTickScale();
     displacement.x += spring.fire.x * recoil;
     displacement.y += spring.fire.y * recoil;
     displacement.z += spring.fire.z * recoil;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081B4192 compares X's live addition; Y and Z have already spilled.
+    displacement.x=bf2x87::store(soldier_pose_arithmetic::unit(springX));
+    displacement.y=bf2x87::store(soldier_pose_arithmetic::unit(bf2x87::wide(displacement.y)));
+    displacement.z=bf2x87::store(soldier_pose_arithmetic::unit(bf2x87::wide(displacement.z)));
+#else
     for (int axis = 0; axis != 3; ++axis)
     {
         float& value = component(displacement, axis);
         if (value >= 1.0f) value = 1.0f;
         if (value < -1.0f) value = -1.0f;
     }
+#endif
 
     Mat4 root = Mat4::getIdentity();
     root.mult(m_soldierTemplate->m_bone0InverseTransform, cameraTransformation);
@@ -1234,6 +1357,10 @@ void Soldier::updateFirstPersonAnimations(float dt)
         if (fov < cameraFov && zoomFov > 0.0f)
         {
             player->getEndFov();                       // shipped call, result discarded
+#if DEDICATED && !defined(_MSC_VER)
+            amplitude=soldier_pose_arithmetic::zoomAmplitude(amplitude,spring.zoomDamping,*anim_soldier_spring_zoom_factor,
+                fov,cameraFov,zoomFov);
+#else
             const float zoom = 1.0f - (fov - zoomFov) / (cameraFov - zoomFov);
             Vec3 damping = spring.zoomDamping;
             damping.x *= *anim_soldier_spring_zoom_factor;
@@ -1246,11 +1373,15 @@ void Soldier::updateFirstPersonAnimations(float dt)
             amplitude.x = damping.x * amplitude.x * zoom + unzoomed * amplitude.x;
             amplitude.y = damping.y * amplitude.y * zoom + unzoomed * amplitude.y;
             amplitude.z = damping.z * amplitude.z * zoom + unzoomed * amplitude.z;
+#endif
         }
     }
     if (std::fabs(amplitude.x) < 0.001f) amplitude.x = 0.0f;
     if (std::fabs(amplitude.y) < 0.001f) amplitude.y = 0.0f;
     if (std::fabs(amplitude.z) < 0.001f) amplitude.z = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    soldier_pose_arithmetic::offsetSpring(root.m,cameraTransformation.m,amplitude,displacement);
+#else
     const Vec3 offset = { amplitude.x * displacement.x, amplitude.y * displacement.y,
                           amplitude.z * displacement.z };
     root.m[12] += offset.z * cameraTransformation.m[8] + offset.y * cameraTransformation.m[4]
@@ -1259,6 +1390,7 @@ void Soldier::updateFirstPersonAnimations(float dt)
                 + offset.y * cameraTransformation.m[5];
     root.m[14] += offset.x * cameraTransformation.m[2] + offset.z * cameraTransformation.m[10]
                 + offset.y * cameraTransformation.m[6];
+#endif
     characterSkeleton(this, m_characterMode, m_animSkeleton, m_collisionSkeleton)->transform(&root, -1);
 }
 
@@ -1331,8 +1463,12 @@ void Soldier::enableRagDoll()
     Vec3 velocity = node->getAbsolutePositionalSpeed();
     {
         const Vec3& local = node->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        if (soldier_pose_arithmetic::preferLocal(local,velocity))
+#else
         if (sqrtf(local.x * local.x + local.y * local.y + local.z * local.z)
             > sqrtf(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z) * 1.5f)
+#endif
             velocity = local;
     }
     // ELF 0x081B67CF: an unsigned comparison (cmp, jae).
@@ -1359,8 +1495,12 @@ void Soldier::enableRagDoll()
     if (!gameLogic->isServer() && player)
         m_ragDoll->setIsClient(true);
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::greater(soldier_contact_arithmetic::squaredXYZ(soldier_contact_arithmetic::load(m_explosionForce)),bf2x87::wide(0)))
+#else
     if (m_explosionForce.x * m_explosionForce.x + m_explosionForce.y * m_explosionForce.y
         + m_explosionForce.z * m_explosionForce.z > 0.0f)
+#endif
     {
         m_ragDoll->addForce(-2, m_explosionForce);
         m_explosionForce.x = 0.0f;
@@ -1376,16 +1516,27 @@ void Soldier::enableRagDoll()
         float rz = 0.0f, rx = 0.0f, ry = 0.0f;
         getRotationZXY(m_mat33C, rz, rx, ry);
         Mat4 yaw = Mat4::getIdentity();
+#if DEDICATED && !defined(_MSC_VER)
+        setRotationZXY(yaw, -0.0f, -0.0f, ry);
+#else
         setRotationZXY(yaw, 0.0f, 0.0f, ry);
+#endif
         const float x = m_float330;
         const float y = m_float334[0];
         const float z = m_float334[1];
+#if DEDICATED && !defined(_MSC_VER)
+        const auto rotated=soldier_contact_arithmetic::rotated(yaw.m,{bf2x87::wide(x),bf2x87::wide(y),bf2x87::wide(z)});
+        m_float330=bf2x87::store(rotated.x);
+        m_float334[0]=bf2x87::store(rotated.y);
+        m_float334[1]=bf2x87::store(rotated.z);
+#else
         const float nx = yaw.m[4] * y + yaw.m[0] * x + yaw.m[8] * z;
         const float ny = yaw.m[5] * y + yaw.m[1] * x + yaw.m[9] * z;
         const float nz = y * yaw.m[6] + x * yaw.m[2] + z * yaw.m[10];
         m_float330 = nx;
         m_float334[0] = ny;
         m_float334[1] = nz;
+#endif
     }
     m_float318 = m_mat33C.m[12];
     m_float31C[0] = m_mat33C.m[13];
@@ -1460,8 +1611,12 @@ void Soldier::triggerDieAnimation()
         return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::greater(soldier_contact_arithmetic::squaredXYZ(soldier_contact_arithmetic::load(m_explosionForce)),bf2x87::wide(0)))
+#else
     if (m_explosionForce.x * m_explosionForce.x + m_explosionForce.y * m_explosionForce.y
         + m_explosionForce.z * m_explosionForce.z > 0.0f)
+#endif
         return;
 
     IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent());     // +0x3C
@@ -1471,8 +1626,14 @@ void Soldier::triggerDieAnimation()
     int bone = 47;
     const Vec3* force = &forward;
     Vec3 scaled;
+#if DEDICATED && !defined(_MSC_VER)
+    if (*rd_hitForce==0.0f || !bf2x87::greater(bf2x87::add(bf2x87::mul(bf2x87::wide(direction.z),bf2x87::wide(direction.z)),
+        bf2x87::add(bf2x87::mul(bf2x87::wide(direction.y),bf2x87::wide(direction.y)),
+            bf2x87::mul(bf2x87::wide(direction.x),bf2x87::wide(direction.x)))),bf2x87::wide(0)))
+#else
     if (*rd_hitForce == 0.0f
         || direction.z * direction.z + direction.y * direction.y + direction.x * direction.x <= 0.0f)
+#endif
     {
         // the facing, on the head
     }
@@ -1484,6 +1645,9 @@ void Soldier::triggerDieAnimation()
             hitBone = lastHit;
         if (direction.y < 0.0f)
             direction.y = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        scaled=soldier_pose_arithmetic::hitForce(direction,*rd_hitUp,*rd_hitForce);
+#else
         normalizeHitDirection(direction);
         direction.y *= *rd_hitUp;
         normalizeHitDirection(direction);
@@ -1491,6 +1655,7 @@ void Soldier::triggerDieAnimation()
         scaled.x = direction.x * h;
         scaled.y = direction.y * h;
         scaled.z = direction.z * h;
+#endif
         switch (hitBone)
         {
         case 1:                 bone = 1;  break;
@@ -1511,6 +1676,7 @@ void Soldier::triggerDieAnimation()
 
 // Restores an animated soldier from the ragdoll pose and reenables its physics.
 // Requires both animation systems and physics components; destroys parked objects before clearing their ids.
+// BF2.exe 0x0061D450; dedicated PE 0x005BC6D0; ELF 0x081B75C0.
 void Soldier::reviveAnimations()
 {
     if (m_ragDoll)
@@ -1538,6 +1704,11 @@ void Soldier::reviveAnimations()
         forward.z = 0.0f;
         right.makeOrthonormalBasis(forward, frameUp);          // return deliberately ignored
 
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x081B79A3..0x081B79E0 subtracts all three translation components.
+        revivedTransformation.m[12] -= 0.0f;
+        revivedTransformation.m[14] -= 0.0f;
+#endif
         revivedTransformation.m[13] -= -1.0f;                 // shipped spelling: move up 1 m
         setAbsoluteTransformation(revivedTransformation);
 

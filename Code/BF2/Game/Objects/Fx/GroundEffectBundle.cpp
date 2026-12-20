@@ -2,6 +2,8 @@
 // effect where it meets an object or the terrain. Created only by client factories; the
 // dedicated ELF carries the class but its template never instantiates it.
 #include "GroundEffectBundle.h"
+#include "EffectMotionArithmetic.h"
+#include "../Game/AreaDistanceArithmetic.h"
 #include "../TemplateLeaves.h"                         // GroundEffectBundleTemplate::m_maxTriggerDistance
 #include "../ObjectLayoutAccess.h"
 #include "../../IGameLogic.h"                          // gameLogic->playCollisionEffect (+0x110)
@@ -52,14 +54,23 @@ void GroundEffectBundle::calculateCurrentDistanceAndEffectPosition()
     Vec3 hitPoint = { 0.0f, 0.0f, 0.0f };
     Vec3 hitNormal = { 0.0f, 0.0f, 0.0f };
     int hitMaterial = -1;
-    const float distance = objectTemplate->m_maxTriggerDistance;          // ELF +0x164 / PE +0x210
+    const float distance =
+#if DEDICATED && !defined(_MSC_VER)
+        effect_motion_arithmetic::load(objectTemplate->m_maxTriggerDistance); // ELF 08202B0C
+#else
+        objectTemplate->m_maxTriggerDistance;          // ELF +0x164 / PE +0x210
+#endif
 
     const Vec3 down = { 0.0f, -1.0f, 0.0f };
     const Mat4& transform = getVisualAbsoluteTransformation();             // ELF +0x90 / PE +0x8C
     Vec3 direction;
+#if DEDICATED && !defined(_MSC_VER)
+    direction=effect_motion_arithmetic::downDirection(transform,distance);
+#else
     direction.x = (transform.m[8] * down.z + transform.m[0] * down.x + transform.m[4] * down.y) * distance;
     direction.y = (transform.m[1] * down.x + transform.m[5] * down.y + transform.m[9] * down.z) * distance;
     direction.z = (transform.m[2] * down.x + transform.m[6] * down.y + transform.m[10] * down.z) * distance;
+#endif
 
     IObject* hitObject = 0;
     // The Boolean result is ignored; the hit object decides (ELF 0x8202C08 / PE 0x646C68).
@@ -69,7 +80,13 @@ void GroundEffectBundle::calculateCurrentDistanceAndEffectPosition()
     if (!hitObject)
     {
         const Vec3& from = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 to={bf2x87::store(bf2x87::add(bf2x87::wide(direction.x),bf2x87::wide(from.x))),
+                       bf2x87::store(bf2x87::add(bf2x87::wide(direction.y),bf2x87::wide(from.y))),
+                       bf2x87::store(bf2x87::add(bf2x87::wide(direction.z),bf2x87::wide(from.z)))};
+#else
         const Vec3 to = { direction.x + from.x, direction.y + from.y, direction.z + from.z };
+#endif
         float hitFraction;
         unsigned char terrainMaterial;
         if (!static_cast<IHeightmapCluster*>(heightmapCluster)->intersectRayInWorldCoords(
@@ -80,12 +97,17 @@ void GroundEffectBundle::calculateCurrentDistanceAndEffectPosition()
     }
 
     const Vec3& position = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    if (!bf2x87::lessEqual(area_distance_arithmetic::distance(hitPoint,position),
+                          bf2x87::wide(objectTemplate->m_maxTriggerDistance))) return;
+#else
     const float dx = position.x - hitPoint.x;
     const float dy = position.y - hitPoint.y;
     const float dz = position.z - hitPoint.z;
     // Ordered `<=` in both images (PE `fcomp; test ah, 0x41; jp`): a NaN distance plays nothing.
     if (!(std::sqrt(dx * dx + dy * dy + dz * dz) <= objectTemplate->m_maxTriggerDistance))
         return;
+#endif
 
     // [CHOSEN, not recovered] Retail fix "GroundEffectBundle plays the effect of the ground
     // material it hits" (docs/retail-fixes.md). Retail asks the (template material, 0) cell and

@@ -12,6 +12,7 @@
 #include "../Game/EngineBase.h"              // EngineBase::getEngineType (+0x1AC) - typed
 #include "../../../Physics/IResponsePhysics.h"   // getPermanentGrip (+0x80) - the +0x48 field's type
 #include "../../../Physics/PhysicsSpring.h"       // native m_deflection / m_wheelSpin payload
+#include "../../../Physics/SpringStateArithmetic.h"
 #include "../../../Math/Mat4.h"
 #include "../../../IO/BitStream.h"           // the wire pair
 #include "../../../Core/Debug.h"             // setNetUpdate's attested "error reading data" site
@@ -63,6 +64,7 @@ SpringNetworkable::SpringNetworkable()
 
 // D2/D1 0x824C0B0/0x824C100, 65 B each: revector both vptrs, delete[] the ring when there is one
 // (and null it), then NetworkableBase's chain.
+// BF2.exe 0x00634FC0; bf2_w32ded.exe 0x005E7000.
 SpringNetworkable::~SpringNetworkable()
 {
     if (m_baselines)
@@ -174,9 +176,13 @@ void SpringNetworkable::updateStateMask(unsigned int* stateMask)
     const Vec3& next = ring[m_next].position;
     const Vec3& prev = ring[m_prev].position;
     const float eps  = 1.1920929e-7f;
+#if DEDICATED && !defined(_MSC_VER)
+    const bool same=spring_state_arithmetic::unchanged(next,prev);
+#else
     const bool same  = std::fabs(next.x - prev.x) <= eps
                     && std::fabs(next.y - prev.y) <= eps
                     && std::fabs(next.z - prev.z) <= eps;
+#endif
     if (!same)
         *stateMask |= 0x01;                         // the only bit this class ever sets
 
@@ -236,10 +242,14 @@ bool SpringNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
                 }
                 if (inRange)
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    unsigned int q=spring_state_arithmetic::pack(rec.trailing);
+#else
                     double t = (static_cast<double>(rec.trailing) / 256.0 + 1.0) * 0.5;
                     if (t < 0.0)      t = 0.0;
                     else if (t > 1.0) t = 1.0;
                     unsigned int q = static_cast<unsigned int>(t * 65535.0);     // truncation
+#endif
                     stream.writeBits(&q, 16);
                 }
             }
@@ -295,11 +305,15 @@ void SpringNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
                     {
                         unsigned int q = 0;
                         stream.readBits(&q, 16);
+#if DEDICATED && !defined(_MSC_VER)
+                        rec.trailing=spring_state_arithmetic::unpack(q);
+#else
                         const float t = static_cast<float>(q / 65535.0);
                         double f = static_cast<double>(t) + static_cast<double>(t) - 1.0;
                         if (!(std::fabs(f) > 3.0518044e-05))                     // one quantum
                             f = 0.0;
                         rec.trailing = static_cast<float>(f * 256.0);
+#endif
                         spring->m_wheelSpin = rec.trailing;                     // applied NOW
                     }
                 }
@@ -346,6 +360,7 @@ void SpringNetworkable::dumpState(int)
 }
 
 // 0x30 - forty-eight bits of descriptor headroom.
+// BF2.exe 0x0054D343; dedicated PE 0x0047C0F0; ELF 0x0824CDB0.
 unsigned int SpringNetworkable::getMinimumBitSize() const
 {
     return 48;

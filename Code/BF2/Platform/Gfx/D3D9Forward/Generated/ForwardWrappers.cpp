@@ -37,6 +37,10 @@ sub::IDirect3DDevice9* Adopt_IDirect3DDevice9(real::IDirect3DDevice9* r);
 real::IDirect3DDevice9* Real_IDirect3DDevice9(sub::IDirect3DDevice9* p);
 sub::ID3DXBuffer* Adopt_ID3DXBuffer(real::ID3DXBuffer* r);
 real::ID3DXBuffer* Real_ID3DXBuffer(sub::ID3DXBuffer* p);
+sub::ID3DXLine* Adopt_ID3DXLine(real::ID3DXLine* r);
+real::ID3DXLine* Real_ID3DXLine(sub::ID3DXLine* p);
+sub::ID3DXEffectPool* Adopt_ID3DXEffectPool(real::ID3DXEffectPool* r);
+real::ID3DXEffectPool* Real_ID3DXEffectPool(sub::ID3DXEffectPool* p);
 sub::ID3DXEffect* Adopt_ID3DXEffect(real::ID3DXEffect* r);
 real::ID3DXEffect* Real_ID3DXEffect(sub::ID3DXEffect* p);
 sub::ID3DXEffectCompiler* Adopt_ID3DXEffectCompiler(real::ID3DXEffectCompiler* r);
@@ -1119,6 +1123,86 @@ public:
     }
 };
 
+class Fwd_ID3DXLine final : public FwdBase<Fwd_ID3DXLine, sub::ID3DXLine, real::ID3DXLine> {
+public:
+    explicit Fwd_ID3DXLine(real::ID3DXLine* r) : FwdBase(r) {}
+    HRESULT STDMETHODCALLTYPE GetDevice(sub::IDirect3DDevice9** a0) override {
+        real::IDirect3DDevice9* o0 = nullptr;
+        auto r = real_->GetDevice(a0 ? &o0 : nullptr);
+        if (a0) *a0 = Adopt_IDirect3DDevice9(o0);
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE Begin() override {
+        auto r = real_->Begin();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE Draw(const sub::D3DXVECTOR2* a0, DWORD a1, sub::D3DCOLOR a2) override {
+        auto r = real_->Draw(reinterpret_cast<const real::D3DXVECTOR2*>(a0), a1, a2);
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE DrawTransform(const sub::D3DXVECTOR3* a0, DWORD a1, const sub::D3DXMATRIX* a2, sub::D3DCOLOR a3) override {
+        auto r = real_->DrawTransform(reinterpret_cast<const real::D3DXVECTOR3*>(a0), a1, reinterpret_cast<const real::D3DXMATRIX*>(a2), a3);
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE SetPattern(DWORD a0) override {
+        auto r = real_->SetPattern(a0);
+        return r;
+    }
+    DWORD STDMETHODCALLTYPE GetPattern() override {
+        auto r = real_->GetPattern();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE SetPatternScale(FLOAT a0) override {
+        auto r = real_->SetPatternScale(a0);
+        return r;
+    }
+    FLOAT STDMETHODCALLTYPE GetPatternScale() override {
+        auto r = real_->GetPatternScale();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE SetWidth(FLOAT a0) override {
+        auto r = real_->SetWidth(a0);
+        return r;
+    }
+    FLOAT STDMETHODCALLTYPE GetWidth() override {
+        auto r = real_->GetWidth();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE SetAntialias(BOOL a0) override {
+        auto r = real_->SetAntialias(a0);
+        return r;
+    }
+    BOOL STDMETHODCALLTYPE GetAntialias() override {
+        auto r = real_->GetAntialias();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE SetGLLines(BOOL a0) override {
+        auto r = real_->SetGLLines(a0);
+        return r;
+    }
+    BOOL STDMETHODCALLTYPE GetGLLines() override {
+        auto r = real_->GetGLLines();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE End() override {
+        auto r = real_->End();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE OnLostDevice() override {
+        auto r = real_->OnLostDevice();
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE OnResetDevice() override {
+        auto r = real_->OnResetDevice();
+        return r;
+    }
+};
+
+class Fwd_ID3DXEffectPool final : public FwdBase<Fwd_ID3DXEffectPool, sub::ID3DXEffectPool, real::ID3DXEffectPool> {
+public:
+    explicit Fwd_ID3DXEffectPool(real::ID3DXEffectPool* r) : FwdBase(r) {}
+};
+
 class Fwd_ID3DXEffect final : public FwdBase<Fwd_ID3DXEffect, sub::ID3DXEffect, real::ID3DXEffect> {
 public:
     explicit Fwd_ID3DXEffect(real::ID3DXEffect* r) : FwdBase(r) {}
@@ -1345,7 +1429,9 @@ public:
         return r;
     }
     HRESULT STDMETHODCALLTYPE GetPool(sub::ID3DXEffectPool** a0) override {
-        auto r = real_->GetPool(reinterpret_cast<real::ID3DXEffectPool**>(a0));
+        real::ID3DXEffectPool* o0 = nullptr;
+        auto r = real_->GetPool(a0 ? &o0 : nullptr);
+        if (a0) *a0 = Adopt_ID3DXEffectPool(o0);
         return r;
     }
     HRESULT STDMETHODCALLTYPE SetTechnique(sub::D3DXHANDLE a0) override {
@@ -1921,6 +2007,10 @@ sub::IDirect3DDevice9* Adopt_IDirect3DDevice9(real::IDirect3DDevice9* r) { retur
 real::IDirect3DDevice9* Real_IDirect3DDevice9(sub::IDirect3DDevice9* p) { return p ? static_cast<Fwd_IDirect3DDevice9*>(p)->real_ : nullptr; }
 sub::ID3DXBuffer* Adopt_ID3DXBuffer(real::ID3DXBuffer* r) { return AdoptT<Fwd_ID3DXBuffer, sub::ID3DXBuffer>(r); }
 real::ID3DXBuffer* Real_ID3DXBuffer(sub::ID3DXBuffer* p) { return p ? static_cast<Fwd_ID3DXBuffer*>(p)->real_ : nullptr; }
+sub::ID3DXLine* Adopt_ID3DXLine(real::ID3DXLine* r) { return AdoptT<Fwd_ID3DXLine, sub::ID3DXLine>(r); }
+real::ID3DXLine* Real_ID3DXLine(sub::ID3DXLine* p) { return p ? static_cast<Fwd_ID3DXLine*>(p)->real_ : nullptr; }
+sub::ID3DXEffectPool* Adopt_ID3DXEffectPool(real::ID3DXEffectPool* r) { return AdoptT<Fwd_ID3DXEffectPool, sub::ID3DXEffectPool>(r); }
+real::ID3DXEffectPool* Real_ID3DXEffectPool(sub::ID3DXEffectPool* p) { return p ? static_cast<Fwd_ID3DXEffectPool*>(p)->real_ : nullptr; }
 sub::ID3DXEffect* Adopt_ID3DXEffect(real::ID3DXEffect* r) { return AdoptT<Fwd_ID3DXEffect, sub::ID3DXEffect>(r); }
 real::ID3DXEffect* Real_ID3DXEffect(sub::ID3DXEffect* p) { return p ? static_cast<Fwd_ID3DXEffect*>(p)->real_ : nullptr; }
 sub::ID3DXEffectCompiler* Adopt_ID3DXEffectCompiler(real::ID3DXEffectCompiler* r) { return AdoptT<Fwd_ID3DXEffectCompiler, sub::ID3DXEffectCompiler>(r); }
@@ -1976,6 +2066,10 @@ static const GUID& Iid_IDirect3DDevice9() { return BF2_FWD_IID_IDirect3DDevice9;
 static void* AdoptVoid_IDirect3DDevice9(void* p) { return Adopt_IDirect3DDevice9(static_cast<real::IDirect3DDevice9*>(p)); }
 static const GUID& Iid_ID3DXBuffer() { return BF2_FWD_IID_ID3DXBuffer; }
 static void* AdoptVoid_ID3DXBuffer(void* p) { return Adopt_ID3DXBuffer(static_cast<real::ID3DXBuffer*>(p)); }
+static const GUID& Iid_ID3DXLine() { return BF2_FWD_IID_ID3DXLine; }
+static void* AdoptVoid_ID3DXLine(void* p) { return Adopt_ID3DXLine(static_cast<real::ID3DXLine*>(p)); }
+static const GUID& Iid_ID3DXEffectPool() { return BF2_FWD_IID_ID3DXEffectPool; }
+static void* AdoptVoid_ID3DXEffectPool(void* p) { return Adopt_ID3DXEffectPool(static_cast<real::ID3DXEffectPool*>(p)); }
 static const GUID& Iid_ID3DXEffect() { return BF2_FWD_IID_ID3DXEffect; }
 static void* AdoptVoid_ID3DXEffect(void* p) { return Adopt_ID3DXEffect(static_cast<real::ID3DXEffect*>(p)); }
 static const GUID& Iid_ID3DXEffectCompiler() { return BF2_FWD_IID_ID3DXEffectCompiler; }
@@ -2002,6 +2096,8 @@ static const IidEntry kIids[] = {
     { &Iid_IDirect3DQuery9, &AdoptVoid_IDirect3DQuery9 },
     { &Iid_IDirect3DDevice9, &AdoptVoid_IDirect3DDevice9 },
     { &Iid_ID3DXBuffer, &AdoptVoid_ID3DXBuffer },
+    { &Iid_ID3DXLine, &AdoptVoid_ID3DXLine },
+    { &Iid_ID3DXEffectPool, &AdoptVoid_ID3DXEffectPool },
     { &Iid_ID3DXEffect, &AdoptVoid_ID3DXEffect },
     { &Iid_ID3DXEffectCompiler, &AdoptVoid_ID3DXEffectCompiler },
     { &Iid_ID3DXMesh, &AdoptVoid_ID3DXMesh },
@@ -2046,6 +2142,10 @@ extern "C" void* bf2fwd_adopt_IDirect3DDevice9(void* r) { return bf2fwd::Adopt_I
 extern "C" void* bf2fwd_real_IDirect3DDevice9(void* p) { return bf2fwd::Real_IDirect3DDevice9(static_cast<sub::IDirect3DDevice9*>(p)); }
 extern "C" void* bf2fwd_adopt_ID3DXBuffer(void* r) { return bf2fwd::Adopt_ID3DXBuffer(static_cast<real::ID3DXBuffer*>(r)); }
 extern "C" void* bf2fwd_real_ID3DXBuffer(void* p) { return bf2fwd::Real_ID3DXBuffer(static_cast<sub::ID3DXBuffer*>(p)); }
+extern "C" void* bf2fwd_adopt_ID3DXLine(void* r) { return bf2fwd::Adopt_ID3DXLine(static_cast<real::ID3DXLine*>(r)); }
+extern "C" void* bf2fwd_real_ID3DXLine(void* p) { return bf2fwd::Real_ID3DXLine(static_cast<sub::ID3DXLine*>(p)); }
+extern "C" void* bf2fwd_adopt_ID3DXEffectPool(void* r) { return bf2fwd::Adopt_ID3DXEffectPool(static_cast<real::ID3DXEffectPool*>(r)); }
+extern "C" void* bf2fwd_real_ID3DXEffectPool(void* p) { return bf2fwd::Real_ID3DXEffectPool(static_cast<sub::ID3DXEffectPool*>(p)); }
 extern "C" void* bf2fwd_adopt_ID3DXEffect(void* r) { return bf2fwd::Adopt_ID3DXEffect(static_cast<real::ID3DXEffect*>(r)); }
 extern "C" void* bf2fwd_real_ID3DXEffect(void* p) { return bf2fwd::Real_ID3DXEffect(static_cast<sub::ID3DXEffect*>(p)); }
 extern "C" void* bf2fwd_adopt_ID3DXEffectCompiler(void* r) { return bf2fwd::Adopt_ID3DXEffectCompiler(static_cast<real::ID3DXEffectCompiler*>(r)); }

@@ -1,5 +1,6 @@
 // Player input action storage.
 #include "PlayerAction.h"
+#include "PlayerActionArithmetic.h"
 #include "../../IO/Input/PlayerInput.h"
 #include "../../Core/Debug.h"
 
@@ -29,8 +30,11 @@ const float kPressedThreshold = 0.5f;   // ds:0x888B170, compared with fucomip -
 
 // Quantizes an axis to hundredths by truncating through a signed short. Clamps the
 // scaled value symmetrically to ±32767, excluding the most-negative short value.
-float convertAxisToInternalResolution(float value)
+ActionAxisResult convertAxisToInternalResolution(float value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return action_arithmetic::quantize(value);
+#else
     float scaled = value * 100.0f;                  // ds:0x88844B8 = 100.0f
 
     if (scaled > 32767.0f)                          // ds:0x888B3A0
@@ -39,6 +43,7 @@ float convertAxisToInternalResolution(float value)
         scaled = -32767.0f;
 
     return (float)(short)(int)scaled / 100.0f;
+#endif
 }
 
 // Stores the mapped input as a quantized short; unmapped input stores zero. Requires
@@ -59,7 +64,11 @@ void PlayerAction::setAxis(const io::PlayerInput& input, int axis)
             value = input.inputs[axis];
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    m_axis[axis] = action_arithmetic::encodeQuantized(convertAxisToInternalResolution(value));
+#else
     m_axis[axis] = (short)(int)(convertAxisToInternalResolution(value) * 100.0f);
+#endif
 }
 
 // Copies action fields in their defined order while leaving tail padding untouched.
@@ -177,7 +186,11 @@ void setInput(io::PlayerInput& input, int idx, bool pressed)
 void PlayerAction::getAxis(io::PlayerInput& out, int axis) const
 {
     setInputIsMapped(out, axis, true);
+#if DEDICATED && !defined(_MSC_VER)
+    setInput(out,axis,bf2x87::store(bf2x87::div(bf2x87::wide(m_axis[axis]),bf2x87::wide(100))));
+#else
     setInput(out, axis, (float)m_axis[axis] / 100.0f);   // ds:0x88844B8 = 100.0f
+#endif
 }
 
 // Expands an action into player input, zeroing input values before decoding axes and buttons.

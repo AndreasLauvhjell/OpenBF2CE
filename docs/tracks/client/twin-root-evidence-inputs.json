@@ -1,0 +1,10 @@
+{
+  "image_sha256": [
+    "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae"
+  ],
+  "exception_runtime_sha256": "8094af5ee310714caebccaeee7769ffb08048503ba478b879edfef5f1a24fefe",
+  "passing": 4598,
+  "refusals": 5317,
+  "admissions": 15
+}

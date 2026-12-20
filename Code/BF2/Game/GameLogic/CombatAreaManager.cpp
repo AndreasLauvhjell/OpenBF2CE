@@ -30,8 +30,8 @@ CombatAreaManager::CombatAreaManager()
     , m_vehicleDamage()
     , m_vehicleTimers()
 {
-    m_vehicleTimers.insert(std::make_pair(0, 10.0f));
-    m_vehicleTimers.insert(std::make_pair(2, 10.0f));
+    m_vehicleTimers.insert(std::make_pair(static_cast<world::VehicleCategory>(0), 10.0f));
+    m_vehicleTimers.insert(std::make_pair(static_cast<world::VehicleCategory>(2), 10.0f));
 
     if (!m_instance)                   // first wins
         m_instance = this;
@@ -67,8 +67,8 @@ void CombatAreaManager::reset()
 
     m_vehicleDamage.clear();                                          // +0x1C
     m_vehicleTimers.clear();                                          // +0x28
-    m_vehicleTimers.insert(std::make_pair(0, 10.0f));
-    m_vehicleTimers.insert(std::make_pair(2, 10.0f));
+    m_vehicleTimers.insert(std::make_pair(static_cast<world::VehicleCategory>(0), 10.0f));
+    m_vehicleTimers.insert(std::make_pair(static_cast<world::VehicleCategory>(2), 10.0f));
 
     m_activeArea         = 0;
     m_useCombatAreas = false;                                         // +0x10, the byte
@@ -159,15 +159,15 @@ float CombatAreaManager::getTimeAllowedOutside(world::IObject* object)
         world::object_detail::LayoutAccess::objectTemplate(object);          // raw +0x14
 
     // 4 == VCNoVehicleCategory - the value the ELF loads before the optional override.
-    int category = 4;
+    world::VehicleCategory category = static_cast<world::VehicleCategory>(4);
     const world::IPlayerControlObjectTemplate* pcoTemplate =
         static_cast<const world::IPlayerControlObjectTemplate*>(
             objectTemplate->queryInterface(world::IID_IPlayerControlObjectTemplate));   // +0x0C
     if (pcoTemplate)
-        category = pcoTemplate->getVehicleCategory();                        // +0x24
+        category = static_cast<world::VehicleCategory>(pcoTemplate->getVehicleCategory()); // +0x24
 
     // the lookup precedes the ladder test and is discarded on that arm - see the block above.
-    const std::map<int, float>::const_iterator entry = m_vehicleTimers.find(category);
+    const std::map<world::VehicleCategory, float>::const_iterator entry = m_vehicleTimers.find(category);
 
     if (objectTemplate->getClassID() == world::CID_LadderContainerTemplate)  // +0x10
         return m_defaultTimeAllowedOutside;
@@ -188,14 +188,14 @@ float CombatAreaManager::getDamage(world::IObject* object)
         world::object_detail::LayoutAccess::objectTemplate(object);          // raw +0x14
 
     // 4 == VCNoVehicleCategory - the value the ELF loads before the optional override.
-    int category = 4;
+    world::VehicleCategory category = static_cast<world::VehicleCategory>(4);
     const world::IPlayerControlObjectTemplate* pcoTemplate =
         static_cast<const world::IPlayerControlObjectTemplate*>(
             objectTemplate->queryInterface(world::IID_IPlayerControlObjectTemplate));   // +0x0C
     if (pcoTemplate)
-        category = pcoTemplate->getVehicleCategory();                        // +0x24
+        category = static_cast<world::VehicleCategory>(pcoTemplate->getVehicleCategory()); // +0x24
 
-    const std::map<int, float>::const_iterator entry = m_vehicleDamage.find(category);
+    const std::map<world::VehicleCategory, float>::const_iterator entry = m_vehicleDamage.find(category);
     if (entry == m_vehicleDamage.end())
         return m_defaultDamage;
     return entry->second;
@@ -279,10 +279,10 @@ std::string CombatAreaManager::getActiveCombatAreaName()
 }
 
 // Set the damage override for a vehicle category, replacing any previous value.
-// BF2.exe 0x004EB6A0.
-void CombatAreaManager::addVehicleDamage(int vehicleCategory, float damage)
+// BF2.exe 0x004EB6A0; ELF 0x081256F0.
+void CombatAreaManager::addVehicleDamage(world::VehicleCategory vehicleCategory, float damage)
 {
-    std::map<int, float>::iterator entry = m_vehicleDamage.find(vehicleCategory);   // +0x1C
+    std::map<world::VehicleCategory, float>::iterator entry = m_vehicleDamage.find(vehicleCategory); // +0x1C
     if (entry == m_vehicleDamage.end())
         m_vehicleDamage.insert(std::make_pair(vehicleCategory, damage));
     else
@@ -290,10 +290,10 @@ void CombatAreaManager::addVehicleDamage(int vehicleCategory, float damage)
 }
 
 // Set the grace period in seconds for a vehicle category, replacing any previous value.
-// BF2.exe 0x004EB640.
-void CombatAreaManager::addVehicleTimer(int vehicleCategory, float seconds)
+// BF2.exe 0x004EB640; ELF 0x08125670.
+void CombatAreaManager::addVehicleTimer(world::VehicleCategory vehicleCategory, float seconds)
 {
-    std::map<int, float>::iterator entry = m_vehicleTimers.find(vehicleCategory);   // +0x28
+    std::map<world::VehicleCategory, float>::iterator entry = m_vehicleTimers.find(vehicleCategory); // +0x28
     if (entry == m_vehicleTimers.end())
         m_vehicleTimers.insert(std::make_pair(vehicleCategory, seconds));
     else

@@ -3,6 +3,7 @@
 // Script order and event registration are part of the content contract.
 
 #include "GameLogic.h"
+#include "../../Platform/X87Compat.h"
 #include "../Main/Game.h"        // isDedicated - loadCallback's client/server split
 #if !DEDICATED
 #include "../VoipClient/BF2VoipClient.h"   // bf2VoipClient (ds:0x9A4DA0)
@@ -1700,7 +1701,13 @@ world::IObject* GameLogic::findBestTargetObject(
             if (cosine < -1.0f)
                 cosine = -1.0f;
         }
-        const float angle = std::acos(cosine);
+        const float angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored // ELF calls 080D70FF
+#else
+std::acos
+#endif
+(cosine);
         if (angle > maxAngle)
             continue;
 
@@ -3117,12 +3124,12 @@ void* GameLogic::getKits() const
 }
 
 
-namespace {
 // ds:0x8AAC284 and ds:0x8AAC288. NOT members - both debug counters are file-scope globals shared
 // by every GameLogic instance, which is why their accessors never touch `this`. Reproduced as
 // globals rather than folded into the class, because making them members would change what two
 // coexisting game logics see.
 int g_debugMissiles  = 0;                                   // ds:0x8AAC284
+namespace {
 int g_debugReplenish = 0;                                   // ds:0x8AAC288
 } // namespace
 
@@ -3130,6 +3137,17 @@ int g_debugReplenish = 0;                                   // ds:0x8AAC288
 // ELF 0x080CCCB0 / 0x080CCD40 / 0x080CD350 / 0x080CD360.
 // playEffect retains IGameLogic's void declaration; the original also clears eax.
 void GameLogic::playEffect(Vec3, const world::IObjectTemplate*, Vec3) {}
+// ELF 0x080CCCE0: guarded dummy construction and an explicit address return.
+// [INFERRED] Reference and constness; see IGameLogic's return contract.
+const std::vector<world::IObject*>& GameLogic::spawnMultipleObjects(const world::IObjectTemplate*, int)
+{
+    static std::vector<world::IObject*> dummy;
+    return dummy;
+}
+
+// ELF 0x080D9AA0: xor eax,eax; no effects. [INFERRED] Exact integer return type.
+int GameLogic::reportMapEntitlement(const char*, const char*, int) { return 0; }
+
 world::IObject* GameLogic::spawnObject(const std::string&, Vec3, Vec3) { return 0; }
 int GameLogic::handleGameEventManagerEvent(world::IPlayer*, GameEvent*) { return 0; }
 void GameLogic::checkPlayerTriggers(world::IPlayer*, world::IObject*, io::PlayerInput, bool) {}

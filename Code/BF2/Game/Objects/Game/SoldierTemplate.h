@@ -171,8 +171,10 @@ public:
     virtual const Vec3& getNameTagOffset() { return m_nameTagOffset; }
     virtual void setRidingWithOffset(Vec3 value);
     virtual const Vec3& getRidingWithOffset() { return m_ridingWithOffset; }
+    // BF2.exe 0x005F47F0; primary slot at8F18D8 stores the word at+234.
     virtual void setRidingWithDistMod(float value) { m_ridingWithDistMod = value; }
     virtual float getRidingWithDistMod() { return m_ridingWithDistMod; }
+    // BF2.exe 0x005F4810; primary slot at8F18E0 stores the word at+288.
     virtual void setManDownCameraOffsetInDof(float value) { m_manDownCameraOffsetInDof = value; }
     virtual float getManDownCameraOffsetInDof() const { return m_manDownCameraOffsetInDof; }
     virtual void setManDownCameraOffsetInUp(float value) { m_manDownCameraOffsetInUp = value; }

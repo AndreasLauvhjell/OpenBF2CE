@@ -10,6 +10,9 @@ ColorEffect::~ColorEffect() {} // 835660 -> RuntimeObject destructor
 // BF2.exe 0x00835700
 TypeDescriptor* ColorEffect::getClassType()
 {
+    // BF2.exe 0x00835460 addInstance.
+    // BF2.exe 0x00835470 removeInstance.
+    // BF2.exe 0x00835480 getInstanceCount.
     static ClassTypeDescriptor<ColorEffect, Effect> type("dice::meme::ColorEffect");
     return &type;
 }

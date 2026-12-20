@@ -101,9 +101,9 @@ int ServerSettings::getMaxPlayers() const { frontier("ServerSettings::getMaxPlay
 bool SwiffHost::isLocalPlayerName(const std::string&) { frontier("SwiffHost::isLocalPlayerName"); }
 bool SwiffHost::setEndOfRoundInfo(const std::string&, float) { frontier("SwiffHost::setEndOfRoundInfo"); }
 bool SwiffHost::getEndOfRoundSummary(SwiffEndOfRoundSummary&) { frontier("SwiffHost::getEndOfRoundSummary"); }
+python::PythonHost* pythonHost() { frontier("pythonHost"); }
 namespace python {
 PyRef::~PyRef() {}
-PythonHost* pythonHost() { frontier("pythonHost"); }
 void PythonHost::handleEvent(ScriptEvent, PyObject*) { frontier("PythonHost::handleEvent"); }
 PyRef buildArgs(const int&, world::IPlayer* const&, const std::string&) { frontier("buildArgs"); }
 PyRef buildArgs(const int&, world::IPlayer* const&, const std::vector<std::vector<int>>&) { frontier("buildArgs"); }

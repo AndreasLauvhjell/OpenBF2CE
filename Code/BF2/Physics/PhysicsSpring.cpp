@@ -5,6 +5,9 @@
 // Wheel-spring integration and wheel rotation. [INFERRED] Source path.
 
 #include "PhysicsSpring.h"
+#include "EngineArithmetic.h"
+#include "MomentArithmetic.h"
+#include "ResponseArithmetic.h"
 
 #include <math.h>
 
@@ -132,6 +135,11 @@ void PhysicsSpring::setSleepiness(int sleepiness)
             m_object->updateFlags(0u, 0x800u);
             const Mat4& inv = m_object->getParent()->getInvAbsoluteTransformation();  // parent's slot 34
             const float* m = inv.m;
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x082AB3F2..0x082AB47D: X/Y/Z products stay live through relation subtraction.
+            using namespace moment_arithmetic;
+            const Vec3 rest=springRest(m,m_deflection,m_relationToParentPosition);
+#else
             Vec3 d;
             d.x = m[0] * m_deflection.x + m[4] * m_deflection.y + m[8]  * m_deflection.z;
             d.y = m[1] * m_deflection.x + m[5] * m_deflection.y + m[9]  * m_deflection.z;
@@ -140,6 +148,7 @@ void PhysicsSpring::setSleepiness(int sleepiness)
             rest.x = m_relationToParentPosition.x - d.x;
             rest.y = m_relationToParentPosition.y - d.y;
             rest.z = m_relationToParentPosition.z - d.z;
+#endif
             m_object->setRelativePosition(rest);                                     // slot 57
             m_wheelAngle = 0.0f;
         }
@@ -182,6 +191,20 @@ void PhysicsSpring::setIsAwake()
 // in the image); stored as the y of a (0, y, 0) default position, which is returned.
 const Vec3& PhysicsSpring::calcDefaultPosition(const SpringTemplate* springTemplate, const IObject*)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082AB5B0..0x082AB667. Strength spills across gravity; quotient/clamps remain live.
+    using namespace bf2x87;
+    const float strength=springTemplate->getStrength();
+    Real y=wide(0.15000001f);
+    if (greater(wide(strength),wide(0)))
+        y=mul(div(-wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()),
+            mul(wide(strength),wide(4))),wide(1.5f));
+    if (greater(y,wide(1))) y=wide(1);
+    if (less(y,wide(0))) y=wide(0);
+    m_deflection.x=m_deflection.z=0;
+    m_deflection.y=store(mul(y,wide(-1)));
+    return m_deflection;
+#else
     static const float mod = -1.0f;                                                  // calcDefaultPosition(...)::mod
     const float strength = springTemplate->getStrength();                            // template +0x198
     float y;
@@ -195,6 +218,7 @@ const Vec3& PhysicsSpring::calcDefaultPosition(const SpringTemplate* springTempl
     m_deflection.z = 0.0f;
     m_deflection.y = y * mod;
     return m_deflection;
+#endif
 }
 
 // BF2.exe 0x68429D; dedicated PE 0x62E12C; ELF 0x082AB2AD retain unordered radii.
@@ -239,7 +263,12 @@ void PhysicsSpring::updatePhysics(float dt)
             << "\" not mobile, but have a child of type spring.";
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace response_arithmetic;
+    const int follow=bf2x87::lowWord(static_cast<std::int64_t>(root->getSleepiness())-1);
+#else
     const int follow = root->getSleepiness() - 1;                                    // +0x128
+#endif
     setSleepiness(follow >= 0 ? follow : 0);
     if (getIsSleeping())                                                             // +0x11C
         return;
@@ -292,6 +321,10 @@ void PhysicsSpring::updatePhysics(float dt)
     m_deflection.x = anchor.x - wheelPosition.x;
     m_deflection.y = anchor.y - wheelPosition.y;
     m_deflection.z = anchor.z - wheelPosition.z;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082AAA40..082AAA61 retains a local copy across the transform and tuning callbacks.
+    const Vec3 deflection=m_deflection;
+#endif
 
     // The wheel goes back to its rest offset - identity, translated by the relation.
     Mat4 seat = Mat4::getIdentity();
@@ -302,16 +335,21 @@ void PhysicsSpring::updatePhysics(float dt)
 
     // ELF 0x082AAB37..0x082AAB84 retains the reciprocal and each difference
     // until the velocity stores. Both PE images spill the reciprocal and Z difference.
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3& velocityDeflection = deflection;
+#else
+    const Vec3& velocityDeflection = m_deflection;
+#endif
     bf2x87::Real invDt = bf2x87::div(1.0f, dt);
-    bf2x87::Real deltaZ = bf2x87::sub(m_deflection.z, previous.z);
+    bf2x87::Real deltaZ = bf2x87::sub(velocityDeflection.z, previous.z);
 #if !DEDICATED || defined(_WIN32)
     // BF2.exe 0x684035..0x684082; dedicated PE 0x62DF1D..0x62DF58.
     invDt = bf2x87::wide(bf2x87::store(invDt));
     deltaZ = bf2x87::wide(bf2x87::store(deltaZ));
 #endif
     Vec3 velocity;
-    velocity.x = bf2x87::store(bf2x87::mul(bf2x87::sub(m_deflection.x, previous.x), invDt));
-    velocity.y = bf2x87::store(bf2x87::mul(bf2x87::sub(m_deflection.y, previous.y), invDt));
+    velocity.x = bf2x87::store(bf2x87::mul(bf2x87::sub(velocityDeflection.x, previous.x), invDt));
+    velocity.y = bf2x87::store(bf2x87::mul(bf2x87::sub(velocityDeflection.y, previous.y), invDt));
     velocity.z = bf2x87::store(bf2x87::mul(deltaZ, invDt));
 
     const float strength = m_template->getStrength();                                // template +0x198
@@ -326,6 +364,11 @@ void PhysicsSpring::updatePhysics(float dt)
     const float k = bf2x87::store(bf2x87::mul(gravityScale, strength));
     const float damping = m_template->getDamping();                                  // template +0x194
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082AAC05..082AAC92: negate the live spring/damping sum before the argument store.
+    const Vector force=plus(times(load(deflection),wide(k)),times(load(velocity),wide(damping)));
+    const Vec3 reaction=stored(times(force,wide(-1)));
+#else
     Vec3 force;
     // ELF 0x082AABCB..0x082AAC92 keeps both products through each addition.
     force.x = bf2x87::store(bf2x87::add(bf2x87::mul(k, m_deflection.x),
@@ -349,6 +392,7 @@ void PhysicsSpring::updatePhysics(float dt)
     reaction.x = -force.x;
     reaction.y = -force.y;
     reaction.z = -force.z;
+#endif
     root->addAccelerationAtRelativePosition(arm, reaction);                          // +0x94
 
     EngineBase* engine = static_cast<EngineBase*>(spring->getEngine());              // Spring's own slot +0x180

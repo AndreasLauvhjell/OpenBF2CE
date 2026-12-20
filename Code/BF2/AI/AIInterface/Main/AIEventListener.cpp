@@ -1,5 +1,6 @@
 
 #include "AIEventListener.h"
+#include "../BFKnowledge/AdapterEventArithmetic.h"
 
 #include <cstddef>
 #include <cstdio>
@@ -75,7 +76,7 @@ void AIEventListener::registerEvents()
         eventManager->registerEvent(static_cast<EventCategory>(3), i, std::string("ECAIi"));
 }
 
-// Routes engine events to the AI couriers. Unsupported event paths retain named frontier stops.
+// Routes engine events to AI couriers; downstream adapters retain their own frontiers.
 // [RETIRE-WHEN: aidll-01-adapters] Remove when the corresponding implementation is complete and validated.
 
 namespace {
@@ -162,8 +163,15 @@ IAIInformationCourier* informationCourier()
 void returnArmament(IAIObject* object)
 {
     object->resetArmament();                                         // +0x80
+#if DEDICATED && !defined(_MSC_VER)
+    const unsigned int first=object->getHandle(1); // ELF 0842F82C / 0842FB41 / 0842FE4F.
+    informationCourier()->resetArmament(first);
+    const unsigned int second=object->getHandle(2);
+    informationCourier()->resetArmament(second);
+#else
     informationCourier()->resetArmament(object->getHandle(1));      // +0x30
     informationCourier()->resetArmament(object->getHandle(2));
+#endif
 }
 
 } // anonymous namespace
@@ -174,6 +182,13 @@ void AIEventListener::handleEvent(EventCategory category,
                                   void*         userData)
 {
     IAIEventCourier* const courier = BFSingletonServer::m_iaiEventCourier;
+    const auto eventCourier=[courier]() -> IAIEventCourier* {
+#if DEDICATED && !defined(_MSC_VER)
+        return BFSingletonServer::m_iaiEventCourier; // ELF reloads at each event callback.
+#else
+        return courier;
+#endif
+    };
 
     switch ((int)category)
     {
@@ -184,16 +199,16 @@ void AIEventListener::handleEvent(EventCategory category,
             // The payload's first word is the state: 1 starts a round, 2 ends one.
             const int state = *static_cast<const int*>(userData);
             if (state == 1)
-                courier->eventGameStart();
+                eventCourier()->eventGameStart();
             else if (state == 2)
-                courier->event_roundEnd();
+                eventCourier()->event_roundEnd();
         }
         else if (id == 6)
         {
             // the only null check on the courier in the whole function. Retail tests it here and
             // nowhere else; reproduced rather than made consistent.
             if (courier)
-                courier->event_worldReset();
+                eventCourier()->event_worldReset();
         }
         else if (id == 8)
         {
@@ -202,16 +217,27 @@ void AIEventListener::handleEvent(EventCategory category,
 
             const int playerId = p[0];
 
+#if DEDICATED && !defined(_MSC_VER)
+            world::IPlayer* const switched=world::playerManager->getPlayerFromId(playerId); // ELF 0842F66C.
+            if (switched==world::playerManager->getLocalHumanPlayer()
+                && world::playerManager->getNumberOfHumanPlayers()==1)
+#else
             if (world::playerManager->getPlayerFromId(playerId)
                     == world::playerManager->getLocalHumanPlayer()
                 && world::playerManager->getNumberOfHumanPlayers() == 1)
+#endif
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const float ratio=serverSettings->getTeamRatioPercent(); // ELF 0842F6BA, before receiver reload.
+                serverSettings->m_teamRatioPercent=adapter_event_arithmetic::switchTeamRatio(ratio);
+#else
                 serverSettings->m_teamRatioPercent =
                     static_cast<float>(1.0f / (serverSettings->getTeamRatioPercent() * 0.0099999998f)
                                        * 100.0f);
+#endif
             }
 
-            courier->event_playerSwitchSides(p[1], playerId);
+            eventCourier()->event_playerSwitchSides(p[1], playerId);
             return;
         }
         return;
@@ -224,19 +250,40 @@ void AIEventListener::handleEvent(EventCategory category,
             {
                 // After level unloading begins, reports disconnects only for AI players.
                 if (!m_unknown05 || player->getIsAIPlayer())
-                    courier->eventPlayerDisconnect(player->getId());
+#if DEDICATED && !defined(_MSC_VER)
+                {
+                    const int playerId=player->getId(); // ELF 0842F72A precedes courier reload.
+                    eventCourier()->eventPlayerDisconnect(playerId);
+                }
+#else
+                    eventCourier()->eventPlayerDisconnect(player->getId());
+#endif
             }
             else if (id == 4)
             {
-                courier->eventPlayerCreated(player->getIsAIPlayer());
+#if DEDICATED && !defined(_MSC_VER)
+                const bool isAI=player->getIsAIPlayer(); // ELF 0842F792 precedes courier reload.
+                eventCourier()->eventPlayerCreated(isAI);
+#else
+                eventCourier()->eventPlayerCreated(player->getIsAIPlayer());
+#endif
             }
             else if (id == 6)
             {
-                courier->eventPlayerSpawned(player->getId());
+#if DEDICATED && !defined(_MSC_VER)
+                const int playerId=player->getId(); // ELF 0842F773 precedes courier reload.
+                eventCourier()->eventPlayerSpawned(playerId);
+#else
+                eventCourier()->eventPlayerSpawned(player->getId());
+#endif
             }
             else if (id == 10)
             {
-                courier->event_freeCameraFire(*static_cast<const int*>(userData) != 0);
+#if DEDICATED && !defined(_MSC_VER)
+                eventCourier()->event_freeCameraFire(*static_cast<const bool*>(userData)); // ELF 0842F752 forwards the byte.
+#else
+                eventCourier()->event_freeCameraFire(*static_cast<const int*>(userData) != 0);
+#endif
             }
         }
         return;
@@ -249,7 +296,7 @@ void AIEventListener::handleEvent(EventCategory category,
             // Draws debug primitives when enabled; otherwise only ages them.
             if (static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings)->getDraw())
             {
-                courier->eventDrawDebug();
+                eventCourier()->eventDrawDebug();
                 static_cast<IDPManager*>(CommonSingletonServer::m_iDPManager)->drawAll();
             }
             else
@@ -263,11 +310,11 @@ void AIEventListener::handleEvent(EventCategory category,
                 // The payload is (target, orderType); 4/5/6 select move/attack/defend.
                 const int* const p = static_cast<const int*>(userData);
                 if (p[1] == 5)
-                    courier->event_recievedAttackCommanderOrder(p[0]);
+                    eventCourier()->event_recievedAttackCommanderOrder(p[0]);
                 else if (p[1] == 6)
-                    courier->event_recievedDefendCommanderOrder(p[0]);
+                    eventCourier()->event_recievedDefendCommanderOrder(p[0]);
                 else if (p[1] == 4)
-                    courier->event_recievedMoveCommanderOrder(p[0]);
+                    eventCourier()->event_recievedMoveCommanderOrder(p[0]);
             }
             return;
 
@@ -276,20 +323,20 @@ void AIEventListener::handleEvent(EventCategory category,
                 // The same shape one order-type wider - squad orders add 7, repair.
                 const int* const p = static_cast<const int*>(userData);
                 if (p[1] == 5)
-                    courier->event_recievedAttackSquadOrder(p[0]);
+                    eventCourier()->event_recievedAttackSquadOrder(p[0]);
                 else if (p[1] == 6)
-                    courier->event_recievedDefendSquadOrder(p[0]);
+                    eventCourier()->event_recievedDefendSquadOrder(p[0]);
                 else if (p[1] == 7)
-                    courier->event_receivedRepairSquadOrder(p[0]);
+                    eventCourier()->event_receivedRepairSquadOrder(p[0]);
                 else if (p[1] == 4)
-                    courier->event_recievedMoveSquadOrder(p[0]);
+                    eventCourier()->event_recievedMoveSquadOrder(p[0]);
             }
             return;
 
         case 0xBu:
             {
                 const int* const p = static_cast<const int*>(userData);
-                courier->event_botTeamKilled(p[0], p[1]);
+                eventCourier()->event_botTeamKilled(p[0], p[1]);
             }
             return;
 
@@ -314,7 +361,7 @@ void AIEventListener::handleEvent(EventCategory category,
                 // retail copies five payload words to the stack here and uses two of them. The
                 // other three are dead stores the compiler kept. Only the two live ones are written.
                 const int* const p = static_cast<const int*>(userData);
-                courier->event_requestNewOrders(p[1], p[0]);
+                eventCourier()->event_requestNewOrders(p[1], p[0]);
             }
             return;
 
@@ -325,7 +372,7 @@ void AIEventListener::handleEvent(EventCategory category,
                 const unsigned int mineId = *static_cast<const unsigned int*>(userData);
                 static_cast<IAIMineManager*>(CommonSingletonServer::m_iAIMineManager)
                     ->mineRemoved(mineId);
-                courier->event_mineRemoved(mineId);
+                eventCourier()->event_mineRemoved(mineId);
             }
             return;
 
@@ -333,12 +380,12 @@ void AIEventListener::handleEvent(EventCategory category,
             {
                 // The payload is an object pointer followed by a team byte (offset 4 on x86).
                 const SpottedPayload* const payload = static_cast<const SpottedPayload*>(userData);
-                courier->event_enemySpotted(payload->aiObject, payload->team);
+                eventCourier()->event_enemySpotted(payload->aiObject, payload->team);
             }
             return;
 
         case 0x17u:
-            courier->event_isRepaired(*static_cast<const int*>(userData));
+            eventCourier()->event_isRepaired(*static_cast<const int*>(userData));
             return;
 
         // bf2 0x842F7BE: the kill, then a non-null unit object's borrowed armament goes back
@@ -346,7 +393,7 @@ void AIEventListener::handleEvent(EventCategory category,
         case 0u:
             {
                 const KilledPayload* const p = static_cast<const KilledPayload*>(userData);
-                courier->eventPlayerKilled(p->b, p->a);
+                eventCourier()->eventPlayerKilled(p->b, p->a);
                 IAIObject* const object = p->object;
                 if (object && object->isUnit()                        // no getUnit null test here
                     && object->getUnit()->mustBorrowArmament(object))
@@ -383,19 +430,33 @@ void AIEventListener::handleEvent(EventCategory category,
                 }
                 if (lender && object->getUnit() && object->getUnit()->mustBorrowArmament(object))
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    object->borrowArmament(p->other); // ELF 0842F935 reloads the payload after the unit callback.
+#else
                     object->borrowArmament(lender);
+#endif
                     {
                         const unsigned int borrower = object->getHandle(1);
+#if DEDICATED && !defined(_MSC_VER)
+                        const unsigned int lenderHandle=lender->getHandle(1); // ELF 0842F96E precedes courier reload.
+                        informationCourier()->borrowArmament(lenderHandle,borrower);
+#else
                         informationCourier()->borrowArmament(lender->getHandle(1), borrower);
+#endif
                     }
                     {
                         const unsigned int borrower = object->getHandle(2);
+#if DEDICATED && !defined(_MSC_VER)
+                        const unsigned int lenderHandle=lender->getHandle(2); // ELF 0842F9B4 precedes courier reload.
+                        informationCourier()->borrowArmament(lenderHandle,borrower);
+#else
                         informationCourier()->borrowArmament(lender->getHandle(2), borrower);
+#endif
                     }
                 }
                 if (p->other)
                     p->other->removeFromGrid();
-                courier->eventPlayerEnterVehicle(p->playerId, p->object, p->other);
+                eventCourier()->eventPlayerEnterVehicle(p->playerId, p->object, p->other);
             }
             return;
 
@@ -424,7 +485,7 @@ void AIEventListener::handleEvent(EventCategory category,
         case 3u:
             {
                 const IntObjectPayload* const p = static_cast<const IntObjectPayload*>(userData);
-                courier->eventPlayerExitVehicle(p->object, p->value);
+                eventCourier()->eventPlayerExitVehicle(p->object, p->value);
             }
             return;
 
@@ -437,7 +498,7 @@ void AIEventListener::handleEvent(EventCategory category,
         case 6u:
             {
                 const ObjectPlayerPayload* const p = static_cast<const ObjectPlayerPayload*>(userData);
-                courier->eventManDown(p->playerId, p->object);
+                eventCourier()->eventManDown(p->playerId, p->object);
             }
             return;
 
@@ -446,7 +507,7 @@ void AIEventListener::handleEvent(EventCategory category,
             {
                 const ObjectPlayerPayload* const p = static_cast<const ObjectPlayerPayload*>(userData);
                 p->object->update();
-                courier->eventRevived(p->playerId, p->object);
+                eventCourier()->eventRevived(p->playerId, p->object);
             }
             return;
 
@@ -456,7 +517,7 @@ void AIEventListener::handleEvent(EventCategory category,
                 const RadioPayload* const p = static_cast<const RadioPayload*>(userData);
                 AIRadioMessageSettings settings;
                 if (BFConsole::m_instance->getAIMessageSettings(p->message, settings))
-                    courier->eventRadioMessage(settings, p->a, p->b);
+                    eventCourier()->eventRadioMessage(settings, p->a, p->b);
             }
             return;
 
@@ -475,10 +536,10 @@ void AIEventListener::handleEvent(EventCategory category,
                 const CommanderRequestPayload request = *static_cast<const CommanderRequestPayload*>(userData);
                 switch (request.type)
                 {
-                case 0: courier->event_receivedArtilleryRequest(request.a, request.b, request.position); break;
-                case 1: courier->event_receivedUavRequest(request.a, request.b, request.position); break;
-                case 2: courier->event_receivedVehicleDropRequest(request.a, request.b, request.position); break;
-                case 3: courier->event_receivedSupplyRequest(request.a, request.b, request.position); break;
+                case 0: eventCourier()->event_receivedArtilleryRequest(request.a, request.b, request.position); break;
+                case 1: eventCourier()->event_receivedUavRequest(request.a, request.b, request.position); break;
+                case 2: eventCourier()->event_receivedVehicleDropRequest(request.a, request.b, request.position); break;
+                case 3: eventCourier()->event_receivedSupplyRequest(request.a, request.b, request.position); break;
                 default:
                     Debug(DebugTypeError, "AI/AIInterface/Main/AIEventListener.cpp", 449, "")
                         << "AI received unknown request type: " << request.type;
@@ -494,8 +555,13 @@ void AIEventListener::handleEvent(EventCategory category,
             {
                 const IntObjectPayload* const p = static_cast<const IntObjectPayload*>(userData);
                 IAIObject* const bridge = p->object;
-                courier->event_pathfindingMapIdDestroyed(bridge->getPhysical()->getMapPosId(), 0);
-                courier->event_bridgeDestroyed(bridge, p->value);
+#if DEDICATED && !defined(_MSC_VER)
+                const unsigned int mapId=bridge->getPhysical()->getMapPosId(); // ELF 08430203 precedes courier reload.
+                eventCourier()->event_pathfindingMapIdDestroyed(mapId,0);
+#else
+                eventCourier()->event_pathfindingMapIdDestroyed(bridge->getPhysical()->getMapPosId(), 0);
+#endif
+                eventCourier()->event_bridgeDestroyed(bridge, p->value);
             }
             return;
 
@@ -503,8 +569,13 @@ void AIEventListener::handleEvent(EventCategory category,
         case 0x12u:
             {
                 IAIObject* const bridge = static_cast<IAIObject*>(userData);
-                courier->event_pathfindingMapIdRestored(bridge->getPhysical()->getMapPosId());
-                courier->event_bridgeRepaired(bridge);
+#if DEDICATED && !defined(_MSC_VER)
+                const unsigned int mapId=bridge->getPhysical()->getMapPosId(); // ELF 0843024F precedes courier reload.
+                eventCourier()->event_pathfindingMapIdRestored(mapId);
+#else
+                eventCourier()->event_pathfindingMapIdRestored(bridge->getPhysical()->getMapPosId());
+#endif
+                eventCourier()->event_bridgeRepaired(bridge);
             }
             return;
 
@@ -538,7 +609,7 @@ void AIEventListener::handleEvent(EventCategory category,
         {
             if (CommonSingletonServer::m_iaiGame)
                 static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame)->setIsPrecaching(false);
-            courier->event_levelLoaded();
+            eventCourier()->event_levelLoaded();
         }
         return;
 

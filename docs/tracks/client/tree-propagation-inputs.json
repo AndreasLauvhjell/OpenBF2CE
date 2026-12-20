@@ -1,0 +1,48 @@
+{
+  "applied_ties": 0,
+  "images": {
+    "BF2.exe": {
+      "bodies_sha256": "9bec9042fcf382a6487ae5d8d31a052dee3add159652a11c76a86723380796e3",
+      "class_evidence_sha256": "e6d25b23db0eb3757e100f48e87b987c2fa96e542dd684516228738e249b715c",
+      "elf_sha256": "375142257fd35ccef948701755ec133015251664eb8bdf8b5c1ef0b95379d675",
+      "ledger_sha256": "ad1b2d73f565e874ff1f1294abd1f18a50f7f9a2687126b0998e2e06e1ac3570",
+      "native": "out/build/retail-containers/bin_macos/bf2_client",
+      "native_sha256": "8ee2104a190f9d210e7b4935eca5a1edb0b6443beca0af3814365abe5891b3ac",
+      "pe_sha256": "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+      "raw_proposals": {
+        "calls": 15
+      },
+      "review_sha256": "fb921c916237e029439c173753947e6d300727b6380228f2fcc6f226da011356",
+      "same_mechanical_survivors": 0,
+      "same_proposals": {
+        "calls": 7
+      },
+      "table_refusals": {
+        "established slot disagrees or lacks source witness": 14,
+        "no exact source table symbol": 1169
+      }
+    },
+    "Bf2_w32ded.exe": {
+      "bodies_sha256": "9bec9042fcf382a6487ae5d8d31a052dee3add159652a11c76a86723380796e3",
+      "class_evidence_sha256": "e6d25b23db0eb3757e100f48e87b987c2fa96e542dd684516228738e249b715c",
+      "elf_sha256": "375142257fd35ccef948701755ec133015251664eb8bdf8b5c1ef0b95379d675",
+      "ledger_sha256": "ad1b2d73f565e874ff1f1294abd1f18a50f7f9a2687126b0998e2e06e1ac3570",
+      "native": "out/build/retail-containers/bin_macos/bf2",
+      "native_sha256": "c6caf6dcbd78695073d13b81d3ba1b176bb984cf28a59ba2960cdb30e52e64f1",
+      "pe_sha256": "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae",
+      "raw_proposals": {
+        "calls": 2
+      },
+      "review_sha256": "fb921c916237e029439c173753947e6d300727b6380228f2fcc6f226da011356",
+      "same_mechanical_survivors": 0,
+      "same_proposals": {},
+      "table_refusals": {
+        "established slot disagrees or lacks source witness": 7,
+        "no exact source table symbol": 1590
+      }
+    }
+  },
+  "phase": "candidate preflight; bulk propagation not enabled",
+  "requested_holdout_per_rule": 40,
+  "sample_seed": 15014
+}

@@ -117,13 +117,15 @@ struct PbPlayerInfo {
 // 0x4D9620 / ELF 0x84F7610: player `index`'s name, key hash, address and team for pbsv; 0 when there
 // is no such player or (other than the host's) no ready client. (BF2.exe also tests
 // `index < 0 && index > 63`, which is never true; gcc drops it.)
+// BF2.exe 0x004D9620; dedicated PE 0x00453450.
 int PB_getPlayerInfo(int index, char* buffer)
 {
     PbPlayerInfo* info = reinterpret_cast<PbPlayerInfo*>(buffer);
     info->address[0] = 0;
     if (!game) return 0;
     IGameServer* server = gameServer();
-    if (!server || !world::playerManager) return 0;
+    // PE 0x4D9678/0x4534A8 and ELF 0x084F7667 reload game after queryInterface.
+    if (!server || !world::playerManager || !game) return 0;
     world::IPlayer* player = world::playerManager->getPlayerFromId(index);
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
     if (!player) return 0;
@@ -152,6 +154,7 @@ int PB_getPlayerInfo(int index, char* buffer)
 
 // 0x4D97E0: the DLL's text, newline appended, to the console; on a client also to the chat window
 // unless it starts with "[skipnotify]".
+// BF2.exe 0x004D97E0; dedicated PE 0x00453610.
 void PB_outputText(char* text)
 {
     std::string line(text);
@@ -161,6 +164,8 @@ void PB_outputText(char* text)
         io::mainConsole->output(line);
         return;
     }
+    // The query can replace the global before the non-server path is selected.
+    if (!game) return;
     io::mainConsole->output(line);
     if (compareNoCaseN(text, "[skipnotify]", 12)) game->addTextToChatWindow(line.c_str());
 }
@@ -184,6 +189,7 @@ void PB_DropClient(int index, char* reason)
 
 // 0x4D9950 / ELF 0x84F7AA0: a PB packet to client `index`: "\xff\xff\xff\xff" + data, sent to the host
 // and port of that player's connection address.
+// BF2.exe 0x004D9950; dedicated PE 0x00453780.
 void PB_sv_sendToClient(int index, char* data, int length)
 {
     std::string address;
@@ -243,6 +249,7 @@ void PB_sendUDPPacket(char* address, unsigned short port, char* data, int length
 }
 
 // 0x4D9D60: the build stamp, cached.
+// BF2.exe 0x004D9D60; dedicated PE 0x004539D0.
 char* PB_getVersion()
 {
     if (!s_pbVersion[0]) {

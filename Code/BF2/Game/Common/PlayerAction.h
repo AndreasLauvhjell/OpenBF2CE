@@ -3,6 +3,7 @@
 
 #ifndef GAME_COMMON_PLAYERACTION_H     // [INFERRED] guard style
 #define GAME_COMMON_PLAYERACTION_H
+#include "PlayerActionArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -12,7 +13,7 @@ namespace io { class PlayerInput; class BitStream; }
 // A free function IN this same translation unit (0x8087E80, immediately above setAxis), so it
 // belongs to PlayerAction.cpp rather than to a maths header. It is the engine's axis quantiser -
 // see the .cpp for what "internal resolution" turns out to mean.
-float convertAxisToInternalResolution(float value);
+ActionAxisResult convertAxisToInternalResolution(float value);
 
 class PlayerAction                           // 0x1C
 {

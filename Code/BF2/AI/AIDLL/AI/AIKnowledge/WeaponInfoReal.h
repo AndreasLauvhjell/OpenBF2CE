@@ -22,8 +22,8 @@ public:
     virtual double getTimeOfFiring() const;
     virtual float  getHeat() const;
     virtual bool   usesHeat() const;
-    virtual float  getSecurity() const;
-    virtual float  getSecurity(double time) const;
+    virtual CoordinateScalar getSecurity() const;
+    virtual CoordinateScalar getSecurity(double time) const;
 };
 
 } } }

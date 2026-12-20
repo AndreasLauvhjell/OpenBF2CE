@@ -40,6 +40,9 @@ Bf2NewListBoxNode::~Bf2NewListBoxNode() { releaseListBoxName(m_name); }
 // BF2.exe 0x007CDF80
 TypeDescriptor* Bf2NewListBoxNode::getClassType()
 {
+    // BF2.exe 0x007CDE80 addInstance.
+    // BF2.exe 0x007CDE90 removeInstance.
+    // BF2.exe 0x007CDEA0 getInstanceCount.
     static ClassTypeDescriptor<Bf2NewListBoxNode, BfNewListBoxNode>
         type("dice::meme::Bf2NewListBoxNode");
     return &type;

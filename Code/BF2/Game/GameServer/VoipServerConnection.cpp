@@ -3,6 +3,7 @@
 // supported; disabled voice allocates nothing.
 
 #include "VoipServerConnection.h"
+#include "../../Platform/X87Compat.h"
 
 #if defined(_WIN32)
 # include <winsock2.h>
@@ -322,6 +323,7 @@ bool VoipServerConnection::InitEnabledVoip()
 
 // Appends 24 version bytes and 20 session bytes, excluding terminators.
 // [PLATFORM] Length assertions abort on ELF; PE may resume and skip the invalid copy.
+// BF2.exe 0x005B3720; dedicated PE 0x0054AB80; ELF 0x08126670.
 void VoipServerConnection::PacketAppendVersionAndSessionId(int& cursor)
 {
     if (m_versionCount != 24)
@@ -640,7 +642,13 @@ int VoipServerConnection::CreateClientSessionId(int playerId)
     if (!world::playerManager)
         return 0;
 
-    const int range = (int)powf(256.0f, 2.0f);          // 65536, computed not folded
+    const int range = (int)
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libPowfStored // ELF calls 08127965
+#else
+powf
+#endif
+(256.0f, 2.0f);          // 65536, computed not folded
     int id = bf2crt::rand() % range;
 
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();

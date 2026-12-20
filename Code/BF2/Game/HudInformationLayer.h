@@ -72,6 +72,8 @@ private:
     template<class T> int registerValue(Storage<T>&, const std::string&, T*, int);
     template<class T> T* findValue(Storage<T>&, int);
     void handleHudEvent(unsigned int, EventNode*, void*);
+    // Posts the ticket-level localization key; requires the game singleton. Name [INFERRED].
+    void sendTicketLevelMessage(int level);
     void updateHitDirection(bool, float);
     void findClosestControlPoint();
     void setCloseToControlPointTeam(int);

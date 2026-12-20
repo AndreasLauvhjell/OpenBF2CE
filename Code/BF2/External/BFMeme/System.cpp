@@ -1,5 +1,6 @@
 // Menu system lifetime, object registry, and event dispatch.
 #include "System.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include "Data.h"
 #include "NamedObjectRegistry.h"
@@ -84,8 +85,7 @@ System::System(float width, float height)
     : m_originX(width * -0.5f), m_originY(height * -0.5f)
     , m_width(width), m_height(height), m_field014(0), m_field018(nullptr)
     , m_field01c(0), m_field020(nullptr), m_field024(nullptr)
-    // 0x838E70(2, 2, true): second component=2, first=-(2+1).
-    , m_field028(-(2.0f + 1.0f)), m_field02c(2.0f), m_lockCount(0)
+    , m_interactionState(2.0f, 2.0f, true), m_lockCount(0)
     , m_registry(nullptr), m_pointerX(0), m_pointerY(0), m_previousPointerX(0)
     , m_previousPointerY(0), m_eventQueue(nullptr), m_field04c(0), m_field050(0), m_field054(0)
 {
@@ -162,10 +162,10 @@ bool System::paint()
     beginPaint();
     if (m_field018) {
         RenderContext context = {nullptr, nullptr, 0, 1, 0, 1, 1};
-        // These native field groups are the live NodeState at+28 and five-word
+        // The interaction state and five-word
         // Rect at+04. Preserve their addresses across the callback, including
         // the zero-initialized raw fifth Rect word at+14.
-        m_field018->paint(this, reinterpret_cast<const NodeState*>(&m_field028),
+        m_field018->paint(this, &m_interactionState,
             reinterpret_cast<const Rect*>(&m_originX), nullptr, &context);
     }
     if (!paintPointer(this, static_cast<Pointer*>(m_field020)))
@@ -258,30 +258,6 @@ IStream* System::openNamedInputStream(const char* path)
 Object* System::findNamedObject(const char* path)
 { return m_registry->findObject(this, path); }
 namespace {
-// Table94990C: the three NodeVisitor slots, no virtual destructor. Unlike the
-// state visitor, this visitor continues through every node after dispatch.
-class EventNodeVisitor : public NodeVisitor
-{
-public:
-    // BF2.exe 0x00829DC0
-    explicit EventNodeVisitor(const NodeInputEvent& event)
-        : NodeVisitor(0), m_event(event) {}
-    // BF2.exe 0x0083B000
-    void visit(System* system, Node*& node, const Rect* rect, NodeState* state) override
-    {
-        if (node) {
-            dispatchNodeEvent(system, node, rect, state, &m_event);
-            // Reload after callback; retail has no second null guard.
-            node->visitChildren(system, state, rect, this);
-        }
-    }
-private:
-    NodeInputEvent m_event;
-};
-#if defined(_M_IX86)
-static_assert(sizeof(EventNodeVisitor) == 28, "client generic event visitor");
-#endif
-
 Node* castMenuNode(Object* object)
 {
     if (!object) return nullptr;
@@ -348,7 +324,7 @@ bool System::assignObjectPath(Object* object, const char* path)
     if (backslash && (!separator || backslash > separator)) separator = backslash;
     if (separator) {
         const unsigned int length = static_cast<unsigned int>(separator - path);
-        std::memcpy(container, path, length); // Retail has no256-byte bound check.
+        copyRuntimeBytes(container, path, length); // Retail has no256-byte bound check.
         container[length] = 0;
         leaf = separator + 1;
     }
@@ -357,10 +333,26 @@ bool System::assignObjectPath(Object* object, const char* path)
     if (!where) where = m_registry;
     NameTreeNode* existing = where->findChild(leaf);
     if (existing) return existing->getObject() == object;
-    if (oldName) m_registry->eraseObject(this, object); // 82A320 wrapper
+    if (oldName) eraseObject(object);
     object->setName(leaf);
     where->insert(this, object, nullptr);
     return true; // Retail ignores erase/setName/insert results.
+}
+
+// BF2.exe 0x0082A2D0. [INFERRED] method name; tail-calls the guarded 0x00828DF0.
+bool System::pointerEvent1(int first, int index, int second)
+{
+    return meme::pointerEvent1(this, static_cast<Pointer*>(m_field020), first, index, second);
+}
+// BF2.exe 0x0082A2E0. [INFERRED] method name; tail-calls the guarded 0x00828E20.
+bool System::pointerEvent2(int first, int index)
+{
+    return meme::pointerEvent2(this, static_cast<Pointer*>(m_field020), first, index);
+}
+// BF2.exe 0x0082A320. [INFERRED] method name; registry +30 result reaches the caller.
+bool System::eraseObject(Object* object)
+{
+    return m_registry->eraseObject(this, object);
 }
 
 // BF2.exe 0x0082A3D0
@@ -380,7 +372,7 @@ void systemPrintf(System* system, const char* format, ...)
         va_start(args, format);
         std::vsprintf(buffer, format, args); // Shipped unbounded formatting.
         va_end(args);
-        stream->write(buffer, static_cast<int>(std::strlen(buffer)));
+        stream->write(buffer, static_cast<int>(runtimeStringLength(buffer)));
     }
 }
 

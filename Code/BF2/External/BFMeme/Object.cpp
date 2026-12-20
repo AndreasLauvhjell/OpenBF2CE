@@ -21,6 +21,7 @@ RuntimeTypeDescriptor runtimeType;
 }
 
 RuntimeObject::~RuntimeObject() {}
+// BF2.exe 0x0082B9F0; table 0x009327A0 +04 reads the fixed root descriptor pointer.
 TypeDescriptor* RuntimeObject::getType() { return &runtimeType; }
 // BF2.exe 0x0082ACE0
 // BF2.exe 0x0082B9E0
@@ -34,6 +35,9 @@ bool RuntimeObject::destroyRuntime() { return true; }   // 0x5A5E20, real hook
 Object::~Object() {}                                  // 0x835660 -> base destructor
 TypeDescriptor* Object::getClassType()
 {
+    // BF2.exe 0x0082AC90 addInstance.
+    // BF2.exe 0x0082ACA0 removeInstance.
+    // BF2.exe 0x0082ACB0 getInstanceCount.
     static ClassTypeDescriptor<Object, RuntimeObject> type("dice::meme::Object");
     return &type;
 }
@@ -45,6 +49,7 @@ bool Object::slot_0x20() { return false; }
 bool Object::slot_0x24() { return false; }
 bool Object::onCreate(System*) { return true; }
 bool Object::streamProperties(System*, Stream*) { return true; }
+// BF2.exe 0x0082AC70, folded visit0x2c/34/38/3c body: dispatch streamProperties.
 bool Object::visit0x2c(System* system, Stream* stream) { return streamProperties(system, stream); }
 bool Object::visit0x34(System* system, Stream* stream) { return streamProperties(system, stream); }
 bool Object::visit0x38(System* system, Stream* stream) { return streamProperties(system, stream); }

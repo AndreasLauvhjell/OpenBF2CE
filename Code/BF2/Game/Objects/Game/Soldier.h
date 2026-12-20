@@ -3,6 +3,7 @@
 
 #ifndef GAME_OBJECTS_GAME_SOLDIER_H     // [INFERRED] guard style
 #define GAME_OBJECTS_GAME_SOLDIER_H
+#include "../../../Platform/X87Compat.h"
 
 #include <list>
 #include <map>
@@ -205,6 +206,10 @@ public:
 
     float getYawRecoil();
     float getPitchRecoil();
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native companion for the unspilled recoil chain.
+    bf2x87::Real getRecoilExtended(bool pitch);
+#endif
     void  setCharacterMode(int mode);
     float getSoldierSpeed(int speedState) const;
     void  resetWeaponAnimations();

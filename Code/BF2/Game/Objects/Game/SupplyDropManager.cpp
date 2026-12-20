@@ -97,7 +97,11 @@ bool SupplyDropManager::spawnSupplyDrop(unsigned char team, const Vec2& where)
     Vec3 position = { where.x, 500.0f, where.y };
     IHeightmapCluster* const cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
 
+#if DEDICATED && !defined(_MSC_VER)
+    float landingHeight = bf2x87::store(cluster->getHeightInWorldCoords(where.x, where.y)); // ELF 081BD3CA
+#else
     float landingHeight = cluster->getHeightInWorldCoords(where.x, where.y);
+#endif
     const float waterHeight = cluster->getWaterLevelInWorldCoords(position);
     if (waterHeight > landingHeight)
         landingHeight = waterHeight;

@@ -1,0 +1,21 @@
+{
+  "candidate_enabled_in_dry_run": true,
+  "admission_policy_enabled": false,
+  "provider_equality_assumed": false,
+  "certificate_status": [
+    "equal"
+  ],
+  "comparison_sha256": "f631e86309853ecc363242283378b29daa85553a3f00b8f588b50ce1fd0b7da1",
+  "policy_sha256": "15e6df327cf4e106a7a814d3aecd9ee50aed33729c289f705653043f9443a6cd",
+  "export_evidence_sha256": "5b563161655596ea4ac9024bdf33504211df0f1e4b8c4c0b390b8a6b670cff82",
+  "disabled_routes_sha256": "981ed9188d5627b414d50af0776aeb6796635be11cc81f80c01192f640539774",
+  "candidates": 9915,
+  "disabled_passing": 4598,
+  "candidate_passing": 4838,
+  "direct_releases": 4,
+  "cascade_releases": 236,
+  "changed_first_failures": 1810,
+  "admission_artifacts_unchanged": true,
+  "result_sha256": "46ba38a61bc604697d2e298de97c1a47bc6c0f3bcb0e42ffcf922080996542f4",
+  "verification": "complete program recheck"
+}

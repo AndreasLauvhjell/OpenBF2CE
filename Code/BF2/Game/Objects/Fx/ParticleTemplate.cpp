@@ -9,10 +9,13 @@
 #include "Emitter.h"
 #include "../../../IO/Stream/IStream.h"
 #include "../../../Core/OverTimeDistribution.h"
+#include "../../../Core/RandomSample.h"
 #include "../../../Core/StringUtil.h"
+#include "../../../Platform/X87Compat.h"
 #include "../../../Physics/PhysicsType.h"
 #include <sstream>
 #include <cstring>
+#include <cstdint>
 #include "Particle.h"                                   // createObject's product
 #include "../../Main/Game.h"                            // isDedicated() - BF2.exe 0x440510
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // getCollisionEffectTemplate
@@ -39,11 +42,16 @@ namespace hfe {
 // , read in full. Two Lehmer steps x' = a*x mod (2^31 - 1), a = 24112 then 26143,
 // each in the classic overflow-free 16-bit-halves form, on the persistent state.
 namespace {
+// Shared by all Random instances. Names are chosen; storage and lifetime follow
+// ELF 0x08987784 (valid byte) / 0x08AACDEC (cached float).
+bool normalSecondIsValid = false;
+float normalSecond = 0.0f;
 inline unsigned int lehmerStep(unsigned int x, unsigned int factor)
 {
     const unsigned int lo = (x & 0xFFFFu) * factor;
-    const unsigned int hi = (x >> 16) * factor;
-    const int carry = static_cast<int>(lo >> 16) + static_cast<int>(hi);
+    // ELF 0x08166CF3/0x08166D2D; BF2.exe 0x0043FFB0/0x0043FFF5: SAR.
+    const int hi = (static_cast<int>(x) >> 16) * static_cast<int>(factor);
+    const int carry = static_cast<int>(lo >> 16) + hi;
     unsigned int r = (lo & 0xFFFFu)
                    + ((static_cast<unsigned int>(carry) & 0x7FFFu) << 16)
                    + static_cast<unsigned int>(carry >> 15);
@@ -58,18 +66,68 @@ unsigned int Random::getRaw()
     return m_seed;
 }
 
+#if DEDICATED
+// [CHOSEN, not recovered] Native carrier name/signature for the x87 return value.
+// The body follows ELF 0x08166D70..0x08166F4C; both entry points share its cache.
+bf2x87::Real randomNormalExtended(Random& random)
+{
+    using namespace bf2x87;
+    if (normalSecondIsValid)
+    {
+        normalSecondIsValid = false;
+        return wide(normalSecond);
+    }
+
+    Real firstUniform, secondUniform, radiusSquared;
+    do
+    {
+        const unsigned int firstRaw = ((random.getRaw() >> 7) | 1u) + 1u;
+        const Real firstUnit = mul(wide(static_cast<float>(static_cast<int>(firstRaw))), wide(0.000000059604645f));
+        firstUniform = sub(add(firstUnit, firstUnit), wide(1.0f));
+        const unsigned int secondRaw = ((random.getRaw() >> 7) | 1u) + 1u;
+        const Real secondUnit = mul(wide(static_cast<float>(static_cast<int>(secondRaw))), wide(0.000000059604645f));
+        secondUniform = sub(add(secondUnit, secondUnit), wide(1.0f));
+        // ELF 0x08166EA2..0x08166ECE: retain both squares and their sum.
+        radiusSquared = add(mul(firstUniform, firstUniform), mul(secondUniform, secondUniform));
+    } while (quietGreater(radiusSquared, wide(1.0f)));
+
+    // ELF 0x08166EE6..0x08166F18 stores the radius as double for log,
+    // the uniforms as float, then the scale as float after division and FSQRT.
+    const double radius = storeDouble(radiusSquared);
+    const float first = store(firstUniform), last = store(secondUniform);
+    // The native library carrier retains log@plt's live return until the scale store.
+    const Real quotient = div(mul(wide(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLog // ELF calls 08166EF4
+#else
+std::log
+#endif
+(radius)), wide(-2.0f)), wide(radius));
+#if !defined(_MSC_VER)
+    // ELF 08166F0C..08166F4C: unordered FSQRT retries with a double argument.
+    const float scale = store(rootDouble(quotient)); // ELF SQRT 08166F3F
+#else
+    const float scale = store(squareRoot(quotient));
+#endif
+    normalSecondIsValid = true;
+    normalSecond = store(mul(wide(last), wide(scale)));
+    // ELF 0x08166F25..0x08166F31: only the cached product has an FSTPS.
+    return mul(wide(first), wide(scale));
+}
+#endif
+
 // .  Marsaglia's polar Box-Muller transform with a function-static second sample:
-// that cache is shared by all Random instances, exactly as the two ELF statics at 0x8AACDE8/cdec
+// that cache is shared by all Random instances, exactly as the ELF flag 0x08987784 and float 0x08AACDEC
 // show.  Retail rejects only radii greater than one; it does not add the customary zero guard.
 float Random::getNormal()
 {
-    static bool secondIsValid = false;
-    static float second = 0.0f;
-
-    if (secondIsValid)
+#if DEDICATED
+    return bf2x87::store(randomNormalExtended(*this));
+#else
+    if (normalSecondIsValid)
     {
-        secondIsValid = false;
-        return second;
+        normalSecondIsValid = false;
+        return normalSecond;
     }
 
     float firstUniform;
@@ -93,12 +151,44 @@ float Random::getNormal()
     while (radiusSquared > 1.0f);
 
     const float scale = std::sqrt(std::log(radiusSquared) * -2.0f / radiusSquared);
-    secondIsValid = true;
-    second = secondUniform * scale;
+    normalSecondIsValid = true;
+    normalSecond = secondUniform * scale;
     return firstUniform * scale;
+#endif
 }
 
 namespace world {
+
+#if !DEDICATED
+namespace {
+void storeParticleVector(Vec3& destination, const Vec3& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(value.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    destination.y = bf2x87::store(y);
+    std::memcpy(&destination.x, &x, sizeof(x));
+    destination.z = bf2x87::store(z);
+}
+}
+// BF2.exe 0x00566046; member names and source placement [INFERRED] from console callers.
+void ParticleTemplate::setDragOffset(const Vec3& value) { storeParticleVector(m_dragOffset, value); }
+// BF2.exe 0x005662FE.
+void ParticleTemplate::setCenterOfMassOffset(const Vec3& value) { storeParticleVector(m_centerOfMassOffset, value); }
+// BF2.exe 0x00566499.
+void ParticleTemplate::setCenterOfCollisionOffset(const Vec3& value) { storeParticleVector(m_centerOfCollisionOffset, value); }
+// BF2.exe 0x0056669E.
+void ParticleTemplate::setInertiaModifier(const Vec3& value) { storeParticleVector(m_inertiaModifier, value); }
+// BF2.exe 0x005671D9.
+void ParticleTemplate::setSizeModifier(const Vec3& value) { storeParticleVector(m_sizeModifier, value); }
+#endif
 
 // Initializes distributions/curves, then overrides lifetime to 10, transparency to 0 and drag to 0.
 // The default gravity sample is deterministically 1 and consumes no random draw.
@@ -162,10 +252,20 @@ ParticleTemplate::ParticleTemplate()
             break;
         case 2:
             sample = -m_gravityModifier.value
-                     * std::log(float(((Rand.getRaw() >> 7) | 1) + 1) * 0.000000059604645f);
+                     *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStoredFloat // ELF calls 08209822 / 08209D52
+#else
+std::log
+#endif
+(float(((Rand.getRaw() >> 7) | 1) + 1) * 0.000000059604645f);
             break;
         case 3:
-            sample = m_gravityModifier.value + Rand.getNormal() * m_gravityModifier.variation;
+#if DEDICATED && !defined(_MSC_VER)
+            sample = bf2x87::store(normalSample(Rand, m_gravityModifier.value, m_gravityModifier.variation)); // ELF 0820976A fstps
+#else
+            sample = static_cast<float>(normalSample(Rand, m_gravityModifier.value, m_gravityModifier.variation));
+#endif
             break;
         default:
             sample = 0.0f;
@@ -184,10 +284,20 @@ ParticleTemplate::ParticleTemplate()
             break;
         case 2:
             sample = -m_gravityModifier.value
-                     * std::log(float(((Rand.getRaw() >> 7) | 1) + 1) * 0.000000059604645f);
+                     *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStoredFloat // ELF calls 082098FA / 08209E2A
+#else
+std::log
+#endif
+(float(((Rand.getRaw() >> 7) | 1) + 1) * 0.000000059604645f);
             break;
         case 3:
-            sample = m_gravityModifier.value + Rand.getNormal() * m_gravityModifier.variation;
+#if DEDICATED && !defined(_MSC_VER)
+            sample = bf2x87::store(normalSample(Rand, m_gravityModifier.value, m_gravityModifier.variation)); // ELF 082097C3 fstps
+#else
+            sample = static_cast<float>(normalSample(Rand, m_gravityModifier.value, m_gravityModifier.variation));
+#endif
             break;
         default:
             sample = 0.0f;
@@ -449,14 +559,24 @@ void ParticleTemplate::setGravityModifier(ContRandDist distribution, float value
         break;
     case CRD_EXPONENTIAL:
     {
-        const float logarithm = static_cast<float>(std::log(static_cast<double>(
+        const float logarithm = static_cast<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStoredFloat // ELF calls 0820B85C / 0820B922
+#else
+std::log
+#endif
+(static_cast<double>(
             static_cast<float>(static_cast<int>((Rand.getRaw() >> 7 | 1u) + 1u)))
             * 0.000000059604644775390625));
         sample = -value * logarithm;
         break;
     }
     case CRD_NORMAL:
+#if DEDICATED
+        sample = bf2x87::store(normalSample(Rand, value, variation));
+#else
         sample = static_cast<float>(static_cast<bf2x87::Real>(Rand.getNormal()) * variation + value);
+#endif
         break;
     default:
         sample = 0.0f;

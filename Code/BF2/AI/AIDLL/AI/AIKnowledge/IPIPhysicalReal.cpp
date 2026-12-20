@@ -1,5 +1,6 @@
 
 #include "IPIPhysicalReal.h"
+#include "../AIUtils/CurveArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2F0D60, __tcf_0 0x2F0DC0, _GLOBAL__I 0x2F0DF0).
@@ -43,18 +44,26 @@ void IPIPhysicalReal::setTime()
 }
 
 // Ignores time and sets the modifier to 0.5 + 0.5 * SCurve(absolute health) when maximum
-// health is positive, otherwise uses zero health. [PLATFORM] PE treats a NaN maximum as
-// usable health; ELF selects zero. This implementation preserves the PE comparison.
+// health is positive, otherwise uses zero health. ELF 002F093A also selects zero
+// for an unordered maximum-health comparison.
 void IPIPhysicalReal::setTime(double /*time*/)
 {
     IAIObjectPhysical* const physical = m_information->getAIObject()->getPhysical();   // +0x94
     float health;
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(physical->getMaxHealth() > 0.0f))                                         // ELF 002F093A
+#else
     if (physical->getMaxHealth() <= 0.0f)                                             // +0x1C
+#endif
         health = 0.0f;
     else
         health = physical->getHealth();                                               // +0x18
     m_mod = 0.5f;
+#if DEDICATED && !defined(_MSC_VER)
+    m_mod = curve_arithmetic::physicalModifier(SCurve::calculateExtended(health),m_mod);
+#else
     m_mod = static_cast<float>(static_cast<double>(SCurve::calculate(health)) * 0.5 + m_mod);
+#endif
 }
 
 // health over maximum health - the health is read (and rounded) first.

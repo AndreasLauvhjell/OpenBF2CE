@@ -227,6 +227,7 @@ bool ClientGameLogic::reSpawnPlayer(world::IPlayer*)
 
 //  / 0x80C4950, 143 B / 0x80C49E0, 176 B: PostRemote ids 6, 7 and 8. The kit
 // request packs (unlockLevel << 4 | kit & 0xF) into the int whose low 4 bits go out.
+// BF2.exe 0x004E1C30; dedicated PE 0x0045C070; ELF 0x080C48C0.
 bool ClientGameLogic::selectSpawnGroup(world::IPlayer* player, int spawnGroup)
 {
     if (!player)
@@ -240,10 +241,15 @@ bool ClientGameLogic::selectSpawnGroup(world::IPlayer* player, int spawnGroup)
     return true;
 }
 
+// BF2.exe 0x004E1CA0; dedicated PE 0x0045C0D0; ELF 0x080C4950.
 bool ClientGameLogic::selectTeam(world::IPlayer* player, int team)
 {
     if (!player)
         return false;
+#if !DEDICATED
+    if (isLightmapRenderingNode())
+        return true;
+#endif
     sendPlayerRequest(player, 7, &team, 4);
     return true;
 }
@@ -518,13 +524,12 @@ void ClientGameLogic::handleCollision(world::IObject*, world::IObject*, const Ve
 {
 }
 
-// : nothing but a function-local static's guarded construction survives - the same
-// `static std::vector<IObject*> spawned` ServerGameLogic::spawnMultipleObjects keeps (this TU's copy is
-// ds:0x8AAC260); the client's body around it is compiled out.
-void ClientGameLogic::spawnMultipleObjects(const world::IObjectTemplate*, int)
+// ELF 0x080C5630: return this override's dummy vector at 0x08AAC260.
+// [INFERRED] Reference and constness; see IGameLogic's return contract.
+const std::vector<world::IObject*>& ClientGameLogic::spawnMultipleObjects(const world::IObjectTemplate*, int)
 {
-    static std::vector<world::IObject*> spawned;           // ds:0x8AAC260, guard 0x8AAC258
-    (void)spawned;
+    static std::vector<world::IObject*> dummy;
+    return dummy;
 }
 
 

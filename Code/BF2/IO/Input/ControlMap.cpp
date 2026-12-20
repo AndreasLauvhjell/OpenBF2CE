@@ -1,6 +1,7 @@
 // Input control maps and binding resolution. [INFERRED] Source placement.
 
 #include "ControlMap.h"
+#include "../../Platform/X87Compat.h"
 #include "../../Core/Ids.h"                // [INFERRED] header name; the constants are attested
 #include <cmath>                          // fabsf - update's magnitude test and buttonsToAxis' decay
 #include <ostream>                        // save writes .con source
@@ -115,6 +116,7 @@ ControlMap::ControlMap()
 }
 
 // Deletes owned axis and trigger remaps and unassigned mappings.
+// BF2.exe 0x006B0D50; bf2_w32ded.exe 0x0066F860.
 ControlMap::~ControlMap()
 {
     for (std::map<int, AxisRemap*>::iterator it = m_axisMappings.begin(); it != m_axisMappings.end(); ++it)
@@ -581,18 +583,41 @@ float ControlMap::povToAxis(IPOVInputDevice* device, AxisMapping& mapping, float
     const int pov = device->readPOV(static_cast<InputDevicePOVs>(mapping.pov));
     if (pov != -1)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08491ADB..08491AF3 / 08491BB2..08491BCA: only the integer
+        // conversion and final library argument store narrow to binary32.
+        const float angle = bf2x87::store(bf2x87::mul(bf2x87::div(
+            bf2x87::wide(static_cast<float>(pov)), bf2x87::wide(100.0f)),
+            bf2x87::wide(0.01745329238474369f)));
+#else
         const float angle = (static_cast<float>(pov) / 100.0f) * 0.01745329238474369f;
+#endif
         if (mapping.flag24)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 08491AF6..08491B17: both comparisons use the live result
+            // and binary64 thresholds; unordered sets neither direction.
+            const bf2x87::Real value = bf2x87::libSinf(angle); // ELF calls 08491AF6
+            positive = bf2x87::quietGreater(value, bf2x87::wide(0.001));
+            negative = bf2x87::quietGreater(bf2x87::wide(-0.001), value);
+#else
             const float value = std::sin(angle);
             positive = value > 0.001;
             negative = value < -0.001;
+#endif
         }
         else
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 08491BCD..08491BE8 joins the same comparison sequence.
+            const bf2x87::Real value = bf2x87::libCosf(angle); // ELF calls 08491BCD
+            positive = bf2x87::quietGreater(bf2x87::wide(-0.001), value);
+            negative = bf2x87::quietGreater(value, bf2x87::wide(0.001));
+#else
             const float value = std::cos(angle);
             positive = value < -0.001;
             negative = value > 0.001;
+#endif
         }
     }
     if (positive)

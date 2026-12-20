@@ -30,6 +30,16 @@ def side(header, cls, image="host", source=None, probe="getRef", subobject=None,
 # A pair is a consumer declaration and the actual provider declaration, compiled
 # independently: several images deliberately declare the same qualified name.
 PAIRS = [
+    # ELF 0x088C1C38: IBase plus seven accessor pairs, no destructor.
+    ("engine-template", side("Code/BF2/Game/Objects/EngineTemplate.h", "world::IEngineTemplate"),
+     side("Code/BF2/Game/Objects/EngineTemplate.h", "world::EngineTemplate", subobject="world::IEngineTemplate")),
+    # ELF 0x088CAF28 / 0x088BC658: complete 96-slot projectile face.
+    ("projectile-object", side("Code/BF2/Game/Objects/Projectiles/IProjectileObject.h", "world::IProjectileObject"),
+     side("Code/BF2/Game/Objects/Projectiles/GenericProjectile.h", "world::GenericProjectile", subobject="world::IProjectileObject")),
+    ("projectile-object-dedicated", side("Code/BF2/Game/Objects/Projectiles/IProjectileObject.h", "world::IProjectileObject", "dedicated"),
+     side("Code/BF2/Game/Objects/Projectiles/GenericProjectile.h", "world::GenericProjectile", "dedicated", subobject="world::IProjectileObject")),
+    ("dedicated-window", side("Code/BF2/Game/Main/BF2Window.h", "BF2Window", "dedicated", probe="toggleFullscreenStyle"),
+     side("Code/BF2/Game/Main/BF2Window.h", "BF2Window", "dedicated", probe="toggleFullscreenStyle")),
     *[("online-service-" + cls,
        side("Code/BF2/Game/" + header, "I" + cls),
        side("Code/BF2/Game/" + header, cls)) for cls, header in [
@@ -244,7 +254,8 @@ class Compiler:
 
     def flags(self, image, source=None):
         targets = {"host": "bf2_client_objects", "renderer": "bf2_renddx9_static",
-                   "swiff": "bf2_swiffplayer_static", "audio": "bf2_bf2audio_static"}
+                   "swiff": "bf2_swiffplayer_static", "audio": "bf2_bf2audio_static",
+                   "dedicated": "bf2_engine_objects"}
         entries = [x for x in self.database if targets[image] + ".dir/" in x["command"]]
         entry = next((x for x in entries if source and x["file"].endswith(source)), entries[0])
         args = shlex.split(entry["command"])
@@ -324,6 +335,56 @@ def check_pair(compiler, pair):
             errors.append(dict(slot=i, view=method, host=actual, expected=expected))
     if len(a) > len(b):
         errors.append(dict(error="view extends beyond provider"))
+    if name in ('projectile-object', 'projectile-object-dedicated'):
+        # ELF interface 0x088CAF28 and concrete face 0x088BC658, read slot by slot.
+        # Pin that independent order so a shared declaration error cannot pass both sides.
+        expected = ("addRef getRef release queryInterface ~destructor ~destructor "
+            "detonate resetProjectile activate initOnLaunch postInit getIsActive "
+            "setLauncherWeapon getLauncherWeapon useProjectileCamera isInProjectileCamera "
+            "disableProjectileCamera isCreatedByLocalPlayer setLauncherVehicle getLauncherVehicle "
+            "setPlayer getPlayer setAssistPlayers getAssistPlayers setTeam getTeam setStartPos getStartPos "
+            "canTK hasCollisionEffect getHealEffect getPlayMaterialEffectAtSurface hasExplosion "
+            "getExplosionMaterial getExplosionRadius getExplosionInnerConeRadius getFlashbangRadiusWithNightVision "
+            "getExplosionSoldierLineOfSight getExplosionSoldierLineOfSightTimer getExplosionSoldierLineOfSightHealRate "
+            "getExplosionLineOfSightMinimumDamage getExplosionConeAngle getExplosionYMod getExplosionForce "
+            "getExplosionDamage getExplosionType getTimeToLive getDamage getDamageMandownSoldiers "
+            "setTargetObject getTargetObject getDecalSizeModifier getTracerInterval hasTracer turnIntoTracer "
+            "setAssociatedTracer getMaxTargetDistance getMaxTargetAngle getDefaultCollisionType ricochet "
+            "getMinDetonationSpeed penetrate getUnderWater setLastCountedHitAtTick getLastCountedHitAtTick "
+            "setCountHit getCountHit setLocalPredict getLocalPredict setLocalPredictedProjectile getLocalPredictedProjectile "
+            "getPlayedImpactEffectAtTick setPlayedImpactEffectAtTick setUnderWater getWaterVelocityDecreaseMod "
+            "getFlashbangBillboardMinAlpha getFlashbangBillboardMaxAlpha getFlashbangBillboardMaxRampTime "
+            "getFlashbangBillboardMinHoldTime getFlashbangBillboardMaxHoldTime getFlashbangBillboardMinHealTime getFlashbangBillboardMaxHealTime "
+            "getFlashbangAdditiveGlowMinAlpha getFlashbangAdditiveGlowMaxAlpha getFlashbangAdditiveGlowMaxRampTime "
+            "getFlashbangAdditiveGlowMinHoldTime getFlashbangAdditiveGlowMaxHoldTime getFlashbangAdditiveGlowMinHealTime getFlashbangAdditiveGlowMaxHealTime "
+            "getFlashbangMotionBlurMinAlpha getFlashbangMotionBlurMaxAlpha getFlashbangMotionBlurMaxRampTime "
+            "getFlashbangMotionBlurMinHoldTime getFlashbangMotionBlurMaxHoldTime getFlashbangMotionBlurMinHealTime getFlashbangMotionBlurMaxHealTime").split()
+        actual = [re.search(r'([~\w]+)\(', method)[1] for method in a]
+        if actual != expected or len(b) != 96:
+            errors.append(dict(error='projectile face differs from the complete ELF slot order',
+                               expected=expected, actual=actual, provider_slots=len(b)))
+    if name == 'engine-template':
+        expected = ('addRef getRef release queryInterface setEngineType getEngineType '
+                    'setPropRotAxis getPropRotAxis setMaxAngleOfAttack getMaxAngleOfAttack '
+                    'setDefaultAngleOfAttack getDefaultAngleOfAttack setAccumulate getAccumulate '
+                    'setPureRotational getPureRotational setHorizontalSpeedMagnifier '
+                    'getHorizontalSpeedMagnifier').split()
+        actual = [re.search(r'([~\w]+)\(', method)[1] for method in a]
+        if actual != expected or len(b) != 18:
+            errors.append(dict(error='engine template face differs from ELF 0x088C1C38',
+                               expected=expected, actual=actual, provider_slots=len(b)))
+    if name == 'dedicated-window':
+        # ELF 0x08893228 / typeinfo 0x0889323C: no Window base and no data.
+        expected = ['~destructor', '~destructor', 'open', 'resize', 'toggleFullscreenStyle']
+        actual = [re.search(r'([~\w]+)\(', method)[1] for method in a]
+        if actual != expected:
+            errors.append(dict(error='dedicated window differs from the ELF class', expected=expected, actual=actual))
+        compiler.compile(name + '-class-shape', '''#include "Code/BF2/Game/Main/BF2Window.h"
+#include <type_traits>
+using namespace dice::hfe;
+static_assert(!std::is_base_of<Window, BF2Window>::value, "dedicated BF2Window is standalone");
+static_assert(sizeof(BF2Window) == sizeof(void*), "dedicated BF2Window stores only a vptr");
+''', 'dedicated')
     if name.startswith('online-service-'):
         # PE tables 8A2E68/7C/90/A8/C0: four IBase slots, operations, destructor.
         # Native Itanium adds a second destructor entry, keeping its trailing position.
@@ -341,9 +402,19 @@ def check_pair(compiler, pair):
             errors.append(dict(error='retail operation order or native destructor placement changed',
                                expected=expected, actual=a))
     if name == 'class-manager':
-        # Unlike classes inheriting their shared interface, this independent
-        # view needs canonical C++ type checks as well as the textual slot dump.
+        # ELF 0x088D0B00: pin the independent retail order even though the host
+        # now inherits the canonical interface used by plugins.
+        expected = ("addRef getRef release queryInterface ~destructor ~destructor "
+                    "registerServer unregisterServer setDefaultClass getDefaultClass getClassName getClassID "
+                    "createInstance createInstance createInstance setSingletonClass getSingletonClass "
+                    "registerSingleton unregisterSingleton getSingleton getSingletonAs registerSimpleSingleton "
+                    "unregisterSimpleSingleton getSimpleSingleton getPrintableSingletonList "
+                    "getAllClassIncludingSubstring initSingletons").split()
+        actual = [re.search(r'([~\w]+)\(', method)[1] for method in a]
+        if actual != expected or len(b) != len(expected):
+            errors.append(dict(error='class manager differs from the ELF slot order', expected=expected, actual=actual))
         code = '''#include "Code/RendDX9Abi/HfeAbi.h"
+#include <type_traits>
 template<class, class> struct RebindOwner;
 template<class R,class C,class D,class... A> struct RebindOwner<R(C::*)(A...), D> { using type=R(D::*)(A...); };
 template<class R,class C,class D,class... A> struct RebindOwner<R(C::*)(A...) const, D> { using type=R(D::*)(A...) const; };
@@ -351,12 +422,17 @@ using namespace dice::hfe;
 '''
         for method in a:
             method_name = re.search(r'([~\w]+)\(', method)[1]
-            if method_name.startswith('reserved') or method_name == 'getClassID':
+            if method_name.startswith(('reserved', '~')) or method_name in ('getClassID', 'createInstance'):
                 continue
             code += f'using T_{method_name}=RebindOwner<decltype(&IClassManager::{method_name}),ClassManager>::type;\n'
             code += f'constexpr auto p_{method_name}=static_cast<T_{method_name}>(&ClassManager::{method_name});\n'
         code += 'constexpr auto id_view=static_cast<bool(IClassManager::*)(const std::string&,unsigned int&)>(&IClassManager::getClassID);\n'
         code += 'constexpr auto id_host=static_cast<bool(ClassManager::*)(const std::string&,unsigned int&)>(&ClassManager::getClassID);\n'
+        for index, params in enumerate(('unsigned int,IBase*', 'unsigned int,unsigned int,IBase*',
+                                        'std::string,unsigned int,IBase*')):
+            code += f'constexpr auto create_view_{index}=static_cast<IBase*(IClassManager::*)({params})>(&IClassManager::createInstance);\n'
+            code += f'constexpr auto create_host_{index}=static_cast<IBase*(ClassManager::*)({params})>(&ClassManager::createInstance);\n'
+        code += 'static_assert(std::has_virtual_destructor<IClassManager>::value, "real interface destructor");\n'
         compiler.compile(name + '-canonical-types', code, 'renderer')
     return dict(pair=name, view=view, host=host, slots=len(a), provider_slots=len(b), errors=errors, reserved=reserved)
 

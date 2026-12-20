@@ -1,0 +1,58 @@
+address,server,prior_reason,route,reason,source_evidence,file
+0x004417A0,0x00436A70,different vtable slot count,,unproven callee counterpart 0x00402cd0->0x00402350: different import module or name,pe-citation,Code/BF2/Game/Common/GameEvent.h
+0x004570E0,0x0043DC70,different read-only object length,,unknown read-only object extent: different lengths,pe-citation,Code/BF2/Core/ReportFormatter.h
+0x00457150,0x0043DCE0,different read-only object length,,unknown read-only object extent: different lengths,pe-citation,Code/BF2/Core/ReportFormatter.h
+0x004D9220,0x00451490,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Scene/Object/PlayerManager.cpp
+0x005452E0,0x005428C0,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Game/GameEvents/FixPlayerTeamEvent.cpp
+0x00546450,0x00543480,different vtable slot count,,unproven callee counterpart 0x00402cd0->0x00402350: different import module or name,pe-citation,Code/BF2/Game/Objects/Game/TriggerManager.cpp
+0x005496C0,0x005464D0,different vtable slot count,,unproven callee counterpart 0x00629860->0x005ef2e0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/TemplateLeaves.cpp
+0x00549800,0x005476F0,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Game/Objects/TemplateLeaves.cpp
+0x005974C0,0x0055DAC0,different vtable slot count,,unproven callee counterpart 0x005f1750->0x0058f3d0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Game/Kit.cpp
+0x0059E700,0x00626BE0,different vtable slot count,,unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Utility/XMLDocument.cpp
+0x0059E740,0x00626C20,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Game/Utility/XMLDocument.cpp
+0x005BB430,0x00558790,different vtable slot count,,unproven callee counterpart 0x00402cd0->0x00402350: different import module or name,pe-citation,Code/BF2/Game/Common/GhostManager.cpp
+0x005E8EE0,0x00589700,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp
+0x005F1860,0x0058F520,different vtable slot count,,unproven callee counterpart 0x00402cd0->0x00402350: different import module or name,pe-citation,Code/BF2/Game/Objects/ItemTemplate.h
+0x005F2820,0x005905B0,different vtable slot count,,unproven callee counterpart 0x00625e70->0x005c53b0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Game/DestroyableWindow.cpp
+0x005F4040,0x00591B40,different vtable slot count,,unproven callee counterpart 0x00625e70->0x005c53b0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp
+0x006003B0,0x0059F070,different vtable slot count,,unproven callee counterpart 0x00625e70->0x005c53b0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/TemplateLeaves.cpp
+0x0060A5E0,0x005A9030,different vtable slot count,,unproven callee counterpart 0x0067d0e0->0x006236c0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Weapons/RecoilComponents/WeaponBasedRecoilComp.cpp
+0x0060F7C0,0x005AE6E0,different vtable slot count,,unproven callee counterpart 0x00603530->0x005a1ee0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Weapons/FireComponents/SpawnObjectFireComp.cpp
+0x00619840,0x005B8B90,different vtable slot count,,unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Projectiles/SoundComponents/DefaultProjectileSoundComp.cpp
+0x0061A610,0x005B9B40,different vtable slot count,,unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp
+0x00633360,0x005E5340,different vtable slot count,,unproven callee counterpart 0x00402d20->0x004023a0: different import module or name,pe-citation,Code/BF2/Game/Objects/Networkables/OverheadCameraNetworkable.cpp
+0x00633D80,0x005E5D60,different vtable slot count,,unproven callee counterpart 0x00402d20->0x004023a0: different import module or name,pe-citation,Code/BF2/Game/Objects/Networkables/ItemNetworkable.cpp
+0x006345F0,0x005E6600,different vtable slot count,,unproven callee counterpart 0x00402d20->0x004023a0: different import module or name,pe-citation,Code/BF2/Game/Objects/Networkables/DestroyableObjectNetworkable.cpp
+0x00634CE0,0x005E6D00,different vtable slot count,,unproven callee counterpart 0x00402d20->0x004023a0: different import module or name,pe-citation,Code/BF2/Game/Objects/Networkables/DestroyableWindowsBundleNetworkable.cpp
+0x00634FC0,0x005E7000,different vtable slot count,,unproven callee counterpart 0x00402d20->0x004023a0: different import module or name,pe-citation,Code/BF2/Game/Objects/Networkables/SpringNetworkable.cpp
+0x00638320,0x005EA3C0,different vtable slot count,,unproven callee counterpart 0x00402d20->0x004023a0: different import module or name,pe-citation,Code/BF2/Game/Objects/Networkables/EngineNetworkable.cpp
+0x00639F60,0x005ED450,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Physics/Material.h
+0x00659DA0,0x00612F10,different vtable slot count,,unproven callee counterpart 0x0071bf70->0x006d9fb0: callee fallback: different function extents,pe-citation,Code/BF2/Game/Objects/SpawnPointTemplate.cpp
+0x0065F260,0x006141B0,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Game/Python/PythonHost.cpp
+0x0067D310,0x00623900,different vtable slot count,,unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Game/Objects/Weapons/AnimationComponents/AnimationComp.cpp
+0x006AD540,0x00667830,different vtable slot count,,unproven callee counterpart 0x006acfe0->0x006672a0: callee fallback: different function extents,pe-citation,Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp
+0x006B0D50,0x0066F860,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/IO/Input/ControlMap.cpp
+0x006BB270,0x00666A40,different vtable slot count,,unproven callee counterpart 0x006bb1d0->0x006669d0: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/IO/Network/NetworkStats.cpp
+0x006C4F50,0x006724B0,different vtable slot count,,unproven callee counterpart 0x006ad5f0->0x006678f0: callee fallback: different function extents,pe-citation,Code/BF2/IO/Network/SocketManager.cpp
+0x006CB850,0x0067CAD0,different vtable slot count,,unproven callee counterpart 0x00402cd0->0x00402350: different import module or name,pe-citation,Code/BF2/IO/File/FileChangeManager.cpp
+0x006D67B0,0x00684810,different read-only object length,,unknown read-only object extent: different lengths,pe-citation,Code/BF2/IO/Network/PacketFilter.cpp
+0x006E6630,0x0069A9F0,different vtable slot count,,unproven callee counterpart 0x006ec5f0->0x006a0e10: unknown writable global size,pe-citation,Code/BF2/Physics/ResponsePhysics.cpp
+0x006E6870,0x0069DD50,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Physics/ResponsePhysics.cpp
+0x006E9DF0,0x006C06C0,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Physics/CollisionMesh.cpp
+0x006FEEE0,0x006B3A70,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Physics/PhysicsNodeManager.cpp
+0x00700B20,0x006B5850,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Physics/IResponsePhysics.cpp
+0x00700C40,0x006B5970,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Physics/IResponsePhysics.cpp
+0x00747780,0x006F9C80,different read-only object length,exported-ranges,,review,Code/BF2/External/zlib-1.2.3/crc32.c
+0x007E23C0,0x00703C00,different read-only object length,,different read-only object bytes,pe-citation,Code/BF2/Sound/EngineSound.cpp
+0x007E3D80,0x00705610,different vtable slot count,,unproven callee counterpart 0x0071d040->0x006da870: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Sound/SoundObjectTemplate.cpp
+0x007F7200,0x00719D50,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp
+0x007F7950,0x0071A2A0,different vtable slot count,,unproven callee counterpart 0x00402cd0->0x00402350: different import module or name,pe-citation,Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp
+0x007F7C10,0x0071A440,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp
+0x00817150,0x00742620,different vtable slot count,,unproven callee counterpart 0x00809170->0x00732770: unproved writable global reference identity,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/BFCommander.cpp
+0x00825B60,0x00751520,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/BFGame.cpp
+0x00825BB0,0x00751570,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/BFGame.cpp
+0x00825F00,0x00752C10,different vtable slot count,,unproven callee counterpart 0x00809170->0x00732770: unproved writable global reference identity,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/BFCommander.cpp
+0x00825F50,0x00752C60,different vtable slot count,,unproven callee counterpart 0x00809170->0x00732770: unproved writable global reference identity,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/BFCommander.cpp
+0x00825FA0,0x00752CB0,different vtable slot count,,unproven callee counterpart 0x00809170->0x00732770: unproved writable global reference identity,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/BFCommander.cpp
+0x00828CF0,0x007564E0,different vtable slot count,,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,pe-citation,Code/BF2/AI/AIInterface/BFKnowledge/IAIObjectPlugIn.h
+0x0083D310,0x00756520,different vtable slot count,,unproven callee counterpart 0x0053cf70->0x00442d10: unknown vtable extent: adjacent head without RTTI,pe-citation,Code/BF2/Geom/HeightmapEventNode.cpp

@@ -81,11 +81,11 @@ sign-standalone)
   dir=${2:?usage: sign-standalone BIN_MACOS_DIR}
   [[ -f "$client_entitlements" ]] || fail "missing $client_entitlements"
   # Inside out: the libraries first, then the executables that load them.
-  for item in libdice_py.dylib libaidll.dylib bf2; do
+  for item in libdice_py.dylib libaidll.dylib libopenal.1.dylib bf2; do
     sign "$dir/$item"
   done
   sign --entitlements "$client_entitlements" "$dir/bf2_client"
-  for item in libdice_py.dylib libaidll.dylib bf2 bf2_client; do
+  for item in libdice_py.dylib libaidll.dylib libopenal.1.dylib bf2 bf2_client; do
     /usr/bin/codesign --verify --strict --verbose=2 "$dir/$item"
   done
   /usr/bin/codesign -d --entitlements - "$dir/bf2_client"
@@ -108,7 +108,7 @@ verify-dmg)
   team=
   # The setup app's Qt (Contents/Frameworks, Contents/PlugIns) is notarized with the app, so every
   # framework and plugin carries the same signature as the app and the client.
-  items=("$app" "$app/Contents/MacOS/bf2_client" "$app/Contents/MacOS/libdice_py.dylib" "$app/Contents/MacOS/libaidll.dylib")
+  items=("$app" "$app/Contents/MacOS/bf2_client" "$app/Contents/MacOS/libdice_py.dylib" "$app/Contents/MacOS/libaidll.dylib" "$app/Contents/MacOS/libopenal.1.dylib")
   for framework in QtCore QtGui QtWidgets QtNetwork; do
     [[ -d "$app/Contents/Frameworks/$framework.framework" ]] || fail "Qt framework missing: $framework"
   done

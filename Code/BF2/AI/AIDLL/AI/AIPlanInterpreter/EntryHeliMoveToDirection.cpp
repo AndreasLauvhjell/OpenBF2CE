@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "EntryHeliMoveToDirection.h"
+#include "ControlArithmetic.h"
 
 #include "HeliControl.h"
 #include "../AIBot/BotMain.h"
@@ -70,8 +71,13 @@ bool EntryHeliMoveToDirection::execute(BotScript* script, Bot* bot, bool& ok, bo
                          speed.y - moveTo->m_vector24.y,
                          speed.z - moveTo->m_vector24.z};
     const float dt = static_cast<float>(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease());
+#if !defined(_MSC_VER)
+    const auto values = control_arithmetic::acceleration(change.x, change.y, change.z, dt);
+    const Vec3 acceleration = {values.x, values.y, values.z};
+#else
     const float inverse = 1.0f / dt;
     const Vec3 acceleration = {change.x * inverse, change.y * inverse, change.z * inverse};
+#endif
     moveTo->m_vector24 = speed;
     point.y = -99999.0f;
     ok = HeliControl::moveToPoint(bot, point, moveTo->m_altitude, acceleration) != 0;

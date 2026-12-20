@@ -38,6 +38,7 @@ ClientSquadManager::ClientSquadManager()
 }
 
 //  (D2), 41 B: drop the squads, then ~SquadManager.
+// BF2.exe 0x004EA620; dedicated PE 0x00463640: deleting form with this body inlined.
 ClientSquadManager::~ClientSquadManager()
 {
     removeAllSquads();

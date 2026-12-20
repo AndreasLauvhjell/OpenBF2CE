@@ -5,6 +5,8 @@
 #ifndef AI_AIDLL_AI_AIBOTBEHAVIOUR_URGECURVE_H       // [INFERRED] guard style
 #define AI_AIDLL_AI_AIBOTBEHAVIOUR_URGECURVE_H
 
+#include "../../../../Math/Vec3.h"
+
 namespace dice {
 namespace hfe {
 namespace ai {
@@ -14,7 +16,7 @@ class UrgeCurve
 {
 public:
     virtual ~UrgeCurve();
-    virtual float calculate(float) = 0;     // slot 4, `__cxa_pure_virtual` in the shipped vtable
+    virtual CoordinateScalar calculate(float) = 0; // Live ST0 result; native carrier follows Vec3.h.
 };
 
 // `operator new(8)` in `BotBehaviourManager::createUCConstant`.
@@ -28,7 +30,7 @@ public:
     explicit UCConstant(float value);
     virtual ~UCConstant();
 
-    virtual float calculate(float);
+    virtual CoordinateScalar calculate(float);
 
 private:
     float m_value;
@@ -45,7 +47,7 @@ public:
     UCLinear(float slope, float offset);
     virtual ~UCLinear();
 
-    virtual float calculate(float);
+    virtual CoordinateScalar calculate(float);
 
 private:
     float m_slope;
@@ -59,7 +61,7 @@ public:
     UCXInverse(float numerator, float offset, float slope, float bias);
     virtual ~UCXInverse();
 
-    virtual float calculate(float);
+    virtual CoordinateScalar calculate(float);
 
 private:
     float m_numerator;

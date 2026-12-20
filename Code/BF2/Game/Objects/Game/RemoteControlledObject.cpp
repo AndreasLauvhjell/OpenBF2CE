@@ -58,6 +58,7 @@ RemoteControlledObject::RemoteControlledObject(const RemoteControlledObjectTempl
 {
 }
 
+// BF2.exe 0x00600760; dedicated PE 0x0059F6C0; ELF D0 0x081A3DF0.
 RemoteControlledObject::~RemoteControlledObject() {}                                 // ~Bundle
 
 // The quartet - 0x81A4BA0 / 0x81A4BD0 / 0x81A4BF0 / 0x81A4C40.

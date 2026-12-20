@@ -5,6 +5,7 @@
 // Per-team UAV management.
 
 #include "UAVVehicleManager.h"
+#include "LibrarySiteArithmetic.h"
 #include "UAVVehicleMath.h"
 
 #include "CommanderToolsManager.h"
@@ -187,12 +188,28 @@ void UAVVehicleManager::initUAVVehicle(int team)
     RemoteControlledObjectTemplate* const controlTemplate =
         static_cast<RemoteControlledObjectTemplate*>(
             objectTemplateManager->getTemplate(std::string("UAVControlObject")));
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const float speed=store(wide(controlTemplate->uavVehicleSpeed)); // ELF 081CD4AB
+    const float requestedRadius=store(wide(controlTemplate->uavVehicleRadius)); // ELF 081CD4B4
+    const float requestedResolution=store(wide(controlTemplate->uavVehicleSampleResolution)); // ELF 081CD4C2
+    const float radius=library_site_arithmetic::quietLessEqual(wide(requestedRadius),wide(0))?0.1f:requestedRadius;
+    const float sampleResolution=library_site_arithmetic::quietLessEqual(wide(requestedResolution),wide(0))?1.0f:requestedResolution;
+#else
     const float speed = controlTemplate->uavVehicleSpeed;
     const float radius = controlTemplate->uavVehicleRadius > 0.0f
         ? controlTemplate->uavVehicleRadius : 0.1f;
     const float sampleResolution = controlTemplate->uavVehicleSampleResolution > 0.0f
         ? controlTemplate->uavVehicleSampleResolution : 1.0f;
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081CD4E7 / 081CD545 / 081CD6CB reload the managed vehicle
+    // after callbacks; the object assigned its team at entry can be replaced.
+    const auto activeVehicle=[&](){return m_uavVehicles[team-1];};
+    Vec3 position=activeVehicle()->getAbsolutePosition();
+    const float bankArgument=library_site_arithmetic::uavArgument(speed,radius);
+#else
     Vec3 position = vehicle->getAbsolutePosition();
     float bankArgument = -1.0f;
     const float ratio = speed / (radius * tickrate::ticksPerSecondF());
@@ -202,19 +219,35 @@ void UAVVehicleManager::initUAVVehicle(int team)
         if (ratio > 1.0f)
             bankArgument = 1.0f;
     }
-#if !DEDICATED || defined(_WIN32)
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    const float turnRate=uavmath::turnRateELF(bankArgument);
+    activeVehicle()->m_turnRate=turnRate;
+#elif !DEDICATED || defined(_WIN32)
     vehicle->m_turnRate = uavmath::turnRatePE(bankArgument);
 #else
     vehicle->m_turnRate = uavmath::turnRateELF(bankArgument);
 #endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    float sampleRadius;
+    const Real liveRadius=library_site_arithmetic::uavRadius(radius,sampleRadius);
+    const float sampleRadiusSquared=store(mul(liveRadius,liveRadius));
+#else
     const float sampleRadius = radius + 5.0f;
     const float sampleRadiusSquared = sampleRadius * sampleRadius;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    const auto cluster=[](){return static_cast<IHeightmapCluster*>(heightmapCluster);};
+    float maximumHeight=store(cluster()->getHeightInWorldCoords(position)); // 081CD57E
+    maximumHeight=library_site_arithmetic::uavHeight(maximumHeight,wide(cluster()->getWaterLevelInWorldCoords(position)));
+#else
     IHeightmapCluster* const cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
     float maximumHeight = cluster->getHeightInWorldCoords(position);
     const float waterHeight = cluster->getWaterLevelInWorldCoords(position);
     if (waterHeight > maximumHeight)
         maximumHeight = waterHeight;
+#endif
 
     // The shipped sampler is intentionally not a circle equation: X uses sqrt(r^2 + index), while
     // Z advances index/resolution*r. The four sign passes are (+,+), (-,+), (+,-), (-,-).
@@ -227,24 +260,44 @@ void UAVVehicleManager::initUAVVehicle(int team)
              ++sampleIndex)
         {
             Vec3 sample;
+#if DEDICATED && !defined(_MSC_VER)
+            sample=library_site_arithmetic::uavSample(position,sampleRadius,sampleRadiusSquared,
+                sampleResolution,static_cast<float>(sampleIndex),static_cast<float>(xSign),static_cast<float>(zSign));
+#else
             sample.x = static_cast<float>(
                 std::sqrt(sampleRadiusSquared + static_cast<float>(sampleIndex)))
                 * static_cast<float>(xSign) + position.x;
             sample.y = position.y;
             sample.z = static_cast<float>(sampleIndex) / sampleResolution * sampleRadius
                 * static_cast<float>(zSign) + position.z;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            maximumHeight=library_site_arithmetic::uavHeight(maximumHeight,cluster()->getHeightInWorldCoords(sample));
+#else
             const float terrainHeight = cluster->getHeightInWorldCoords(sample);
             if (terrainHeight > maximumHeight)
                 maximumHeight = terrainHeight;
+#endif
         }
         zSign |= xSign;
         xSign = -xSign;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    position.y=store(add(wide(maximumHeight),wide(controlTemplate->uavVehicleFlightHeight)));
+    const Real extra=gameLogic->getExtraUAVVehicleFlightHeight();
+    position.y=store(add(extra,wide(position.y)));
+    position.x=store(add(sub(wide(sampleRadius),wide(5)),wide(position.x)));
+#else
     position.y = maximumHeight + controlTemplate->uavVehicleFlightHeight
         + gameLogic->getExtraUAVVehicleFlightHeight();
     position.x += sampleRadius - 5.0f;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    activeVehicle()->setAbsolutePosition(position);
+#else
     vehicle->setAbsolutePosition(position);
+#endif
 }
 
 } // namespace world

@@ -1,7 +1,7 @@
 // Shared physics-node interface. Header path [INFERRED]; virtual declaration order is ABI-sensitive.
 // The stored list iterator identifies membership in PhysicsNodeManager's mobile-node list.
 // The manager must exist before node construction. Remove a listed node before destruction:
-// the destructor aborts if the iterator is not the manager's end sentinel.
+// a mismatching iterator traps on Windows and aborts on other platforms.
 
 #ifndef PHYSICS_IPHYSICSNODE_H     // [INFERRED] guard style
 #define PHYSICS_IPHYSICSNODE_H
@@ -22,7 +22,7 @@ class IPhysicsNode : public IBase
 {
 public:
     IPhysicsNode();                                  // see the header block
-    // +0x10 / +0x14. Declared here (with a body) so GCC's rule places it; the abort check lives
+    // +0x10 / +0x14. Declared here (with a body) so GCC's rule places it; the membership check lives
     // in the .cpp.
     virtual ~IPhysicsNode();
 

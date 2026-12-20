@@ -26,6 +26,7 @@
 #include "../AIPathFinding/NavMesh/QTSearchNodeManager.h"  // init builds one per local search
 #include "../AIStrategicEntity/AIStrategicObjectManager.h" // loadQuadTrees' tail calls initAreas
 #include "../AIUtils/checkPointer.h"
+#include "../AIUtils/PointDistanceArithmetic.h"
 #include "../AIKnowledge/AIMineManager.h"               // loadQuadTrees / loadGTSData call IAIMineManager::init
 #include "AISettingsInterfaces.h"        // IAISettings::getVehicle / getVehicleMaterialManager
 #include "CommonSingletonServer.h"
@@ -602,7 +603,7 @@ AIPathfinding::MapContainer::~MapContainer()
 
 // Slope setters accept degrees; getters return radians.
 // ELF 0x3A0930.
-float AIPathfinding::MapContainer::getMaxSlope() const
+bf2x87::AIExtendedReturn AIPathfinding::MapContainer::getMaxSlope() const
 {
     return m_properties->getMaxSlope();
 }
@@ -1085,11 +1086,16 @@ bool AIPathfinding::MapContainer::traceKnown(unsigned int polygon, unsigned int 
         }
         previousPolygon = polygon;
 
+#if DEDICATED && !defined(_MSC_VER)
+        if (point_distance_arithmetic::reachesEnd(end,from,length) ||
+            0.025f >= distXZSqr(to, end))
+#else
         const float dx = end.x - from.x;
         const float dy = end.y - from.y;
         const float dz = end.z - from.z;
         if (std::sqrt(dx * dx + dy * dy + dz * dz) + 0.05f >= length ||
             0.025f >= distXZSqr(to, end))
+#endif
         {
             end = to;
             return true;
@@ -2215,8 +2221,17 @@ bool AIPathfinding::createGTSFiles(
     MapContainer* const infantry = m_maps[0];
     MapContainer* const vehicle = m_maps[1];
     std::stringstream config;
-    config << "MaxSlopeInfantry: " << infantry->getMaxSlope() << std::endl;
-    config << "MaxSlopeVehicle: " << vehicle->getMaxSlope() << std::endl;
+    // ELF 003A8AE4..003A8AEE / 003A8B2A..003A8B34: FSTPL, not FSTPS.
+#if DEDICATED && !defined(_MSC_VER)
+    config << "MaxSlopeInfantry: " << bf2x87::storeDouble(infantry->getMaxSlope()) << std::endl;
+#else
+    config << "MaxSlopeInfantry: " << static_cast<double>(infantry->getMaxSlope()) << std::endl;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    config << "MaxSlopeVehicle: " << bf2x87::storeDouble(vehicle->getMaxSlope()) << std::endl;
+#else
+    config << "MaxSlopeVehicle: " << static_cast<double>(vehicle->getMaxSlope()) << std::endl;
+#endif
     config << "RadiusInfantry: " << infantry->getRadius() << std::endl;
     config << "RadiusVehicle: " << vehicle->getRadius() << std::endl;
     config << "HeadClearanceInfantry: " << infantry->getHeadClearance() << std::endl;

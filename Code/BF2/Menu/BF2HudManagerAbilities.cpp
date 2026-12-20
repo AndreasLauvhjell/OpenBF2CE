@@ -49,8 +49,8 @@ void dispatchArtilleryRequest(IAIEventCourier* courier, int team, Vec2 target)
 }
 namespace hud {
 namespace {
-// [INFERRED] spelling of Vec2 inequality5EA630. The sum is retained in x87
-// precision, and unordered values take the same arm as a sum above epsilon.
+// The artillery, vehicle, UAV and supply callers use Vec2 inequality against
+// the unset-position sentinel. Helper name [INFERRED].
 bool hasAbilityPosition(const Vec2& position)
 {
 #if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))

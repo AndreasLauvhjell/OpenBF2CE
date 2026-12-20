@@ -91,7 +91,7 @@ public:
     bool handleCollisionForReplenisher(bool,IObject*,IObject*,const Vec3&,const Vec3&,const Vec3&,int,int) override { unexpected(); }
     bool handleCollisionForResurrecter(IObject*,IObject*,float,float,const Vec3&,const Vec3&,const Vec3&,int,int) override { unexpected(); }
     void handleCollision(IObject*,IObject*,const Vec3&,const Vec3&,const Vec3&,int,int,CollisionFaceInfo*,CollisionFaceInfo*) override { unexpected(); }
-    void spawnMultipleObjects(const IObjectTemplate*,int) override { unexpected(); }
+    const std::vector<dice::hfe::world::IObject*>& spawnMultipleObjects(const IObjectTemplate*,int) override { unexpected(); }
     IObject* spawnObject(const std::string&,Vec3,Vec3,int) override { unexpected(); }
     IObject* spawnObject(const IObjectTemplate*,Vec3,Vec3,int) override { unexpected(); }
     void checkPlayerTriggers(world::IPlayer*,IObject*,io::PlayerInput,bool) override { unexpected(); }

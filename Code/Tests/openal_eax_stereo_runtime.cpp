@@ -11,8 +11,8 @@
 //   stereo source -> no tail (the patched rule), while its dry impulse is still heard.
 //
 // Usage: bf2_openal_eax_stereo_check <path to BF2OpenAL.dll / libopenal>
-// Exit codes: 0 pass, 1 fail, 77 library file absent (CTest reports the test as skipped).
-// Needs an OpenAL Soft built with ALSOFT_EAX=ON, i.e. the Windows clients' BF2OpenAL.dll.
+// Exit codes: 0 pass, 1 fail, 77 library path omitted or file absent (CTest reports a skip).
+// Needs the bundled OpenAL Soft built with ALSOFT_EAX=ON on the target platform.
 
 #include <cmath>
 #include <cstddef>
@@ -80,6 +80,8 @@ typedef void      (OAL_CALL* PfnBufferData)(ALuint, ALenum, const void*, ALsizei
 typedef void      (OAL_CALL* PfnQueue)(ALuint, ALsizei, const ALuint*);
 typedef void      (OAL_CALL* PfnSourcef)(ALuint, ALenum, float);
 typedef void      (OAL_CALL* PfnSourcePlay)(ALuint);
+typedef void      (OAL_CALL* PfnUnqueue)(ALuint, ALsizei, ALuint*);
+typedef ALenum    (OAL_CALL* PfnGetError)();
 typedef ALenum    (OAL_CALL* PfnEaxSet)(const Guid*, ALuint, ALuint, void*, ALuint);
 
 struct Api {
@@ -90,12 +92,40 @@ struct Api {
     PfnGen alGenSources, alGenBuffers, alDeleteSources, alDeleteBuffers;
     PfnBufferData alBufferData; PfnQueue alSourceQueueBuffers;
     PfnSourcef alSourcef; PfnSourcePlay alSourcePlay;
+    PfnSourcePlay alSourceStop; PfnUnqueue alSourceUnqueueBuffers; PfnGetError alGetError;
     PfnLoopbackOpen loopbackOpen; PfnRender render;
 };
 
 const int kRate = 44100;
 
+bool setRoom(const Api& al, PfnEaxSet set, EaxListener& p)
+{
+    (void) al;
+    return set(&kEaxListener, 1, 0, &p, sizeof p) == 0;
+}
+
 struct Energy { double dry; double tail; bool ok; };
+
+bool musicCleanup(const Api& al, Device* device)
+{
+    ALuint source = 0, buffers[12] = {}, unqueued[12] = {};
+    al.alGenSources(1, &source);
+    al.alGenBuffers(12, buffers);
+    const std::int16_t silence[1024] = {};
+    for (ALuint buffer : buffers)
+        al.alBufferData(buffer, AL_FORMAT_STEREO16, silence, sizeof(silence), kRate);
+    al.alSourceQueueBuffers(source, 12, buffers);
+    al.alSourcePlay(source);
+    float out[128] = {};
+    al.render(device, out, 64); // The queue still has over 6,000 frames when stopped.
+    al.alSourceStop(source);
+    al.alSourceUnqueueBuffers(source, 12, unqueued);
+    al.alDeleteBuffers(12, buffers);
+    const bool ok = al.alGetError() == 0;
+    al.alDeleteSources(1, &source);
+    std::printf("%s active music queue stops, unqueues 12 buffers and deletes without detach\n", ok ? "PASS" : "FAIL");
+    return ok;
+}
 
 // One loopback context per case, so no EAX state carries over between cases.
 Energy render(const Api& al, int channels)
@@ -124,7 +154,7 @@ Energy render(const Api& al, int channels)
         p.lReverb = 200;              p.flReverbDelay = 0.03f;
         p.flEchoTime = 0.25f;         p.flModulationTime = 0.25f;   p.flAirAbsorptionHF = -5.0f;
         p.flHFReference = 5000.0f;    p.flLFReference = 250.0f;     p.ulFlags = 0x3F;
-        if (eaxSet(&kEaxListener, 1, 0, &p, sizeof p) != 0)
+        if (!setRoom(al, eaxSet, p))
         {
             std::printf("FAIL EAXSet on the listener was refused\n");
         }
@@ -133,6 +163,9 @@ Energy render(const Api& al, int channels)
             // A plain source as the music worker makes it: no source-relative flag, no EAX source call.
             ALuint source = 0, buffer = 0;
             al.alGenSources(1, &source);
+            // Same pre-play ordering as OpenALSample::start: zero, update gain, play.
+            al.alSourcef(source, AL_GAIN, 0.0f);
+            bool sourceBlock = true;
             al.alGenBuffers(1, &buffer);
             std::vector<std::int16_t> pcm(static_cast<std::size_t>(kRate / 10) * channels, 0);
             for (int c = 0; c < channels; ++c)
@@ -147,9 +180,15 @@ Energy render(const Api& al, int channels)
             const std::size_t split = static_cast<std::size_t>(kRate / 5) * 2;        // 200 ms
             for (std::size_t i = 0; i < out.size(); ++i)
                 (i < split ? result.dry : result.tail) += static_cast<double>(out[i]) * out[i];
-            result.ok = std::isfinite(result.dry) && std::isfinite(result.tail);
-            al.alDeleteSources(1, &source);
+            result.ok = sourceBlock && std::isfinite(result.dry) && std::isfinite(result.tail);
+            al.alSourceStop(source);
+            al.alSourceUnqueueBuffers(source, 1, &buffer);
             al.alDeleteBuffers(1, &buffer);
+            const bool unqueued = al.alGetError() == 0;
+            std::printf("%s stopped streaming buffer unqueues and deletes without detach\n", unqueued ? "PASS" : "FAIL");
+            result.ok = result.ok && unqueued;
+            al.alDeleteSources(1, &source);
+            result.ok = musicCleanup(al, device) && result.ok;
         }
     }
     al.alcMakeContextCurrent(nullptr);
@@ -162,6 +201,11 @@ Energy render(const Api& al, int channels)
 
 int main(int argc, char** argv)
 {
+    if (argc == 1 || (argc == 2 && !*argv[1]))
+    {
+        std::puts("SKIP: pass an EAX-enabled OpenAL Soft library as the first command-line argument");
+        return 77;
+    }
     if (argc != 2)
     {
         std::printf("usage: %s <BF2OpenAL.dll or libopenal>\n", argv[0]);
@@ -198,10 +242,14 @@ int main(int argc, char** argv)
     al.alSourceQueueBuffers  = (PfnQueue) symbol(lib, "alSourceQueueBuffers");
     al.alSourcef             = (PfnSourcef) symbol(lib, "alSourcef");
     al.alSourcePlay          = (PfnSourcePlay) symbol(lib, "alSourcePlay");
+    al.alSourceStop          = (PfnSourcePlay) symbol(lib, "alSourceStop");
+    al.alSourceUnqueueBuffers = (PfnUnqueue) symbol(lib, "alSourceUnqueueBuffers");
+    al.alGetError            = (PfnGetError) symbol(lib, "alGetError");
     if (!al.alcGetProcAddress || !al.alcCreateContext || !al.alcMakeContextCurrent || !al.alcDestroyContext
         || !al.alcCloseDevice || !al.alIsExtensionPresent || !al.alGetProcAddress || !al.alGenSources
         || !al.alGenBuffers || !al.alDeleteSources || !al.alDeleteBuffers || !al.alBufferData
-        || !al.alSourceQueueBuffers || !al.alSourcef || !al.alSourcePlay)
+        || !al.alSourceQueueBuffers || !al.alSourcef || !al.alSourcePlay || !al.alSourceStop
+        || !al.alSourceUnqueueBuffers || !al.alGetError)
     {
         std::printf("FAIL %s lacks a standard OpenAL export\n", argv[1]);
         return 1;

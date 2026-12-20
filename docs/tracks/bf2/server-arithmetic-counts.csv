@@ -1,0 +1,422 @@
+image,area,triage_class,frequency,excluded,functions
+bf2,Code/Archive/NovintFalcon/IO/Input,a,no direct caller in image,0,2
+bf2,Code/Archive/NovintFalcon/IO/Input,a,per tick candidate: virtual dispatch unresolved,0,4
+bf2,Code/Archive/NovintFalcon/IO/Input,b,no direct caller in image,0,1
+bf2,Code/BF2/AI/AIInterface/BFKnowledge,a,no direct caller in image,0,1
+bf2,Code/BF2/AI/AIInterface/BFKnowledge,a,per tick candidate: virtual dispatch unresolved,0,80
+bf2,Code/BF2/AI/AIInterface/BFKnowledge,b,no direct caller in image,0,6
+bf2,Code/BF2/AI/AIInterface/BFKnowledge,b,per tick candidate: virtual dispatch unresolved,0,72
+bf2,Code/BF2/AI/AIInterface/BFKnowledge,b,unrated: indirect/event path,0,1
+bf2,Code/BF2/AI/AIInterface/Main,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/AI/AIInterface/Module,a,per tick candidate: virtual dispatch unresolved,0,47
+bf2,Code/BF2/AI/AIInterface/Module,b,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/Animation/BoneAnimation,a,console or debug,0,25
+bf2,Code/BF2/Animation/BoneAnimation,a,per event,0,1
+bf2,Code/BF2/Animation/BoneAnimation,a,per tick candidate: virtual dispatch unresolved,0,20
+bf2,Code/BF2/Animation/BoneAnimation,a,per tick for active objects,0,6
+bf2,Code/BF2/Animation/BoneAnimation,a,unrated: indirect/event path,0,3
+bf2,Code/BF2/Animation/BoneAnimation,b,console or debug,0,6
+bf2,Code/BF2/Animation/BoneAnimation,b,no direct caller in image,0,4
+bf2,Code/BF2/Animation/BoneAnimation,b,per event,0,1
+bf2,Code/BF2/Animation/BoneAnimation,b,per tick candidate: virtual dispatch unresolved,0,28
+bf2,Code/BF2/Animation/BoneAnimation,b,per tick for active objects,0,9
+bf2,Code/BF2/Animation/BoneAnimation/Ik2bSolver,a,excluded,1,13
+bf2,Code/BF2/Animation/BoneAnimation/Ik2bSolver,b,excluded,1,25
+bf2,Code/BF2/Core,a,no direct caller in image,0,9
+bf2,Code/BF2/Core,a,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Core,a,per tick candidate: virtual dispatch unresolved,0,15
+bf2,Code/BF2/Core,a,per tick for active objects,0,8
+bf2,Code/BF2/Core,a,unrated: indirect/event path,0,1
+bf2,Code/BF2/Core,b,no direct caller in image,0,7
+bf2,Code/BF2/Core,b,per event,0,2
+bf2,Code/BF2/Core,b,per tick candidate: virtual dispatch unresolved,0,13
+bf2,Code/BF2/Core,b,per tick for active objects,0,8
+bf2,Code/BF2/Core,b,unrated: indirect/event path,0,8
+bf2,Code/BF2/External/GameSpy/gp,a,excluded,1,1
+bf2,Code/BF2/External/GameSpy/gp,b,excluded,1,1
+bf2,Code/BF2/External/GameSpy/gstats,a,excluded,1,3
+bf2,Code/BF2/External/GameSpy/gstats,b,excluded,1,8
+bf2,Code/BF2/External/GameSpy/serverbrowsing,b,excluded,1,5
+bf2,Code/BF2/External/TinyXML,a,excluded,1,2
+bf2,Code/BF2/External/TinyXML,b,excluded,1,1
+bf2,Code/BF2/Game,a,console or debug,0,8
+bf2,Code/BF2/Game,b,console or debug,0,6
+bf2,Code/BF2/Game,b,per tick candidate: table dispatch unresolved,0,1
+bf2,Code/BF2/Game/Common,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Common,a,per tick candidate: virtual dispatch unresolved,0,5
+bf2,Code/BF2/Game/Common,a,per tick for active objects,0,5
+bf2,Code/BF2/Game/Common,a,unrated: indirect/event path,0,1
+bf2,Code/BF2/Game/Common,b,no direct caller in image,0,2
+bf2,Code/BF2/Game/Common,b,per tick candidate: virtual dispatch unresolved,0,8
+bf2,Code/BF2/Game/Common,b,per tick for active objects,0,13
+bf2,Code/BF2/Game/DemoRecorder,a,load or map start,0,1
+bf2,Code/BF2/Game/DemoRecorder,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/DemoRecorder,a,unrated: indirect/event path,0,4
+bf2,Code/BF2/Game/DemoRecorder,b,load or map start,0,1
+bf2,Code/BF2/Game/DemoRecorder,b,no direct caller in image,0,1
+bf2,Code/BF2/Game/DemoRecorder,b,per event,0,1
+bf2,Code/BF2/Game/DemoRecorder,b,unrated: indirect/event path,0,7
+bf2,Code/BF2/Game/DistributedLightRenderer,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/GameEvents,a,no direct caller in image,0,3
+bf2,Code/BF2/Game/GameEvents,a,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Game/GameEvents,a,per tick for active objects,0,2
+bf2,Code/BF2/Game/GameEvents,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Game/GameLogic,a,console or debug,0,26
+bf2,Code/BF2/Game/GameLogic,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/GameLogic,a,per tick candidate: table dispatch unresolved,0,2
+bf2,Code/BF2/Game/GameLogic,a,per tick candidate: virtual dispatch unresolved,0,37
+bf2,Code/BF2/Game/GameLogic,a,per tick for active objects,0,24
+bf2,Code/BF2/Game/GameLogic,b,console or debug,0,14
+bf2,Code/BF2/Game/GameLogic,b,no direct caller in image,0,1
+bf2,Code/BF2/Game/GameLogic,b,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/GameLogic,b,per tick candidate: table dispatch unresolved,0,3
+bf2,Code/BF2/Game/GameLogic,b,per tick candidate: virtual dispatch unresolved,0,48
+bf2,Code/BF2/Game/GameLogic,b,per tick for active objects,0,39
+bf2,Code/BF2/Game/GameLogic/MaterialSystem,a,console or debug,0,9
+bf2,Code/BF2/Game/GameLogic/MaterialSystem,b,console or debug,0,9
+bf2,Code/BF2/Game/GameLogic/ScoreSystem,a,console or debug,0,5
+bf2,Code/BF2/Game/GameLogic/ScoreSystem,a,per tick candidate: virtual dispatch unresolved,0,5
+bf2,Code/BF2/Game/GameLogic/ScoreSystem,b,console or debug,0,5
+bf2,Code/BF2/Game/GameLogic/SpawnSystem,b,per tick candidate: virtual dispatch unresolved,0,4
+bf2,Code/BF2/Game/GameLogic/SquadManager,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/GameLogic/SquadManager,a,unrated: indirect/event path,0,2
+bf2,Code/BF2/Game/GameLogic/SquadManager,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Game/GameServer,a,per event,0,1
+bf2,Code/BF2/Game/GameServer,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/GameServer,a,per tick for active objects,0,10
+bf2,Code/BF2/Game/GameServer,b,per tick candidate: virtual dispatch unresolved,0,9
+bf2,Code/BF2/Game/GameServer,b,per tick for active objects,0,11
+bf2,Code/BF2/Game/Main,a,load or map start,0,1
+bf2,Code/BF2/Game/Main,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Main,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Main,a,unrated: indirect/event path,0,3
+bf2,Code/BF2/Game/Main,b,excluded,1,2
+bf2,Code/BF2/Game/Main,b,no direct caller in image,0,3
+bf2,Code/BF2/Game/Main,b,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/Main,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Main,b,per tick for active objects,0,3
+bf2,Code/BF2/Game/Main,b,unrated: indirect/event path,0,5
+bf2,Code/BF2/Game/Main/StatusMonitorImpl,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/MatchMaking/Server,b,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/MatchMaking/Server,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects,a,load or map start,0,2
+bf2,Code/BF2/Game/Objects,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects,a,per tick candidate: callback dispatch unresolved,0,2
+bf2,Code/BF2/Game/Objects,a,per tick candidate: virtual dispatch unresolved,0,63
+bf2,Code/BF2/Game/Objects,a,per tick for active objects,0,3
+bf2,Code/BF2/Game/Objects,b,per tick candidate: virtual dispatch unresolved,0,20
+bf2,Code/BF2/Game/Objects/Base,a,console or debug,0,104
+bf2,Code/BF2/Game/Objects/Base,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects/Base,a,per tick candidate: virtual dispatch unresolved,0,24
+bf2,Code/BF2/Game/Objects/Base,a,per tick for active objects,0,3
+bf2,Code/BF2/Game/Objects/Base,b,console or debug,0,22
+bf2,Code/BF2/Game/Objects/Base,b,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects/Base,b,per tick candidate: virtual dispatch unresolved,0,17
+bf2,Code/BF2/Game/Objects/Base,b,per tick for active objects,0,6
+bf2,Code/BF2/Game/Objects/Fx,a,console or debug,0,144
+bf2,Code/BF2/Game/Objects/Fx,a,load or map start,0,1
+bf2,Code/BF2/Game/Objects/Fx,a,per tick candidate: virtual dispatch unresolved,0,9
+bf2,Code/BF2/Game/Objects/Fx,a,per tick for active objects,0,1
+bf2,Code/BF2/Game/Objects/Fx,a,unrated: indirect/event path,0,1
+bf2,Code/BF2/Game/Objects/Fx,b,console or debug,0,57
+bf2,Code/BF2/Game/Objects/Fx,b,load or map start,0,3
+bf2,Code/BF2/Game/Objects/Fx,b,no direct caller in image,0,5
+bf2,Code/BF2/Game/Objects/Fx,b,per event,0,4
+bf2,Code/BF2/Game/Objects/Fx,b,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Fx,b,per tick candidate: virtual dispatch unresolved,0,23
+bf2,Code/BF2/Game/Objects/Fx,b,per tick for active objects,0,9
+bf2,Code/BF2/Game/Objects/Game,a,console or debug,0,292
+bf2,Code/BF2/Game/Objects/Game,a,no direct caller in image,0,9
+bf2,Code/BF2/Game/Objects/Game,a,per event,0,2
+bf2,Code/BF2/Game/Objects/Game,a,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Game,a,per tick candidate: virtual dispatch unresolved,0,44
+bf2,Code/BF2/Game/Objects/Game,a,per tick for active objects,0,27
+bf2,Code/BF2/Game/Objects/Game,a,unrated: indirect/event path,0,4
+bf2,Code/BF2/Game/Objects/Game,b,console or debug,0,36
+bf2,Code/BF2/Game/Objects/Game,b,no direct caller in image,0,9
+bf2,Code/BF2/Game/Objects/Game,b,per event,0,9
+bf2,Code/BF2/Game/Objects/Game,b,per tick candidate: virtual dispatch unresolved,0,35
+bf2,Code/BF2/Game/Objects/Game,b,per tick for active objects,0,36
+bf2,Code/BF2/Game/Objects/GameLogicComp,a,console or debug,0,29
+bf2,Code/BF2/Game/Objects/GameLogicComp,a,load or map start,0,1
+bf2,Code/BF2/Game/Objects/GameLogicComp,a,no direct caller in image,0,2
+bf2,Code/BF2/Game/Objects/GameLogicComp,a,per event,0,2
+bf2,Code/BF2/Game/Objects/GameLogicComp,a,per tick candidate: virtual dispatch unresolved,0,39
+bf2,Code/BF2/Game/Objects/GameLogicComp,a,per tick for active objects,0,8
+bf2,Code/BF2/Game/Objects/GameLogicComp,b,console or debug,0,29
+bf2,Code/BF2/Game/Objects/GameLogicComp,b,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects/GameLogicComp,b,per tick candidate: virtual dispatch unresolved,0,5
+bf2,Code/BF2/Game/Objects/GameLogicComp,b,per tick for active objects,0,17
+bf2,Code/BF2/Game/Objects/HudComp,a,console or debug,0,5
+bf2,Code/BF2/Game/Objects/HudComp,b,console or debug,0,4
+bf2,Code/BF2/Game/Objects/Networkables,a,per tick candidate: virtual dispatch unresolved,0,6
+bf2,Code/BF2/Game/Objects/Projectiles,a,load or map start,0,1
+bf2,Code/BF2/Game/Objects/Projectiles,a,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Projectiles,a,per tick candidate: virtual dispatch unresolved,0,9
+bf2,Code/BF2/Game/Objects/Projectiles,a,per tick for active objects,0,1
+bf2,Code/BF2/Game/Objects/Projectiles,b,per tick candidate: virtual dispatch unresolved,0,37
+bf2,Code/BF2/Game/Objects/Projectiles,b,per tick for active objects,0,1
+bf2,Code/BF2/Game/Objects/Projectiles/CollisionComponents,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects/Projectiles/CollisionComponents,a,per tick candidate: virtual dispatch unresolved,0,7
+bf2,Code/BF2/Game/Objects/Projectiles/DetonationComponents,a,per tick candidate: callback dispatch unresolved,0,2
+bf2,Code/BF2/Game/Objects/Projectiles/DetonationComponents,a,per tick candidate: virtual dispatch unresolved,0,38
+bf2,Code/BF2/Game/Objects/Projectiles/DetonationComponents,b,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/Game/Objects/Projectiles/FollowComponents,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Projectiles/SeekComponents,a,per tick candidate: virtual dispatch unresolved,0,6
+bf2,Code/BF2/Game/Objects/Projectiles/SeekComponents,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Vehicle,a,console or debug,0,82
+bf2,Code/BF2/Game/Objects/Vehicle,b,console or debug,0,9
+bf2,Code/BF2/Game/Objects/Visual,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects/Visual,a,per tick candidate: virtual dispatch unresolved,0,33
+bf2,Code/BF2/Game/Objects/Visual,b,no direct caller in image,0,1
+bf2,Code/BF2/Game/Objects/Visual,b,per tick candidate: virtual dispatch unresolved,0,9
+bf2,Code/BF2/Game/Objects/Visual,b,per tick for active objects,0,2
+bf2,Code/BF2/Game/Objects/Weapons,a,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/Game/Objects/Weapons,b,per tick candidate: virtual dispatch unresolved,0,18
+bf2,Code/BF2/Game/Objects/Weapons/AmmoComponents,a,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/Game/Objects/Weapons/AmmoComponents,b,per tick candidate: virtual dispatch unresolved,0,5
+bf2,Code/BF2/Game/Objects/Weapons/AnimationComponents,a,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Game/Objects/Weapons/DeviationComponents,a,per tick candidate: virtual dispatch unresolved,0,6
+bf2,Code/BF2/Game/Objects/Weapons/FireComponents,a,per tick candidate: virtual dispatch unresolved,0,10
+bf2,Code/BF2/Game/Objects/Weapons/FireComponents,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Game/Objects/Weapons/RecoilComponents,a,per tick candidate: virtual dispatch unresolved,0,6
+bf2,Code/BF2/Game/Objects/Weapons/SoundComponents,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Weapons/TargetComponents,a,per tick candidate: virtual dispatch unresolved,0,5
+bf2,Code/BF2/Game/Objects/Weapons/TargetComponents,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Objects/Weapons/ZoomComponents,a,per tick candidate: virtual dispatch unresolved,0,8
+bf2,Code/BF2/Game/Objects/Weapons/ZoomComponents,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Persistence,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Game/Persistence,b,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Game/Persistence,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Game/Python,a,per tick candidate: table dispatch unresolved,0,3
+bf2,Code/BF2/Game/Python,b,per tick candidate: table dispatch unresolved,0,4
+bf2,Code/BF2/Game/Python,b,per tick for active objects,0,1
+bf2,Code/BF2/Game/Python,b,unrated: indirect/event path,0,2
+bf2,Code/BF2/Game/Python/py,a,per tick candidate: table dispatch unresolved,0,4
+bf2,Code/BF2/Game/Python/py,b,per tick candidate: table dispatch unresolved,0,4
+bf2,Code/BF2/Game/Utility,a,no direct caller in image,0,1
+bf2,Code/BF2/Game/Utility,a,per tick for active objects,0,1
+bf2,Code/BF2/Game/Utility,b,per tick for active objects,0,1
+bf2,Code/BF2/IO,a,console or debug,0,4
+bf2,Code/BF2/IO,a,no direct caller in image,0,1
+bf2,Code/BF2/IO,a,per tick for active objects,0,1
+bf2,Code/BF2/IO,a,unrated: indirect/event path,0,1
+bf2,Code/BF2/IO,b,console or debug,0,2
+bf2,Code/BF2/IO,b,no direct caller in image,0,3
+bf2,Code/BF2/IO,b,per event,0,4
+bf2,Code/BF2/IO,b,per tick candidate: virtual dispatch unresolved,0,9
+bf2,Code/BF2/IO,b,unrated: indirect/event path,0,1
+bf2,Code/BF2/IO/Console,a,console or debug,0,3
+bf2,Code/BF2/IO/Console,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/IO/Console,b,console or debug,0,1
+bf2,Code/BF2/IO/Console,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/IO/File,a,per event,0,1
+bf2,Code/BF2/IO/File,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/IO/File,b,no direct caller in image,0,1
+bf2,Code/BF2/IO/File,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/IO/Input,a,per tick candidate: virtual dispatch unresolved,0,11
+bf2,Code/BF2/IO/Input,a,unrated: indirect/event path,0,2
+bf2,Code/BF2/IO/Input,b,no direct caller in image,0,2
+bf2,Code/BF2/IO/Input,b,per tick candidate: virtual dispatch unresolved,0,17
+bf2,Code/BF2/IO/Input,b,per tick for active objects,0,1
+bf2,Code/BF2/IO/Network,a,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/IO/Network,a,per tick for active objects,0,1
+bf2,Code/BF2/IO/Network,b,per tick candidate: virtual dispatch unresolved,0,5
+bf2,Code/BF2/IO/Network,b,per tick for active objects,0,6
+bf2,Code/BF2/IO/Network/NetworkLayer/Socket,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/IO/Network/ProtocolLayer,b,per tick candidate: virtual dispatch unresolved,0,4
+bf2,Code/BF2/IO/Stream,a,no direct caller in image,0,1
+bf2,Code/BF2/IO/Stream,b,no direct caller in image,0,1
+bf2,Code/BF2/IO/Stream,b,per tick candidate: virtual dispatch unresolved,0,4
+bf2,Code/BF2/IO/Stream,b,unrated: indirect/event path,0,1
+bf2,Code/BF2/Math,a,no direct caller in image,0,4
+bf2,Code/BF2/Math,a,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Math,a,per tick for active objects,0,1
+bf2,Code/BF2/Math,a,unrated: indirect/event path,0,1
+bf2,Code/BF2/Math,b,no direct caller in image,0,3
+bf2,Code/BF2/Math,b,per tick candidate: virtual dispatch unresolved,0,6
+bf2,Code/BF2/Math,b,per tick for active objects,0,2
+bf2,Code/BF2/Math,b,unrated: indirect/event path,0,4
+bf2,Code/BF2/Memory,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Memory,b,unrated: indirect/event path,0,1
+bf2,Code/BF2/Physics,a,console or debug,0,3
+bf2,Code/BF2/Physics,a,per tick candidate: virtual dispatch unresolved,0,38
+bf2,Code/BF2/Physics,a,per tick for active objects,0,4
+bf2,Code/BF2/Physics,b,console or debug,0,2
+bf2,Code/BF2/Physics,b,per tick candidate: virtual dispatch unresolved,0,17
+bf2,Code/BF2/Scene/Object,a,console or debug,0,22
+bf2,Code/BF2/Scene/Object,a,no direct caller in image,0,2
+bf2,Code/BF2/Scene/Object,a,per tick candidate: callback dispatch unresolved,0,2
+bf2,Code/BF2/Scene/Object,a,per tick candidate: table dispatch unresolved,0,1
+bf2,Code/BF2/Scene/Object,a,per tick candidate: virtual dispatch unresolved,0,19
+bf2,Code/BF2/Scene/Object,a,per tick for active objects,0,5
+bf2,Code/BF2/Scene/Object,b,console or debug,0,7
+bf2,Code/BF2/Scene/Object,b,no direct caller in image,0,3
+bf2,Code/BF2/Scene/Object,b,per event,0,1
+bf2,Code/BF2/Scene/Object,b,per tick candidate: table dispatch unresolved,0,1
+bf2,Code/BF2/Scene/Object,b,per tick candidate: virtual dispatch unresolved,0,48
+bf2,Code/BF2/Scene/Object,b,per tick for active objects,0,12
+bf2,Code/BF2/Scene/Object,b,unrated: indirect/event path,0,1
+bf2,Code/BF2/Scene/Object/ObjectTypes/Game,a,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/Scene/Object/ToolObject,a,console or debug,0,2
+bf2,Code/BF2/Scene/Object/ToolObject,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Scene/Object/ToolObject,b,no direct caller in image,0,1
+bf2,Code/BF2/Scene/Object/ToolObject,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,Code/BF2/Scene/Object/WorldObjTemplPortal,b,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/Sound,a,console or debug,0,38
+bf2,Code/BF2/Sound,a,per tick candidate: virtual dispatch unresolved,0,32
+bf2,Code/BF2/Sound,b,console or debug,0,15
+bf2,Code/BF2/Sound,b,load or map start,0,1
+bf2,Code/BF2/Sound,b,no direct caller in image,0,1
+bf2,Code/BF2/Sound,b,per tick candidate: callback dispatch unresolved,0,1
+bf2,Code/BF2/Sound,b,per tick candidate: virtual dispatch unresolved,0,3
+bf2,Code/BF2/Sound,b,per tick for active objects,0,5
+bf2,Code/BF2/VoipServer,a,per tick candidate: virtual dispatch unresolved,0,1
+bf2,Code/BF2/VoipServer,b,per tick candidate: virtual dispatch unresolved,0,2
+bf2,unattributed,a,excluded,1,71
+bf2,unattributed,b,excluded,1,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,console or debug,0,10
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,excluded,1,41
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,load or map start,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,no direct caller in image,0,47
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,per event,0,14
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,per tick for active bots,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,a,unrated: indirect/event path,0,18
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,console or debug,0,8
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,excluded,1,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,load or map start,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,no direct caller in image,0,43
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,per event,0,13
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,per tick for active bots,0,9
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBot,b,unrated: indirect/event path,0,94
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,a,load or map start,0,14
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,a,no direct caller in image,0,51
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,a,per tick for active bots,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,a,unrated: indirect/event path,0,6
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,b,load or map start,0,20
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,b,no direct caller in image,0,83
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,b,per event,0,8
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotActionPlan,b,unrated: indirect/event path,0,14
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviour,a,no direct caller in image,0,12
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviour,a,unrated: indirect/event path,0,11
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviour,b,no direct caller in image,0,29
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviour,b,unrated: indirect/event path,0,20
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern,a,load or map start,0,12
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern,a,no direct caller in image,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern,a,unrated: indirect/event path,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern,b,load or map start,0,36
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern,b,no direct caller in image,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern,b,unrated: indirect/event path,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,a,no direct caller in image,0,44
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,a,per event,0,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,a,per tick for active bots,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,a,unrated: indirect/event path,0,10
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,b,load or map start,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,b,no direct caller in image,0,38
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,b,per event,0,19
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIKnowledge,b,unrated: indirect/event path,0,13
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/AerialHeightMap,b,load or map start,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/AerialHeightMap,b,per tick for active bots,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster,a,load or map start,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster,b,console or debug,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster,b,load or map start,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster,b,unrated: indirect/event path,0,6
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/Material,a,load or map start,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,a,console or debug,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,a,excluded,1,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,a,load or map start,0,7
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,a,no direct caller in image,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,a,per event,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,a,unrated: indirect/event path,0,6
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,b,console or debug,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,b,load or map start,0,22
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,b,no direct caller in image,0,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,b,per event,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh,b,unrated: indirect/event path,0,9
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,a,no direct caller in image,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,a,per tick for active bots,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,a,unrated: indirect/event path,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,b,console or debug,0,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,b,no direct caller in image,0,8
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,b,per tick for active bots,0,47
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIPlanInterpreter,b,unrated: indirect/event path,0,26
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,a,excluded,1,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,a,load or map start,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,a,no direct caller in image,0,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,a,per event,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,a,unrated: indirect/event path,0,14
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,b,excluded,1,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,b,load or map start,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,b,no direct caller in image,0,14
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,b,per event,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategic,b,unrated: indirect/event path,0,19
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,a,console or debug,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,a,excluded,1,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,a,load or map start,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,a,no direct caller in image,0,11
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,a,per event,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,a,unrated: indirect/event path,0,9
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,b,load or map start,0,7
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,b,no direct caller in image,0,17
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,b,per event,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity,b,unrated: indirect/event path,0,22
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity/CoverPosition,a,excluded,1,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity/CoverPosition,a,no direct caller in image,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity/CoverPosition,a,unrated: indirect/event path,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity/CoverPosition,b,load or map start,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity/CoverPosition,b,no direct caller in image,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicEntity/CoverPosition,b,unrated: indirect/event path,0,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,a,excluded,1,7
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,a,no direct caller in image,0,13
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,a,per event,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,a,per tick candidate: table dispatch unresolved,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,a,unrated: indirect/event path,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,b,console or debug,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,b,no direct caller in image,0,9
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIStrategicMap,b,unrated: indirect/event path,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils,a,excluded,1,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils,a,no direct caller in image,0,4
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils,a,unrated: indirect/event path,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils,b,load or map start,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils,b,no direct caller in image,0,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils,b,unrated: indirect/event path,0,9
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering,a,console or debug,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering,a,excluded,1,5
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering,a,no direct caller in image,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering,a,per event,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering,b,console or debug,0,7
+libaidll.so,Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering,b,no direct caller in image,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,a,excluded,1,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,a,no direct caller in image,0,1
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,a,per event,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,a,unrated: indirect/event path,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,b,console or debug,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,b,no direct caller in image,0,3
+libaidll.so,Code/BF2/AI/AIDLL/AI/DrawPrimitives,b,unrated: indirect/event path,0,2
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,a,console or debug,0,8
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,a,excluded,1,10
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,a,load or map start,0,6
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,a,no direct caller in image,0,101
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,a,per event,0,7
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,a,unrated: indirect/event path,0,21
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,b,console or debug,0,8
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,b,load or map start,0,8
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,b,no direct caller in image,0,47
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,b,per event,0,9
+libaidll.so,Code/BF2/AI/AIDLL/AI/Main,b,unrated: indirect/event path,0,19
+libaidll.so,Code/BF2/AI/AIInterface/BFKnowledge,a,no direct caller in image,0,1
+libaidll.so,Code/BF2/AI/AIInterface/BFKnowledge,b,no direct caller in image,0,6
+libaidll.so,Code/BF2/AI/AIInterface/BFKnowledge,b,unrated: indirect/event path,0,1
+libaidll.so,Code/BF2/IO,b,no direct caller in image,0,1
+libaidll.so,Code/BF2/IO/File,a,per event,0,1
+libaidll.so,Code/BF2/IO/Input,b,per event,0,1
+libaidll.so,Code/BF2/IO/Stream,a,load or map start,0,1
+libaidll.so,Code/BF2/IO/Stream,b,no direct caller in image,0,1
+libaidll.so,Code/BF2/IO/Stream,b,unrated: indirect/event path,0,5
+libaidll.so,Code/BF2/Math,a,no direct caller in image,0,9
+libaidll.so,Code/BF2/Math,a,unrated: indirect/event path,0,4
+libaidll.so,Code/BF2/Math,b,excluded,1,2
+libaidll.so,Code/BF2/Math,b,load or map start,0,1
+libaidll.so,Code/BF2/Math,b,no direct caller in image,0,5
+libaidll.so,Code/BF2/Math,b,per event,0,3
+libaidll.so,Code/BF2/Math,b,unrated: indirect/event path,0,5

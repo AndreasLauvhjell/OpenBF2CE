@@ -10,6 +10,8 @@ class CExplosionEffectTearGas : public IExplosionEffect
 {
 public:
     CExplosionEffectTearGas(const Vec3&, const IProjectileObject*);
+    // ELF 0x0812D0B0 / 0x0812D0C0: only installs the derived vptr.
+    CExplosionEffectTearGas(const CExplosionEffectTearGas&);
     virtual void handleImmediateEffect(IPlayer*, const IProjectileObject*);
     virtual void handlePersistentEffect(IPlayer*);
     virtual bool updateAndCull(float);

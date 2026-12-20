@@ -1,6 +1,7 @@
 // Vehicle template console bindings for drivetrain, rotation and suspension properties.
 // [CHOSEN, not recovered] Macros replace generated property classes while preserving their public behavior.
 #include "../../../Core/ConsoleObjectMacro.h"
+#include "../../../Core/ConsoleVectorCopy.h"
 #include "../../../Core/StringUtil.h"
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplate
 #include "../EngineTemplate.h"
@@ -96,14 +97,23 @@ struct VehicleTemplateConsoleAccess
     static Vec3 getRotationalForce()
     {
         ForceObjectTemplate* const value = activeForce();
+#if !DEDICATED
+        return value->getRotationalForce();
+#else
         return Vec3{value->rotationalForce[0], value->rotationalForce[1], value->rotationalForce[2]};
+#endif
     }
     static void setRotationalForce(Vec3 value)
     {
+#if !DEDICATED
+        const Vec3 copied = copyConsoleVector(value);
+        activeForce()->setRotationalForce(copied);
+#else
         ForceObjectTemplate* const object = activeForce();
         object->rotationalForce[0] = value.x;
         object->rotationalForce[1] = value.y;
         object->rotationalForce[2] = value.z;
+#endif
     }
     static bool getIsCounterForce() { return activeForce()->isCounterForce; }
     static void setIsCounterForce(bool value) { activeForce()->isCounterForce = value; }
@@ -370,6 +380,15 @@ WingTemplate* activeWing()
     return static_cast<WingTemplate*>(getActiveTemplate(CID_WingTemplate));
 }
 std::string listWingTemplates() { return activeWing()->listTemplates(); }
+void setWingPositionOffset(Vec3 value)
+{
+#if !DEDICATED
+    const Vec3 copied = copyConsoleValueVector(value); // BF2.exe 0x57DFD1..0x57DFF2
+    activeWing()->setPositionOffset(copied);
+#else
+    activeWing()->m_positionOffset = value;
+#endif
+}
 
 LandingGearTemplate* activeLandingGear()
 {
@@ -400,49 +419,6 @@ void setRotorTolerance(float value)
 // Establish this translation unit's ObjectTemplate physics-property defaults before registering bindings.
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 1) // fullAccess, COCPhysics
 
-// Engine-type constants must be registered before integer property parsing.
-BF2_CONSOLE_PROPERTY(engineType, int, activeEngine(), setEngineType, getEngineType, kObjTemplVehicleConsoleTag)
-
-// The gear block - the three named dwords of the six-dword gap between the two
-// OverTimeDistributions (EngineTemplate.h +0x3C8/+0x3CC/+0x3D0, names proven by the engine
-// objects that consume them: getGearRatio walks curveB over g / numberOfGears, getCurrentRatio =
-// 3.5 * differential / gearRatio, getTorque = curveA(x) * torque). differential and torque are
-// plain engine setters, but their console executors apply the limits recorded below.
-BF2_CONSOLE_PROPERTY_FN(numberOfGears, int, activeEngine() != 0, activeEngine()->m_numberOfGears,
-                        objTemplSetNumberOfGears, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_FIELD(differential,  float, activeEngine(), m_differential,  kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(torque, float, activeEngine() != 0, activeEngine()->m_torque,
-                       objTemplSetTorque, kObjTemplVehicleConsoleTag)
-
-// executor PE 0x51D350: five float arguments.
-BF2_CONSOLE_METHOD_5(setGearRatios, activeEngine()->setGearRatios, activeEngine() != 0,
-                     float, float, float, float, float, kObjTemplVehicleConsoleTag)
-
-// The retail static ObjectTemplate console block stores these three floats directly. They are
-// authored on essentially every stock vehicle. `setGear*` content spellings resolve to the
-// registered prefix-less names below through the console's shipped set-prefix synthesis.
-BF2_CONSOLE_PROPERTY_FN(gearUp, float, activeEngine() != 0,
-                        objTemplGetGearUp(), objTemplSetGearUp, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(gearDown, float, activeEngine() != 0,
-                        objTemplGetGearDown(), objTemplSetGearDown, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(gearChangeTime, float, activeEngine() != 0,
-                        objTemplGetGearChangeTime(), objTemplSetGearChangeTime,
-                        kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(noPropellerEffectAtSpeed, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_noPropellerEffectAtSpeed(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_noPropellerEffectAtSpeed, kObjTemplVehicleConsoleTag)
-
-// ELF ConsoleClass66..69, executors 0x087885F0/0x08788B50/0x087890B0/0x08789470:
-// direct EngineTemplate +0x594/+0x598/+0x5A0/+0x59C.
-BF2_CONSOLE_PROPERTY_FN(heatIncrement, float, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getHeatIncrement(), VehicleTemplateConsoleAccess::setHeatIncrement, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(coolingFactor, float, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getCoolingFactor(), VehicleTemplateConsoleAccess::setCoolingFactor, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(inverseHeatBar, bool, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getInverseHeatBar(), VehicleTemplateConsoleAccess::setInverseHeatBar, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setHeatBarType, VehicleTemplateConsoleAccess::setHeatBarType,
-    activeEngine() != 0, heatBarType, kObjTemplVehicleConsoleTag)
 
 // BF2.exe 0x57819D/0x5781EF, dedicated PE 0x51DC20/0x51DCB0: the shipped
 // command advertises int but only selects the engine template and publishes no result.
@@ -475,22 +451,18 @@ public:
     void setArgFromString(int, const std::string&) {}
     BF2_CC_COMMON_HOOKS
 };
-static ConsoleClassEngineGetHeatBarType s_consoleEngineGetHeatBarType;
 }
 
-// Propeller rotation axis (EngineTemplate, dedicated PE executor writes the raw field via the
-// template's accessor pair).
-BF2_CONSOLE_PROPERTY(propRotAxis, int, activeEngine(), setPropRotAxis, getPropRotAxis,
-                     kObjTemplVehicleConsoleTag)
-// Engine input bindings. accumulate is a bool command over the float accessor pair: ELF 0x878A0F0
-// / BF2.exe 0x5783E7 read a bool and pass it as 0.0f or 1.0f to setAccumulate (ELF vslot +0x160), and
-// answer getAccumulate() != 0 (unordered counts as true). remoteEngineInput is an int command:
-// ELF 0x8793340 / BF2.exe 0x57A19B store and return the int itself, clamped to 0..64 beforehand.
+
+// ELF 0x08793170 / 0x08793340: integer extraction and direct enum storage, not the
+// PlayerInputMap token reader used by other input bindings.
 namespace {
+// ELF 0x08793388: integer read from the active engine's remote-input field.
 int objTemplGetRemoteEngineInput()
 {
     return VehicleTemplateConsoleAccess::getRemoteEngineInput(activeEngine());
 }
+// ELF 0x08793365: integer write to the same enum field without token conversion.
 void objTemplSetRemoteEngineInput(int input)
 {
     VehicleTemplateConsoleAccess::setRemoteEngineInput(activeEngine(), static_cast<io::PlayerInputMap>(input));
@@ -513,28 +485,7 @@ void objTemplSetCanReverse(bool canReverse)
 }
 } // namespace
 
-BF2_CONSOLE_PROPERTY_FN(accumulate, bool, activeEngine() != 0, objTemplGetAccumulate(), objTemplSetAccumulate, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(canReverse, bool, activeEngine() != 0, objTemplGetCanReverse(), objTemplSetCanReverse, kObjTemplVehicleConsoleTag)
 
-// ELF ConsoleClass94..97, executors 0x08790260/0x087907C0/0x08790D20/0x08791280:
-// direct EngineTemplate +0x5F0/+0x5F4/+0x5F8/+0x5FC, without clamps.
-BF2_CONSOLE_PROPERTY_FN(trackTurnLowAmplitude, float, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getTrackTurnLowAmplitude(), VehicleTemplateConsoleAccess::setTrackTurnLowAmplitude, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(trackTurnLowOffset, float, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getTrackTurnLowOffset(), VehicleTemplateConsoleAccess::setTrackTurnLowOffset, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(trackTurnHighAmplitude, float, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getTrackTurnHighAmplitude(), VehicleTemplateConsoleAccess::setTrackTurnHighAmplitude, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(trackTurnHighOffset, float, activeEngine() != 0,
-    VehicleTemplateConsoleAccess::getTrackTurnHighOffset(), VehicleTemplateConsoleAccess::setTrackTurnHighOffset, kObjTemplVehicleConsoleTag)
-
-// The tracked-vehicle pair follows canReverse in the retail table. Tanks replace the ctor defaults
-// (120 / 1.5) with acceleration 30 and speed 0.75..0.85.
-BF2_CONSOLE_PROPERTY_FN(trackTurnAcceleration, float, activeEngine() != 0,
-                        objTemplGetTrackTurnAcceleration(), objTemplSetTrackTurnAcceleration,
-                        kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(trackTurnSpeed, float, activeEngine() != 0,
-                        objTemplGetTrackTurnSpeed(), objTemplSetTrackTurnSpeed,
-                        kObjTemplVehicleConsoleTag)
 // The engine-audio block follows trackTurnSpeed in the retail table: two Boolean properties and
 // a command on the EngineSoundTemplate at EngineTemplate +0x670 (PE +0x720). Their executors
 // (PE 0x579EFB, 0x57A00D) read or store the byte directly, and the command's (PE 0x57A0B7) calls
@@ -564,6 +515,156 @@ void objTemplAudioReset()
 }
 } // namespace
 
+
+// Wing ConsoleClass191..198, in retail declaration order. setRegulateToLift also
+// enables the regulator; setWingToRegulatorRatio does not. The Vec3 remains three
+// signed floats, using the shared slash-delimited stream conversion.
+
+namespace {
+std::string objTemplWingListTemplates()
+{
+    return activeWing()->listTemplates();
+}
+}
+
+
+// FloatingBundle ConsoleClass148..151: direct float stores, with no range clamp or side effect.
+
+// The stock RIB and amphibious hulls author the lift endpoints through the set-prefix aliases.
+static FloatingBundleTemplate* activeFloater()
+{
+    return static_cast<FloatingBundleTemplate*>(getActiveTemplate(CID_FloatingBundleTemplate));
+}
+
+
+// ELF ConsoleClass213, executor 0x087AB050: always active, nondynamic static bool property.
+BF2_CONSOLE_OBJECT("Sound", 2, 0)
+
+
+// ELF 0x0877BB54: the TU's last defaults survive into subsequent initializers.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 17)
+
+// Handed to the console registry by GameLogicObjTemplVehicleModule::init, the way the original
+// registers 0x8B11904.
+ConsoleObjectList& objTemplVehicleConsoleObjects()
+{
+    return consoleBindingList(kObjTemplVehicleConsoleTag);
+}
+
+} // namespace world
+} // namespace hfe
+} // namespace dice
+
+// Registration order follows the original ELF list instances.
+namespace dice { namespace hfe { namespace world {
+BF2_CONSOLE_OBJECT("objectTemplate", 2, 1)
+// Engine-type constants must be registered before integer property parsing.
+BF2_CONSOLE_PROPERTY(engineType, int, activeEngine(), setEngineType, getEngineType, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(torque, float, activeEngine() != 0, activeEngine()->m_torque,
+                       objTemplSetTorque, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_FIELD(differential,  float, activeEngine(), m_differential,  kObjTemplVehicleConsoleTag)
+// The gear block - the three named dwords of the six-dword gap between the two
+// OverTimeDistributions (EngineTemplate.h +0x3C8/+0x3CC/+0x3D0, names proven by the engine
+// objects that consume them: getGearRatio walks curveB over g / numberOfGears, getCurrentRatio =
+// 3.5 * differential / gearRatio, getTorque = curveA(x) * torque). differential and torque are
+// plain engine setters, but their console executors apply the limits recorded below.
+BF2_CONSOLE_PROPERTY_FN(numberOfGears, int, activeEngine() != 0, activeEngine()->m_numberOfGears,
+                        objTemplSetNumberOfGears, kObjTemplVehicleConsoleTag)
+// The retail static ObjectTemplate console block stores these three floats directly. They are
+// authored on essentially every stock vehicle. `setGear*` content spellings resolve to the
+// registered prefix-less names below through the console's shipped set-prefix synthesis.
+BF2_CONSOLE_PROPERTY_FN(gearUp, float, activeEngine() != 0,
+                        objTemplGetGearUp(), objTemplSetGearUp, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(gearDown, float, activeEngine() != 0,
+                        objTemplGetGearDown(), objTemplSetGearDown, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(gearChangeTime, float, activeEngine() != 0,
+                        objTemplGetGearChangeTime(), objTemplSetGearChangeTime,
+                        kObjTemplVehicleConsoleTag)
+// executor PE 0x51D350: five float arguments.
+BF2_CONSOLE_METHOD_5(setGearRatios, activeEngine()->setGearRatios, activeEngine() != 0,
+                     float, float, float, float, float, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(noPropellerEffectAtSpeed, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_noPropellerEffectAtSpeed(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_noPropellerEffectAtSpeed, kObjTemplVehicleConsoleTag)
+// ELF ConsoleClass66..69, executors 0x087885F0/0x08788B50/0x087890B0/0x08789470:
+// direct EngineTemplate +0x594/+0x598/+0x5A0/+0x59C.
+BF2_CONSOLE_PROPERTY_FN(heatIncrement, float, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getHeatIncrement(), VehicleTemplateConsoleAccess::setHeatIncrement, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(coolingFactor, float, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getCoolingFactor(), VehicleTemplateConsoleAccess::setCoolingFactor, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(inverseHeatBar, bool, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getInverseHeatBar(), VehicleTemplateConsoleAccess::setInverseHeatBar, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setHeatBarType, VehicleTemplateConsoleAccess::setHeatBarType,
+    activeEngine() != 0, heatBarType, kObjTemplVehicleConsoleTag)
+namespace { ConsoleClassEngineGetHeatBarType s_consoleEngineGetHeatBarType; }
+// Propeller rotation axis (EngineTemplate, dedicated PE executor writes the raw field via the
+// template's accessor pair).
+BF2_CONSOLE_PROPERTY(propRotAxis, int, activeEngine(), setPropRotAxis, getPropRotAxis,
+                     kObjTemplVehicleConsoleTag)
+// ELF 0x08789F20 / 0x0878A0F0 / 0x08789C30: parse/format bool; convert to/from the float accessors.
+BF2_CONSOLE_PROPERTY_FN(accumulate, bool, activeEngine() != 0, objTemplGetAccumulate(), objTemplSetAccumulate, kObjTemplVehicleConsoleTag)
+// Aircraft propulsion/control properties. The existing field/virtual split is preserved;
+// authored damping, lift and gear values must not silently fall back to constructor defaults.
+// ELF ConsoleClass77..80; PE 0x51E1D0/0x51E390/0x51E550/0x51E710.
+BF2_CONSOLE_PROPERTY(pureRotational, bool, activeEngine(), setPureRotational, getPureRotational, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY(horizontalSpeedMagnifier, float, activeEngine(), setHorizontalSpeedMagnifier, getHorizontalSpeedMagnifier, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY(defaultAngleOfAttack, float, activeEngine(), setDefaultAngleOfAttack, getDefaultAngleOfAttack, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY(maxAngleOfAttack, float, activeEngine(), setMaxAngleOfAttack, getMaxAngleOfAttack, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(attackSpeed, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_attackSpeed(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_attackSpeed, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(horizontalDampAngle, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_horizontalDampAngle(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_horizontalDampAngle, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(horizontalDampAngleFactor, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_horizontalDampAngleFactor(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_horizontalDampAngleFactor, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(constantRpm, bool, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_constantRpm(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_constantRpm, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(spinWhenNoEngineInAir, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_spinWhenNoEngineInAir(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_spinWhenNoEngineInAir, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(dampHorizontalVel, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_dampHorizontalVel(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_dampHorizontalVel, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(dampHorizontalVelFactor, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_dampHorizontalVelFactor(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_dampHorizontalVelFactor, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(decreaseAngleToZero, bool, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_decreaseAngleToZero(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_decreaseAngleToZero, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(decreaseAngleToZeroVerticalVel, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_decreaseAngleToZeroVerticalVel(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_decreaseAngleToZeroVerticalVel, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(decreaseAngleToZeroSpeed, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_decreaseAngleToZeroSpeed(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_decreaseAngleToZeroSpeed, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(airFlowAffect, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_airFlowAffect(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_airFlowAffect, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(noEffectAtPerpSpeed, float, activeEngine() != 0,
+                        VehicleTemplateConsoleAccess::get_noEffectAtPerpSpeed(activeEngine()),
+                        VehicleTemplateConsoleAccess::set_noEffectAtPerpSpeed, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(canReverse, bool, activeEngine() != 0, objTemplGetCanReverse(), objTemplSetCanReverse, kObjTemplVehicleConsoleTag)
+// ELF ConsoleClass94..97, executors 0x08790260/0x087907C0/0x08790D20/0x08791280:
+// direct EngineTemplate +0x5F0/+0x5F4/+0x5F8/+0x5FC, without clamps.
+BF2_CONSOLE_PROPERTY_FN(trackTurnLowAmplitude, float, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getTrackTurnLowAmplitude(), VehicleTemplateConsoleAccess::setTrackTurnLowAmplitude, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(trackTurnLowOffset, float, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getTrackTurnLowOffset(), VehicleTemplateConsoleAccess::setTrackTurnLowOffset, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(trackTurnHighAmplitude, float, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getTrackTurnHighAmplitude(), VehicleTemplateConsoleAccess::setTrackTurnHighAmplitude, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(trackTurnHighOffset, float, activeEngine() != 0,
+    VehicleTemplateConsoleAccess::getTrackTurnHighOffset(), VehicleTemplateConsoleAccess::setTrackTurnHighOffset, kObjTemplVehicleConsoleTag)
+// The tracked-vehicle pair follows canReverse in the retail table. Tanks replace the ctor defaults
+// (120 / 1.5) with acceleration 30 and speed 0.75..0.85.
+BF2_CONSOLE_PROPERTY_FN(trackTurnAcceleration, float, activeEngine() != 0,
+                        objTemplGetTrackTurnAcceleration(), objTemplSetTrackTurnAcceleration,
+                        kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(trackTurnSpeed, float, activeEngine() != 0,
+                        objTemplGetTrackTurnSpeed(), objTemplSetTrackTurnSpeed,
+                        kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.newStyleAudio", bool, activeEngine() != 0,
                               objTemplGetNewStyleAudio(), objTemplSetNewStyleAudio,
                               kObjTemplVehicleConsoleTag)
@@ -572,11 +673,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.transformationRelativeRoot", bool, activeEn
                               objTemplSetTransformationRelativeRoot, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_METHOD_0_ACTIVE(audioReset, objTemplAudioReset, activeEngine() != 0,
                             kObjTemplVehicleConsoleTag)
-
-// An int, not the io::PlayerInputMap names (see the binding note above).
+// ELF 0x08793130: optional clamping to the inclusive integer range 0..64.
 BF2_CONSOLE_PROPERTY_FN_RANGED(remoteEngineInput, int,
     activeEngine() != 0, objTemplGetRemoteEngineInput(), objTemplSetRemoteEngineInput, 0, 64, kObjTemplVehicleConsoleTag)
-
 // ELF ConsoleClass105..110, executors 0x087938A0/0x08793E00/0x08794360/0x087948C0/
 // 0x08794E20/0x08795380: direct EngineTemplate +0x608..+0x61C, without clamps.
 BF2_CONSOLE_PROPERTY_FN(sprintGear1Dampen, float, activeEngine() != 0,
@@ -591,7 +690,6 @@ BF2_CONSOLE_PROPERTY_FN(sprintGear5Dampen, float, activeEngine() != 0,
     VehicleTemplateConsoleAccess::getSprintGear5Dampen(), VehicleTemplateConsoleAccess::setSprintGear5Dampen, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(dampenSprintRotationalForceInAirMod, float, activeEngine() != 0,
     VehicleTemplateConsoleAccess::getDampenSprintRotationalForceInAirMod(), VehicleTemplateConsoleAccess::setDampenSprintRotationalForceInAirMod, kObjTemplVehicleConsoleTag)
-
 // Keep the authored drivetrain, tyre and braking parameters instead of constructor defaults.
 BF2_CONSOLE_PROPERTY_FN_NAMED("newCar2.minRpm", float, activeEngine() != 0,
     VehicleTemplateConsoleAccess::getNewCarMinRpm(activeEngine()),
@@ -653,63 +751,6 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("newCar2.wheelLatMinDynamicFriction", float, activ
 BF2_CONSOLE_PROPERTY_FN_NAMED("newCar2.wheelLatScale", float, activeEngine() != 0,
     VehicleTemplateConsoleAccess::getNewCarWheelLatScale(activeEngine()),
     VehicleTemplateConsoleAccess::setNewCarWheelLatScale, kObjTemplVehicleConsoleTag)
-
-// Aircraft propulsion/control properties. The existing field/virtual split is preserved;
-// authored damping, lift and gear values must not silently fall back to constructor defaults.
-// ELF ConsoleClass77..80; PE 0x51E1D0/0x51E390/0x51E550/0x51E710.
-BF2_CONSOLE_PROPERTY(pureRotational, bool, activeEngine(), setPureRotational, getPureRotational, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY(horizontalSpeedMagnifier, float, activeEngine(), setHorizontalSpeedMagnifier, getHorizontalSpeedMagnifier, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY(defaultAngleOfAttack, float, activeEngine(), setDefaultAngleOfAttack, getDefaultAngleOfAttack, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_PROPERTY(maxAngleOfAttack, float, activeEngine(), setMaxAngleOfAttack, getMaxAngleOfAttack, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(attackSpeed, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_attackSpeed(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_attackSpeed, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(horizontalDampAngle, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_horizontalDampAngle(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_horizontalDampAngle, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(horizontalDampAngleFactor, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_horizontalDampAngleFactor(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_horizontalDampAngleFactor, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(constantRpm, bool, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_constantRpm(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_constantRpm, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(spinWhenNoEngineInAir, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_spinWhenNoEngineInAir(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_spinWhenNoEngineInAir, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(dampHorizontalVel, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_dampHorizontalVel(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_dampHorizontalVel, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(dampHorizontalVelFactor, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_dampHorizontalVelFactor(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_dampHorizontalVelFactor, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(decreaseAngleToZero, bool, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_decreaseAngleToZero(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_decreaseAngleToZero, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(decreaseAngleToZeroVerticalVel, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_decreaseAngleToZeroVerticalVel(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_decreaseAngleToZeroVerticalVel, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(decreaseAngleToZeroSpeed, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_decreaseAngleToZeroSpeed(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_decreaseAngleToZeroSpeed, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(airFlowAffect, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_airFlowAffect(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_airFlowAffect, kObjTemplVehicleConsoleTag)
-
-BF2_CONSOLE_PROPERTY_FN(noEffectAtPerpSpeed, float, activeEngine() != 0,
-                        VehicleTemplateConsoleAccess::get_noEffectAtPerpSpeed(activeEngine()),
-                        VehicleTemplateConsoleAccess::set_noEffectAtPerpSpeed, kObjTemplVehicleConsoleTag)
-
 // Suspension strength and damping properties. The console accepts set-prefixed aliases.
 // ELF ConsoleClass138/139, executors 0x0879C350/0x0879C780: Spring vectors +0x17C/+0x188.
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setPositionalFixation, setPositionalFixation, activeSpring() != 0,
@@ -718,11 +759,17 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setAxisFixation, setAxisFixation, activeSprin
     Math::Vec3, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_PROPERTY(strength, float, activeSpring(), setStrength, getStrength, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_PROPERTY(damping,  float, activeSpring(), setDamping,  getDamping,  kObjTemplVehicleConsoleTag)
-
 // The rotateUV executor (PE 0x57C48F) reads or writes the spring's flag byte directly.
 BF2_CONSOLE_FIELD(rotateUV, bool, activeSpring(), m_rotateUV, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(fixAxisSpring, bool, activeSpring(), m_fixAxisSpring, kObjTemplVehicleConsoleTag)
-
+BF2_CONSOLE_FIELD(waterHeight, float, activeFloater(), m_waterHeight, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_FIELD(hullHeight, float, activeFloater(), m_hullHeight, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_FIELD(floatMaxLift, float, activeFloater(), m_floatMaxLift, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_FIELD(floatMinLift, float, activeFloater(), m_floatMinLift, kObjTemplVehicleConsoleTag)
+// ELF ConsoleClass152/153 0x879F820/0x879FD80, PE 0x524F40/0x525100.
+// This float dragModifier belongs to FloatingBundle, distinct from SimpleObject's Vec3.
+BF2_CONSOLE_FIELD(dragModifier, float, activeFloater(), m_dragModifier, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_FIELD(sinkingSpeedMod, float, activeFloater(), m_sinkingSpeedMod, kObjTemplVehicleConsoleTag)
 // LandingGear ConsoleClass159..165: six floats and one bool, all direct stores.
 // ..0x87A2320; PE 0x5252E0..0x525D60. Delay declaration order differs
 // from field order: down is ELF +0x228 / PE +0x2D8; up is +0x224 / +0x2D4.
@@ -736,7 +783,6 @@ BF2_CONSOLE_FIELD(invertGear, bool, activeLandingGear(), m_invertGear, kObjTempl
 // ELF ConsoleClass166 0x87A2890 / PE 0x525F10; registered as debugForceGearUp.
 // Unlike the seven instance properties this writes the shared LandingGearTemplate flag.
 BF2_CONSOLE_FIELD(debugForceGearUp, bool, activeLandingGear(), m_forceGearUp, kObjTemplVehicleConsoleTag)
-
 // Rotor properties select its engine, blade/disc threshold and rotation axis and rates.
 BF2_CONSOLE_FIELD(changeLodAt, float, activeRotor(), m_changeLodAt, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(tolerance, float, activeRotor() != 0, getRotorTolerance(),
@@ -751,15 +797,23 @@ BF2_CONSOLE_PROPERTY_FN(rotationAxle, int, activeRotor() != 0, activeRotor()->m_
 
 // ELF ConsoleClass181 0x087A4E60; BF2.exe 0x0057DD22; dedicated PE 0x00526B10:
 // this Wing-gated registration is separate from the general Bundle binding.
-BF2_CONSOLE_METHOD_0_RET_ACTIVE(listTemplates, listWingTemplates, std::string,
-                              activeWing() != 0, kObjTemplVehicleConsoleTag)
-
-// Wing ConsoleClass191..198, in retail declaration order. setRegulateToLift also
-// enables the regulator; setWingToRegulatorRatio does not. The Vec3 remains three
-// signed floats, using the shared slash-delimited stream conversion.
-
+// ELF ConsoleClass181 0x087A4D40/0x087A4E83 and BF2.exe 0x57DD0D/0x57DD3F
+// select CID_WingTemplate; the inherited operation is BundleTemplate::listTemplates.
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(listTemplates, objTemplWingListTemplates, std::string,
+                                activeWing() != 0, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(pitchOffset, float, activeWing(), m_pitchOffset, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_FIELD(positionOffset, Math::Vec3, activeWing(), m_positionOffset, kObjTemplVehicleConsoleTag)
+namespace {
+Vec3 getWingPositionOffset()
+{
+#if !DEDICATED
+    return activeWing()->getPositionOffset();
+#else
+    return activeWing()->m_positionOffset;
+#endif
+}
+}
+BF2_CONSOLE_PROPERTY_FN(positionOffset, Math::Vec3, activeWing() != 0,
+    getWingPositionOffset(), setWingPositionOffset, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(wingLift, float, activeWing(), m_wingLift, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(flapLift, float, activeWing(), m_flapLift, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(liftRegulated, bool, activeWing(), m_liftRegulated, kObjTemplVehicleConsoleTag)
@@ -795,35 +849,8 @@ BF2_CONSOLE_PROPERTY_FN(onlyWhenOccupied, bool, VehicleTemplateConsoleAccess::ac
 BF2_CONSOLE_PROPERTY_FN(startDelay, float, VehicleTemplateConsoleAccess::activeForce() != 0,
                         VehicleTemplateConsoleAccess::getForceStartDelay(),
                         VehicleTemplateConsoleAccess::setForceStartDelay, kObjTemplVehicleConsoleTag)
-
-// FloatingBundle ConsoleClass148..151: direct float stores, with no range clamp or side effect.
-
-// The stock RIB and amphibious hulls author the lift endpoints through the set-prefix aliases.
-static FloatingBundleTemplate* activeFloater()
-{
-    return static_cast<FloatingBundleTemplate*>(getActiveTemplate(CID_FloatingBundleTemplate));
-}
-BF2_CONSOLE_FIELD(waterHeight, float, activeFloater(), m_waterHeight, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_FIELD(hullHeight, float, activeFloater(), m_hullHeight, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_FIELD(floatMaxLift, float, activeFloater(), m_floatMaxLift, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_FIELD(floatMinLift, float, activeFloater(), m_floatMinLift, kObjTemplVehicleConsoleTag)
-// ELF ConsoleClass152/153 0x879F820/0x879FD80, PE 0x524F40/0x525100.
-// This float dragModifier belongs to FloatingBundle, distinct from SimpleObject's Vec3.
-BF2_CONSOLE_FIELD(dragModifier, float, activeFloater(), m_dragModifier, kObjTemplVehicleConsoleTag)
-BF2_CONSOLE_FIELD(sinkingSpeedMod, float, activeFloater(), m_sinkingSpeedMod, kObjTemplVehicleConsoleTag)
-
-// ELF ConsoleClass213, executor 0x087AB050: always active, nondynamic static bool property.
 BF2_CONSOLE_OBJECT("Sound", 2, 0)
 BF2_CONSOLE_PROPERTY_STATIC(startEngines, bool, VehicleTemplateConsoleAccess::getAlwaysPlaySound(),
     VehicleTemplateConsoleAccess::setAlwaysPlaySound, kObjTemplVehicleConsoleTag)
-
-// Handed to the console registry by GameLogicObjTemplVehicleModule::init, the way the original
-// registers 0x8B11904.
-ConsoleObjectList& objTemplVehicleConsoleObjects()
-{
-    return consoleBindingList(kObjTemplVehicleConsoleTag);
-}
-
-} // namespace world
-} // namespace hfe
-} // namespace dice
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 17)
+} } } // namespace dice::hfe::world

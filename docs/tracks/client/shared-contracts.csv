@@ -1,0 +1,14 @@
+file,macos_compile_images,dedicated_behavior,evidence
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,AI library for both engines,Preserve erase/insert and saved-node test; restore immediate reuse through per-list allocator,libaidll.so19A477/19AF03/19AF4D; AIDLL.dll10109DA4; Memory.dll100017B0/10001A10
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.h,AI library for both engines,Sight list changes allocator only; hearing unchanged; native class size follows sizeof,Owner ruling in client-review11 item1; GCC3.3 allocator and Windows Memory.dll pool evidence
+Code/BF2/AI/AIDLL/AI/AIBot/SensingNodeAllocator.h,AI library for both engines,Chosen native per-list LIFO policy reproduces library reuse; no gameplay algorithm change,Owner ruling; not a recovered allocator implementation
+Code/BF2/Game/Main/BF2.cpp,client;dedicated,Dedicated unchanged; Windows client init directly calls original helper again,BF2.exe401EA5 ->401350;4013E0 belongs to unimplemented loadCallback preamble at4EBF0F
+Code/BF2/Game/Persistence/HTTPRequest.cpp,client;dedicated,Removed unused client-only helper; callbacks unchanged,BF2.exe4C30D0 belongs to ServerLogoManager table8A9214 slot3
+Code/BF2/Game/Persistence/HTTPRequest.h,client;dedicated,Removed client-only nonvirtual member; no slot or layout change,No production caller of false helper
+Code/BF2/Math/Mat4.cpp,client;dedicated,Expose two-argument transform to dedicated without rewiring any dedicated caller; client parser remains aggregate zeroed once,BF2.exe505DE1/dedicated47C6C0 identical; no separate ELF symbol;7125FB zeroes inline
+Code/BF2/Math/Mat4.h,client;dedicated,Nonvirtual declaration now available to dedicated; no layout change,Dedicated47C6C0 has24 original callers
+Code/BF2/Scene/Object/ObjectManagerConsole.cpp,client;dedicated,Dedicated expression retained; client setter inlines same negated-ZXY expression,BF2.exe4C4A80 only called by ArmorGLComp; console setter inlines it
+Code/BF2/IO/File/Win32FileSystem.cpp,Windows client;dedicated,Identical conditional arms collapsed; unchanged directory result,BF2.exe698AF0 ->6C6400; Windows execution unverified
+Code/BF2/Game/GameLogic/SquadManager/Squad.cpp,client;dedicated,Comment only; stored leader is plain; comparison arguments scrambled,BF2.exe4E85C0 field+24
+Code/BF2/Game/Objects/TemplateLeaves.cpp,client;dedicated,Comment records pass12 dedicated correction from uninitialized refcount to1,BF2.exe537130; ELF85B58A1..85B58CD inline factory construction
+Code/BF2/External/BFMeme/RuntimeStrings.h,client-only definitions,Removed unused delete helper; dedicated unchanged,BF2.exe737D70 reopened because no production source caller was tied

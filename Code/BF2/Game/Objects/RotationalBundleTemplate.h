@@ -47,6 +47,19 @@ public:
     void setAcceleration(const Vec3& acceleration);
     bool getPotentiallyMouseControlled();
 
+#if !DEDICATED
+    // Console setters preserve the client's floating-point load/store semantics.
+    void setMinRotation(const Math::Vec3& value);
+    void setPivotPosition(const Math::Vec3& value);
+    void setMaxSpeed(const Math::Vec3& value);
+    void setMaxResetSpeed(const Math::Vec3& value);
+    void setDeAcceleration(const Math::Vec3& value);
+    void setContinousRotationSpeed(const Math::Vec3& value);
+    void setRegulateYaw(const Math::Vec2& value);
+    void setRegulatePitch(const Math::Vec2& value);
+    void setRegulateRoll(const Math::Vec2& value);
+#endif
+
     bool getRememberExcessInput() const        { return m_rememberExcessInput; }
 
     // Console properties routed through typed accessors.

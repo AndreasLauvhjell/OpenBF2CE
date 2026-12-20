@@ -4,6 +4,7 @@
 #include "AI/AIInterface/BFKnowledge/WeaponTemplateManager.h"
 #include "Core/MD5String.h"
 #include "Core/TrueRandom.h"
+#include "retail_record_checks.h"
 #include "IO/Console/Console.h"
 #include "Scene/Object/BinTreeCuller.h"
 #include "Scene/Object/FrequencyManager.h"
@@ -53,6 +54,8 @@ void check(bool condition, const char* name)
     ++checks;
     if (!condition) { ++failures; std::printf("FAIL %s\n", name); }
 }
+
+
 
 // [TEMP] Supplies a defining filename to the production create methods.
 struct WorkingConsole : dice::hfe::io::OldConsole
@@ -261,6 +264,8 @@ void checkRandom()
 void checkDigest()
 {
     using dice::hfe::MD5String;
+    // ELF 0x083C4F49..71 initializes these words; 0x083C5240..5BEA implements
+    // the standard rounds/LE codecs that produce these digest bytes.
     const char* texts[] = {"", "abc", "1234567890123456789012345678901234567890"
         "1234567890123456789012345678901234567890"};
     const unsigned char expected[][16] = {
@@ -290,11 +295,42 @@ void checkDigest()
     const char embedded[] = {'a','b','c',0,'d',0};
     MD5String truncated(embedded), abc("abc");
     check(truncated == abc, "text hashing stops at the first null byte");
+
+    using namespace dice::hfe;
+    MD5_CTX context = {{0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476}, {0, 0}, {0}};
+    // ELF 0x083C5294..0x083C5323: partial input and subsequent full blocks share one state.
+    const unsigned char* input = reinterpret_cast<const unsigned char*>(texts[2]);
+    MD5Update(&context, input, 17);
+    MD5Update(&context, input + 17, 63);
+    unsigned char digest[16];
+    MD5Final(digest, &context);
+    check(std::memcmp(digest, expected[2], 16) == 0, "split input retains the block remainder");
+    // ELF 0x083C535B/538A/539F/53B7: original 640-bit length, padded to 1024 bits;
+    // the digest/state/count remain after Final (epilogue at 0x083C53BC).
+    unsigned char state[16];
+    MD5Encode(state, context.state, 16);
+    check(context.count[0] == 1024 && context.count[1] == 0 &&
+          std::memcmp(state, expected[2], 16) == 0, "final retains padded count and digest state");
+    // ELF 0x083C5B50..70 / 0x083C5BB0..D8: LE byte order, unsigned high byte.
+    unsigned int words[] = {0x89abcdef, 0x01234567};
+    const unsigned char littleEndian[] = {0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01};
+    unsigned char encoded[8];
+    MD5Encode(encoded, words, 8);
+    unsigned int decoded[2];
+    MD5Decode(decoded, littleEndian, 8);
+    check(std::memcmp(encoded, littleEndian, 8) == 0 && decoded[0] == words[0] && decoded[1] == words[1],
+          "engine MD5 codecs use little-endian unsigned words");
+    // ELF 0x083C525B..80: low count wraps, carry increments high, then length>>29 is added.
+    context.count[0] = 0xfffffff8;
+    context.count[1] = 7;
+    MD5Update(&context, input, 1);
+    check(context.count[0] == 0 && context.count[1] == 8, "bit count carries into the high word");
 }
 }
 
 int main()
 {
+    checkRetailRecordChecks(check);
     checkTemplates();
     checkCullers();
     checkFrequency();

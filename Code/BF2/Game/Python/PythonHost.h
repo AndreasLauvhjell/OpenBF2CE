@@ -22,6 +22,8 @@ enum ScriptEvent { ScriptEvent_UNRECOVERED = 0 };
 
 class Team;
 namespace world { class IObject; class IPlayer; }
+namespace python { class PythonHost; }
+python::PythonHost* pythonHost();
 
 namespace python {
 
@@ -112,7 +114,7 @@ PythonHostData* pyHostData();
 PyObject* pyHostObjectClass();
 
 // The singleton accessor the host-module functions use.
-PythonHost* pythonHost();
+using ::dice::hfe::pythonHost;
 
 // The object marshaller lives in py/Objects.cpp. sgl_getControlPointsInGroup is its second
 // cross-translation-unit caller (after this file's to_py implementation).
@@ -125,6 +127,7 @@ PyRef buildArgs(const int& a0);                              // buildArgs<int>  
 PyRef buildArgs(const int& a0, const int& a1);               // buildArgs<int,int>        0x8105750
 PyRef buildArgs(world::IObject* const& a0, const int& a1);   // buildArgs<IObject*, int>  0x81719B0
 PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1);                // enterVehicle's event 23
+PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, world::IObject* const& a2);
 PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, const bool& a2); // enterVehicle's event 21
 PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, world::IObject* const& a2); // buildArgs<IPlayer*, IObject*, IObject*> 0x81B0F60 / BF2.exe 0x5A62D0 - Soldier's event 6
 PyRef buildArgs(world::IPlayer* const& a0);                  // buildArgs<IPlayer*>       0x80A4860, 138 B

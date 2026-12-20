@@ -76,6 +76,14 @@ protected:
                                 bool* headingOut, bool* rotateOut,
                                 bool showKit, bool specialRoleIcons);
 
+    // Applies the blinking squad-leader request colour and two-pixel enlargement.
+    // [CHOSEN, not recovered] Native accessor exposes only the two read arguments.
+    // Retail +168 also pops an unused first word whose type is unresolved; no
+    // guessed retail virtual declaration is published by this accessor.
+    // [RETIRE-WHEN: bf2-picture-native-accessors] Replace after its complete
+    // signature and Node's virtual suffix have been established and validated.
+    void highlightSquadRequestIcon(hfe::world::IPlayer*, MapIconRecord*);
+
     // World time of the last update. The constructor leaves it unset, so update must precede meaningful paint timing.
     double m_lastUpdateTime;                                             // retail +C80
 };

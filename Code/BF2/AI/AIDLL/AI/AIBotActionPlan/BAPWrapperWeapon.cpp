@@ -38,9 +38,25 @@ BAPWrapperWeapon::~BAPWrapperWeapon()
 bool BAPWrapperWeapon::execute(Bot*, bool& success, bool& finished)
 {
     if (m_valueId == 0)
+#if DEDICATED && !defined(_MSC_VER)
+    {
+        BAPVariable<int>* const destination=m_integer; // ELF 001FB5C8, before the weapon callback.
+        const int value=m_weapon->m_value->getShotsInMag(0);
+        destination->m_value=value;
+    }
+#else
         m_integer->m_value = m_weapon->m_value->getShotsInMag(0);
+#endif
     else if (m_valueId == 1)
+#if DEDICATED && !defined(_MSC_VER)
+    {
+        BAPVariable<float>* const destination=m_float; // ELF 001FB5A9, before the weapon callback.
+        const float value=m_weapon->m_value->getHeat();
+        destination->m_value=value;
+    }
+#else
         m_float->m_value = m_weapon->m_value->getHeat();
+#endif
     else
         Debug(DebugTypeError, "AI/AIDLL/AI/AIBotActionPlan/BAPWrapperWeapon.cpp", 68, "")
             << "Unknown valueId";

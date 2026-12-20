@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-[[noreturn]] inline void unexpected(const char* name)
+[[noreturn]] inline void unexpectedCounterCall(const char* name)
 {
     std::fprintf(stderr, "UNEXPECTED %s\n", name);
     std::fflush(stderr);
@@ -20,5 +20,5 @@ static int checks;
 inline void require(bool value, const char* name)
 {
     ++checks;
-    if (!value) unexpected(name);
+    if (!value) unexpectedCounterCall(name);
 }

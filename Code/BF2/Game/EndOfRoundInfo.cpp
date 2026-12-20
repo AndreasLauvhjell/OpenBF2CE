@@ -16,6 +16,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <list>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -152,7 +155,12 @@ void EndOfRoundInfo::setFromDataBlock(const void* data, unsigned int size)
     if (uncompress(uncompressed, &uncompressedLength, compressed,
                    static_cast<uLong>(compressedLength)) != Z_OK)
     {
+        // BF2.exe 0x5C0ED3 traps after the decompression failure.
+#if defined(_MSC_VER)
+        __debugbreak();
+#else
         std::abort();
+#endif
     }
 
     const std::string decoded(reinterpret_cast<const char*>(uncompressed),

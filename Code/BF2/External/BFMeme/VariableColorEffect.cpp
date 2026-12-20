@@ -15,6 +15,9 @@ VariableColorEffect::~VariableColorEffect() {}
 // BF2.exe 0x007CADB0
 TypeDescriptor* VariableColorEffect::getClassType()        // 7CADB0, metadata9375F0
 {
+    // BF2.exe 0x007CAD80 addInstance.
+    // BF2.exe 0x007CAD90 removeInstance.
+    // BF2.exe 0x007CADA0 getInstanceCount.
     static ClassTypeDescriptor<VariableColorEffect, Effect> type("dice::meme::VariableColorEffect");
     return &type;
 }

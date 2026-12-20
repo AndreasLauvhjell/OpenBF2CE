@@ -3,6 +3,7 @@
 // bf2_w32ded.exe (0x5B57A0..0x5B5Bxx).
 
 #include "ResurrectCollisionComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <sstream>
 #include <string>
@@ -43,6 +44,7 @@ ResurrectCollisionComp::ResurrectCollisionComp(ResurrectCollisionCompTemplate* o
     m_initObject = 0;
 }
 
+// BF2.exe 0x00616700; dedicated PE 0x005B5B60; ELF D0 0x0828A940.
 ResurrectCollisionComp::~ResurrectCollisionComp() {}
 
 void ResurrectCollisionComp::addRef() { ++m_refCount; }
@@ -123,7 +125,15 @@ bool ResurrectCollisionComp::handleCollision(IObject* target, const Vec3& veloci
     {
         IObject* const launcher = projectile->getLauncherVehicle();
         if (launcher && launcher == getRootParent(target) &&
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x0828A9FF..0x0828AA19 retains the double clock
+            // subtraction through the quiet comparison against one.
+            bf2x87::quietGreater(bf2x87::wide(1),bf2x87::sub(
+                bf2x87::wideExact(WorldPref::getWorldTime()),
+                bf2x87::wide(projectile->getWorldLaunchTime()))))
+#else
             WorldPref::getWorldTime() - projectile->getWorldLaunchTime() < 1.0)
+#endif
         {
             return false;
         }

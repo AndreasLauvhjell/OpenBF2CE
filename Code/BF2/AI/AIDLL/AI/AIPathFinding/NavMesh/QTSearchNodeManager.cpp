@@ -1,6 +1,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining QTSearchNodeManager operations.
 
 #include "QTSearchNodeManager.h"
+#include "../../AIUtils/PathCostArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x300590, __tcf_0 0x3005F0, _GLOBAL__I 0x300620).
@@ -255,20 +256,34 @@ QTSearchNode* QTSearchNodeManager::getNeighbourOfNode(QTSearchNode* node, unsign
     entryPoint.z = 0.0f;
     calculateEntryPoint(entryPoint, edge, node);
     neighbour->m_position = entryPoint;
+#if DEDICATED && !defined(_MSC_VER)
+    neighbour->m_g = bf2x87::store(calculateCost(node, neighbour, neighbour->m_position)); // ELF 002FF8E8
+#else
     neighbour->m_g = calculateCost(node, neighbour, neighbour->m_position);
+#endif
 
     if (neighbour->m_key == m_goal->m_key ||
         (m_additionalGoals != 0 &&
          m_additionalGoals->find(neighbourPolygon) != m_additionalGoals->end()))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        neighbour->m_f = bf2x87::store(calculateCostBetweenPolygons(node->m_key, entryPoint, neighbourPolygon,
+                                                      m_goal->m_position) +
+                         neighbour->m_g); // ELF 002FF998..002FF99B
+#else
         neighbour->m_f = calculateCostBetweenPolygons(node->m_key, entryPoint, neighbourPolygon,
                                                       m_goal->m_position) +
                          neighbour->m_g;
+#endif
         status = nodeStatus::kGoal;
         return neighbour;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    neighbour->m_f = bf2x87::store(calculateHeuristicCost(neighbour->m_g, entryPoint)); // ELF 002FF94E
+#else
     neighbour->m_f = calculateHeuristicCost(neighbour->m_g, entryPoint);
+#endif
     status = nodeStatus::kUnvisited;
     return neighbour;
 }
@@ -376,14 +391,24 @@ bool QTSearchNodeManager::updateNode(QTSearchNode* parent, QTSearchNode* existin
     }
 
     calculateEntryPoint(entryPoint, edge, parent);
+#if DEDICATED && !defined(_MSC_VER)
+    const float g = bf2x87::store(calculateCost(from, existing, entryPoint)); // ELF 002FFD32..002FFD39
+    const bf2x87::Real f = calculateHeuristicCost(g, entryPoint);
+    if (f + bf2x87::wide(.5f) >= bf2x87::wide(existing->m_f))
+#else
     const float g = calculateCost(from, existing, entryPoint);
     const float f = calculateHeuristicCost(g, entryPoint);
     if (f + 0.5f >= existing->m_f)
+#endif
         return false;
 
     existing->m_expandedFrom = parent;
     existing->m_position = entryPoint;
+#if DEDICATED && !defined(_MSC_VER)
+    existing->m_f = bf2x87::store(f); // ELF 002FFD6E
+#else
     existing->m_f = f;
+#endif
     existing->m_g = g;
     existing->m_parent = from;
     existing->m_depth = depth;
@@ -392,26 +417,47 @@ bool QTSearchNodeManager::updateNode(QTSearchNode* parent, QTSearchNode* existin
 
 // ELF 0x2FFDA0. Accumulated cost: the step cost plus `from`'s g when the step cost is positive
 // (an impassable -1 is returned as is). No predecessor costs nothing.
-float QTSearchNodeManager::calculateCost(QTSearchNode* from, QTSearchNode* to,
+bf2x87::AIExtendedReturn QTSearchNodeManager::calculateCost(QTSearchNode* from, QTSearchNode* to,
                                          const Vec3& entry) const
 {
     if (from == 0)
         return 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real cost = calculateCostBetweenPolygons(from->m_key, from->m_position, to->m_key, entry);
+    if (cost > bf2x87::wide(0)) cost += bf2x87::wide(from->m_g);
+#else
     float cost = calculateCostBetweenPolygons(from->m_key, from->m_position, to->m_key, entry);
     if (cost > 0.0f)
         cost += from->m_g;
+#endif
     return cost;
 }
 
 // ELF 0x2FFE20. The straight distance weighted by the material cost of the polygon left; -1 for
 // impassable material. With topology smoothing, steps of at least 0.25 also weigh the slope of the
 // polygon left and the change of normal between the two polygons.
-float QTSearchNodeManager::calculateCostBetweenPolygons(unsigned int fromPolygon,
+bf2x87::AIExtendedReturn QTSearchNodeManager::calculateCostBetweenPolygons(unsigned int fromPolygon,
                                                         const Vec3& from,
                                                         unsigned int toPolygon,
                                                         const Vec3& to) const
 {
     float cost = m_materials->getMaterialCost(m_quadTree->getMaterialOfPolygon(fromPolygon));
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 002FFE6A..002FFE71: JB also rejects unordered material costs.
+    if (!(cost >= 0.0f)) return bf2x87::wide(-1);
+    const bf2x87::Real root=bf2x87::rootFloat(squad_tick_arithmetic::square(to,from)); // ELF 002FFEE7/00300043
+    if (!m_usePathTopologySmoothing) return root*bf2x87::wide(cost);
+    const float distance=bf2x87::store(root); // ELF 002FFF3F
+    float extra=0;
+    if (distance>=.25f) {
+        const Vec3* const fromNormal=m_quadTree->getNormalOfPolygon(fromPolygon);
+        const Vec3* const toNormal=m_quadTree->getNormalOfPolygon(toPolygon);
+        const float turn=path_cost_arithmetic::normalDot(*toNormal,*fromNormal);
+        const float upright=m_quadTree->getNormalOfPolygon(fromPolygon)->y;
+        path_cost_arithmetic::penalties(upright,turn,cost,extra);
+    }
+    return bf2x87::wide(cost)*bf2x87::wide(distance)+bf2x87::wide(extra);
+#else
     if (cost < 0.0f)
         return -1.0f;
 
@@ -443,15 +489,20 @@ float QTSearchNodeManager::calculateCostBetweenPolygons(unsigned int fromPolygon
         cost = slopeFactor * slopeFactor * cost;
     }
     return cost * distance + extra;
+#endif
 }
 
 // ELF 0x300060. g plus the straight distance to the goal's position.
-float QTSearchNodeManager::calculateHeuristicCost(float cost, const Vec3& position) const
+bf2x87::AIExtendedReturn QTSearchNodeManager::calculateHeuristicCost(float cost, const Vec3& position) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return path_cost_arithmetic::heuristic(cost,m_goal->m_position,position); // ELF SQRTF fallback 003000F8
+#else
     const float dx = m_goal->m_position.x - position.x;
     const float dy = m_goal->m_position.y - position.y;
     const float dz = m_goal->m_position.z - position.z;
     return cost + std::sqrt(dx * dx + dy * dy + dz * dz);
+#endif
 }
 
 // ELF 0x300100. Appends the chain from the start to `goal` (at most 201 nodes walked back from the
@@ -496,7 +547,11 @@ float QTSearchNodeManager::calculateCostOfPath(const QTPath& path) const
     {
         const Vec3* const nextPosition = path.getPosition(path.m_i0 + i);
         const unsigned int nextPolygon = path.getPolygon(path.m_i0 + i);
+#if DEDICATED && !defined(_MSC_VER)
+        total = bf2x87::store(total + calculateCostBetweenPolygons(polygon, *position, nextPolygon, *nextPosition)); // ELF 00300428..00300434
+#else
         total += calculateCostBetweenPolygons(polygon, *position, nextPolygon, *nextPosition);
+#endif
         polygon = path.getPolygon(path.m_i0 + i);
         position = path.getPosition(path.m_i0 + i);
     }
@@ -510,9 +565,15 @@ void QTSearchNodeManager::calculateEntryPoint(Vec3& entry, unsigned short edge, 
         m_quadTree->getVertexForPolygon(node->m_key, static_cast<unsigned char>(edge));
     const Vec3* const second = m_quadTree->getSafeVertexForPolygon(
         node->m_key, static_cast<unsigned char>(static_cast<unsigned char>(edge) + 1));
+#if DEDICATED && !defined(_MSC_VER)
+    entry.x=path_cost_arithmetic::midpoint(second->x,first->x);
+    entry.y=path_cost_arithmetic::midpoint(second->y,first->y);
+    entry.z=path_cost_arithmetic::midpoint(second->z,first->z);
+#else
     entry.x = (second->x + first->x) * 0.5f;
     entry.y = (second->y + first->y) * 0.5f;
     entry.z = (second->z + first->z) * 0.5f;
+#endif
 }
 
 // ELF 0x300560.

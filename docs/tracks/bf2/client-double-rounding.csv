@@ -1,0 +1,153 @@
+file,line,expression,state
+Code/BF2/AI/AIDLL/AI/AIBot/BotMemory.cpp,50,time - m_double16,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,93,static_cast<long double>(squadPosition.x) - position.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,94,static_cast<long double>(squadPosition.y) - position.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,95,static_cast<long double>(squadPosition.z) - position.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,154,static_cast<long double>(firePosition.x) - position.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,213,static_cast<long double>(position.x) - gotoPosition.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,214,static_cast<long double>(position.y) - gotoPosition.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,215,static_cast<long double>(position.z) - gotoPosition.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,272,static_cast<long double>(controlPoint.x) - position.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,273,static_cast<long double>(controlPoint.y) - position.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp,274,static_cast<long double>(controlPoint.z) - position.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,191,static_cast<long double>(anchor.x) - crumb.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,192,static_cast<long double>(anchor.y) - crumb.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,193,static_cast<long double>(anchor.z) - crumb.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,243,static_cast<long double>(position.x) - anchor.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,714,static_cast<double>(static_cast<float>(time)) + (draw * 10.0 + 10.0),candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,763,static_cast<long double>(position.x) - destination.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp,112,static_cast<long double>(previous.x) - current.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/IPIMobileReal.cpp,89,scaledX + static_cast<double>(position.x),candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/IPIMobileReal.cpp,90,static_cast<double>(scaledY) + position.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/IPIMobileReal.cpp,91,static_cast<double>(scaledZ) + position.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/IPIMobileReal.cpp,117,scaledX + static_cast<long double>(position.x),candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/IPIMobileReal.cpp,118,static_cast<long double>(scaledY) + position.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/IPIMobileReal.cpp,119,static_cast<long double>(scaledZ) + position.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationReal.cpp,154,static_cast<double>(stepX) + probe.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationReal.cpp,155,static_cast<double>(stepY) + probe.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationReal.cpp,156,static_cast<double>(stepZ) + probe.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationReal.cpp,162,static_cast<double>(stepX) + probe.x,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationReal.cpp,163,static_cast<double>(stepY) + probe.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationReal.cpp,164,static_cast<double>(stepZ) + probe.z,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIStrategicEntity/AIStrategicArea.cpp,548,static_cast<double>(total) + weighted,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIStrategicMap/BotSpawner.cpp,84,static_cast<double>(strength) + m_strength,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIDLL/AI/AIStrategicMap/BotSpawner.cpp,488,static_cast<double>(position.y) - minimum.y,candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,275,((c[4] * static_cast<double>(t[13]) + c[8] * static_cast<double>(t[14])) + t[12] * static_cast<double>(c[0])) + c[12],candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,277,((c[5] * static_cast<double>(t[13]) + c[1] * static_cast<double>(t[12])) + c[9] * static_cast<double>(t[14])) + c[13],candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,279,((c[6] * static_cast<double>(t[13]) + c[2] * static_cast<double>(t[12])) + c[10] * static_cast<double>(t[14])) + c[14],candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,425,static_cast<double>(position.x) - t[12],candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,426,static_cast<double>(position.y) - t[13],candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,427,static_cast<double>(position.z) - t[14],candidate; client instruction and operand types not fully checked
+Code/BF2/AI/AIInterface/BFKnowledge/WeaponObject.cpp,427,1.0 - static_cast<double>(skill),candidate; client instruction and operand types not fully checked
+Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp,712,hfe::g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Core/ModuleRegistry.cpp,1114,"bf2fp24::add(WorldPref::getWorldTime(), played));                                  // +0xB8",converted; PC24 instructions inspected; 5000000 helper oracle comparisons passed; production replay pending
+Code/BF2/External/BFMeme/MovePointer.cpp,91,static_cast<double>(position.x) + m_position[0],candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,92,static_cast<double>(position.y) + m_position[1],candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,116,static_cast<double>(bounds->x) - 1.0,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,117,static_cast<double>(bounds->y) - 1.0,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,118,static_cast<double>(outline.width) + 2.0,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,125,static_cast<double>(bounds->x) - 1.0,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,126,static_cast<double>(bounds->y) + outline.height,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,127,static_cast<double>(outline.width) + 2.0,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,134,static_cast<double>(bounds->x) - 1.0,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,200,static_cast<double>(y) - m_startY,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/MovePointer.cpp,212,static_cast<double>(deltaY) + m_startPositionY,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,195,static_cast<double>(local) - m_thumbOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,200,static_cast<double>(m_thumbOffset) - page,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,201,static_cast<double>(page) + m_grabOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,209,static_cast<double>(page) + m_thumbOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,210,static_cast<double>(m_grabOffset) - page,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,212,static_cast<double>(rect->width) - page,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/SliderNode.cpp,213,static_cast<double>(local) - m_thumbOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/Style.cpp,85,(static_cast<double>(metrics.leftBearing) + metrics.rightBearing) + metrics.width,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/Style.cpp,97,((static_cast<double>(metrics.rightBearing) + metrics.width) + metrics.leftBearing) + width,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/Style.cpp,114,((static_cast<double>(metrics.rightBearing) + metrics.width) + metrics.leftBearing) + width,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/Style.cpp,130,static_cast<double>(lineHeight) + penY,candidate; client instruction and operand types not fully checked
+Code/BF2/External/BFMeme/Style.cpp,149,static_cast<double>(metrics.leftBearing) + penX,candidate; client instruction and operand types not fully checked
+Code/BF2/Game/GameLogic/GameLogic.cpp,387,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/GameLogic/Player.cpp,2332,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/GameLogic/Player.cpp,2398,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/GameLogic/Player.cpp,2400,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/GameServer/Vote.cpp,109,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/GameServer/Vote.cpp,115,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/HudInformationLayer.cpp,210,static_cast<double>(b.x) - a.x,candidate; client instruction and operand types not fully checked
+Code/BF2/Game/HudInformationLayer.cpp,241,static_cast<double>(m_state.field19c) - delta,candidate; client instruction and operand types not fully checked
+Code/BF2/Game/HudInformationLayer.cpp,471,1.0 - static_cast<double>(kit->m_sprintStaminaDissipationFactor),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/HudInformationLayer.cpp,617,static_cast<double>(m_state.kitUnlockAlpha[i]) - dt,candidate; client instruction and operand types not fully checked
+Code/BF2/Game/HudInformationLayer.cpp,619,static_cast<double>(dt) + m_state.kitUnlockAlpha[i],candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Main/BF2Engine.cpp,2482,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Main/Game.cpp,623,static_cast<double>(player->getFailedExitAtTick()) + 90.0,candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Fx/Emitter.cpp,816,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Game/ObjectSpawner.cpp,620,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Game/Soldier.cpp,3141,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Game/SupplyDropManager.cpp,79,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Game/SupplyDropManager.cpp,180,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Game/SupplyDropManager.cpp,244,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Game/Trigger.cpp,377,"1.0 - std::pow(1.0 - fraction, static_cast<double>(exponent))",candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Networkables/GenericProjectileNetworkable.cpp,768,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Networkables/SimpleObjectNetworkable.cpp,658,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,1135,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,2111,"return bf2fp24::greaterAfterSub(m_template->m_timeToRemoveTK,",converted; PC24 instructions inspected; 5000000 helper oracle comparisons passed; production replay pending
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,2116,"bf2x87::wideExact(bf2fp24::subRegister(WorldPref::getWorldTime(),m_worldLaunchTime)));",converted; PC24 instructions inspected; 5000000 helper oracle comparisons passed; production replay pending
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,2212,"return bf2fp24::sub(total, WorldPref::getWorldTime());",converted; PC24 instructions inspected; 5000000 helper oracle comparisons passed; production replay pending
+Code/BF2/Game/Objects/Projectiles/PenetrateComponents/DefaultPenetrateComp.cpp,357,static_cast<double>(total) - WorldPref::getWorldTime(),dedicated PE PC53 arm; client site converted to bf2fp24
+Code/BF2/Game/Objects/Projectiles/PenetrateComponents/DefaultPenetrateComp.cpp,364,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Projectiles/PenetrateComponents/DefaultPenetrateComp.cpp,360,"const float remaining = bf2fp24::sub(total, WorldPref::getWorldTime());",converted; PC24 instructions inspected; 5000000 helper oracle comparisons passed; production replay pending
+Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp,293,static_cast<double>(total) - WorldPref::getWorldTime(),dedicated PE PC53 arm; client site converted to bf2fp24
+Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp,300,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp,296,"const float remaining = bf2fp24::sub(total, WorldPref::getWorldTime());",converted; PC24 instructions inspected; 5000000 helper oracle comparisons passed; production replay pending
+Code/BF2/Geom/UndergrowthSystemRender.cpp,624,static_cast<double>(u) - std::floor(static_cast<double>(u)),candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/UndergrowthSystemRender.cpp,625,static_cast<double>(v) - std::floor(static_cast<double>(v)),candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/UndergrowthSystemRender.cpp,705,static_cast<double>(scaledZ) - floorZ,candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/XpLightManager.cpp,6659,static_cast<double>(x) - std::floor(static_cast<double>(x)),candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/XpLightManager.cpp,9366,static_cast<double>(sumX) + transform.m[12],candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/XpLightManager.cpp,9367,static_cast<double>(sumY) + transform.m[13],candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/XpLightManager.cpp,9368,static_cast<double>(sumZ) + transform.m[14],candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/XpLightManager.cpp,9388,static_cast<double>(sumExtent) + outer,candidate; client instruction and operand types not fully checked
+Code/BF2/Geom/XpLightManager.cpp,9411,"static_cast<double>(varianceSum) + std::pow(deviation, 2.0)",candidate; client instruction and operand types not fully checked
+Code/BF2/GeomMisc/EditorSpline.cpp,125,static_cast<double>(t3 - (t2 + t2)) + t,candidate; client instruction and operand types not fully checked
+Code/BF2/GeomMisc/PerlinNoise.cpp,338,1.0 - std::cos(static_cast<double>(angle)),candidate; client instruction and operand types not fully checked
+Code/BF2/IO/File/FileChangeManager.cpp,106,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/IO/File/FileChangeManager.cpp,127,g_system->getExactTime(),candidate; client instruction and operand types not fully checked
+Code/BF2/IO/Network/NetworkStats.cpp,82,static_cast<double>(bits) + sample,candidate; client instruction and operand types not fully checked
+Code/BF2/IO/Network/NetworkStats.cpp,99,static_cast<double>(bits) + sample,candidate; client instruction and operand types not fully checked
+Code/BF2/Math/Mat4Inverse.cpp,154,static_cast<double>(output) - second,candidate; client instruction and operand types not fully checked
+Code/BF2/Math/Vec3.cpp,437,(static_cast<double>(centre.x) - minimum.x) + centre.x,candidate; client instruction and operand types not fully checked
+Code/BF2/Math/Vec3.cpp,438,(static_cast<double>(centre.y) - minimum.y) + centre.y,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BF2HudManagerSpottedTarget.cpp,236,static_cast<double>(hx) - offsetX,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2MenuMapNode.cpp,452,static_cast<double>(roundedOffset) + y,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2MenuMapNode.cpp,2528,static_cast<double>(right.x) - left.x,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2MenuMapNode.cpp,5030,static_cast<double>(farZ) + eye.z,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2MiniMenuMapNode.cpp,388,hfe::WorldPref::getWorldTime() - m_lastUpdateTime,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2ObjectMarkerNode.cpp,92,static_cast<double>(to.x) - from.x,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2ObjectMarkerNode.cpp,102,static_cast<double>(vehicle.x) - object.x,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2ObjectSelectionNode.cpp,91,half + static_cast<double>(bounds->x),candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Bf2ObjectSelectionNode.cpp,97,half + static_cast<double>(bounds->y),candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfEditNode.cpp,174,static_cast<double>(metrics.verticalOffset) + penY,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfEditNode.cpp,230,((static_cast<double>(metrics.rightBearing) + metrics.width) + metrics.leftBearing) + penX,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfEditNode.cpp,296,static_cast<double>(rect->x) - pointer[0],candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,188,static_cast<double>(delta) + m_releaseTimer,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,210,static_cast<double>(local) - m_thumbOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,215,static_cast<double>(m_thumbOffset) - page,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,216,static_cast<double>(page) + m_grabOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,224,static_cast<double>(page) + m_thumbOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,225,static_cast<double>(m_grabOffset) - page,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,227,static_cast<double>(rect->width) - page,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfFixedSliderNode.cpp,228,static_cast<double>(local) - m_thumbOffset,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfNewListBoxNode.cpp,548,((static_cast<double>(metrics.rightBearing) + metrics.width) + metrics.leftBearing) + measuredWidth,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfNewListBoxNode.cpp,697,static_cast<double>(cursorX) + metrics.leftBearing,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfNewListBoxNode.cpp,777,(static_cast<double>(metrics.rightBearing) + metrics.width) + cursorX,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfNewListBoxNode.cpp,843,((static_cast<double>(metrics.rightBearing) + metrics.width) + metrics.leftBearing) + tooltipWidth,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfNewListBoxNode.cpp,868,static_cast<double>(tooltipX) + metrics.leftBearing,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/BfNewListBoxNode.cpp,880,(static_cast<double>(metrics.rightBearing) + metrics.width) + glyphX,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Font.cpp,110,static_cast<double>(glyph.width) + glyph.u,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/Font.cpp,111,static_cast<double>(glyph.height) + glyph.v,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/HudBlinker.cpp,128,double(dt) + m_elapsed,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/HudCommander.cpp,211,WorldPref::getWorldTime() + m_artilleryDuration,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/HudCommander.cpp,546,WorldPref::getWorldTime() + m_artilleryDuration,candidate; client instruction and operand types not fully checked
+Code/BF2/Menu/HudCommander.cpp,601,WorldPref::getWorldTime() + m_vehicleDropDuration,candidate; client instruction and operand types not fully checked
+Code/BF2/RendDX9/BF2Render.cpp,2870,static_cast<double>(g_totalQueueProfiler->counter(0)) + m_performanceTest890,candidate; client instruction and operand types not fully checked
+Code/BF2/Scene/Object/ObjectManager.cpp,104,(static_cast<long double>(rotation.m[0]) * scaled.x + static_cast<long double>(rotation.m[4]) * scaled.y + static_cast<long double>(rotation.m[8]) * scaled.z) + origin.x,candidate; client instruction and operand types not fully checked
+Code/BF2/Scene/Object/ObjectManager.cpp,107,(static_cast<long double>(rotation.m[1]) * scaled.x + static_cast<long double>(rotation.m[5]) * scaled.y + static_cast<long double>(rotation.m[9]) * scaled.z) + origin.y,candidate; client instruction and operand types not fully checked
+Code/BF2/Scene/Object/ObjectManager.cpp,110,(static_cast<long double>(rotation.m[2]) * scaled.x + static_cast<long double>(rotation.m[6]) * scaled.y + static_cast<long double>(rotation.m[10]) * scaled.z) + origin.z,candidate; client instruction and operand types not fully checked
+Code/BF2/Scene/Object/ToolObject/ObjectTemplateAdm.cpp,1337,(static_cast<long double>(radius) + radius) - 0.6f,candidate; client instruction and operand types not fully checked

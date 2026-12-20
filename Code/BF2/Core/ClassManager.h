@@ -56,7 +56,39 @@ public:
     virtual void getSingletonList(std::vector<SingletonRegInfo>&) = 0;  // +0x14
 };
 
-class ClassManager
+// ELF typeinfo 0x088D0B74 names IBase as the sole base; table 0x088D0B00
+// has the quartet, a non-pure destructor pair, then the registry surface.
+class IClassManager : public IBase
+{
+public:
+    // ELF 0x083BE4A0/0x083BE4B0: weak inline destructor pair.
+    virtual ~IClassManager() {}
+    virtual void registerServer(IClassServer*) = 0;
+    virtual void unregisterServer(IClassServer*) = 0;
+    virtual void setDefaultClass(unsigned int, unsigned int) = 0;
+    virtual bool getDefaultClass(unsigned int, unsigned int&) = 0;
+    virtual bool getClassName(unsigned int, std::string&) = 0;
+    virtual bool getClassID(const std::string&, unsigned int&) = 0;
+    // [CHOSEN, not recovered] Existing plugin pointer spelling; virtual dispatch takes a reference (issue #7).
+    bool getClassID(const std::string& name, unsigned int* out) { return getClassID(name, *out); }
+    virtual IBase* createInstance(unsigned int, IBase*) = 0;
+    virtual IBase* createInstance(unsigned int, unsigned int, IBase*) = 0;
+    virtual IBase* createInstance(std::string, unsigned int, IBase*) = 0;
+    virtual bool setSingletonClass(const std::string&, unsigned int) = 0;
+    virtual bool getSingletonClass(const std::string&, unsigned int&) = 0;
+    virtual void registerSingleton(const SingletonRegInfo&) = 0;
+    virtual void unregisterSingleton(const std::string&) = 0;
+    virtual IBase* getSingleton(const std::string&) = 0;
+    virtual void* getSingletonAs(const std::string&, unsigned int) = 0;
+    virtual void registerSimpleSingleton(const std::string&, void*) = 0;
+    virtual void unregisterSimpleSingleton(const std::string&) = 0;
+    virtual void* getSimpleSingleton(const std::string&) const = 0;
+    virtual std::string getPrintableSingletonList() const = 0;
+    virtual void getAllClassIncludingSubstring(const std::string&, std::vector<std::string>&) const = 0;
+    virtual void initSingletons() = 0;
+};
+
+class ClassManager : public IClassManager
 {
 public:
     ClassManager();

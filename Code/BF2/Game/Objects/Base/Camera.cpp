@@ -5,6 +5,9 @@
 // Keep request/force position paths and the separate general/near-vehicle shake behavior.
 
 #include "Camera.h"
+#include "../../ObjectPhaseArithmetic.h"
+#include "../../../Platform/X87Compat.h"
+#include "CameraShakeArithmetic.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../../Core/System.h"
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] the spring-back per tick
@@ -521,13 +524,25 @@ void Camera::updateCameraRecoil(float deltaTime)
         m_cameraRecoilY = 0.0f;
         return;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real phase = tick_arithmetic::cameraPhase(m_cameraRecoilX, deltaTime, m_recoilImpulseSpeed, g_recoilSpeed);
+    const bool finished = bf2x87::quietGreater(phase, bf2x87::wide(1));
+    m_cameraRecoilX = bf2x87::store(phase);
+    if (finished)
+#else
     m_cameraRecoilX = deltaTime * m_recoilImpulseSpeed * g_recoilSpeed + m_cameraRecoilX;
     if (m_cameraRecoilX > 1.0f)
+#endif
     {
         m_updateCameraRecoil = false;
         m_cameraRecoilX = 0.0f;
     }
-#if !DEDICATED
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081DC23E..081DC248: the sine is multiplied before its first float store.
+    const float argument = bf2x87::store(bf2x87::mul(bf2x87::wide(kTwoPi), bf2x87::wide(m_cameraRecoilX)));
+    const float amplitude = bf2x87::store(bf2x87::mul(bf2x87::wide(g_recoilAmplitude), bf2x87::wide(m_recoilImpulseSize)));
+    m_cameraRecoilY = bf2x87::store(bf2x87::mul(bf2x87::libSinf(argument), bf2x87::wide(amplitude))); // ELF calls 081DC23E
+#elif !DEDICATED
     // BF2.exe 0x005A1A5E..0x005A1A6E: sine, impulse size, amplitude, then the float store.
     m_cameraRecoilY = bf2x87::sineProduct(bf2x87::mul(kTwoPi, m_cameraRecoilX),
                                          m_recoilImpulseSize, g_recoilAmplitude);
@@ -549,10 +564,19 @@ void Camera::updateCameraShake(float deltaTime)
     if (physics && templ->getCameraShakeStartSpeed() > 0.0f)
     {
         const Vec3& velocity = physics->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real speed = camera_shake_arithmetic::speed(velocity);
+        if (bf2x87::quietGreater(speed, bf2x87::wide(templ->getCameraShakeStartSpeed())))
+#else
         const float speed = sqrtf(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
         if (speed > templ->getCameraShakeStartSpeed())
+#endif
         {
             m_speedShakeTime += deltaTime;
+#if DEDICATED && !defined(_MSC_VER)
+            const float amplitude = camera_shake_arithmetic::speedAmplitude(
+                speed, templ->getCameraShakeStartSpeed(), templ->getCameraShakeMaxSpeed(), g_speedShakeAmp);
+#else
             const float range = templ->getCameraShakeMaxSpeed() - templ->getCameraShakeStartSpeed();
             float scale = 1.0f;
             if (range > 0.0f)
@@ -563,13 +587,21 @@ void Camera::updateCameraShake(float deltaTime)
                 else if (scale > 1.0f)
                     scale = 1.0f;
             }
+#endif
 #if !DEDICATED
             // BF2.exe 0x005A1B58..0x005A1B78: fmod's result reaches FSIN without a float spill.
             const double phase = std::fmod(static_cast<double>(bf2x87::mul(m_speedShakeTime, g_speedShakeFrequency)),
                                            static_cast<double>(kTwoPi));
             m_speedShakeRoll = bf2x87::sineProduct(bf2x87::wideExact(phase), scale, g_speedShakeAmp);
-#else
+#elif defined(_MSC_VER)
             const float amplitude = scale * g_speedShakeAmp;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 081DC50E..081DC516.
+            m_speedShakeRoll = bf2x87::store(bf2x87::mul(
+                bf2x87::libSinf(fmodf(m_speedShakeTime * g_speedShakeFrequency, kTwoPi)), // ELF calls 081DC50E
+                bf2x87::wide(amplitude)));
+#elif DEDICATED
             m_speedShakeRoll = sinf(fmodf(m_speedShakeTime * g_speedShakeFrequency, kTwoPi)) * amplitude;
 #endif
         }
@@ -582,10 +614,20 @@ void Camera::updateCameraShake(float deltaTime)
     const bool onFoot = parent && L::objectTemplate(parent)->getClassID() == CID_SoldierTemplate;
     if (onFoot && m_soldierShakeX > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        m_closeVehicleShakePhaseX = camera_shake_arithmetic::advancePhase(
+            m_closeVehicleShakePhaseX, deltaTime, g_vehicleShakeFrequency);
+#else
         m_closeVehicleShakePhaseX = deltaTime * g_vehicleShakeFrequency + m_closeVehicleShakePhaseX;
         if (m_closeVehicleShakePhaseX > 1.0f)
             m_closeVehicleShakePhaseX -= 1.0f;
-#if !DEDICATED
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081DC448..081DC450, then FSTPS at 081DC2C8.
+        const float argument = kTwoPi * m_closeVehicleShakePhaseX;
+        const float amplitude = m_soldierShakeX * g_vehicleShakeAmplitude;
+        m_soldierShakeRoll = bf2x87::store(bf2x87::mul(bf2x87::libSinf(argument), bf2x87::wide(amplitude))); // ELF calls 081DC448
+#elif !DEDICATED
         // BF2.exe 0x005A1BF1..0x005A1C01.
         m_soldierShakeRoll = bf2x87::sineProduct(bf2x87::mul(kTwoPi, m_closeVehicleShakePhaseX),
                                                g_vehicleShakeAmplitude, m_soldierShakeX);
@@ -602,10 +644,20 @@ void Camera::updateCameraShake(float deltaTime)
     const bool onFootY = parent && L::objectTemplate(parent)->getClassID() == CID_SoldierTemplate;
     if (onFootY && m_soldierShakeY > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        m_closeVehicleShakePhaseY = camera_shake_arithmetic::advancePhase(
+            m_closeVehicleShakePhaseY, deltaTime, g_vehicleShakeFrequency);
+#else
         m_closeVehicleShakePhaseY = deltaTime * g_vehicleShakeFrequency + m_closeVehicleShakePhaseY;
         if (m_closeVehicleShakePhaseY > 1.0f)
             m_closeVehicleShakePhaseY -= 1.0f;
-#if !DEDICATED
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081DC3D4..081DC3DC.
+        const float argument = kTwoPi * m_closeVehicleShakePhaseY;
+        const float amplitude = m_soldierShakeY * g_vehicleShakeAmplitude;
+        m_soldierShakePitch = bf2x87::store(bf2x87::mul(bf2x87::libSinf(argument), bf2x87::wide(amplitude))); // ELF calls 081DC3D4
+#elif !DEDICATED
         // BF2.exe 0x005A1C7E..0x005A1C8E.
         m_soldierShakePitch = bf2x87::sineProduct(bf2x87::mul(kTwoPi, m_closeVehicleShakePhaseY),
                                                 g_vehicleShakeAmplitude, m_soldierShakeY);
@@ -621,6 +673,15 @@ void Camera::updateCameraShake(float deltaTime)
 
     if (m_explosionShakeTimeRemaining > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081DC321..081DC373.
+        const camera_shake_arithmetic::ExplosionShake shake = camera_shake_arithmetic::explosionShake(
+            m_explosionShakeTimeRemaining, deltaTime, g_explosionShakeTime, g_explosionShakeAmplitude,
+            m_explosionShakeMagnitude, kTwoPi, g_explosionShakeFrequency);
+        m_explosionShakeTimeRemaining = shake.remaining;
+        m_explosionShakeRoll = bf2x87::store(bf2x87::mul(bf2x87::libSinf(shake.argument), // ELF calls 081DC369
+                                                          bf2x87::wide(shake.amplitude)));
+#else
         m_explosionShakeTimeRemaining -= deltaTime;
 #if !DEDICATED
         // BF2.exe 0x005A1CD8..0x005A1CFE: frequency precedes 2pi; three successive multiplies.
@@ -633,6 +694,7 @@ void Camera::updateCameraShake(float deltaTime)
         const float progress = 1.0f - m_explosionShakeTimeRemaining / g_explosionShakeTime;
         const float amplitude = (1.0f - progress) * (g_explosionShakeAmplitude * m_explosionShakeMagnitude);
         m_explosionShakeRoll = sinf(progress * kTwoPi * g_explosionShakeFrequency) * amplitude;
+#endif
 #endif
     }
     else
@@ -662,10 +724,16 @@ void Camera::updateCloseVehicleShake()
                 continue;
             const Vec3& own = getAbsolutePosition();
             const Vec3& other = vehicle->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real strength=camera_shake_arithmetic::closeVehicleStrength(own,other,g_vehicleShakeDistance);
+            if(bf2x87::quietGreater(strength,bf2x87::wide(m_soldierShakeX)))
+                m_soldierShakeX=bf2x87::store(strength); // ELF 081DC6B3
+#else
             const float dx = other.x - own.x, dy = other.y - own.y, dz = other.z - own.z;
             const float strength = (g_vehicleShakeDistance - sqrtf(dx * dx + dy * dy + dz * dz)) / g_vehicleShakeDistance;
             if (strength > m_soldierShakeX)
                 m_soldierShakeX = strength;
+#endif
         }
     }
     {
@@ -678,10 +746,16 @@ void Camera::updateCloseVehicleShake()
                 continue;
             const Vec3& own = getAbsolutePosition();
             const Vec3& other = vehicle->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real strength=camera_shake_arithmetic::closeVehicleStrength(own,other,g_vehicleShakeDistance);
+            if(bf2x87::quietGreater(strength,bf2x87::wide(m_soldierShakeY)))
+                m_soldierShakeY=bf2x87::store(strength); // ELF 081DC7E7
+#else
             const float dx = other.x - own.x, dy = other.y - own.y, dz = other.z - own.z;
             const float strength = (g_vehicleShakeDistance - sqrtf(dx * dx + dy * dy + dz * dz)) / g_vehicleShakeDistance;
             if (strength > m_soldierShakeY)
                 m_soldierShakeY = strength;
+#endif
         }
     }
 }
@@ -1032,9 +1106,16 @@ const Mat4& Camera::getTransformationCVMInside(float)
 
         // BF2.exe +0x6C and +0x98 are the (float,float) terrain and water overloads.
         // Use typed calls: MSVC reverses overload order within these virtual overload groups.
-        const float ground = cameraHeightmapCluster()->getHeightInWorldCoords(
+#if DEDICATED && !defined(_MSC_VER)
+        // This runtime client branch is absent from the dedicated ELF.
+        const float ground = bf2x87::store(cameraHeightmapCluster()->getHeightInWorldCoords(
             m_defaultTransformation.m[12], m_defaultTransformation.m[14])
-            + s_insideSurfaceClearance;
+            + s_insideSurfaceClearance);
+#else
+        const float ground = static_cast<float>(cameraHeightmapCluster()->getHeightInWorldCoords(
+            m_defaultTransformation.m[12], m_defaultTransformation.m[14])
+            + s_insideSurfaceClearance);
+#endif
         if (ground > m_defaultTransformation.m[13])
             m_defaultTransformation.m[13] = ground;
         const float water = cameraHeightmapCluster()->getWaterLevelInWorldCoords(
@@ -1174,7 +1255,11 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         target.z + m_chaseRotation.z * m_chaseDistance
     };
     IHeightmapCluster* heightmap = cameraHeightmapCluster();  // shipped: unguarded singleton
-    float minimumHeight = heightmap->getHeightInWorldCoords(eye.x, eye.z) + 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    float minimumHeight = bf2x87::store(heightmap->getHeightInWorldCoords(eye.x, eye.z) + 1.0f); // ELF 081DCEF0
+#else
+    float minimumHeight = static_cast<float>(heightmap->getHeightInWorldCoords(eye.x, eye.z) + 1.0f);
+#endif
     const float waterHeight = heightmap->getWaterLevelInWorldCoords(eye.x, eye.z) + 1.0f;
     if (waterHeight > minimumHeight)
         minimumHeight = waterHeight;
@@ -1320,11 +1405,22 @@ const Mat4& Camera::getTransformationCVMFlyBy(float)
     viewFrame();
 
     // Both images reload the singleton after viewFrame rather than retaining the earlier pointer.
-    const float terrainHeight = cameraHeightmapCluster()->getHeightInWorldCoords(
-        m_defaultTransformation.m[12], m_defaultTransformation.m[14]) + 0.5f;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081DD7F7..081DD827: compare the live sum, then store it on the taken arm.
+    const bf2x87::Real terrainHeight = bf2x87::add(cameraHeightmapCluster()->getHeightInWorldCoords(
+        m_defaultTransformation.m[12], m_defaultTransformation.m[14]), bf2x87::wide(0.5f));
+    if (bf2x87::quietGreater(terrainHeight, bf2x87::wide(m_defaultTransformation.m[13])))
+#else
+    const float terrainHeight = static_cast<float>(cameraHeightmapCluster()->getHeightInWorldCoords(
+        m_defaultTransformation.m[12], m_defaultTransformation.m[14]) + 0.5f);
     if (terrainHeight > m_defaultTransformation.m[13])
+#endif
     {
+#if DEDICATED && !defined(_MSC_VER)
+        m_defaultTransformation.m[13] = bf2x87::store(terrainHeight); // ELF 081DD815
+#else
         m_defaultTransformation.m[13] = terrainHeight;
+#endif
         const Vec3 adjustedPosition = {
             m_defaultTransformation.m[12],
             m_defaultTransformation.m[13],
@@ -1466,7 +1562,8 @@ void Camera::changeSubGeometry(unsigned int viewMode, int subGeom)
 #if !DEDICATED && defined(_MSC_VER)
     // [TEMP] vehicle-geometry-trace
     const bool traceCsg = vehgeom::enabled();
-    IObject* const tracePco = static_cast<IObject*>(pco->queryInterface(IID_IObject));
+    IObject* const tracePco = traceCsg
+        ? static_cast<IObject*>(pco->queryInterface(IID_IObject)) : 0;
     if (traceCsg && vehgeom::budget())
     {
         std::fprintf(stderr,

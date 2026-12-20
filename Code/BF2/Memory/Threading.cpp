@@ -238,12 +238,6 @@ Event::~Event()
     std::free(m_handle);
 }
 
-// PE 0x100029D0.
-ThreadId threadingCurrentThreadId()
-{
-    return currentThreadId();
-}
-
 } // namespace memory
 } // namespace hfe
 } // namespace dice

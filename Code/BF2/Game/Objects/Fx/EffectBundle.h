@@ -32,13 +32,15 @@ public:
     virtual void enableCachedObject();
     virtual void handleUpdate(float deltaTime, unsigned int flags);
     virtual void handleMessage(TemplateMessage message, IPlayer* player, bool recursive);
-    virtual void overRideTimeToLive(bool enabled);
+    // ELF 0x081FD610 is weak: stores the flag at +0x184.
+    virtual void overRideTimeToLive(bool enabled) { m_overrideTimeToLive = enabled; }
     virtual void togglePause();
     virtual const Mat4& getTransform();
     virtual const Math::Vec3* getVelocity();
     virtual void addNumEmittersPlaying();
     virtual void decNumEmittersPlaying();
-    virtual IObject* getObject() const;
+    // ELF 0x081FD630 is weak: returns the primary object pointer.
+    virtual IObject* getObject() const { return const_cast<EffectBundle*>(this); }
 
     void addParticleSystemInstance(geom::IParticleSystemInstance*, unsigned char viewMask);
     void removeParticleSystemInstance(geom::IParticleSystemInstance*);
@@ -57,6 +59,9 @@ public:
     void setStartAgeForAllEffects(float value);
     void setCollisionPlane(const Plane3& value);
     void setPlayerForGasCloudType(IPlayer* player, int material, int gasCloudType);
+    // ELF 0x081FB9E0 returns the template's material vector address.
+    // [INFERRED] const reference rather than pointer; no caller distinguishes the forms.
+    const std::vector<unsigned int>& getWorkOnMaterials();
 
 protected:
     // Own fields, PE +0x15C / ELF +0x144 onward.

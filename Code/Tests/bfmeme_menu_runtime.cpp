@@ -1,3 +1,5 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED && !defined(_WIN32)
 // [TEMP] Content-free observers for BF2.exe menu buttons, pictures and sliders.
 #include "../BF2/Menu/VariablePictureNode.h"
 #include "../BF2/Menu/Bf2SinMoveEffect.h"
@@ -349,8 +351,8 @@ void locale()
 }
 int main()
 {
-    CHECK(TypeDescriptor::find("LocaleStringData") == nullptr);
-    CHECK(TypeDescriptor::find("dice::meme::LocaleStringData") == nullptr);
+    CHECK(TypeDescriptor::find("LocaleStringData") == LocaleStringData::getClassType());
+    CHECK(TypeDescriptor::find("dice::meme::LocaleStringData") == LocaleStringData::getClassType());
     descriptor<VariablePictureNode,Node>("VariablePictureNode");
     descriptor<Bf2SinMoveEffect,SinMoveEffect>("Bf2SinMoveEffect");
     descriptor<BfTransformNodeSize,TransformNode>("BfTransformNodeSize");
@@ -373,3 +375,4 @@ int main()
     std::printf("BFMeme menu: %d checks, %d failures\n",checks,failures);
     return failures ? 1 : 0;
 }
+#endif

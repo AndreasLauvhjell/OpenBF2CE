@@ -8,6 +8,7 @@
 #define GAME_OBJECTS_PROJECTILES_GENERICPROJECTILE_H
 
 #include <list>
+#include "../../../Platform/X87Compat.h"
 
 #include "../Base/Bundle.h"
 #include "IProjectileObject.h"
@@ -213,6 +214,9 @@ public:
     explicit GenericProjectile(const GenericProjectileTemplate* objectTemplate);
                                                      // C2 0x827F890, 845 B / C1 0x827FBE0 - read in full
     virtual ~GenericProjectile();
+    // [CHOSEN, not recovered] Source using-declaration: the primary vtable retains IObject::getWeakPtr
+    // (ELF 0x088BC364), while the projectile-face weak getter is nonvirtual.
+    using IObject::getWeakPtr;
 
     // the quartet, its OWN refcount at +0x148
     virtual void  addRef();
@@ -241,9 +245,8 @@ public:
 
     // THE retail ELF additions, +0x180..+0x2EC, in the primary vtable's own order (walked from
     // _ZTVN4dice3hfe5world17GenericProjectileE @ 0x88BC340). [P] documents a corresponding retail
-    // IProjectileObject slot (thunks _ZThn316_); that interface remains deliberately undeclared
-    // past its destructor in this tree because a known-prefix-only declaration produces a hybrid
-    // MSVC vtable. getTransform/getVelocity are the two ISoundNode slots (_ZThn324_).
+    // IProjectileObject slot (thunks _ZThn316_); its complete secondary face is declared
+    // in ELF slot order. getTransform/getVelocity are the two ISoundNode slots (_ZThn324_).
     // Return types on unread accessors are [CHOSEN] from body size and the template field behind
     // them; parameter lists come from the mangled names.
     virtual void initComponents();                   // +0x180
@@ -308,6 +311,10 @@ public:
     // 7A7A3A - `fdiv`s st0 straight after the call. IProjectileObject subtable slot ELF +0xB8 /
     // PE +0xB4: the world::projectileTimeToLive seam (GenericProjectile.cpp).
     virtual float getTimeToLive();                   // +0x234 [P]
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native carrier; the original virtual slot stays float.
+    bf2x87::Real getTimeToLiveExtended();
+#endif
     virtual const Mat4& getTransform();              // +0x238 [ISoundNode] 0x82843B0, 24 B
     virtual const Math::Vec3* getVelocity();         // +0x23C [ISoundNode] 0x82843D0, 30 B
     virtual int  getTracerInterval() const;          // +0x240 [P]

@@ -46,6 +46,7 @@ class KitTemplate : public ItemTemplate
 public:
     // Initializes kit type, weapon selection, dropped geometry, lifetime and disabled ability defaults.
     KitTemplate();
+    virtual void addTemplate(const std::string& name);
 
     // the 46 bytes the kit front was waiting on.
     virtual unsigned int getClassID() const;              // +0x10

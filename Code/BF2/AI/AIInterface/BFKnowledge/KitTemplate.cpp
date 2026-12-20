@@ -5,9 +5,11 @@
 namespace dice { namespace hfe { namespace ai {
 
 // only the compiler-owned vptr store.
+// BF2.exe 0x00823FB0; KitTemplate constructor813320 calls this before its own stores.
 IKitTemplate::IKitTemplate() {}
 
 // only the base vptr store.
+// BF2.exe 0x00823FC0 / ELF D2 0x08425460, D1 0x08425470; table948268.
 IKitTemplate::~IKitTemplate() {}
 
 // Allocation and initialization order
@@ -23,6 +25,7 @@ KitTemplate::KitTemplate(KitType type)
     m_strategicStrengths[1] = 0;
 }
 
+// BF2.exe 0x008133F0; bf2_w32ded.exe 0x0073E560; ELF 0x084255F0.
 KitTemplate::~KitTemplate()
 {
     delete[] m_strategicStrengths;

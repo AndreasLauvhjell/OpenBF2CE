@@ -52,7 +52,7 @@ struct ObservedPlayer : IAIPlayer
     UNUSED(IAIObject* getDefaultVehicle())
     UNUSED(IAIObject* getCurrentVehicle())
     UNUSED(float getFieldOfView())
-    UNUSED(float getFieldOfViewModifier())
+    UNUSED(bf2x87::AIExtendedReturn getFieldOfViewModifier())
     UNUSED(float getStandardFieldOfView())
     UNUSED(float getViewDistance())
     UNUSED(void setViewDistance(float))

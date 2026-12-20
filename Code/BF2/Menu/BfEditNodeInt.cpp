@@ -214,7 +214,7 @@ bool BfEditNodeInt::onEvent1(System* system, const Rect* bounds, const NodeState
                 char text[256]; std::sprintf(text, "%d", value);
                 m_integerString->setString(system, text);
             }
-            pointerEvent1(system, static_cast<Pointer*>(system->getPointerObject()), 1, 1, second);
+            system->pointerEvent1(1, 1, second);
             return false;
         }
     }

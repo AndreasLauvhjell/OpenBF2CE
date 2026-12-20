@@ -11,6 +11,7 @@
 #include <iostream>
 
 #include "ControlFunctions.h"
+#include "ControlArithmetic.h"
 
 #include <cmath>
 #include <string>
@@ -46,14 +47,18 @@ inline float signOf(float v)
     return 1.0f;
 }
 
-// The inline clamp at the end of every regulator (`fld -1; fucomi; ... fcmov`): NaN gives -1.
+// Clamps a stored control value using the selected image's arithmetic arm.
 inline float clampUnit(float v)
 {
+#if !defined(_MSC_VER)
+    return bf2x87::store(control_arithmetic::clamp(bf2x87::wide(v)));
+#else
     if (!(-1.0f <= v))
         return -1.0f;
     if (1.0f < v)
         return 1.0f;
     return v;
+#endif
 }
 
 // One axis of getBoxIntersections (the image repeats the same code for x and then for y with the
@@ -68,7 +73,11 @@ bool boxAxisIntersection(const Vec2& aMin, const Vec2& aMax, const Vec2& bMin, c
     const float bMaxV = axisOf(bMax, axis);
     spans = false;
     other = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(bMaxV > aMaxV))
+#else
     if (bMaxV <= aMaxV)
+#endif
     {
         const float aMinV = axisOf(aMin, axis);
         if (aMaxV != bMaxV)
@@ -83,7 +92,11 @@ bool boxAxisIntersection(const Vec2& aMin, const Vec2& aMax, const Vec2& bMin, c
                     // B lies strictly inside A on this axis.
                     spans = true;
                     other = axisOf(aMax, o);
+#if DEDICATED && !defined(_MSC_VER)
+                    if (!(axisOf(bMax, o) > other))
+#else
                     if (axisOf(bMax, o) <= other)
+#endif
                         other = axisOf(aMin, o);
                     lo = bMinV;
                     hi = bMaxV;
@@ -96,13 +109,21 @@ bool boxAxisIntersection(const Vec2& aMin, const Vec2& aMax, const Vec2& bMin, c
         }
         // aMax == bMax
         lo = axisOf(bMin, axis);
+#if DEDICATED && !defined(_MSC_VER)
+        if (!(lo > aMinV))
+#else
         if (lo <= aMinV)
+#endif
             lo = aMinV;
         hi = bMaxV;
         return true;
     }
     const float bMinV = axisOf(bMin, axis);
+#if DEDICATED && !defined(_MSC_VER)
+    if (bMinV > aMaxV)
+#else
     if (!(bMinV <= aMaxV))
+#endif
         return false;
     if (aMaxV != bMinV)
     {
@@ -112,7 +133,11 @@ bool boxAxisIntersection(const Vec2& aMin, const Vec2& aMax, const Vec2& bMin, c
             // A lies inside B on this axis.
             spans = true;
             other = axisOf(bMax, o);
+#if DEDICATED && !defined(_MSC_VER)
+            if (!(axisOf(aMax, o) > other))
+#else
             if (axisOf(aMax, o) <= other)
+#endif
                 other = axisOf(bMin, o);
             lo = aMinV;
             hi = aMaxV;
@@ -130,6 +155,21 @@ bool boxAxisIntersection(const Vec2& aMin, const Vec2& aMax, const Vec2& bMin, c
 // boxMin..boxMax; `point` must lie in the box. A box that is flat on either axis returns the point.
 int getIntersection(const Vec2& boxMin, const Vec2& boxMax, const Vec2& normal, const Vec2& point, Vec2& out)
 {
+#if !defined(_MSC_VER)
+    const float px = point.x, x0 = boxMin.x;
+    if (px < x0) return 0;
+    const float x1 = boxMax.x;
+    if (x1 < px) return 0;
+    const float py = point.y, y0 = boxMin.y;
+    if (py < y0) return 0;
+    const float y1 = boxMax.y;
+    if (y1 < py) return 0;
+    const float dx = bf2x87::store(bf2x87::wide(x1) - bf2x87::wide(x0));
+    const float dy = bf2x87::store(bf2x87::wide(y1) - bf2x87::wide(y0));
+    if (dx == 0.0f || dy == 0.0f) { out.x = px; out.y = py; return 1; }
+    const float ny = normal.y, nx = normal.x;
+    return control_arithmetic::intersectionLine(x0, y0, x1, y1, nx, ny, px, py, dx, dy, out.x, out.y);
+#else
     const float px = point.x;
     const float x0 = boxMin.x;
     if (px < x0)
@@ -205,6 +245,7 @@ int getIntersection(const Vec2& boxMin, const Vec2& boxMax, const Vec2& normal, 
         out.y = t * dy + y0;
     }
     return 1;
+#endif
 }
 
 // ELF 0x2B0C30. Stepped proportional-derivative regulator for a linear quantity: `rate` is the
@@ -212,6 +253,9 @@ int getIntersection(const Vec2& boxMin, const Vec2& boxMax, const Vec2& normal, 
 // depends on the error relative to |target| in units of `scale`. `control` is clamped to [-1, 1].
 void updateLinear(float target, float current, float previous, float& control, float gain, float lookAhead, float scale)
 {
+#if !defined(_MSC_VER)
+    control_arithmetic::linear(target, current, previous, control, gain, lookAhead, scale, frameTime());
+#else
     const float dt = frameTime();
     const float rate = (current - previous) / dt;
     float error = target - (lookAhead * rate + current);
@@ -246,11 +290,15 @@ void updateLinear(float target, float current, float previous, float& control, f
     }
     control = control - step * dt * sign * gain * error;
     control = clampUnit(control);
+#endif
 }
 
 // ELF 0x2B0DF0. Same computation as updateLinear (see the file comment).
 void updateLinearDebug(float target, float current, float previous, float& control, float gain, float lookAhead, float scale)
 {
+#if !defined(_MSC_VER)
+    control_arithmetic::linear(target, current, previous, control, gain, lookAhead, scale, frameTime());
+#else
     const float dt = frameTime();
     const float rate = (current - previous) / dt;
     float error = target - (lookAhead * rate + current);
@@ -284,6 +332,7 @@ void updateLinearDebug(float target, float current, float previous, float& contr
     }
     control = control - step * dt * sign * gain * error;
     control = clampUnit(control);
+#endif
 }
 
 // ELF 0x2B0FE0. Angle regulator: `angle` is the remaining angle (radians), `angleChange` its change
@@ -291,6 +340,9 @@ void updateLinearDebug(float target, float current, float previous, float& contr
 // 0.01, 0.2, 0.5, 0.8, 1 and 1.5 times 180/pi (57.2957764).
 void updateAngle(float angle, float angleChange, float& control, float gain, float lookAhead, float scale)
 {
+#if !defined(_MSC_VER)
+    control_arithmetic::angle(angle, angleChange, control, gain, lookAhead, scale, frameTime());
+#else
     const float dt = frameTime();
     const float rate = angleChange / dt;
     float error = rate * lookAhead + angle;
@@ -319,11 +371,15 @@ void updateAngle(float angle, float angleChange, float& control, float gain, flo
     }
     control = control - sign * gain * dt * error * k;
     control = clampUnit(control);
+#endif
 }
 
 // ELF 0x2B1170. Same computation as updateAngle.
 void updateAngleDebug(float angle, float angleChange, float& control, float gain, float lookAhead, float scale)
 {
+#if !defined(_MSC_VER)
+    control_arithmetic::angle(angle, angleChange, control, gain, lookAhead, scale, frameTime());
+#else
     const float dt = frameTime();
     const float rate = angleChange / dt;
     float error = rate * lookAhead + angle;
@@ -352,6 +408,7 @@ void updateAngleDebug(float angle, float angleChange, float& control, float gain
     }
     control = control - sign * gain * dt * error * k;
     control = clampUnit(control);
+#endif
 }
 
 // ELF 0x2B1320. Intersection of the axis-aligned segment c..d with the box a..b. When `axis`
@@ -362,12 +419,24 @@ int getLineIntersections(Vec2& a, Vec2& b, Vec2& c, Vec2& d, Vec2& out1, Vec2& o
     if (axis != lineAxis)
     {
         const float fixed = axisOf(a, lineAxis);
+#if DEDICATED && !defined(_MSC_VER)
+        if (!(fixed >= axisOf(c, lineAxis)))
+#else
         if (fixed < axisOf(c, lineAxis))
+#endif
             return 0;
+#if DEDICATED && !defined(_MSC_VER)
+        if (!(axisOf(d, lineAxis) >= fixed))
+#else
         if (axisOf(d, lineAxis) < fixed)
+#endif
             return 0;
         const float v = axisOf(c, axis);
+#if DEDICATED && !defined(_MSC_VER)
+        if (!(v >= axisOf(a, axis)))
+#else
         if (v < axisOf(a, axis))
+#endif
             return 0;
         if (v <= axisOf(b, axis))
         {
@@ -383,13 +452,24 @@ int getLineIntersections(Vec2& a, Vec2& b, Vec2& c, Vec2& d, Vec2& out1, Vec2& o
     if (axisOf(d, o) != axisOf(c, o))
         return 0;
     const float dv = axisOf(d, axis);
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(dv > axisOf(a, axis)))
+#else
     if (dv <= axisOf(a, axis))
+#endif
         return 0;
     const float bv = axisOf(b, axis);
     if (bv < axisOf(c, axis))
         return 0;
+#if DEDICATED && !defined(_MSC_VER)
+    const bool useC = axisOf(c, axis) > axisOf(a, axis);
+    const bool useB = dv > bv;
+    out1 = useC ? c : a;
+    out2 = useB ? b : d;
+#else
     out1 = (axisOf(c, axis) <= axisOf(a, axis)) ? a : c;
     out2 = (dv <= bv) ? d : b;
+#endif
     isSegment = true;
     return 1;
 }
@@ -437,6 +517,10 @@ bool isInBox(const Vec2& point, const Vec2& boxMin, const Vec2& boxMax)
 // angle in units of `limitDegrees` and |limitValue| / limitRange.
 void updateAngleOuterLimit(float angle, float angleChange, float& control, float gain, float lookAhead, float limitDegrees, float limitValue, float limitRange)
 {
+#if !defined(_MSC_VER)
+    const auto args = control_arithmetic::limited(angle, angleChange, gain, lookAhead, limitDegrees, limitValue, limitRange, frameTime(), false);
+    internalAngle(args.error, args.level, args.factor, args.rate, control);
+#else
     const float dt = frameTime();
     const float rate = angleChange / dt;
     const float error = rate * lookAhead + angle;
@@ -450,11 +534,16 @@ void updateAngleOuterLimit(float angle, float angleChange, float& control, float
     if (std::fabs(limitValue) / limitRange <= ratio)
         level = ratio;
     internalAngle(error, level, sign * gain * dt, rate, control);
+#endif
 }
 
 // ELF 0x2B1930. Same computation as updateAngleOuterLimit.
 void updateAngleOuterLimitDebug(float angle, float angleChange, float& control, float gain, float lookAhead, float limitDegrees, float limitValue, float limitRange)
 {
+#if !defined(_MSC_VER)
+    const auto args = control_arithmetic::limited(angle, angleChange, gain, lookAhead, limitDegrees, limitValue, limitRange, frameTime(), false);
+    internalAngle(args.error, args.level, args.factor, args.rate, control);
+#else
     const float dt = frameTime();
     const float rate = angleChange / dt;
     const float error = rate * lookAhead + angle;
@@ -468,12 +557,17 @@ void updateAngleOuterLimitDebug(float angle, float angleChange, float& control, 
     if (std::fabs(limitValue) / limitRange <= ratio)
         level = ratio;
     internalAngle(error, level, sign * gain * dt, rate, control);
+#endif
 }
 
 // ELF 0x2B1A00. The angle regulator limited by the angular rate: the level is the larger of the
 // remaining angle in units of `limitDegrees` and |rate| / maxRate.
 void updateAngleAccelerationLimit(float angle, float angleChange, float& control, float gain, float lookAhead, float limitDegrees, float maxRate)
 {
+#if !defined(_MSC_VER)
+    const auto args = control_arithmetic::limited(angle, angleChange, gain, lookAhead, limitDegrees, 0.0f, maxRate, frameTime(), true);
+    internalAngle(args.error, args.level, args.factor, args.rate, control);
+#else
     const float dt = frameTime();
     const float rate = angleChange / dt;
     const float error = rate * lookAhead + angle;
@@ -487,11 +581,16 @@ void updateAngleAccelerationLimit(float angle, float angleChange, float& control
     if (std::fabs(rate) / maxRate <= ratio)
         level = ratio;
     internalAngle(error, level, sign * gain * dt, rate, control);
+#endif
 }
 
 // ELF 0x2B1AC0. Same computation as updateAngleAccelerationLimit.
 void updateAngleAccelerationLimitDebug(float angle, float angleChange, float& control, float gain, float lookAhead, float limitDegrees, float maxRate)
 {
+#if !defined(_MSC_VER)
+    const auto args = control_arithmetic::limited(angle, angleChange, gain, lookAhead, limitDegrees, 0.0f, maxRate, frameTime(), true);
+    internalAngle(args.error, args.level, args.factor, args.rate, control);
+#else
     const float dt = frameTime();
     const float rate = angleChange / dt;
     const float error = rate * lookAhead + angle;
@@ -505,12 +604,16 @@ void updateAngleAccelerationLimitDebug(float angle, float angleChange, float& co
     if (std::fabs(rate) / maxRate <= ratio)
         level = ratio;
     internalAngle(error, level, sign * gain * dt, rate, control);
+#endif
 }
 
 // ELF 0x2B1B90. The stepped gain of the limited angle regulators; `level` is in limit units
 // (thresholds 0.5, 1, 2, 4).
 void internalAngle(float error, float level, float factor, float rate, float& control)
 {
+#if !defined(_MSC_VER)
+    control_arithmetic::internal(error, level, factor, rate, control);
+#else
     const float sign = signOf(error);
     if (error < 0.0f)
         error = -error;
@@ -536,6 +639,7 @@ void internalAngle(float error, float level, float factor, float rate, float& co
     }
     control = control - factor * error * k;
     control = clampUnit(control);
+#endif
 }
 
 // ELF 0x2B1CE0. Adaptive bang-bang regulator. It estimates the response `gain` (rate change per
@@ -544,6 +648,9 @@ void internalAngle(float error, float level, float factor, float rate, float& co
 // zero and pushes, brakes or coasts. `previousValue`/`previousRate` are the caller's state.
 void regulator(float target, float current, float& previousValue, float& previousRate, float& controlChange, float& gain, float strength, float& control)
 {
+#if !defined(_MSC_VER)
+    control_arithmetic::adaptive(target, current, previousValue, previousRate, controlChange, gain, strength, control, frameTime());
+#else
     const float dt = frameTime();
     const float rate = (previousValue - current) / dt;
     float g;
@@ -593,6 +700,7 @@ void regulator(float target, float current, float& previousValue, float& previou
     }
     previousValue = current;
     previousRate = rate;
+#endif
 }
 
 // ELF 0x2B1EF0. A retired regulator: it clamps `value` into `control` and then reports that it
@@ -610,11 +718,16 @@ void changeReg(float value, float, float, float, float&, float& control)
 // passes through, unlike clampUnit: the order of the two tests is reversed here).
 void simpleReg(float target, float current, float, float& control)
 {
+#if !defined(_MSC_VER)
+    const bf2x87::Real diff = bf2x87::wide(target) - bf2x87::wide(current);
+    control = bf2x87::store(control_arithmetic::clamp(diff));
+#else
     const float diff = target - current;
     if (-1.0f > diff)
         control = -1.0f;
     else
         control = (diff > 1.0f) ? 1.0f : diff;
+#endif
 }
 
 } // namespace ai

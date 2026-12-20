@@ -700,11 +700,13 @@ using dice::hfe::world::FakePlayer;
 std::string s_mapName = "strike_at_karkand";
 struct ClientGame final : UnusedGame, UnusedClient {
     std::string serverAddress = "10.0.0.1:16567";
+    bool clearOnServerQuery = false;
     void addRef() override {}
     int getRef() override { return 1; }
     int release() override { return 1; }
     void* queryInterface(unsigned int iid) const override
     {
+        if (iid == IID_IGameServer && clearOnServerQuery) game = nullptr;
         return iid == IID_IGameClient ? const_cast<IGameClient*>(static_cast<const IGameClient*>(this)) : nullptr;
     }
     const std::string& getCurrentMapName() const override { return s_mapName; }
@@ -719,6 +721,7 @@ struct ServerGame final : UnusedGame, UnusedServer {
     std::vector<std::string> playerAddresses;
     unsigned addressCalls = 0;
     bool ready = true;
+    bool clearOnServerQuery = false;
     bool isClientReady(int connectionId) override { calls.push_back("ready " + std::to_string(connectionId)); return ready; }
     void kickPlayer(int playerId, io::PResult reason, const std::string& text) override
     {
@@ -729,6 +732,7 @@ struct ServerGame final : UnusedGame, UnusedServer {
     int release() override { return 1; }
     void* queryInterface(unsigned int iid) const override
     {
+        if (iid == IID_IGameServer && clearOnServerQuery) game = nullptr;
         return iid == IID_IGameServer ? const_cast<IGameServer*>(static_cast<const IGameServer*>(this)) : nullptr;
     }
     void addTextToChatWindow(const char*) override { unexpected("server chat window"); }
@@ -881,6 +885,11 @@ int main()
     PB_outputText(const_cast<char*>("[SKIPNOTIFY] quiet"));
     check(joined() == "console hello\n;chat hello\n;console [SKIPNOTIFY] quiet\n;",
           "client text: console and chat window, [skipnotify] (any case) console only");
+    client.clearOnServerQuery = true;
+    calls.clear();
+    PB_outputText(const_cast<char*>("query removes game"));
+    check(game == nullptr && calls.empty(), "text rechecks game after the interface query");
+    client.clearOnServerQuery = false;
     game = &server;
     calls.clear();
     PB_outputText(const_cast<char*>("srv"));
@@ -984,6 +993,12 @@ int main()
     serverSettings->m_internet = true;
     alice.connected = false;
     check(PB_getPlayerInfo(1, info) == 1 && info[0x21] == 0, "player info: not connected -> no key hash");
+    server.clearOnServerQuery = true;
+    calls.clear();
+    std::memset(info, 'q', sizeof(info));
+    check(PB_getPlayerInfo(1, info) == 0 && game == nullptr && calls.empty() &&
+          info[0x42] == 0 && info[0] == 'q', "player info rechecks game before player lookup");
+    server.clearOnServerQuery = false;
     game = &client;
     check(PB_getPlayerInfo(1, info) == 0, "player info: no server -> 0");
     world::s_localPlayer = nullptr;

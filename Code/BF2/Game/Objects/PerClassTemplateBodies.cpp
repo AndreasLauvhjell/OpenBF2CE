@@ -2,10 +2,14 @@
 // SimpleObjectTemplate leaves test class ids directly; BundleTemplate leaves delegate ancestor lookup.
 
 #include "AnimatedBundleTemplate.h"
+#include "../../Platform/X87Compat.h"
 #include "Game/AnimatedBundle.h"                 // AnimatedBundleTemplate::createObject's product
 #include "AntennaObjectTemplate.h"
 #include "Game/AntennaObject.h"                 // AntennaObjectTemplate::createObject's product
 #include "ForceObjectTemplate.h"
+#include "../../Platform/X87Compat.h"
+#include <cstdint>
+#include <cstring>
 #include "Game/ForceObject.h"                   // ForceObjectTemplate::createObject product
 #include "FreeCameraTemplate.h"
 #include "Base/FreeCamera.h"                 // createObject - the object it builds
@@ -47,6 +51,7 @@ namespace world {
 // AntennaObjectTemplate - CID 38045, the frontier that surfaced the whole group.
 // SimpleObjectTemplate base. Ctor 117 B: refcount 1, then a run of tuned floats - two 45.0f
 // (0x42340000), a 1.0f, a 0.1f, and two more 1.0f. createObject: new(0x174) AntennaObject.
+// BF2.exe 0x005F4040; bf2_w32ded.exe 0x00591B40.
 AntennaObjectTemplate::AntennaObjectTemplate()
 {
     m_refCount = 1;                              // +0x164
@@ -124,6 +129,7 @@ AnimatedBundleTemplate::AnimatedBundleTemplate()
 // template pointers to the manager's release method without null guards. release(0) is explicitly
 // null-safe; preserving the calls matters because a non-null release also clears the manager's
 // active template. The base destructor follows automatically.
+// BF2.exe 0x005F41D0; dedicated PE 0x00592160.
 AnimatedBundleTemplate::~AnimatedBundleTemplate()
 {
     delete m_skeleton;
@@ -215,6 +221,45 @@ ForceObjectTemplate::ForceObjectTemplate()
     onlyWhenOccupied = false;
 }
 
+#if !DEDICATED
+// BF2.exe 0x0057EAA1; [INFERRED] member name and placement beside the class lifecycle.
+void ForceObjectTemplate::setRotationalForce(const Vec3& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(value.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    rotationalForce[1] = bf2x87::store(y);
+    std::memcpy(&rotationalForce[0], &x, sizeof(x));
+    rotationalForce[2] = bf2x87::store(z);
+}
+// BF2.exe 0x0057EAC2; all three FLDs precede the hidden-result stores.
+Vec3 ForceObjectTemplate::getRotationalForce() const
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(rotationalForce[2]);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(rotationalForce[1]);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand x = bf2x87::wideQuiet(rotationalForce[0]);
+    Vec3 result;
+    result.x = bf2x87::store(x); result.y = bf2x87::store(y); result.z = bf2x87::store(z);
+    return result;
+}
+#endif
+
 ForceObjectTemplate::~ForceObjectTemplate() {}
 
 unsigned int ForceObjectTemplate::getClassID() const { return CID_ForceObjectTemplate; }
@@ -296,6 +341,7 @@ RemoteControlledObjectTemplate::RemoteControlledObjectTemplate()
     // +0x19C onward - turnVelocity and its neighbours - are NOT touched by the ctor.
 }
 
+// BF2.exe 0x00600890; bf2_w32ded.exe 0x0059F700; ELF 0x081A42A0.
 RemoteControlledObjectTemplate::~RemoteControlledObjectTemplate() {}
 
 unsigned int RemoteControlledObjectTemplate::getClassID() const
@@ -357,6 +403,7 @@ TurnableRemoteControlledObjectTemplate::TurnableRemoteControlledObjectTemplate()
     turnVelocity = 0.0f;                         // +0x1A0
 }
 
+// BF2.exe 0x00601350; bf2_w32ded.exe 0x005A0300; ELF 0x081CBDA0.
 TurnableRemoteControlledObjectTemplate::~TurnableRemoteControlledObjectTemplate() {}
 
 unsigned int TurnableRemoteControlledObjectTemplate::getClassID() const
@@ -431,6 +478,7 @@ SupplyObjectTemplate::SupplyObjectTemplate()
     updateFlags(0x40, 0);
 }
 
+// BF2.exe 0x005FF290; dedicated PE 0x0059B9B0; ELF D0 0x081C0040.
 SupplyObjectTemplate::~SupplyObjectTemplate() {}
 
 unsigned int SupplyObjectTemplate::getClassID() const { return CID_SupplyObjectTemplate; }
@@ -541,7 +589,13 @@ TargetObjectTemplate::TargetObjectTemplate()
 void TargetObjectTemplate::setTimeToLive(float seconds)
 {
     timeToLive = seconds;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081C0F85..081C0FA4: extended product, truncate to int64, increment its low word.
+    const auto ticks = bf2x87::toInt64Truncate(bf2x87::mul(bf2x87::wide(seconds), bf2x87::wide(30.0f)));
+    timeToLiveTicks = bf2x87::lowWord(static_cast<std::uint32_t>(ticks) + 1u);
+#else
     timeToLiveTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF()) + 1;   // truncating conversion, then +1
+#endif
 }
 
 TargetObjectTemplate::~TargetObjectTemplate() {}
@@ -691,6 +745,7 @@ GrapplingHookRopeTemplate::GrapplingHookRopeTemplate()
 // on [this+0x16C]) and SimpleObjectTemplate's own destruction, which GCC inlined into this body -
 // the five string releases at +0x130/+0x12C/+0x128/+0x124/+0x11C and the container at +0xD8 all
 // belong to the base, not to this class.
+// BF2.exe 0x005D9E40; bf2_w32ded.exe 0x0057AE40; ELF 0x0817D040.
 GrapplingHookRopeTemplate::~GrapplingHookRopeTemplate()
 {
     if (m_seatAnimationSystem)

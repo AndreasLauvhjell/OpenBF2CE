@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tie BF2.exe functions to source, then fall back to identical server twins.
+"""Tie BF2.exe functions to source, then verify explicit server-twin routes.
 
     python3 tools/tracks/client_bodies.py [--root PATH] [--verify-server-twins] [--check]
 
@@ -7,8 +7,8 @@ Standard library only. Console attribution reconstructs its primary PE exports.
 BF2_RETAIL_GAME_DIR must name the original Windows 1.50 image folder when binary
 exports are present. Source-only fixtures need no game installation.
 --verify-server-twins rechecks every fallback candidate against both original
-images and their exact range exports; failures remain untied. Without this flag,
-the imported ledger comparison is trusted. `via` records the dedicated entry;
+images, their exact range exports and conservative flow; failures remain untied.
+Without this flag, only unchanged saved operand proofs are reused. `via` records the dedicated entry;
 `near` remains an untied source-file hint, never evidence.
 """
 
@@ -27,12 +27,87 @@ import rend_ledger as rend
 import console_bindings as console
 import client_classify as effects
 import server_twins
+import console_registration
 
 FIELDS = "image,address,size,body,evidence,file,symbol,near,library,via".split(",")
-BODIES = ("done", "chosen", "stop", "generated", "library", "")
-EVIDENCE = (*effects.GENERATED, *effects.LIBRARY, "pe-citation", "server-symbol", "name-map",
-            "console-source", "ded-citation", "kind-lib", "review", "server-twin")
+BODIES = ("done", "chosen", "stop", "generated", "library", "artifact", "")
+EVIDENCE = (effects.OWNER_DECISION, effects.ARTIFACT, *effects.GENERATED, *effects.LIBRARY, "pe-citation", "server-symbol", "name-map",
+            "console-source", "console-registration", "ded-citation", "kind-lib", "review", "server-twin", "compiler-variant-twin")
 DED_TAG = re.compile(r"\b(?:bf2_w32ded(?:\.exe)?|w32ded)\b", re.I)
+IMAGE_PREFIX_BODIES = "tools/tracks/fixtures/image-prefix-bodies.csv"
+DESCRIPTOR_INSTANCE = re.compile(
+    r'(?P<comment>(?:^[ \t]*//[^\n]*\n)*)^[ \t]*(?:static\s+|(?P<descriptor>\w+)\(\)\s*:\s*)'
+    r'ClassTypeDescriptor\s*<\s*(?P<type>[\w:]+)\s*,\s*(?P<base>[\w:]+)\s*>'
+    r'(?:\s+\w+)?\s*\(\s*"[^"\n]+"\s*\)\s*(?:;|\{)', re.M)
+DESCRIPTOR_MEMBER = re.compile(
+    r'\b(?:BF2\.exe|PE|client)\s+(0x[0-9A-Fa-f]{6,8})\s+'
+    r'(addInstance|removeInstance|getInstanceCount|getBaseType|create)\b')
+DESCRIPTOR_BASE = re.compile(
+    r'(?P<comment>(?:^[ \t]*//[^\n]*\n)*)^[ \t]*class\s+(?P<descriptor>\w+)\s*:\s*public\s+'
+    r'ClassTypeDescriptor\s*<\s*(?P<type>[\w:]+)\s*,\s*(?P<base>[\w:]+)\s*>', re.M)
+
+
+def descriptor_counters(pe, citations):
+    """Require complete +/-1/load leaves on the same original static word."""
+    if pe is None:
+        return False
+    words = []
+    for member in ("addInstance", "removeInstance", "getInstanceCount"):
+        addresses = [int(a, 16) for a, m in citations if m == member]
+        if len(addresses) != 1:
+            return False
+        offset = pe.off(addresses[0])
+        if offset is None:
+            return False
+        code = pe.data[offset:offset + 8]
+        if member == "getInstanceCount":
+            if not code.startswith(b"\xa1") or code[5:6] != b"\xc3":
+                return False
+            word = code[1:5]
+        else:
+            increment = member == "addInstance"
+            unary = b"\xff\x05" if increment else b"\xff\x0d"
+            arithmetic = b"\x83\x05" if increment else b"\x83\x2d"
+            if not ((code.startswith(unary) and code[6:7] == b"\xc3") or
+                    (code.startswith(arithmetic) and code[6:8] == b"\x01\xc3")):
+                return False
+            word = code[2:6]
+        words.append(int.from_bytes(word, "little"))
+    return len(set(words)) == 1 and pe.section(words[0]) == ".data"
+
+
+def descriptor_image(root):
+    if not (root / "out/name-map/exports/BF2exe/effects-ranges.tsv").exists():
+        return None
+    return effects.Image(effects.input_path(None, "BF2_RETAIL_GAME_DIR", "BF2.exe"))
+
+# Issue #17 deliberately removed these device bodies from every image. Keep the
+# archived definitions as evidence of that replacement, never as recovered live
+# code. Other archive files and neighbouring functions remain excluded.
+ARCHIVED_REPLACEMENTS = {
+    "Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp": {
+        0x006A52A0: "FalconDevice::updateCurrentState",
+        0x006A4CE0: "FalconDevice::getNextInput",
+        0x006A5C90: "FalconDevice::update",
+        0x006A4EF0: "FalconDevice::init",
+        0x006A51D0: "FalconDevice::FalconDevice",
+        0x006A50D0: "FalconDevice::~FalconDevice",
+        0x006A4CC0: "FalconDevice::readAxis",
+        0x006A5270: "FalconDevice::release",
+        0x006A4B70: "FalconDevice::activate",
+        0x006A4B90: "FalconDevice::deActivate",
+        0x006A5130: "FalconDevice::isActive",
+        0x006A4C40: "FalconDevice::setInvertAxis",
+        0x006A4C60: "FalconDevice::getInvertAxis",
+        0x006A4C80: "FalconDevice::setAxisScale",
+        0x006A4CA0: "FalconDevice::getAxisScale",
+        0x006A4BA0: "FalconDevice::buttonDown",
+        0x006A4BC0: "FalconDevice::buttonPressed",
+        0x006A4C20: "FalconDevice::buttonReleased",
+        0x006A4BE0: "FalconDevice::buttonPressedSampleLatency",
+        0x005A2790: "hapticSign",
+    },
+}
 
 
 def dedicated_comment(text):
@@ -52,6 +127,16 @@ def source_root(root):
         rend.mc.REPO, rend.bl.REPO = old_mc, old_bl
 
 
+def compared_image_prefix_bodies(root):
+    """Addresses whose newly visible source definitions have a whole-body comparison."""
+    path = root / IMAGE_PREFIX_BODIES
+    if not path.is_file():
+        return set()
+    with path.open(newline="") as stream:
+        return {(int(r[key], 16), r["file"], r["symbol"])
+                for r in csv.DictReader(stream) for key in ("address", "server") if r.get(key)}
+
+
 def source_claims(root, rows):
     """Reuse rend_ledger's own-address and stop rules over production source files."""
     renderer, _ = client.read_table(root / "docs/tracks/rend/ledger.csv", ("image", "address"))
@@ -59,6 +144,7 @@ def source_claims(root, rows):
     with source_root(root):
         paths = [p for p in rend.mc.files_under(["Code"])
                  if not {"Tests", "Archive", "Build"} & set(Path(p).parts)]
+        paths.extend(p for p in ARCHIVED_REPLACEMENTS if (root / p).is_file())
         # Search the whole tree and parse every project file, so a header citation can
         # reach a definition with no citation of its own. As in rend_ledger.source_files,
         # upstream files without relevant citations need no function parsing.
@@ -82,6 +168,9 @@ def source_claims(root, rows):
         "ded-citation": {int(r["server"], 16) for r in rows if r["server"]},
     }
     claims = {key: collections.defaultdict(list) for key in pools}
+    # Restoring definitions after a conditional prefix also exposes old citations.
+    # Require an explicit whole-body comparison before those gain a new client tie.
+    compared = compared_image_prefix_bodies(root)
 
     def add(comment, d, kind):
         for evidence, addresses in pools.items():
@@ -91,7 +180,7 @@ def source_claims(root, rows):
             if kind == "decl":
                 # An unimplemented declaration does not establish a source body.
                 continue
-            if (kind == "macro" or d.get("stops") or id(d) in result["stopping"] or
+            if (kind == "macro" or d.get("stops") or id(d) in result["frontier_stopping"] or
                     rend.mc.TAG in d.get("body", "")):
                 body = "stop"
             elif rend.CHOSEN in d.get("comment", ""):
@@ -101,6 +190,16 @@ def source_claims(root, rows):
             for order, (image, address) in enumerate(mine):
                 if image != "BF2.exe":
                     continue
+                if d.get("image_supplement") and (
+                        address, d["file"], "::".join(d["comps"])) not in compared:
+                    continue
+                if d["file"] in ARCHIVED_REPLACEMENTS:
+                    # Only an exact definition/address pair can establish a
+                    # deliberate removal. Header and macro claims cannot do so.
+                    expected = ARCHIVED_REPLACEMENTS[d["file"]].get(address)
+                    if kind != "def" or "::".join(d["comps"][-2:]) != expected:
+                        continue
+                    body = "chosen"
                 candidate = (order != 0, body, d["file"], "::".join(d["comps"]))
                 if candidate not in claims[evidence][address]:
                     claims[evidence][address].append(candidate)
@@ -114,6 +213,34 @@ def source_claims(root, rows):
         add(text, {"file": rel, "comps": [name]}, "macro")
     for c in result["citations"]:
         add(c["comment"], {**c, "body": c["text"], "comps": [c["label"] or c["name"]]}, "citation")
+    # Explicit member citations on concrete template instantiations name written
+    # source bodies. Other addresses in the comment (factories, parents, callees)
+    # must not be credited to a counter member.
+    members = {d["comps"][-1] for d in defs
+               if d["comps"][-2:-1] == ["ClassTypeDescriptor"]}
+    pe = descriptor_image(root)
+    for path in selected:
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+        instances = [*DESCRIPTOR_INSTANCE.finditer(text), *DESCRIPTOR_BASE.finditer(text)]
+        for instance in instances:
+            citations = DESCRIPTOR_MEMBER.findall(instance["comment"])
+            counters = descriptor_counters(pe, citations)
+            descriptor = instance.groupdict().get("descriptor")
+            overrides = {d["comps"][-1] for d in [*defs, *result["decls"]]
+                         if descriptor and d["comps"][-2:-1] == [descriptor]}
+            for address, member in citations:
+                a = int(address, 16)
+                # A descriptor-member annotation is not a constructor citation,
+                # even when the bytes or override checks refuse a template tie.
+                claims["pe-citation"][a] = [c for c in claims["pe-citation"].get(a, [])
+                                             if c[3].endswith("::" + member)]
+                if (member in members and member not in overrides and
+                        (member not in ("addInstance", "removeInstance", "getInstanceCount") or counters)):
+                    label = (f'ClassTypeDescriptor<{instance["type"]}, '
+                             f'{instance["base"]}>::{member}')
+                    # The member rule identifies this citation more precisely than
+                    # the generic constructor comment rule. Keep it first.
+                    claims["pe-citation"][a] = [(-1, "done", path, label)]
     ordered = {e: {a: list(dict.fromkeys(c[1:] for c in sorted(candidates, key=lambda c: (c[0], c[2], c[3], c[1]))))
                    for a, candidates in book.items()} for e, book in claims.items()}
     return ordered, (len(paths), len(selected))
@@ -149,15 +276,22 @@ def generate(root, verify_twins=False):
     available = collections.Counter()
     for r in rows:
         candidates = []
+        address = int(r["address"], 16)
+        console_matches = console_claims.get(address, [])
+        console_files = {match[1] for match in console_matches}
+        # Numbered anonymous ConsoleClass names repeat across original TUs.
+        # A decoded console owner rules out a same-number name-map join to
+        # another file, even when its public spelling now has a source tie.
+        mapped_matches = [match for match in symbols.get(mapped.get(r["address"], ""), [])
+                          if not console_files or match[1] in console_files]
         classification = classifications.get(r["address"])
         groups = (
             *(((classification["evidence"], [(classification["body"], "", "")]),)
               if classification else ()),
             ("pe-citation", claims["pe-citation"].get(int(r["address"], 16), [])),
             ("server-symbol", symbols.get(r["symbol"], []) if r["status"] != "skipped" else []),
-            ("name-map", symbols.get(mapped.get(r["address"], ""), [])
-             if int(r["address"], 16) not in mixed_addresses else []),
-            ("console-source", console_claims.get(int(r["address"], 16), [])),
+            ("name-map", mapped_matches if address not in mixed_addresses else []),
+            ("console-source", console_matches),
             ("ded-citation", claims["ded-citation"].get(int(r["server"], 16), []) if r["server"] else []),
             ("kind-lib", [("library", "", r["symbol"])] if r["kind"] == "lib" else []),
             ("review", [("done" if r["status"] == "present" else "chosen", r["file"], r["symbol"]) ]
@@ -179,15 +313,34 @@ def generate(root, verify_twins=False):
         out.append(dict(zip(FIELDS, (r["image"], r["address"], r["size"], body, evidence, file, symbol, "", library, ""))))
     # [CHOSEN, not recovered] Owner decision 2026-11-29: identical client code
     # counts through the recovered dedicated server, without asserting an ELF identity.
-    twins = [r for r, b in zip(rows, out) if not b["body"] and r["kind"] == "same" and r["server"]]
-    failures = server_twins.verify(root, twins) if verify_twins else {}
-    available["server-twin"] = len(twins) - len(failures)
+    twins = [r for r, b in zip(rows, out) if not b["body"] and r["server"] and
+             r["kind"] in ("same", "minor", "diff")]
+    routes = {}
+    proof_context = {}
+    failures = server_twins.verify(root, twins, routes=routes, ledger=rows,
+                                  console_rows=bindings, source_bodies=out, proof_context=proof_context) if verify_twins else server_twins.saved(root, twins, rows, routes)
+    available["compiler-variant-twin"] = sum(v == "compiler-variant-twin" for v in routes.values())
+    available["server-twin"] = len(twins) - len(failures) - available["compiler-variant-twin"]
+    candidates = {r['address'] for r in twins}
     for r, b in zip(rows, out):
-        if not b["body"] and r["kind"] == "same" and r["server"] and r["address"] not in failures:
-            b.update(body="done", evidence="server-twin", via=r["server"])
+        if r['address'] in candidates and r["address"] not in failures:
+            b.update(body="done", evidence=routes.get(r['address'], "server-twin"), via=r["server"])
+    registrations = {}
+    if (root / 'tools/tracks/fixtures/console-registration-scope.csv').exists():
+        registrations = (console_registration.verify(root, proof_context['operands'].correspondence)
+                         if verify_twins else console_registration.saved(root))
+    available['console-registration'] = len(registrations)
+    apply_registrations(out, registrations)
     add_near(out)
     return out, summary(rows, out, conflicts, available, files, bindings, mixed,
-                        failures if verify_twins else None)
+                        failures, verify_twins)
+
+
+def apply_registrations(bodies, registrations):
+    for b in bodies:
+        proof = registrations.get(b['address'])
+        if proof and (not b['body'] or b['evidence'] in ('server-twin', 'compiler-variant-twin')):
+            b.update(body='done', evidence='console-registration', file=proof['file'], symbol=proof['symbol'], via='')
 
 
 def add_near(rows, limit=4096):
@@ -234,7 +387,21 @@ def untied_runs(rows):
     return sorted(runs, key=lambda rs: (-client.totals(rs)[1], int(rs[0]["address"], 16)))
 
 
-def summary(client_rows, bodies, conflicts, available, files, bindings=(), mixed=(), twin_failures=None):
+def twin_failure_summary(bodies, failures, verified=False):
+    """Retain refusal accounting while distinguishing fresh and saved proofs."""
+    if failures is None:
+        return ["Image recheck: not requested; twin evidence requires unchanged saved operand proofs.", ""]
+    passing = sum(r['evidence'] in ('server-twin','compiler-variant-twin') for r in bodies)
+    count = passing + len(failures)
+    prefix = (f'Image recheck: all {count:,} fallback candidates checked; ' if verified else
+              f'Image recheck: not requested; saved operand decisions: {count:,} fallback candidates; ')
+    return [prefix + f"{passing:,} passed, {len(failures):,} refused as twins. "
+            "Other source routes may establish refused rows independently.", "", *client.table(
+                ["Refusal reason", "Functions"], sorted(collections.Counter(failures.values()).items()))]
+
+
+def summary(client_rows, bodies, conflicts, available, files, bindings=(), mixed=(), twin_failures=None,
+            verified_twins=False):
     joined = [{**r, **b} for r, b in zip(client_rows, bodies)]
     columns = (*BODIES[:-1], "untied")
     for r in joined:
@@ -245,30 +412,43 @@ def summary(client_rows, bodies, conflicts, available, files, bindings=(), mixed
     reviews = client.totals([r for r in bodies if r["evidence"] == "review"])
     lines = ["# Client source bodies", "",
              "Generated by `python3 tools/tracks/client_bodies.py`; do not edit by hand.", "",
-             "One row per function in [the BF2.exe ledger](ledger.csv). The separate review verdicts "
+             "One row per imported entry in [the BF2.exe ledger](ledger.csv). The separate review verdicts "
              "are unchanged. `done` means a source definition is tied to the original function "
              "or the owner accepts recovery through its dedicated-server twin; "
              "`chosen` is a deliberate replacement; `stop` is a body with a frontier or stopping call; "
-             "`generated` is compiler-emitted code; `library` is library code. A blank body is untied. "
+             "`generated` is compiler-emitted code; `library` is library code; `artifact` is an "
+             "individually verified non-function inventory entry. Artifacts retain the imported "
+             "keys and sizes for bookkeeping and count as neither recovered nor generated code. "
+             "`reviewed-non-entry` requires an explicit address/size list, the containing table or "
+             "function, its complete byte hash and the original image hash. A blank body is untied. "
              "These ties do not establish comparison, testing, equivalence or gameplay coverage.", "",
-             "Exact compiler-helper and identified-library classifications precede source ties. "
+             "Exact non-entry, compiler-helper and identified-library classifications precede source ties. "
              "The remaining evidence is selected in this order: `pe-citation`, `server-symbol`, `name-map`, `console-source`, `ded-citation`, "
-             "`kind-lib`, `review`. Only a row still without a body can use `server-twin`. "
+             "`kind-lib`, `review`. Only a row still without a body can use `server-twin` or `compiler-variant-twin`. "
              "All candidates with differing body classifications are listed below. "
              "Within one class, a comment's first address precedes extra address-list claims, "
              "then source path and symbol break ties deterministically.", "",
              f"The scan searches {files[0]:,} production source/header files under `Code/` and parses "
              f"{files[1]:,}: all project sources plus upstream files with candidate citations or "
-             "BF2/RD9 macro definitions. Test, archive and build directories are excluded. "
+             "BF2/RD9 macro definitions. Test, archive and build directories are excluded except "
+             f"the {sum(len(entries) for entries in ARCHIVED_REPLACEMENTS.values())} exact archived Novint "
+             "definition/address pairs removed under issue #17; "
+             "those archived definitions establish chosen replacements only. "
              "PE citations reuse `rend_ledger.claimed`: "
              "the first function-entry address in the attached comment and its explicit address lists. "
              "Header claims resolve by the same last-two-name-components and parameter-count rule. "
              "Declarations without definitions and callee-only citations do not tie a body. Stop and "
              "chosen classification reuse the renderer rules; conditional paths are not evaluated.", "",
+             "Explicitly named counter, base-getter and factory citations attached to a concrete "
+             "`ClassTypeDescriptor<T, Base>` instantiation also tie its written template members "
+             "at that instantiation's file. The template member must have a definition. Unnamed "
+             "addresses and cited parents or constructors are not claimed by this rule.", "",
              "`server-symbol` is an exact Linux symbol join to the server ledger's final status, read "
              "by column name. Unverified sampled `skipped` client names, `todo` and jump-stub `skip` server rows supply no body tie. Unknown final statuses "
              "pass through unchanged. `name-map` joins the accepted symbol in [names.csv](names.csv) "
              "to that same server status table; quarantined candidates are never read. "
+             "A decoded console owner excludes name-map matches to another source file: "
+             "anonymous numbered ConsoleClass names repeat across original TUs. "
              "`console-source` reads decoded client console constructors and virtual hooks, requiring "
              "one source macro invocation or explicit binding-class construction with exactly the same public console spelling and compatible "
              "type and argument limits. Local wrappers must expand to the console metadata helper. "
@@ -291,13 +471,29 @@ def summary(client_rows, bodies, conflicts, available, files, bindings=(), mixed
              "source lines within an independently identified block. No generated binding-class number or current source "
              "line equality supplies a tie. One source invocation cannot credit two image registrations; "
              "unresolved multiplicity disagreements remain open. "
+             "The separate `console-registration` route checks the fixed 145-row constructor/hook population. "
+             "It preserves registered capitalization, follows CRT/instance/vtable/list ownership, and checks "
+             "exact access, category, kind, dynamic status, arity and argument/return type spellings. "
+             "A complete instruction template must establish the particular inventoried constructor or hook. "
+             "Proved families include scalar static properties on independently named fields, "
+             "zero-argument string commands with an independently source-tied target, method constructors "
+             "with complete result initialization/type literals/list insertion/conversion indices and an "
+             "independently source-established vtable operation, and the optional integer-argument converter. "
+             "Constructor proofs do not establish executor, formatter or converter hooks. Other shapes remain "
+             "missing proof; a metadata match alone never admits them. "
+             "[The remaining proof gaps](console-registration-gaps.md) name unsupported forms and source registrations. Every folded owner "
+             "must pass. [The complete audit](console-registration.csv) and "
+             "[unjudged accepted list](console-registration-holdout.csv) retain all decisions. "
              "`ded-citation` uses the same claim grammar, accepting only "
              "explicit `bf2_w32ded[.exe]` or `w32ded` image tags; an unqualified PE address is not "
-             "assumed to be dedicated. `kind-lib` is classification from the client table, not a "
+             "assumed to be dedicated. Definitions newly exposed after conditional image prefixes "
+             "need a whole-body comparison in `tools/tracks/fixtures/image-prefix-bodies.csv` "
+             "before their old citations can establish a client tie. An unrelated citation stays open. "
+             "`kind-lib` is classification from the client table, not a "
              "source-file match. `review` is the ledger's recorded per-function source review: "
              "`present` with a file supplies `done`, and `deliberate` supplies `chosen`. "
              "It is not a mechanical binary tie; its selected counts are reported separately below.", "",
-             f"Tied or classified: {len(bodies) - len(untied):,} functions. Untied: {len(untied):,} "
+             f"Tied or classified: {len(bodies) - len(untied):,} inventory rows. Untied: {len(untied):,} "
              f"functions / {client.totals(untied)[1]:,} retail bytes. Bytes sum function sizes, "
              "not disjoint image coverage.", "",
              f"Recorded reviews supply {reviews[0]:,} of those classifications / {reviews[1]:,} retail bytes; "
@@ -306,36 +502,115 @@ def summary(client_rows, bodies, conflicts, available, files, bindings=(), mixed
              "`server-twin` means the same code as the paired `bf2_w32ded.exe` function, "
              "counted as recovered through the dedicated server by owner decision 2026-11-29. "
              "The tie to a particular Linux function is not established per row. Only ledger "
-             "`kind=same` with a nonempty `server` entry qualifies, after every other status. "
+             "`kind=same` with a nonempty `server` entry qualifies through the original export check. "
+             "With image verification, `same`, `minor` and `diff` can qualify through corrected flow extents. "
              "`via` carries that dedicated entry; it supplies neither a source file nor a Linux name. "
-             "`minor`, `diff`, `unmatched`, `ded-extra`, `layout`, `stub` and `lib` do not qualify.", "",
+             "`unmatched`, `ded-extra`, `layout`, `stub` and `lib` do not qualify through these routes.", "",
              "The ledger imports `kind` verbatim from the private quoted review TSV "
              "(`client_ledger.import_table`); its `same` means only the recorded judgment "
              "'same as the paired dedicated-server function'. The public ledger has no comparison "
              "algorithm, masked-byte hash or server function extent. The import drops private "
              "`match`/`basis` fields and does not recheck the images. It cannot establish that "
              "the original judgment meant byte-identical after relocation masking.", "",
+             "The fixed originally untied `diff` population is separately rechecked by "
+             "`diff_pairs.py`; [diff-kinds-summary.md](diff-kinds-summary.md) records its results and hold-out. "
+             "Its explicit `--apply-normalization` operation can correct `kind` to `same` after complete "
+             "byte/mask agreement and thirty current instruction judgments. These corrections preserve "
+             "the historical source verdict and commit; current kinds can therefore differ from the original import.", "",
              "`--verify-server-twins` independently checks every fallback candidate using "
              "`BF2_RETAIL_GAME_DIR` and both images' `out/name-map/exports/*/effects-ranges.tsv` "
-             "and SHA-256 identities in `effects-image.tsv`. Both complete bodies must have equal "
+             "and SHA-256 identities in `effects-image.tsv`. "
+             "The individually inspected missing event-maker ranges in `server_twins.py` supplement "
+             "the dedicated export only when both its original image hash and each complete body "
+             "hash agree. Both complete bodies must have equal "
              "relative range boundaries and lengths; the client range sum must equal its ledger size. "
              "Fresh `objdump -d -M intel` instruction bytes must cover every range. PE HIGHLOW "
              "relocation words and external relative CALL/JMP/Jcc operands are masked; internal "
              "branch displacements, opcodes, other constants and field offsets remain. Both masks "
              "and all remaining bytes must match. No prefix-only or next-entry comparison is used. "
-             "Missing ranges, incomplete decoding and mismatches refuse the fallback. Masking "
-             "does not establish the identity or equivalence of referenced data or callees.", ""]
+             "Every masked operand is separately compared by `twin_operands.py`. For refused candidates, `pe_flow.py` "
+             "restarts objdump at the entry and every flow target, follows returning delete calls, stops "
+             "at proved non-returning imports/wrappers, follows bounded switches and preserves established tail jumps. "
+             "An unknown jump beyond the search budget refuses the pair. Ordered switch destinations must agree; "
+             "Reachable bytes must equal the imported size; only jumped-over fixed EBX/ESP/ECX LEA, MOV EDI,EDI, "
+             "NOP and INT3 alignment encodings may be holes. The twenty irregular extents are excluded. "
+             "The resulting complete range shapes and masked bytes must agree. "
+             "Missing ranges, incomplete decoding and mismatches refuse the fallback. Every callee requires "
+             "a counterpart, independently of whether its own body row passes. Body equality is tried first, "
+             "then an exact independent source-function identity, an established vtable slot or import, or "
+             "a pair determined by two already completed caller proofs, including their operands. "
+             "Imported server symbols cannot seed client identities. A single dual-PE citation cannot "
+             "rescue a failed body proof. Caller positions must determine their target pair independently "
+             "of imported ledger pairings; the current root never counts as its own witness. "
+             "Import thunks must be complete terminal jumps, with only the documented optional frame. "
+             "Unproven pairings are missing proof. "
+             "Body proofs use decoded flow extents even for the exported-range route and "
+             "entries absent from the export. Memoised dependency graphs have no call-depth bound. "
+             "Strongly connected groups use coinduction: assume every pairing in a group while comparing "
+             "each body, then accept only if every member and outgoing dependency passes (bisimulation). "
+             "Cached proofs replay global-map requirements in the current root transaction. Imports compare module "
+             "(case insensitive) and symbol name (case sensitive). Function-pointer immediates use the "
+             "same target rule. Direct memory operands compare their instruction-proved widths. Address-taken "
+             "read-only objects use a reference census computed once per image. A plain absolute scalar "
+             "reference proves its accessed width. Scaled-index addressing, LEA and materialized/escaped "
+             "base pointers need the next independently referenced object, skipping references only from "
+             "the base's own users or from inside the object. An unavailable bound refuses. Objects need equal lengths, "
+             "bytes and relocation positions, with each relocated word checked through the target rule. "
+             "Nonempty printable narrow and UTF-16 strings must occupy their whole reference-bounded "
+             "object, allowing only zero padding to the next four-byte alignment. A short printable prefix "
+             "cannot hide a data tail. Genuine one-character strings end at their next referenced object "
+             "after the terminator/padding, so different neighbours are excluded. Vtables ignore interior "
+             "slot references and compare all leading relocated code slots, ending at the next table's "
+             "proved RTTI locator or a non-code word in both images. Unknown ends and unequal slot counts "
+             "are missing proof. Writable `.data` identity requires complete correspondence of reference-function "
+             "sets unless independently typed exception metadata establishes its name and format bound. "
+             "The exception route requires consumed ThrowInfo/CatchableType records in each image, a complete "
+             "decorated name and a type_info vptr whose RTTI, slots and callees remain checked dependencies. "
+             "RTTI table identities include the complete hierarchy and locator offset, including secondary bases. "
+             "Zlib CRC subarrays use the complete checked-in 2048-word initializer and complete base getter in "
+             "each image; partial constants or indexed accesses cannot establish those bounds. "
+             "Other writable identities require complete correspondence of reference-function "
+             "sets, through function pairs proved under this route. At least two already-established "
+             "user pairs are required without an independent anchor. A single-user or circular identity "
+             "requires equal nonzero initial value and size, or equal displacements between two established "
+             "neighbour mappings (within 256 bytes). Neighbour anchors also need their own complete proofs. "
+             "Every nonzero writable initializer compares all bytes/relocations using the target rule for "
+             "function pointers. PE virtual zero-fill is explicit. A census before proof and a final conflict "
+             "settlement refuse every consumer of a conflicting one-to-one mapping, regardless of processing order. "
+             "[twin-operand-recheck.csv](twin-operand-recheck.csv) lists decisions including every fixed "
+             "export/flow/variant row; [twin-operand-holdout.csv](twin-operand-holdout.csv) lists every "
+             "accepted callee fallback, coinductive group, object and global-map dependency with judgment pending. "
+             "Stack-cleanup dependencies remain pending there too. "
+             "[twin-proof-summary.md](twin-proof-summary.md) separates observed differences from missing proofs "
+             "and compares the fixed route populations against their prior results.", ""]
+    lines += ["`compiler-variant-twin` is the owner-approved compiler-options route. It removes only "
+              "the dedicated VC7.1 /GS cookie instrumentation (load-config cookie and byte-attested check), "
+              "proved EBP frame setup/teardown and fixed alignment instructions. Stack operands are mapped "
+              "to the same entry-relative cells, excluding only saved EBP and the cookie cell. Direct-call "
+              "cleanup reads agreeing RET immediates in complete callee flow, following known direct tails; unknown cleanup or joins "
+              "discard ESP knowledge, and an ambiguous stack reference refuses the pair. "
+              "All remaining instruction order, registers, field offsets "
+              "and scalar immediates must agree, with actual PE relocation operands retained as masks. "
+              "Masked references use the same operand checks as the export and flow routes. "
+              "No peephole equivalence, register renaming or block reorder is accepted. "
+              "[twin-routes.csv](twin-routes.csv) records each checked candidate, extent, refusal and "
+              "per-instruction stack-slot witness. Both new rules require their thirty-row seeded "
+              "instruction hold-outs in `twin-route-holdout.csv`, bound to their fixed original populations. "
+              "Tightening can refuse a previously judged row; new dependencies remain unjudged. "
+              "The original export-pass scope and non-returning extent controls remain unchanged, "
+              "and the call/layout negative controls must remain refused. The external Ghidra project is "
+              "read-only: the documented exporter reads existing function bodies, so the delete-thunk "
+              "extent correction is computed here rather than changing the project.", ""]
     twins = [r for r in bodies if r["evidence"] == "server-twin"]
+    variants = [r for r in bodies if r['evidence'] == 'compiler-variant-twin']
     lines += client.table(["Evidence", "Functions", "Retail bytes"], [("server-twin", *client.totals(twins))])
-    if twin_failures is None:
-        lines += ["Image recheck: not requested; these rows trust the imported ledger comparison.", ""]
-    else:
-        lines += [f"Image recheck: all {len(twins) + len(twin_failures):,} fallback candidates checked; "
-                  f"{len(twins):,} passed, {len(twin_failures):,} refused and left untied.", ""]
-        lines += client.table(["Refusal reason", "Functions"], sorted(collections.Counter(twin_failures.values()).items()))
+    if variants:
+        lines += client.table(["Evidence", "Functions", "Retail bytes"], [("compiler-variant-twin", *client.totals(variants))])
+    lines += twin_failure_summary(bodies, twin_failures, verified_twins)
     lines += ["Regenerate with `BF2_RETAIL_GAME_DIR` and `BF2_LINUX_SERVER_DIR` configured. "
               "Use `--verify-server-twins` for both generation and `--check` to reproduce image-checked "
-              "output; omitting it trusts the imported comparisons and can admit refused rows.", "", "```sh",
+              "output; omitting it reuses saved operand proofs only for unchanged comparison inputs. "
+              "Missing or stale proofs leave rows open.", "", "```sh",
               "python3 tools/tracks/class_registry.py",
               "python3 tools/tracks/client_classify.py",
               "python3 tools/tracks/console_bindings.py",
@@ -401,6 +676,13 @@ def summary(client_rows, bodies, conflicts, available, files, bindings=(), mixed
               "classified without an exact attested rule. `generated` makes no claim about the static "
               "object or class behind the helper. Source bodies may exist for those objects' constructors "
               "and destructors even though no source function exists for the helper itself.", "",
+              "[function-kinds.csv](function-kinds.csv) separately audits the fixed untied `same` scope. "
+              "Its generated/library decisions require independent instruction/referral rules in both "
+              "original PEs and a current fixed-seed hold-out with every verdict right. "
+              "`function-kind-generated` and `function-kind-library` are bound to both complete image "
+              "hashes, the individual inspection spans, the classifier and the reviewed population. "
+              "Those inspection spans never supplement server-twin ranges. The residual hand list "
+              "includes unrecognized compiler/library candidates and does not certify written engine code.", "",
               "Library literals and numeric arrays are derived from the vendored sources, never copied "
               "into these tables. Individually listed compiler, STL and vendor bodies require the "
               "complete BF2.exe SHA-256, an exact function entry and matching exported size/range sum. "

@@ -91,7 +91,7 @@ public:
                              const Vec3&, const Vec3&, const Vec3&, int, int,
                              world::CollisionFaceInfo*,
                              world::CollisionFaceInfo*);                    // +0x100 : empty
-    virtual void  spawnMultipleObjects(const world::IObjectTemplate*, int); // +0x114
+    virtual const std::vector<world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate*, int); // +0x114
     virtual world::IObject* spawnObject(const std::string&, Vec3, Vec3, int);           // +0x118 : 0
     virtual world::IObject* spawnObject(const world::IObjectTemplate*, Vec3, Vec3, int); // +0x11C : 0
 

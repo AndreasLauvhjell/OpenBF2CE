@@ -1,8 +1,8 @@
 // Nametag and touch-item interface shared by the null and renderer implementations.
 // Overload order is ABI-sensitive; do not add a destructor without checking both ports.
-// [FRONTIER] [RETIRE-WHEN: nametag-interface-tail] The null implementation's tail differs
-// from the real renderer's table. Do not expose or call those extra slots until a
-// compatible interface is established for both implementations.
+// ELF 0x088C8C94..0x088C8CA8 is the NullNametagManager's own tail, after
+// this shared prefix. The renderer has its own removeAllItems slot there.
+// Neither implementation's private tail belongs in this shared interface.
 
 #ifndef GAME_SINGLETONSERVER_H     // [INFERRED] guard style
 #define GAME_SINGLETONSERVER_H
@@ -20,6 +20,7 @@ namespace world {
 class IPlayer;
 class IObject;
 class ControlPoint;
+class TargetObject;
 }
 
 class INametagManager : public IBase

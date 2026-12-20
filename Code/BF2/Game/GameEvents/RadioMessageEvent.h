@@ -15,6 +15,10 @@ class RadioMessageEvent : public GameEvent                   // 0x18
 {
 public:
     RadioMessageEvent() {}                                   // initialises nothing - see above
+#if !DEDICATED
+    RadioMessageEvent(int channel, int type, unsigned char messageId,
+                      unsigned char senderId, unsigned char team, unsigned char flags);
+#endif
     virtual ~RadioMessageEvent() {}
 
     virtual int  getType() const;                            // GERadioMessage (20)

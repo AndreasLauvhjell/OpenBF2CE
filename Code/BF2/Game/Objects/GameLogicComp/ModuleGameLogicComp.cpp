@@ -52,66 +52,59 @@ void armorAddWreckArmorEffect(int state, const std::string& name, const Vec3& a,
 // The TU's defaults (PE 0x76720E): object "ObjectTemplate", access 2, category 0.
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 
-// the 38 properties, in the PE's executor address order (ctor 0x528E70 first)
-// name                              T      receiver       setter                                getter                                slots (set/get)
-BF2_CONSOLE_PROPERTY(armor.hitPoints,                    float, activeArmor(), setHitPoints,                   getHitPoints,                   kGameLogicCompConsoleTag)   // +0x34/+0x38
-BF2_CONSOLE_PROPERTY(armor.maxHitPoints,                 float, activeArmor(), setMaxHitPoints,                getMaxHitPoints,                kGameLogicCompConsoleTag)   // +0x3C/+0x40
-BF2_CONSOLE_PROPERTY(armor.wreckHitPoints,               float, activeArmor(), setWreckHitPoints,              getWreckHitPoints,              kGameLogicCompConsoleTag)   // +0x2C/+0x30
-BF2_CONSOLE_PROPERTY(armor.attackDamage,                 float, activeArmor(), setAttackDamage,                getAttackDamage,                kGameLogicCompConsoleTag)   // +0x44/+0x48
-BF2_CONSOLE_PROPERTY(armor.angleMod,                     float, activeArmor(), setAngleMod,                    getAngleMod,                    kGameLogicCompConsoleTag)   // +0x4C/+0x50
-BF2_CONSOLE_PROPERTY(armor.speedMod,                     float, activeArmor(), setSpeedMod,                    getSpeedMod,                    kGameLogicCompConsoleTag)   // +0x54/+0x58
-BF2_CONSOLE_PROPERTY(armor.defaultMaterial,              int,   activeArmor(), setDefaultMaterial,             getDefaultMaterial,             kGameLogicCompConsoleTag)   // +0x130/+0x134
-BF2_CONSOLE_PROPERTY(armor.explosionRadius,              float, activeArmor(), setExplosionRadius,             getExplosionRadius,             kGameLogicCompConsoleTag)   // +0x5C/+0x60
-BF2_CONSOLE_PROPERTY(armor.explosionDamage,              float, activeArmor(), setExplosionDamage,             getExplosionDamage,             kGameLogicCompConsoleTag)   // +0x64/+0x68
-BF2_CONSOLE_PROPERTY(armor.explosionMaterial,            int,   activeArmor(), setExplosionMaterial,           getExplosionMaterial,           kGameLogicCompConsoleTag)   // +0x6C/+0x70
-BF2_CONSOLE_PROPERTY(armor.explosionForce,               float, activeArmor(), setExplosionForce,              getExplosionForce,              kGameLogicCompConsoleTag)   // +0x74/+0x78
-BF2_CONSOLE_PROPERTY(armor.explosionForceMax,            float, activeArmor(), setExplosionForceMax,           getExplosionForceMax,           kGameLogicCompConsoleTag)   // +0x7C/+0x80
-BF2_CONSOLE_PROPERTY(armor.explosionForceMod,            float, activeArmor(), setExplosionForceMod,           getExplosionForceMod,           kGameLogicCompConsoleTag)   // +0x84/+0x88
-BF2_CONSOLE_PROPERTY(armor.wreckExplosionRadius,         float, activeArmor(), setWreckExplosionRadius,        getWreckExplosionRadius,        kGameLogicCompConsoleTag)   // +0x8C/+0x90
-BF2_CONSOLE_PROPERTY(armor.wreckExplosionDamage,         float, activeArmor(), setWreckExplosionDamage,        getWreckExplosionDamage,        kGameLogicCompConsoleTag)   // +0x94/+0x98
-BF2_CONSOLE_PROPERTY(armor.wreckExplosionMaterial,       int,   activeArmor(), setWreckExplosionMaterial,      getWreckExplosionMaterial,      kGameLogicCompConsoleTag)   // +0x9C/+0xA0
-BF2_CONSOLE_PROPERTY(armor.wreckExplosionForce,          float, activeArmor(), setWreckExplosionForce,         getWreckExplosionForce,         kGameLogicCompConsoleTag)   // +0xA4/+0xA8
-BF2_CONSOLE_PROPERTY(armor.wreckExplosionForceMax,       float, activeArmor(), setWreckExplosionForceMax,      getWreckExplosionForceMax,      kGameLogicCompConsoleTag)   // +0xAC/+0xB0
-BF2_CONSOLE_PROPERTY(armor.wreckExplosionForceMod,       float, activeArmor(), setWreckExplosionForceMod,      getWreckExplosionForceMod,      kGameLogicCompConsoleTag)   // +0xB4/+0xB8
-BF2_CONSOLE_PROPERTY(armor.hpLostWhileCriticalDamage,    float, activeArmor(), setHpLostWhileCriticalDamage,   getHpLostWhileCriticalDamage,   kGameLogicCompConsoleTag)   // +0xBC/+0xC0
-BF2_CONSOLE_PROPERTY(armor.hpLostWhileUpSideDown,        float, activeArmor(), setHpLostWhileUpSideDown,       getHpLostWhileUpSideDown,       kGameLogicCompConsoleTag)   // +0xC4/+0xC8
-BF2_CONSOLE_PROPERTY(armor.hpLostWhileInWater,           float, activeArmor(), setHpLostWhileInWater,          getHpLostWhileInWater,          kGameLogicCompConsoleTag)   // +0xCC/+0xD0
-BF2_CONSOLE_PROPERTY(armor.hpLostWhileInDeepWater,       float, activeArmor(), setHpLostWhileInDeepWater,      getHpLostWhileInDeepWater,      kGameLogicCompConsoleTag)   // +0xD4/+0xD8
-BF2_CONSOLE_PROPERTY(armor.waterDamageDelay,             float, activeArmor(), setWaterDamageDelay,            getWaterDamageDelay,            kGameLogicCompConsoleTag)   // +0xDC/+0xE0
-BF2_CONSOLE_PROPERTY(armor.deepWaterDamageDelay,         float, activeArmor(), setDeepWaterDamageDelay,        getDeepWaterDamageDelay,        kGameLogicCompConsoleTag)   // +0xE4/+0xE8
-BF2_CONSOLE_PROPERTY(armor.waterLevel,                   float, activeArmor(), setWaterLevel,                  getWaterLevel,                  kGameLogicCompConsoleTag)   // +0xEC/+0xF0
-BF2_CONSOLE_PROPERTY(armor.deepWaterLevel,               float, activeArmor(), setDeepWaterLevel,              getDeepWaterLevel,              kGameLogicCompConsoleTag)   // +0xF4/+0xF8
-BF2_CONSOLE_PROPERTY(armor.canBeRepairedWhenWreck,       bool,  activeArmor(), setCanBeRepairedWhenWreck,      getCanBeRepairedWhenWreck,      kGameLogicCompConsoleTag)   // +0xFC/+0x100
-BF2_CONSOLE_PROPERTY(armor.criticalDamage,               float, activeArmor(), setCriticalDamage,              getCriticalDamage,              kGameLogicCompConsoleTag)   // +0x104/+0x108
-BF2_CONSOLE_PROPERTY(armor.timeToStayAsWreck,            float, activeArmor(), setTimeToStayAsWreck,           getTimeToStayAsWreck,           kGameLogicCompConsoleTag)   // +0x10C/+0x110
-BF2_CONSOLE_PROPERTY(armor.timeToStayAfterDestroyed,     float, activeArmor(), setTimeToStayAfterDestroyed,    getTimeToStayAfterDestroyed,    kGameLogicCompConsoleTag)   // +0x114/+0x118
-BF2_CONSOLE_PROPERTY(armor.alignLastEffectToHitDirection,bool,  activeArmor(), setAlignLastEffectToHitDirection, getAlignLastEffectToHitDirection, kGameLogicCompConsoleTag) // +0x11C/+0x120
-BF2_CONSOLE_PROPERTY(armor.wreckDelay,                   float, activeArmor(), setWreckDelay,                  getWreckDelay,                  kGameLogicCompConsoleTag)   // +0x138/+0x13C
-BF2_CONSOLE_PROPERTY(armor.hideChildrenOnSpectacularDeath, bool, activeArmor(), setHideChildrenOnSpectacularDeath, getHideChildrenOnSpectacularDeath, kGameLogicCompConsoleTag) // +0x140/+0x144
-BF2_CONSOLE_PROPERTY(armor.destroyOnSpectacularDeath,    bool,  activeArmor(), setDestroyOnSpectacularDeath,   getDestroyOnSpectacularDeath,   kGameLogicCompConsoleTag)   // +0x148/+0x14C
-BF2_CONSOLE_PROPERTY(armor.canBeDestroyed,               bool,  activeArmor(), setCanBeDestroyed,              getCanBeDestroyed,              kGameLogicCompConsoleTag)   // +0x150/+0x154
-BF2_CONSOLE_PROPERTY(armor.showDamageAsDirt,             float, activeArmor(), setShowDamageAsDirt,            getShowDamageAsDirt,            kGameLogicCompConsoleTag)   // +0x158/+0x15C
-BF2_CONSOLE_PROPERTY(armor.useMMOnDeath,                 bool,  activeArmor(), setUseMMOnDeath,                getUseMMOnDeath,                kGameLogicCompConsoleTag)   // +0x160/+0x164
+   // +0x34/+0x38
+   // +0x3C/+0x40
+   // +0x2C/+0x30
+   // +0x44/+0x48
+   // +0x4C/+0x50
+   // +0x54/+0x58
+   // +0x130/+0x134
+   // +0x5C/+0x60
+   // +0x64/+0x68
+   // +0x6C/+0x70
+   // +0x74/+0x78
+   // +0x7C/+0x80
+   // +0x84/+0x88
+   // +0x8C/+0x90
+   // +0x94/+0x98
+   // +0x9C/+0xA0
+   // +0xA4/+0xA8
+   // +0xAC/+0xB0
+   // +0xB4/+0xB8
+   // +0xBC/+0xC0
+   // +0xC4/+0xC8
+   // +0xCC/+0xD0
+   // +0xD4/+0xD8
+   // +0xDC/+0xE0
+   // +0xE4/+0xE8
+   // +0xEC/+0xF0
+   // +0xF4/+0xF8
+   // +0xFC/+0x100
+   // +0x104/+0x108
+   // +0x10C/+0x110
+   // +0x114/+0x118
+ // +0x11C/+0x120
+   // +0x138/+0x13C
+ // +0x140/+0x144
+   // +0x148/+0x14C
+   // +0x150/+0x154
+   // +0x158/+0x15C
+   // +0x160/+0x164
 
-// the three effect methods (ctors 0x52CF00 / 0x52D300 / 0x52D700; executors 0x52D0B0 / 0x52D4B0 /
-// ): argc exactly 4 - the damage state, the effect template's name, two vectors
-BF2_CONSOLE_METHOD_4(armor.addArmorEffect,            armorAddArmorEffect,            activeArmor() != 0, int, std::string, Vec3, Vec3, kGameLogicCompConsoleTag)   // +0x124
-BF2_CONSOLE_METHOD_4(armor.addArmorEffectSpectacular, armorAddArmorEffectSpectacular, activeArmor() != 0, int, std::string, Vec3, Vec3, kGameLogicCompConsoleTag)   // +0x128
-BF2_CONSOLE_METHOD_4(armor.addWreckArmorEffect,       armorAddWreckArmorEffect,       activeArmor() != 0, int, std::string, Vec3, Vec3, kGameLogicCompConsoleTag)   // +0x12C
+   // +0x124
+   // +0x128
+   // +0x12C
 
-// the four ability properties (ELF construction order; slots from vtable 0x88AED00)
-BF2_CONSOLE_PROPERTY(ability.hasHealingAbility,          bool,        activeAbility(), setHasHealingAbility,   getHasHealingAbility,   kGameLogicCompConsoleTag)   // +0x2C/+0x30
-BF2_CONSOLE_PROPERTY(ability.hasRepairingAbility,        bool,        activeAbility(), setHasRepairingAbility, getHasRepairingAbility, kGameLogicCompConsoleTag)   // +0x34/+0x38
-BF2_CONSOLE_PROPERTY(ability.hasAmmoAbility,             bool,        activeAbility(), setHasAmmoAbility,      getHasAmmoAbility,      kGameLogicCompConsoleTag)   // +0x3C/+0x40
-BF2_CONSOLE_PROPERTY(ability.radarRadius,                int,         activeAbility(), setRadarRadius,         getRadarRadius,         kGameLogicCompConsoleTag)   // +0x44/+0x48
+   // +0x2C/+0x30
+   // +0x34/+0x38
+   // +0x3C/+0x40
+   // +0x44/+0x48
 
-// the five radio properties (ELF construction order; slots from vtable 0x88B0040). The stock
-// tweaks spell the group `Radio.*` capitalised - the console multimap is case-insensitive
-BF2_CONSOLE_PROPERTY(radio.failMessage,                  std::string, activeRadio(),   setFailMessage,         getFailMessage,         kGameLogicCompConsoleTag)   // +0x2C/+0x30
-BF2_CONSOLE_PROPERTY(radio.useMessage,                   std::string, activeRadio(),   setUseMessage,          getUseMessage,          kGameLogicCompConsoleTag)   // +0x34/+0x38
-BF2_CONSOLE_PROPERTY(radio.destroyedMessage,             std::string, activeRadio(),   setDestroyedMessage,    getDestroyedMessage,    kGameLogicCompConsoleTag)   // +0x3C/+0x40
-BF2_CONSOLE_PROPERTY(radio.repairedMessage,              std::string, activeRadio(),   setRepairedMessage,     getRepairedMessage,     kGameLogicCompConsoleTag)   // +0x44/+0x48
-BF2_CONSOLE_PROPERTY(radio.spottedMessage,               std::string, activeRadio(),   setSpottedMessage,      getSpottedMessage,      kGameLogicCompConsoleTag)   // +0x4C/+0x50
+   // +0x2C/+0x30
+   // +0x34/+0x38
+   // +0x3C/+0x40
+   // +0x44/+0x48
+   // +0x4C/+0x50
 
 // Handed to the console registry by GameLogicCompModule::init (Core/ModuleRegistry.cpp), the way
 // the original registers PE 0x87EFA0 / ELF 0x8B0A564 - the 37-byte init shape at PE 0x528A20.
@@ -123,3 +116,66 @@ ConsoleObjectList& gameLogicCompConsoleObjects()
 } // namespace world
 } // namespace hfe
 } // namespace dice
+
+// Registration order follows the original ELF list instances.
+namespace dice { namespace hfe { namespace world {
+BF2_CONSOLE_OBJECT("objectTemplate", 2, 0)
+BF2_CONSOLE_PROPERTY(armor.wreckHitPoints,               float, activeArmor(), setWreckHitPoints,              getWreckHitPoints,              kGameLogicCompConsoleTag)
+// the 38 properties, in the PE's executor address order (ctor 0x528E70 first)
+// name                              T      receiver       setter                                getter                                slots (set/get)
+BF2_CONSOLE_PROPERTY(armor.hitPoints,                    float, activeArmor(), setHitPoints,                   getHitPoints,                   kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.maxHitPoints,                 float, activeArmor(), setMaxHitPoints,                getMaxHitPoints,                kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.attackDamage,                 float, activeArmor(), setAttackDamage,                getAttackDamage,                kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.angleMod,                     float, activeArmor(), setAngleMod,                    getAngleMod,                    kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.speedMod,                     float, activeArmor(), setSpeedMod,                    getSpeedMod,                    kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.defaultMaterial,              int,   activeArmor(), setDefaultMaterial,             getDefaultMaterial,             kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.explosionRadius,              float, activeArmor(), setExplosionRadius,             getExplosionRadius,             kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.explosionDamage,              float, activeArmor(), setExplosionDamage,             getExplosionDamage,             kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.explosionMaterial,            int,   activeArmor(), setExplosionMaterial,           getExplosionMaterial,           kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.explosionForce,               float, activeArmor(), setExplosionForce,              getExplosionForce,              kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.explosionForceMax,            float, activeArmor(), setExplosionForceMax,           getExplosionForceMax,           kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.explosionForceMod,            float, activeArmor(), setExplosionForceMod,           getExplosionForceMod,           kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckExplosionRadius,         float, activeArmor(), setWreckExplosionRadius,        getWreckExplosionRadius,        kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckExplosionDamage,         float, activeArmor(), setWreckExplosionDamage,        getWreckExplosionDamage,        kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckExplosionMaterial,       int,   activeArmor(), setWreckExplosionMaterial,      getWreckExplosionMaterial,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckExplosionForce,          float, activeArmor(), setWreckExplosionForce,         getWreckExplosionForce,         kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckExplosionForceMax,       float, activeArmor(), setWreckExplosionForceMax,      getWreckExplosionForceMax,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckExplosionForceMod,       float, activeArmor(), setWreckExplosionForceMod,      getWreckExplosionForceMod,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.hpLostWhileCriticalDamage,    float, activeArmor(), setHpLostWhileCriticalDamage,   getHpLostWhileCriticalDamage,   kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.hpLostWhileUpSideDown,        float, activeArmor(), setHpLostWhileUpSideDown,       getHpLostWhileUpSideDown,       kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.hpLostWhileInWater,           float, activeArmor(), setHpLostWhileInWater,          getHpLostWhileInWater,          kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.hpLostWhileInDeepWater,       float, activeArmor(), setHpLostWhileInDeepWater,      getHpLostWhileInDeepWater,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.waterDamageDelay,             float, activeArmor(), setWaterDamageDelay,            getWaterDamageDelay,            kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.deepWaterDamageDelay,         float, activeArmor(), setDeepWaterDamageDelay,        getDeepWaterDamageDelay,        kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.waterLevel,                   float, activeArmor(), setWaterLevel,                  getWaterLevel,                  kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.deepWaterLevel,               float, activeArmor(), setDeepWaterLevel,              getDeepWaterLevel,              kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.canBeRepairedWhenWreck,       bool,  activeArmor(), setCanBeRepairedWhenWreck,      getCanBeRepairedWhenWreck,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.criticalDamage,               float, activeArmor(), setCriticalDamage,              getCriticalDamage,              kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.timeToStayAsWreck,            float, activeArmor(), setTimeToStayAsWreck,           getTimeToStayAsWreck,           kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.timeToStayAfterDestroyed,     float, activeArmor(), setTimeToStayAfterDestroyed,    getTimeToStayAfterDestroyed,    kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.alignLastEffectToHitDirection,bool,  activeArmor(), setAlignLastEffectToHitDirection, getAlignLastEffectToHitDirection, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.wreckDelay,                   float, activeArmor(), setWreckDelay,                  getWreckDelay,                  kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.hideChildrenOnSpectacularDeath, bool, activeArmor(), setHideChildrenOnSpectacularDeath, getHideChildrenOnSpectacularDeath, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.destroyOnSpectacularDeath,    bool,  activeArmor(), setDestroyOnSpectacularDeath,   getDestroyOnSpectacularDeath,   kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.canBeDestroyed,               bool,  activeArmor(), setCanBeDestroyed,              getCanBeDestroyed,              kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.showDamageAsDirt,             float, activeArmor(), setShowDamageAsDirt,            getShowDamageAsDirt,            kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(armor.useMMOnDeath,                 bool,  activeArmor(), setUseMMOnDeath,                getUseMMOnDeath,                kGameLogicCompConsoleTag)
+// the three effect methods (ctors 0x52CF00 / 0x52D300 / 0x52D700; executors 0x52D0B0 / 0x52D4B0 /
+// ): argc exactly 4 - the damage state, the effect template's name, two vectors
+BF2_CONSOLE_METHOD_4(armor.addArmorEffect,            armorAddArmorEffect,            activeArmor() != 0, int, std::string, Vec3, Vec3, kGameLogicCompConsoleTag)
+BF2_CONSOLE_METHOD_4(armor.addArmorEffectSpectacular, armorAddArmorEffectSpectacular, activeArmor() != 0, int, std::string, Vec3, Vec3, kGameLogicCompConsoleTag)
+BF2_CONSOLE_METHOD_4(armor.addWreckArmorEffect,       armorAddWreckArmorEffect,       activeArmor() != 0, int, std::string, Vec3, Vec3, kGameLogicCompConsoleTag)
+// the four ability properties (ELF construction order; slots from vtable 0x88AED00)
+BF2_CONSOLE_PROPERTY(ability.hasHealingAbility,          bool,        activeAbility(), setHasHealingAbility,   getHasHealingAbility,   kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(ability.hasRepairingAbility,        bool,        activeAbility(), setHasRepairingAbility, getHasRepairingAbility, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(ability.hasAmmoAbility,             bool,        activeAbility(), setHasAmmoAbility,      getHasAmmoAbility,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(ability.radarRadius,                int,         activeAbility(), setRadarRadius,         getRadarRadius,         kGameLogicCompConsoleTag)
+// the five radio properties (ELF construction order; slots from vtable 0x88B0040). The stock
+// tweaks spell the group `Radio.*` capitalised - the console multimap is case-insensitive
+BF2_CONSOLE_PROPERTY(radio.failMessage,                  std::string, activeRadio(),   setFailMessage,         getFailMessage,         kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(radio.useMessage,                   std::string, activeRadio(),   setUseMessage,          getUseMessage,          kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(radio.destroyedMessage,             std::string, activeRadio(),   setDestroyedMessage,    getDestroyedMessage,    kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(radio.repairedMessage,              std::string, activeRadio(),   setRepairedMessage,     getRepairedMessage,     kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY(radio.spottedMessage,               std::string, activeRadio(),   setSpottedMessage,      getSpottedMessage,      kGameLogicCompConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
+} } } // namespace dice::hfe::world

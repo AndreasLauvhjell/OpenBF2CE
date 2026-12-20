@@ -3,6 +3,12 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/StateHistoryArithmetic.h"
+#include "../../../Physics/ObjectNetworkArithmetic.h"
+
+// Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
+// mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
+// (BF2.exe 0x4F9A26..0x4F9A35; dedicated PE 0x471E46..0x471E55).
 
 #include <cmath>
 #include <cstdio>                                    // the BF2_TRACE_GHOST lines
@@ -198,9 +204,14 @@ void SimpleObjectNetworkable::reset()
     UPDATE& rec0 = m_records[0];
     const Mat4& transform = snapshotTransformOf(m_object);
     rec0.rotation.fromMat(transform);
+#if DEDICATED && !defined(_MSC_VER)
+    const Mat4& positionTransform=snapshotTransformOf(m_object);
+    rec0.position={positionTransform.m[12],positionTransform.m[13],positionTransform.m[14]};
+#else
     rec0.position.x = transform.m[12];
     rec0.position.y = transform.m[13];
     rec0.position.z = transform.m[14];
+#endif
 
     world::IPhysicsNode* const node = physicsNodeOf(m_object);
     if (node && nodeIsMobile(node))
@@ -225,7 +236,11 @@ void SimpleObjectNetworkable::reset()
     world::IArmorGLComp* const armor = armorCompOf(m_object);
     if (armor)
     {
-        rec0.hitPoints = static_cast<int>(std::ceil(armor->getHitPoints()));     // cvttss2si
+#if DEDICATED && !defined(_MSC_VER)
+        rec0.hitPoints = object_network_arithmetic::ceiledHealth(armor->getHitPoints());
+#else
+        rec0.hitPoints = static_cast<int>(std::ceil(armor->getHitPoints())); // cvttss2si
+#endif
     }
 
     rec0.replicationState = 0;                       // unconditional, the function's last store
@@ -248,6 +263,9 @@ void SimpleObjectNetworkable::updateStateMask(unsigned int* stateMask)
 
     // bit 0: the quaternion, normalised then memcmp'd
     next.rotation.fromMat(snapshotTransformOf(m_object));
+#if DEDICATED && !defined(_MSC_VER)
+    object_network_arithmetic::normalize(next.rotation);
+#else
     {
         Quat& q = next.rotation;
         const float len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
@@ -260,6 +278,7 @@ void SimpleObjectNetworkable::updateStateMask(unsigned int* stateMask)
             q.w = 1.0f; q.x = 0.0f; q.y = 0.0f; q.z = 0.0f;
         }
     }
+#endif
     if (std::memcmp(&next.rotation, &prev.rotation, 0x10) != 0)
         *stateMask |= 0x1u;
 
@@ -269,9 +288,13 @@ void SimpleObjectNetworkable::updateStateMask(unsigned int* stateMask)
         next.position.x = transform.m[12];
         next.position.y = transform.m[13];
         next.position.z = transform.m[14];
+#if DEDICATED && !defined(_MSC_VER)
+        const bool same = object_network_arithmetic::unchanged(next.position,prev.position);
+#else
         const bool same = std::fabs(next.position.x - prev.position.x) <= eps
                        && std::fabs(next.position.y - prev.position.y) <= eps
                        && std::fabs(next.position.z - prev.position.z) <= eps;
+#endif
         if (!same)
             *stateMask |= 0x2u;
     }
@@ -303,9 +326,13 @@ void SimpleObjectNetworkable::updateStateMask(unsigned int* stateMask)
             const Vec3& old = *reinterpret_cast<const Vec3*>(
                 reinterpret_cast<const char*>(&prev) + channels[i].fieldOffset);
             dst = src;
+#if DEDICATED && !defined(_MSC_VER)
+            const bool same = object_network_arithmetic::unchanged(dst,old);
+#else
             const bool same = std::fabs(dst.x - old.x) <= eps
                            && std::fabs(dst.y - old.y) <= eps
                            && std::fabs(dst.z - old.z) <= eps;
+#endif
             if (!same)
                 *stateMask |= channels[i].bit;
         }
@@ -328,7 +355,11 @@ void SimpleObjectNetworkable::updateStateMask(unsigned int* stateMask)
     world::IArmorGLComp* const armor = armorCompOf(m_object);
     if (armor)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        next.hitPoints = object_network_arithmetic::ceiledHealth(armor->getHitPoints());
+#else
         next.hitPoints = static_cast<int>(std::ceil(armor->getHitPoints()));
+#endif
         if (next.hitPoints != prev.hitPoints)
             *stateMask |= 0x10u;
     }
@@ -394,7 +425,7 @@ unsigned int bitsToHold(unsigned int n)
     unsigned int bits = 0;
     do
         ++bits;
-    while ((1u << bits) - 1u < n);
+    while ((1u << (bits & 31u)) - 1u < n);
     return bits;
 }
 
@@ -455,7 +486,12 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
 
         if (stateMask & 0x2)
             stream.writeCompressedVector(rec.position, ref[0], 0.00050000002f);
+#if DEDICATED && !defined(_MSC_VER)
+        world::IPhysicsNode* const branchNode = physicsNodeOf(m_object);
+        if (branchNode && nodeIsMobile(branchNode))
+#else
         if (comp && nodeIsMobile(comp))
+#endif
         {
             if (stateMask & 0x4)
                 stream.writeCompressedVector(rec.vec38, ref[1], 0.001f);
@@ -485,7 +521,12 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
                 stream.writeBits(&rec.position.z, 32);
             }
         }
+#if DEDICATED && !defined(_MSC_VER)
+        world::IPhysicsNode* const branchNode = physicsNodeOf(m_object);
+        if (branchNode && nodeIsMobile(branchNode))
+#else
         if (comp && nodeIsMobile(comp))
+#endif
         {
             if (stateMask & 0x4)
                 stream.writeCompressedVector(rec.vec38, g_zeroReference, 0.001f);
@@ -508,7 +549,12 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
         stream.writeUnitQuaternion(rec.rotation, 14);
     BF2_SONW_TRACE("quat14");
 
+#if DEDICATED && !defined(_MSC_VER)
+    world::IPhysicsNode* const tailNode = physicsNodeOf(m_object);
+    if (tailNode && nodeIsMobile(tailNode))
+#else
     if (comp && nodeIsMobile(comp))
+#endif
     {
         if (stateMask & 0x4000)
             stream.writeCompressedVector(rec.vec80, g_zeroReference, 0.001f);
@@ -541,23 +587,51 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
         if (stateMask & 0x10)
         {
             // Encode health across the live and wreck bands; preserve repeated virtual range queries.
+#if DEDICATED && !defined(_MSC_VER)
+            namespace arithmetic=object_network_arithmetic;
+            const int wreck=arithmetic::truncated(armor->getMaxWreckHitPoints());
+            const int value=arithmetic::addInteger(rec.hitPoints,wreck);
+            const int negative=arithmetic::truncated(-armor->getMaxWreckHitPoints());
+            const int positive=arithmetic::truncated(armor->getMaxWreckHitPoints());
+            const int lower=arithmetic::addInteger(negative,positive);
+            const int maximum=arithmetic::truncated(armor->getMaxHitPoints());
+            const int wreckMaximum=arithmetic::truncated(armor->getMaxWreckHitPoints());
+            const int upper=arithmetic::addInteger(maximum,wreckMaximum);
+#else
             const int value = rec.hitPoints
                 + static_cast<int>(armor->getMaxWreckHitPoints());
             const int lower = static_cast<int>(-armor->getMaxWreckHitPoints())
                 + static_cast<int>(armor->getMaxWreckHitPoints());
             const int upper = static_cast<int>(armor->getMaxHitPoints())
                 + static_cast<int>(armor->getMaxWreckHitPoints());
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            if (static_cast<unsigned>(value)>=static_cast<unsigned>(lower) && static_cast<unsigned>(value)<=static_cast<unsigned>(upper))
+#else
             if (value >= lower && value <= upper)
+#endif
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const unsigned int span = static_cast<unsigned int>(upper) - static_cast<unsigned int>(lower);
+#else
                 const unsigned int span = static_cast<unsigned int>(upper - lower);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                const unsigned bits=arithmetic::rangeBits(span);
+#else
                 unsigned int bits = 0;
                 if (span != 0xFFFFFFFFu)             // the .inl's -1 guard
                 {
                     do
                         ++bits;
-                    while (span + 1 > (1u << bits) - 1u);
+                    while (span + 1 > (1u << (bits & 31u)) - 1u);
                 }
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int out = static_cast<unsigned int>(value) - static_cast<unsigned int>(lower);
+#else
                 unsigned int out = static_cast<unsigned int>(value - lower);
+#endif
                 stream.writeBits(&out, bits);
             }
             else
@@ -591,7 +665,11 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
             if (stateMask & 0x2000)
             {
                 const int value = rec.parachuteAC;
+#if DEDICATED && !defined(_MSC_VER)
+                if (static_cast<unsigned>(value) <= 7u)
+#else
                 if (value <= 7)
+#endif
                 {
                     unsigned int out = static_cast<unsigned int>(value);
                     stream.writeBits(&out, bitsToHold(8));                       // 4 bits
@@ -609,8 +687,16 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
             {
                 if (stateMask & slotBits[slot])
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    const int value = object_network_arithmetic::addInteger(rec.weaponIndex[slot],1);
+#else
                     const int value = rec.weaponIndex[slot] + 1;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                    if (static_cast<unsigned>(value) <= 8u)
+#else
                     if (value <= 8)
+#endif
                     {
                         unsigned int out = static_cast<unsigned int>(value);
                         stream.writeBits(&out, bitsToHold(9));                   // 4 bits
@@ -624,7 +710,11 @@ bool SimpleObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineDa
             if (stateMask & 0x10000)
             {
                 const int value = rec.pcoB4;
+#if DEDICATED && !defined(_MSC_VER)
+                if (static_cast<unsigned>(value) <= 15u)
+#else
                 if (value <= 15)
+#endif
                 {
                     unsigned int out = static_cast<unsigned int>(value);
                     stream.writeBits(&out, bitsToHold(16));                      // 4 bits
@@ -683,7 +773,12 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
 
         if (mask & 0x2)
             rec.position = stream.readCompressedVector(ref[0], 0.00050000002f);
+#if DEDICATED && !defined(_MSC_VER)
+        world::IPhysicsNode* const branchNode = physicsNodeOf(m_object);
+        if (branchNode && nodeIsMobile(branchNode))
+#else
         if (comp && nodeIsMobile(comp))
+#endif
         {
             if (mask & 0x4)
                 rec.vec38 = stream.readCompressedVector(ref[1], 0.001f);
@@ -698,7 +793,12 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
         if (mask & 0x2)
             rec.position = stream.readCompressedVector(stream.getCompressionVector(),
                                                        0.00050000002f);
+#if DEDICATED && !defined(_MSC_VER)
+        world::IPhysicsNode* const branchNode = physicsNodeOf(m_object);
+        if (branchNode && nodeIsMobile(branchNode))
+#else
         if (comp && nodeIsMobile(comp))
+#endif
         {
             if (mask & 0x4)
                 rec.vec38 = stream.readCompressedVector(g_zeroReference, 0.001f);
@@ -718,7 +818,11 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
     if (mask & 0x1)
         rec.rotation = stream.readUnitQuaternion(14);
 
-    world::IPhysicsNode* const compLate = physicsNodeOf(m_object);   // the ELF re-caches it here
+#if DEDICATED && !defined(_MSC_VER)
+    world::IPhysicsNode* const compLate = comp; // ELF 08243B7F uses the entry-time node.
+#else
+    world::IPhysicsNode* const compLate = physicsNodeOf(m_object);
+#endif
     if (compLate && nodeIsMobile(compLate))
     {
         if (mask & 0x4000)
@@ -753,22 +857,45 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
         if (mask & 0x10)
         {
             // four getMaxWreckHitPoints fetches and one getMaxHitPoints on this side too.
+#if DEDICATED && !defined(_MSC_VER)
+            namespace arithmetic=object_network_arithmetic;
+            const int negative=arithmetic::truncated(-armor->getMaxWreckHitPoints());
+            const int positive=arithmetic::truncated(armor->getMaxWreckHitPoints());
+            const int lower=arithmetic::addInteger(negative,positive);
+            const int maximum=arithmetic::truncated(armor->getMaxHitPoints());
+            const int wreckMaximum=arithmetic::truncated(armor->getMaxWreckHitPoints());
+            const int upper=arithmetic::addInteger(maximum,wreckMaximum);
+#else
             const int lower = static_cast<int>(-armor->getMaxWreckHitPoints())
                 + static_cast<int>(armor->getMaxWreckHitPoints());
             const int upper = static_cast<int>(armor->getMaxHitPoints())
                 + static_cast<int>(armor->getMaxWreckHitPoints());
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned int span = static_cast<unsigned int>(upper) - static_cast<unsigned int>(lower);
+#else
             const unsigned int span = static_cast<unsigned int>(upper - lower);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned bits=arithmetic::rangeBits(span);
+#else
             unsigned int bits = 0;
             if (span != 0xFFFFFFFFu)
             {
                 do
                     ++bits;
-                while (span + 1 > (1u << bits) - 1u);
+                while (span + 1 > (1u << (bits & 31u)) - 1u);
             }
+#endif
             unsigned int q = 0;
             stream.readBits(&q, bits);
+#if DEDICATED && !defined(_MSC_VER)
+            const int wreck=arithmetic::truncated(armor->getMaxWreckHitPoints());
+            rec.hitPoints=arithmetic::subtractInteger(arithmetic::addInteger(static_cast<int>(q),lower),wreck);
+#else
             rec.hitPoints = static_cast<int>(q) + lower
                 - static_cast<int>(armor->getMaxWreckHitPoints());
+#endif
         }
     }
 
@@ -860,7 +987,15 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
                     *static_cast<const std::vector<world::IObject*>*>(pco->getWeapons(slot));
                 // the bounds check PlayerControlObjectNetworkable's apply does not have.
                 if (rec.weaponIndex[slot] < static_cast<int>(weapons.size()))
+#if DEDICATED && !defined(_MSC_VER)
+                {
+                    // ELF 08244585..082445BE and the other two slots repeat the lookup.
+                    const auto& currentWeapons=*static_cast<const std::vector<world::IObject*>*>(pco->getWeapons(slot));
+                    pco->setActiveWeapon(currentWeapons[rec.weaponIndex[slot]],slot);
+                }
+#else
                     pco->setActiveWeapon(weapons[rec.weaponIndex[slot]], slot);
+#endif
             }
         }
         if ((mask & 0x10000) && pco)
@@ -876,7 +1011,11 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
 
         if (comp && nodeIsMobile(comp))
         {
-            comp->setPositionalSpeed(rec.vec38);                     // ELF +0x68
+#if DEDICATED && !defined(_MSC_VER)
+            if (mask & 0x4) comp->setPositionalSpeed(rec.vec38); // ELF 082441B7..082444D5.
+#else
+            comp->setPositionalSpeed(rec.vec38);
+#endif
             if (mask & 0x20)
                 comp->setPositionalAcceleration(rec.vec44);          // ELF +0x78
             if (mask & 0x8)
@@ -907,7 +1046,11 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
     if (armor)
     {
         if (mask & 0x10)
-            armor->setHitPoints(static_cast<float>(rec.hitPoints));              // cvtsi2ss
+#if DEDICATED && !defined(_MSC_VER)
+            armor->setHitPoints(bf2x87::store(bf2x87::wide(rec.hitPoints)));
+#else
+            armor->setHitPoints(static_cast<float>(rec.hitPoints));
+#endif              // cvtsi2ss
     }
     if (mask & 0x400)
     {
@@ -978,14 +1121,27 @@ void SimpleObjectNetworkable::predict(float now)
     }
 
     // PMLinear
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace arithmetic=object_network_arithmetic;
+    const float predictTime=store(sub(wide(now),wide(static_cast<unsigned>(io::networkManager->getInterpolationTime()))));
+#else
     const float predictTime =
         now - static_cast<float>(io::networkManager->getInterpolationTime());
+#endif
     m_predictTime = predictTime;                     // +0x54
 
     UPDATE& rec = m_records[m_next];
+#if DEDICATED && !defined(_MSC_VER)
+    if (static_cast<unsigned>(m_count) > 1)
+#else
     if (m_count > 1)
+#endif
     {
         const UPDATE& prevRec = m_records[(static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask()];
+#if DEDICATED && !defined(_MSC_VER)
+        rec.vec38=arithmetic::velocity(rec.position,prevRec.position,sub(wide(rec.time),wide(prevRec.time)));
+#else
         const float span = rec.time - prevRec.time;
         if (span > 0.0f)
         {
@@ -998,6 +1154,7 @@ void SimpleObjectNetworkable::predict(float now)
         {
             rec.vec38.x = 0.0f; rec.vec38.y = 0.0f; rec.vec38.z = 0.0f;
         }
+#endif
     }
     else
     {
@@ -1023,29 +1180,53 @@ void SimpleObjectNetworkable::predict(float now)
         }
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (!greater(wide(predictTime),wide(rec.time)))
+#else
     if (predictTime <= rec.time)
+#endif
     {
         // interpolate
         unsigned int lo = 0, hi = 0;
         if (findEmbracingIndices(predictTime, &lo, &hi))
         {
             const float t0   = m_records[lo].time;
+#if DEDICATED && !defined(_MSC_VER)
+            const Real span=sub(wide(m_records[hi].time),wide(t0));
+#else
             const float span = m_records[hi].time - t0;
+#endif
             if (span > 0.0 && span < 500.0)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const float frac=greater(span,wide(1)) ? store(div(sub(wide(predictTime),wide(t0)),span)) : 1;
+#else
                 const float frac = (span <= 1.0f) ? 1.0f : (predictTime - t0) / span;
+#endif
 
                 Quat blended;
                 blended.x = 0.0f; blended.y = 0.0f; blended.z = 0.0f; blended.w = 1.0f;
                 blended.slerp(m_records[lo].rotation, m_records[hi].rotation, frac);
 
                 Vec3 position;
+#if DEDICATED && !defined(_MSC_VER)
+                position.x=arithmetic::interpolate(m_records[lo].position.x,m_records[hi].position.x,frac);
+#else
                 position.x = m_records[lo].position.x
                     + (m_records[hi].position.x - m_records[lo].position.x) * frac;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                position.y=arithmetic::interpolate(m_records[lo].position.y,m_records[hi].position.y,frac);
+#else
                 position.y = m_records[lo].position.y
                     + (m_records[hi].position.y - m_records[lo].position.y) * frac;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                position.z=arithmetic::interpolate(m_records[lo].position.z,m_records[hi].position.z,frac);
+#else
                 position.z = m_records[lo].position.z
                     + (m_records[hi].position.z - m_records[lo].position.z) * frac;
+#endif
 
                 applyTransform(m_object, blended, position);
                 m_dword10 = 2;                       // interpolated
@@ -1059,10 +1240,19 @@ void SimpleObjectNetworkable::predict(float now)
     }
 
     // extrapolate
+#if DEDICATED && !defined(_MSC_VER)
+    const Real over=sub(wide(predictTime),wide(rec.time));
+    const Real maxExtrap=wide(static_cast<unsigned>(io::networkManager->getExtrapolationTime()));
+#else
     const float over      = predictTime - rec.time;
     const float maxExtrap = static_cast<float>(io::networkManager->getExtrapolationTime());
+#endif
     if (maxExtrap >= over)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const Real elapsed=greater(over,maxExtrap) ? maxExtrap : over;
+        const Vec3 position=arithmetic::extrapolate(rec.position,rec.vec38,elapsed);
+#else
         float t = over;
         if (t > maxExtrap)
             t = maxExtrap;
@@ -1072,6 +1262,7 @@ void SimpleObjectNetworkable::predict(float now)
         position.x = rec.vec38.x * t + rec.position.x;
         position.y = rec.vec38.y * t + rec.position.y;
         position.z = rec.vec38.z * t + rec.position.z;
+#endif
 
         applyTransform(m_object, rec.rotation, position);
         m_dword10 = 1;                               // extrapolated
@@ -1084,7 +1275,11 @@ void SimpleObjectNetworkable::predict(float now)
 bool SimpleObjectNetworkable::findEmbracingIndices(float t, unsigned int* lo,
                                                    unsigned int* hi) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (static_cast<unsigned>(m_count) <= 1)
+#else
     if (m_count <= 1)                                // +0x24
+#endif
         return false;
 
     unsigned int idx = static_cast<unsigned int>(m_tail);   // +0x2C
@@ -1135,14 +1330,20 @@ void SimpleObjectNetworkable::printInfo()
 }
 
 // the shared shape over the 188-byte stride.
-float SimpleObjectNetworkable::getAverageUpdateDeltaTime() const
+io::UpdateInterval SimpleObjectNetworkable::getAverageUpdateDeltaTime() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!m_count) return bf2x87::wide(0);
+    return state_history_arithmetic::interval(m_records[m_head].time,m_records[m_tail].time,static_cast<unsigned>(m_count));
+#else
     if (!m_count)
         return 0.0f;
     return (m_records[m_head].time - m_records[m_tail].time) / static_cast<float>(m_count);
+#endif
 }
 
 // 0x50 - eighty bits of descriptor headroom, the widest in the directory.
+// BF2.exe 0x0054CFF3; dedicated PE 0x004D98D0; ELF 0x08245CF0.
 unsigned int SimpleObjectNetworkable::getMinimumBitSize() const
 {
     return 80;

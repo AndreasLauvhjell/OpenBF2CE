@@ -1,5 +1,6 @@
 
 #include "AIInformationGrid.h"
+#include "../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2D74C0, __tcf_0 0x2D7520, _GLOBAL__I 0x2D7550).
@@ -190,10 +191,25 @@ void AIInformationGrid::addAndUpdatePosition(unsigned int id)
 void AIInformationGrid::getMinMax(int& minX, int& maxX, int& minY, int& maxY,
                                   const Vec2& min, const Vec2& max) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 002D5E5C..002D5EF8: integer dimensions convert to float first;
+    // each difference/product/quotient stays live until the CVTTSS2SI input store.
+    const auto index=[](float value,float origin,int dimension,float divisor) {
+        const float scale=bf2x87::store(bf2x87::wide(dimension));
+        const float cell=bf2x87::store((bf2x87::wide(value)-bf2x87::wide(origin))*
+            bf2x87::wide(scale)/bf2x87::wide(divisor));
+        return bf2x87::toIntTruncate(bf2x87::wide(cell));
+    };
+    minX=index(min.x,m_min.x,m_dimX,m_max.x);
+    maxX=index(max.x,m_min.x,m_dimX,m_max.x);
+    minY=index(min.y,m_min.y,m_dimZ,m_max.y);
+    maxY=index(max.y,m_min.y,m_dimZ,m_max.y);
+#else
     minX = static_cast<int>((min.x - m_min.x) * static_cast<float>(m_dimX) / m_max.x);
     maxX = static_cast<int>((max.x - m_min.x) * static_cast<float>(m_dimX) / m_max.x);
     minY = static_cast<int>((min.y - m_min.y) * static_cast<float>(m_dimZ) / m_max.y);
     maxY = static_cast<int>((max.y - m_min.y) * static_cast<float>(m_dimZ) / m_max.y);
+#endif
 
     if (minX < 0) minX = 0;
     if (maxX < 0) maxX = 0;

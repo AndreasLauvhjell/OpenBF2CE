@@ -1,5 +1,6 @@
 // Path [INFERRED]. Complete instruction reads837FD0..838397, table9352A0.
 #include "OStream.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include "System.h"
 #include "NamedObjectRegistry.h"
@@ -16,7 +17,7 @@ bool writeResourceName(OStream* output, const char* name)
 {
     unsigned char length = 0;
     if (!name) return output->streamUByte(&length, "Ubyte") != false;
-    length = static_cast<unsigned char>(std::strlen(name));
+    length = static_cast<unsigned char>(runtimeStringLength(name));
     if (!output->streamUByte(&length, "Ubyte")) return false;
     return output->write(name, length) == length; // also called for nonnull empty names
 }
@@ -27,6 +28,9 @@ OStream::~OStream() {}
 // BF2.exe 0x008383E0
 TypeDescriptor* OStream::getClassType()
 {
+    // BF2.exe 0x008383B0 addInstance.
+    // BF2.exe 0x008383C0 removeInstance.
+    // BF2.exe 0x008383D0 getInstanceCount.
     static ClassTypeDescriptor<OStream, RuntimeObject> type("dice::meme::OStream");
     return &type;
 }
@@ -57,7 +61,7 @@ bool OStream::streamInt(int* value, const char* label)
 // BF2.exe 0x00838090
 bool OStream::streamString(char** value, const char*) // 838090, shipped comparison defect
 {
-    int length = *value ? static_cast<int>(std::strlen(*value)) : 0;
+    int length = *value ? static_cast<int>(runtimeStringLength(*value)) : 0;
     if (!streamInt(&length, "Int")) return false;
     if (*value && static_cast<int>(write(*value, length) == 0) == length) return false;
     return true;
@@ -65,7 +69,7 @@ bool OStream::streamString(char** value, const char*) // 838090, shipped compari
 // BF2.exe 0x00838100
 bool OStream::streamWideString(wchar_t** value, const char*)
 {
-    int length = *value ? static_cast<int>(std::wcslen(*value)) : 0;
+    int length = static_cast<int>(runtimeWideStringLength(*value));
     if (!streamInt(&length, "Int")) return false;
 #if defined(_WIN32)
     if (*value && write(*value, 2 * length) != 2 * length) return false;
@@ -116,7 +120,7 @@ bool OStream::setPosition(int) { return false; }
 // BF2.exe 0x00838330
 bool OStream::writeShortString(System*, const char* value, const char*)
 {
-    unsigned char length = value ? static_cast<unsigned char>(std::strlen(value)) : 0;
+    unsigned char length = value ? static_cast<unsigned char>(runtimeStringLength(value)) : 0;
     if (!streamUByte(&length, "Ubyte")) return false;
     if (!length) return true;
     return write(value, length) == length;

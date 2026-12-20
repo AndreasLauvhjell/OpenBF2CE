@@ -11,6 +11,10 @@ extern "C" void* bf2fwd_adopt_ID3DXEffect(void* r);
 extern "C" void* bf2fwd_real_ID3DXEffect(void* p);
 extern "C" void* bf2fwd_adopt_ID3DXEffectCompiler(void* r);
 extern "C" void* bf2fwd_real_ID3DXEffectCompiler(void* p);
+extern "C" void* bf2fwd_adopt_ID3DXEffectPool(void* r);
+extern "C" void* bf2fwd_real_ID3DXEffectPool(void* p);
+extern "C" void* bf2fwd_adopt_ID3DXLine(void* r);
+extern "C" void* bf2fwd_real_ID3DXLine(void* p);
 extern "C" void* bf2fwd_adopt_ID3DXMesh(void* r);
 extern "C" void* bf2fwd_real_ID3DXMesh(void* p);
 extern "C" void* bf2fwd_adopt_ID3DXRenderToSurface(void* r);
@@ -51,6 +55,15 @@ extern "C" IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVersion) {
     return static_cast<IDirect3D9*>(bf2fwd_adopt_IDirect3D9(r));
 }
 
+extern "C" HRESULT WINAPI D3DXCreateLine(IDirect3DDevice9* pDevice, ID3DXLine** ppLine) {
+    typedef HRESULT (WINAPI *Fn)(void*, void**);
+    static Fn fn = reinterpret_cast<Fn>(bf2fwd_GetProc("d3dx9_25.dll", "D3DXCreateLine"));
+    void* o1 = nullptr;
+    HRESULT r = fn(bf2fwd_real_IDirect3DDevice9(pDevice), ppLine ? &o1 : nullptr);
+    if (ppLine) *ppLine = static_cast<ID3DXLine*>(bf2fwd_adopt_ID3DXLine(o1));
+    return r;
+}
+
 extern "C" HRESULT WINAPI D3DXCreateBuffer(DWORD NumBytes, ID3DXBuffer** ppBuffer) {
     typedef HRESULT (WINAPI *Fn)(DWORD, void**);
     static Fn fn = reinterpret_cast<Fn>(bf2fwd_GetProc("d3dx9_25.dll", "D3DXCreateBuffer"));
@@ -61,13 +74,22 @@ extern "C" HRESULT WINAPI D3DXCreateBuffer(DWORD NumBytes, ID3DXBuffer** ppBuffe
 }
 
 extern "C" HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9* pDevice, LPCVOID pSrcData, UINT SrcDataLen, const D3DXMACRO* pDefines, ID3DXInclude* pInclude, DWORD Flags, ID3DXEffectPool* pPool, ID3DXEffect** ppEffect, ID3DXBuffer** ppCompilationErrors) {
-    typedef HRESULT (WINAPI *Fn)(void*, LPCVOID, UINT, const D3DXMACRO*, ID3DXInclude*, DWORD, ID3DXEffectPool*, void**, void**);
+    typedef HRESULT (WINAPI *Fn)(void*, LPCVOID, UINT, const D3DXMACRO*, ID3DXInclude*, DWORD, void*, void**, void**);
     static Fn fn = reinterpret_cast<Fn>(bf2fwd_GetProc("d3dx9_25.dll", "D3DXCreateEffect"));
     void* o7 = nullptr;
     void* o8 = nullptr;
-    HRESULT r = fn(bf2fwd_real_IDirect3DDevice9(pDevice), pSrcData, SrcDataLen, pDefines, pInclude, Flags, pPool, ppEffect ? &o7 : nullptr, ppCompilationErrors ? &o8 : nullptr);
+    HRESULT r = fn(bf2fwd_real_IDirect3DDevice9(pDevice), pSrcData, SrcDataLen, pDefines, pInclude, Flags, bf2fwd_real_ID3DXEffectPool(pPool), ppEffect ? &o7 : nullptr, ppCompilationErrors ? &o8 : nullptr);
     if (ppEffect) *ppEffect = static_cast<ID3DXEffect*>(bf2fwd_adopt_ID3DXEffect(o7));
     if (ppCompilationErrors) *ppCompilationErrors = static_cast<ID3DXBuffer*>(bf2fwd_adopt_ID3DXBuffer(o8));
+    return r;
+}
+
+extern "C" HRESULT WINAPI D3DXCreateEffectPool(ID3DXEffectPool** ppPool) {
+    typedef HRESULT (WINAPI *Fn)(void**);
+    static Fn fn = reinterpret_cast<Fn>(bf2fwd_GetProc("d3dx9_25.dll", "D3DXCreateEffectPool"));
+    void* o0 = nullptr;
+    HRESULT r = fn(ppPool ? &o0 : nullptr);
+    if (ppPool) *ppPool = static_cast<ID3DXEffectPool*>(bf2fwd_adopt_ID3DXEffectPool(o0));
     return r;
 }
 
@@ -207,6 +229,15 @@ extern "C" HRESULT WINAPI D3DXCreateMeshFVF(DWORD NumFaces, DWORD NumVertices, D
     void* o5 = nullptr;
     HRESULT r = fn(NumFaces, NumVertices, Options, FVF, bf2fwd_real_IDirect3DDevice9(pD3DDevice), ppMesh ? &o5 : nullptr);
     if (ppMesh) *ppMesh = static_cast<ID3DXMesh*>(bf2fwd_adopt_ID3DXMesh(o5));
+    return r;
+}
+
+extern "C" HRESULT WINAPI D3DXConvertMeshSubsetToSingleStrip(ID3DXBaseMesh* MeshIn, DWORD AttribId, DWORD IBOptions, IDirect3DIndexBuffer9** ppIndexBuffer, DWORD* pNumIndices) {
+    typedef HRESULT (WINAPI *Fn)(ID3DXBaseMesh*, DWORD, DWORD, void**, DWORD*);
+    static Fn fn = reinterpret_cast<Fn>(bf2fwd_GetProc("d3dx9_25.dll", "D3DXConvertMeshSubsetToSingleStrip"));
+    void* o3 = nullptr;
+    HRESULT r = fn(MeshIn, AttribId, IBOptions, ppIndexBuffer ? &o3 : nullptr, pNumIndices);
+    if (ppIndexBuffer) *ppIndexBuffer = static_cast<IDirect3DIndexBuffer9*>(bf2fwd_adopt_IDirect3DIndexBuffer9(o3));
     return r;
 }
 

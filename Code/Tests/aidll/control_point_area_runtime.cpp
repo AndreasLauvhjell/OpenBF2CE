@@ -12,8 +12,8 @@ static int deletedWaypoints;
 static int initializedWaypoints;
 
 namespace dice { namespace hfe {
-Debug::Debug(DebugType, const std::string&, int, const std::string&) { unexpected("Debug"); }
-Debug::~Debug() { unexpected("~Debug"); }
+Debug::Debug(DebugType, const std::string&, int, const std::string&) { unexpectedCounterCall("Debug"); }
+Debug::~Debug() { unexpectedCounterCall("~Debug"); }
 namespace ai {
 void* CommonSingletonServer::m_iaiGame = nullptr;
 void* CommonSingletonServer::m_iaiTerrain = nullptr;
@@ -23,8 +23,8 @@ IAIPathfinding* IAIPathfinding::instance = nullptr;
 IAIPathfinding::IAIPathfinding() { instance = this; }
 IAIPathfinding::~IAIPathfinding() { instance = nullptr; }
 AIRenderUtil* AIRenderUtil::m_instance = nullptr;
-void AIRenderUtil::updateNumberOfStrategicAreas() { unexpected("debug roster"); }
-void AIRenderUtil::unrenderStrategicArea(AIStrategicArea*) { unexpected("debug area"); }
+void AIRenderUtil::updateNumberOfStrategicAreas() { unexpectedCounterCall("debug roster"); }
+void AIRenderUtil::unrenderStrategicArea(AIStrategicArea*) { unexpectedCounterCall("debug area"); }
 
 // Chosen base lifetime: no statistics/singletons needed to test deferred-area destruction.
 AIStrategicObject::AIStrategicObject(float radius, float height) : m_f148(height)
@@ -33,8 +33,8 @@ AIStrategicObject::~AIStrategicObject() {}
 SAI::SAI(int, int, int, Vec2, Vec2) {}
 SAI::~SAI() {}
 ISAI::~ISAI() {}
-IAISettings::~IAISettings() { unexpected("~IAISettings"); }
-IBFTimer::~IBFTimer() { unexpected("~IBFTimer"); }
+IAISettings::~IAISettings() { unexpectedCounterCall("~IAISettings"); }
+IBFTimer::~IBFTimer() { unexpectedCounterCall("~IBFTimer"); }
 void AIStrategicArea::postLoadInit() { loaded.push_back(m_controlPointId); }
 void AIStrategicObjectManager::deleteBridges() { require(m_bridgeSegments.empty(), "no fixture bridges"); }
 SAWayPoint::SAWayPoint(const Vec3&, int) {}

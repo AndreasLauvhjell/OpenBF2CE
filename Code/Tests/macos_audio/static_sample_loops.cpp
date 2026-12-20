@@ -1,7 +1,7 @@
 // [TEMP] [CHOSEN, not recovered] Headless check of the rebuilt BF2Audio sample path for a weapon's
 // first-person fire sound: BfSoundEngine scheduling and startWaiting, StaticSample's buffer queue,
 // endLoop and the per-update gain, driven through a fake OpenAL. No audio device is opened: the
-// image's dlopen/dlsym of OpenAL.framework bind to the fakes below, which record every queue, loop,
+// image's dlopen/dlsym of bundled OpenAL Soft bind to the fakes below, which record every queue, loop,
 // play, stop and gain call and simulate playback at the engine's 30 updates per second.
 // It plays a stock M16 Fire1P WAV (loop region = one shot, then the tail; stopType 1) the way
 // DefaultSoundComp::postFire does for single (play(1)), burst (play(3)) and automatic fire
@@ -331,7 +331,7 @@ void check(bool ok, const char* what)
 } // namespace
 
 #if defined(BF2_TEST_REAL_OPENAL)
-// Real-framework mode: the image loads OpenAL.framework itself. After initialize every entry point
+// Real-library mode: the image loads bundled OpenAL Soft itself. After initialize every entry point
 // the sample path uses is wrapped: calls are recorded, and every gain (listener and source) is
 // forced to 0 before any source plays, so nothing is ever audible.
 namespace {
@@ -465,10 +465,32 @@ void pollRealtime(double seconds)
 }
 } // namespace
 #else
+// [TEMP] [CHOSEN, not recovered] The scheduler fixture models a present output device;
+// it must not depend on access to the physical CoreAudio device service.
+#include <CoreAudio/CoreAudio.h>
+#include <CoreFoundation/CoreFoundation.h>
+extern "C" OSStatus AudioObjectGetPropertyData(AudioObjectID,
+    const AudioObjectPropertyAddress* address, UInt32, const void*, UInt32* size, void* data)
+{
+    if (address->mSelector == kAudioHardwarePropertyDefaultOutputDevice && *size >= sizeof(AudioObjectID))
+    {
+        *static_cast<AudioObjectID*>(data) = 42;
+        *size = sizeof(AudioObjectID);
+        return noErr;
+    }
+    if (address->mSelector == kAudioObjectPropertyName && *size >= sizeof(CFStringRef))
+    {
+        *static_cast<CFStringRef*>(data) = CFStringCreateWithCString(
+            kCFAllocatorDefault, "Synthetic audio fixture", kCFStringEncodingUTF8);
+        *size = sizeof(CFStringRef);
+        return noErr;
+    }
+    return kAudioHardwareUnknownPropertyError;
+}
 // The audio image's OpenAL loader (Win32System's POSIX arm) binds to these in this executable.
 extern "C" void* dlopen(const char* path, int)
 {
-    return path && std::strstr(path, "OpenAL") ? &g_moduleToken : 0;
+    return path && std::strstr(path, "libopenal.1.dylib") ? &g_moduleToken : 0;
 }
 extern "C" void* dlsym(void* module, const char* name)
 {
@@ -505,7 +527,7 @@ int main(int argc, char** argv)
         return 1;
 #if defined(BF2_TEST_REAL_OPENAL)
     installWrappers();
-    std::printf("[test] real OpenAL.framework, listener and source gains forced to 0\n");
+    std::printf("[test] real bundled OpenAL Soft, listener and source gains forced to 0\n");
 #endif
 
     // S_usrif_m16a2_Fire1P as DefaultSoundCompTemplate::initTemplates and the stock tweak set it up.

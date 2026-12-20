@@ -6,6 +6,7 @@
 #include "HeightmapClusterEditable.h"
 #include "Heightmap.h"
 #include "HeightmapEditable.h"
+#include "ModulePhysics.h"
 #include "../Core/ClassManager.h"
 #include "../Core/Ids.h"
 #include <string>
@@ -55,7 +56,7 @@ inline IHeightmapCluster* cluster()
 inline IHeightmap* activeHeightmap()
 {
     // ELF 0x8841730: the shared selector tolerates an absent cluster.
-    return heightmapCluster ? cluster()->getActiveHeightmap() : 0;
+    return getActiveHeightmap();
 }
 
 // PE 0x006DF574; ELF 0x088494E0. Zero arguments, no returned console value.
@@ -67,6 +68,9 @@ void consoleClusterCompileWaterMeshesIntoHeightmap() { cluster()->compileWaterMe
 // names do nothing, including the stock "HeighmapCluster" spelling.
 void consoleClusterCreate(const std::string& className)
 {
+#if !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
+    heightmapCluster_create(className);
+#else
     std::string base = className.substr(0, className.rfind("Editable"));
 #if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
     // The editor image only (this TU is compiled a second time for it, Code/Tools/BF2Editor/
@@ -82,6 +86,7 @@ void consoleClusterCreate(const std::string& className)
                               IID_IHeightmapCluster, cid, 2};
         classManager->registerSingleton(info);
     }
+#endif
 }
 
 void consoleClusterAddHeightmap(const std::string& name, int sectorX, int sectorZ)
@@ -170,40 +175,17 @@ void consoleHmLoadMaterialData(const std::string& name) { activeHeightmap()->loa
 
 } // namespace
 
-// The registered object names, as the ELF's strings spell them ("HeightmapCluster", "HeightMap");
-// console dispatch is case-insensitive, so content's lowercase lines match.
-BF2_CONSOLE_OBJECT("HeightmapCluster", 2, 0)
-// ELF 0x8848440/0x88492D0 / BF2.exe 0x6DF0DA/0x6DF3F2: own name, then capture indices.
-BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(create, consoleClusterCreate, true, std::string, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(addHeightmap, consoleClusterAddHeightmap, heightmapCluster != 0,
-                     std::string, int, int, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setClusterSize, consoleClusterSetClusterSize, heightmapCluster != 0, int, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setHeightmapSize, consoleClusterSetHeightmapSize, heightmapCluster != 0, int, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setSeaWaterLevel, consoleClusterSetSeaWaterLevel, heightmapCluster != 0, float, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(intersectCameraRay, consoleClusterIntersectCameraRay,
-                                   heightmapCluster != 0, kHeightmapConsoleTag)
-// ELF ConsoleClass152, executor 0x8849A10; BF2.exe 0x6DF674/0x6DF6D2.
-BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(compileWaterMeshesIntoHeightmap, consoleClusterCompileWaterMeshesIntoHeightmap,
-                                   heightmapCluster != 0, kHeightmapConsoleTag)
-namespace {
-ConsoleClassImportSurroundingRawHeightMap s_consoleClassImportSurroundingRawHeightMap;
-}
-BF2_CONSOLE_METHOD_3_STATIC_ACTIVE(smoothEdges, consoleClusterSmoothEdges,
-                                   getHeightmapClusterEditable() != 0, int, float, float,
-                                   kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(stitchEdges, consoleClusterStitchEdges,
-                                   getHeightmapClusterEditable() != 0, kHeightmapConsoleTag)
+// ELF defaults 0x08845BDC name this block "heightmapcluster".
+BF2_CONSOLE_OBJECT("heightmapcluster", 2, 0)
 
-BF2_CONSOLE_OBJECT("HeightMap", 2, 0)
-BF2_CONSOLE_METHOD_2_ACTIVE(setSize, consoleHmSetSize, activeHeightmap() != 0, int, int, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setBitResolution, consoleHmSetBitResolution, activeHeightmap() != 0, int, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setScale, consoleHmSetScale, activeHeightmap() != 0, Vec3, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setMaterialScale, consoleHmSetMaterialScale, activeHeightmap() != 0, int, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(setModified, consoleHmSetModified, activeHeightmap() != 0, bool, kHeightmapConsoleTag)
-// ELF 0x0884B800/0x0884C310; BF2.exe 0x006DFDF3/0x006E00F1;
-// dedicated PE 0x00693F90/0x00694470: own the filename before active-tile selection.
-BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(loadHeightData, consoleHmLoadHeightData, activeHeightmap() != 0, std::string, kHeightmapConsoleTag)
-BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(loadMaterialData, consoleHmLoadMaterialData, activeHeightmap() != 0, std::string, kHeightmapConsoleTag)
+
+namespace {
+
+}
+
+
+BF2_CONSOLE_OBJECT("heightmap", 2, 0)
+
 
 // Handed to the console registry by PhysicsModule::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& heightmapConsoleObjects()
@@ -214,3 +196,37 @@ ConsoleObjectList& heightmapConsoleObjects()
 } // namespace world
 } // namespace hfe
 } // namespace dice
+
+// ELF 0x088445D5: final defaults of this original TU.
+BF2_CONSOLE_OBJECT("collisionManager", 2, 0)
+
+// Registration order follows the original ELF list instances.
+namespace dice { namespace hfe { namespace world {
+BF2_CONSOLE_OBJECT("heightmapcluster", 2, 0)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(create, consoleClusterCreate, true, std::string, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setClusterSize, consoleClusterSetClusterSize, heightmapCluster != 0, int, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setHeightmapSize, consoleClusterSetHeightmapSize, heightmapCluster != 0, int, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(addHeightmap, consoleClusterAddHeightmap, heightmapCluster != 0,
+                     std::string, int, int, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(intersectCameraRay, consoleClusterIntersectCameraRay,
+                                   heightmapCluster != 0, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setSeaWaterLevel, consoleClusterSetSeaWaterLevel, heightmapCluster != 0, float, kHeightmapConsoleTag)
+// ELF ConsoleClass152, executor 0x8849A10; BF2.exe 0x6DF674/0x6DF6D2.
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(compileWaterMeshesIntoHeightmap, consoleClusterCompileWaterMeshesIntoHeightmap,
+                                   heightmapCluster != 0, kHeightmapConsoleTag)
+namespace { ConsoleClassImportSurroundingRawHeightMap s_consoleClassImportSurroundingRawHeightMap; }
+BF2_CONSOLE_METHOD_3_STATIC_ACTIVE(smoothEdges, consoleClusterSmoothEdges,
+                                   getHeightmapClusterEditable() != 0, int, float, float,
+                                   kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(stitchEdges, consoleClusterStitchEdges,
+                                   getHeightmapClusterEditable() != 0, kHeightmapConsoleTag)
+BF2_CONSOLE_OBJECT("heightmap", 2, 0)
+BF2_CONSOLE_METHOD_2_ACTIVE(setSize, consoleHmSetSize, activeHeightmap() != 0, int, int, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setScale, consoleHmSetScale, activeHeightmap() != 0, Vec3, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setBitResolution, consoleHmSetBitResolution, activeHeightmap() != 0, int, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(loadHeightData, consoleHmLoadHeightData, activeHeightmap() != 0, std::string, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setModified, consoleHmSetModified, activeHeightmap() != 0, bool, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(setMaterialScale, consoleHmSetMaterialScale, activeHeightmap() != 0, int, kHeightmapConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(loadMaterialData, consoleHmLoadMaterialData, activeHeightmap() != 0, std::string, kHeightmapConsoleTag)
+BF2_CONSOLE_OBJECT("collisionManager", 2, 0)
+} } } // namespace dice::hfe::world

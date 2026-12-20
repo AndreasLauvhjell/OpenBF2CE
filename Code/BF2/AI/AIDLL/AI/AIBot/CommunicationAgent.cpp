@@ -1,6 +1,8 @@
 // [INFERRED] Source placement.
 
 #include "CommunicationAgent.h"
+#include "../AIUtils/DecisionArithmetic.h"
+#include "../AIUtils/EventArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x1C54D0, __tcf_0 0x1C5530, _GLOBAL__I 0x1C5560).
@@ -100,7 +102,11 @@ void CommunicationAgent::update()
     clearOutOldMessages(now);
     if (now < m_lastPollTime)
         m_lastPollTime = now;
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::wide(now) - bf2x87::wide(m_lastPollTime) > bf2x87::wide(1))
+#else
     if (now - m_lastPollTime > 1.0)
+#endif
     {
         m_lastPollTime = now;
         pollForRadioMessage(now);
@@ -129,7 +135,11 @@ void CommunicationAgent::clearOutOldMessages(double now)
             m_lastSentTime[type] = 0.0;
         std::list<AIRadioMessageInfo>& inbox = m_receivedMessages[type];
         std::list<AIRadioMessageInfo>::iterator it = inbox.begin();
+#if DEDICATED && !defined(_MSC_VER)
+        while (it != inbox.end() && bf2x87::wide(now) < bf2x87::wide(it->m_time) + bf2x87::wide(m_receiveTimeToLive[type]))
+#else
         while (it != inbox.end() && now < it->m_time + m_receiveTimeToLive[type])
+#endif
             ++it;
         while (it != inbox.end())
             it = inbox.erase(it);
@@ -200,17 +210,22 @@ void CommunicationAgent::setSeenNewEnemy(Information* enemy)
 // false, `flag`, the type (settings +0). A type-1 message drops the sender's first type-0 entry
 // and everything after it; a type-0 message does the same in the type-1 list. In the message's
 // own list an entry from the sender is refreshed (modifier, time, +16 false), else the record is
-// appended.
+// prepended (ELF 0x1C46A2/0x1C46B0 load header->next for insert at 0x1C46CD).
 void CommunicationAgent::receiveRadioMessage(const AIRadioMessageSettings& settings, int senderPlayerId, bool flag)
 {
     int type;
+#if !(DEDICATED && !defined(_MSC_VER))
     std::memcpy(&type, settings.m_opaque0, sizeof(type));   // +0, opaque in BFConsole.h
+#endif
     AIRadioMessageInfo info;
     info.m_modifier = settings.m_modifier;
     info.m_senderPlayerId = senderPlayerId;
     info.m_time = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     info.m_flag16 = false;
     info.m_flag17 = flag;
+#if DEDICATED && !defined(_MSC_VER)
+    std::memcpy(&type, settings.m_opaque0, sizeof(type)); // ELF 001C4525, after the clock callback.
+#endif
     info.m_int20 = type;
     if (type == 1 || type == 0)
     {
@@ -225,18 +240,27 @@ void CommunicationAgent::receiveRadioMessage(const AIRadioMessageSettings& setti
             }
         }
     }
+#if DEDICATED && !defined(_MSC_VER)
+    std::memcpy(&type, settings.m_opaque0, sizeof(type)); // ELF 001C4621, after opposite-list erasure.
+#endif
     std::list<AIRadioMessageInfo>& inbox = m_receivedMessages[type];
     for (std::list<AIRadioMessageInfo>::iterator it = inbox.begin(); it != inbox.end(); ++it)
     {
         if (it->m_senderPlayerId == senderPlayerId)
         {
             it->m_modifier = settings.m_modifier;
+#if DEDICATED && !defined(_MSC_VER)
+            const double time=static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+            it->m_flag16 = false;
+            it->m_time = time; // ELF 001C4693..001C4697: reset follows the callback.
+#else
             it->m_flag16 = false;
             it->m_time = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#endif
             return;
         }
     }
-    inbox.push_back(info);
+    inbox.push_front(info);
 }
 
 // ELF 0x1C53F0: horn-capable equipment (type flag 0x04000000) releases fire after 2 s.
@@ -245,8 +269,13 @@ void CommunicationAgent::shutOffHorn(Information* equipment)
     if (!equipment->isOfType(ITHasCarHorn))
         return;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    if (event_arithmetic::hornExpired(now,m_lastHornHonkTime))
+        m_bot->m_playerInput->setInput(io::PIFire, false); // ELF 001C5458 calls the bool overload.
+#else
     if (now - m_lastHornHonkTime > 2.0)
         m_bot->m_playerInput->setInput(io::PIFire, 0.0f);
+#endif
 }
 
 // ELF 0x1C5210 (478 bytes). Nothing without a target, or when the target's player
@@ -267,7 +296,11 @@ void CommunicationAgent::honkHorn(Information* target)
     if (!player)
         return;
     const float interval = player->getIsAIPlayer() ? 20.0f : 5.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    if (decision_arithmetic::elapsedLess(now, m_lastHornHonkTime, interval))
+#else
     if (interval > now - m_lastHornHonkTime)
+#endif
         return;
     Information* const equipment = informationManager->getInformation(m_bot->getCurrentEquipment());
     if (equipment->isOfType(ITHasCarHorn))
@@ -289,7 +322,11 @@ void CommunicationAgent::honkHorn(Information* target)
 bool CommunicationAgent::getSentMessage(AIRadioMessageType type) const
 {
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    return decision_arithmetic::elapsedLess(now, m_lastSentTime[type], 0.0);
+#else
     return 0.0f > now - m_lastSentTime[type];
+#endif
 }
 
 // ELF 0x1C4AA0: IBFModuleCourier +0x1C for the voice, +0x18 for its settings (modifier at +4).
@@ -334,7 +371,12 @@ bool CommunicationAgent::waitWithSendingMessage(CAPrioMessage& message, double n
     if (inbox.empty())
         return false;
     const AIRadioMessageInfo& newest = inbox.front();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001C4DB4 uses JA: unordered age does not request a wait.
+    return decision_arithmetic::elapsedLess(now, newest.m_time, m_maxSendPeriod[newest.m_int20]);
+#else
     return !(static_cast<double>(m_maxSendPeriod[newest.m_int20]) <= now - newest.m_time);
+#endif
 }
 
 // ELF 0x1C4290 (514 bytes). Outside the type's send block (+48) one message per type is queued
@@ -344,18 +386,30 @@ void CommunicationAgent::enqueueRadioMessage(AIRadioMessageType type, AIRadioCha
                                              unsigned int priority, float delay, int c)
 {
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    if (m_lastSentTime[type] > now) // ELF 001C42D9..001C42DB: unordered proceeds.
+#else
     if (!(m_lastSentTime[type] <= now))
+#endif
         return;
     CAPrioMessage message;
     message.m_type = type;
     message.m_channel = channel;
     message.m_priority = static_cast<int>(priority);
     message.m_receiverPlayerId = c;
+#if DEDICATED && !defined(_MSC_VER)
+    message.m_sendTime = event_arithmetic::messageTime(now,delay);
+#else
     message.m_sendTime = now + static_cast<double>(delay);
+#endif
     message.m_delay = delay;
     if (m_map20.insert(std::make_pair(type, message.m_sendTime)).second)
         m_queue.push(message);
+#if DEDICATED && !defined(_MSC_VER)
+    m_lastSentTime[type] = event_arithmetic::messageTime(now,m_maxSendPeriod[type]);
+#else
     m_lastSentTime[type] = now + static_cast<double>(m_maxSendPeriod[type]);
+#endif
 }
 
 // ELF 0x1C4B10. The bot's player id (twice, as bytes), side and the message's last argument

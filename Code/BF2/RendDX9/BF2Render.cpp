@@ -5845,12 +5845,12 @@ void buildModeListImpl(RendDX9Base* b)
 void prepareMacFullscreenMode(void* renderer, renddx9abi::HostDisplayMode& mode)
 {
     const RendDX9Base* const b = static_cast<RendDX9Base*>(renderer);
-    mode.width = b->modeWidth;
-    mode.height = b->modeHeight;
-    mode.refreshHz = b->modeRefresh;
-    mode.bpp = b->modeBpp;
-    mode.depthFormats = b->depthFormats;
-    mode.multiSamples = b->multiSamples;
+    mode.mode.width = b->modeWidth;
+    mode.mode.height = b->modeHeight;
+    mode.mode.refresh = b->modeRefresh;
+    mode.mode.bpp = b->modeBpp;
+    mode.mode.depthFormats = b->depthFormats;
+    mode.mode.multiSample = b->multiSamples;
     mode.vsync = b->vsync;
     mode.windows = b->windows;
 
@@ -5861,7 +5861,7 @@ void prepareMacFullscreenMode(void* renderer, renddx9abi::HostDisplayMode& mode)
     const std::vector<displaymode::Mode> modes = listedAdapterModes(static_cast<RendDX9Base*>(renderer));
     bool listed = false;
     for (const auto& m : modes)
-        if (m.width == mode.width && m.height == mode.height && m.refresh == mode.refreshHz)
+        if (m.width == mode.mode.width && m.height == mode.mode.height && m.refresh == mode.mode.refresh)
             listed = true;
     if (!listed)
     {
@@ -5881,16 +5881,16 @@ void prepareMacFullscreenMode(void* renderer, renddx9abi::HostDisplayMode& mode)
         }
         const auto& chosen = modes[index];
         ::renddx9abi::logf("fullscreen switch: unlisted %ux%u@%uHz replaced by %ux%u@%uHz "
-                           "[CHOSEN, not recovered]", mode.width, mode.height, mode.refreshHz,
+                           "[CHOSEN, not recovered]", mode.mode.width, mode.mode.height, mode.mode.refresh,
                            chosen.width, chosen.height, chosen.refresh);
-        mode.width = static_cast<unsigned short>(chosen.width);
-        mode.height = static_cast<unsigned short>(chosen.height);
-        mode.refreshHz = static_cast<unsigned short>(chosen.refresh);
-        mode.bpp = 32;
+        mode.mode.width = static_cast<unsigned short>(chosen.width);
+        mode.mode.height = static_cast<unsigned short>(chosen.height);
+        mode.mode.refresh = static_cast<unsigned short>(chosen.refresh);
+        mode.mode.bpp = 32;
     }
-    if (!mode.multiSamples.empty())
+    if (!mode.mode.multiSample.empty())
     {
-        auto& samples = mode.multiSamples.front();
+        auto& samples = mode.mode.multiSample.front();
         DWORD quality = 0;
         if (FAILED(b->d3d9->CheckDeviceMultiSampleType(b->adapter,
                 static_cast<D3DDEVTYPE>(b->deviceType), D3DFMT_X8R8G8B8, FALSE,

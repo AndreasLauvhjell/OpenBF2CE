@@ -82,6 +82,7 @@ private:
     void buildPhysicsNode(IObject*) const;
     void buildResponsePhysics(IObject*) const;
     void buildMobilePhysicsNode(IObject*) const;
+    void buildMobilePhysicsNode(IObject*, bool isSoldier) const;
 
 public:
     // Dedicated builds return null; client builds construct the named sound.
@@ -120,6 +121,17 @@ public:
     virtual void  mapMaterial(unsigned int, const std::string&, unsigned int);  // +0x100
 
     virtual void  setRelativePositionOffset(const Vec3&);                // +0x104
+#if !DEDICATED
+    void setAnimatedUVTranslationMax(const Math::Vec2& value);
+    // Console setters preserve the client's floating-point load/store semantics.
+    void setDragOffset(const Math::Vec3& value);
+    void setDragModifier(const Math::Vec3& value);
+    void setCenterOfMassOffset(const Math::Vec3& value);
+    void setCenterOfCollisionOffset(const Math::Vec3& value);
+    void setInertiaModifier(const Math::Vec3& value);
+    void setPortalPassingPosition(const Math::Vec3& value);
+    void setAnimatedUVRotationScale(const Math::Vec2& value);
+#endif
     // NON-const and BY value in both ports; both bodies copy into a hidden sret buffer.
     virtual Vec3 getRelativePositionOffset();                            // +0x108
 
@@ -148,7 +160,12 @@ public:
     float getTreeCollisionDiameter() const { return m_treeCollisionDiameter; }
     void  setTreeCollisionDiameter(float value)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081F2BED..081F2BF3: FCMOVBE selects the input for unordered too.
+        m_treeCollisionDiameter = value < 0.0f ? 0.0f : value;
+#else
         m_treeCollisionDiameter = (value >= 0.0f) ? value : 0.0f;
+#endif
     }
 
 protected:

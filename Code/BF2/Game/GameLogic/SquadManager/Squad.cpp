@@ -190,6 +190,7 @@ void Squad::issueRequest(SquadOrder& order)
 // removeSquadLeaderSpawnPoint - ELF 0x811A4A0, 245 B / PE 0x460650, 186 B. A valid soldier root
 // loses every spawn point in its subtree. Retail repeats getDefaultVehicle at all four sites; the
 // getter can clean a stale weak block, so those calls are deliberately not coalesced.
+// BF2.exe 0x004E7DB0; dedicated PE 0x00460650.
 void Squad::removeSquadLeaderSpawnPoint(world::IPlayer* player)
 {
     if (!player)
@@ -292,6 +293,7 @@ void Squad::reset(bool full)
 // Moves membership before broadcasting HUD/Python notifications; an empty squad
 // installs the new member as leader. AI notification precedes a fresh squad lookup.
 // The human joining an AI-led squad path requires a resolvable leader.
+// BF2.exe 0x004E8270; dedicated PE 0x0045F2E0.
 bool Squad::addToSquad(int playerId)
 {
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);
@@ -453,8 +455,14 @@ bool Squad::removeFromSquad(int playerId, bool skipScriptEvent, bool kicked)
 // Transfers leadership flags and server-side spawn points. Stores playerId even
 // when that player is absent. [UNRESOLVED] The first parameter is unused; retain
 // it in the signature. Spawn-point updates remain virtual calls.
+// BF2.exe 0x004E85C0 is this Squad helper, not CommanderManager: slots +20/+24
+// add/remove the leader spawn point, +20 is the squad id and +24 the decoded
+// plain leader id in that image. The arguments to the comparisons are scrambled;
+// the stored leader is plain.
 bool Squad::setSquadLeader(int /*unused - [UNRESOLVED]*/, int playerId)
 {
+    // [CHOSEN, not recovered] Client plain ids follow the owner's 2026-12-02
+    // decision in docs/reconstruction-choices.md#plain-arithmetic; ELF ids are plain.
     if (m_leaderPlayerId != -1)
     {
         world::IPlayer* const old = world::playerManager->getPlayerFromId(m_leaderPlayerId);

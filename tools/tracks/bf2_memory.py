@@ -4,13 +4,14 @@
 map, established from the ia-32 ELF instructions and the Memory.dll-addressed
 source definitions. It is not a fuzzy name/namespace rewrite. Each entry pins
 the ELF address, mangled symbol, complete instruction-byte digest, source file,
-qualified signature and attached Memory.dll citation. All must agree and exactly
-one source definition must exist. Constructor variants are separate ELF rows.
+qualified signature and attached Memory.dll citation. These pins override generic
+name matches, which lose the anonymous-namespace TU key in demangled signatures.
+All must agree and exactly one source definition must exist. Constructor variants
+are separate ELF rows. A failed pin reopens its row.
 
-These matches measure available source bodies, not linkage into the bf2 target
-or ABI/fidelity equivalence between images. Return-contract differences and
-unknown Memory.dll signatures are deliberately absent from the map. They remain
-open; a source body with similar effects is insufficient.
+An empty memory_address pins an independently recovered ELF-only definition to
+its attached ELF citation instead; it asserts no PE body or cross-image alias.
+These matches measure available source bodies, not linkage into the bf2 target.
 """
 
 import csv
@@ -22,14 +23,7 @@ import bf2_open
 import srv_ledger as srv
 
 TIES = os.path.join(os.path.dirname(__file__), "bf2_memory_ties.csv")
-OPEN = {
-    0x0804fea0: ("Callstack.cpp", "callstackModuleCount has an unattested parameter list; ELF getLoadedModules takes ModuleInfo*, int"),
-    0x0804ff70: ("ChunkPools.cpp", "ELF getNextFreePool returns the selected head; source updateFreeList returns void"),
-    0x080503e0: ("ChunkPools.cpp", "ELF internalAddNewPool returns bool; source setInternalPoolByIndex returns void"),
-    0x08050710: ("Memory.cpp", "ELF pthread_self helper; source uses a different POSIX thread-id API; no cross-image identity proved"),
-    0x08050720: ("Memory.cpp", "ELF callback is empty; source defaultErrorCallback reports and can terminate"),
-    0x08051210: ("MemoryTrace.cpp", "ELF pthread_self helper; no separately cited matching source definition in this TU"),
-}
+OPEN = {}
 
 
 def signature(definition):
@@ -38,7 +32,7 @@ def signature(definition):
 
 
 def match(rows, elf, parser, ties=None):
-    """Apply only fully validated map entries to previously open rows."""
+    """Pin source identity even when a generic matcher already claimed the row."""
     if ties is None:
         with open(TIES, newline="", encoding="utf-8") as f:
             ties = list(csv.DictReader(f))
@@ -47,21 +41,25 @@ def match(rows, elf, parser, ties=None):
     for tie in ties:
         addr = int(tie["address"], 16)
         row = by_addr.get(addr)
-        if row is None or row["status"] != "todo":
+        if row is None:
             continue
+        row.update(status="todo", file="", inferred=1, evidence="")
         if tie["mangled"] not in row["mangled"].split(" | "):
             continue
         offset = elf.offset(addr)
         if offset is None or hashlib.sha256(elf.data[offset:offset + row["size"]]).hexdigest() != tie["sha256"]:
             continue
+        citation = (r"\bPE\s+" + re.escape(tie["memory_address"]) if tie["memory_address"] else
+                    r"\bELF\s+" + re.escape(tie["address"])) + r"\b"
         definitions = [d for d in parser(tie["file"])[0] if d["file"] == tie["file"] and
                        signature(d) == tie["source_symbol"] and
-                       re.search(r"\bPE\s+" + re.escape(tie["memory_address"]) + r"\b", d["comment"], re.I)]
+                       re.search(citation, d["comment"], re.I)]
         if len(definitions) != 1:
             continue
         d = definitions[0]
         row.update(status="stop" if srv.bl.frontier_in(d["body"]) else
                    "chosen" if srv.CHOSEN in d["comment"] else "done",
-                   file=d["file"], inferred=0, evidence="memory-image")
+                   file=d["file"], inferred=0,
+                   evidence="memory-image" if tie["memory_address"] else "memory-elf")
         matches.append(row)
     return matches

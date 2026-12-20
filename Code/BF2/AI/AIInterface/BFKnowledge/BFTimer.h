@@ -12,6 +12,10 @@
 #include <vector>
 
 #include "AIAdapterTypes.h"
+#include "../../../Platform/AIExtendedReturn.h"
+#if !defined(_MSC_VER)
+#include "../../../Platform/X87Compat.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -39,6 +43,10 @@ class IBase;
 
 namespace ai {
 
+// [CHOSEN, not recovered] The native engine and AI image share this live-return ABI,
+// including when the client engine loads the dedicated AI library.
+using UpdateTimeScalar = bf2x87::AIInterfaceReturn<double>;
+
 class IBFTimer
 {
 public:
@@ -47,7 +55,7 @@ public:
 
     virtual double getGameTime() const = 0;
     virtual double getTimeIncrease() const = 0;
-    virtual double getUpdateTime() const = 0;
+    virtual UpdateTimeScalar getUpdateTime() const = 0;
     virtual double getWallClockTime() const = 0;
     virtual void setPause(bool paused) = 0;
     virtual bool getPause() = 0;
@@ -62,7 +70,7 @@ public:
 
     virtual double getGameTime() const;
     virtual double getTimeIncrease() const;
-    virtual double getUpdateTime() const;
+    virtual UpdateTimeScalar getUpdateTime() const;
     virtual double getWallClockTime() const;
     virtual void setPause(bool paused);
     virtual bool getPause();

@@ -1,6 +1,8 @@
 #undef Direct3DCreate9
+#undef D3DXCreateLine
 #undef D3DXCreateBuffer
 #undef D3DXCreateEffect
+#undef D3DXCreateEffectPool
 #undef D3DXCreateEffectCompiler
 #undef D3DXAssembleShader
 #undef D3DXGetShaderVersion
@@ -18,6 +20,7 @@
 #undef D3DXCreateRenderToSurface
 #undef D3DXCreateMesh
 #undef D3DXCreateMeshFVF
+#undef D3DXConvertMeshSubsetToSingleStrip
 #undef D3DXCreateSphere
 #undef D3DXCreateBox
 #undef D3DXCreateCylinder

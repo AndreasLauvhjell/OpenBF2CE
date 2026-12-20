@@ -2,6 +2,7 @@
 
 // static init: ELF 0x1EC520 (__tcf_0 0x1EC580, _GLOBAL__I 0x1EC5B0): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "BAPCConPrecision.h"
 
@@ -42,7 +43,13 @@ BAPCConPrecision::BAPCConPrecision(unsigned int target, BAPAAimAt* aim, float pr
     m_noAngleCheck = noAngleCheck;
     m_limitPositiveY = limitPositiveY;
     if (!noAngleCheck)
-        m_angleLimit = std::atan(m_precision / 50.0f);
+        m_angleLimit =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtanfStored // ELF 001EBADA / 001EBB8A
+#else
+std::atan
+#endif
+(m_precision / 50.0f);
 }
 
 // ELF 0x1EBC50 (C1; C2 0x1EBBA0): against BAPWrapperAiming's output variables.
@@ -62,7 +69,13 @@ BAPCConPrecision::BAPCConPrecision(unsigned int target, BAPVariable<bool>* aimVa
     m_noAngleCheck = noAngleCheck;
     m_limitPositiveY = limitPositiveY;
     if (!noAngleCheck)
-        m_angleLimit = std::atan(m_precision / 50.0f);
+        m_angleLimit =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtanfStored // ELF 001EBC3F / 001EBCEF
+#else
+std::atan
+#endif
+(m_precision / 50.0f);
 }
 
 // ELF 0x1EBD20 (D1; D0 0x1EBD40): base only.
@@ -165,7 +178,12 @@ bool BAPCConPrecision::evaluate(Bot* bot)
             c = -1.0f;
         else if (1.0f < c)
             c = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 001EC07F..001EC096: only ordered limit > angle proceeds.
+        if (!bf2x87::quietGreater(bf2x87::wide(m_angleLimit), bf2x87::libAcosf(c))) // ELF 001EC07F
+#else
         if (m_angleLimit <= std::acos(c))
+#endif
             return false;
     }
     const float ox = (forward.x - aim.x) * distance;

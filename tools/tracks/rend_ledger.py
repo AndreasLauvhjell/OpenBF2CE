@@ -142,12 +142,17 @@ def addresses(ctext, funcs, rel=""):
         has0x = bool(m.group(1))
         if not has0x and len(digits) != 8:
             continue
+        value = int(digits, 16)
+        # Non-entry constants cannot yield a citation. Avoid repeatedly scanning
+        # an entire generated third-party array for an image tag in that case.
+        if value not in funcs['BF2.exe'] and value not in funcs['RendDX9.dll']:
+            continue
         before = ctext[:m.start()]
         if re.search(r"(?:[+\-]|\.\.|\bds:)\s*$", before, re.I):
             continue
-        img = image_of(int(digits, 16), has0x, before, funcs, rel)
+        img = image_of(value, has0x, before, funcs, rel)
         if img:
-            out.append((img, int(digits, 16)))
+            out.append((img, value))
     return out
 
 

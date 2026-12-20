@@ -48,6 +48,9 @@ Matching: every .cpp/.h/.inl/.mm under Code/BF2 except External, Platform/Gfx an
   B. Else the qualified name (class chain + function), split by parameter count/types/const; an
      explicit namespace on the definition must be among the symbol's namespaces.
   When several files define a row, a file under the srv paths wins; remaining conflicts are listed.
+  An encoded anonymous-namespace TU path must agree with the definition's file,
+  subject only to the documented intentional splits in anonymous_tu.py. This is
+  checked per address even when several addresses share one demangled signature.
 """
 
 import argparse
@@ -58,6 +61,7 @@ import os
 import re
 import subprocess
 import sys
+import anonymous_tu
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools", "ai-reconstruct"))
@@ -334,17 +338,20 @@ def analyse(files, syms, paths=None, whole=False, parser=None):
         if len(cands) == 1:
             decl_frontier.add(next(iter(cands)))
 
-    conflicts = []
+    conflicts = collections.defaultdict(set)
     for sig, ms in matched.items():
-        fs = sorted({d["file"] for d, _ in ms})
-        own = [f for f in fs if owned_path(f)]
-        pick = own or fs
-        if len(set(stem(f) for f in pick)) > 1 and len(pick) > 1:
-            conflicts.append((sig, "`%s`: %s" % (sig[:100], ", ".join(fs))))
-        best = [(d, h) for d, h in ms if d["file"] == pick[0]] + [(d, h) for d, h in ms if d["file"] != pick[0]]
-        stop = any(bl.frontier_in(d["body"]) for d, _ in ms)
-        chosen = all(CHOSEN in d["comment"] for d, _ in ms)
         for r in groups[sig]:
+            eligible = [(d, h) for d, h in ms if anonymous_tu.allows(r["mangled"], d["file"], paths)]
+            if not eligible:
+                continue
+            fs = sorted({d["file"] for d, _ in eligible})
+            own = [f for f in fs if owned_path(f)]
+            pick = own or fs
+            if len(set(stem(f) for f in pick)) > 1 and len(pick) > 1:
+                conflicts[sig].update(fs)
+            best = [(d, h) for d, h in eligible if d["file"] == pick[0]]
+            stop = any(bl.frontier_in(d["body"]) for d, _ in eligible)
+            chosen = all(CHOSEN in d["comment"] for d, _ in eligible)
             r["file"], r["inferred"] = pick[0], 0
             r["status"] = "stop" if stop else ("chosen" if chosen else "done")
             r["why"] = "%s %s:%d" % (best[0][1], best[0][0]["file"], best[0][0]["line"])
@@ -495,8 +502,10 @@ def analyse(files, syms, paths=None, whole=False, parser=None):
     bf2_identity.match(ledger, defs, paths, REPO)
     listed = {r["info"]["sig"] for r in ledger}
     ambiguous = [text for cands, text in ambiguous if cands & listed and (whole or owned_path(text))]
-    conflicts = [text for sig, text in conflicts if sig in listed]
+    conflicts = ["`%s`: %s" % (sig[:100], ", ".join(sorted(fs)))
+                 for sig, fs in conflicts.items() if sig in listed]
 
+    anonymous_tu.check(ledger, paths)
     return ledger, owner, ambiguous, conflicts, ambiguous_tu, excluded_partial
 
 
@@ -524,6 +533,9 @@ def main():
     parser = bf.cached_parser(args.cache)
     ledger, owner, ambiguous, conflicts, ambiguous_tu, excluded_partial = analyse(
         files, syms, parser=lambda rel: bf.parse_source(rel, parser))
+    import bf2_omissions
+    from gen_console_bindings import Elf
+    bf2_omissions.apply(ledger, Elf(args.binary), lambda rel: bf.parse_source(rel, parser))
 
     os.makedirs(os.path.dirname(args.ledger), exist_ok=True)
     with open(args.ledger, "w", newline="") as f:

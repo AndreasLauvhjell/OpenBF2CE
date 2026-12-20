@@ -68,6 +68,9 @@ ListBoxData::ListBoxData(const char* name) : Data(name), m_row(0) {}
 // BF2.exe 0x007C33A0
 TypeDescriptor* ListBoxData::getClassType()
 {
+    // BF2.exe 0x007C3280 addInstance.
+    // BF2.exe 0x007C3290 removeInstance.
+    // BF2.exe 0x007C32A0 getInstanceCount.
     static ClassTypeDescriptor<ListBoxData, Data> type("dice::meme::ListBoxData");
     return &type;
 }
@@ -193,6 +196,9 @@ unsigned int BfListBoxData::getObjectSize() { return sizeof(BfListBoxData); }
 // BF2.exe 0x007C3360
 TypeDescriptor* BfListBoxData::getClassType()
 {
+    // BF2.exe 0x007C3210 addInstance.
+    // BF2.exe 0x007C3220 removeInstance.
+    // BF2.exe 0x007C3230 getInstanceCount.
     static ClassTypeDescriptor<BfListBoxData, ListBoxData> type("dice::meme::BfListBoxData");
     return &type;
 }

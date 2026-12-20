@@ -15,6 +15,13 @@ namespace io { class IStream; }
 
 namespace world {
 
+#if DEDICATED && !defined(_MSC_VER)
+// [CHOSEN, not recovered] Native ABI carrier for the live ELF ramp return.
+using EffectPropertyScalar=bf2x87::Real;
+#else
+using EffectPropertyScalar=float;
+#endif
+
 // Index == the attested name-table entry (0x8988524 / 0x898853C).
 enum EffectProperty
 {
@@ -47,9 +54,9 @@ public:
     // overrides the slot with its 1545-byte version. Both recovered from ELF/PE.
     virtual bool makeScript(io::IStream*);                   // +0x08
 
-    // The one algorithm: ramp `value` across `range`, clamped [0,1]; a descending range (x >= y)
-    // inverts the ramp. 130 B, transcribed with the ELF's exact branch structure.
-    virtual float updateVar(float value, const Vec2& range); // +0x0C
+    // Clamps a ramp over the range; descending ranges invert the ramp.
+    // The native dedicated return retains the ELF's live quotient/complement.
+    virtual EffectPropertyScalar updateVar(float value, const Vec2& range); // +0x0C
 
     // The attested name tables, indexed raw - NO bounds check, as shipped.
     virtual const char* getEffectPropertyName(EffectProperty p);   // +0x10

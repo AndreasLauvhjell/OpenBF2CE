@@ -24,6 +24,17 @@ public:
     void makeScript(hfe::io::IStream* stream);
     void merge(const CameraSpring* other);
 
+    // Nonvirtual coefficient setters used by the console. Names and header
+    // placement are [INFERRED]; the member receivers and vector widths are attested.
+#if !DEDICATED
+    void setZoomDamping(const hfe::Vec3& value);
+    void setStiffness(const hfe::Vec3& value);
+    void setMove(const hfe::Vec3& value);
+    void setHit(const hfe::Vec3& value);
+    void setFire(const hfe::Vec3& value);
+    void setLook(const hfe::Vec2& value);
+#endif
+
     // Console bindings read and write these fields directly.
     /* +0x00 */ hfe::Vec3 amplitude;      // cc162
     /* +0x0C */ hfe::Vec3 zoomDamping;    // cc163

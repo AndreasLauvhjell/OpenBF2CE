@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "EntryBoatMoveToObject.h"
+#include "../AIUtils/PlanArithmetic.h"
 
 #include "BoatControl.h"
 #include "../AIBot/BotMain.h"
@@ -85,6 +86,9 @@ bool EntryBoatMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
     }
     vec3ToVec2XZ(info->getPosition(), position);
     Vec2 direction;
+#if DEDICATED && !defined(_MSC_VER)
+    const float distance = plan_arithmetic::boatDirection(point,position,direction);
+#else
     direction.x = point.x - position.x;
     direction.y = point.y - position.y;
     const float distance = std::sqrt(direction.x * direction.x + direction.y * direction.y);
@@ -94,6 +98,7 @@ bool EntryBoatMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool&
         direction.x = direction.x * inverse;
         direction.y = inverse * direction.y;
     }
+#endif
     ok = static_cast<unsigned char>(BoatControl::towardsDirection(bot, info, direction, distance, moveTo, bot->getInput(), 1e9f)) != 0;
     if (moveTo->isStuck())
     {

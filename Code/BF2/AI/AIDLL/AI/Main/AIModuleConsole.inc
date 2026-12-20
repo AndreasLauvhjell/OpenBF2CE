@@ -181,7 +181,7 @@ BF2_CC_NAME consoleObject168;
 // ConsoleClass171 AI.writeBotPlans: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x410C50, executeObjectMethod 0x410D80,
 // setArgFromString 0x410D70, getReturnValueAsString 0x410C10, D1 0x410BF0, D0 0x410BB0.
-// argc 0: dice::hfe::ai::BotManager::writeBotPlans() (slot +0x7C at 0x410DBB; ledger stop)
+// argc 0: dice::hfe::ai::BotManager::writeBotPlans() (slot +0x7C at 0x410DBB; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass171
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -456,7 +456,7 @@ BF2_CC_NAME consoleObject183;
 // ConsoleClass186 AI.addBot: method, 4..4 arguments, returns int.
 // ELF isObjectActive 0x413530, executeObjectMethod 0x413FC0,
 // setArgFromString 0x413650, getReturnValueAsString 0x4132C0, D1 0x4132A0, D0 0x413260.
-// argc 4: dice::hfe::ai::AIConsole::addBot(std::string, int, std::string, std::string) (call at 0x4140AF; ledger stop)
+// argc 4: dice::hfe::ai::AIConsole::addBot(std::string, int, std::string, std::string) (call at 0x4140AF; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass186
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -493,7 +493,7 @@ BF2_CC_NAME consoleObject186;
 // ConsoleClass187 AI.addUnspawnedBot: method, 3..3 arguments, returns int.
 // ELF isObjectActive 0x4144B0, executeObjectMethod 0x414CE0,
 // setArgFromString 0x4145D0, getReturnValueAsString 0x414240, D1 0x414220, D0 0x4141E0.
-// argc 3: dice::hfe::ai::AIConsole::addUnspawnedBot(std::string, int, std::string) (call at 0x414D80; ledger stop)
+// argc 3: dice::hfe::ai::AIConsole::addUnspawnedBot(std::string, int, std::string) (call at 0x414D80; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass187
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -559,7 +559,7 @@ BF2_CC_NAME consoleObject188;
 // ConsoleClass189 AI.updateBot: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x415560, executeObjectMethod 0x4158C0,
 // setArgFromString 0x415680, getReturnValueAsString 0x415520, D1 0x415500, D0 0x4154C0.
-// argc 1: dice::hfe::ai::AIConsole::updateBot(int) (call at 0x415901; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::updateBot(int) (call at 0x415901; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass189
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -588,7 +588,7 @@ BF2_CC_NAME consoleObject189;
 // ConsoleClass190 AI.killBotId: method, 1..1 arguments, returns std::string.
 // ELF isObjectActive 0x415C30, executeObjectMethod 0x415F90,
 // setArgFromString 0x415D50, getReturnValueAsString 0x4159F0, D1 0x415980, D0 0x415910.
-// argc 1: dice::hfe::ai::AIConsole::killBotId(int) (call at 0x415FDB; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::killBotId(int) (call at 0x415FDB; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass190
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -619,7 +619,7 @@ BF2_CC_NAME consoleObject190;
 // ConsoleClass191 AI.killBotName: method, 1..1 arguments, returns std::string.
 // ELF isObjectActive 0x416350, executeObjectMethod 0x4166F0,
 // setArgFromString 0x416470, getReturnValueAsString 0x416110, D1 0x4160A0, D0 0x416030.
-// argc 1: dice::hfe::ai::AIConsole::killBotName(std::string const&) (call at 0x416754; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::killBotName(std::string const&) (call at 0x416754; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass191
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -650,7 +650,7 @@ BF2_CC_NAME consoleObject191;
 // ConsoleClass192 AI.killAllBots: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x416870, executeObjectMethod 0x4169A0,
 // setArgFromString 0x416990, getReturnValueAsString 0x416830, D1 0x416810, D0 0x4167D0.
-// argc 0: dice::hfe::ai::AIConsole::killAllBots() (call at 0x4169D9; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::killAllBots() (call at 0x4169D9; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass192
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -677,7 +677,7 @@ BF2_CC_NAME consoleObject192;
 // ConsoleClass195 AI.botGiveOrder: method, 3..3 arguments, no result.
 // ELF isObjectActive 0x416A80, executeObjectMethod 0x4172B0,
 // setArgFromString 0x416BA0, getReturnValueAsString 0x416A40, D1 0x416A20, D0 0x4169E0.
-// argc 3: dice::hfe::ai::AIConsole::botGiveOrder(int, std::string, std::string) (call at 0x41735E; ledger stop)
+// argc 3: dice::hfe::ai::AIConsole::botGiveOrder(int, std::string, std::string) (call at 0x41735E; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass195
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -710,8 +710,8 @@ BF2_CC_NAME consoleObject195;
 // ConsoleClass196 AI.botSetWaypoints_Patrol: method, 5..6 arguments, no result.
 // ELF isObjectActive 0x417490, executeObjectMethod 0x418570,
 // setArgFromString 0x4175B0, getReturnValueAsString 0x417450, D1 0x417430, D0 0x4173F0.
-// argc 5: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x418671; ledger stop)
-// argc 6: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x418671; ledger stop)
+// argc 5: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x418671; ledger done)
+// argc 6: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x418671; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass196
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -755,8 +755,8 @@ BF2_CC_NAME consoleObject196;
 // ConsoleClass197 AI.botSetWaypoints_Patrol3d: method, 5..6 arguments, no result.
 // ELF isObjectActive 0x4187D0, executeObjectMethod 0x4198B0,
 // setArgFromString 0x4188F0, getReturnValueAsString 0x418790, D1 0x418770, D0 0x418730.
-// argc 5: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol3d(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x4199B1; ledger stop)
-// argc 6: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol3d(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x4199B1; ledger stop)
+// argc 5: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol3d(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x4199B1; ledger done)
+// argc 6: dice::hfe::ai::AIConsole::botSetWaypoints_Patrol3d(int, float, int, dice::hfe::Vec3, dice::hfe::Vec3, dice::hfe::Vec3) (call at 0x4199B1; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass197
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -800,7 +800,7 @@ BF2_CC_NAME consoleObject197;
 // ConsoleClass198 AI.botMoveTo: method, 3..3 arguments, no result.
 // ELF isObjectActive 0x419B10, executeObjectMethod 0x41A370,
 // setArgFromString 0x419C30, getReturnValueAsString 0x419AD0, D1 0x419AB0, D0 0x419A70.
-// argc 3: dice::hfe::ai::AIConsole::botMoveTo(float, dice::hfe::Vec3, int) (call at 0x41A3F0; ledger stop)
+// argc 3: dice::hfe::ai::AIConsole::botMoveTo(float, dice::hfe::Vec3, int) (call at 0x41A3F0; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass198
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -833,7 +833,7 @@ BF2_CC_NAME consoleObject198;
 // ConsoleClass199 AI.botFlyTo: method, 5..5 arguments, no result.
 // ELF isObjectActive 0x41A4A0, executeObjectMethod 0x41B150,
 // setArgFromString 0x41A5C0, getReturnValueAsString 0x41A460, D1 0x41A440, D0 0x41A400.
-// argc 5: dice::hfe::ai::AIConsole::botFlyTo(int, float, float, float, dice::hfe::Vec3) (call at 0x41B1E2; ledger stop)
+// argc 5: dice::hfe::ai::AIConsole::botFlyTo(int, float, float, float, dice::hfe::Vec3) (call at 0x41B1E2; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass199
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -1517,7 +1517,7 @@ BF2_CC_NAME consoleObject224;
 // ConsoleClass228 AI.getCurrentPitchAngle: method, 0..0 arguments, returns float.
 // ELF isObjectActive 0x422460, executeObjectMethod 0x422590,
 // setArgFromString 0x422580, getReturnValueAsString 0x422220, D1 0x422200, D0 0x4221C0.
-// argc 0: dice::hfe::ai::AIConsole::getCurrentPitchAngle() const (call at 0x4225C3; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::getCurrentPitchAngle() const (call at 0x4225C3; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass228
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -1546,7 +1546,7 @@ BF2_CC_NAME consoleObject228;
 // ConsoleClass229 AI.getCurrentYawAngle: method, 0..0 arguments, returns float.
 // ELF isObjectActive 0x422890, executeObjectMethod 0x4229C0,
 // setArgFromString 0x4229B0, getReturnValueAsString 0x422650, D1 0x422630, D0 0x4225F0.
-// argc 0: dice::hfe::ai::AIConsole::getCurrentYawAngle() const (call at 0x4229F3; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::getCurrentYawAngle() const (call at 0x4229F3; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass229
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3005,7 +3005,7 @@ BF2_CC_NAME consoleObject304;
 // ConsoleClass305 aiSettings.getBehaviour: method, 1..1 arguments, returns std::string.
 // ELF isObjectActive 0x4356B0, executeObjectMethod 0x435A10,
 // setArgFromString 0x4357D0, getReturnValueAsString 0x435470, D1 0x435400, D0 0x435390.
-// argc 1: dice::hfe::ai::AIConsole::getBehaviour(int) (call at 0x435A5B; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::getBehaviour(int) (call at 0x435A5B; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass305
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3065,8 +3065,8 @@ BF2_CC_NAME consoleObject306;
 // ConsoleClass307 aiSettings.activeBehaviourModifiers: property, 0..1 arguments, returns std::string.
 // ELF isObjectActive 0x4362D0, executeObjectMethod 0x436670,
 // setArgFromString 0x4363F0, getReturnValueAsString 0x436090, D1 0x436020, D0 0x435FB0.
-// argc 0: dice::hfe::ai::AIConsole::getActiveBehaviourModifiers() (call at 0x436755; ledger stop)
-// argc 1: dice::hfe::ai::AIConsole::setActiveBehaviourModifiers(std::string) (call at 0x4366EF; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::getActiveBehaviourModifiers() (call at 0x436755; ledger done)
+// argc 1: dice::hfe::ai::AIConsole::setActiveBehaviourModifiers(std::string) (call at 0x4366EF; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass307
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3133,7 +3133,7 @@ BF2_CC_NAME consoleObject308;
 // ConsoleClass309 aiSettings.getBehaviourModifier: method, 1..1 arguments, returns float.
 // ELF isObjectActive 0x437180, executeObjectMethod 0x437520,
 // setArgFromString 0x4372A0, getReturnValueAsString 0x436F40, D1 0x436F20, D0 0x436EE0.
-// argc 1: dice::hfe::ai::AIConsole::getBehaviourModifier(std::string) (call at 0x437583; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::getBehaviourModifier(std::string) (call at 0x437583; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass309
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3164,7 +3164,7 @@ BF2_CC_NAME consoleObject309;
 // ConsoleClass310 aiSettings.listBehaviourModifiers: method, 0..0 arguments, returns std::string.
 // ELF isObjectActive 0x437920, executeObjectMethod 0x437A50,
 // setArgFromString 0x437A40, getReturnValueAsString 0x4376E0, D1 0x437670, D0 0x437600.
-// argc 0: dice::hfe::ai::AIConsole::listBehaviourModifiers() (call at 0x437A93; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::listBehaviourModifiers() (call at 0x437A93; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass310
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3193,7 +3193,7 @@ BF2_CC_NAME consoleObject310;
 // ConsoleClass311 aiSettings.showAISettings: method, 0..0 arguments, returns std::string.
 // ELF isObjectActive 0x437E10, executeObjectMethod 0x437F40,
 // setArgFromString 0x437F30, getReturnValueAsString 0x437BD0, D1 0x437B60, D0 0x437AF0.
-// argc 0: dice::hfe::ai::AIConsole::showAISettings() (call at 0x437F83; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::showAISettings() (call at 0x437F83; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass311
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3323,7 +3323,7 @@ BF2_CC_NAME consoleObject314;
 // ConsoleClass315 aiSettings.createLODManager: method, 2..2 arguments, std::string result discarded.
 // ELF isObjectActive 0x439E80, executeObjectMethod 0x43A420,
 // setArgFromString 0x439FA0, getReturnValueAsString 0x439E40, D1 0x439E20, D0 0x439DE0.
-// argc 2: dice::hfe::ai::AIConsole::createLODManager(float, float) (call at 0x43A47E; ledger stop)
+// argc 2: dice::hfe::ai::AIConsole::createLODManager(float, float) (call at 0x43A47E; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass315
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -3443,7 +3443,7 @@ BF2_CC_NAME consoleObject318;
 // ConsoleClass319 aiSettings.sensingAgentDebug: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x43B670, executeObjectMethod 0x43B7A0,
 // setArgFromString 0x43B790, getReturnValueAsString 0x43B630, D1 0x43B610, D0 0x43B5D0.
-// argc 0: dice::hfe::ai::AIConsole::sensingAgentDebug() (call at 0x43B7D9; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::sensingAgentDebug() (call at 0x43B7D9; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass319
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4287,7 +4287,7 @@ BF2_CC_NAME consoleObject352;
 // ConsoleClass353 AIBotManager.enableBotScriptDebugger: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x444840, executeObjectMethod 0x444BA0,
 // setArgFromString 0x444960, getReturnValueAsString 0x444800, D1 0x4447E0, D0 0x4447A0.
-// argc 1: dice::hfe::ai::BotManager::enableBotScriptDebugger(bool) (slot +0xA8 at 0x444BEB; ledger stop)
+// argc 1: dice::hfe::ai::BotManager::enableBotScriptDebugger(bool) (slot +0xA8 at 0x444BEB; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass353
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4347,7 +4347,7 @@ BF2_CC_NAME consoleObject361;
 // ConsoleClass362 aiStrategy.setActiveStrategy: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x4451B0, executeObjectMethod 0x445560,
 // setArgFromString 0x4452E0, getReturnValueAsString 0x445170, D1 0x445150, D0 0x445110.
-// argc 1: dice::hfe::ai::StrategyManager::setActiveStrategy(std::string) (call at 0x4455CE; ledger stop)
+// argc 1: dice::hfe::ai::StrategyManager::setActiveStrategy(std::string) (call at 0x4455CE; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass362
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4537,7 +4537,7 @@ BF2_CC_NAME consoleObject367;
 // ConsoleClass368 aiStrategy.listStrategies: method, 0..0 arguments, returns std::string.
 // ELF isObjectActive 0x4473F0, executeObjectMethod 0x447530,
 // setArgFromString 0x447520, getReturnValueAsString 0x4471B0, D1 0x447140, D0 0x4470D0.
-// argc 0: dice::hfe::ai::StrategyManager::listStrategies() (call at 0x447570; ledger stop)
+// argc 0: dice::hfe::ai::StrategyManager::listStrategies() (call at 0x447570; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass368
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4797,7 +4797,7 @@ BF2_CC_NAME consoleObject375;
 // ConsoleClass376 aiStrategy.addRequiredPrecedingStrategy: method, 1..1 arguments, returns bool.
 // ELF isObjectActive 0x44A9E0, executeObjectMethod 0x44AD90,
 // setArgFromString 0x44AB10, getReturnValueAsString 0x44A7A0, D1 0x44A780, D0 0x44A740.
-// argc 1: dice::hfe::ai::StrategyManager::addRequiredPrecedingStrategy(std::string) (call at 0x44ADF0; ledger stop)
+// argc 1: dice::hfe::ai::StrategyManager::addRequiredPrecedingStrategy(std::string) (call at 0x44ADF0; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass376
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4828,7 +4828,7 @@ BF2_CC_NAME consoleObject376;
 // ConsoleClass377 aiStrategy.addProhibitedPrecedingStrategy: method, 1..1 arguments, returns bool.
 // ELF isObjectActive 0x44B110, executeObjectMethod 0x44B4C0,
 // setArgFromString 0x44B240, getReturnValueAsString 0x44AED0, D1 0x44AEB0, D0 0x44AE70.
-// argc 1: dice::hfe::ai::StrategyManager::addProhibitedPrecedingStrategy(std::string) (call at 0x44B520; ledger stop)
+// argc 1: dice::hfe::ai::StrategyManager::addProhibitedPrecedingStrategy(std::string) (call at 0x44B520; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass377
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4964,7 +4964,7 @@ BF2_CC_NAME consoleObject380;
 // ConsoleClass381 aiStrategy.addSpecificObjectModifier: method, 2..2 arguments, returns bool.
 // ELF isObjectActive 0x44CC80, executeObjectMethod 0x44D260,
 // setArgFromString 0x44CDB0, getReturnValueAsString 0x44CA40, D1 0x44CA20, D0 0x44C9E0.
-// argc 2: dice::hfe::ai::StrategyManager::addSpecificObjectModifier(std::string, float) (call at 0x44D2CF; ledger stop)
+// argc 2: dice::hfe::ai::StrategyManager::addSpecificObjectModifier(std::string, float) (call at 0x44D2CF; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass381
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -4997,7 +4997,7 @@ BF2_CC_NAME consoleObject381;
 // ConsoleClass382 aiStrategy.completeStrategies: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x44D3F0, executeObjectMethod 0x44D530,
 // setArgFromString 0x44D520, getReturnValueAsString 0x44D3B0, D1 0x44D390, D0 0x44D350.
-// argc 0: dice::hfe::ai::StrategyManager::completeStrategies() (call at 0x44D566; ledger stop)
+// argc 0: dice::hfe::ai::StrategyManager::completeStrategies() (call at 0x44D566; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass382
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5053,7 +5053,7 @@ BF2_CC_NAME consoleObject385;
 // ConsoleClass386 aiStrategy.setActivePrerequisite: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x44DB20, executeObjectMethod 0x44DED0,
 // setArgFromString 0x44DC50, getReturnValueAsString 0x44DAE0, D1 0x44DAC0, D0 0x44DA80.
-// argc 1: dice::hfe::ai::StrategyManager::setActivePrerequisite(std::string) (call at 0x44DF3E; ledger stop)
+// argc 1: dice::hfe::ai::StrategyManager::setActivePrerequisite(std::string) (call at 0x44DF3E; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass386
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5111,7 +5111,7 @@ BF2_CC_NAME consoleObject387;
 // ConsoleClass388 aiStrategy.listPrerequisites: method, 0..0 arguments, returns std::string.
 // ELF isObjectActive 0x44E7A0, executeObjectMethod 0x44E8E0,
 // setArgFromString 0x44E8D0, getReturnValueAsString 0x44E560, D1 0x44E4F0, D0 0x44E480.
-// argc 0: dice::hfe::ai::StrategyManager::listPrerequisites() (call at 0x44E920; ledger stop)
+// argc 0: dice::hfe::ai::StrategyManager::listPrerequisites() (call at 0x44E920; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass388
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5177,7 +5177,7 @@ BF2_CC_NAME consoleObject389;
 // ConsoleClass392 aiStrategy.setActiveCondition: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x44F1F0, executeObjectMethod 0x44F5A0,
 // setArgFromString 0x44F320, getReturnValueAsString 0x44F1B0, D1 0x44F190, D0 0x44F150.
-// argc 1: dice::hfe::ai::StrategyManager::setActiveCondition(std::string) (call at 0x44F60E; ledger stop)
+// argc 1: dice::hfe::ai::StrategyManager::setActiveCondition(std::string) (call at 0x44F60E; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass392
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5235,7 +5235,7 @@ BF2_CC_NAME consoleObject393;
 // ConsoleClass394 aiStrategy.listConditions: method, 0..0 arguments, returns std::string.
 // ELF isObjectActive 0x44FE70, executeObjectMethod 0x44FFB0,
 // setArgFromString 0x44FFA0, getReturnValueAsString 0x44FC30, D1 0x44FBC0, D0 0x44FB50.
-// argc 0: dice::hfe::ai::StrategyManager::listConditions() (call at 0x44FFF0; ledger stop)
+// argc 0: dice::hfe::ai::StrategyManager::listConditions() (call at 0x44FFF0; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass394
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5534,7 +5534,7 @@ BF2_CC_NAME consoleObject402;
 // ConsoleClass403 aiStrategy.completeConditions: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x454FC0, executeObjectMethod 0x455100,
 // setArgFromString 0x4550F0, getReturnValueAsString 0x454F80, D1 0x454F60, D0 0x454F20.
-// argc 0: dice::hfe::ai::StrategyManager::completeConditions() (call at 0x455136; ledger stop)
+// argc 0: dice::hfe::ai::StrategyManager::completeConditions() (call at 0x455136; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass403
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5598,7 +5598,7 @@ BF2_CC_NAME consoleObject404;
 // ConsoleClass407 aiStrategy.forceStrategy: method, 2..2 arguments, returns std::string.
 // ELF isObjectActive 0x455B00, executeObjectMethod 0x4560E0,
 // setArgFromString 0x455C30, getReturnValueAsString 0x4558C0, D1 0x455850, D0 0x4557E0.
-// argc 2: dice::hfe::ai::StrategyManager::forceStrategy(std::string, int) (call at 0x456159; ledger stop)
+// argc 2: dice::hfe::ai::StrategyManager::forceStrategy(std::string, int) (call at 0x456159; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass407
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -5668,8 +5668,8 @@ BF2_CC_NAME consoleObject408;
 // ConsoleClass411 aiStrategy.thresholdSpeed: property, 0..1 arguments, returns float.
 // ELF isObjectActive 0x456B30, executeObjectMethod 0x456E90,
 // setArgFromString 0x456C50, getReturnValueAsString 0x4568F0, D1 0x4568D0, D0 0x456890.
-// argc 0: dice::hfe::ai::AIConsole::getFastThreshold() (call at 0x456EF6; ledger stop)
-// argc 1: dice::hfe::ai::AIConsole::setFastThreshold(float) (call at 0x456EDB; ledger stop)
+// argc 0: dice::hfe::ai::AIConsole::getFastThreshold() (call at 0x456EF6; ledger done)
+// argc 1: dice::hfe::ai::AIConsole::setFastThreshold(float) (call at 0x456EDB; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass411
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -7577,7 +7577,7 @@ BF2_CC_NAME consoleObject474;
 // ConsoleClass476 AIStrategicArea.saveAll: method, 2..2 arguments, returns bool.
 // ELF isObjectActive 0x46FED0, executeObjectMethod 0x4704E0,
 // setArgFromString 0x46FFF0, getReturnValueAsString 0x46FC90, D1 0x46FC70, D0 0x46FC30.
-// argc 2: dice::hfe::ai::AIConsole::saveAll(std::string const&, std::string const&) (call at 0x470550; ledger stop)
+// argc 2: dice::hfe::ai::AIConsole::saveAll(std::string const&, std::string const&) (call at 0x470550; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass476
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -7610,7 +7610,7 @@ BF2_CC_NAME consoleObject476;
 // ConsoleClass477 AIStrategicArea.addAllowedUnit: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x470670, executeObjectMethod 0x470A10,
 // setArgFromString 0x470790, getReturnValueAsString 0x470630, D1 0x470610, D0 0x4705D0.
-// argc 1: dice::hfe::ai::AIConsole::addAllowedUnit(std::string const&) (call at 0x470A6D; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::addAllowedUnit(std::string const&) (call at 0x470A6D; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass477
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -7639,7 +7639,7 @@ BF2_CC_NAME consoleObject477;
 // ConsoleClass478 AIStrategicArea.addExpelledUnit: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x470B40, executeObjectMethod 0x470EE0,
 // setArgFromString 0x470C60, getReturnValueAsString 0x470B00, D1 0x470AE0, D0 0x470AA0.
-// argc 1: dice::hfe::ai::AIConsole::addExpelledUnit(std::string const&) (call at 0x470F3D; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::addExpelledUnit(std::string const&) (call at 0x470F3D; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass478
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -7668,7 +7668,7 @@ BF2_CC_NAME consoleObject478;
 // ConsoleClass479 AIStrategicArea.addLandingZoneUnit: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x471010, executeObjectMethod 0x4713B0,
 // setArgFromString 0x471130, getReturnValueAsString 0x470FD0, D1 0x470FB0, D0 0x470F70.
-// argc 1: dice::hfe::ai::AIConsole::addLandingZoneUnit(std::string const&) (call at 0x47140D; ledger stop)
+// argc 1: dice::hfe::ai::AIConsole::addLandingZoneUnit(std::string const&) (call at 0x47140D; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass479
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8095,7 +8095,11 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
         if (m_argCount == 0)
         {
             m_hasReturnValue = true;
-            m_returnValue = getActiveMapContainer()->getMaxSlope();
+#if DEDICATED && !defined(_MSC_VER)
+            m_returnValue = bf2x87::store(getActiveMapContainer()->getMaxSlope());
+#else
+            m_returnValue = static_cast<float>(getActiveMapContainer()->getMaxSlope());
+#endif
         }
         else if (m_argCount == 1)
         {
@@ -8657,7 +8661,7 @@ BF2_CC_NAME consoleObject524;
 // ConsoleClass525 AIPathFinding.saveQuadTrees: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x47AFC0, executeObjectMethod 0x47B0F0,
 // setArgFromString 0x47B0E0, getReturnValueAsString 0x47AF80, D1 0x47AF60, D0 0x47AF20.
-// argc 0: dice::hfe::ai::AIPathfinding::saveQuadTrees() (slot +0x28 at 0x47B12B; ledger stop)
+// argc 0: dice::hfe::ai::AIPathfinding::saveQuadTrees() (slot +0x28 at 0x47B12B; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass525
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8711,7 +8715,7 @@ BF2_CC_NAME consoleObject526;
 // ConsoleClass527 AIPathFinding.loadGTSData: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x47B3E0, executeObjectMethod 0x47B510,
 // setArgFromString 0x47B500, getReturnValueAsString 0x47B3A0, D1 0x47B380, D0 0x47B340.
-// argc 0: dice::hfe::ai::AIPathfinding::loadGTSData() (slot +0x30 at 0x47B54B; ledger stop)
+// argc 0: dice::hfe::ai::AIPathfinding::loadGTSData() (slot +0x30 at 0x47B54B; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass527
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8738,7 +8742,7 @@ BF2_CC_NAME consoleObject527;
 // ConsoleClass528 AIPathFinding.exportGTSMeshes: method, 0..0 arguments, returns bool.
 // ELF isObjectActive 0x47B7F0, executeObjectMethod 0x47B920,
 // setArgFromString 0x47B910, getReturnValueAsString 0x47B5B0, D1 0x47B590, D0 0x47B550.
-// argc 0: dice::hfe::ai::AIPathfinding::exportGTSMeshes() const (slot +0x34 at 0x47B955; ledger stop)
+// argc 0: dice::hfe::ai::AIPathfinding::exportGTSMeshes() const (slot +0x34 at 0x47B955; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass528
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8767,7 +8771,7 @@ BF2_CC_NAME consoleObject528;
 // ConsoleClass529 AIPathFinding.exportGTSMeshesWithinBoundary: method, 2..2 arguments, returns bool.
 // ELF isObjectActive 0x47BC20, executeObjectMethod 0x47C280,
 // setArgFromString 0x47BD40, getReturnValueAsString 0x47B9E0, D1 0x47B9C0, D0 0x47B980.
-// argc 2: dice::hfe::ai::AIPathfinding::exportGTSMeshesWithinBoundary(dice::hfe::Vec2 const&, dice::hfe::Vec2 const&) const (slot +0x38 at 0x47C2E1; ledger stop)
+// argc 2: dice::hfe::ai::AIPathfinding::exportGTSMeshesWithinBoundary(dice::hfe::Vec2 const&, dice::hfe::Vec2 const&) const (slot +0x38 at 0x47C2E1; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass529
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8837,7 +8841,7 @@ BF2_CC_NAME consoleObject530;
 // ConsoleClass531 AIPathFinding.drawDynamicAIObjects: method, 0..0 arguments, no result.
 // ELF isObjectActive 0x47CA30, executeObjectMethod 0x47CB60,
 // setArgFromString 0x47CB50, getReturnValueAsString 0x47C9F0, D1 0x47C9D0, D0 0x47C990.
-// argc 0: dice::hfe::ai::AIPathfinding::drawDynamicAIObjects() const (slot +0x48 at 0x47CB9B; ledger stop)
+// argc 0: dice::hfe::ai::AIPathfinding::drawDynamicAIObjects() const (slot +0x48 at 0x47CB9B; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass531
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8904,7 +8908,7 @@ BF2_CC_NAME consoleObject537;
 // ELF isObjectActive 0x47D4C0, executeObjectMethod 0x47D820,
 // setArgFromString 0x47D5E0, getReturnValueAsString 0x47D280, D1 0x47D260, D0 0x47D220.
 // argc 0: dice::hfe::ai::AISettings::getDraw() const (slot +0x80 at 0x47D894; ledger done)
-// argc 1: dice::hfe::ai::AISettings::setDraw(bool) (slot +0x138 at 0x47D875; ledger stop)
+// argc 1: dice::hfe::ai::AISettings::setDraw(bool) (slot +0x138 at 0x47D875; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass538
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -8941,7 +8945,7 @@ BF2_CC_NAME consoleObject538;
 // ELF isObjectActive 0x47DB50, executeObjectMethod 0x47DEB0,
 // setArgFromString 0x47DC70, getReturnValueAsString 0x47D910, D1 0x47D8F0, D0 0x47D8B0.
 // argc 0: dice::hfe::ai::AIPathfinding::getActivatePathfindingDebugTool() const (slot +0x108 at 0x47DF24; ledger done)
-// argc 1: dice::hfe::ai::AIPathfinding::setActivatePathfindingDebugTool(bool) (slot +0x104 at 0x47DF05; ledger stop)
+// argc 1: dice::hfe::ai::AIPathfinding::setActivatePathfindingDebugTool(bool) (slot +0x104 at 0x47DF05; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass539
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -9080,7 +9084,7 @@ BF2_CC_NAME consoleObject542;
 // ConsoleClass543 AIDebug.tryPath: method, 2..2 arguments, no result.
 // ELF isObjectActive 0x47F250, executeObjectMethod 0x47F930,
 // setArgFromString 0x47F370, getReturnValueAsString 0x47F210, D1 0x47F1F0, D0 0x47F1B0.
-// argc 2: dice::hfe::ai::AIPathfinding::tryPath(dice::hfe::Vec3 const&, dice::hfe::Vec3 const&) (slot +0xF4 at 0x47F9B2; ledger stop)
+// argc 2: dice::hfe::ai::AIPathfinding::tryPath(dice::hfe::Vec3 const&, dice::hfe::Vec3 const&) (slot +0xF4 at 0x47F9B2; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass543
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -9111,7 +9115,7 @@ BF2_CC_NAME consoleObject543;
 // ConsoleClass544 AIDebug.tryClusterPath: method, 2..2 arguments, no result.
 // ELF isObjectActive 0x47FA60, executeObjectMethod 0x480140,
 // setArgFromString 0x47FB80, getReturnValueAsString 0x47FA20, D1 0x47FA00, D0 0x47F9C0.
-// argc 2: dice::hfe::ai::AIPathfinding::tryClusterPath(dice::hfe::Vec3 const&, dice::hfe::Vec3 const&) (slot +0xF8 at 0x4801C2; ledger stop)
+// argc 2: dice::hfe::ai::AIPathfinding::tryClusterPath(dice::hfe::Vec3 const&, dice::hfe::Vec3 const&) (slot +0xF8 at 0x4801C2; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass544
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -9144,7 +9148,7 @@ SetConsoleClassDefaults AIOrderfullAccessSetConsoleClassDefaults("AIOrder", 2, 0
 // ConsoleClass551 AIOrder.createPatrolPath: method, 3..3 arguments, no result.
 // ELF isObjectActive 0x480270, executeObjectMethod 0x480A50,
 // setArgFromString 0x480390, getReturnValueAsString 0x480230, D1 0x480210, D0 0x4801D0.
-// argc 3: dice::hfe::ai::UserOrderManager::createPatrolPath(std::string const&, dice::hfe::ai::CombatStrengthType, int) (call at 0x480ABF; ledger stop)
+// argc 3: dice::hfe::ai::UserOrderManager::createPatrolPath(std::string const&, dice::hfe::ai::CombatStrengthType, int) (call at 0x480ABF; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass551
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
@@ -9317,7 +9321,7 @@ BF2_CC_NAME consoleObject556;
 // ConsoleClass559 AIOrder.createGuardPosition: method, 5..5 arguments, no result.
 // ELF isObjectActive 0x482440, executeObjectMethod 0x483100,
 // setArgFromString 0x482560, getReturnValueAsString 0x482400, D1 0x4823E0, D0 0x4823A0.
-// argc 5: dice::hfe::ai::UserOrderManager::createGuardPosition(std::string const&, dice::hfe::Vec2 const&, dice::hfe::ai::CombatStrengthType, int, int) (call at 0x483199; ledger stop)
+// argc 5: dice::hfe::ai::UserOrderManager::createGuardPosition(std::string const&, dice::hfe::Vec2 const&, dice::hfe::ai::CombatStrengthType, int, int) (call at 0x483199; ledger done)
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClass559
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl

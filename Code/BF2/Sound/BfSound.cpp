@@ -49,6 +49,15 @@ float toMB(unsigned int bytes)
 {
     return static_cast<float>(bytes) * 0.00000095367431640625f;
 }
+
+// ELF 0x083D6AC0.
+const char* qualityToString(dice::hfe::SoundQuality quality)
+{
+    if (quality == 0) return "High";
+    if (quality == 1) return "Medium";
+    if (quality == 2) return "Low";
+    return "Unknown";
+}
 }
 
 namespace dice {
@@ -141,14 +150,6 @@ inline float clampf(float value, float low, float high)
     return v;
 }
 
-// the quality names the stats overlay prints.
-const char* qualityName(int quality)
-{
-    if (quality == 0) return "High";
-    if (quality == 1) return "Medium";
-    if (quality == 2) return "Low";
-    return "Unknown";
-}
 
 // Filters obstruction rays: reject soldiers, objects without collision, and the listener's vehicle root.
 class SoundObstructionPredicator : public world::ObjectPredicator     // [CHOSEN] name
@@ -982,7 +983,7 @@ void BfSound::drawStats()
     if (stats)
     {
         lines.push_back(formatString("Provider            : %s", stats->providerInfo));
-        lines.push_back(formatString("Quality Level       : %s", qualityName(engine()->getQualityLevel())));
+        lines.push_back(formatString("Quality Level       : %s", qualityToString(static_cast<SoundQuality>(engine()->getQualityLevel()))));
         lines.push_back(formatString("Playing samples     : %u", stats->playing));
         lines.push_back(formatString("Active samples      : %u", stats->waiting));
         lines.push_back(formatString("Inactive samples    : %u", stats->delayed));
@@ -1537,3 +1538,6 @@ ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundC
 
 } // namespace hfe
 } // namespace dice
+
+// ELF 0x083D94C4: final defaults of this original TU.
+BF2_CONSOLE_OBJECT("Sound", 2, 17)

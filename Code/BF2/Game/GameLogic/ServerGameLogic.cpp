@@ -1065,20 +1065,24 @@ void ServerGameLogic::playEffect(Vec3, const world::IObjectTemplate*, Vec3)
 {
 }
 
-// : a TU-static std::vector<IObject*> (0x8AAC718, guarded by 0x8AAC710) is sized to
-// `count` and filled with objects created at the origin - createObjectOnAllClients(template,
-// (0,0,0), (0,0,0), true, 0, 0). The vector is the function's own; nothing returns it (the ELF
-// returns its address in eax, an artifact of the last store).
-void ServerGameLogic::spawnMultipleObjects(const world::IObjectTemplate* objectTemplate, int count)
+// ELF 0x080FBFF0: resize dummy, fill it with objects created at the origin, return it.
+// The size comparison is unsigned (0x080FC023); negative counts are not clamped.
+// Retail _M_fill_insert (0x08105544..0x08105616) has no length guard: its
+// 32-bit capacity addition and byte shift can wrap before allocation/fill.
+// Native STL resize rejects negative counts with length_error instead; retain
+// the source operation rather than reproducing the old allocator's unsafe writes.
+// [INFERRED] Reference and constness; see IGameLogic's return contract.
+const std::vector<world::IObject*>& ServerGameLogic::spawnMultipleObjects(const world::IObjectTemplate* objectTemplate, int count)
 {
-    static std::vector<world::IObject*> spawned;    // ds:0x8AAC718
-    spawned.resize(count > 0 ? (size_t)count : 0u);
+    static std::vector<world::IObject*> dummy;      // ds:0x8AAC718
+    dummy.resize(count);
     for (int i = 0; i < count; ++i)
     {
         Vec3 zero;
         zero.x = zero.y = zero.z = 0.0f;
-        spawned[i] = game->createObjectOnAllClients(objectTemplate, zero, zero, true, 0, 0);
+        dummy[i] = game->createObjectOnAllClients(objectTemplate, zero, zero, true, 0, 0);
     }
+    return dummy;
 }
 
 // : the by-name form does nothing on the server (`return 0`).
@@ -2430,11 +2434,10 @@ void ServerGameLogic::setDefaultNumberOfTickets(unsigned int team, unsigned int 
         m_defaultNumberOfTickets[team - 1] = tickets;
 }
 
-// The per-team size->tickets maps at ds:0x8AAC718 - three 12-byte
-// std::map<unsigned int, unsigned int> values in a row, indexed BY team (slot 0 unused).
-namespace {
-std::map<unsigned int, unsigned int> g_defaultTicketsBySize[3];   // ds:0x8AAC718 [team]
-} // namespace
+// Per-team size-to-ticket maps. Only teams 1 and 2 have storage.
+// 0x08103916 uses 0x08AAC718 + team * 12; 0x08AAC718 itself is dummy above.
+// ELF local symbol dice::hfe::m_startTicketsPerSetup at 0x08AAC724: two maps.
+static std::map<unsigned int, unsigned int> m_startTicketsPerSetup[2];
 
 // setDefaultNumberOfTicketsEx - ELF 0x81038D0 (161 B), PE 0x457A30. Teams outside 1/2 are
 // ignored. A repeated max-player threshold overwrites its ticket count; no duplicate node remains.
@@ -2444,7 +2447,7 @@ void ServerGameLogic::setDefaultNumberOfTicketsEx(unsigned int maxPlayers, unsig
     if (team - 1 <= 1)
     {
         std::pair<std::map<unsigned int, unsigned int>::iterator, bool> inserted =
-            g_defaultTicketsBySize[team].insert(std::make_pair(maxPlayers, tickets));
+            m_startTicketsPerSetup[team - 1].insert(std::make_pair(maxPlayers, tickets));
         if (!inserted.second)
             inserted.first->second = tickets;
     }
@@ -2457,7 +2460,7 @@ unsigned int ServerGameLogic::getDefaultNumberOfTicketsEx(unsigned int maxPlayer
     if (team - 1 > 1)
         return 0;
 
-    const std::map<unsigned int, unsigned int>& bySize = g_defaultTicketsBySize[team];
+    const std::map<unsigned int, unsigned int>& bySize = m_startTicketsPerSetup[team - 1];
     if (bySize.empty())
         return m_defaultNumberOfTickets[team - 1];
     if (bySize.size() == 1)
@@ -2698,6 +2701,7 @@ PyObject* sgl_endGame(PyObject*, PyObject* args)
 
 // sgl_getControlPointsInGroup - ELF 0x81550D0 (271 B), PE 0x534280. The host wrapper is complete
 // and typed; its concrete GameLogic::getControlPointsInGroup backing call is recovered too.
+// BF2.exe 0x00590960; dedicated PE 0x00534280.
 PyObject* sgl_getControlPointsInGroup(PyObject*, PyObject* args)
 {
     int group = 0;
@@ -2719,6 +2723,8 @@ PyObject* sgl_getControlPointsInGroup(PyObject*, PyObject* args)
 
 // sgl_getModDirectory - ELF 0x81558A0 (240 B), PE 0x5330F0 (138 B). The setting default is the
 // empty string, not "mods/bf2" (several other consumers deliberately use a different default).
+// BF2.exe 0x0058F720; bf2_w32ded.exe 0x005330F0.
+// The dedicated frame additionally saves/checks its compiler security cookie.
 PyObject* sgl_getModDirectory(PyObject*, PyObject*)
 {
     const std::string value = settings->stringGet(std::string("GSModDirectory"), std::string());
@@ -2727,6 +2733,8 @@ PyObject* sgl_getModDirectory(PyObject*, PyObject*)
 
 // sgl_getMapName - ELF 0x8155990 (293 B), PE 0x533180 (168 B). Prefer live game state; before a
 // map is live, fall back to the GSLoadLevel request using the shipped empty default.
+// BF2.exe 0x0058F7A0; bf2_w32ded.exe 0x00533180.
+// The dedicated frame additionally saves/checks its compiler security cookie.
 PyObject* sgl_getMapName(PyObject*, PyObject*)
 {
     std::string value = game->getCurrentMapName();

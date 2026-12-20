@@ -167,6 +167,11 @@ def summary(rows):
              "`status` records the source review, not merely whether a source body exists. "
              f"The verdicts describe the source at the `commit` value: {review_commits(rows)}. "
              "Later fixes are not reflected yet. Bytes are retail function sizes, not source-code sizes.", "",
+             "`diff_pairs.py --apply-normalization` can correct an imported `diff` kind to `same` "
+             "after complete image-bound byte/mask comparisons and the current fixed-seed instruction hold-out. "
+             "The original scope and results are in [diff-kinds-summary.md](diff-kinds-summary.md). "
+             "Normalization changes only `kind`; it preserves the historical source verdict and commit. "
+             "It supplies no source identity or equivalence proof for referenced objects and callees.", "",
              "## Columns", ""]
     lines += table(["Column", "Meaning"], [
         ("image", "Retail image, always BF2.exe."), ("address", "Client function entry, hexadecimal."),

@@ -69,22 +69,53 @@ float LatencyCompensation::getLocalLatency(IPlayer* player)
 // Returns zero when disabled; otherwise adds default latency and clamps only the upper
 // bound. Negative results remain negative. Unlike getLatency, debug latency cannot
 // override the disabled state here.
-float LatencyCompensation::convertLatency(float latency)
+LiveScalar LatencyCompensation::convertLatency(float latency)
 {
     if (!m_isEnabled)
         return 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0835C694..0835C6A6: FCMOVNBE selects the maximum only for
+    // ordered overflow. The sum remains live, including on unordered input.
+    const auto result=bf2x87::add(bf2x87::wide(latency),bf2x87::wide(*g_defaultLatency));
+    return bf2x87::greater(result,bf2x87::wide(*g_maxLatency)) ? bf2x87::wide(*g_maxLatency) : result;
+#else
     latency += *g_defaultLatency;
     if (latency > *g_maxLatency)
         return *g_maxLatency;
     return latency;
+#endif
 }
 
 // Returns player compensation with an upper bound only; negative results remain possible.
 // Positive debug latency overrides disabled state. Otherwise remote players use ping/interpolation
 // and local players use getLocalLatency; disabled or null players return zero.
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real LatencyCompensation::getLatencyLive(IPlayer* player)
+{
+    // ELF 0835C5B0..0835C673: only the interpolation call spills the ping product.
+    using namespace bf2x87;
+    Real latency=wide(*g_debugLatency);
+    if (greaterEqual(wide(0),latency)) {
+        if (!m_isEnabled || !player) return wide(0);
+        if (player->getIsRemote()) {
+            latency=mul(mul(wide(static_cast<uint32_t>(player->getPing())),wide(*g_pingFactor)),wide(0.001f));
+            if (*g_useClientWindow) {
+                const float saved=store(latency);
+                const uint32_t interpolation=player->getInterpolationTime();
+                latency=add(wide(saved),mul(wide(interpolation),wide(0.001f)));
+            } else latency=add(latency,wide(*g_defaultLatency));
+            latency=add(latency,wide(m_extraLatency));   // [CHOSEN, not recovered] openbf2.sv.latencyCompExtra
+        } else latency=wide(getLocalLatency(player));
+    }
+    return greater(latency,wide(*g_maxLatency)) ? wide(*g_maxLatency) : latency;
+}
+#endif
 float LatencyCompensation::getLatency(IPlayer* player)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store(getLatencyLive(player));
+#else
     float latency = *g_debugLatency;
     if (latency <= 0.0f)
     {
@@ -110,6 +141,7 @@ float LatencyCompensation::getLatency(IPlayer* player)
     if (latency > *g_maxLatency)
         return *g_maxLatency;
     return latency;
+#endif
 }
 
 } // namespace world

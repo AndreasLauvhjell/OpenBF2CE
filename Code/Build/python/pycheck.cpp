@@ -3,6 +3,7 @@
 // Build: Code\Build\python\build_python.cmd [x86|x64]
 #include <Python.h>
 #include <cstdio>
+#include <cstring>
 
 static_assert(sizeof(void*) == SIZEOF_VOID_P, "Python headers and consumer pointer width disagree");
 
@@ -69,10 +70,34 @@ int main(int argc, char** argv)
     // The game supplies its own Python library paths.
     Py_NoSiteFlag = 1;
 
+#if defined(BF2_PYTHON_FIXED_PATHS)
+    // The POSIX library uses retail's hardcode_getpath.c, independently of host environment.
+    if (std::strcmp(Py_GetPath(), "pylib-2.3.4.zip:scripts") != 0 ||
+        std::strcmp(Py_GetPrefix(), "<prefix>") != 0 ||
+        std::strcmp(Py_GetExecPrefix(), "<exec prefix>") != 0 ||
+        std::strcmp(Py_GetProgramFullPath(), "<full path>") != 0)
+        return 1;
+#endif
     Py_Initialize();
     printf("Py_IsInitialized    %d\n", Py_IsInitialized());
     if (!Py_IsInitialized() || !checkPointersAndData())
         return 1;
+#if defined(BF2_PYTHON_FIXED_PATHS)
+    if (PyRun_SimpleString(
+            "import sys\n"
+            "assert sys.path == ['pylib-2.3.4.zip', 'scripts']\n"
+            "assert sys.prefix == '<prefix>'\n"
+            "assert sys.exec_prefix == '<exec prefix>'\n"
+            "assert sys.executable == '<full path>'\n"
+            "print 'retail fixed Python paths ok'\n") != 0)
+        return 1;
+    if (argc > 1 && std::strcmp(argv[1], "--paths-only") == 0)
+    {
+        Py_Finalize();
+        printf("python path check complete (no sockets).\n");
+        return 0;
+    }
+#endif
     // The build supplies staged upstream library modules for builtin cPickle's copy_reg import.
     // A standalone invocation retains the original no-stdlib smoke coverage.
     if (argc > 1)

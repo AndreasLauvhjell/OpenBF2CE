@@ -28,6 +28,7 @@ AnimationComp::AnimationComp(AnimationCompTemplate* objectTemplate)
     WeaponComp::m_refCount = 1;
 }
 
+// BF2.exe 0x0067D290; dedicated PE 0x00623930; ELF D0 0x08279CC0.
 AnimationComp::~AnimationComp()
 {
 }
@@ -95,6 +96,7 @@ void AnimationComp::updateOnFiring(FireState)
 {
 }
 
+// BF2.exe 0x0067D310; bf2_w32ded.exe 0x00623900.
 AnimationCompTemplate::AnimationCompTemplate()
     : m_animateOnZoom(true)
 {

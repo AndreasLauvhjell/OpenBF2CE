@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 
 from constructor_defaults import ELF_SHA256, ROOT
-from constructor_reads import is_constructor, load_listing, primary_ancestors, template_receivers
+from constructor_reads import is_constructor, load_listing, primary_ancestors, template_receivers, reader_this_word
 from constructor_stores import Image, extract, graph, memory
 
 
@@ -228,7 +228,8 @@ class Analyzer:
                     self.leaf(instruction.target)
             self.bodies[address] = instructions, extract(
                 instructions, self.image, include_reads=True,
-                audit_provenance=True, call_returns=self.returns)
+                audit_provenance=True, call_returns=self.returns,
+                this_word=reader_this_word(self.image, address, instructions))
         return self.bodies[address]
 
     def effect(self, address, offset, width, depth=None, active=(), stop=None):

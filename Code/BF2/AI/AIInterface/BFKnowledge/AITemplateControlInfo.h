@@ -31,6 +31,11 @@ public:
     // each: degrees in, each component clamped to [-pi, pi] radians.
     void setCameraRelativeMinRotationDeg(const Vec3& degrees);
     void setCameraRelativeMaxRotationDeg(const Vec3& degrees);
+#if !DEDICATED
+    // Client readers load these coefficients through x87 before returning.
+    float getProportionalConstant() const;
+    float getDerivativeConstant() const;
+#endif
 
     /* +0x04 */ float m_throttleSensitivity;            // 0
     /* +0x08 */ float m_pitchSensitivity;               // 0

@@ -77,6 +77,9 @@ public:
     virtual bool isPrecaching() const;
 
     virtual void playEffect(Vec3 position, const world::IObjectTemplate* effect, Vec3 direction);
+    virtual const std::vector<world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate*, int);
+    // ELF 0x080D9AA0 returns zero. [INFERRED] int: no caller establishes the exact type.
+    int reportMapEntitlement(const char*, const char*, int);
     virtual void checkPlayerTriggers(world::IPlayer* player, world::IObject* object,
                                      io::PlayerInput input, bool flag);
     using IGameLogic::spawnObject;

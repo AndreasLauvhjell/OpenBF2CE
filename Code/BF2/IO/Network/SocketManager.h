@@ -19,7 +19,7 @@ public:
 
     // Preserve virtual order, with the destructor last. listen receives the port inside the address string.
     virtual bool init();                                    // +0x00
-    virtual void close();                                   // +0x04  0x847D4A0,  5 B - empty
+    virtual void close();                                   // +0x04; Windows WSACleanup, POSIX empty
     virtual std::string getHostName();                      // +0x08
     // ELF 0x847D550 / PE 0x672360 return the allocated socket or null, not a flag.
     virtual ISocket* connect(const std::string& address, bool); // +0x0C  176 B
@@ -42,7 +42,7 @@ extern SocketManager* socketManager;
 
 // Allocates and publishes the socket-manager singleton, returning its pointer.
 SocketManager* setSocketManager();
-// Closes and deletes the socket manager, then clears the global pointer.
+// Closes the socket manager and deallocates it without running its destructor.
 void shutdownSocketManager();
 
 } // namespace io

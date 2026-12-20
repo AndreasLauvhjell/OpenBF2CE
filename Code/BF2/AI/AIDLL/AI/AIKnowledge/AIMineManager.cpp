@@ -1,6 +1,8 @@
 // Source placement: AIDLL_r.dll __FILE__ "Code\BF2\AI\AIDLL\AI\AIKnowledge\AIMineManager.cpp" (asserts in 0x100B3B60 / 0x100B3C60).
 // static init: ELF 0x2E17C0 (__tcf_0 0x2E1820, _GLOBAL__I 0x2E1850): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
+#include "../AIUtils/LibraryArgumentArithmetic.h"
 
 #include "AIMineManager.h"
 
@@ -342,9 +344,16 @@ unsigned int AIMineManager::findSeedPolygonForAPMine(MineInfo& info)
         const float distance = static_cast<float>(step);
 
         Vec3 probe;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 002E0525..002E055D: non-popping product stores precede live translation sums.
+        probe.x=bf2x87::store(bf2x87::wide(info.m_transform.m[8])*bf2x87::wide(distance)+bf2x87::wide(info.m_transform.m[12]));
+        probe.y=bf2x87::store(bf2x87::wide(distance)*bf2x87::wide(info.m_transform.m[9])+bf2x87::wide(info.m_transform.m[13]));
+        probe.z=bf2x87::store(bf2x87::wide(distance)*bf2x87::wide(info.m_transform.m[10])+bf2x87::wide(info.m_transform.m[14]));
+#else
         probe.x = info.m_transform.m[8]  * distance + info.m_transform.m[12];
         probe.y = info.m_transform.m[9]  * distance + info.m_transform.m[13];
         probe.z = info.m_transform.m[10] * distance + info.m_transform.m[14];
+#endif
 
         IAIPathfinding::instance->getPolygon(probe, info.m_mineType, seed, info.m_quadTree, 1);
 
@@ -372,11 +381,37 @@ unsigned int AIMineManager::findSeedPolygonForATMine(MineInfo& info)
         probe.y = info.m_transform.m[13];
         probe.z = info.m_transform.m[14];
 
+#if DEDICATED && !defined(_MSC_VER)
+        const float angle = library_argument_arithmetic::mineProbeAngle(random->next());
+        const float distance = library_argument_arithmetic::mineProbeDistance(info.m_radius, random->next());
+        // ELF 002E0738..002E0773: store sine-axis products before COSF.
+        // The cosine direction and distance products have non-popping scratch
+        // stores before the final coordinate sums at 002E07ED..002E080B.
+        using namespace bf2x87;
+        const Real sine = libSinf(angle); // ELF 002E0738
+        const float sx = store(mul(wide(1), sine));
+        const float syz = store(mul(sine, wide(0)));
+        const Real cosine = libCosf(angle); // ELF 002E0776
+        const Real zeroCosine = mul(wide(0), cosine);
+        const Real dirX = add(wide(sx), zeroCosine);
+        const Real dirY = add(zeroCosine, wide(syz));
+        const Real dirZ = add(mul(wide(1), cosine), wide(syz));
+        (void)store(dirX);
+        (void)store(dirY);
+        (void)store(dirZ);
+        probe.x = store(add(mul(dirX, wide(distance)), wide(probe.x)));
+        probe.y = store(add(mul(dirY, wide(distance)), wide(probe.y)));
+        probe.z = store(add(mul(dirZ, wide(distance)), wide(probe.z)));
+#else
         const double angle = static_cast<double>(random->nextFloat()) * 2.0 * 3.1415927;
         const float distance = (info.m_radius - 2.0f) * random->nextFloat() + 2.0f;
-
-        probe.x += static_cast<float>(sinf(static_cast<float>(angle))) * distance;
-        probe.z += static_cast<float>(cosf(static_cast<float>(angle))) * distance;
+        probe.x += static_cast<float>(
+sinf
+(static_cast<float>(angle))) * distance;
+        probe.z += static_cast<float>(
+cosf
+(static_cast<float>(angle))) * distance;
+#endif
 
         IAIPathfinding::instance->getPolygon(probe, info.m_mineType, seed, info.m_quadTree, 1);
         ++attempts;
@@ -473,8 +508,41 @@ void AIMineManager::minePlaced(MineType type, unsigned int id, const Mat4& trans
         static float angle = 22.5f;
 
         const float radians = 0.017453292f * angle;
-        const float s = sinf(radians);
-        const float c = cosf(radians);
+        const float s =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored // ELF 002DFF42
+#else
+sinf
+#endif
+(radians);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 002DFF58..002E00E5: only the cosine's Y product spills
+        // before the corner sums. The second X product is evaluated again.
+        using namespace bf2x87;
+        const Real c = libCosf(radians); // ELF 002DFF58
+        const float cy = store(mul(wide(transform.m[9]), c));
+        const Real cx = mul(wide(transform.m[8]), c);
+        const Real sx = mul(wide(transform.m[0]), wide(s));
+        const Real sy = mul(wide(transform.m[1]), wide(s));
+        const Real sz = mul(wide(transform.m[2]), wide(s));
+        const Real cz = mul(wide(transform.m[10]), c);
+        Vec3 corner1;
+        corner1.x = store(add(mul(add(cx, sx), wide(radius)), wide(transform.m[12])));
+        corner1.y = store(add(mul(add(sy, wide(cy)), wide(radius)), wide(transform.m[13])));
+        corner1.z = store(add(mul(add(sz, cz), wide(radius)), wide(transform.m[14])));
+        const Real secondCx = mul(c, wide(transform.m[8]));
+        (void)store(cz);
+        (void)store(secondCx);
+        const Real secondSy = mul(wide(transform.m[1]), wide(s));
+        const Real secondSz = mul(wide(transform.m[2]), wide(s));
+        Vec3 corner2;
+        corner2.x = store(add(mul(sub(secondCx, sx), wide(radius)), wide(transform.m[12])));
+        corner2.y = store(add(mul(sub(wide(cy), secondSy), wide(radius)), wide(transform.m[13])));
+        corner2.z = store(add(mul(sub(cz, secondSz), wide(radius)), wide(transform.m[14])));
+#else
+        const float c =
+cosf
+(radians);
 
         Vec3 corner1;
         corner1.x = (transform.m[8]  * c + transform.m[0] * s) * radius + transform.m[12];
@@ -485,6 +553,7 @@ void AIMineManager::minePlaced(MineType type, unsigned int id, const Mat4& trans
         corner2.x = (transform.m[8]  * c - transform.m[0] * s) * radius + transform.m[12];
         corner2.y = (transform.m[9]  * c - transform.m[1] * s) * radius + transform.m[13];
         corner2.z = (transform.m[10] * c - transform.m[2] * s) * radius + transform.m[14];
+#endif
 
         m_settlingMines.insert(std::make_pair(id, MineInfo(id, type, transform, corner1, corner2)));
     }

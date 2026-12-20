@@ -8,6 +8,7 @@
 #include <math.h>
 
 #include "Mat4.h"
+#include "../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -64,11 +65,50 @@ void sphericalWeights(float cosine, float t, bf2x87::Real& first, bf2x87::Real& 
 #endif
 }
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 083B89D9..083B89EF / 083B8A46..083B8A52 / 083B8B22..083B8B36.
+bf2x87::Real quaternionRoot(bf2x87::Real value)
+{
+    const auto root = bf2x87::squareRoot(value);
+    return bf2x87::isNaN(root) ? bf2x87::wide(::sqrtf(bf2x87::store(value))) : root;
+}
+#endif
 } // namespace
 
 // See the header for the shape and for the one shipped oddity.
 void Quat::fromMat(const Mat4& m)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083B89A0..083B8BCE: trace, root, reciprocal and normalization stay live.
+    using namespace bf2x87;
+    const Real trace=add(add(wide(m.m[0]),wide(m.m[5])),wide(m.m[10]));
+    if (greater(trace,wide(0))) {
+        const Real s=quaternionRoot(add(trace,wide(1)));
+        const Real t=div(wide(0.5f),s);
+        w=store(mul(wide(0.5f),s));
+        x=store(mul(sub(wide(m.m[9]),wide(m.m[6])),t));
+        y=store(mul(sub(wide(m.m[2]),wide(m.m[8])),t));
+        z=store(mul(sub(wide(m.m[4]),wide(m.m[1])),t));
+    } else {
+        int i=m.m[5]>m.m[0] ? 1 : 0;
+        if (m.m[10]>m.m[5*i]) i=2;
+        const int j=nxt[i],k=nxt[j];
+        Real s=quaternionRoot(add(sub(wide(m.m[5*i]),add(wide(m.m[5*k]),wide(m.m[5*j]))),wide(1)));
+        float* const q=&x;
+        q[i]=store(mul(s,wide(0.5f)));
+        if (greater(bf2x87::abs(s),wide(0x1p-22f))) s=div(wide(0x1p-1f),s);
+        w=store(mul(sub(wide(m.m[4*k+j]),wide(m.m[4*j+k])),s));
+        q[j]=store(mul(add(wide(m.m[4*i+j]),wide(m.m[4*j+i])),s));
+        q[k]=store(mul(add(wide(m.m[4*i+k]),wide(m.m[4*k+i])),s));
+    }
+    const Real length=quaternionRoot(add(add(add(mul(wide(w),wide(w)),mul(wide(x),wide(x))),
+        mul(wide(y),wide(y))),mul(wide(z),wide(z))));
+    // JBE takes normalization for unordered length as well.
+    if (!greater(wide(0x1p-23f),length)) {
+        w=store(div(wide(w),length)); x=store(div(wide(x),length));
+        y=store(div(wide(y),length)); z=store(div(wide(z),length));
+    } else { w=1; x=0; y=0; z=0; }
+#else
     const float trace = m.m[0] + m.m[5] + m.m[10];
 
     if (trace > 0.0f)
@@ -119,6 +159,7 @@ void Quat::fromMat(const Mat4& m)
         y = 0.0f;
         z = 0.0f;
     }
+#endif
 }
 
 
@@ -126,6 +167,25 @@ void Quat::fromMat(const Mat4& m)
 
 void Quat::toMat(Mat4& out) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083B8BD0..083B8CBE: only x*w, y*w and y*y products spill.
+    using namespace bf2x87;
+    const Real qx=wide(x),qy=wide(y),qz=wide(z),qw=wide(w);
+    const Real s=div(wide(2),add(add(add(mul(qy,qy),mul(qx,qx)),mul(qz,qz)),mul(qw,qw)));
+    const Real xs=mul(qx,s),ys=mul(qy,s),zs=mul(s,qz);
+    const Real xw=mul(qw,xs),zz=mul(qz,zs),yw=mul(qw,ys),zw=mul(qw,zs);
+    const float savedXw=store(xw),savedYw=store(yw);
+    const Real xx=mul(xs,qx),xy=mul(qx,ys),yy=mul(ys,qy),xz=mul(qx,zs),yz=mul(zs,qy);
+    const float savedYy=store(yy);
+    out.m[0]=store(sub(wide(1),add(yy,zz)));
+    out.m[4]=store(add(xy,zw)); out.m[1]=store(sub(xy,zw));
+    out.m[5]=store(sub(wide(1),add(zz,xx)));
+    out.m[8]=store(sub(xz,wide(savedYw))); out.m[9]=store(add(wide(savedXw),yz));
+    out.m[2]=store(add(xz,wide(savedYw))); out.m[6]=store(sub(yz,wide(savedXw)));
+    out.m[14]=0; out.m[13]=0; out.m[12]=0; out.m[15]=1;
+    out.m[11]=0; out.m[7]=0;
+    out.m[10]=store(sub(wide(1),add(xx,wide(savedYy)))); out.m[3]=0;
+#else
     // two over the squared norm - not the textbook bare 2.
     const float s = 2.0f / (y * y + x * x + z * z + w * w);
 
@@ -154,6 +214,7 @@ void Quat::toMat(Mat4& out) const
     out.m[13] = 0.0f;
     out.m[14] = 0.0f;
     out.m[15] = 1.0f;
+#endif
 }
 
 
@@ -161,6 +222,40 @@ void Quat::toMat(Mat4& out) const
 
 void Quat::slerp(const Quat& a, const Quat& b, float t)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083B85E0..083B8869: unordered dot chooses additive linear interpolation.
+    using namespace bf2x87;
+    const Real aw=wide(a.w),bw=wide(b.w);
+    const Real dot=add(add(add(mul(wide(b.y),wide(a.y)),mul(wide(b.x),wide(a.x))),
+        mul(wide(b.z),wide(a.z))),mul(bw,aw));
+    const bool negative=less(dot,wide(0));
+    const Real difference=negative ? add(dot,wide(1)) : sub(wide(1),dot);
+    Real scale0,scale1;
+    if (!greater(difference,wide(0.000001))) {
+        scale0=sub(wide(1),wide(t)); scale1=wide(t);
+    } else {
+        Real c=negative ? sub(wide(0),dot) : dot;
+        if (greater(wide(-1),c)) c=wide(-1);
+        else if (greater(c,wide(1))) c=wide(1);
+        const float theta=bf2x87::libAcosfStored(store(c)); // ELF calls 083B8666 / 083B8797
+        const float denominator=bf2x87::libSinfStored(theta); // ELF calls 083B8671 / 083B87A2
+        // First quotient spills across the second SIN call; the second stays live.
+        scale0=wide(store(div(wide(bf2x87::libSinf(store(mul(sub(wide(1),wide(t)),wide(theta))))),wide(denominator)))); // ELF calls 083B8688 / 083B87B9
+        scale1=div(wide(bf2x87::libSinf(store(mul(wide(t),wide(theta))))),wide(denominator)); // ELF calls 083B869E / 083B87CF
+    }
+    w=store(negative ? sub(mul(aw,scale0),mul(bw,scale1))
+                     : add(mul(aw,scale0),mul(bw,scale1)));
+    // ELF 083B86C1 negates the scale before the XYZ multiplies, then adds.
+    // Preserve that order under directed rounding as well as signed zero.
+    const Real signedScale=negative ? -scale1 : scale1;
+    const auto blend=[&](Real first,Real second) {
+        return add(mul(first,scale0),mul(second,signedScale));
+    };
+    // All three lanes are loaded before the first publication, including aliased inputs.
+    const Real ax=wide(a.x),ay=wide(a.y),az=wide(a.z),bx=wide(b.x),by=wide(b.y),bz=wide(b.z);
+    const Real rx=blend(ax,bx),ry=blend(ay,by),rz=blend(az,bz);
+    x=store(rx); y=store(ry); z=store(rz);
+#else
 #if !DEDICATED
     // BF2.exe 0x006D929F..0x006D92BD: z, y, x, w; the dot is then stored to float.
     using namespace bf2x87;
@@ -255,12 +350,32 @@ void Quat::slerp(const Quat& a, const Quat& b, float t)
         z = a.z * scale0 - b.z * scale1;
 #endif
     }
+#endif
 }
 
 // ELF 0x083B8870: w is excluded from the sign test. Keep input vector components
 // before the stores so either input may alias the output. NaNs take the additive arm.
 void Quat::lerp(const Quat& a, const Quat& b, float t)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083B8870..083B8998: XYZ captured before stores; W loaded afterwards.
+    using namespace bf2x87;
+    const Real ax=wide(a.x),ay=wide(a.y),az=wide(a.z);
+    const Real bx=wide(b.x),by=wide(b.y),bz=wide(b.z),amount=wide(t);
+    const Real dot=add(add(mul(ay,by),mul(ax,bx)),mul(az,bz));
+    const Real scale=sub(wide(1),amount);
+    const bool negative=less(dot,wide(0));
+    const auto blend=[&](Real first,Real second) {
+        const Real left=mul(first,scale),right=mul(second,amount);
+        store(left); store(right);
+        return negative ? sub(left,right) : add(left,right);
+    };
+    const Real xx=blend(ax,bx),yy=blend(ay,by),zz=blend(az,bz);
+    store(xx); store(yy); store(zz);
+    x=store(xx); y=store(yy); z=store(zz);
+    const Real aw=mul(wide(a.w),scale),bw=mul(wide(b.w),amount);
+    w=store(negative ? sub(aw,bw) : add(aw,bw));
+#else
     const float ax = a.x, ay = a.y, az = a.z;
     const float bx = b.x, by = b.y, bz = b.z;
     const float dot = ay * by + ax * bx + az * bz;
@@ -279,6 +394,7 @@ void Quat::lerp(const Quat& a, const Quat& b, float t)
         z = az * scale - bz * t;
         w = a.w * scale - b.w * t;
     }
+#endif
 }
 
 } // namespace hfe

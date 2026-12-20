@@ -5,6 +5,11 @@
 // Ladder-container occupancy and animation.
 
 #include "LadderContainer.h"
+#include "../../GameLogic/CollisionDirectionArithmetic.h"
+#include "../../../Platform/X87Compat.h"
+#include "ContainerArithmetic.h"
+#include "ContainerEntry.h"
+#include "LadderUpdateArithmetic.h"
 
 #include "../../../Core/Ids.h"
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"
@@ -13,6 +18,7 @@
 #include "../../../Math/PortableX87.h"
 #include "../../../Physics/IPhysicsNode.h"
 #include "../../../Physics/IResponsePhysics.h"
+#include "../../../Physics/ResponseArithmetic.h"
 #include "../../../Scene/Object/ObjectManager.h"
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../ICameraObject.h"
@@ -113,6 +119,7 @@ LadderContainer::LadderContainer(const LadderContainerTemplate* objectTemplate)
 }
 
 // vptr restores + the base chain.
+// BF2.exe 0x005C1F60; dedicated PE 0x0059E8E0; ELF D0 0x0818ADB0.
 LadderContainer::~LadderContainer() {}
 
 void LadderContainer::addRef()  { ++m_refCount2; }
@@ -179,13 +186,21 @@ bool LadderContainer::_enter(IPlayer* player)
         activeCamera->queryInterface(IID_IObject));
     Vec3 savedRotation = { 0.0f, 0.0f, 0.0f };
     if (activeCameraObject)
+#if DEDICATED && !defined(_MSC_VER)
+        savedRotation=container_entry::cameraRotation(activeCameraObject);
+#else
         savedRotation = getObjectRotation(activeCameraObject);
+#endif
     const CameraViewMode savedViewMode = activeCamera->getViewMode();
 
     vehiclePco->onEnter(this);
     const bool entered = PlayerControlObject::enter(player);
 
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 position=container_arithmetic::ladderPosition(ladderPosition,relativeY);
+#else
     Vec3 position = { ladderPosition.x, ladderPosition.y + relativeY, ladderPosition.z };
+#endif
     setAbsolutePosition(position);
 
     IObject* occupant = weakTarget<IObject>(m_occupyingObject);
@@ -195,12 +210,23 @@ bool LadderContainer::_enter(IPlayer* player)
         updateFlags(0x800, 0);
 
         IPhysicsNode* physicsNode = static_cast<IPhysicsNode*>(
+#if DEDICATED && !defined(_MSC_VER)
+            object_detail::LayoutAccess::physicsNode(weakTarget<IObject>(m_occupyingObject)));
+#else
             object_detail::LayoutAccess::physicsNode(occupant));
+#endif
         physicsNode->reset(true);
 
         IResponsePhysics* response = static_cast<IResponsePhysics*>(
+#if DEDICATED && !defined(_MSC_VER)
+            object_detail::LayoutAccess::responsePhysics(weakTarget<IObject>(m_occupyingObject)));
+#else
             object_detail::LayoutAccess::responsePhysics(occupant));
+#endif
         response->reset();
+#if DEDICATED && !defined(_MSC_VER)
+        response=static_cast<IResponsePhysics*>(object_detail::LayoutAccess::responsePhysics(weakTarget<IObject>(m_occupyingObject)));
+#endif
         const Vec3 stop = { 0.0f, 0.0f, 0.0f };
         response->setSurfacePositionalSpeed(stop);
     }
@@ -215,7 +241,11 @@ bool LadderContainer::_enter(IPlayer* player)
         camera->setViewMode(savedViewMode, 0, false);
 
         Vec3 rotation = { 0.0f, savedRotation.y, 0.0f };
+#if DEDICATED && !defined(_MSC_VER)
+        container_entry::setCameraRotation(getCamera(),rotation);
+#else
         setObjectRotation(getCamera(), rotation);
+#endif
         static_cast<RotationalBundle*>(getCamera())->setCurrentRotation(rotation);
     }
 
@@ -282,6 +312,35 @@ Vec3 LadderContainer::_getExitPosition(Ladder* ladder, const Vec3& input, Ladder
     if (!ladder)
         return input;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818C240..0818C4D4: position snapshot, live normalization, stored exit then Y bias.
+    using namespace response_arithmetic;
+    const Vec3 ladderPosition=ladder->getAbsolutePosition();
+    const Mat4& transform=ladder->getAbsoluteTransformation();
+    Vec3 forward{transform.m[8],transform.m[9],transform.m[10]};
+    forward=collision_direction_arithmetic::normal(forward);
+    Vec3 out{};
+    switch (type) {
+    case LadderExitNone: out=input; break;
+    case LadderExitTop: {
+        out=ladderPosition; out.y=ladder->getAbsoluteTop();
+        const Vector step=times(load(forward),wide(*ladder_detail::ladderTopExitOffset));
+        stored(step); out=stored(plus(load(out),step)); break;
+    }
+    case LadderExitBottom: {
+        out=ladderPosition; out.y=ladder->getAbsoluteBottom();
+        const Vector step=times(load(forward),wide(*ladder_detail::ladderExitOffset));
+        stored(step); out=stored(minus(load(out),step)); break;
+    }
+    case LadderExitSide: {
+        const Vec3 position=input;
+        const Vector step=times(load(forward),wide(*ladder_detail::ladderExitOffset));
+        stored(step); out=stored(minus(load(position),step)); break;
+    }
+    }
+    out.y=store(add(wide(out.y),wide(1.01f)));
+    return out;
+#else
     Vec3 out = { 0.0f, 0.0f, 0.0f };
     const Vec3& ladderPosition = ladder->getAbsolutePosition();
     const Mat4& transform = ladder->getAbsoluteTransformation();
@@ -312,9 +371,11 @@ Vec3 LadderContainer::_getExitPosition(Ladder* ladder, const Vec3& input, Ladder
 
     out.y += 1.01f;
     return out;
+#endif
 }
 
-// first child (or self) answering ICameraObject, walking the sibling chain.
+// First child answering ICameraObject, walking the sibling chain.
+// BF2.exe 0x005DA1C0, folded with the other two container getCamera methods.
 IObject* LadderContainer::getCamera()
 {
     IObject* walk = getChild();
@@ -391,9 +452,22 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
         }
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818B7D0..0818B847 uses the absolute camera transform unconditionally.
+    float cameraZ,cameraX,cameraY;
+    getRotationZXY(cameraObject->getAbsoluteTransformation(),cameraZ,cameraX,cameraY);
+    const Vec3 cameraRotation={-cameraY,-cameraX,-cameraZ};
+#else
     const Vec3 cameraRotation = getObjectRotation(cameraObject);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818B84D..0818B858: unordered selects the downward direction too.
+    const float climbDirection = !bf2x87::greater(bf2x87::wide(*ladder_detail::ladderDownAngleLimit),
+        bf2x87::wide(cameraRotation.y)) ? -1.0f : 1.0f;
+#else
     const float climbDirection = cameraRotation.y >= *ladder_detail::ladderDownAngleLimit
         ? -1.0f : 1.0f;
+#endif
     const float directedThrottle = climbDirection * m_throttle;
     m_climbingUp = directedThrottle > 0.0f;
     m_climbingDown = directedThrottle < 0.0f;
@@ -412,15 +486,29 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
         // cvar is metres per 30 Hz tick turned into a per-second speed. The tick-rate refactor had routed
         // the literal 30 through ticksPerSecondF(), so a soldier climbed 4x faster at 120 Hz. The retail
         // constant restores 1.35 m/s at every rate (bit-identical at 30 Hz).
+#if DEDICATED && !defined(_MSC_VER)
+        using ladder_update_arithmetic::climb;
+        next.m[12]=climb(next.m[12],next.m[4],m_throttle,motionDirection,*ladder_detail::ladderClimbSpeedMod,deltaTime,speedModifier);
+        next.m[13]=climb(next.m[13],next.m[5],m_throttle,motionDirection,*ladder_detail::ladderClimbSpeedMod,deltaTime,speedModifier);
+        next.m[14]=climb(next.m[14],next.m[6],m_throttle,motionDirection,*ladder_detail::ladderClimbSpeedMod,deltaTime,speedModifier);
+#else
         const float distance = m_throttle * motionDirection
             * *ladder_detail::ladderClimbSpeedMod * deltaTime * tickrate::kRetailTicksPerSecondF * speedModifier;
         next.m[12] += next.m[4] * distance;
         next.m[13] += next.m[5] * distance;
         next.m[14] += next.m[6] * distance;
+#endif
     }
 
     if (m_force != 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        using ladder_update_arithmetic::force;
+        next.m[12]=force(next.m[12],next.m[4],m_force);
+        next.m[13]=force(next.m[13],next.m[5],m_force);
+        next.m[14]=force(next.m[14],next.m[6],m_force);
+        m_force=ladder_update_arithmetic::decay(m_force);
+#else
         // [CHOSEN, not recovered] The push (0.0005 x force) and its decay (5 per call) are per-tick amounts
         // tuned at 30 Hz; off retail both are scaled by 30 / rate so the push lasts as long and moves as
         // far as at 30 Hz.
@@ -442,6 +530,7 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
             if (m_force > -1.0f)
                 m_force = 0.0f;
         }
+#endif
     }
 
     const LadderExitType limit = m_ladder->checkLimits(
@@ -534,30 +623,65 @@ void LadderContainer::updateClimbAnimation(float)
 // transform row. Below that band, return false without touching the caller's output matrix.
 bool LadderContainer::applyCameraAnimation(const Mat4& input, Mat4& output)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818C064..0818C0D5 snapshots the transform before the top query.
+    using namespace bf2x87;
+    const Mat4 ladderTransform = getAbsoluteTransformation();
+    const float y = ladderTransform.m[13];
+    const Real start = sub(wide(m_ladder->getAbsoluteTop()),
+        wide(*ladder_detail::ladderSoldierStartGetoff));
+    if (!quietGreater(wide(y), start)) // ELF 0818C0F6/0818C0FA: ordered JA.
+        return false;
+#else
     const Mat4& ladderTransform = getAbsoluteTransformation();
     const float y = ladderTransform.m[13];
     const float start = m_ladder->getAbsoluteTop()
         - *ladder_detail::ladderSoldierStartGetoff;
     if (y <= start)
         return false;
+#endif
 
     output = input;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818C1A9 repeats the query; neither subtraction spills before 0818C1B8.
+    const float distance = store(sub(wide(y), sub(wide(m_ladder->getAbsoluteTop()),
+        wide(*ladder_detail::ladderSoldierStartGetoff))));
+    // ELF 0818C1BB..0818C21E: multiply each direction component before
+    // applying the camera offset; both sets of scratch stores are non-popping.
+    const Real factor = sub(wide(1), libCosf(distance)); // ELF calls 0818C1BB
+    const Real x = mul(wide(ladderTransform.m[8]), factor);
+    const Real yOffset = mul(wide(ladderTransform.m[9]), factor);
+    const Real z = mul(wide(ladderTransform.m[10]), factor);
+    const Real scale = wide(*ladder_detail::ladderEndCameraOffset);
+    output.m[12] = store(add(mul(x, scale), wide(output.m[12])));
+    output.m[13] = store(add(mul(yOffset, scale), wide(output.m[13])));
+    output.m[14] = store(add(mul(z, scale), wide(output.m[14])));
+#else
     const float distance = y - start;
-    const float factor = (1.0f - std::cos(distance))
-        * *ladder_detail::ladderEndCameraOffset;
+    const float factor = (1.0f - std::cos(distance)) * *ladder_detail::ladderEndCameraOffset;
     output.m[12] += ladderTransform.m[8] * factor;
     output.m[13] += ladderTransform.m[9] * factor;
     output.m[14] += ladderTransform.m[10] * factor;
+#endif
     return true;
 }
 
 // . A non-positive configured band disables the transition entirely.
 bool LadderContainer::isGettingOff()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818C54F..0818C59C queries the transform before the configured-band gate.
+    using namespace bf2x87;
+    const Mat4& transform=getAbsoluteTransformation();
+    if (!greater(wide(*ladder_detail::ladderSoldierStartGetoff),wide(0))) return false;
+    const Real top=wide(m_ladder->getAbsoluteTop());
+    return greater(wide(transform.m[13]),sub(top,wide(*ladder_detail::ladderSoldierStartGetoff)));
+#else
     if (*ladder_detail::ladderSoldierStartGetoff <= 0.0f)
         return false;
     return getAbsoluteTransformation().m[13]
         > m_ladder->getAbsoluteTop() - *ladder_detail::ladderSoldierStartGetoff;
+#endif
 }
 
 // . Build the exact prospective standing transform and ask the occupant's
@@ -577,6 +701,10 @@ bool LadderContainer::canSoldierExit()
     transform.m[13] = exitPosition.y;
     transform.m[14] = exitPosition.z;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0818C68B reloads the weak target after the transform callbacks.
+    occupant=weakTarget<IObject>(m_occupyingObject);
+#endif
     ISoldier* soldier = static_cast<ISoldier*>(occupant->queryInterface(IID_ISoldier));
     if (!soldier)
         return false;
@@ -586,6 +714,9 @@ bool LadderContainer::canSoldierExit()
 // the accumulator, clamped to [-30, +30] exactly as the fp sequence lands.
 void LadderContainer::addForce(float force)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    container_arithmetic::addForce(m_force,force);
+#else
     float f = m_force + force;
     if (f >= -30.0f)
     {
@@ -597,6 +728,7 @@ void LadderContainer::addForce(float force)
         f = -30.0f;
     }
     m_force = f;
+#endif
 }
 
 bool LadderContainer::allowEnterOtherVehicle() { return true; }

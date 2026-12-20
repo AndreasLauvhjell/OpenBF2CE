@@ -19,6 +19,12 @@ ServerLogoManager::ServerLogoManager() : m_refCount(1) {}
 //4C34D0 (32 B): the tables reset, the base's 59C3C0, and the deleting flag frees the 32 bytes.
 ServerLogoManager::~ServerLogoManager() {}
 
+// BF2.exe 0x0047D0A0; HTTPRequest table 0x008A9214, slot 2, shared with PlayerRankInfo.
+void ServerLogoManager::onGetFailure(const std::string& error) { HTTPRequest::onGetFailure(error); }
+
+// BF2.exe 0x004C30D0; HTTPRequest table 0x008A9214, slot 3.
+void ServerLogoManager::onGetFileComplete() { HTTPRequest::onGetFileComplete(); }
+
 //410784 (54 B): the settings-factory shape - aggregation refused, 32 retail bytes, construction
 // only on a non-null allocation, unconditional queryInterface (the shipped null defect is kept,
 // exactly as DemoLibrary::create keeps it).

@@ -101,6 +101,10 @@ public:
     virtual bool destroyPlayer(int playerId);
     virtual bool destroyObject(unsigned short networkableId);
     virtual bool enterVehicle(int playerId, unsigned short networkableId, bool setAsDefaultVehicle);
+#if !DEDICATED
+    // Plain-id implementation shared by the client event adapter.
+    bool enterVehicleById(int playerId, unsigned short networkableId, bool setAsDefaultVehicle);
+#endif
     virtual bool exitVehicle(int playerId, bool exitPlayerInstead);
     virtual bool getConnectionStatus(io::ConnectionStatus& out);
     virtual std::string getServerAddress();
@@ -154,6 +158,8 @@ public:
                                                            //   GameServer's TU neighbourhood, this is ITS entry
 
 private:
+    // Nonvirtual vehicle-exit implementation; requires a player. Name [INFERRED].
+    bool exitVehicleForPlayer(world::IPlayer*, bool exitPlayerInstead);
     int                    m_refCount;               // +0x0B0
     int                    m_connectionState;        // +0x0B4
     int                    m_field0B8;               // +0x0B8

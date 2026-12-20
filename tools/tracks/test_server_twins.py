@@ -1,8 +1,10 @@
 """Synthetic byte-comparison contracts; no retail images or engine execution."""
 import os
+import hashlib
 from pathlib import Path
 import struct
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -22,6 +24,49 @@ class Image:
 
 
 class ServerTwins(unittest.TestCase):
+    def test_source_attribution_does_not_drop_negative_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'tools/tracks/fixtures/twin-route-controls.csv'
+            path.parent.mkdir(parents=True)
+            path.write_text('address,server\n0x1000,0x2000\n0x1001,0x2001\n')
+            ledger = [dict(address='0x1000', server='0x2000', size='1'),
+                      dict(address='0x1001', server='0x2001', size='2')]
+            self.assertEqual(twins.missing_control_rows(root, ledger[:1], ledger), ledger[1:])
+            self.assertEqual(twins.missing_control_rows(root, ledger, ledger), [])
+            with self.assertRaisesRegex(ValueError, 'pair changed'):
+                twins.missing_control_rows(root, [], ledger[:1])
+            ledger[1]['server'] = '0x2002'
+            with self.assertRaisesRegex(ValueError, 'pair changed'):
+                twins.missing_control_rows(root, [], ledger)
+
+    def test_client_counter_requires_exact_bytes_and_no_conflicting_range(self):
+        pe = Image(0x62e4a0, bytes.fromhex('834150018b4150c3'))
+        with mock.patch.object(twins.effects, 'REVIEWED_SHA256', hashlib.sha256(pe.data).hexdigest()):
+            self.assertEqual(twins.supplement_client_ranges(pe, {}), {pe.base: [(pe.base, 8)]})
+            with self.assertRaisesRegex(ValueError, 'conflicting'):
+                twins.supplement_client_ranges(pe, {pe.base: [(pe.base, 7)]})
+        pe.data = b'\x90' * 8
+        with mock.patch.object(twins.effects, 'REVIEWED_SHA256', hashlib.sha256(pe.data).hexdigest()):
+            with self.assertRaisesRegex(ValueError, 'bytes changed'):
+                twins.supplement_client_ranges(pe, {})
+    def test_supplement_requires_exact_image_body_and_unambiguous_range(self):
+        pe = Image(0x436310, b"\x33\xc0\xc3")
+        digest = hashlib.sha256(pe.data).hexdigest()
+        with mock.patch.object(twins, "REVIEWED_DEDICATED_SHA256", digest), \
+                mock.patch.object(twins, "REVIEWED_DEDICATED_RANGES", {0x436310: (3, digest)}):
+            original = {0x401000: [(0x401000, 1)]}
+            self.assertEqual(twins.supplement_dedicated_ranges(pe, original),
+                             {**original, 0x436310: [(0x436310, 3)]})
+            self.assertNotIn(0x436310, original)
+            with self.assertRaisesRegex(ValueError, "conflicting.*0x00436310"):
+                twins.supplement_dedicated_ranges(pe, {0x436310: [(0x436310, 2)]})
+            with mock.patch.object(twins, "REVIEWED_DEDICATED_RANGES", {0x436310: (2, digest)}):
+                with self.assertRaisesRegex(ValueError, "body changed.*0x00436310"):
+                    twins.supplement_dedicated_ranges(pe, {})
+            pe.data = b"\x33\xc0\xc2"
+            self.assertEqual(twins.supplement_dedicated_ranges(pe, {}), {})
+
     def compare(self, a, b, left=None, right=None, size=None):
         pa, ia = a
         pb, ib = b
@@ -106,6 +151,10 @@ class ServerTwins(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "identity mismatch"):
                 twins.verify(Path("fixture"), [])
             disassembly.assert_not_called()
+
+    def test_candidate_provider_policy_cannot_publish_admissions(self):
+        with self.assertRaisesRegex(ValueError, 'cannot publish admissions'):
+            twins.verify(Path('fixture'), [], memory_library_candidate=object())
 
 
 if __name__ == "__main__":

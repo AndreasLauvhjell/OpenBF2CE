@@ -3,6 +3,10 @@
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
+// Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
+// mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
+// (BF2.exe 0x4F9A26..0x4F9A35; dedicated PE 0x471E46..0x471E55).
+
 #include <cstdlib>                                   // std::abort - the 11-bit length overflow
 #include <string>
 #include <vector>
@@ -30,7 +34,7 @@ Vec3 pcoStatsColour()
 io::RegistredNetworkStats PlayerControlObjectNetworkable::m_stats("PlayerControlObjectNetworkable",
                                                                   pcoStatsColour());
 
-// Returns weapon's index in weapons, or logs an error and returns -1 when it is absent.
+// ELF 0x0823ED40: returns weapon's index, or logs an error and returns -1 when absent.
 int getWeaponIndex(const std::vector<world::IObject*>& weapons, world::IObject* weapon)
 {
     for (unsigned int i = 0; i < weapons.size(); ++i)
@@ -194,7 +198,7 @@ unsigned int bitsToHold(unsigned int n)              // how many bits cover 0..n
     unsigned int bits = 0;
     do
         ++bits;
-    while ((1u << bits) - 1u < n);
+    while ((1u << (bits & 31u)) - 1u < n);
     return bits;
 }
 
@@ -411,6 +415,7 @@ void PlayerControlObjectNetworkable::setNetUpdate(io::BitStream& stream, float u
 }
 
 // 8 - eight bits of descriptor headroom.
+// BF2.exe 0x0054D3A4; dedicated PE 0x004D9D40; ELF 0x0823ED30.
 unsigned int PlayerControlObjectNetworkable::getMinimumBitSize() const
 {
     return 8;

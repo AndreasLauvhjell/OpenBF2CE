@@ -1,5 +1,6 @@
 // Queued explosion processing and authoritative damage/force application.
 #include "GameLogicExplosion.h"
+#include "../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <cfloat>
@@ -178,41 +179,77 @@ GenericProjectile* projectileFromObject(IObject* object)
         : 0;
 }
 
-// isObjectWithinCone - ELF 0x80E2040, 656 B / PE recovered alongside serverHandleExplosion.
+} // anonymous namespace
+
+// ELF 0x080E2040 / PE recovered alongside serverHandleExplosion.
 // The source projectile's detonation component supplies an optional forward cone. The target's
 // centre is transformed into projectile-local space and its LOD-1 box half-extents enlarge the
 // two transverse tests. The seemingly useless source-position fetch is present in both ports.
 bool isObjectWithinCone(IObject* object, IObject* sourceProjectile)
 {
-    GenericProjectile* const projectile = projectileFromObject(sourceProjectile);
+    IProjectileObject* const projectile = static_cast<IProjectileObject*>(
+        sourceProjectile->queryInterface(IID_IProjectileObject));
     const float angle = projectile ? projectile->getExplosionConeAngle() : 0.0f;
     if (angle <= 0.0f)
         return true;
 
     const Vec3 objectPosition = object->getAbsolutePosition();
     sourceProjectile->getAbsolutePosition(); // shipped, result discarded
-    const Vec3 localPosition =
-        transformPoint(sourceProjectile->getInvAbsoluteTransformation(), objectPosition);
+    const Mat4& inverse = sourceProjectile->getInvAbsoluteTransformation();
+#if DEDICATED
+    using namespace bf2x87;
+    Vec3 localPosition;
+    // ELF 0x080E20EB..0x080E2166: FLDS operands, register products/sums,
+    // then exactly three FSTPS stores to the local position.
+    float* components[] = {&localPosition.x, &localPosition.y, &localPosition.z};
+    for (int component = 0; component < 3; ++component)
+        *components[component] = store(add(add(add(
+            mul(wide(inverse.m[component + 4]), wide(objectPosition.y)),
+            mul(wide(inverse.m[component]), wide(objectPosition.x))),
+            mul(wide(inverse.m[component + 8]), wide(objectPosition.z))),
+            wide(inverse.m[component + 12])));
+#else
+    const Vec3 localPosition = transformPoint(inverse, objectPosition);
+#endif
 
     if (!object->hasCollisionLod(1) || localPosition.z < 0.0f)
         return false;
 
     const float radians = angle * 0.017453292f;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 080E21BE..080E21DF: multiply the live tangent, then store.
+    const float coneRadius = store(mul(bf2x87::libTanf(radians), wide(fabsf(localPosition.z)))); // ELF calls 080E21BE
+#else
     const float coneRadius = tanf(radians) * fabsf(localPosition.z);
+#endif
     LocalBoundingBox* const firstBox = const_cast<LocalBoundingBox*>(
         collisionMesh(object)->getBoundingBox(1));
     const Vec3& firstSize = firstBox->getSize();
+#if DEDICATED
+    // ELF 0x080E21FD..0x080E2218: the half-extent product and subtraction
+    // are not stored to float before the comparison.
+    if (quietGreater(sub(wide(fabsf(localPosition.x)), mul(wide(firstSize.x), wide(0.5f))), wide(coneRadius)))
+#else
     if (fabsf(localPosition.x) - firstSize.x * 0.5f > coneRadius)
+#endif
         return false;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 080E2225..080E2245: FABS also precedes the first float store.
+    const float secondConeRadius = store(bf2x87::abs(mul(bf2x87::libTanf(radians), wide(localPosition.z)))); // ELF calls 080E2225
+#else
     const float secondConeRadius = fabsf(tanf(radians) * localPosition.z);
+#endif
     LocalBoundingBox* const secondBox = const_cast<LocalBoundingBox*>(
         collisionMesh(object)->getBoundingBox(1));
     const Vec3& secondSize = secondBox->getSize();
-    return fabsf(localPosition.y) - secondSize.y * 0.5f <= secondConeRadius;
+    // ELF 0x080E228B..0x080E228F: setbe also accepts an unordered comparison.
+#if DEDICATED
+    return !quietGreater(sub(wide(fabsf(localPosition.y)), mul(wide(0.5f), wide(secondSize.y))), wide(secondConeRadius));
+#else
+    return !(fabsf(localPosition.y) - secondSize.y * 0.5f > secondConeRadius);
+#endif
 }
-} // namespace
-
 // handleExplosion - ELF 0x80E4080, 1,240 B / PE 0x56CCB0, 878 B. The common presentation half:
 // notify gameplay triggers, shake remote occupants of the directly affected vehicle, then drive
 // the local-player camera/persistent-effect/tinnitus path. The dedicated image normally has no
@@ -778,7 +815,11 @@ bool GameLogicExplosion::serverHandleExplosion(
         queryProjectile = projectileFromObject(sourceProjectile);
 
     if (queryProjectile
+#if DEDICATED && !defined(_MSC_VER)
+        && LatencyCompensation::getLatencyLive(queryProjectile->getPlayer()) > bf2x87::wide(0))
+#else
         && LatencyCompensation::getLatency(queryProjectile->getPlayer()) > 0.0f)
+#endif
     {
         objectManager->getObjectsFromGridWithLatency(position, radius, objects, &rootsOnly);
     }

@@ -3,6 +3,8 @@
 // firearm sequence and matrix/Euler call order cross-checked in bf2_w32ded.exe.
 
 #include "ArtilleryHandler.h"
+#include "../../../Platform/X87Compat.h"
+#include "ArtilleryArithmetic.h"
 
 #include "RemoteControlledObject.h"
 #include "TargetObject.h"
@@ -96,13 +98,30 @@ void normalizeRetail(Vec3& value)
     }
 }
 
-float calcParabellicXDistance(float gravity, float velocity, float angle, float height)
+#if DEDICATED && !defined(_MSC_VER)
+// The native dedicated arm returns the extended product: ELF 0816D510 stores it
+// with a non-popping FSTS and returns ST0, which calcArtilleryAngles compares live.
+using ParabolicDistance = bf2x87::Real;
+#else
+using ParabolicDistance = float;
+#endif
+
+// ELF 0x816D490.
+ParabolicDistance calcParabellicXDistance(float gravity, float velocity, float angle, float height)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0816D4A3 sinf, 0816D505 cosf: both results are used live.
+    const bf2x87::Real sine = bf2x87::libSinf(angle); // ELF call 0816D4A3
+    const float time = artillery_arithmetic::parabolicTime(gravity, velocity, height, sine);
+    const bf2x87::Real cosine = bf2x87::libCosf(angle); // ELF call 0816D505
+    return bf2x87::mul(bf2x87::mul(cosine, bf2x87::wide(velocity)), bf2x87::wide(time));
+#else
     const float flightTerm = 2.0f * velocity * std::sin(angle) / gravity;
     const float time = -0.5f * flightTerm +
         std::sqrt(0.5f * flightTerm * (0.5f * flightTerm) -
                   (-2.0f * height) / gravity);
     return std::cos(angle) * velocity * time;
+#endif
 }
 
 struct ArtilleryHudPayload
@@ -177,7 +196,7 @@ void ArtilleryManager::refresh()
         m_handlers[1]->findArtilleryPieces();
 }
 
-// ArtilleryHandler
+// BF2.exe 0x005C58B0; bf2_w32ded.exe 0x005641B0; ELF 0x0816C750.
 ArtilleryHandler::ArtilleryHandler(int team)
     : m_team(team)
     , m_minIntervalTicks(0)
@@ -261,6 +280,7 @@ void ArtilleryHandler::findArtilleryPieces()
     m_minIntervalTicks = static_cast<int>(longestInterval * tickrate::ticksPerSecondF());
 }
 
+// BF2.exe 0x005C55E0; bf2_w32ded.exe 0x00563F10; ELF 0x0816CE20.
 void ArtilleryHandler::findHelperObjects(ArtilleryObjectStruct& artillery)
 {
     std::vector<IObject*> children;
@@ -329,7 +349,11 @@ void ArtilleryHandler::update(float deltaTime)
 bool ArtilleryHandler::setTarget(Vec2& target)
 {
     IHeightmapCluster* cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
-    const float terrainHeight = cluster->getHeightInWorldCoords(target.x, target.y);
+#if DEDICATED && !defined(_MSC_VER)
+    const float terrainHeight = bf2x87::store(cluster->getHeightInWorldCoords(target.x, target.y)); // ELF 0816D033
+#else
+    const float terrainHeight = static_cast<float>(cluster->getHeightInWorldCoords(target.x, target.y));
+#endif
     const float waterHeight = cluster->getWaterLevelInWorldCoords(target.x, target.y);
 
     Vec3 position;
@@ -420,57 +444,104 @@ bool ArtilleryHandler::calcArtilleryAngles(Vec3& from, Vec3& to, float velocity,
                                             Vec3& verticalDirection)
 {
     Vec3 direction;
+#if DEDICATED && !defined(_MSC_VER)
+    direction = artillery_arithmetic::direction(from, to);
+#else
     direction.x = to.x - from.x;
     direction.y = to.y - from.y;
     direction.z = to.z - from.z;
     normalizeRetail(direction);
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    const float height = artillery_arithmetic::heightDifference(to.y, from.y);
+#else
     const float height = std::fabs(to.y - from.y);
+#endif
+    const float quarterPi = 0.78539819f;
+#if DEDICATED && !defined(_MSC_VER)
+    const float horizontalDistance = artillery_arithmetic::horizontalDistance(from, to);
+    // ELF 0816D678..0816D684: the stored distance against the live return; unordered is not greater.
+    if (bf2x87::quietGreater(bf2x87::wide(horizontalDistance),
+                             calcParabellicXDistance(gravity, velocity, quarterPi, height)))
+        return false;
+#else
     const float deltaX = to.x - from.x;
     const float deltaZ = to.z - from.z;
     const float horizontalDistance = std::sqrt(deltaX * deltaX + deltaZ * deltaZ);
-    const float quarterPi = 0.78539819f;
     if (horizontalDistance >
         calcParabellicXDistance(gravity, velocity, quarterPi, height))
         return false;
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF call 0816D70E: the argument is rounded only at 0816D70B.
+    const float launchAngle = bf2x87::libAtanfStored( // ELF calls 0816D70E
+        artillery_arithmetic::launchArgument(velocity, gravity, horizontalDistance, height));
+#else
     const float velocitySquared = velocity * velocity;
     const float factor = 2.0f * velocitySquared / (gravity * horizontalDistance);
     const float halfFactor = 0.5f * factor;
-    const float launchAngle = std::atan(
+    const float launchAngle =
+std::atan
+(
         -halfFactor + std::sqrt(halfFactor * halfFactor -
             (velocitySquared * (-2.0f * height) /
                  (horizontalDistance * horizontalDistance * gravity) + 1.0f)));
+#endif
     (void)calcParabellicXDistance(gravity, velocity, launchAngle, height);
 
     const Mat4& horizontalTransform =
         horizontalTurnObject->m_owner->getAbsoluteTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+    horizontalDirection = artillery_arithmetic::horizontalDirection(direction, horizontalTransform.m[9]);
+#else
     const float scale = std::sqrt(
         (direction.y * direction.y - horizontalTransform.m[9] * horizontalTransform.m[9]) /
             (direction.x * direction.x + direction.z * direction.z) + 1.0f);
     horizontalDirection.x = direction.x * scale;
     horizontalDirection.y = horizontalTransform.m[9];
     horizontalDirection.z = direction.z * scale;
+#endif
 
     const Mat4& verticalTransform =
         verticalTurnObject->m_owner->getAbsoluteTransformation();
     verticalDirection.x = verticalTransform.m[8];
     verticalDirection.y = verticalTransform.m[9];
     verticalDirection.z = verticalTransform.m[10];
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0816D81A..0816D839: the horizontal root is spilled before TANF.
+    const float horizontalLength = artillery_arithmetic::horizontalLength(verticalDirection.x, verticalDirection.z);
+    verticalDirection.y = bf2x87::store(bf2x87::mul(bf2x87::libTanf(launchAngle), // ELF calls 0816D81A
+                                                  bf2x87::wide(horizontalLength)));
+#else
     verticalDirection.y = std::tan(launchAngle) *
         std::sqrt(verticalDirection.x * verticalDirection.x +
                   verticalDirection.z * verticalDirection.z);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    artillery_arithmetic::normalizeVertical(verticalDirection);
+    const float cosine = artillery_arithmetic::yawArgument(direction);
+#else
     normalizeRetail(verticalDirection);
-
     float cosine = direction.z /
         std::sqrt(direction.x * direction.x + direction.z * direction.z);
     if (cosine < -1.0f)
         cosine = -1.0f;
     else if (cosine > 1.0f)
         cosine = 1.0f;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0816D938..0816D961: correction consumes the non-popped angle.
+    const bf2x87::Real liveYaw = bf2x87::libAcosf(cosine); // ELF calls 0816D938
+    float yaw = bf2x87::store(liveYaw);
+    if (direction.x < 0.0f)
+        yaw = bf2x87::store(bf2x87::sub(bf2x87::wide(6.2831855f), liveYaw));
+#else
     float yaw = std::acos(cosine);
     if (direction.x < 0.0f)
         yaw = 6.2831855f - yaw;
+#endif
 
     Mat4 projectileTransform = Mat4::getIdentity();
     setRotationZXY(projectileTransform, 0.0f,

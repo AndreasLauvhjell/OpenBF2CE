@@ -1,6 +1,7 @@
 // Float adapter for the Maya two-bone IK solver used by Skeleton.
 
 #include "Ik2bSolver.h"
+#include "../../../Platform/X87Compat.h"
 
 #include <math.h>
 
@@ -34,7 +35,12 @@ void solveIK(const AwPoint& startJointPosition,
         firstSegment - effectorVector * ((firstSegment * effectorVector)
                                        / (effectorVector * effectorVector));
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0835B240..0835B259: first consumer of AwVector::angle is FSTPL.
+    const double currentAngle = bf2x87::storeDouble(firstSegment.angle(secondSegment));
+#else
     const double currentAngle = firstSegment.angle(secondSegment);
+#endif
     const AwVector bendAxis = firstSegment ^ secondSegment;
     const double handleLengthSquared = handleLength * handleLength;
 
@@ -46,8 +52,15 @@ void solveIK(const AwPoint& startJointPosition,
     else if (extensionCosine < -1.0)
         extensionCosine = -1.0;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0835B2EA..0835B334: subtract before the double argument store.
+    const double bendAngle = bf2x87::storeDouble(bf2x87::sub(
+        bf2x87::libAcos(extensionCosine), bf2x87::wide(currentAngle))); // ELF calls 0835B2EA
+    const AwQuaternion bendRotation(bendAngle, bendAxis);
+#else
     const double extensionAngle = acos(extensionCosine);
     const AwQuaternion bendRotation(extensionAngle - currentAngle, bendAxis);
+#endif
 
     secondSegment = secondSegment.rotateBy(bendRotation);
     effectorVector = firstSegment + secondSegment;

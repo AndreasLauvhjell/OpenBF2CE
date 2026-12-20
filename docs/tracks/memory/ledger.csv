@@ -1,5 +1,5 @@
 image,address,size,symbol,file,status,commit,file_inferred,library,cited,evidence
-Memory.dll,0x10001000,6,KERNEL32.DLL::GetCurrentThreadId,,skip,,,,,ghidra-thunk
+Memory.dll,0x10001000,6,get_current_thread_id,Code/BF2/Memory/AllocInfo.cpp,skip,,0,,,ghidra-thunk
 Memory.dll,0x10001010,42,hashCallstack,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001040,60,initAllocInfoHash,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001100,521,dumpAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
@@ -9,9 +9,9 @@ Memory.dll,0x100015C0,25,dumpLeaks,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0
 Memory.dll,0x100015E0,23,dumpAllAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001600,42,dumpTraceAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001630,58,writeAllocInfoNotActive,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
-Memory.dll,0x10001670,6,isCallstackActive,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
-Memory.dll,0x10001690,1,shutdownCallstack,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
-Memory.dll,0x100016A0,3,captureCallstack,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001670,6,CallStack::isInitialized,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001690,1,CallStack::finish,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100016A0,3,CallStack::build,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x100016D0,29,ChunkPool::addToFreeList,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001740,47,MemoryPool::~MemoryPool,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001770,64,MemoryPool::init,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
@@ -19,13 +19,13 @@ Memory.dll,0x100017B0,22,MemoryPool::free,Code/BF2/Memory/ChunkPools.cpp,done,24
 Memory.dll,0x100017D0,150,ChunkPools::shutdown,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001870,197,ChunkPools::getStatus,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001940,123,ChunkPools::free,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
-Memory.dll,0x100019C0,75,ChunkPools::setInternalPoolByIndex,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100019C0,75,ChunkPools::internalAddNewPool,Code/BF2/Memory/ChunkPools.cpp,done,6d7f4b45,0,,,address-comment
 Memory.dll,0x10001A10,300,MemoryPool::alloc,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001B40,429,ChunkPools::init,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001D00,118,ChunkPools::alloc,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001D80,33,FUN_10001d80,,generated,,,,,scalar-deleting-destructor:dtor 0x10001740; flag &1; conditional deallocation at 0x10001D92; returns this; ret 4
-Memory.dll,0x10001DB0,6,memoryCurrentThreadId,Code/BF2/Memory/Memory.cpp,skip,,0,,,ghidra-thunk
-Memory.dll,0x10001DC0,40,defaultErrorCallback,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001DB0,6,get_current_thread_id,Code/BF2/Memory/Memory.cpp,skip,,0,,,ghidra-thunk
+Memory.dll,0x10001DC0,40,defaultErrorCallback,Code/BF2/Memory/Memory.cpp,done,c88d7507,0,,,address-comment
 Memory.dll,0x10001DF0,81,"DllMain(HINSTANCE, DWORD, LPVOID)",Code/BF2/Memory/Memory.cpp,done,3bb05c91,0,,,tie-calls:caller 0x10003FBB; site 0x10004027; CRT DLL entry calls three-argument user entry; attach initializes pools/current-thread; detach shuts pools and conditionally dumps leaks
 Memory.dll,0x10001E70,67,MemoryNameStats::alloc,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10001EC0,17,MemoryNameStats::free,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
@@ -38,7 +38,7 @@ Memory.dll,0x10002130,5,histogramPeakUsedMemory,Code/BF2/Memory/Memory.cpp,done,
 Memory.dll,0x10002140,9,histogramDumpToFile,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10002150,5,histogramClearPeaks,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10002160,5,histogramClearCurrent,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
-Memory.dll,0x10002170,6,getStatus,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002170,6,dice::hfe::memory::getStatus,,todo,,,,,
 Memory.dll,0x10002180,1,memory_update_modules,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10002190,1,set_all_allocations_to_zero,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x100021A0,6,dump_allocations_to_file,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
@@ -84,7 +84,7 @@ Memory.dll,0x10002920,14,FUN_10002920,,library,,,stl,,identified-template-body:M
 Memory.dll,0x10002930,51,FUN_10002930,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
 Memory.dll,0x10002970,39,FUN_10002970,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
 Memory.dll,0x100029A0,39,FUN_100029a0,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
-Memory.dll,0x100029D0,6,threadingCurrentThreadId,Code/BF2/Memory/Threading.cpp,skip,,0,,,ghidra-thunk
+Memory.dll,0x100029D0,6,get_current_thread_id,Code/BF2/Memory/MemoryTrace.cpp,skip,,0,,,ghidra-thunk
 Memory.dll,0x100029E0,146,formatNumber,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10002A90,42,TraceIdentifier::TraceIdentifier,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
 Memory.dll,0x10002AC0,194,findTraceIdentifier,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment

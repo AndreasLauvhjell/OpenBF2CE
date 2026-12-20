@@ -1,6 +1,7 @@
 // A flight waypoint list. Evidence: libaidll.so 1.5.3153 (ia-32), see WPAltitudeMoveTo.h.
 
 #include "WPAltitudeMoveTo.h"
+#include "../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x1B6CC0, __tcf_0 0x1B6D20, _GLOBAL__I 0x1B6D50).
@@ -57,7 +58,11 @@ float WPAltitudeMoveTo::getUrgency(const Vec3& position, Bot* bot)
 
     const float firstSqr = m_first * m_first;
     const float secondSqr = m_second * m_second;
+#if DEDICATED && !defined(_MSC_VER)
+    const float distanceSqr = bf2x87::store(distXZSqr(position, m_positions.front())); // ELF 001B66FC
+#else
     const float distanceSqr = distXZSqr(position, m_positions.front());
+#endif
     const float dy = position.y - m_positions.front().y;
     const float heightSqr = dy * dy;
     if (m_positions.size() == 1)

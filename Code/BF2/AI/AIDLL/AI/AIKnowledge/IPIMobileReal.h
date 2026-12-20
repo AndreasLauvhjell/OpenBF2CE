@@ -20,7 +20,7 @@ public:
     virtual void setLostContact();
     virtual const Vec3& getSpeed();
     virtual const Vec3& getRotationalSpeed();
-    virtual float getSpeedMagnitude();
+    virtual CoordinateScalar getSpeedMagnitude();
     virtual float getSoundSphereRadius() const;
     virtual void getPositionEstimate(Vec3& position);
     virtual void getPositionEstimate(double time, Vec3& position);

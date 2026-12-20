@@ -1,0 +1,61 @@
+target,result,scope,headers
+bf2_bot_senses_list_0_check,passed,"build and list fixture runtime: four sweeps, reuse/isolation and slice edge cases",Code/BF2/AI/AIDLL/AI/AIBot/SensingNodeAllocator.h
+bf2_bot_senses_list_1_check,passed,"build and list fixture runtime: four sweeps, reuse/isolation and slice edge cases",Code/BF2/AI/AIDLL/AI/AIBot/SensingNodeAllocator.h
+bf2_class_manager_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_collision_persistence_check,passed,build only,Code/BF2/Core/Debug.h;Code/BF2/Physics/CollisionGeometry.h
+bf2_console_core_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_control_point_lookup_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_datablock_cap_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_debug_callback_0_check,passed,build and import-observer fixture runtime: 81 calls; no actual Windows UI/trap,Code/BF2/Core/Debug.h
+bf2_debug_callback_1_check,passed,build and import-observer fixture runtime: 81 calls; no actual Windows UI/trap,Code/BF2/Core/Debug.h
+bf2_degree_constants_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_degree_constants_float_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_degree_constants_soft_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_fx_sound_check,passed,build only,Code/BF2/Physics/CollisionGeometry.h
+bf2_game_animation_helpers_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_game_frontier_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_game_helpers_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_game_misc_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_load_progress_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_meme_client_helpers_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_meme_components_compile_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_meme_menu_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_meme_pointer_style_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_net_monitor_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_online_provider_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_online_services_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_pb_hook_0_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_pb_hook_1_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_persistence_stats_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_physics_geometry_check,passed,build only,Code/BF2/Core/Debug.h;Code/BF2/Physics/CollisionGeometry.h
+bf2_physics_geometry_native_check,passed,build only,Code/BF2/Core/Debug.h;Code/BF2/Physics/CollisionGeometry.h
+bf2_profile_manager_login_error_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_profiler_diagnostics_check,passed,build only,Code/BF2/Core/Debug.h;Code/BF2/Core/ReportFormatter.h
+bf2_punkbuster_client_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_ragdoll_debug_0_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_ragdoll_debug_1_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_retail_access_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_server_helpers_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_slider_node_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_string_manager_event_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_swiff_leaderboard_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_tail_sweep_check,passed,build only,Code/BF2/Core/Debug.h
+bf2_voip_server_shutdown_check,passed,build only,Code/BF2/Core/Debug.h
+bf2,passed,production build,
+bf2_client,passed,production build,
+bf2_aidll,passed,production build,
+bf2_input_object_collector_check,passed,build and focused collector runtime,
+bf2_vtable_audit,passed,160 pairs; zero failures,
+bf2_client_value_helpers_check,passed,3319 runtime checks; zero failures; includes aliased parented position at71E576,
+bf2_client_list_commands_check,passed,10 runtime checks; zero failures,
+bf2_console_bindings_check,partial / blocked,client value streams456/456 and bindings3988 passed; dedicated nested sandbox denied (fixture exit71); aggregate target failed,
+console_commands_bf2_client,passed,693 client command checks; +noSound1,
+client_value_helpers_runtime --baseline,expected failure,HEAD Object.cpp with current fixture: exactly one alias check fails at71E576; current source passes,
+raw_slot_scan.py,passed,150 reviewed sites; zero errors,
+tools/tracks unittest suite,passed,497 tests; four skipped,
+function_members.py --check,passed,17 independent forty-row samples:38 positives and642 structural abstentions,
+function_kinds.py --check,passed,original rules and holdout unchanged,
+progress.py --check,passed,current generated progress matches,
+client_classify.py --check,passed,current classification table and input hashes,
+console_bindings.py --check,passed,current client/dedicated registration tables,
+twin_account.py,passed,regenerated same/minor/diff evidence tables,

@@ -77,7 +77,8 @@ void setDebugCallback(DebugType type, DebugCallback callback, void* data);
 // The built-in emitter, used when no callback is registered for the type. Formats
 //     <fullFileName>(<line>): <TypeName>: <module>: [(func) ]<text>\n
 // (the "(func) " part only for Assert) into an ostringstream that is never output on this build,
-// then for Assert/Error composes the "Debug assertion failed!" block and abort()s.
+// then for Assert/Error composes the "Debug assertion failed!" block. Windows displays it
+// in a message box and unconditionally breaks; Linux and the native ports abort.
 void internal_debugCallback(DebugType type, const std::string& module,
                             const std::string& file, int line, const std::string& func,
                             const std::string& text, const std::string& fullFileName,

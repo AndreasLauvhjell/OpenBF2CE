@@ -16,6 +16,7 @@
 
 #include "../../../../Math/Vec3.h"
 #include "../../../../Math/Mat4.h"
+#include "../../../../Platform/AIExtendedReturn.h"
 
 namespace dice {
 namespace hfe {
@@ -32,7 +33,9 @@ public:
     bool setTargetData(const Vec3& relativePos, const Vec3& targetVelocity, const Vec3& shooterVelocity,
                        const Mat4* transform, double time);
     // ELF 0x1C74C0: time a projectile fired at `speed` needs to cover `distance` with drag.
-    float getImpactTime(float distance, float speed);
+    // [CHOSEN, not recovered] The native dedicated arm returns the extended loop value
+    // that the ELF returns in ST0 and its only caller compares before storing.
+    bf2x87::AIExtendedReturn getImpactTime(float distance, float speed);
     // ELF 0x1C75D0: integrates the projectile (drag, gravity) for `time`; `out` is the displacement.
     void getPredictedImpactPosition(Vec3 velocity, float time, Vec3& out) const;
     // ELF 0x1C7970: the analytic (drag-free) elevation for a static target.

@@ -127,7 +127,7 @@ def vehicle_scaffolding(root, output):
     (output / "console_player_probe.h").write_text("\n".join(code) + "\n")
 
 
-def run_fixture(build, output, source, image="bf2_client", included_sources=()):
+def run_fixture(build, output, source, image="bf2_client", included_sources=(), arguments=()):
     build, output = build.resolve(), output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     descriptors(Path(__file__).resolve().parents[2], output)
@@ -169,7 +169,7 @@ def run_fixture(build, output, source, image="bf2_client", included_sources=()):
     env = os.environ.copy()
     env["DYLD_LIBRARY_PATH"] = str(build / "bin_macos")
     with (output / "runtime.log").open("w") as log:
-        command = [str(exe), "+noSound", "1"]
+        command = [str(exe), "+noSound", "1", *arguments]
         if image == "bf2":
             command += ["+port", "16890"]
             root = Path(__file__).resolve().parents[2]

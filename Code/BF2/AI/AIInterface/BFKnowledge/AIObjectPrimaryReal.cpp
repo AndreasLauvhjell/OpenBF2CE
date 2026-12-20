@@ -78,6 +78,7 @@ AIObjectPrimaryReal::~AIObjectPrimaryReal()
 }
 
 // Initializes the primary and its secondary objects. Does nothing while initialization is locked.
+// BF2.exe 0x00813D60; dedicated PE 0x0073EFD0; ELF 0x0841D480.
 void AIObjectPrimaryReal::init()
 {
     if (isLocked())
@@ -271,6 +272,7 @@ void AIObjectPrimaryReal::removeFromGrid()
     }
 }
 
+// BF2.exe 0x00813BE0; dedicated PE 0x0073EE70; ELF 0x0841DDD0.
 void AIObjectPrimaryReal::reInsertInGrid()
 {
     const int count = settings()->getNSides() + 1;

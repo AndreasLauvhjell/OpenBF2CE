@@ -2,6 +2,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SquadManager operations.
 
 #include "SquadManager.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
@@ -94,7 +95,12 @@ void SquadManager::updateArtilleryStatus(double time)
     SideBlock* blocks[2] = { &m_artillery[0], &m_artillery[1] };
     for (unsigned int block = 0; block < 2; ++block)
     {
-        if (blocks[block]->incomingArtillery && time > m_double156 + blocks[block]->m_artilleryStartTime)
+        if (blocks[block]->incomingArtillery &&
+#if DEDICATED && !defined(_MSC_VER)
+            squad_tick_arithmetic::expired(time,blocks[block]->m_artilleryStartTime,m_double156))
+#else
+            time > m_double156 + blocks[block]->m_artilleryStartTime)
+#endif
         {
             blocks[block]->incomingArtillery = false;
             for (unsigned int side = 0; side < 2; ++side)
@@ -584,17 +590,30 @@ bool SquadManager::haveCampingHumans(int side, Vec2& position)
 {
     const int enemy = side == 1 ? 2 : 1;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if !DEDICATED || defined(_MSC_VER)
     IAIPlayerFactory* const factory = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+#endif
     for (std::map<int, double>::iterator it = m_playerValidPositions.begin();
          it != m_playerValidPositions.end(); ++it)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        IAIPlayer* const player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
+            ->getPlayerFromId(it->first); // ELF 001B06C2: fresh singleton each iteration.
+        if (!player || player->getSide() != enemy || !squad_tick_arithmetic::expired(now,it->second,60))
+#else
         IAIPlayer* const player = factory->getPlayerFromId(it->first);
         if (!player || player->getSide() != enemy || !(it->second + 60.0 < now))
+#endif
             continue;
         IAIObject* const vehicle = player->getCurrentVehicle();
         if (!vehicle)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        InformationManager* const manager=informationManager; // ELF 001B0758
+        Information* const info=manager->getInformation(vehicle->getInformation(player->getSide()));
+#else
         Information* const info = informationManager->getInformation(vehicle->getInformation(player->getSide()));
+#endif
         if (info)
         {
             const Vec3& p = info->getPosition();
@@ -612,6 +631,29 @@ bool SquadManager::haveCampingHumans(int side, Vec2& position)
 SquadCoordinator* SquadManager::getClosestAvailableSquad(AIStrategicArea* area, const Vec3& position,
                                                          int side, bool attack, int& strength)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    SquadCoordinator* closest=nullptr;
+    float best=3.4028235e+38f;
+    Vec3 squadPosition={0,0,0};
+    auto& coordinators=m_Squads[side-1];
+    strength=0;
+    for (unsigned int i=0;i<coordinators.size();++i) {
+        if (!coordinators[i]->isSquadAvailable() || coordinators[i]->getNumberOfSquadMembers()<=0)
+            continue;
+        if (coordinators[i]->isSquadRequestedToArea(area->getIndex()) &&
+            !coordinators[i]->getSquadLeader()->isBot()) continue;
+        const int value=coordinators[i]->getStrategicStrength(static_cast<StrategicStrengthType>(!attack))*2;
+        if (value<=0) continue;
+        coordinators[i]->getSquadPosition(squadPosition);
+        const bf2x87::Real distance=squad_tick_arithmetic::square(squadPosition,position);
+        if (bf2x87::wide(best)>distance) { // ELF 001AFEB3: equality/unordered keep the earlier squad.
+            best=bf2x87::store(distance); // ELF 001AFEB7
+            strength=value;
+            closest=coordinators[i];
+        }
+    }
+    return closest;
+#else
     SquadCoordinator* closest = 0;
     float best = 3.4028235e+38f;
     Vec3 squadPosition = { 0.0f, 0.0f, 0.0f };
@@ -640,11 +682,12 @@ SquadCoordinator* SquadManager::getClosestAvailableSquad(AIStrategicArea* area, 
         }
     }
     return closest;
+#endif
 }
 
 // ELF 0x1AFAA0: distance to the nearest squad leader with a valid position (FLT_MAX's root
 // when there is none).
-float SquadManager::getDistanceToClosestSquad(const Vec3& position, int side)
+bf2x87::AIExtendedReturn SquadManager::getDistanceToClosestSquad(const Vec3& position, int side)
 {
     float best = 3.4028235e+38f;
     Vec3 leader = { 0.0f, 0.0f, 0.0f };
@@ -656,15 +699,24 @@ float SquadManager::getDistanceToClosestSquad(const Vec3& position, int side)
             continue;
         if (squad->getSquadLeader()->getPosition(leader))
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real distance=squad_tick_arithmetic::square(leader,position);
+            if (bf2x87::wide(best)>distance) best=bf2x87::store(distance); // ELF 001AFB87..001AFB8D
+#else
             const float dx = position.x - leader.x;
             const float dy = position.y - leader.y;
             const float dz = position.z - leader.z;
             const float distance = dx * dx + dy * dy + dz * dz;
             if (distance < best)
                 best = distance;
+#endif
         }
     }
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::rootFloat(bf2x87::wide(best)); // ELF 001AFB99; SQRTF fallback 001AFBB1
+#else
     return std::sqrt(best);
+#endif
 }
 
 // ELF 0x1AEE60: the float at +0x98 (+152, m_float152, 40.0f at construction).
@@ -679,26 +731,45 @@ bool SquadManager::friendliesCloseTo(Vec3 position, float radius, int side)
 {
     std::vector<int> ids;
     bool found = false;
+#if DEDICATED && !defined(_MSC_VER)
+    const float radiusSquare=bf2x87::store(bf2x87::wide(radius)*bf2x87::wide(radius)); // ELF 001B083C
+#endif
     static_cast<const IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment)->getWorldPlayerIds(ids);
+#if !DEDICATED || defined(_MSC_VER)
     IAIPlayerFactory* const factory = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+#endif
     for (std::vector<int>::iterator it = ids.begin(); it != ids.end(); ++it)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        IAIPlayer* const player=static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
+            ->getPlayerFromId(*it); // ELF 001B0880
+#else
         IAIPlayer* const player = factory->getPlayerFromId(*it);
+#endif
         if (!player || player->getSide() != side)
             continue;
         IAIObject* const vehicle = player->getCurrentVehicle();
         if (!vehicle)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        InformationManager* const manager=informationManager; // ELF 001B08D1
+        Information* const info=manager->getInformation(vehicle->getInformation(side));
+#else
         Information* const info = informationManager->getInformation(vehicle->getInformation(side));
+#endif
         if (!info)
             continue;
         if (!info->isOfType(ITHelicopter) && info->isOfType(ITAir))
             continue;
         const Vec3& p = info->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::wide(radiusSquare)>squad_tick_arithmetic::square(p,position)) // ELF 001B0980..001B0984
+#else
         const float dx = p.x - position.x;
         const float dy = p.y - position.y;
         const float dz = p.z - position.z;
         if (dx * dx + dy * dy + dz * dz < radius * radius)
+#endif
         {
             found = true;
             break;
@@ -723,7 +794,7 @@ void SquadManager::incomingArtillery(Vec3 position, int side)
     block.m_validFlee1 = false;
     const bf2x87::Real halfX = bf2x87::Real(half);
     const bf2x87::Real delay = halfX + (bf2x87::Real(static_cast<double>(r)) * bf2x87::Real(2.3283064e-10f)) * halfX;
-    block.m_artilleryDelay = static_cast<double>(delay);
+    block.m_artilleryDelay = bf2x87::storeDouble(delay); // ELF 001B0AAC
     other.m_validFlee0 = false;
     other.m_validFlee1 = false;
 }
@@ -740,6 +811,12 @@ bool SquadManager::isInArtilleryDangerZone(Vec3 position, int side, double& sinc
     sinceStart = -1.0;
     artillerySide = 0;
     const bf2x87::Real now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real safe=bf2x87::wide(m_float152)*bf2x87::wide(m_float152); // ELF 001B0B7B
+    const auto distanceSq=[&position](const SideBlock& block) {
+        return squad_tick_arithmetic::square(position,block.m_artilleryPosition);
+    };
+#else
     const float safe = m_float152 * m_float152;
     const auto distanceSq = [&position](const SideBlock& block) {
         const float dx = block.m_artilleryPosition.x - position.x;
@@ -747,17 +824,18 @@ bool SquadManager::isInArtilleryDangerZone(Vec3 position, int side, double& sinc
         const float dz = block.m_artilleryPosition.z - position.z;
         return dx * dx + dy * dy + dz * dz;
     };
+#endif
     if (own.incomingArtillery && distanceSq(own) < safe)
     {
         danger = true;
-        sinceStart = static_cast<double>(now - bf2x87::Real(own.m_artilleryStartTime));
+        sinceStart = bf2x87::storeDouble(now - bf2x87::Real(own.m_artilleryStartTime)); // ELF 001B0C2B
         artillerySide = side;
     }
     else if (other.incomingArtillery && distanceSq(other) < safe
              && bf2x87::Real(other.m_artilleryStartTime) + bf2x87::Real(other.m_artilleryDelay) < now)
     {
         danger = true;
-        sinceStart = static_cast<double>(now - bf2x87::Real(other.m_artilleryStartTime));
+        sinceStart = bf2x87::storeDouble(now - bf2x87::Real(other.m_artilleryStartTime)); // ELF 001B0D1F
         artillerySide = otherSide;
     }
     return danger;

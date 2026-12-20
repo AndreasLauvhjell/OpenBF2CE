@@ -1,7 +1,9 @@
 // InformationKnown. Recovered from libaidll.so 1.5.3153 (ia-32), 0x2DB4B0..0x2DC5F5
-// (Ghidra + 0x10000); vtable 0x4BE100 has the same 18 slots as InformationReal's.
+// Vtable 0x4BE100 has the same 18 slots as InformationReal's.
 
 #include "InformationKnown.h"
+#include "AltitudeSampling.h"
+#include "../AIUtils/EventArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2DC4D0, __tcf_0 0x2DC530, _GLOBAL__I 0x2DC560).
@@ -100,7 +102,11 @@ bool InformationKnown::setTime()
 // re-registers its position with the information environment for the owning side.
 bool InformationKnown::setTime(double time)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!event_arithmetic::informationUpdateRequired(time,m_time,m_allowedTimeDiff))
+#else
     if (!(time > m_time + m_allowedTimeDiff))
+#endif
     {
         m_lastUpdate = time;
         return false;
@@ -129,7 +135,12 @@ bool InformationKnown::setTime(double time)
     if (m_unit)
     {
         m_physical->setTime(time);                                          // +4
+#if DEDICATED && !defined(_MSC_VER)
+        const float health=m_physical->getHealth(); // ELF 002DBB32..002DBB39 reloads the unit afterwards.
+        m_unit->calculateStrMod(health);
+#else
         m_unit->calculateStrMod(m_physical->getHealth());                   // +5
+#endif
     }
     setTimeOnPlugIns(time);
     m_time = time;
@@ -148,8 +159,7 @@ bool InformationKnown::setTime(double time)
 // a full update first, then the timestamp is backdated so getSecurity answers about that
 // value, and setTime(double) runs again with the base time reset (its answer is returned).
 // Retail backdates by 1 / (security * degeneration), not by the SCurve inverse. A clamped
-// security of exactly zero cannot pass the test (security is never below 0) - the branch that
-// stores 0.0 as the timestamp is kept as written.
+// security of exactly zero has a separate path that stores a positive-zero timestamp.
 bool InformationKnown::setTime(double time, float security)
 {
     float target = 0.0f;
@@ -159,15 +169,29 @@ bool InformationKnown::setTime(double time, float security)
         if (security > 1.0f)
             target = 1.0f;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 002DBD67..002DBD75: JB accepts both a smaller and an unordered live return.
+    if (getSecurity()>=bf2x87::wide(target))
+#else
     if (!(getSecurity() < target))                                          // +11
+#endif
         return false;
     setTime(time);                                                          // +3
     if (target == 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        m_lastUpdate=0.0; // ELF 002DBDA1..002DBDA8 discards the target and stores positive zero.
+#else
         m_lastUpdate = target;
+#endif
         return true;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    const double backdated=bf2x87::storeDouble(bf2x87::wide(time)
+        -bf2x87::wide(1)/(bf2x87::wide(target)*bf2x87::wide(m_degeneration))); // ELF 002DBDAF..002DBDBD
+#else
     const double backdated = time - 1.0 / (static_cast<double>(target) * m_degeneration);
+#endif
     m_time = -1.0;
     return setTime(backdated);                                              // +3
 }
@@ -254,14 +278,20 @@ bool InformationKnown::hasContact() const
 }
 
 // 0x2DB970: one minus the SCurve of the age over the degeneration.
-float InformationKnown::getSecurity(double time)
+CoordinateScalar InformationKnown::getSecurity(double time)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const float age=bf2x87::store(bf2x87::wide(time)-bf2x87::wide(m_lastUpdate)); // ELF 002DB98D
+    const float argument=bf2x87::store(bf2x87::wide(age)/bf2x87::wide(m_degeneration)); // ELF 002DB996
+    return static_cast<CoordinateScalar>(bf2x87::wide(1)-SCurve::calculateExtended(argument)); // ELF 002DB999..002DB9AA
+#else
     const float age = static_cast<float>(time - m_lastUpdate);
     return 1.0f - SCurve::calculate(age / m_degeneration);
+#endif
 }
 
 // 0x2DB910: full while in contact, else the decay at the current game time.
-float InformationKnown::getSecurity()
+CoordinateScalar InformationKnown::getSecurity()
 {
     if (m_contacts > 0)
         return 1.0f;
@@ -277,7 +307,7 @@ Vec3& InformationKnown::getPosition()
 }
 
 // 0x2DC470: the terrain's altitude (IAITerrain +0xC) at getPosition's answer, inlined.
-float InformationKnown::getAltitude()
+CoordinateScalar InformationKnown::getAltitude()
 {
     if (m_contacts)
         return terrain()->getAltitude(m_object->getPosition());
@@ -287,8 +317,18 @@ float InformationKnown::getAltitude()
 // 0x2DC2B0. The lowest terrain altitude along `direction` from the current position, in
 // tenth steps; like InformationReal's the first tenth step is skipped, but the samples come
 // from IAITerrain::getAltitude, not the aerial height map.
-float InformationKnown::getAltitude(const Vec3& direction)
+CoordinateScalar InformationKnown::getAltitude(const Vec3& direction)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    const float length = bf2x87::store(bf2x87::rootFloat(
+        (wide(direction.y) * wide(direction.y) + wide(direction.x) * wide(direction.x))
+        + wide(direction.z) * wide(direction.z))); // ELF 002DC2FC; sqrtf fallback 002DC42B
+    const Vec3 probe = m_contacts ? m_object->getPosition() : m_lastPosition;
+    IAITerrain* const source = terrain();
+    return sampleInformationAltitude(direction, length, probe, 10,
+        [source](const Vec3& position) { return source->getAltitude(position); });
+#else
     const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y +
                                    direction.z * direction.z);
     Vec3 probe;
@@ -325,6 +365,7 @@ float InformationKnown::getAltitude(const Vec3& direction)
         while (length > next);
     }
     return lowest;
+#endif
 }
 
 // 0x2DB8E0: live while in contact, else the last seen transformation.

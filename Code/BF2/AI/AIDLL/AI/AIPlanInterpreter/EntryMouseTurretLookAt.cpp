@@ -19,6 +19,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "InfanteryControl.h"
+#include "../AIUtils/PlanArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -54,7 +55,11 @@ bool EntryMouseTurretLookAt::execute(BotScript* script, Bot* bot, bool& ok, bool
         if (info != 0)
         {
             Vec3 dir = look->getLookDirection(ok);
+#if DEDICATED && !defined(_MSC_VER)
+            plan_arithmetic::lookDirection(dir);
+#else
             infantry_detail::normaliseInline(dir);
+#endif
             if (!ok)
             {
                 done = false;

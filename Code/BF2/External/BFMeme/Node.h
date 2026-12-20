@@ -13,7 +13,14 @@ class Node;
 // [INFERRED] names. This is interaction state, not geometric scale:838FB0
 // interpolates the second float toward the first and encodes flags by sign.
 // TranslateNode833590 and DisableNode82FB90 initialize both floats to1.
-struct NodeState { float target, current; };
+struct NodeState {
+    float target, current;
+    NodeState() = default;
+    NodeState(float targetValue, float currentValue, bool inside = false);
+    // Replaces the value while retaining the current sign-encoded flag.
+    void setCurrent(float value);
+};
+static_assert(sizeof(NodeState) == 8, "two-float node interaction state");
 
 // [INFERRED] name/field names; the existing Style RenderContext forward names
 // this same seven-word effect chain.82D730/82D790 follow parent and invoke

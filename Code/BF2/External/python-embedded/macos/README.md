@@ -47,8 +47,8 @@ carry an `@loader_path` runtime search path, the Mach-O equivalent of `$ORIGIN`.
 | SDK sysroot | `CMAKE_OSX_SYSROOT=macosx` in the preset | Apple clang otherwise searches `/usr/local/include` (Homebrew) first; configure was run with the same sysroot. |
 
 `dice_py_check_run` passes on macOS 15.7 x86_64: initialization, 64-bit pointer
-round trip, 40 builtin modules, zlib and loopback UDP. Prefix-search warnings appear
-as on Linux, because the engine sets `sys.path` itself.
+round trip, 40 builtin modules, zlib and loopback UDP. The shared POSIX build now
+uses retail's fixed path getters; it does not search for a host Python installation.
 
 ## POSIX publication (S2.10)
 

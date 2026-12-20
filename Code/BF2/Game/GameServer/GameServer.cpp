@@ -188,9 +188,9 @@ void cdkey_auth_callback(int localId, AuthResult result, void* context)
         }
         break;
     case AR_NO_AUTH:      gs->authOk(localId);          break;
-    case AR_KEY_INVALID:  gs->authFailed(localId, 19u); break;
-    case AR_KEY_DISABLED: gs->authFailed(localId, 20u); break;
-    case AR_KEY_IN_USE:   gs->authFailed(localId, 37u); break;
+    case AR_FAILURE_19:   gs->authFailed(localId, 19u); break;
+    case AR_KEY_REJECTED: gs->authFailed(localId, 20u); break;
+    case AR_KEY_DISABLED: gs->authFailed(localId, 37u); break;
     }
 }
 
@@ -739,13 +739,6 @@ bool GameServer::loadPath(const std::string& levelName)
     bool loaded = gameLogic->load(path);                    // IGameLogic +0x14 - THE .con files RUN
     if (!loaded)
         return handleUnloadLevel();                         // returns handleUnloadLevel's OWN bool
-                                                            // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: bone-staging-index]
-                                                            // Identifies the deferred-animation event poster. A duplicate dispatch can sweep
-                                                            // animations still referenced by live bundles because loading is one-shot.
-    std::fprintf(stderr, "[TEMP][ANIMSWEEP] ECCore 3 posted by GameServer::loadPath (path=%s)\n",
-                 path.c_str());
-    std::fflush(stderr);
-
     eventManager->postEvent(static_cast<EventCategory>(5), 3, 0, 0.0f);
     eventManager->postEvent(static_cast<EventCategory>(5), 7, 0, 0.0f);
     findNetworkableObjects();
@@ -762,6 +755,7 @@ bool GameServer::loadPath(const std::string& levelName)
 // limitCoopPlayers - ELF 0x80B65D0, 513 bytes. Coop-only clamps: max
 // players to 32, then the bot count topped up so players+bots <= 64 (bounded 1..48), mirrored
 // into the "GeneralSettings" singleton through two setter slots.
+// BF2.exe 0x004C7480; dedicated PE 0x00444F90; ELF 0x080B65D0.
 void GameServer::limitCoopPlayers()
 {
     const MapList::Entry* entry = mapList->getEntry(mapList->getCurrentMap());
@@ -776,27 +770,7 @@ void GameServer::limitCoopPlayers()
     int maxPlayers = serverSettings->getMaxPlayers();
     if (maxPlayers + serverSettings->getCoopBotCount() > 64)
     {
-        int room = 64 - serverSettings->getMaxPlayers();
-        int bots = 1;
-        if (room > 0)
-        {
-            bots = room;
-            if (room >= 49)
-                bots = 48;
-        }
-        serverSettings->m_coopBotCount = bots;              // RAW field write, as shipped
-
-#if !DEDICATED
-        // Client-only: the dedicated image never registers this singleton, so the shipped lookup
-        // always answered null there and the two pushes never happened.
-        GeneralSettings* generalSettings =
-            static_cast<GeneralSettings*>(classManager->getSingleton("GeneralSettings"));   // +0x4C
-        if (generalSettings)
-        {
-            generalSettings->setMaxBots(bots);        // +0xB4
-            generalSettings->setCoopBotCount(bots);   // +0xF4
-        }
-#endif
+        serverSettings->setCoopBotCount(64 - serverSettings->getMaxPlayers());
     }
 }
 
@@ -2198,6 +2172,8 @@ class RadioMessageEW : public GameServer::IEventWrapper
 {
 public:
     explicit RadioMessageEW(RadioMessageReceivedEvent* event) : m_event(event) {}
+    // ELF 0x080B9600 / 0x080B9610: borrowed event; no member teardown.
+    virtual ~RadioMessageEW() = default;
     virtual int getSenderId() { return m_event->m_connectionId; }             //  +0x1C
     virtual int getChannel()  { return m_event->m_channel; }                  //  +0x24
     virtual int getFlags()    { return m_event->m_field0F; }                  //  +0x20
@@ -2230,6 +2206,8 @@ class ServerRadioMessageEW : public RadioMessageEW
 {
 public:
     explicit ServerRadioMessageEW(RadioMessageReceivedEvent* event) : RadioMessageEW(event) {}
+    // ELF 0x080B9750 / 0x080B9760.
+    virtual ~ServerRadioMessageEW() = default;
     virtual void sendMessage(ServerConnection*)
     {
         IGameServer* const serverInterface = game
@@ -2250,6 +2228,8 @@ class StringMessageEW : public GameServer::IEventWrapper
 {
 public:
     explicit StringMessageEW(StringReceivedEvent* event) : m_event(event) {}
+    // ELF 0x080B9800 / 0x080B9810: borrowed event; no member teardown.
+    virtual ~StringMessageEW() = default;
     virtual int  getSenderId() { return m_event->m_senderId; }              //   +0x1C
     virtual int  getTargetId() { return m_event->m_targetId; }              //   +0x20
     virtual int  getChannel()  { return m_event->m_channel; }               //   +0x28
@@ -2271,6 +2251,8 @@ class ServerStringMessageEW : public StringMessageEW
 {
 public:
     explicit ServerStringMessageEW(StringReceivedEvent* event) : StringMessageEW(event) {}
+    // ELF 0x080B9910 / 0x080B9920.
+    virtual ~ServerStringMessageEW() = default;
     virtual void sendMessage(ServerConnection*)
     {
         const std::string text(reinterpret_cast<const char*>(m_event->m_message),
@@ -2683,9 +2665,17 @@ int* const g_connPacketSizeOverride = Vars::getInt("conn-packetsize-override", 0
                                                         //   is its only reader.
 namespace memory { inline void nextPhysicFrame() {} }   // empty here, like nextVisualFrame:
                                                         //   the memory DLL's arena boundary (see BF2Engine.cpp)
+#if !DEDICATED || defined(_MSC_VER)
 int g_collisionDumpFlag = 0;                            // ds:0x8ABA820 [UNRESOLVED name] - the physics side's
                                                         //   collision-dump flag; defined here until its TU is recovered
+#endif
 } // namespace
+#if DEDICATED && !defined(_MSC_VER)
+namespace world {
+// ELF 08ABA820. [INFERRED] Definition placement beside the simulation reset.
+int vtxSum=0;
+}
+#endif
 
 namespace {
 
@@ -2869,8 +2859,14 @@ bool GameServer::simulateFrame(float dt)
     tickHealth().lap(TickHealth::StGame);                       // [TEMP]
     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
     {
+#if DEDICATED && !defined(_MSC_VER)
+        ai::IAIInstance* const instance=ai::aiInstance();
+        if (instance && instance->isBotsGame())
+            instance->update(static_cast<double>(dt));
+#else
         if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
             ai::aiInstance()->update(static_cast<double>(dt));
+#endif
     }
     tickHealth().lap(TickHealth::StAi);                         // [TEMP]
 #if !DEDICATED
@@ -2908,8 +2904,13 @@ bool GameServer::simulateFrame(float dt)
     memory::nextPhysicFrame();
     if (*g_collDumpAllTests == 1)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        Vars::set(std::string("coll-dump-all-tests"), std::string("0"));
+        world::vtxSum=0;
+#else
         Vars::set(std::string("coll-dump-all-tests"), std::string(""));
         g_collisionDumpFlag = 0;
+#endif
     }
     return true;
 }
@@ -3828,8 +3829,12 @@ bool GameServer::simulatePlayerUpdate(world::IPlayer* player, float dt)
         chosen = &input;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (gameLogic->getGameStatus() == 1 || (gameLogic->getGameStatus() == 3 && player->getIsAIPlayer()))
+#else
     const int status = gameLogic->getGameStatus();      // asked up to three times in the ELF
     if (status == 1 || (status == 3 && player->getIsAIPlayer()))
+#endif
     {
         world::IObject* vehicle = player->getVehicle();     // first of two - mutates
 
@@ -3841,7 +3846,11 @@ bool GameServer::simulatePlayerUpdate(world::IPlayer* player, float dt)
         if (player->getVehicle())                           // second call - see the header block
             performHandleUpdate(dt, player->getVehicle(), 0, false);
     }
+#if DEDICATED && !defined(_MSC_VER)
+    else if (gameLogic->getGameStatus() == 4 && player->getFreeCameraEnabled())
+#else
     else if (status == 4 && player->getFreeCameraEnabled())
+#endif
     {
         world::IObject* freeCamera = player->getFreeCamera();
         freeCameraHandlePlayerInput(freeCamera, player, *chosen, dt, 0);
@@ -3869,7 +3878,11 @@ bool GameServer::simulatePlayersUpdate(float dt)
         if (connection && clientConnectionState(connection) != 4)
             continue;
         world::IObject* vehicle = player->getVehicle();
+#if DEDICATED && !defined(_MSC_VER)
+        if (vehicle && L::parent(player->getVehicle()))
+#else
         if (vehicle && L::parent(vehicle))
+#endif
             continue;                                           // a passenger - the second pass
         if (simulatePlayerUpdate(player, dt))
             result = true;
@@ -3883,7 +3896,11 @@ bool GameServer::simulatePlayersUpdate(float dt)
         if (connection && clientConnectionState(connection) != 4)
             continue;
         world::IObject* vehicle = player->getVehicle();
+#if DEDICATED && !defined(_MSC_VER)
+        if (!vehicle || !L::parent(player->getVehicle()))
+#else
         if (!vehicle || !L::parent(vehicle))
+#endif
             continue;
         if (simulatePlayerUpdate(player, dt))
             result = true;
@@ -4508,6 +4525,7 @@ void GameServer::playerMessageEvent(IEventWrapper& wrapper)
 // as above (and it must exist), server channels or a non-spam sender (getIsThisASpam(false) -
 // NOT counted), and the receiver is the local human player - null on a dedicated server, which
 // ends it. With one: the dead-to-dead rule, filterMessage, then sendMessage(0).
+// BF2.exe 0x004C6C30; bf2_w32ded.exe 0x00444700.
 void GameServer::serverPlayerMessageEvent(IEventWrapper& wrapper)
 {
     world::IPlayer* const sender = wrapper.getSenderId() == -1

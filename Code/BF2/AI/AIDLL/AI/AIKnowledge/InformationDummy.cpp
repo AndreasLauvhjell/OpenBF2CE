@@ -2,6 +2,7 @@
 // inline slots are in InformationDummy.h.
 
 #include "InformationDummy.h"
+#include "AltitudeSampling.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2D9D20, __tcf_0 0x2D9D80, _GLOBAL__I 0x2D9DB0).
@@ -73,7 +74,7 @@ InformationDummy::~InformationDummy()
 }
 
 // ELF 0x2D9CE0: the terrain's altitude at the position (IAITerrain +0xC).
-float InformationDummy::getAltitude()
+CoordinateScalar InformationDummy::getAltitude()
 {
     return terrain()->getAltitude(m_position);
 }
@@ -81,8 +82,17 @@ float InformationDummy::getAltitude()
 // ELF 0x2D9B30. The lowest terrain altitude sampled along `direction` in sixth steps: the start,
 // then from the second step on (the first step is added twice, as InformationReal does with its
 // tenth steps). A direction no longer than one step samples only the start.
-float InformationDummy::getAltitude(const Vec3& direction)
+CoordinateScalar InformationDummy::getAltitude(const Vec3& direction)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    IAITerrain* const source = terrain();
+    const float length = bf2x87::store(bf2x87::rootFloat(
+        (wide(direction.y) * wide(direction.y) + wide(direction.x) * wide(direction.x))
+        + wide(direction.z) * wide(direction.z))); // ELF 002D9B87; sqrtf fallback 002D9C87
+    return sampleInformationAltitude(direction, length, m_position, 6,
+        [source](const Vec3& position) { return source->getAltitude(position); });
+#else
     Vec3 probe;
     probe.x = 0.0f;
     probe.y = 0.0f;
@@ -115,6 +125,7 @@ float InformationDummy::getAltitude(const Vec3& direction)
         lowest = altitude > lowest ? lowest : altitude;
     }
     return lowest;
+#endif
 }
 
 // ELF 0x2D9CA0: no secondary objects; the iterator is reset to -1.

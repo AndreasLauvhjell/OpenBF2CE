@@ -16,6 +16,9 @@ public:
     unsigned int getObjectSize() override;
     bool streamProperties(System*, Stream*) override;
     int getCharacter(System*, int character) override;
+    // Nonvirtual spelling helpers; names [INFERRED]. Invalid indices return zero.
+    int falseCharacter(int character);
+    int trueCharacter(int character);
     // +70, the family's only added slot. Primary932848 has29 entries, one more
     // than Data's28 (949710 +70 is already string data), and the Equal/Or/And/
     // Not tables all inherit794D50 unchanged. Name [INFERRED] from the "Data 1"

@@ -21,6 +21,8 @@ public:
     virtual short getBoneNameIndex();      // PE materializes AX, ELF sign extends the short
     virtual void setCopyLinksCount(int);
     virtual int getCopyLinksCount();
+    // Inserts a team's geometry without replacing an existing entry.
+    void setTeamGeometry(int team, std::string geometry);
 
     // ELF +0x17A uses base tail padding; PE begins the short at +0x22C.
     // Native fields follow the compiler's own base layout; no raw retail STL offsets.

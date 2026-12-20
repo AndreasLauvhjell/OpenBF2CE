@@ -22,6 +22,7 @@ class BF2EngineSetup;
 class BF2Log;
 class BF2Render;
 class BF2Window;
+class Window;
 class IBase;
 class BF2FrameInterpolator;
 class MusicPlayer;
@@ -105,7 +106,14 @@ public:
     bool isMoviePlaying() const; // [CHOSEN] Dedicated images return false.
 
     // [INFERRED] Accessor for a direct field read in the original.
+#if DEDICATED && defined(_WIN32)
+    // [PLATFORM] PE 0x401350..0x401359 reads +0x10 and calls Window's +0x08
+    // focus slot. ELF 0x08893220 instead describes a standalone BF2Window.
+    // No BF2Window implementation or inheritance is attested in the dedicated PE.
+    Window* getWindow() const { return window; }
+#else
     BF2Window* getWindow() const { return window; }
+#endif
     // [INFERRED] Accessor names for direct client reads in loading callbacks.
     BF2* getApplication() const { return bf2; }
     MusicPlayer* getMusicPlayer() const { return musicPlayer; }
@@ -146,6 +154,7 @@ public:
     friend class BF2Render;
     friend class GameClient;
     friend unsigned int world::getCurrentFrame();
+    friend class CheckServerAliveThread;
     // [CHOSEN, not recovered] Editor bootstrap installs the shared engine state without init.
     friend class ::bf2editor::EngineAccess;
 
@@ -155,7 +164,11 @@ private:
 
     /*   8 */ BF2*                bf2; // Non-owning application facade.
     /*  12 */ BF2EngineSetup*     bf2EngineSetup; // Owned module/service setup.
+#if DEDICATED && defined(_WIN32)
+    /*  16 */ Window*             window; // Null; PE 0x403FA7, focus dispatch 0x401350.
+#else
     /*  16 */ BF2Window*          window; // Client game window; null in dedicated images.
+#endif
     /*  20 */ BF2Console*         bf2Console; // Owned console used by demo playback.
     /*  24 */ BF2Render*          bf2Render; // Owned client renderer.
     /*  28 */ BF2FrameInterpolator* frameInterpolator; // Client-only; deleted during engine shutdown.

@@ -5,6 +5,9 @@
 #ifndef SOUND_SOUNDENGINE_BFOPENAL_H
 #define SOUND_SOUNDENGINE_BFOPENAL_H
 
+#include <cstdint>
+#include <cstddef>
+
 namespace dice {
 namespace hfe {
 
@@ -54,6 +57,8 @@ enum
 };
 
 // EAX 3.0 listener/buffer property GUIDs and parameter layouts.
+// [CHOSEN, not recovered] Fixed-width API fields preserve OpenAL's 32-bit EAX long values
+// on native LP64 ports too (docs/ci-releases.md); these are not host C++ long values.
 struct EAXGUID { unsigned int Data1; unsigned short Data2; unsigned short Data3; unsigned char Data4[8]; };
 extern const EAXGUID g_eaxListenerGuid;
 extern const EAXGUID g_eaxBufferGuid;
@@ -63,19 +68,19 @@ struct EAXVECTOR { float x, y, z; };
 
 struct EAXLISTENERPROPERTIES                // 112 bytes - EAXSet(listener, 1, 0, &p, 112)
 {
-    unsigned long ulEnvironment;
+    std::uint32_t ulEnvironment;
     float         flEnvironmentSize;
     float         flEnvironmentDiffusion;
-    long          lRoom;
-    long          lRoomHF;
-    long          lRoomLF;
+    std::int32_t  lRoom;
+    std::int32_t  lRoomHF;
+    std::int32_t  lRoomLF;
     float         flDecayTime;
     float         flDecayHFRatio;
     float         flDecayLFRatio;
-    long          lReflections;
+    std::int32_t  lReflections;
     float         flReflectionsDelay;
     EAXVECTOR     vReflectionsPan;
-    long          lReverb;
+    std::int32_t  lReverb;
     float         flReverbDelay;
     EAXVECTOR     vReverbPan;
     float         flEchoTime;
@@ -86,30 +91,36 @@ struct EAXLISTENERPROPERTIES                // 112 bytes - EAXSet(listener, 1, 0
     float         flHFReference;
     float         flLFReference;
     float         flRoomRolloffFactor;
-    unsigned long ulFlags;
+    std::uint32_t ulFlags;
 };
 
 struct EAXBUFFERPROPERTIES                  // 72 bytes - EAXSet(buffer, 1, source, &p, 72)
 {
-    long          lDirect;
-    long          lDirectHF;
-    long          lRoom;
-    long          lRoomHF;
-    long          lObstruction;
+    std::int32_t  lDirect;
+    std::int32_t  lDirectHF;
+    std::int32_t  lRoom;
+    std::int32_t  lRoomHF;
+    std::int32_t  lObstruction;
     float         flObstructionLFRatio;
-    long          lOcclusion;
+    std::int32_t  lOcclusion;
     float         flOcclusionLFRatio;
     float         flOcclusionRoomRatio;
     float         flOcclusionDirectRatio;
-    long          lExclusion;
+    std::int32_t  lExclusion;
     float         flExclusionLFRatio;
-    long          lOutsideVolumeHF;
+    std::int32_t  lOutsideVolumeHF;
     float         flDopplerFactor;
     float         flRolloffFactor;
     float         flRoomRolloffFactor;
     float         flAirAbsorptionFactor;
-    unsigned long ulFlags;
+    std::uint32_t ulFlags;
 };
+
+static_assert(sizeof(EAXGUID) == 16, "EAX GUID API layout");
+static_assert(sizeof(EAXLISTENERPROPERTIES) == 112, "EAX 3 listener API layout");
+static_assert(offsetof(EAXLISTENERPROPERTIES, ulFlags) == 108, "EAX listener flags");
+static_assert(sizeof(EAXBUFFERPROPERTIES) == 72, "EAX 3 buffer API layout");
+static_assert(offsetof(EAXBUFFERPROPERTIES, ulFlags) == 68, "EAX buffer flags");
 
 // The resolved entry points, one global each, in loadOpenAL's order (ds:10046378..)
 typedef ALint     (__cdecl* PFN_alGetInteger)(ALenum);

@@ -3,13 +3,13 @@
 // Placement and the names of internal types, functions and globals are [INFERRED]: the shipped DLL
 // carries no symbols or source paths beyond its 32 exports. The split into translation units
 // follows the shipped function and data order, seven contiguous groups:
-//   AllocInfo.cpp    0x10001010-0x10001630  call-stack keyed allocation records, leak report v1.10
+//   AllocInfo.cpp    0x10001000-0x10001630  thread id, call-stack allocation records, leak report v1.10
 //   Callstack.cpp    0x10001670-0x100016B0  compiled-out capture, its unused lock
 //   ChunkPools.cpp   0x100016C0-0x10001D80  MemoryPool slabs, ChunkPool classes, ChunkPools
 //   Memory.cpp       0x10001DB0-0x100022F0  DllMain, error handler, MemoryNameStats, 32 exports
 //   Histogram.cpp    0x10002300-0x100025E0  size histogram (never fed in Final)
-//   Threading.cpp    0x10002650-0x100029D0  Mutex, Event, Thread
-//   MemoryTrace.cpp  0x100029E0-0x10003270  trace/resource identifiers, report builder
+//   Threading.cpp    0x10002650-0x100029CF  Mutex, Event, Thread
+//   MemoryTrace.cpp  0x100029D0-0x10003270  thread id, trace/resource identifiers, report builder
 // Internal names follow the DLL's own strings (ChunkPools::free, MemoryPool, AllocInfo) and, for the
 // call-stack functions, the 2006 Memory_r.dll debug build; the rest are [INFERRED].
 
@@ -70,8 +70,13 @@ const int kPoolAlignment = 16;
 #if defined(_WIN32)
 typedef DWORD ThreadId;
 inline ThreadId currentThreadId() { return GetCurrentThreadId(); }
+#elif defined(__linux__)
+// [PLATFORM] ELF 0x08050710 uses pthread_self; PE 0x10001DB0 uses GetCurrentThreadId.
+// [CHOSEN, not recovered] Native pthread_t width/type follows the host ABI.
+typedef pthread_t ThreadId;
+ThreadId currentThreadId();
 #else
-// [CHOSEN, not recovered] POSIX thread identity for the main-thread checks.
+// [CHOSEN, not recovered] Other native ports retain their existing numeric thread-id API.
 typedef unsigned long long ThreadId;
 ThreadId currentThreadId();
 #endif
@@ -168,10 +173,6 @@ private:
     Data* m_data;
 };
 
-// [INFERRED] Out-of-line thread-id helpers of the threading and main units; nothing calls them.
-ThreadId threadingCurrentThreadId();
-ThreadId memoryCurrentThreadId();
-
 // ------------------------------------------------------------------------------------------------
 // Errors (Memory.cpp).
 // ------------------------------------------------------------------------------------------------
@@ -219,8 +220,8 @@ struct ChunkPool
 
     ChunkPool();
     void addToFreeList(MemoryPool* pool);
-    // Drops the head slab from the free list when the next allocation fills it.
-    void updateFreeList();
+    // Returns the old head, unlinking it when the next allocation fills it.
+    MemoryPool* getNextFreePool();
 
     MemoryPool* m_first;
     MemoryPool* m_freeHead;
@@ -237,7 +238,9 @@ public:
     // null when the size has no pool.
     static void* alloc(unsigned int size, int* chainIndex);
     static bool free(void* block, int size, int chainIndex);
-    static void setInternalPoolByIndex(int size, int chainIndex, MemoryPool* pool);
+    // ELF 0x080503E0 / PE 0x100019C0: registration, with no result consumed by callers.
+    // [INFERRED] void: the ELF's eax=1 is the successful assertion condition, not a proven return.
+    static void internalAddNewPool(unsigned int size, int chainIndex, MemoryPool* pool);
     // Appends the per-class table to `buffer`; returns the new end.
     static char* getStatus(char* buffer);
 };
@@ -283,11 +286,19 @@ void dumpAllAllocInfo(const char* fileName);
 void dumpTraceAllocInfo(const char* fileName, int traceId);
 void writeAllocInfoNotActive(const char* fileName);
 
-bool isCallstackActive();
-void initCallstack();
-void shutdownCallstack();
-int captureCallstack(unsigned int* frames, int maxFrames, int skipFrames);
-int callstackModuleCount();
+struct ModuleInfo;
+class CallStack
+{
+public:
+    static bool isInitialized();
+    static void init();
+    static void finish();
+    // [INFERRED] Frame-word spelling; ELF names the opaque element CallStackEntry.
+    static int build(unsigned int* frames, int maxFrames, int skipFrames);
+    // ELF 0x0804FEA0 / PE 0x100016B0 have no callers and read no receiver.
+    // [INFERRED] Static and int count: neither image distinguishes these spellings.
+    static int getLoadedModules(ModuleInfo* modules, int capacity);
+};
 
 // ------------------------------------------------------------------------------------------------
 // Size histogram (Histogram.cpp).

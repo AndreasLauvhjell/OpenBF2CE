@@ -51,6 +51,9 @@ Bf2Style::~Bf2Style() { setName(nullptr); }                  // 7C15B0, then ~St
 TypeDescriptor* Bf2Style::getClassType()
 {
     // Complete eight-slot metadata935E90; independent counter A22184.
+    // BF2.exe 0x007C1580 addInstance.
+    // BF2.exe 0x007C1590 removeInstance.
+    // BF2.exe 0x007C15A0 getInstanceCount.
     static ClassTypeDescriptor<Bf2Style, Style> type("dice::meme::Bf2Style");
     return &type;
 }
@@ -227,6 +230,9 @@ Bf2RightAlignedStyle::~Bf2RightAlignedStyle() {}              // 7C26A0, shared 
 // BF2.exe 0x007D21B0
 TypeDescriptor* Bf2RightAlignedStyle::getClassType()
 {
+    // BF2.exe 0x007D1D40 addInstance.
+    // BF2.exe 0x007D1D50 removeInstance.
+    // BF2.exe 0x007D1D60 getInstanceCount.
     static ClassTypeDescriptor<Bf2RightAlignedStyle, Bf2Style>
         type("dice::meme::Bf2RightAlignedStyle");
     return &type;
@@ -314,6 +320,9 @@ Bf2CenterAlignedStyle::~Bf2CenterAlignedStyle() {}            // 7C26A0, shared 
 // BF2.exe 0x007C2B10
 TypeDescriptor* Bf2CenterAlignedStyle::getClassType()
 {
+    // BF2.exe 0x007C2670 addInstance.
+    // BF2.exe 0x007C2680 removeInstance.
+    // BF2.exe 0x007C2690 getInstanceCount.
     static ClassTypeDescriptor<Bf2CenterAlignedStyle, Bf2Style>
         type("dice::meme::Bf2CenterAlignedStyle");
     return &type;

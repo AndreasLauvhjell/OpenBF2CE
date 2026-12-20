@@ -49,6 +49,7 @@ Bf2SplitNode::Bf2SplitNode(const char* name) : m_name(nullptr)
     m_name = nullptr;
     m_name = cloneSplitNodeName(name);
 }
+// BF2.exe 0x007CB0F0: owned name deletion precedes SplitNode teardown.
 Bf2SplitNode::~Bf2SplitNode()
 { ::operator delete(m_name); }
 unsigned int Bf2SplitNode::getObjectSize() { return sizeof(Bf2SplitNode); }

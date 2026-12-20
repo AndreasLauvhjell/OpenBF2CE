@@ -4,32 +4,33 @@ This page is generated from the function ledgers, client source-body table and o
 
 ## Original binary inventory
 
-Recovered means a source body exists and is tied to the original function, or a client function is accepted through its dedicated-server twin as detailed below. Deliberate replacements are shown separately. Neither count establishes that a body was compared or tested. Compiler-emitted functions, library code, jump stubs, stops and open rows are separate categories. Counts are function rows, not a percentage of the game.
+Recovered means a source body exists and is tied to the original function, or a client function is accepted through its dedicated-server twin as detailed below. Deliberate replacements are shown separately. Neither count establishes that a body was compared or tested. Compiler-emitted functions, library code, jump stubs, stops, inventory artifacts and open rows are separate categories. Counts are inventory rows, not a percentage of the game.
 
-| Image | Platform | Functions | Recovered body | Deliberate replacement | Compiler-emitted (generated) | Library | Jump stubs (skip) | Stops | Open | Tied / untied | Client review verdicts |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| bf2 | Linux ia-32 | 48,733 | 37,824 | 47 | 4,435 | 3,071 | 3,141 | 19 | 196 | — | — |
-| libaidll.so | Linux ia-32 | 12,170 | 10,961 | 0 | 0 | 1,209 | 0 | 0 | 0 | — | — |
-| BF2.exe | Windows ia-32 | 39,197 | 22,748 | 43 | 10,389 | 3,026 | 0 | 19 | 2,972 | 36,225 / 2,972 | none: 15,487; todo: 17,628; present: 4,398; gap: 710; deliberate: 29; cannot-tell: 258; client-tu: 49; skipped: 638 |
-| RendDX9.dll | Windows ia-32 | 9,762 | 5,680 | 89 | 1,346 | 1,938 | 76 | 3 | 630 | — | — |
-| SwiffPlayer.dll | Windows ia-32 | 2,168 | 1,940 | 85 | 0 | 0 | 0 | 3 | 140 | — | — |
-| BF2Audio.dll | Windows ia-32 | 1,732 | 419 | 4 | 174 | 855 | 144 | 0 | 136 | — | — |
-| BF2VoipServer.dll | Windows ia-32 | 1,222 | 287 | 4 | 405 | 224 | 71 | 2 | 229 | — | — |
-| BF2VoipServer.exe | Windows ia-32 | 1,370 | 197 | 2 | 453 | 276 | 82 | 0 | 360 | — | — |
-| TextureAtlasBuilder.dll | Windows ia-32 | 214 | 61 | 0 | 27 | 103 | 18 | 0 | 5 | — | — |
-| Memory.dll | Windows ia-32 | 157 | 91 | 0 | 11 | 38 | 17 | 0 | 0 | — | — |
-| BF2ServerLauncher.exe | Windows ia-32 | 6,882 | 0 | 0 | 1,720 | 130 | 443 | 0 | 4,589 | — | — |
+| Image | Platform | Inventory rows | Recovered body | Deliberate replacement | Compiler-emitted (generated) | Library | Jump stubs (skip) | Stops | Inventory artifacts | Open | Tied / untied | Client review verdicts |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| bf2 | Linux ia-32 | 48,733 | 37,953 | 102 | 4,428 | 3,088 | 3,141 | 21 | 0 | 0 | — | — |
+| libaidll.so | Linux ia-32 | 12,170 | 10,949 | 0 | 0 | 1,209 | 0 | 0 | 0 | 12 | — | — |
+| BF2.exe | Windows ia-32 | 39,197 | 19,628 | 229 | 10,230 | 3,629 | 0 | 5 | 221 | 5,255 | 33,942 / 5,255 | none: 15,486; todo: 17,628; present: 4,399; gap: 710; deliberate: 29; cannot-tell: 258; client-tu: 49; skipped: 638 |
+| RendDX9.dll | Windows ia-32 | 9,762 | 5,680 | 89 | 1,346 | 1,938 | 76 | 3 | 0 | 630 | — | — |
+| SwiffPlayer.dll | Windows ia-32 | 2,168 | 1,940 | 85 | 0 | 0 | 0 | 3 | 0 | 140 | — | — |
+| BF2Audio.dll | Windows ia-32 | 1,732 | 419 | 4 | 174 | 855 | 144 | 0 | 0 | 136 | — | — |
+| BF2VoipServer.dll | Windows ia-32 | 1,222 | 287 | 4 | 405 | 222 | 71 | 2 | 0 | 231 | — | — |
+| BF2VoipServer.exe | Windows ia-32 | 1,370 | 197 | 2 | 453 | 274 | 82 | 0 | 0 | 362 | — | — |
+| TextureAtlasBuilder.dll | Windows ia-32 | 214 | 61 | 0 | 27 | 103 | 18 | 0 | 0 | 5 | — | — |
+| Memory.dll | Windows ia-32 | 157 | 90 | 0 | 11 | 38 | 17 | 0 | 0 | 1 | — | — |
+| BF2ServerLauncher.exe | Windows ia-32 | 6,882 | 0 | 0 | 1,720 | 130 | 443 | 0 | 0 | 4,589 | — | — |
 
-BF2.exe body figures come from the separate [source-body table](tracks/client/bodies.csv) and [its evidence and conflict summary](tracks/client/bodies-summary.md). The [class-slot remainder](tracks/client/class-slots-summary.md) accounts for untied same-as-server functions still present in class tables. Tied includes body, stop, compiler and library classifications; it does not mean recovered body. `review` evidence uses recorded present/deliberate verdicts separately from mechanical binary ties; its counts are in the body summary. A tied server symbol establishes the available source body, not coverage of all client-specific behaviour.
+BF2.exe body figures come from the separate [source-body table](tracks/client/bodies.csv) and [its evidence and conflict summary](tracks/client/bodies-summary.md). The [class-slot remainder](tracks/client/class-slots-summary.md) accounts for untied same-as-server functions still present in class tables. Tied includes body, stop, compiler, library and inventory-artifact classifications; it does not mean recovered body. `review` evidence uses recorded present/deliberate verdicts separately from mechanical binary ties; its counts are in the body summary. A tied server symbol establishes the available source body, not coverage of all client-specific behaviour.
 
 | Client recovery evidence | Functions | Retail bytes |
 | --- | --- | --- |
-| Direct source ties | 13,590 | 2,120,861 |
-| Recorded source reviews (review) | 378 | 157,360 |
-| server-twin | 8,780 | 1,094,852 |
-| Recovered total | 22,748 | 3,373,073 |
+| Direct source ties | 14,671 | 2,200,870 |
+| Recorded source reviews (review) | 368 | 156,147 |
+| server-twin | 4,480 | 276,606 |
+| compiler-variant-twin | 109 | 6,945 |
+| Recovered total | 19,628 | 2,640,568 |
 
-`server-twin` is the same code as the paired `bf2_w32ded.exe` function, counted as recovered through the dedicated server (owner decision 2026-11-29). The tie to a particular Linux function is not established per row. It is a fallback only for ledger `kind=same` with a server entry; all existing body evidence wins. The [body summary](tracks/client/bodies-summary.md#server-twins) explains the imported comparison's unspecified basis and reports the optional masked-byte image recheck. Direct source ties and recorded reviews remain separate from this server route.
+`server-twin` is the same code as the paired `bf2_w32ded.exe` function, counted as recovered through the dedicated server (owner decision 2026-11-29). The tie to a particular Linux function is not established per row. Verified flow can also establish a complete masked-equal twin for ledger `minor` or `diff` rows. The separate `compiler-variant-twin` route permits only proved dedicated /GS code, EBP frame/stack-slot changes and alignment instructions (owner decision 2026-12-03). It requires memoised same-route callee comparison including ledger `same` pairs, equal import modules/names and proved relocated operands. All existing source evidence wins. The [body summary](tracks/client/bodies-summary.md#server-twins) explains the imported comparison's unspecified basis and reports the optional masked-byte image recheck. Direct source ties and recorded reviews remain separate from this server route.
 
 Open rows of the small Windows binaries mostly mean **not tied to source yet**; they have not been shown to lack implementations. `skip` is the ledger's existing stub/skip classification; older ledgers also put some CRT or compiler helpers there. For RendDX9.dll, the top table also counts `todo` attribution classes `stl` and `crt` as Library and `compiler` as Compiler-emitted; Open contains the remaining classes. The renderer ledger itself is unchanged. Other images' `generated` column counts only explicit generated statuses. Bot AI `skip-lib` counts as library; `skip-debug` remains open. Subset ledgers are excluded from this table's image totals.
 
@@ -76,11 +77,11 @@ Other original builds and files (from [binaries.csv](tracks/binaries.csv)):
 
 | Part | Retail image | Functions | Functions with a source body | Deliberate replacements | Stops | Library or compiler code | Open functions | Open share of retail bytes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Bot AI | libaidll.so | 12,170 | 10,961 | 0 | 0 | 1,209 | 0 | 0.0% |
+| Bot AI | libaidll.so | 12,170 | 10,949 | 0 | 0 | 1,209 | 12 | 0.2% |
 | Renderer | RendDX9.dll | 9,762 | 5,680 | 89 | 3 | 76 | 3,914 | 25.8% |
 | Menu player | SwiffPlayer.dll | 2,168 | 1,940 | 85 | 3 | 0 | 140 | 1.0% |
-| Server network, files, console | bf2 | 1,882 | 1,667 | 4 | 0 | 0 | 211 | 2.3% |
-| Client program | BF2.exe | 39,197 | 22,748 | 43 | 19 | 2,671 | 19,234 | 44.1% |
+| Server network, files, console | bf2 | 1,882 | 1,679 | 36 | 0 | 0 | 167 | 2.0% |
+| Client program | BF2.exe | 39,197 | 19,628 | 229 | 5 | 2,671 | 19,234 | 44.1% |
 
 Key (the ledgers' own words):
 
@@ -97,11 +98,11 @@ Recorded ledger revisions (generation hashes, not a claim of current-source cove
 
 | Part | Recorded revision |
 | --- | --- |
-| Bot AI | `327274d9` |
-| Renderer | `f56c710c` |
+| Bot AI | `670bf278` |
+| Renderer | `670bf278` |
 | Menu player | unknown |
-| Server network, files, console | `f56c710c` |
-| Client program | `e976b82b` |
+| Server network, files, console | `670bf278` |
+| Client program | `20324b95`, `e976b82b` |
 
 ## Renderer open rows by attribution
 
@@ -124,12 +125,12 @@ Only current RendDX9.dll `todo` rows are joined to the attribution table by addr
 
 ## Client program
 
-Review commit(s): `e976b82b`. Verdicts describe source at each row's `commit` value; later fixes are not reflected yet. `none` and `todo` carry no review commit. The comparison pairs BF2.exe with bf2_w32ded.exe; Linux names supply symbols where known.
+Review commit(s): `20324b95`, `e976b82b`. Verdicts describe source at each row's `commit` value; later fixes are not reflected yet. `none` and `todo` carry no review commit. The comparison pairs BF2.exe with bf2_w32ded.exe; Linux names supply symbols where known.
 
 | Review group | Functions | Retail bytes |
 | --- | --- | --- |
-| Nothing client-specific to review | 15,487 | 1,662,438 |
-| Compared one by one | 5,395 | 1,026,955 |
+| Nothing client-specific to review | 15,486 | 1,661,774 |
+| Compared one by one | 5,396 | 1,027,619 |
 | Left out after a sample | 638 | 101,623 |
 | Not reviewed yet | 17,628 | 1,709,557 |
 | Client-only file taken as covered | 49 | 45,267 |
@@ -141,25 +142,25 @@ Verdicts of rows compared one by one:
 
 | Status | Meaning | Functions | Retail bytes |
 | --- | --- | --- | --- |
-| present | The source has the client behaviour. | 4,398 | 812,467 |
+| present | The source has the client behaviour. | 4,399 | 813,131 |
 | gap | Client behaviour is missing or different in the source. | 710 | 133,664 |
 | deliberate | The source differs on purpose, with a citation in the review. | 29 | 19,938 |
 | cannot-tell | The comparison could not establish a verdict. | 258 | 60,886 |
-| Total | Compared one by one | 5,395 | 1,026,955 |
+| Total | Compared one by one | 5,396 | 1,027,619 |
 
 Kind by status for all client rows. Each cell is functions / retail bytes; the [client ledger summary](tracks/client/ledger-summary.md) defines every kind and status.
 
 | kind | none | todo | present | gap | deliberate | cannot-tell | client-tu | skipped | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| same | 12,817 / 1,603,886 | 0 / 0 | 6 / 2,301 | 1 / 33 | 0 / 0 | 3 / 3,886 | 0 / 0 | 2 / 79 | 12,829 / 1,610,185 |
+| same | 12,816 / 1,603,222 | 23 / 670 | 13 / 3,904 | 1 / 33 | 0 / 0 | 3 / 3,886 | 0 / 0 | 30 / 6,789 | 12,886 / 1,618,504 |
 | layout | 1 / 180 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 180 |
-| minor | 0 / 0 | 0 / 0 | 210 / 76,181 | 1 / 31 | 0 / 0 | 3 / 442 | 0 / 0 | 112 / 12,330 | 326 / 88,984 |
-| diff | 0 / 0 | 0 / 0 | 4,043 / 704,989 | 695 / 121,936 | 28 / 19,857 | 142 / 55,744 | 0 / 0 | 523 / 89,193 | 5,431 / 991,719 |
+| minor | 0 / 0 | 0 / 0 | 210 / 76,181 | 1 / 31 | 0 / 0 | 3 / 442 | 0 / 0 | 111 / 11,563 | 325 / 88,217 |
+| diff | 0 / 0 | 0 / 0 | 4,037 / 704,050 | 695 / 121,936 | 28 / 19,857 | 142 / 55,744 | 0 / 0 | 496 / 83,250 | 5,398 / 984,837 |
 | stub | 0 / 0 | 0 / 0 | 21 / 4,195 | 6 / 2,523 | 0 / 0 | 1 / 132 | 0 / 0 | 0 / 0 | 28 / 6,850 |
 | ded-extra | 0 / 0 | 0 / 0 | 5 / 62 | 1 / 91 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 6 / 153 |
 | lib | 2,669 / 58,372 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 21 | 0 / 0 | 1 / 21 | 2,671 / 58,414 |
-| unmatched | 0 / 0 | 17,628 / 1,709,557 | 113 / 24,739 | 6 / 9,050 | 1 / 81 | 108 / 661 | 49 / 45,267 | 0 / 0 | 17,905 / 1,789,355 |
-| Total | 15,487 / 1,662,438 | 17,628 / 1,709,557 | 4,398 / 812,467 | 710 / 133,664 | 29 / 19,938 | 258 / 60,886 | 49 / 45,267 | 638 / 101,623 | 39,197 / 4,545,840 |
+| unmatched | 0 / 0 | 17,605 / 1,708,887 | 113 / 24,739 | 6 / 9,050 | 1 / 81 | 108 / 661 | 49 / 45,267 | 0 / 0 | 17,882 / 1,788,685 |
+| Total | 15,486 / 1,661,774 | 17,628 / 1,709,557 | 4,399 / 813,131 | 710 / 133,664 | 29 / 19,938 | 258 / 60,886 | 49 / 45,267 | 638 / 101,623 | 39,197 / 4,545,840 |
 
 `unmatched` means no dedicated-server counterpart was found; it does not prove the function is client-only.
 
@@ -171,25 +172,25 @@ These are source marker findings from the committed [marker table](tracks/marker
 
 | Marker kind | Findings | Meaning |
 | --- | --- | --- |
-| abort | 81 | A definition or namespace-scope macro that stops at a live frontier. |
-| free | 39 | A frontier comment attached to no function (for example a field or file header). |
-| decl | 31 | A frontier-tagged declaration with a matching non-stopping definition in the scanned files. |
-| partial | 28 | A non-stopping definition with a frontier comment inside its body; execution continues past a documented gap. |
-| stale | 2 | A frontier-tagged definition with neither a stop nor frontier text in its body; it may be a stale tag, a cross-reference or a silent partial body. |
+| abort | 87 | A definition or namespace-scope macro that stops at a live frontier. |
+| free | 27 | A frontier comment attached to no function (for example a field or file header). |
+| decl | 28 | A frontier-tagged declaration with a matching non-stopping definition in the scanned files. |
+| partial | 13 | A non-stopping definition with a frontier comment inside its body; execution continues past a documented gap. |
+| stale | 0 | A frontier-tagged definition with neither a stop nor frontier text in its body; it may be a stale tag, a cross-reference or a silent partial body. |
 | seam | 0 | A definition calling a report-and-continue seam helper. |
-| Total | 181 | Source marker findings |
+| Total | 155 | Source marker findings |
 
 | Directory under Code/BF2 | Findings |
 | --- | --- |
-| Animation | 15 |
-| Core | 5 |
-| Game | 100 |
-| IO | 5 |
+| Animation | 13 |
+| Core | 7 |
+| Game | 87 |
+| IO | 4 |
 | Menu | 11 |
-| Physics | 24 |
+| Physics | 12 |
 | Scene | 20 |
 | Sound | 1 |
-| Total | 181 |
+| Total | 155 |
 
 ## Not measured yet
 
@@ -228,6 +229,6 @@ python3 tools/tracks/client_ledger.py --check
 python3 tools/tracks/progress.py --check
 ```
 
-Regenerating image-checked client bodies additionally needs `BF2_RETAIL_GAME_DIR` and the primary range exports. Follow the [body summary's full chain](tracks/client/bodies-summary.md#server-twins), using `client_bodies.py --verify-server-twins` for generation and `client_bodies.py --verify-server-twins --check` for checking. Omitting the flag trusts imported `same` judgments and can readmit refused rows. The body check repeats the source scan and, with the flag, the masked-byte image comparison.
+Regenerating image-checked client bodies additionally needs `BF2_RETAIL_GAME_DIR` and the primary range exports. Follow the [body summary's full chain](tracks/client/bodies-summary.md#server-twins), using `client_bodies.py --verify-server-twins` for generation and `client_bodies.py --verify-server-twins --check` for checking. Omitting the flag reuses saved operand proofs only when their comparison inputs are unchanged. The body check repeats the source scan and, with the flag, the masked-byte image comparison.
 
 `progress.py --check` also checks each measured image's expected function count against `binaries.csv`, duplicate addresses within and across ledgers, subset membership (`srv` within `bf2`; executable `rend` rows within `client`) and known statuses. This verifies coverage of the saved function lists, not whether binary analysis found every executable entry point. The checks do not compare source with retail instructions, update review verdicts, refresh source markers, or test a build or gameplay.

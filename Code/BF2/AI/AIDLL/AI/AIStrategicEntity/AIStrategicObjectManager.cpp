@@ -1,4 +1,5 @@
 #include "AIStrategicObjectManager.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x34A400, __tcf_0 0x34A460, _GLOBAL__I 0x34A490).
@@ -24,6 +25,7 @@
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
+#include "../AIUtils/BridgeArithmetic.h"
 #include "../Main/AIStreamOperators.h"                // StrategicObjectType names
 #include "../../../../Core/StringUtil.h"              // formatString
 
@@ -35,7 +37,7 @@ AIStrategicObjectManager* AIStrategicObjectManager::m_instance = 0;
 
 // ELF 0x344F30: the object with the strongest gravity at the position among those allowing the
 // equipment's vehicle group and not expelling it; areas that use the vehicle as a landing-zone
-// user are skipped when a vehicle is given. Objects are not null-checked; ties keep the first.
+// user are skipped when a vehicle is given. Objects are not null-checked.
 AIStrategicObject* AIStrategicObjectManager::getClosestObject(const Vec3& position, int equipment,
                                                               int vehicle, int side) const
 {
@@ -50,10 +52,18 @@ AIStrategicObject* AIStrategicObjectManager::getClosestObject(const Vec3& positi
         if ((*it)->getType() == 0 && vehicle != -1
             && static_cast<AIStrategicArea*>(*it)->isLandingZoneUser(vehicle))
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real gravity=(*it)->gravity(position,side); // ELF 00344FF6..00345002 compares ST0 live.
+#else
         const float gravity = (*it)->gravity(position, side);
+#endif
         if (gravity > bestGravity)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            bestGravity=bf2x87::store(gravity); // ELF 00345004
+#else
             bestGravity = gravity;
+#endif
             best = *it;
         }
     }
@@ -72,13 +82,21 @@ AIStrategicObject* AIStrategicObjectManager::getClosestObject(const Vec3& positi
     for (std::vector<AIStrategicObject*>::const_iterator it = m_strategicObjects.begin();
          it != m_strategicObjects.end(); ++it)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real gravity=(*it)->gravity(position,side); // ELF 00344EDA, retained through the status read.
+#else
         const double gravity = (*it)->gravity(position, side);
+#endif
         const bool zero = (*it)->getStatus(side) == 0;
         if (zero != statusZero)
             continue;
         if (gravity > best)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            best=bf2x87::store(gravity); // ELF 00344F02
+#else
             best = static_cast<float>(gravity);
+#endif
             closest = *it;
         }
     }
@@ -93,8 +111,9 @@ bool AIStrategicObjectManager::setActive(std::string name)
 }
 
 // "Closest" is the greatest virtual gravity
-// starting at -1, not a distance calculation here. Strict comparison preserves
-// first-wins ties and ignores unordered results. Both ports reload the selected
+// starting at -1. The live return is compared with a stored float best; a value
+// above that rounded best can replace the previous object. Unordered returns are ignored.
+// Both ports reload the selected
 // pointer after gravity and the vector end on each iteration; neither guards nulls.
 // ELF 0x344DF0.
 AIStrategicObject* AIStrategicObjectManager::getClosestObject(
@@ -105,10 +124,18 @@ AIStrategicObject* AIStrategicObjectManager::getClosestObject(
     for (std::vector<AIStrategicObject*>::const_iterator it = m_strategicObjects.begin();
          it != m_strategicObjects.end(); ++it)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real gravity=(*it)->gravity(position,side); // ELF 00344E4A..00344E56 compares ST0 live.
+#else
         const double gravity = (*it)->gravity(position, side);
+#endif
         if (gravity > best)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            best=bf2x87::store(gravity); // ELF 00344E58
+#else
             best = static_cast<float>(gravity);
+#endif
             closest = *it;
         }
     }
@@ -458,7 +485,12 @@ IAIObject* AIStrategicObjectManager::getClosestDestroyedBridgeSegment(Vec3 from,
     for (std::list<BridgeSegment*>::iterator i = m_bridgeSegments.begin(); i != m_bridgeSegments.end(); ++i)
     {
         BridgeSegment* const segment = *i;
+#if DEDICATED && !defined(_MSC_VER)
+        InformationManager* const registry=informationManager; // ELF 00349F7F before 00349F95.
+        segmentPosition=registry->getInformation(segment->m_object->getInformation(1))->getPosition();
+#else
         segmentPosition = informationManager->getInformation(segment->m_object->getInformation(1))->getPosition();
+#endif
         if (!segment->isDestroyed)
             continue;
         bool ownHuman = false;
@@ -474,6 +506,13 @@ IAIObject* AIStrategicObjectManager::getClosestDestroyedBridgeSegment(Vec3 from,
         }
         if (!repairRequested && ownHuman)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real d=squad_tick_arithmetic::square(segmentPosition,from);
+        if(bf2x87::wide(best)>d) { // ELF 0034A0B4 compares before either float store.
+            best=bf2x87::store(d);closest=segment->m_object;
+            distance=bf2x87::store(d);position=segment->m_position;
+        }
+#else
         const float dx = segmentPosition.x - from.x;
         const float dy = segmentPosition.y - from.y;
         const float dz = segmentPosition.z - from.z;
@@ -485,6 +524,7 @@ IAIObject* AIStrategicObjectManager::getClosestDestroyedBridgeSegment(Vec3 from,
             distance = d;
             position = segment->m_position;
         }
+#endif
     }
     return closest;
 }
@@ -555,8 +595,12 @@ void AIStrategicObjectManager::resetBridges()
         Information* const information =
             informationManager->getInformation(segment->m_object->getHandle(1));
         const Vec3 position = information->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+        const float bound=bridge_arithmetic::bound(bf2x87::wide(information->getPhysical()->getRadius()));
+#else
         const double radius = information->getPhysical()->getRadius();
         const float bound = static_cast<float>((radius + radius + 5.0f) * (radius + radius + 5.0f));
+#endif
         bool found = false;
         for (std::list<BridgeSegment*>::iterator other = m_bridgeSegments.begin();
              other != m_bridgeSegments.end(); ++other)
@@ -564,6 +608,13 @@ void AIStrategicObjectManager::resetBridges()
             Information* const neighbour =
                 informationManager->getInformation((*other)->m_object->getHandle(1));
             const Vec3& q = neighbour->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+            Vec3 diff;
+            const bf2x87::Real distanceSq=bridge_arithmetic::difference(q,position,diff);
+            if (!(distanceSq>bf2x87::wide(.01f)) || !(bf2x87::wide(bound)>distanceSq)) continue;
+            found=true;
+            bridge_arithmetic::normalize(diff,distanceSq);
+#else
             const double dx = static_cast<double>(q.x) - position.x;
             const double dy = static_cast<double>(q.y) - position.y;
             const double dz = static_cast<double>(q.z) - position.z;
@@ -587,6 +638,7 @@ void AIStrategicObjectManager::resetBridges()
                 else
                     diff.x = diff.y = diff.z = 0.0f;
             }
+#endif
             segment->m_position = diff;
             break;
         }
@@ -859,10 +911,18 @@ AIStrategicObject* AIStrategicObjectManager::getClosestObjectinCategory(const Ve
         if ((*it)->getType() == 0 && vehicle != -1
             && static_cast<AIStrategicArea*>(*it)->isLandingZoneUser(vehicle))
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real gravity=(*it)->gravity(position,side); // ELF 00345123..0034512F compares ST0 live.
+#else
         const float gravity = (*it)->gravity(position, side);
+#endif
         if (gravity > bestGravity)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            bestGravity=bf2x87::store(gravity); // ELF 00345131
+#else
             bestGravity = gravity;
+#endif
             best = *it;
         }
     }

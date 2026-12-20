@@ -12,6 +12,29 @@ The plain `openbf2-windows.zip` also contains the x86 server and editor, but omi
 64-bit `d3dx9_25.dll`, which the client needs to start. Use the Windows installer
 to supply it, or provide the DLL separately. See [packages and setup](docs/ci-releases.md#release-assets).
 
+## Change of approach (December 2026)
+
+The reconstruction is changing its method.
+
+Until now each original function was read from the shipped programs and rewritten as modern C++,
+and its behaviour was then compared with the original by inspection. That produced source for
+almost all of the server and bot code and most of the client, but confirming equal behaviour
+this way is too slow for the tens of thousands of functions that remain.
+
+From here on the aim is a matching reconstruction: source that the original toolchains compile
+to the same bytes as the shipped programs.
+
+- Linux dedicated server and bot library: GCC 3.3.6 (Ubuntu package 3.3.6-15ubuntu4) for nearly all
+  files and GCC 4.2.4 (Ubuntu 8.04) for a few, 32-bit x86.
+- Windows client, dedicated server and libraries: Microsoft Visual C++ .NET 2003 (compiler 13.10).
+
+A function counts as done when its compiled bytes equal the original's. The comparison is
+mechanical.
+
+The current tree stays buildable, and releases keep coming from it until matched source replaces
+it part by part. The workflow will be described in the development guide before contributions in
+the new form are asked for. Fixes to the current tree remain welcome.
+
 ## Start here
 
 - [Getting started](docs/getting-started.md): toolchains, build targets, and runtime setup.

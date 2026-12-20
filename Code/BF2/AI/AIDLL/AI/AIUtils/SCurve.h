@@ -4,6 +4,8 @@
 #ifndef AI_AIDLL_AI_AIUTILS_SCURVE_H
 #define AI_AIDLL_AI_AIUTILS_SCURVE_H
 
+#include "../../../../Platform/X87Compat.h"
+
 namespace dice {
 namespace hfe {
 namespace ai {
@@ -17,6 +19,10 @@ public:
     ~SCurve();
     static void  init();
     static float calculate(float x);   // - the only one with a NaN guard
+#if DEDICATED && !defined(_MSC_VER)
+    // Retains the ELF register answer for consumers that have no intervening float store.
+    static bf2x87::Real calculateExtended(float x);
+#endif
     static float* curveValues;
 };
 

@@ -9,6 +9,8 @@ namespace dice { namespace meme {
 struct Color { float r, g, b, a; };
 struct QuadCorner
 {
+    // Interpolates position and colour; leaves the final unused word untouched.
+    void interpolate(const QuadCorner* first, const QuadCorner* second, float weight);
     float x, y, z;
     Color color;
     float unused; // The two constructors do not write this final word.

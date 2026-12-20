@@ -4,6 +4,7 @@
 // cross-checked against PE 0x5AACxx..0x5AB17D.
 
 #include "DefaultAnimationComp.h"
+#include "../../TickConversion.h"
 
 #include <cmath>
 #include <sstream>
@@ -32,6 +33,7 @@ DefaultAnimationComp::DefaultAnimationComp(DefaultAnimationCompTemplate* objectT
 {
 }
 
+// BF2.exe 0x0060C570; dedicated PE 0x005AB320; ELF D0 0x0827A740.
 DefaultAnimationComp::~DefaultAnimationComp()
 {
 }
@@ -262,8 +264,9 @@ bool DefaultAnimationCompTemplate::getLoopingFire()
 
 void DefaultAnimationCompTemplate::setShiftDelay(float seconds)
 {
+    // ELF 0x0827aba0: FISTPLL truncates the live product.
     m_shiftDelay = seconds;
-    m_shiftDelayInTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_shiftDelayInTicks = tick_conversion::unspilled(seconds);
 }
 
 float DefaultAnimationCompTemplate::getShiftDelay() const

@@ -12,6 +12,9 @@ ActionListAction::~ActionListAction() {}
 // BF2.exe 0x00834D30
 TypeDescriptor* ActionListAction::getClassType()
 {
+    // BF2.exe 0x00834D00 addInstance.
+    // BF2.exe 0x00834D10 removeInstance.
+    // BF2.exe 0x00834D20 getInstanceCount.
     static ClassTypeDescriptor<ActionListAction, Action> type("dice::meme::ActionListAction");
     return &type;
 }

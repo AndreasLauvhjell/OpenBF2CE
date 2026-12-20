@@ -14,6 +14,7 @@ namespace world {
 extern ICollisionManager* collisionManager;   // ds:0x8B27840, Core/Globals.cpp
 
 // Default collision-interface lifecycle. [UNRESOLVED] Original source placement is unknown.
+// BF2.exe 0x00700CA0: install interface919600, clear the weak-control pointer.
 ICollisionMesh::ICollisionMesh()
 {
     m_weakControl = 0;
@@ -21,6 +22,8 @@ ICollisionMesh::ICollisionMesh()
 
 // Clear the control block's target so surviving weak handles read null, then drop the mesh's own
 // reference on the block - Core/WeakPtr.h's exact discipline.
+// BF2.exe 0x00700CB0 / ELF complete destructor835BB70/835BBB0.
+// BF2.exe 0x00700CE0; dedicated PE 0x006C2840: deleting form with member/base cleanup inlined.
 ICollisionMesh::~ICollisionMesh()
 {
     if (m_weakControl)
@@ -51,6 +54,7 @@ WeakPtr<ICollisionMesh> ICollisionMesh::getWeakPtr()
 }
 
 // The constructors - 0x839DE80 (real, 72 B) and 0x839DC60 (default, 270 B), both read end to end.
+// BF2.exe 0x006E9DF0; bf2_w32ded.exe 0x006C06C0.
 CollisionMesh::CollisionMesh(CollisionMeshTemplate* meshTemplate)
 {
     m_refCount = 1;                              // +0x08

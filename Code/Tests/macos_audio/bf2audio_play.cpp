@@ -1,6 +1,6 @@
 // [TEMP] [CHOSEN, not recovered] macOS port, package S2.5: plays one menu sound and a few seconds
 // of the menu music through the statically built BF2Audio image (getSoundEngine, the OpenAL
-// provider on OpenAL.framework, the POSIX Win32System arm and its music thread), at a modest
+// provider on bundled OpenAL Soft, the POSIX Win32System arm and its music thread), at a modest
 // volume. Scaffolding only: it uses the image's own default trace and file IO, which the client
 // replaces with its own (BfSound::init). [RETIRE-WHEN: macos-client-audio] Remove once the macOS
 // client links and plays its menu sounds itself. Build and run: see build.sh.

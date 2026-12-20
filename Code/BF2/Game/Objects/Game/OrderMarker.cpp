@@ -87,7 +87,11 @@ OrderMarker::OrderMarker(SquadOrder& order, int markerId)
     requestedPosition.y += 1.0f;
 
     IHeightmapCluster* const cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
+#if DEDICATED && !defined(_MSC_VER)
+    const float terrainHeight = bf2x87::store(cluster->getHeightInWorldCoords(requestedPosition)); // ELF 081936A6
+#else
     const float terrainHeight = cluster->getHeightInWorldCoords(requestedPosition);
+#endif
     float surfaceHeight = cluster->getWaterLevelInWorldCoords(requestedPosition);
     if (surfaceHeight <= terrainHeight)
         surfaceHeight = terrainHeight;
@@ -139,6 +143,7 @@ OrderMarker::OrderMarker(SquadOrder& order, int markerId)
     SingletonServer::m_iNametagManager->addTouchItem(&order, markerId, touchPosition);
 }
 
+// BF2.exe 0x005E6EE0; dedicated PE 0x00588560; ELF D1 0x08194530.
 OrderMarker::~OrderMarker()
 {
     if (m_object.get())

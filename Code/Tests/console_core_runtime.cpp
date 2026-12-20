@@ -286,6 +286,17 @@ void backendChecks()
         std::list<ConsoleObject*> bindings{&legacy};
         legacyRegistry.registerConsoleObjects(bindings);
         io::OldConsole old;
+        // ELF 08440A18..08440A5D; dedicated PE 006538A8..006538C2.
+        check(old.handleCommand("quit",out,access)==0 && out=="*** Game will exit! ***",
+              "OldConsole quit keyword text");
+        check(old.handleCommand("exit",out,access)==0 && out=="*** Game will exit! ***",
+              "OldConsole exit keyword text");
+        check(old.handleCommand("legacy.call", out, access) == 2 &&
+              out == "Too few arguments, the min no of arguments is 1!",
+              "OldConsole minimum-argument diagnostic includes its bound");
+        check(old.handleCommand("legacy.call a b c", out, access) == 2 &&
+              out == "Too many arguments, the max no of arguments is 2!",
+              "OldConsole maximum-argument diagnostic includes its bound");
         member.converted = nullptr;
         property.active = &receiver;
         check(old.handleCommand("legacy.call value", out, access) == 0 && out == "value" && member.receiver == &receiver,
@@ -304,6 +315,30 @@ void backendChecks()
         check(old.handleCommand("legacy.call value", out, access) == 2 && out == "Binding has no active object property",
               "OldConsole missing property diagnostic");
         legacy.object = nullptr;
+        legacy.kind(3, false);
+        check(old.handleCommand("legacy.call", out, access) == 2 && out == "Property is only setable!",
+              "OldConsole set-only property refuses a read before arity checks");
+        check(old.handleCommand("legacy.call a b", out, access) == 2 && out == "Properties only takes one argument!",
+              "OldConsole set-only property uses the property argument diagnostic");
+        legacy.kind(1, true);
+        check(old.handleCommand("legacy.call a b", out, access) == 2 && out == "Properties only takes one argument!",
+              "OldConsole read/write property has the same one-argument limit");
+        legacy.kind(2, true);
+        check(old.handleCommand("legacy.call a", out, access) == 2 && out == "Property is only readable!",
+              "OldConsole read-only property refuses a write");
+        legacy.kind(0, true);
+        check(old.handleCommand("bareUnknownCommand", out, access) == 2 && out == "Wrong syntax!",
+              "OldConsole bare unknown command uses the retail syntax diagnostic");
+        for (const char* text : {"unknown.method", ".method", "legacy."})
+            check(old.handleCommand(text, out, access) == 2 && out == "Unknown object or method!",
+                  "OldConsole dotted unknown commands use the retail lookup diagnostic");
+        int exits = 0;
+        old.setExitCallBack([](void* count) { ++*static_cast<int*>(count); }, &exits);
+        check(old.handleCommand("quit", out, access) == 0 && out == "*** Game will exit! ***" && exits == 1,
+              "OldConsole quit invokes its callback and returns the exact retail text");
+        old.setExitCallBack(nullptr, nullptr);
+        check(old.handleCommand("exit", out, access) == 0 && out == "*** Game will exit! ***",
+              "OldConsole exit returns the same reply without a callback");
         check(old.handleCommand("legacy.call value", out, access) == 0 && legacy.executions == 1,
               "OldConsole retains legacy dispatch for null Object exposure");
         legacyRegistry.unregisterConsoleObjects(bindings);

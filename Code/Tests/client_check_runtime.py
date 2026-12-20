@@ -59,7 +59,7 @@ if args.baseline or args.mutation:
         "client_edit_font_runtime.cpp": "Menu/Bf2HudBuilder.cpp",
         "client_voice_busy_runtime.cpp": "Game/VoipClient/BF2VoipClient.cpp",
         "client_transmit_runtime.cpp": "Game/GameClient/GameClient.cpp",
-        "client_profile_bindings_runtime.cpp": "Game/LocalProfileConsole.cpp",
+        "client_profile_bindings_runtime.cpp": "Game/Module.cpp",
         "client_message_params_runtime.cpp": "Game/Main/BF2.cpp",
     }
     source = WHEEL_MUTATIONS[args.mutation][0] if args.mutation else sources.get(args.source)
@@ -128,6 +128,7 @@ env["DYLD_LIBRARY_PATH"] = str(build / "bin_macos")
 run = [str(exe), "+noSound", "1"]
 if args.dedicated:
     # Same offline policy as console_commands_runtime.py; this entry opens no sockets.
+    run += ["+port", "16890"]
     run = ["/usr/bin/sandbox-exec", "-D", "REFERENCE=" + str(Path.home() / "Applications"),
            "-f", str(root / "Code/Tests/macos_stage1a/offline.sb"),
            "/usr/bin/env", "DYLD_LIBRARY_PATH=" + str(build / "bin_macos")] + run

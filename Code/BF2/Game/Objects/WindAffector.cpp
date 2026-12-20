@@ -6,6 +6,7 @@
 
 #include "WindAffector.h"
 #include "WindAffectorTemplate.h"
+#include "WindArithmetic.h"
 
 #include <cmath>
 #include <limits>
@@ -167,8 +168,15 @@ void WindAffector::update(float deltaTime)
 {
     if (m_active && m_remainingBlowTime > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 082B3EDD..082B3EE7 compares the live difference before its store.
+        const bf2x87::Real remaining=bf2x87::sub(bf2x87::wide(m_remainingBlowTime),bf2x87::wide(deltaTime));
+        m_remainingBlowTime=bf2x87::store(remaining);
+        if (bf2x87::greaterEqual(bf2x87::wide(0),remaining))
+#else
         m_remainingBlowTime -= deltaTime;
         if (m_remainingBlowTime <= 0.0f)
+#endif
         {
             WindManager* const manager = activeWindManager();
             if (manager)
@@ -218,6 +226,44 @@ void WindAffector::getAbsoluteWindDirectionAndSpeed(const Vec3& position,
                                                     Vec3& direction,
                                                     float& speed) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace wind_arithmetic;
+    if (!m_active) { speed=0.0f; return; }
+    const int type=m_template->m_windTypeEnum;
+    if (type==WindType_Directional) {
+        direction=m_template->m_windDirection;
+        direction=rotated(m_object->getAbsoluteTransformation().m,direction);
+        const Vec3& centre=getAbsolutePosition();
+        const Real f=attenuation(position,centre,m_template->m_windFalloff);
+        speed=store(f); // ELF 082B4444: observable intermediate write, not a reload.
+        speed=store(mul(f,wide(m_template->m_windSpeed)));
+    } else if (type==WindType_Point) {
+        const Vec3& centre=getAbsolutePosition();
+        const Vector delta=difference(position,centre);
+        direction=stored(normalised(delta,wind_arithmetic::squared(delta)));
+        const Vec3& currentCentre=getAbsolutePosition();
+        const Real f=attenuation(position,currentCentre,m_template->m_windFalloff);
+        speed=store(f);
+        speed=store(mul(f,wide(m_template->m_windSpeed)));
+    } else if (type==WindType_RadialDir) {
+        const Vec3 localAxis=m_template->m_windDirection;
+        const Vec3 axis=rotated(m_object->getAbsoluteTransformation().m,localAxis);
+        const Vec3& centre=getAbsolutePosition();
+        const Vector delta=difference(position,centre);
+        direction=stored(delta);
+        const Real axial=axialDistance(delta,axis);
+        const Real f=factor(div(axial,wide(m_template->m_windFalloff)));
+        speed=store(f);
+        speed=store(mul(f,wide(m_template->m_windSpeed)));
+        const Vector r=radial(direction,axis,axial);
+        const Real sq=radialSquared(r);
+        const Real radius=wide(m_template->m_windRadialFalloff);
+        const Real radiusSq=mul(radius,radius);
+        if (!greater(radiusSq,sq)) { speed=0.0f; return; }
+        const float radialBlend=blend(sq,radiusSq);
+        direction=blended(normalised(r,wind_arithmetic::squared(r)),axis,radialBlend);
+    }
+#else
     if (!m_active)
     {
         speed = 0.0f;
@@ -288,6 +334,7 @@ void WindAffector::getAbsoluteWindDirectionAndSpeed(const Vec3& position,
     }
 
     // WindType_TurbulenceField and any out-of-range enum write neither output in retail.
+#endif
 }
 
 // WindAffectorTemplate - ELF 0x82B4870..0x82B502F / PE 0x5F8210..0x5F865F.
@@ -309,6 +356,7 @@ WindAffectorTemplate::WindAffectorTemplate()
     setWindType(std::string("Directional"));
 }
 
+// BF2.exe 0x00640AA0; bf2_w32ded.exe 0x005F8640; ELF 0x082B4940.
 WindAffectorTemplate::~WindAffectorTemplate() {}
 
 void WindAffectorTemplate::addRef() { ++m_refCount; }

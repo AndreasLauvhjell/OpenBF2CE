@@ -14,6 +14,9 @@ Bf2BlendFuncEffect::~Bf2BlendFuncEffect() {}               // 835660, nothing ow
 TypeDescriptor* Bf2BlendFuncEffect::getClassType()
 {
     // Complete eight-slot metadata937B8C; independent counter A22B48.
+    // BF2.exe 0x007CB710 addInstance.
+    // BF2.exe 0x007CB720 removeInstance.
+    // BF2.exe 0x007CB730 getInstanceCount.
     static ClassTypeDescriptor<Bf2BlendFuncEffect, BlendFuncEffect>
         type("dice::meme::Bf2BlendFuncEffect");
     return &type;

@@ -33,6 +33,9 @@ Bf2TileNode::~Bf2TileNode() { ::operator delete(m_name); m_name = nullptr; }
 // BF2.exe 0x007CBBD0
 TypeDescriptor* Bf2TileNode::getClassType()
 {
+    // BF2.exe 0x007CB9B0 addInstance.
+    // BF2.exe 0x007CB9C0 removeInstance.
+    // BF2.exe 0x007CB9D0 getInstanceCount.
     static ClassTypeDescriptor<Bf2TileNode, Node> type("dice::meme::Bf2TileNode");
     return &type;
 }

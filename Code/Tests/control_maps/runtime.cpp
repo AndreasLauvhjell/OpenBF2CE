@@ -8,6 +8,7 @@
 #include "../../BF2/Core/System.h"
 #include "../../BF2/Platform/Host/ClientHost.h"
 #include <cmath>
+#include <cfenv>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -32,6 +33,9 @@ namespace io {
 IBase* inputDeviceManager = nullptr;
 IBase* controlMapManager = nullptr;
 struct ControlMapFixture {
+    static float pov(ControlMap& map, IPOVInputDevice& device, AxisMapping& mapping, float dt) {
+        return map.povToAxis(&device, mapping, dt);
+    }
     static void insert(ControlMapManager& manager, ControlMap& map) {
         manager.m_byId[map.getID()] = &map;
         manager.m_byName.insert(map.getName(), &map, manager.m_byName.bucketOf(map.getName()));
@@ -129,8 +133,30 @@ struct DumpMap : ControlMap {
 
 int main(int argc, char** argv)
 {
-    check(argc == 2, "output Controls.con path supplied");
-    if (argc != 2) return 2;
+    // This fixture links the client image. Supplying the client's silent option
+    // keeps the shared Mac quiet if initialization reaches its sound facade.
+    check(argc == 4 && std::string(argv[2]) == "+noSound" && std::string(argv[3]) == "1",
+          "output Controls.con path and silent-client arguments supplied");
+    if (argc != 4) return 2;
+#if DEDICATED && !defined(_MSC_VER)
+    {
+        std::fesetround(FE_TONEAREST);
+        ControlMap map; map.setButtonRiseTime(0.1f); map.setButtonFallTime(0.2f);
+        SampleDevice device;
+        // ELF 08491AE7/08491AED, argument FSTPS 08491AF3 (sine), and
+        // 08491BBE/08491BC4/FSTPS 08491BCA (cosine). CVTSI2SS first,
+        // then the divide and multiply stay live. These device integers expose
+        // a premature float quotient: it would leave both directions in the
+        // dead band. The fixed library policy gives sin > .00225 and cos < -.00213,
+        // respectively; both exceed the image's binary64 .001 thresholds.
+        for (bool sine : {false, true}) {
+            AxisMapping mapping; mapping.pov=IDPOV_0; mapping.flag24=sine; mapping.value=0;
+            device.angle=sine ? 100025992 : 100017008;
+            check(ControlMapFixture::pov(map,device,mapping,0.025f)==0.25f,
+                  sine ? "08491AF3 live POV angle into SIN" : "08491BCA live POV angle into COS");
+        }
+    }
+#endif
     SampleManager devices;
     FixtureManager manager;
     inputDeviceManager = &devices;
@@ -217,7 +243,7 @@ int main(int argc, char** argv)
         { std::ofstream file(argv[1]); file << text; check(file.good(), "Controls.con written"); }
         original.reset();
         ConsoleObjects registry;
-        registry.registerConsoleObjects(consoleBindingList("io.ControlMap"));
+        registry.registerConsoleObjects(consoleBindingList("io.FileManager"));
         std::ifstream file(argv[1]); std::string line;
         while (std::getline(file, line)) {
             std::istringstream row(line); std::string command; if (!(row >> command)) continue;

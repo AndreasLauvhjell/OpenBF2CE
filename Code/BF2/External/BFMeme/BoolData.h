@@ -5,6 +5,9 @@
 #include "Data.h"
 #if !DEDICATED
 namespace dice { namespace meme {
+// Character of the lowercase Boolean spelling, or zero past its end. Name/placement [INFERRED].
+int booleanCharacter(bool value, int character);
+
 class BoolData : public Data
 {
 public:

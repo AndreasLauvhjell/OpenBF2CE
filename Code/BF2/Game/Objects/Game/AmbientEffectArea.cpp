@@ -1,6 +1,8 @@
 // Ambient effect-area activation, template settings and area registration.
 
 #include "AmbientEffectArea.h"
+#include "../../../Platform/X87Compat.h"
+#include "../../../Core/RandomSample.h"
 #include "../../../IO/Stream/IStream.h"
 #include <sstream>
 #include "AmbientEffectAreaManager.h"
@@ -44,6 +46,7 @@ AmbientEffectAreaManager::AmbientEffectAreaManager()
 
 // ELF D1 8164490 / PE 5890F0: relinquish the singleton only if it is ours.
 // Member teardown frees the indexes, never their objects, and does not reset ids.
+// BF2.exe 0x005E85A0; dedicated PE 0x005890F0.
 AmbientEffectAreaManager::~AmbientEffectAreaManager()
 {
     if (ambientEffectAreaManager == this)
@@ -69,6 +72,7 @@ void AmbientEffectAreaManager::addAmbientEffectArea(AmbientEffectArea* area)
 // ELF 81646B0 / PE 588F90. Retail requires a registered pointer: erase(find())
 // has no end check. It collects every matching map iterator before erasing any;
 // removal is by pointer, not by the object's current id.
+// BF2.exe 0x005E82E0; dedicated PE 0x00588F90.
 void AmbientEffectAreaManager::removeAmbientEffectArea(AmbientEffectArea* area)
 {
     m_areas.erase(m_areas.find(area));
@@ -117,6 +121,7 @@ AmbientEffectAreaTemplate::AmbientEffectAreaTemplate()
 }
 
 // (D1) / 112 B (D0): vptr restores, the string's _Rep release, BundleTemplate's dtor.
+// BF2.exe 0x005E7630; bf2_w32ded.exe 0x00589B80; ELF 0x08165E80.
 AmbientEffectAreaTemplate::~AmbientEffectAreaTemplate() {}
 
 unsigned int AmbientEffectAreaTemplate::getClassID() const { return CID_AmbientEffectAreaTemplate; }
@@ -171,28 +176,57 @@ double ambientUnitRandom()
     return static_cast<double>((static_cast<int>(Rand.getRaw() | 0x80u) >> 7) + 1)
         * (1.0 / 16777216.0);
 }
+#if DEDICATED
+bf2x87::Real ambientLifetimeSample(const RandomDistribution& distribution)
+#else
 double ambientLifetimeSample(const RandomDistribution& distribution)
+#endif
 {
-#if defined(_WIN32)
+#if !DEDICATED || defined(_MSC_VER)
+    // [PLATFORM] Dedicated PE 0x00588B30, like BF2.exe 0x005E74B0,
+    // draws the sign first. The ELF's later sign draw must not replace it.
     const double sign = distribution.relative && ambientUnitRandom() <= 0.5 ? -1.0 : 1.0;
 #endif
+#if !DEDICATED
     double value;
+#else
+    bf2x87::Real value;
+#endif
     switch (distribution.distribution)
     {
     case CRD_NONE: value = distribution.value; break;
     case CRD_UNIFORM:
+#if DEDICATED
+        // ELF 0x08165BAE..0x08165BE9 keeps all three operations extended.
+        value = bf2x87::add(bf2x87::mul(
+            bf2x87::sub(bf2x87::wide(distribution.variation), bf2x87::wide(distribution.value)),
+            bf2x87::wide(ambientUnitRandom())), bf2x87::wide(distribution.value));
+#else
         value = distribution.value + (double(distribution.variation) - distribution.value) * ambientUnitRandom();
+#endif
         break;
-    case CRD_EXPONENTIAL: value = -double(distribution.value) * std::log(ambientUnitRandom()); break;
-    case CRD_NORMAL: value = distribution.value + double(Rand.getNormal()) * distribution.variation; break;
+    case CRD_EXPONENTIAL:
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08165B83..0x08165B94 spills log(double) to float only.
+        value = bf2x87::mul(bf2x87::wide(bf2x87::store(bf2x87::libLog(ambientUnitRandom()))), // ELF calls 08165A62 / 08165B83
+                            bf2x87::wide(-distribution.value));
+#else
+        // Dedicated PE 0x005889FD..0x00588A06 retains FYL2X through the product.
+        value = -double(distribution.value) * std::log(ambientUnitRandom());
+#endif
+        break;
+    case CRD_NORMAL:
+        // ELF keeps ST(0); BF2.exe 0x005E7487..0x005E748F uses PC24.
+        value = normalSample(Rand, distribution.value, distribution.variation);
+        break;
     default: value = 0; break;
     }
-#if defined(_WIN32)
+#if !DEDICATED || defined(_MSC_VER)
     return value * sign;
 #else
     if (distribution.relative)
     {
-        value = static_cast<float>(value);
+        value = bf2x87::wide(bf2x87::store(value));
         if (ambientUnitRandom() <= 0.5) value = -value;
     }
     return value;
@@ -272,6 +306,7 @@ AmbientEffectArea::AmbientEffectArea(const AmbientEffectAreaTemplate* objectTemp
 // removeAmbientEffectArea(this)`; clear again and free the head node; Bundle's dtor (D0 adds
 // operator delete). The list is cleared twice in the ELF - once before the manager call, once
 // after - which is idempotent; the member's own teardown covers both.
+// BF2.exe 0x005E8EE0; bf2_w32ded.exe 0x00589700.
 AmbientEffectArea::~AmbientEffectArea()
 {
     for (std::list<WeakPtr<IObject> >::iterator it = m_effects.begin(); it != m_effects.end(); ++it)
@@ -422,6 +457,16 @@ void AmbientEffectArea::trigger(IPlayer* player, const Vec3& position)
     {
         const float x = static_cast<float>(ambientRandom(m_lastRandom) * (1.0 / 8388608.0) - 1.0);
         const float clamped = x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08164ECD..08164FCA: both chord endpoints stay live. The
+        // random draw is converted to binary32 before its scale product.
+        using namespace bf2x87;
+        const Real chord = libSinf(libAcosfStored(clamped)); // ELF calls 08164EC5 / 08164ECD
+        const float draw = static_cast<float>(ambientRandom(m_lastRandom));
+        const Real z = add(mul(mul(wide(draw), wide(1.0f / 16777216.0f)), sub(chord, -chord)), -chord);
+        relative.x = store(mul(wide(x), wide(m_template->m_radius)));
+        relative.z = store(mul(z, wide(m_template->m_radius)));
+#else
 #if defined(_WIN32)
         // [PLATFORM] PE uses _CIacos/fsin, then stores both chord endpoints as floats.
         const float chord = static_cast<float>(std::sin(std::acos(double(clamped))));
@@ -432,6 +477,7 @@ void AmbientEffectArea::trigger(IPlayer* player, const Vec3& position)
             * (1.0 / 16777216.0) - chord;
         relative.x = x * m_template->m_radius;
         relative.z = static_cast<float>(z * m_template->m_radius);
+#endif
     }
 
     if (m_template->m_projectOnHeightmap)
@@ -447,7 +493,11 @@ void AmbientEffectArea::trigger(IPlayer* player, const Vec3& position)
         const float z = getAbsolutePosition().z + relative.z;
         const float x = getAbsolutePosition().x + relative.x;
 #endif
-        const float height = static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(x, z);
+#if DEDICATED && !defined(_MSC_VER)
+        const float height = bf2x87::store(static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(x, z)); // ELF 081650E4
+#else
+        const float height = static_cast<float>(static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(x, z));
+#endif
         relative.y = height - getAbsolutePosition().y;
     }
 
@@ -468,6 +518,8 @@ void AmbientEffectArea::trigger(IPlayer* player, const Vec3& position)
 }
 // Creates and initializes the selected effect and tracks its lifetime through a weak reference.
 // The original capacity path leaks a newly created object when the live list already exceeds ten.
+// BF2.exe 0x005E8710; bf2_w32ded.exe 0x00589260; ELF 0x081653D0.
+// The PE cleanup calls return; their continuations prune weak links before the >10 test.
 void AmbientEffectArea::playEffect(Vec3& position, int effectIndex, IObject* eventObject)
 {
     const IObjectTemplate* selected;
@@ -515,7 +567,7 @@ void AmbientEffectArea::playEffect(Vec3& position, int effectIndex, IObject* eve
     effect->init();
     const EffectBundleTemplate* t = static_cast<const EffectBundleTemplate*>(
         object_detail::LayoutAccess::objectTemplate(effect));
-    const double lifetime = ambientLifetimeSample(t->m_dist2E0);
+    const auto lifetime = ambientLifetimeSample(t->m_dist2E0);
     if (lifetime == -1.0 || lifetime == 30.0)
         effect->destroy(true);
     else

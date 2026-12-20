@@ -12,6 +12,9 @@ NotData::NotData(const char* name) : LogicalData(name) {}   // 794E00, both oper
 TypeDescriptor* NotData::getClassType()
 {
     // Full metadata, independent static counterA399B8; factory passes null name.
+    // BF2.exe 0x0082ED90 addInstance.
+    // BF2.exe 0x0082EDA0 removeInstance.
+    // BF2.exe 0x0082EDB0 getInstanceCount.
     static ClassTypeDescriptor<NotData, LogicalData> type("dice::meme::NotData");
     return &type;
 }

@@ -1,6 +1,8 @@
 // Path: [INFERRED]. Runtime/template pairing follows the ELF TU's global constructor.
 // Evidence: ELF 0x8175500..0x817693F / PE 0x58F610..0x58FFFF.
 #include "DestroyableWindowsBundle.h"
+#include "WindowEffectArithmetic.h"
+#include "../../../Core/ConsoleVectorCopy.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../TemplateLeaves.h"
 #include "../../IGame.h"
@@ -24,6 +26,18 @@ namespace dice { namespace hfe {
 extern IBase* g_geometryTemplateManager;
 #endif
 namespace world {
+#if !DEDICATED
+// BF2.exe 0x00523578; three argument words, not a reference. [INFERRED] setter name.
+void DestroyableWindowsBundleTemplate::setWindowSizeVector(Math::Vec3 value)
+{
+    windowSizeVector = value;
+}
+// BF2.exe 0x00523596; getter name and placement [INFERRED] from the console caller.
+Math::Vec3 DestroyableWindowsBundleTemplate::getWindowSizeVector() const
+{
+    return loadConsoleVector(windowSizeVector);
+}
+#endif
 namespace {
 // Narrow renderer seam, as in Base/Bundle.cpp: no complete IGeometry interface is recovered.
 // Both dedicated images retain these calls even though normal dedicated objects have no geometry.
@@ -181,18 +195,33 @@ void DestroyableWindowsBundle::handleChildCollision(DestroyableWindow* child)
     updateStates(m_states);
 }
 
+// BF2.exe 0x005F2450; dedicated PE 0x00590180; ELF 0x081768F0.
 IObject* DestroyableWindowsBundleTemplate::createObject() const { return new DestroyableWindowsBundle(this); }
 IObjectTemplate* DestroyableWindowsBundleTemplate::getEffectTemplate(const LocalBoundingBox& box)
 {
     LocalBoundingBox& bounds = const_cast<LocalBoundingBox&>(box);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08175D3E..08175DA9: quiet the saved X size, use ordered width
+    // tests and keep the height field live through its three comparisons.
+    const float x=bf2x87::store(bf2x87::wide(bounds.getSize().x));
+    const float z=bounds.getSize().z;
+    const float width=bf2x87::quietGreater(bf2x87::wide(z),bf2x87::wide(x))?z:x;
+    const bf2x87::Real height=bf2x87::wide(bounds.getSize().y);
+#else
     const float x = bounds.getSize().x;
     const float z = bounds.getSize().z;
     const float width = z > x ? z : x;
     const float height = bounds.getSize().y;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    const int index=window_effect_arithmetic::effectIndex(width,height,windowSizeVector);
+    const int widthIndex=index/3,heightIndex=index%3;
+#else
     const float sizes[] = {windowSizeVector.x, windowSizeVector.y, windowSizeVector.z};
     int widthIndex = 0, heightIndex = 0;
     for (int i = 2; i >= 0; --i) if (width > sizes[i]) { widthIndex = i; break; }
     for (int i = 2; i >= 0; --i) if (height > sizes[i]) { heightIndex = i; break; }
+#endif
     IObjectTemplate*& effect = m_effectTemplates[widthIndex * 3 + heightIndex];
     if (!effect)
         effect = objectTemplateManager->getTemplate(effectTemplateBaseName + formatString("%dX%d", widthIndex, heightIndex));

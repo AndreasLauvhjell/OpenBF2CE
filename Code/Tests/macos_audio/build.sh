@@ -6,6 +6,7 @@ set -e
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 B=${1:-$ROOT/out/build/s258-x64}
 mkdir -p "$B/macos_audio"
+cp "$B/openal-soft/libopenal.1.dylib" "$B/macos_audio/"
 c++ -arch x86_64 -std=gnu++14 -DDEDICATED=0 -include "$ROOT/Code/BF2/Core/BuildConfig.h" \
     -include "$ROOT/Code/BF2/Core/PlatformCompat.h" -o "$B/macos_audio/bf2audio_play" \
     "$ROOT/Code/Tests/macos_audio/bf2audio_play.cpp" \

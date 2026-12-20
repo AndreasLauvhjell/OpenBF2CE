@@ -1062,7 +1062,15 @@ static void qr_process_query(qr2_t qrec, qr2_buffer_t buf, uchar *qdata, int len
 	uchar *serverkeys = NULL;
 	uchar *playerkeys = NULL;
 	uchar *teamkeys = NULL;
+	// ELF qr2_parse_queryA 0x084CA5A0 rejects len <= 3; the dedicated PE
+	// (0x61C683/0x61C69F) and BF2.exe (0x66A793/0x66A7AF) reject len < 3.
+	// [PLATFORM] These objects are built once per platform for client and server,
+	// so Windows follows both PE images and POSIX builds follow the Linux server.
+#if defined(_WIN32)
 	if (len < 3)
+#else
+	if (len <= 3)
+#endif
 	{
 		gsDebugFormat(GSIDebugCat_QR2, GSIDebugType_Network, GSIDebugLevel_WarmError,
 			"Discarding invalid query (too short#1: %d bytes total)\r\n", len);

@@ -95,7 +95,7 @@ private:
     int                      m_sendToClientPort;      // +0xAA0
     int                      m_bfServerPort;          // +0xAA4  cleared by NullifyConnection
     unsigned int             m_bfServerIPAddr;        // +0xAA8  in_addr; cleared by NullifyConnection
-    BF2VoipPacketData::RoutingDataPlayer m_routing[65];  // +0xAAC  260 bytes; slot 64 = overflow
+    BF2VoipPacketData::FullRoutingDataSet m_routing;    // +0xAAC  260 bytes; slot 64 = overflow
     dice::hfe::io::UDPSocket* m_socket;               // +0xBB0  created by Start
     char                     m_playerNames[65][25];   // +0xBB8  25-byte name records, slot 64 = server
     dice::hfe::Timer         m_timer1;                // +0x1218

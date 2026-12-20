@@ -56,9 +56,14 @@ cmake --preset linux-client -S "$engine" -B "$output/engine-build" \
   -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
   -DCMAKE_SKIP_RPATH=ON -DCMAKE_PREFIX_PATH="$sdk" \
   -DBF2_DXVK_ROOT="$sdk" -DBF2_FX_NATIVE_DEPS="$output/nativefx" \
+  -DBF2_OPENAL_SOFT_LIBRARY="$sdk/lib/libopenal.so.1" \
   -DBF2_GAME_DIR:PATH="$output/no-game-content"
 export LD_LIBRARY_PATH="$output/engine-build/bin_linux:$sdk/lib"
-cmake --build "$output/engine-build" --target bf2_client bf2_linux_client_checks -j"$jobs"
+cmake --build "$output/engine-build" --target bf2_client bf2_linux_client_checks bf2_openal_eax_stereo_check bf2_eax_reverb_check bf2_openal_loader_probe -j"$jobs"
+"$output/engine-build/bf2_openal_eax_stereo_check" "$sdk/lib/libopenal.so.1"
+"$output/engine-build/bf2_eax_reverb_check" "$sdk/lib/libopenal.so.1" "$engine/Code/Tests/eax_reverb/indoor.eax" --patched
+python3 -I "$engine/Code/Tests/openal_loader_runtime.py" \
+  "$output/engine-build/bf2_openal_loader_probe" "$sdk/lib/libopenal.so.1" --work-dir "$output/engine-build"
 python3 "$engine/tools/linux/release/stage-artifacts.py" \
   --engine-bin "$output/engine-build/bin_linux" --sdk-prefix "$sdk" \
   --sdk "$sdk_identity" --toolchain "$setup/linux/toolchain.json" \

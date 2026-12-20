@@ -5,6 +5,7 @@
 #include "../../Core/BuildConfig.h"
 #if !DEDICATED
 #include "Object.h"
+#include "Node.h"
 #include "OStream.h"
 #include <cstdint>
 
@@ -83,6 +84,11 @@ public:
     Object* registerObject(Object*, const char* container);
     Object* findNamedObject(const char* path);      // 82A300, no registry-null guard
     bool assignObjectPath(Object*, const char* path);
+    // Forward input through the current Pointer's enabled/null guard.
+    bool pointerEvent1(int first, int index, int second);
+    bool pointerEvent2(int first, int index);
+    // Forward to the registry without adding a registry or object null check.
+    bool eraseObject(Object*);
     IStream* openNamedInputStream(const char* path); // 82A480, recording/replay decorators
     bool loadMenu(const char* mainPath, const char* cachePath);
     // [INFERRED] names; direct LEA/MOV helpers in the client image.
@@ -91,7 +97,7 @@ public:
     float getWidth() { return m_width; }                // 7E38A0, FLD ECX+0C / RET
     float getHeight() { return m_height; }              // 6893E0, FLD ECX+10 / RET
     Rect* getBounds() { return reinterpret_cast<Rect*>(&m_originX); }
-    NodeState* getNodeState() { return reinterpret_cast<NodeState*>(&m_field028); }
+    NodeState* getNodeState() { return &m_interactionState; }
     int getLockCount() { return m_lockCount; }
     // BF2.exe 0x0082A3B0
     void lockPointer() { ++m_lockCount; }               // 82A3B0, no upper bound
@@ -115,7 +121,7 @@ protected:
     Node* m_field01c;                             // +1C, borrowed pointer owner
     Object* m_field020;
     Object* m_field024;
-    float m_field028, m_field02c;
+    NodeState m_interactionState;                 // +28/+2C
     int m_lockCount;                              // +30, "Lock count" 0x82A410
     NameTreeNode* m_registry;                     // +34
     float m_pointerX, m_pointerY;                  // +38/+3C, helper682BA0

@@ -3,6 +3,7 @@
 // cross-checked against the Win32 dedicated-server PE.
 
 #include "SimpleTargetComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <sstream>
@@ -24,6 +25,7 @@ SimpleTargetComp::SimpleTargetComp(SimpleTargetCompTemplate* objectTemplate)
 {
 }
 
+// BF2.exe 0x0060E870; dedicated PE 0x005AD980; ELF D0 0x082771B0.
 SimpleTargetComp::~SimpleTargetComp()
 {
 }
@@ -85,6 +87,27 @@ float SimpleTargetComp::getDynamicVelocity() const
 
     const Vec3& targetPosition = target->getAbsolutePosition();
     const Vec3& weaponPosition = firearm()->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0827732A..0x08277399: FSTS copies do not narrow the
+    // differences; both roots and the modifier stay live through the clamp.
+    using namespace bf2x87;
+    const Real x = sub(wide(targetPosition.x),wide(weaponPosition.x));
+    const Real y = sub(wide(targetPosition.y),wide(weaponPosition.y));
+    const Real z = sub(wide(targetPosition.z),wide(weaponPosition.z));
+    const Real squared = add(add(mul(y,y),mul(x,x)),mul(z,z));
+    Real distance = squareRoot(squared);
+    if (isNaN(distance)) distance = wide(std::sqrt(store(squared)));
+    Real root = squareRoot(distance);
+    if (isNaN(root)) root = wide(std::sqrt(store(distance)));
+    const Real value = mul(root,wide(m_simpleTemplate->getVelocityModifier()));
+    const float maximum = m_simpleTemplate->getMaxVelocity();
+    if (!quietGreater(value,wide(maximum)))
+    {
+        const float minimum = m_simpleTemplate->getMinVelocity();
+        return store(quietGreater(wide(minimum),value) ? wide(minimum) : value);
+    }
+    return maximum;
+#else
     const float x = targetPosition.x - weaponPosition.x;
     const float y = targetPosition.y - weaponPosition.y;
     const float z = targetPosition.z - weaponPosition.z;
@@ -102,6 +125,7 @@ float SimpleTargetComp::getDynamicVelocity() const
         return minimum;
     }
     return maximum;
+#endif
 }
 
 SimpleTargetCompTemplate::SimpleTargetCompTemplate()

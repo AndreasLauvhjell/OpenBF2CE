@@ -196,6 +196,24 @@ void poses()
     skeleton.m_bones = nullptr;
 }
 
+void stagingQueueCapacity()
+{
+    Skeleton skeleton;
+    skeleton.m_boneCount = 0;
+    skeleton.m_pendingStages.reserve(4);
+    const std::size_t capacity = skeleton.m_pendingStages.capacity();
+    skeleton.buildApplyAnimationData(false);
+    check(skeleton.m_pendingStages.capacity() == capacity, "staging without clear retains queue allocation");
+    skeleton.buildApplyAnimationData(true);
+#if defined(_WIN32)
+    check(skeleton.m_pendingStages.empty() && skeleton.m_pendingStages.capacity() == 0,
+          "PE staging clear releases queue allocation");
+#else
+    check(skeleton.m_pendingStages.empty() && skeleton.m_pendingStages.capacity() == capacity,
+          "ELF staging clear retains queue allocation");
+#endif
+}
+
 void relativeTransforms()
 {
     Skeleton skeleton;
@@ -472,7 +490,7 @@ void printAction()
 
 int main()
 {
-    shortNames(); poses(); relativeTransforms(); relativePoses(); weakInterfaces(); wreckEffects(); printAction(); targetDiagnostics();
+    shortNames(); poses(); relativeTransforms(); stagingQueueCapacity(); relativePoses(); weakInterfaces(); wreckEffects(); printAction(); targetDiagnostics();
     std::printf("game/animation helpers: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

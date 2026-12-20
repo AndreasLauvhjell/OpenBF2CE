@@ -194,6 +194,9 @@ Tree::~Tree() { ::operator delete(m_name); m_name = nullptr; }   // the nodes ar
 // BF2.exe 0x0083D010
 TypeDescriptor* Tree::getClassType()
 {
+    // BF2.exe 0x0083CB50 addInstance.
+    // BF2.exe 0x0083CB60 removeInstance.
+    // BF2.exe 0x0083CB70 getInstanceCount.
     static ClassTypeDescriptor<Tree, Object> type("dice::meme::Tree");
     return &type;
 }

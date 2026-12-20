@@ -1,6 +1,7 @@
 // Commander vehicle-drop behavior.
 
 #include "DropVehicle.h"
+#include "ObjectMotionArithmetic.h"
 
 #include "CommanderToolsManager.h"
 #include "PlayerControlObject.h"
@@ -54,15 +55,21 @@ DropVehicle::DropVehicle(const DropVehicleTemplate* objectTemplate)
 #endif
 }
 
+// BF2.exe 0x005E9F40; dedicated PE 0x0058B690; ELF D0 0x08176B00.
 DropVehicle::~DropVehicle()
 {
 }
 
 // . Returning the stock precedes the ordinary object teardown.
+// BF2.exe 0x005E9E70; dedicated PE 0x0058B2E0.
 void DropVehicle::destroy(bool force)
 {
     if (commanderToolsManager)
         commanderToolsManager->addDropVehicleToTeam(m_team);
+#if !DEDICATED
+    if (SingletonServer::m_iNametagManager)
+        SingletonServer::m_iNametagManager->removeItem(2, this);
+#endif
     SimpleObject::destroy(force);
 }
 
@@ -135,6 +142,9 @@ void DropVehicle::handleUpdate(float deltaTime, unsigned int)
         m_landed = currentArmor->isDestroyed() || m_landed;
 
     const Vec3& currentPosition = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    if (object_motion_arithmetic::stationary(m_previousPosition,currentPosition))
+#else
     const float deltaX = currentPosition.x - m_previousPosition.x;
     const float deltaY = currentPosition.y - m_previousPosition.y;
     const float deltaZ = currentPosition.z - m_previousPosition.z;
@@ -145,6 +155,7 @@ void DropVehicle::handleUpdate(float deltaTime, unsigned int)
     // counted as standing still for 0.5 s and lost the chute high in the air. Exactly retail at 30 Hz.
     const float stationaryStep = tickrate::retailTickScale();
     if (movementSquared < 0.01f * stationaryStep * stationaryStep)
+#endif
         m_stationaryTime += deltaTime;
     else
         m_stationaryTime = 0.0f;

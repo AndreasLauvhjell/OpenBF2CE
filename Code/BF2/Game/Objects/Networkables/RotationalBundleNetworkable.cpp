@@ -2,6 +2,7 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/RotationNetworkArithmetic.h"
 
 #include <cmath>
 
@@ -37,11 +38,15 @@ namespace {
 // Folds rotations outside [-180, 180] modulo 180, using truncation toward zero.
 inline float foldRotation(float v)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return rotation_network_arithmetic::fold(v);
+#else
     if (v > 180.0f)
         return v - 180.0f * static_cast<float>(static_cast<int>(v / 180.0f));
     if (v < -180.0f)
         return v + 180.0f * static_cast<float>(static_cast<int>(-v / 180.0f));
     return v;
+#endif
 }
 
 } // namespace
@@ -285,6 +290,20 @@ bool RotationalBundleNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLi
     const unsigned int width = (io::StatePrecisionFull == precision) ? 16u : 12u;
     const Record& rec = m_records[m_next];
 
+#if DEDICATED && !defined(_MSC_VER)
+    namespace a=rotation_network_arithmetic;
+    const auto write=[&stream](float value,bf2x87::Real range,unsigned bits) {
+        const unsigned q=a::pack(value,range,bits);
+        stream.writeBits(&q,bits);
+    };
+    if (mask&1) write(rec.rotation[0],bf2x87::wide(180),width);
+    if (mask&2) write(rec.rotation[1],bf2x87::wide(180),width);
+    if (mask&4) write(rec.rotation[2],bf2x87::wide(180),width);
+    if (mask&8) write(rec.speed[0],bf2x87::mul(bf2x87::abs(bf2x87::wide(templ->m_maxSpeed.x)),bf2x87::wide(16)),width);
+    if (mask&16) write(rec.speed[1],bf2x87::mul(bf2x87::abs(bf2x87::wide(templ->m_maxSpeed.y)),bf2x87::wide(16)),width);
+    if (mask&32) write(rec.speed[2],bf2x87::mul(bf2x87::abs(bf2x87::wide(templ->m_maxSpeed.z)),bf2x87::wide(16)),width);
+    if (mask&64) write(rec.excessInput,bf2x87::wide(41),16);
+#else
     if (mask & 0x01)
         writeUnitChannel(stream, rec.rotation[0] / 180.0f, width);
     if (mask & 0x02)
@@ -307,6 +326,7 @@ bool RotationalBundleNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLi
         unsigned int q = static_cast<unsigned int>(t * 65535.0);
         stream.writeBits(&q, 16);
     }
+#endif
 
     if (stream.hasError())
     {
@@ -337,6 +357,27 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
     const unsigned int width = (io::StatePrecisionFull == precision) ? 16u : 12u;
     Record& rec = m_records[m_next];
 
+#if DEDICATED && !defined(_MSC_VER)
+    namespace a=rotation_network_arithmetic;
+    using namespace bf2x87;
+    const auto read=[&stream](unsigned bits,float range,bool fixed=false) {
+        unsigned q=0;
+        stream.readBits(&q,bits);
+        return a::unpack(q,bits,range,fixed);
+    };
+    if (mask&1) rec.rotation[0]=read(width,180);
+    if (mask&2) rec.rotation[1]=read(width,180);
+    if (mask&4) rec.rotation[2]=read(width,180);
+    if (mask&8) rec.speed[0]=read(width,store(mul(bf2x87::abs(wide(templ->m_maxSpeed.x)),wide(16))));
+    if (mask&16) rec.speed[1]=read(width,store(mul(bf2x87::abs(wide(templ->m_maxSpeed.y)),wide(16))));
+    if (mask&32) rec.speed[2]=read(width,store(mul(bf2x87::abs(wide(templ->m_maxSpeed.z)),wide(16))));
+    if (mask&64) rec.excessInput=read(16,41,true);
+    for (int axis=0;axis<3;++axis)
+        if (greaterEqual(wide(.001f),bf2x87::abs(wide(rec.rotation[axis])))) rec.rotation[axis]=0;
+    for (int axis=0;axis<3;++axis)
+        if (greaterEqual(wide(.001f),bf2x87::abs(wide(rec.speed[axis])))) rec.speed[axis]=0;
+    if (greaterEqual(wide(.001f),bf2x87::abs(wide(rec.excessInput)))) rec.excessInput=0;
+#else
     if (mask & 0x01)
         rec.rotation[0] = readUnitChannel(stream, width) * 180.0f;
     if (mask & 0x02)
@@ -375,6 +416,7 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
     }
     if (std::fabs(rec.excessInput) <= 0.001)
         rec.excessInput = 0.0f;
+#endif
 
     if (stream.hasError())
     {
@@ -414,7 +456,11 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
 bool RotationalBundleNetworkable::findEmbracingIndices(float t, unsigned int* lo,
                                                        unsigned int* hi) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (static_cast<unsigned>(m_count) <= 1)
+#else
     if (m_count <= 1)                                    // +0x24
+#endif
         return false;
 
     unsigned int idx = static_cast<unsigned int>(m_tail);   // +0x2C
@@ -438,6 +484,74 @@ bool RotationalBundleNetworkable::findEmbracingIndices(float t, unsigned int* lo
 // Interpolation handles the 360-degree seam; invalid brackets and expired extrapolation fall back to a snapshot.
 void RotationalBundleNetworkable::predict(float now)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace a=rotation_network_arithmetic;
+    m_next=m_head;
+    if (m_forceFullUpdate) return;
+    const int mode=static_cast<int>(m_networkableInfo->getPredictionMode());
+    const auto snap=[this]() {
+        const Record& rec=m_records[m_next];
+        world::RotationalBundle* const bundle=static_cast<world::RotationalBundle*>(m_object);
+        bundle->m_currentRotationalSpeed={rec.speed[0],rec.speed[1],rec.speed[2]};
+        bundle->m_currentRotation={rec.rotation[0],rec.rotation[1],rec.rotation[2]};
+        bundle->setState();
+    };
+    if (mode!=1) { if (!mode) snap(); return; }
+    const unsigned count=static_cast<unsigned>(m_count);
+    const Real time=sub(wide(now),wide(static_cast<std::uint64_t>(static_cast<unsigned>(io::networkManager->getInterpolationTime()))));
+    Real lastSpan=wide(0);
+    if (count>1)
+        lastSpan=sub(wide(m_records[m_next].time),wide(m_records[(static_cast<unsigned>(m_tail)+count-1)&3].time));
+    const float newestTime=m_records[m_next].time;
+    if (greater(time,wide(newestTime)))
+    {
+        const Real elapsed=sub(time,wide(newestTime));
+        const Real limit=wide(static_cast<std::uint64_t>(static_cast<unsigned>(io::networkManager->getExtrapolationTime())));
+        if (!greaterEqual(limit,elapsed)) { snap(); return; }
+        const Real span=(lastSpan==wide(0)||isNaN(lastSpan)) ? limit : lastSpan;
+        const Real fraction=div(elapsed,span);
+        const Record& rec=m_records[m_next];
+        world::RotationalBundle* const bundle=static_cast<world::RotationalBundle*>(m_object);
+        float* const rotation=&bundle->m_currentRotation.x;
+        float* const speed=&bundle->m_currentRotationalSpeed.x;
+        if (count<=1) {
+            for (int axis=0;axis<3;++axis)
+                rotation[axis]=a::extrapolate(rec.rotation[axis],rec.speed[axis],fraction);
+        } else {
+            const Record& previous=m_records[(static_cast<unsigned>(m_tail)+count-1)&3];
+            for (int axis=0;axis<3;++axis)
+                speed[axis]=a::extrapolatePair(rec.speed[axis],previous.speed[axis],fraction);
+            for (int axis=0;axis<3;++axis)
+                rotation[axis]=a::extrapolatePair(rec.rotation[axis],previous.rotation[axis],fraction);
+        }
+        bundle->setState();
+        return;
+    }
+    // ELF 08240AE6..08240B4D: time spills to float for the search and reload.
+    const float storedTime=store(time);
+    unsigned low=0,high=0;
+    if (findEmbracingIndices(storedTime,&low,&high))
+    {
+        const Record& first=m_records[low];
+        const Record& second=m_records[high];
+        const Real span=sub(wide(second.time),wide(first.time));
+        if (greater(span,wide(0))&&greater(wide(500),span))
+        {
+            const Real fraction=greaterEqual(wide(1),span) ? wide(1) : div(sub(wide(storedTime),wide(first.time)),span);
+            world::RotationalBundle* const bundle=static_cast<world::RotationalBundle*>(m_object);
+            float* const speed=&bundle->m_currentRotationalSpeed.x;
+            float* const rotation=&bundle->m_currentRotation.x;
+            for (int axis=0;axis<3;++axis)
+                speed[axis]=a::interpolate(first.speed[axis],second.speed[axis],fraction);
+            for (int axis=0;axis<3;++axis)
+                rotation[axis]=a::interpolate(first.rotation[axis],second.rotation[axis],fraction);
+            bundle->setState();
+            return;
+        }
+    }
+    snap();
+#else
     m_next = m_head;                                     // before every gate
 
     if (m_forceFullUpdate)                               // +0x1C
@@ -568,6 +682,7 @@ void RotationalBundleNetworkable::predict(float now)
         rotationDst[0] = rec.rotation[0]; rotationDst[1] = rec.rotation[1]; rotationDst[2] = rec.rotation[2];
         bundle->setState();
     }
+#endif
 }
 
 // getBaseLine - 0x823EF60, 170 B. Append a twenty-four-byte snapshot - speed[3] then rotation[3]
@@ -597,6 +712,7 @@ bool RotationalBundleNetworkable::getBaseLine(io::BaseLineData& baseline)
 }
 
 // 0x18 - twenty-four bits of descriptor headroom.
+// BF2.exe 0x0054D0B2; dedicated PE 0x004D99B0; ELF 0x082411A0.
 unsigned int RotationalBundleNetworkable::getMinimumBitSize() const
 {
     return 24;

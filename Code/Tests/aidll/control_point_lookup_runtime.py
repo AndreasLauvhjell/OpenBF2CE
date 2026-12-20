@@ -32,7 +32,7 @@ def generate(out):
     for name, declaration, _ in virtuals('BFGame', 'AI/AIInterface/BFKnowledge/BFGame.h'):
         if name not in tested:
             signature = re.sub(r'\b' + name + r'(?=\s*\()', 'BFGame::' + name, declaration, count=1)
-            mocks.append(signature + ' { unexpected("BFGame::' + name + '"); }')
+            mocks.append(signature + ' { unexpectedCounterCall("BFGame::' + name + '"); }')
     mocks.append('} namespace world {')
     for owner, relative in [('IObject', 'Game/Objects/IObject.h'), ('Object', 'Game/Objects/Object.h'),
                             ('SimpleObject', 'Game/Objects/Base/SimpleObject.h'),
@@ -48,14 +48,14 @@ def generate(out):
                 signature = re.sub(r'\b' + name + r'(?=\s*\()', owner + '::' + name, declaration, count=1)
                 for nested in ('ComponentMap', 'TemplateInfo'):
                     signature = re.sub(r'^' + nested + r'\b', owner + '::' + nested, signature)
-                mocks.append(signature + ' { unexpected("' + owner + '::' + name + '"); }')
+                mocks.append(signature + ' { unexpectedCounterCall("' + owner + '::' + name + '"); }')
     mocks.append('} class LookupLogic : public IGameLogic { public: '
                  'std::map<unsigned int, world::IObject*> points; mutable int calls = 0; '
                  'std::map<unsigned int, world::IObject*>* getControlPointMap() const override '
                  '{ ++calls; return const_cast<std::map<unsigned int, world::IObject*>*>(&points); }')
     for name, declaration, _ in virtuals('IGameLogic', 'Game/IGameLogic.h'):
         if name != 'getControlPointMap':
-            mocks.append(declaration + ' override { unexpected("IGameLogic::' + name + '"); }')
+            mocks.append(declaration + ' override { unexpectedCounterCall("IGameLogic::' + name + '"); }')
     mocks.append('}; } }')
     (out / 'lookup_collaborators.inl').write_text('\n'.join(mocks) + '\n')
 
@@ -104,20 +104,20 @@ def generate(out):
         for name, declaration, pure in virtuals(owner, ai + 'AIStrategicEntity/' + owner + '.h'):
             if not pure:
                 signature = re.sub(r'\b' + name + r'(?=\s*\()', owner + '::' + name, declaration, count=1)
-                mocks.append(signature + ' { unexpected("' + owner + '::' + name + '"); }')
+                mocks.append(signature + ' { unexpectedCounterCall("' + owner + '::' + name + '"); }')
     for name in ('reset', 'resetAreas'):
-        mocks.append('bool AIStrategicObjectManager::' + name + '() { unexpected("manager reset"); }')
+        mocks.append('bool AIStrategicObjectManager::' + name + '() { unexpectedCounterCall("manager reset"); }')
     for name, declaration, _ in virtuals('SAI', ai + 'AIStrategic/SAI.h'):
         if name not in ('update', 'isPosInsideOwnedControlPoint'):
             signature = re.sub(r'\b' + name + r'(?=\s*\()', 'SAI::' + name, declaration, count=1)
-            mocks.append(signature + ' { unexpected("SAI::' + name + '"); }')
+            mocks.append(signature + ' { unexpectedCounterCall("SAI::' + name + '"); }')
     for method in ('updateStrengths', 'prepareUpdate', 'chooseStrategy', 'modifyStrategicObjectsTemperatures',
                    'updateBotPositions', 'updateDistribution', 'distributeResources', 'distributeDefence',
                    'distributeAttack', 'distributeArtillery', 'distributeWithNoAreas'):
-        mocks.append('void SAI::' + method + '() { unexpected("SAI::' + method + '"); }')
-    mocks += ['void SAI::clearStates(float*, float*) { unexpected("clearStates"); }',
-              'void SAI::updateStates(float*, float*) { unexpected("updateStates"); }',
-              'bool SAI::updateStrategicObjects() { unexpected("updateStrategicObjects"); }']
+        mocks.append('void SAI::' + method + '() { unexpectedCounterCall("SAI::' + method + '"); }')
+    mocks += ['void SAI::clearStates(float*, float*) { unexpectedCounterCall("clearStates"); }',
+              'void SAI::updateStates(float*, float*) { unexpectedCounterCall("updateStates"); }',
+              'bool SAI::updateStrategicObjects() { unexpectedCounterCall("updateStrategicObjects"); }']
     for base, relative, name, methods in [
         ('IAIPathfinding', ai + 'Main/IAIPathfinding.h', 'AreaPathfinding',
          {'getNumberOfMaps': 'return 2;'}),
@@ -127,7 +127,7 @@ def generate(out):
           'position = {10.0f, 20.0f, 30.0f}; radius = 50.0f; active = index == 103; return true;'})]:
         mocks.append('class ' + name + ' : public ' + base + ' { public:')
         for method, declaration, _ in virtuals(base, relative):
-            body = methods.get(method, 'unexpected("' + base + '::' + method + '");')
+            body = methods.get(method, 'unexpectedCounterCall("' + base + '::' + method + '");')
             mocks.append(declaration + ' override { ' + body + ' }')
         mocks.append('};')
     mocks.append('} } }')

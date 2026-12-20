@@ -1,6 +1,9 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SensingAgent operations.
 
 #include "SensingAgent.h"
+#include "../../../../Platform/X87Compat.h"
+#include "../AIUtils/LibraryArgumentArithmetic.h"
+#include "../AIUtils/EventArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x1BF770, __tcf_0 0x1BF7D0, _GLOBAL__I 0x1BF800).
@@ -218,6 +221,9 @@ void SensingAgent::setQuadSeen()
 bool SensingAgent::computeQuadrantsFromPosition(const Vec3& position, int* quadrants) const
 {
     const Mat4& camera = *static_cast<const Mat4*>(m_bot->getPlayer()->getCameraTransformation());
+#if DEDICATED && !defined(_MSC_VER)
+    return event_arithmetic::quadrants(position.x,position.z,camera.m[12],camera.m[14],quadrants);
+#else
     float x = position.x - camera.m[12];
     float y = position.z - camera.m[14];
     if (!normaliseXZ(x, y, true))
@@ -234,6 +240,7 @@ bool SensingAgent::computeQuadrantsFromPosition(const Vec3& position, int* quadr
     else
         quadrants[1] = (d < 0.0f) + 5;
     return true;
+#endif
 }
 
 // ELF 0x1BDA60. The camera is read through the bot's player field (+0x9C) directly.
@@ -244,12 +251,22 @@ bool SensingAgent::quadInFocus(int quadrant) const
     const Mat4& camera = *static_cast<const Mat4*>(m_bot->m_player->getCameraTransformation());
     float x = camera.m[8];
     float y = camera.m[10];
+#if DEDICATED && !defined(_MSC_VER)
+    Vec2 value={x,y};
+    event_arithmetic::normalize(value,bf2x87::wide(x)*bf2x87::wide(x)+bf2x87::wide(y)*bf2x87::wide(y),false);
+    x=value.x;y=value.y;
+#else
     normaliseXZ(x, y, false);
+#endif
     Vec2 direction;
     direction.x = 0.0f;
     direction.y = 0.0f;
     getQuadPosition(quadrant, direction);
+#if DEDICATED && !defined(_MSC_VER)
+    return event_arithmetic::focus({x,y},direction);
+#else
     return 0.9848f < x * direction.x + y * direction.y;
+#endif
 }
 
 // ELF 0x1BDBC0: an eight-way jump table; the default reports through Debug (type 6, line 770).
@@ -355,24 +372,40 @@ Vec3 cameraForward(BotMain* bot, Information* equipment)
 
 // The angle between `direction` and the quadrant's unit direction (dot clamped to [-1, 1]);
 // isForward / isBehind share it.
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 001BD300..001BD311 / 001BD3F0..001BD401: inlined at the live comparisons.
+bf2x87::Real angleToQuadrant(const SensingAgent* agent, int quadrant, const Vec2& direction)
+#else
 float angleToQuadrant(const SensingAgent* agent, int quadrant, const Vec2& direction)
+#endif
 {
     Vec2 q;
     q.x = 0.0f;
     q.y = 0.0f;
     agent->getQuadPosition(quadrant, q);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001BD300 / 001BD3F0: the argument stores only after the wide dot and clamps.
+    return bf2x87::libAcosf(library_argument_arithmetic::quadrantAcosArgument(direction, q)); // ELF 001BD300 / 001BD3F0
+#else
     float dot = direction.x * q.x + direction.y * q.y;
     if (dot < -1.0f)
         dot = -1.0f;
     else if (dot > 1.0f)
         dot = 1.0f;
     return std::acos(dot);
+#endif
 }
 
 // AIRandom::nextFloat inline with a range: (hi - lo) * r + lo (calculateCurrentPeriod 0x1BE31F).
 float randomBetween(float lo, float hi)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001BE310..001BE328: unsigned draw and range stay live until the period store.
+    const bf2x87::Real draw=bf2x87::wide(AIRandom::m_instance->next())*bf2x87::wide(0x1p-32f);
+    return bf2x87::store((bf2x87::wide(hi)-bf2x87::wide(lo))*draw+bf2x87::wide(lo));
+#else
     return (hi - lo) * AIRandom::m_instance->nextFloat() + lo;
+#endif
 }
 
 // computeTargetQuadrant's random quadrant: floor(r * 2^-32 * 7 + 0.5) in x87 precision, through a
@@ -397,9 +430,16 @@ void SensingAgent::update()
         return;
     if (m_bot->getManDown())
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001BBDAB precedes the settings reload at 001BBDB0.
+    const int equipmentType=equipment->getUnit()->getEquipmentType();
+    ISensingAgentPattern* const pattern=static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)
+        ->getSensingAgentPattern(equipmentType);
+#else
     ISensingAgentPattern* const pattern =
         static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)
             ->getSensingAgentPattern(equipment->getUnit()->getEquipmentType());
+#endif
     if (!pattern)
     {
         deletePlan();
@@ -412,20 +452,34 @@ void SensingAgent::update()
     // An override (a plan aiming by itself) holds the sensing agent off for waitTime seconds.
     if (m_flag122)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if(bf2x87::storeDouble(bf2x87::wide(now)-bf2x87::wide(m_double124))>waitTime) // ELF 001BBE07..001BBE22.
+#else
         if (now - m_double124 > waitTime)
+#endif
             m_flag122 = false;
         return;
     }
     if (now < m_double112)
         m_double112 = now;
+#if DEDICATED && !defined(_MSC_VER)
+    const double elapsed=bf2x87::storeDouble(bf2x87::wide(now)-bf2x87::wide(m_double112)); // ELF 001BBE4F..001BBE63.
+    InformationManager* const manager=informationManager; // 001BBE61 precedes 001BBE71.
+    Information* const current=manager->getInformation(m_bot->getCurrentEquipment());
+#else
     const double elapsed = now - m_double112;
-
     Information* const current = informationManager->getInformation(m_bot->getCurrentEquipment());
+#endif
     bool turnedAway = false;
     if (current->isOfType(ITSoldier) && m_flag133
         && !isForward(m_int24, m_moveDirection))
         turnedAway = true;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001BBED4..001BBED8: JBE includes equal and unordered.
+    if (!(!(bf2x87::wide(m_currentPeriod)>bf2x87::wide(elapsed)) || m_flag120 || m_flag140 == true) && !turnedAway)
+#else
     if (!(elapsed >= m_currentPeriod || m_flag120 || m_flag140 == true) && !turnedAway)
+#endif
         return;
     if (turnedAway)
         m_flag133 = false;
@@ -476,11 +530,22 @@ void SensingAgent::update()
 // mobile vehicle clears the quadrants behind it.
 void SensingAgent::updateQuadTimeUrgencies(Vec2& direction, bool turnedAway)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const currentManager=informationManager; // ELF 001BC1CC before 001BC1D4.
+    Information* const current=currentManager->getInformation(m_bot->getCurrentEquipment());
+#else
     Information* const current = informationManager->getInformation(m_bot->getCurrentEquipment());
+#endif
     if (!current->isOfType(ITSoldier))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        InformationManager* const primaryManager=informationManager; // ELF 001BC38E.
+        const int side=m_bot->getSide(); // 001BC398 precedes 001BC3A8.
+        Information* const primary=primaryManager->getInformation(current->getPrimaryObject(side));
+#else
         Information* const primary =
             informationManager->getInformation(current->getPrimaryObject(m_bot->getSide()));
+#endif
         const Mat4& transformation = primary->getTransformation();
         direction.x = -transformation.m[8];
         direction.y = -transformation.m[10];
@@ -488,7 +553,12 @@ void SensingAgent::updateQuadTimeUrgencies(Vec2& direction, bool turnedAway)
     else
     {
         Vec2 move = m_moveDirection;
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::wide(0.01f)>bf2x87::wide(move.y)*bf2x87::wide(move.y)
+            +bf2x87::wide(move.x)*bf2x87::wide(move.x)) // ELF 001BC208..001BC227.
+#else
         if (move.x * move.x + move.y * move.y < 0.01f)
+#endif
             return;
         direction.x = -move.x;
         direction.y = -move.y;
@@ -572,7 +642,11 @@ void SensingAgent::evaluateSensedObjects()
             weight = 0.5f;
         }
         FocusInformation focus;
+#if DEDICATED && !defined(_MSC_VER)
+        focus.weight=bf2x87::store(bf2x87::wide(weight)*info->getSecurity()); // ELF 001BC6F0..001BC703
+#else
         focus.weight = weight * info->getSecurity();
+#endif
         focus.position = info->getPosition();
         m_sensedFocus.push_back(focus);
     }
@@ -588,9 +662,14 @@ void SensingAgent::evaluateFireObjects()
     empty.position.y = 0.0f;
     empty.position.z = 0.0f;
     m_fireFocus.resize(0, empty);
+#if DEDICATED && !defined(_MSC_VER)
+    std::list<BotSenses::FireEntry>* const fire=m_senses->getIncommingFire(); // ELF 001BC86C..001BC878.
+#endif
     const double now =
         static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if !DEDICATED || defined(_MSC_VER)
     std::list<BotSenses::FireEntry>* const fire = m_senses->getIncommingFire();
+#endif
     for (std::list<BotSenses::FireEntry>::iterator it = fire->begin(); it != fire->end(); ++it)
     {
         Information* const info = informationManager->getInformation(it->second);
@@ -599,7 +678,13 @@ void SensingAgent::evaluateFireObjects()
         FireObject* const shot = it->first;
         FocusInformation focus;
         float weight;
+#if DEDICATED && !defined(_MSC_VER)
+        const int side=info->getSide(); // ELF 001BC907 precedes 001BC91A.
+        const int botSide=m_bot->getSide();
+        if (side==botSide)
+#else
         if (info->getSide() == m_bot->getSide())
+#endif
         {
             focus.position = shot->getTarget();
             weight = 0.5f;
@@ -612,11 +697,19 @@ void SensingAgent::evaluateFireObjects()
                 m_flag121 = true;
             }
             weight = 0.5f;
+#if DEDICATED && !defined(_MSC_VER)
+            if (bf2x87::wide(now)-bf2x87::wide(shot->getTime())<bf2x87::wide(5.f)) // ELF 001BC950..001BC959.
+#else
             if (now - shot->getTime() < 5.0)
+#endif
                 weight = 0.7f;
             focus.position = info->getPosition();
         }
+#if DEDICATED && !defined(_MSC_VER)
+        focus.weight=bf2x87::store(info->getSecurity()*bf2x87::wide(weight)); // ELF 001BC986..001BC995
+#else
         focus.weight = info->getSecurity() * weight;
+#endif
         m_fireFocus.push_back(focus);
     }
 }
@@ -651,10 +744,20 @@ void SensingAgent::getQuadrantWeights(QuadrantWeights& weights)
         w.first = m_quadrantWeights[q] + w.first;
         if (w.second.second != 0)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 001BCD0F..001BCD32: unsigned FILD and a live reciprocal across all three products.
+            const bf2x87::Real inverse=bf2x87::wide(1.f)/bf2x87::wide(w.second.second);
+            w.second.first.x=bf2x87::store(bf2x87::wide(w.second.first.x)*inverse);
+            const bf2x87::Real y=bf2x87::wide(w.second.first.y)*inverse;
+            const bf2x87::Real z=inverse*bf2x87::wide(w.second.first.z);
+            w.second.first.y=bf2x87::store(y);
+            w.second.first.z=bf2x87::store(z);
+#else
             const float inverse = 1.0f / static_cast<float>(w.second.second);
             w.second.first.x = w.second.first.x * inverse;
             w.second.first.y = w.second.first.y * inverse;
             w.second.first.z = inverse * w.second.first.z;
+#endif
         }
     }
 }
@@ -765,7 +868,12 @@ bool SensingAgent::targetFeasible(int quadrant) const
 // ELF 0x1BD250: within 20 degrees (0.34906584 rad) of the quadrant.
 bool SensingAgent::isForward(int quadrant, const Vec2& direction) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::quietGreater(bf2x87::wide(0.01f),
+            library_argument_arithmetic::quadrantLengthSquared(direction)) || quadrant < 0)
+#else
     if (direction.y * direction.y + direction.x * direction.x < 0.01f || quadrant < 0)
+#endif
         return false;
     return angleToQuadrant(this, quadrant, direction) < 0.34906584f;
 }
@@ -773,7 +881,12 @@ bool SensingAgent::isForward(int quadrant, const Vec2& direction) const
 // ELF 0x1BD340: within 90 degrees of the quadrant.
 bool SensingAgent::isBehind(int quadrant, const Vec2& direction) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::quietGreater(bf2x87::wide(0.01f),
+            library_argument_arithmetic::quadrantLengthSquared(direction)) || quadrant < 0)
+#else
     if (direction.y * direction.y + direction.x * direction.x < 0.01f || quadrant < 0)
+#endif
         return false;
     return angleToQuadrant(this, quadrant, direction) < 1.5707964f;
 }
@@ -793,7 +906,13 @@ bool SensingAgent::withinCamView(const Vec2& direction) const
         dot = -1.0f;
     else if (dot > 1.0f)
         dot = 1.0f;
-    const float angle = std::acos(dot);
+    const float angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored // ELF 001BD740
+#else
+std::acos
+#endif
+(dot);
     const Vec3& maxRotation = control->getCameraRelativeMaxRotation();
     const Vec3& minRotation = control->getCameraRelativeMinRotation();
     if (maxRotation.x == 0.0f && minRotation.x == 0.0f)
@@ -828,7 +947,12 @@ void SensingAgent::calculateCurrentPeriod(const QuadrantInformation& info, Infor
         return;
     }
     Vec2 look = direction;
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::wide(.01f)>bf2x87::wide(look.x)*bf2x87::wide(look.x)
+        +bf2x87::wide(look.y)*bf2x87::wide(look.y)) // ELF 001BE374..001BE378: JBE includes unordered.
+#else
     if (!(0.01f <= look.y * look.y + look.x * look.x))
+#endif
     {
         m_currentPeriod = randomBetween(1.5f, 2.0f);
         return;

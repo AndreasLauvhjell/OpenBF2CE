@@ -1,5 +1,6 @@
 
 #include "BFConsole.h"
+#include "../../../Platform/X87Compat.h"
 
 #include <sstream>
 
@@ -260,10 +261,10 @@ std::string consoleAITemplateAddPlugIn(std::string name)
 // manager or no active plug-in. Every `aiTemplatePlugIn.<field>` binding gates on it and then asks
 // it again for the object it writes, so each property line costs two lookups, as shipped. A class
 // template with one static member, named and nested exactly as the mangled names spell it.
-// BF2.exe 0x008032F3 folds these instantiations: manager, active plug-in, then virtual id check.
 template<class T>
 struct getActiveTemplatePlugInIfMatch
 {
+    // BF2.exe 0x008032F3 folds these instantiations: manager, active plug-in, then virtual id check.
     static T* get(int id)
     {
         if (AITemplatePlugInManager::m_instance)
@@ -577,8 +578,30 @@ BF2_AI_PLUGIN_FIELD(throttleSensitivity, float, AITemplateControlInfo, 1, m_thro
 BF2_AI_PLUGIN_FIELD(pitchSensitivity, float, AITemplateControlInfo, 1, m_pitchSensitivity)
 BF2_AI_PLUGIN_FIELD(rollSensitivity, float, AITemplateControlInfo, 1, m_rollSensitivity)
 BF2_AI_PLUGIN_FIELD(yawSensitivity, float, AITemplateControlInfo, 1, m_yawSensitivity)
-BF2_AI_PLUGIN_FIELD(proportionalConstant, float, AITemplateControlInfo, 1, m_proportionalConstant)
-BF2_AI_PLUGIN_FIELD(derivativeConstant, float, AITemplateControlInfo, 1, m_derivativeConstant)
+namespace {
+void consolePlugInSet_proportionalConstant(float value) { activeControlInfo()->m_proportionalConstant = value; }
+void consolePlugInSet_derivativeConstant(float value) { activeControlInfo()->m_derivativeConstant = value; }
+float consolePlugInGet_proportionalConstant()
+{
+#if !DEDICATED
+    return activeControlInfo()->getProportionalConstant();
+#else
+    return activeControlInfo()->m_proportionalConstant;
+#endif
+}
+float consolePlugInGet_derivativeConstant()
+{
+#if !DEDICATED
+    return activeControlInfo()->getDerivativeConstant();
+#else
+    return activeControlInfo()->m_derivativeConstant;
+#endif
+}
+}
+BF2_CONSOLE_PROPERTY_FN(proportionalConstant, float, getActiveTemplatePlugInIfMatch<AITemplateControlInfo>::get(1) != 0,
+    consolePlugInGet_proportionalConstant(), consolePlugInSet_proportionalConstant, kKitTemplateConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(derivativeConstant, float, getActiveTemplatePlugInIfMatch<AITemplateControlInfo>::get(1) != 0,
+    consolePlugInGet_derivativeConstant(), consolePlugInSet_derivativeConstant, kKitTemplateConsoleTag)
 BF2_AI_PLUGIN_FIELD(angleSpeedConstant, float, AITemplateControlInfo, 1, m_angleSpeedConstant)
 BF2_AI_PLUGIN_FIELD(throttleLookAhead, float, AITemplateControlInfo, 1, m_throttleLookAhead)
 BF2_AI_PLUGIN_FIELD(pitchLookAhead, float, AITemplateControlInfo, 1, m_pitchLookAhead)
@@ -722,7 +745,7 @@ BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(addAIRadioMessage, consoleAddAIRadioMessage, 
 
 // ELF ConsoleClass268 0x0887EAC0; BF2.exe 0x808953. The shipped singleton getter
 // returns null in both images (ELF 0x08881B50 / BF2.exe 0x80D430), so this stays inactive.
-BF2_CONSOLE_OBJECT("aiCheats", 2, 0)
+BF2_CONSOLE_OBJECT("aiCheats", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(code, static_cast<BFConsole*>(BFConsole::getSinglePlayerInstance())->code,
     std::string, BFConsole::getSinglePlayerInstance() != 0, std::string, kKitTemplateConsoleTag)
 
@@ -906,8 +929,32 @@ void BFConsole::aiMainInit()
     const float worldSizeZ = static_cast<float>(terrain->getWorldSizeZ());
 
     // computed and discarded - see the block above. Kept because the source keeps them.
-    const double log2SizeX = std::log(static_cast<double>(worldSizeX)) / std::log(2.0);
-    const double log2SizeZ = std::log(static_cast<double>(worldSizeZ)) / std::log(2.0);
+    const double log2SizeX =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStored // bf2 0888148C
+#else
+std::log
+#endif
+(static_cast<double>(worldSizeX)) /
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStored // bf2 088814A3
+#else
+std::log
+#endif
+(2.0);
+    const double log2SizeZ =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStored // bf2 088814B3
+#else
+std::log
+#endif
+(static_cast<double>(worldSizeZ)) /
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStored // bf2 088814CA
+#else
+std::log
+#endif
+(2.0);
     (void)log2SizeX;
     (void)log2SizeZ;
 
@@ -1105,6 +1152,7 @@ IBFModuleCourier::IBFModuleCourier()
         classManager->registerSimpleSingleton(std::string("IBFModuleCourier"), this);
 }
 
+// BF2.exe 0x00821DD0; dedicated PE 0x0074D1B0; ELF 0x8884010.
 IBFModuleCourier::~IBFModuleCourier()
 {
     if (CommonSingletonServer::m_iBFModuleCourier == this)
@@ -1160,3 +1208,6 @@ typedef char BFModuleCourier_is_one_pointer[
 } // namespace ai
 } // namespace hfe
 } // namespace dice
+
+// ELF 0x08852A14: final defaults of this original TU.
+BF2_CONSOLE_OBJECT("aiCheats", 1, 0)

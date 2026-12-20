@@ -3,6 +3,7 @@
 // slots as IPIPhysicalReal's.
 
 #include "IPIPhysicalKnown.h"
+#include "../AIUtils/CurveArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2F0690, __tcf_0 0x2F06F0, _GLOBAL__I 0x2F0720).
@@ -63,7 +64,11 @@ void IPIPhysicalKnown::setTime(double /*time*/)
         m_health = 0.0f;
     const float half = 0.5f;
     m_mod = half;
+#if DEDICATED && !defined(_MSC_VER)
+    m_mod = curve_arithmetic::physicalModifier(SCurve::calculateExtended(m_health),m_mod);
+#else
     m_mod = SCurve::calculate(m_health) * half + m_mod;
+#endif
     m_touchingTerrain = physical->isTouchingTerrain(m_terrainPosition);     // +0x50
     m_inAir = physical->isInAir();                                          // +0x54
     m_inWater = physical->isInWater();                                      // +0x58

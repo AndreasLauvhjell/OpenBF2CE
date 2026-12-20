@@ -1,6 +1,28 @@
 #include "InputNodeVisitors.h"
 #if !DEDICATED
 namespace dice { namespace meme {
+// BF2.exe 0x00829DC0.
+EventNodeVisitor::EventNodeVisitor(const NodeInputEvent& event)
+    : NodeVisitor(0), m_event(event) {}
+// BF2.exe 0x0083B000.
+void EventNodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
+{
+    if (node) {
+        dispatchNodeEvent(system, node, rect, state, &m_event);
+        node->visitChildren(system, state, rect, this);
+    }
+}
+// [INFERRED] shared spelling for the original inline visitor construction.
+void visitNodeEvent(const NodeInputEvent& event, System* system, Node*& node,
+                    const Rect* rect, NodeState* state)
+{
+    EventNodeVisitor visitor(event);
+    visitor.traverse(system, node, rect, state);
+}
+#if defined(_M_IX86)
+static_assert(sizeof(EventNodeVisitor) == 28, "client generic event visitor");
+#endif
+
 // BF2.exe 0x0083AE50
 bool dispatchNodeEvent(System* system, Node* node, const Rect* rect,
                        const NodeState* state, const NodeInputEvent* event)

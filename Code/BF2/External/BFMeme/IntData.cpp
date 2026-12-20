@@ -30,6 +30,9 @@ IntData::~IntData()
 TypeDescriptor* IntData::getClassType()
 {
     // Full eight-slot metadata, Data parent and independent counterA3990C.
+    // BF2.exe 0x0082DBA0 addInstance.
+    // BF2.exe 0x0082DBB0 removeInstance.
+    // BF2.exe 0x0082DBC0 getInstanceCount.
     static ClassTypeDescriptor<IntData, Data> type("dice::meme::IntData");
     return &type;
 }

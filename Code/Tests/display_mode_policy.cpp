@@ -3,6 +3,7 @@
 // report (logical sizes on macOS). No device, renderer or profile is modelled.
 #include "../BF2/RendMisc/DisplayModePolicy.h"
 #include "../BF2/Menu/MenuViewport.h"
+#include "../RendDX9Abi/DisplayModeAbi.h"
 #include <cstdio>
 #include <vector>
 #if defined(__APPLE__)
@@ -29,6 +30,21 @@ bool is(const std::vector<dm::Mode>& modes, int index, unsigned w, unsigned h, u
 
 int main()
 {
+    // BF2.exe 0x004547F0: range replacement, padding preservation and reference return.
+    renddx9abi::DisplayModeRecord source, destination;
+    source.width = 1024; source.height = 768; source.refresh = 75; source.bpp = 32;
+    source.pad = 99; destination.pad = 17;
+    source.depthFormats = {21, 22}; source.multiSample = {{2, 3}};
+    destination.depthFormats = {7, 8, 9}; destination.multiSample = {{4, 5}, {6, 7}};
+    check(&(destination = source) == &destination, "mode assignment returns its receiver");
+    check(destination.width == 1024 && destination.height == 768 && destination.refresh == 75 &&
+          destination.bpp == 32 && destination.pad == 17, "mode assignment preserves padding");
+    check(destination.depthFormats == std::vector<unsigned int>({21, 22}) &&
+          destination.multiSample.size() == 1 && destination.multiSample[0].type == 2 &&
+          destination.multiSample[0].quality == 3, "mode assignment replaces both ranges");
+    source.depthFormats.clear(); source.multiSample.clear(); destination = source;
+    check(destination.depthFormats.empty() && destination.multiSample.empty(), "empty source clears both ranges");
+
 #if defined(__APPLE__)
     using dice::hfe::host::HostDisplayModeInfo;
     using dice::hfe::macos::DisplayMode;

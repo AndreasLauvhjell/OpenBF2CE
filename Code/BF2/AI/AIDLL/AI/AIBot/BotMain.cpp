@@ -10,6 +10,8 @@
 #include "BotMain.h"
 #include "BotOrder.h"
 #include "BotCallBack.h"
+#include "../AIUtils/DecisionArithmetic.h"
+#include "../AIUtils/PlanCompletionArithmetic.h"
 
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AIMain.h"
@@ -445,10 +447,19 @@ void BotMain::calculateMods()
         else
             m_behaviourUrgencies[i] = m_ptr72[i] * maBasicWeights[i] * m_basicWeights[i];
 #else
+#if DEDICATED && !defined(_MSC_VER)
+        bf2x87::Real modifier;
+        if (m_takingOrders)
+            modifier = (bf2x87::wide(m_currentOrders[i]) * bf2x87::wide(m_basicWeights[i])) * bf2x87::wide(maBasicWeights[i]);
+        else
+            modifier = bf2x87::wide(maBasicWeights[i]) * bf2x87::wide(m_basicWeights[i]);
+        m_behaviourUrgencies[i] = bf2x87::store(modifier * bf2x87::wide(m_ptr72[i])); // ELF 0018A313
+#else
         if (m_takingOrders)
             m_behaviourUrgencies[i] = m_currentOrders[i] * m_basicWeights[i] * maBasicWeights[i] * m_ptr72[i];
         else
             m_behaviourUrgencies[i] = maBasicWeights[i] * m_basicWeights[i] * m_ptr72[i];
+#endif
 #endif
     }
 }
@@ -479,17 +490,21 @@ void BotMain::prePlanExecution()
 
 // ELF 0x189220 (413 bytes). Soldiers only (equipment type flag 0x200000; no null guard on the
 // information). One second after friends were last in the line of fire the avoid side is
-// cleared; otherwise the bot strafes (PIYaw +-1) towards the avoid side while the navigation
-// reports more than 0.5 of space there (+292 / +296), or switches the side when only the other
-// side has space.
+// cleared (also for an unordered elapsed time); otherwise the bot strafes (PIYaw +-1) towards
+// the avoid side while navigation reports more than 0.5 of space there (+292 / +296), or
+// switches the side when only the other side has space.
 void BotMain::postPlanExecution()
 {
     Information* const equipment = informationManager->getInformation(getCurrentEquipment());
     if (!equipment->isOfType(ITSoldier))
         return;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    if (!plan_completion_arithmetic::friendsInLineRecent(now,getFriendsInLineOfFireTime()))
+#else
     const double sinceFriendsInLine = now - getFriendsInLineOfFireTime();
     if (sinceFriendsInLine >= 1.0)
+#endif
     {
         setAvoidSide(0);
         return;
@@ -722,7 +737,11 @@ int BotMain::decisionMaking(const double& slice)
     }
 
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
+#if DEDICATED && !defined(_MSC_VER)
+    const double start = bf2x87::storeDouble(timer->getUpdateTime()); // ELF 001895D7
+#else
     const double start = timer->getUpdateTime();
+#endif
     if (m_vehicleChanged)
     {
         m_planInvalid = true;
@@ -759,16 +778,20 @@ int BotMain::decisionMaking(const double& slice)
             else
             {
                 const float stored = m_behaviourUrgencies[index];
-                float urgency = stored;
+                CoordinateScalar urgency = stored;
                 if (!m_planInvalid && lastBehaviour != -1)
                 {
-                    const float modifier = m_memory->modifyBehaviourUrgency(behaviour, timer->getGameTime());
+                    const CoordinateScalar modifier = m_memory->modifyBehaviourUrgency(behaviour, timer->getGameTime());
                     urgency = modifier * m_behaviours[lastBehaviour]->getModifiers()[index] * stored;
                 }
                 if (0.0f < urgency)
                 {
                     ++count;
+#if DEDICATED && !defined(_MSC_VER)
+                    behaviour->calculateUrgency(this, true, bf2x87::store(urgency)); // ELF 00189B90
+#else
                     behaviour->calculateUrgency(this, true, urgency);
+#endif
                 }
                 queue.erase(queue.begin());
                 refreshed.push_back(index);
@@ -799,10 +822,10 @@ int BotMain::decisionMaking(const double& slice)
                     it = queue.erase(it);
                     continue;
                 }
-                float urgency;
+                CoordinateScalar urgency;
                 if (!m_planInvalid && lastBehaviour != -1)
                 {
-                    const float modifier = m_memory->modifyBehaviourUrgency(behaviour, timer->getGameTime());
+                    const CoordinateScalar modifier = m_memory->modifyBehaviourUrgency(behaviour, timer->getGameTime());
                     urgency = modifier * m_behaviourUrgencies[index] * m_behaviours[lastBehaviour]->getModifiers()[index];
                 }
                 else
@@ -810,7 +833,13 @@ int BotMain::decisionMaking(const double& slice)
                     urgency = m_behaviourUrgencies[index];
                 }
                 if (0.0f < urgency)
+                {
+#if DEDICATED && !defined(_MSC_VER)
+                    behaviour->calculateUrgency(this, false, bf2x87::store(urgency)); // ELF 0018996D
+#else
                     behaviour->calculateUrgency(this, false, urgency);
+#endif
+                }
                 ++it;
             }
             std::list<unsigned short>& previous = m_behaviourQueues[i - 1];
@@ -881,6 +910,9 @@ int BotMain::decisionMaking(const double& slice)
 // ELF 0x18C850: decays below 0.01 to zero, else by 0.8; the accumulated delta enters at 0.2.
 void BotMain::stepMoveInclination()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    decision_arithmetic::inclination(m_moveInclination, m_moveInclinationDelta);
+#else
     if (m_moveInclination <= 0.01f)
         m_moveInclination = 0.0f;
     else
@@ -888,11 +920,15 @@ void BotMain::stepMoveInclination()
     const float delta = m_moveInclinationDelta;
     m_moveInclinationDelta = 0.0f;
     m_moveInclination = delta * 0.2f + m_moveInclination;
+#endif
 }
 
 // ELF 0x18C920: the same on the fire pair.
 void BotMain::stepFireInclination()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    decision_arithmetic::inclination(m_fireInclination, m_fireInclinationDelta);
+#else
     if (m_fireInclination <= 0.01f)
         m_fireInclination = 0.0f;
     else
@@ -900,6 +936,7 @@ void BotMain::stepFireInclination()
     const float delta = m_fireInclinationDelta;
     m_fireInclinationDelta = 0.0f;
     m_fireInclination = delta * 0.2f + m_fireInclination;
+#endif
 }
 
 // +0x018
@@ -1919,7 +1956,11 @@ void BotMain::updateC4()
     if (!m_c4Explosives.isPlaced)
         return;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::wide(now) > bf2x87::wide(m_c4Explosives.placedTime) + bf2x87::wide(m_c4Explosives.lifeTime))
+#else
     if (now > m_c4Explosives.placedTime + m_c4Explosives.lifeTime)
+#endif
         removeC4();
 }
 
@@ -2036,7 +2077,11 @@ void BotMain::requestSoldierPose(int pose, bool b)
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (pose != m_requestedSoldierPose)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if ((m_poseInputActive || !(bf2x87::wide(now) > bf2x87::wide(1) + bf2x87::wide(m_soldierPoseAlteredTime))) && !b)
+#else
         if ((m_poseInputActive || now <= 1.0 + m_soldierPoseAlteredTime) && !b)
+#endif
             return;
         m_requestedSoldierPose = pose;
     }
@@ -2376,7 +2421,11 @@ void BotMain::setMoveToStatus(int status)
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (m_timeOfLastStateChange > now)
         m_timeOfLastStateChange = 0.0;
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::wide(now) - bf2x87::wide(m_timeOfLastStateChange) > bf2x87::wide(0))
+#else
     if (now - m_timeOfLastStateChange > 0.0)
+#endif
     {
         m_timeOfLastStateChange = now;
         m_moveToStatus = status;
@@ -2478,7 +2527,11 @@ bool BotMain::botInPoseTransition() const
 {
     static double changeTime = 0.8;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    return decision_arithmetic::elapsedLess(now, m_soldierPoseAlteredTime, changeTime);
+#else
     return now - m_soldierPoseAlteredTime < changeTime;
+#endif
 }
 
 // +0x284

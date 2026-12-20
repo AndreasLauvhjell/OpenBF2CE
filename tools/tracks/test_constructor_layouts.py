@@ -18,6 +18,46 @@ class AccessorImage:
 
 
 class ConstructorLayoutTest(unittest.TestCase):
+    def test_portal_records_require_original_extent_and_accessors(self):
+        root = Path(__file__).resolve().parents[2] / "Code/BF2/Scene/Object/WorldObjTemplPortal"
+        blocks = {
+            "PortalEvent": (("m_type", "m_passingObject", "m_portalObject", "m_portalId"),
+                            (4, 8, 12, 16), 0x14),
+            "PortalPassing": (("m_refCount", "m_coordinate", "m_sector", "m_callbacks"),
+                              (4, 8, 0x14, 0x18), 0x24),
+        }
+        class Image:
+            shift = 0
+            width = "movl"
+            receiver = "4(%esp)"
+            def instructions(self, address):
+                offset = {0x8325d30: 4, 0x8325d60: 0x10,
+                          0x8328ca0: 4, 0x8328b10: 0x14}[address] + self.shift
+                return parse_listing(f"100: movl {self.receiver}, %eax\n"
+                    f"104: {self.width} 0x{offset:x}(%eax), %edx\n108: retl")
+        for name, (names, offsets, extent) in blocks.items():
+            cls = "dice::hfe::world::" + name
+            fields = header_members((root / (name + ".h")).read_text(), all_records=True)[name]
+            mapped, reports = augment({cls: fields}, Image())
+            self.assertTrue(reports.get(cls, "").startswith("validated"), name)
+            self.assertEqual([(f["name"], f["offset"]) for f in mapped[cls]],
+                             list(zip(names, offsets)))
+            # Each independent failure must refuse the whole block.
+            for attr, value in (("shift", 4), ("width", "movb"), ("receiver", "8(%esp)")):
+                image = Image()
+                setattr(image, attr, value)
+                mapped, reports = augment({cls: fields}, image)
+                self.assertTrue(all(f["offset"] is None for f in mapped[cls]))
+                self.assertIn("accessor", reports[cls])
+            self.assertIsNone(derive(fields[:-1], *SPECS[name], image=Image())[0])
+            self.assertIsNone(derive(fields, 4, extent + 4, SPECS[name][2], Image())[0])
+            for foreign in ("other::" + name, "dice::hfe::world::Other::" + name):
+                mapped, reports = augment({foreign: fields}, Image())
+                self.assertEqual(mapped[foreign], fields)
+                self.assertNotIn(foreign, reports)
+        self.assertEqual(representation("PortalEventType"), (4, 4))
+        self.assertIsNone(representation("UnknownPortalEventType"))
+
     def test_culler_aggregate_anchor_requires_its_original_call_target(self):
         cls = "dice::hfe::world::BinTreeCuller"
         fields = [dict(field("m_queryFrustum", "Frustum"), offset=0x50)]

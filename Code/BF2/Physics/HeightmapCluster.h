@@ -61,13 +61,13 @@ public:
 
     // Queries, ELF 26-40
     virtual int   getHeightFromGrid(int x, int z) const             = 0;   // shipped stub, see .cpp
-    virtual float getHeightInWorldCoords(float x, float z) const    = 0;
-    virtual float getHeightInWorldCoords(const Vec3& p) const       = 0;
-    virtual float getWorldScaledHeightInWorldCoords(float x, float z) const = 0;
-    virtual float getWorldScaledHeightInWorldCoords(const Vec3& p) const    = 0;
+    virtual TerrainContactHeight getHeightInWorldCoords(float x, float z) const = 0;
+    virtual TerrainContactHeight getHeightInWorldCoords(const Vec3& p) const = 0;
+    virtual TerrainContactHeight getWorldScaledHeightInWorldCoords(float x, float z) const = 0;
+    virtual TerrainContactHeight getWorldScaledHeightInWorldCoords(const Vec3& p) const = 0;
     virtual void  getNormalInWorldCoords(float x, float z, Vec3& normal) const = 0;
     virtual void  getNormalInWorldCoords(const Vec3& p, Vec3& normal) const    = 0;
-    virtual float getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal,
+    virtual TerrainContactHeight getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal,
                                                   unsigned char& material) const = 0;
     virtual bool  getTriangleAndNormalAndMaterialInWorldCoords(
                       float x, float z, Vec3& normal, Vec3& v0, Vec3& v1,
@@ -127,13 +127,13 @@ public:
     virtual void  setSeaWaterLevel(float level);
     virtual float getSeaWaterLevel();
     virtual int   getHeightFromGrid(int x, int z) const;
-    virtual float getHeightInWorldCoords(float x, float z) const;
-    virtual float getHeightInWorldCoords(const Vec3& p) const;
-    virtual float getWorldScaledHeightInWorldCoords(float x, float z) const;
-    virtual float getWorldScaledHeightInWorldCoords(const Vec3& p) const;
+    virtual TerrainContactHeight getHeightInWorldCoords(float x, float z) const;
+    virtual TerrainContactHeight getHeightInWorldCoords(const Vec3& p) const;
+    virtual TerrainContactHeight getWorldScaledHeightInWorldCoords(float x, float z) const;
+    virtual TerrainContactHeight getWorldScaledHeightInWorldCoords(const Vec3& p) const;
     virtual void  getNormalInWorldCoords(float x, float z, Vec3& normal) const;
     virtual void  getNormalInWorldCoords(const Vec3& p, Vec3& normal) const;
-    virtual float getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal,
+    virtual TerrainContactHeight getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal,
                                                   unsigned char& material) const;
     virtual bool  getTriangleAndNormalAndMaterialInWorldCoords(
                       float x, float z, Vec3& normal, Vec3& v0, Vec3& v1,

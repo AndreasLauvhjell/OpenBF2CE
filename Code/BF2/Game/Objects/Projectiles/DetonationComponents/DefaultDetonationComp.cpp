@@ -5,10 +5,12 @@
 // Default projectile detonation and impact-effect handling.
 
 #include "DefaultDetonationComp.h"
+#include "../../../../Core/ConsoleVectorCopy.h"
 
 #include <vector>
 
 #include "../ProjectileCompTemplates.h"
+#include "../ProjectileFrame.h"
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
 #include "../../../../Core/Ids.h"
@@ -19,6 +21,7 @@
 #include <string>
 #include "../../../../IO/Stream/IStream.h"             // makeScript's sink
 #include "../GenericProjectile.h"
+#include "../ProjectileFrame.h"
 #include "../../ObjectLayoutAccess.h"                   // the projectile's +0x44 physics node
 #include "../../../Utility/Vars.h"                      // the five detonation console tunables
 #include "../../../IGameLogic.h"
@@ -26,6 +29,7 @@
 #include "../../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 #include "../../../../Math/Mat4.h"
 #include "../../../../Platform/X87Compat.h"
+#include "../../../../Platform/FloatPrecision.h"
 #include "../../../../Physics/HeightmapCluster.h"
 #include "../../../../Physics/IPhysicsNode.h"
 #include "../../../../Physics/Material.h"
@@ -98,14 +102,57 @@ inline ICollisionMesh* collisionMesh(IObject* object)
 inline Vec3 transformPoint(const Mat4& transform, const Vec3& point)
 {
     Vec3 result;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0828E4B8..0x0828E524 / 0x0828E7C4..0x0828E839:
+    // each affine row stays extended until the final store.
+    float rows[3];
+    for (int i=0;i<3;++i)
+    {
+        const auto xy = bf2x87::add(
+            bf2x87::mul(bf2x87::wide(transform.m[i+4]),bf2x87::wide(point.y)),
+            bf2x87::mul(bf2x87::wide(transform.m[i]),bf2x87::wide(point.x)));
+        const auto z = bf2x87::mul(bf2x87::wide(transform.m[i+8]),bf2x87::wide(point.z));
+        rows[i] = bf2x87::store(bf2x87::add(i == 0 ? bf2x87::add(xy,z)
+            : bf2x87::add(z,xy),bf2x87::wide(transform.m[i+12])));
+    }
+    result={rows[0],rows[1],rows[2]};
+#else
     result.x = transform.m[0] * point.x + transform.m[4] * point.y
              + transform.m[8] * point.z + transform.m[12];
     result.y = transform.m[1] * point.x + transform.m[5] * point.y
              + transform.m[9] * point.z + transform.m[13];
     result.z = transform.m[2] * point.x + transform.m[6] * point.y
              + transform.m[10] * point.z + transform.m[14];
+#endif
     return result;
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real detonationSquared(const projectile_frame::Registers& value)
+{
+    return bf2x87::add(bf2x87::add(bf2x87::mul(value.x,value.x),
+        bf2x87::mul(value.y,value.y)),bf2x87::mul(value.z,value.z));
+}
+bf2x87::Real detonationRoot(bf2x87::Real squared)
+{
+    auto root = bf2x87::squareRoot(squared);
+    if (bf2x87::isNaN(root)) root = bf2x87::wide(std::sqrt(bf2x87::store(squared)));
+    return root;
+}
+// ELF 0x0828EE00..0x0828EE66: only the incoming dot was spilled; ratio,
+// clamped offset, normal products and position additions remain live.
+Vec3 detonationOffset(const Vec3& position, const Vec3& normal, float alongNormal,
+                      float speedCap, float range, float base)
+{
+    auto ratio = bf2x87::div(bf2x87::abs(bf2x87::wide(alongNormal)),bf2x87::wide(speedCap));
+    if (bf2x87::quietGreater(ratio,bf2x87::wide(1))) ratio = bf2x87::wide(1);
+    const auto offset = bf2x87::add(bf2x87::mul(ratio,bf2x87::wide(range)),bf2x87::wide(base));
+    const auto p = projectile_frame::load(position);
+    const auto n = projectile_frame::load(normal);
+    return projectile_frame::stored({bf2x87::add(bf2x87::mul(n.x,offset),p.x),
+        bf2x87::add(bf2x87::mul(n.y,offset),p.y),bf2x87::add(bf2x87::mul(n.z,offset),p.z)});
+}
+#endif
 
 inline float vectorLength(const Vec3& value)
 {
@@ -165,6 +212,7 @@ DefaultDetonationComp::DefaultDetonationComp(DefaultDetonationCompTemplate* obje
     m_timeUntilCanDetonate = m_template->getTimeUntilCanDetonate();
 }
 
+// BF2.exe 0x00618A10; dedicated PE 0x005B8160: deleting form with member/base cleanup inlined.
 DefaultDetonationComp::~DefaultDetonationComp() {}
 
 void DefaultDetonationComp::addRef() { ++m_refCount; }
@@ -334,18 +382,26 @@ void DefaultDetonationComp::setTargetObject(IObject* target)
 void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 position,
                                      unsigned int tick, Vec3 normal, CollisionFaceInfo* face)
 {
-    IObject* const projectile = m_initObject;
+    IObject*& projectile = m_initObject;
 
     Material* const material =
         materials()->getMaterialPtr(static_cast<unsigned int>(collisionType));
 
     // The impact speed along the collision normal, negated - the physics node belongs to m_object.
     float alongNormal = 0.0f;
-    IPhysicsNode* const node = m_object ? projectilePhysicsNode(m_object) : 0;
+    IPhysicsNode* const node = projectilePhysicsNode(m_object);
     if (node)
     {
         const Vec3& speed = node->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0828ED2C..0x0828ED50 spills the negated dot before getUnderWater.
+        alongNormal = bf2x87::store(-bf2x87::add(bf2x87::add(
+            bf2x87::mul(bf2x87::wide(speed.y),bf2x87::wide(normal.y)),
+            bf2x87::mul(bf2x87::wide(speed.x),bf2x87::wide(normal.x))),
+            bf2x87::mul(bf2x87::wide(speed.z),bf2x87::wide(normal.z))));
+#else
         alongNormal = -(speed.x * normal.x + speed.y * normal.y + speed.z * normal.z);
+#endif
     }
 
     if (static_cast<GenericProjectile*>(projectile)->getUnderWater() >
@@ -359,6 +415,12 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
         return;
     }
 
+    // ELF 0x0828ED74..0x0828EDD7 / 0x0828F3C0..0x0828F3EA normalizes a
+    // discarded copy. Push-out uses the original normal, as do both PE images.
+#if DEDICATED && !defined(_MSC_VER)
+    position = detonationOffset(position,normal,alongNormal,*g_detonationSpeedCap,
+                                 *g_detonationPushRange,*g_detonationPushBase);
+#else
     float t = fabsf(alongNormal) / *g_detonationSpeedCap;
     if (t > 1.0f)
         t = 1.0f;
@@ -366,33 +428,32 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
     position.x += normal.x * pushOut;
     position.y += normal.y * pushOut;
     position.z += normal.z * pushOut;
+#endif
 
     m_detonate = true;
 
     const int explosionMaterial = getExplosionMaterial();
+    IPlayer* effectPlayer = nullptr;
+    int effectTeam = -1;
 
     if (hasExplosion())
     {
-        // Made and discarded in the shipped body, then made again below. Preserved.
-        static_cast<GenericProjectile*>(projectile)->getPlayer();
-        static_cast<GenericProjectile*>(projectile)->getTeam();
-
-        gameLogic->handleExplosion(
-            position,
-            getExplosionRadius(),
-            explosionMaterial,
-            getExplosionDamage(),
-            static_cast<GenericProjectile*>(projectile)->getPlayer(),
-            0,
-            static_cast<GenericProjectile*>(projectile)->getTeam(),
-            static_cast<GenericProjectile*>(projectile)->getLauncherWeapon(),
-            static_cast<GenericProjectile*>(projectile)->getLauncherVehicle(),
-            getExplosionForce(),
-            projectile,
-            source,
-            getExplosionYMod(),
-            static_cast<GenericProjectile*>(projectile)->canTK(),
-            false);
+        // ELF 0x0828F240..0x0828F3B1: retain the first owner/team for the end
+        // effect; sample all explosion arguments in the image's call order.
+        // Client PE 0x00618009/0x0061801A and 0x00618290/0x00618294 retain them too.
+        effectPlayer = static_cast<GenericProjectile*>(projectile)->getPlayer();
+        effectTeam = static_cast<GenericProjectile*>(projectile)->getTeam();
+        const bool canTeamKill = static_cast<GenericProjectile*>(projectile)->canTK();
+        const float yModifier = getExplosionYMod();
+        const float force = getExplosionForce();
+        IObject* const launcherVehicle = static_cast<GenericProjectile*>(projectile)->getLauncherVehicle();
+        IObject* const launcherWeapon = static_cast<GenericProjectile*>(projectile)->getLauncherWeapon();
+        const int team = static_cast<GenericProjectile*>(projectile)->getTeam();
+        IPlayer* const owner = static_cast<GenericProjectile*>(projectile)->getPlayer();
+        const float damage = getExplosionDamage();
+        const float radius = getExplosionRadius();
+        gameLogic->handleExplosion(position,radius,explosionMaterial,damage,owner,0,team,
+            launcherWeapon,launcherVehicle,force,projectile,source,yModifier,canTeamKill,false);
     }
 
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - FxTrace.h. No dereference the stages below do
@@ -450,12 +511,19 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                             face, effectRotation, true);
     }
 
-    const Vec3& here = projectile->getAbsolutePosition();
+    const Vec3 here = projectile->getAbsolutePosition();
     const float waterLevel = heightmap()->getWaterLevelInWorldCoords(here);
     IObjectTemplate* endEffect = m_template->getEndEffect();
     // Client PE 0x618264..0x61827E and ELF 0x828EEEE..0x828EFCE select water for
     // negative or unordered depth. The dedicated PE drops this inert effect selection.
-    if (!bf2x87::greaterEqual(here.y - waterLevel, 0.0f) && m_template->getWaterEndEffect())
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0828EEEE..0x0828EEF8 compares the live subtraction; JB includes unordered.
+    const bool belowWater = !bf2x87::greaterEqual(bf2x87::sub(bf2x87::wide(here.y),
+        bf2x87::wide(waterLevel)),bf2x87::wide(0));
+#else
+    const bool belowWater = !bf2x87::greaterEqual(here.y - waterLevel, 0.0f);
+#endif
+    if (belowWater && m_template->getWaterEndEffect())
         endEffect = m_template->getWaterEndEffect();
 
     Vec3 effectDirection;
@@ -478,9 +546,7 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                  endEffect ? endEffect->getName().c_str() : "(null)",
                  m_template->getEndEffectName().c_str(), position.x, position.y, position.z,
                  effectDirection.x, effectDirection.y, effectDirection.z);
-    playDetonationEffect(endEffect, position, effectDirection,
-                         static_cast<GenericProjectile*>(projectile)->getPlayer(),
-                         explosionMaterial);
+    playDetonationEffect(endEffect, position, effectDirection,effectPlayer,effectTeam);
 }
 
 // Counts down arming and poll timers, then checks tracked-target distance before nearby candidates.
@@ -515,8 +581,22 @@ void DefaultDetonationComp::updateComponent(float seconds, unsigned int)
     if (m_timeUntilCanDetonate > 0.0f)
         m_timeUntilCanDetonate -= seconds;
 
-    m_pollTimer -= seconds;
-    if (m_pollTimer >= 0.0f)
+#if DEDICATED
+    // ELF 0x0828DF34..0x0828DF43 and dedicated PE 0x005B7EC3..0x005B7ED7
+    // compare the live subtraction, retaining the separate binary32 store.
+    const auto pollTimer = bf2x87::sub(bf2x87::wide(m_pollTimer), bf2x87::wide(seconds));
+    m_pollTimer = bf2x87::store(pollTimer);
+#if !defined(_MSC_VER)
+    if (!bf2x87::quietLess(pollTimer, bf2x87::wide(0.0f)))
+#else
+    if (!bf2x87::less(pollTimer, bf2x87::wide(0.0f)))
+#endif
+#else
+    // Client PE 0x00618DD3..0x00618DE7 uses the same live comparison at PC24.
+    const double pollTimer = bf2fp24::subRegister(m_pollTimer, seconds);
+    m_pollTimer = static_cast<float>(pollTimer);
+    if (!bf2x87::less(bf2x87::wideExact(pollTimer), bf2x87::wide(0.0f)))
+#endif
         return;
 
     m_pollTimer = *g_detonationPollInterval;
@@ -526,16 +606,35 @@ void DefaultDetonationComp::updateComponent(float seconds, unsigned int)
         IObject* const target = m_targetHandle.get();
         if (target && m_timeUntilCanDetonate <= 0.0f)
         {
-            const Vec3& projectilePosition = m_initObject->getAbsolutePosition();
+            // ELF 0x0828E122..0x0828E147; PE 0x00618E3A..0x00618E65 /
+            // 0x005B7F2A..0x005B7F55: snapshot before the target query.
+            const Vec3 projectilePosition = m_initObject->getAbsolutePosition();
             const Vec3& targetPosition = target->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x0828E155..0x0828E1B4: FSTS leaves the differences
+            // live; compare the unspilled root against the template radius.
+            const auto x = bf2x87::sub(bf2x87::wide(projectilePosition.x),bf2x87::wide(targetPosition.x));
+            const auto y = bf2x87::sub(bf2x87::wide(projectilePosition.y),bf2x87::wide(targetPosition.y));
+            const auto z = bf2x87::sub(bf2x87::wide(projectilePosition.z),bf2x87::wide(targetPosition.z));
+            const auto length = bf2x87::add(bf2x87::mul(z,z),
+                bf2x87::add(bf2x87::mul(y,y),bf2x87::mul(x,x)));
+            auto root = bf2x87::squareRoot(length);
+            if (bf2x87::isNaN(root)) root = bf2x87::wide(std::sqrt(bf2x87::store(length)));
+            if (bf2x87::quietGreater(bf2x87::wide(m_template->getDetonateDistanceToTarget()),root))
+#else
             Vec3 distance;
             distance.x = targetPosition.x - projectilePosition.x;
             distance.y = targetPosition.y - projectilePosition.y;
             distance.z = targetPosition.z - projectilePosition.z;
             if (vectorLength(distance) < m_template->getDetonateDistanceToTarget())
+#endif
             {
                 Vec3 normal = { 0.0f, 0.0f, 0.0f };
-                detonate(0, m_initObject->getMaterial(), projectilePosition, 0, normal, 0);
+                // ELF 0x0828E1CA..0x0828E218; PE 0x00618EAB..0x00618EDA /
+                // 0x005B7F9B..0x005B7FCA: sample again, then query material.
+                const Vec3 at = m_initObject->getAbsolutePosition();
+                const int material = m_initObject->getMaterial();
+                detonate(0, material, at, 0, normal, 0);
                 return;
             }
         }
@@ -587,7 +686,7 @@ bool DefaultDetonationComp::checkIfObjectCanTrigger(IObject* candidate)
         return false;
 
     const bool hasPlayerControlTemplate =
-        candidate->getTemplate()->queryInterface(IID_IPlayerControlObjectTemplate) != 0;
+        object_detail::LayoutAccess::objectTemplate(candidate)->queryInterface(IID_IPlayerControlObjectTemplate) != 0;
     IPhysicsNode* const node = static_cast<IPhysicsNode*>(
         object_detail::LayoutAccess::physicsNode(candidate));
     if (!node)
@@ -598,19 +697,19 @@ bool DefaultDetonationComp::checkIfObjectCanTrigger(IObject* candidate)
         return false;
 
     if (triggerType == 2 && hasPlayerControlTemplate
-        && candidate->getTemplate()->getClassID() == CID_ParachuteTemplate)
+        && object_detail::LayoutAccess::objectTemplate(candidate)->getClassID() == CID_ParachuteTemplate)
     {
         return false;
     }
     if (m_template->getRadiusTriggerType() == 1
-        && candidate->getTemplate()->getClassID() != CID_SoldierTemplate)
+        && object_detail::LayoutAccess::objectTemplate(candidate)->getClassID() != CID_SoldierTemplate)
     {
         return false;
     }
     if (m_template->getRadiusTriggerType() == 2
-        && (candidate->getTemplate()->getClassID() == CID_SoldierTemplate
+        && (object_detail::LayoutAccess::objectTemplate(candidate)->getClassID() == CID_SoldierTemplate
             || (m_template->getRadiusTriggerType() == 2
-                && candidate->getTemplate()->getClassID() == CID_LadderContainerTemplate)))
+                && object_detail::LayoutAccess::objectTemplate(candidate)->getClassID() == CID_LadderContainerTemplate)))
     {
         return false;
     }
@@ -655,28 +754,83 @@ bool DefaultDetonationComp::checkIfObjectCanTrigger(IObject* candidate)
             return false;
 
         ICollisionMesh* const mesh = collisionMesh(candidate);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0828E560..0x0828E5C6: store the tangent product before the
+        // bounding-box callback; the half-width subtraction remains live.
+        const float firstRadians = bf2x87::store(bf2x87::mul(
+            bf2x87::wide(m_template->getTriggerAngle()),bf2x87::wide(0.017453292f)));
+        const float firstLimit = bf2x87::store(bf2x87::mul(bf2x87::wide(bf2x87::libTanf(firstRadians)), // ELF calls 0828E572
+            bf2x87::abs(bf2x87::wide(local.z))));
+#else
+        // Dedicated PE 0x005B6D52..0x005B6D7F / client 0x00617842..0x0061786F
+        // also store the limit before querying the box. Their FPTAN widths remain deferred.
+        const float firstLimit = tanf(m_template->getTriggerAngle() * 0.017453292f) * fabsf(local.z);
+#endif
         const LocalBoundingBox* const firstBox = mesh->getBoundingBox(1);
         const Vec3& firstSize = const_cast<LocalBoundingBox*>(firstBox)->getSize();
-        const float radians = triggerAngle * 0.017453292f;
-        if (fabsf(local.x) - firstSize.x * 0.5f
-            > tanf(radians) * fabsf(local.z))
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::quietGreater(bf2x87::sub(bf2x87::abs(bf2x87::wide(local.x)),
+            bf2x87::mul(bf2x87::wide(firstSize.x),bf2x87::wide(0.5f))),bf2x87::wide(firstLimit)))
+#else
+        if (fabsf(local.x) - firstSize.x * 0.5f > firstLimit)
+#endif
         {
             return false;
         }
 
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0828E5CC..0x0828E64A rereads angle, calls tanf again and
+        // stores the absolute product before the second bounding-box callback.
+        const float secondRadians = bf2x87::store(bf2x87::mul(
+            bf2x87::wide(0.017453292f),bf2x87::wide(m_template->getTriggerAngle())));
+        const float secondLimit = bf2x87::store(bf2x87::abs(bf2x87::mul(
+            bf2x87::wide(bf2x87::libTanf(secondRadians)),bf2x87::wide(local.z)))); // ELF calls 0828E5EE
+#else
+        const float secondLimit = fabsf(tanf(m_template->getTriggerAngle() * 0.017453292f) * local.z);
+#endif
         const LocalBoundingBox* const secondBox = mesh->getBoundingBox(1);
         const Vec3& secondSize = const_cast<LocalBoundingBox*>(secondBox)->getSize();
-        if (fabsf(local.y) - secondSize.y * 0.5f
-            > fabsf(tanf(radians) * local.z))
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::quietGreater(bf2x87::sub(bf2x87::abs(bf2x87::wide(local.y)),
+            bf2x87::mul(bf2x87::wide(0.5f),bf2x87::wide(secondSize.y))),bf2x87::wide(secondLimit)))
+#else
+        if (fabsf(local.y) - secondSize.y * 0.5f > secondLimit)
+#endif
         {
             return false;
         }
     }
 
-    if (candidate->getTemplate()->getClassID() != CID_SoldierTemplate)
+    if (object_detail::LayoutAccess::objectTemplate(candidate)->getClassID() != CID_SoldierTemplate)
     {
-        const Vec3 projectilePosition = m_initObject->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        // [PLATFORM] ELF 0x0828E66F..0x0828E6A2 retains the owner pointer across
+        // the candidate query; both PEs query the candidate first instead.
+        const Vec3& projectilePositionRef = m_initObject->getAbsolutePosition();
         const Vec3 candidatePosition = candidate->getAbsolutePosition();
+        const Vec3 projectilePosition = projectilePositionRef;
+#else
+        // Dedicated PE 0x005B6DFE..0x005B6E16 / client 0x006178EE..0x00617906.
+        const Vec3& candidatePositionRef = candidate->getAbsolutePosition();
+        const Vec3 projectilePosition = m_initObject->getAbsolutePosition();
+        const Vec3 candidatePosition = candidatePositionRef;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        const projectile_frame::Registers delta = {
+            bf2x87::sub(bf2x87::wide(candidatePosition.x),bf2x87::wide(projectilePosition.x)),
+            bf2x87::sub(bf2x87::wide(candidatePosition.y),bf2x87::wide(projectilePosition.y)),
+            bf2x87::sub(bf2x87::wide(candidatePosition.z),bf2x87::wide(projectilePosition.z))};
+        Vec3 direction = projectile_frame::stored(delta);
+        // ELF 0x0828E6BE..0x0828E78A uses live differences for distance,
+        // stored differences for normalization and a live clamped reach.
+        const auto distance = detonationRoot(detonationSquared(delta));
+        projectile_frame::normalise(direction,detonationSquared(projectile_frame::load(direction)),true);
+        auto reach = bf2x87::wide(m_template->getTriggerRadius());
+        if (bf2x87::quietGreater(reach,distance)) reach = distance;
+        const auto d = projectile_frame::load(direction);
+        direction = projectile_frame::stored({bf2x87::mul(d.x,reach),
+            bf2x87::mul(d.y,reach),bf2x87::mul(d.z,reach)});
+#else
         Vec3 direction;
         direction.x = candidatePosition.x - projectilePosition.x;
         direction.y = candidatePosition.y - projectilePosition.y;
@@ -687,19 +841,42 @@ bool DefaultDetonationComp::checkIfObjectCanTrigger(IObject* candidate)
         float reach = m_template->getTriggerRadius();
         if (reach > distance)
             reach = distance;
-        Vec3 endpoint;
-        endpoint.x = projectilePosition.x + direction.x * reach;
-        endpoint.y = projectilePosition.y + direction.y * reach;
-        endpoint.z = projectilePosition.z + direction.z * reach;
+        direction.x *= reach;
+        direction.y *= reach;
+        direction.z *= reach;
+#endif
+        // ELF 0x0828E78C; dedicated PE 0x005B6E5A; client 0x0061794A:
+        // query again after storing the scaled reach, before transforming the endpoint.
+        const Vec3& endpointOrigin = m_initObject->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 endpoint = {bf2x87::store(bf2x87::add(bf2x87::wide(direction.x),bf2x87::wide(endpointOrigin.x))),
+            bf2x87::store(bf2x87::add(bf2x87::wide(direction.y),bf2x87::wide(endpointOrigin.y))),
+            bf2x87::store(bf2x87::add(bf2x87::wide(direction.z),bf2x87::wide(endpointOrigin.z)))};
+#else
+        const Vec3 endpoint = {endpointOrigin.x + direction.x,endpointOrigin.y + direction.y,
+                               endpointOrigin.z + direction.z};
+#endif
         const Vec3 local = transformPoint(candidate->getInvAbsoluteTransformation(), endpoint);
 
         LocalBoundingBox* const box = candidate->getMineBoundingBox();
-        if (local.x < box->m_min.x || local.y < box->m_min.y || local.z < box->m_min.z
-            || box->m_max.x < local.x || box->m_max.y < local.y || box->m_max.z < local.z)
-        {
-            return false;
-        }
+        // ELF 0x0828E847..0x0828E8BD rejects unordered bounds and still queries
+        // airborne state before consuming the saved out-of-bounds flag.
+#if DEDICATED && !defined(_MSC_VER)
+        const bool outside = !(bf2x87::greaterEqual(local.x,box->m_min.x) &&
+            bf2x87::greaterEqual(local.y,box->m_min.y) && bf2x87::greaterEqual(local.z,box->m_min.z) &&
+            bf2x87::greaterEqual(box->m_max.x,local.x) && bf2x87::greaterEqual(box->m_max.y,local.y) &&
+            bf2x87::greaterEqual(box->m_max.z,local.z));
+#else
+        // PE contains-point helpers 0x0056C560 / 0x005CD130 reject unordered too.
+        const bool outside = !(local.x >= box->m_min.x && local.y >= box->m_min.y
+            && local.z >= box->m_min.z && box->m_max.x >= local.x
+            && box->m_max.y >= local.y && box->m_max.z >= local.z);
+#endif
+        // Dedicated PE 0x005B6EDF..0x005B6F00 / client 0x006179CF..0x006179F0
+        // also query airborne state before acting on the saved bounds result.
         if (!m_template->getRadiusDetonateWithAirVehicles() && node->getIsInAir())
+            return false;
+        if (outside)
             return false;
     }
 
@@ -709,24 +886,54 @@ bool DefaultDetonationComp::checkIfObjectCanTrigger(IObject* candidate)
         projectilePosition, candidatePosition, m_initObject, false);
     if (hit && hit != candidate)
     {
-        if (candidate->getTemplate()->getClassID() != CID_SoldierTemplate)
+        if (object_detail::LayoutAccess::objectTemplate(candidate)->getClassID() != CID_SoldierTemplate)
             return false;
 
         const Vec3 rayPoint = static_cast<Soldier*>(candidate)->getSkeletonRayTestPoint(
             Soldier::SkeletonRayTestPointFeet);
-        hit = checkIfRayHitAnyObject(projectilePosition, rayPoint, 0, false);
+        // ELF 0x0828E970..0x0828E9A2 samples the projectile again after the feet query.
+        const Vec3 secondOrigin = m_initObject->getAbsolutePosition();
+        hit = checkIfRayHitAnyObject(secondOrigin, rayPoint, 0, false);
         if (hit != candidate)
             return false;
     }
 
-    return vectorLength(node->getAbsolutePositionalSpeed())
-        >= m_template->getTriggerVictimMinSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0828E9C4..0x0828E9F5 uses SETBE on (minimum, live root):
+    // unordered speed or minimum therefore accepts the victim too.
+    const auto speed = detonationRoot(detonationSquared(projectile_frame::load(node->getAbsolutePositionalSpeed())));
+    return !bf2x87::quietGreater(bf2x87::wide(m_template->getTriggerVictimMinSpeed()),speed);
+#else
+    // Dedicated PE 0x005B6FC5..0x005B6FD0 / client 0x00617AB5..0x00617AC0
+    // also accept unordered (TEST AH,5 / JP).
+    const float speed = vectorLength(node->getAbsolutePositionalSpeed());
+    return !(speed < m_template->getTriggerVictimMinSpeed());
+#endif
 }
 
 // Default detonation template settings, component construction and serialization.
 
 // . Every default below is the constructor's own store, cross-checked field by
 // field against the 45 pass-through getters on the component.
+#if !DEDICATED
+// BF2.exe 0x0051F68B; reference setter with z/y loads and y/x/z stores.
+// Names follow the console property; placement beside the template is [INFERRED].
+void DefaultDetonationCompTemplate::setEffectRotation(const Vec3& value)
+{
+    const auto copied = copyConsoleVector(value);
+    m_effectRotation[1] = copied.y;
+    std::memcpy(&m_effectRotation[0], &copied.x, sizeof(float));
+    m_effectRotation[2] = copied.z;
+}
+// BF2.exe 0x0051F6AF; all three loads precede hidden-result stores.
+Vec3 DefaultDetonationCompTemplate::getEffectRotation() const
+{
+    Vec3 value;
+    std::memcpy(&value, m_effectRotation, sizeof(value));
+    return loadConsoleVector(value);
+}
+#endif
+
 DefaultDetonationCompTemplate::DefaultDetonationCompTemplate()
     : m_refCount(1)
     , m_endEffect(0)
@@ -945,9 +1152,22 @@ bool DefaultDetonationCompTemplate::makeScript(io::IStream* stream)
     if (m_showMineIndicationIcon)
         script << "ObjectTemplate.detonation.showMineIndicationIcon 1" << std::endl;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0829002D..0x08290061 / 0x08290380: no length/root store
+    // before the zero comparison; sqrtf receives a float only on unordered.
+    const auto x = bf2x87::wide(m_effectRotation[0]);
+    const auto y = bf2x87::wide(m_effectRotation[1]);
+    const auto z = bf2x87::wide(m_effectRotation[2]);
+    const auto length = bf2x87::add(bf2x87::mul(z,z),
+        bf2x87::add(bf2x87::mul(y,y),bf2x87::mul(x,x)));
+    auto root = bf2x87::squareRoot(length);
+    if (bf2x87::isNaN(root)) root = bf2x87::wide(std::sqrt(bf2x87::store(length)));
+    if (bf2x87::quietGreater(root,bf2x87::wide(0)))
+#else
     if (sqrtf(m_effectRotation[0] * m_effectRotation[0]
             + m_effectRotation[1] * m_effectRotation[1]
             + m_effectRotation[2] * m_effectRotation[2]) > 0.0f)
+#endif
     {
         script << "ObjectTemplate.detonation.effectRotation "
                << m_effectRotation[0] << '/' << m_effectRotation[1] << '/' << m_effectRotation[2]

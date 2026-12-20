@@ -10,6 +10,16 @@
 namespace dice {
 namespace hfe {
 
+#if !DEDICATED
+// BF2.exe 0x004D1C10; base construction precedes all six payload stores.
+RadioMessageEvent::RadioMessageEvent(int channel, int type, unsigned char messageId,
+                                   unsigned char senderId, unsigned char team, unsigned char flags)
+    : m_messageId(messageId), m_senderId(senderId), m_team(team), m_field0F(flags),
+      m_channel(channel), m_type(type)
+{
+}
+#endif
+
 namespace {
 // .rodata dword GERadioMessage (0x888A200) = 20.
 const int GERadioMessage = 20;

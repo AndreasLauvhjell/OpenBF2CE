@@ -87,13 +87,13 @@ struct HeightObserver : IHeightmapCluster {
     void setSeaWaterLevel(float level) override { std::abort(); }
     float getSeaWaterLevel() override { std::abort(); }
     int getHeightFromGrid(int x, int z) const override { std::abort(); }
-    float getHeightInWorldCoords(float x, float z) const override { return terrain; }
-    float getHeightInWorldCoords(const Vec3& p) const override { std::abort(); }
-    float getWorldScaledHeightInWorldCoords(float x, float z) const override { std::abort(); }
-    float getWorldScaledHeightInWorldCoords(const Vec3& p) const override { std::abort(); }
+    TerrainContactHeight getHeightInWorldCoords(float x, float z) const override { return terrain; }
+    TerrainContactHeight getHeightInWorldCoords(const Vec3& p) const override { std::abort(); }
+    TerrainContactHeight getWorldScaledHeightInWorldCoords(float x, float z) const override { std::abort(); }
+    TerrainContactHeight getWorldScaledHeightInWorldCoords(const Vec3& p) const override { std::abort(); }
     void getNormalInWorldCoords(float x, float z, Vec3& normal) const override { std::abort(); }
     void getNormalInWorldCoords(const Vec3& p, Vec3& normal) const override { std::abort(); }
-    float getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal, unsigned char& material) const override { std::abort(); }
+    TerrainContactHeight getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal, unsigned char& material) const override { std::abort(); }
     bool getTriangleAndNormalAndMaterialInWorldCoords( float x, float z, Vec3& normal, Vec3& v0, Vec3& v1, Vec3& v2, unsigned char& material) const override { std::abort(); }
     bool getSquareInWorldCoords(float x, float z, Vec3* corners, bool& flipped) const override { std::abort(); }
     bool intersectRayInWorldCoords(const Vec3& from, const Vec3& to, Vec3& hitPoint, float& hitFraction, Vec3& hitNormal, unsigned char& material, bool twoSided) const override { std::abort(); }

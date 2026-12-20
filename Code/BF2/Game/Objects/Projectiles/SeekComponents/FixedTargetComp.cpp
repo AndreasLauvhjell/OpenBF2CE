@@ -1,6 +1,7 @@
 // Delayed weak-target tracking for artillery projectiles.
 
 #include "FixedTargetComp.h"
+#include "../../TickConversion.h"
 
 #include <cstdlib>
 #include <new>
@@ -36,6 +37,7 @@ FixedTargetComp::FixedTargetComp(FixedTargetCompTemplate* objectTemplate)
 
 // The generated member/base destruction sequence releases the weak control block before restoring
 // the two base vtables, exactly matching ELF 0x82931F0 and PE 0x5BAA60.
+// BF2.exe 0x0061B300; dedicated PE 0x005BAA60: deleting form with member/base cleanup inlined.
 FixedTargetComp::~FixedTargetComp() {}
 
 void FixedTargetComp::addRef() { ++m_refCount; }
@@ -225,8 +227,9 @@ void* FixedTargetCompTemplate::queryImplementation(unsigned int classId)
 
 void FixedTargetCompTemplate::setTrackingDelay(float seconds)
 {
+    // ELF 0x082935a0: FISTPLL truncates the live product.
     m_trackingDelay = seconds;
-    m_trackingDelayTick = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_trackingDelayTick = tick_conversion::unspilled(seconds);
 }
 
 bool FixedTargetCompTemplate::makeScript(io::IStream* stream)

@@ -19,11 +19,18 @@
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace dice {
 namespace hfe {
 
 namespace {
+#if defined(_WIN32)
+// [INFERRED] Name. PE ds:0x96EF58, initially zero; the global timer owns this gate.
+unsigned int profilerControlThread = 0;
+#endif
 inline unsigned long long profilerTicks()
 {
 #if defined(_MSC_VER)
@@ -170,25 +177,131 @@ void* Profiler::queryInterface(unsigned int iid) const
     return 0;
 }
 
-// the rest of the vtable - +0x10..+0x38. Nine of these eleven are empty in the shipped build.
+// Instrumentation slots +0x10..+0x38: the ELF disables methods that the PE implements.
 
-void Profiler::startGlobalTimer()                       // +0x10  0x83C7080,  5 B - empty
+void Profiler::startGlobalTimer()                       // +0x10  ELF 0x083C7080 is empty
 {
+#if defined(_WIN32)
+    // PE 0x458F50..0x458F85 publishes the thread even while profiling is disabled.
+    profilerControlThread = ::GetCurrentThreadId();
+    if (m_field1120)
+    {
+        // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: profiler-windows-global-timers]
+        // Recover the enabled global-timer transitions and reports from PE 0x458F50/0x457960.
+        std::fprintf(stderr, "[FRONTIER] dice::hfe::Profiler::startGlobalTimer enabled instrumentation\n");
+        std::fflush(stderr);
+        std::abort();
+    }
+    m_enable = m_field1120;
+#endif
 }
 
 void Profiler::stopGlobalTimer()                        // +0x14  0x83C7090,  5 B - empty
 {
+#if defined(_WIN32)
+    // PE 0x457960 skips every effect while disabled.
+    if (m_enable)
+    {
+        // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: profiler-windows-global-timers]
+        // Retire with the matching startGlobalTimer boundary after both complete PE bodies are recovered.
+        std::fprintf(stderr, "[FRONTIER] dice::hfe::Profiler::stopGlobalTimer enabled instrumentation\n");
+        std::fflush(stderr);
+        std::abort();
+    }
+#endif
 }
 
-// Accepts timer-start requests without recording them; profiling is disabled in this implementation.
+// [PLATFORM] BF2.exe 0x456310 (snapshots at 0x45640C..0x456430); ELF 0x083C7110 is empty.
 void Profiler::startTimer(unsigned int& id, const char* name, float guardTime)
 {
+#if defined(_WIN32)
+    if (::GetCurrentThreadId() != profilerControlThread)
+        return;
+    if (id == 1024 && name)
+        id = createNewTimerId(name);
+    Timer* const parent = m_currentTimer[m_currentThread];
+    Timer* timer = parent->m_children[id];
+    if (!timer)
+    {
+        timer = new Timer(id, guardTime);
+        parent->m_children[id] = timer;
+    }
+    if (m_field1144)
+        ++m_field1144;
+    else
+    {
+        if (m_enablePageFaults)
+            timer->m_field38 = systemInfo()->getNumberOfPageFaults();
+        const unsigned long long ticks = profilerTicks();
+        ++timer->m_field2C;
+        timer->m_field00 = static_cast<unsigned int>(ticks);
+        timer->m_field04 = static_cast<unsigned int>(ticks >> 32);
+        if (m_currentThread >= 31)
+            __debugbreak();
+        ++m_currentThread;
+        m_currentTimer[m_currentThread] = timer;
+        m_currentTimerId[m_currentThread] = id;
+        if (!m_timerInfo[id].enabled)
+            ++m_field1144;
+    }
+    // Memory.dll Final exports 0x100022C0..0x100022F0 each return zero.
+    // Their calls have no effects; the retired heap adapter is unnecessary.
+    timer->m_totalBytesSnapshot = 0;
+    timer->m_accumulatedBytesSnapshot = 0;
+    timer->m_totalCallsSnapshot = 0;
+    timer->m_accumulatedCallsSnapshot = 0;
+#else
     (void)id; (void)name; (void)guardTime;
+#endif
 }
 
-void Profiler::stopTimer(unsigned int id)               // +0x1C  0x83C7120,  5 B - empty
+// [PLATFORM] BF2.exe 0x455AA0 (deltas at 0x455B8E..0x455BBB); ELF 0x083C7120 is empty.
+void Profiler::stopTimer(unsigned int id)
 {
+#if defined(_WIN32)
+    if (id == 1024 || ::GetCurrentThreadId() != profilerControlThread || !m_currentThread)
+        return;
+    if (static_cast<int>(m_field1144) > 1)
+    {
+        --m_field1144;
+        return;
+    }
+    m_field1144 = 0;
+    Timer* const timer = m_currentTimer[m_currentThread];
+    m_currentTimerId[m_currentThread] = 1024;
+    if (m_enablePageFaults)
+        timer->m_field3C += systemInfo()->getNumberOfPageFaults() - timer->m_field38;
+    const unsigned long long elapsed = profilerTicks() - profilerValue(timer->m_field00, timer->m_field04);
+    const unsigned long long total = profilerValue(timer->m_field08, timer->m_field0C) + elapsed;
+    timer->m_field08 = static_cast<unsigned int>(total);
+    timer->m_field0C = static_cast<unsigned int>(total >> 32);
+    unsigned long long minimum = profilerValue(timer->m_field10, timer->m_field14);
+    if (minimum >= elapsed)
+        minimum = elapsed;
+    timer->m_field10 = static_cast<unsigned int>(minimum);
+    timer->m_field14 = static_cast<unsigned int>(minimum >> 32);
+    unsigned long long maximum = profilerValue(timer->m_field18, timer->m_field1C);
+    if (maximum <= elapsed)
+        maximum = elapsed;
+    timer->m_field18 = static_cast<unsigned int>(maximum);
+    timer->m_field1C = static_cast<unsigned int>(maximum >> 32);
+    if (!(timer->m_field2C & 0x20))
+    {
+        const unsigned long long average = profilerValue(timer->m_field20, timer->m_field24) + maximum;
+        timer->m_field20 = static_cast<unsigned int>(average);
+        timer->m_field24 = static_cast<unsigned int>(average >> 32);
+        ++timer->m_field28;
+        timer->m_field18 = 0;
+        timer->m_field1C = 0;
+    }
+    --m_currentThread;
+    timer->m_totalBytesDelta -= timer->m_totalBytesSnapshot;
+    timer->m_accumulatedBytesDelta -= static_cast<unsigned int>(timer->m_accumulatedBytesSnapshot);
+    timer->m_totalCallsDelta -= timer->m_totalCallsSnapshot;
+    timer->m_accumulatedCallsDelta -= timer->m_accumulatedCallsSnapshot;
+#else
     (void)id;
+#endif
 }
 
 // +0x20  0x83C7100, 5 B - empty. It does not write through `id`, so a caller's variable keeps
@@ -420,9 +533,46 @@ void Profiler::unregisterThread(unsigned int id)        // empty
     (void)id;
 }
 
+// BF2.exe 0x00455DC0; dedicated PE 0x00439DF0. ELF 0x083C9FE0 is
+// disabled instrumentation; the Windows report recursively accumulates nodes.
 void Profiler::sumTimer(Timer** children, Timer* sum, int id)
-{                                                       // empty
+{
+#if defined(_WIN32)
+    if (children[id])
+    {
+        const unsigned long long elapsed = profilerValue(sum->m_field08, sum->m_field0C)
+            + profilerValue(children[id]->m_field08, children[id]->m_field0C);
+        sum->m_field08 = static_cast<unsigned int>(elapsed);
+        sum->m_field0C = static_cast<unsigned int>(elapsed >> 32);
+        sum->m_field2C += children[id]->m_field2C;
+        sum->m_field3C += children[id]->m_field3C;
+        if (profilerValue(sum->m_field10, sum->m_field14) >=
+            profilerValue(children[id]->m_field10, children[id]->m_field14))
+        {
+            sum->m_field10 = children[id]->m_field10;
+            sum->m_field14 = children[id]->m_field14;
+        }
+        if (profilerValue(sum->m_field18, sum->m_field1C) <=
+            profilerValue(children[id]->m_field18, children[id]->m_field1C))
+        {
+            sum->m_field18 = children[id]->m_field18;
+            sum->m_field1C = children[id]->m_field1C;
+        }
+        sum->m_field28 = 0;
+        sum->m_accumulatedCallsDelta += children[id]->m_accumulatedCallsDelta;
+        sum->m_accumulatedBytesDelta += children[id]->m_accumulatedBytesDelta;
+        sum->m_totalCallsDelta += children[id]->m_totalCallsDelta;
+        sum->m_totalBytesDelta += children[id]->m_totalBytesDelta;
+    }
+    for (int i = 0; i < 512; ++i)
+    {
+        if (children[i] && children[i]->m_children)
+            sumTimer(children[i]->m_children, sum, id);
+    }
+#else
+    // ELF 0x083C9FE0: disabled instrumentation, with no child reads or writes.
     (void)children; (void)sum; (void)id;
+#endif
 }
 
 void Profiler::drawGraph()                              // empty
@@ -501,13 +651,8 @@ Profiler::Timer::~Timer()
     }
 }
 
-// Resets the accumulators and recurses. Note precisely which fields it leaves
-// alone: m_field00, m_field04, m_id, m_guardTime, m_field38, m_field40..m_field50, m_field64 and
-// m_field68 all survive a clear() - so those are identity/configuration, and the ones it zeroes are
-// per-run measurements. That split is the strongest evidence available for what the unnamed fields
-// are for, and it is the reason clear() is worth reproducing statement by statement.
-
-// The store order below is the emitted order.
+// BF2.exe 0x00455500; dedicated PE 0x00439520; ELF 0x083C6350.
+// Resets measurements in shipped order, preserving snapshots and configuration.
 void Profiler::Timer::clear()
 {
     m_field3C = 0;
@@ -521,10 +666,10 @@ void Profiler::Timer::clear()
     m_field20 = 0;
     m_field24 = 0;
     m_field28 = 0;
-    m_field54 = 0;
-    m_field58 = 0;
-    m_field5C = 0;
-    m_field60 = 0;
+    m_totalBytesDelta = 0;
+    m_accumulatedBytesDelta = 0;
+    m_totalCallsDelta = 0;
+    m_accumulatedCallsDelta = 0;
 
     for (int i = 0; i <= 511; ++i)                      // 0x83C63D0 loop
     {
@@ -533,7 +678,8 @@ void Profiler::Timer::clear()
     }
 }
 
-// ELF 0x083C6EE0. The first loop pass is excluded from the measured interval.
+// BF2.exe 0x00455980; dedicated PE 0x004395A0; ELF 0x083C6EE0.
+// The first loop pass is excluded from the measured interval; both PEs optimize the empty loop away.
 void Profiler::doCalibration()
 {
     if (m_calibrationResult)
@@ -708,11 +854,11 @@ void Profiler::reportCounters(float totalTime, unsigned int depth, bool perFrame
         maxTime = (static_cast<double>(profilerValue(timer->m_field20, timer->m_field24) / timer->m_field28) /
                    static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
     const double frames = static_cast<double>(m_field1114);
-    info.allocationCalls = static_cast<double>(static_cast<int>(timer->m_field60)) / frames;
-    info.allocatedMemory = static_cast<double>(static_cast<int>(m_rootTimer->m_field58)) / frames;
-    info.allocationCallIncrease = static_cast<double>(static_cast<int>(m_rootTimer->m_field5C)) / frames;
+    info.allocationCalls = static_cast<double>(static_cast<int>(timer->m_accumulatedCallsDelta)) / frames;
+    info.allocatedMemory = static_cast<double>(static_cast<int>(m_rootTimer->m_accumulatedBytesDelta)) / frames;
+    info.allocationCallIncrease = static_cast<double>(static_cast<int>(m_rootTimer->m_totalCallsDelta)) / frames;
     info.globalPercent = 100.0;
-    info.allocatedMemoryIncrease = static_cast<double>(static_cast<int>(m_rootTimer->m_field54)) / frames;
+    info.allocatedMemoryIncrease = static_cast<double>(static_cast<int>(m_rootTimer->m_totalBytesDelta)) / frames;
     info.minTime = minTime;
     info.maxTime = maxTime;
     m_reportFormatter->beginNode(info);
@@ -727,7 +873,7 @@ void Profiler::reportCounters(float totalTime, unsigned int depth, bool perFrame
     m_reportFormatter->endNode();
 }
 
-// ELF 0x083C8F00. sumTimer is empty in this image; retain all 512 constructions and calls.
+// BF2.exe 0x00456440; dedicated PE 0x0043A120; ELF 0x083C8F00.
 void Profiler::internalReportPerTimer()
 {
     const double inverseFrames = 1.0 / static_cast<double>(m_field1114);
@@ -788,10 +934,10 @@ void Profiler::internalReportPerTimer()
             info.timePerCall = ((static_cast<double>(profilerValue(sum.m_field08, sum.m_field0C)) /
                                  static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) / sum.m_field2C;
             const double frames = static_cast<double>(m_field1114);
-            info.allocationCalls = static_cast<double>(static_cast<int>(sum.m_field60)) / frames;
-            info.allocatedMemory = static_cast<double>(static_cast<int>(sum.m_field58)) / frames;
-            info.allocationCallIncrease = static_cast<double>(static_cast<int>(sum.m_field5C)) / frames;
-            info.allocatedMemoryIncrease = static_cast<double>(static_cast<int>(sum.m_field54)) / frames;
+            info.allocationCalls = static_cast<double>(static_cast<int>(sum.m_accumulatedCallsDelta)) / frames;
+            info.allocatedMemory = static_cast<double>(static_cast<int>(sum.m_accumulatedBytesDelta)) / frames;
+            info.allocationCallIncrease = static_cast<double>(static_cast<int>(sum.m_totalCallsDelta)) / frames;
+            info.allocatedMemoryIncrease = static_cast<double>(static_cast<int>(sum.m_totalBytesDelta)) / frames;
             info.minTime = minTime;
             info.maxTime = maxTime;
             m_reportFormatter->beginNode(info);

@@ -107,7 +107,12 @@ int OpenALProvider::open(const std::string& name)
     {
         if (!loadOpenAL("OpenAL32.dll"))
         {
+#if defined(_WIN32)
             g_soundTrace->warning(sndFormat("OpenAL error: Could not find OpenAL32.dll"), kFile, 90);
+#else
+            // [CHOSEN, not recovered] The native loader already logged its explicit
+            // refusal without attempting to load a system library.
+#endif
             close();
             return 2;
         }
@@ -122,9 +127,10 @@ int OpenALProvider::open(const std::string& name)
             close();
             return 2;
         }
-#if defined(__linux__) && defined(BF2_LINUX_CLIENT)
+#if defined(__APPLE__) || (defined(__linux__) && defined(BF2_LINUX_CLIENT))
         // [CHOSEN, not recovered] Keep the saved provider indices, but let OpenAL Soft
-        // select the native default output instead of a Windows driver name (issue #36).
+        // select the native default output instead of a Windows driver name
+        // (docs/ci-releases.md). OpenAL Soft recognizes those aliases only on Windows.
         m_device = alc_OpenDevice(0);
 #else
         m_device = alc_OpenDevice(p.deviceName.c_str());

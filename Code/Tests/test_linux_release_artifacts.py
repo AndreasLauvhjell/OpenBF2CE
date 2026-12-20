@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("linux_stage", ROOT / "tools/linux/release/stage-artifacts.py")
 stage = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stage)
+package_spec = importlib.util.spec_from_file_location("package_fixture", ROOT / "Code/Tests/test_package_release.py")
+package_fixture = importlib.util.module_from_spec(package_spec)
+package_spec.loader.exec_module(package_fixture)
 SETUP_PACKAGE = ROOT.parent / "openbf2-setup/linux/package.py"
 
 
@@ -60,6 +63,10 @@ class Artifacts(unittest.TestCase):
                  "libQt6Widgets.so.6", "libQt6Gui.so.6", "libQt6Core.so.6", "libQt6DBus.so.6", "libQt6Network.so.6")
         for name in names:
             shared(libraries / name, name)
+        # The SDK carries the same source/patch stage as every other client build.
+        openal_stage = package_fixture.fake_openal_stage(sdk, "linux-x64", library_dir=libraries)
+        (sdk / "share/openbf2").mkdir(parents=True, exist_ok=True)
+        shutil.move(openal_stage, sdk / "share/openbf2/openal-soft")
         # This library is absent from every link-time dependency list; it must
         # still be found from the explicitly requested dynamic roots.
         shared(libraries / "libfixture-dlopen.so.1", "libfixture-dlopen.so.1")
@@ -146,6 +153,25 @@ class Artifacts(unittest.TestCase):
     def test_missing_dlopen_root_refused(self):
         (self.sdk / "lib/libfixture-dlopen.so.1").unlink()
         with self.assertRaisesRegex(ValueError, "Missing runtime library: libfixture-dlopen"):
+            self.build()
+
+    def test_openal_exact_sources_are_in_the_artifact(self):
+        engine, _ = self.build()
+        original = self.sdk / "share/openbf2/openal-soft"
+        self.assertEqual((engine / "share/licenses/openal-soft-0.0.0.tar.bz2").read_bytes(),
+                         (original / "openal-soft-0.0.0.tar.bz2").read_bytes())
+        notice = (engine / "lib/OpenAL-Soft-NOTICE.txt").read_text()
+        self.assertIn("-DALSOFT_EAX=ON", notice)
+        self.assertIn("no system OpenAL fallback", notice)
+        for patch in original.glob("*.patch"):
+            self.assertEqual((engine / "share/licenses/OpenAL-Soft-patches" / patch.name).read_bytes(),
+                             patch.read_bytes())
+
+    def test_openal_missing_patch_record_refused(self):
+        record = self.sdk / "share/openbf2/openal-soft/BUILD.txt"
+        lines = record.read_text().splitlines()
+        record.write_text("\n".join(line for line in lines if not line.startswith("Source changes:")) + "\n")
+        with self.assertRaisesRegex(ValueError, "current patch set"):
             self.build()
 
     def test_missing_provenance_refused(self):

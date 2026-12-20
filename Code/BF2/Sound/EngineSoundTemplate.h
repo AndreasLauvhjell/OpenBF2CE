@@ -3,6 +3,8 @@
 #ifndef SOUND_ENGINESOUNDTEMPLATE_H     // [INFERRED] guard style
 #define SOUND_ENGINESOUNDTEMPLATE_H
 
+#include <iosfwd>
+
 namespace dice {
 namespace hfe {
 
@@ -12,6 +14,7 @@ public:
     EngineSoundTemplate();                          // clears the two bools,
                                                     // then calls reset()
     void reset();                                   // the seven Vars lookups
+    void serialize(std::ostream& stream);
 
     unsigned char m_byte00;                         // +0x00 audio.newStyleAudio
     unsigned char m_byte01;                         // +0x01 audio.transformationRelativeRoot

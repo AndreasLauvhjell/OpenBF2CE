@@ -1,6 +1,7 @@
 // Bone-animation loading, frame storage, and pose sampling.
 
 #include "BoneAnimation.h"
+#include "AnimationSampleArithmetic.h"
 #include "AnimationManager.h"
 #include "Skeleton.h"
 #include <sstream>
@@ -327,6 +328,11 @@ void BoneAnimation::applyOnSkeletonBone(Skeleton& skeleton, int bone,
 
 void BoneAnimation::updateFrameCache(float time)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // The identical cache heads in ELF 0833949A..083394FA and 083391E7..0833924A.
+    sample_arithmetic::frames(time,m_invLength,m_compressed.frameCount,looping,
+                              m_lastTime,m_frameA,m_frameFraction,m_frameB);
+#else
     if (time == m_lastTime)
         return;
 
@@ -370,12 +376,16 @@ void BoneAnimation::updateFrameCache(float time)
         if (m_frameB >= frameCount)
             m_frameB = 0;
     }
+#endif
 }
 
 
 // ELF 0x083391C0 shares the frame-cache calculation with getValue and always interpolates translation.
 bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::Vec3& position)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    time=sample_arithmetic::load(time); // ELF 083391DE precedes the unloaded return
+#endif
     if (!m_loaded)
         return false;
     updateFrameCache(time);
@@ -394,10 +404,14 @@ bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::
     m_compressed.GetTrans(index, m_frameA, ta);
     m_compressed.GetTrans(index, m_frameB, tb);
     const float fraction = m_frameFraction;
+#if DEDICATED && !defined(_MSC_VER)
+    sample_arithmetic::interpolate(position,ta,tb,fraction);
+#else
     position = ta;
     position.x = ta.x + (tb.x - ta.x) * fraction;
     position.y = position.y + (tb.y - ta.y) * fraction;
     position.z = position.z + (tb.z - ta.z) * fraction;
+#endif
     return true;
 }
 
@@ -407,6 +421,9 @@ bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::
 void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec3& position,
                              float jitter)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    time=sample_arithmetic::load(time); // ELF 0833947F precedes the unloaded return
+#endif
     if (!m_loaded)
         return;
     updateFrameCache(time);
@@ -439,29 +456,52 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
     m_compressed.GetTrans(index, m_frameA, ta);
     m_compressed.GetTrans(index, m_frameB, tb);
 
+#if DEDICATED && !defined(_MSC_VER)
+    const bool same=sample_arithmetic::same(ta,tb);
+#else
     const bool same = fabsf(ta.x - tb.x) <= FLT_EPSILON
                    && fabsf(ta.y - tb.y) <= FLT_EPSILON
                    && fabsf(ta.z - tb.z) <= FLT_EPSILON;
+#endif
     if (!same)
     {
         const float fraction = m_frameFraction;
+#if DEDICATED && !defined(_MSC_VER)
+        sample_arithmetic::interpolate(position,ta,tb,fraction);
+#else
         position.x = ta.x + (tb.x - ta.x) * fraction;
         position.y = ta.y + (tb.y - ta.y) * fraction;
         position.z = ta.z + (tb.z - ta.z) * fraction;
+#endif
     }
     else
     {
+#if DEDICATED && !defined(_MSC_VER)
+        position.x=sample_arithmetic::load(ta.x);
+        position.y=sample_arithmetic::load(ta.y);
+        position.z=sample_arithmetic::load(ta.z);
+#else
         position.x = ta.x;
         position.y = ta.y;
         position.z = ta.z;
+#endif
     }
 
     if (bone == 0 && m_jitterChance != 0 && bf2crt::rand() % 10 < m_jitterChance)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const float amplitudeX=sample_arithmetic::amplitude(jitter,m_jitterAmplitude); // ELF 08339737
+        const int xDraw=bf2crt::rand();
+        position.x=sample_arithmetic::jitter(position.x,amplitudeX,xDraw,false);
+        const float amplitudeY=sample_arithmetic::amplitude(jitter,m_jitterAmplitude); // ELF 08339789
+        const int yDraw=bf2crt::rand();
+        position.y=sample_arithmetic::jitter(position.y,amplitudeY,yDraw,true);
+#else
         const float amplitudeX = jitter * m_jitterAmplitude;
         position.x = amplitudeX * static_cast<float>(bf2crt::rand() % 256 - 128) * 0.00390625f + position.x;
         const float amplitudeY = jitter * m_jitterAmplitude;
         position.y = 0.00390625f * (static_cast<float>(bf2crt::rand() % 256 - 128) * amplitudeY) + position.y;
+#endif
     }
 }
 

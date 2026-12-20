@@ -5,6 +5,7 @@
 #include "BAPActionInline.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/IPIMobile.h"
+#include "../AIUtils/PointDistanceArithmetic.h"
 #include <cmath>
 #include <ostream>
 
@@ -42,7 +43,12 @@ bool BAPConObjectDistanceToPoint::evaluate(Bot*)
     Information* object = bapinline::info(m_object);
     if (!object)
         return true;
-    float distanceSqr;
+    // ELF 001EDC9B stores a copy; both bounds still compare the live result.
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real distanceSqr;
+#else
+    CoordinateScalar distanceSqr;
+#endif
     if (m_estimate) {
         IPIMobile* mobile = object->getMobile();
         Vec3 position = bapinline::vec3(0.0f, 0.0f, 0.0f);
@@ -53,17 +59,31 @@ bool BAPConObjectDistanceToPoint::evaluate(Bot*)
         if (m_flat)
             distanceSqr = distXZSqr(position, m_point);
         else {
+#if DEDICATED && !defined(_MSC_VER)
+            distanceSqr = point_distance_arithmetic::squared(position, m_point);
+#else
             const Vec3 delta = bapinline::sub(position, m_point);
             distanceSqr = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+#endif
         }
     } else if (m_flat) {
         distanceSqr = distXZSqr(object->getPosition(), m_point);
     } else {
+#if DEDICATED && !defined(_MSC_VER)
+        distanceSqr = point_distance_arithmetic::squared(object->getPosition(), m_point);
+#else
         const Vec3 delta = bapinline::sub(object->getPosition(), m_point);
         distanceSqr = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+#endif
     }
+#if DEDICATED && !defined(_MSC_VER)
+    m_lastDistanceSqr = bf2x87::store(distanceSqr);
+    return bf2x87::lessEqual(bf2x87::wide(m_minDistanceSqr),distanceSqr) &&
+           bf2x87::lessEqual(distanceSqr,bf2x87::wide(m_maxDistanceSqr));
+#else
     m_lastDistanceSqr = distanceSqr;
     return m_minDistanceSqr <= distanceSqr && distanceSqr <= m_maxDistanceSqr;
+#endif
 }
 
 // ELF 0x1EDF00

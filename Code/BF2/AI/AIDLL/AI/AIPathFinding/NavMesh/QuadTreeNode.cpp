@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "QuadTree.h"
+#include "../../AIUtils/NavMeshArithmetic.h"
 #include "../Material/MaterialManager.h"
 #include "../../../../../Math/Vec3.h"
 
@@ -44,9 +45,14 @@ bool QuadTreeNode::create(QuadTree* tree, unsigned int& nodeCount, const Vec2& m
         counts[2] = countPolygonsInside(polygons, tree, childMinimum, half, children[2]);
         childMinimum.y += half;
         counts[3] = countPolygonsInside(polygons, tree, childMinimum, half, children[3]);
+#if DEDICATED && !defined(_MSC_VER)
+        if (nav_mesh_arithmetic::splitRatio(count,counts[0],counts[1],counts[2],counts[3])<bf2x87::wide(.5f) &&
+            count < maxPolygonCount)
+#else
         if (static_cast<float>(count) /
             static_cast<float>(counts[0] + counts[1] + counts[2] + counts[3]) < 0.5f &&
             count < maxPolygonCount)
+#endif
             leaf = true;
     }
     if (leaf)
@@ -111,8 +117,12 @@ bool QuadTreeNode::polygonInside(const Vec2& minimum, float size, QuadTree* tree
     for (int corner = 0; corner < count; ++corner)
     {
         const Vec3* v = tree->getVertexForPolygon(polygon, static_cast<unsigned char>(corner));
+#if DEDICATED && !defined(_MSC_VER)
+        if (nav_mesh_arithmetic::vertexInside(minimum,size,*v))
+#else
         if (minimum.x <= v->x && v->x <= minimum.x + size &&
             minimum.y <= v->z && v->z <= minimum.y + size)
+#endif
             return true;
     }
     for (int corner = 0; corner < 4; ++corner)
@@ -123,6 +133,9 @@ bool QuadTreeNode::polygonInside(const Vec2& minimum, float size, QuadTree* tree
             const Vec3* a = tree->getVertexForPolygon(polygon, static_cast<unsigned char>(edge));
             const Vec3* b = tree->getSafeVertexForPolygon(polygon,
                 static_cast<unsigned char>(edge + 1));
+#if DEDICATED && !defined(_MSC_VER)
+            inside=nav_mesh_arithmetic::cornerInside(*a,*b,square[corner],p->m_normal);
+#else
             const Vec3 direction = {b->x - a->x, 0.0f, b->z - a->z};
             const Vec3 offset = {square[corner].x - a->x, 0.0f, square[corner].z - a->z};
             const Vec3 cross = {0.0f * direction.z - offset.z * 0.0f,
@@ -130,6 +143,7 @@ bool QuadTreeNode::polygonInside(const Vec2& minimum, float size, QuadTree* tree
                 offset.x * 0.0f - direction.x * 0.0f};
             inside = cross.x * p->m_normal.x + cross.y * p->m_normal.y +
                      cross.z * p->m_normal.z < 0.0f;
+#endif
         }
         if (inside)
             return true;

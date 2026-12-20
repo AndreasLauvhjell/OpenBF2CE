@@ -14,6 +14,7 @@ IPlayer::IPlayer()
 
 // (D2/D1, 58 B) / 0x83075E0 (D0, 74 B): the block's target is nulled - every live
 // WeakPtr<IPlayer> now reads 0 - and the block released (deleted when this was its last holder).
+// BF2.exe 0x0071D0F0; dedicated PE 0x006DB390: deleting form with member/base cleanup inlined.
 IPlayer::~IPlayer()
 {
     WeakPtr<IPlayer>::Ctrl* control = m_weakControl;

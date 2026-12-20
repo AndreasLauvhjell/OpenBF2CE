@@ -5,6 +5,10 @@
 #ifndef CORE_SYSTEM_H               // [INFERRED] guard style
 #define CORE_SYSTEM_H
 
+#if DEDICATED && !defined(_MSC_VER)
+#include "../Platform/X87Compat.h"
+#endif
+
 #if defined(_WIN32)
 #include <string>
 struct _EXCEPTION_POINTERS;
@@ -88,6 +92,11 @@ public:
     void setUseFpuExceptions(bool enabled) { m_useFpuExceptions = enabled; }
 
     // non-virtual
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native companion for the live quotient returned
+    // by ELF 083D24A9, consumed directly by the float store at 083F2421.
+    bf2x87::BF2_X87_LIBRARY_RESULT getWallClockTimeExtended();
+#endif
     void resetExactTime();
     void advanceExactTime();                        // once per frame, mainLoop
     void advanceExactTime(unsigned int);            // an overload, not a typo.

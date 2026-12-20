@@ -415,7 +415,7 @@ client TUs on `mac/s2-58-platform` (packages S2.5/S2.8); the `RendDX9/VideoOptio
    | `BetweenRoundsLogic.cpp menuScanCodeToChar` | `ToAsciiEx(MapVirtualKeyEx(scan))` | `ClientHost::keyCharacter(dik, modifierFlags())`; the Cocoa backend performs its own layout conversion |
    | `SwiffHost.cpp` | `UpdateWindow(hwnd)` | nothing to do (return true) |
    | `Game/Main/BF2Render.cpp` | `GetCurrentProcessId`, `getHwnd()` into the display-mode carrier | `getpid()`; `getHwnd()` is the content `NSView*` supplied by `ClientHost::rendererWindowHandle()`; Metal reads its layer |
-   | `RendDX9/VideoOptions.cpp` | `SetWindowPos` with frame metrics | `BF2Window::resizeClient` / `ClientHost::resizeClient` (client size, no frame metrics) |
+   | `RendDX9/VideoOptions.cpp` | `SetWindowPos` with frame metrics | `BF2Window::resize` / `ClientHost::resizeClient` (client size, no frame metrics) |
    | `RendDX9/BF2Render.cpp enumDevModes` | `EnumDisplaySettingsA` | `displayModes()` (all 32 bpp) |
    | `IO/Input/FalconDevice.cpp` | `GetForegroundWindow` | not built on macOS |
 

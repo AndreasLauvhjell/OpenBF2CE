@@ -2,6 +2,7 @@
 
 // static init: ELF 0x1DA4D0 (__tcf_0 0x1DA530, _GLOBAL__I 0x1DA560): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "BAPAMoveToFinding.h"
 
@@ -134,10 +135,30 @@ int BAPAMoveToFinding::update(Vec2& point, bool& reached, bool& done, float)
             float angle = 0.0f;
             bool valid;
             do {
-                const float s = std::sin(angle);
-                const float c = std::cos(angle);
+                const float s =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored // ELF 001D9F7E
+#else
+std::sin
+#endif
+(angle);
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 001D9F94..001D9FFB: the cosine's scratch store does
+                // not pop it; the radius product and coordinate sum stay live.
+                using namespace bf2x87;
+                const Real c = libCosf(angle); // ELF 001D9F94
+                (void)store(c);
+                const Real r = add(wide(m_minDistance), wide(1));
+                Vec3 p = bapinline::vec3(store(add(mul(wide(s), r), wide(m_coordinate.x))),
+                    store(add(mul(r, wide(0)), wide(m_coordinate.y))),
+                    store(add(mul(r, c), wide(m_coordinate.z))));
+#else
+                const float c =
+std::cos
+(angle);
                 const float r = m_minDistance + 1.0f;
                 Vec3 p = bapinline::vec3(s * r + m_coordinate.x, r * 0.0f + m_coordinate.y, r * c + m_coordinate.z);
+#endif
                 valid = IAIPathfinding::instance->isValidPosition(mobile->getVehicleNumber(), equipment, p, true);
                 if (valid)
                     vec3ToVec2XZ(p, m_alternative);

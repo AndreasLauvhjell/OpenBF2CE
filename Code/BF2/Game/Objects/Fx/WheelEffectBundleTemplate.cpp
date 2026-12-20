@@ -20,6 +20,7 @@ WheelEffectBundleTemplate::WheelEffectBundleTemplate()
 }
 
 // (D1): the two bases' teardown - the compiler's job in our build.
+// BF2.exe 0x006458E0; bf2_w32ded.exe 0x005FD510; ELF 0x082164D0.
 WheelEffectBundleTemplate::~WheelEffectBundleTemplate()
 {
 }
@@ -64,6 +65,7 @@ bool WheelEffectBundleTemplate::getEmitDirectionZFromSpeedDof() const
 }
 
 // ELF 8215F90 / dedicated PE 5FC470.
+// BF2.exe 0x00644800; dedicated PE 0x005FC470.
 bool WheelEffectBundleTemplate::makeScript(io::IStream* stream)
 {
     if (!SimpleObjectTemplate::makeScript(stream) || !EffectProperties::makeScript(stream))

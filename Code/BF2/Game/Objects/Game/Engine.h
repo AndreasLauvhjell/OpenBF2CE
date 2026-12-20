@@ -5,6 +5,9 @@
 #define GAME_OBJECTS_GAME_ENGINE_H
 
 #include "EngineBase.h"
+#if !DEDICATED
+#include "../../../Platform/X87Compat.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -23,12 +26,15 @@ public:
     virtual bf2x87::EngineValue getCurrentRatio() const;                     // (+0x1BC)
 
     void  feedbackLoop(Vec3 force, const Vec3& direction);
-    float getAirDensity(float height) const;
-    float forceIntoEngine(float input);
+    LiveScalar getAirDensity(float height) const;
+    LiveScalar forceIntoEngine(float input);
     void  debugDraw();
     void  resetTrackFriction();
     void  setTrackHasContact(float side);
-    float getSlope();
+    LiveScalar getSlope();
+#if !DEDICATED
+    bf2x87::Real getMeanTrackFriction() const;
+#endif
 
     friend class ResponsePhysics;               // addFriction's tracked arm: the +0x210 / +0x214 friction mean
 

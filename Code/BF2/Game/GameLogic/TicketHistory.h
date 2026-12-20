@@ -30,8 +30,8 @@ struct TicketHistory
         // : the four strings are constructed empty (each a refcount bump on the
         // shared empty rep) and nothing else is written - the five ints keep whatever was there.
         Ticket() {}
-        //  / 0x8057530: member-wise, in declaration order - the compiler-emitted copy and
-        // assignment ARE the shipped bodies.
+        // ELF 0x08057600: strings, three ints, then the two {string, int} pairs.
+        Ticket(const Ticket&) = default;
     };
 
     std::vector<Ticket> tickets;                     // +0x00, 12 bytes

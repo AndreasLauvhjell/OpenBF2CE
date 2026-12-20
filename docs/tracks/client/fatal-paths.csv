@@ -1,0 +1,48 @@
+function,entry,traps,file,line,state
+internal_debugCallback,0x00454C70,0x00454F38,Code/BF2/Core/Debug.cpp,165,existing Windows trap
+Debug::~Debug,0x00455000,0x00455181,Code/BF2/Core/Debug.cpp,50,existing Windows trap
+GameServer::enterVehicle,0x004C7920,0x004C7941,Code/BF2/Game/GameServer/GameServer.cpp,3734,pending: compare trap conditions
+GameClient::shutdown,0x004D3430,0x004D3453,Code/BF2/Game/GameClient/GameClient.cpp,250,existing Windows trap
+GameClient::destroyPlayer,0x004D39D0,0x004D3A50;0x004D3A90,Code/BF2/Game/GameClient/GameClient.cpp,1564,existing Windows trap
+GameClient::enterVehicle,0x004D6820,0x004D68AA;0x004D68C9,Code/BF2/Game/GameClient/GameClient.cpp,1304,existing Windows trap
+GameLogic::reset,0x004EE9F0,0x004EEA48;0x004EEA52,Code/BF2/Game/GameLogic/GameLogic.cpp,2151,pending: compare trap conditions
+Player::setDefaultVehicle,0x004FE620,0x004FE63D,Code/BF2/Game/GameLogic/Player.cpp,5130,pending: compare trap conditions
+ObjectChecker::checkStaticCollisionMeshes,0x0053690F,0x00536AD6,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,1597,retail fix: skip missing LOD on every image
+Soldier::handleMessage,0x005A7570,0x005A75F3,Code/BF2/Game/Objects/Game/Soldier.cpp,3365,pending: compare trap conditions
+Soldier::handleUpdate,0x005AB850,0x005ABDC1,Code/BF2/Game/Objects/Game/Soldier.cpp,2065,pending: compare trap conditions
+Soldier::handlePlayerInput,0x005ADEA0,0x005ADFAC;0x005AE007;0x005AE036;0x005AE98D;0x005AEA04,Code/BF2/Game/Objects/Game/Soldier.cpp,4036,pending: compare trap conditions
+EndOfRoundInfo::setFromDataBlock,0x005C0DF0,0x005C0ED3,Code/BF2/Game/EndOfRoundInfo.cpp,135,corrected Windows trap
+MaskObjectTemplate::makeScript,0x005F2F70,0x005F2F70,Code/BF2/Game/Objects/MaskObjectTemplate.cpp,74,existing Windows trap
+PlayerControlObject::disableCachedObject,0x005F7BF0,0x005F7BFC;0x005F7C0D,Code/BF2/Game/Objects/Game/PlayerControlObject.cpp,463,pending: compare trap conditions
+PlayerControlObject::enter,0x005FC170,0x005FC9A5,Code/BF2/Game/Objects/Game/PlayerControlObject.cpp,2316,pending: compare trap conditions
+MaterialManager::setDefMaterial,0x00639B70,0x00639B7D,Code/BF2/Physics/MaterialManager.cpp,342,existing Windows trap
+MaterialManager::removeMaterial,0x0063B560,0x0063B572,Code/BF2/Physics/MaterialManager.cpp,103,existing Windows trap
+MaterialManager::setAttMaterial,0x0063BBF0,0x0063BC06,Code/BF2/Physics/MaterialManager.cpp,319,existing Windows trap
+ArmorGLComp::setSoldierIsRevived,0x00689110,0x00689127,Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp,1987,existing Windows trap
+CollisionMeshTemplate::load,0x00707070,0x007074CD;0x00707582,Code/BF2/Physics/CollisionMeshTemplate.cpp,209,pending: compare trap conditions
+IPhysicsNode::~IPhysicsNode,0x0070A3B0,0x0070A3CF,Code/BF2/Physics/IPhysicsNode.cpp,28,corrected Windows trap
+checkIfObjectIntersects,0x0071B430,0x0071B44A,Code/BF2/Scene/Object/Object.cpp,291,existing Windows trap
+Object::setObjectCacheID,0x0071D4E0,0x0071D4F6,Code/BF2/Scene/Object/Object.cpp,756,existing Windows trap
+Object::updateFlags,0x0071D680,0x0071D692,Code/BF2/Scene/Object/Object.cpp,803,existing Windows trap
+Object::internalDestroyObject,0x0071EB50,0x0071EB96,Code/BF2/Scene/Object/Object.cpp,1784,existing Windows trap
+Object::getVisualBoundingRadius,0x0071EBB0,0x0071EC2F,Code/BF2/Scene/Object/Object.cpp,1198,existing Windows trap
+Object::addChild,0x0071ED00,0x0071ED18;0x0071ED2B,Code/BF2/Scene/Object/Object.cpp,1519,existing Windows trap
+Object::enableCachedObject,0x0071F0F0,0x0071F10A;0x0071F1A7,Code/BF2/Scene/Object/Object.cpp,707,existing Windows trap
+Object::disableCachedObject,0x0071FA40,0x0071FA56,Code/BF2/Scene/Object/Object.cpp,657,existing Windows trap
+Object::destroy,0x0071FB80,0x0071FB98,Code/BF2/Scene/Object/Object.cpp,769,existing Windows trap
+Object::~Object,0x007200D0,0x007200EF;0x007200F7;0x00720100,Code/BF2/Scene/Object/Object.cpp,591,existing Windows trap
+ObjectManager::updateObjectInCuller,0x00720F20,0x00720F44,Code/BF2/Scene/Object/ObjectManager.cpp,2962,corrected Windows trap
+ObjectManager::initGrid,0x00721330,0x0072134E;0x0072135F;0x00721370;0x00721381;0x00721392,Code/BF2/Scene/Object/ObjectManager.cpp,625,corrected Windows trap
+ObjectManager::addObjectToCuller,0x00721790,0x007217AB,Code/BF2/Scene/Object/ObjectManager.cpp,2901,corrected Windows trap
+ObjectManager::createObject,0x00723220,0x00723232,Code/BF2/Scene/Object/ObjectManager.cpp,2751,corrected Windows trap
+ObjectManager::destroyObject,0x00724590,0x00724630,Code/BF2/Scene/Object/ObjectManager.cpp,2324,corrected Windows trap
+ObjectManager::addObjectToDestroyList,0x00724690,0x007246A0;0x007246AC;0x007246B8,Code/BF2/Scene/Object/ObjectManager.cpp,2639,pending: compare trap conditions
+ObjectManager::getObjectsFromGridWithLatency,0x00726AA0,0x00726AB4,Code/BF2/Scene/Object/ObjectManager.cpp,1341,existing Windows trap
+ObjectManager::deleteAllRegisteredObjects,0x00728400,0x0072861B;0x00728689;0x007286DF;0x00728755;0x00728766;0x00728777;0x00728788,Code/BF2/Scene/Object/ObjectManager.cpp,2403,pending: compare trap conditions
+ObjectCache::pushObject,0x00728930,0x0072894F,Code/BF2/Scene/Object/ObjectCache.cpp,31,corrected Windows trap
+ObjectManager::~ObjectManager,0x00729190,0x007291A8;0x007291B5;0x007291C2;0x007291CF;0x007291DC;0x00729229;0x0072923A;0x0072924B;0x0072925C;0x0072926D,Code/BF2/Scene/Object/ObjectManager.cpp,3021,pending: compare trap conditions
+QuadTreeCuller::initQuadTree,0x0072ABA0,0x0072ABB2,Code/BF2/Scene/Object/QuadTreeCuller.cpp,140,pending: compare trap conditions
+BF2HudManager::getCameraObject,0x0074F210,0x0074F23C,Code/BF2/Menu/BF2HudManager.cpp,1014,existing Windows trap
+RagDollTemplate::addParticle,0x007E9400,0x007E9494,Code/BF2/Animation/BoneAnimation/RagDollTemplate.cpp,316,pending: compare trap conditions
+renddx9abi::Debug::~Debug,0x10074690,0x10074811,Code/BF2/GeomMisc/Debug.cpp,92,existing Windows trap and subsequent null store
+RoadCompiled::loadMesh,0x1015B550,0x1015B579,Code/BF2/Geom/RoadCompiled.cpp,626,existing Windows trap

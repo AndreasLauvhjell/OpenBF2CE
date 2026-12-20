@@ -30,6 +30,7 @@ int ItemTemplate::release()
 }
 
 // Client PE 0x596540, server PE 0x58F700, ELF 0x81832B0.
+// BF2.exe 0x005F19F0; dedicated PE 0x0058F700.
 void* ItemTemplate::queryInterface(unsigned int iid) const
 {
     ItemTemplate* self = const_cast<ItemTemplate*>(this);

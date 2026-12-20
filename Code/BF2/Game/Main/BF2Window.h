@@ -1,5 +1,5 @@
-// Client window and engine-specific window subclass. Definitions are client-only;
-// dedicated code shares the declaration and keeps its window pointer null.
+// Client window and engine-specific window subclass. The ELF dedicated BF2Window
+// is standalone; dedicated code keeps its window pointer null.
 // [INFERRED] BF2Window.cpp placement follows link order.
 // [UNRESOLVED] The base window class's original source location is unknown.
 
@@ -8,7 +8,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#elif (defined(__APPLE__) || defined(BF2_LINUX_CLIENT))
+#elif (defined(__APPLE__) || defined(BF2_PLATFORM_POSIX))
 // [CHOSEN, not recovered] macOS port: HWND/UINT/WPARAM/LPARAM/LRESULT in dice::hfe, and the
 // Win32 message ids BF2Window_macos.mm synthesizes from Cocoa events.
 #include "../../Platform/Host/HostWindowTypes.h"
@@ -71,7 +71,26 @@ protected:
     bool        m_hideCursor;                // +0x3B
 };
 
-class BF2Window : public Window              // [INFERRED] name - the class BF2Engine::init constructs
+#if DEDICATED
+// [PLATFORM] ELF vtable 0x08893220 and typeinfo below attest this class.
+// The dedicated PE retains a Window-compatible null field and focus dispatch
+// (0x403FA7 / 0x401350..0x401371); no BF2Window vtable or bodies are attested there.
+#if !defined(_WIN32)
+// ELF 0x08893220: destructor pair, open, resize, toggleFullscreenStyle.
+// Typeinfo 0x0889323C is __class_type_info, with no Window base.
+class BF2Window
+{
+public:
+    BF2Window();
+    virtual ~BF2Window();
+    virtual bool open(const std::string& title, int width, int height,
+                      bool fullscreen, bool hideCursor, int iconId);
+    virtual void resize(int width, int height);
+    virtual void toggleFullscreenStyle();
+};
+#endif
+#else
+class BF2Window : public Window
 {
 public:
     BF2Window();                             // Window() then the vptr
@@ -79,17 +98,18 @@ public:
 
     // +0x3C   - create() with x/y from the console Vars opt-window-x / opt-window-y
     //        (default -1 = "50" inside create). +wx / +wy on the command line set those Vars.
-    virtual bool createFromSettings(const std::string& title, int width, int height,
+    virtual bool open(const std::string& title, int width, int height,
                                     bool fullscreen, bool hideCursor, int iconId);
     virtual void setHwnd(HWND hwnd);         // +0x40   - m_hwnd = hwnd (a folded 13-byte body) [INFERRED]
     // +0x44   - SetWindowPos(hwnd, 0, 0, 0, width + 2*SM_CXFRAME,
     //        height + SM_CYCAPTION + 2*SM_CYFRAME, SWP_NOMOVE)
-    virtual void resizeClient(int width, int height);
+    virtual void resize(int width, int height);
     // +0x48   - swaps the window between the windowed style (WS_OVERLAPPEDWINDOW,
     //        no extended style) and the fullscreen one (WS_POPUP|WS_VISIBLE, WS_EX_TOPMOST), shows,
     //        foregrounds, updates, then flips m_fullscreen.
     virtual void toggleFullscreenStyle();
 };
+#endif
 
 // dword_9EB078: the one window, published by Window::Window and cleared by Window::~Window.
 extern Window* mainWindow;                   // [INFERRED] name

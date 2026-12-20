@@ -2,6 +2,7 @@
 // Game cluster creation strips the Editable suffix. Source path is attested by __FILE__.
 
 #include "HeightmapEditable.h"
+#include "../Platform/X87Compat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,8 +32,9 @@ HeightmapEditable::HeightmapEditable()
 {
 }
 
-// ELF 0x838BB10 (D1) / 0x838BB60 (D0); PE 0x6ACD80. Nothing of its own: the vptrs are reset and
-// the bases torn down. m_editBuffer is not freed - neither image deletes it here. Reproduced.
+// BF2.exe 0x006F7EB0; dedicated PE 0x006ACD80; ELF 0x838BAC0/0x838BB10/0x838BB60.
+// Nothing of its own: reset the vptrs and tear down the bases. m_editBuffer is not
+// freed; neither image deletes it here.
 HeightmapEditable::~HeightmapEditable()
 {
 }
@@ -159,11 +161,19 @@ bool HeightmapEditable::createHeightData(int height)
     if (!m_heightData || !m_editBuffer)
         return false;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0838BDB4..0x0838BDDA stores the quotient before CVTTSS2SI.
+    const unsigned short value = static_cast<unsigned short>(
+        bf2x87::toIntTruncate(bf2x87::wide(static_cast<float>(height) / m_scale.y)));
+#else
     const unsigned short value =
         static_cast<unsigned short>(static_cast<int>(static_cast<float>(height) / m_scale.y));
+#endif
     for (int i = 0; i < m_sizeX * m_sizeZ; ++i)
     {
         if (m_bitResolution == 8)
+            // ELF 0x0838BDDE replaces the argument slot with the truncated quotient;
+            // 0x0838BF90 then loads that quotient's low byte.
             static_cast<unsigned char*>(m_heightData)[i] = static_cast<unsigned char>(value);
         else if (m_bitResolution == 16)
             static_cast<unsigned short*>(m_heightData)[i] = value;
@@ -353,9 +363,30 @@ void HeightmapEditable::setWorldScaledHeightInWorldCoords(float x, float z, floa
 }
 
 // Writes only points within 0.01 of a grid corner. Rounds height with +0.5, clamps to
-// the bit-depth range, and narrows to u16; NaN selects the low bound. Other positions do nothing.
+// the bit-depth range, and narrows to u16. Other positions do nothing.
 void HeightmapEditable::setHeightInLocalCoords(float x, float z, float height, int flags)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0838C990..0838CB67: both fractions and height+half store before
+    // the bit-depth callback. The upper clamp retains unordered height.
+    using namespace bf2x87;
+    const float gx=store(mul(wide(m_invScale.x),wide(x))),gz=store(mul(wide(m_invScale.z),wide(z)));
+    const int ix=toIntTruncate(::floorf(gx)),iz=toIntTruncate(::floorf(gz));
+    const float fx=store(bf2x87::abs(sub(wide(gx),wide(static_cast<float>(ix)))));
+    const float fz=std::fabs(store(sub(wide(gz),wide(static_cast<float>(iz)))));
+    const float rounded=store(add(wide(height),wide(.5f)));
+    const unsigned depth=static_cast<unsigned>(getBitResolution())&31u;
+    const std::uint32_t limit=(std::uint32_t(1)<<depth)-1u;
+    int signedLimit; std::memcpy(&signedLimit,&limit,4);
+    const float ceiling=static_cast<float>(signedLimit);
+    float value=0;
+    if (!(0.0f>rounded)) value=rounded>ceiling?ceiling:rounded;
+    const unsigned short sample=static_cast<unsigned short>(toIntTruncate(value));
+    if (fx<.01f && fz<.01f) setHeight(ix,iz,sample,flags);
+    else if (fx>.99f && fz<.01f) setHeight(ix+1,iz,sample,flags);
+    else if (fx<.01f && fz>.99f) setHeight(ix,iz+1,sample,flags);
+    else if (fx>.99f && fz>.99f) setHeight(ix+1,iz+1,sample,flags);
+#else
     const float gx = x * m_invScale.x;
     const float gz = z * m_invScale.z;
     const int ix = static_cast<int>(floorf(gx));
@@ -374,6 +405,7 @@ void HeightmapEditable::setHeightInLocalCoords(float x, float z, float height, i
         setHeight(ix, iz + 1, sample, flags);
     else if (fx > 0.99f && fz > 0.99f)
         setHeight(ix + 1, iz + 1, sample, flags);
+#endif
 }
 
 } // namespace world

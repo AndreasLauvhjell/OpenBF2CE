@@ -49,7 +49,7 @@ def generate(out):
     for name, declaration, _ in virtuals('BFGame', 'AI/AIInterface/BFKnowledge/BFGame.h'):
         if name != 'getControlPointTakeOverCounter':
             signature = re.sub(r'\b' + name + r'(?=\s*\()', 'BFGame::' + name, declaration, count=1)
-            mocks.append(signature + ' { unexpected("BFGame::' + name + '"); }')
+            mocks.append(signature + ' { unexpectedCounterCall("BFGame::' + name + '"); }')
     mocks.append('} namespace world {')
     for owner, relative in [('IObject', 'Game/Objects/IObject.h'), ('Object', 'Game/Objects/Object.h'),
                             ('SimpleObject', 'Game/Objects/Base/SimpleObject.h'), ('Bundle', 'Game/Objects/Base/Bundle.h'),
@@ -58,11 +58,11 @@ def generate(out):
             if pure or (owner == 'ControlPoint' and name == 'getTakeOverCounter'):
                 continue
             signature = re.sub(r'\b' + name + r'(?=\s*\()', owner + '::' + name, declaration, count=1)
-            mocks.append(signature + ' { unexpected("' + owner + '::' + name + '"); }')
+            mocks.append(signature + ' { unexpectedCounterCall("' + owner + '::' + name + '"); }')
     mocks.append('} class LogicObserver : public IGameLogic { public: mutable std::map<unsigned int, world::IObject*> points; mutable int calls = 0; void (*onMap)(const LogicObserver&) = nullptr; std::map<unsigned int, world::IObject*>* getControlPointMap() const override { ++calls; if(onMap) onMap(*this); return &points; }')
     for name, declaration, _ in virtuals('IGameLogic', 'Game/IGameLogic.h'):
         if name != 'getControlPointMap':
-            mocks.append(declaration + ' override { unexpected("IGameLogic::' + name + '"); }')
+            mocks.append(declaration + ' override { unexpectedCounterCall("IGameLogic::' + name + '"); }')
     mocks.append('}; } }')
     (out / 'counter_collaborators.inl').write_text('\n'.join(mocks), encoding='utf-8')
     (out / 'fixture_hashes.json').write_text(json.dumps({Path(__file__).with_suffix(s).name:

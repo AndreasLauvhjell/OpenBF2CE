@@ -12,6 +12,7 @@ local changes small and documented alongside the affected dependency.
 | zlib 1.2.3 | `zlib-1.2.3/`; includes minizip | Compression, archives, and embedded Python |
 | TinyXML | `TinyXML/`; upstream TinyXML source | XML parsing through engine wrappers |
 | GameSpy SDK | `GameSpy/`; December 2007 SDK, including qr2 3.04.00 | Network service integrations |
+| EA online service client | BF2.exe's isolated service-tag and key/value text helper block; no outside callers (owner decision 2026-12-02) | Unused; classified as outside-library code, not rebuilt |
 | gameswf and base | `gameswf/` and `base/`; Thatcher Ulrich's tu-testbed snapshot of 27 February 2006 | SwiffPlayer menu playback |
 | Expat 1.95.0 | `expat/`; official `libexpat` tag `R_1_95_0`, unchanged MIT sources ([provenance and hashes](expat/README.md)); [CHOSEN, not recovered] substitute for DICE's modified parser | SwiffPlayer XML |
 | libogg 1.3.6 and libvorbis 1.3.7 | `libogg-1.3.6/` and `libvorbis-1.3.7/`; Xiph.Org sources | BF2Audio Ogg/Vorbis decoding |

@@ -1,6 +1,27 @@
-// Client-only Win32 game-window implementation. [INFERRED] source placement.
+// Dedicated window and Win32 client window. [INFERRED] source placement.
 
 #include "BF2Window.h"
+
+#if DEDICATED && !defined(_WIN32)
+namespace dice { namespace hfe {
+// ELF 0x081414C0/D0 and 0x081414E0/F0/1500: vptr only; deleting dtor frees this.
+BF2Window::BF2Window() {}
+BF2Window::~BF2Window() {}
+
+// ELF 0x08141520 (BF2Window::open): dedicated opening returns true without using its arguments.
+bool BF2Window::open(const std::string&, int, int, bool, bool, int)
+{
+    return true;
+}
+
+// ELF 0x08141530 (BF2Window::resize): dedicated resizing has no effects.
+void BF2Window::resize(int, int)
+{
+}
+// ELF 0x08141540: no state and no effects.
+void BF2Window::toggleFullscreenStyle() {}
+} }
+#endif
 
 // [CHOSEN, not recovered] The macOS client uses BF2Window_native.cpp instead.
 #if !DEDICATED && defined(_WIN32)
@@ -287,7 +308,7 @@ BF2Window::~BF2Window()                             // vptr, Window::~Window, fr
 // . y is read before x, and create() is called directly (a non-virtual call to the
 // base body), not through the vtable.
 // BF2.exe 0x0045D7A0.
-bool BF2Window::createFromSettings(const std::string& title, int width, int height,
+bool BF2Window::open(const std::string& title, int width, int height,
                                    bool fullscreen, bool hideCursor, int iconId)
 {
     const int y = *Vars::getInt("opt-window-y", -1);
@@ -302,7 +323,7 @@ void BF2Window::setHwnd(HWND hwnd)                  //  (folded)
 
 // . Client size -> outer size with the frame metrics, keeping the position.
 // BF2.exe 0x0045D7F0.
-void BF2Window::resizeClient(int width, int height)
+void BF2Window::resize(int width, int height)
 {
     const int outerWidth  = width + 2 * GetSystemMetrics(SM_CXFRAME);           // 32
     const int cyFrame     = GetSystemMetrics(SM_CYFRAME);                       // 33

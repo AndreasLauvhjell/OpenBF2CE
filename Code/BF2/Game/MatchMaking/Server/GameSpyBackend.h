@@ -29,7 +29,7 @@ public:
     void registerKeys();                                          // the bf2_* browser keys
 
 private:
-    int                        m_isInitialized;
+    bool                       m_isInitialized;     // PE 0x5A16B6/0x5A16CF read/write one byte
     MatchMakingServer::Server*  m_matchmakingSv;
     void*                       m_qr2;              // qr2_t (opaque here to keep qr2.h/Winsock out of this header)
     int                        m_gameSpyPort;

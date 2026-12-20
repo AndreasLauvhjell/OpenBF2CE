@@ -8,6 +8,7 @@
 #include "../../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
 #include "ForceObject.h"
+#include "../../../Physics/DragArithmetic.h"
 
 #include <cfloat>                                       // FLT_EPSILON - the engine normalise rule
 #include <cmath>
@@ -70,6 +71,71 @@ void ForceObject::handlePlayerInput(IPlayer*, const io::PlayerInput& input, floa
 // Repeated transform lookups preserve cache updates.
 void ForceObject::handleUpdate(float, unsigned int)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082A7400..0x082A7833. Delay uses FISTPLL's low word and an unsigned deadline test.
+    using namespace drag_arithmetic;
+    if (m_template->onlyWhenOccupied) {
+        IPlayerControlObject* pco=0;
+        for (IObject* walk=this; walk; walk=object_detail::LayoutAccess::parent(walk)) {
+            pco=static_cast<IPlayerControlObject*>(walk->queryInterface(IID_IPlayerControlObject));
+            if (pco) break;
+        }
+        if (!pco || !pco->isOccupied()) { m_dword144=-1; return; }
+    }
+    if (greater(wide(m_template->startDelay),wide(0))) {
+        if (m_dword144==-1) {
+            const unsigned int tick=WorldPref::getTickCount();
+            const auto delay=integer<std::int64_t>(mul(wide(30),wide(m_template->startDelay)));
+            const std::uint32_t deadline=tick+static_cast<std::uint32_t>(delay);
+            std::memcpy(&m_dword144,&deadline,sizeof(deadline));
+            return;
+        }
+        if (static_cast<unsigned int>(m_dword144)>WorldPref::getTickCount()) return;
+    }
+    auto* physicsNode=static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(getRootParent(this)));
+    if (!physicsNode) return;
+    const Mat4& transform=m_template->useAbsoluteDirection ? getRelativeTransformation() : getAbsoluteTransformation();
+    const Vec3 direction{transform.m[8],transform.m[9],transform.m[10]};
+    if (m_input!=0) {
+        const float* f=m_template->rotationalForce;
+        if (greater(root(squared({wide(f[0]),wide(f[1]),wide(f[2])})),wide(0))) {
+            const Vec3 rotation{store(mul(wide(f[0]),wide(m_input))),
+                store(mul(wide(f[1]),wide(m_input))),store(mul(wide(m_input),wide(f[2])))};
+            addRotationalAcceleration(rotation);
+        }
+    }
+    if (m_template->isCounterForce) {
+        auto* node=static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(getRootParent(this)));
+        if (node) {
+            (void)getRootParent(this)->getAbsoluteTransformation();
+            Vec3 speed=node->getPositionalSpeed();
+            Real speedLength=root(squared({wide(speed.x),wide(speed.y),wide(speed.z)}));
+            const Real sq=squared({wide(speed.x),wide(speed.y),wide(speed.z)});
+            Vector normalized{wide(speed.x),wide(speed.y),wide(speed.z)};
+            if (!less(bf2x87::abs(sub(sq,wide(1))),wide(FLT_EPSILON))) {
+                if (less(bf2x87::abs(sq),wide(FLT_EPSILON))) normalized={wide(0),wide(0),wide(0)};
+                else {
+                    Real r=squareRoot(sq);
+                    if (isNaN(r)) {
+                        speedLength=wide(store(speedLength));
+                        r=wide(std::sqrt(store(sq)));
+                    }
+                    const Real k=div(wide(1),r);
+                    speed={store(mul(wide(speed.x),k)),store(mul(wide(speed.y),k)),store(mul(k,wide(speed.z)))};
+                    normalized={wide(speed.x),wide(speed.y),wide(speed.z)};
+                }
+            }
+            const Real dot=add(add(mul(normalized.x,-wide(direction.x)),mul(normalized.y,-wide(direction.y))),
+                mul(normalized.z,-wide(direction.z)));
+            if (less(mul(dot,speedLength),wide(4))) return;
+        }
+    }
+    const Real magnitude=add(mul(wide(m_input),wide(m_template->force)),wide(m_template->constantForce));
+    if (magnitude==wide(0)) return;
+    const Vec3 force{store(mul(wide(direction.x),magnitude)),store(mul(wide(direction.y),magnitude)),
+        store(mul(magnitude,wide(direction.z)))};
+    physicsNode->addAccelerationAtAbsolutePosition(getAbsolutePosition(),force);
+#else
     if (m_template->onlyWhenOccupied)                                    // +0x184
     {
         IPlayerControlObject* pco = 0;
@@ -198,12 +264,14 @@ void ForceObject::handleUpdate(float, unsigned int)
     force.y = direction.y * magnitude;
     force.z = magnitude * direction.z;
     physicsNode->addAccelerationAtAbsolutePosition(getAbsolutePosition(), force);   // +0x90
+#endif
 }
 
 // (560 B), PE 0x60BE60 (451 B). Both dispatch through the absolute
 // acceleration slot (ELF +0x90, PE +0x8C), at origin-centred radius offsets. There is
 // no root-position addition or relative-space conversion. X and Z deliberately
 // share the X lever arm; preserve the shipped pairs and their order.
+// BF2.exe 0x00653600.
 void ForceObject::addRotationalAcceleration(const Vec3& acceleration)
 {
     IObject* const root = getRootParent(this);

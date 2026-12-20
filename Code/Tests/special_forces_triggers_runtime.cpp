@@ -146,7 +146,7 @@ public:
                   const Vec3&, const Vec3&, const Vec3&, int, int))
     UNUSED_METHOD(void handleCollision(IObject*, IObject*, const Vec3&, const Vec3&,
                   const Vec3&, int, int, CollisionFaceInfo*, CollisionFaceInfo*))
-    UNUSED_METHOD(void spawnMultipleObjects(const IObjectTemplate*, int))
+    UNUSED_METHOD(const std::vector<dice::hfe::world::IObject*>& spawnMultipleObjects(const IObjectTemplate*, int))
     UNUSED_METHOD(IObject* spawnObject(const IObjectTemplate*, Vec3, Vec3, int))
     UNUSED_METHOD(IObject* spawnObject(const std::string&, Vec3, Vec3, int))
     UNUSED_METHOD(void checkPlayerTriggers(IPlayer*, IObject*, io::PlayerInput, bool))

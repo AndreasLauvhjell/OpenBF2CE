@@ -5,15 +5,16 @@
 #include <cctype>        // tolower - the .ske parser lowercases every bone name
 #include <cmath>        // fabsf - the parser's epsilon scrub
 #include <cfloat>       // FLT_EPSILON - collision-normal normalisation
-#include <cstdio>       // [TEMP] fprintf/fflush - the staging-index probe
-#include <cstdlib>      // [TEMP] abort       - the staging-index probe
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <new>          // placement new - operator= constructs the bone array
 
 #include "Skeleton.h"
+#include "IkProjectionArithmetic.h"
+#include "BoneTickArithmetic.h"
 #include "BoneManager.h"    // bone names are interned, not stored
 #include "BoneAnimation.h"
-#include "AnimationManager.h" // [TEMP] the staging-index probe asks it whether m_animA is registered
 #include "Ik2bSolver/Ik2bSolver.h"
 
 #include "../../Core/Debug.h"
@@ -737,6 +738,16 @@ bool Skeleton::checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
 
         if (fraction)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0834FFF7..08350043: the dot product is a wide sum, clamped wide
+            // (an unordered value passes), stored once as the ACOSF argument.
+            const bf2x87::Real dot = bf2x87::add(bf2x87::add(
+                bf2x87::mul(bf2x87::wide(boneTransform.m[1]), bf2x87::wide(hitNormal->y)),
+                bf2x87::mul(bf2x87::wide(boneTransform.m[0]), bf2x87::wide(hitNormal->x))),
+                bf2x87::mul(bf2x87::wide(boneTransform.m[2]), bf2x87::wide(hitNormal->z)));
+            const float cosine = bf2x87::store(bf2x87::quietGreater(bf2x87::wide(-1.0f), dot) ? bf2x87::wide(-1.0f)
+                : (bf2x87::quietGreater(dot, bf2x87::wide(1.0f)) ? bf2x87::wide(1.0f) : dot));
+#else
             float cosine = boneTransform.m[0] * hitNormal->x
                          + boneTransform.m[1] * hitNormal->y
                          + boneTransform.m[2] * hitNormal->z;
@@ -744,15 +755,32 @@ bool Skeleton::checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
                 cosine = -1.0f;
             else if (cosine > 1.0f)
                 cosine = 1.0f;
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 08350046..08350082: FSTS publishes the angle without popping;
+            // the opposite-quadrant subtraction consumes the same live value.
+            const bf2x87::Real angle = bf2x87::mul(bf2x87::libAcosf(cosine), bf2x87::wide(57.295776f)); // ELF calls 08350046
+            *fraction = bf2x87::store(angle);
+#else
             const float angle = acosf(cosine) * 57.295776f;
             *fraction = angle;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 08350059..08350078: the quadrant test reads the unstored dot product.
+            using namespace bf2x87;
+            const Real side = add(add(mul(wide(boneTransform.m[5]), wide(hitNormal->y)),
+                mul(wide(boneTransform.m[4]), wide(hitNormal->x))), mul(wide(boneTransform.m[6]), wide(hitNormal->z)));
+            if (quietGreater(side, wide(0.0f)))
+                *fraction = store(sub(wide(360), angle));
+#else
             if (boneTransform.m[4] * hitNormal->x
                 + boneTransform.m[5] * hitNormal->y
                 + boneTransform.m[6] * hitNormal->z > 0.0f)
             {
                 *fraction = 360.0f - angle;
             }
+#endif
         }
     }
 
@@ -934,7 +962,7 @@ void Skeleton::calculateRelativeTransforms(const hfe::Mat4& transformation)
 
 // Process-wide staging table for 256 bones; not reentrant. Each bone holds at most five stages.
 // A full-weight stage clears earlier stages; a sixth stage evicts the oldest.
-// Bone IDs must be below 256. [TEMP] The diagnostic probe below reports invalid indices.
+// Bone IDs and the skeleton bone count must stay within this 256-entry table.
 
 namespace {
 
@@ -948,55 +976,18 @@ struct BoneStaging
 };
 
 BoneStaging g_boneStaging[kStagingTableBones];
-// [TEMP] [CHOSEN, not recovered] Reports invalid staging indices before they overwrite the shared table.
-// Unloaded animations and freed sample buffers can both produce invalid IDs.
-// [RETIRE-WHEN: bone-staging-index] Fix and validate upstream lifetime/loading, then restore unguarded staging.
 
-bool stagingIndexIsSane(const char* who, const Skeleton::ApplyStage& stage, int i, unsigned boneIndex)
+// [TEMP] [CHOSEN, not recovered] Preserve the existing invalid-index stop while
+// animation lifetime/loading remains unvalidated. The ELF accesses are unguarded.
+// [RETIRE-WHEN: bone-staging-index] Fix and validate animation lifetime/loading and
+// staging index/count bounds in the client before restoring the unguarded accesses.
+void failStagingIndex(const char* caller, unsigned int index)
 {
-    if (boneIndex < static_cast<unsigned>(kStagingTableBones))
-        return true;
-
-    const BoneAnimation* const a = stage.m_animA;
-    std::fprintf(stderr,
-                 "[TEMP][BONESTAGE] %s: bone id %u at list index %d is outside the %d-entry staging "
-                 "table.\n  anim=%p loaded=%d boneCount=%d boneIds=%p idToIndex=%p maxId=%u "
-                 "minId=%u memoryUsed=%d length=%f\n  stage weight=%f timeA=%f weightFactor=%f "
-                 "baseBone=%d\n",
-                 who, boneIndex, i, kStagingTableBones,
-                 static_cast<const void*>(a),
-                 a ? static_cast<int>(a->m_loaded) : -1,
-                 a ? a->m_boneCount : -1,
-                 static_cast<const void*>(a ? a->m_boneIds : 0),
-                 static_cast<const void*>(a ? a->m_boneIdToIndex : 0),
-                 a ? static_cast<unsigned>(a->m_maxBoneId) : 0u,
-                 a ? static_cast<unsigned>(a->m_minBoneId) : 0u,
-                 a ? a->m_memoryUsed : -1,
-                 a ? a->length : 0.0f,
-                 stage.m_weight, stage.m_timeA, stage.m_weightFactor,
-                 a ? a->m_baseBone : -1);
-
-    // [TEMP] Check registration to diagnose invalid animation storage during staging.
-    // [RETIRE-WHEN: bone-staging-index] Remove after resolving and validating animation registration during staging.
-    if (animationManager)
-    {
-        const std::string* const registered = animationManager->debugFindRegisteredName(a);
-        std::fprintf(stderr, "  registered=%s%s  postLoadCalls=%d\n",
-                     registered ? "YES as " : "NO - the manager does not know this pointer",
-                     registered ? registered->c_str() : "",
-                     animationManager->debugPostLoadCalls());
-    }
-    else
-    {
-        std::fprintf(stderr, "  registered=UNKNOWN - animationManager is null\n");
-    }
-
+    std::fprintf(stderr, "[FRONTIER] %s: staging index/count %u exceeds the 256-entry table\n",
+                 caller, index);
     std::fflush(stderr);
     std::abort();
-    return false;
 }
-
-
 } // namespace
 
 
@@ -1044,8 +1035,10 @@ void Skeleton::applySimpleAnimationStage(const ApplyStage& stage)
         if (baseBone && boneIndex < baseBone)
             continue;
 
-        stagingIndexIsSane("applySimpleAnimationStage", stage, i, boneIndex);   // [TEMP] - see above
 
+        // [FRONTIER] Retained native loading/lifetime boundary; see bone-staging-index.
+        if (boneIndex >= static_cast<unsigned>(kStagingTableBones))
+            failStagingIndex("dice::anim::Skeleton::applySimpleAnimationStage", boneIndex);
         BoneStaging& staging = g_boneStaging[boneIndex];
         const int slot = stagingSlotFor(staging, stage.m_weight);
 
@@ -1076,8 +1069,10 @@ void Skeleton::applyBlendedAnimationStage(const ApplyStage& stage)
         if (baseBone && boneIndex < baseBone)
             continue;
 
-        stagingIndexIsSane("applyBlendedAnimationStage", stage, i, boneIndex);  // [TEMP] - see above
 
+        // [FRONTIER] Retained native loading/lifetime boundary; see bone-staging-index.
+        if (boneIndex >= static_cast<unsigned>(kStagingTableBones))
+            failStagingIndex("dice::anim::Skeleton::applyBlendedAnimationStage", boneIndex);
         BoneStaging& staging = g_boneStaging[boneIndex];
         const int slot = stagingSlotFor(staging, stage.m_weight);
 
@@ -1094,22 +1089,13 @@ void Skeleton::applyBlendedAnimationStage(const ApplyStage& stage)
 
 
 // Builds the per-bone staging table from queued animations; optionally clears the queue.
-
+// BF2.exe 0x007F4D80; dedicated PE 0x00716F30; ELF 0x0834E6D0.
 void Skeleton::buildApplyAnimationData(bool clearQueue)
 {
-    // [TEMP] the other way into the same table: this walk and executeAnimations' both index off the
-    // skeleton's bone count, so a skeleton of more than 256 bones (or a corrupt m_boneCount) smashes
-    // .bss here rather than in the fan-outs. Same probe family, same retirement.
-    // [RETIRE-WHEN: bone-staging-index]
+    // [FRONTIER] Retained native loading/lifetime boundary; see bone-staging-index.
     if (static_cast<unsigned>(m_boneCount) > static_cast<unsigned>(kStagingTableBones))
-    {
-        std::fprintf(stderr, "[TEMP][BONESTAGE] buildApplyAnimationData: skeleton m_boneCount=%d "
-                             "exceeds the %d-entry staging table (skeleton=%p).\n",
-                     m_boneCount, kStagingTableBones, static_cast<const void*>(this));
-        std::fflush(stderr);
-        std::abort();
-    }
-
+        failStagingIndex("dice::anim::Skeleton::buildApplyAnimationData",
+                         static_cast<unsigned>(m_boneCount));
     for (int i = 0; i < m_boneCount; ++i)
         g_boneStaging[i].m_count = 0;
 
@@ -1124,7 +1110,15 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
     }
 
     if (clearQueue)
+    {
+#if defined(_WIN32)
+        // [PLATFORM] Both PEs release the backing allocation and zero all three pointers;
+        // the ELF instead calls vector::erase and keeps capacity.
+        std::vector<ApplyStage>().swap(m_pendingStages);
+#else
         m_pendingStages.erase(m_pendingStages.begin(), m_pendingStages.end());
+#endif
+    }
 }
 
 
@@ -1159,27 +1153,42 @@ void Skeleton::executeAnimations()
         // the skeleton-wide base weight, multiplied by every stage's own factor.
         float runningWeight = m_float00;
 
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0834E840..0834E888 initializes the samples once per bone.
+        hfe::Quat stageRotation={0,0,0,1},rotA={0,0,0,1},rotB={0,0,0,1};
+        hfe::Vec3 stagePosition={0,0,0},posA={0,0,0},posB={0,0,0};
+        for (int stageIndex=0;stageIndex<staging.m_count;++stageIndex)
+#else
         for (int stageIndex = 0; stageIndex < stageCount; ++stageIndex)
+#endif
         {
             const ApplyStage& stage = staging.m_stages[stageIndex];
             const float stageWeight = stage.m_weight;
+#if DEDICATED && !defined(_MSC_VER)
+            runningWeight=bf2x87::store(bf2x87::mul(bf2x87::wide(runningWeight),bf2x87::wide(stage.m_weightFactor)));
+#else
             runningWeight *= stage.m_weightFactor;
+#endif
 
+#if !DEDICATED || defined(_MSC_VER)
             hfe::Quat stageRotation;
             stageRotation.x = 0.0f; stageRotation.y = 0.0f; stageRotation.z = 0.0f;
             stageRotation.w = 1.0f;
             hfe::Vec3 stagePosition;
             stagePosition.x = 0.0f; stagePosition.y = 0.0f; stagePosition.z = 0.0f;
+#endif
 
             if (stage.m_animB)
             {
                 // Two animations cross-faded by m_blend
+#if !DEDICATED || defined(_MSC_VER)
                 hfe::Quat rotA, rotB;
                 hfe::Vec3 posA, posB;
                 rotA.x = 0.0f; rotA.y = 0.0f; rotA.z = 0.0f; rotA.w = 1.0f;
                 rotB.x = 0.0f; rotB.y = 0.0f; rotB.z = 0.0f; rotB.w = 1.0f;
                 posA.x = 0.0f; posA.y = 0.0f; posA.z = 0.0f;
                 posB.x = 0.0f; posB.y = 0.0f; posB.z = 0.0f;
+#endif
 
                 stage.m_animA->getValue(boneIndex, stage.m_timeA, rotA, posA,
                                       stage.m_weight);
@@ -1188,9 +1197,13 @@ void Skeleton::executeAnimations()
 
                 const float blend = stage.m_blend;
                 stageRotation.slerp(rotA, rotB, blend);
+#if DEDICATED && !defined(_MSC_VER)
+                stagePosition=bone_tick_arithmetic::blend(posA,posB,blend);
+#else
                 stagePosition.x = posA.x + (posB.x - posA.x) * blend;   // a lerp, not a slerp
                 stagePosition.y = posA.y + (posB.y - posA.y) * blend;
                 stagePosition.z = posA.z + (posB.z - posA.z) * blend;
+#endif
             }
             else
             {
@@ -1209,9 +1222,13 @@ void Skeleton::executeAnimations()
             {
                 hfe::Quat previous = accRotation;
                 accRotation.slerp(previous, stageRotation, stageWeight);
+#if DEDICATED && !defined(_MSC_VER)
+                accPosition=bone_tick_arithmetic::blend(accPosition,stagePosition,stageWeight);
+#else
                 accPosition.x += (stagePosition.x - accPosition.x) * stageWeight;
                 accPosition.y += (stagePosition.y - accPosition.y) * stageWeight;
                 accPosition.z += (stagePosition.z - accPosition.z) * stageWeight;
+#endif
             }
             else
             {
@@ -1238,9 +1255,13 @@ void Skeleton::executeAnimations()
             const float bx = bone.m_transform.m[12];
             const float by = bone.m_transform.m[13];
             const float bz = bone.m_transform.m[14];
+#if DEDICATED && !defined(_MSC_VER)
+            accPosition=bone_tick_arithmetic::blend({bx,by,bz},accPosition,runningWeight);
+#else
             accPosition.x = bx + (accPosition.x - bx) * runningWeight;
             accPosition.y = by + (accPosition.y - by) * runningWeight;
             accPosition.z = bz + (accPosition.z - bz) * runningWeight;
+#endif
         }
 
         // toMat owns the whole matrix, so the translation goes in afterwards - the same ordering
@@ -1303,9 +1324,15 @@ void rebuildIkTranslation(hfe::Mat4& absolute,
     const float x = local.m[12];
     const float y = local.m[13];
     const float z = local.m[14];
+#if DEDICATED && !defined(_MSC_VER)
+    absolute.m[12]=bone_tick_arithmetic::translation(x,y,z,parent.m[0],parent.m[4],parent.m[8],parent.m[12]);
+    absolute.m[13]=bone_tick_arithmetic::translation(x,y,z,parent.m[1],parent.m[5],parent.m[9],parent.m[13]);
+    absolute.m[14]=bone_tick_arithmetic::translation(x,y,z,parent.m[2],parent.m[6],parent.m[10],parent.m[14]);
+#else
     absolute.m[12] = x * parent.m[0] + y * parent.m[4] + z * parent.m[8] + parent.m[12];
     absolute.m[13] = x * parent.m[1] + y * parent.m[5] + z * parent.m[9] + parent.m[13];
     absolute.m[14] = x * parent.m[2] + y * parent.m[6] + z * parent.m[10] + parent.m[14];
+#endif
 }
 
 } // namespace
@@ -1315,6 +1342,9 @@ void rebuildIkTranslation(hfe::Mat4& absolute,
 
 int Skeleton::applyIkSolver(const IkHandle& handle)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "SkeletonIk.inl"
+#else
     const int boneIndex = handle.m_boneIndex;
     hfe::Mat4& startJoint = m_transforms[boneIndex - 3];
     hfe::Mat4& middleJoint = m_transforms[boneIndex - 2];
@@ -1401,6 +1431,7 @@ int Skeleton::applyIkSolver(const IkHandle& handle)
 
     m_transforms[handle.m_effectorBoneIndex] = handle.m_transform;
     return handle.m_effectorBoneIndex;
+#endif
 }
 
 

@@ -9,6 +9,7 @@
 #include "ControlMap.h"                    // [CHOSEN, not recovered] isAxisValueFromMouse
 
 #include <cstring>                         // memset - the constructor's explicit zero-fill
+#include <new>
 
 namespace dice {
 namespace hfe {
@@ -124,10 +125,15 @@ InputManager::InputManager()
 }
 
 // Deletes sample rings and spare samples. Registered filter nodes are not freed here.
+// BF2.exe 0x006A45E0; dedicated PE 0x00658DC0; ELF D1 0x084A01E0.
 InputManager::~InputManager()
 {
-    delete[] m_gameSamples;
-    delete[] m_playerSamples;
+    // The rings are allocated with array new (PE 0x6A48E8; ELF 0x849F910),
+    // but all three images use scalar deallocation without element destruction.
+    // Preserve the images' array/scalar mismatch: these trivial elements have no
+    // array cookie, but the pairing is formally undefined and ASan can reject it.
+    ::operator delete(m_gameSamples);
+    ::operator delete(m_playerSamples);
     delete m_spareGameSample;
     delete m_sparePlayerSample;
 }

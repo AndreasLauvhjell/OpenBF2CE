@@ -1,0 +1,405 @@
+file,library_function,ordinal,image,call_address,note
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,cosf,1,libaidll.so,0x0019E17D,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,cosf,2,libaidll.so,0x0019E191,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,cosf,3,libaidll.so,0x0019E1A5,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,cosf,4,libaidll.so,0x0019E1B9,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,cosf,5,libaidll.so,0x0019E1CD,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/BotSenses.cpp,cosf,6,libaidll.so,0x0019E1E1,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/SensingAgent.cpp,acosf,1,libaidll.so,0x001BD300,"Source angleToQuadrant: extended two-product sum, ordered clamps and argument store; live result comparison."
+Code/BF2/AI/AIDLL/AI/AIBot/SensingAgent.cpp,acosf,1,libaidll.so,0x001BD3F0,"Source angleToQuadrant: extended two-product sum, ordered clamps and argument store; live result comparison."
+Code/BF2/AI/AIDLL/AI/AIBot/SensingAgent.cpp,acosf,2,libaidll.so,0x001BD740,Source SensingAgent::withinCamView; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,acosf,1,libaidll.so,0x001AC75F,Whole ELF 001AC550..001ACA2D: forward normalization uses a live square/root/reciprocal before float component stores; the lower JA and upper FCMOVBE preserve unordered. The acos argument and returned angle store binary32.
+Code/BF2/AI/AIDLL/AI/AIBot/SquadFormation.cpp,sinf,1,libaidll.so,0x001AC7AA,Whole ELF 001AC550..001ACA2D: sinf consumes the stored signed acos angle; its raw result remains live through the local X/Z rotation and world-position additions before the three float output stores.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,atanf,1,libaidll.so,0x001C7A90,"Source Aimer::getStaticFiringDirection; whole native dedicated function compared, arguments and selective live/stored result consumption match the image."
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,atanf,2,libaidll.so,0x001C7AA0,"Source Aimer::getStaticFiringDirection; whole native dedicated function compared, arguments and selective live/stored result consumption match the image."
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,cosf,1,libaidll.so,0x001C7AB6,"Source Aimer::getStaticFiringDirection; whole native dedicated function compared, arguments and selective live/stored result consumption match the image."
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,sinf,1,libaidll.so,0x001C7AE0,"Source Aimer::getStaticFiringDirection; whole native dedicated function compared, arguments and selective live/stored result consumption match the image."
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,atan2f,2,libaidll.so,0x001C8537,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,atan2f,1,libaidll.so,0x001C870D,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,cosf,2,libaidll.so,0x001C7FF9,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,cosf,3,libaidll.so,0x001C854E,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,cosf,4,libaidll.so,0x001C8352,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,sinf,2,libaidll.so,0x001C8049,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,sinf,3,libaidll.so,0x001C859E,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp,sinf,4,libaidll.so,0x001C837E,Source Aimer::getFiringDirection (whole function compared); static source mapping.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMergeSoldierInputs.cpp,cosf,1,libaidll.so,0x001D48ED,Source BAPAMergeSoldierInputs::execute; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMergeSoldierInputs.cpp,cosf,2,libaidll.so,0x001D4953,Source BAPAMergeSoldierInputs::execute second row.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMergeSoldierInputs.cpp,sinf,1,libaidll.so,0x001D4901,Source BAPAMergeSoldierInputs::execute; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMergeSoldierInputs.cpp,sinf,2,libaidll.so,0x001D493F,Source BAPAMergeSoldierInputs::execute second row.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMoveToFinding.cpp,sinf,1,libaidll.so,0x001D9F7E,Source BAPAMoveToFinding::update; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMoveToFinding.cpp,cosf,1,libaidll.so,0x001D9F94,Source BAPAMoveToFinding::update; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConLookDeviation.cpp,cosf,1,libaidll.so,0x001EB5AA,Source BAPCConLookDeviation::BAPCConLookDeviation; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConLookDeviation.cpp,cosf,1,libaidll.so,0x001EB62A,Source BAPCConLookDeviation::BAPCConLookDeviation; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp,atanf,1,libaidll.so,0x001EBADA,Source BAPCConPrecision constructor with BAPAAimAt; base/complete constructor copies have the same ATANF argument and immediate binary32 result store.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp,atanf,2,libaidll.so,0x001EBC3F,Source BAPCConPrecision constructor with BAPVariable outputs; base/complete constructor copies have the same ATANF argument and immediate binary32 result store.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp,atanf,1,libaidll.so,0x001EBB8A,Source BAPCConPrecision constructor with BAPAAimAt; base/complete constructor copies have the same ATANF argument and immediate binary32 result store.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp,atanf,2,libaidll.so,0x001EBCEF,Source BAPCConPrecision constructor with BAPVariable outputs; base/complete constructor copies have the same ATANF argument and immediate binary32 result store.
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp,acosf,1,libaidll.so,0x001EC07F,Source BAPCConPrecision::evaluate; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision3d.cpp,atanf,1,libaidll.so,0x001EC631,Source BAPCConPrecision3d::BAPCConPrecision3d; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision3d.cpp,atanf,1,libaidll.so,0x001EC6B1,Source BAPCConPrecision3d::BAPCConPrecision3d; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision3d.cpp,acosf,1,libaidll.so,0x001EC84E,Source BAPCConPrecision3d::evaluate; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPConPointAt.cpp,cosf,1,libaidll.so,0x001E8A74,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPConPointAt.cpp,cosf,1,libaidll.so,0x001E8AE4,Source translation-unit initializer or included inline body; static source mapping
+Code/BF2/AI/AIDLL/AI/AIKnowledge/AIMineManager.cpp,sinf,1,libaidll.so,0x002E0738,Source AIMineManager::findSeedPolygonForATMine; static source mapping
+Code/BF2/AI/AIDLL/AI/AIKnowledge/AIMineManager.cpp,cosf,1,libaidll.so,0x002E0776,Source AIMineManager::findSeedPolygonForATMine; static source mapping
+Code/BF2/AI/AIDLL/AI/AIKnowledge/AIMineManager.cpp,sinf,2,libaidll.so,0x002DFF42,Source AIMineManager::minePlaced; static source mapping
+Code/BF2/AI/AIDLL/AI/AIKnowledge/AIMineManager.cpp,cosf,2,libaidll.so,0x002DFF58,Source AIMineManager::minePlaced; static source mapping
+Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/GTSDataOptimiser.cpp,acosf,1,libaidll.so,0x002F675A,Source normalAngle; static source mapping
+Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/GTSDataOptimiser.cpp,acosf,1,libaidll.so,0x002F78E9,Source normalAngle; static source mapping
+Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/GTSDataOptimiser.cpp,acosf,1,libaidll.so,0x002F7945,Source normalAngle; static source mapping
+Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/GTSDataOptimiser.cpp,acosf,1,libaidll.so,0x002F79A7,Source normalAngle; static source mapping
+Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/MapProperties.cpp,cosf,1,libaidll.so,0x002FE14A,Source MapProperties::setMaxSlope; static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::MapProperties::setMaxSlope(float).
+Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/MapProperties.cpp,acosf,1,libaidll.so,0x002FE197,Source MapProperties::getMaxSlope; static source mapping
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BoatControl.cpp,log10f,1,libaidll.so,0x002AA484,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BoatControl.cpp,log10f,2,libaidll.so,0x002AA852,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BoatControl.cpp,sinf,1,libaidll.so,0x002AA7AE,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BoatControl.cpp,log10f,3,libaidll.so,0x002AADDD,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/CommonControls.cpp,asinf,1,libaidll.so,0x002AFEA2,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryBoatMoveToDirection.cpp,acosf,1,libaidll.so,0x002B2D97,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryBoatMoveToDirection.cpp,acosf,2,libaidll.so,0x002B2F57,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryHeliAimAt.cpp,acosf,1,libaidll.so,0x002B5D7E,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryHeliAimAt.cpp,acosf,2,libaidll.so,0x002B5DFC,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryHeliAimAt.cpp,asinf,1,libaidll.so,0x002B5C5E,Whole native dedicated body compared: argument evaluation and live-result consumers follow the ELF stores; fsqrt NaN retries use rootFloat. Library values follow the documented native library policy.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToMedium.cpp,cosf,1,libaidll.so,0x002BA335,"Source rotate2d (its own image copy at 0x2BA300); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToMedium.cpp,sinf,1,libaidll.so,0x002BA340,"Source rotate2d (its own image copy at 0x2BA300); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToMediumBoat.cpp,cosf,1,libaidll.so,0x002BB2B5,"Source rotate2d (its own image copy at 0x2BB280); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToMediumBoat.cpp,sinf,1,libaidll.so,0x002BB2C0,"Source rotate2d (its own image copy at 0x2BB280); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToObjectMedium.cpp,cosf,1,libaidll.so,0x002BD0E5,"Source rotate2d (its own image copy at 0x2BD0B0); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToObjectMedium.cpp,sinf,1,libaidll.so,0x002BD0F0,"Source rotate2d (its own image copy at 0x2BD0B0); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToObjectMediumBoat.cpp,cosf,1,libaidll.so,0x002BDFC5,"Source rotate2d (its own image copy at 0x2BDF90); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryMoveToObjectMediumBoat.cpp,sinf,1,libaidll.so,0x002BDFD0,"Source rotate2d (its own image copy at 0x2BDF90); static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::(anonymous namespace)::rotate2d(dice::hfe::Vec3 const&, dice::hfe::Vec3&, float)."
+Code/BF2/AI/AIDLL/AI/AIUtils/TickArithmetic.h,acosf,1,libaidll.so,0x002C05D1,Source tick_arithmetic::aimError inlined into EntryPlaneAimAt::execute; live dot and argument store; live acosf minus half pi before the error store; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/TickArithmetic.h,acosf,1,libaidll.so,0x002C064F,Source tick_arithmetic::aimError inlined into EntryPlaneAimAt::execute; live dot and argument store; live acosf minus half pi before the error store; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,1,libaidll.so,0x002C2313,order: the orbit branch (002C2313..002C25CA) is placed after the other branches. Source EntryPlaneMoveToDirection::execute. Stored absolute Y divided by the live centre root before clamping and argument store; matches the ELF. Whole entry compared; native selective stores match the ELF.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,2,libaidll.so,0x002C2385,order: the orbit branch (002C2313..002C25CA) is placed after the other branches. Source EntryPlaneMoveToDirection::execute.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,3,libaidll.so,0x002C25CA,order: the orbit branch (002C2313..002C25CA) is placed after the other branches. Source EntryPlaneMoveToDirection::execute.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,4,libaidll.so,0x002C1A0B,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,5,libaidll.so,0x002C1A8A,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores. Extended Y/X/Z dot clamps before the argument store; The native dedicated code follows the ELF for argument and result path. Whole entry compared; native selective stores match the ELF.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,6,libaidll.so,0x002C1ACE,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,7,libaidll.so,0x002C1B3C,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores. Extended Y/X/Z dot clamps before the argument store; The native dedicated code follows the ELF for argument and result path. Whole entry compared; native selective stores match the ELF.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,8,libaidll.so,0x002C1FE9,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores. Extended Y/X/Z dot clamps before the argument store; The native dedicated code follows the ELF for argument and result path. Whole entry compared; native selective stores match the ELF.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,acosf,9,libaidll.so,0x002C20AB,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores. Extended Y/X/Z dot clamps before the argument store; The native dedicated code follows the ELF for argument and result path. Whole entry compared; native selective stores match the ELF.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,sinf,1,libaidll.so,0x002C241B,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,sinf,2,libaidll.so,0x002C21D9,Source EntryPlaneMoveToDirection::execute height correction.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,sinf,3,libaidll.so,0x002C202D,Source EntryPlaneMoveToDirection::execute pitch selection.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,cosf,1,libaidll.so,0x002C244B,order: the orbit branch (002C2313..002C25CA) is placed after the other branches. Source EntryPlaneMoveToDirection::execute.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,cosf,2,libaidll.so,0x002C1CDF,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,asinf,1,libaidll.so,0x002C1BE6,"Source EntryPlaneMoveToDirection::execute; static source mapping; argument and result consumption are covered by the recorded whole-function comparison of dice::hfe::ai::EntryPlaneMoveToDirection::execute(dice::hfe::ai::BotScript*, dice::hfe::ai::Bot*, bool&, bool&)."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,atanf,1,libaidll.so,0x002C212F,order: this branch (002C212F..002C21D9) is placed after the climb branch (002C1FE9..002C20AB). Source EntryPlaneMoveToDirection::execute: extended Y/X/Z dot stored as ATANF argument; argument and live-result stores are covered by the whole-function comparison; argument and live-result stores are covered by the whole-function comparison.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,atanf,2,libaidll.so,0x002C1C68,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryPlaneMoveToDirection.cpp,atanf,3,libaidll.so,0x002C1C9E,Source EntryPlaneMoveToDirection::execute; branch order identified from ELF calls and following stores.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryTankMoveToDirection.cpp,acosf,1,libaidll.so,0x002C4B31,Source EntryTankMoveToDirection::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryTankMoveToDirection.cpp,acosf,2,libaidll.so,0x002C4E47,order: the move-to update branch is placed out of line after the shared tail (002C4BDF); compared with its argument at 002C4D90..002C4E70. Source EntryTankMoveToDirection::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryTankMoveToDirection.cpp,acosf,3,libaidll.so,0x002C4BDF,Source EntryTankMoveToDirection::execute previous-heading argument; live dot and clamp to the float argument; acosf answer stores immediately. Whole consuming function compared.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryTankTurnTo.cpp,acosf,1,libaidll.so,0x002C62CD,Source EntryTankTurnTo::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/EntryTurnToMedium.cpp,acosf,1,libaidll.so,0x002C8228,Source EntryTurnToMedium::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/MouseControl.cpp,acosf,1,libaidll.so,0x002CCFFF,"Source mouseControlLookAtDirection: extended clamped up cosine, argument store, live angle subtraction and negation."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/MouseControl.cpp,acosf,2,libaidll.so,0x002CD06E,"Source mouseControlLookAtDirection: extended clamped right cosine, argument store, live quadrant correction."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,log10f,1,libaidll.so,0x002CF593,"Source planeLogResponse: extended roll input or stored turn input; product and add/subtract precede argument store; float result store, with sign flip in negative branch."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,log10f,1,libaidll.so,0x002CF558,"Source planeLogResponse: extended roll input or stored turn input; product and add/subtract precede argument store; float result store, with sign flip in negative branch."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,log10f,2,libaidll.so,0x002CF1F2,"Source planeLogResponse: extended roll input or stored turn input; product and add/subtract precede argument store; float result store, with sign flip in negative branch."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,log10f,2,libaidll.so,0x002CF1C0,"Source planeLogResponse: extended roll input or stored turn input; product and add/subtract precede argument store; float result store, with sign flip in negative branch."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,expf,1,libaidll.so,0x002CEC71,"Whole towardsDirection comparison: The native dedicated code follows the ELF for argument width, result consumption, conditional spills and unordered branches; chosen library values."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,log10f,4,libaidll.so,0x002CF6D3,"Whole towardsDirection comparison: The native dedicated code follows the ELF for argument width, result consumption, conditional spills and unordered branches; chosen library values."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,log10f,3,libaidll.so,0x002CF766,"Whole towardsDirection comparison: The native dedicated code follows the ELF for argument width, result consumption, conditional spills and unordered branches; chosen library values."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,asinf,1,libaidll.so,0x002CF083,"Whole towardsDirection comparison: The native dedicated code follows the ELF for argument width, result consumption, conditional spills and unordered branches; chosen library values."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,acosf,1,libaidll.so,0x002CFCA7,"Source PlaneControl::roll; Whole roll instruction flow, argument width and result consumption compared; matches the ELF."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,acosf,2,libaidll.so,0x002CFD10,"Source PlaneControl::roll; Whole roll instruction flow, argument width and result consumption compared; matches the ELF."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,acosf,3,libaidll.so,0x002D02EC,"order: the take-off branch is placed after the flight branch; its angle store is cited at 0x2D02FC. Source PlaneControl::roll. Whole roll instruction flow, argument width and result consumption compared; matches the ELF."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,acosf,4,libaidll.so,0x002CFEA6,"Source PlaneControl::roll current angle. Whole roll instruction flow, argument width and result consumption compared; matches the ELF."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,acosf,5,libaidll.so,0x002CFF55,"Source PlaneControl::roll previous angle. Whole roll instruction flow, argument width and result consumption compared; matches the ELF."
+Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/PlaneControl.cpp,asinf,2,libaidll.so,0x002CFDCE,"Source PlaneControl::roll; Whole roll instruction flow, argument width and result consumption compared; matches the ELF."
+Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp,powf,1,libaidll.so,0x00329C9B,Source SAI::chooseStrategy; static source mapping
+Code/BF2/AI/AIDLL/AI/AIStrategicEntity/AIStrategicObject.cpp,sinf,1,libaidll.so,0x00342A99,"Source randomizeControlpointPos: extended draw, angle and distance chains; value-neutral angle spill elided across refill; sine products spill before COSF."
+Code/BF2/AI/AIDLL/AI/AIStrategicEntity/AIStrategicObject.cpp,cosf,1,libaidll.so,0x00342AE1,Source randomizeControlpointPos: cosine remains extended through direction and position stores.
+Code/BF2/AI/AIDLL/AI/AIUtils/CustomCurve.h,powf,1,libaidll.so,0x0020BADC,Source CustomCurve::modifiedSoftStepFunc; static source mapping
+Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering/DPAIObjectLine.cpp,acosf,1,libaidll.so,0x0037078C,Source DPAIObjectLine::draw; static source mapping
+Code/BF2/AI/AIDLL/AI/AIUtils/DebugRendering/DPDynamicLine.cpp,acosf,1,libaidll.so,0x00372C79,Source DPDynamicLine::draw; static source mapping
+Code/BF2/AI/AIDLL/AI/AIUtils/MediumArithmetic.h,acosf,1,libaidll.so,0x002BA929,Source medium_arithmetic::heading inlined into EntryMoveToMedium::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/MediumArithmetic.h,acosf,1,libaidll.so,0x002BB857,Source medium_arithmetic::heading inlined into EntryMoveToMediumBoat::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/MediumArithmetic.h,acosf,1,libaidll.so,0x002BD7AC,Source medium_arithmetic::heading inlined into EntryMoveToObjectMedium::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/MediumArithmetic.h,acosf,1,libaidll.so,0x002BE5AD,Source medium_arithmetic::heading inlined into EntryMoveToObjectMediumBoat::execute; argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/TickArithmetic.h,acosf,1,libaidll.so,0x002B8F13,Source tick_arithmetic::aimError inlined into EntryKeyTurretAimAt::execute (pitch); argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/TickArithmetic.h,acosf,1,libaidll.so,0x002B8F7C,Source tick_arithmetic::aimError inlined into EntryKeyTurretAimAt::execute (yaw); argument and live result arithmetic through the attested stores compared with the complete consuming function.
+Code/BF2/AI/AIDLL/AI/AIUtils/TraceUtils.cpp,sinf,1,libaidll.so,0x0036ACCB,Source TraceUtils::tracePointOnCircle; static source mapping
+Code/BF2/AI/AIDLL/AI/AIUtils/TraceUtils.cpp,cosf,1,libaidll.so,0x0036ACD8,Source TraceUtils::tracePointOnCircle; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/AIConsole.cpp,acosf,1,libaidll.so,0x00396333,Source AIConsole::getCurrentPitchAngle; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/AIConsole.cpp,acosf,2,libaidll.so,0x003965C3,Source AIConsole::getCurrentYawAngle; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp,log,1,libaidll.so,0x0039F0B1,Source AIMain::reset; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp,log,2,libaidll.so,0x0039F0C7,Source AIMain::reset; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp,log,3,libaidll.so,0x0039F0D7,Source AIMain::reset; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp,log,4,libaidll.so,0x0039F0E7,Source AIMain::reset; static source mapping
+Code/BF2/AI/AIDLL/AI/Main/CommunicationHub.cpp,acosf,1,libaidll.so,0x003E56A8,Source CommunicationHub::filterAndReceiveAIRadioMessage; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,1,bf2,0x084145DE,Source AIObjectControlInfo::getCameraRelativeRotation; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,2,bf2,0x0841468B,Source AIObjectControlInfo::getCameraRelativeRotation; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,3,bf2,0x08413E9D,Source AIObjectControlInfo::validateCameraDirection; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,4,bf2,0x0841402A,Source AIObjectControlInfo::validateCameraDirection; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,5,bf2,0x084142AA,Source AIObjectControlInfo::validateCameraDirectionYaw; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,6,bf2,0x08414431,Source AIObjectControlInfo::validateCameraDirectionPitch; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,7,bf2,0x08413C51,Source AIObjectControlInfo::validateCameraDirectionByPos; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIObjectControlInfo.cpp,asinf,8,bf2,0x08413CED,Source AIObjectControlInfo::validateCameraDirectionByPos; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp,cosf,2,bf2,0x083FC8F8,Source AIPlayer::getFieldOfViewModifier; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp,cosf,1,bf2,0x083FC928,Source AIPlayer::getFieldOfViewModifier; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp,sinf,2,bf2,0x083FC908,Source AIPlayer::getFieldOfViewModifier; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp,sinf,1,bf2,0x083FC933,Source AIPlayer::getFieldOfViewModifier; static source mapping
+Code/BF2/AI/AIInterface/BFKnowledge/BFTerrain.cpp,acosf,1,bf2,0x0840C1C9,Source BFTerrain::getSlope; static source mapping
+Code/BF2/AI/AIInterface/Module/BFConsole.cpp,log,1,bf2,0x0888148C,Source BFConsole::aiMainInit; static source mapping
+Code/BF2/AI/AIInterface/Module/BFConsole.cpp,log,2,bf2,0x088814A3,Source BFConsole::aiMainInit; static source mapping
+Code/BF2/AI/AIInterface/Module/BFConsole.cpp,log,3,bf2,0x088814B3,Source BFConsole::aiMainInit; static source mapping
+Code/BF2/AI/AIInterface/Module/BFConsole.cpp,log,4,bf2,0x088814CA,Source BFConsole::aiMainInit; static source mapping
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwQuaternion.cpp,acos,1,bf2,0x08359A7A,Source AwQuaternion::AwQuaternion; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwQuaternion.cpp,acos,1,bf2,0x08359CBA,Source AwQuaternion::AwQuaternion; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwQuaternion.cpp,cos,1,bf2,0x0835A2E4,Source AwQuaternion::setAxisAngle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwQuaternion.cpp,sin,1,bf2,0x0835A2F2,Source AwQuaternion::setAxisAngle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwQuaternion.cpp,acos,2,bf2,0x0835A417,Source AwQuaternion::getAxisAngle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwQuaternion.cpp,sin,2,bf2,0x0835A425,Source AwQuaternion::getAxisAngle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/AwVector.cpp,acos,1,bf2,0x0835A9EB,AwVector::angle returns the live result; solveIK stores it at 0835B259.
+Code/BF2/Animation/BoneAnimation/Ik2bSolver/Ik2bSolver.cpp,acos,1,bf2,0x0835B2EA,Source solveIK; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/RagDollTemplate.cpp,cosf,1,bf2,0x08340AF3,Source RagDollTemplate::addAngularConstraint; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/RagDollTemplate.cpp,cosf,2,bf2,0x08340CE3,Source RagDollTemplate::addDihedralAngleConstraint; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Skeleton.cpp,acosf,1,bf2,0x08350046,Source Skeleton::checkRayVsSkeleton; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Animation/BoneAnimation/Trigger.cpp,asinf,1,bf2,0x08353F17,Source MovementTrigger::applyAnimations; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/GameLogic/GameLogic.cpp,acosf,1,bf2,0x080D70FF,Source GameLogic::findBestTargetObject; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/GameLogic/GameLogicCollision.cpp,cosf,1,bf2,0x080DEFB3,Source GameLogicCollision::calculateCollisionType; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/GameLogic/GameLogicExplosion.cpp,tanf,1,bf2,0x080E21BE,Source isObjectWithinCone; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/GameLogic/GameLogicExplosion.cpp,tanf,2,bf2,0x080E2225,Source isObjectWithinCone; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/GameLogic/Player.cpp,atan2f,1,bf2,0x080F7F9D,Source Player::updateHitFromDirection; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/GameServer/VoipServerConnection.cpp,powf,1,bf2,0x08127965,Source VoipServerConnection::CreateClientSessionId; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Base/Camera.cpp,sinf,1,bf2,0x081DC23E,Source Camera::updateCameraRecoil; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Base/Camera.cpp,sinf,2,bf2,0x081DC50E,Source Camera::updateCameraShake speed roll.
+Code/BF2/Game/Objects/Base/Camera.cpp,sinf,3,bf2,0x081DC448,Source Camera::updateCameraShake vehicle roll.
+Code/BF2/Game/Objects/Base/Camera.cpp,sinf,4,bf2,0x081DC3D4,Source Camera::updateCameraShake vehicle pitch.
+Code/BF2/Game/Objects/Base/Camera.cpp,sinf,5,bf2,0x081DC369,Source Camera::updateCameraShake explosion roll.
+Code/BF2/Game/Objects/Base/FreeCamera.cpp,expf,1,bf2,0x081E3F0F,Source FreeCamera::getTransformationFollowPlayer; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Base/SimpleObject.cpp,cosf,1,bf2,0x081EF89F,Source SimpleObject::handleVisualUpdate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Base/SimpleObject.cpp,cosf,2,bf2,0x081EF8ED,Source SimpleObject::handleVisualUpdate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Base/SimpleObject.cpp,sinf,1,bf2,0x081EF8B3,Source SimpleObject::handleVisualUpdate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Base/SimpleObject.cpp,sinf,2,bf2,0x081EF8D9,Source SimpleObject::handleVisualUpdate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/EffectBundle.cpp,logf,1,bf2,0x081F9325,Source sampleValue; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/EffectBundle.cpp,logf,1,bf2,0x081F9403,Source sampleValue; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/EffectBundle.cpp,logf,1,bf2,0x081F9775,Source sampleValue; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/EffectBundle.cpp,logf,1,bf2,0x081F9853,Source sampleValue; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/EffectBundle.cpp,logf,1,bf2,0x081FC278,Source sampleValue; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/EffectBundle.cpp,logf,1,bf2,0x081FC396,Source sampleValue; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FE7E3,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FE90A,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FEB80,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FEC67,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FEFA0,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FF084,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FF133,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Emitter.cpp,log,1,bf2,0x081FF217,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08206784,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x0820689F,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x0820697B,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08206A9C,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08206B78,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08206C93,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08206D6F,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08206E8C,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207059,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207182,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x082079B4,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207ACF,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207BAB,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207CCC,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207DA8,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207EC3,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08207F9F,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x082080BC,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08208289,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x082083B2,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x0820883E,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/Particle.cpp,log,1,bf2,0x08208969,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,1,bf2,0x08166EF4,Native dedicated argument and result arithmetic compared against the whole ELF function. LOG argument is the double radius; live result continues through division/root and the float scale store.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,2,bf2,0x08209822,Source ParticleTemplate::ParticleTemplate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,2,bf2,0x08209D52,Source ParticleTemplate::ParticleTemplate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,3,bf2,0x082098FA,Source ParticleTemplate::ParticleTemplate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,3,bf2,0x08209E2A,Source ParticleTemplate::ParticleTemplate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,4,bf2,0x0820B85C,Source ParticleTemplate::setGravityModifier; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,log,4,bf2,0x0820B922,Source ParticleTemplate::setGravityModifier; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,log,1,bf2,0x08165A62,Source ambientLifetimeSample; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,log,1,bf2,0x08165B83,Source ambientLifetimeSample; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,sinf,1,bf2,0x08164ECD,Source AmbientEffectArea::trigger; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,acosf,1,bf2,0x08164EC5,Source AmbientEffectArea::trigger; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/AntennaArithmetic.h,acosf,1,bf2,0x08169239,Source target; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/AntennaObject.cpp,sinf,1,bf2,0x08169389,Source AntennaObject::handleVisualUpdate; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/ArtilleryHandler.cpp,sinf,1,bf2,0x0816D4A3,Source calcParabellicXDistance; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/ArtilleryHandler.cpp,cosf,1,bf2,0x0816D505,Source calcParabellicXDistance; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/ArtilleryHandler.cpp,atanf,1,bf2,0x0816D70E,Source ArtilleryHandler::calcArtilleryAngles; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/ArtilleryHandler.cpp,tanf,1,bf2,0x0816D81A,Source ArtilleryHandler::calcArtilleryAngles; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/ArtilleryHandler.cpp,acosf,1,bf2,0x0816D938,Source ArtilleryHandler::calcArtilleryAngles; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/CarEngine.cpp,powf,1,bf2,0x0829F549,Source CarEngine::revDownEngine; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/CommanderToolsManager.cpp,cos,1,bf2,0x080C79A0,Source CommanderToolState::CalculateRandomDropVehicleDeviation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/CommanderToolsManager.cpp,cos,2,bf2,0x080C79DC,Source CommanderToolState::CalculateRandomDropVehicleDeviation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/CommanderToolsManager.cpp,sin,1,bf2,0x080C79B7,Source CommanderToolState::CalculateRandomDropVehicleDeviation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/CommanderToolsManager.cpp,sin,2,bf2,0x080C79CB,Source CommanderToolState::CalculateRandomDropVehicleDeviation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/EnginePhysics.inl,acosf,1,bf2,0x082A2142,Source translation-unit initializer or included inline body; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/EnginePhysics.inl,sinf,1,bf2,0x082A219C,Source translation-unit initializer or included inline body; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/EnginePhysics.inl,sinf,2,bf2,0x082A21AA,Source translation-unit initializer or included inline body; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/GrapplingHookRopeContainer.cpp,cosf,1,bf2,0x0817DD55,Source GrapplingHookRopeContainer::applyCameraAnimation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/LadderContainer.cpp,cosf,1,bf2,0x0818C1BB,Source LadderContainer::applyCameraAnimation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/LibrarySiteArithmetic.h,asinf,1,bf2,0x0817AEC2,Source ropeYaw; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/LibrarySiteArithmetic.h,asinf,1,bf2,0x0817B3EE,Source ropeYaw; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/MissionArithmetic.h,acosf,2,bf2,0x081CB434,Source angle; initMission consumes FABS live.
+Code/BF2/Game/Objects/Game/MissionArithmetic.h,acosf,1,bf2,0x081CB6D8,Source angle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/RotationalBundle.cpp,asinf,1,bf2,0x081EB21D,Source RotationalBundle::applyStabilizedRotation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/Soldier.cpp,acosf,1,bf2,0x081A7ECD,Source Soldier::enter; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Game/TriggerArithmetic.h,powf,1,bf2,0x081C24A2,Native dedicated argument and result arithmetic compared against the whole ELF function. Live duration/base compute both POWF arguments; result remains live through its complement and final store.
+Code/BF2/Game/Objects/Game/TurnableRemoteControlledObject.cpp,acosf,1,,,unreached-definition: projectedAngle is used only by the non-native callers; native initMission and updateMission use MissionArithmetic.h.
+Code/BF2/Game/Objects/Game/UAVVehicleMath.h,asinf,1,bf2,0x081CD531,Source turnRateELF; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp,acosf,1,bf2,0x0828D0AF,Source StickyCollisionCompTemplate::makeScript; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp,acosf,2,bf2,0x0828D3C1,Source StickyCollisionCompTemplate::makeScript; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp,cosf,1,bf2,0x0828D49E,Source StickyCollisionCompTemplate::setMaxStickAngle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp,tanf,1,bf2,0x0828E572,Source DefaultDetonationComp::checkIfObjectCanTrigger; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp,tanf,2,bf2,0x0828E5EE,Source DefaultDetonationComp::checkIfObjectCanTrigger; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/FollowComponents/DefaultFollowComp.cpp,asinf,1,bf2,0x082963F0,Source DefaultFollowComp::followTarget; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/FollowComponents/DefaultFollowComp.cpp,asinf,2,bf2,0x08296440,Source DefaultFollowComp::followTarget; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08280C9A,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08280DB3,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08280FA4,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x082810BE,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x0828127D,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08281392,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08283B5E,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08283C3C,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x082840DA,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x082841EF,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x08284515,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,logf,1,bf2,0x082845EF,Source sampleRandomDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Projectiles/ProjectileCompTemplates.h,acosf,1,bf2,0x08600E70,Source StickyCollisionCompTemplate::getMaxStickAngleDegrees; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/SpawnPoint.cpp,asinf,1,bf2,0x08115610,Source SpawnPoint::getSpawnRotation; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/DeviationComponents/TargetDeviationComp.cpp,acosf,1,bf2,0x0825F64D,Source targetPositionOffsets; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/DeviationComponents/TargetDeviationComp.cpp,sinf,1,bf2,0x0825F655,Source targetPositionOffsets; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/FireComponents/FireComp.cpp,log,1,bf2,0x082652DD,Source FireComp::getFireStartDelayInTicks; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/FireComponents/FireComp.cpp,log,1,bf2,0x082653B1,Source FireComp::getFireStartDelayInTicks; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,log,1,bf2,0x0827CF46,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,log,1,bf2,0x0827D016,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,log,1,bf2,0x0827D0B9,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,log,1,bf2,0x0827D190,Source sampleDistribution; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,powf,1,bf2,0x0827D94D,Source SoldierBasedRecoilCompTemplate::calcRecoilVectors; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,powf,2,bf2,0x0827D769,Source SoldierBasedRecoilCompTemplate::calcRecoilVectors; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Game/Objects/Weapons/RecoilComponents/WeaponBasedRecoilComp.cpp,sinf,1,bf2,0x0827E758,Source WeaponBasedRecoilComp::updateComponent; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/BitStream.cpp,atan2f,1,bf2,0x084309F7,Source BitStream::writeNormalVector; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/BitStream.cpp,acosf,1,bf2,0x08430A2A,Source BitStream::writeNormalVector; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/BitStream.cpp,atan2f,2,bf2,0x08430ED1,Source BitStream::shrinkNormalVector; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/BitStream.cpp,acosf,2,bf2,0x08430FA1,Source BitStream::shrinkNormalVector; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/Input/ControlMap.cpp,sinf,1,bf2,0x08491AF6,Source ControlMap::povToAxis; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/Input/ControlMap.cpp,cosf,1,bf2,0x08491BCD,Source ControlMap::povToAxis; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,sinf,1,bf2,0x08430DF1,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,sinf,1,bf2,0x08431059,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,sinf,2,bf2,0x08430E10,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,sinf,2,bf2,0x0843107A,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,sinf,3,bf2,0x08430E20,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,sinf,3,bf2,0x0843108A,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,cosf,1,bf2,0x08430DFF,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,cosf,1,bf2,0x08431069,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,cosf,2,bf2,0x08430E31,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/IO/NormalVectorArithmetic.h,cosf,2,bf2,0x0843109B,Source decode; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Frustum.cpp,sinf,1,bf2,0x083B0E4E,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,sinf,1,libaidll.so,0x00494300,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,sinf,2,bf2,0x083B0E78,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,sinf,2,libaidll.so,0x0049432A,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,cosf,1,bf2,0x083B0E6A,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,cosf,1,libaidll.so,0x0049431C,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,cosf,2,bf2,0x083B0E94,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Frustum.cpp,cosf,2,libaidll.so,0x00494346,Whole setPerspective bodies compared in both images: first argument divides the live half-FOV before its float store; remaining half-FOV and all four library results use the observed float stores. Side-plane normalization and midpoint/center stores corrected; independent numeric checks pass.
+Code/BF2/Math/Mat4.cpp,sinf,1,bf2,0x083B6FED,Source calcProjectionMatrix; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,1,libaidll.so,0x0049AAA6,Source calcProjectionMatrix; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,1,bf2,0x083B6FFD,Source calcProjectionMatrix; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,1,libaidll.so,0x0049AAB6,Source calcProjectionMatrix; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,2,bf2,0x083B66FE,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,2,libaidll.so,0x0049A0ED,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,3,bf2,0x083B67EA,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,3,libaidll.so,0x0049A1E0,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,4,bf2,0x083B68BF,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,4,libaidll.so,0x0049A2CC,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,2,bf2,0x083B6717,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,2,libaidll.so,0x0049A101,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,3,bf2,0x083B6803,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,3,libaidll.so,0x0049A1F4,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,4,bf2,0x083B68D3,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,4,libaidll.so,0x0049A2E0,Source setRotationZXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,atan2f,1,bf2,0x083B6A9E,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared."
+Code/BF2/Math/Mat4.cpp,atan2f,1,bf2,0x083B6AE3,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared."
+Code/BF2/Math/Mat4.cpp,atan2f,1,bf2,0x083B6B7C,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared."
+Code/BF2/Math/Mat4.cpp,atan2f,1,bf2,0x083B6C0B,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared."
+Code/BF2/Math/Mat4.cpp,atan2f,1,libaidll.so,0x0049A4B6,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared in this image."
+Code/BF2/Math/Mat4.cpp,atan2f,1,libaidll.so,0x0049A4EC,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared in this image."
+Code/BF2/Math/Mat4.cpp,atan2f,1,libaidll.so,0x0049A590,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared in this image."
+Code/BF2/Math/Mat4.cpp,atan2f,1,libaidll.so,0x0049A62B,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared in this image."
+Code/BF2/Math/Mat4.cpp,asinf,1,bf2,0x083B6A2A,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared."
+Code/BF2/Math/Mat4.cpp,asinf,1,libaidll.so,0x0049A43A,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole axis selection, argument signs, radians-to-degrees result width and alias reloads compared in this image."
+Code/BF2/Math/Mat4.cpp,sinf,5,bf2,0x083B617C,Source setRotateXDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,5,libaidll.so,0x00499AFA,Source setRotateXDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,5,bf2,0x083B618F,Source setRotateXDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,5,libaidll.so,0x00499B0D,Source setRotateXDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,6,bf2,0x083B621C,Source setRotateYDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,6,libaidll.so,0x00499BAA,Source setRotateYDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,6,bf2,0x083B622F,Source setRotateYDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,6,libaidll.so,0x00499BBD,Source setRotateYDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,7,bf2,0x083B62BC,Source setRotateZDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,sinf,7,libaidll.so,0x00499C5A,Source setRotateZDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,7,bf2,0x083B62CF,Source setRotateZDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Mat4.cpp,cosf,7,libaidll.so,0x00499C6D,Source setRotateZDeg; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,1,bf2,0x083AF5F7,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,1,libaidll.so,0x001CABE6,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,logf,1,bf2,0x083AF54D,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,logf,1,libaidll.so,0x001CAB2D,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,atan2f,1,bf2,0x083AF564,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,atan2f,1,libaidll.so,0x001CAB44,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,expf,1,bf2,0x083AF57A,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,expf,1,libaidll.so,0x001CAB5C,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,cosf,1,bf2,0x083AF590,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,cosf,1,libaidll.so,0x001CAB72,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,sinf,1,bf2,0x083AF5A5,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,sinf,1,libaidll.so,0x001CAB87,Source complexPow; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,2,bf2,0x083AE4E4,Source Polynom::findRoots; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,2,libaidll.so,0x001C971A,Source Polynom::findRoots; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,3,bf2,0x083AE5E0,order: the non-negative cube-root branch is placed out of line after the live roots (083AE5D5 / 001C9838); the negative branch at 083AE4E4 / 001C971A negates the argument and flips the stored sign. Source Polynom::findRoots.
+Code/BF2/Math/Polynom.h,powf,3,libaidll.so,0x001C983B,order: the non-negative cube-root branch is placed out of line after the live roots (083AE5D5 / 001C9838); the negative branch at 083AE4E4 / 001C971A negates the argument and flips the stored sign. Source Polynom::findRoots.
+Code/BF2/Math/Polynom.h,powf,4,bf2,0x083AE520,Source Polynom::findRoots; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,4,libaidll.so,0x001C976E,Source Polynom::findRoots; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,5,bf2,0x083AE5CB,Source Polynom::findRoots; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Polynom.h,powf,5,libaidll.so,0x001C982A,Source Polynom::findRoots; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Quat.cpp,acosf,1,bf2,0x083B8666,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,acosf,1,bf2,0x083B8797,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,sinf,1,bf2,0x083B8671,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,sinf,1,bf2,0x083B87A2,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,sinf,2,bf2,0x083B8688,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,sinf,2,bf2,0x083B87B9,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,sinf,3,bf2,0x083B869E,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Quat.cpp,sinf,3,bf2,0x083B87CF,"Native dedicated argument and result arithmetic compared against the whole ELF function. Whole dot/threshold/argument path, float theta and denominator, quotient spill and live second quotient compared."
+Code/BF2/Math/Vec3.cpp,cosf,1,bf2,0x083FB463,Source rotateXZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,cosf,1,libaidll.so,0x0036C215,Source rotateXZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,sinf,1,bf2,0x083FB46E,Source rotateXZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,sinf,1,libaidll.so,0x0036C220,Source rotateXZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,acosf,1,bf2,0x083FB6E6,Source getSignedDiffAngleToDir; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,acosf,1,libaidll.so,0x0036C4F3,Source getSignedDiffAngleToDir; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,acosf,2,bf2,0x083FB79C,Source getSignedDiffAngleToDirWithNormal; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,acosf,2,libaidll.so,0x0036C5D6,Source getSignedDiffAngleToDirWithNormal; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,cosf,2,bf2,0x083FB3F3,Source rotateXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,cosf,2,libaidll.so,0x0036C195,Source rotateXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,sinf,2,bf2,0x083FB3FE,Source rotateXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,sinf,2,libaidll.so,0x0036C1A0,Source rotateXY; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,cosf,3,bf2,0x083FB4D2,Source rotateYZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,cosf,3,libaidll.so,0x0036C294,Source rotateYZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,sinf,3,bf2,0x083FB4DD,Source rotateYZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Math/Vec3.cpp,sinf,3,libaidll.so,0x0036C29F,Source rotateYZ; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,1,bf2,0x0838FC5A,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,1,bf2,0x08390305,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,1,bf2,0x0839048A,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,1,bf2,0x08390B35,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,2,bf2,0x0838FC68,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,2,bf2,0x08390313,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,2,bf2,0x08390498,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/BspBuilder.cpp,logf,2,bf2,0x08390B43,Source BspBuilder::BspBuilder; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/HeightmapClusterEditable.cpp,cosf,1,bf2,0x0838982C,Source brushWeight; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/HeightmapClusterEditable.cpp,cosf,1,bf2,0x08389B88,Source brushWeight; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/HeightmapClusterEditable.cpp,cosf,1,bf2,0x0838A25C,Source brushWeight; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/PlayerControlMotionArithmetic.h,cosf,1,bf2,0x0819BBF4,Source angle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/PlayerControlMotionArithmetic.h,cosf,1,bf2,0x0819BC1A,Source angle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/SoldierPoseArithmetic.h,asinf,2,bf2,0x081B279F,Source lookAngle; pitch consumes the result live.
+Code/BF2/Physics/SoldierPoseArithmetic.h,asinf,1,bf2,0x081B27FC,Source lookAngle; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Physics/WingArithmetic.h,asinf,1,bf2,0x082ABB30,Source libraryAsin; static source mapping; consuming arithmetic needs its separate instruction comparison.
+Code/BF2/Sound/EngineSound.cpp,sinf,1,bf2,0x083F2444,Native dedicated argument and result arithmetic compared against the whole ELF function. Whole live gear/amplitude/phase argument chain and live sine-amplitude return compared.

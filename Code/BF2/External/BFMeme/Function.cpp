@@ -22,6 +22,9 @@ Function::~Function() { ::operator delete(m_name); m_name = nullptr; }
 // BF2.exe 0x0082E510
 TypeDescriptor* Function::getClassType()
 {
+    // BF2.exe 0x0082E4A0 addInstance.
+    // BF2.exe 0x0082E4B0 removeInstance.
+    // BF2.exe 0x0082E4C0 getInstanceCount.
     static ClassTypeDescriptor<Function, Object> type("dice::meme::Function");
     return &type;
 }

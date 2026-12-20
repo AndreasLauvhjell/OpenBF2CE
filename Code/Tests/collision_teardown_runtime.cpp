@@ -137,8 +137,9 @@ struct GeometryProbe : IBase
     CollisionLod* owner;
     int slot, id, calls = 0;
     bool observeOrder = true;
-    IBase* replaceSecondary = 0;
+    geom::IGeometry* replaceSecondary = 0;
     GeometryProbe(CollisionLod* lod, int index, int value) : owner(lod), slot(index), id(value) {}
+    geom::IGeometry* face() { return reinterpret_cast<geom::IGeometry*>(this); }
     void addRef() override {}
     int getRef() override { return 1; }
     int release() override
@@ -147,8 +148,8 @@ struct GeometryProbe : IBase
         if (watchCount) check(sequence == 0, "debug releases precede all watched payload frees");
         if (observeOrder)
         {
-            bool ownPointerPresent = slot == 0 ? owner->debugMesh == this :
-                slot == 1 ? owner->dwordB0 == this : owner->dwordB4 == this;
+            bool ownPointerPresent = slot == 0 ? owner->debugMesh == face() :
+                slot == 1 ? owner->dwordB0 == face() : owner->dwordB4 == face();
             check(ownPointerPresent && (slot == 0 || !owner->debugMesh) &&
                 (slot != 2 || !owner->dwordB0), "release happens before own clear and after earlier clears");
         }
@@ -176,7 +177,7 @@ void debugCases()
     mesh.m_lods[1].colRemap[0] = mesh.m_lods[1].colRemap[1] = 2;
     mesh.m_lods[1].colRemap[3] = 0; // Null raw slot is skipped by isLodValid.
     GeometryProbe first(lod, 0, 1), second(lod, 1, 2), third(lod, 2, 3);
-    lod->debugMesh = &first; lod->dwordB0 = &second; lod->dwordB4 = &third;
+    lod->debugMesh = first.face(); lod->dwordB0 = second.face(); lod->dwordB4 = third.face();
     releaseCount = 0;
     mesh.destroyDebugMeshes(false);
     check(releaseCount == 3 && releases[0] == 1 && releases[1] == 2 && releases[2] == 3,
@@ -185,19 +186,19 @@ void debugCases()
     mesh.destroyDebugMeshes(true);
     check(releaseCount == 3, "repeated cleanup is silent after primary clear; bool does not change traversal");
 
-    lod->dwordB0 = &second; lod->dwordB4 = &third;
+    lod->dwordB0 = second.face(); lod->dwordB4 = third.face();
     mesh.destroyDebugMeshes(false);
-    check(releaseCount == 3 && lod->dwordB0 == &second && lod->dwordB4 == &third,
+    check(releaseCount == 3 && lod->dwordB0 == second.face() && lod->dwordB4 == third.face(),
           "retail primary-null gate leaves both secondary references untouched");
-    lod->debugMesh = &first; lod->dwordB0 = 0;
+    lod->debugMesh = first.face(); lod->dwordB0 = 0;
     releaseCount = 0;
     mesh.destroyDebugMeshes(true);
     check(releaseCount == 2 && releases[0] == 1 && releases[1] == 3,
           "missing first secondary still permits third release");
 
     GeometryProbe replacement(lod, 1, 4);
-    first.replaceSecondary = &replacement;
-    lod->debugMesh = &first; lod->dwordB0 = &second; lod->dwordB4 = &third;
+    first.replaceSecondary = replacement.face();
+    lod->debugMesh = first.face(); lod->dwordB0 = second.face(); lod->dwordB4 = third.face();
     releaseCount = 0;
     mesh.destroyDebugMeshes(false);
     check(releaseCount == 3 && releases[1] == 4 && second.calls == 1,
@@ -228,7 +229,7 @@ void ownedPayloadCases()
     mesh->m_name = "a long owned collision mesh name";
     mesh->m_directory = "a long owned collision mesh directory/";
     GeometryProbe first(lod, 0, 11), second(lod, 1, 12), third(lod, 2, 13);
-    lod->debugMesh = &first; lod->dwordB0 = &second; lod->dwordB4 = &third;
+    lod->debugMesh = first.face(); lod->dwordB0 = second.face(); lod->dwordB4 = third.face();
     releaseCount = 0;
     beginWatch(); trackTemplate(mesh);
     delete mesh;

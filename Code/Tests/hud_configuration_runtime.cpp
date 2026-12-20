@@ -1,3 +1,5 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED
 // [TEMP] [CHOSEN, not recovered] Focused configuration dispatch fixture.
 // Actual HUD constructor/configuration bodies, real radio storage and lifetime.
 // Recording subclasses only model callback/query results for the stated cases.
@@ -64,16 +66,16 @@ struct TextureSystem : menu::Ref2System {
     bool replaceAfterFirst;
     menu::Ref2System* replacement;
     std::vector<std::string> paths;
-    int loadTexture(const char* path,bool flag) override {
+    dice::meme::TextureHandle loadTexture(const char* path,bool flag) override {
         paths.push_back(path); calls.push_back(flag?"texture:1":"texture:0");
-        if(replaceAfterFirst) hud->m_field0f4=replacement;
+        if(replaceAfterFirst) hud->ref2System=replacement;
         return next++;
     }
 };
 static void clearCalls() { calls.clear(); previousAnswers.clear(); previousIndex=0; chat=false; }
-static bool sequence(std::initializer_list<const char*> expected) {
+static bool sequence(std::initializer_list<std::string> expected) {
     if(calls.size()!=expected.size()) return false;
-    unsigned i=0; for(const char* s:expected) if(calls[i++]!=s) return false;
+    unsigned i=0; for(const std::string& s:expected) if(calls[i++]!=s) return false;
     return true;
 }
 // Exact construction-only ownership cleanup used by hud_manager_runtime.
@@ -94,6 +96,17 @@ int main() {
     };
     RecordingHud* h=new RecordingHud;
     BF2HudManager* api=h;
+    // BF2.exe 0x0074FEB0 reads getMode once for both squad modes.
+    for (int mode : {0, 16, 17, 18, 19}) {
+        h->m_field250=mode; clearCalls();
+        check(api->isSquadMode()==(mode==17||mode==18) &&
+              sequence({"mode:"+number(mode)}), "74FEB0 single virtual query");
+    }
+    // BF2.exe 0x0074FF00 compares once, then reloads the setMode virtual slot.
+    h->m_field250=17; clearCalls(); api->toggleHudMode(17);
+    check(sequence({"mode:17","set:0:1"}), "74FF00 same mode closes with remember true");
+    h->m_field250=9; clearCalls(); api->toggleHudMode(17);
+    check(sequence({"mode:9","set:17:1"}), "74FF00 different mode opens with remember true");
     h->m_field250=11;clearCalls();api->toggleMode(11,14);
     check(sequence({"mode:11","set:14:1"}),"toggle first branch dispatch");
     h->m_field250=9;clearCalls();api->toggleMode(11,14);
@@ -155,7 +168,7 @@ int main() {
     check(!api->updateRadioMode()&&calls.empty(),"null radio chain has no callbacks");
 
     TextureSystem first,second; first.hud=h;first.replaceAfterFirst=true;first.replacement=&second;
-    h->m_field0f4=&first;h->m_field164=11;h->m_field168=12;h->m_field16c=13;
+    h->ref2System=&first;h->m_field164=11;h->m_field168=12;h->m_field16c=13;
     h->m_field170=14;h->m_field174=15;h->m_field178=16;clearCalls();
     check(api->setMouseTextureEmpty(std::string("empty\0suffix",12)),"first texture setter true");
     check(first.paths.size()==1&&first.paths[0]=="empty"&&h->m_field164==100,
@@ -171,7 +184,7 @@ int main() {
           "texture results routed to six distinct fields");
     check(sequence({"texture:1","texture:1","texture:1","texture:1","texture:1","texture:1"}),
           "all texture callbacks receive true");
-    h->m_field0f4=nullptr;clearCalls();
+    h->ref2System=nullptr;clearCalls();
     check(api->setMouseTextureEmpty("ignored")&&api->setMouseTextureFull("ignored")&&
           api->setMouseTextureArtillery("ignored")&&api->setMouseTextureUAV("ignored")&&
           api->setMouseTextureSupply("ignored")&&api->setMouseTextureCancel("ignored"),
@@ -183,3 +196,4 @@ int main() {
     std::printf("HUD configuration: %u/%u checks passed\n",checks-failures,checks);
     return failures?1:0;
 }
+#endif

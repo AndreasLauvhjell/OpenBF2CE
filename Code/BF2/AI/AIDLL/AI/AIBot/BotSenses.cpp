@@ -1,5 +1,10 @@
 #include "BotSenses.h"
 #include "../../../../Core/TempBotReactLog.h"   // [TEMP] BF2_LOG_BOTREACT
+#include "../AIUtils/SquadTickArithmetic.h"
+#include "../../../../Platform/X87Compat.h"
+#include "../AIUtils/DecisionArithmetic.h"
+#include "../AIUtils/NavigationArithmetic.h"
+#include <cstdint>
 
 #include "../AIUtils/checkPointer.h"
 #include "../Main/AIDllFrontier.h"
@@ -117,14 +122,34 @@ BotSenses::~BotSenses()
 void BotSenses::updateSensing(const double& slice)
 {
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
+#if DEDICATED && !defined(_MSC_VER)
+    const double start = bf2x87::storeDouble(timer->getUpdateTime()); // ELF 0019A070
+#else
     const double start = timer->getUpdateTime();
+#endif
     const double total = slice;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0019A08E: the deadline stores before hearing can change the slice.
+    const double deadline = bf2x87::storeDouble(bf2x87::wide(start) + bf2x87::wide(total)); // ELF 0019A08E
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    const double hearing = bf2x87::storeDouble(bf2x87::wide(total) * bf2x87::wide(0.1)); // ELF 0019A091
+#else
     const double hearing = total * 0.1;
+#endif
     updateHearing(hearing);
     timer->getUpdateTime();
+#if DEDICATED && !defined(_MSC_VER)
+    const double fire = bf2x87::storeDouble(bf2x87::wide(slice) * bf2x87::wide(0.3)); // ELF 0019A0BA
+#else
     const double fire = slice * 0.3;
+#endif
     updateFireObjects(fire);
+#if DEDICATED && !defined(_MSC_VER)
+    const double seeing = bf2x87::storeDouble(bf2x87::wide(deadline) - bf2x87::wide(timer->getUpdateTime())); // ELF 0019A0DC
+#else
     const double seeing = (start + total) - timer->getUpdateTime();
+#endif
     updateSeeing(seeing);
 }
 
@@ -147,10 +172,46 @@ struct FrustumUpdateAngle
 };
 FrustumUpdateAngle tweak_frustumUpdateAngle[2][3] =
 {
-    { { 1.7453293f, std::cos(0.436332315f) }, { 1.0471976f, std::cos(0.261799395f) },
-      { 0.5235988f, std::cos(0.130899698f) } },
-    { { 1.3089969f, std::cos(0.327249229f) }, { 0.7853982f, std::cos(0.196349546f) },
-      { 0.2617994f, std::cos(0.065449849f) } },
+    { { 1.7453293f,
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 0019E17D
+#else
+std::cos
+#endif
+(0.436332315f) }, { 1.0471976f,
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 0019E191
+#else
+std::cos
+#endif
+(0.261799395f) },
+      { 0.5235988f,
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 0019E1A5
+#else
+std::cos
+#endif
+(0.130899698f) } },
+    { { 1.3089969f,
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 0019E1B9
+#else
+std::cos
+#endif
+(0.327249229f) }, { 0.7853982f,
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 0019E1CD
+#else
+std::cos
+#endif
+(0.196349546f) },
+      { 0.2617994f,
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 0019E1E1
+#else
+std::cos
+#endif
+(0.065449849f) } },
 };
 
 // The sort order of the candidate buffer (std::__unguarded_linear_insert ELF 0x19FED0):
@@ -246,7 +307,11 @@ float distanceSqTo(const Vec3& own, IAIObject* object)
 void BotSenses::see(const double& slice)
 {
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
+#if DEDICATED && !defined(_MSC_VER)
+    const double start = bf2x87::storeDouble(timer->getUpdateTime()); // ELF 00198467
+#else
     const double start = timer->getUpdateTime();
+#endif
     // As in the image, the equipment information is used without a null check.
     Information* const equipment = informationManager->getInformation(m_bot->getCurrentEquipment());
     m_bot->getName();
@@ -379,12 +444,22 @@ void BotSenses::see(const double& slice)
     const bool render = IBotManager::instance->getRenderBotSensing();
     AIRenderUtil* const renderUtil = render ? AIRenderUtil::m_instance : 0;
     const int side = m_bot->getSide();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0019870E spills the first difference across the radius callback.
+    bf2x87::Real elapsed = bf2x87::wide(bf2x87::storeDouble(
+        bf2x87::wide(timer->getUpdateTime())-bf2x87::wide(start)));
+#else
     double elapsed = timer->getUpdateTime() - start;
+#endif
     equipment->getPhysical()->getRadius();
     bool finished = true;
     while (m_seeIndex < static_cast<int>(m_sortBuffer.size()))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (!(bf2x87::wide(slice)>elapsed)) // ELF 0019877A..0019877E: unordered stops.
+#else
         if (slice <= elapsed)
+#endif
         {
             finished = false;
             break;
@@ -500,7 +575,11 @@ void BotSenses::see(const double& slice)
             }
         }
         ++m_seeIndex;
+#if DEDICATED && !defined(_MSC_VER)
+        elapsed = bf2x87::wide(timer->getUpdateTime())-bf2x87::wide(start); // ELF 00198836..0019883F: no store.
+#else
         elapsed = timer->getUpdateTime() - start;
+#endif
     }
     if (finished)
     {
@@ -524,13 +603,21 @@ void BotSenses::updateHearing(const double& slice)
     const double now = timer->getGameTime();
     if (!(now - m_bot->getTimeOfLastFire() >= 1.5))
         return;
-    const double start = timer->getUpdateTime();
+    // ELF 0019BED3 is non-popping: the deadline uses the live timer answer.
+    const UpdateTimeScalar start = timer->getUpdateTime();
     const double budget = slice;
+#if DEDICATED && !defined(_MSC_VER)
+    const double hearingDeadline = bf2x87::storeDouble(bf2x87::wide(start) + bf2x87::wide(budget)); // ELF 0019BEE3
+#endif
     if (!informationManager->getInformation(m_bot->getCurrentEquipment()))
         return;
     const unsigned int count = static_cast<unsigned int>(m_hearingMemCheckQueue.size());
     const int side = m_bot->getSide();
+#if DEDICATED && !defined(_MSC_VER)
+    for (unsigned int i = 0; i < count && timer->getUpdateTime() < hearingDeadline; ++i)
+#else
     for (unsigned int i = 0; i < count && timer->getUpdateTime() < static_cast<double>(start + budget); ++i)
+#endif
     {
         SensedObject* const object = m_hearingMemCheckQueue.front().second;
         m_hearingMemCheckQueue.erase(m_hearingMemCheckQueue.begin());
@@ -606,13 +693,21 @@ void BotSenses::updateFireObjects(const double&)
 {
     m_fireTotalStrength = 0.0f;
     m_fireTotalStrengthAgainstSelf = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager; // ELF 0019C49F
+    Information* const equipment=manager->getInformation(m_bot->getCurrentEquipment());
+#else
     Information* const equipment = informationManager->getInformation(m_bot->getCurrentEquipment());
+#endif
     IPIPhysical* physical = 0;
     if (equipment)
         physical = equipment->getPhysical();
     int ownStrengthType = 0;
     if (physical)
         ownStrengthType = physical->getStrengthType();
+#if DEDICATED && !defined(_MSC_VER)
+    const double window=squad_tick_arithmetic::fireWindow(static_cast<unsigned int>(m_list84.size()),false);
+#else
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
 
     float divisor = static_cast<float>(static_cast<unsigned int>(m_list84.size()));
@@ -621,18 +716,35 @@ void BotSenses::updateFireObjects(const double&)
     float window = 60.0f / divisor;
     if (5.0f < 60.0f / divisor)
         window = 5.0f;
+#endif
     for (std::list<FireEntry>::iterator it = m_list84.begin(); it != m_list84.end(); )
     {
         FireObject* const fire = it->first;
         float weight = 10.0f;
         if (!fire->isDirect())
             weight = 1.0f;
-        for (int type = 0; type < 6; ++type)
+        for (int type = 0; type < 6; ++type) {
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real strength=fire->getBattleStrength(type);
+            m_fireTotalStrength=squad_tick_arithmetic::accumulateFire(strength,weight,m_fireTotalStrength);
+#else
             m_fireTotalStrength = fire->getBattleStrength(type) * weight + m_fireTotalStrength;
+#endif
+        }
         if (physical)
+#if DEDICATED && !defined(_MSC_VER)
+        {
+            const bf2x87::Real strength=fire->getBattleStrength(ownStrengthType);
+            m_fireTotalStrengthAgainstSelf=squad_tick_arithmetic::accumulateFire(
+                strength,weight,m_fireTotalStrengthAgainstSelf);
+        }
+        const double fireNow=static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+        if (squad_tick_arithmetic::recentFire(fireNow,fire->getTime(),window)) // ELF 0019C643..0019C647
+#else
             m_fireTotalStrengthAgainstSelf =
                 fire->getBattleStrength(ownStrengthType) * weight + m_fireTotalStrengthAgainstSelf;
         if (timer->getGameTime() - fire->getTime() <= static_cast<double>(window))
+#endif
         {
             std::pair<std::map<unsigned int, FireObject*>::iterator, bool> inserted =
                 m_map100.insert(std::make_pair(it->second, fire));
@@ -662,6 +774,10 @@ void BotSenses::updateFireObjects(const double&)
     }
 
     m_attackerStrength = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    const double memory=squad_tick_arithmetic::fireWindow(static_cast<unsigned int>(m_map100.size()),true);
+    const double now=static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#else
     float attackers = 1.0f;
     if (1.0f <= static_cast<float>(static_cast<unsigned int>(m_map100.size())))
         attackers = static_cast<float>(static_cast<unsigned int>(m_map100.size()));
@@ -669,15 +785,25 @@ void BotSenses::updateFireObjects(const double&)
     if (30.0f / attackers <= 15.0f)
         memory = 15.0f;
     const double now = timer->getGameTime();
+#endif
     for (std::map<unsigned int, FireObject*>::iterator it = m_map100.begin(); it != m_map100.end(); )
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (squad_tick_arithmetic::forgetAttacker(now,it->second->getTime(),memory)) // ELF 0019C796..0019C79A
+#else
         if (static_cast<double>(memory) <= now - it->second->getTime())
+#endif
         {
             m_map100.erase(it++);
         }
         else
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real strength=it->second->getBattleStrength(ownStrengthType);
+            m_attackerStrength=bf2x87::store(strength+bf2x87::wide(m_attackerStrength)); // ELF 0019C7B4..0019C7B7
+#else
             m_attackerStrength = it->second->getBattleStrength(ownStrengthType) + m_attackerStrength;
+#endif
             ++it;
         }
     }
@@ -970,9 +1096,15 @@ float BotSenses::hear(unsigned int, Information* information)
     float moving;
     if (listener)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0019DABE: the magnitude spills across the maximum-speed callback.
+        const float magnitude = bf2x87::store(listener->getSpeedMagnitude());
+        moving = navigation_arithmetic::hearingSpeedRatio(magnitude, listener->getMaxSpeed());
+#else
         moving = listener->getSpeedMagnitude() / listener->getMaxSpeed();
         if (moving <= 1.0f)
             moving = 1.0f;
+#endif
     }
     else
     {
@@ -1038,22 +1170,44 @@ void BotSenses::forgetObject(unsigned int handle)
 // be a primary one, within 200 m (squared < 40000) and in front (positive dot with forward).
 bool BotSenses::isCloseAndInFront(Information* information, IAIObject* object) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const primaryManager=informationManager; // ELF 0019DF6D before 0019DF79.
+    const int side=m_bot->getSide();
+    Information* const primary=primaryManager->getInformation(information->getPrimaryObject(side));
+#else
     Information* const primary =
         informationManager->getInformation(information->getPrimaryObject(m_bot->getSide()));
+#endif
     if (!primary)
         return false;
     const Mat4& transformation = primary->getTransformation();
     if (!object)
         return false;
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const otherManager=informationManager; // ELF 0019DFC6 before 0019DFCD.
+    const int informationSide=information->getSide();
+    Information* const other=otherManager->getInformation(object->getInformation(informationSide));
+#else
     Information* const other = informationManager->getInformation(object->getInformation(information->getSide()));
+#endif
     if (!other || !other->isPrimary())
         return false;
     const Vec3& position = object->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const Real dx=wide(position.x)-wide(transformation.m[12]);
+    const Real dy=wide(position.y)-wide(transformation.m[13]);
+    const Real dz=wide(position.z)-wide(transformation.m[14]);
+    // ELF 0019E0B4 and 0019E0D7 consume live deltas, squares and dot products.
+    return wide(40000.f)>(dy*dy+dx*dx)+dz*dz
+        && (dx*wide(transformation.m[8])+dy*wide(transformation.m[9]))+dz*wide(transformation.m[10])>wide(0.f);
+#else
     const float dx = position.x - transformation.m[12];
     const float dy = position.y - transformation.m[13];
     const float dz = position.z - transformation.m[14];
     return dx * dx + dy * dy + dz * dz < 40000.0f
         && 0.0f < dx * transformation.m[8] + dy * transformation.m[9] + dz * transformation.m[10];
+#endif
 }
 
 namespace {
@@ -1136,7 +1290,11 @@ void BotSenses::updateSeeing(const double& slice)
     const bool render = botManager->getRenderBotSensing();
     AIRenderUtil* const renderUtil = render ? AIRenderUtil::m_instance : 0;
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
+#if DEDICATED && !defined(_MSC_VER)
+    const double start = bf2x87::storeDouble(timer->getUpdateTime()); // ELF 0019A175
+#else
     const double start = timer->getUpdateTime();
+#endif
     const double now = timer->getGameTime();
     if (m_list56.empty())
         return;
@@ -1155,15 +1313,23 @@ void BotSenses::updateSeeing(const double& slice)
     eye.y = camera.m[13] - 0.1f;
     eye.z = camera.m[14];
 
-    // [CHOSEN, not recovered] The image stops when the cursor reaches the node it started on. A
-    // kept record is erased and re-inserted at the back, and the pool allocator hands the freed
-    // node straight back, so the start node survives that move; splice keeps the node the same
-    // way. When the start record is forgotten its node is gone, and the image's test then only
-    // matches if the pool reuses the node later; here the start is dropped and the slice or an
-    // empty list ends the pass.
-    const TimedList::iterator stop = m_cursor60;
-    bool stopValid = true;
+    // [CHOSEN, not recovered] Use the native sensing-node allocator to retain pool reuse.
+    // libaidll 0x19A477 compares the saved node identity, even after erasure.
+    // SensingNodeAllocator reproduces GCC 3.3's pool's immediate node reuse.
+    // AIDLL.dll 0x10109DA4 uses the same test, but Windows reuse depends on heap
+    // state: Memory.dll free 0x10001940 pushes onto the block's own chunk;
+    // 0x10001987 promotes only a previously full chunk. Allocation 0x10001D00
+    // pops from the head chunk, so a non-head, non-full chunk need not be reused.
+    // Store the identity as an integer so no invalidated C++ iterator is read.
+    const auto nodeIdentity = [&](TimedList::iterator it) -> std::uintptr_t {
+        return it == m_list56.end() ? 0 : reinterpret_cast<std::uintptr_t>(&*it);
+    };
+    const std::uintptr_t stop = nodeIdentity(m_cursor60);
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real elapsed;
+#else
     double elapsed;
+#endif
     do
     {
         if (m_cursor60 == m_list56.end())
@@ -1399,8 +1565,6 @@ void BotSenses::updateSeeing(const double& slice)
 
         if (drop || forget)
         {
-            if (current == stop)
-                stopValid = false;
             m_list56.erase(current);
             m_map44.erase(handle);
             const unsigned int flags = object->m_flags;
@@ -1413,12 +1577,19 @@ void BotSenses::updateSeeing(const double& slice)
         }
         else
         {
-            current->first = now;
-            m_list56.splice(m_list56.end(), m_list56, current);
+            // libaidll 0x19AF03 / 0x19AF4D: erase, then insert before the header.
+            m_list56.erase(current);
+            m_list56.insert(m_list56.end(), TimedObject(now, object));
+            // 0x19AF7A..0x19B021 is map::operator[], then assignment of --end().
+            // The map key is erased on the forget/drop paths, not on this path.
             m_map44[handle] = --m_list56.end();
         }
+#if DEDICATED && !defined(_MSC_VER)
+        elapsed = bf2x87::wide(timer->getUpdateTime())-bf2x87::wide(start); // ELF 0019A46B..0019A48F: compare live.
+#else
         elapsed = timer->getUpdateTime() - start;
-    } while ((!stopValid || m_cursor60 != stop) && elapsed < slice && !m_list56.empty());
+#endif
+    } while (nodeIdentity(m_cursor60) != stop && elapsed < slice && !m_list56.empty());
 }
 
 } // namespace ai

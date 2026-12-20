@@ -68,6 +68,9 @@ Bf2BarNode::~Bf2BarNode()
 TypeDescriptor* Bf2BarNode::getClassType()
 {
     // Complete eight-slot metadata939078; independent counter A23C70.
+    // BF2.exe 0x007D13E0 addInstance.
+    // BF2.exe 0x007D13F0 removeInstance.
+    // BF2.exe 0x007D1400 getInstanceCount.
     static ClassTypeDescriptor<Bf2BarNode, Bf2PictureNode> type("dice::meme::Bf2BarNode");
     return &type;
 }

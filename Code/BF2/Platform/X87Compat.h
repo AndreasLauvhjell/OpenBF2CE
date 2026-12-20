@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#if DEDICATED && !defined(_MSC_VER)
+#include "X87Transcendental.h"
+#endif
 // [CHOSEN, not recovered] Native numeric selection follows issue #36 and the owner's
 // client precision decision: every client (DEDICATED=0) except MSVC x86,
 // uses binary32 arithmetic (BF2X87_CLIENT_FLOAT). Retail's main thread
@@ -88,10 +91,15 @@ inline Real cosValue(Operand value) { return static_cast<Real>(std::cos(value));
 inline Real atanValue(Operand a, Operand b) { return static_cast<Real>(std::atan2(a, b)); }
 #elif defined(BF2X87_SOFT_EXTENDED)
 using Real = ExtendedFloat;
+// Make ExtendedFloat's inline friend visible to qualified callers as well as ADL.
+Real abs(Real value);
 inline bool isNaN(Real value) { return value.isNaN(); }
 inline bool isFinite(Real value) { return value.isFinite(); }
 // Presentation-only transcendentals use binary64 libm on Apple silicon.
-inline Real squareRoot(Real value) { return Real(std::sqrt(static_cast<double>(value))); }
+inline Real squareRoot(Real value)
+{
+    return value.squareRoot();
+}
 inline Real sinValue(Real value) { return Real(std::sin(static_cast<double>(value))); }
 inline Real cosValue(Real value) { return Real(std::cos(static_cast<double>(value))); }
 inline Real atanValue(Real a, Real b) { return Real(std::atan2(static_cast<double>(a), static_cast<double>(b))); }
@@ -112,7 +120,19 @@ inline Real squareRoot(Real value)
     return result;
 }
 #else
-inline Real squareRoot(Real value) { return std::sqrt(value); }
+inline Real squareRoot(Real value)
+{
+#if DEDICATED && defined(BF2X87_NATIVE_EXTENDED) && (defined(__i386__) || defined(__x86_64__))
+    // [CHOSEN, not recovered] Native x87 instruction carrier. ELF callers
+    // (for example 08382819/0838285A) call libm only after unordered FSQRT.
+    // A host sqrtl call here could set errno before SQRTF receives -0.
+    Real result;
+    __asm__ volatile("fsqrt" : "=t"(result) : "0"(value));
+    return result;
+#else
+    return std::sqrt(value);
+#endif
+}
 #endif
 inline Real sinValue(Real value) { return std::sin(value); }
 inline Real cosValue(Real value) { return std::cos(value); }
@@ -120,6 +140,82 @@ inline Real atanValue(Real a, Real b) { return std::atan2(a,b); }
 #endif
 #if !defined(BF2X87_CLIENT_FLOAT)
 using Operand = Real;
+#endif
+#if DEDICATED && !defined(_MSC_VER) && !defined(BF2X87_SOFT_EXTENDED) && !defined(BF2X87_CLIENT_FLOAT)
+// [CHOSEN, not recovered] An extended maths-library result in the native
+// dedicated arm. It converts implicitly to Real only: a float or double local,
+// assignment, member store, argument or return of the result does not compile;
+// only store() and storeDouble() narrow it. The arithmetic helpers and operators
+// below keep the type, so an expression built from the result cannot narrow
+// silently either. (Real is long double here; ExtendedFloat, used where long
+// double is not x87, already has only explicit narrowing.)
+class LibraryReal
+{
+public:
+    explicit LibraryReal(Real value) : m_value(value) {}
+    operator Real() const { return m_value; }
+    operator float() const = delete;
+    operator double() const = delete;
+private:
+    Real m_value;
+};
+#define BF2_X87_LIBRARY_RESULT LibraryReal
+#else
+#define BF2_X87_LIBRARY_RESULT Real
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+// [CHOSEN, not recovered] The owner's fixed maths-library value policy.
+// glibc i386 compositions are assumed, not an identification of the deployed libm.
+// Instruction helpers above keep their separate client/Windows policies.
+inline Real libraryValue(transcendental::Ext value)
+{
+#if defined(BF2X87_SOFT_EXTENDED)
+    return Real::fromBinary80(value.sig,value.se);
+#else
+    unsigned char bytes[sizeof(Real)]={};
+    std::memcpy(bytes,&value.sig,8);std::memcpy(bytes+8,&value.se,2);
+    Real result;std::memcpy(&result,bytes,sizeof(result));return result;
+#endif
+}
+inline transcendental::Ext libraryResult(transcendental::Op op,float a,float b=0)
+{ return transcendental::evaluate(op,{transcendental::fromFloat(a),transcendental::fromFloat(b)}).value; }
+inline transcendental::Ext libraryResult(transcendental::Op op,double a,double b=0)
+{ return transcendental::evaluate(op,{transcendental::fromDouble(a),transcendental::fromDouble(b)}).value; }
+#define BF2_X87_FLOAT_LIBRARY_HELPER(Name,Operation) \
+inline BF2_X87_LIBRARY_RESULT lib##Name(float a) { return BF2_X87_LIBRARY_RESULT(libraryValue(libraryResult(transcendental::Op::Operation,a))); } \
+inline float lib##Name##Stored(float a) { return transcendental::toFloat(libraryResult(transcendental::Op::Operation,a)); } \
+inline double lib##Name##StoredDouble(float a) { return transcendental::toDouble(libraryResult(transcendental::Op::Operation,a)); }
+BF2_X87_FLOAT_LIBRARY_HELPER(Sinf,ScalarSin)
+BF2_X87_FLOAT_LIBRARY_HELPER(Cosf,ScalarCos)
+BF2_X87_FLOAT_LIBRARY_HELPER(Tanf,ScalarTan)
+BF2_X87_FLOAT_LIBRARY_HELPER(Asinf,Asinf)
+BF2_X87_FLOAT_LIBRARY_HELPER(Acosf,Acosf)
+BF2_X87_FLOAT_LIBRARY_HELPER(Atanf,Atanf)
+BF2_X87_FLOAT_LIBRARY_HELPER(Expf,Expf)
+BF2_X87_FLOAT_LIBRARY_HELPER(Logf,Logf)
+BF2_X87_FLOAT_LIBRARY_HELPER(Log10f,Log10f)
+#undef BF2_X87_FLOAT_LIBRARY_HELPER
+inline BF2_X87_LIBRARY_RESULT libAtan2f(float y,float x)
+{ return BF2_X87_LIBRARY_RESULT(libraryValue(libraryResult(transcendental::Op::Atan2f,x,y))); }
+inline float libAtan2fStored(float y,float x)
+{ return transcendental::toFloat(libraryResult(transcendental::Op::Atan2f,x,y)); }
+inline double libAtan2fStoredDouble(float y,float x)
+{ return transcendental::toDouble(libraryResult(transcendental::Op::Atan2f,x,y)); }
+inline BF2_X87_LIBRARY_RESULT libPowf(float x,float y)
+{ return BF2_X87_LIBRARY_RESULT(libraryValue(libraryResult(transcendental::Op::Powf,x,y))); }
+inline float libPowfStored(float x,float y)
+{ return transcendental::toFloat(libraryResult(transcendental::Op::Powf,x,y)); }
+inline double libPowfStoredDouble(float x,float y)
+{ return transcendental::toDouble(libraryResult(transcendental::Op::Powf,x,y)); }
+#define BF2_X87_DOUBLE_LIBRARY_HELPER(Name,Operation) \
+inline BF2_X87_LIBRARY_RESULT lib##Name(double a) { return BF2_X87_LIBRARY_RESULT(libraryValue(libraryResult(transcendental::Op::Operation,a))); } \
+inline double lib##Name##Stored(double a) { return transcendental::toDouble(libraryResult(transcendental::Op::Operation,a)); } \
+inline float lib##Name##StoredFloat(double a) { return transcendental::toFloat(libraryResult(transcendental::Op::Operation,a)); }
+BF2_X87_DOUBLE_LIBRARY_HELPER(Sin,ScalarSin)
+BF2_X87_DOUBLE_LIBRARY_HELPER(Cos,ScalarCos)
+BF2_X87_DOUBLE_LIBRARY_HELPER(Acos,Acos)
+BF2_X87_DOUBLE_LIBRARY_HELPER(Log,Log)
+#undef BF2_X87_DOUBLE_LIBRARY_HELPER
 #endif
 // Load exactly, round after each arithmetic operation, and narrow only at stores.
 template<class T> inline Real wide(T value)
@@ -143,7 +239,14 @@ template<class T> inline Operand wideExact(T value)
 // wideExact(): ExtendedFloat quiets the value itself, and the native arm leaves FLD to the compiler.
 template<class T> inline Operand wideQuiet(T value)
 {
+#if defined(BF2X87_NATIVE_EXTENDED)
+    // Keep FLD observable even when its only consumer is a store back to the
+    // input width. Otherwise optimization can preserve a signaling NaN's bits.
+    volatile Operand loaded = Operand(value);
+    return loaded;
+#else
     return Operand(value);
+#endif
 }
 #if defined(BF2X87_CLIENT_FLOAT)
 inline Real wideQuiet(float value)
@@ -244,6 +347,39 @@ inline Real div(Real a, Real b) { volatile Real r = a / b; return r; }
 inline float store(Real value) { volatile float r = static_cast<float>(value); return r; }
 inline double storeDouble(Real value) { volatile double r = static_cast<double>(value); return r; }
 #endif
+#if DEDICATED && !defined(_MSC_VER) && !defined(BF2X87_SOFT_EXTENDED) && !defined(BF2X87_CLIENT_FLOAT)
+// Arithmetic on a library result keeps the result type (see LibraryReal).
+#define BF2_X87_LIBRARY_BINARY(Name, Op) \
+inline LibraryReal Name(LibraryReal a, LibraryReal b) { return LibraryReal(Name(Real(a), Real(b))); } \
+inline LibraryReal Name(LibraryReal a, Real b) { return LibraryReal(Name(Real(a), b)); } \
+inline LibraryReal Name(Real a, LibraryReal b) { return LibraryReal(Name(a, Real(b))); } \
+inline LibraryReal operator Op(LibraryReal a, LibraryReal b) { return Name(a, b); } \
+inline LibraryReal operator Op(LibraryReal a, Real b) { return Name(a, b); } \
+inline LibraryReal operator Op(Real a, LibraryReal b) { return Name(a, b); }
+BF2_X87_LIBRARY_BINARY(add, +)
+BF2_X87_LIBRARY_BINARY(sub, -)
+BF2_X87_LIBRARY_BINARY(mul, *)
+BF2_X87_LIBRARY_BINARY(div, /)
+#undef BF2_X87_LIBRARY_BINARY
+inline LibraryReal operator-(LibraryReal a) { return LibraryReal(-Real(a)); }
+inline LibraryReal abs(LibraryReal a) { return LibraryReal(abs(Real(a))); }
+#endif
+
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 08382819..08382875 and 08166F0C..08166F4C: FSQRT leaves its
+// argument live for the unordered arm, which replaces the root with libm's
+// result after narrowing only the argument to the declared library width.
+inline Real rootFloat(Real argument)
+{
+    const Real result=squareRoot(argument);
+    return isNaN(result) ? wide(::sqrtf(store(argument))) : result;
+}
+inline Real rootDouble(Real argument)
+{
+    const Real result=squareRoot(argument);
+    return isNaN(result) ? wide(::sqrt(storeDouble(argument))) : result;
+}
+#endif
 
 // RendDX9 0x101C291B..0x101C2937: FPTAN keeps an extended transcendental result;
 // FDIVR rounds the cotangent before the aspect multiply. Do not round the tangent first.
@@ -339,10 +475,24 @@ inline float cotangentFromSinCos(float angle)
 inline bool unordered(Operand a, Operand b) { return isNaN(a) || isNaN(b); }
 inline bool ordered(Operand a, Operand b) { return !unordered(a,b); }
 inline void compare(Operand a, Operand b) { if (unordered(a,b)) std::feraiseexcept(FE_INVALID); }
+// [PLATFORM] The dedicated ELF uses FUCOM*/UCOMISS throughout (for example
+// Random::getNormal 0x08166ECE and collision culler 0x08372B52). PE images
+// also use FCOM; retain their signaling comparisons in client/MSVC arms.
+#if DEDICATED && !defined(_MSC_VER)
+inline bool less(Operand a, Operand b) { return ordered(a,b) && a < b; }
+inline bool lessEqual(Operand a, Operand b) { return ordered(a,b) && a <= b; }
+inline bool greater(Operand a, Operand b) { return ordered(a,b) && a > b; }
+inline bool greaterEqual(Operand a, Operand b) { return ordered(a,b) && a >= b; }
+#else
 inline bool less(Operand a, Operand b) { compare(a,b); return a < b; }
 inline bool lessEqual(Operand a, Operand b) { compare(a,b); return a <= b; }
 inline bool greater(Operand a, Operand b) { compare(a,b); return a > b; }
 inline bool greaterEqual(Operand a, Operand b) { compare(a,b); return a >= b; }
+#endif
+// FUCOMI/FUCOMPI leave unordered flags without FCOM's invalid exception for a
+// quiet NaN. Loading a signaling NaN remains the responsibility of wideQuiet.
+inline bool quietLess(Operand a, Operand b) { return !isNaN(a) && !isNaN(b) && a < b; }
+inline bool quietGreater(Operand a, Operand b) { return !isNaN(a) && !isNaN(b) && a > b; }
 inline bool notLess(Operand a, Operand b) { return !less(a,b); }
 inline bool greaterOrUnordered(Operand a, Operand b) { return !lessEqual(a,b); }
 

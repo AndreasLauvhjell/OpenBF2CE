@@ -142,7 +142,8 @@ const std::string& getEmptyString()
     return empty;
 }
 
-// ELF 0x48BA40; RendDX9.dll PE 0x10075430. Converts wide text using the active C locale. The existing error check tests count + 1,
+// BF2.exe 0x00431F50; dedicated PE 0x0040C840; ELF 0x083D1170.
+// RendDX9.dll 0x10075430; ELF 0x48BA40. Converts wide text using the active C locale. The existing error check tests count + 1,
 // so callers must not rely on it to reject every invalid conversion.
 std::string makeNarrow(const std::wstring& source)
 {

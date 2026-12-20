@@ -10,6 +10,7 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"                  // the root's +0x40 / +0x44
 #include "../Game/Objects/RotationalBundleLeaves.h"              // FloatingBundleTemplate's fields
 #include "../Math/LocalBoundingBox.h"                            // the lod-1 footprint
+#include "ResponseArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -74,10 +75,30 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
     if (getIsSleeping())                                                             // +0x11C
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 here=getAbsolutePosition(); // ELF 082A976A..082A977D saves all lanes across water query.
+#else
     const Vec3& here = getAbsolutePosition();                                        // +0x48
+#endif
     const float water = static_cast<IHeightmapCluster*>(heightmapCluster)
                             ->getWaterLevelInWorldCoords(here.x, here.z);            // +0x98
     const float hull = m_template->m_hullHeight;                                     // template +0x218
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082A9793..082A9833: live fraction builds blend; dry/depth tests reload its float copy.
+    using namespace response_arithmetic;
+    const Real fractionLive=div(add(sub(sub(wide(here.y),wide(hull)),wide(water)),wide(m_float238)),wide(hull));
+    const float fraction=store(fractionLive);
+    Real blend=-sub(mul(wide(hull),fractionLive),wide(m_floaterValue));
+    if (!greater(wide(1),blend)) blend=wide(1);
+    if (!greater(blend,wide(0))) blend=wide(0);
+    if (!(fraction<0)) return;
+    const float depth=fraction < -1 ? -1.0f : fraction;
+    const float maximum=store(mul(blend,wide(m_template->m_floatMaxLift)));
+    const float lift=store(add(mul(sub(wide(1),blend),wide(m_template->m_floatMinLift)),wide(maximum)));
+    const float weightedLift=store(mul(-wide(depth),wide(lift)));
+    const float buoyancy=store(div(mul(wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()),
+        wide(weightedLift)),wide(-9.8199997f)));
+#else
     const float fraction = (here.y - hull - water + m_float238) / hull;
 
     float blend = -(hull * fraction - m_floaterValue);
@@ -94,6 +115,7 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
                      + blend * m_template->m_floatMaxLift;                           // template +0x21C
     const float buoyancy = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()   // +0x20
                          * (-depth * lift) / -9.8199997f;
+#endif
 
     IObject* rootObject = getRootParent(m_object);
     if (!rootObject)
@@ -115,6 +137,18 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
     IPhysicsNode* rootNode = static_cast<IPhysicsNode*>(
         object_detail::LayoutAccess::physicsNode(rootObject));                       // object +0x44
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082A98C5..082A9972: reload the application point; area and drag numerator spill across calls.
+    const Vec3& applicationPoint=getAbsolutePosition();
+    const float verticalSpeed=rootNode->getTangentSpeed(applicationPoint).y;
+    const float area=store(mul(mul(getDragModLive(depth),wide(10)),wide(footprint)));
+    const float numerator=store(mul(wide(rootNode->getDrag()),wide(area)));
+    Real drag=div(wide(numerator),wide(rootNode->getMass()));
+    if (greater(wide(-2),drag)) drag=wide(-2);
+    else if (greater(drag,wide(2))) drag=wide(2);
+    const Vec3 force{0,store(add(mul(drag,wide(verticalSpeed)),wide(buoyancy))),0};
+    rootNode->addAccelerationAtAbsolutePosition(applicationPoint,force);
+#else
     const float verticalSpeed = rootNode->getTangentSpeed(at).y;                     // +0xA4
     const float area = getDragMod(depth) * 10.0f * footprint;                        // negative arg
     float drag = rootNode->getDrag() * area / rootNode->getMass();                   // +0xC4, +0xDC
@@ -128,6 +162,7 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
     force.y = drag * verticalSpeed + buoyancy;
     force.z = 0.0f;
     rootNode->addAccelerationAtAbsolutePosition(at, force);                          // +0x90
+#endif
 }
 
 } // namespace world

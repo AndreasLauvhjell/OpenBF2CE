@@ -23,6 +23,7 @@ ThrownAnimationComp::ThrownAnimationComp(ThrownAnimationCompTemplate* objectTemp
 {
 }
 
+// BF2.exe 0x0060C8C0; dedicated PE 0x005AB6E0; ELF D0 0x0827B580.
 ThrownAnimationComp::~ThrownAnimationComp()
 {
 }

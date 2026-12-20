@@ -1,6 +1,7 @@
 // Rotor lifecycle and visual rotation.
 
 #include "Rotor.h"
+#include "../../../Physics/MomentArithmetic.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include <string>
@@ -167,20 +168,34 @@ void Rotor::handleVisualUpdate(float deltaTime, float distance)
                 m_spinDownTimer = 3.0f;
                 m_spinDownSpeed = rate.z;
             }
+#if DEDICATED && !defined(_MSC_VER)
+            else if (!(m_spinDownTimer > 0.0f))
+#else
             else if (m_spinDownTimer <= 0.0f)
+#endif
             {
                 rate = Vec3::getZero();
             }
             else
             {
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 082ACAD5..082ACAEA: timer store does not narrow the spin-down quotient.
+                using namespace bf2x87;
+                rate.z=moment_arithmetic::rotorCoast(m_spinDownTimer,deltaTime,m_spinDownSpeed);
+#else
                 m_spinDownTimer -= deltaTime;
                 rate.z = m_spinDownTimer / 3.0f * m_spinDownSpeed;
+#endif
             }
 
             float speedMod;
             if (m_geomState == 0)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                if (bf2x87::greaterEqual(bf2x87::wide(engine->m_input),bf2x87::add(bf2x87::wide(t->m_changeLodAt),bf2x87::wide(t->m_tolerance))))
+#else
                 if (t->m_changeLodAt + t->m_tolerance <= engine->m_input)            // +0x1C4 PE +0x1DC
+#endif
                 {
                     void* geometry = m_geometry;                                     // +0x38
                     m_geomState = 1;
@@ -191,7 +206,11 @@ void Rotor::handleVisualUpdate(float deltaTime, float distance)
             }
             else if (m_geomState == 1)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                if (bf2x87::greaterEqual(bf2x87::sub(bf2x87::wide(t->m_changeLodAt),bf2x87::wide(t->m_tolerance)),bf2x87::wide(engine->m_input)))
+#else
                 if (t->m_changeLodAt - t->m_tolerance >= engine->m_input)
+#endif
                 {
                     void* geometry = m_geometry;
                     m_geomState = 0;
@@ -209,8 +228,15 @@ void Rotor::handleVisualUpdate(float deltaTime, float distance)
                 speedMod = t->m_rotationSpeedMod;
             }
 
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 082ACB4D..082ACB58: both products remain live through angle accumulation.
+            using namespace bf2x87;
+            float& angle=reinterpret_cast<float*>(&m_rotation)[t->m_rotationAxle];
+            angle=moment_arithmetic::rotorStep(angle,speedMod,rate.z,frameScale);
+#else
             reinterpret_cast<float*>(&m_rotation)[t->m_rotationAxle] +=
                 speedMod * rate.z * frameScale;
+#endif
             clipRotation(m_rotation, t->m_rotationAxle);
         }
 

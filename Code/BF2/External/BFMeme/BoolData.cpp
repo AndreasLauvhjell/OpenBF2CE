@@ -2,6 +2,7 @@
 // differing bodies read before recovery. Unlike Node, Data's28 slots are
 // complete; no partial-interface publication or callable frontier is needed.
 #include "BoolData.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include "Stream.h"
 #include "TypeDescriptor.h"
@@ -14,6 +15,9 @@ BoolData::~BoolData() {}
 TypeDescriptor* BoolData::getClassType()
 {
     // Independent counterA39928; descriptorA3992C has the complete eight slots.
+    // BF2.exe 0x0082DF30 addInstance.
+    // BF2.exe 0x0082DF40 removeInstance.
+    // BF2.exe 0x0082DF50 getInstanceCount.
     static ClassTypeDescriptor<BoolData, Data> type("dice::meme::BoolData");
     return &type;
 }
@@ -39,7 +43,7 @@ bool BoolData::setFloat(System*, float value)
 // BF2.exe 0x0082DC90
 bool BoolData::setString(System*, const char* value)
 {
-    m_value = _stricmp(value, "true") == 0 || std::strcmp(value, "1") == 0;
+    m_value = _stricmp(value, "true") == 0 || compareRuntimeStrings(value, "1") == 0;
     return true;
 }
 // BF2.exe 0x0082DD10
@@ -52,8 +56,7 @@ float BoolData::getFloat(System*)
 int BoolData::getCharacter(System*, int character)
 {
     const bool value = *reinterpret_cast<const unsigned char*>(&m_value) != 0;
-    if (static_cast<unsigned int>(character) >= (value ? 4u : 5u)) return 0;
-    return (value ? "true" : "false")[character];
+    return booleanCharacter(value, character);
 }
 
 #if defined(_M_IX86)

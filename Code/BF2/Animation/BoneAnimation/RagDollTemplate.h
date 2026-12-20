@@ -16,11 +16,21 @@
 #include "../../Math/Vec3.h"     // dice::hfe::Vec3 (typedef of Math::Vec3)
 #include "../../Math/Mat4.h"     // dice::hfe::Mat4 (makeInstance signature)
 #include "RagDoll.h"             // RagDoll::Particle - the template stores the prototypes
+#if DEDICATED && !defined(_MSC_VER)
+#include "../../Platform/X87Compat.h"
+#endif
 
 namespace dice {
 namespace anim {
 
 class Skeleton;          // Animation/BoneAnimation/Skeleton.cpp
+
+// [CHOSEN, not recovered] Native carrier for ELF ST0; PE images retain float.
+#if DEDICATED && !defined(_MSC_VER)
+using RagDollBoneDistance=bf2x87::Real;
+#else
+using RagDollBoneDistance=float;
+#endif
 
 class RagDollTemplate
 {
@@ -73,7 +83,7 @@ public:
     // Console-driven configuration (bound as the "RagDoll" console object)
     // Return types are [CHOSEN] void where the ELF leaves only residue in eax.
     void  addForce(int bone, const hfe::Vec3& force);
-    float getBoneDistance(int boneA, int boneB);
+    RagDollBoneDistance getBoneDistance(int boneA, int boneB);
     void  lockBone(int fromBone, int toBone);
     void  addParticle(int bone, float mass);
     std::list<Constraint>::iterator findConstraint(int particleA, int particleB);

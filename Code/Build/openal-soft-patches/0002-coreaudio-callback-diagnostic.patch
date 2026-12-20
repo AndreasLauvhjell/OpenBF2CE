@@ -1,0 +1,34 @@
+OpenBF2 change to OpenAL Soft 1.25.2, made 2026-12-10.
+
+Apple's AudioUnit headers annotate AURenderCallback as nonblocking. AppleClang 17+
+and Clang 20+ (the compilers upstream probes for function effects)
+diagnose the conversion of OpenAL Soft's playback and capture lambdas to
+that callback type. OpenAL Soft enables -Werror=function-effects even with
+ALSOFT_WERROR=OFF, preventing CoreAudio builds with the current SDK.
+Keep the diagnostic visible as a warning for this source file only. This
+does not claim that the callbacks satisfy the nonblocking annotation and
+does not change their instructions. Other backends and compilers retain
+their original options. This patch does not change the deployment target.
+
+This change is licensed under the same terms as OpenAL Soft (GNU Library General
+Public License, version 2 or any later version).
+
+Apply inside the extracted openal-soft-1.25.2 tree with: git apply -p1 <this file>
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1290,6 +1290,14 @@
+         list(APPEND ALC_SRCS alc/backends/coreaudio.cpp)
+         list(APPEND ALC_HDRS alc/backends/coreaudio.h)
+ 
++        # Changed by OpenBF2 on 2026-12-10: AudioUnit's nonblocking callback
++        # annotation diagnoses conversions from the existing lambdas. Keep
++        # that warning without imposing an unproven real-time annotation.
++        if(APPLE AND HAVE_WFUNCTION_EFFECTS)
++            set_source_files_properties(alc/backends/coreaudio.cpp PROPERTIES
++                COMPILE_OPTIONS "-Wno-error=function-effects")
++        endif()
++
+         # Some versions of OSX may need the AudioToolbox framework. Add it if
+         # it's found.
+         find_library(AUDIOTOOLBOX_LIBRARY NAMES AudioToolbox)

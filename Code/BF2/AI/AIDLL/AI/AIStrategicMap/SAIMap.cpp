@@ -37,7 +37,7 @@ class SecurityPredicate : public IAIInformationGridPredicate
 public:
     bool includeInformation(Information* information) const override
     {
-        return 0.1f > information->getSecurity();
+        return 0.1f > information->getSecurity(); // ELF 0036452C..0036453E compares the live return.
     }
 };
 
@@ -189,7 +189,7 @@ bool SAIMap::update(SAI* sai, double budget)
             Information* information = informationManager->getInformation(m_updateState->m_ids[index]);
             if (!information || information->isOfType(ITNoTemperature))
                 continue;
-            if (information->getSecurity() == 0.0f)
+            if (information->getSecurity() == 0.0f) // ELF 00363CF5..00363D06, unordered is nonzero.
                 continue;
             updateInformation(information, sai, buffer);
             int it;
@@ -197,7 +197,7 @@ bool SAIMap::update(SAI* sai, double budget)
                  secondary;
                  secondary = informationManager->getInformation(information->getSecondaryObject(it, m_side)))
             {
-                if (!secondary->isOfType(ITNoTemperature) && secondary->getSecurity() > 0.0f)
+                if (!secondary->isOfType(ITNoTemperature) && secondary->getSecurity() > 0.0f) // ELF 00363DF5..00363E04
                     updateInformation(secondary, sai, buffer);
             }
         }

@@ -5,6 +5,13 @@
 
 
 #include "Soldier.h"
+#include "../../../Platform/X87Compat.h"
+#include "../../../Physics/SoldierArithmetic.h"
+#include "../../../Physics/SoldierAnimationArithmetic.h"
+#include "../../../Physics/SoldierInputArithmetic.h"
+#include "../../../Physics/SoldierPlayerInputArithmetic.h"
+#include "../../../Physics/SoldierContactArithmetic.h"
+#include "../../../Physics/DragArithmetic.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include <cmath>
@@ -18,6 +25,7 @@
 #include "../Item.h"                       // IItemObject faces - addItem / enableItem / setActiveWeapon
 #include "../GenericFireArmTemplate.h"     // isSelectable / the gas-mask + NVG device flags
 #include "../Weapons/GenericFireArm.h"     // primary-vtable firearm calls
+#include <typeinfo>
 #include "../IItemTemplate.h"              // addWeapon's default-weapon match
 #include "../../../Core/Debug.h"           // the four attested Soldier.cpp Debug lines
 #include "../../../Scene/Object/ObjectUtil.h"   // world::updateFlagsRecursive
@@ -837,6 +845,7 @@ void Soldier::initNetworkableComp()
 
 
 // Releases the occupant, updates ragdoll and AI state, stops tinnitus and clears portal tracking.
+// BF2.exe 0x005A7180; dedicated PE 0x0054EF80; ELF 0x081A8090.
 void Soldier::exit()
 {
     m_isOccupied = false;                                                    // +0x1B0
@@ -871,6 +880,7 @@ void Soldier::exit()
 
 // Drops the kit, destroys soldier armor and releases the player from this body.
 // Clears man-down state and portal tracking; requires an armor component.
+// BF2.exe 0x005A9860; dedicated PE 0x00551020; ELF 0x081A8210.
 void Soldier::exitPlayer()
 {
     typedef object_detail::LayoutAccess L;
@@ -1174,6 +1184,7 @@ void Soldier::setSprintStaminaDissipationFactor(float f)
 
 // . SoldierSound is constructed unconditionally with the soldier;
 // retail therefore forwards without a null guard, just as the destructor does.
+// BF2.exe 0x005A8300: tail forward through SoldierSound at +2EC.
 void Soldier::stopDrowningSound()
 {
     m_soldierSound->stopDrowningSound();
@@ -1183,8 +1194,15 @@ void Soldier::stopDrowningSound()
 void Soldier::increaseSoldierCameraTransformation(float dx, float dy)
 {
     const float mod = getMouseSpeedMod();
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 081AA1B0..081AA1D8: neither product is narrowed before the angle store.
+    m_cameraYaw=soldier_arithmetic::cameraAngle(dx,mod,g_lookFactorX,m_cameraYaw);
+    m_cameraPitch=soldier_arithmetic::cameraAngle(mod,dy,g_lookFactorY,m_cameraPitch);
+#else
     m_cameraYaw   += dx * mod * g_lookFactorX;
     m_cameraPitch += mod * dy * g_lookFactorY;
+#endif
     updateCameraTransformation();
 }
 
@@ -1416,7 +1434,11 @@ float Soldier::getFireDelayAfterJump() const     { return m_fireDelayAfterJump; 
 // all - it is only ever read here. Firing is blocked after a jump AND after whatever +0x3B4 counts.
 bool Soldier::getCanFireWeapon() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::greaterOrUnordered(bf2x87::wide(m_fireDelayAfterJump),bf2x87::wide(0)))
+#else
     if (m_fireDelayAfterJump > 0.0f)
+#endif
         return false;
     return m_float3B4 <= 0.0f;
 }
@@ -1499,9 +1521,13 @@ void Soldier::playDamageAnimations()
     const int   bone         = armor->getLastHitBoneIndex();       // +0xB8
     const Mat4& movement     = getMovementMatrix();
 
+#if DEDICATED && !defined(_MSC_VER)
+    const bool frontHit=soldier_animation_arithmetic::hitFromFront(movement.m+8,hitDirection);
+#else
     const float alongForward = movement.m[8]  * hitDirection.x
                              + movement.m[9]  * hitDirection.y
                              + movement.m[10] * hitDirection.z;
+#endif
 
     const char* front;
     const char* back;
@@ -1516,7 +1542,11 @@ void Soldier::playDamageAnimations()
     }
 
     // >= 0 is back - see the header block.
+#if DEDICATED && !defined(_MSC_VER)
+    const char* const trigger=frontHit ? front : back;
+#else
     const char* const trigger = (alongForward >= 0.0f) ? back : front;
+#endif
 
     if (m_characterMode == 1)
         m_animationSystem3P->playPostTrigger(std::string(trigger), false);   // +0x20
@@ -1689,11 +1719,7 @@ void Soldier::triggerFootStepEffect(int material, int footMaterial)
               + transform.m[12] * transform.m[4])};
         static_cast<EffectBundle*>(effect)->setCollisionPlane(plane);
     }
-    // BF2.exe 0x4C4B60 selects the relative setter for an already parented object.
-    if (object_detail::LayoutAccess::parent(effect))
-        effect->setRelativeTransformation(transform);
-    else
-        effect->setAbsoluteTransformation(transform);
+    effect->setTransformation(transform);
     effect->init();
     effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);
 #endif
@@ -1909,6 +1935,7 @@ Soldier::~Soldier()
 }
 
 // Deletes the ragdoll and both owned skeleton/animation-system pairs, clearing their pointers.
+// BF2.exe 0x0061C9D0; bf2_w32ded.exe 0x005BC150; ELF 0x081B25C0.
 void Soldier::releaseAnimation()
 {
     if (m_ragDoll)
@@ -1984,6 +2011,13 @@ void Soldier::handleFrameUpdate(float deltaTime)
             skeleton->m_transforms[47].m[14]
         };
         const Mat4& absolute = getAbsoluteTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081AA9C3..081AAAEA multiplies by the identity scratch frame, with only
+        // translation copied from the queried absolute transform. Zero products remain observable.
+        Mat4 frame=Mat4::getIdentity();
+        frame.m[12]=absolute.m[12]; frame.m[13]=absolute.m[13]; frame.m[14]=absolute.m[14];
+        const auto world=soldier_contact_arithmetic::transformed(frame.m,local);
+#else
         Vec3 world;
         world.x = local.z * absolute.m[8]  + local.y * absolute.m[4]
                 + local.x * absolute.m[0]  + absolute.m[12];
@@ -1991,19 +2025,34 @@ void Soldier::handleFrameUpdate(float deltaTime)
                 + local.x * absolute.m[1]  + absolute.m[13];
         world.z = local.z * absolute.m[10] + local.y * absolute.m[6]
                 + local.x * absolute.m[2]  + absolute.m[14];
+#endif
 
         if (m_ragDoll->m_awake)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const auto factor=bf2x87::mul(bf2x87::wide(deltaTime),bf2x87::wide(*g_soldierManDownSpeedVar));
+            m_float318=soldier_animation_arithmetic::blend(world.x,m_float318,factor);
+            m_float31C[0]=soldier_animation_arithmetic::blend(world.y,m_float31C[0],factor);
+            m_float31C[1]=soldier_animation_arithmetic::blend(world.z,m_float31C[1],factor);
+#else
             const float factor = deltaTime * *g_soldierManDownSpeedVar;
             m_float318     = (world.x - m_float318)     * factor + m_float318;
             m_float31C[0] = (world.y - m_float31C[0]) * factor + m_float31C[0];
             m_float31C[1] = (world.z - m_float31C[1]) * factor + m_float31C[1];
+#endif
         }
 
+#if DEDICATED && !defined(_MSC_VER)
+        const auto rotationFactor=bf2x87::mul(bf2x87::wide(deltaTime),bf2x87::wide(*g_soldierManDownRotSpeedVar));
+        m_float324=soldier_animation_arithmetic::blend(bf2x87::wide(m_float330),m_float324,rotationFactor);
+        m_float328[0]=soldier_animation_arithmetic::blend(bf2x87::wide(m_float334[0]),m_float328[0],rotationFactor);
+        m_float328[1]=soldier_animation_arithmetic::blend(bf2x87::wide(m_float334[1]),m_float328[1],rotationFactor);
+#else
         const float rotationFactor = deltaTime * *g_soldierManDownRotSpeedVar;
         m_float324     = (m_float330     - m_float324)     * rotationFactor + m_float324;
         m_float328[0] = (m_float334[0] - m_float328[0]) * rotationFactor + m_float328[0];
         m_float328[1] = (m_float334[1] - m_float328[1]) * rotationFactor + m_float328[1];
+#endif
 
         if (m_ragDoll->m_settled && m_dword224 == 0)
             m_dword224 = WorldPref::getTickCount();
@@ -2118,8 +2167,14 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
     // 4. the explosion force
     if (m_explosionForceTime > 0.0f && (flags & 4u) == 0)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const auto remaining=bf2x87::sub(bf2x87::wide(m_explosionForceTime),bf2x87::wide(deltaTime));
+        m_explosionForceTime=bf2x87::store(remaining);
+        if (bf2x87::greaterEqual(bf2x87::wide(0),remaining))
+#else
         m_explosionForceTime -= deltaTime;
         if (m_explosionForceTime <= 0.0f)
+#endif
         {
             m_explosionForce.x = 0.0f;
             m_explosionForce.y = 0.0f;
@@ -2129,8 +2184,15 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
     }
     if (m_ragDoll)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        const Real square=add(add(mul(wide(m_explosionForce.x),wide(m_explosionForce.x)),
+            mul(wide(m_explosionForce.y),wide(m_explosionForce.y))),mul(wide(m_explosionForce.z),wide(m_explosionForce.z)));
+        if (greater(square,wide(0)))
+#else
         if (m_explosionForce.x * m_explosionForce.x + m_explosionForce.y * m_explosionForce.y
             + m_explosionForce.z * m_explosionForce.z > 0.0f)
+#endif
         {
             m_ragDoll->addForce(-2, m_explosionForce);      // ghost - see the hooks
             m_explosionForce.x = 0.0f;
@@ -2165,16 +2227,22 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
 
         if (m_pose == 2 && !soldierCanGoProne())
         {
-            if (m_requestedPose <= 1)
+            if (static_cast<unsigned int>(m_requestedPose) <= 1u)
             {
                 // crushed: prone somewhere prone is illegal pays drown damage every tick until he
                 // moves or dies. only while both pose timers are spent.
                 if (gameLogic && m_poseTimers[0] <= 0.0f && m_poseTimers[3] <= 0.0f)
                 {
-                    const float damage = 100.0f / *g_soldierDrownDamageVar * deltaTime;
+#if DEDICATED && !defined(_MSC_VER)
+                    const float damage=bf2x87::store(bf2x87::mul(bf2x87::div(bf2x87::wide(100),
+                        bf2x87::wide(*g_soldierDrownDamageVar)),bf2x87::wide(deltaTime)));
+#else
+                    // BF2.exe 005ABB88..005ABBAE; dedicated PE 00552E58..00552E7E.
+                    const float damage = (deltaTime / *g_soldierDrownDamageVar) * 100.0f;
+#endif
                     Vec3 at = getAbsolutePosition();
                     Vec3 zero;
-                    zero.x = 0.0f; zero.y = 0.0f; zero.z = 0.0f;
+                    zero.x = 0.0f; zero.y = 1.0f; zero.z = 0.0f;
                     gameLogic->giveDamage(this, damage, 0, 0, 0, -1, 0, 0, at, zero, 78,
                                           false, true, false);
                 }
@@ -2229,19 +2297,15 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         if (getOccupingPlayer() && m_characterMode != 1)
             std::abort();                                                       // as shipped
     }
-    else if (objectArmorComp(this)->getStatus() != 1)
-    {
-        if (getOccupingPlayer()->hasFirstPersonView())
-            setCharacterMode(0);
-        else
-            setCharacterMode(1);
-    }
-    else if (!getOccupingPlayer()->getIsManDown())
-    {
-        setCharacterMode(1);
-    }
     else
     {
+        // ELF 081AB679..081AB6A5 queries the view before the armor status.
+        const bool firstPerson=getOccupingPlayer()->hasFirstPersonView();
+        if (objectArmorComp(this)->getStatus()!=1) {
+            setCharacterMode(firstPerson ? 0 : 1);
+        } else if (!getOccupingPlayer()->getIsManDown()) {
+            setCharacterMode(1);
+        } else {
         if (m_characterMode)
         {
             if (ICameraObject* const camera = getOccupingPlayer()->getCamera())
@@ -2255,6 +2319,7 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         m_pose = 2;
         m_requestedPose = 2;
         updateSoldierSpawnPoint(static_cast<SoldierPose>(2));
+        }
     }
 
     // 7. the kit
@@ -2269,21 +2334,38 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         {
             if (m_currentAbility >= 0.0f)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const auto ability=bf2x87::add(bf2x87::wide(m_kit->getAbilityUpdate()),bf2x87::wide(m_currentAbility));
+                m_currentAbility=bf2x87::store(bf2x87::greater(ability,bf2x87::wide(1)) ? bf2x87::wide(1) : ability);
+#else
                 float ability = m_kit->getAbilityUpdate() + m_currentAbility;
                 if (ability > 1.0f)
                     ability = 1.0f;
                 m_currentAbility = ability;
+#endif
             }
             if (m_helmetTime > 0.0f)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const auto remaining=bf2x87::sub(bf2x87::wide(m_helmetTime),bf2x87::wide(deltaTime));
+                m_helmetTime=bf2x87::store(remaining);
+                if (bf2x87::greaterEqual(bf2x87::wide(0),remaining))
+#else
                 m_helmetTime -= deltaTime;
                 if (m_helmetTime <= 0.0f)
+#endif
                     dropHelmetFx();
             }
             if (m_timeToEnableWeapon > 0.0f)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const auto remaining=bf2x87::sub(bf2x87::wide(m_timeToEnableWeapon),bf2x87::wide(deltaTime));
+                m_timeToEnableWeapon=bf2x87::store(remaining);
+                if (bf2x87::greaterEqual(bf2x87::wide(0),remaining))
+#else
                 m_timeToEnableWeapon -= deltaTime;
                 if (m_timeToEnableWeapon <= 0.0f)
+#endif
                 {
                     m_timeToEnableWeapon = 0.0f;
                     if (m_activeItemIndex != -1)
@@ -2332,7 +2414,7 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
             {
                 volume = collision->m_strength < 0.0f ? 0.0f
                        : (collision->m_strength > 1.0f ? 1.0f : collision->m_strength);
-                m_soldierSound->dieHit(collision->m_material, 0.0f);
+                m_soldierSound->dieHit(collision->m_material, volume);
             }
             m_soldierSound->update(deltaTime, 0);
         }
@@ -2357,8 +2439,15 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
     {
         int material = -1;
         m_soldierSound->update(deltaTime, &material);
+#if !DEDICATED || !defined(_MSC_VER)
         if (!getLadderId() && !getGrapplingHookId())
-            triggerFootStepEffect(material, 5500);
+            // Client PE 005AC08C..005AC094; ELF 081ABB90. Dedicated PE omits the call.
+            triggerFootStepEffect(5500, material);
+#else
+        // Dedicated PE 00553336..0055334F retains just the two queries.
+        if (!getLadderId())
+            (void)getGrapplingHookId();
+#endif
     }
 
     if (SoldierResponsePhysics* const response = soldierResponsePhysics(this))
@@ -2427,7 +2516,12 @@ int Soldier::calcAmmoStatus()
     float current = 0.0f;
     float maximum = 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081AF7D1 calls the no-argument flat-vector accessor (+0x1C4).
+    std::vector<IObject*>& primary=*static_cast<std::vector<IObject*>*>(getWeapons());
+#else
     std::vector<IObject*>& primary = m_weapons[0];                  // getWeapons(0), +0x1D0
+#endif
     for (std::vector<IObject*>::iterator it = primary.begin(); it != primary.end(); ++it)
     {
         IWeaponObject* const weaponObject = static_cast<IWeaponObject*>(
@@ -2455,6 +2549,9 @@ int Soldier::calcAmmoStatus()
             current -= 1.0f;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    return soldier_arithmetic::ammoGauge(current,maximum);
+#else
     if (maximum < 1.0f)
         return 0;
 
@@ -2464,6 +2561,7 @@ int Soldier::calcAmmoStatus()
     else if (bar > 15.0f)
         bar = 15.0f;
     return static_cast<int>(std::floor(bar));
+#endif
 }
 
 // Returns true without a ragdoll; otherwise requires settlement and the configured tick delay.
@@ -2475,9 +2573,16 @@ bool Soldier::hasRagdollLanded() const
         return false;
     const SoldierTemplate* const objectTemplate =
         static_cast<const SoldierTemplate*>(getTemplate());
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 081B73EF..081B7439: saved unsigned tick narrows; current unsigned tick stays exact.
+    const float landedTick=soldier_arithmetic::landedThreshold(static_cast<unsigned int>(m_dword224),objectTemplate->m_ragdollLandedDelay);
+    return greater(wide(static_cast<unsigned int>(WorldPref::getTickCount())),wide(landedTick));
+#else
     const float landedTick = tickrate::ticksPerSecondF() * objectTemplate->m_ragdollLandedDelay   // template +632
                            + static_cast<float>(m_dword224);
     return static_cast<float>(WorldPref::getTickCount()) > landedTick;
+#endif
 }
 
 // Creates and initializes an item from templateName. The index argument is unused.
@@ -2699,11 +2804,15 @@ Vec3 Soldier::getSkeletonRayTestPoint(SkeletonRayTestPoint point)
     const float z = bone.m[14];
     const Mat4& absolute = getAbsoluteTransformation();
 
+#if DEDICATED && !defined(_MSC_VER)
+    return soldier_arithmetic::skeletonPoint(absolute.m,Vec3{x,y,z});
+#else
     Vec3 result;
     result.x = absolute.m[0] * x + absolute.m[4] * y + absolute.m[8]  * z + absolute.m[12];
     result.y = absolute.m[1] * x + absolute.m[5] * y + absolute.m[9]  * z + absolute.m[13];
     result.z = absolute.m[2] * x + absolute.m[6] * y + absolute.m[10] * z + absolute.m[14];
     return result;
+#endif
 }
 
 // Registers a weapon and groups it by primary, alternate or flare input.
@@ -2988,8 +3097,13 @@ bool Soldier::dropKit()
     }
     else
     {
-        transform.m[13] = reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
-                              ->getHeightInWorldCoords(transform.m[12], transform.m[14]);   // +0x6C
+#if DEDICATED && !defined(_MSC_VER)
+        transform.m[13] = bf2x87::store(reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
+                              ->getHeightInWorldCoords(transform.m[12], transform.m[14])); // ELF 081ADECB
+#else
+        transform.m[13] = static_cast<float>(reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
+                              ->getHeightInWorldCoords(transform.m[12], transform.m[14]));   // +0x6C
+#endif
         kit->setAbsoluteTransformation(transform);                           // +0x8C
     }
 
@@ -3317,6 +3431,18 @@ bool Soldier::enter(IPlayer* player)
     forward.y = 0.0f;
     forward.z = t.m[10];      // row 2, z
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081A7E02..081A7EF9: the normalization test spills, but its
+    // squared length and inverse do not. ACOSF takes a binary32 dot.
+    using namespace bf2x87;
+    forward=soldier_player_input_arithmetic::flattened(forward.x,forward.z,true);
+    Real dot=add(add(mul(wide(0),wide(forward.y)),mul(wide(0),wide(forward.x))),wide(forward.z));
+    if (greater(wide(-1),dot)) dot=wide(-1);
+    else if (greater(dot,wide(1))) dot=wide(1);
+    Real degrees=mul(wide(bf2x87::libAcosf(store(dot))),wide(57.295776f)); // ELF calls 081A7ECD
+    if (!greater(wide(forward.x),wide(0))) degrees=-degrees;
+    m_facingDegrees=store(degrees);
+#else
     const float lenSq = forward.x * forward.x + forward.z * forward.z;
     if (fabsf(lenSq - 1.0f) >= 1.1920929e-7f)      // already unit? leave it alone
     {
@@ -3342,6 +3468,7 @@ bool Soldier::enter(IPlayer* player)
     if (forward.x <= 0.0f)
         degrees = -degrees;
     m_facingDegrees = degrees;
+#endif
 
     // 7. tell the AI, if there is one listening.
     if (aiConnectionIsUp() && getOccupingPlayer())
@@ -3355,8 +3482,10 @@ bool Soldier::enter(IPlayer* player)
         eventManager->postEvent(static_cast<EventCategory>(3), 1, &payload, 0.0f);
     }
 
-    // 8. reset the per-body input latches. Backwards, 1 then 0 - dice's.
-    for (int i = 1; i >= 0; --i)
+    // 8. reset the per-body input latches.
+    // ELF 081A7F15 and both PEs (005A712B / 0054EF2B) visit the lower
+    // address first, then advance one FireButtonState.
+    for (int i=0;i!=2;++i)
         m_fireButtonState[i].reset();
 
     // THE argument order IS THE ELF'S: +0x1E4 first, then +0x1E0, then +0x1E8 - not the
@@ -3382,7 +3511,12 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
     ArmorGLComp* armor = objectArmorComp(this);
     // status 1 = destroyed. See the corrected note above.
     bool destroyed = false;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081ACDD7..081ACDE3 requires the component before dispatching any message.
+    if (armor->getStatus() == 1)
+#else
     if (armor && armor->getStatus() == 1)
+#endif
         destroyed = m_isOccupied;
 
     bool forwardToItem = false;
@@ -3417,10 +3551,16 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
             {
                 startManDownEffect();
                 occupant->setIsManDown(true);
+#if DEDICATED && !defined(_MSC_VER)
+                const int delay=soldier_input_arithmetic::manDownDelay(serverSettings->getManDownTime());
+                const unsigned tick=WorldPref::getTickCount();
+                occupant->setSpawnAtTick(soldier_input_arithmetic::manDownDeadline(delay,tick));
+#else
                 // seconds TO ticks: the setting is multiplied by 30 and added to the current tick.
                 occupant->setSpawnAtTick(
                     static_cast<int>(serverSettings->getManDownTime() * tickrate::ticksPerSecondF()
                                      + WorldPref::getTickCount()));
+#endif
                 if (aiConnectionIsUp())
                 {
                     SoldierAiPlayerPayload payload;
@@ -3431,7 +3571,12 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
             }
 
             // trace THE killer - but never yourself.
+#if DEDICATED && !defined(_MSC_VER)
+            armor=objectArmorComp(this);
+            IPlayer* killer = armor ? armor->getLastHitPlayer() : nullptr;
+#else
             IPlayer* killer = armor->getLastHitPlayer();
+#endif
 
             if (killer && killer->getIsAlive() && occupant != killer)
                 occupant->setTracePlayerId(armor->getLastHitPlayer()->getId());
@@ -3456,7 +3601,12 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
 #endif
             }
         }
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081ACF0E writes only the low byte of +2B4.
+        reinterpret_cast<unsigned char*>(&m_isManDown)[0]=1;
+#else
         m_isManDown = 1;
+#endif
         break;
     }
 
@@ -3464,7 +3614,12 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
         stopManDownEffect();
         if (!remote)
             m_soldierSound->revive();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081AD185 likewise preserves the other three bytes.
+        reinterpret_cast<unsigned char*>(&m_isManDown)[0]=0;
+#else
         m_isManDown = 0;
+#endif
         reviveAnimations();
         m_medicCalled = 0;
         m_timeToEnableWeapon = g_soldierTimeToEnableWeapon;      // ds:0x8AAD7AC
@@ -3549,6 +3704,23 @@ float Soldier::getPitchRecoil()
         return 0.0f;
     return weaponGetPitchRecoil(weapon);                        // +0xF8
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real Soldier::getRecoilExtended(bool pitch)
+{
+    // ELF 0x081AF120/0x081AF190 forward the weapon result without a store.
+    if (m_activeItemIndex==-1) return bf2x87::wide(0);
+    IObject* item=getItem(m_activeItemIndex);
+    if (!item) return bf2x87::wide(0);
+    auto* weapon=static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject));
+    if (!weaponHasRecoil(weapon)) return bf2x87::wide(0);
+    // [CHOSEN, not recovered] Native width dispatch; GenericFireArm is the
+    // shipped weapon implementation. Preserve the float API for other types.
+    if (typeid(*weapon)==typeid(GenericFireArm))
+        return static_cast<GenericFireArm*>(weapon)->getRecoilExtended(pitch);
+    return bf2x87::wide(pitch ? weapon->getPitchRecoil() : weapon->getYawRecoil());
+}
+#endif
 
 // Returns the configured movement speed for speedState; 7 selects the current state.
 // Requires a valid table index. An occupied soldier in pose 1 also applies the mouse-speed modifier.
@@ -3741,9 +3913,14 @@ bool Soldier::soldierCanGoProne()
     IHeightmapCluster* cluster = reinterpret_cast<IHeightmapCluster*>(heightmapCluster);
     const float water = cluster->getWaterLevelInWorldCoords(here);          // slot 39 +0x9C
 
+#if DEDICATED && !defined(_MSC_VER)
+    return soldier_arithmetic::canGoProne(radius,here.y,g_proneWaterClearance,
+        bf2x87::wide(water),m_poseTimers[0],m_poseTimers[3]);
+#else
     if (water <= radius + here.y - g_proneWaterClearance && m_poseTimers[0] <= 0.0f)
         return m_poseTimers[3] <= 0.0f;
     return false;
+#endif
 }
 
 // Updates stance from prone-toggle and crouch-hold input, arming transition timers.
@@ -3758,14 +3935,29 @@ void Soldier::updateSoldierPose(bool prone, bool crouch)
         if (m_poseInputLatch & 2)
             return;                                          // already handled this press
 
-        const int pose = m_pose;
-        const int fallback = (pose < 2) ? pose : 0;          // prone -> stand, otherwise keep
+        int pose = m_pose;
+        const int fallback = (
+#if DEDICATED && !defined(_MSC_VER)
+            static_cast<unsigned int>(pose)<2u
+#else
+            pose < 2
+#endif
+            ) ? pose : 0;          // prone -> stand, otherwise keep
         int requested = fallback;
 
-        if (pose != 2 || m_poseTimers[2] > 0.0f)
+        if (pose != 2 ||
+#if DEDICATED && !defined(_MSC_VER)
+            !bf2x87::greaterEqual(bf2x87::wide(0),bf2x87::wide(m_poseTimers[2])))
+#else
+            m_poseTimers[2] > 0.0f)
+#endif
         {
             if (soldierCanGoProne())
                 requested = 2;
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 081AEEEF..081AEEF7 reloads pose after the prone query.
+            pose=m_pose;
+#endif
         }
 
         m_requestedPose = requested;
@@ -3850,6 +4042,70 @@ void Soldier::updateTransformation()
 void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& forwardAxis,
                                  float strafeInput, const Vec3& strafeAxis, float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 081AE980..081AEE87. The pose blend and grounded speed stay live;
+    // the airborne node query spills speed before making the virtual call.
+    if (getIsSprinting() || m_isSwimming) strafeInput=0;
+    Real speed=wide(getSoldierSpeed(7));
+    if (greater(wide(m_poseChangeDuration),wide(m_poseChangeProgress))) {
+        const Real progress=add(wide(m_poseChangeProgress),wide(dt));
+        speed=soldier_arithmetic::poseSpeed(store(speed),m_soldierSpeed,progress,m_poseChangeDuration,m_poseChangeProgress);
+    }
+    float jumpSpeed=0;
+    if (inAir && m_float274<0 && m_float278>0) {
+        speed=mul(mul(wide(m_float278),wide(0.5f)),wide(g_jumpSpeedFactor));
+        jumpSpeed=store(speed);
+    }
+    const float fRate=forwardInput==0 ? g_inputReleaseRate : g_inputPressRate;
+    m_smoothedForward=store(soldier_arithmetic::smoothedInput(forwardInput,m_smoothedForward,fRate));
+    if (less(bf2x87::abs(wide(m_smoothedForward)),wide(0.001f))) m_smoothedForward=0;
+    const float sRate=strafeInput==0 ? g_inputReleaseRate : g_inputPressRate;
+    const Real strafe=soldier_arithmetic::smoothedInput(strafeInput,m_smoothedStrafe,sRate);
+    m_smoothedStrafe=store(strafe);
+    if (less(bf2x87::abs(strafe),wide(0.001f))) m_smoothedStrafe=0;
+    Vec3 dir=soldier_arithmetic::direction(forwardAxis,m_smoothedForward,strafeAxis,m_smoothedStrafe);
+    const Real directionSq=add(mul(wide(m_smoothedForward),wide(m_smoothedForward)),
+        mul(wide(m_smoothedStrafe),wide(m_smoothedStrafe)));
+    Real mag=squareRoot(directionSq);
+    if (isNaN(mag)) {
+        // ELF 081AEE30..081AEE4A spills speed across the SQRTF fallback.
+        speed=wide(store(speed));
+        mag=wide(::sqrtf(store(directionSq)));
+    }
+    if (greater(mag,wide(1))) {
+        const Real inverse=div(wide(1),mag);
+        dir.x=store(mul(wide(dir.x),inverse)); dir.y=store(mul(wide(dir.y),inverse)); dir.z=store(mul(wide(dir.z),inverse));
+    }
+    SoldierResponsePhysics* response=soldierResponsePhysics(this);
+    if (!response) abort();
+    if (inAir) {
+        if (m_float274<0 && m_float278>0) {
+            const float savedSpeed=store(speed);
+            PointPhysicsNode* node=soldierPhysicsNode(this);
+            const Vec3 before=node->getPositionalSpeed();
+            const float beforeHoriz=store(drag_arithmetic::root(add(add(mul(wide(before.z),wide(before.z)),wide(0)),
+                mul(wide(before.x),wide(before.x)))));
+            Vec3 added{store(mul(mul(wide(dir.x),wide(savedSpeed)),wide(g_speedToVelocity))),
+                store(mul(mul(wide(0),wide(savedSpeed)),wide(g_speedToVelocity))),
+                store(mul(mul(wide(dir.z),wide(savedSpeed)),wide(g_speedToVelocity)))};
+            node->addPositionalSpeed(added);
+            const Vec3 after=node->getPositionalSpeed();
+            const Real afterHoriz=drag_arithmetic::root(add(add(mul(wide(after.z),wide(after.z)),wide(0)),
+                mul(wide(after.x),wide(after.x))));
+            if (beforeHoriz>jumpSpeed && greater(afterHoriz,wide(beforeHoriz))) {
+                const Real k=div(wide(beforeHoriz),afterHoriz);
+                const Vec3 capped{store(mul(wide(after.x),k)),before.y,store(mul(wide(after.z),k))};
+                node->setPositionalSpeed(capped);
+            }
+        }
+    } else {
+        const Vec3 surface{store(mul(mul(wide(dir.x),speed),wide(g_speedToVelocity))),
+            store(mul(mul(wide(dir.y),speed),wide(g_speedToVelocity))),
+            store(mul(mul(wide(dir.z),speed),wide(g_speedToVelocity)))};
+        response->setSurfacePositionalSpeed(surface);
+    }
+#else
     if (getIsSprinting() || m_isSwimming)
         strafeInput = 0.0f;                                  // no strafing while sprinting/swimming
 
@@ -3945,6 +4201,7 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
         surface.z = dir.z * speed * g_speedToVelocity;
         response->setSurfacePositionalSpeed(surface);        // slot +0x88
     }
+#endif
 }
 
 // Blends the camera toward the pose's eye height and applies clamped look angles.
@@ -3963,9 +4220,16 @@ void Soldier::updateCameraTransformation()
 
     // the per-tick deltas ride on top of the stored angles
     float yaw   = m_cameraYaw + m_lookLeftRightAngle;                    // +0x210
+#if DEDICATED && !defined(_MSC_VER)
+    auto livePitch=bf2x87::add(bf2x87::wide(m_lookUpDownAngle),bf2x87::wide(m_cameraPitch));
+    if (bf2x87::greater(bf2x87::wide(-g_lookAngleLimits[1]),livePitch)) livePitch=bf2x87::wide(-g_lookAngleLimits[1]);
+    else if (bf2x87::greater(livePitch,bf2x87::wide(g_lookAngleLimits[1]))) livePitch=bf2x87::wide(g_lookAngleLimits[1]);
+    const float pitch=bf2x87::store(livePitch);
+#else
     float pitch = m_lookUpDownAngle + m_cameraPitch;                     // +0x208
     if (pitch < -g_lookAngleLimits[1])     pitch = -g_lookAngleLimits[1];
     else if (pitch > g_lookAngleLimits[1]) pitch =  g_lookAngleLimits[1];
+#endif
 
     // a ridden vehicle keeps the yaw inside its own limits
     IObject* vehicle = getUsedVehicle();
@@ -3980,6 +4244,18 @@ void Soldier::updateCameraTransformation()
             const float vehicleYawMax = pcoTemplate->getSeatRightRotationLimit();  // +0xC0
 
             const float lim = g_lookAngleLimits[0];
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 081AA7A3..081AA824 retains over for both the facing test and correction.
+            if (yaw>lim) {
+                const auto over=bf2x87::sub(bf2x87::wide(yaw),bf2x87::wide(lim));
+                if (bf2x87::greater(bf2x87::add(over,bf2x87::wide(m_facingDegrees)),bf2x87::wide(vehicleYawMax)))
+                    yaw=bf2x87::store(bf2x87::sub(bf2x87::wide(yaw),over));
+            } else if (yaw < -lim) {
+                const auto over=bf2x87::add(bf2x87::wide(lim),bf2x87::wide(yaw));
+                if (bf2x87::greater(bf2x87::wide(vehicleYawMin),bf2x87::add(over,bf2x87::wide(m_facingDegrees))))
+                    yaw=bf2x87::store(bf2x87::sub(bf2x87::wide(yaw),over));
+            }
+#else
             bool withinVehicle = true;
             float over = 0.0f;
 
@@ -3995,6 +4271,7 @@ void Soldier::updateCameraTransformation()
             }
             if (!withinVehicle)
                 yaw -= over;
+#endif
         }
     }
 
@@ -4027,24 +4304,35 @@ void Soldier::updateCameraTransformation()
     const Vec3& target = getPoseCameraPosition(pose);      // SoldierTemplate +424 + 12 * pose
 
     // ease the camera towards this pose's eye position
+#if DEDICATED && !defined(_MSC_VER)
+    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
+    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
+    out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
+#else
     out.m[12] = here.x + (target.x - here.x) * follow;
     out.m[13] = here.y + (target.y - here.y) * follow;
     out.m[14] = here.z + (target.z - here.z) * follow;
+#endif
 
     cameraObject->setRelativeTransformation(out);            // slot 59
 }
 
 
 // Processes a copy of input for look, movement, stance and firing without modifying the caller's input.
-// Skips destroyed soldiers. Active movement paths require camera, armor and physics components.
+// Destroyed bodies retain camera look updates. Active movement paths require camera, armor and physics components.
 void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
                                 float dt, unsigned int flags)
 {
     // 1. two decay timers, unless the caller asks for them to be held
     if (!(flags & 4u))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        soldier_player_input_arithmetic::decay(m_float274,dt);
+        soldier_player_input_arithmetic::decay(m_float278,dt);
+#else
         if (m_float274 > 0.0f) { m_float274 -= dt; if (m_float274 <= 0.0f) m_float274 = -1.0f; }
         if (m_float278 > 0.0f) { m_float278 -= dt; if (m_float278 <= 0.0f) m_float278 = -1.0f; }
+#endif
     }
 
     // 2. the delay gate: the entire rest of the tick is suppressed while it runs
@@ -4082,9 +4370,38 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     if (!armor)
         abort();
 
-    // status 1 = destroyed. A destroyed body does nothing further.
+    // Status 1 is destroyed: update camera look, then return.
     if (armor->getStatus() == 1)
+    {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081A9C25..081A9D08: a destroyed body still accepts camera input.
+        // X compares its stored product; Y compares its live product.
+        using namespace bf2x87;
+        Real x=mul(wide(mappedInput(filtered,io::PIMouseLookX)),wide(g_lookFactorX));
+        Real y=mul(wide(mappedInput(filtered,io::PIMouseLookY)),wide(g_lookFactorY));
+        if (greater(wide(0.001f),bf2x87::abs(wide(store(x))))) x=wide(0);
+        if (greater(wide(0.001f),bf2x87::abs(y))) y=wide(0);
+#else
+        // BF2.exe 005AF525..005AF5CE: X spills before its deadzone and addition.
+        float x=mappedInput(filtered,io::PIMouseLookX)*g_lookFactorX;
+        float y=mappedInput(filtered,io::PIMouseLookY)*g_lookFactorY;
+        if (std::fabs(x)<0.001f) x=0;
+        if (std::fabs(y)<0.001f) y=0;
+#endif
+        m_yawDeltaThisTick=0;
+        m_pitchDeltaThisTick=0;
+        m_facingDegrees=0;
+        m_float214=0;
+#if DEDICATED && !defined(_MSC_VER)
+        m_lookLeftRightAngle=store(add(x,wide(m_lookLeftRightAngle)));
+        m_lookUpDownAngle=store(add(y,wide(m_lookUpDownAngle)));
+#else
+        m_lookLeftRightAngle+=x;
+        m_lookUpDownAngle+=y;
+#endif
+        updateCameraTransformation();
         return;
+    }
 
     // Forward input to registered child objects. Null list entries are invalid.
     for (std::list<IObject*>::iterator it = m_playerInputs.begin();
@@ -4093,14 +4410,19 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         IObject* child = *it;
         if (!child)
             abort();                                         // dice's - a NULL entry
-        child->handlePlayerInput(player, filtered, dt, flags);
+        child->handlePlayerInput(player, input, dt, flags);
     }
 
     // 9. condition the action and movement axes
     float jumpAxis   = deadzoneAction(mappedInput(filtered, io::PIAction));    // bit 9
     float proneAxis  = deadzoneAction(mappedInput(filtered, io::PILie));       // bit 37
+#if DEDICATED && !defined(_MSC_VER)
+    float forwardAxis=soldier_player_input_arithmetic::axis(mappedInput(filtered,io::PIThrottle));
+    float strafeAxis=soldier_player_input_arithmetic::axis(mappedInput(filtered,io::PIYaw));
+#else
     float forwardAxis = conditionAxis(mappedInput(filtered, io::PIThrottle));  // bit 3
     float strafeAxis  = conditionAxis(mappedInput(filtered, io::PIYaw));       // bit 0
+#endif
 
     // A ONE-shot third-scaling: while +0x314 is set the forward axis is divided by three, and the
     // flag is cleared - so it costs exactly one tick and then stops.
@@ -4152,8 +4474,13 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     if (getOccupingPlayer())
     {
         const float mouseSpeedMod = getMouseSpeedMod();
+#if DEDICATED && !defined(_MSC_VER)
+        lookX=bf2x87::store(bf2x87::mul(bf2x87::wide(lookX),bf2x87::wide(mouseSpeedMod)));
+        lookY=bf2x87::store(bf2x87::mul(bf2x87::wide(lookY),bf2x87::wide(mouseSpeedMod)));
+#else
         lookX *= mouseSpeedMod;
         lookY *= mouseSpeedMod;
+#endif
     }
 
     // [CHOSEN, not recovered] A human's look axis holds the mouse counts of one tick, so the per-tick
@@ -4179,6 +4506,20 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         }
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x081A8F81..0x081A8FD0: yaw spills across pitch query;
+    // pitch's FSTS copy does not narrow the following angle addition.
+    float yawDelta;
+    bf2x87::Real pitchDeltaRegister;
+    {
+        // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
+        const recoil_settings::AimReadScope aimRead;
+        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
+        yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
+        pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
+    }
+    const float pitchDelta=bf2x87::store(pitchDeltaRegister);
+#else
     float yawRecoil;
     float pitchRecoil;
     {
@@ -4190,11 +4531,16 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     }
     const float yawDelta   = yawRecoil   + lookX;
     const float pitchDelta = pitchRecoil + lookY;
+#endif
     // BF2.exe 0x5AE335..0x5AE72B (ledger N2 17b) feeds the Falcon's "Recoil" force here; it needs a
     // device (archived, Code/Archive/NovintFalcon).
     m_pitchDeltaThisTick = pitchDelta;                                // +0x298
     m_yawDeltaThisTick = yawDelta;                                    // +0x294
+#if DEDICATED && !defined(_MSC_VER)
+    m_lookUpDownAngle=bf2x87::store(bf2x87::add(pitchDeltaRegister,bf2x87::wide(m_lookUpDownAngle)));
+#else
     m_lookUpDownAngle += pitchDelta;
+#endif
 #if !defined(_WIN32)
     {
         // [TEMP] BF2_LOOK_TRACE=1: per-call pitch inputs (sustained-fire view climb diagnosis).
@@ -4239,6 +4585,19 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     }
     else
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081A9B05..081A9B7C: FSTS publishes the side look, but both
+        // limit tests and the pending-turn assignment retain its live value.
+        const auto side=bf2x87::add(bf2x87::wide(yawDelta),bf2x87::wide(m_lookLeftRightAngle));
+        m_lookLeftRightAngle=bf2x87::store(side);
+        if (bf2x87::greaterEqual(side,bf2x87::wide(lookLimit))) {
+            if (vehicle) m_lookLeftRightAngle=lookLimit;
+            else m_float214=bf2x87::store(side);
+        } else if (bf2x87::greaterEqual(-bf2x87::wide(lookLimit),side)) {
+            if (vehicle) m_lookLeftRightAngle=-lookLimit;
+            else m_float214=bf2x87::store(side);
+        } else appliedYaw=0;
+#else
         m_lookLeftRightAngle += yawDelta;
         if (m_lookLeftRightAngle >= lookLimit)
         {
@@ -4258,12 +4617,25 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         {
             appliedYaw = 0.0f;
         }
+#endif
     }
 
     // PAY OUT THE pending turn AT A capped rate. The strict positive magnitude test also
     // preserves the retail NaN skip.
     if (std::fabs(m_float214) > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081A9088..081A90DB: keep the rate product and selected step live.
+        using namespace bf2x87;
+        const Real pending=wide(m_float214);
+        const Real requested=mul(greater(pending,wide(0)) ? wide(1) : wide(-1),wide(g_maxTurnRatePerTick));
+        const Real step=greater(requested,wide(0))
+            ? (!greater(requested,pending) ? requested : pending)
+            : (greater(requested,pending) ? requested : pending);
+        m_float214=store(sub(pending,step));
+        m_lookLeftRightAngle=store(sub(wide(m_lookLeftRightAngle),step));
+        appliedYaw=store(add(step,wide(appliedYaw)));
+#else
         const float sign = (m_float214 > 0.0f) ? 1.0f : -1.0f;
         const float requestedStep = sign * g_maxTurnRatePerTick;
         // never overshoot what is pending. The sign test is deliberately on the requested
@@ -4275,15 +4647,20 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         m_float214           -= step;
         m_lookLeftRightAngle -= step;
         appliedYaw           += step;
+#endif
     }
 
     // the facing angle Soldier::enter seeds - advanced, wrapped, then clamped to the vehicle
+#if DEDICATED && !defined(_MSC_VER)
+    m_facingDegrees=soldier_player_input_arithmetic::facing(m_facingDegrees,appliedYaw,vehicleYawMin,vehicleYawMax);
+#else
     m_facingDegrees += appliedYaw;                           // +0x1F0
     while (m_facingDegrees >=  360.0f) m_facingDegrees -= 360.0f;
     while (m_facingDegrees <= -360.0f) m_facingDegrees += 360.0f;
 
     if (m_facingDegrees < vehicleYawMin)      m_facingDegrees = vehicleYawMin;
     else if (m_facingDegrees > vehicleYawMax) m_facingDegrees = vehicleYawMax;
+#endif
 
     updateCameraTransformation();
 
@@ -4304,7 +4681,8 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
             abort();                                         // dice's
 
         // the swim state is the response physics' answer, not the soldier's own idea
-        m_isSwimming = response && response->m_isFloating;    // retail response +0xFB
+        // ELF 081A91BB; client PE 005AE98E; dedicated PE 00551841.
+        m_isSwimming=response->m_isFloating; // The response is required here.
         if (m_isSwimming && m_pose != SoldierPose_Swim)
         {
             m_requestedPose = SoldierPose_Swim;
@@ -4323,8 +4701,13 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 
         // the two movement axes come out of the movement matrix, flattened and normalised
         const Mat4& move = getMovementMatrix();
+#if DEDICATED && !defined(_MSC_VER)
+        Vec3 forwardDir=soldier_player_input_arithmetic::flattened(move.m[8],move.m[10],false);
+        Vec3 strafeDir=soldier_player_input_arithmetic::flattened(move.m[0],move.m[2],true);
+#else
         Vec3 forwardDir = normalisedXZ(move.m[8], move.m[10]);
         Vec3 strafeDir  = normalisedXZ(move.m[0], move.m[2]);
+#endif
 
         updateSpeedState();
 
@@ -4340,6 +4723,13 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
             if (response->m_feetContactNormal.y < 0.80000001f) // retail +0xC8
                 m_float274 = 0.5f;
 
+#if DEDICATED && !defined(_MSC_VER)
+            auto jump=soldier_player_input_arithmetic::jump(currentSpeed,forwardDir,strafeDir,g_jumpLengthFactor);
+            const float speed=getSoldierSpeed(7);
+            soldier_player_input_arithmetic::clipJump(jump,speed,g_jumpLengthFactor);
+            Vec3 jumpVelocity=jump.velocity;
+            jumpVelocity.y=bf2x87::store(bf2x87::mul(bf2x87::wide(6),bf2x87::wide(g_jumpFactor)));
+#else
             const float alongForward =
                 (currentSpeed.x * forwardDir.x + currentSpeed.y * forwardDir.y
                  + currentSpeed.z * forwardDir.z) * g_jumpLengthFactor;
@@ -4365,19 +4755,26 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
             }
 
             jumpVelocity.y = 6.0f * g_jumpFactor;
+#endif
             node->setLocalLinearSpeed(Vec3::getZero());
             node->setPositionalAcceleration(jumpVelocity);
             node->setPositionalSpeed(jumpVelocity);
 
+#if DEDICATED && !defined(_MSC_VER)
+            auto remaining=bf2x87::sub(bf2x87::wide(m_sprintState.m_stamina),bf2x87::wide(m_soldierTemplate->m_sprintLossAtJump));
+            if (!bf2x87::greater(remaining,bf2x87::wide(0))) remaining=bf2x87::wide(0);
+            const float stamina=bf2x87::store(remaining);
+#else
             float stamina = m_sprintState.m_stamina - m_soldierTemplate->m_sprintLossAtJump;
             if (stamina <= 0.0f)
                 stamina = 0.0f;
+#endif
             m_sprintState.setStamina(stamina);
         }
 
         // Grounded and swimming motion is a response-physics surface speed. Unsupported motion
         // uses the in-air steering arm. Skydiving is a third, distinct acceleration path.
-        if (hasGroundUnderFoot || m_isSwimming)
+        if ((response && response->m_byteFA) || m_isSwimming)
         {
             updateSoldierSpeed(false, forwardAxis, forwardDir,
                                strafeAxis, strafeDir, dt);
@@ -4389,7 +4786,11 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
             skydiveDirection.y = move.m[9];
             skydiveDirection.z = move.m[10];
             if (skydiveDirection.y > 0.0f)
+#if DEDICATED && !defined(_MSC_VER)
+                skydiveDirection=soldier_player_input_arithmetic::flattened(skydiveDirection.x,skydiveDirection.z,true);
+#else
                 skydiveDirection = normalisedXZ(skydiveDirection.x, skydiveDirection.z);
+#endif
 
             Vec3 acceleration;
             acceleration.x = skydiveDirection.x * g_skydiveSpeed;
@@ -4409,20 +4810,31 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         rotation.y = appliedYaw / dt;
         rotation.z = 0.0f;
         // SoldierPhysicsNode consumes only Y; typed dispatch preserves each platform's vtable ABI.
+#if DEDICATED && !defined(_MSC_VER)
+        soldierPhysicsNode(this)->setRotationalSpeed(rotation);
+#else
         node->setRotationalSpeed(rotation);
+#endif
         // BF2.exe 0x5AECE8..0x5AF3F6 (ledger N2 17b) feeds the Falcon's "CraftPhysics" forces here; they
         // need a device (archived, Code/Archive/NovintFalcon).
 
         // pose input, but only once the go-prone timer has expired
         bool proneReady = false;
-        if (wantsJump && m_pose == SoldierPose_Prone && m_poseTimers[2] <= 0.0f)
+        if (wantsJump && m_pose == SoldierPose_Prone
+#if DEDICATED && !defined(_MSC_VER)
+            && bf2x87::greaterEqual(bf2x87::wide(0),bf2x87::wide(m_poseTimers[2])))
+#else
+            && m_poseTimers[2] <= 0.0f)
+#endif
         {
             proneReady = true;
             m_poseTimers[1] = g_poseUpTimerA;
             m_float3B4      = g_poseUpTimerC;
         }
         const bool crouchHeld = (mappedInput(filtered, io::PICrouch) != 0.0f) || proneReady;
-        updateSoldierPose(wantsProne, crouchHeld);
+        // ELF 081A9772..081A97AA and PEs 005AF488..005AF4B1 /
+        // 00551C3C..00551C65 read the mapped prone axis again, without a deadzone.
+        updateSoldierPose(mappedInput(filtered,io::PILie)!=0.0f,crouchHeld);
     }
 
     // Common to both on-foot and parented paths in ELF 0x81A97AF onward.

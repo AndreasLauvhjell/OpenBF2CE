@@ -9,6 +9,7 @@
 #include "EntryMoveToObjectMediumSoldier.h"
 
 #include "InfanteryControl.h"
+#include "../AIUtils/MediumArithmetic.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAMoveTo.h"
@@ -47,6 +48,9 @@ using infantry_detail::normaliseInline;
 // normalises the right vector of an upright soldier too.
 bool EntryMoveToObjectMediumSoldier::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+#endif
     BAPAMoveTo* moveTo = static_cast<BAPAMoveTo*>(script);
     Information* info = informationManager->getInformation(bot->getCurrentEquipment());
     if (info == 0)
@@ -92,10 +96,15 @@ bool EntryMoveToObjectMediumSoldier::execute(BotScript* script, Bot* bot, bool& 
     const Vec3 ownPosition = info->getPosition();
     const Vec3& targetPosition = target->getPosition();
     (void)(targetPosition.z - ownPosition.z);
+#if DEDICATED && !defined(_MSC_VER)
+    Vec2 delta;
+    const float distance=medium_arithmetic::delta(goal,own,delta);
+#else
     Vec2 delta;
     delta.x = goal.x - own.x;
     delta.y = goal.y - own.y;
     const float distance = std::sqrt(delta.y * delta.y + delta.x * delta.x);
+#endif
     if (distance <= 0.01f)
     {
         done = false;
@@ -111,21 +120,36 @@ bool EntryMoveToObjectMediumSoldier::execute(BotScript* script, Bot* bot, bool& 
     transformation.m[11] = current.m[11];
     transformation.m[15] = current.m[15];
 
+#if DEDICATED && !defined(_MSC_VER)
+    const double timeIncrease=static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease();
+#else
     const float dt = static_cast<float>(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease());
+#endif
     bot->requestSoldierPose(SPStanding, false);
     float speed = mobile->getMaxSpeed();
     const SoldierPose pose = info->getSoldierPose();
     if (pose == SPCrouching)
+#if DEDICATED && !defined(_MSC_VER)
+        speed=bf2x87::store(wide(speed)*wide(0.5f));
+#else
         speed = speed * 0.5f;
+#endif
     else if (pose == SPLying)
+#if DEDICATED && !defined(_MSC_VER)
+        speed=bf2x87::store(wide(speed)*wide(0.25f));
+#else
         speed = speed * 0.25f;
+#endif
     else if (pose != SPStanding)
         speed = 0.0f;
 
     const Vec3& objectPosition = object->getPosition();
     Vec3 position;
-    position.y = objectPosition.y;
     Vec3 forward;
+#if DEDICATED && !defined(_MSC_VER)
+    medium_arithmetic::followSoldier(position,forward,objectPosition,delta,distance,timeIncrease,speed);
+#else
+    position.y = objectPosition.y;
     forward.z = delta.y / distance;
     forward.x = delta.x / distance;
     forward.y = 0.0f;
@@ -138,6 +162,7 @@ bool EntryMoveToObjectMediumSoldier::execute(BotScript* script, Bot* bot, bool& 
     }
     position.x = objectPosition.x + stepX;
     position.z = objectPosition.z + stepZ;
+#endif
 
     Vec3 up;
     up.x = up.y = up.z = 0.0f;
@@ -146,27 +171,50 @@ bool EntryMoveToObjectMediumSoldier::execute(BotScript* script, Bot* bot, bool& 
     float slope;
     static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment)
         ->getHeightAndNormalForObject(object, position, ground, up, slope);
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(currentHeight>ground) || !(wide(currentHeight)-wide(ground)>wide(slope)+wide(slope)))
+        position.y=bf2x87::store(wide(mobile->getLodHeight())+wide(ground));
+    else position.y=bf2x87::store(wide(currentHeight)-wide(slope));
+#else
     if (currentHeight <= ground || currentHeight - ground <= slope + slope)
         position.y = mobile->getLodHeight() + ground;
     else
         position.y = currentHeight - slope;
+#endif
 
     Vec3 right;
     if (pose == SPLying)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        position.y=bf2x87::store(wide(position.y)-wide(.5f));
+#else
         position.y = position.y - 0.5f;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        right=medium_arithmetic::crossNormal(up,forward,false);
+        forward=medium_arithmetic::crossNormal(right,up,true);
+#else
+#if DEDICATED && !defined(_MSC_VER)
+        right=medium_arithmetic::crossNormal(up,forward,true);
+#else
         right = crossInline(up, forward);
         normaliseInline(right);
+#endif
         forward = crossInline(right, up);
         normaliseInline(forward);
+#endif
     }
     else
     {
         up.x = 0.0f;
         up.y = 1.0f;
         up.z = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        right=medium_arithmetic::crossNormal(up,forward,true); // ELF 002BF64D: stored zero-test sum.
+#else
         right = crossInline(up, forward);
         normaliseInline(right);
+#endif
     }
     transformation.m[0] = right.x;
     transformation.m[1] = right.y;

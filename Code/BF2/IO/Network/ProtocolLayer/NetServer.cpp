@@ -1729,6 +1729,7 @@ void NetServer::shutDown()
 // Call shutDown first to join the thread and release sockets, buffers, streams and connections.
 // The connection map owns only its nodes. PacketFilter owns queued payloads and its classifier.
 // [PLATFORM] use typed deletion for the differing MSVC/Itanium destructor layouts.
+// BF2.exe 0x006B98A0; bf2_w32ded.exe 0x00664A20; ELF 0x08473BD0.
 NetServer::~NetServer()
 {
 }

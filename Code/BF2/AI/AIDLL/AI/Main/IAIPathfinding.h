@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "AIDllTypes.h"
+#include "../../../../Platform/AIExtendedReturn.h"
 
 namespace dice {
 namespace hfe {
@@ -157,7 +158,7 @@ public:
         virtual void setMinPolygonsInLeaf(int) = 0;                     //  4
         virtual int getMaxDepthInTree() const = 0;                            //  5
         virtual void setMaxDepthInTree(int) = 0;                        //  6
-        virtual float getMaxSlope() const = 0;                                //  7
+        virtual bf2x87::AIExtendedReturn getMaxSlope() const = 0;               //  7
         virtual void setMaxSlope(float) = 0;                            //  8
         virtual void setHeadClearance(float) = 0;                       //  9
         virtual float getHeadClearance() const = 0;                           // 10

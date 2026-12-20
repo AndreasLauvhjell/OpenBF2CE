@@ -12,6 +12,7 @@
 #include "../Main/AIRandom.h"
 #include "../AIBot/BotNavigation.h"
 #include "../AIBot/SensingAgent.h"
+#include "../AIUtils/MoveDirectionArithmetic.h"
 
 #include <cmath>
 
@@ -175,8 +176,14 @@ void BAPAMoveTo::setIsSprinting(Bot* bot, bool sprinting, const Vec3& point, uns
     if (target == 0xFFFFFFFFu) {
         bot->getSensingAgent()->setSprintFocus(point);
     } else {
+#if DEDICATED && !defined(_MSC_VER)
+        SensingAgent* const sensing = bot->getSensingAgent();
+        sensing->setSprintFocusTarget(target);
+        sensing->setSprintFocus(bapinline::vec3(0.0f, 0.0f, 0.0f));
+#else
         bot->getSensingAgent()->setSprintFocusTarget(target);
         bot->getSensingAgent()->setSprintFocus(bapinline::vec3(0.0f, 0.0f, 0.0f));
+#endif
     }
 }
 
@@ -204,6 +211,11 @@ float BAPAMoveTo::getMaxArriveSpeed()
 // obstacle code took over (dir untouched) or the bot keeps walking straight past the obstacle.
 bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* targetInfo, bool flag)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    using bf2x87::Real;
+    namespace arithmetic = move_direction_arithmetic;
+#endif
     const double now = bapinline::gameTime();
     if (now < m_nextDirTime) {
         dir = m_cachedDir;
@@ -212,10 +224,18 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
     m_cachedResult = true;
     m_nextDirTime = now + 0.0;
 
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const positionManager=informationManager;
+    const unsigned int equipmentHandle=bot->getCurrentEquipment();
+#endif
     Vec2 pos;
     pos.x = 0.0f;
     pos.y = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    vec3ToVec2XZ(positionManager->getInformation(equipmentHandle)->getPosition(),pos);
+#else
     vec3ToVec2XZ(bapinline::info(bot->getCurrentEquipment())->getPosition(), pos);
+#endif
 
     if (usesPathfinding()
         && (m_obstacle == 0xFFFFFFFFu || needsUpdate(m_avoidPoint, m_obstacle, m_obstacleRadius))) {
@@ -229,25 +249,42 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
             return true;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    const Real distSqr = arithmetic::difference(dir, target, pos);
+    float dist = bf2x87::store(bf2x87::rootFloat(distSqr));
+#else
     dir.x = target.x - pos.x;
     dir.y = target.y - pos.y;
     const float distSqr = dir.y * dir.y + dir.x * dir.x;
     float dist = std::sqrt(distSqr);
+#endif
     bool passing = false;
 
     Information* obstacle = bapinline::info(m_obstacle);
     if (!obstacle) {
         m_obstacle = 0xFFFFFFFFu;
     } else {
+#if DEDICATED && !defined(_MSC_VER)
+        const float toObsX=bf2x87::store(wide(m_obstaclePosition.x)-wide(pos.x));
+        const float toObsY=bf2x87::store(wide(m_obstaclePosition.y)-wide(pos.y));
+#else
         const float toObsX = m_obstaclePosition.x - pos.x;
         const float toObsY = m_obstaclePosition.y - pos.y;
         const float fromObsX = pos.x - m_obstaclePosition.x;
         const float fromObsY = pos.y - m_obstaclePosition.y;
+#endif
         unsigned int current = m_obstacle;
         // -0xE8(%ebp): also the left side of the "(r + 1)^2" test below (0x1D6535), not the target
         // distance (audit 2026-11-01).
+#if DEDICATED && !defined(_MSC_VER)
+        Vec2 fromObstacle;
+        const float obsDistSqr=bf2x87::store(arithmetic::difference(fromObstacle,pos,m_obstaclePosition));
+        const Real outerRadius=wide(m_obstacleRadius)+wide(1);
+        if (outerRadius*outerRadius < wide(obsDistSqr)) {
+#else
         const float obsDistSqr = fromObsY * fromObsY + fromObsX * fromObsX;
         if ((m_obstacleRadius + 1.0f) * (m_obstacleRadius + 1.0f) < obsDistSqr) {
+#endif
             current = 0xFFFFFFFFu;
             m_obstacle = 0xFFFFFFFFu;
         }
@@ -267,21 +304,43 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
         passing = isOwnTarget;
         if (current != 0xFFFFFFFFu) {
             if (!isOwnTarget && !m_avoiding) {
+#if DEDICATED && !defined(_MSC_VER)
+                passing = wide(toObsY)*wide(dir.y)+wide(toObsX)*wide(dir.x) < wide(0);
+                if (!passing && targetInfo && wide(dist)*wide(dist) <= wide(toObsY)*wide(toObsY)+wide(toObsX)*wide(toObsX))
+#else
                 passing = toObsY * dir.y + toObsX * dir.x < 0.0f;
                 if (!passing && targetInfo && dist * dist <= toObsX * toObsX + toObsY * toObsY)
+#endif
                     passing = true;
             }
             Vec2 obsPos;
             obsPos.x = 0.0f;
             obsPos.y = 0.0f;
             vec3ToVec2XZ(obstacle->getPosition(), obsPos);
+#if DEDICATED && !defined(_MSC_VER)
+            Vec2 drift;
+            if (arithmetic::difference(drift,m_obstaclePosition,obsPos) < wide(.25f)) {
+#else
             const float driftX = m_obstaclePosition.x - obsPos.x;
             const float driftY = m_obstaclePosition.y - obsPos.y;
             if (driftY * driftY + driftX * driftX < 0.25f) {
+#endif
                 Vec2 goal;
                 goal.x = 0.0f;
                 goal.y = 0.0f;
                 vec3ToVec2XZ(m_coordinate, goal);
+#if DEDICATED && !defined(_MSC_VER)
+                Vec2 goalDelta, obstacleDelta;
+                const float goalDistanceSqr=bf2x87::store(arithmetic::difference(goalDelta,goal,pos));
+                const Real goalToObs=bf2x87::rootFloat(arithmetic::difference(obstacleDelta,obsPos,goal));
+                const Real r=wide(m_obstacleRadius);
+                const Real reach=(r-goalToObs)+wide(.8f);
+                const bool goalClose=reach*reach > wide(goalDistanceSqr);
+                const Real radiusPlusOne=r+wide(1);
+                if ((m_avoiding && goalToObs <= r
+                     && (goalClose || (wide(m_avoidDistance) < r && radiusPlusOne*radiusPlusOne >= wide(obsDistSqr))))
+                    || ((!passing || isOwnTarget) && goalToObs <= r && goalClose)) {
+#else
                 const float toGoalX = goal.x - pos.x;
                 const float toGoalY = goal.y - pos.y;
                 const float goalToObs = length2(obsPos.x - goal.x, obsPos.y - goal.y);
@@ -291,20 +350,29 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
                 if ((m_avoiding && goalToObs <= r
                      && (goalClose || (m_avoidDistance < r && obsDistSqr <= (r + 1.0f) * (r + 1.0f))))
                     || ((!passing || isOwnTarget) && goalToObs <= r && goalClose)) {
+#endif
                     m_cachedDir = dir;
                     return true;
                 }
                 target = m_avoidPoint;
+#if DEDICATED && !defined(_MSC_VER)
+                dist=bf2x87::store(bf2x87::rootFloat(arithmetic::difference(dir,target,pos)));
+#else
                 dir.x = target.x - pos.x;
                 dir.y = target.y - pos.y;
                 dist = length2(dir.x, dir.y);
+#endif
             } else {
                 m_obstacle = 0xFFFFFFFFu;
             }
         }
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    if (getIsSprinting() && arithmetic::needsSprintFocus(target))
+#else
     if (getIsSprinting() && 1.1920929e-07f < std::fabs(target.y - 0.0f) + std::fabs(target.x - 0.0f))
+#endif
         setIsSprinting(bot, true, bapinline::vec3(target.x, 0.0f, target.y), 0xFFFFFFFFu);
 
     bool straight = true;
@@ -314,10 +382,20 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
         if (m_obstacle != 0xFFFFFFFFu && !passing && 0.5f < dist) {
             straight = false;
             Vec2 toAvoid;
+#if DEDICATED && !defined(_MSC_VER)
+            arithmetic::normalize(toAvoid,wide(m_avoidPoint.x)-wide(pos.x),wide(m_avoidPoint.y)-wide(pos.y),false);
+#else
             toAvoid.x = m_avoidPoint.x - pos.x;
             toAvoid.y = m_avoidPoint.y - pos.y;
             bapinline::normalize(toAvoid);
+#endif
             Vec2 toObs;
+#if DEDICATED && !defined(_MSC_VER)
+            arithmetic::normalize(toObs,wide(m_obstaclePosition.x)-wide(pos.x),wide(m_obstaclePosition.y)-wide(pos.y),true);
+            if (arithmetic::straight(toAvoid,toObs)) {
+                arithmetic::scale(dir,dist);
+            } else {
+#else
             toObs.x = m_obstaclePosition.x - pos.x;
             toObs.y = m_obstaclePosition.y - pos.y;
             bapinline::normalize(toObs);
@@ -325,22 +403,34 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
                 dir.x *= 1.0f / dist;
                 dir.y = (1.0f / dist) * dir.y;
             } else {
+#endif
                 // Step round the obstacle: from its centre through the point one unit towards the
                 // avoid point, out to m_avoidDistance.
                 Vec2 out;
+#if DEDICATED && !defined(_MSC_VER)
+                arithmetic::normalize(out,(wide(pos.x)+wide(toAvoid.x))-wide(m_obstaclePosition.x),
+                    (wide(pos.y)+wide(toAvoid.y))-wide(m_obstaclePosition.y),false);
+                arithmetic::normalize(dir,(wide(out.x)*wide(m_avoidDistance)+wide(m_obstaclePosition.x))-wide(pos.x),
+                    (wide(m_avoidDistance)*wide(out.y)+wide(m_obstaclePosition.y))-wide(pos.y),true);
+#else
                 out.x = (pos.x + toAvoid.x) - m_obstaclePosition.x;
                 out.y = (pos.y + toAvoid.y) - m_obstaclePosition.y;
                 bapinline::normalize(out);
                 dir.x = (out.x * m_avoidDistance + m_obstaclePosition.x) - pos.x;
                 dir.y = (m_avoidDistance * out.y + m_obstaclePosition.y) - pos.y;
                 bapinline::normalize(dir);
+#endif
             }
         }
     }
     if (straight) {
         if (0.001f < dist) {
+#if DEDICATED && !defined(_MSC_VER)
+            arithmetic::scale(dir,dist);
+#else
             dir.x *= 1.0f / dist;
             dir.y = (1.0f / dist) * dir.y;
+#endif
         } else {
             dir.x = 1.0f;
             dir.y = 0.0f;

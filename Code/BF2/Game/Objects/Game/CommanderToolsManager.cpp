@@ -1,6 +1,8 @@
 // Commander-tool state and event handling.
 
 #include "CommanderToolsManager.h"
+#include "../../../Platform/X87Compat.h"
+#include "CommanderArithmetic.h"
 
 #include "DropVehicle.h"
 #include "../../../Core/EventManager.h"
@@ -131,16 +133,36 @@ bool CommanderToolState::startScan()
 // half-open modulo expression are both shipped behavior.
 Vec3 CommanderToolState::CalculateRandomDropVehicleDeviation(int maximum, int minimum)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const int distance=commander_arithmetic::distance(bf2crt::rand(),maximum,minimum);
+    // ELF 080C797C..080C798E: FILD, FDIV by float 360, FMUL by double 6.28, one double store.
+    const double angle = commander_arithmetic::dropAngle(bf2crt::rand() % 360);
+    const double storedDistance=storeDouble(wide(distance)); // ELF 080C7991..080C7997
+    // ELF 080C79A0..080C79F8: four calls, with double spills of the first
+    // cosine, its product, the x difference and the second sine's product.
+    const double cosine = libCosStored(angle); // ELF calls 080C79A0
+    const double firstProduct = storeDouble(mul(wide(storedDistance), wide(cosine)));
+    const double xValue = storeDouble(sub(wide(firstProduct), mul(libSin(angle), wide(storedDistance)))); // ELF calls 080C79B7
+    const double secondProduct = storeDouble(mul(libSin(angle), wide(storedDistance))); // ELF calls 080C79CB
+    const Real zValue = add(mul(libCos(angle), wide(storedDistance)), wide(secondProduct)); // ELF calls 080C79DC
+    Vec3 result;result.y=0;result.x=store(wide(xValue));result.z=store(zValue);return result;
+#else
     const int distance = minimum + bf2crt::rand() % (maximum - minimum);
     const double angle = static_cast<double>(bf2crt::rand() % 360) / 360.0 * 6.28;
-    const double cosine = std::cos(angle);
-    const double sine = std::sin(angle);
+    const double cosine =
+std::cos
+(angle);
+    const double sine =
+std::sin
+(angle);
 
     Vec3 result;
     result.x = static_cast<float>(distance * cosine - distance * sine);
     result.y = 0.0f;
     result.z = static_cast<float>(distance * sine + distance * cosine);
     return result;
+#endif
 }
 
 // . The vertical line includes collision meshes and ignores Soldier
@@ -307,7 +329,11 @@ void CommanderToolState::findValidLandingPositionForDropVehicle(Vec3& position)
 
     IHeightmapCluster* const cluster =
         static_cast<IHeightmapCluster*>(heightmapCluster);
-    const float terrainHeight = cluster->getHeightInWorldCoords(position.x, position.z);
+#if DEDICATED && !defined(_MSC_VER)
+    const float terrainHeight = bf2x87::store(cluster->getHeightInWorldCoords(position.x, position.z)); // ELF 080C812C
+#else
+    const float terrainHeight = static_cast<float>(cluster->getHeightInWorldCoords(position.x, position.z));
+#endif
     const float waterHeight = cluster->getWaterLevelInWorldCoords(position);
     float landingHeight = waterHeight > terrainHeight ? waterHeight : terrainHeight;
 #if !defined(_WIN32)

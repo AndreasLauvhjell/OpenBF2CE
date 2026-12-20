@@ -155,6 +155,7 @@ class HookLinkTemplate : public SimpleObjectTemplate
 class LadderTemplate : public SimpleObjectTemplate                   // ELF 0x16C / PE 0x218
 {
 public:
+    LadderTemplate();
     BF2_TEMPLATE_LEAF(LadderTemplate);
     BF2_TEMPLATE_LEAF_IBASE;
 
@@ -166,9 +167,8 @@ private:
     friend class LadderContainer;
     friend class PlayerControlObject;
 
-    // ELF +0x168 / PE +0x214. The default member initializer is intentionally inline: retail emits
-    // no standalone LadderTemplate constructor symbol, while its factory still zeroes this word.
-    anim::IAnimationSystemTemplate* m_seatAnimationSystem = 0;
+    // ELF +0x168 / PE +0x214, owned by the template manager.
+    anim::IAnimationSystemTemplate* m_seatAnimationSystem;
 };
 
 class RopeLinkTemplate : public SimpleObjectTemplate
@@ -260,6 +260,10 @@ class DestroyableWindowsBundleTemplate : public BundleTemplate       // (0x1C0)
           BF2_TEMPLATE_LEAF(DestroyableWindowsBundleTemplate); BF2_TEMPLATE_LEAF_IBASE;   // refcount +0x17C
           virtual bool makeScript(io::IStream*);
           IObjectTemplate* getEffectTemplate(const LocalBoundingBox&);
+#if !DEDICATED
+          void setWindowSizeVector(Math::Vec3 value);
+          Math::Vec3 getWindowSizeVector() const;
+#endif
           /* 0x180 */ float       respawnDelay;              // ctor -1.0f - console `respawnDelay`
           /* 0x184 */ bool        clientHitDetection;        // ctor true  - console `clientHitDetection`
           /* 0x185 */ char        _pad185[3];

@@ -5,6 +5,9 @@
 
 #include "CarEngine.h"
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick engine factors
+#include "../../../Platform/X87Compat.h"
+#include "../../../Physics/EngineArithmetic.h"
+#include "../../../Physics/ResponseArithmetic.h"
 
 #include <cmath>
 #include <cstring>
@@ -120,6 +123,22 @@ void CarEngine::reset()
 // blends the pending gear ratio during clutch travel.
 void CarEngine::revDownEngine(float targetInput, float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0829F440..0829F58B; the ratio-minus-one test is unspilled.
+    using namespace engine_arithmetic;
+    if (!((greater(wide(m_input),wide(targetInput)) && greater(wide(m_input),wide(0))) ||
+          (greater(wide(targetInput),wide(m_input)) && less(wide(m_input),wide(0))))) return;
+    float inertia=*g_engineInertia2;
+    if (m_byte1DC) m_input=store(mul(wide(m_input),wide(0.9f)));
+    if (!signedLowByteIsNegative(m_template->getEngineType()) &&
+        !greaterEqual(wide(std::numeric_limits<float>::epsilon()),bf2x87::abs(sub(wide(m_gearChangeRatio),wide(1))))) {
+        const float input=m_input;
+        const float exponent=store(div(wide(dt),wide(m_template->m_gearChangeTime)));
+        m_input=store(mul(wide(bf2x87::libPowf(m_gearChangeRatio,exponent)),wide(input))); // ELF calls 0829F549
+    }
+    if (less(wide(std::fabs(m_rotationInput.z)),wide(0.05f))) inertia=*g_engineInertia3;
+    m_input=store(mul(wide(inertia),wide(m_input)));
+#else
     if (!((m_input > targetInput && m_input > 0.0f)
        || (targetInput > m_input && m_input < 0.0f)))
         return;
@@ -138,6 +157,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
     if (std::fabs(m_rotationInput.z) < 0.05f)
         inertia = *g_engineInertia3;
     m_input *= tickrate::perTickFactor(inertia);   // [CHOSEN] engine-inertia2/3 are per 30 Hz tick
+#endif
 }
 
 // , 117 B. Both values are classified into reverse, neutral or
@@ -161,8 +181,14 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     const bool skipSound = (flags & 4u) != 0;
     if (!skipSound && m_float1F4 > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const Real remaining=sub(wide(m_float1F4),wide(dt));
+        m_float1F4=store(remaining);
+        if (lessEqual(remaining,wide(0)))
+#else
         m_float1F4 -= dt;
         if (m_float1F4 <= 0.0f)
+#endif
         {
             m_float1F4 = -1.0f;
             updateFlags(0u, 0x800u);
@@ -200,9 +226,14 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
                     direction * m_rotationInput.z, maxAngle, defaultAngle);
                 attackSpeed = m_template->m_attackSpeed;
             }
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 082A04AE -> 082A045E stores the live map result in the angle field.
+            m_currentAngle=attackSpeed>0 ? bf2x87::store(mapWantedAngleToAngle(wantedAngle,dt,m_currentAngle,attackSpeed)) : wantedAngle;
+#else
             if (attackSpeed > 0.0f)
                 wantedAngle = mapWantedAngleToAngle(wantedAngle, dt, m_currentAngle, attackSpeed);
             m_currentAngle = wantedAngle;
+#endif
             // The shipped body reads acceleration.z again here rather than retaining direction.
             m_rotationInput.z = m_template->m_acceleration.z > 0.0f ? 1.0f : -1.0f;
         }
@@ -362,8 +393,13 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
 
     if (!m_byte208)
     {
+#if DEDICATED && !defined(_WIN32)
+        m_float1D4 = xRotationRatio; // ELF 0x0829F89A precedes the input store.
+#endif
         m_input = store(nextInput);
-        m_float1D4 = xRotationRatio; // [PLATFORM] ELF schedules this store before m_input; PE after
+#if !DEDICATED || defined(_WIN32)
+        m_float1D4 = xRotationRatio;
+#endif
     }
 
     // The compiler retains this pre-adjustment value through the clutch update and pending-change
@@ -401,7 +437,11 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
 
     if (pendingChange != 0 && m_soundInput <= 0.05f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        m_gear=engine_arithmetic::shiftedGear(m_gear,pendingChange);
+#else
         m_gear += pendingChange;
+#endif
         m_gearChange = 0;
     }
 
@@ -469,7 +509,11 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     if (m_lightSource)
     {
         const LightSourceTemplate* const lightTemplate =
+#if DEDICATED && !defined(_MSC_VER)
+            static_cast<const LightSourceTemplate*>(object_detail::LayoutAccess::objectTemplate(m_lightSource));
+#else
             static_cast<const LightSourceTemplate*>(m_lightSource->getTemplate());
+#endif
         if (lightTemplate->getAffectingType() == 2)
             static_cast<LightSource*>(m_lightSource)->setAttenuationIntensity(
                 store(add(mul(std::fabs(m_soundRpm),0.9f),0.1f))); // ELF 829FE21..829FE33
@@ -496,7 +540,11 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     const float water = heights->getWaterLevelInWorldCoords(waterX, waterZ);
     const float terrainZ = getAbsolutePosition().z;
     const float terrainX = getAbsolutePosition().x;
-    const float terrain = heights->getHeightInWorldCoords(terrainX, terrainZ);
+#if DEDICATED && !defined(_MSC_VER)
+    const float terrain = bf2x87::store(heights->getHeightInWorldCoords(terrainX, terrainZ)); // ELF 0829FB31
+#else
+    const float terrain = static_cast<float>(heights->getHeightInWorldCoords(terrainX, terrainZ));
+#endif
     IObject* const sprintRoot = getRootParent(this);
     IPhysicsNode* const sprintNode = static_cast<IPhysicsNode*>(
         object_detail::LayoutAccess::physicsNode(sprintRoot));

@@ -3,8 +3,10 @@
 
 #include "ObjectCache.h"
 
-#include <cstdio>                                  // the [TEMP] parented-push diagnostic
 #include <cstdlib>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
@@ -32,19 +34,12 @@ void ObjectCache::pushObject(IObject* object, unsigned int networkableId)
         return;
     if (object->getParent())                           // +0x28 - a child must never be pooled
     {
-        // [TEMP] [RETIRE-WHEN: warmup-green] the abort is the ELF's own; the print names the
-        // offender so the first cache-live boot's divergence can be read off the log instead of
-        // guessed. Remove the print (keep the abort) once the warm-up drains clean.
-        IObject* const parent = object->getParent();
-        std::fprintf(stderr,
-            "[TEMP] ObjectCache::pushObject PARENTED object: '%s' (cacheID %u, netKey %u) "
-            "parent '%s' (cacheID %u)\n",
-            object->getTemplate() ? object->getTemplate()->getName().c_str() : "<no template>",
-            object->getObjectCacheID(), networkableId,
-            parent->getTemplate() ? parent->getTemplate()->getName().c_str() : "<no template>",
-            parent->getObjectCacheID());
-        std::fflush(stderr);
+        // BF2.exe 0x72894F traps; ELF 0x830D8D0 aborts on this precondition.
+#if defined(_MSC_VER)
+        __debugbreak();
+#else
         std::abort();
+#endif
     }
 
     const unsigned int templateId = object->getTemplate()->getId();

@@ -4,6 +4,7 @@
 #include "../../Core/BuildConfig.h"
 #if !DEDICATED
 #include <new>
+#include "RuntimeStrings.h"
 namespace dice { namespace meme {
 class RuntimeObject;
 class TypeDescriptor
@@ -39,7 +40,7 @@ public:
     TypeDescriptor* getBaseType() override { return Base::getClassType(); }
     RuntimeObject* create() override
     {
-        void* allocation = ::operator new(sizeof(T)); // 737D60, no exception suppression
+        void* allocation = allocateRuntimeObject(sizeof(T)); // no exception suppression
         return allocation ? new(allocation) T : nullptr;
     }
     void addInstance() override { ++instanceCount; }

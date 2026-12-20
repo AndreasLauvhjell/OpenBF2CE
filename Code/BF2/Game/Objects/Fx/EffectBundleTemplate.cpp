@@ -76,7 +76,7 @@ void* EffectBundleTemplate::queryImplementation(unsigned int classId)
 }
 
 #if DEDICATED
-// Dedicated ELF 0x81FBDB0: xor eax. The client factory is in attested EffectBundle.cpp.
+// Dedicated ELF 0x081FBE00: xor eax. The client factory is in attested EffectBundle.cpp.
 IObject* EffectBundleTemplate::createObject() const
 {
     return 0;

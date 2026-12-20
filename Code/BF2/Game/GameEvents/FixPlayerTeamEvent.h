@@ -17,8 +17,8 @@ public:
     // attested: _ZN4dice3hfe18FixPlayerTeamEventC2EPNS0_5world7IPlayerES4_ is (IPlayer*, IPlayer*).
     // The second argument is the subject - see the header block.
     FixPlayerTeamEvent(world::IPlayer* localPlayer, world::IPlayer* player);
-    FixPlayerTeamEvent()
-        : m_playerTeamId(0), m_localPlayerTeamId(0), m_playerId(0), m_localPlayerId(0) {}
+    // The maker constructs only the base and derived vptr; payload awaits deserialization.
+    FixPlayerTeamEvent() {}
     virtual ~FixPlayerTeamEvent() {}
 
     virtual int  getType() const;                            // GEFixPlayerTeam (69)

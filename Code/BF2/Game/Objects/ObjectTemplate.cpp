@@ -226,6 +226,10 @@ const std::string& ObjectTemplate::getNetworkableInfo() const { return m_network
 
 void ObjectTemplate::setId(unsigned int v)   { m_templateId = v; }                 // +0x14
 unsigned int ObjectTemplate::getId() const   { return m_templateId; }
+// Returns the template flags. BF2.exe 0x00536ED8; bf2_w32ded.exe 0x00569830;
+// ELF 0x08117530. The PE leaves read this+0x48 and the ELF leaf reads this+0x18.
+// CameraTemplate tables 0x008E7510/0x007E21B0 slot 17 and ELF 0x088A53B0
+// establish this accessor across the destructor-slot difference.
 unsigned int ObjectTemplate::getFlags() const { return m_flags; }                  // +0x18
 
 ObjectTemplate::ComponentMap* ObjectTemplate::getComponentMap() { return &m_componentMap; }  // +0x1C

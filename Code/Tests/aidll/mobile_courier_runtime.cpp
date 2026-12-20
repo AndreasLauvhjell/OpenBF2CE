@@ -208,7 +208,7 @@ static int heightMapToken;
 AerialHeightMap* AerialHeightMap::m_instance =
     reinterpret_cast<AerialHeightMap*>(&heightMapToken);
 
-float AerialHeightMap::getAltitude(const Vec3& position)
+CoordinateScalar AerialHeightMap::getAltitude(const Vec3& position)
 {
     if (reinterpret_cast<void*>(this) != &heightMapToken)
         unexpected("AerialHeightMap instance");

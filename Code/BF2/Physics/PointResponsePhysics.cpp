@@ -1,6 +1,7 @@
 // Point collision responses against terrain and objects. [INFERRED] Source path.
 
 #include "PointResponsePhysics.h"
+#include "MomentArithmetic.h"
 
 #include <math.h>
 #include <float.h>
@@ -151,7 +152,12 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
         objectManager->getCameraInfo(&camera, 0, 0);
         Vec3 lineStart = start;
         const Vec3& cameraPosition = *reinterpret_cast<const Vec3*>(&camera.m[12]);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08364105..0x08364115 compares the unspilled distance return.
+        const bf2x87::Real distance=moment_arithmetic::closestDistance(cameraPosition,&end,&lineStart);
+#else
         const float distance = getClosestDistanceToLine(cameraPosition, &end, &lineStart);
+#endif
         if (s_debugLineDistance > distance)
             collisionManager->drawLine(end, lineStart, 0xFF0000FFu);
     }
@@ -181,6 +187,13 @@ void PointResponsePhysics::doResponse(IObject* object, IObject* other, const Vec
                                       IPhysicsNode*)
 {
     const Vec3& position = object->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x083643B8..0x083643F6: live differences and X/Y/Z square sum; compare before store.
+    using namespace moment_arithmetic;
+    const Real depthSq=squaredXYZ(difference(point,position));
+    if (!greater(depthSq,wide(m_contactDepthSq))) return;
+    m_contactDepthSq=store(depthSq);
+#else
     const float dx = point.x - position.x;
     const float dy = point.y - position.y;
     const float dz = point.z - position.z;
@@ -189,6 +202,7 @@ void PointResponsePhysics::doResponse(IObject* object, IObject* other, const Vec
         return;
 
     m_contactDepthSq = depthSq;
+#endif
     m_contactObject = other;
     m_contactPoint = point;
 
@@ -225,6 +239,15 @@ void PointResponsePhysics::checkVsTerrain(float dt)
     const Vec3& position = object->getAbsolutePosition();                 // slot 27
     IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(object));   // +0x44
     const Vec3& velocity = node->getLinearIntegrationVelocity();          // +0x16C
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08364536..0x0836457C: sweep stores do not replace the live subtraction operands.
+    using namespace moment_arithmetic;
+    const Vector step{mul(wide(dt),wide(velocity.x)),mul(wide(dt),wide(velocity.y)),
+        mul(wide(dt),wide(velocity.z))};
+    const Vec3 sweep=stored(step);
+    const Vec3 from{store(sub(wide(position.x),step.x)),store(sub(wide(position.y),step.y)),
+        store(sub(wide(position.z),step.z))};
+#else
     Vec3 sweep;
     sweep.x = dt * velocity.x;
     sweep.y = dt * velocity.y;
@@ -233,6 +256,7 @@ void PointResponsePhysics::checkVsTerrain(float dt)
     from.x = position.x - sweep.x;
     from.y = position.y - sweep.y;
     from.z = position.z - sweep.z;
+#endif
 
     Vec3 hitPoint;
     hitPoint.x = hitPoint.y = hitPoint.z = 0.0f;
@@ -246,6 +270,12 @@ void PointResponsePhysics::checkVsTerrain(float dt)
             from, position, hitPoint, hitFraction, hitNormal, material, true))
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0836461F..0x0836467B: X/Y/Z square sum and comparison remain extended.
+    const Real depthSq=squaredXYZ(difference(hitPoint,position));
+    if (!greater(depthSq,wide(m_contactDepthSq))) return;
+    m_contactDepthSq=store(depthSq);
+#else
     const float dx = hitPoint.x - position.x;
     const float dy = hitPoint.y - position.y;
     const float dz = hitPoint.z - position.z;
@@ -254,6 +284,7 @@ void PointResponsePhysics::checkVsTerrain(float dt)
         return;
 
     m_contactDepthSq = depthSq;
+#endif
     m_contactObject = 0;
     m_contactPoint = hitPoint;
     m_contactPosition = position;
@@ -268,25 +299,45 @@ void PointResponsePhysics::checkVsTerrain(float dt)
 
     if (material == 1)                                                    // the water surface
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0836479C: UCOMISS/JB takes the upward arm for unordered sweep too.
+        if (!greaterEqual(wide(0),wide(sweep.y)))
+#else
         if (0.0f < sweep.y)
+#endif
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_contactPoint.y=store(add(wide(0.001f),wide(m_contactPoint.y)));
+#else
             m_contactPoint.y = m_contactPoint.y + 0.001f;
+#endif
             m_underWaterDepth = 0.0f;
         }
         else
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_contactPoint.y=store(sub(wide(m_contactPoint.y),wide(0.001f)));
+#else
             m_contactPoint.y = m_contactPoint.y - 0.001f;
+#endif
             m_underWaterDepth = 0.001f;
         }
         return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08364740..0x08364797: water result stays live, unordered depth selects zero.
+    const Real depth=sub(wide(m_contactPoint.y),
+        wide(static_cast<IHeightmapCluster*>(heightmapCluster)->getWaterLevelInWorldCoords(m_contactPoint)));
+    m_underWaterDepth=less(depth,wide(0)) ? store(-depth) : 0.0f;
+#else
     const float depth = m_contactPoint.y
         - static_cast<IHeightmapCluster*>(heightmapCluster)->getWaterLevelInWorldCoords(m_contactPoint);
     if (0.0f <= depth)
         m_underWaterDepth = 0.0f;
     else
         m_underWaterDepth = -depth;
+#endif
     node->setUnderWater(m_underWaterDepth);                               // +0x108
 }
 
@@ -331,15 +382,43 @@ void PointResponsePhysics::solveImpulse(IPhysicsNode* node)
 
     if (otherNode->getIsSleeping())                                       // +0x11C
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08363B9B..0x08363BCC: X/Y then Z dot, negated and tested without a spill.
+        using namespace bf2x87;
+        const Real into=-add(add(mul(wide(m_contactNormal.x),wide(m_contactSpeed.x)),
+            mul(wide(m_contactNormal.y),wide(m_contactSpeed.y))),
+            mul(wide(m_contactNormal.z),wide(m_contactSpeed.z)));
+#else
         const float into = -(m_contactNormal.x * m_contactSpeed.x
                            + m_contactNormal.y * m_contactSpeed.y
                            + m_contactNormal.z * m_contactSpeed.z);
+#endif
         if (into > s_wakeSpeedThreshold)
             otherNode->setIsAwake();                                      // +0x130
     }
     if (otherNode->getIsSleeping())
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08363C03..0x08363CFB: (Y^2+X^2)+Z^2; unordered tests enter normalisation.
+    using namespace moment_arithmetic;
+    Vec3 negative{-m_contactSpeed.x,-m_contactSpeed.y,-m_contactSpeed.z};
+    const Real lengthSq=squared(load(negative));
+    if (!less(bf2x87::abs(sub(wide(1),lengthSq)),wide(FLT_EPSILON))) {
+        if (less(bf2x87::abs(lengthSq),wide(FLT_EPSILON))) negative={0,0,0};
+        else {
+            const Real inverse=div(wide(1),root(lengthSq));
+            negative={store(mul(wide(negative.x),inverse)),store(mul(wide(negative.y),inverse)),
+                store(mul(inverse,wide(negative.z)))};
+        }
+    }
+    const Vec3 direction{-negative.x,-negative.y,-negative.z};
+    const Real invMass=div(wide(1),wide(mass));
+    const Real nudge=wide(s_nudgeMagnitude);
+    const Vec3 acceleration{store(mul(mul(wide(negative.x),nudge),invMass)),
+        store(mul(mul(wide(negative.y),nudge),invMass)),
+        store(mul(invMass,mul(wide(negative.z),nudge)))};
+#else
     float nx = -m_contactSpeed.x;
     float ny = -m_contactSpeed.y;
     float nz = -m_contactSpeed.z;
@@ -369,6 +448,7 @@ void PointResponsePhysics::solveImpulse(IPhysicsNode* node)
     acceleration.x = nx * s_nudgeMagnitude * invMass;
     acceleration.y = ny * s_nudgeMagnitude * invMass;
     acceleration.z = invMass * (nz * s_nudgeMagnitude);
+#endif
 
     const Vec3& otherPosition = other->getAbsolutePosition();             // slot 27
     Vec3 relative;

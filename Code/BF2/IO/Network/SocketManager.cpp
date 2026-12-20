@@ -13,6 +13,7 @@
 #endif
 
 #include <cstring>
+#include <new>
 #include "NetworkLayer/Socket/UDPSocket.h"
 
 namespace {
@@ -33,35 +34,44 @@ SocketManager* socketManager = 0;
 
 // C1 0x847D410, 14 bytes: install the vptr, nothing else. There are no members to initialise.
 // BF2VoipServer.dll 0x1000A250
+// BF2.exe 0x006C4F50; bf2_w32ded.exe 0x006724B0.
 SocketManager::SocketManager()
 {
 }
 
-// D1 0x847D440, 27 B / D0 0x847D460, 40 B. The 27 bytes are the vptr restore and the frame; there
-// is no member teardown because there are no members.
+// ELF D1 0x847D440 / D0 0x847D460; no members require teardown.
+// BF2.exe 0x006C4F60; dedicated PE 0x006725B0.
 SocketManager::~SocketManager()
 {
+    close(); // ELF 0x847D452/0x847D475; both PEs inline close's WSACleanup.
 }
 
 // Initializes the socket subsystem. POSIX returns true without work.
-// [PLATFORM] Windows startup is a substitution that requests Winsock 2.2 and reports failure.
-// Calls are not deduplicated; close() does not balance WSAStartup with WSACleanup.
+// BF2.exe 0x006C4DA0 / dedicated PE 0x00672290 request Winsock 1.1.
 // BF2VoipServer.dll 0x1000A090; identity only, this voice copy differs from the current implementation
 bool SocketManager::init()                             // 0x847D490, read: `mov eax, 1`
 {
 #if defined(_WIN32)
     WSADATA wsaData;
-    if (::WSAStartup(MAKEWORD(2, 2), &wsaData) != 0)   // [PLATFORM] no ELF counterpart
+    if (::WSAStartup(MAKEWORD(1, 1), &wsaData) != 0)
         return false;
+    if (LOBYTE(wsaData.wVersion) != 1 || HIBYTE(wsaData.wVersion) != 1)
+    {
+        ::WSACleanup();
+        return false;
+    }
 #endif
     return true;
 }
 
-// close() is empty in the binary (5 bytes: frame in, frame out) and is left empty. The tempting
-// symmetry - a WSACleanup to pair the WSAStartup above - is not added: nothing in this tree calls
-// SocketManager::close(), so the pairing would be untested, and an unbalanced WSACleanup tears
-// Winsock down under live sockets. A process that exits without it loses nothing.
-void SocketManager::close()         { }                // empty in the binary
+// BF2.exe 0x006C4DE0 / dedicated PE 0x006722F0 tail-call WSACleanup.
+// ELF 0x847D4A0 has no socket-subsystem work.
+void SocketManager::close()
+{
+#if defined(_WIN32)
+    ::WSACleanup();
+#endif
+}
 bool SocketManager::isInitialized() { return true; }   // 0x847D7E0, read: `mov eax, 1`
 bool SocketManager::isLinkActive()  { return true; }   // 0x847D7F0, read: `mov eax, 1`
 
@@ -114,14 +124,14 @@ SocketManager* setSocketManager()
     return manager;
 }
 
-// Closes and deletes the socket-manager singleton, then clears its pointer.
-// The existing Windows close path does not balance WSAStartup.
+// Closes the singleton, frees its storage without destruction, then clears it.
+// BF2.exe 0x0068F076; ELF follows the same close-then-deallocate sequence.
 void shutdownSocketManager()
 {
     if (socketManager)                              // ds:0x8AC8C9C
     {
         socketManager->close();                     // vt +4
-        delete socketManager;                       // operator delete in the ELF, no dtor - see the header
+        ::operator delete(socketManager);
         socketManager = 0;
     }
 }

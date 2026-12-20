@@ -56,6 +56,22 @@ def load_auditor(path):
     return module
 
 
+def openal_sources(artifact, prefix, source):
+    """[CHOSEN, not recovered] Refuse stale EAX builds and carry exact LGPL sources."""
+    spec = importlib.util.spec_from_file_location("package_release", source / "Code/Build/package_release.py")
+    packager = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(packager)
+    stage = prefix / "share/openbf2/openal-soft"
+    info, archive, patches = packager.validate_openal_stage(stage, "linux", prefix / "lib/libopenal.so.1", "x86_64")
+    artifact.copy_data(stage / "COPYING", "share/licenses/OpenAL-Soft-COPYING.txt")
+    artifact.copy_data(archive, "share/licenses/" + archive.name)
+    for patch in patches:
+        artifact.copy_data(patch, "share/licenses/OpenAL-Soft-patches/" + patch.name)
+    notice = artifact.root / "lib/OpenAL-Soft-NOTICE.txt"
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(packager.openal_notice(info, "64-bit", "linux", "share/licenses"))
+
+
 def common_license_references(text):
     references = set()
     for name in re.findall(r"/usr/share/common-licenses/([A-Za-z0-9_.+-]+)", text):
@@ -330,6 +346,10 @@ def stage(args):
     engine.add_elf(engine_bin / "bf2_client", "bin/bf2_client", provenance=False)
     for name in ("libdxvk_d3d9.so.0", "libSDL3.so.0", "libopenal.so.1"):
         engine.add_library(name)
+    # Verify the SDK library before distributing a stripped/RPATH-adjusted copy.
+    require(engine.libraries["libopenal.so.1"].resolve() == (prefix / "lib/libopenal.so.1").resolve(),
+            "OpenAL must come from the SDK's patched EAX stage")
+    openal_sources(engine, prefix, args.engine_source.resolve())
     for name in ("vkd3d", "MojoShader"):
         require(name in catalog.dependencies, f"Missing native compiler provenance: {name}")
         engine.add_record(catalog.dependencies[name])

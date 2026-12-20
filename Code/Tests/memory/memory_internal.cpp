@@ -8,6 +8,12 @@
 #include <string>
 
 #include "MemoryInternal.h"
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#include <signal.h>
+#endif
 
 using namespace dice::hfe::memory;
 
@@ -208,6 +214,12 @@ void testAllocInfo()
 void testChunkPoolStatus()
 {
     char status[1024];
+#if defined(__linux__)
+    // The ELF has no load hook activating ChunkPools (Memory.cpp).
+    char* end = ChunkPools::getStatus(status);
+    CHECK(!ChunkPools::isActive());
+    CHECK_EQ_STR(std::string(status, end), "ChunkPools not activated\n");
+#else
     std::string expectedSizes, expectedCounts;
     const int sizes[] = {4, 8, 12, 16, 20, 24, 28, 32, 48, 58, 64, 68, 72, 76, 80, 84, 88};
     char cell[32];
@@ -226,6 +238,7 @@ void testChunkPoolStatus()
     CHECK(ChunkPools::isActive());
     CHECK_EQ_STR(std::string(status, end), "ChunkPools\n" + expectedSizes + "\n" + expectedCounts + "\n");
     bf_free(p);
+#endif
 }
 
 void testNameStats()
@@ -270,8 +283,8 @@ void testThreading()
     CHECK(event.wait(0));
     CHECK(thread.join());
     CHECK(thread.ran == 1);
-    CHECK(threadingCurrentThreadId() == currentThreadId());
-    CHECK(memoryCurrentThreadId() == currentThreadId());
+    // Threading has no retail thread-id helper. The three TU-local copies are
+    // exercised through retail_seams/access_check.cpp instead.
 }
 
 } // namespace
@@ -280,6 +293,61 @@ int main()
 {
 #if defined(_WIN32)
     ChunkPools::init(); // DllMain does this in the DLL; this executable links the objects
+#endif
+    // ELF 0x0804FE60 reads the zero-initialized byte; 0x0804FE70/80 do not change it.
+    CHECK(!CallStack::isInitialized());
+    CallStack::init();
+    CHECK(!CallStack::isInitialized());
+    CallStack::finish();
+    CHECK(!CallStack::isInitialized());
+    // ELF 0x0804FE90 and 0x0804FEA0 return zero without reading arguments.
+    CHECK(CallStack::build(nullptr, -1, -1) == 0);
+    CHECK(CallStack::getLoadedModules(nullptr, -1) == 0);
+    // ELF 0x0804FF78/88: old head returned, unlinked before its last free slot is used.
+    ChunkPool holder;
+    CHECK(holder.getNextFreePool() == nullptr);
+    MemoryPool slab;
+    slab.init(kPoolAlignment, 2 * kPoolAlignment);
+    holder.addToFreeList(&slab);
+    CHECK(holder.getNextFreePool() == &slab && holder.m_freeHead == &slab);
+    slab.m_numUsed = 1;
+    CHECK(holder.getNextFreePool() == &slab && holder.m_freeHead == nullptr && !slab.m_inFreeList);
+#if !defined(_WIN32)
+#  if defined(__linux__)
+    // ELF 0x08050714 tail-jumps pthread_self (also 0x0804F5B4/0x08051214).
+    CHECK(currentThreadId() == pthread_self());
+#  elif defined(__APPLE__)
+    // [CHOSEN, not recovered] Native equivalent of PE 0x10001DB0's numeric identity.
+    unsigned long long id = 0;
+    pthread_threadid_np(0, &id);
+    CHECK(currentThreadId() == id);
+    // PE 0x10001DD6/DA skips the null write for continuable errors.
+    memoryError(true, "continuable callback contract check");
+#  endif
+    for (bool continuable : {false, true}) {
+#  if !defined(__linux__)
+        if (continuable) continue; // PE 0x10001DDA: the continuable case above returns.
+#  endif
+        const pid_t child = fork();
+        CHECK(child >= 0);
+        if (child == 0) {
+            const rlimit limit = {0, 0};
+            setrlimit(RLIMIT_CORE, &limit);
+            memoryError(continuable, "callback contract check");
+            _exit(99);
+        }
+        if (child > 0) {
+            int status = 0;
+            CHECK(waitpid(child, &status, 0) == child);
+#  if defined(__linux__)
+            // ELF 0x08050726: abort for both values of continuable.
+            CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+#  else
+            // PE 0x10001DDC: !continuable writes through null (native protection fault).
+            CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV);
+#  endif
+        }
+    }
 #endif
     testFormatNumber();
     testHash();

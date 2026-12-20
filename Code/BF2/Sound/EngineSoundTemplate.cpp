@@ -3,9 +3,19 @@
 #include "EngineSoundTemplate.h"
 
 #include "../Game/Utility/Vars.h"
+#include <ostream>
 
 namespace dice {
 namespace hfe {
+
+// ELF 0x083F2600: emits only enabled flags, each followed by endl.
+void EngineSoundTemplate::serialize(std::ostream& stream)
+{
+    if (m_byte00)
+        stream << "ObjectTemplate.audio.newStyleAudio 1" << std::endl;
+    if (m_byte01)
+        stream << "ObjectTemplate.audio.transformationRelativeRoot 1" << std::endl;
+}
 
 // clear the two bools, then tail-call reset().
 EngineSoundTemplate::EngineSoundTemplate()

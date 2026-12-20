@@ -17,15 +17,69 @@
 #include <cfloat>
 #include <cmath>
 #include <sstream>
+#include <cstdint>
+#include <cstring>
+#include "../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
 namespace world {
 
+#if !DEDICATED
+namespace {
+void storeControlRegulation(Vec2& destination, const Vec2& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    destination.y = bf2x87::store(y);
+    std::memcpy(&destination.x, &x, sizeof(x));
+}
+}
+// BF2.exe 0x0052AE12; member names and source placement [INFERRED] from console callers.
+void PlayerControlObjectTemplate::setRegulateYaw(const Vec2& value) { storeControlRegulation(m_regulateYaw, value); }
+// BF2.exe 0x0052AF89.
+void PlayerControlObjectTemplate::setRegulatePitch(const Vec2& value) { storeControlRegulation(m_regulatePitch, value); }
+// BF2.exe 0x0052B100.
+void PlayerControlObjectTemplate::setRegulateRoll(const Vec2& value) { storeControlRegulation(m_regulateRoll, value); }
+// BF2.exe 0x0052B5E5.
+void PlayerControlObjectTemplate::setRegulateVerticalPos(const Vec2& value) { storeControlRegulation(m_regulateVerticalPos, value); }
+// BF2.exe 0x00529771; all three components load before the hidden result stores.
+Vec3 PlayerControlObjectTemplate::getAltSoldierExitPosition() const
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(m_altSoldierExitPosition.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(m_altSoldierExitPosition.y);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand x = bf2x87::wideQuiet(m_altSoldierExitPosition.x);
+    Vec3 result;
+    result.x = bf2x87::store(x);
+    result.y = bf2x87::store(y);
+    result.z = bf2x87::store(z);
+    return result;
+}
+#endif
+
 // ELF 0x081A0ED0: const set lookup at original +0x2C8.
 bool PlayerControlObjectTemplate::watchesTargetObjectType(int type) const
 {
     return m_targetObjectTypesToWatch.find(type) != m_targetObjectTypesToWatch.end();
+}
+
+// ELF 0x081A0F20: unique insertion into the set at +0x2C8.
+void PlayerControlObjectTemplate::addTargetObjectTypeToWatch(int type)
+{
+    m_targetObjectTypesToWatch.insert(type);
 }
 
 // Defined in Game/ModuleWorldObjTemplGame.cpp, their attested retail translation unit.
@@ -47,90 +101,77 @@ SeatTemplateInformation::SeatTemplateInformation()
 }
 
 // Initializes vehicle defaults, including neutral multipliers and out-of-world damage.
+// BF2.exe 0x005FBE50; dedicated PE 0x00597F10; ELF C2 0x0819E8A0.
 PlayerControlObjectTemplate::PlayerControlObjectTemplate()
+    : m_refCount3(1),
+      m_seatParent(),
+      m_soldierExitPosition(),
+      m_soldierExitRotation(),
+      m_nameTagOffset(),
+      m_ridingWithOffset(),
+      m_ridingWithDistMod(1.0f),
+      m_damageForBeingOutSideWorld(999999.0f),
+      m_dontClearTeamOnExit(false),
+      m_destroyOnExit(false),
+      m_dontAllowExit(false),
+      m_hasRestrictedExit(false),
+      m_altSoldierExitPosition(),
+      m_regWhenMinInput(1.0f),
+      m_regulateYawInput(64),
+      m_regulatePitchInput(64),
+      m_regulateRollInput(64),
+      m_regulateVerticalPosInput(64),
+      m_regulateYaw(),
+      m_regulatePitch(),
+      m_regulateRoll(),
+      m_regulateVerticalPos(),
+      m_maxVertRegAngle(10.0f),
+      m_noVertRegAngle(20.0f),
+      m_pcoId(-1),
+      m_pcoFlags(0),
+      _dword260(-1),
+      _string268(),
+      m_vehicleCategory(0),
+      m_controlsCategory(4),
+      m_vehicleType(26),
+      m_toolTipType(22),
+      m_artPos(false),
+      m_pcoPosIds(),
+      m_dirBarXScale(100.0f),
+      m_dirBarYScaleAbove(100.0f),
+      m_dirBarYScaleBelow(100.0f),
+      m_dirBarRotate(0.0f),
+      m_dirBarYScaleMax(0.0f),
+      m_dirBarYScaleMin(0.0f),
+      m_positionalSpeedModifier(1.0f),
+      m_disableSpawnPointsOnEnter(false),
+      m_vehicleCameraShake(-1),
+      m_vehicleFoV(0.0f),
+      m_toggleWeapon(false),
+      m_cockpitLod(0),
+      m_cockpitSubGeom(0),
+      m_soundFilter(""),
+      m_targetObjectTypesToWatch(),
+      m_shakeFactor(1.0f),
+      m_sprintRecoverTime(0.0f),
+      m_sprintDissipationTime(0.0f),
+      m_sprintLimit(0.0f),
+      m_sprintFactor(2.5f),
+      m_allowDucking(false),
+      m_disableInputWhileDucking(true),
+      m_autoUseAbility(false),
+      m_specialToggleWeaponInput(64),
+      m_listenerObstruction(0.0f),
+      m_groundContactVolume(0.0f),
+      m_damagedAmbientSoundLimit(0.5f),
+      m_crewKitIndex(-1),
+      m_maintainCameraOnExit(false),
+      m_maintainCameraOnEnter(false),
+      m_neverDrawAs1p(false),
+      m_isOpenVehicle(false),
+      m_boundingRadiusModifierWhenOccupied(0.0f)
 {
-    m_refCount3 = 1;                              // +384
-
-    m_soldierExitPosition.x = 0.0f; m_soldierExitPosition.y = 0.0f; m_soldierExitPosition.z = 0.0f;
-    m_soldierExitRotation.x = 0.0f; m_soldierExitRotation.y = 0.0f; m_soldierExitRotation.z = 0.0f;
-
-    m_nameTagOffset.x = 0.0f;    m_nameTagOffset.y = 0.0f;    m_nameTagOffset.z = 0.0f;      // 492..500
-    m_ridingWithOffset.x = 0.0f; m_ridingWithOffset.y = 0.0f; m_ridingWithOffset.z = 0.0f;   // 504..512
-
-    // ELF 0x819E958 (+0x208), BF2.exe 0x5FBEEB / dedicated PE 0x597FAB (+0x2D0).
-    m_damageForBeingOutSideWorld = 999999.0f;
-    m_ridingWithDistMod = 1.0f;
-
-    m_dontClearTeamOnExit = false;
-    m_destroyOnExit = false;
-    m_dontAllowExit = false;
-    m_hasRestrictedExit = false;
-
-    m_altSoldierExitPosition.x = 0.0f; m_altSoldierExitPosition.y = 0.0f;
-    m_altSoldierExitPosition.z = 0.0f;
-
-    m_regulateYawInput = 64;                      // the input-code defaults; 64 appears five times
-    m_regulatePitchInput = 64;
-    m_regWhenMinInput = 1.0f;
-    m_regulateRollInput = 64;
-    m_regulateVerticalPosInput = 64;
-    m_regulateYaw.x = 0.0f;         m_regulateYaw.y = 0.0f;
-    m_regulatePitch.x = 0.0f;       m_regulatePitch.y = 0.0f;
-    m_regulateRoll.x = 0.0f;        m_regulateRoll.y = 0.0f;
-    m_regulateVerticalPos.x = 0.0f; m_regulateVerticalPos.y = 0.0f;
-    m_maxVertRegAngle = 10.0f;
-    m_noVertRegAngle = 20.0f;
-
-    m_pcoFlags = 0;
-    _dword260 = -1;
-    m_pcoId = -1;
-    m_artPos = false;
-    // _string268: default-constructed (the ELF's _S_empty store).
-    m_toolTipType = 22;
-    m_vehicleCategory = 0;
-    m_controlsCategory = 4;
-    m_vehicleType = 26;
-
-    // m_pcoPosIds: default-constructed empty std::vector<int>.
-
-    m_dirBarXScale = 100.0f;
-    m_dirBarYScaleAbove = 100.0f;
-    m_dirBarYScaleBelow = 100.0f;
-    m_cockpitLod = 0;
-    m_cockpitSubGeom = 0;
-    m_dirBarRotate = 0.0f;
-    m_dirBarYScaleMax = 0.0f;
-    m_dirBarYScaleMin = 0.0f;
-
-    m_vehicleCameraShake = -1;
-    m_vehicleFoV = 0.0f;
-    m_positionalSpeedModifier = 1.0f;
-    m_disableSpawnPointsOnEnter = false;
-    m_toggleWeapon = false;
-
-    // m_soundFilter / m_targetObjectTypesToWatch: default-constructed (the ELF builds the empty
-    // string and the empty red-black tree by hand here).
-    m_sprintFactor = 2.5f;
-    m_specialToggleWeaponInput = 64;
-    m_damagedAmbientSoundLimit = 0.5f;
-    m_shakeFactor = 1.0f;
-    m_sprintRecoverTime = 0.0f;
-    m_sprintDissipationTime = 0.0f;
-    m_sprintLimit = 0.0f;
-    m_allowDucking = false;
-    m_disableInputWhileDucking = true;            // the one true bool default
-    m_autoUseAbility = false;
-    m_listenerObstruction = 0.0f;
-    m_groundContactVolume = 0.0f;
-    m_crewKitIndex = -1;
-    m_maintainCameraOnExit = false;
-    m_maintainCameraOnEnter = false;
-    m_neverDrawAs1p = false;
-    m_isOpenVehicle = false;
-    m_boundingRadiusModifierWhenOccupied = 0.0f;
-
-    // The ELF ctor's last store re-zeroes m_seatParent.seatAnimationSystem - already zero from the
-    // member ctor; preserved as this comment rather than a redundant statement.
+    m_seatParent.seatAnimationSystem = 0;
 }
 
 // The complete exit-transform accessor group. ELF 0x8181490..0x8181609 was read instruction for
@@ -208,6 +249,7 @@ void* PlayerControlObjectTemplate::queryInterface(unsigned int iid) const
 // teardown is a guarded manager release of the seat animation template. The container and string
 // destruction visible in the ELF is compiler-emitted for the real C++ members below. The same
 // ownership rule is independently visible in the Win32 LadderTemplate sibling at PE 0x59E6E0.
+// BF2.exe 0x005F9D60; dedicated PE 0x005976F0.
 PlayerControlObjectTemplate::~PlayerControlObjectTemplate()
 {
     if (m_seatParent.seatAnimationSystem)
@@ -653,6 +695,7 @@ IObject* LadderContainerTemplate::createObject() const
     return new LadderContainer(this);
 }
 
+// BF2.exe 0x005C1D00; bf2_w32ded.exe 0x0059E820; ELF 0x0818D350.
 LadderContainerTemplate::~LadderContainerTemplate()
 {
 }
@@ -729,6 +772,7 @@ ZiplineContainerTemplate::ZiplineContainerTemplate()
     updateFlags(0x40, 0);
 }
 
+// BF2.exe 0x005DAEA0; bf2_w32ded.exe 0x0057EF20; ELF 0x081D6FB0.
 ZiplineContainerTemplate::~ZiplineContainerTemplate() {}
 
 unsigned int ZiplineContainerTemplate::getClassID() const { return CID_ZiplineContainerTemplate; }
@@ -771,6 +815,7 @@ GrapplingHookRopeContainerTemplate::GrapplingHookRopeContainerTemplate()
     updateFlags(0x40, 0);
 }
 
+// BF2.exe 0x005D4580; bf2_w32ded.exe 0x005795A0; ELF 0x08182300.
 GrapplingHookRopeContainerTemplate::~GrapplingHookRopeContainerTemplate() {}
 
 unsigned int GrapplingHookRopeContainerTemplate::getClassID() const

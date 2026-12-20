@@ -27,6 +27,7 @@ public:
     virtual unsigned int getClassID() const;               // +0x10
     virtual void* queryImplementation(unsigned int cid);   // +0x50
     // ELF 0x08183360 / dedicated PE 0x0058F520: creates the carryable item with this template.
+    // BF2.exe 0x005F1860; bf2_w32ded.exe 0x0058F520.
     virtual IObject* createObject() const { return new Item(this); }
 
     virtual void setItemIndex(int itemIndex);

@@ -1,5 +1,6 @@
 
 #include "MapProperties.h"
+#include "../../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2FE200, __tcf_0 0x2FE260, _GLOBAL__I 0x2FE290).
@@ -28,17 +29,28 @@ MapProperties::~MapProperties()
 // for slope semantics; the material argument is ignored.
 bool MapProperties::isValidGroundMesh(const Vec3& normal, unsigned char /*material*/) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 002FE119..002FE11D: SETBE also accepts unordered operands.
+    return !(m_maxSlopeCos > normal.y);
+#else
     return m_maxSlopeCos <= normal.y;
+#endif
 }
 
 // ELF 0x2FE130 / 0x2FE160. Stores maximum slope as a cosine. The getter clamps it to [-1, 1] before acosf
 // and returns the resulting angle in radians.
 void MapProperties::setMaxSlope(float radians)
 {
-    m_maxSlopeCos = cosf(radians);
+    m_maxSlopeCos =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 002FE14A
+#else
+cosf
+#endif
+(radians);
 }
 
-float MapProperties::getMaxSlope() const
+bf2x87::AIExtendedReturn MapProperties::getMaxSlope() const
 {
     float cosine = m_maxSlopeCos;
     if (cosine < -1.0f)
@@ -46,7 +58,13 @@ float MapProperties::getMaxSlope() const
     else if (cosine > 1.0f)
         cosine = 1.0f;
 
-    return acosf(cosine);
+    return
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosf // ELF 002FE197
+#else
+acosf
+#endif
+(cosine);
 }
 
 // ELF 0x2FE1B0.

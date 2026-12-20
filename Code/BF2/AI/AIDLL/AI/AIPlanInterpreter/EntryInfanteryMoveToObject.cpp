@@ -9,6 +9,7 @@
 #include "EntryInfanteryMoveToObject.h"
 
 #include "InfanteryControl.h"
+#include "../AIUtils/DecisionArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAMoveTo.h"
 #include "../AIKnowledge/Information.h"
@@ -80,7 +81,11 @@ bool EntryInfanteryMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, 
 
     // BotMain +0x21C/+0x218/+0x220/+0x22C/+0x228, named as in AIBot/BotMain.h
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+    if (decision_arithmetic::elapsedLess(now, botMain->getTimeOfLastFailedStaticSkyAttack(), 1.5))
+#else
     if (now - botMain->getTimeOfLastFailedStaticSkyAttack() < 1.5)
+#endif
     {
         botMain->setTimeOfLastFailedStaticAttack(now);
     }

@@ -11,6 +11,7 @@
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../LandingGearTemplate.h"
 #include "../ObjectLayoutAccess.h"
+#include "../../../Physics/MomentArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -72,18 +73,37 @@ void LandingGear::handleUpdate(float deltaTime, unsigned int flags)
     const bool fullUpdate = m_lastFullUpdateTick < fullUpdateCutoff;
     m_lastFullUpdateTick = static_cast<unsigned int>(WorldPref::getTickCount());
 
+#if DEDICATED && !defined(_MSC_VER)
+    const LandingGearTemplate* objectTemplate=static_cast<const LandingGearTemplate*>(
+        object_detail::LayoutAccess::objectTemplate(this));
+#else
     const LandingGearTemplate* objectTemplate =
         static_cast<const LandingGearTemplate*>(getTemplate());
+#endif
     const Vec3 position = getAbsolutePosition();
 
     IHeightmapCluster* const cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
+#if DEDICATED && !defined(_MSC_VER)
+    float clearance=bf2x87::store(bf2x87::sub(bf2x87::wide(position.y),
+        cluster->getHeightInWorldCoords(position.x,position.z)));
+#else
     float clearance = position.y - cluster->getHeightInWorldCoords(position.x, position.z);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace moment_arithmetic;
+    // ELF 082A88BD..082A88D0: only the terrain difference spills before selection.
+    const Real waterClearance = sub(wide(position.y),
+        wide(cluster->getWaterLevelInWorldCoords(position.x, position.z)));
+    if (greater(wide(clearance),waterClearance)) clearance=store(waterClearance);
+    Real speedSquared=wide(0);
+#else
     const float waterClearance =
         position.y - cluster->getWaterLevelInWorldCoords(position.x, position.z);
     if (clearance > waterClearance)
         clearance = waterClearance;
 
     float speedSquared = 0.0f;
+#endif
     IObject* const root = getRootParent(this);                          // shipped: unguarded result
     IPhysicsNode* const rootPhysics = static_cast<IPhysicsNode*>(
         object_detail::LayoutAccess::physicsNode(root));
@@ -114,11 +134,20 @@ void LandingGear::handleUpdate(float deltaTime, unsigned int flags)
         }
 
         const Vec3& speed = rootPhysics->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 082A898C..082A89A0: the speed norm is live across both threshold tests.
+        speedSquared=squaredXYZ(load(speed));
+#else
         speedSquared = speed.x * speed.x + speed.y * speed.y + speed.z * speed.z;
+#endif
     }
 
     if (clearance < objectTemplate->m_gearDownHeight
+#if DEDICATED && !defined(_MSC_VER)
+        && greater(mul(wide(objectTemplate->m_gearDownSpeed),wide(objectTemplate->m_gearDownSpeed)),speedSquared)
+#else
         && speedSquared < objectTemplate->m_gearDownSpeed * objectTemplate->m_gearDownSpeed
+#endif
         && !LandingGearTemplate::m_forceGearUp)
     {
         if (m_gearUp)
@@ -129,7 +158,11 @@ void LandingGear::handleUpdate(float deltaTime, unsigned int flags)
     }
 
     if ((clearance > objectTemplate->m_gearUpHeight
+#if DEDICATED && !defined(_MSC_VER)
+         && greater(speedSquared,mul(wide(objectTemplate->m_gearUpSpeed),wide(objectTemplate->m_gearUpSpeed))))
+#else
          && speedSquared > objectTemplate->m_gearUpSpeed * objectTemplate->m_gearUpSpeed)
+#endif
         || LandingGearTemplate::m_forceGearUp)
     {
         if (!m_gearUp)
@@ -174,14 +207,25 @@ void LandingGear::handleUpdate(float deltaTime, unsigned int flags)
     {
         for (int axis = 0; axis < 3; ++axis)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 082A8AAF..082A8B04: product tests do not narrow to binary32.
+            const Real rateProduct=mul(wide(vectorComponent(objectTemplate->m_acceleration,axis)),
+                wide(vectorComponent(objectTemplate->m_maxSpeed,axis)));
+            if (rateProduct!=wide(0))
+#else
             const float rateProduct = vectorComponent(objectTemplate->m_acceleration, axis)
                                     * vectorComponent(objectTemplate->m_maxSpeed, axis);
             if (rateProduct != 0.0f)
+#endif
             {
                 bool useMaximum = m_gearUp;
                 if (objectTemplate->m_invertGear)
                     useMaximum = !useMaximum;
+#if DEDICATED && !defined(_MSC_VER)
+                if (less(rateProduct,wide(0)))
+#else
                 if (rateProduct < 0.0f)
+#endif
                     useMaximum = !useMaximum;
 
                 vectorComponent(m_currentRotation, axis) = useMaximum

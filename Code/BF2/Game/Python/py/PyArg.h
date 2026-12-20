@@ -26,6 +26,7 @@ int parse_arg(PyObject* o, std::string& out);
 int parse_arg(PyObject* o, PyObject*& out);
 int parse_arg(PyObject* o, Vec3& out);
 int parse_arg(PyObject* o, ObjectToken*& out);
+int py_argot(PyObject* args, int index, ObjectToken*& out);
 void* tokenControlBlock(ObjectToken* token);   // py/Objects.cpp - trig_create's retain
 
 // Stops unpacking when a Python error is already pending, allowing callers to check after the last argument.

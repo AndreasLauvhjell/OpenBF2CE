@@ -12,6 +12,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIUtils/EventArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -50,7 +51,11 @@ bool BAPAUseFlareOnMissileLock::execute(Bot* bot, bool& ok, bool& failed)
     double wait = time;
     if (!info->isOfType(ITAir))
         wait = 0.0;
+#if DEDICATED && !defined(_MSC_VER)
+    if (locked && event_arithmetic::flareReady(now,m_lockTime,wait)) {
+#else
     if (locked && wait <= now - m_lockTime) {
+#endif
         io::PlayerInput* input = bot->getInput();
         if ((input->mappingFlags >> io::PIFlareFire) & 1ULL)
             input->inputs[io::PIFlareFire] = 1.0f;

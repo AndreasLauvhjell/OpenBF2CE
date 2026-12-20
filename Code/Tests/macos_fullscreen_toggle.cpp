@@ -1,3 +1,5 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED && defined(__APPLE__)
 // [TEMP] Run the production BF2Render toggle without a window, device, game or audio.
 // Only the window/reset boundary and event sink are fixtures. Private access seeds the same
 // stale startup carrier and applied renderer record as a windowed profile start.
@@ -24,7 +26,7 @@ bool resetComplete;
 struct WindowFixture : BF2Window
 {
     void toggleFullscreenStyle() override { m_fullscreen = !m_fullscreen; sequence.push_back(10); }
-    void resizeClient(int w, int h) override
+    void resize(int w, int h) override
     { hostWidth = w; hostHeight = h; sequence.push_back(20); }
 };
 
@@ -52,7 +54,7 @@ struct EventFixture : EventManager
 // Called through the compiler-typed IRenderer::setDisplayMode fixture slot.
 extern "C" bool fullscreenResetFixture(void* renderer, const renddx9abi::HostDisplayMode* mode)
 {
-    requireToggle(mode->width == hostWidth && mode->height == hostHeight, "host resized before Reset");
+    requireToggle(mode->mode.width == hostWidth && mode->mode.height == hostHeight, "host resized before Reset");
     fullscreenHeadlessReset(renderer, *mode);
     resetComplete = true;
     sequence.push_back(30);
@@ -75,7 +77,7 @@ extern "C" void fullscreenToggleCheck(void* renderer, bool initiallyFullscreen,
     alignas(BF2Render) unsigned char storage[sizeof(BF2Render)];
     auto* const render = new (storage) BF2Render(nullptr);
     renddx9abi::HostDisplayMode carrier;
-    carrier.width = 800; carrier.height = 600; carrier.refreshHz = 85;
+    carrier.mode.width = 800; carrier.mode.height = 600; carrier.mode.refresh = 85;
     carrier.fullscreen = initiallyFullscreen;
     render->m_window = &window;
     render->m_renderer = static_cast<dx9rend::IRenderer*>(renderer);
@@ -88,9 +90,9 @@ extern "C" void fullscreenToggleCheck(void* renderer, bool initiallyFullscreen,
         requireToggle(render->toggleFullscreen() == 1, "toggle keeps its event result");
         requireToggle(sequence == std::vector<unsigned>({10, 20, 3, 30, 2, 1}),
                       "style, host resize, pre-change, reset, resolution, toggle order");
-        requireToggle(carrier.width == width && carrier.height == height && carrier.refreshHz == 60,
+        requireToggle(carrier.mode.width == width && carrier.mode.height == height && carrier.mode.refresh == 60,
                       "applied or preferred mode survives both directions");
-        requireToggle(carrier.multiSamples.size() == 1 && carrier.multiSamples[0].type == samples,
+        requireToggle(carrier.mode.multiSample.size() == 1 && carrier.mode.multiSample[0].type == samples,
                       "applied supported MSAA survives both directions");
         const bool fullscreen = i == 0 ? !initiallyFullscreen : initiallyFullscreen;
         requireToggle(carrier.fullscreen == fullscreen && repository.boolGet("GSFullScreen", false) == fullscreen,
@@ -100,3 +102,4 @@ extern "C" void fullscreenToggleCheck(void* renderer, bool initiallyFullscreen,
     eventManager = savedEvents;
     g_bf2Render = savedRender;
 }
+#endif

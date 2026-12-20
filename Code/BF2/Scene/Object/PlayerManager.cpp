@@ -7,7 +7,7 @@
 // Use typed IPlayer calls so destructor-slot differences between PE and ELF remain correct.
 // Source placement [INFERRED].
 
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
+#if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
 
@@ -64,6 +64,7 @@ PlayerManager::PlayerManager()
 
 // Clears player-list and name-index nodes without deleting or releasing their borrowed players.
 // Then deletes and nulls the persistent-explosion manager before member-container destruction.
+// BF2.exe 0x004D9220; bf2_w32ded.exe 0x00451490.
 PlayerManager::~PlayerManager()
 {
     m_players.clear();
@@ -511,6 +512,7 @@ void PlayerManager::removePlayerId(int id)
 
 // ELF 0x83023D0 / PE 0x450A80. Remove only the first matching list node, then the supplied ID.
 // A later failure does not roll back the list/map removals. The name hash and active player stay.
+// BF2.exe 0x004D8560; dedicated PE 0x00450A80.
 bool PlayerManager::deactivatePlayer(int id)
 {
     IPlayer* player = getPlayerFromId(id);
@@ -669,20 +671,25 @@ IPlayer* PlayerManager::getPlayerFromName(const std::string& name)
     return 0;
 }
 
-// ELF 0x8302920 / PE 0x44FF50; isUint: ELF 0x83028E0 / PE 0x44FF00.
-// Names take precedence over numeric IDs. The shipped digits-only test accepts the empty string
-// (atoi then selects ID 0); signs and whitespace fail. Preserve atoi's conversion semantics.
+namespace {
+// ELF 0x083028E0 / PE 0x44FF00: empty strings pass; the length comparison is signed.
+bool isUint(const std::string& id)
+{
+    const int length = static_cast<int>(id.size());
+    for (int i = 0; i < length; ++i)
+        if (id[i] < '0' || id[i] > '9')
+            return false;
+    return true;
+}
+}
+
+// ELF 0x08302920 / PE 0x44FF50: names take precedence over numeric IDs.
 IPlayer* PlayerManager::getPlayerFromIdString(const std::string& id)
 {
     IPlayer* player = getPlayerFromName(id);
     if (player)
         return player;
-    // ELF 0x83028EB / PE 0x44FF03: the length comparison is signed.
-    const int length = static_cast<int>(id.size());
-    for (int i = 0; i < length; ++i)
-        if (id[i] < '0' || id[i] > '9')
-            return 0;
-    return getPlayerFromId(std::atoi(id.c_str()));
+    return isUint(id) ? getPlayerFromId(std::atoi(id.c_str())) : 0;
 }
 
 // ELF 0x8301F70 / PE 0x450310: one team query per live list entry, without filtering.
@@ -748,13 +755,13 @@ int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
     const float totalAsFloat = static_cast<float>(team1Count + team2Count);
     const float team2AsFloat = static_cast<float>(team2Count);
     const bf2x87::Real fraction1 = static_cast<bf2x87::Real>(team1AsFloat) / totalAsFloat;
-    const float fraction2 = static_cast<float>(static_cast<bf2x87::Real>(team2AsFloat) / totalAsFloat);
+    const float fraction2 = bf2x87::store(static_cast<bf2x87::Real>(team2AsFloat) / totalAsFloat); // ELF 083020B5
     const bf2x87::Real extendedWeightSum = static_cast<bf2x87::Real>(team1Weight) + team2Weight;
     const bf2x87::Real extendedError1 = fraction1 - team1Weight / extendedWeightSum;
     const bf2x87::Real extendedError2 = fraction2 - team2Weight / extendedWeightSum;
-    const float weightSum = static_cast<float>(extendedWeightSum);
-    const float error1 = static_cast<float>(extendedError1);
-    const float error2 = static_cast<float>(extendedError2);
+    const float weightSum = bf2x87::store(extendedWeightSum); // ELF 083020CD
+    const float error1 = bf2x87::store(extendedError1); // ELF 083020D0
+    const float error2 = bf2x87::store(extendedError2); // ELF 083020D3
 #else
     const float team1AsFloat = static_cast<float>(team1Count);
     const float totalAsFloat = static_cast<float>(team1Count + team2Count);
@@ -823,10 +830,10 @@ int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
     const bf2x87::Real target2 = static_cast<bf2x87::Real>(team2Weight) / weightSum;
     const float firstTotal = static_cast<float>(team2Count + (team1Count + 1));
     const float secondTotal = static_cast<float>((team2Count + 1) + team1Count);
-    const float placement1 = static_cast<float>(bf2x87::abs(
+    const float placement1 = bf2x87::store(bf2x87::abs( // ELF 083021FC
         (static_cast<bf2x87::Real>(static_cast<float>(team1Count + 1)) / firstTotal - target1) -
         (static_cast<bf2x87::Real>(team2AsFloat) / firstTotal - target2)));
-    const float placement2 = static_cast<float>(bf2x87::abs(
+    const float placement2 = bf2x87::store(bf2x87::abs( // ELF 0830221E
         (static_cast<bf2x87::Real>(team1AsFloat) / secondTotal - target1) -
         (static_cast<bf2x87::Real>(static_cast<float>(team2Count + 1)) / secondTotal - target2)));
 #else

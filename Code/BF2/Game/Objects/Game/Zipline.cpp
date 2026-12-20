@@ -3,6 +3,10 @@
 // hand-off, cross-checked between the symbolized ELF and Win32 dedicated-server PE.
 
 #include "Zipline.h"
+#include "WireBoxArithmetic.h"
+#include "TraversalArithmetic.h"
+#include "ZiplineEntryArithmetic.h"
+#include "ZiplineInitArithmetic.h"
 
 #include <cmath>
 
@@ -28,6 +32,7 @@
 #include "../../../Physics/HeightmapCluster.h"
 #include "../../../Physics/ICollisionMesh.h"
 #include "../../../Physics/PhysicsUtil.h"
+#include "../../../Physics/ZiplineMotionArithmetic.h"
 #include "../GameLogicComp/ArmorGLComp.h"
 #include "../Projectiles/GenericProjectile.h"
 #include "../../../Scene/Object/ObjectUtil.h"       // getRootParent
@@ -156,9 +161,15 @@ void Zipline::init()
     {
         IObject* soldierObject = player->getVehicle();
         const Vec3 soldierPosition = soldierObject->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        transformation.m[12]=bf2x87::store(bf2x87::add(bf2x87::wide(soldierPosition.x),bf2x87::wide(0)));
+        transformation.m[13]=bf2x87::store(bf2x87::add(bf2x87::wide(soldierPosition.y),bf2x87::wide(-1)));
+        transformation.m[14]=bf2x87::store(bf2x87::add(bf2x87::wide(soldierPosition.z),bf2x87::wide(0)));
+#else
         transformation.m[12] = soldierPosition.x;
         transformation.m[13] = soldierPosition.y - 1.0f;
         transformation.m[14] = soldierPosition.z;
+#endif
         soldierObject->setAbsolutePosition(
             getNewSoldierPosition(soldierPosition, soldierPosition));
         _dword180 = static_cast<Soldier*>(soldierObject)->getZiplineId();
@@ -171,12 +182,17 @@ void Zipline::init()
     transformation.m[5] = 1.0f;
     transformation.m[6] = 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 direction=zipline_init_arithmetic::direction(endpoint,
+        {transformation.m[12],transformation.m[13],transformation.m[14]});
+#else
     Vec3 direction = {
         endpoint.x - transformation.m[12],
         endpoint.y - transformation.m[13],
         endpoint.z - transformation.m[14]
     };
     normalizeZiplineVector(direction);
+#endif
     transformation.m[8] = direction.x;
     transformation.m[9] = direction.y;
     transformation.m[10] = direction.z;
@@ -187,9 +203,13 @@ void Zipline::init()
 
     // Retail performs this second virtual snapshot even when the endpoint fails the length gate.
     Mat4 ropeTransformation = getAbsoluteTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real endpointLength=drag_arithmetic::root(zipline_init_arithmetic::endpointSquared(endpoint));
+#else
     const float endpointLength = std::sqrt(endpoint.x * endpoint.x +
                                            endpoint.y * endpoint.y +
                                            endpoint.z * endpoint.z);
+#endif
     if (endpointLength > 0.5f)
     {
         if (gameLogic->isServer())
@@ -209,12 +229,17 @@ void Zipline::init()
             sound->playAt(endpoint);
 #endif
 
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 ropeDirection=zipline_init_arithmetic::direction(m_endPoint,
+            {ropeTransformation.m[12],ropeTransformation.m[13],ropeTransformation.m[14]});
+#else
         Vec3 ropeDirection = {
             m_endPoint.x - ropeTransformation.m[12],
             m_endPoint.y - ropeTransformation.m[13],
             m_endPoint.z - ropeTransformation.m[14]
         };
         normalizeZiplineVector(ropeDirection);
+#endif
         ropeTransformation.m[8] = ropeDirection.x;
         ropeTransformation.m[9] = ropeDirection.y;
         ropeTransformation.m[10] = ropeDirection.z;
@@ -232,6 +257,20 @@ void Zipline::init()
         ropeTransformation.m[1] = -oldThirdRow.y;
         ropeTransformation.m[2] = -oldThirdRow.z;
 
+#if DEDICATED && !defined(_MSC_VER)
+        const auto liveStart=zipline_init_arithmetic::start(
+            {ropeTransformation.m[12],ropeTransformation.m[13],ropeTransformation.m[14]});
+        m_startPoint=zipline_init_arithmetic::stored(liveStart);
+        Vec3 span;
+        const Vec3 midpoint=zipline_init_arithmetic::midpoint(m_endPoint,liveStart,m_startPoint,span);
+        ropeTransformation.m[0]=span.x;
+        ropeTransformation.m[1]=span.y;
+        ropeTransformation.m[2]=span.z;
+        ropeTransformation.m[12]=midpoint.x;
+        ropeTransformation.m[13]=midpoint.y;
+        ropeTransformation.m[14]=midpoint.z;
+        const float scaleLength=zipline_init_arithmetic::scaleLength(m_endPoint,m_startPoint);
+#else
         m_startPoint.x = ropeTransformation.m[12];
         m_startPoint.y = ropeTransformation.m[13] + 1.6f;
         m_startPoint.z = ropeTransformation.m[14];
@@ -259,17 +298,28 @@ void Zipline::init()
         const float scaleLength = std::sqrt(scaleSpan.x * scaleSpan.x +
                                             scaleSpan.y * scaleSpan.y +
                                             scaleSpan.z * scaleSpan.z);
+#endif
 
         ZiplineRopeTemplate* ropeTemplate = static_cast<ZiplineRopeTemplate*>(
             objectTemplateManager->getTemplate(std::string("ZiplineRope")));
         Vec3 scaledAxis = {
             ropeTransformation.m[0], ropeTransformation.m[1], ropeTransformation.m[2]
         };
+#if DEDICATED && !defined(_MSC_VER)
+        scaledAxis=zipline_init_arithmetic::normalised(scaledAxis,
+            zipline_init_arithmetic::squared(zipline_init_arithmetic::load(scaledAxis)));
+        float ropeScale;
+        const Vec3 scaled=zipline_init_arithmetic::scaleAxis(scaledAxis,scaleLength,ropeTemplate->m_lengthScale,ropeScale);
+        ropeTransformation.m[0]=scaled.x;
+        ropeTransformation.m[1]=scaled.y;
+        ropeTransformation.m[2]=scaled.z;
+#else
         normalizeZiplineVector(scaledAxis);
         const float ropeScale = scaleLength * ropeTemplate->m_lengthScale;
         ropeTransformation.m[0] = scaledAxis.x * ropeScale;
         ropeTransformation.m[1] = scaledAxis.y * ropeScale;
         ropeTransformation.m[2] = scaledAxis.z * ropeScale;
+#endif
 
         ZiplineRope* rope = static_cast<ZiplineRope*>(ropeTemplate->createObject());
         if (rope)
@@ -336,18 +386,26 @@ bool Zipline::wireBoxCheckForCollision(const Vec3& position, const float& radius
     IObject* hitObject = 0;
     Vec3 hitPoint = { 0.0f, 0.0f, 0.0f };
     Vec3 hitNormal = { 0.0f, 0.0f, 0.0f };
+#if DEDICATED && !defined(_MSC_VER)
+    int hitPart;
+#else
     int hitPart = 0;
+#endif
     ObjectFlagPredicator predicator(0x100);
 
     const Vec3 vertical = { 0.0f, up, 0.0f };
     for (int directionIndex = 0; directionIndex <= 8; ++directionIndex)
     {
         const Vec3& basis = kZiplineSearchDirections[directionIndex];
+#if DEDICATED && !defined(_MSC_VER)
+        Vec3 from=wire_box_arithmetic::origin(position,basis,radius);
+#else
         Vec3 from = {
             position.x + basis.x * radius,
             position.y + basis.y * radius,
             position.z + basis.z * radius
         };
+#endif
         if (objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
                                          from, vertical, &predicator,
                                          false, false, true, true, 0))
@@ -358,7 +416,11 @@ bool Zipline::wireBoxCheckForCollision(const Vec3& position, const float& radius
     {
         Vec3 from = {
             position.x,
+#if DEDICATED && !defined(_MSC_VER)
+            wire_box_arithmetic::height(position.y,heightIndex,up),
+#else
             position.y + static_cast<float>(heightIndex) * 0.25f * up,
+#endif
             position.z
         };
         for (int directionIndex = 0; directionIndex <= 8; ++directionIndex)
@@ -378,12 +440,15 @@ bool Zipline::wireBoxCheckForCollision(const Vec3& position, const float& radius
     return false;
 }
 
-// . The two-pass search is intentionally first-match: two downward
-// shelves (0, -0.5) demand an upward-facing floor, then two upward shelves (0, +0.5) omit that
+// The two-pass search is intentionally first-match: two upward
+// shelves (0, +0.5) demand an upward-facing floor, then the same shelves omit that
 // floor test. Each shelf walks four radii and all 24 directions in table order. A nearby Ladder
 // rejects a candidate using X/Z distance only—the Y subtraction in both ports is literally zero.
 Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "ZiplinePositionSearch.inl"
+#else
     static const float radius = 0.3f;  // ; ELF function-local static
     static const float up = 1.5f;      // ; ELF function-local static
 
@@ -395,7 +460,7 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
     int hitPart = 0;
     ObjectFlagPredicator predicator(0x100);
 
-    for (int shelfIndex = 0; shelfIndex >= -1; --shelfIndex)
+    for (int shelfIndex = 0; shelfIndex <= 1; ++shelfIndex)
     {
         const Vec3 shelfStep = {
             0.0f, static_cast<float>(shelfIndex) * 0.5f, 0.0f
@@ -404,10 +469,12 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                                          shelf, shelfStep, &predicator,
                                          false, false, true, true, 0))
             break;
+        shelf.x += shelfStep.x;
         shelf.y += shelfStep.y;
+        shelf.z += shelfStep.z;
 
         const Vec3 floorProbe = {
-            0.0f, static_cast<float>(shelfIndex) - 1.0f, 0.0f
+            0.0f, static_cast<float>(-shelfIndex) - 1.0f, 0.0f
         };
         for (int radiusIndex = 0; radiusIndex <= 3; ++radiusIndex)
         {
@@ -418,6 +485,9 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                 Vec3 direction = {
                     basis.x * scale, basis.y * scale, basis.z * scale
                 };
+#if DEDICATED && !defined(_MSC_VER)
+                direction = zipline_motion_arithmetic::searchDirection(basis,radiusIndex);
+#endif
                 if (objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
                                                  shelf, direction, &predicator,
                                                  false, false, true, true, 0))
@@ -431,12 +501,16 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                 if (!objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
                                                   candidate, floorProbe, &predicator,
                                                   false, false, true, true, 0) ||
+#if DEDICATED && !defined(_MSC_VER)
+                    !(hitNormal.y > 0.5f) ||
+#else
                     hitNormal.y <= 0.5f ||
+#endif
                     wireBoxCheckForCollision(candidate, radius, up))
                     continue;
 
                 std::vector<IObject*> objects;
-                objectManager->getNoCollisionObjectsFromGrid(candidate, 0.6f,
+                objectManager->getObjectsFromGrid(candidate, 0.6f,
                                                               objects, &predicator);
                 bool besideLadder = false;
                 for (std::vector<IObject*>::iterator it = objects.begin();
@@ -447,7 +521,11 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                     const Vec3& ladderPosition = (*it)->getAbsolutePosition();
                     const float dx = candidate.x - ladderPosition.x;
                     const float dz = candidate.z - ladderPosition.z;
+#if DEDICATED && !defined(_MSC_VER)
+                    if (zipline_motion_arithmetic::besideLadder(shelf,direction,ladderPosition))
+#else
                     if (std::sqrt(dx * dx + dz * dz) < 0.6f)
+#endif
                     {
                         besideLadder = true;
                         break;
@@ -455,9 +533,13 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                 }
                 if (!besideLadder)
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    return zipline_motion_arithmetic::searchPosition(shelf,direction,true);
+#else
                     result = candidate;
                     result.y += 0.9f;
                     return result;
+#endif
                 }
             }
         }
@@ -473,7 +555,9 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                                          shelf, shelfStep, &predicator,
                                          false, false, true, true, 0))
             break;
+        shelf.x += shelfStep.x;
         shelf.y += shelfStep.y;
+        shelf.z += shelfStep.z;
 
         for (int radiusIndex = 0; radiusIndex <= 3; ++radiusIndex)
         {
@@ -484,6 +568,9 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                 Vec3 direction = {
                     basis.x * scale, basis.y * scale, basis.z * scale
                 };
+#if DEDICATED && !defined(_MSC_VER)
+                direction = zipline_motion_arithmetic::searchDirection(basis,radiusIndex);
+#endif
                 if (objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
                                                  shelf, direction, &predicator,
                                                  false, false, true, true, 0))
@@ -498,7 +585,7 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                     continue;
 
                 std::vector<IObject*> objects;
-                objectManager->getNoCollisionObjectsFromGrid(candidate, 0.6f,
+                objectManager->getObjectsFromGrid(candidate, 0.6f,
                                                               objects, &predicator);
                 bool besideLadder = false;
                 for (std::vector<IObject*>::iterator it = objects.begin();
@@ -509,7 +596,11 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                     const Vec3& ladderPosition = (*it)->getAbsolutePosition();
                     const float dx = candidate.x - ladderPosition.x;
                     const float dz = candidate.z - ladderPosition.z;
+#if DEDICATED && !defined(_MSC_VER)
+                    if (zipline_motion_arithmetic::besideLadder(shelf,direction,ladderPosition))
+#else
                     if (std::sqrt(dx * dx + dz * dz) < 0.6f)
+#endif
                     {
                         besideLadder = true;
                         break;
@@ -517,14 +608,19 @@ Vec3 Zipline::getNewSoldierPosition(const Vec3& start, const Vec3& fallback)
                 }
                 if (!besideLadder)
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    return zipline_motion_arithmetic::searchPosition(shelf,direction,true);
+#else
                     result = candidate;
                     result.y += 0.9f;
                     return result;
+#endif
                 }
             }
         }
     }
     return result;
+#endif
 }
 
 // one unchecked singleton virtual call.
@@ -554,6 +650,9 @@ void Zipline::attachSoldier(ISoldier* soldier)
     const Vec3 soldierPosition = concreteSoldier->getAbsolutePosition();
 
     const Vec3& objectPosition = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    _byte17C = zipline_motion_arithmetic::reversed(objectPosition,m_endPoint,soldierPosition);
+#else
     const float originX = objectPosition.x - soldierPosition.x;
     const float originY = objectPosition.y - soldierPosition.y;
     const float originZ = objectPosition.z - soldierPosition.z;
@@ -562,12 +661,22 @@ void Zipline::attachSoldier(ISoldier* soldier)
     const float endpointZ = m_endPoint.z - soldierPosition.z;
     _byte17C = originX * originX + originY * originY + originZ * originZ >
                endpointX * endpointX + endpointY * endpointY + endpointZ * endpointZ;
+#endif
 
     const unsigned int oldId = soldier->getZiplineId();
     const Vec3& lineOrigin = getAbsolutePosition();
     const float lineStartX = lineOrigin.x;
     const float lineHeight = getZiplineHeight();
     const float lineStartZ = lineOrigin.z;
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real lineStartY = bf2x87::add(bf2x87::mul(bf2x87::wide(lineHeight),bf2x87::wide(0.94999999f)),bf2x87::wide(lineOrigin.y));
+    Vec3 lineStart{lineStartX,0,lineStartZ};
+    bf2x87::Real endpointDeltaY;
+    Vec3 candidate=zipline_motion_arithmetic::attachment(lineStart,lineStartY,m_endPoint,soldierPosition,endpointDeltaY);
+    if (bf2x87::greater(bf2x87::wide(0.30000001f),bf2x87::abs(bf2x87::wide(bf2x87::store(endpointDeltaY))))) return;
+    if ((_byte17C && bf2x87::greater(endpointDeltaY,bf2x87::wide(0))) ||
+        (!_byte17C && bf2x87::greater(bf2x87::wide(0),endpointDeltaY))) return;
+#else
     const float lineStartY = lineOrigin.y + lineHeight * 0.94999999f;
     Vec3 lineStart = {
         lineStartX, lineStartY, lineStartZ
@@ -595,6 +704,7 @@ void Zipline::attachSoldier(ISoldier* soldier)
         return;
     if ((_byte17C && endpointDeltaY > 0.0f) || (!_byte17C && endpointDeltaY < 0.0f))
         return;
+#endif
     if (oldId == static_cast<unsigned int>(m_networkableId))
         return;
 
@@ -636,7 +746,9 @@ void Zipline::attachSoldier(ISoldier* soldier)
     container->m_traversalStart = candidate;
     container->m_traversalEnd = _byte17C ? lineStart : m_endPoint;
     soldier->setZiplineId(static_cast<unsigned int>(m_networkableId));
-    m_soldiers.insert(m_soldiers.begin(), soldier);
+    // ELF 81D047A..81D04A6 inserts before the header; BF2.exe 5DDC24 calls
+    // list push_back 5D7240. Rider visits retain entry order.
+    m_soldiers.push_back(soldier);
 }
 
 // . The list erase is intentionally unchecked in the ELF source-level
@@ -659,6 +771,10 @@ bool Zipline::detachSoldier(ISoldier* soldier)
     m_soldierIterator = found;
     m_soldiers.erase(found);
 
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 direction;
+    const float lineLength=zipline_motion_arithmetic::lineLength(direction,m_startPoint,m_endPoint);
+#else
     Vec3 direction = {
         m_endPoint.x - m_startPoint.x,
         m_endPoint.y - m_startPoint.y,
@@ -666,12 +782,18 @@ bool Zipline::detachSoldier(ISoldier* soldier)
     };
     const float lineLength = std::sqrt(
         direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
+#endif
     const Vec3& soldierPosition = static_cast<Soldier*>(soldier)->getAbsolutePosition();
     const Vec3 relative = {
         soldierPosition.x - m_startPoint.x,
         soldierPosition.y - m_startPoint.y,
         soldierPosition.z - m_startPoint.z
     };
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 candidate;
+    Vec3 exitPoint=zipline_motion_arithmetic::detached(candidate,direction,relative,m_startPoint,lineLength);
+    const Vec3 down={0,-1.5f,0};
+#else
     normalizeZiplineVector(direction);
     float projection = direction.x * relative.x +
                        direction.y * relative.y +
@@ -690,6 +812,7 @@ bool Zipline::detachSoldier(ISoldier* soldier)
         candidate.y + down.y,
         candidate.z + down.z
     };
+#endif
     IObject* hitObject = 0;
     Vec3 hitPoint = { 0.0f, 0.0f, 0.0f };
     Vec3 hitNormal = { 0.0f, 0.0f, 0.0f };
@@ -741,6 +864,12 @@ float Zipline::getCurrentState(ISoldier* soldier)
     ZiplineContainer* container = static_cast<ZiplineContainer*>(root);
     Vec3 start = container->m_traversalStart;
     Vec3 end = container->m_traversalEnd;
+#if DEDICATED && !defined(_MSC_VER)
+    const float length=traversal_arithmetic::ziplineLength(start,end);
+    start.y=bf2x87::store(bf2x87::sub(bf2x87::wide(start.y),bf2x87::wide(0.07f)));
+    const Vec3& position=root->getAbsolutePosition();
+    return traversal_arithmetic::ziplineState(start,position,length);
+#else
     start.y -= 0.07f;
     end.y -= 0.07f;
 
@@ -759,6 +888,7 @@ float Zipline::getCurrentState(ISoldier* soldier)
     if (state > 1.0f)
         return 1.0f;
     return state;
+#endif
 }
 
 // . Same endpoint adjustment; the direction uses the engine's conditional
@@ -771,6 +901,9 @@ void Zipline::setCurrentState(ISoldier* soldier, float state)
         return;
 
     ZiplineContainer* container = static_cast<ZiplineContainer*>(root);
+#if DEDICATED && !defined(_MSC_VER)
+    root->setAbsolutePosition(traversal_arithmetic::ziplinePosition(container->m_traversalStart,container->m_traversalEnd,state));
+#else
     Vec3 start = container->m_traversalStart;
     Vec3 end = container->m_traversalEnd;
     start.y -= 0.07f;
@@ -804,6 +937,7 @@ void Zipline::setCurrentState(ISoldier* soldier, float state)
     position.y = start.y + direction.y * distance;
     position.z = start.z + direction.z * distance;
     root->setAbsolutePosition(position);
+#endif
 }
 
 // . A soldier is queried twice before success; all other objects take the base path.
@@ -830,7 +964,12 @@ void Zipline::handleVisualUpdate(float deltaTime, float interpolation)
 // for destruction and zeroes the accumulator.
 void Zipline::updateTimeOut(float deltaTime)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081D0F10..081D0F14: JB takes unordered into the counting arm.
+    if (!bf2x87::greaterEqual(bf2x87::wide(m_timeout),bf2x87::wide(m_template->_float17C)))
+#else
     if (m_timeout < m_template->_float17C)
+#endif
     {
         if (m_riderCount)
             m_timeout = 0.0f;
@@ -863,6 +1002,10 @@ void Zipline::handleUpdate(float deltaTime, unsigned int flags)
     transform.m[5] = 1.0f;
     transform.m[6] = 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 position{transform.m[12],transform.m[13],transform.m[14]};
+    const Vec3 direction=traversal_arithmetic::normalisedDifference(m_endPoint,position,false); // ELF SQRTF 081D10C7
+#else
     Vec3 direction;
     direction.x = m_endPoint.x - transform.m[12];
     direction.y = m_endPoint.y - transform.m[13];
@@ -883,6 +1026,7 @@ void Zipline::handleUpdate(float deltaTime, unsigned int flags)
             direction.x = direction.y = direction.z = 0.0f;
         }
     }
+#endif
     transform.m[8] = direction.x;
     transform.m[9] = direction.y;
     transform.m[10] = direction.z;
@@ -941,8 +1085,13 @@ float Zipline::findStartPos(float lowerBound)
     const float topLimit = getAbsoluteTop() - getAbsolutePosition().y -
         *Vars::getFloat("ladder-soldier-start-getoff", 2.1f);
     float result = getAbsoluteBottom() - getAbsolutePosition().y;
+#if DEDICATED && !defined(_MSC_VER)
+    const float terrain = bf2x87::store(static_cast<IHeightmapCluster*>(heightmapCluster)
+        ->getHeightInWorldCoords(position.x, position.z)); // ELF 081D12FF
+#else
     const float terrain = static_cast<IHeightmapCluster*>(heightmapCluster)
         ->getHeightInWorldCoords(position.x, position.z);
+#endif
 
     if (topLimit >= result)
     {
@@ -1007,6 +1156,9 @@ void ZiplineTemplate::checkForEntry(IPlayer* player) const
             // (a) how far to the zipline object's own origin
             const Vec3& ziplinePos = zipline->getAbsolutePosition();        // +0x6C
             const Vec3& soldierPos = soldier->getAbsolutePosition();        // +0x6C
+#if DEDICATED && !defined(_MSC_VER)
+            const float originDistSq=bf2x87::store(zipline_entry_arithmetic::squaredDifference(ziplinePos,soldierPos));
+#else
             Vec3 toOrigin;
             toOrigin.x = ziplinePos.x - soldierPos.x;
             toOrigin.y = ziplinePos.y - soldierPos.y;
@@ -1014,11 +1166,15 @@ void ZiplineTemplate::checkForEntry(IPlayer* player) const
             const float originDistSq = toOrigin.x * toOrigin.x +
                                        toOrigin.y * toOrigin.y +
                                        toOrigin.z * toOrigin.z;
+#endif
 
             // (b) how far to the closest point on the line
             // both positions are fetched a second time here, as compiled.
             const Vec3& lineStart = zipline->getAbsolutePosition();         // +0x6C again
             const Vec3& from      = soldier->getAbsolutePosition();         // +0x6C again
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real segmentDistSq=zipline_entry_arithmetic::segmentDistance(lineStart,zipline->m_endPoint,from);
+#else
             Vec3 segment;
             segment.x = zipline->m_endPoint.x - lineStart.x;                // +0x170
             segment.y = zipline->m_endPoint.y - lineStart.y;
@@ -1051,6 +1207,7 @@ void ZiplineTemplate::checkForEntry(IPlayer* player) const
                 // else: outside the segment - the -1.0f sentinel stands
             }
             // else: degenerate line - the -1.0f sentinel stands
+#endif
 
             // (c) score it
             // squared distances against an unsquared radius - see the note above.
@@ -1061,12 +1218,20 @@ void ZiplineTemplate::checkForEntry(IPlayer* player) const
                 if (originDistSq > m_entryRadius)
                     continue;
             }
+#if DEDICATED && !defined(_MSC_VER)
+            bf2x87::Real score=bf2x87::wide(originDistSq);
+#else
             float score = originDistSq;
+#endif
             if (originDistSq > segmentDistSq)
                 score = segmentDistSq;                                      // can be -1.0f
             if (bestDist > score)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                bestDist = bf2x87::store(score);
+#else
                 bestDist = score;
+#endif
                 best     = zipline;
             }
         }
@@ -1075,12 +1240,16 @@ void ZiplineTemplate::checkForEntry(IPlayer* player) const
         {
             // the line must be long enough
             // this one IS squared before comparing, unlike m_entryRadius above.
+#if DEDICATED && !defined(_MSC_VER)
+            if (zipline_entry_arithmetic::longEnough(best->m_startPoint,best->m_endPoint,m_minZiplineLength))
+#else
             Vec3 span;
             span.x = best->m_endPoint.x - best->m_startPoint.x;             // +0x170 +0x164
             span.y = best->m_endPoint.y - best->m_startPoint.y;
             span.z = best->m_endPoint.z - best->m_startPoint.z;
             if (m_minZiplineLength * m_minZiplineLength <=                  // +0x184
                     span.x * span.x + span.y * span.y + span.z * span.z)
+#endif
             {
                 // detach from whatever the soldier is on right now
                 // the ids come from the default vehicle (the body), the class test from the
@@ -1105,7 +1274,13 @@ void ZiplineTemplate::checkForEntry(IPlayer* player) const
                                     static_cast<ISoldier*>(static_cast<Soldier*>(body)));
                         }
                     }
-                    else if (currentClass == CID_GrapplingHookRopeContainerTemplate)
+                    else if (
+#if DEDICATED && !defined(_MSC_VER)
+                        L::objectTemplate(soldier)->getClassID()
+#else
+                        currentClass
+#endif
+                        == CID_GrapplingHookRopeContainerTemplate)
                     {
                         const unsigned int ropeId =
                             static_cast<Soldier*>(body)->getGrapplingHookId();   // +0x2DC

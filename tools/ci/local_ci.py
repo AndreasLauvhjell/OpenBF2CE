@@ -27,7 +27,9 @@ SCOPE = "linux-build-installers-packages"
 UNVERIFIED = ["Windows execution", "macOS execution", "production signing and notarization",
               "GitHub runner allocation and service policy", "gameplay"]
 SDK_PATHS = ["tools/linux/release/Containerfile", "tools/linux/release/build-sdk.py",
-             "tools/linux/release/sdk-image.py", "tools/linux/release/sdk-sources.json"]
+             "tools/linux/release/sdk-image.py", "tools/linux/release/sdk-sources.json",
+             "Code/Build/build_openal_soft.py",
+             "Code/Build/openal-soft-patches", ".containerignore"]
 
 
 class LocalCIError(RuntimeError):

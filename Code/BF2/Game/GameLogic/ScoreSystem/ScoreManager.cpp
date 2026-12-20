@@ -6,6 +6,7 @@
 #include "../../IGameLogic.h"      // setWinner's gameLogic->getGameStatus() gate
 
 #include <cstdio>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>                 // std::memcpy
 
@@ -680,6 +681,15 @@ ScoreManager::ScoreManager()
     , m_victoryType(4)
     , m_scoreBuffer(0)
 {
+#if defined(_M_IX86)
+#if DEDICATED
+    static_assert(offsetof(ScoreManager, m_flagCapture) == 0x6C, "dedicated flag capture offset");
+    static_assert(offsetof(ScoreManager, m_flagReturn) == 0x70, "dedicated flag return offset");
+#else
+    static_assert(offsetof(ScoreManager, m_flagCapture) == 0x6C, "client flag capture offset");
+    static_assert(offsetof(ScoreManager, m_flagReturn) == 0x70, "client flag return offset");
+#endif
+#endif
     m_teamScore1.m_teamId = 1;                   // +0xA0
     m_teamScore2.m_teamId = 2;                   // +0x134
 }
@@ -729,6 +739,8 @@ void ScoreManager::setSoldierRevive(int v)       { m_soldierRevive = v; }
 void ScoreManager::setRepair(int v)              { m_repair = v; }
 void ScoreManager::setAmmo(int v)                { m_ammo = v; }
 void ScoreManager::setVehicleRevive(int v)       { m_vehicleRevive = v; }
+// BF2.exe 0x005C94E0; dedicated PE 0x00579450. Primary tables 0x8EA930/0x7CE548,
+// slot 41; the imported dedicated 0x569910 is setFlagReturn at slot 43 instead.
 void ScoreManager::setFlagCapture(int v)         { m_flagCapture = v; }
 void ScoreManager::setFlagReturn(int v)          { m_flagReturn = v; }
 void ScoreManager::setControlPointCapture(int v) { m_controlPointCapture = v; }

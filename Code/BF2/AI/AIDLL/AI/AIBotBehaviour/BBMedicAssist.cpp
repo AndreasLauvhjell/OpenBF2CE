@@ -17,6 +17,7 @@
 #include "BBMedicAssist.h"
 
 #include "../AIUtils/CustomCurve.h"
+#include "../AIUtils/CurveArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIBot/CommunicationAgent.h"
@@ -693,9 +694,16 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
             strength = info->getStrength();
         }
 
+#if DEDICATED && !defined(_MSC_VER)
+        bf2x87::Real score=curve_arithmetic::ammoScore(SCurve::calculateExtended(ammoRatio),strength,targetDistance); // ELF 00218D34..00218D4C
+#else
         float score = strength / (SCurve::calculate(ammoRatio) * targetDistance);
+#endif
         if (ammoCalled)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            score=bf2x87::wide(bf2x87::store(score)); // ELF 00218DBC precedes the bot lookup.
+#endif
             // Looked up by the message's sender (-0x114), not the occupant.
             if (IBotManager::instance->getBotFromPlayerId(ammoCall.m_senderPlayerId))
                 score = score * 1.5f;
@@ -705,7 +713,11 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
         if (score * scoreModifier > bestScore)
         {
             bestWeaponIndex = m_bestWeaponIndex[strengthType];
+#if DEDICATED && !defined(_MSC_VER)
+            bestScore=bf2x87::store(score*bf2x87::wide(scoreModifier)); // ELF 00218D50..00218D7C
+#else
             bestScore = score * scoreModifier;
+#endif
             bestTarget = *it;
             bestPlayerId = occupant;
         }

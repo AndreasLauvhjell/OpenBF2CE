@@ -22,6 +22,10 @@ public:
     virtual void* queryImplementation(unsigned int);
     virtual IObject* createObject() const;
     virtual bool  makeScript(io::IStream*);
+#if !DEDICATED
+    void setRotationalForce(const Vec3& value);
+    Vec3 getRotationalForce() const;
+#endif
 
 protected:
     /* 0x164 */ int   input;                     // [INFERRED] an io::PlayerInputMap id - the console

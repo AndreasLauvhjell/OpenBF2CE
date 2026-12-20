@@ -9,6 +9,7 @@
 #include "EntryTrigger.h"
 
 #include "InfanteryControl.h"
+#include "../AIUtils/DecisionArithmetic.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
@@ -127,9 +128,14 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
                         if (target != 0)
                         {
                             vec3ToVec2XZ(target->getPosition(), other);
+#if DEDICATED && !defined(_MSC_VER)
+                            if (decision_arithmetic::closeTarget(other.x, other.y, own.x, own.y, range)
+                                && target->getSoldierPose() == SPLying)
+#else
                             const float dx = other.x - own.x;
                             const float dy = other.y - own.y;
                             if (dy * dy + dx * dx < range && target->getSoldierPose() == SPLying)
+#endif
                                 pose = SPCrouching;
                         }
                     }
@@ -153,15 +159,27 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
                 if (weapon->getExplosionRadius() == 0.0f)
                 {
                     if (!humanVehicle)
+#if DEDICATED && !defined(_MSC_VER)
+                        skill = decision_arithmetic::skill(skill, 0.5f);
+#else
                         skill = 1.0f - (1.0f - skill) * 0.5f;
+#endif
                 }
                 else if (!info->isOfType(ITSoldier))
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    skill = decision_arithmetic::skill(skill, 0.8f);
+#else
                     skill = 1.0f - (1.0f - skill) * 0.8f;
+#endif
                 }
                 else
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    skill = decision_arithmetic::skill(skill, 0.4f);
+#else
                     skill = 1.0f - (1.0f - skill) * 0.4f;
+#endif
                 }
             }
             else

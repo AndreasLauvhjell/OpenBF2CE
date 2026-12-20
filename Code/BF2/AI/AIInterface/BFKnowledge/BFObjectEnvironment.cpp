@@ -59,6 +59,18 @@ namespace world { extern IBase* materialManager; }   // ds:0x8AD2820 - Core/Glob
 
 namespace ai {
 
+// ELF 0x0840A100: invalid signed indices leave the triple untouched.
+template<class T> void insert_in_triple(triple<T, T, T>& value, int index, const T& element)
+{
+    switch (index)
+    {
+    case 0: value.first = element; break;
+    case 1: value.second = element; break;
+    case 2: value.third = element; break;
+    default: break;
+    }
+}
+
 // ELF 0x8400A30 / 0x8400A50.
 TargetData::TargetData(unsigned int idValue, const Vec3& positionValue, IAIObject* objectValue)
     : id(idValue), position(positionValue), object(objectValue)
@@ -905,6 +917,7 @@ void BFObjectEnvironment::pickRandomSensePosition(Vec3& position, Vec3& localPos
 // soldier (object with an IObject, IAIObject +0xA4 isOfType(ITSoldier), template implementing
 // CID_SoldierTemplate) the first camera of Soldier::getCameras (the map's leftmost entry, unchecked)
 // as an IObject: its absolute position and its relative position. `part` is neither read nor written.
+// BF2.exe 0x0081A5C0, folded with getSoldierSensePosition (table 947C88/947C8C).
 bool BFObjectEnvironment::pickSoldierRandomSensePosition(Vec3& position, Vec3& localPosition, IAIObject* object, unsigned int& part)
 {
     if (!object->getObject() || !object || !object->isOfType(ITSoldier))                 // +0x20, +0xA4
@@ -925,6 +938,7 @@ bool BFObjectEnvironment::pickSoldierRandomSensePosition(Vec3& position, Vec3& l
 }
 
 // bf2 0x8403100 (listing; Hex-Rays cross-check). See pickSoldierRandomSensePosition; `part` unused.
+// BF2.exe 0x0081A5C0, folded with pickSoldierRandomSensePosition.
 bool BFObjectEnvironment::getSoldierSensePosition(Vec3& position, Vec3& localPosition, IAIObject* object, unsigned int part)
 {
     if (!object->getObject() || !object || !object->isOfType(ITSoldier))                 // +0x20, +0xA4
@@ -1438,10 +1452,7 @@ void BFObjectEnvironment::createMeshFromObject(world::ICollisionMesh* collision,
             const std::pair<std::set<Edge>::iterator, bool> inserted = uniqueEdges.insert(edge);
             if (inserted.second)
                 mesh.edges.push_back(std::make_pair(inserted.first->first, inserted.first->second));
-            // ELF 0x840A100: insert_in_triple(triangle, 2 - j, index).
-            if (j == 0) triangle.third = inserted.first->index;
-            else if (j == 1) triangle.second = inserted.first->index;
-            else triangle.first = inserted.first->index;
+            insert_in_triple(triangle, 2 - j, inserted.first->index);
             previous = current;
         }
         mesh.faces.push_back(triangle);
@@ -1462,6 +1473,7 @@ void BFObjectEnvironment::createBoundingBoxFromLocalCoordinates(const Vec3& min,
 }
 
 // ELF 0x8407300.
+// BF2.exe 0x0081DA70; bf2_w32ded.exe 0x007462A0.
 void BFObjectEnvironment::createBoundingBoxFromWorldCoordinates(const Vec3& min, const Vec3& max, Mesh& mesh) const
 {
     mesh.vertices.reserve(8);

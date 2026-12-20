@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../Math/Vec3.h"
+#include "LiveScalar.h"
 
 namespace dice {
 namespace hfe {
@@ -22,7 +23,7 @@ float getClosestDistanceToLine(const Vec3& point, const Vec3* start, const Vec3*
 void getClosestDistanceToLine(const Vec3& point, const Vec3* start, const Vec3* end, Vec3& direction);
 // Writes the unbounded projected distance; the interior distance calculation uses that distance
 // directly as the multiplier of end-start, without dividing by the segment length again.
-float getClosestDistanceToLine(const Vec3& point, const Vec3& start, const Vec3& end, float& along);
+LiveScalar getClosestDistanceToLine(const Vec3& point, const Vec3& start, const Vec3& end, float& along);
 
 // Tests segment p0->p1 against the triangle plane and projected edges; false on no accepted hit.
 // Both sidedness modes require a front-to-back plane crossing. twoSided additionally admits coplanar
@@ -40,7 +41,7 @@ bool checkFaceAndEdgeCollisionDoubleSided(const Vec3& v0, const Vec3& v1, const 
 
 // The exported helper closure used by the swept-sphere edge fallback. These are external world
 // symbols in the ELF, not TU-local implementation details.
-float getClosestDistanceBetweenLines(const Vec3&, const Vec3&, const Vec3&, const Vec3&,
+LiveScalar getClosestDistanceBetweenLines(const Vec3&, const Vec3&, const Vec3&, const Vec3&,
                                      float&, float&);
 void generateOrthonormalBasis(Vec3&, Vec3&, Vec3&, bool);
 int getIntersectionOfCapsAndEdgeInternal(const Vec3&, const Vec3&, const Vec3&, const Vec3&,

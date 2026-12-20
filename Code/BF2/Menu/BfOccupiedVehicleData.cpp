@@ -29,6 +29,9 @@ BfOccupiedVehicleData::~BfOccupiedVehicleData() = default;
 // BF2.exe 0x007C8C10
 TypeDescriptor* BfOccupiedVehicleData::getClassType()
 {
+    // BF2.exe 0x007C8B10 addInstance.
+    // BF2.exe 0x007C8B20 removeInstance.
+    // BF2.exe 0x007C8B30 getInstanceCount.
     static ClassTypeDescriptor<BfOccupiedVehicleData, Data> type("dice::meme::BfOccupiedVehicleData");
     return &type;
 }

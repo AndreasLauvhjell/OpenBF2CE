@@ -35,6 +35,7 @@ ActionBuffer::ActionBuffer()
 
 // Drops history and reseeds one neutral action at index. Clears the input fields
 // but retains PlayerInput's final three bytes, matching constructor initialization.
+// BF2.exe 0x005BC3C0; dedicated PE 0x0055B9E0; ELF 0x08082400.
 void ActionBuffer::clear(int index)
 {
     m_entries.clear();

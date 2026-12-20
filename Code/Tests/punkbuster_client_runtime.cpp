@@ -1,9 +1,14 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !defined(_WIN32)
 // [TEMP] [CHOSEN, not recovered] PunkBuster client glue and command hook against a fake pbcl.dll
-// (CTest bf2_punkbuster_client_check). The actual PbClient.cpp and PbCommandHook.cpp run; the vendor
+// (CTest bf2_punkbuster_client_check). The actual PbClient.cpp and BF2Engine.cpp hook run; the vendor
 // DLL ("ca"/"cb" through the library seam), the BF2-side PB_* functions and the server glue are fakes
 // that record what the glue asks of them. Files are written only under a fresh temporary directory.
 #include "../BF2/Game/PunkBuster/PbClient.h"
 #include "../BF2/Game/PunkBuster/PbGlue.h"
+// Include the engine TU so its anonymous hook is tested in its real scope. The linker
+// discards engine lifecycle code; this fixture never initializes the engine or a client.
+#include "punkbuster_hook_seam.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -103,13 +108,13 @@ int main()
     check(!std::strcmp(pbcl.m_gameName, "PunkBuster Client"), "static image: message prefix");
 
     // ---- the command hook, before any glue exists ----
-    check(!HandleCommandHookPB("PB", 2), "hook: shorter than PB_ is not PB");
-    check(!HandleCommandHookPB("PX_foo", 6) && !HandleCommandHookPB("PBXfoo", 6), "hook: other prefixes fall through");
+    check(!bf2TestHandleCommandHookPB("PB", 2), "hook: shorter than PB_ is not PB");
+    check(!bf2TestHandleCommandHookPB("PX_foo", 6) && !bf2TestHandleCommandHookPB("PBXfoo", 6), "hook: other prefixes fall through");
     calls.clear();
-    check(HandleCommandHookPB("pb_sv_ban 3", 11), "hook: pb_sv_ (any case) is a PB command");
+    check(bf2TestHandleCommandHookPB("pb_sv_ban 3", 11), "hook: pb_sv_ (any case) is a PB command");
     check(joined() == "svtrap pb_sv_ban 3;", "hook: PB_SV_ goes to the server trap only");
     calls.clear();
-    check(HandleCommandHookPB("PB_SVX", 6) && HandleCommandHookPB("PB_s", 4), "hook: other PB_ commands are taken");
+    check(bf2TestHandleCommandHookPB("PB_SVX", 6) && bf2TestHandleCommandHookPB("PB_s", 4), "hook: other PB_ commands are taken");
     check(joined().empty(), "hook: client trap before initialize sends nothing (no game callbacks)");
 
     // ---- no vendor DLL (the macOS product path): the not-installed notice, cl_punkbuster off ----
@@ -157,10 +162,13 @@ int main()
     PbClientConnect();
     check(joined() == "cb 117 0 null 0;", "connect: event 0x75 with a null pointer");
     calls.clear();
+    PbClientSendDisableEvent();
+    check(joined() == "cb 118 0 null 0;", "disable: retail 43630C event 0x76 with null data");
+    calls.clear();
     char* result = PbClAddEvent(0x0D, 5, const_cast<char*>("hello"));
     check(joined() == "cb 13 5 hello 0;" && result == reinterpret_cast<char*>(7), "PbClAddEvent forwards to cb and returns its result");
     calls.clear();
-    check(HandleCommandHookPB("PB_SCREEN", 9), "hook: client PB_ command");
+    check(bf2TestHandleCommandHookPB("PB_SCREEN", 9), "hook: client PB_ command");
     check(joined() == "cb 14 9 PB_SCREEN 0;dllConsole PB_SCREEN;", "client trap: event 0x0E, then the DLL's console hook");
     calls.clear();
     PbClientProcessEvents();
@@ -235,3 +243,4 @@ int main()
     std::printf("punkbuster client runtime %u/%u checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }
+#endif

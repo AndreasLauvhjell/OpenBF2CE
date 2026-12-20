@@ -29,6 +29,9 @@ BfFixedSliderNode::BfFixedSliderNode()
 // BF2.exe 0x007D4850
 TypeDescriptor* BfFixedSliderNode::getClassType()         // 7D4850, singletonA23D84
 {
+    // BF2.exe 0x007D3EE0 addInstance.
+    // BF2.exe 0x007D3EF0 removeInstance.
+    // BF2.exe 0x007D3F00 getInstanceCount.
     static ClassTypeDescriptor<BfFixedSliderNode, SliderNode>
         type("dice::meme::BfFixedSliderNode");
     return &type;

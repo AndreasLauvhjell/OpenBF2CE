@@ -17,7 +17,9 @@ RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-reco
     libxcb-glx0-dev libxcb-util-dev libgl1-mesa-dev libegl1-mesa-dev \
     libgles2-mesa-dev libgbm-dev libdrm-dev libwayland-dev wayland-protocols \
     libudev-dev
-COPY sdk-sources.json build-sdk.py /opt/openbf2-sdk-recipe/
+COPY tools/linux/release/sdk-sources.json tools/linux/release/build-sdk.py /opt/openbf2-sdk-recipe/
+COPY Code/Build/build_openal_soft.py /opt/openbf2-sdk-recipe/
+COPY Code/Build/openal-soft-patches/ /opt/openbf2-sdk-recipe/openal-soft-patches/
 RUN python3 /opt/openbf2-sdk-recipe/build-sdk.py \
     --revision "$SDK_SOURCE_REVISION" --jobs "$BF2_SDK_JOBS"
 ENV PATH="/opt/cmake/bin:/opt/rust/bin:/opt/openbf2-sdk/bin:${PATH}" \

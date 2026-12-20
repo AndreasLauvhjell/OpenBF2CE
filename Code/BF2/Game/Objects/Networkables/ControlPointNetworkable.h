@@ -37,7 +37,7 @@ public:
     virtual void  setNetUpdate(io::BitStream& stream, float updateTime, bool ghostActive,
                                io::BaseLineData* baseline, int precision);
     virtual unsigned int getMinimumBitSize() const;  // 6
-    virtual float getAverageUpdateDeltaTime() const; // (rec[head].time - rec[tail].time) / count
+    virtual io::UpdateInterval getAverageUpdateDeltaTime() const; // (rec[head].time - rec[tail].time) / count
 
     // INetworkableObject
     virtual void  predict(float);                    // empty: control points are not predicted

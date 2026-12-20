@@ -5,6 +5,7 @@
 #define AI_AIDLL_AI_AIPATHFINDING_NAVMESH_MAPPROPERTIES_H
 
 #include <set>
+#include "../../../../../Platform/AIExtendedReturn.h"
 
 #include "../../../../../Math/Vec3.h"
 
@@ -23,7 +24,7 @@ public:
     bool isValidGroundMesh(const Vec3&, unsigned char) const;
 
     void setMaxSlope(float);            // - , stores the cosine
-    float getMaxSlope() const;          // - , returns the angle
+    bf2x87::AIExtendedReturn getMaxSlope() const; // Returns the angle in radians.
     void setHeadClearance(float);
     float getHeadClearance() const;
     void setRadius(float);

@@ -1,7 +1,10 @@
 // Shared firing component and template behavior.
 
 #include "../../FireCompTemplate.h"
+#include "../../../../Platform/X87Compat.h"
+#include "../../TickConversion.h"
 #include "FireComp.h"
+#include "../../Projectiles/ProjectileFrame.h"
 #include "SingleFireComp.h"
 
 #include "../GenericFireArm.h"
@@ -21,6 +24,7 @@
 #include "../../../Utility/Vars.h"
 
 #include "../../../../Core/EventManager.h"
+#include "../../../../Core/RandomSample.h"
 #include "../../../../Core/System.h"
 #include "../../../../Physics/HeightmapCluster.h"
 #include "../../../../Physics/IPhysicsNode.h"
@@ -60,6 +64,14 @@ bool fireRateTraceArmed()
 
 // FireCompTemplate
 
+#if !DEDICATED
+// BF2.exe 0x0050FE49; three integer argument copies. Placement [INFERRED].
+void FireCompTemplate::setProjectileStartPosition(Math::Vec3 position)
+{
+    std::memcpy(&m_projectileStartPosition, &position, sizeof(position));
+}
+#endif
+
 
 // The two unknown dwords before m_fireRates and the two natural padding bytes after the camera-DOF
 // flags are deliberately not initialized: neither shipped constructor writes them.  The generic
@@ -93,6 +105,8 @@ FireCompTemplate::FireCompTemplate()
 
 // D1/D0 at ELF 0x8266820/0x8266880 and PE 0x5A2570/0x5A2670.  The hand-written body is empty;
 // compiler-generated teardown destroys/deallocates the std::vector<FireRate> member.
+// BF2.exe deleting form 0x006034E0 has the same vector teardown inlined.
+// BF2.exe 0x006033E0; nondeleting body.
 FireCompTemplate::~FireCompTemplate()
 {
 }
@@ -109,8 +123,9 @@ void FireCompTemplate::setRoundsPerMinute(int roundsPerMinute)
 // BF2.exe 0x00622610
 void FireCompTemplate::setFireLaunchDelay(float delay)
 {
+    // ELF 0x08265620: FSTPS precedes CVTTSS2SI.
     m_fireLaunchDelay = delay;
-    m_fireLaunchDelayTimes30 = static_cast<int>(delay * tickrate::ticksPerSecondF());
+    m_fireLaunchDelayTimes30 = tick_conversion::stored(delay);
 }
 
 unsigned int FireCompTemplate::getClassID() const
@@ -247,6 +262,12 @@ IPlayerControlObject* findPlayerControlObject(IObject* object)
 
 void normalizeAxis(float& x, float& y, float& z)
 {
+#if DEDICATED
+    // Dedicated PE 0x005BFECA..0x005BFEE2 calls 0x0045BFA0.
+    Vec3 value{x,y,z};
+    projectile_frame::normalisePe(value);
+    x=value.x; y=value.y; z=value.z;
+#else
     const float lengthSquared = x * x + y * y + z * z;
     if (std::fabs(lengthSquared - 1.0f) < FLT_EPSILON)
         return;
@@ -264,6 +285,7 @@ void normalizeAxis(float& x, float& y, float& z)
         y = 0.0f;
         z = 0.0f;
     }
+#endif
 }
 
 float unitRandom(Random& random)
@@ -344,6 +366,8 @@ FireComp::FireComp(FireCompTemplate* objectTemplate)
 }
 
 // D1/D0 at ELF 0x8266530/0x82665C0.  Member and base teardown is compiler generated.
+// BF2.exe 0x006037C0; fired-projectile vector then projectile weak-pointer list teardown,
+// followed by IWeaponFireComp and WeaponComp table restoration.
 FireComp::~FireComp() {}
 
 unsigned int FireComp::getInterfaceID() const { return IID_IWeaponFireComp; }
@@ -870,6 +894,46 @@ const Mat4& FireComp::getProjectileOrigin() const
         }
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082648CB..0x08264C60: forward/up/right lengths stay
+    // live; only the right axis spills the near-one difference.
+    for (int axis = 2; axis >= 0; --axis)
+    {
+        Vec3 value{m_projectileOrigin.m[axis*4],m_projectileOrigin.m[axis*4+1],
+                   m_projectileOrigin.m[axis*4+2]};
+        projectile_frame::normalise(value,
+            projectile_frame::lengthZYX(projectile_frame::load(value)),axis == 0);
+        m_projectileOrigin.m[axis*4] = value.x;
+        m_projectileOrigin.m[axis*4+1] = value.y;
+        m_projectileOrigin.m[axis*4+2] = value.z;
+    }
+    // ELF 0x08264A30..0x08264B0E stores translation after each
+    // Z, Y, X contribution; FSTS copies never narrow the products.
+    const Vec3& offset = m_template->getProjectileStartPosition();
+    const float offsets[3] = {offset.x,offset.y,offset.z};
+    for (int axis = 2; axis >= 0; --axis)
+        for (int lane = 0; lane < 3; ++lane)
+            m_projectileOrigin.m[12+lane] = bf2x87::store(bf2x87::add(
+                bf2x87::mul(bf2x87::wide(m_projectileOrigin.m[axis*4+lane]),bf2x87::wide(offsets[axis])),
+                bf2x87::wide(m_projectileOrigin.m[12+lane])));
+#elif DEDICATED
+    normalizeAxis(m_projectileOrigin.m[8],m_projectileOrigin.m[9],m_projectileOrigin.m[10]);
+    normalizeAxis(m_projectileOrigin.m[4],m_projectileOrigin.m[5],m_projectileOrigin.m[6]);
+    normalizeAxis(m_projectileOrigin.m[0],m_projectileOrigin.m[1],m_projectileOrigin.m[2]);
+    // Dedicated PE 0x005BFEED..0x005BFFC3: Z, Y, X contributions;
+    // X product stays live, Y and Z products spill before their additions.
+    const Vec3& offset=m_template->getProjectileStartPosition();
+    const float offsets[3]={offset.x,offset.y,offset.z};
+    for (int axis=2;axis>=0;--axis) {
+        const auto scale=bf2x87::wide(offsets[axis]);
+        const auto x=bf2x87::mul(scale,bf2x87::wide(m_projectileOrigin.m[axis*4]));
+        const float y=bf2x87::store(bf2x87::mul(scale,bf2x87::wide(m_projectileOrigin.m[axis*4+1])));
+        const float z=bf2x87::store(bf2x87::mul(scale,bf2x87::wide(m_projectileOrigin.m[axis*4+2])));
+        m_projectileOrigin.m[12]=bf2x87::store(bf2x87::add(x,bf2x87::wide(m_projectileOrigin.m[12])));
+        m_projectileOrigin.m[13]=bf2x87::store(bf2x87::add(bf2x87::wide(y),bf2x87::wide(m_projectileOrigin.m[13])));
+        m_projectileOrigin.m[14]=bf2x87::store(bf2x87::add(bf2x87::wide(z),bf2x87::wide(m_projectileOrigin.m[14])));
+    }
+#else
     normalizeAxis(m_projectileOrigin.m[8], m_projectileOrigin.m[9],
                   m_projectileOrigin.m[10]);
     normalizeAxis(m_projectileOrigin.m[4], m_projectileOrigin.m[5],
@@ -889,11 +953,12 @@ const Mat4& FireComp::getProjectileOrigin() const
     m_projectileOrigin.m[12] += m_projectileOrigin.m[0] * offset.x;
     m_projectileOrigin.m[13] += m_projectileOrigin.m[1] * offset.x;
     m_projectileOrigin.m[14] += m_projectileOrigin.m[2] * offset.x;
+#endif
 
     return m_projectileOrigin;
 }
 
-// .  `relative` means a second random sign choice in retail; the final clamp
+// `relative` adds an independent random sign choice; the final clamp
 // consequently turns its negative half into a zero-tick delay rather than taking an absolute value.
 int FireComp::getFireStartDelayInTicks()
 {
@@ -903,7 +968,12 @@ int FireComp::getFireStartDelayInTicks()
     m_random.m_seed = (static_cast<unsigned int>(seed) + 3323u) & 0x7FFFFFFFu;
 
     const RandomDistribution& distribution = m_template->getFireStartDelay();
-    float sample = 0.0f;
+#if !DEDICATED || defined(_MSC_VER)
+    // PE helpers 0x005E74B0 (client) / 0x00588B30 (dedicated) draw
+    // the relative sign before calling the distribution sampler.
+    const double sign = distribution.relative && unitRandom(m_random) <= 0.5f ? -1.0 : 1.0;
+#endif
+    RandomSample sample = 0.0f;
 
     switch (distribution.distribution)
     {
@@ -911,28 +981,60 @@ int FireComp::getFireStartDelayInTicks()
         sample = distribution.value;
         break;
     case CRD_UNIFORM:
+#if DEDICATED
+        // ELF 0x082653D8..0x082653F9: no binary32 store before the clamp.
+        sample = bf2x87::add(bf2x87::mul(
+            bf2x87::sub(bf2x87::wide(distribution.variation), bf2x87::wide(distribution.value)),
+            bf2x87::wide(unitRandom(m_random))), bf2x87::wide(distribution.value));
+#else
         sample = distribution.value
             + (distribution.variation - distribution.value) * unitRandom(m_random);
+#endif
         break;
     case CRD_EXPONENTIAL:
-        sample = static_cast<float>(std::log(unitRandom(m_random)))
-            * -distribution.value;
+#if DEDICATED && defined(_MSC_VER)
+        // Dedicated PE 0x005889FD..0x00588A06 has no float log spill.
+        sample = -std::log(static_cast<double>(unitRandom(m_random))) * distribution.value;
+#elif DEDICATED
+        // ELF 0x082653AE..0x082653BC: log(double) spills to float; product does not.
+        sample = bf2x87::mul(bf2x87::wide(bf2x87::store(bf2x87::libLog(static_cast<double>(unitRandom(m_random))))), // ELF calls 082652DD / 082653B1
+                             bf2x87::wide(-distribution.value));
+#else
+        // BF2.exe 0x006205A7 -> 0x005E7360: FYL2X has no float spill.
+        sample = static_cast<float>(-static_cast<double>(distribution.value)
+            * std::log(static_cast<double>(unitRandom(m_random))));
+#endif
         break;
     case CRD_NORMAL:
-        sample = distribution.value + m_random.getNormal() * distribution.variation;
+        sample = normalSample(m_random, distribution.value, distribution.variation);
         break;
     default:
         sample = 0.0f;
         break;
     }
 
-    if (distribution.relative && unitRandom(m_random) <= 0.5f)
-        sample = -sample;
+#if !DEDICATED || defined(_MSC_VER)
+    sample *= sign;
+#else
+    if (distribution.relative)
+    {
+        const float rounded = bf2x87::store(sample); // ELF 0x08265204
+        sample = unitRandom(m_random) <= 0.5f ? -rounded : rounded;
+    }
+#endif
 
+#if DEDICATED
+    // ELF 0x08265259..0x0826527C: clamp and multiply while still in ST(0).
+    const auto zero = bf2x87::wide(0.0f);
+    // FCMOVBE also selects the sample on unordered: NaN reaches FISTPLL.
+    const auto nonNegative = !bf2x87::quietGreater(zero, sample) ? sample : zero;
+    return static_cast<int>(bf2x87::toInt64Truncate(bf2x87::mul(nonNegative, bf2x87::wide(30.0f))));
+#else
     float nonNegative = 0.0f;
     if (nonNegative <= sample)
         nonNegative = sample;
     return static_cast<int>(nonNegative * tickrate::ticksPerSecondF());
+#endif
 }
 
 // PE 0x5C0E00.  The ignored-network arm still counts as a launched round and adds a
@@ -1059,10 +1161,12 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
         m_firedProjectiles.push_back(object);
         IObject* const rootParent = getRootParent(firearm());
 
-        const Vec3& position = object->getAbsolutePosition();
+        // ELF 0x08263648..0x08263677 / client 0x006214C1..0x006214DF /
+        // dedicated PE 0x005C0861..0x005C087F snapshot before the water query.
+        const Vec3 position = object->getAbsolutePosition();
         const float aboveWater = position.y
             - static_cast<IHeightmapCluster*>(heightmapCluster)
-                ->getHeightInWorldCoords(position.x, position.z);
+                ->getWaterLevelInWorldCoords(position.x, position.z);
         if (aboveWater < 0.0f)
         {
             // Both ports fetch and copy the transformation here even though the copied value is
@@ -1070,17 +1174,53 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
             const Mat4 underwaterTransform = object->getAbsoluteTransformation();
             (void)underwaterTransform;
 
-            const float speed = std::sqrt(
-                velocity.x * velocity.x
-                + velocity.y * velocity.y
-                + velocity.z * velocity.z);
-            const float underwaterSpeed =
-                projectile->getWaterVelocityDecreaseMod() * speed;
-
-            normalizeAxis(velocity.x, velocity.y, velocity.z);
+#if DEDICATED && !defined(_MSC_VER)
+            using namespace bf2x87;
+            // ELF 0x08263784..0x082637AE: FSQRT stays extended until
+            // the speed store across getWaterVelocityDecreaseMod. Only its
+            // unordered fallback calls sqrtf with a float argument/result.
+            auto lanes = projectile_frame::load(velocity);
+            auto length = add(add(mul(lanes.x,lanes.x),mul(lanes.y,lanes.y)),mul(lanes.z,lanes.z));
+            auto root = squareRoot(length);
+            if (isNaN(root)) root=wide(::sqrtf(store(length)));
+            const float speed=store(root);
+            const float underwaterSpeed=store(mul(wide(projectile->getWaterVelocityDecreaseMod()),wide(speed)));
+            // 0x082637DF..0x0826385F / 0x0826424A..0x082642AC:
+            // recompute length after the virtual query. Normalized lanes
+            // remain live through the final underwater-speed multiplications;
+            // FSTS copies of those lanes do not narrow them.
+            lanes=projectile_frame::load(velocity);
+            length=add(add(mul(lanes.x,lanes.x),mul(lanes.y,lanes.y)),mul(lanes.z,lanes.z));
+            if (!quietGreater(wide(FLT_EPSILON),bf2x87::abs(sub(length,wide(1)))))
+            {
+                if (quietGreater(wide(FLT_EPSILON),bf2x87::abs(length)))
+                    lanes={wide(0),wide(0),wide(0)};
+                else
+                {
+                    root=squareRoot(length);
+                    if (isNaN(root)) root=wide(::sqrtf(store(length)));
+                    const auto inverse=div(wide(1),root);
+                    lanes={mul(lanes.x,inverse),mul(lanes.y,inverse),mul(lanes.z,inverse)};
+                }
+            }
+            velocity=projectile_frame::stored({mul(lanes.x,wide(underwaterSpeed)),
+                mul(lanes.y,wide(underwaterSpeed)),mul(lanes.z,wide(underwaterSpeed))});
+#else
+            // Client 0x0062151D..0x00621557 / dedicated PE
+            // 0x005C08BD..0x005C08F7: store squared length across
+            // the modifier query, FSQRT, live multiply, then store speed.
+            const auto lanes=projectile_frame::load(velocity);
+            const float length=projectile_frame::store(projectile_frame::add(
+                projectile_frame::add(projectile_frame::mul(lanes.x,lanes.x),
+                    projectile_frame::mul(lanes.y,lanes.y)),projectile_frame::mul(lanes.z,lanes.z)));
+            const float modifier=projectile->getWaterVelocityDecreaseMod();
+            const float underwaterSpeed=projectile_frame::store(projectile_frame::mul(
+                projectile_frame::Real(modifier),projectile_frame::squareRoot(projectile_frame::Real(length))));
+            projectile_frame::normalisePe(velocity);
             velocity.x *= underwaterSpeed;
             velocity.y *= underwaterSpeed;
             velocity.z *= underwaterSpeed;
+#endif
             projectile->setUnderWater(-aboveWater);
         }
 

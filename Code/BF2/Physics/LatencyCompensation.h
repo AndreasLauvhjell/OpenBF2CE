@@ -3,6 +3,7 @@
 
 #ifndef PHYSICS_LATENCYCOMPENSATION_H     // [INFERRED] guard style
 #define PHYSICS_LATENCYCOMPENSATION_H
+#include "LiveScalar.h"
 
 namespace dice {
 namespace hfe {
@@ -18,13 +19,15 @@ public:
     static float getMaxLatency();
     static float getLocalLatency(IPlayer* player);
     static float getLatency(IPlayer* player);
-    static float convertLatency(float latency);
-
     // [CHOSEN, not recovered] OpenBF2 server setting openbf2.sv.latencyCompExtra (see
     // Game/GameServer/NetTuning.h): seconds added to a remote player's rewind before the
     // phy-latencyComp-max cap. 0 (the default) keeps the retail result. Server-side only; the
     // wire and retail clients are unaffected.
     static float m_extraLatency;
+#if DEDICATED && !defined(_MSC_VER)
+    static bf2x87::Real getLatencyLive(IPlayer* player);
+#endif
+    static LiveScalar convertLatency(float latency);
 };
 
 } // namespace world

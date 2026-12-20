@@ -2,6 +2,7 @@
 
 #include "QuadTree.h"
 #include "GTSDataOptimiser.h"
+#include "../../AIUtils/NavMeshArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x309940, __tcf_0 0x3099A0, _GLOBAL__I 0x3099D0).
@@ -36,6 +37,12 @@ void setAllMaterialsToGround(unsigned int count, Polygon* polygons)
 
 // [INFERRED] Helper name/grouping for the inlined normalisation at ELF 0x30255B,
 // 0x3037BC and 0x303869. Both precisions use the single-precision epsilon.
+#if DEDICATED && !defined(_MSC_VER)
+void normalizeGTSNormal(Vec3& normal,float)
+{ nav_mesh_arithmetic::normalFloat(normal); }
+void normalizeGTSNormal(DoubleVec3& normal,double)
+{ nav_mesh_arithmetic::normalDouble(normal); }
+#else
 template<class Vector, class Scalar>
 void normalizeGTSNormal(Vector& normal, Scalar)
 {
@@ -55,6 +62,7 @@ void normalizeGTSNormal(Vector& normal, Scalar)
     normal.z *= inverse;
     normal.x *= inverse;
 }
+#endif
 
 } // namespace
 
@@ -70,9 +78,13 @@ void QuadTree::readGTSDataFromFileDoubles(io::File& file)
     file.read(m_double94);
     file.read(m_double9C);
     file.read(m_doubleA4);
+#if DEDICATED && !defined(_MSC_VER)
+    m_doubleAC=bf2x87::storeDouble(nav_mesh_arithmetic::extent(m_double8C,m_double94,m_double9C,m_doubleA4));
+#else
     const double xSize = m_double9C - m_double8C;
     const double zSize = m_doubleA4 - m_double94;
     m_doubleAC = zSize > xSize ? zSize : xSize;
+#endif
     m_polygons = checkPointer(new Polygon[m_numberOfPolygons]);
     m_array88 = checkPointer(new DoublePolygon[m_numberOfPolygons]);
     m_array84 = checkPointer(new DoubleVec3[m_vertexCount]());
@@ -134,9 +146,13 @@ void QuadTree::readGTSDataFromFile(io::File& file)
     m_numberOfNeighbours = m_numberOfPolygons * 3;
     file.read(m_min);
     file.read(m_max);
+#if DEDICATED && !defined(_MSC_VER)
+    m_size=bf2x87::store(nav_mesh_arithmetic::extent(m_min.x,m_min.y,m_max.x,m_max.y));
+#else
     const float xSize = m_max.x - m_min.x;
     const float zSize = m_max.y - m_min.y;
     m_size = zSize > xSize ? zSize : xSize;
+#endif
     m_polygons = checkPointer(new Polygon[m_numberOfPolygons]);
     m_vertices = checkPointer(new Vec3[m_vertexCount]());
     m_vertexIndices = checkPointer(new unsigned int[m_vertexIndexCount]);

@@ -1,6 +1,8 @@
 // Supply-crate lifecycle, landing detection, and servicing.
 
 #include "SupplyObject.h"
+#include "AreaDistanceArithmetic.h"
+#include "../../../Math/EventValueArithmetic.h"
 
 #include <cfloat>
 #include <cmath>
@@ -55,6 +57,7 @@ SupplyObject::SupplyObject(const SupplyObjectTemplate* objectTemplate)
 }
 
 // /0x81BDF30/0x81BDF60 - vptr restores + Bundle::~Bundle only. Nothing of its own dies.
+// BF2.exe 0x005FE300; dedicated PE 0x0059B910; ELF D0 0x081BDF60.
 SupplyObject::~SupplyObject() {}
 
 // init - 0x81BDFA0, 66 B. Bundle::init, then the heartbeat is armed: message 29 to self in 1.0 s.
@@ -293,6 +296,9 @@ void SupplyObject::reloadAmmo(IObject* object)
 // is the engine's epsilon form. Do not fold these observable calls together.
 void SupplyObject::heal(IObject* object)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    IGameLogic* const logic=gameLogic; // ELF 081BE3CC, retained across armor/position callbacks
+#endif
     IArmorGLComp* const armor = static_cast<IArmorGLComp*>(object->getArmorComponent());
     if (!armor)
         return;
@@ -301,6 +307,11 @@ void SupplyObject::heal(IObject* object)
 
     if (m_template->damageSpeed > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3& supplyPosition=getAbsolutePosition(); // ELF 081BE4C6
+        const Vec3& targetPosition=object->getAbsolutePosition(); // 081BE4D3
+        const Vec3 direction=area_distance_arithmetic::direction(supplyPosition,targetPosition);
+#else
         const Vec3& targetPosition = object->getAbsolutePosition();
         const Vec3& supplyPosition = getAbsolutePosition();
 
@@ -328,18 +339,30 @@ void SupplyObject::heal(IObject* object)
                 direction.z = 0.0f;
             }
         }
+#endif
 
         const Vec3 source = getAbsolutePosition();              // second call is shipped
+#if DEDICATED && !defined(_MSC_VER)
+        const float damage=bf2x87::store(bf2x87::div(bf2x87::wide(m_template->damageSpeed),bf2x87::wide(5)));
+        logic->giveDamage(object,damage,0,0,0,0,0,0,source,direction,12,false,true,false);
+#else
         gameLogic->giveDamage(object, m_template->damageSpeed / 5.0f,
                               0, 0, 0, 0, 0, 0,
                               source, direction, 12, false, true, false);
+#endif
     }
 
     if (hasHealAbility() && !hasEmptyHealStorage())
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const float amount=bf2x87::store(bf2x87::div(bf2x87::wide(m_template->healSpeed),bf2x87::wide(5)));
+        if (logic->heal(object,amount,0,73,24,0,false,false))
+            SubtractHeal(bf2x87::store(bf2x87::div(bf2x87::wide(m_template->healSpeed),bf2x87::wide(5))));
+#else
         const float amount = m_template->healSpeed / 5.0f;
         if (gameLogic->heal(object, amount, 0, 73, 24, 0, false, false))
             SubtractHeal(m_template->healSpeed / 5.0f);          // recomputed as shipped
+#endif
     }
 }
 
@@ -411,6 +434,19 @@ int SupplyObject::updateTeamFromClosestCP()
         IControlPoint* const controlPoint = static_cast<IControlPoint*>(
             object->queryInterface(IID_IControlPoint));
 
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081BEDAF precedes 081BEDC2; both references are read after the calls.
+        const Vec3& supplyPosition = getAbsolutePosition();
+        const Vec3& controlPointPosition = object->getAbsolutePosition();
+        // 081BEE00..081BEE50: differences and root stay live through the strict
+        // comparison; only a winning distance stores as the next float threshold.
+        const auto distance = area_distance_arithmetic::distance(supplyPosition,controlPointPosition);
+        if (bf2x87::greater(bf2x87::wide(closestDistance),distance))
+        {
+            closestDistance = bf2x87::store(distance);
+            team = controlPoint->getTeam();
+        }
+#else
         const Vec3& controlPointPosition = object->getAbsolutePosition();
         const Vec3& supplyPosition = getAbsolutePosition();
         const float dx = controlPointPosition.x - supplyPosition.x;
@@ -423,6 +459,7 @@ int SupplyObject::updateTeamFromClosestCP()
             closestDistance = distance;
             team = controlPoint->getTeam();
         }
+#endif
     }
     return team;
 }
@@ -481,6 +518,10 @@ bool SupplyObject::hasAmmoAbility()    { return m_template->refillAmmoSpeed > 0.
 // correct gauges - the header's bug note lives in the Subtract pair below, not here.
 bool SupplyObject::hasEmptyHealStorage()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return event_arithmetic::emptySupply(m_template->healStorageSize,
+        m_template->healSpeed, m_healStorage, m_sharedStorage);
+#else
     if (m_template->healStorageSize != -1.0f)
     {
         const float threshold = m_template->healSpeed / 5.0f;
@@ -488,10 +529,15 @@ bool SupplyObject::hasEmptyHealStorage()
             return m_sharedStorage <= threshold;
     }
     return false;
+#endif
 }
 
 bool SupplyObject::hasEmptyAmmoStorage()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return event_arithmetic::emptySupply(m_template->ammoStorageSize,
+        m_template->refillAmmoSpeed, m_ammoStorage, m_sharedStorage);
+#else
     if (m_template->ammoStorageSize != -1.0f)
     {
         const float threshold = m_template->refillAmmoSpeed / 5.0f;
@@ -499,6 +545,7 @@ bool SupplyObject::hasEmptyAmmoStorage()
             return m_sharedStorage <= threshold;
     }
     return false;
+#endif
 }
 
 // Heal drains ammo storage; ammo drains heal storage. Keep this crossed pairing.

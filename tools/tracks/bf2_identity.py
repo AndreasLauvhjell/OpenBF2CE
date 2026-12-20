@@ -14,6 +14,7 @@ import collections
 import functools
 import os
 import re
+import anonymous_tu
 
 import srv_ledger as srv
 
@@ -119,7 +120,7 @@ def match(rows, definitions, paths, repo, aliases=None):
     by_address = collections.defaultdict(list)
     basenames = collections.Counter(os.path.basename(p) for p in paths)
     for d in definitions:
-        if d["template"]:
+        if d["template"] and not d.get("specialization"):
             continue
         by_leaf[d["comps"][-1]].append(d)
         for address in citations(d["comment"]):
@@ -142,6 +143,15 @@ def match(rows, definitions, paths, repo, aliases=None):
         types = tuple(canonical_type(t) for t in info["types"])
         hits = {}
         for d in by_leaf[orig[-1]] + by_address[row["addr"]]:
+            if not anonymous_tu.allows(row.get("mangled", ""), d["file"], paths):
+                continue
+            if d.get("specialization"):
+                # A concrete specialization must name exactly the original
+                # arguments; parameter shape or a citation cannot replace them.
+                original_leaf = srv.bl.split_top(info["qual"], "::")[-1]
+                source_leaf = srv.bl.split_top(d["specialization"], "::")[-1]
+                if canonical_type(original_leaf) != canonical_type(source_leaf):
+                    continue
             source_types = tuple(canonical_type(t) for t in d["types"])
             python_alias = python_object_alias and components(d)[:3] == ("dice", "hfe", "python")
             if python_alias:

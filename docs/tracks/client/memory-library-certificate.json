@@ -1,0 +1,2697 @@
+{
+  "result": "equal",
+  "failures": [],
+  "image_sha256": [
+    "6940da10520c59ba857144efc0541f399d2c1f659ea8e2abd5fcde0fb670689f",
+    "d3e777b4303783d8057cb31428a4ebb341dc9b1d3210031af955773f9bda5a0b"
+  ],
+  "checker_sha256": {
+    "memory_image_certificate.py": "6e6c34eee5d8b4d28e8f4fd689d3fa9c57473b192874b580a02b26633a8f4b6e",
+    "memory_library_pair.py": "15e6df327cf4e106a7a814d3aecd9ee50aed33729c289f705653043f9443a6cd",
+    "twin_imports.py": "cb2f12d2586718737c8bd1bddf8e42f6dfbd3267cdd7c2865a62f40f9a7ed7b6",
+    "pe_ledger.py": "65efe97c063b0c18aca8a58f369a351f9660bcebde3fb03f58b894fe69b6caa6",
+    "pe_evidence.py": "fd2cdab9b376817b0887bbcae91d710b62e783ec42e9eff0f19c71bb6969271b"
+  },
+  "exports": 32,
+  "imports": 46,
+  "section_file_padding": [
+    {
+      "section": ".text",
+      "extent": 3254,
+      "sha256": "04504b6dcc9f88a0a3815eea258784a28878e84d4293ff1b5db4225473026f1e"
+    },
+    {
+      "section": ".data",
+      "extent": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "entry_points": [
+    "0x10003fbb",
+    "0x10003fbb"
+  ],
+  "loader_directories": [
+    {
+      "directory": "exception",
+      "size": 0
+    },
+    {
+      "directory": "TLS",
+      "size": 0
+    },
+    {
+      "directory": "load-config",
+      "size": 72
+    }
+  ],
+  "relocation_counts": [
+    {
+      ".text": 447,
+      ".rdata": 55,
+      ".data": 13
+    },
+    {
+      ".text": 447,
+      ".rdata": 55,
+      ".data": 13
+    }
+  ],
+  "relocation_pairs": 515,
+  "address_pairs": 273,
+  "sections": [
+    ".text",
+    ".rdata",
+    ".data",
+    ".reloc"
+  ],
+  "loader_headers": {
+    "fields": {
+      "DOSSignature": 23117,
+      "PESignature": 17744,
+      "Machine": 332,
+      "Characteristics": 8462,
+      "NumberOfSections": 4,
+      "SizeOfOptionalHeader": 224,
+      "Magic": 267,
+      "LinkerVersion": 2567,
+      "SizeOfCode": 16384,
+      "SizeOfInitializedData": 1167360,
+      "SizeOfUninitializedData": 0,
+      "AddressOfEntryPoint": 16315,
+      "BaseOfCode": 4096,
+      "BaseOfData": 20480,
+      "ImageBase": 268435456,
+      "SectionAlignment": 4096,
+      "FileAlignment": 4096,
+      "OperatingSystemVersion": 4,
+      "ImageVersion": 0,
+      "SubsystemVersion": 4,
+      "Win32VersionValue": 0,
+      "SizeOfImage": 1187840,
+      "SizeOfHeaders": 4096,
+      "CheckSum": 0,
+      "Subsystem": 2,
+      "DllCharacteristics": 0,
+      "SizeOfStackReserve": 1048576,
+      "SizeOfStackCommit": 4096,
+      "SizeOfHeapReserve": 1048576,
+      "SizeOfHeapCommit": 4096,
+      "LoaderFlags": 0,
+      "NumberOfRvaAndSizes": 16
+    },
+    "timestamps": [
+      1233045393,
+      1233044651
+    ],
+    "sections": [
+      {
+        "section": ".text",
+        "virtual_address": "0x10001000",
+        "virtual_sizes": [
+          13130,
+          13130
+        ],
+        "raw_size": 16384,
+        "raw_pointer": 4096,
+        "characteristics": 1610612768,
+        "exception": ""
+      },
+      {
+        "section": ".rdata",
+        "virtual_address": "0x10005000",
+        "virtual_sizes": [
+          6232,
+          5999
+        ],
+        "raw_size": 8192,
+        "raw_pointer": 20480,
+        "characteristics": 1073741888,
+        "exception": "explicit readonly size pair; consumed objects and all relocations compared"
+      },
+      {
+        "section": ".data",
+        "virtual_address": "0x10007000",
+        "virtual_sizes": [
+          1148848,
+          1148848
+        ],
+        "raw_size": 4096,
+        "raw_pointer": 28672,
+        "characteristics": 3221225536,
+        "exception": ""
+      },
+      {
+        "section": ".reloc",
+        "virtual_address": "0x10120000",
+        "virtual_sizes": [
+          4608,
+          4608
+        ],
+        "raw_size": 8192,
+        "raw_pointer": 32768,
+        "characteristics": 1107296320,
+        "exception": ""
+      }
+    ],
+    "directories": [
+      {
+        "index": 0,
+        "values": [
+          [
+            24816,
+            1896
+          ],
+          [
+            24576,
+            1903
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 1,
+        "values": [
+          [
+            23212,
+            100
+          ],
+          [
+            22972,
+            100
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 2,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 3,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 4,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 5,
+        "values": [
+          [
+            1179648,
+            1084
+          ],
+          [
+            1179648,
+            1084
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 6,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            20688,
+            28
+          ]
+        ],
+        "exception": "unreferenced debug metadata"
+      },
+      {
+        "index": 7,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 8,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 9,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 10,
+        "values": [
+          [
+            22704,
+            72
+          ],
+          [
+            22376,
+            72
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 11,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 12,
+        "values": [
+          [
+            20480,
+            200
+          ],
+          [
+            20480,
+            200
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 13,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 14,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      },
+      {
+        "index": 15,
+        "values": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "exception": ""
+      }
+    ],
+    "debug": {
+      "exemption": "unreferenced debug directory and record bytes only",
+      "different": true,
+      "images": [
+        {
+          "directory": [
+            0,
+            0
+          ],
+          "mapped_spans": [],
+          "records": [],
+          "referenced": false
+        },
+        {
+          "directory": [
+            20688,
+            28
+          ],
+          "mapped_spans": [
+            [
+              268456144,
+              28
+            ],
+            [
+              268457904,
+              86
+            ]
+          ],
+          "records": [
+            {
+              "directory_bytes": "00000000abc47e49000000000200000056000000b0570000b0570000",
+              "extent": 86,
+              "sha256": "a934f43a116cfc463a20c6710882acbe43aa72ea96ec619b89a5b4c9d11390f1"
+            }
+          ],
+          "referenced": false
+        }
+      ]
+    }
+  },
+  "objects": [
+    {
+      "role": "detached guard marker pointer",
+      "client_address": "0x100053f4",
+      "dedicated_address": "0x100053a4",
+      "extent": 4,
+      "masked_sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "differing_bytes": 1,
+      "relocations": 1
+    },
+    {
+      "role": "detached guard marker pointer",
+      "client_address": "0x10005400",
+      "dedicated_address": "0x100053a8",
+      "extent": 4,
+      "masked_sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "differing_bytes": 1,
+      "relocations": 1
+    },
+    {
+      "role": ".text",
+      "client_address": "0x10001000",
+      "dedicated_address": "0x10001000",
+      "extent": 13130,
+      "masked_sha256": "8daab8c2b475ad7b6ff4d159a066a0a9b7750f3665bda9268ba65996273338eb",
+      "differing_bytes": 164,
+      "relocations": 447
+    },
+    {
+      "role": ".data",
+      "client_address": "0x10007000",
+      "dedicated_address": "0x10007000",
+      "extent": 1148848,
+      "masked_sha256": "2c4e0a8acfad9b69e8a6740d03c3b0b96c4f497d29e1a9528e17786fb42b3bda",
+      "differing_bytes": 13,
+      "relocations": 13
+    },
+    {
+      "role": "load-config",
+      "client_address": "0x100058b0",
+      "dedicated_address": "0x10005768",
+      "extent": 72,
+      "masked_sha256": "09ac5ac3ad47f30566f942ae8554fba4cfa926483789979aa7177fc9ca3a4b33",
+      "differing_bytes": 2,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005940",
+      "dedicated_address": "0x10005850",
+      "extent": 16,
+      "masked_sha256": "66d37c94c1b8c085efd014528292cd370a8b49f879a1f4ef4a97779333eda104",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "type_info destructor table",
+      "client_address": "0x10005858",
+      "dedicated_address": "0x1000570c",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 2,
+      "relocations": 2,
+      "consumer_evidence": [
+        [
+          "PE32 TypeDescriptor heads",
+          "0x10007044",
+          "0x1000705c",
+          "0x1000707c",
+          "0x1000709c",
+          "0x100070c0",
+          "next word is non-code"
+        ],
+        [
+          "PE32 TypeDescriptor heads",
+          "0x10007044",
+          "0x1000705c",
+          "0x1000707c",
+          "0x1000709c",
+          "0x100070c0",
+          "next word is non-code"
+        ]
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005928",
+      "dedicated_address": "0x10005838",
+      "extent": 24,
+      "masked_sha256": "9d908ecfb6b256def8b49a7c504e6c889c4b0e41fe6ce3e01863dd7b61a20aa0",
+      "differing_bytes": 2,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005918",
+      "dedicated_address": "0x10005828",
+      "extent": 16,
+      "masked_sha256": "9d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db",
+      "differing_bytes": 2,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005910",
+      "dedicated_address": "0x10005820",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 1,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100058f8",
+      "dedicated_address": "0x10005808",
+      "extent": 24,
+      "masked_sha256": "dd9c7b8d22994476b9b5340500b959bab14b6dc809d4ab7974089051ef1ed0da",
+      "differing_bytes": 0,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005758",
+      "dedicated_address": "0x10005618",
+      "extent": 12,
+      "masked_sha256": "d9e85cfd80b97c145571959fc9359218e0a50a5d010c66ccfc915d4fd5224400",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100053c0",
+      "dedicated_address": "0x100053c0",
+      "extent": 44,
+      "masked_sha256": "1e017f5fbc3f19ddd8adb763ac4b6cdf115685b61559470054e3e43f2c4fa7c1",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005390",
+      "dedicated_address": "0x100053ec",
+      "extent": 28,
+      "masked_sha256": "2ae349979688296b05153c3ce713e998f82d7d8894b73ecd0945d10a57840cce",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100059fc",
+      "dedicated_address": "0x1000590c",
+      "extent": 28,
+      "masked_sha256": "e2d03618d4270b83a7149eb89e0176645e4130e870accff606b25a539733ae6c",
+      "differing_bytes": 4,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100059e8",
+      "dedicated_address": "0x100058f8",
+      "extent": 20,
+      "masked_sha256": "5e006150724ccf5695a54846336cbc2adc47ab14b7e5356b6b39d93f3703c608",
+      "differing_bytes": 2,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100059d8",
+      "dedicated_address": "0x100058e8",
+      "extent": 16,
+      "masked_sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb",
+      "differing_bytes": 0,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100059c8",
+      "dedicated_address": "0x100058d8",
+      "extent": 16,
+      "masked_sha256": "3b11da84f00f0bd394c3f0bb8f50e0f6b173fd88e048d0894fe181366059c4ae",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100059ac",
+      "dedicated_address": "0x100058bc",
+      "extent": 28,
+      "masked_sha256": "e2d03618d4270b83a7149eb89e0176645e4130e870accff606b25a539733ae6c",
+      "differing_bytes": 4,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005998",
+      "dedicated_address": "0x100058a8",
+      "extent": 20,
+      "masked_sha256": "5e006150724ccf5695a54846336cbc2adc47ab14b7e5356b6b39d93f3703c608",
+      "differing_bytes": 2,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005988",
+      "dedicated_address": "0x10005898",
+      "extent": 16,
+      "masked_sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb",
+      "differing_bytes": 0,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005978",
+      "dedicated_address": "0x10005888",
+      "extent": 16,
+      "masked_sha256": "3b11da84f00f0bd394c3f0bb8f50e0f6b173fd88e048d0894fe181366059c4ae",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005058",
+      "dedicated_address": "0x10005058",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "?terminate@@YAXXZ"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050b8",
+      "dedicated_address": "0x100050b8",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_except_handler3"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050b4",
+      "dedicated_address": "0x100050b4",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "__CppXcptFilter"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005958",
+      "dedicated_address": "0x10005868",
+      "extent": 4,
+      "masked_sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100058a0",
+      "dedicated_address": "0x10005758",
+      "extent": 16,
+      "masked_sha256": "231f5cecc61699ca90f5e9acdbc4c47552f66daeb7ef55327cb7574cda9f29e5",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005950",
+      "dedicated_address": "0x10005860",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005890",
+      "dedicated_address": "0x10005748",
+      "extent": 16,
+      "masked_sha256": "231f5cecc61699ca90f5e9acdbc4c47552f66daeb7ef55327cb7574cda9f29e5",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050ac",
+      "dedicated_address": "0x100050ac",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_initterm"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050a8",
+      "dedicated_address": "0x100050a8",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "??1type_info@@UAE@XZ"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005880",
+      "dedicated_address": "0x10005738",
+      "extent": 16,
+      "masked_sha256": "231f5cecc61699ca90f5e9acdbc4c47552f66daeb7ef55327cb7574cda9f29e5",
+      "differing_bytes": 0,
+      "relocations": 1
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005870",
+      "dedicated_address": "0x10005728",
+      "extent": 16,
+      "masked_sha256": "231f5cecc61699ca90f5e9acdbc4c47552f66daeb7ef55327cb7574cda9f29e5",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050a0",
+      "dedicated_address": "0x100050a0",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "__dllonexit"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000509c",
+      "dedicated_address": "0x1000509c",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_callnewh"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005860",
+      "dedicated_address": "0x10005718",
+      "extent": 16,
+      "masked_sha256": "231f5cecc61699ca90f5e9acdbc4c47552f66daeb7ef55327cb7574cda9f29e5",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005064",
+      "dedicated_address": "0x10005064",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "free"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000505c",
+      "dedicated_address": "0x1000505c",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "malloc"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050b0",
+      "dedicated_address": "0x100050b0",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_adjust_fdiv"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005094",
+      "dedicated_address": "0x10005094",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "__CxxFrameHandler"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005090",
+      "dedicated_address": "0x10005090",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_CxxThrowException"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005088",
+      "dedicated_address": "0x10005088",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "??0exception@@QAE@ABV0@@Z"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005078",
+      "dedicated_address": "0x10005078",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_purecall"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005070",
+      "dedicated_address": "0x10005070",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "??3@YAXPAX@Z"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050a4",
+      "dedicated_address": "0x100050a4",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_onexit"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005034",
+      "dedicated_address": "0x10005034",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "?_Nomemory@std@@YAXXZ"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000503c",
+      "dedicated_address": "0x1000503c",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "??1?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@XZ"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005820",
+      "dedicated_address": "0x10005634",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005038",
+      "dedicated_address": "0x10005038",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "??0?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@ABV01@@Z"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005810",
+      "dedicated_address": "0x10005624",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005080",
+      "dedicated_address": "0x10005080",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "??1exception@@UAE@XZ"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a9c",
+      "dedicated_address": "0x100059ac",
+      "extent": 16,
+      "masked_sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb",
+      "differing_bytes": 2,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a8c",
+      "dedicated_address": "0x1000599c",
+      "extent": 16,
+      "masked_sha256": "59d5966c96af7ecad5c9d2918d6582d102b2c67f6b765ea28ac24371ab4f93be",
+      "differing_bytes": 6,
+      "relocations": 3
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x1000595c",
+      "dedicated_address": "0x1000586c",
+      "extent": 28,
+      "masked_sha256": "0bebc2a3e54dc95512d9756b07dd66b417d14f317ff72d1c0c8f7ce83fdf2a8b",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a18",
+      "dedicated_address": "0x10005928",
+      "extent": 28,
+      "masked_sha256": "6b77dd7c7795898c9c20b251c260c7043dbf93a303a2188b8bf71a576713d4f0",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a70",
+      "dedicated_address": "0x10005980",
+      "extent": 28,
+      "masked_sha256": "6b77dd7c7795898c9c20b251c260c7043dbf93a303a2188b8bf71a576713d4f0",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000507c",
+      "dedicated_address": "0x1000507c",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "??0exception@@QAE@XZ"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005050",
+      "dedicated_address": "0x10005050",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "??0?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@PBD@Z"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000583c",
+      "dedicated_address": "0x1000566c",
+      "extent": 28,
+      "masked_sha256": "387b22ed15414573376a51110369e1e2d9cb942aba048a9573ab1b21f0286a39",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000504c",
+      "dedicated_address": "0x1000504c",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "??$?MDU?$char_traits@D@std@@V?$allocator@D@1@@std@@YA_NABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@0@0@Z"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005818",
+      "dedicated_address": "0x1000562c",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a60",
+      "dedicated_address": "0x10005970",
+      "extent": 16,
+      "masked_sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb",
+      "differing_bytes": 2,
+      "relocations": 2
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a50",
+      "dedicated_address": "0x10005960",
+      "extent": 16,
+      "masked_sha256": "59d5966c96af7ecad5c9d2918d6582d102b2c67f6b765ea28ac24371ab4f93be",
+      "differing_bytes": 6,
+      "relocations": 3
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005a34",
+      "dedicated_address": "0x10005944",
+      "extent": 28,
+      "masked_sha256": "6b77dd7c7795898c9c20b251c260c7043dbf93a303a2188b8bf71a576713d4f0",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005828",
+      "dedicated_address": "0x10005658",
+      "extent": 20,
+      "masked_sha256": "d9812c08dd702f493578cf64ef34c80bcb5acf24e29d246839c9ad664db812df",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005060",
+      "dedicated_address": "0x10005060",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "fclose"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005068",
+      "dedicated_address": "0x10005068",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "fprintf"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000580c",
+      "dedicated_address": "0x10005298",
+      "extent": 3,
+      "masked_sha256": "2f3a3f9b55f5df846abf81c7d13ff74998bdda8664df664173220675150020ff",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000506c",
+      "dedicated_address": "0x1000506c",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "fopen"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005808",
+      "dedicated_address": "0x10005294",
+      "extent": 3,
+      "masked_sha256": "15eec7f94fc5b359e2a9946d8603f6d2e201c84dcea1bb8fa5b8d77e12c06138",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100057e4",
+      "dedicated_address": "0x100056e8",
+      "extent": 16,
+      "masked_sha256": "870be18a0dc03969ecdb6eee14bcfc8afc85203d84c0d658b3b1236fe1db3dcd",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "fixed diagnostic literal",
+      "client_address": "0x100057f4",
+      "dedicated_address": "0x100056f8",
+      "extent": 19,
+      "masked_sha256": "0b244ac00f53dcbf5082c366d8894e11785fb4cd50a4d47c8c98fbdf0d3c1566",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "0x10003267",
+          "no resources found, including terminator"
+        ],
+        [
+          "0x10003267",
+          "no resources found, including terminator"
+        ]
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005074",
+      "dedicated_address": "0x10005074",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "sprintf"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100057a0",
+      "dedicated_address": "0x10005688",
+      "extent": 65,
+      "masked_sha256": "b2686e05fb8e7dcdeb203c00b3ee15ffc884b78b70078110a3bc43f8b50120e1",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005084",
+      "dedicated_address": "0x10005084",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "strncpy"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005780",
+      "dedicated_address": "0x100056cc",
+      "extent": 26,
+      "masked_sha256": "319ea7d520358c6dc6e554a8e3f40bbcbebdfd7ed7a9caa0764ce105f5bb6db8",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005098",
+      "dedicated_address": "0x10005098",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "qsort"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005040",
+      "dedicated_address": "0x10005040",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "?substr@?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QBE?AV12@II@Z"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005048",
+      "dedicated_address": "0x10005048",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "?npos@?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@2IB"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005044",
+      "dedicated_address": "0x10005044",
+      "extent": 4,
+      "identity": [
+        "msvcp71.dll",
+        "?rfind@?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QBEIPBDII@Z"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005000",
+      "dedicated_address": "0x10005000",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "GetCurrentThreadId"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005764",
+      "dedicated_address": "0x1000563c",
+      "extent": 28,
+      "masked_sha256": "3462cfc7dc4af23d0107009fedaa08ff58d9626a2cd32d90028426733024b902",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000508c",
+      "dedicated_address": "0x1000508c",
+      "extent": 4,
+      "identity": [
+        "msvcr71.dll",
+        "_stricmp"
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005750",
+      "dedicated_address": "0x10005610",
+      "extent": 8,
+      "masked_sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+      "differing_bytes": 0,
+      "relocations": 2
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005018",
+      "dedicated_address": "0x10005018",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "CloseHandle"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005008",
+      "dedicated_address": "0x10005008",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "DeleteCriticalSection"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000502c",
+      "dedicated_address": "0x1000502c",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "GetExitCodeThread"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005024",
+      "dedicated_address": "0x10005024",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "SetThreadPriority"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005028",
+      "dedicated_address": "0x10005028",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "CreateThread"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005020",
+      "dedicated_address": "0x10005020",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "WaitForSingleObject"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000501c",
+      "dedicated_address": "0x1000501c",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "SetEvent"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005014",
+      "dedicated_address": "0x10005014",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "CreateEventA"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005010",
+      "dedicated_address": "0x10005010",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "LeaveCriticalSection"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x1000500c",
+      "dedicated_address": "0x1000500c",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "EnterCriticalSection"
+      ]
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x10005004",
+      "dedicated_address": "0x10005004",
+      "extent": 4,
+      "identity": [
+        "kernel32.dll",
+        "InitializeCriticalSection"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000573c",
+      "dedicated_address": "0x1000555c",
+      "extent": 17,
+      "masked_sha256": "92cf86694c154a290b556a204bb1650826accfecad0c4d51141b569b8a144f0f",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000571c",
+      "dedicated_address": "0x10005570",
+      "extent": 32,
+      "masked_sha256": "317b520bab425abd347be5c75dff4b697a35cb348bfce55c99aa99d3b9cf1c98",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005700",
+      "dedicated_address": "0x10005590",
+      "extent": 28,
+      "masked_sha256": "6d715e174f57baac6b09843822fd9d210cdc6ef5b3c21e5d4cdac37947febaaa",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100056d4",
+      "dedicated_address": "0x100055ac",
+      "extent": 44,
+      "masked_sha256": "c158dcdcc3ff15d6ef9f82a3469dcd69451f331ffa1846348455c2c9ad77f827",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100056c0",
+      "dedicated_address": "0x100055d8",
+      "extent": 20,
+      "masked_sha256": "3d2daf8fc45f594dc6ca308ad1806b419a571d8014d678b6b02b3a5cc98a6cfa",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000569c",
+      "dedicated_address": "0x100055ec",
+      "extent": 35,
+      "masked_sha256": "b4a7d83c65a9b006a46d8be7763db65f64c481fa2eb9a394103902edb4f2c47c",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005698",
+      "dedicated_address": "0x10005294",
+      "extent": 3,
+      "masked_sha256": "15eec7f94fc5b359e2a9946d8603f6d2e201c84dcea1bb8fa5b8d77e12c06138",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "instruction-bound copy",
+      "client_address": "0x10005664",
+      "dedicated_address": "0x1000553c",
+      "extent": 31,
+      "masked_sha256": "adbaaf5203bb8afe3178f1a523a9fb9e82b53515caf10e3550c9f6dd09897093",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "0x10002260",
+          "seven dwords, one word, one byte"
+        ],
+        [
+          "0x10002260",
+          "seven dwords, one word, one byte"
+        ]
+      ]
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005640",
+      "dedicated_address": "0x10005518",
+      "extent": 36,
+      "masked_sha256": "cc5b6e985787ba7aa40d59b04a8c64084851d063781e4f995c5e08bbe0f128a1",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "callback pointer",
+      "client_address": "0x10005404",
+      "dedicated_address": "0x100053ac",
+      "extent": 4,
+      "masked_sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "differing_bytes": 0,
+      "relocations": 1,
+      "consumer_evidence": [
+        [
+          "0x10001ef8",
+          "0x10001f80",
+          "0x1000200e",
+          "0x100020c0",
+          "0x10002101"
+        ],
+        [
+          "0x10001ef8",
+          "0x10001f80",
+          "0x1000200e",
+          "0x100020c0",
+          "0x10002101"
+        ]
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000560c",
+      "dedicated_address": "0x100054a8",
+      "extent": 51,
+      "masked_sha256": "8b8d697dddddee27e1ffe2ada6a258c2d777b0e7c5754c8802b9d4744a8131b3",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100055d0",
+      "dedicated_address": "0x100054dc",
+      "extent": 57,
+      "masked_sha256": "6060312f2c132af5e8d5df02ae11ee429b185a9fc86d3dcd05ce0ac3166ff61b",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100054c8",
+      "dedicated_address": "0x1000541c",
+      "extent": 50,
+      "masked_sha256": "681593f0a787f134aebac95b55f469ddc6bcf32a33a9db9a5ffc27829bc0afa0",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005428",
+      "dedicated_address": "0x10005450",
+      "extent": 69,
+      "masked_sha256": "5fe7facfe5aa294422036ff099e5fc9a94c65400ad39ebbd616bd69f28471c04",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005688",
+      "dedicated_address": "0x10005498",
+      "extent": 8,
+      "masked_sha256": "a3ac05d49ba52adea52a8621c7d74d07d8988fad2c34eb2606c5a4bae88e1ed3",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x10005690",
+      "dedicated_address": "0x100054a0",
+      "extent": 8,
+      "masked_sha256": "b0146a2c44e947d9076accc6ef3b65420f6d987b11eada5ce88ba6f24f2ad9ca",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "import identity",
+      "client_address": "0x100050c0",
+      "dedicated_address": "0x100050c0",
+      "extent": 4,
+      "identity": [
+        "user32.dll",
+        "MessageBoxA"
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100053ac",
+      "dedicated_address": "0x10005408",
+      "extent": 17,
+      "masked_sha256": "1b584fef95cf0da1297280d478e5b8ed56a69a7298ceb62f8d9b3c6d457a9455",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "contiguous indexed sentinel table",
+      "client_address": "0x10005280",
+      "dedicated_address": "0x100052a0",
+      "extent": 72,
+      "masked_sha256": "2d0898a0857baafa3d35da0fd581c9b063c34f5d612165b17066ff64dbd275f6",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "0x10001870: EDI count guards",
+          "0x10001b40: sentinel and EBP-8 count guards",
+          "18 contiguous dwords including the 0xffffffff sentinel"
+        ],
+        [
+          "0x10001870: EDI count guards",
+          "0x10001b40: sentinel and EBP-8 count guards",
+          "18 contiguous dwords including the 0xffffffff sentinel"
+        ]
+      ]
+    },
+    {
+      "role": "contiguous indexed sentinel table",
+      "client_address": "0x10005284",
+      "dedicated_address": "0x100052a4",
+      "extent": 68,
+      "masked_sha256": "38d7b9b5894043f65e11cec07fa6441e87a1c775c9f789640bf509d66dbfd8f4",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "0x10001870: EDI count guards",
+          "0x10001b40: sentinel and EBP-8 count guards",
+          "18 contiguous dwords including the 0xffffffff sentinel"
+        ],
+        [
+          "0x10001870: EDI count guards",
+          "0x10001b40: sentinel and EBP-8 count guards",
+          "18 contiguous dwords including the 0xffffffff sentinel"
+        ]
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005348",
+      "dedicated_address": "0x10005360",
+      "extent": 65,
+      "masked_sha256": "593dbc8c999439b757e951761f9464bd18369b75750c0f9b9f7b1a09049dfd7e",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005308",
+      "dedicated_address": "0x10005320",
+      "extent": 58,
+      "masked_sha256": "5b364afeee70699b5df5da88db077d56803ab955916e83a948dc34f0d73d73c6",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005304",
+      "dedicated_address": "0x100051a0",
+      "extent": 2,
+      "masked_sha256": "102b51b9765a56a3e899f7cf0ee38e5251f9c503b357b330a49183eb7b155604",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100052fc",
+      "dedicated_address": "0x100052e8",
+      "extent": 5,
+      "masked_sha256": "1eef2c9d046bb47c2d44a823f1c78c3d79dc692107b37a49815e94617b639176",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100052f8",
+      "dedicated_address": "0x100051a0",
+      "extent": 2,
+      "masked_sha256": "102b51b9765a56a3e899f7cf0ee38e5251f9c503b357b330a49183eb7b155604",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100052f0",
+      "dedicated_address": "0x100052f0",
+      "extent": 5,
+      "masked_sha256": "46b3ced0a4e01d50d565ffa90179abbdd830b1899284f1f766e2f2aa8fb6b1b1",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100052e4",
+      "dedicated_address": "0x100052f8",
+      "extent": 12,
+      "masked_sha256": "f99ee074e80775ef35aefd0f5c30ddee914b7d57201d6a2214008c0467425a3c",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100052c8",
+      "dedicated_address": "0x10005304",
+      "extent": 26,
+      "masked_sha256": "a0e7ed74ade3edcebf1fae302eb51f286f3f114123b3d7b40a661c805e22e2b6",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100050cc",
+      "dedicated_address": "0x10005298",
+      "extent": 3,
+      "masked_sha256": "2f3a3f9b55f5df846abf81c7d13ff74998bdda8664df664173220675150020ff",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "readonly next-target object",
+      "client_address": "0x100050d0",
+      "dedicated_address": "0x100050ec",
+      "extent": 28,
+      "masked_sha256": "14ae5d4fe02cf82884688efdb11cbc034ff9932d9ac26e756d7e277f4bdaa35a",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100050c8",
+      "dedicated_address": "0x10005294",
+      "extent": 3,
+      "masked_sha256": "15eec7f94fc5b359e2a9946d8603f6d2e201c84dcea1bb8fa5b8d77e12c06138",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005260",
+      "dedicated_address": "0x10005108",
+      "extent": 21,
+      "masked_sha256": "bc65c742666fd1ae8a3f2b00018eaf981c35dc7a9e503af3f849cdb451ce0548",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005248",
+      "dedicated_address": "0x10005120",
+      "extent": 22,
+      "masked_sha256": "76218186f3802878e9a74ae2c5a364ed0a03e3ec730b62043afe0be398bc0766",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000521c",
+      "dedicated_address": "0x10005138",
+      "extent": 42,
+      "masked_sha256": "9556e10988932fb57b9c4035ed68f806d5381bec9aa9402e4a9f719fba2e5a9c",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "scalar read width",
+      "client_address": "0x10005278",
+      "dedicated_address": "0x10005164",
+      "extent": 4,
+      "masked_sha256": "2238f30df488055daf5e8f362cf904e370011a172d20df193c1b7ae8e5db8e01",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "fmul dword",
+          "0x100012b3"
+        ],
+        [
+          "fmul dword",
+          "0x100012b3"
+        ]
+      ]
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005208",
+      "dedicated_address": "0x10005168",
+      "extent": 17,
+      "masked_sha256": "ce8ee8fb3ba3b490f0d02e667420a15a1809581d1c1b41d836e99b7b6af60992",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100051e4",
+      "dedicated_address": "0x1000517c",
+      "extent": 34,
+      "masked_sha256": "4c448b2d11f9020932a35a1f1308f6ada5af662b871705eb04afd2c7140f1a6e",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100051e0",
+      "dedicated_address": "0x100051a0",
+      "extent": 2,
+      "masked_sha256": "102b51b9765a56a3e899f7cf0ee38e5251f9c503b357b330a49183eb7b155604",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100051d4",
+      "dedicated_address": "0x100051a4",
+      "extent": 9,
+      "masked_sha256": "1a116bf6d90635c969f60bb58cc3cbb1217b58574c2d990c114336025cbf3010",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100051d3",
+      "dedicated_address": "0x100051ad",
+      "extent": 1,
+      "masked_sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100051d0",
+      "dedicated_address": "0x100051b0",
+      "extent": 3,
+      "masked_sha256": "f64739c8d43ff5a9a58ce4608c22903bc450ff7414594812d45d72a589a3c983",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005158",
+      "dedicated_address": "0x100051b8",
+      "extent": 117,
+      "masked_sha256": "ea61ac0f348617b25c51dfb668909eab717c98383404c200d9c665ed4fcad647",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x10005138",
+      "dedicated_address": "0x10005230",
+      "extent": 28,
+      "masked_sha256": "8a8a286350bdd65fb66ef0aa4f46fcdb760210e5abf0e72f9a875a3cf4052777",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000512c",
+      "dedicated_address": "0x1000524c",
+      "extent": 11,
+      "masked_sha256": "03640f852ff7543f3fde68eed16dde90e5a8b4822c542205824d5767822104fa",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000511c",
+      "dedicated_address": "0x10005258",
+      "extent": 16,
+      "masked_sha256": "7d3118ad906061ee409d7d0c6844e2ed493e62256169ac4b73aa24ef99a5921e",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x1000510c",
+      "dedicated_address": "0x10005268",
+      "extent": 16,
+      "masked_sha256": "50ff21f01f263ea139b53d4270e0c47bde1ae8733d33ce280f895de1a112b17d",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100050f0",
+      "dedicated_address": "0x10005278",
+      "extent": 28,
+      "masked_sha256": "a935ad7a05cd7c114914f78ab594a6e6cfc7f5064821619125f542ac4216d229",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "terminated string",
+      "client_address": "0x100050ec",
+      "dedicated_address": "0x10005294",
+      "extent": 3,
+      "masked_sha256": "15eec7f94fc5b359e2a9946d8603f6d2e201c84dcea1bb8fa5b8d77e12c06138",
+      "differing_bytes": 0,
+      "relocations": 0
+    },
+    {
+      "role": "fixed guard marker",
+      "client_address": "0x100053f8",
+      "dedicated_address": "0x100053b0",
+      "extent": 8,
+      "masked_sha256": "e31aadb4e9a2568aa79927c167085d9f9aed729f8b92aa93debc7f897fa50fb9",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "0x10005400",
+          "immutable marker initializer"
+        ],
+        [
+          "0x100053a8",
+          "immutable marker initializer"
+        ]
+      ]
+    },
+    {
+      "role": "fixed guard marker",
+      "client_address": "0x100053ec",
+      "dedicated_address": "0x100053b8",
+      "extent": 8,
+      "masked_sha256": "18a54f9794305430e1ac3709fd366433b59dbdbd636ddc30fa3fa0213414a827",
+      "differing_bytes": 0,
+      "relocations": 0,
+      "consumer_evidence": [
+        [
+          "0x100053f4",
+          "immutable marker initializer"
+        ],
+        [
+          "0x100053a4",
+          "immutable marker initializer"
+        ]
+      ]
+    }
+  ],
+  "auxiliary_roots": [
+    {
+      "client_address": "0x100053f4",
+      "dedicated_address": "0x100053a4",
+      "extent": 4,
+      "role": "detached guard marker pointer"
+    },
+    {
+      "client_address": "0x10005400",
+      "dedicated_address": "0x100053a8",
+      "extent": 4,
+      "role": "detached guard marker pointer"
+    }
+  ],
+  "address_map": {
+    "0x10001000": "0x10001000",
+    "0x10001dc0": "0x10001dc0",
+    "0x10001f10": "0x10001f10",
+    "0x10002030": "0x10002030",
+    "0x10002060": "0x10002060",
+    "0x10002120": "0x10002120",
+    "0x10002130": "0x10002130",
+    "0x10002140": "0x10002140",
+    "0x10002150": "0x10002150",
+    "0x10002160": "0x10002160",
+    "0x10002170": "0x10002170",
+    "0x10002180": "0x10002180",
+    "0x10002190": "0x10002190",
+    "0x100021a0": "0x100021a0",
+    "0x100021b0": "0x100021b0",
+    "0x100021c0": "0x100021c0",
+    "0x100021d0": "0x100021d0",
+    "0x100021e0": "0x100021e0",
+    "0x100021f0": "0x100021f0",
+    "0x10002200": "0x10002200",
+    "0x10002210": "0x10002210",
+    "0x10002220": "0x10002220",
+    "0x10002230": "0x10002230",
+    "0x10002240": "0x10002240",
+    "0x10002250": "0x10002250",
+    "0x10002260": "0x10002260",
+    "0x10002280": "0x10002280",
+    "0x10002290": "0x10002290",
+    "0x100022a0": "0x100022a0",
+    "0x100022b0": "0x100022b0",
+    "0x100022c0": "0x100022c0",
+    "0x100022d0": "0x100022d0",
+    "0x100022e0": "0x100022e0",
+    "0x100022f0": "0x100022f0",
+    "0x10002700": "0x10002700",
+    "0x100027c8": "0x100027c8",
+    "0x100027e1": "0x100027e1",
+    "0x100027f8": "0x100027f8",
+    "0x10002811": "0x10002811",
+    "0x10002816": "0x10002816",
+    "0x10002838": "0x10002838",
+    "0x100028f0": "0x100028f0",
+    "0x10002920": "0x10002920",
+    "0x10002930": "0x10002930",
+    "0x10002970": "0x10002970",
+    "0x100029a0": "0x100029a0",
+    "0x10002d20": "0x10002d20",
+    "0x100035c8": "0x100035c8",
+    "0x10003673": "0x10003673",
+    "0x10003830": "0x10003830",
+    "0x10003860": "0x10003860",
+    "0x10003cb0": "0x10003cb0",
+    "0x10003cd0": "0x10003cd0",
+    "0x10003e4e": "0x10003e4e",
+    "0x10003e54": "0x10003e54",
+    "0x10003e5a": "0x10003e5a",
+    "0x10003fbb": "0x10003fbb",
+    "0x1000407d": "0x1000407d",
+    "0x1000408e": "0x1000408e",
+    "0x100040db": "0x100040db",
+    "0x100040ff": "0x100040ff",
+    "0x10004152": "0x10004152",
+    "0x1000416a": "0x1000416a",
+    "0x100041a3": "0x100041a3",
+    "0x100041a7": "0x100041a7",
+    "0x100041ba": "0x100041ba",
+    "0x100041e7": "0x100041e7",
+    "0x100041eb": "0x100041eb",
+    "0x10004250": "0x10004250",
+    "0x10004260": "0x10004260",
+    "0x10004270": "0x10004270",
+    "0x10004280": "0x10004280",
+    "0x100042a0": "0x100042a0",
+    "0x100042c0": "0x100042c0",
+    "0x100042e0": "0x100042e0",
+    "0x10004300": "0x10004300",
+    "0x10004320": "0x10004320",
+    "0x10004330": "0x10004330",
+    "0x10004340": "0x10004340",
+    "0x10005000": "0x10005000",
+    "0x10005004": "0x10005004",
+    "0x10005008": "0x10005008",
+    "0x1000500c": "0x1000500c",
+    "0x10005010": "0x10005010",
+    "0x10005014": "0x10005014",
+    "0x10005018": "0x10005018",
+    "0x1000501c": "0x1000501c",
+    "0x10005020": "0x10005020",
+    "0x10005024": "0x10005024",
+    "0x10005028": "0x10005028",
+    "0x1000502c": "0x1000502c",
+    "0x10005034": "0x10005034",
+    "0x10005038": "0x10005038",
+    "0x1000503c": "0x1000503c",
+    "0x10005040": "0x10005040",
+    "0x10005044": "0x10005044",
+    "0x10005048": "0x10005048",
+    "0x1000504c": "0x1000504c",
+    "0x10005050": "0x10005050",
+    "0x10005058": "0x10005058",
+    "0x1000505c": "0x1000505c",
+    "0x10005060": "0x10005060",
+    "0x10005064": "0x10005064",
+    "0x10005068": "0x10005068",
+    "0x1000506c": "0x1000506c",
+    "0x10005070": "0x10005070",
+    "0x10005074": "0x10005074",
+    "0x10005078": "0x10005078",
+    "0x1000507c": "0x1000507c",
+    "0x10005080": "0x10005080",
+    "0x10005084": "0x10005084",
+    "0x10005088": "0x10005088",
+    "0x1000508c": "0x1000508c",
+    "0x10005090": "0x10005090",
+    "0x10005094": "0x10005094",
+    "0x10005098": "0x10005098",
+    "0x1000509c": "0x1000509c",
+    "0x100050a0": "0x100050a0",
+    "0x100050a4": "0x100050a4",
+    "0x100050a8": "0x100050a8",
+    "0x100050ac": "0x100050ac",
+    "0x100050b0": "0x100050b0",
+    "0x100050b4": "0x100050b4",
+    "0x100050b8": "0x100050b8",
+    "0x100050c0": "0x100050c0",
+    "0x100050c8": "0x10005294",
+    "0x100050cc": "0x10005298",
+    "0x100050d0": "0x100050ec",
+    "0x100050ec": "0x10005294",
+    "0x100050f0": "0x10005278",
+    "0x1000510c": "0x10005268",
+    "0x1000511c": "0x10005258",
+    "0x1000512c": "0x1000524c",
+    "0x10005138": "0x10005230",
+    "0x10005158": "0x100051b8",
+    "0x100051d0": "0x100051b0",
+    "0x100051d3": "0x100051ad",
+    "0x100051d4": "0x100051a4",
+    "0x100051e0": "0x100051a0",
+    "0x100051e4": "0x1000517c",
+    "0x10005208": "0x10005168",
+    "0x1000521c": "0x10005138",
+    "0x10005248": "0x10005120",
+    "0x10005260": "0x10005108",
+    "0x10005278": "0x10005164",
+    "0x10005280": "0x100052a0",
+    "0x10005284": "0x100052a4",
+    "0x100052c8": "0x10005304",
+    "0x100052e4": "0x100052f8",
+    "0x100052f0": "0x100052f0",
+    "0x100052f8": "0x100051a0",
+    "0x100052fc": "0x100052e8",
+    "0x10005304": "0x100051a0",
+    "0x10005308": "0x10005320",
+    "0x10005348": "0x10005360",
+    "0x10005390": "0x100053ec",
+    "0x100053ac": "0x10005408",
+    "0x100053c0": "0x100053c0",
+    "0x100053ec": "0x100053b8",
+    "0x100053f4": "0x100053a4",
+    "0x100053f8": "0x100053b0",
+    "0x10005400": "0x100053a8",
+    "0x10005404": "0x100053ac",
+    "0x10005428": "0x10005450",
+    "0x100054c8": "0x1000541c",
+    "0x100055d0": "0x100054dc",
+    "0x1000560c": "0x100054a8",
+    "0x10005640": "0x10005518",
+    "0x10005664": "0x1000553c",
+    "0x10005688": "0x10005498",
+    "0x10005690": "0x100054a0",
+    "0x10005698": "0x10005294",
+    "0x1000569c": "0x100055ec",
+    "0x100056c0": "0x100055d8",
+    "0x100056d4": "0x100055ac",
+    "0x10005700": "0x10005590",
+    "0x1000571c": "0x10005570",
+    "0x1000573c": "0x1000555c",
+    "0x10005750": "0x10005610",
+    "0x10005758": "0x10005618",
+    "0x10005764": "0x1000563c",
+    "0x10005780": "0x100056cc",
+    "0x100057a0": "0x10005688",
+    "0x100057e4": "0x100056e8",
+    "0x100057f4": "0x100056f8",
+    "0x10005808": "0x10005294",
+    "0x1000580c": "0x10005298",
+    "0x10005810": "0x10005624",
+    "0x10005818": "0x1000562c",
+    "0x10005820": "0x10005634",
+    "0x10005828": "0x10005658",
+    "0x1000583c": "0x1000566c",
+    "0x10005858": "0x1000570c",
+    "0x1000585c": "0x10005710",
+    "0x10005860": "0x10005718",
+    "0x10005870": "0x10005728",
+    "0x10005880": "0x10005738",
+    "0x10005890": "0x10005748",
+    "0x100058a0": "0x10005758",
+    "0x100058b0": "0x10005768",
+    "0x100058f8": "0x10005808",
+    "0x10005910": "0x10005820",
+    "0x10005918": "0x10005828",
+    "0x10005928": "0x10005838",
+    "0x10005940": "0x10005850",
+    "0x10005950": "0x10005860",
+    "0x10005958": "0x10005868",
+    "0x1000595c": "0x1000586c",
+    "0x10005978": "0x10005888",
+    "0x10005988": "0x10005898",
+    "0x10005998": "0x100058a8",
+    "0x100059ac": "0x100058bc",
+    "0x100059c8": "0x100058d8",
+    "0x100059d8": "0x100058e8",
+    "0x100059e8": "0x100058f8",
+    "0x100059fc": "0x1000590c",
+    "0x10005a18": "0x10005928",
+    "0x10005a34": "0x10005944",
+    "0x10005a50": "0x10005960",
+    "0x10005a60": "0x10005970",
+    "0x10005a70": "0x10005980",
+    "0x10005a8c": "0x1000599c",
+    "0x10005a9c": "0x100059ac",
+    "0x10007000": "0x10007000",
+    "0x10007018": "0x10007018",
+    "0x10007030": "0x10007030",
+    "0x10007034": "0x10007034",
+    "0x10007038": "0x10007038",
+    "0x1000703c": "0x1000703c",
+    "0x10007040": "0x10007040",
+    "0x10007044": "0x10007044",
+    "0x1000705c": "0x1000705c",
+    "0x1000707c": "0x1000707c",
+    "0x1000709c": "0x1000709c",
+    "0x100070c0": "0x100070c0",
+    "0x100070e0": "0x100070e0",
+    "0x100070e8": "0x100070e8",
+    "0x100070ec": "0x100070ec",
+    "0x100070f0": "0x100070f0",
+    "0x100070f4": "0x100070f4",
+    "0x100070f8": "0x100070f8",
+    "0x100070fc": "0x100070fc",
+    "0x10007100": "0x10007100",
+    "0x10007104": "0x10007104",
+    "0x10007108": "0x10007108",
+    "0x1000710c": "0x1000710c",
+    "0x10007118": "0x10007118",
+    "0x100076d8": "0x100076d8",
+    "0x100076e0": "0x100076e0",
+    "0x100076e4": "0x100076e4",
+    "0x1001af60": "0x1001af60",
+    "0x1001af64": "0x1001af64",
+    "0x1001af68": "0x1001af68",
+    "0x1001af6c": "0x1001af6c",
+    "0x1001af70": "0x1001af70",
+    "0x1001af74": "0x1001af74",
+    "0x1001af78": "0x1001af78",
+    "0x1011af74": "0x1011af74",
+    "0x1011af78": "0x1011af78",
+    "0x1011cf78": "0x1011cf78",
+    "0x1011cf80": "0x1011cf80",
+    "0x1011ef80": "0x1011ef80",
+    "0x1011ef84": "0x1011ef84",
+    "0x1011ef88": "0x1011ef88",
+    "0x1011ef90": "0x1011ef90",
+    "0x1011ef94": "0x1011ef94",
+    "0x1011f398": "0x1011f398",
+    "0x1011f798": "0x1011f798",
+    "0x1011f79c": "0x1011f79c",
+    "0x1011f7a0": "0x1011f7a0",
+    "0x1011f7a4": "0x1011f7a4",
+    "0x1011f7a8": "0x1011f7a8",
+    "0x1011f7ac": "0x1011f7ac"
+  },
+  "relocation_map": {
+    "0x10001002": "0x10001002",
+    "0x10001051": "0x10001051",
+    "0x10001057": "0x10001057",
+    "0x10001066": "0x10001066",
+    "0x10001081": "0x10001081",
+    "0x10001097": "0x10001097",
+    "0x100010a1": "0x100010a1",
+    "0x100010db": "0x100010db",
+    "0x100010e2": "0x100010e2",
+    "0x100010f1": "0x100010f1",
+    "0x10001115": "0x10001115",
+    "0x1000111c": "0x1000111c",
+    "0x10001122": "0x10001122",
+    "0x10001129": "0x10001129",
+    "0x10001137": "0x10001137",
+    "0x10001146": "0x10001146",
+    "0x10001155": "0x10001155",
+    "0x1000115c": "0x1000115c",
+    "0x10001162": "0x10001162",
+    "0x10001170": "0x10001170",
+    "0x10001182": "0x10001182",
+    "0x100011eb": "0x100011eb",
+    "0x100011f2": "0x100011f2",
+    "0x10001207": "0x10001207",
+    "0x1000120e": "0x1000120e",
+    "0x1000121b": "0x1000121b",
+    "0x10001222": "0x10001222",
+    "0x10001235": "0x10001235",
+    "0x1000123c": "0x1000123c",
+    "0x10001250": "0x10001250",
+    "0x10001274": "0x10001274",
+    "0x10001280": "0x10001280",
+    "0x10001294": "0x10001294",
+    "0x1000129d": "0x1000129d",
+    "0x100012a3": "0x100012a3",
+    "0x100012b5": "0x100012b5",
+    "0x100012bb": "0x100012bb",
+    "0x100012c4": "0x100012c4",
+    "0x100012d0": "0x100012d0",
+    "0x100012dc": "0x100012dc",
+    "0x100012e6": "0x100012e6",
+    "0x100012f7": "0x100012f7",
+    "0x100012fe": "0x100012fe",
+    "0x1000131a": "0x1000131a",
+    "0x10001321": "0x10001321",
+    "0x1000134b": "0x1000134b",
+    "0x100013ca": "0x100013ca",
+    "0x100013cf": "0x100013cf",
+    "0x10001418": "0x10001418",
+    "0x10001439": "0x10001439",
+    "0x1000147f": "0x1000147f",
+    "0x100014a6": "0x100014a6",
+    "0x100014ab": "0x100014ab",
+    "0x100014fa": "0x100014fa",
+    "0x10001507": "0x10001507",
+    "0x1000150d": "0x1000150d",
+    "0x10001534": "0x10001534",
+    "0x10001542": "0x10001542",
+    "0x1000155c": "0x1000155c",
+    "0x1000156a": "0x1000156a",
+    "0x10001638": "0x10001638",
+    "0x1000163f": "0x1000163f",
+    "0x1000164d": "0x1000164d",
+    "0x10001652": "0x10001652",
+    "0x10001659": "0x10001659",
+    "0x10001660": "0x10001660",
+    "0x10001671": "0x10001671",
+    "0x10001714": "0x10001714",
+    "0x1000174b": "0x1000174b",
+    "0x100017d5": "0x100017d5",
+    "0x100017dc": "0x100017dc",
+    "0x100017eb": "0x100017eb",
+    "0x10001802": "0x10001802",
+    "0x1000182e": "0x1000182e",
+    "0x10001849": "0x10001849",
+    "0x10001855": "0x10001855",
+    "0x10001862": "0x10001862",
+    "0x10001875": "0x10001875",
+    "0x10001881": "0x10001881",
+    "0x10001888": "0x10001888",
+    "0x10001899": "0x10001899",
+    "0x1000189f": "0x1000189f",
+    "0x100018af": "0x100018af",
+    "0x100018b8": "0x100018b8",
+    "0x100018c0": "0x100018c0",
+    "0x100018d1": "0x100018d1",
+    "0x100018d8": "0x100018d8",
+    "0x100018e8": "0x100018e8",
+    "0x100018f3": "0x100018f3",
+    "0x10001903": "0x10001903",
+    "0x1000191b": "0x1000191b",
+    "0x10001922": "0x10001922",
+    "0x10001947": "0x10001947",
+    "0x1000197b": "0x1000197b",
+    "0x1000198d": "0x1000198d",
+    "0x100019a9": "0x100019a9",
+    "0x100019cd": "0x100019cd",
+    "0x100019fb": "0x100019fb",
+    "0x10001a37": "0x10001a37",
+    "0x10001aad": "0x10001aad",
+    "0x10001b4e": "0x10001b4e",
+    "0x10001b69": "0x10001b69",
+    "0x10001b7f": "0x10001b7f",
+    "0x10001b85": "0x10001b85",
+    "0x10001b8b": "0x10001b8b",
+    "0x10001b90": "0x10001b90",
+    "0x10001b9b": "0x10001b9b",
+    "0x10001ba3": "0x10001ba3",
+    "0x10001baf": "0x10001baf",
+    "0x10001bb6": "0x10001bb6",
+    "0x10001bfe": "0x10001bfe",
+    "0x10001c06": "0x10001c06",
+    "0x10001c0e": "0x10001c0e",
+    "0x10001c33": "0x10001c33",
+    "0x10001c38": "0x10001c38",
+    "0x10001c42": "0x10001c42",
+    "0x10001ca4": "0x10001ca4",
+    "0x10001cb7": "0x10001cb7",
+    "0x10001ce7": "0x10001ce7",
+    "0x10001d0c": "0x10001d0c",
+    "0x10001d14": "0x10001d14",
+    "0x10001db2": "0x10001db2",
+    "0x10001dc9": "0x10001dc9",
+    "0x10001dd2": "0x10001dd2",
+    "0x10001e07": "0x10001e07",
+    "0x10001e0c": "0x10001e0c",
+    "0x10001eec": "0x10001eec",
+    "0x10001ef8": "0x10001ef8",
+    "0x10001f1b": "0x10001f1b",
+    "0x10001f28": "0x10001f28",
+    "0x10001f40": "0x10001f40",
+    "0x10001f52": "0x10001f52",
+    "0x10001f58": "0x10001f58",
+    "0x10001f6a": "0x10001f6a",
+    "0x10001f71": "0x10001f71",
+    "0x10001f80": "0x10001f80",
+    "0x10001f94": "0x10001f94",
+    "0x10001f9a": "0x10001f9a",
+    "0x10001fde": "0x10001fde",
+    "0x10001ff1": "0x10001ff1",
+    "0x10001ff8": "0x10001ff8",
+    "0x10002007": "0x10002007",
+    "0x1000200e": "0x1000200e",
+    "0x1000206b": "0x1000206b",
+    "0x1000208f": "0x1000208f",
+    "0x10002097": "0x10002097",
+    "0x1000209d": "0x1000209d",
+    "0x100020aa": "0x100020aa",
+    "0x100020b9": "0x100020b9",
+    "0x100020c0": "0x100020c0",
+    "0x100020eb": "0x100020eb",
+    "0x100020fa": "0x100020fa",
+    "0x10002101": "0x10002101",
+    "0x1000210b": "0x1000210b",
+    "0x10002171": "0x10002171",
+    "0x100021a1": "0x100021a1",
+    "0x100021b1": "0x100021b1",
+    "0x100021c1": "0x100021c1",
+    "0x1000226e": "0x1000226e",
+    "0x10002297": "0x10002297",
+    "0x100022a1": "0x100022a1",
+    "0x100022b2": "0x100022b2",
+    "0x10002302": "0x10002302",
+    "0x1000230d": "0x1000230d",
+    "0x10002312": "0x10002312",
+    "0x10002322": "0x10002322",
+    "0x1000232d": "0x1000232d",
+    "0x10002332": "0x10002332",
+    "0x10002344": "0x10002344",
+    "0x1000234f": "0x1000234f",
+    "0x10002357": "0x10002357",
+    "0x10002366": "0x10002366",
+    "0x1000236d": "0x1000236d",
+    "0x1000237b": "0x1000237b",
+    "0x10002389": "0x10002389",
+    "0x10002394": "0x10002394",
+    "0x1000239d": "0x1000239d",
+    "0x100023a3": "0x100023a3",
+    "0x100023aa": "0x100023aa",
+    "0x100023b2": "0x100023b2",
+    "0x100023b8": "0x100023b8",
+    "0x100023bf": "0x100023bf",
+    "0x100023cc": "0x100023cc",
+    "0x100023dd": "0x100023dd",
+    "0x100023e4": "0x100023e4",
+    "0x100023fb": "0x100023fb",
+    "0x10002400": "0x10002400",
+    "0x10002413": "0x10002413",
+    "0x1000241d": "0x1000241d",
+    "0x10002428": "0x10002428",
+    "0x10002440": "0x10002440",
+    "0x1000244a": "0x1000244a",
+    "0x10002461": "0x10002461",
+    "0x10002472": "0x10002472",
+    "0x10002481": "0x10002481",
+    "0x10002491": "0x10002491",
+    "0x100024a2": "0x100024a2",
+    "0x100024a8": "0x100024a8",
+    "0x100024b7": "0x100024b7",
+    "0x100024c1": "0x100024c1",
+    "0x100024d2": "0x100024d2",
+    "0x100024e1": "0x100024e1",
+    "0x100024f1": "0x100024f1",
+    "0x100024fc": "0x100024fc",
+    "0x10002504": "0x10002504",
+    "0x10002516": "0x10002516",
+    "0x1000251d": "0x1000251d",
+    "0x10002534": "0x10002534",
+    "0x1000253f": "0x1000253f",
+    "0x1000254f": "0x1000254f",
+    "0x10002557": "0x10002557",
+    "0x1000255f": "0x1000255f",
+    "0x1000256a": "0x1000256a",
+    "0x10002570": "0x10002570",
+    "0x10002578": "0x10002578",
+    "0x10002584": "0x10002584",
+    "0x1000258d": "0x1000258d",
+    "0x10002592": "0x10002592",
+    "0x10002599": "0x10002599",
+    "0x1000259e": "0x1000259e",
+    "0x100025ab": "0x100025ab",
+    "0x100025b3": "0x100025b3",
+    "0x100025ba": "0x100025ba",
+    "0x100025c3": "0x100025c3",
+    "0x100025c8": "0x100025c8",
+    "0x100025e4": "0x100025e4",
+    "0x100025ef": "0x100025ef",
+    "0x100025fb": "0x100025fb",
+    "0x10002608": "0x10002608",
+    "0x10002611": "0x10002611",
+    "0x10002617": "0x10002617",
+    "0x10002624": "0x10002624",
+    "0x1000262d": "0x1000262d",
+    "0x10002639": "0x10002639",
+    "0x10002657": "0x10002657",
+    "0x10002667": "0x10002667",
+    "0x10002675": "0x10002675",
+    "0x10002685": "0x10002685",
+    "0x10002698": "0x10002698",
+    "0x100026b1": "0x100026b1",
+    "0x100026c7": "0x100026c7",
+    "0x100026e5": "0x100026e5",
+    "0x10002727": "0x10002727",
+    "0x10002766": "0x10002766",
+    "0x10002791": "0x10002791",
+    "0x1000279b": "0x1000279b",
+    "0x100027c4": "0x100027c4",
+    "0x100027d6": "0x100027d6",
+    "0x100027ed": "0x100027ed",
+    "0x10002806": "0x10002806",
+    "0x1000281f": "0x1000281f",
+    "0x10002838": "0x10002838",
+    "0x1000283c": "0x1000283c",
+    "0x10002840": "0x10002840",
+    "0x10002844": "0x10002844",
+    "0x10002848": "0x10002848",
+    "0x10002863": "0x10002863",
+    "0x10002891": "0x10002891",
+    "0x100028b8": "0x100028b8",
+    "0x100028c1": "0x100028c1",
+    "0x100028da": "0x100028da",
+    "0x100028e3": "0x100028e3",
+    "0x100028fc": "0x100028fc",
+    "0x1000293b": "0x1000293b",
+    "0x10002941": "0x10002941",
+    "0x10002949": "0x10002949",
+    "0x10002978": "0x10002978",
+    "0x100029a8": "0x100029a8",
+    "0x100029d2": "0x100029d2",
+    "0x100029eb": "0x100029eb",
+    "0x100029f4": "0x100029f4",
+    "0x10002a6e": "0x10002a6e",
+    "0x10002aa1": "0x10002aa1",
+    "0x10002add": "0x10002add",
+    "0x10002b0b": "0x10002b0b",
+    "0x10002b12": "0x10002b12",
+    "0x10002b40": "0x10002b40",
+    "0x10002b6f": "0x10002b6f",
+    "0x10002b95": "0x10002b95",
+    "0x10002bae": "0x10002bae",
+    "0x10002bb3": "0x10002bb3",
+    "0x10002bcf": "0x10002bcf",
+    "0x10002bd7": "0x10002bd7",
+    "0x10002be0": "0x10002be0",
+    "0x10002be6": "0x10002be6",
+    "0x10002bec": "0x10002bec",
+    "0x10002bf3": "0x10002bf3",
+    "0x10002c04": "0x10002c04",
+    "0x10002c0e": "0x10002c0e",
+    "0x10002c1b": "0x10002c1b",
+    "0x10002c26": "0x10002c26",
+    "0x10002c2c": "0x10002c2c",
+    "0x10002c33": "0x10002c33",
+    "0x10002c3c": "0x10002c3c",
+    "0x10002c49": "0x10002c49",
+    "0x10002c54": "0x10002c54",
+    "0x10002c64": "0x10002c64",
+    "0x10002c74": "0x10002c74",
+    "0x10002cfe": "0x10002cfe",
+    "0x10002d45": "0x10002d45",
+    "0x10002d5f": "0x10002d5f",
+    "0x10002d65": "0x10002d65",
+    "0x10002d7c": "0x10002d7c",
+    "0x10002d88": "0x10002d88",
+    "0x10002d9f": "0x10002d9f",
+    "0x10002db3": "0x10002db3",
+    "0x10002dd0": "0x10002dd0",
+    "0x10002dd5": "0x10002dd5",
+    "0x10002ded": "0x10002ded",
+    "0x10002e70": "0x10002e70",
+    "0x10002e75": "0x10002e75",
+    "0x10002e8d": "0x10002e8d",
+    "0x10002ef6": "0x10002ef6",
+    "0x10002f06": "0x10002f06",
+    "0x10002f2f": "0x10002f2f",
+    "0x10002f37": "0x10002f37",
+    "0x10002f44": "0x10002f44",
+    "0x10002f49": "0x10002f49",
+    "0x10002f60": "0x10002f60",
+    "0x10002fd9": "0x10002fd9",
+    "0x10002ff4": "0x10002ff4",
+    "0x10003016": "0x10003016",
+    "0x1000304a": "0x1000304a",
+    "0x10003083": "0x10003083",
+    "0x10003093": "0x10003093",
+    "0x100030af": "0x100030af",
+    "0x100030c2": "0x100030c2",
+    "0x100030f4": "0x100030f4",
+    "0x10003100": "0x10003100",
+    "0x1000312d": "0x1000312d",
+    "0x100031bd": "0x100031bd",
+    "0x100031c4": "0x100031c4",
+    "0x1000321b": "0x1000321b",
+    "0x10003231": "0x10003231",
+    "0x10003237": "0x10003237",
+    "0x10003248": "0x10003248",
+    "0x10003251": "0x10003251",
+    "0x10003257": "0x10003257",
+    "0x10003268": "0x10003268",
+    "0x10003274": "0x10003274",
+    "0x1000327c": "0x1000327c",
+    "0x1000328f": "0x1000328f",
+    "0x10003297": "0x10003297",
+    "0x1000329e": "0x1000329e",
+    "0x100032ad": "0x100032ad",
+    "0x100032b4": "0x100032b4",
+    "0x100032bb": "0x100032bb",
+    "0x100033a7": "0x100033a7",
+    "0x10003524": "0x10003524",
+    "0x10003556": "0x10003556",
+    "0x100035e6": "0x100035e6",
+    "0x100036a4": "0x100036a4",
+    "0x100036ad": "0x100036ad",
+    "0x100036b6": "0x100036b6",
+    "0x100036c4": "0x100036c4",
+    "0x100036ca": "0x100036ca",
+    "0x100036cf": "0x100036cf",
+    "0x100036da": "0x100036da",
+    "0x1000383d": "0x1000383d",
+    "0x1000384a": "0x1000384a",
+    "0x10003850": "0x10003850",
+    "0x1000386d": "0x1000386d",
+    "0x1000387a": "0x1000387a",
+    "0x10003880": "0x10003880",
+    "0x10003887": "0x10003887",
+    "0x100038cc": "0x100038cc",
+    "0x10003930": "0x10003930",
+    "0x10003996": "0x10003996",
+    "0x1000399f": "0x1000399f",
+    "0x100039a8": "0x100039a8",
+    "0x100039b6": "0x100039b6",
+    "0x100039bc": "0x100039bc",
+    "0x100039c1": "0x100039c1",
+    "0x100039cc": "0x100039cc",
+    "0x10003c79": "0x10003c79",
+    "0x10003cb8": "0x10003cb8",
+    "0x10003cbe": "0x10003cbe",
+    "0x10003cc7": "0x10003cc7",
+    "0x10003cdd": "0x10003cdd",
+    "0x10003cea": "0x10003cea",
+    "0x10003cf0": "0x10003cf0",
+    "0x10003cf7": "0x10003cf7",
+    "0x10003d38": "0x10003d38",
+    "0x10003df2": "0x10003df2",
+    "0x10003e06": "0x10003e06",
+    "0x10003e12": "0x10003e12",
+    "0x10003e1b": "0x10003e1b",
+    "0x10003e20": "0x10003e20",
+    "0x10003e25": "0x10003e25",
+    "0x10003e4a": "0x10003e4a",
+    "0x10003e50": "0x10003e50",
+    "0x10003e56": "0x10003e56",
+    "0x10003e69": "0x10003e69",
+    "0x10003ea8": "0x10003ea8",
+    "0x10003eae": "0x10003eae",
+    "0x10003f07": "0x10003f07",
+    "0x10003f0f": "0x10003f0f",
+    "0x10003f18": "0x10003f18",
+    "0x10003f20": "0x10003f20",
+    "0x10003f2d": "0x10003f2d",
+    "0x10003f35": "0x10003f35",
+    "0x10003f43": "0x10003f43",
+    "0x10003f48": "0x10003f48",
+    "0x10003f52": "0x10003f52",
+    "0x10003f5e": "0x10003f5e",
+    "0x10003f63": "0x10003f63",
+    "0x10003f6e": "0x10003f6e",
+    "0x10003f7a": "0x10003f7a",
+    "0x10003f86": "0x10003f86",
+    "0x10003f93": "0x10003f93",
+    "0x10003f99": "0x10003f99",
+    "0x10003fa0": "0x10003fa0",
+    "0x10003fa9": "0x10003fa9",
+    "0x10003faf": "0x10003faf",
+    "0x10003fbe": "0x10003fbe",
+    "0x10003fdb": "0x10003fdb",
+    "0x10003fef": "0x10003fef",
+    "0x10004062": "0x10004062",
+    "0x100040a2": "0x100040a2",
+    "0x100040a8": "0x100040a8",
+    "0x100040af": "0x100040af",
+    "0x1000410d": "0x1000410d",
+    "0x1000416c": "0x1000416c",
+    "0x10004172": "0x10004172",
+    "0x10004179": "0x10004179",
+    "0x10004185": "0x10004185",
+    "0x1000418c": "0x1000418c",
+    "0x100041bd": "0x100041bd",
+    "0x100041c9": "0x100041c9",
+    "0x100041d0": "0x100041d0",
+    "0x10004200": "0x10004200",
+    "0x10004205": "0x10004205",
+    "0x10004252": "0x10004252",
+    "0x10004258": "0x10004258",
+    "0x10004261": "0x10004261",
+    "0x10004271": "0x10004271",
+    "0x10004281": "0x10004281",
+    "0x1000428b": "0x1000428b",
+    "0x100042a1": "0x100042a1",
+    "0x100042ab": "0x100042ab",
+    "0x100042c9": "0x100042c9",
+    "0x100042e1": "0x100042e1",
+    "0x100042eb": "0x100042eb",
+    "0x10004301": "0x10004301",
+    "0x10004321": "0x10004321",
+    "0x10004331": "0x10004331",
+    "0x10004341": "0x10004341",
+    "0x100053f4": "0x100053a4",
+    "0x10005400": "0x100053a8",
+    "0x10005404": "0x100053ac",
+    "0x10005750": "0x10005610",
+    "0x10005754": "0x10005614",
+    "0x10005810": "0x10005624",
+    "0x10005814": "0x10005628",
+    "0x10005818": "0x1000562c",
+    "0x1000581c": "0x10005630",
+    "0x10005820": "0x10005634",
+    "0x10005824": "0x10005638",
+    "0x10005858": "0x1000570c",
+    "0x1000585c": "0x10005710",
+    "0x10005864": "0x1000571c",
+    "0x10005868": "0x10005720",
+    "0x10005874": "0x1000572c",
+    "0x10005878": "0x10005730",
+    "0x10005888": "0x10005740",
+    "0x10005894": "0x1000574c",
+    "0x10005898": "0x10005750",
+    "0x100058a4": "0x1000575c",
+    "0x100058a8": "0x10005760",
+    "0x100058ec": "0x100057a4",
+    "0x100058f0": "0x100057a8",
+    "0x100058f8": "0x10005808",
+    "0x10005910": "0x10005820",
+    "0x10005924": "0x10005834",
+    "0x10005934": "0x10005844",
+    "0x10005938": "0x10005848",
+    "0x10005960": "0x10005870",
+    "0x10005974": "0x10005884",
+    "0x10005994": "0x100058a4",
+    "0x100059a8": "0x100058b8",
+    "0x100059b4": "0x100058c4",
+    "0x100059bc": "0x100058cc",
+    "0x100059e4": "0x100058f4",
+    "0x100059f8": "0x10005908",
+    "0x10005a04": "0x10005914",
+    "0x10005a0c": "0x1000591c",
+    "0x10005a1c": "0x1000592c",
+    "0x10005a30": "0x10005940",
+    "0x10005a38": "0x10005948",
+    "0x10005a4c": "0x1000595c",
+    "0x10005a54": "0x10005964",
+    "0x10005a58": "0x10005968",
+    "0x10005a5c": "0x1000596c",
+    "0x10005a64": "0x10005974",
+    "0x10005a6c": "0x1000597c",
+    "0x10005a74": "0x10005984",
+    "0x10005a88": "0x10005998",
+    "0x10005a90": "0x100059a0",
+    "0x10005a94": "0x100059a4",
+    "0x10005a98": "0x100059a8",
+    "0x10005aa0": "0x100059b0",
+    "0x10005aa8": "0x100059b8",
+    "0x10007004": "0x10007004",
+    "0x10007008": "0x10007008",
+    "0x1000700c": "0x1000700c",
+    "0x10007010": "0x10007010",
+    "0x10007014": "0x10007014",
+    "0x10007030": "0x10007030",
+    "0x10007034": "0x10007034",
+    "0x10007040": "0x10007040",
+    "0x10007044": "0x10007044",
+    "0x1000705c": "0x1000705c",
+    "0x1000707c": "0x1000707c",
+    "0x1000709c": "0x1000709c",
+    "0x100070c0": "0x100070c0"
+  },
+  "input_image_sha256": {
+    "Memory.dll": "6940da10520c59ba857144efc0541f399d2c1f659ea8e2abd5fcde0fb670689f",
+    "Memory_w32ded.dll": "d3e777b4303783d8057cb31428a4ebb341dc9b1d3210031af955773f9bda5a0b",
+    "BF2.exe": "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "bf2_w32ded.exe": "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae"
+  }
+}

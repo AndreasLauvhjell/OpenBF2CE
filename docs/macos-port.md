@@ -62,6 +62,27 @@ These rules apply to every native (non-MSVC-x86) arm; source comments cite them.
   audited adapter; see [c-raw-slots](macos-c-raw-slots.md) and the gate
   `tools/macos/raw_slot_scan.py`.
 
+Dedicated arithmetic comparisons cover the latency carrier, segment/capsule and box
+queries, Euler composition, and the traversal/ragdoll functions recorded in
+`tracks/bf2/physics-arithmetic.csv`. Their native x87 expressions preserve the inspected
+ELF's live values, selective float stores, unordered branches and callback order;
+shared math also records the AI library's instruction pattern. Replay access and
+numeric expectations are recorded separately in `retail-seams.csv` and
+`retail-tests.csv`. An instruction comparison or successful link does not establish
+gameplay, and a fixture refused by the offline sandbox remains unverified. Host
+libm results and arbitrary virtual overrides remain separate compatibility questions.
+
+The coordinate-distance and magnitude helpers preserve their live ELF results through
+native x87 dedicated returns and square-root consumers; software-extended, client and
+Windows return boundaries remain binary32. Quaternion conversions/interpolation, look-at
+basis construction, BSP cost/classification/traversal, wall-edge generation and editable
+tile sampling retain the inspected selective stores and unordered branches. The AI look-at
+copy has separate near-unit and magnitude spill tests. Math instruction oracles and public
+value objects provide numeric access; existing geometry/access fixtures expose owned pools,
+query contexts and typed tile/physics callbacks. Their compiled assertions remain separate
+from offline runtime acceptance. Pinned rope particles restore their previous position;
+the replay expectation now follows that shipped store sequence without changing rope code.
+
 ## Native full screen
 
 `[CHOSEN, not recovered]` Retail is Windows-only: a full-screen start creates a `WS_POPUP`
@@ -79,7 +100,8 @@ HideMenuBar`), which stayed on the desktop's Space. The rules are in
 `Code/BF2/Platform/macOS/NativeFullscreen.h`; `CocoaHost.mm` starts the transitions it answers.
 
 - **Display mode and drawable.** Unchanged: the display mode is never switched, the drawable
-  keeps the back-buffer size the engine set (`resizeClient` -> `updateDrawable`) and Core
+  keeps the back-buffer size the engine set (`BF2Window::resize` through
+  `ClientHost::resizeClient` to `updateDrawable`) and Core
   Animation scales it to the Space's view, nearest-neighbour at whole-number factors and linear
   otherwise (`updateMagnification`, re-run when the window's size or backing scale changes). On a
   display with a camera housing the view ends below the menu-bar strip, as AppKit lays out
@@ -696,7 +718,7 @@ handled separately.
 | Entry point and window: `WinMain`, `BF2Window`, message pump, desktop-mode save/restore | `Game/Main/BF2.cpp`, `BF2Window.cpp/.h`, Win32 calls in `BF2Engine.cpp`, `MainMenuLogic.cpp` | About 12 files reference `HWND`/window APIs | 1-2 weeks: a Cocoa `NSApplication`/`NSWindow` host with a `CAMetalLayer`, plus focus and fullscreen handling |
 | Keyboard and mouse: DirectInput 8 device managers and `DIK_` scan codes | `IO/Input/DX8InputDeviceManager`, `KeyboardDevice`, `MouseDevice`, `GameControllerDevice`, `FalconDevice` (about 4,700 lines in `IO/Input`) | 8 files use DirectInput types | 1-2 weeks: map `NSEvent`/raw mouse deltas (or `GCKeyboard`/`GCMouse`) onto the existing `DIK_` codes so control maps and `.con` bindings stay valid. `NullInputDeviceManager` already exists for headless use. |
 | Joysticks and the Novint Falcon | `GameControllerDevice`, `FalconDevice`, `External/NovintHFX` | Small | Days for `GCController`; the Novint SDK is Windows-only and should stay disabled |
-| Audio: BF2Audio plugin | `Sound/SoundEngine` (OpenAL provider, about 11,400 lines in `Sound/`), vendored Ogg/Vorbis | One DirectSound file (`Sound/SoundEngine/Win32System.cpp`) | About 1 week: the engine already speaks OpenAL. macOS ships `OpenAL.framework` (deprecated but present); OpenAL Soft is the long-term option and would need installing or vendoring. |
+| Audio: BF2Audio plugin | `Sound/SoundEngine` (OpenAL provider, about 11,400 lines in `Sound/`), vendored Ogg/Vorbis | One DirectSound file (`Sound/SoundEngine/Win32System.cpp`) | Bundled OpenAL Soft with CoreAudio and EAX, using the same pin and patches as Windows and Linux; no Apple framework fallback. |
 | Movie and UI player: SwiffPlayer | `Menu/Swiff*`, `Geom/SwiffRender.cpp`, `External/gameswf`, `External/base`, `SwiffPlayerAbi` | 41 files reference the Swiff interfaces | Platform-light once the renderer exists; it draws through `ISwiffRender`. The plugin build and its `vc71::` host containers need porting (see the 64-bit list). |
 | Bink video | `GeomMisc/MenuRend/Video.cpp`, `ModuleGeomMisc.cpp` | Proprietary `binkw32.dll` | macOS: vendored FFmpeg Bink decoders behind the same API (`Code/BF2/External/ffmpeg-bink/README.md`). |
 | Clipboard, cursor, gamma ramp, display-mode enumeration | `RendDX9/VideoOptions.cpp`, `RendDX9Init.cpp`, `Game/Main` | Small | Days, as part of the window host |
@@ -1645,23 +1667,44 @@ gives the eleven `win32::` wrappers native bodies:
 
 | Wrapper | Win32 | POSIX/macOS |
 | --- | --- | --- |
-| `loadLibrary`, `freeLibrary`, `getProcAddress` | `LoadLibraryA`, `FreeLibrary`, `GetProcAddress` | `dlopen(RTLD_NOW \| RTLD_LOCAL)`, `dlclose`, `dlsym`; `OpenAL32.dll` and `BF2OpenAL.dll` (case-insensitive) map to `/System/Library/Frameworks/OpenAL.framework/OpenAL` |
+| `loadLibrary`, `freeLibrary`, `getProcAddress` | `LoadLibraryA`, `FreeLibrary`, `GetProcAddress` | `dlopen(RTLD_NOW \| RTLD_LOCAL)`, `dlclose`, `dlsym`; `BF2OpenAL.dll` loads the bundled `libopenal.1.dylib`; `OpenAL32.dll` logs a refusal and loads no library |
 | `outputDebugString` | `OutputDebugStringA` | `stderr` (the client replaces the default trace in `BfSound::init`) |
 | `sleep`, `exchange` | `Sleep`, `InterlockedExchange` | `nanosleep` (restarted on `EINTR`), `__atomic_exchange_n` |
 | `createThread`, `joinAndDeleteThread`, `threadShouldStop`, `threadArgument` | `CreateThread` at `THREAD_PRIORITY_TIME_CRITICAL`, interlocked stop flag, `WaitForSingleObject` | `pthread_create`, `QOS_CLASS_USER_INTERACTIVE`, atomic stop flag, `pthread_join`; `Thread::id` is the Mach thread id |
 | `hasSoundDevice` | `DirectSoundEnumerateA`, the first named device | CoreAudio's default output device; the same "Found sound device %s (%s)" info line (module `CoreAudio`) and the same warning on a failed query |
 
-Measured on this machine: Apple's OpenAL opens the default output for every device name the
-seven provider rows pass (`DirectSound`, `DirectSound3D`, `MMSYSTEM`, `Default Device`, null),
-so no device-name mapping is needed. It has no EAX, so the "System OpenAL" rows are refused
-unless `allow-any-system-openal` is set, as on a Windows machine without Creative's OpenAL; the
-non-system Software Audio and Hardware Audio rows load `BF2OpenAL.dll`, which maps to
-the same framework.
+`[CHOSEN, not recovered]` The client uses pinned OpenAL Soft 1.25.2 with EAX enabled and the
+same patches as every other client. The loader tries an absolute path beside the executable,
+then `../Frameworks/libopenal.1.dylib`; non-system rows never fall back to Apple's framework
+or a system search path. On macOS and Linux the two System OpenAL rows load no library and
+are refused, even with a system library installed or `allow-any-system-openal` enabled.
+The bundled library cannot unlock their UltraHigh quality. Apple's framework is never selected.
+This follows the flat `bin_macos`/`Contents/MacOS` library layout while accepting a Frameworks
+layout too. A missing or unloadable library follows the existing provider failure path in
+developer builds as well. Stage it with `Code/Build/build_openal_soft.py`; see
+[building](building.md) and [release packaging](ci-releases.md#openal-soft-in-every-client).
 
-One Apple deviation needed a port arm: OpenAL.framework keeps buffers that were queued on a
-source attached after they are unqueued, so the music thread's `alDeleteBuffers` failed with
-`AL_INVALID_OPERATION` and leaked twelve buffers per stop. On Apple the thread clears the
-source's `AL_BUFFER` first (`Music.cpp`); for spec-conforming implementations that is a no-op.
+Non-system provider rows pass null to select CoreAudio's default output. OpenAL Soft's
+`alc/alc.cpp` recognizes `DirectSound`, `DirectSound3D` and `MMSYSTEM` only under `_WIN32`;
+`alc/backends/coreaudio.cpp` otherwise searches literal device names and refuses unknown ones.
+The CoreAudio default-device probe, QoS and Mach thread-ID arms remain appropriate native
+platform services. No Windows condition excludes BF2Audio's EAX detection or reverb updates.
+Its listener and source property structs use 32-bit fields on LP64 too (112 and 72 bytes).
+
+The Apple-library workarounds are removed. OpenAL Soft's `alSourceUnqueueBuffers_` pops
+the queue items and releases their buffer references (`al/source.cpp`), so music can delete
+unqueued buffers without clearing `AL_BUFFER`. Its mixer copies current target gains before
+new-voice rendering (`core/voice.cpp`), so `OpenALSample::start` retains the shared zero-gain,
+`update(0)`, play ordering. These are library behaviors, not differences in CoreAudio.
+
+Apple clang 17 with the current SDK rejects upstream CoreAudio's playback/capture callback
+conversions at `coreaudio.cpp:646,824`: `attribute 'nonblocking' should not be added via type
+conversion [-Werror,-Wfunction-effects]`. `ALSOFT_WERROR=OFF` still promotes this diagnostic.
+The shared `0002-coreaudio-callback-diagnostic.patch` keeps it as a visible warning for that
+source file only, without claiming an unproven nonblocking contract or changing other
+platforms' objects. CoreAudio is required, all other optional device backends are off;
+deployment target 11.0 matches the client. Thin arm64/x86_64 builds can be joined with `lipo`,
+or the shared builder can build both slices with `--arch universal`.
 
 `Game/AudioSettings.cpp` reads the full `hw.memsize` value and converts it to megabytes
 without the legacy 32-bit overflow, preserving retail's rounding and 768 MB low-memory
@@ -1671,18 +1714,25 @@ also uses full-width physical-memory queries on Windows and Linux. Separately, t
 select hardware on every platform, with High from 768 MB upward and Low below it.
 Existing profiles keep their saved provider and quality.
 
-`bf2_client` links CoreAudio and CoreFoundation; OpenAL.framework is loaded at run time, as the
-Win32 image loads `OpenAL32.dll`. OpenAL Soft was not needed and not installed.
+`bf2_client` links CoreAudio and CoreFoundation for platform services and loads OpenAL Soft
+at run time. Dedicated servers do not load it. The native loopback checks are
+`bf2_openal_eax_stereo_check` and `bf2_eax_reverb_check`: the latter drives real provider
+initialization, preset parsing, listener updates, WAV loading, scheduling and sample playback
+with native EAX blocks and a synthetic text preset. Both render into memory and require
+a mono EAX tail and no stereo tail; the standalone check also checks unqueue/delete without
+a detach. `bf2_openal_loader_probe` separately tests the production bundle loader and
+explicit System-row refusal. They open no physical device and establish no audible or
+in-game result. World raycasts and the music worker are outside the game-code fixture.
 
-Test: `Code/Tests/macos_audio` (`[TEMP]`, `[RETIRE-WHEN: macos-client-audio]`) links the
+The earlier Apple-framework test, `Code/Tests/macos_audio` (`[TEMP]`,
+`[RETIRE-WHEN: macos-client-audio]`), links the
 BF2Audio, Vorbis and kit static libraries and drives `getSoundEngine()`: `initialize` with
 provider code 6 ("Software Audio"), master volume 0.25, one 2D play of
 `Sound/Menu/front_end/menuButtonOpen.wav`, then three seconds of
 `Sound/Menu/music/menu_music.ogg` through the music thread, `stopMusic`, `shutdown`. Both files
 are copies from the Wine bundle's `Common_client.zip` under `out/s258-audio/`. Result: device
 "MacBook Pro Speakers (CoreAudio)", 128 voices, EAX 0, the menu sound playing, the music thread
-started and stopped, no OpenAL error after the `Music.cpp` arm (before it, the one
-`alDeleteBuffers` error above).
+started and stopped, with no OpenAL error after the former `Music.cpp` workaround.
 
 ```sh
 cmake --build out/build/s258-x64 --target bf2_bf2audio_static bf2_vorbis_static bf2_plugin_kit_static
@@ -1690,8 +1740,9 @@ Code/Tests/macos_audio/build.sh out/build/s258-x64
 cd out/s258-audio && ../build/s258-x64/macos_audio/bf2audio_play menuButtonOpen.wav menu_music.ogg 3
 ```
 
-Not exercised: the client's own `BfSound` front end (the client does not link yet), 3D
-positioning, reverb, streaming ambients, device changes while running, and arm64.
+That framework test did not exercise the client's own `BfSound` front end, 3D positioning,
+reverb, streaming ambients, device changes while running, or arm64. Its audible observations
+do not validate the replacement library.
 
 ### Win32 and CRT items (S2.5/S2.8)
 

@@ -33,6 +33,8 @@ import bf2_evidence as evidence
 import bf2_open
 import bf2_memory
 import bf2_statics
+import bf2_omissions
+import anonymous_tu
 
 bl = srv.bl
 REPO = srv.REPO
@@ -63,6 +65,9 @@ LIBRARY_TUS.update({name: "tinyxml" for name in
                     ("tinystr.cpp", "tinyxml.cpp", "tinyxmlerror.cpp", "tinyxmlparser.cpp")})
 LIBRARY_TUS.update({name: "zlib/minizip" for name in ("zip.c", "unzip.c", "ioapi.c")})
 LIBRARY_TUS.update({name: "crt" for name in srv.CRT_FILES})
+# Owner classification: the compiled Even Balance SDK is an outside library.
+# Original FILE symbols, not a Pb*/PunkBuster name-prefix rule.
+LIBRARY_TUS.update({name: "punkbuster" for name in ("pbsv.cpp", "pbmd5.cpp")})
 # The embedded Maya two-bone IK sample, identified in the Ik2bSolver source headers.
 LIBRARY_TUS.update({name: "maya-ik" for name in
                     ("AwMatrix.cpp", "AwPoint.cpp", "AwQuaternion.cpp", "AwVector.cpp", "ik2Bsolver.cpp")})
@@ -71,6 +76,29 @@ CRT_SYMBOLS = bl.CRT_NAMES | {"_start", "__libc_csu_init", "__libc_csu_fini",
 LIBRARY_ROOTS = {"gamespy": "Code/BF2/External/GameSpy/",
                  "tinyxml": "Code/BF2/External/TinyXML/",
                  "zlib/minizip": "Code/BF2/External/zlib-1.2.3/contrib/minizip/"}
+
+# Exact ia-32 SDK identities whose inline/global linkage loses FILE attribution.
+# pbsv.cpp's PbServerInitialize 0x084F6170 installs the SDK callbacks below in
+# stPbSv; initializer 0x084F67C0 sets signature 0x357AFE20 and "PunkBuster Server".
+# LoadServerDll/makefn use
+# "pbsvnew.so", "pbsv.so" and "PB Error: Server DLL Load Failure"; its copy
+# calls reach PbCopyFile. These are the SDK object and callback implementations,
+# distinct from DICE's BF2Engine.cpp HandleCommandHookPB (0x0812E690).
+PUNKBUSTER_SDK = {
+    0x084f5e20: "_Z7MD5InitP7MD5_CTXm",
+    0x084f5e80: "_Z9MD5UpdateP7MD5_CTXPhj",
+    0x084f5f40: "_Z8MD5FinalP7MD5_CTX",
+    0x084f6430: "_Z15PbSvGameCommandPcS_",
+    0x084f6580: "_Z13PbSvGameQueryiPc",
+    0x084f6670: "_Z11PbSvGameMsgPci",
+    0x084f6760: "_Z16PbSvSendToClientiPci",
+    0x084f6790: "_Z18PbSvSendToAddrPortPctiS_",
+    0x084f6a10: "_ZN6stPbSv10AddPbEventEiiiPci",
+    0x084f6b20: "_ZN6stPbSv15ProcessPbEventsEi",
+    0x084f6bd0: "_ZN6stPbSv13LoadServerDllEv",
+    0x084f6e10: "_ZN6stPbSv6makefnEPcS0_",
+    0x084f7200: "_Z10PbCopyFilePcS_l",
+}
 
 
 def tu_library(name):
@@ -182,7 +210,7 @@ def expand_local_macros(text):
                 if token.group() in objects:
                     line = line[:token.start()] + objects[token.group()] + line[token.end():]
                     expanded = True
-        call = re.fullmatch(r"(\s*)(\w+)\((.*)\)\s*;?\s*(//[^\n]*)?\n?", line)
+        call = re.fullmatch(r"(\s*)(\w+)[ \t]*\((.*?)\)\s*;?\s*(//[^\n]*)?\n?", line)
         if call and call.group(2) in macros:
             params, body = macros[call.group(2)]
             args = [a.strip() for a in bl.split_top(call.group(3), ",")]
@@ -299,6 +327,17 @@ def library_sources(files):
 def refine_libraries(rows, files, index):
     """Resolve library bodies using unique upstream definitions and original FILEs."""
     for row in rows:
+        if (row["addr"] in PUNKBUSTER_SDK and
+                PUNKBUSTER_SDK[row["addr"]] == row.get("mangled") and
+                ("pbmd5.cpp" if row["addr"] < 0x084f6000 else "pbsv.cpp") in files):
+            name = "pbmd5.cpp" if row["addr"] < 0x084f6000 else "pbsv.cpp"
+            row["library"] = "punkbuster"
+            if name == "pbmd5.cpp":
+                row.update(file="", tu=files.index(name), cands=[files.index(name)], tuname=name, inferred=0)
+                row["evidence"] = "SDK pbmd5.cpp C++ MD5_CTX overloads 0x084f5e20/80/5f40; distinct from GameSpy C MD5Init 0x084e6bc0"
+            else:
+                row["evidence"] = "SDK pbsv.cpp callbacks 0x084f6170; initializer 0x084f67c0 signature 0x357afe20"
+            continue
         info = row["info"]
         qual = "::".join(info["comps"])
         matches = index.get(qual, set())
@@ -320,6 +359,11 @@ def refine_libraries(rows, files, index):
 
 
 def status_of(row, library):
+    # The PB integration is compiled from recovered engine-tree bodies. Only its
+    # unmatched SDK code is excluded as library work; preserve each matched body.
+    # Other third-party inventories keep their established library classification.
+    if library == "punkbuster" and row["status"] == "done":
+        return "done"
     if library:
         return "library"
     if row["info"]["thunk"]:
@@ -357,6 +401,8 @@ def make_ledger(rows, files, owners, previous, head):
         tus = [row["tu"]] if row["tu"] is not None else row.get("cands") or []
         possible = {owners[i] for i in tus}
         owner = (next(iter(possible)) if len(possible) == 1 else "shared") if tus else path_owner(row["file"])
+        if lib == "punkbuster" and status == "done":
+            owner = path_owner(row["file"])
         if not tus:
             embedded = re.search(r"_GLOBAL__N_([A-Za-z0-9_]+\.cpp)", row.get("mangled", ""))
             if embedded:
@@ -369,7 +415,7 @@ def make_ledger(rows, files, owners, previous, head):
         commit = (old.get("commit") if old.get("status") == "done" else "") or head
         result.append(dict(zip(FIELDS, ("bf2", addr, row["size"], row["symbol"], row["file"],
                            status, commit if status == "done" else "", row["tuname"],
-                           "" if lib else owner, lib, row["inferred"], row.get("evidence", "")))))
+                           "" if status == "library" else owner, lib, row["inferred"], row.get("evidence", "")))))
     return result
 
 
@@ -458,11 +504,15 @@ def summary(rows, files, syms, head, ambiguous, conflicts, original_rows=None, s
              "Imports have no function address in this image." % (len(syms) + undefined, len(syms), undefined),
              "Sizes use the largest alias size at each address. Bytes are symbol sizes, not a disjoint coverage map.",
              "Undefined imports and NOTYPE labels are not defined function symbols.", "",
-             "Status precedence: library, skip (compiler thunk), generated, stop ([FRONTIER] body or declaration), "
+             "Matched PunkBuster tree bodies stay done; unmatched SDK rows are library. "
+             "Otherwise status precedence: library, skip (compiler thunk), generated, stop ([FRONTIER] body or declaration), "
              "chosen (attached [CHOSEN, not recovered]), done (body), todo.",
              "Matching, stop detection and FILE-order candidates reuse the srv tool. Its narrower candidate "
              "pool is evaluated independently for srv rows; the committed srv ledger is checked for agreement.",
              "`commit` retains the first recorded done commit across consecutive done runs.", "",
+             "Anonymous functions with an encoded TU path can match only that source file (or a "
+             "documented split in `anonymous_tu.py`). Generation checks for cross-TU ties and "
+             "definitions reused for different TU keys.", "",
              "Local body macros and defaulted special members are parsed as source definitions. "
              "`generated` means the compiler emitted a function with no source function: per-file static "
              "initialization/teardown or an undeclared implicit special member of a defined source class. "
@@ -477,8 +527,11 @@ def summary(rows, files, syms, head, ambiguous, conflicts, original_rows=None, s
              "ELF address, symbol and instruction-byte SHA-256, exact source file/signature and attached "
              "Memory.dll PE citation must all agree. Manager scopes and inferred internal names are mapped "
              "only by those enumerated identities, never by resemblance. These rows measure available source "
-             "bodies; they do not assert that bf2 compiles or links Memory.dll sources. Return-contract "
-             "differences and unknown signatures stay open with a reason in open-functions.csv.", "",
+             "bodies; they do not assert that bf2 compiles or links Memory.dll sources. `memory-elf` "
+             "uses the same symbol/byte/source checks with an attached ELF citation for an independently "
+             "recovered ELF definition; it asserts no matching PE body. These pins override generic "
+             "name matches, and a failed pin reopens its row. Unobservable C++ spellings are "
+             "labelled [INFERRED] at their declarations.", "",
              "`typed-identity` requires a unique qualified body, parameter types and constness after "
              "normalizing only written standard STL defaults and string/stream aliases. A demangled "
              "template instance can match a concrete source overload only with that same unique typed "
@@ -515,7 +568,7 @@ def summary(rows, files, syms, head, ambiguous, conflicts, original_rows=None, s
                                                       static_names["renamed"], static_names["declarations"])]
     lines += ["", "Additional source identity evidence:", ""] + table(["evidence", "status", "rows"], [
         (kind, status, sum(r["evidence"] == kind and r["status"] == status for r in rows))
-        for kind in ("memory-image", "defaulted-member", "anonymous-tu", "typed-identity", "typedef-scope", "typedef-signature", "cited-identity", "anonymous-identity")
+        for kind in ("memory-image", "memory-elf", "defaulted-member", "anonymous-tu", "typed-identity", "typedef-scope", "typedef-signature", "cited-identity", "anonymous-identity")
         for status in ("done", "chosen", "stop") if any(r["evidence"] == kind and r["status"] == status for r in rows)])
     kinds = collections.Counter()
     for r in rows:
@@ -563,6 +616,23 @@ def summary(rows, files, syms, head, ambiguous, conflicts, original_rows=None, s
               "Allowed differences from srv todo: " + (", ".join("%s: %d" % kv for kv in sorted(differences.items())) or "none") + "."]
     if console_report:
         cs = console_report["classes"]
+        lines += ["", "## Console defaults", "",
+                  "`--check-console-defaults` compares each binding's executed ELF access/category "
+                  "stores with its source declaration (including handwritten overrides), and checks "
+                  "the TU-final object name/access/category. The initializer control flow is followed "
+                  "with initialize=1 and priority=65535; blocks are not assumed to execute in "
+                  "ascending address order. Split files leave the original TU's final defaults.", ""]
+        lines += table(["original TU", "ELF bindings", "dedicated declarations", "access/category mismatches", "unlocated"], [
+            [tu, count["bindings"], count["dedicated"], count["mismatches"], count["unlocated"]]
+            for tu, count in sorted(console_report.get("defaults_counts", {}).items())])
+        lines += ["", "Dedicated declarations select literal DEDICATED branches; this is not execution "
+                  "of static constructors. `--registered <manifest.tsv>` additionally compares the "
+                  "compiled registry dump from `console_registered.py`, including object/member, access, "
+                  "category, argument shape and list, with multiplicity per original TU. "
+                  "`game.lockFps` and `game.allowToggleFullscreen` are excluded from that comparison "
+                  "because they belong to `fix/retail-server-console`.", ""]
+        lines += ["", "%d binding or TU-final defaults disagreements." %
+                  len(console_report.get("defaults_errors", [])), ""]
         counts = collections.Counter(r["evidence"] or "open" for r in cs)
         missing = [r for r in cs if r["reason"] == "no invocation"]
         unresolved = [r for r in cs if r["reason"] and r["reason"] != "no invocation"]
@@ -600,7 +670,9 @@ def summary(rows, files, syms, head, ambiguous, conflicts, original_rows=None, s
                   "receiver/activity calls are excluded. Repeated method names require an agreeing receiver "
                   "type, with base relationships read from original RTTI. Original CID loads reject "
                   "incompatible known receiver candidates in both the target and name/shape passes; "
-                  "RTTI-proved base receivers remain compatible with derived CIDs. A CID alone does not "
+                  "a broader source receiver cannot stand in for the binary's more specific CID. "
+                  "Literal CIDs also survive pure pointer-cast forwarding getters, including secondary "
+                  "interfaces. A CID alone does not "
                   "prove an operation. A current file sharing the original TU's basename "
                   "does not override contradictory shape evidence. console-name ties one invocation by object/member "
                   "name, original TU, method/property kind, argument count, static/dynamic flag, return presence, "
@@ -723,6 +795,9 @@ def main():
     ap.add_argument("--open-functions", default=OPEN_FUNCTIONS)
     ap.add_argument("--static-names", default=STATIC_NAMES)
     ap.add_argument("--cache", default=os.path.join(REPO, "out/ledger-round2"))
+    ap.add_argument("--check-console-defaults", action="store_true",
+                    help="reject access/category and TU-final defaults differences from executed ELF initializers")
+    ap.add_argument("--registered", help="compiled DEDICATED=1 metadata TSV from console_registered.py")
     args = ap.parse_args()
     head = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], check=True,
                           capture_output=True, text=True).stdout.strip()
@@ -742,11 +817,19 @@ def main():
     body_matches = bf2_open.match_bodies(all_rows, paths, open_parser, scoped_at)
     console_report = evidence.match_consoles(all_rows, files, paths, args.binary, args.cache,
                                            parser=whole_parser)
+    if args.check_console_defaults and console_report["defaults_errors"]:
+        raise ValueError("console defaults disagreement:\n" + "\n".join(console_report["defaults_errors"]))
     body_matches += bf2_memory.match(all_rows, console_report["elf"], whole_parser)
+    # Explicit pins can replace or reopen generic matches. Count each surviving body once.
+    body_matches = list({r["addr"]: r for r in body_matches
+                        if r["status"] in ("done", "chosen", "stop")}.values())
+    bf2_omissions.apply(all_rows, console_report["elf"], whole_parser)
+    bf2_omissions.annotate_open(all_rows, console_report["elf"])
     seen_bodies = {r["addr"] for r in body_matches}
     body_matches += [r for r in all_rows if r["addr"] not in seen_bodies and r.get("evidence") in (
         "typed-identity", "typedef-scope", "typedef-signature", "cited-identity", "anonymous-identity")]
     evidence.mark_generated(all_rows, paths, REPO)
+    anonymous_tu.check(all_rows, paths)
     owners = tu_owners(files, paths)
     rows = make_ledger(all_rows, files, owners, read_ledger(args.ledger), head)
     for row in rows:
@@ -774,7 +857,7 @@ def main():
         writer.writeheader()
         writer.writerows(open_functions)
     with open(args.bindings, "w", newline="", encoding="utf-8") as f:
-        cols = "namespace,class,tu,initializer,instance,vtable,console_name,file,line,macro,evidence,target,open_reason,executor,binary_calls,receiver_slots,receiver_fields,receiver_cids,target_proved,binary_shape,source_shape,tu_evidence,list_evidence,source_list_tag,original_declaration,source_declaration,source_citations,receiver_citations".split(",")
+        cols = "namespace,class,tu,initializer,instance,vtable,console_name,file,line,macro,evidence,target,open_reason,executor,binary_calls,receiver_slots,receiver_fields,receiver_cids,target_proved,binary_shape,source_shape,tu_evidence,list_evidence,source_list_tag,original_declaration,source_declaration,source_citations,receiver_citations,original_access,original_category,source_access,source_category".split(",")
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(cols)
         for r in console_report["classes"]:
@@ -791,7 +874,25 @@ def main():
                              "0x%08x" % r["declaration"] if r.get("declaration") is not None else "",
                              r.get("source_declaration") or "",
                              "/".join("0x%08x" % a for a in sorted(r.get("source_citations", set()))),
-                             "/".join("0x%08x" % a for a in sorted(r.get("receiver_citations", set())))])
+                             "/".join("0x%08x" % a for a in sorted(r.get("receiver_citations", set())))] +
+                            list(r.get("defaults", (None, "", ""))[1:]) +
+                            list(r.get("source_defaults", ("", ""))))
+    if args.registered:
+        import console_registered
+        with open(args.bindings, newline="") as source, open(args.registered, newline="") as compiled:
+            bindings = list(csv.DictReader(source))
+            manifest = list(csv.DictReader(compiled, delimiter="\t"))
+            counts, errors = console_registered.compare(bindings, manifest)
+            orders, order_errors = console_registered.compare_order(bindings, manifest)
+            errors += order_errors
+        print("Original TU | ELF | compiled dedicated | missing | extra")
+        for tu, count in counts.items():
+            print(tu + " | " + " | ".join(map(str, count)))
+        print("Original TU | list | ELF | compiled dedicated | order differences")
+        for (tu, address), count in orders.items():
+            print(tu + " | " + address + " | " + " | ".join(map(str, count)))
+        if errors:
+            raise ValueError("compiled console registration disagreement:\n" + "\n".join(errors))
     print("%d rows: %s" % (len(rows), ", ".join("%s %d" % kv for kv in sorted(
         collections.Counter(r["status"] for r in rows).items()))))
 

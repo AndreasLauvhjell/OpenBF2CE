@@ -34,6 +34,7 @@ NetworkableInfo::NetworkableInfo()
 }
 
 // Releases owned policy-name storage.
+// BF2.exe 0x006D8850; dedicated PE 0x00689700; ELF D0 0x08466710.
 NetworkableInfo::~NetworkableInfo()
 {
 }

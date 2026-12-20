@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import console_handlers as c
 
@@ -137,6 +138,15 @@ class OriginalExecutors(unittest.TestCase):
 
 
 class SourceComparison(unittest.TestCase):
+    def test_deleted_macro_owner_invalidates_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(c, 'ROOT', root), \
+                 patch.dict(c.MACRO_CONTRACTS, {'removed.cpp': 'old digest'}, clear=True), \
+                 patch.object(c.ledger, 'source_files', return_value=[]):
+                source = c.Source([], root / 'cache')
+            self.assertFalse(source.contracts['removed.cpp'])
+
     def test_value_property_records_input_snapshot(self):
         set_, get = c.source_description(dict(macro='BF2_CONSOLE_PROPERTY_FN_VALUE',
             args=['name', 'std::string', 'active()', 'read()', 'write', 'tag']))

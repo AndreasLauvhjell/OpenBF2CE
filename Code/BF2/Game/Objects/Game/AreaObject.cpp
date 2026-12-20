@@ -3,6 +3,7 @@
 #include "AreaObject.h"
 #include "../TemplateLeaves.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../../../Platform/X87Compat.h"
 
 #include <cmath>
 #include "../../../Platform/X87Compat.h"
@@ -27,6 +28,69 @@ void AreaObject::init() { Bundle::init(); }
 // min/max) instead of inline compares.
 void AreaObject::handleFrameUpdate(float)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const Mat4& absolute = getAbsoluteTransformation();
+    const float x = absolute.m[12], z = absolute.m[14];
+    const int count = static_cast<int>(m_areaTemplate->m_linePoints.size());
+    if (count < 3) return;
+    const LocalBoundingBox& bounds = m_areaTemplate->m_areaBounds;
+    const auto ge = [](Real a, Real b) { return ordered(a,b) && !quietLess(a,b); };
+    if (!(ge(wide(-x),wide(bounds.m_min.x)) && ge(wide(0),wide(bounds.m_min.y)) &&
+          ge(wide(-z),wide(bounds.m_min.z)) && ge(wide(bounds.m_max.x),wide(-x)) &&
+          ge(wide(bounds.m_max.y),wide(0)) && ge(wide(bounds.m_max.z),wide(-z)))) return;
+    float nearestDistanceSquared = 6666666500.0f;
+    Vec2 nearest{0,0};
+    for (int i = 0; i < count; ++i) {
+        const Vec2& a = m_areaTemplate->m_linePoints[i];
+        const Vec2& b = m_areaTemplate->m_linePoints[(i+1)%count];
+        // ELF 0816AE15..0816AE89: the endpoint copies are non-popping stores;
+        // their live sums still feed the differences and squared length.
+        const Real ax = add(wide(x),wide(a.x)), az = add(wide(z),wide(a.y));
+        const Vec2 start{store(ax),store(az)};
+        const Real bx = add(wide(x),wide(b.x)), bz = add(wide(z),wide(b.y));
+        const Vec2 end{store(bx),store(bz)};
+        const Real dx = sub(bx,ax), dz = sub(bz,az);
+        const Vec2 direction{store(dx),store(dz)};
+        const float backX = store(sub(wide(0),ax));
+        const float backZ = store(sub(wide(0),az));
+        const Real lengthSquared = add(mul(dx,dx),mul(dz,dz));
+        Real length = squareRoot(lengthSquared);
+        if (isNaN(length)) length = wide(::sqrtf(store(lengthSquared))); // ELF calls 0816B090
+        // ELF 0816AEA5..0816AEF9: reload the float differences, then keep
+        // the reciprocal, normalized lanes and projection live.
+        const Real inverse = div(wide(1),length);
+        const Real ux = mul(wide(direction.x),inverse), uz = mul(wide(direction.y),inverse);
+        const Real projection = add(mul(ux,wide(backX)),mul(uz,wide(backZ)));
+        Vec2 point;
+        Real distanceSquared;
+        if (quietGreater(wide(0),projection)) {
+            point = start;
+            distanceSquared = add(mul(wide(backX),wide(backX)),mul(wide(backZ),wide(backZ)));
+        } else if (quietGreater(projection,length)) {
+            point = end;
+            const Real ex = sub(wide(0),wide(end.x)), ez = sub(wide(0),wide(end.y));
+            distanceSquared = add(mul(ex,ex),mul(ez,ez));
+        } else {
+            // ELF 0816B037..0816B081: publish the point, but square its live lanes.
+            const Real px = add(mul(ux,projection),wide(start.x));
+            const Real pz = add(mul(uz,projection),wide(start.y));
+            point = {store(px),store(pz)};
+            distanceSquared = add(mul(sub(px,wide(0)),sub(px,wide(0))),
+                                  mul(sub(pz,wide(0)),sub(pz,wide(0))));
+        }
+        if (quietGreater(wide(nearestDistanceSquared),distanceSquared)) {
+            nearestDistanceSquared = store(distanceSquared); // ELF 0816AF3F
+            nearest = point;
+        }
+    }
+    if (quietGreater(mul(wide(m_areaTemplate->m_triggerRadius),wide(m_areaTemplate->m_triggerRadius)),
+                     wide(nearestDistanceSquared))) {
+        m_areaTransformation.m[12] = nearest.x;
+        m_areaTransformation.m[13] = absolute.m[13];
+        m_areaTransformation.m[14] = nearest.y;
+    }
+#else
     const Mat4& absolute = getAbsoluteTransformation();
     const float x = absolute.m[12];
     const float z = absolute.m[14];
@@ -74,6 +138,7 @@ void AreaObject::handleFrameUpdate(float)
         m_areaTransformation.m[13] = absolute.m[13];
         m_areaTransformation.m[14] = nearest.y;
     }
+#endif
 }
 
 // BF2.exe 0x5FFE10, dedicated PE 0x59C2A0 / ELF 0x816B0C0.

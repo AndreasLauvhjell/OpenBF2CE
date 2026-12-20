@@ -1401,6 +1401,10 @@ def emit_class(b):
         hv = a["hasReturnValue"]
         out.append("            m_hasReturnValue = %s;" % ("true" if hv else "false"))
         if hv and flag:
+            # [CHOSEN, not recovered] The native map-slope API carries ST0.
+            # ConsoleClass502's ELF 00476C81 stores its return as binary32.
+            if fn == "map.maxSlope" and ret == "float":
+                call = "static_cast<float>(%s)" % call
             out.append("            m_returnValue = %s;" % call)
         else:
             out.append("            %s;" % call)

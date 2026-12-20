@@ -16,6 +16,7 @@ add_executable(macos_gfx_forward EXCLUDE_FROM_ALL main.cpp
     "${BF2_FWD_FIXTURE}/FakeObjects.h")
 target_include_directories(macos_gfx_forward PRIVATE "${BF2_FWD_FIXTURE}" "${BF2_GFX_DIR}")
 target_compile_features(macos_gfx_forward PRIVATE cxx_std_14)
+bf2_set_image(macos_gfx_forward 0)
 target_compile_definitions(macos_gfx_forward PRIVATE BF2_GFX_FORWARD_TU=1)
 set_target_properties(macos_gfx_forward PROPERTIES CXX_EXTENSIONS OFF)
 target_compile_options(macos_gfx_forward PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter)

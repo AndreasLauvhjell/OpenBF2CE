@@ -1,0 +1,119 @@
+address,server,size,prior_reason,cause,side,site,callee
+0x00432760,0x0040D830,374,different normalized instruction or operand,,,,
+0x004328E0,0x0040D9D0,380,different normalized instruction or operand,,,,
+0x00432A60,0x0040DB70,389,different normalized instruction or operand,,,,
+0x00448E20,0x00442250,413,different normalized instruction or operand,,,,
+0x004491C0,0x004419D0,249,different normalized instruction or operand,,,,
+0x0044B430,0x00425360,187,different normalized instruction or operand,,,,
+0x0044B950,0x004258A0,158,different normalized instruction or operand,,,,
+0x0044CAB0,0x00426A40,172,unproved cookie check load,,,,
+0x0044F440,0x00430180,139,different normalized instruction or operand,,,,
+0x00457010,0x0043DB80,208,unestablished frame pointer,,,,
+0x004594F0,0x0043B040,260,different normalized instruction or operand,,,,
+0x0045AE80,0x0043C9F0,272,different normalized instruction or operand,,,,
+0x0045DF60,0x00429CB0,210,different normalized instruction or operand,,,,
+0x00475EE0,0x005D20E0,2608,different normalized instruction or operand,,,,
+0x00476910,0x005D2BB0,2608,different normalized instruction or operand,,,,
+0x00479500,0x005CF120,278,different normalized instruction or operand,,,,
+0x0047AC00,0x005D5AF0,320,different normalized instruction or operand,,,,
+0x0047AFD0,0x005D5C50,232,different normalized instruction or operand,,,,
+0x0047B690,0x005D67F0,227,different normalized instruction or operand,,,,
+0x0047C3D0,0x005D76D0,214,different normalized instruction or operand,,,,
+0x0047CC70,0x005D79E0,197,different normalized instruction or operand,,,,
+0x0047D190,0x005D85A0,859,different normalized instruction or operand,,,,
+0x0047D6D0,0x005D8B10,199,different normalized instruction or operand,,,,
+0x004C4750,0x00442930,73,different normalized instruction or operand,,,,
+0x004C47A0,0x00442990,638,different normalized instruction or operand,,,,
+0x004C9790,0x004469C0,240,different normalized instruction or operand,,,,
+0x004CF790,0x0044AB40,265,normalizer did not visit complete flow,,,,
+0x004EB580,0x004647F0,177,stack slot after unknown call cleanup,direct callee cleanup,0,0x4eb59c,call 0x4ea800 <.text+0xe9800>
+0x004F8B90,0x00470540,80,stack slot after unknown call cleanup,direct callee cleanup,0,0x4f8bc6,call 0x4f87f0 <.text+0xf77f0>
+0x0054CE20,0x004CBD70,270,different normalized instruction or operand,,,,
+0x0058E5A0,0x00532560,83,stack slot after unknown call cleanup,import cleanup,0,0x58e5a6,call dword ptr [0x87f9b4]
+0x0058EFF0,0x00532950,285,different normalized instruction or operand,,,,
+0x0058F110,0x00532A90,283,different normalized instruction or operand,,,,
+0x00590350,0x00533D20,221,different normalized instruction or operand,,,,
+0x005C47A0,0x00563150,101,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x5c47af,call dword ptr [eax + 0xb0]
+0x005C4810,0x005631C0,64,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x5c4825,call dword ptr [eax + 0xc]
+0x005F1640,0x0058F2C0,67,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x5f1647,call dword ptr [eax + 0x18]
+0x005F24B0,0x00590220,123,unestablished frame pointer,,,,
+0x005F25C0,0x00590630,46,stack slot after unknown call cleanup,direct callee cleanup,0,0x5f25d3,call 0x627d40 <.text+0x226d40>
+0x005F2BF0,0x00590BA0,46,stack slot after unknown call cleanup,direct callee cleanup,0,0x5f2c03,call 0x626eb0 <.text+0x225eb0>
+0x005F3A50,0x00591BC0,76,unestablished frame pointer,,,,
+0x005FDCB0,0x0059A2D0,41,stack slot after unknown call cleanup,direct callee cleanup,0,0x5fdcb8,call 0x7f7f80 <.text+0x3f6f80>
+0x005FDF20,0x0059A540,43,stack slot after unknown call cleanup,direct callee cleanup,0,0x5fdf30,call 0x629760 <.text+0x228760>
+0x005FF6C0,0x0059C380,46,stack slot after unknown call cleanup,direct callee cleanup,0,0x5ff6d3,call 0x626eb0 <.text+0x225eb0>
+0x005FFD50,0x0059C420,43,stack slot after unknown call cleanup,direct callee cleanup,0,0x5ffd59,call 0x4067f0 <.text+0x57f0>
+0x006072D0,0x005A6500,46,stack slot after unknown call cleanup,direct callee cleanup,0,0x6072e3,call 0x4067f0 <.text+0x57f0>
+0x00607930,0x005A6A20,109,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x607946,call dword ptr [edx + 0xc]
+0x00607AB0,0x005A6CD0,66,unestablished frame pointer,,,,
+0x00608670,0x005A77B0,96,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x608679,call dword ptr [eax + 0x30]
+0x00621EA0,0x005C12E0,185,different normalized instruction or operand,,,,
+0x0063C8E0,0x005F33F0,56,stack slot after unknown call cleanup,direct callee cleanup,0,0x63c8fd,call 0x627d40 <.text+0x226d40>
+0x0063CA10,0x005F3500,50,stack slot after unknown call cleanup,direct callee cleanup,0,0x63ca27,call 0x536e45 <.text+0x135e45>
+0x0063CCD0,0x005F3F60,60,stack slot after unknown call cleanup,direct callee cleanup,0,0x63ccf1,call 0x629760 <.text+0x228760>
+0x00647080,0x005FEEA0,40,different normalized instruction or operand,,,,
+0x00647120,0x005FEF40,40,different normalized instruction or operand,,,,
+0x0064E760,0x00606D30,50,stack slot after unknown call cleanup,direct callee cleanup,0,0x64e777,call 0x536e45 <.text+0x135e45>
+0x00651DC0,0x0060A9C0,70,stack slot after unknown call cleanup,direct callee cleanup,0,0x651deb,call 0x63ca50 <.text+0x23ba50>
+0x00652690,0x0060ADC0,86,stack slot after unknown call cleanup,direct callee cleanup,0,0x652699,call 0x402cd0 <.text+0x1cd0>
+0x00652AA0,0x0060B210,141,stack slot after unknown call cleanup,direct callee cleanup,0,0x652aaa,call 0x402cd0 <.text+0x1cd0>
+0x00652F20,0x0060B6F0,86,stack slot after unknown call cleanup,direct callee cleanup,0,0x652f29,call 0x402cd0 <.text+0x1cd0>
+0x00653390,0x0060BDA0,44,stack slot after unknown call cleanup,import cleanup,0,0x653399,call dword ptr [0x87f228]
+0x0066D300,0x00623290,73,unestablished frame pointer,,,,
+0x0066E230,0x00622D40,189,unestablished frame pointer,,,,
+0x0067D390,0x00627480,46,stack slot after unknown call cleanup,direct callee cleanup,0,0x67d3a3,call 0x626eb0 <.text+0x225eb0>
+0x0067FCB0,0x0062A230,46,stack slot after unknown call cleanup,direct callee cleanup,0,0x67fcc3,call 0x626eb0 <.text+0x225eb0>
+0x006800D0,0x0062A300,40,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x6800df,call dword ptr [eax + 0x2c]
+0x006801C0,0x0062B840,56,stack slot after unknown call cleanup,direct callee cleanup,0,0x6801dd,call 0x67f3b0 <.text+0x27e3b0>
+0x00681970,0x0062C8D0,56,stack slot after unknown call cleanup,direct callee cleanup,0,0x68198d,call 0x67f3b0 <.text+0x27e3b0>
+0x00682770,0x0062C840,107,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x682781,call dword ptr [eax + 0x14]
+0x00683930,0x0062D800,54,stack slot after unknown call cleanup,direct callee cleanup,0,0x683939,call 0x45e040 <.text+0x5d040>
+0x00683AB0,0x0062D9D0,102,stack slot after unknown call cleanup,direct callee cleanup,0,0x683ab3,call 0x6f01d0 <.text+0x2ef1d0>
+0x00684BB0,0x0062E990,175,stack slot after unknown call cleanup,direct callee cleanup,0,0x684bb3,call 0x6f01d0 <.text+0x2ef1d0>
+0x00685290,0x0062F030,48,unestablished frame pointer,,,,
+0x006AD290,0x006675A0,123,different normalized instruction or operand,,,,
+0x006B5A20,0x00660AF0,304,different normalized instruction or operand,,,,
+0x006C6210,0x00676A20,147,stack pointer escapes proved slot addressing,,,,
+0x006C6CE0,0x00677370,304,different normalized instruction or operand,,,,
+0x006EA490,0x0069F760,53,stack slot after unknown call cleanup,direct callee cleanup,0,0x6ea4a0,call 0x402d20 <.text+0x1d20>
+0x006EA4D0,0x0069E940,194,stack slot after unknown call cleanup,direct callee cleanup,0,0x6ea4d9,call 0x6f3410 <.text+0x2f2410>
+0x006EAE40,0x0069F310,151,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x6eae4f,call dword ptr [eax + 0x14c]
+0x006F3980,0x006A81C0,125,unestablished frame pointer,,,,
+0x006F7870,0x006AC180,170,unproved cookie check load,,,,
+0x006FB220,0x006AFCB0,159,different normalized instruction or operand,,,,
+0x00730D70,0x006EF780,207,stack pointer escapes proved slot addressing,,,,
+0x00731660,0x006F0590,759,different normalized instruction or operand,,,,
+0x00731960,0x006F08A0,424,different normalized instruction or operand,,,,
+0x00731B10,0x006F0A60,482,different normalized instruction or operand,,,,
+0x00731FA0,0x006F0F10,402,different normalized instruction or operand,,,,
+0x007396D0,0x006F62C0,604,different normalized instruction or operand,,,,
+0x007E2D40,0x00704600,98,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x7e2d4e,call dword ptr [eax + 0x10]
+0x0080CF80,0x00737160,67,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x80cf91,call dword ptr [eax + 0x64]
+0x0080D060,0x00737200,282,stack slot after unknown call cleanup,direct callee cleanup,0,0x80d072,call 0x402cd0 <.text+0x1cd0>
+0x0080D180,0x00737320,136,unestablished frame pointer,,,,
+0x00814A10,0x0073FE30,54,stack slot after unknown call cleanup,direct callee cleanup,0,0x814a15,call 0x402cd0 <.text+0x1cd0>
+0x00814A50,0x0073FE70,263,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x814a65,call dword ptr [eax + 0x64]
+0x00822AA0,0x0074E3E0,59,stack slot after unknown call cleanup,direct callee cleanup,0,0x822aad,call 0x402d20 <.text+0x1d20>
+0x00824050,0x0074F610,53,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x824065,call dword ptr [eax + 0x4]
+0x00824180,0x00750820,46,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x824198,call dword ptr [eax + 0x4]
+0x008241B0,0x0074F780,120,stack slot after unknown call cleanup,direct callee cleanup,0,0x8241be,call 0x8248a0 <.text+0x4238a0>
+0x00824230,0x0074F800,260,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x824251,call dword ptr [eax + 0x8]
+0x008247E0,0x0074FEB0,157,normalizer did not visit complete flow,,,,
+0x00824940,0x00750010,54,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x824945,call dword ptr [eax + 0xf4]
+0x008249F0,0x007500C0,118,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x8249f3,call dword ptr [eax + 0x20]
+0x00824A90,0x00750220,72,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x824a94,call dword ptr [eax + 0x20]
+0x00824B10,0x00750300,57,normalizer did not visit complete flow,,,,
+0x00824EB0,0x007506D0,49,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x824ebf,call dword ptr [eax + 0x4]
+0x00824FF0,0x00750850,87,unestablished frame pointer,,,,
+0x00825050,0x007508B0,45,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x825060,call dword ptr [eax + 0x74]
+0x00825350,0x00750D10,71,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x825358,call dword ptr [eax + 0x128]
+0x008253A0,0x00750D60,88,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x8253a8,call dword ptr [eax + 0x128]
+0x008255C0,0x00751330,69,unestablished frame pointer,,,,
+0x00825610,0x00750FA0,46,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x825613,call dword ptr [eax + 0x2c]
+0x00825690,0x00751030,66,stack slot after unknown call cleanup,direct callee cleanup,0,0x825696,call 0x402cd0 <.text+0x1cd0>
+0x00826F20,0x00753C70,42,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x826f25,call dword ptr [eax + 0x128]
+0x00827410,0x00753E70,66,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x827423,call dword ptr [edx + 0x118]
+0x00827460,0x00753EC0,67,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x827473,call dword ptr [edx + 0x118]
+0x008278F0,0x00754720,177,stack slot after unknown call cleanup,direct callee cleanup,0,0x82790c,call 0x827030 <.text+0x426030>
+0x00827F80,0x00754C30,61,stack slot after unknown call cleanup,indirect/virtual cleanup,0,0x827f88,call dword ptr [eax + 0x128]

@@ -3,6 +3,7 @@
 
 // static init: ELF 0x1ECA30 (__tcf_0 0x1ECA90, _GLOBAL__I 0x1ECAC0): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "BAPCConPrecision3d.h"
 
@@ -26,7 +27,13 @@ BAPCConPrecision3d::BAPCConPrecision3d(unsigned int object, BAPAAimAt3d* aim, fl
     m_aim = aim;
     m_waitForClosest = waitForClosest;
     m_bestDistanceSq = FLT_MAX;
-    m_maxAngle = std::atan(precision / 80.0f);
+    m_maxAngle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtanfStored // ELF 001EC631 / 001EC6B1
+#else
+std::atan
+#endif
+(precision / 80.0f);
 }
 
 // ELF 0x1EC6F0 (D1 0x1EC6D0, D0 0x1EC710): base only.
@@ -52,7 +59,12 @@ bool BAPCConPrecision3d::evaluate(Bot* bot)
         cosine = -1.0f;
     else if (cosine > 1.0f)
         cosine = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    // FUCOMI: an unordered angle is not greater.
+    if (bf2x87::quietGreater(bf2x87::libAcosf(cosine), bf2x87::wide(m_maxAngle))) // ELF 001EC84E
+#else
     if (std::acos(cosine) > m_maxAngle)
+#endif
         return false;
 
     Vec3 predicted = bapinline::vec3(0.0f, 0.0f, 0.0f);

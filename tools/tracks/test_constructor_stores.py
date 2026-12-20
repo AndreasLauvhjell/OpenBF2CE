@@ -149,6 +149,28 @@ class FixtureImage:
 
 
 class ConstructorStoresTest(unittest.TestCase):
+    def test_hidden_return_buffer_is_not_the_member_receiver(self):
+        body = parse_listing("""100: pushl %ebp
+101: movl %esp, %ebp
+103: movl 8(%ebp), %ecx
+106: movl 0xc(%ebp), %edx
+109: movl 0x14(%ecx), %eax
+10c: movl 0x18(%edx), %eax
+10f: movl $0, 0x20(%ecx)
+112: movl $0, 0x24(%edx)
+115: leave
+116: retl $4""")
+        events = extract(body, include_reads=True, this_word=8)
+        self.assertEqual([(e['address'], e['offset']) for e in events if e['kind'] == 'load'], [(0x10c, 0x18)])
+        self.assertEqual([(e['address'], e['offset']) for e in events if e['kind'] == 'store'], [(0x112, 0x24)])
+        # An ordinary method keeps the first argument convention.
+        events = extract(body, include_reads=True)
+        self.assertEqual([(e['address'], e['offset']) for e in events if e['kind'] == 'load'], [(0x109, 0x14)])
+        with self.assertRaises(ValueError):
+            extract(body, this_word=12)
+        with self.assertRaises(ValueError):
+            extract(body, this_word=8, receiver_arguments={8: 'Other'})
+
     def test_inert_alignment_encodings_preserve_provenance(self):
         fixtures = [
             ("90", "nop", "xchg %eax,%eax"),

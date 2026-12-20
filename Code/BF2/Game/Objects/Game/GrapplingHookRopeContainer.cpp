@@ -3,6 +3,11 @@
 // bf2.i64 and bf2_w32ded.exe.
 
 #include "GrapplingHookRopeContainer.h"
+#include "../../../Platform/X87Compat.h"
+#include "RopeContainerArithmetic.h"
+#include "TraversalArithmetic.h"
+#include "ContainerEntry.h"
+#include "ContainerArithmetic.h"
 
 #include "GrapplingHookRope.h"
 #include "RopeLink.h"
@@ -99,6 +104,7 @@ GrapplingHookRopeContainer::GrapplingHookRopeContainer(
 }
 
 // root containers remove themselves from GameLogic before the base teardown.
+// BF2.exe 0x005D4400; bf2_w32ded.exe 0x00579300; ELF 0x0817D950.
 GrapplingHookRopeContainer::~GrapplingHookRopeContainer()
 {
     if (!getParent())
@@ -135,9 +141,13 @@ void GrapplingHookRopeContainer::initialize(Soldier* soldier,
     setAbsolutePosition(m_segment->getMidpoint());
 
     static const float firstTemplateDistance = rope->m_ropeTemplate->m_climbingSpeed;
+#if DEDICATED && !defined(_MSC_VER)
+    _float3DC=traversal_arithmetic::segmentStep(firstTemplateDistance,rope->_float174);
+#else
     _float3DC = firstTemplateDistance / (100.0f * rope->_float174);
     if (_float3DC > 1.0f)
         _float3DC = 1.0f;
+#endif
 
     m_segmentProgress = 0.5f;
     _float3FC = -10.0f;
@@ -209,6 +219,7 @@ void GrapplingHookRopeContainer::setState(AnimationState state)
 }
 
 // walk the raw sibling chain and return the first camera-bearing child object.
+// BF2.exe 0x005DA1C0, folded with the other two container getCamera methods.
 IObject* GrapplingHookRopeContainer::getCamera()
 {
     IObject* child = getChild();
@@ -290,7 +301,11 @@ bool GrapplingHookRopeContainer::_enter(IPlayer* player)
         activeCamera->queryInterface(IID_IObject));
     Vec3 savedRotation = { 0.0f, 0.0f, 0.0f };
     if (activeCameraObject)
+#if DEDICATED && !defined(_MSC_VER)
+        savedRotation=container_entry::cameraRotation(activeCameraObject);
+#else
         savedRotation = getObjectRotation(activeCameraObject);
+#endif
     const CameraViewMode savedViewMode = activeCamera->getViewMode();
 
     vehiclePco->onEnter(this);
@@ -302,6 +317,17 @@ bool GrapplingHookRopeContainer::_enter(IPlayer* player)
         occupant->updateFlags(0, 1);
         updateFlags(0x2000u, 1u);
 
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0817E05B..0817E107: components are optional, and the weak target
+        // is reloaded after each callback before the next component access.
+        if (object_detail::LayoutAccess::physicsNode(grappleWeakTarget<IObject>(m_occupyingObject)))
+            static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(grappleWeakTarget<IObject>(m_occupyingObject)))->reset(true);
+        if (object_detail::LayoutAccess::responsePhysics(grappleWeakTarget<IObject>(m_occupyingObject))) {
+            static_cast<IResponsePhysics*>(object_detail::LayoutAccess::responsePhysics(grappleWeakTarget<IObject>(m_occupyingObject)))->reset();
+            const Vec3 stop={0,0,0};
+            static_cast<IResponsePhysics*>(object_detail::LayoutAccess::responsePhysics(grappleWeakTarget<IObject>(m_occupyingObject)))->setSurfacePositionalSpeed(stop);
+        }
+#else
         IPhysicsNode* physicsNode = static_cast<IPhysicsNode*>(
             object_detail::LayoutAccess::physicsNode(occupant));
         physicsNode->reset(true);
@@ -311,6 +337,7 @@ bool GrapplingHookRopeContainer::_enter(IPlayer* player)
         response->reset();
         const Vec3 stop = { 0.0f, 0.0f, 0.0f };
         response->setSurfacePositionalSpeed(stop);
+#endif
     }
 
     // Retail repeats getCamera for each operation, including a discarded IObject query.
@@ -323,7 +350,11 @@ bool GrapplingHookRopeContainer::_enter(IPlayer* player)
         camera->setViewMode(savedViewMode, 0, false);
 
         Vec3 rotation = { 0.0f, savedRotation.y, 0.0f };
+#if DEDICATED && !defined(_MSC_VER)
+        container_entry::setCameraRotation(getCamera(),rotation);
+#else
         setObjectRotation(getCamera(), rotation);
+#endif
         static_cast<RotationalBundle*>(getCamera())->setCurrentRotation(rotation);
     }
 
@@ -360,10 +391,19 @@ bool GrapplingHookRopeContainer::applyCameraAnimation(const Mat4& input, Mat4& o
         return false;
 
     output = input;
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 0817DD55..0817DD9C: the difference and all three products stay live.
+    const Real factor = sub(wide(1), libCosf(0.0f)); // ELF calls 0817DD55
+    output.m[12] = store(add(mul(wide(transform.m[8]), factor), wide(output.m[12])));
+    output.m[13] = store(add(mul(wide(transform.m[9]), factor), wide(output.m[13])));
+    output.m[14] = store(add(mul(factor, wide(transform.m[10])), wide(output.m[14])));
+#else
     const float factor = 1.0f - std::cos(0.0f);
     output.m[12] += transform.m[8] * factor;
     output.m[13] += transform.m[9] * factor;
     output.m[14] += transform.m[10] * factor;
+#endif
     return true;
 }
 
@@ -428,11 +468,15 @@ void GrapplingHookRopeContainer::handlePlayerInput(IPlayer* player,
                     const Vec3 midpoint = candidate->getMidpoint();
                     const Vec3& soldierPosition =
                         player->getDefaultVehicle()->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+                    if (container_arithmetic::withinRadius(midpoint,soldierPosition,m_containerTemplate->m_float30C))
+#else
                     const float dx = midpoint.x - soldierPosition.x;
                     const float dy = midpoint.y - soldierPosition.y;
                     const float dz = midpoint.z - soldierPosition.z;
                     const float radius = m_containerTemplate->m_float30C;
                     if (radius * radius > dz * dz + dy * dy + dx * dx)
+#endif
                     {
                         Vec3 endpoint = candidate->m_startParticle->m_position;
                         if (candidate->m_endParticle->m_position.y
@@ -485,24 +529,41 @@ void GrapplingHookRopeContainer::updateClimbAnimation()
         float length;
         float time;
         m_activeAnimationSystem->getPlayingAnimationLength(length, time, false);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0817EBCC..0817EBCE: JB selects the returned time on unordered too.
+        if (!bf2x87::greaterEqual(bf2x87::wide(m_animationTime),bf2x87::wide(time)))
+#else
         if (time > m_animationTime)
+#endif
             m_animationTime = time;
+#if DEDICATED && !defined(_MSC_VER)
+        else if (!bf2x87::greater(bf2x87::wide(m_eventField18),bf2x87::wide(0)))
+#else
         else if (m_eventField18 <= 0.0f)
+#endif
             setState(AnimationState_4);
         else
             setState(AnimationState_1);
 
+#if DEDICATED && !defined(_MSC_VER)
+        _float40C=rope_container_arithmetic::animationStep(_float40C,_float3C0,false);
+#else
         _float40C -= _float3C0;
         if (_float40C < 0.0f)
             _float40C = 0.0f;
+#endif
         return;
     }
 
     if (m_animationState == AnimationState_2)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        _float40C=rope_container_arithmetic::animationStep(_float40C,_float3C0,true);
+#else
         _float40C += _float3C0 * 3.0f;
         if (_float40C > 8.0f)
             _float40C = 8.0f;
+#endif
 
         if (m_eventField18 > 0.0f)
             setState(AnimationState_1);
@@ -530,18 +591,29 @@ void GrapplingHookRopeContainer::handleClimber()
             continue;
 
         const int direction = m_segment->m_climbDirection;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real step=bf2x87::mul(bf2x87::mul(bf2x87::wide(_float3C0),bf2x87::wide(2.5f)),bf2x87::wide(30));
+#endif
         if (m_animationState == AnimationState_1)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_segmentProgress=rope_container_arithmetic::progress(m_segmentProgress,step,_float40C,_float3DC,direction,true);
+#else
             // [CHOSEN, not recovered] Retail frameTime x 2.5 x 30.0f (ELF 0x817ECE0): a per-30-Hz-tick climb
             // amount turned into a per-frame one. It keeps the retail 30 at every tick rate; the live rate
             // made the grappling-hook climb 4x fast at 120 Hz.
             m_segmentProgress += _float3C0 * 2.5f * tickrate::kRetailTicksPerSecondF
                 * (_float40C * _float3DC) * static_cast<float>(direction);
+#endif
         }
         if (m_animationState == AnimationState_2)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            m_segmentProgress=rope_container_arithmetic::progress(m_segmentProgress,step,_float40C,_float3DC,direction,false);
+#else
             m_segmentProgress -= _float40C * _float3DC
                 * static_cast<float>(direction);
+#endif
         }
 
         if (m_segmentProgress < 0.0f)
@@ -580,6 +652,9 @@ void GrapplingHookRopeContainer::handleClimber()
         {
             const Vec3& start = m_segment->m_startParticle->m_position;
             const Vec3& end = m_segment->m_endParticle->m_position;
+#if DEDICATED && !defined(_MSC_VER)
+            const Vec3 position=rope_container_arithmetic::point(start,end,m_segmentProgress);
+#else
             Vec3 direction = {
                 end.x - start.x,
                 end.y - start.y,
@@ -596,6 +671,7 @@ void GrapplingHookRopeContainer::handleClimber()
                 scaled.y + base.y,
                 scaled.z + base.z
             };
+#endif
             setAbsolutePosition(position);
             game->sendGameEventToAllPlaying(new GrapplingHookContainerUpdateEvent(
                 m_soldier->getOccupingPlayer()->getId(),
@@ -613,8 +689,12 @@ void GrapplingHookRopeContainer::handleDismount(
         return;
 
     Vec3 raisedPosition = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    raisedPosition.y=rope_container_arithmetic::raised(raisedPosition.y,m_rope->_float174,m_rope->m_ropeTemplate->m_climbableAngle);
+#else
     const float linkHeight = m_rope->_float174 * m_rope->m_ropeTemplate->m_climbableAngle;
     raisedPosition.y += linkHeight + linkHeight;
+#endif
 
     const int runLength = m_rope->findUnclimbableIndexFromLink(link, direction);
     RopeLink* candidate = *(link + direction * runLength);

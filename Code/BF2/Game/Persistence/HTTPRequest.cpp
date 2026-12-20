@@ -66,6 +66,7 @@ HTTPRequest::HTTPRequest()
     : m_getPending(false), m_postPending(false), m_ghttpHandleA(-1), m_postData(0),
       m_ghttpHandleB(-1), m_revision(1)
 { ghttpStartup(); }
+// BF2.exe 0x0059C870; bf2_w32ded.exe 0x005617D0; ELF 0x082BE350.
 HTTPRequest::~HTTPRequest()
 {
     if (m_ghttpHandleB >= 0) ghttpCancelRequest(m_ghttpHandleB);

@@ -26,6 +26,10 @@ public:
 
     void setRegulateToLift(float);
     void setWingToRegulatorRatio(float);
+#if !DEDICATED
+    void setPositionOffset(Vec3 value);
+    Vec3 getPositionOffset() const;
+#endif
 
     float         m_wingLift;             // +0x214 ctor 1.0
     float         m_flapLift;             // +0x218 ctor 0.1

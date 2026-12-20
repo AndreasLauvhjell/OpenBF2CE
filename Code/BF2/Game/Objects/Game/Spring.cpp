@@ -7,6 +7,7 @@
 #include "../../../Core/Ids.h"
 #include "../../../Physics/IPhysicsNode.h"                   // getUnderWater (+0x10C)
 #include "../../../Physics/PhysicsSpring.h"                  // setRelationToParentPosition
+#include "../../../Physics/ResponseArithmetic.h"
 #include "../../../Scene/Object/ObjectUtil.h"                // setNetworkableComp
 #include "../../../Sound/WheelSound.h"
 #include "../IObjectTemplate.h"
@@ -152,7 +153,11 @@ void Spring::handleUpdate(float dt, unsigned int flags)
                     plane.normal = m_contactNormal;
                     // PE 62D6F8..745 constructs all four plane scalars. ELF groups
                     // x/y before z; the dedicated PE groups y/z before x.
-#if defined(_WIN32)
+#if DEDICATED && !defined(_MSC_VER)
+                    // ELF 082ADBE2..082ADC0C: retain all products through the negated plane store.
+                    using namespace response_arithmetic;
+                    plane.d=store(-dot(load(m_contactPosition),load(m_contactNormal)));
+#elif defined(_WIN32)
                     plane.d = -(m_contactPosition.y * m_contactNormal.y
                         + m_contactPosition.z * m_contactNormal.z
                         + m_contactPosition.x * m_contactNormal.x);

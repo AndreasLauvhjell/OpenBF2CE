@@ -466,13 +466,13 @@ void copyDisplayModeFrom(void* renderer, const HWndBf2TempSlt* src)
     }
 
     b->fullscreen  = src->fullscreen;
-    b->modeWidth   = src->width;
-    b->modeHeight  = src->height;
-    b->modeRefresh = src->refreshHz;
-    b->modeBpp     = src->bpp;
+    b->modeWidth   = src->mode.width;
+    b->modeHeight  = src->mode.height;
+    b->modeRefresh = src->mode.refresh;
+    b->modeBpp     = src->mode.bpp;
     b->vsync       = src->vsync;
 
-    b->depthFormats.assign(src->depthFormats.begin(), src->depthFormats.end());
+    b->depthFormats.assign(src->mode.depthFormats.begin(), src->mode.depthFormats.end());
     assignMultiSampleList(b, renddx9abi::hostMultiSampleFirst(*src),
                           renddx9abi::hostMultiSampleLast(*src));
     b->windows.assign(src->windows.begin(), src->windows.end());

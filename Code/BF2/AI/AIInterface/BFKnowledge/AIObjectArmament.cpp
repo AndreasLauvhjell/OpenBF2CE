@@ -162,8 +162,14 @@ void AIObjectArmament::setLastFiredWeapon()
     m_lastFiredWeapon = getActiveWeapon();
     if (m_lastFiredWeapon != -1 && m_weapons[m_lastFiredWeapon])
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0841251B..08412534: sample time before reloading index and weapon.
+        const double time=static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+        m_weapons[m_lastFiredWeapon]->setTimeOfFiring(time);
+#else
         m_weapons[m_lastFiredWeapon]->setTimeOfFiring(
             static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime());
+#endif
     }
 }
 

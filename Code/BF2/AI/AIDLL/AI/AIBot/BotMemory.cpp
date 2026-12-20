@@ -44,10 +44,15 @@ void BotMemory::reset()
 // curve (+0x20, vtable +8 calculate) is evaluated at (float)(time - m_double16)
 // (`fldl 0x10(%ebp); fsubl 0x10(%ecx); fstps`); any other behaviour gets 1.0f
 // (`flds -0x16598(%ebx)`, 0x49CB2C = 0x3F800000).
-float BotMemory::modifyBehaviourUrgency(BotBehaviour* behaviour, double time)
+CoordinateScalar BotMemory::modifyBehaviourUrgency(BotBehaviour* behaviour, double time)
 {
     if (static_cast<int>(behaviour->getIndex()) == m_int0)
+#if DEDICATED && !defined(_MSC_VER)
+        return behaviour->getUrgeCurve()->calculate(bf2x87::store(
+            bf2x87::wide(time) - bf2x87::wide(m_double16)));
+#else
         return behaviour->getUrgeCurve()->calculate(static_cast<float>(time - m_double16));
+#endif
     return 1.0f;
 }
 

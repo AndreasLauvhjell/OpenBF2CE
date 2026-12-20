@@ -10,6 +10,16 @@
 
 #include "MemoryInternal.h"
 
+namespace {
+// ELF 0x0804F5B0 tail-calls pthread_self. FILE attribution is AllocInfoManager.cpp;
+// PE 0x10001000 tail-calls GetCurrentThreadId (inlined at 0x1000150B).
+// [INFERRED] placement in this tree's Memory.dll-oriented AllocInfo.cpp split.
+dice::hfe::memory::ThreadId get_current_thread_id()
+{
+    return dice::hfe::memory::currentThreadId();
+}
+}
+
 namespace dice {
 namespace hfe {
 namespace memory {
@@ -174,7 +184,7 @@ AllocInfo* findAllocInfo(int depth)
     unsigned int frames[128];
     if (depth > 128)
         depth = 128;
-    const int numFrames = captureCallstack(frames, depth, 3);
+    const int numFrames = CallStack::build(frames, depth, 3);
     if (numFrames == -1)
         return 0;
 
@@ -229,7 +239,7 @@ void AllocInfo::update(int size)
     traceId = -1;
     if (g_traceStackTop != -1) {
         const TraceStackEntry& entry = g_traceStack[g_traceStackTop];
-        if (entry.thread == currentThreadId())
+        if (entry.thread == ::get_current_thread_id())
             traceId = entry.id;
     }
 

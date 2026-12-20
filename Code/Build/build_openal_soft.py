@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Build OpenAL Soft as the Windows clients' BF2OpenAL.dll from a pinned release.
+"""Build every client's OpenAL Soft from the same pinned release and patches.
 
-[CHOSEN, not recovered] Retail BF2 ships Creative's 32-bit OpenAL wrapper renamed BF2OpenAL.dll,
-which an x64 process cannot load (docs/building.md, "Native x64 client"). Both Windows client
-packages (x86 and x64) carry an OpenAL Soft build under that name instead, so both use the same
-provider (docs/ci-releases.md). The build applies the patches in Code/Build/openal-soft-patches/,
-each of which gives OpenAL Soft one behaviour of Creative's library that BF2 relied on. Run inside
-the MSVC developer environment of the target architecture (Code/Build/vsdevcmd.cmd x86|x64) with
-CMake, Ninja and git on PATH, and pass --arch.
+[CHOSEN, not recovered] The native clients use one EAX-enabled provider and patch set
+(docs/ci-releases.md). Windows builds BF2OpenAL.dll with MSVC/Ninja; Linux builds libopenal.so.1
+with its native compiler/Makefiles; macOS builds libopenal.1.dylib with AppleClang/Makefiles and
+requires CoreAudio. macOS supports thin or universal builds at the client's deployment target.
+Run Windows builds inside the target MSVC developer environment. All builds need CMake and git.
 
-Outputs in --stage-dir: BF2OpenAL.dll, COPYING, BUILD.txt (version, source, patches, options), the
-exact source tarball and the patches. With --client-dir the DLL is also copied there. A stage
+Outputs in --stage-dir: the library, COPYING, BUILD.txt (version, source, patches, options), the
+exact source tarball and the patches. With --client-dir the library is also copied there. A stage
 directory whose BUILD.txt matches this script's pins is reused as it is (the CI cache).
 """
 
 import argparse
 import hashlib
+import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -36,7 +36,8 @@ SHA256 = "1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089"
 # 0x1001B110 plays it as a 2D DirectSound buffer with no active FX slot); without it the menu
 # music, a stereo stream, picks up the indoor reverb (issue 82).
 PATCH_DIR = Path(__file__).resolve().parent / "openal-soft-patches"
-PATCHES = ["0001-eax-no-sends-for-multichannel-sources.patch"]
+PATCHES = ["0001-eax-no-sends-for-multichannel-sources.patch",
+           "0002-coreaudio-callback-diagnostic.patch"]
 
 # Shared library with the legacy EAX extensions BF2's "+ EAX" providers ask for, the static MSVC
 # runtime (no VC++ redistributable needed for this DLL), and no utilities, examples or tests.
@@ -58,16 +59,59 @@ CMAKE_OPTIONS = [
 ]
 
 
-def build_info(arch):
+def library_name(platform):
+    return {"windows": "BF2OpenAL.dll", "linux": "libopenal.so.1", "macos": "libopenal.1.dylib"}[platform]
+
+
+def cmake_options(platform, arch, deployment_target="11.0"):
+    options = list(CMAKE_OPTIONS)
+    if platform != "windows":
+        options = [x for x in options if not x.startswith(("-DFORCE_STATIC_VCRT=", "-DCMAKE_MSVC_RUNTIME_LIBRARY="))]
+        # [CHOSEN, not recovered] Only the native device backends; Null and loopback are
+        # always built by upstream and allow device-free checks.
+        enabled = ("COREAUDIO",) if platform == "macos" else ("ALSA", "PULSEAUDIO")
+        for backend in ("COREAUDIO", "ALSA", "PULSEAUDIO", "PIPEWIRE", "JACK", "OSS", "SOLARIS",
+                        "SNDIO", "PORTAUDIO", "OBOE", "OPENSL", "SDL2", "SDL3", "WAVE"):
+            options.append("-DALSOFT_BACKEND_{}={}".format(backend, "ON" if backend in enabled else "OFF"))
+        options += ["-DALSOFT_SEARCH_INSTALL_DATADIR=OFF", "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF"]
+    if platform == "macos":
+        options += ["-DALSOFT_REQUIRE_COREAUDIO=ON", "-DCMAKE_OSX_SYSROOT=macosx",
+                    "-DCMAKE_OSX_ARCHITECTURES=" + ("arm64;x86_64" if arch == "universal" else arch),
+                    "-DCMAKE_OSX_DEPLOYMENT_TARGET=" + deployment_target,
+                    "-DCMAKE_INSTALL_NAME_DIR=@rpath"]
+    return options
+
+
+def build_info(arch, platform="windows", deployment_target="11.0", compiler=None):
     changes = ", ".join("{} (SHA-256 {})".format(name, sha256(PATCH_DIR / name)) for name in PATCHES)
     return ("OpenAL Soft {version}\n"
             "Source: {url}\n"
             "Source SHA-256: {sha}\n"
             "Source changes: {changes}\n"
-            "Built with: MSVC {arch}, CMake/Ninja, target OpenAL (OpenAL32.dll renamed BF2OpenAL.dll)\n"
+            "Target platform: {platform} {arch}\n"
+            "Built with: {toolchain} {arch}, CMake/{generator}, target OpenAL ({library})\n"
             "CMake options: {options}\n").format(version=VERSION, url=URL, sha=SHA256, arch=arch,
                                                  changes=changes or "none",
-                                                 options=" ".join(CMAKE_OPTIONS))
+                                                 platform=platform,
+                                                 toolchain=compiler or ("MSVC" if platform == "windows" else "native C++"),
+                                                 generator="Ninja" if platform == "windows" else "Unix Makefiles",
+                                                 library="OpenAL32.dll renamed BF2OpenAL.dll" if platform == "windows" else library_name(platform),
+                                                 options=" ".join(cmake_options(platform, arch, deployment_target)))
+
+
+def cmake_compiler(build):
+    """Read the compiler identity CMake detected, rather than infer it from the host OS."""
+    version = json.loads(subprocess.check_output(["cmake", "-E", "capabilities"], text=True))["version"]["string"]
+    path = build / "CMakeFiles" / version / "CMakeCXXCompiler.cmake"
+    if not path.is_file():
+        sys.exit("Missing CMake {} C++ compiler record: {}".format(version, path))
+    record = path.read_text()
+    def value(name):
+        match = re.search(r'set\(' + name + r' "([^"]+)"\)', record)
+        if not match:
+            sys.exit("CMake did not record {}".format(name))
+        return match.group(1)
+    return value("CMAKE_CXX_COMPILER_ID") + " " + value("CMAKE_CXX_COMPILER_VERSION")
 
 
 def sha256(path):
@@ -132,18 +176,35 @@ def check_runtime(dll):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arch", choices=("x86", "x64"), required=True,
-                        help="the architecture of the developer environment this runs in")
+    parser.add_argument("--platform", choices=("windows", "linux", "macos"), default="windows")
+    parser.add_argument("--arch", choices=("x86", "x64", "x86_64", "arm64", "universal"), required=True,
+                        help="target architecture; Linux uses a native compiler, macOS can cross-compile")
     parser.add_argument("--stage-dir", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--client-dir", type=Path)
+    parser.add_argument("--tarball", type=Path, help="use this checksum-verified local archive without downloading")
+    parser.add_argument("--deployment-target", default="11.0")
+    parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
 
-    stage = args.stage_dir
-    info = build_info(args.arch)
+    valid_arches = {"windows": ("x86", "x64"), "linux": ("x86_64", "arm64"),
+                   "macos": ("x86_64", "arm64", "universal")}
+    if args.arch not in valid_arches[args.platform] or args.jobs < 1:
+        parser.error("Use a platform-compatible architecture and positive --jobs")
+    stage = args.stage_dir.resolve()
+    args.work_dir = args.work_dir.resolve()
+    library = library_name(args.platform)
+    compiler = None
+    if (stage / "BUILD.txt").is_file():
+        recorded = (stage / "BUILD.txt").read_text()
+        match = re.search(r"^Built with: (.+) " + re.escape(args.arch) + r", CMake/", recorded, re.M)
+        if match:
+            compiler = match.group(1)
+    info = build_info(args.arch, args.platform, args.deployment_target, compiler)
     staged = all((stage / name).is_file()
-                 for name in ["BF2OpenAL.dll", "COPYING", "BUILD.txt", TARBALL] + PATCHES)
-    if staged and (stage / "BUILD.txt").read_text() == info and sha256(stage / TARBALL) == SHA256:
+                 for name in [library, "COPYING", "BUILD.txt", TARBALL] + PATCHES)
+    if (staged and (stage / "BUILD.txt").read_text() == info and sha256(stage / TARBALL) == SHA256
+            and all(sha256(stage / p) == sha256(PATCH_DIR / p) for p in PATCHES)):
         print("Reusing", stage)
     else:
         if PATCHES and not shutil.which("git"):
@@ -151,7 +212,13 @@ def main():
                      "or run from a prompt that has it)")
         args.work_dir.mkdir(parents=True, exist_ok=True)
         tarball = args.work_dir / TARBALL
-        fetch(tarball)
+        if args.tarball:
+            if sha256(args.tarball) != SHA256:
+                sys.exit("Local archive does not match the pinned SHA-256")
+            if args.tarball.resolve() != tarball:
+                shutil.copyfile(args.tarball, tarball)
+        else:
+            fetch(tarball)
         source = extract(tarball, args.work_dir / "src")
         # The ceiling keeps `git apply` from treating the source tree as part of a checkout the
         # work directory may sit in (where it can skip paths it considers outside it); the content
@@ -168,16 +235,27 @@ def main():
                 sys.exit("{}: git apply reported success but left {} unchanged".format(
                     name, ", ".join(unchanged) or "every file"))
         build = args.work_dir / "build"
-        compilers = ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"] if sys.platform == "win32" else []
-        subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja"] + compilers + CMAKE_OPTIONS,
+        compilers = ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"] if args.platform == "windows" else []
+        subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G",
+                        "Ninja" if args.platform == "windows" else "Unix Makefiles"] + compilers
+                       + cmake_options(args.platform, args.arch, args.deployment_target),
                        check=True)
-        subprocess.run(["cmake", "--build", str(build), "--target", "OpenAL"], check=True)
-        dll = build / "OpenAL32.dll"
+        compiler = cmake_compiler(build)
+        if args.platform == "linux":
+            system = next((build / "CMakeFiles").glob("*/CMakeSystem.cmake")).read_text()
+            processor = re.search(r'set\(CMAKE_SYSTEM_PROCESSOR "([^"]+)"\)', system)
+            actual = {"aarch64": "arm64", "AMD64": "x86_64"}.get(processor.group(1), processor.group(1)) if processor else None
+            if actual != args.arch:
+                sys.exit("Native compiler architecture {} does not match --arch {}".format(actual, args.arch))
+        info = build_info(args.arch, args.platform, args.deployment_target, compiler)
+        subprocess.run(["cmake", "--build", str(build), "--target", "OpenAL", "-j", str(args.jobs)], check=True)
+        dll = build / ("OpenAL32.dll" if args.platform == "windows" else library)
         if not dll.is_file():
-            sys.exit("OpenAL32.dll was not built in {}".format(build))
-        check_runtime(dll)
+            sys.exit("{} was not built in {}".format(library, build))
+        if args.platform == "windows":
+            check_runtime(dll)
         stage.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(dll, stage / "BF2OpenAL.dll")
+        shutil.copyfile(dll, stage / library)
         shutil.copyfile(source / "COPYING", stage / "COPYING")
         shutil.copyfile(tarball, stage / TARBALL)
         for name in PATCHES:
@@ -185,8 +263,8 @@ def main():
         (stage / "BUILD.txt").write_text(info)
     if args.client_dir:
         args.client_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(stage / "BF2OpenAL.dll", args.client_dir / "BF2OpenAL.dll")
-        print("Staged", args.client_dir / "BF2OpenAL.dll")
+        shutil.copyfile(stage / library, args.client_dir / library)
+        print("Staged", args.client_dir / library)
 
 
 if __name__ == "__main__":

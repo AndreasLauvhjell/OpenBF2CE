@@ -149,6 +149,24 @@ cmake --preset linux-client -DBF2_FX_NATIVE_DEPS="$PWD/out/build/nativefx-linux-
 The builder applies the shared patches and writes the patch record. See the Linux
 client guide for its other dependencies.
 
+`[CHOSEN, not recovered]` Linux clients require the same patched EAX library as the other
+platforms. A system `libopenal` is not a fallback. Build it with the native toolchain and
+stage it beside the client before configuring the loader checks:
+
+```sh
+python3 Code/Build/build_openal_soft.py --platform linux --arch x86_64 --jobs 2 \
+  --stage-dir out/build/linux-client/openal-soft --work-dir out/build/linux-client/openal-work \
+  --client-dir out/build/linux-client/bin_linux
+cmake --preset linux-client
+cmake --build out/build/linux-client --target bf2_openal_eax_stereo_check bf2_eax_reverb_check bf2_openal_loader_probe -j2
+out/build/linux-client/bf2_openal_eax_stereo_check out/build/linux-client/openal-soft/libopenal.so.1
+out/build/linux-client/bf2_eax_reverb_check out/build/linux-client/openal-soft/libopenal.so.1 Code/Tests/eax_reverb/indoor.eax --patched
+python3 -I Code/Tests/openal_loader_runtime.py out/build/linux-client/bf2_openal_loader_probe out/build/linux-client/openal-soft/libopenal.so.1 --work-dir out/build/linux-client
+```
+
+These checks render into memory; no output device is opened. The release SDK uses this
+same build script, retaining the exact archive and patches for LGPL packaging.
+
 Use Linux x86-64 with CMake 3.21 or newer, Ninja, GCC or Clang, and ncurses development
 headers (`libncurses-dev` on Debian). From the repository root:
 
@@ -190,6 +208,34 @@ with `sh tools/macos/nativefx/build.sh`):
 ```bash
 cmake --preset macos-x64 -B out/build/local-macos -DBF2_FX_NATIVE_DEPS="$NATIVEFX_DIR" && cmake --build out/build/local-macos --target bf2_client bf2 -j4
 ```
+
+The client also needs the bundled OpenAL Soft; the dedicated server does not. This is
+`[CHOSEN, not recovered]` port policy. Build and stage the same pinned, patched EAX library
+used by Windows and Linux (no system OpenAL or Apple framework fallback):
+
+```sh
+python3 Code/Build/build_openal_soft.py --platform macos --arch x86_64 --jobs 2 \
+  --deployment-target 11.0 --stage-dir out/build/local-macos/openal-soft \
+  --work-dir out/build/local-macos/openal-work --client-dir out/build/local-macos/bin_macos
+cmake --preset macos-x64 -B out/build/local-macos -DBF2_FX_NATIVE_DEPS="$NATIVEFX_DIR"
+cmake --build out/build/local-macos --target bf2_openal_eax_stereo_check bf2_eax_reverb_check bf2_openal_loader_probe -j2
+out/build/local-macos/bf2_openal_eax_stereo_check out/build/local-macos/openal-soft/libopenal.1.dylib
+out/build/local-macos/bf2_eax_reverb_check out/build/local-macos/openal-soft/libopenal.1.dylib Code/Tests/eax_reverb/indoor.eax --patched
+python3 -I Code/Tests/openal_loader_runtime.py out/build/local-macos/bf2_openal_loader_probe out/build/local-macos/openal-soft/libopenal.1.dylib --work-dir out/build/local-macos
+```
+
+Use `--arch universal` with the universal client, or `--arch arm64` for an arm64-only build.
+The deployment target must equal the client's `CMAKE_OSX_DEPLOYMENT_TARGET` (presets: 11.0).
+The script uses Unix Makefiles on POSIX and accepts `--tarball <archive>` for an offline,
+checksum-verified build. CoreAudio is required; every other optional device backend is off.
+Null and loopback remain available for checks, which render into memory and open no output
+device. CMake stages `BF2_OPENAL_SOFT_LIBRARY` beside native clients and loader checks when
+that file exists at configure time; the default is `<build>/openal-soft/libopenal.1.dylib`.
+Without staging, audio initialization reports a library load failure, including in local builds.
+On macOS and Linux the two System OpenAL rows load no library and are refused, even with
+a system library installed or `allow-any-system-openal` enabled. Windows retains its
+system-library lookup and EAX 5 test.
+See [the library contract and LGPL source](ci-releases.md#openal-soft-in-every-client).
 
 `BF2_FX_NATIVE_DEPS` names a directory with `vkd3d/.libs/libvkd3d-shader.a`,
 `vkd3d/.libs/libvkd3d-common.a`, `vkd3d-src/include/vkd3d_shader.h`,
@@ -844,10 +890,11 @@ file and the reason, and the process exits with code 42, for example:
 
 Continuing would send logins and heartbeats to a provider the user did not ask for.
 
-Logging: the start-up line names the provider, the file and the entries in effect, for example
+Logging: the client start-up line names the provider, the file and the entries in effect, for example
 `online services: provider BF2Hub, file /path/Provider.json; retail names; other names containing
 gamespy or under dice.se resolve with their retail domain replaced by bf2hub.p.bf2.org
 (services.*)`; without the option it reads `online services: retail names, resolved unchanged`.
+Dedicated startup does not print this summary; it still applies the same provider configuration.
 Each name the SDK looks up is reported once on stderr, as `online services: redirecting <name> to
 <address or host> (services.<key>)` or `online services: forwarding <name>`.
 

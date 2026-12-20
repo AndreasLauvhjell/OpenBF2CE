@@ -13,6 +13,11 @@
 namespace dice {
 namespace hfe {
 
+// [CHOSEN, not recovered] Retail fix: Particle template reads refuse absent descriptors
+// (docs/retail-fixes.md). A read policy belongs to a binding, without changing its ABI.
+void registerConsoleReadAvailability(const ConsoleObject* binding,
+                                     bool (*available)(const ConsoleObject*));
+
 class ConsoleObjectBaseImpl : public ConsoleObject
 {
 public:

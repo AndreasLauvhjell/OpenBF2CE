@@ -23,7 +23,7 @@ enum ReplenishingType : int
 };
 
 // Retail emits these in the central weapons-vocabulary TU, not in the attested component TU.
-// They are declared here so the template contract is complete; ModuleWeapon.cpp owns the bodies.
+// They are declared here so the template contract is complete; ModuleWorldObjTemplGame.cpp owns the bodies.
 std::ostream& operator<<(std::ostream& stream, ReplenishingType type);
 std::istream& operator>>(std::istream& stream, ReplenishingType& type);
 

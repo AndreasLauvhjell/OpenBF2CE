@@ -4,9 +4,19 @@
 #define MATH_VEC3_H
 
 #include <iosfwd>
+#if DEDICATED && !defined(_MSC_VER)
+#include "../Platform/X87Compat.h"
+#endif
 
 namespace dice {
 namespace hfe {
+// [CHOSEN, not recovered] Native x87 dedicated ABI carrier for live ST0 results.
+// Other ABIs retain binary32 returns; their caller boundaries remain unverified.
+#if DEDICATED && defined(BF2X87_NATIVE_EXTENDED)
+using CoordinateScalar = bf2x87::Real;
+#else
+using CoordinateScalar = float;
+#endif
 namespace Math {
 
 struct Vec3
@@ -21,6 +31,9 @@ struct Vec3
     // Builds an orthonormal frame in place: this receives the third axis, and forward/up are rewritten.
     // Returns zero or -20003 for a degenerate vector. A later degenerate up vector is zeroed without failure.
     int makeOrthonormalBasis(Vec3& forward, Vec3& up);
+#if !DEDICATED
+    void setScaledSum(const Vec3& a, const Vec3& b, float scale);
+#endif
 };
 
 
@@ -44,11 +57,19 @@ std::ostream& operator<<(std::ostream& out, const Vec4& v);
 struct Vec4
 {
     float x, y, z, w;
+#if !DEDICATED
+    Vec4 lerp(float t, Vec4 other) const;
+#endif
 };
 
 struct Vec2
 {
     float x, y;
+#if !DEDICATED
+    bool operator==(const Vec2& other) const;
+    // Tests the shipped epsilon sum, including unordered sums.
+    bool differsBeyondEpsilon(const Vec2& other) const;
+#endif
 };
 
 // Component arithmetic the RendDX9 image emits as separate functions (the callers in this source spell
@@ -134,18 +155,18 @@ void rotateYZ(const Vec3& in, Vec3& out, float radians);
 // ELF libaidll 0x36C1E0 (added by ai-bot): `in` turned by `radians` about Y into `out` (y = 0).
 void rotateXZ(const Vec3& in, Vec3& out, float radians);
 // Squared distance in the XZ plane; ignores y. The x87 image can retain excess precision.
-float distXZSqr(const Vec3& a, const Vec3& b);
-float distXZ(const Vec3& a, const Vec3& b);
-float distXY(const Vec3& a, const Vec3& b);
-float distXYSqr(const Vec3& a, const Vec3& b);
-float distYZ(const Vec3& a, const Vec3& b);
-float distYZSqr(const Vec3& a, const Vec3& b);
-float magnitudeXY(const Vec3& value);
-float magnitudeXYSqr(const Vec3& value);
-float magnitudeXZ(const Vec3& value);
-float magnitudeXZSqr(const Vec3& value);
-float magnitudeYZ(const Vec3& value);
-float magnitudeYZSqr(const Vec3& value);
+CoordinateScalar distXZSqr(const Vec3& a, const Vec3& b);
+CoordinateScalar distXZ(const Vec3& a, const Vec3& b);
+CoordinateScalar distXY(const Vec3& a, const Vec3& b);
+CoordinateScalar distXYSqr(const Vec3& a, const Vec3& b);
+CoordinateScalar distYZ(const Vec3& a, const Vec3& b);
+CoordinateScalar distYZSqr(const Vec3& a, const Vec3& b);
+CoordinateScalar magnitudeXY(const Vec3& value);
+CoordinateScalar magnitudeXYSqr(const Vec3& value);
+CoordinateScalar magnitudeXZ(const Vec3& value);
+CoordinateScalar magnitudeXZSqr(const Vec3& value);
+CoordinateScalar magnitudeYZ(const Vec3& value);
+CoordinateScalar magnitudeYZSqr(const Vec3& value);
 // The left-hand normal of a 2D vector: (y, -x). Reads both components before writing.
 void getNormal(const Vec2& in, Vec2& out);
 // The XZ projection's left-hand normal in one step: (z, -x). libaidll.so 0x36AF70.
@@ -195,13 +216,13 @@ bool getBoxIntersections(const Vec2& firstMinimum, const Vec2& firstMaximum,
 void getIntersection(const Vec2& minimum, const Vec2& maximum, const Vec2& normal,
                      const Vec2& point, Vec2& out);
 // libaidll.so 0x36C470: signed angle (radians, -pi..pi) from direction a to direction b, both unit.
-float getSignedDiffAngleToDir(const Vec2& a, const Vec2& b);
+CoordinateScalar getSignedDiffAngleToDir(const Vec2& a, const Vec2& b);
 // libaidll.so 0x36C570 (bf2 0x83FB750): the same angle with the caller's left-hand normal of `a`
 // (getNormal); the clamp passes NaN through.
-float getSignedDiffAngleToDirWithNormal(const Vec2& a, const Vec2& normal, const Vec2& b);
+CoordinateScalar getSignedDiffAngleToDirWithNormal(const Vec2& a, const Vec2& normal, const Vec2& b);
 // libaidll.so 0x36C3B0 / 0x36C410: the same for the XZ and YZ projections of two Vec3.
-float getSignedDiffAngleToDirXZ(const Vec3& a, const Vec3& b);
-float getSignedDiffAngleToDirYZ(const Vec3& a, const Vec3& b);
+CoordinateScalar getSignedDiffAngleToDirXZ(const Vec3& a, const Vec3& b);
+CoordinateScalar getSignedDiffAngleToDirYZ(const Vec3& a, const Vec3& b);
 
 } // namespace hfe
 } // namespace dice

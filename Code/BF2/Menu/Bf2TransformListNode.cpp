@@ -51,6 +51,9 @@ Bf2TransformListNode::~Bf2TransformListNode()
 // BF2.exe 0x007D18B0
 TypeDescriptor* Bf2TransformListNode::getClassType()       // 7D18B0, singletonA23C8C
 {
+    // BF2.exe 0x007D1880 addInstance.
+    // BF2.exe 0x007D1890 removeInstance.
+    // BF2.exe 0x007D18A0 getInstanceCount.
     static ClassTypeDescriptor<Bf2TransformListNode, Node>
         type("dice::meme::Bf2TransformListNode");
     return &type;

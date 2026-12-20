@@ -5,9 +5,12 @@
 // Bit-level serialization and compressed vector and quaternion codecs.
 
 #include "BitStream.h"
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../Platform/X87Compat.h" // [CHOSEN, not recovered] x86 conversion results on both Mac architectures.
-#endif
+#include "NormalVectorArithmetic.h"
+#include "QuaternionCodecArithmetic.h"
+#include "VectorCodecArithmetic.h"
+#include "../Platform/X87Compat.h"
+#include <cfenv>
+#include <cstdint>
 #include <math.h>       // sqrtf, atan2f, acosf, sinf, cosf, fabsf — the vector and normal encoders
 #include <cstring>      // std::memcpy — setData's payload copy
 #include "../Core/Debug.h"   // resetWritePosition's attested guard line
@@ -15,6 +18,84 @@
 namespace dice {
 namespace hfe {
 namespace io {
+
+namespace {
+bf2x87::Operand peUnsigned(unsigned value)
+{
+    // PE 004720C0..004720E0 / BF2.exe 004F9CA0..004F9CC0:
+    // signed FILD is exact; only the high-word correction is arithmetic.
+    return value > 0x7fffffffU
+        ? bf2x87::add(bf2x87::wideExact(static_cast<int>(value)), bf2x87::wideExact(4294967296.0))
+        : bf2x87::wideExact(value);
+}
+// [CHOSEN, not recovered] Binary32 carrier for FDIV of exact unsigned loads.
+// A binary64 intermediate can hit a float midpoint that the exact quotient
+// lies just beside. The wire field guarantees integer <= mask. Both operands
+// fit binary32 exactly for widths up to 24, where the ordinary helper suffices.
+bf2x87::Real peQuotient(unsigned integer, unsigned mask)
+{
+#if defined(BF2X87_CLIENT_FLOAT)
+    if (mask > 0x00ffffffU && integer != 0) {
+        std::uint64_t numerator = integer;
+        unsigned exponent = 127;
+        while (numerator < mask) { numerator <<= 1; --exponent; }
+        numerator <<= 23;
+        std::uint64_t significand = numerator / mask;
+        const std::uint64_t remainder = numerator % mask;
+        if (remainder != 0) {
+            const int direction = std::fegetround();
+            if (direction == FE_UPWARD || (direction == FE_TONEAREST &&
+                (remainder * 2 > mask || (remainder * 2 == mask && (significand & 1)))))
+                ++significand;
+            std::feraiseexcept(FE_INEXACT);
+        }
+        if (significand == 0x01000000U) { significand >>= 1; ++exponent; }
+        const std::uint32_t bits = (exponent << 23) | (static_cast<std::uint32_t>(significand) & 0x007fffffU);
+        float result;
+        std::memcpy(&result, &bits, sizeof result);
+        return result;
+    }
+#endif
+    return bf2x87::div(peUnsigned(integer), peUnsigned(mask));
+}
+// [INFERRED] Factoring of PE 00472090/0047AE40 and BF2.exe 004F9C70.
+bf2x87::Operand decodePEComponent(BitStream& stream, int bits, bool snap)
+{
+    using namespace bf2x87;
+    const unsigned mask = bits == 32 ? 0xffffffffU : (1U << (unsigned(bits) & 31)) - 1U;
+    Operand value;
+    if (bits == 32) {
+        float raw = 0;
+        stream.readBits(&raw, 32);
+#if defined(_MSC_VER) && !defined(BF2X87_CLIENT_FLOAT) && !defined(BF2X87_SOFT_EXTENDED)
+        // [CHOSEN, not recovered] Keep FLD observable on MSVC's binary64
+        // carrier: PE 00662454..0066245A also quiets a signaling NaN.
+        volatile Operand loaded = wideQuiet(raw);
+        value = loaded;
+#else
+        value = wideQuiet(raw);
+#endif
+    } else {
+        unsigned integer = 0;
+        stream.readBits(&integer, bits);
+        // PE 004720C0..004720E0 / client 004F9CA0..004F9CC0: exact
+        // FILD loads, DE F9 = numerator / denominator; no quotient spill.
+        const auto ratio = peQuotient(integer, mask);
+        value = sub(add(ratio, ratio), wide(1));
+    }
+    if (snap) {
+        // PE 0047AE71..0047AE83: FILD and (for unsigned) FADD 2^32,
+        // D8 3D = 2 / mask, FCOMPP against the live magnitude.
+        const auto quantum = div(wide(2), peUnsigned(mask));
+#if DEDICATED && !defined(_MSC_VER)
+        // The PE test arm uses helpers whose dedicated ELF comparisons are quiet.
+        compare(quantum, value);
+#endif
+        if (greaterEqual(quantum, bf2x87::abs(value))) value = wide(0);
+    }
+    return value;
+}
+} // namespace
 
 // Attaches a caller-owned buffer of sizeBytes and clears stream state.
 // Buffer capacity is measured in bytes; read/write positions and limits are measured in bits.
@@ -320,6 +401,11 @@ void BitStream::writeCompressedVector(const Vec3& v, const Vec3& ref, float scal
 void BitStream::writeCompressedVectorWithTable(const Vec3& v, const Vec3& ref, float scale,
                                                const unsigned int* table)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const auto values=vector_codec_arithmetic::values(v,ref,scale);
+    const float invScale=values.inverse,dx=values.delta.x,dy=values.delta.y,dz=values.delta.z;
+    const bf2x87::Real scaledLen=bf2x87::mul(values.length,bf2x87::wide(invScale));
+#else
     // reciprocal, computed once. `d * (1/s)` != `d / s` in the last bit, and the result is
     // truncated — so the difference reaches the wire.
     const float invScale = 1.0f / scale;
@@ -330,6 +416,7 @@ void BitStream::writeCompressedVectorWithTable(const Vec3& v, const Vec3& ref, f
 
     // Select compression width from the vector length, keeping one selector for all components.
     const float scaledLen = sqrtf(dx*dx + dy*dy + dz*dz) * invScale;
+#endif
 
     unsigned int selector = 0;
     if (m_relativeCompressionEnabled)
@@ -358,13 +445,19 @@ void BitStream::writeCompressedVectorWithTable(const Vec3& v, const Vec3& ref, f
 
     for (int i = 0; i < 3; ++i)
     {
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
+#if DEDICATED && !defined(_MSC_VER)
+        int q=vector_codec_arithmetic::component(d[i],invScale);
+#elif (defined(__APPLE__) || defined(BF2_NATIVE_X87))
         int q = bf2x87::toIntTruncate(d[i] * invScale);
 #else
         int q = (int)(d[i] * invScale);          // cvttss2si — truncates toward zero
 #endif
         unsigned int sign = 0;
+#if DEDICATED && !defined(_MSC_VER)
+        if (q < 0) { sign = 1; q = bf2x87::lowWord(-static_cast<std::int64_t>(q)); }
+#else
         if (q < 0) { sign = 1; q = -q; }
+#endif
         // Plain sign-magnitude: the same width either way, and negative zero is representable.
         writeBits(&sign, 1);
         writeBits(&q, width - 1);
@@ -431,12 +524,18 @@ Vec3 BitStream::readHighCompressedVector(const Vec3& ref, float scale)
 
 void BitStream::writeCompressedVector2(const Vec3& v, const Vec3& ref, float scale)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const auto values=vector_codec_arithmetic::values(v,ref,scale);
+    const float invScale=values.inverse,dx=values.delta.x,dy=values.delta.y,dz=values.delta.z;
+    const bf2x87::Real len=values.length;
+#else
     const float invScale = 1.0f / scale;
 
     const float dx = v.x - ref.x;
     const float dy = v.y - ref.y;
     const float dz = v.z - ref.z;
     const float len = sqrtf(dx*dx + dy*dy + dz*dz);
+#endif
 
     // Selector seven encodes a vector shorter than FLT_EPSILON with no component payload.
     if (1.1920928955078125e-07f > len)          // flt_8888D4C == FLT_EPSILON
@@ -446,7 +545,11 @@ void BitStream::writeCompressedVector2(const Vec3& v, const Vec3& ref, float sca
         return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real scaledLen=bf2x87::mul(len,bf2x87::wide(invScale));
+#else
     const float scaledLen = len * invScale;
+#endif
 
     // difference 2 — this tier does not consult m_relativeCompressionEnabled. The epsilon test
     // above occupies the place the other two tiers use for that switch, so toggling the static
@@ -474,13 +577,19 @@ void BitStream::writeCompressedVector2(const Vec3& v, const Vec3& ref, float sca
     const float        d[3]  = { dx, dy, dz };
     for (int i = 0; i < 3; ++i)
     {
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
+#if DEDICATED && !defined(_MSC_VER)
+        int q=vector_codec_arithmetic::component(d[i],invScale);
+#elif (defined(__APPLE__) || defined(BF2_NATIVE_X87))
         int q = bf2x87::toIntTruncate(d[i] * invScale);
 #else
         int q = (int)(d[i] * invScale);
 #endif
         unsigned int sign = 0;
+#if DEDICATED && !defined(_MSC_VER)
+        if (q < 0) { sign = 1; q = bf2x87::lowWord(-static_cast<std::int64_t>(q)); }
+#else
         if (q < 0) { sign = 1; q = -q; }
+#endif
         writeBits(&sign, 1);
         writeBits(&q, width - 1);
     }
@@ -532,14 +641,26 @@ Vec3 BitStream::readCompressedVector2(const Vec3& ref, float scale)
 
 void BitStream::writeNormalVector(const Vec3& v, int nbits)
 {
-    const float azimuth = atan2f(v.y, v.x);
+    const float azimuth =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtan2fStored // ELF calls 084309F7
+#else
+atan2f
+#endif
+(v.y, v.x);
 
     // z is clamped into [-1,1] before acosf — a normal fractionally out of unit length would
     // otherwise return NaN. An out-of-range z is clamped, not rejected.
     float z = v.z;
     if (z >  1.0f) z =  1.0f;
     if (z < -1.0f) z = -1.0f;
-    const float elevation = acosf(z);
+    const float elevation =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored // ELF calls 08430A2A
+#else
+acosf
+#endif
+(z);
 
     // An invalid normal sets error code 4 without writing any bits.
     if (fabsf(azimuth) > 3.1415927410125732f || fabsf(elevation) > 3.1415927410125732f)
@@ -580,8 +701,96 @@ void BitStream::writeNormalAngle(float angle, int nbits)
     writeBits(&q, nbits);
 }
 
+#if DEDICATED && !defined(_MSC_VER)
+namespace {
+// Decodes one angular component, optionally reloading the elevation remap.
+float decodeNormalAngle(BitStream& stream,int nbits,bool reloadRemap)
+{
+    // [INFERRED] Factoring of the two inlined readers in ELF 08430C70.
+    using namespace bf2x87;
+    Real value;
+    if (nbits == 32) {
+        float raw=0.0f;
+        stream.readBits(&raw,32);
+        value=wide(raw);
+    } else {
+        unsigned int integer=0;
+        stream.readBits(&integer,nbits);
+        const unsigned int mask=(1U<<(unsigned(nbits)&31))-1U;
+        // ELF 08430CB5..08430CD6 / 08430D66..08430D87: only the
+        // unsigned quotient spills before the remap. Azimuth keeps that remap
+        // live through pi; elevation reloads its float copy below.
+        const float fraction=store(div(wide(integer),wide(mask))); // 08430CCE / 08430D7F
+        value=sub(add(wide(fraction),wide(fraction)),wide(1));
+    }
+    const unsigned int mask=nbits==32 ? 0xffffffffU : (1U<<(unsigned(nbits)&31))-1U;
+    // ELF 08430CF4..08430D34 / 08430D8D..08430DEB: compare the
+    // stored remap's magnitude against the unrounded quantum.
+    const float tested=store(value); // 08430CF4 / 08430D8D, 08430DA7
+    if (greaterEqual(div(wide(2),wide(mask)),bf2x87::abs(wide(tested)))) value=wide(0);
+    else if (reloadRemap) value=wide(tested); // 08430DDF..08430DE2
+    return store(mul(value,wide(3.1415927410125732f))); // 08430D34 / 08430DEB
+}
+}
+#endif
+
 Vec3 BitStream::readNormalVector(int nbits)
 {
+#if DEDICATED && (defined(_MSC_VER) || defined(BF2_TEST_BITSTREAM_PE))
+    using namespace bf2x87;
+    // PE 006626C9 stores azimuth; 006626D1..006626F7 keeps elevation,
+    // FSIN/FCOS results live, multiplying before the three binary32 stores.
+    const float azimuth = store(mul(decodePEComponent(*this, nbits, true), wide(3.1415927410125732f)));
+    const auto elevation = mul(decodePEComponent(*this, nbits, true), wide(3.1415927410125732f));
+    Vec3 out;
+#if defined(_MSC_VER) && defined(_M_IX86)
+    const double angle = elevation;
+    float x, y, z;
+    __asm {
+        fld angle
+        fld st(0)
+        fsin
+        fld azimuth
+        fcos
+        fmul st(0), st(1)
+        fstp x
+        fld azimuth
+        fsin
+        fmul st(0), st(1)
+        fstp y
+        fstp st(0)
+        fcos
+        fstp z
+    }
+    out.x = x; out.y = y; out.z = z;
+#else
+#if defined(BF2X87_NATIVE_EXTENDED) && (defined(__i386__) || defined(__x86_64__))
+    // [CHOSEN, not recovered] Native x87 carriers for the PE instruction arm.
+    // Transcendentals retain their full result at PC53 as well as PC64.
+    long double sine, azimuthCosine, azimuthSine, elevationCosine;
+    const long double angle = elevation, azimuthAngle = azimuth;
+    __asm__ volatile("fsin" : "=t"(sine) : "0"(angle));
+    __asm__ volatile("fcos" : "=t"(azimuthCosine) : "0"(azimuthAngle));
+    out.x = store(mul(azimuthCosine, sine));
+    __asm__ volatile("fsin" : "=t"(azimuthSine) : "0"(azimuthAngle));
+    out.y = store(mul(azimuthSine, sine));
+    __asm__ volatile("fcos" : "=t"(elevationCosine) : "0"(angle));
+    out.z = store(elevationCosine);
+#else
+    // [CHOSEN, not recovered] Native Windows uses the existing long-double
+    // libm carrier; FSIN/FCOS do not obey precision control.
+    const auto sine = std::sin(static_cast<long double>(elevation));
+    out.x = store(mul(wideExact(std::cos(static_cast<long double>(azimuth))), wideExact(sine)));
+    out.y = store(mul(wideExact(std::sin(static_cast<long double>(azimuth))), wideExact(sine)));
+    out.z = store(wideExact(std::cos(static_cast<long double>(elevation))));
+#endif
+#endif
+    return out;
+#elif DEDICATED && !defined(_MSC_VER)
+    const float azimuth=decodeNormalAngle(*this,nbits,false);
+    const float elevation=decodeNormalAngle(*this,nbits,true);
+    return normal_vector_arithmetic::decode(azimuth, elevation);
+#else
     // Round both angles to float before trigonometry so x86 extended precision does not alter decoded values.
     const volatile float azimuth   = readNormalAngle(nbits);
     const volatile float elevation = readNormalAngle(nbits);
@@ -591,17 +800,78 @@ Vec3 BitStream::readNormalVector(int nbits)
 #if defined(_M_X64)
     // [CHOSEN, not recovered] Native-port compatibility uses double trigonometry on rounded float inputs,
     // then rounds each result to match the x86 evaluation.
-    out.x = static_cast<float>(cos(static_cast<double>(azimuth))) *
-            static_cast<float>(sin(static_cast<double>(elevation)));
-    out.y = static_cast<float>(sin(static_cast<double>(azimuth))) *
-            static_cast<float>(sin(static_cast<double>(elevation)));
-    out.z = static_cast<float>(cos(static_cast<double>(elevation)));
+    out.x = static_cast<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
 #else
-    out.x = cosf(azimuth) * sinf(elevation);
-    out.y = sinf(azimuth) * sinf(elevation);
-    out.z = cosf(elevation);
+cos
+#endif
+(static_cast<double>(azimuth))) *
+            static_cast<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sin
+#endif
+(static_cast<double>(elevation)));
+    out.y = static_cast<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sin
+#endif
+(static_cast<double>(azimuth))) *
+            static_cast<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sin
+#endif
+(static_cast<double>(elevation)));
+    out.z = static_cast<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
+#else
+cos
+#endif
+(static_cast<double>(elevation)));
+#else
+    out.x =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
+#else
+cosf
+#endif
+(azimuth) *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sinf
+#endif
+(elevation);
+    out.y =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sinf
+#endif
+(azimuth) *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sinf
+#endif
+(elevation);
+    out.z =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
+#else
+cosf
+#endif
+(elevation);
 #endif
     return out;
+#endif
 }
 
 float BitStream::readNormalAngle(int nbits)
@@ -643,6 +913,11 @@ void BitStream::writeUnitQuaternion3Comp(const Quat& q, int nbits)
     // set anywhere in this function.
     if (fabsf(v.x) > 1.0f || fabsf(v.y) > 1.0f || fabsf(v.z) > 1.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08432090..084320E5 / 084323E0..0843241D: live length,
+        // W/X/Y/Z divisions, and a binary32 argument only on SQRTF fallback.
+        quaternion_codec_arithmetic::normalize(v,true);
+#else
         // Normalization includes all four components even though only three are transmitted.
         const float len = sqrtf(v.x*v.x + v.y*v.y + v.z*v.z + v.w*v.w);
         if (len < 1.1920928955078125e-07f)          // FLT_EPSILON — a degenerate quaternion
@@ -653,6 +928,7 @@ void BitStream::writeUnitQuaternion3Comp(const Quat& q, int nbits)
         {
             v.x /= len; v.y /= len; v.z /= len; v.w /= len;
         }
+#endif
     }
 
     const unsigned int sign = (v.w < 0.0f) ? 1u : 0u;   // the sign of W, written first
@@ -668,6 +944,17 @@ void BitStream::writeUnitQuaternion3Comp(const Quat& q, int nbits)
 // quaternion encoders.
 void BitStream::writeQuatComponent(float v, int nbits)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0843213B..084321DF and its repetitions: raw FLD/FSTPS or
+    // live remap with both clamps, exact unsigned mask, truncating FISTPLL.
+    if (nbits == 32) {
+        const float raw=quaternion_codec_arithmetic::load(v);
+        writeBits(&raw,32);
+    } else {
+        const unsigned int integer=quaternion_codec_arithmetic::encode(v,nbits);
+        writeBits(&integer,nbits);
+    }
+#else
     if (nbits == 32) { writeBits(&v, 32); return; }     // raw float, same as the other primitives
 
     float unit = (v + 1.0f) * 0.5f;
@@ -680,6 +967,7 @@ void BitStream::writeQuatComponent(float v, int nbits)
     unsigned int qv = (unsigned int)(unit * (float)max);   // fnstcw/or 0xC00/fistp == a truncating cast
 #endif
     writeBits(&qv, nbits);
+#endif
 }
 
 Quat BitStream::readUnitQuaternion3Comp(int nbits)
@@ -694,8 +982,36 @@ Quat BitStream::readUnitQuaternion3Comp(int nbits)
 
     out.x = readQuatComponent(nbits);
     out.y = readQuatComponent(nbits);
+#if DEDICATED && (defined(_MSC_VER) || defined(BF2_TEST_BITSTREAM_PE))
+    using namespace bf2x87;
+    const auto z = decodePEComponent(*this, nbits, true);
+    // PE 00662745..00662757: (X*X + live Z*Z) + Y*Y. 0066276E
+    // D8 2D subtracts from one; 00662778 D9 FA roots without a float spill.
+    auto sum = add(add(mul(wide(out.x), wide(out.x)), mul(z, z)), mul(wide(out.y), wide(out.y)));
+#if !defined(_MSC_VER)
+    compare(sum, wide(1));
+#endif
+    if (!less(sum, wide(1))) sum = wide(1);
+    auto missing = squareRoot(sub(wide(1), sum));
+    // PE 0066277D..0066278A: negate only a strictly positive live root.
+    if (sign == 1 && greater(missing, wide(0))) missing = -missing;
+    out.z = store(z);       // PE 0066279C
+    out.w = store(missing); // PE 0066279F
+#else
     out.z = readQuatComponent(nbits);
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08432950..0843297C: no sum store; FCMOVBE selects one for
+    // a sum >= one or unordered. The sign branch tests the live root > zero,
+    // leaving positive zero unchanged (08432985..0843299E).
+    using namespace bf2x87;
+    Real sum=add(add(mul(wide(out.x),wide(out.x)),mul(wide(out.y),wide(out.y))),
+                 mul(wide(out.z),wide(out.z)));
+    if (!greater(wide(1),sum)) sum=wide(1);
+    const Real missing=rootFloat(sub(wide(1),sum)); // ELF SQRTF 084329C9
+    out.w=store(missing); // ELF 0843297C
+    if (sign && greater(missing,wide(0))) out.w=store(-missing); // ELF 0843299E
+#else
     float s = out.x*out.x + out.y*out.y + out.z*out.z;
 
     // clamped before the sqrt. Quantisation can push the sum fractionally above 1, and sqrt of a
@@ -704,11 +1020,32 @@ Quat BitStream::readUnitQuaternion3Comp(int nbits)
 
     out.w = sqrtf(1.0f - s);
     if (sign) out.w = -out.w;
+#endif
+#endif
     return out;
 }
 
 float BitStream::readQuatComponent(int nbits)
 {
+#if DEDICATED && (defined(_MSC_VER) || defined(BF2_TEST_BITSTREAM_PE))
+    return bf2x87::store(decodePEComponent(*this, nbits, true));
+#elif DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    float value;
+    if (nbits == 32) {
+        value=0.0f;
+        readBits(&value,32);
+        value=quaternion_codec_arithmetic::load(value);
+    } else {
+        unsigned int integer=0;
+        readBits(&integer,nbits);
+        value=quaternion_codec_arithmetic::decode(integer,nbits);
+    }
+    // ELF 08432777..084327DB / 0843284B..084328A3 / 084328FC..0843294E:
+    // live 2 / exact unsigned mask against the stored remap's magnitude.
+    const unsigned int mask=nbits==32 ? 0xffffffffU : (1U<<(unsigned(nbits)&31))-1U;
+    return greaterEqual(div(wide(2),wide(mask)),bf2x87::abs(wide(value))) ? 0.0f : value;
+#else
     float value;
     if (nbits == 32) { value = 0.0f; readBits(&value, 32); }
     else
@@ -724,6 +1061,7 @@ float BitStream::readQuatComponent(int nbits)
     const float quantum = 2.0f / (float)maxForQuantum;
     if (quantum >= fabsf(value)) value = 0.0f;
     return value;
+#endif
 }
 
 // Encodes all four quaternion components in W, X, Y, Z order.
@@ -734,8 +1072,15 @@ namespace {
 // in-range path forwards W unclamped.
 void writeUnitQuatComponent(BitStream& s, float v, int nbits)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (nbits == 32) { const float raw=quaternion_codec_arithmetic::load(v);s.writeBits(&raw,32);return; }
+#else
     if (nbits == 32) { s.writeBits(&v, 32); return; }        // raw float, like every other primitive
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    const unsigned int qv=quaternion_codec_arithmetic::encode(v,nbits);
+#else
     float unit = (v + 1.0f) * 0.5f;                          // [-1,1] -> [0,1]
     if (unit < 0.0f)      unit = 0.0f;                        // both ends clamped
     else if (unit > 1.0f) unit = 1.0f;
@@ -746,17 +1091,30 @@ void writeUnitQuatComponent(BitStream& s, float v, int nbits)
 #else
     const unsigned int qv = (unsigned int)(unit * (float)max);   // truncating cast (fnstcw/0xC00/fistp)
 #endif
+#endif
     s.writeBits(&qv, nbits);
 }
 
 float readUnitQuatComponent(BitStream& s, int nbits)
 {
+#if !DEDICATED || defined(_MSC_VER) || defined(BF2_TEST_BITSTREAM_PE)
+    return bf2x87::store(decodePEComponent(s, nbits, false));
+#else
+#if DEDICATED && !defined(_MSC_VER)
+    if (nbits == 32) { float f=0;s.readBits(&f,32);return quaternion_codec_arithmetic::load(f); }
+#else
     if (nbits == 32) { float f = 0.0f; s.readBits(&f, 32); return f; }
+#endif
 
     const unsigned int max = (1u << nbits) - 1u;
     unsigned int qv = 0;
     s.readBits(&qv, nbits);
+#if DEDICATED && !defined(_MSC_VER)
+    return quaternion_codec_arithmetic::decode(qv,nbits);
+#else
     return ((float)qv / (float)max) * 2.0f - 1.0f;           // reciprocal decode, mirrors the encode
+#endif
+#endif
 }
 
 } // anonymous namespace
@@ -767,6 +1125,9 @@ void BitStream::writeUnitQuaternion(const Quat& q, int nbits)
     if (fabsf(q.x) > 1.0f || fabsf(q.y) > 1.0f || fabsf(q.z) > 1.0f)
     {
         Quat v = q;
+#if DEDICATED && !defined(_MSC_VER)
+        quaternion_codec_arithmetic::normalize(v,true);
+#else
         // Normalization includes all four components although only x, y and z trigger it.
         const float len = sqrtf(v.x*v.x + v.y*v.y + v.z*v.z + v.w*v.w);
         if (len >= 1.1920928955078125e-07f)          // FLT_EPSILON - a valid quaternion
@@ -777,6 +1138,7 @@ void BitStream::writeUnitQuaternion(const Quat& q, int nbits)
         {
             v.x = 0.0f; v.y = 0.0f; v.z = 0.0f; v.w = 1.0f;   // degenerate -> identity, not zero
         }
+#endif
         writeUnitQuatComponent(*this, v.w, nbits);   // W, X, Y, Z
         writeUnitQuatComponent(*this, v.x, nbits);
         writeUnitQuatComponent(*this, v.y, nbits);
@@ -802,16 +1164,30 @@ Quat BitStream::readUnitQuaternion(int nbits)
     out.y = readUnitQuatComponent(*this, nbits);
     out.z = readUnitQuatComponent(*this, nbits);
 
-    // renormalise what was assembled - this subsumes the per-component dead zone the 3Comp reader has.
-    const float len = sqrtf(out.w*out.w + out.x*out.x + out.y*out.y + out.z*out.z);
-    if (len >= 1.1920928955078125e-07f)              // FLT_EPSILON
-    {
-        out.w /= len; out.x /= len; out.y /= len; out.z /= len;
+#if DEDICATED && !defined(_MSC_VER) && !defined(BF2_TEST_BITSTREAM_PE)
+    quaternion_codec_arithmetic::normalize(out,false);
+#else
+    using namespace bf2x87;
+    // PE 005E0B9D..005E0BB1 / BF2.exe 0062EBCD..0062EBE1:
+    // ((X*X + Y*Y) + Z*Z) + W*W, then D9 FA FSQRT, no float spill.
+    const auto sum = add(add(add(mul(wide(out.x), wide(out.x)), mul(wide(out.y), wide(out.y))),
+                             mul(wide(out.z), wide(out.z))), mul(wide(out.w), wide(out.w)));
+    const auto length = squareRoot(sum);
+#if DEDICATED && !defined(_MSC_VER)
+    compare(length, wide(1.1920928955078125e-07f));
+#endif
+    if (!less(length, wide(1.1920928955078125e-07f))) {
+        // PE 005E0BDC / client 0062EC0C: D8 3D = 1 / length;
+        // multiply W, X, Y, Z by that live reciprocal before storing.
+        const auto reciprocal = div(wide(1), length);
+        out.w = store(mul(wide(out.w), reciprocal));
+        out.x = store(mul(wide(out.x), reciprocal));
+        out.y = store(mul(wide(out.y), reciprocal));
+        out.z = store(mul(wide(out.z), reciprocal));
+    } else {
+        out.x = 0.0f; out.y = 0.0f; out.z = 0.0f; out.w = 1.0f;
     }
-    else
-    {
-        out.x = 0.0f; out.y = 0.0f; out.z = 0.0f; out.w = 1.0f;   // degenerate -> identity
-    }
+#endif
     return out;
 }
 
@@ -819,6 +1195,14 @@ Quat BitStream::readUnitQuaternion(int nbits)
 // Clamps out-of-range angles and does not apply the reader's snap-to-zero dead zone.
 Vec3 BitStream::shrinkNormalVector(const Vec3& v, int nbits)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const float azimuth = normal_vector_arithmetic::shrinkAngle(bf2x87::libAtan2f(v.y, v.x), nbits); // ELF calls 08430ED1
+    float z = v.z;
+    if (z < -1.0f) z = -1.0f;
+    else if (z > 1.0f) z = 1.0f;
+    const float elevation = normal_vector_arithmetic::shrinkAngle(bf2x87::libAcosf(z), nbits); // ELF calls 08430FA1
+    return normal_vector_arithmetic::decode(azimuth, elevation);
+#else
     const float PI = 3.1415927410125732f;
     const int   max = (nbits != 32) ? ((1 << nbits) - 1) : -1;   // -1 at 32, as the ELF (dead edge)
 
@@ -839,18 +1223,61 @@ Vec3 BitStream::shrinkNormalVector(const Vec3& v, int nbits)
         return PI * (q + q - 1.0f);
     };
 
-    const float azimuth = shrinkAngle(atan2f(v.y, v.x) / PI);
+    const float azimuth = shrinkAngle(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtan2fStored
+#else
+atan2f
+#endif
+(v.y, v.x) / PI);
 
     float z = v.z;                                    // clamp z into [-1,1] before acosf, as elsewhere
     if (z < -1.0f)      z = -1.0f;
     else if (z > 1.0f)  z =  1.0f;
-    const float elevation = shrinkAngle(acosf(z) / PI);
+    const float elevation = shrinkAngle(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored
+#else
+acosf
+#endif
+(z) / PI);
 
     Vec3 out;
-    out.x = cosf(azimuth) * sinf(elevation);
-    out.y = sinf(azimuth) * sinf(elevation);
-    out.z = cosf(elevation);
+    out.x =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
+#else
+cosf
+#endif
+(azimuth) *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sinf
+#endif
+(elevation);
+    out.y =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sinf
+#endif
+(azimuth) *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+sinf
+#endif
+(elevation);
+    out.z =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
+#else
+cosf
+#endif
+(elevation);
     return out;
+#endif
 }
 
 // Compression tables use index zero as the uncompressed sentinel, not as a component width.

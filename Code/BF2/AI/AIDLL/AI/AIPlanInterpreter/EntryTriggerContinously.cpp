@@ -9,6 +9,7 @@
 #include "EntryTriggerContinously.h"
 
 #include "InfanteryControl.h"
+#include "../AIUtils/DecisionArithmetic.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
@@ -111,15 +112,27 @@ bool EntryTriggerContinously::execute(BotScript* script, Bot* bot, bool& ok, boo
             if (weapon->getExplosionRadius() == 0.0f)
             {
                 if (!humanVehicle)
+#if DEDICATED && !defined(_MSC_VER)
+                    skill = decision_arithmetic::skill(skill, 0.5f);
+#else
                     skill = 1.0f - (1.0f - skill) * 0.5f;
+#endif
             }
             else if (!info->isOfType(ITSoldier))
             {
+#if DEDICATED && !defined(_MSC_VER)
+                skill = decision_arithmetic::skill(skill, 0.8f);
+#else
                 skill = 1.0f - (1.0f - skill) * 0.8f;
+#endif
             }
             else
             {
+#if DEDICATED && !defined(_MSC_VER)
+                skill = decision_arithmetic::skill(skill, 0.4f);
+#else
                 skill = 1.0f - (1.0f - skill) * 0.4f;
+#endif
             }
             if (weapon->getWeaponGuidanceType() != 0)
                 skill = 1.0f;

@@ -88,6 +88,12 @@ WeaponComp::~WeaponComp()
 
 // Shared projectile-component lifecycle. setObject must precede init; they populate different fields.
 // release returns the remaining count and deletes at zero. Derived interfaces use their own reference counters.
+// Inlined in BF2.exe 0x0061A94E..0x0061A954 and ELF 0x082940D9..0x082940E7.
+ProjectileComp::ProjectileComp()
+    : m_refCount(1), m_object(0), m_initObject(0)
+{
+}
+
 void ProjectileComp::addRef()
 {
     ++m_refCount;

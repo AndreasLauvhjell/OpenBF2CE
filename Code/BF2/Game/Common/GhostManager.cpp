@@ -150,9 +150,10 @@ void GhostManager::reset()
 
 // Resets ghosts and frees every buffer through the owning all-save-buffers list.
 // The free-buffer pool contains borrowed duplicates and must not delete its entries.
+// BF2.exe 0x005BB430; bf2_w32ded.exe 0x00558790.
 GhostManager::~GhostManager()
 {
-    reset();                                             // reaches two unwritten frontiers
+    reset();                                             // mark and remove every ghost
 
     delete[] m_baseLineData;                             // operator delete[]; the ELF's null test
                                                          //   is delete's own, not a source `if`

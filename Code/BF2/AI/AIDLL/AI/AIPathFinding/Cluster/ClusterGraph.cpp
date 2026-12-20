@@ -1,4 +1,5 @@
 #include "ClusterGraph.h"
+#include "../../AIUtils/PathCostArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x31DAE0, __tcf_0 0x31DB40, _GLOBAL__I 0x31DB70).
@@ -914,11 +915,16 @@ unsigned short ClusterGraph::getCorrespongingPortalInNeighbour(ClusterPortal* po
             m_portals[record.m_firstPortal + costType * record.m_numberOfPortals + i];
         if (candidate.m_polygon != portal->m_polygon)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        if (path_cost_arithmetic::matchingPortal(candidate.m_position,portal->m_position))
+            return i;
+#else
         const float dx = candidate.m_position.x - portal->m_position.x;
         const float dy = candidate.m_position.y - portal->m_position.y;
         const float dz = candidate.m_position.z - portal->m_position.z;
         if (0.01f > dx * dx + dy * dy + dz * dz)
             return i;
+#endif
     }
     return 0xFFFF;
 }

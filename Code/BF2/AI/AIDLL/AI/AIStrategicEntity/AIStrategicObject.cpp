@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "AIStrategicObject.h"
+#include "../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x342FE0, __tcf_0 0x343040, _GLOBAL__I 0x343070).
@@ -273,19 +274,48 @@ void AIStrategicObject::randomizePos(int side, float scale, Vec3& position)
 void AIStrategicObject::randomizeControlpointPos(float scale, float spread, Vec3& position)
 {
     AIRandom* const random = AIRandom::m_instance;
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const Real turn = mul(wide(random->next()), wide(2.32830644e-10f));
+    const Real angle = mul(add(turn, turn), wide(3.14159274f));
+    // ELF 00342B40's conditional float spill is value-neutral: the only
+    // consumer stores the same angle as the SINF/COSF argument at 00342A7F.
+    AIRandom* const secondRandom = AIRandom::m_instance;
+    const Real draw = mul(wide(secondRandom->next()), wide(2.32830644e-10f));
+    const float argument = store(angle); // 00342A7F..00342A82
+    const float distance = store(mul(add(wide(0.5f), mul(draw, sub(wide(spread), wide(0.5f)))), wide(scale)));
+    // ELF 00342A99..00342ADB: both sine-axis products spill before COSF;
+    // the cosine then stays live through the direction, distance and position.
+    const Real sine = libSinf(argument); // 00342A99
+    const float sx = store(mul(wide(1), sine));
+    const float syz = store(mul(sine, wide(0)));
+    const Real c = libCosf(argument); // 00342AE1
+    const Real zeroCosine = mul(wide(0), c);
+    const Real dirX = add(zeroCosine, wide(sx));
+    const Real dirY = add(zeroCosine, wide(syz));
+    const Real dirZ = add(mul(wide(1), c), wide(syz));
+    position.x = store(add(mul(dirX, wide(distance)), wide(position.x)));
+    position.y = store(add(mul(dirY, wide(distance)), wide(position.y)));
+    position.z = store(add(mul(dirZ, wide(distance)), wide(position.z)));
+#else
     const double turn = static_cast<double>(random->next()) * static_cast<double>(2.32830644e-10f);
     const double angle = (turn + turn) * static_cast<double>(3.14159274f);
     const double draw = static_cast<double>(random->next()) * static_cast<double>(2.32830644e-10f);
     const float distance = static_cast<float>(
         (0.5 + draw * (static_cast<double>(spread) - 0.5)) * scale);
-    const double s = std::sin(static_cast<float>(angle));
-    const double c = std::cos(static_cast<float>(angle));
+    const double s =
+std::sin
+(static_cast<float>(angle));
+    const double c =
+std::cos
+(static_cast<float>(angle));
     const double dirX = s * 1.0 + c * 0.0;
     const double dirY = c * 0.0 + s * 0.0;
     const double dirZ = c * 1.0 + s * 0.0;
     position.x = static_cast<float>(dirX * distance + position.x);
     position.y = static_cast<float>(dirY * distance + position.y);
     position.z = static_cast<float>(dirZ * distance + position.z);
+#endif
 }
 
 // ELF 0x342EF0.
@@ -353,13 +383,13 @@ bool AIStrategicObject::hasObjectTypeFlags(int) const
 }
 
 // ELF 0x3432C0.
-float AIStrategicObject::gravity(const Vec3&, int)
+CoordinateScalar AIStrategicObject::gravity(const Vec3&, int)
 {
     return 0.0f;
 }
 
 // ELF 0x3432E0.
-float AIStrategicObject::gravity(const Vec2&, int)
+CoordinateScalar AIStrategicObject::gravity(const Vec2&, int)
 {
     return 0.0f;
 }

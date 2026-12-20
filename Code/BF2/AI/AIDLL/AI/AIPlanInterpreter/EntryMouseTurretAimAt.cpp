@@ -1,5 +1,5 @@
-// EntryMouseTurretAimAt (attested TU `EntryMouseTurretAimAt.cpp`, split out of BAPEntries.cpp by S0). Recovered from
-// libaidll.so (Linux 1.5.3153, ia-32): the soldier mouse-aim entry for BAPAAimAt and its subclasses (statement type 6). Package B; see docs/macos-ai-behaviour-plan.md.
+// EntryMouseTurretAimAt (attested TU `EntryMouseTurretAimAt.cpp`). Recovered from
+// libaidll.so (Linux 1.5.3153, ia-32): the soldier mouse-aim entry for BAPAAimAt and its subclasses (statement type 6).
 // execute's flags follow the BotScript convention: `ok` (the step ran) and `done` (finished; with
 // ok == false the statement failed).
 
@@ -25,6 +25,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
+#include "../AIUtils/PlanArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -94,7 +95,11 @@ bool EntryMouseTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool&
                     aim->m_lastYawError = 3.14159274f;
                     return true;
                 }
+#if DEDICATED && !defined(_MSC_VER)
+                plan_arithmetic::lookDirection(dir);
+#else
                 infantry_detail::normaliseInline(dir);
+#endif
             }
             Vec3 predicted;
             predicted.x = predicted.y = predicted.z = 0.0f;
@@ -112,11 +117,20 @@ bool EntryMouseTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool&
             if (haveLastAim)
             {
                 const float dt = static_cast<float>(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease());
+#if DEDICATED && !defined(_MSC_VER)
+                yawSpeed = bf2x87::store(bf2x87::wide(getSignedDiffAngleToDirXZ(lastAim, dir))/bf2x87::wide(dt)); // ELF 002B9BE5
+                pitchSpeed = bf2x87::store(bf2x87::wide(getSignedDiffAngleToDirYZ(lastAim, dir))/bf2x87::wide(dt)); // ELF 002B9BF6
+#else
                 yawSpeed = getSignedDiffAngleToDirXZ(lastAim, dir) / dt;
                 pitchSpeed = getSignedDiffAngleToDirYZ(lastAim, dir) / dt;
+#endif
             }
             ok = true;
+#if DEDICATED && !defined(_MSC_VER)
+            const float averagePitch = bf2x87::store(aim->getAveragePitchAngle()); // ELF 002B9B52
+#else
             const float averagePitch = aim->getAveragePitchAngle();
+#endif
             float pitchError;
             float yawError;
             mouseControlLookAtDirection(bot, dir, origin, pitchError, aim->m_pitchErrors[aim->m_pitchIndex], yawError,

@@ -96,6 +96,9 @@ bool BfNewListBoxNode::enqueueEvent(int type)
 // BF2.exe 0x007C3320
 TypeDescriptor* BfNewListBoxNode::getClassType()          // 7C3320, singletonA22244
 {
+    // BF2.exe 0x007C31D0 addInstance.
+    // BF2.exe 0x007C31E0 removeInstance.
+    // BF2.exe 0x007C31F0 getInstanceCount.
     static ClassTypeDescriptor<BfNewListBoxNode, Node> type("dice::meme::BfNewListBoxNode");
     return &type;
 }

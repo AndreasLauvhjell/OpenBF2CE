@@ -42,6 +42,9 @@ BlendFuncEffect::~BlendFuncEffect() {}                     // 835660 -> Object d
 // BF2.exe 0x008396E0
 TypeDescriptor* BlendFuncEffect::getClassType()            // 8396E0 / factory839720
 {
+    // BF2.exe 0x00839640 addInstance.
+    // BF2.exe 0x00839650 removeInstance.
+    // BF2.exe 0x00839660 getInstanceCount.
     static ClassTypeDescriptor<BlendFuncEffect, Effect> type("dice::meme::BlendFuncEffect");
     return &type;
 }

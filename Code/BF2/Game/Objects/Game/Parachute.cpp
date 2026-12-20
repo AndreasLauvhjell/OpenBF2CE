@@ -1,6 +1,9 @@
 // Parachute lifecycle and player interaction.
 
 #include "Parachute.h"
+#include "../../../Platform/X87Compat.h"
+#include "../../../Physics/SoldierContactArithmetic.h"
+#include "ExitArithmetic.h"
 
 #include <cmath>
 
@@ -17,7 +20,7 @@
 #include "../../../Physics/PhysicsUtil.h"          // turnPhysicsOff - init's debug arm
 #include "../../../Scene/Object/PlayerManager.h"   // local-human camera capture
 #include "../ObjectLayoutAccess.h"                 // raw node/sibling reads used by retail
-#include "../Base/FreeCamera.h"                    // detachSoldier's m_traceObject write
+#include "../Base/FreeCamera.h"                    // detachSoldier's trace target
 #include "../IPlayer.h"                            // exitVehicle's argument
 #include "../TemplateLeaves.h"                     // ParachuteTemplate
 #include "Soldier.h"                               // detachSoldier -> enableRagDoll
@@ -91,6 +94,7 @@ Parachute::Parachute(const ParachuteTemplate* objectTemplate)
 
 // D1 - 0x8194xxx, 95 B: drop the weak block, then the base chain (the revectors are the
 // compiler's).
+// BF2.exe 0x005FDB70; dedicated PE 0x0059A250; ELF D0 0x08195F40.
 Parachute::~Parachute()
 {
     dropWeakBlock(m_freeCameraWeak);
@@ -161,8 +165,15 @@ void Parachute::handleUpdate(float dt, unsigned int flags)
 {
     if (m_disableTimer > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08194BF7..08194C06 tests the live difference after storing the timer.
+        const bf2x87::Real timer=bf2x87::sub(bf2x87::wide(m_disableTimer),bf2x87::wide(dt));
+        m_disableTimer=bf2x87::store(timer);
+        if (bf2x87::greaterEqual(bf2x87::wide(0),timer))
+#else
         m_disableTimer -= dt;
         if (m_disableTimer <= 0.0f)
+#endif
         {
             disable();
             m_disableTimer = -1.0f;
@@ -232,7 +243,13 @@ bool Parachute::handleCollision(IObject* other, const Vec3& position, const Vec3
         *g_parachuteDebug != 1 &&
         // Both ports materialize the full dot with (0,1,0) only on this final non-null arm; keep
         // the zero products because NaNs in X/Z suppress the comparison in retail too.
+#if DEDICATED && !defined(_MSC_VER)
+        (!other || bf2x87::greater(bf2x87::add(
+            bf2x87::add(bf2x87::mul(bf2x87::wide(0),bf2x87::wide(normal.x)),bf2x87::wide(normal.y)),
+            bf2x87::mul(bf2x87::wide(0),bf2x87::wide(normal.z))),bf2x87::wide(kCollisionUpThreshold))))
+#else
         (!other || (normal.z * 0.0f + normal.x * 0.0f + normal.y) > kCollisionUpThreshold))
+#endif
     {
         bool hasFlag8 = false;
         bool hasRootPhysics = false;
@@ -252,9 +269,14 @@ bool Parachute::handleCollision(IObject* other, const Vec3& position, const Vec3
                 if (rootNode)
                 {
                     const Vec3& rootSpeed = rootNode->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+                    rootIsMoving=bf2x87::greater(drag_arithmetic::root(
+                        soldier_contact_arithmetic::squaredXYZ(soldier_contact_arithmetic::load(rootSpeed))),bf2x87::wide(1));
+#else
                     rootIsMoving = std::sqrt(rootSpeed.x * rootSpeed.x +
                                              rootSpeed.y * rootSpeed.y +
                                              rootSpeed.z * rootSpeed.z) > 1.0f;
+#endif
                 }
             }
         }
@@ -384,6 +406,12 @@ void Parachute::updateAnimationState()
 {
     if (game->queryInterface(IID_IGameServer))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 p = getAbsolutePosition();
+        const bf2x87::Real height=static_cast<IHeightmapCluster*>(heightmapCluster)
+            ->getHeightInWorldCoords(p.x,p.z);
+        setTriggerMessage(exit_arithmetic::parachuteTrigger(p.y,height,m_disableTimer,kOpenAnimationHeight));
+#else
         const Vec3& p = getAbsolutePosition();
         const float clearance = p.y - static_cast<IHeightmapCluster*>(heightmapCluster)
                                             ->getHeightInWorldCoords(p.x, p.z);
@@ -393,14 +421,23 @@ void Parachute::updateAnimationState()
             setTriggerMessage(1);
         else
             setTriggerMessage(2);
+#endif
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0819543B..081954AD reloads the active system after every callback.
+    static_cast<anim::IAnimationSystem*>(m_activeAnimationSystem)->clearTriggerMessage(1);
+    static_cast<anim::IAnimationSystem*>(m_activeAnimationSystem)->clearTriggerMessage(2);
+    static_cast<anim::IAnimationSystem*>(m_activeAnimationSystem)->clearTriggerMessage(4);
+    static_cast<anim::IAnimationSystem*>(m_activeAnimationSystem)->setTriggerMessage(static_cast<unsigned int>(m_triggerMessage));
+#else
     anim::IAnimationSystem* const animationSystem =
         static_cast<anim::IAnimationSystem*>(m_activeAnimationSystem);
     animationSystem->clearTriggerMessage(1);
     animationSystem->clearTriggerMessage(2);
     animationSystem->clearTriggerMessage(4);
     animationSystem->setTriggerMessage(static_cast<unsigned int>(m_triggerMessage));
+#endif
 
     for (IObject* child = getChild(); child; child = object_detail::LayoutAccess::sibling(child))
     {
@@ -451,8 +488,7 @@ void Parachute::detachSoldier()
 
     // The camera weak target is likewise tested and loaded again for the use, rather than cached.
     if (weakTarget<IObject>(m_freeCameraWeak))
-        static_cast<FreeCamera*>(weakTarget<IObject>(m_freeCameraWeak))->m_traceObject =
-            soldierObject->getWeakPtr();
+        static_cast<FreeCamera*>(weakTarget<IObject>(m_freeCameraWeak))->setTraceObject(soldierObject);
 }
 
 } // namespace world

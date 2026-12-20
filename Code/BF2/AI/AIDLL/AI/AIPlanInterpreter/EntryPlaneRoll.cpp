@@ -58,7 +58,12 @@ bool EntryPlaneRoll::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     // shipped defect: +0x2C, used as the minimum altitude, is not initialized by the constructor.
     const float minimumAltitude = roll->m_float2C;
     const Vec3 lookAhead = {speed.x * 10.0f, speed.y * 10.0f, speed.z * 10.0f};
+#if DEDICATED && !defined(_MSC_VER)
+    const float heightDifference = bf2x87::store(bf2x87::wide(minimumAltitude)
+        - bf2x87::wide(info->getAltitude(lookAhead)));
+#else
     const float heightDifference = minimumAltitude - info->getAltitude(lookAhead);
+#endif
     IPIControlInfo* const controls = info->getControlInfo();
     bool wrapped = false;
     // The second argument is the local [ebp-0xA4] (zeroed 0x2C354E, read 0x2C37BB, never written);

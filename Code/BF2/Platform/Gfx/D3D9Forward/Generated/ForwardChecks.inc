@@ -275,6 +275,8 @@ static_assert(static_cast<std::uint32_t>(D3DERR_DEVICENOTRESET) == sdkv_D3DERR_D
 static_assert(static_cast<std::uint32_t>(D3DERR_NOTAVAILABLE) == sdkv_D3DERR_NOTAVAILABLE, "D3DERR_NOTAVAILABLE");
 static_assert(static_cast<std::uint32_t>(D3DERR_OUTOFVIDEOMEMORY) == sdkv_D3DERR_OUTOFVIDEOMEMORY, "D3DERR_OUTOFVIDEOMEMORY");
 static_assert(static_cast<std::uint32_t>(D3DERR_INVALIDCALL) == sdkv_D3DERR_INVALIDCALL, "D3DERR_INVALIDCALL");
+static_assert(static_cast<std::uint32_t>(D3DERR_NOTFOUND) == sdkv_D3DERR_NOTFOUND, "D3DERR_NOTFOUND");
+static_assert(static_cast<std::uint32_t>(D3DERR_MOREDATA) == sdkv_D3DERR_MOREDATA, "D3DERR_MOREDATA");
 static_assert(static_cast<std::uint32_t>(D3DERR_DRIVERINTERNALERROR) == sdkv_D3DERR_DRIVERINTERNALERROR, "D3DERR_DRIVERINTERNALERROR");
 static_assert(static_cast<std::uint32_t>(D3DX_SDK_VERSION) == sdkv_D3DX_SDK_VERSION, "D3DX_SDK_VERSION");
 static_assert(static_cast<std::uint32_t>(sub::D3DCLEAR_TARGET) == sdkv_D3DCLEAR_TARGET, "D3DCLEAR_TARGET");
@@ -296,5 +298,20 @@ static_assert(static_cast<std::uint32_t>(sub::D3DCAPS2_DYNAMICTEXTURES) == sdkv_
 static_assert(static_cast<std::uint32_t>(sub::D3DPTEXTURECAPS_POW2) == sdkv_D3DPTEXTURECAPS_POW2, "D3DPTEXTURECAPS_POW2");
 static_assert(static_cast<std::uint32_t>(sub::D3DPTEXTURECAPS_NONPOW2CONDITIONAL) == sdkv_D3DPTEXTURECAPS_NONPOW2CONDITIONAL, "D3DPTEXTURECAPS_NONPOW2CONDITIONAL");
 static_assert(static_cast<std::uint32_t>(sub::D3DX_DEFAULT) == sdkv_D3DX_DEFAULT, "D3DX_DEFAULT");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_DEFAULT_NONPOW2) == sdkv_D3DX_DEFAULT_NONPOW2, "D3DX_DEFAULT_NONPOW2");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FROM_FILE) == sdkv_D3DX_FROM_FILE, "D3DX_FROM_FILE");
 static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_NONE) == sdkv_D3DX_FILTER_NONE, "D3DX_FILTER_NONE");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_POINT) == sdkv_D3DX_FILTER_POINT, "D3DX_FILTER_POINT");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_LINEAR) == sdkv_D3DX_FILTER_LINEAR, "D3DX_FILTER_LINEAR");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_TRIANGLE) == sdkv_D3DX_FILTER_TRIANGLE, "D3DX_FILTER_TRIANGLE");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_BOX) == sdkv_D3DX_FILTER_BOX, "D3DX_FILTER_BOX");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_MIRROR_U) == sdkv_D3DX_FILTER_MIRROR_U, "D3DX_FILTER_MIRROR_U");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_MIRROR_V) == sdkv_D3DX_FILTER_MIRROR_V, "D3DX_FILTER_MIRROR_V");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_MIRROR_W) == sdkv_D3DX_FILTER_MIRROR_W, "D3DX_FILTER_MIRROR_W");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_DITHER) == sdkv_D3DX_FILTER_DITHER, "D3DX_FILTER_DITHER");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_SRGB_IN) == sdkv_D3DX_FILTER_SRGB_IN, "D3DX_FILTER_SRGB_IN");
+static_assert(static_cast<std::uint32_t>(sub::D3DX_FILTER_SRGB_OUT) == sdkv_D3DX_FILTER_SRGB_OUT, "D3DX_FILTER_SRGB_OUT");
+static_assert(static_cast<std::uint32_t>(sub::D3DXMESH_32BIT) == sdkv_D3DXMESH_32BIT, "D3DXMESH_32BIT");
+static_assert(static_cast<std::uint32_t>(sub::D3DXMESH_MANAGED) == sdkv_D3DXMESH_MANAGED, "D3DXMESH_MANAGED");
+static_assert(static_cast<std::uint32_t>(sub::D3DXMESH_SYSTEMMEM) == sdkv_D3DXMESH_SYSTEMMEM, "D3DXMESH_SYSTEMMEM");
 #endif

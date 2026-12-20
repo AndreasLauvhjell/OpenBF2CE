@@ -271,24 +271,28 @@ void AIObject::setPrimaryObject(IAIObject* /*primary*/)
 {
 }
 
+// BF2.exe 0x00824A80; folded four iterator methods. ELF 0x0841CCD0.
 IAIObject* AIObject::getSecondaryObject(int& iterator)
 {
     iterator = -1;
     return 0;
 }
 
+// BF2.exe 0x00824A80; ELF 0x0841CCE0.
 IAIObject* AIObject::getFirstSecondaryObject(int& iterator)
 {
     iterator = -1;
     return 0;
 }
 
+// BF2.exe 0x00824A80; ELF 0x0841CCF0.
 const IAIObject* AIObject::getSecondaryObject(int& iterator) const
 {
     iterator = -1;
     return 0;
 }
 
+// BF2.exe 0x00824A80; ELF 0x0841CD00.
 const IAIObject* AIObject::getFirstSecondaryObject(int& iterator) const
 {
     iterator = -1;

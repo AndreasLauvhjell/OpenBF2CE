@@ -3,6 +3,7 @@
 
 #include "UDPSocket.h"
 #include "../../../../Core/Debug.h"
+#include "../../../../Math/EventValueArithmetic.h"
 
 #if defined(_WIN32)
 #  include <winsock2.h>
@@ -62,6 +63,7 @@ bool UDPSocket::getNonLocalInterfaceList(std::vector<Address>& addresses)
 
 // Starts with an invalid socket, empty addresses, nonblocking mode and no simulated packet loss.
 // BF2VoipServer.dll 0x1000A870
+// BF2.exe 0x006AD540; bf2_w32ded.exe 0x00667830.
 UDPSocket::UDPSocket()
     : m_socket(-1)                                      // +0x04  invalid, not 0
     , m_useOwnAddress(false)                            // +0x19  send's selector
@@ -80,6 +82,7 @@ UDPSocket::UDPSocket()
 }
 
 // Closes the socket before destroying the interface.
+// BF2.exe 0x006AD6A0; dedicated PE 0x00667FC0: closesocket then handle = -1.
 UDPSocket::~UDPSocket()
 {
     close();
@@ -363,9 +366,10 @@ int UDPSocket::nameToAddress(const std::string& addressAndPort, Address* out,
         if (i)
         {
             // Unreachable while h_length is 4. Kept because the instructions are there.
-            // insert at begin, not at end (0x847E20E loads the list's _M_next).
+            // ELF 847E20E loads [list], the header passed to insert847E237.
+            // PE 6AD9D3/6AD9DF loads head then prev; dedicated 667BC3/667BCF agrees.
             std::memcpy(extra.sockaddr, &addr, 16);
-            extraAddresses->insert(extraAddresses->begin(), extra);
+            extraAddresses->push_back(extra);
         }
         else
         {
@@ -539,11 +543,15 @@ float UDPSocket::getPacketDropRatio() const
 // the ELF's unordered fcmov flags); do not substitute a min/max that changes that.
 void UDPSocket::setPacketDropRatio(float ratio)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    m_float2C = event_arithmetic::packetAcceptance(ratio);
+#else
     if (ratio > 1.0f)
         ratio = 1.0f;
     else if (ratio < 0.0f)
         ratio = 0.0f;
     m_float2C = (1.0f - ratio) * 100.0f;
+#endif
 }
 
 } // namespace io

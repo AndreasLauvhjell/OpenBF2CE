@@ -1,6 +1,7 @@
 // Acquires the nearest eligible projectile target.
 
 #include "SeekClosestTargetComp.h"
+#include "../../TickConversion.h"
 
 #include <new>
 #include <sstream>
@@ -35,6 +36,7 @@ float* const g_ignoreFriendlyTimer = Vars::getFloat("ignoreFriendlyTimer", 1.0f)
 // nevertheless zero, so a fresh template deliberately serializes `seek.reLockTime 0`.
 float defaultReLockDelay = 3.0f;
 
+// BF2.exe 0x0061A940; bf2_w32ded.exe 0x005B9F00; ELF 0x082940C0.
 SeekClosestTargetComp::SeekClosestTargetComp(SeekClosestTargetCompTemplate* objectTemplate)
     : m_refCount(1)
     , m_targetObject()
@@ -46,9 +48,9 @@ SeekClosestTargetComp::SeekClosestTargetComp(SeekClosestTargetCompTemplate* obje
     , m_template(objectTemplate)
     , m_ignoreFriendlyElapsed(0.0f)
 {
-    ProjectileComp::m_refCount = 1;
-    m_object = 0;
-    m_initObject = 0;
+    m_targetObject = WeakPtr<IObject>();
+    m_lockedVehicle = WeakPtr<IObject>();
+    m_pendingVehicle = WeakPtr<IObject>();
 }
 
 // Retail sends the unlock notification before releasing the remaining weak handles. Generated
@@ -346,14 +348,16 @@ void* SeekClosestTargetCompTemplate::queryImplementation(unsigned int classId)
 
 void SeekClosestTargetCompTemplate::setTrackingDelay(float seconds)
 {
+    // ELF 0x08294e30: FISTPLL truncates the live product.
     m_trackingDelay = seconds;
-    m_trackingDelayTick = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_trackingDelayTick = tick_conversion::unspilled(seconds);
 }
 
 void SeekClosestTargetCompTemplate::setReLockDelay(float seconds)
 {
+    // ELF 0x08294e70: FISTPLL truncates the live product.
     m_reLockDelay = seconds;
-    m_reLockDelayTick = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_reLockDelayTick = tick_conversion::unspilled(seconds);
 }
 
 void SeekClosestTargetCompTemplate::setMaxAngleLock(float degrees)

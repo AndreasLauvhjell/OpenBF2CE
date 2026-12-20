@@ -2,8 +2,11 @@
 
 // static init: ELF 0x2BC280 (__tcf_0 0x2BC2E0, _GLOBAL__I 0x2BC310): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "EntryMoveToMediumBoat.h"
+#include "../AIUtils/PlanArithmetic.h"
+#include "../AIUtils/MediumArithmetic.h"
 
 #include "BoatControl.h"
 #include "InfanteryControl.h"
@@ -34,10 +37,16 @@ namespace {
 void rotate2d(const Vec3& input, Vec3& output, float angle)
 {
     output.y = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    // The cosine is stored as a float at once; the sine stays live (ELF 0x2BB2C0).
+    const float cosine = bf2x87::libCosfStored(angle); // ELF 002BB2B5
+    plan_arithmetic::rotated(input, output, cosine, bf2x87::wide(bf2x87::libSinf(angle))); // ELF 002BB2C0
+#else
     const float cosine = cosf(angle);
     const float sine = sinf(angle);
     output.x = cosine * input.x - sine * input.z;
     output.z = sine * input.x + cosine * input.z;
+#endif
 }
 
 } // namespace
@@ -63,6 +72,10 @@ int EntryMoveToMediumBoat::getTargetId()
 // floating boats use the water level and a world-up axis.
 bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    using R=bf2x87::Real;
+#endif
     BAPAMoveTo* const moveTo = static_cast<BAPAMoveTo*>(script);
     Information* const info = informationManager->getInformation(bot->getCurrentEquipment());
     if (!info)
@@ -98,10 +111,15 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
     }
     if (done || arrived)
         return true;
+#if DEDICATED && !defined(_MSC_VER)
+    Vec2 delta;
+    const float distance=medium_arithmetic::delta(point,position2,delta);
+#else
     Vec2 delta;
     delta.x = point.x - position2.x;
     delta.y = point.y - position2.y;
     const float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+#endif
     if (distance <= 0.01f)
     {
         done = true;
@@ -113,6 +131,11 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
     Vec2 forward2;
     forward2.x = previous.m[8];
     forward2.y = previous.m[10];
+#if DEDICATED && !defined(_MSC_VER)
+    tick_arithmetic::normal2(forward2);
+    float forwardDot;
+    const float angle=medium_arithmetic::heading(delta,distance,forward2,forwardDot);
+#else
     vehiclecontrol::normalizeVec2(forward2);
     const float inverse = 1.0f / distance;
     const float targetX = inverse * delta.x;
@@ -129,17 +152,34 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
         const float sign = angle > 0.0f ? 1.0f : (0.0f > angle ? -1.0f : 0.0f);
         angle = sign * 3.141592741f - angle;
     }
+#endif
     IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+#if DEDICATED && !defined(_MSC_VER)
+    const float scaledSpeed=medium_arithmetic::scaledSpeed(forwardDot,previous.m[5],.9f);
+#else
     const float speedFactor = forwardDot < 0.2f ? 0.2f : forwardDot;
     const float scaledSpeed = speedFactor * previous.m[5] * 0.9f;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    const float speed=bf2x87::store(wide(mobile->getMaxSpeed())*wide(scaledSpeed));
+#else
     const float speed = mobile->getMaxSpeed() * scaledSpeed;
+#endif
     const double timeIncrease = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease();
     const float dt = static_cast<float>(timeIncrease);
+#if DEDICATED && !defined(_MSC_VER)
+    const float step=bf2x87::store(wide(dt)*wide(speed));
+#else
     const float step = dt * speed;
+#endif
     const float radius = mobile->getTurnRadius();
+#if DEDICATED && !defined(_MSC_VER)
+    const R limit=medium_arithmetic::limit(step,radius);
+#else
     const float limitedRadius = radius < 1.0f ? 1.0f : radius;
     const float angularStep = step / limitedRadius;
     const float limit = angularStep < 0.003926991f ? 0.003926991f : angularStep;
+#endif
     Vec3 forward;
     if (limit < 6.283185482f && std::fabs(angle) > limit)
     {
@@ -148,7 +188,11 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
         current.y = 0.0f;
         current.z = forward2.y;
         const float sign = angle > 0.0f ? 1.0f : (0.0f > angle ? -1.0f : 0.0f);
+#if DEDICATED && !defined(_MSC_VER)
+        rotate2d(current,forward,bf2x87::store(wide(sign)*limit));
+#else
         rotate2d(current, forward, sign * limit);
+#endif
     }
     else
     {
@@ -156,8 +200,23 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
         forward.y = 0.0f;
         forward.z = delta.y;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(wide(speed)*wide(timeIncrease)>wide(distance)))
+#else
     if (!(static_cast<double>(speed) * timeIncrease > static_cast<double>(distance)))
+#endif
     {
+#if DEDICATED && !defined(_MSC_VER)
+        medium_arithmetic::advance(position,delta,distance,dt,speed);
+    }
+    else if (!(distance>.5f)) {
+        position.x=bf2x87::store(wide(previous.m[8])*wide(.5f)+wide(position.x));
+        position.z=bf2x87::store(wide(.5f)*wide(previous.m[10])+wide(position.z));
+    } else {
+        position.x=bf2x87::store(wide(delta.x)+wide(position.x));
+        position.z=bf2x87::store(wide(delta.y)+wide(position.z));
+    }
+#else
         if (distance > 1e-05f)
         {
             const float invDistance = 1.0f / distance;
@@ -177,7 +236,12 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
         position.x = delta.x + position.x;
         position.z = delta.y + position.z;
     }
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    tick_arithmetic::normal3(forward);
+#else
     vehiclecontrol::normalizeVec3(forward);
+#endif
     const int equipmentType = info->getUnit()->getEquipmentType();
     if (static_cast<unsigned char>(moveTo->usesPathfinding()))
     {
@@ -197,22 +261,46 @@ bool EntryMoveToMediumBoat::execute(BotScript* script, Bot* bot, bool& ok, bool&
     const float water = terrain->getWaterLevel(position.x, position.z);
     const float lodHeight = mobile->getLodHeight();
     Vec3 right;
+#if DEDICATED && !defined(_MSC_VER)
+    if (wide(water)-wide(lodHeight)>wide(height))
+#else
     if (water - lodHeight > height)
+#endif
     {
+#if DEDICATED && !defined(_MSC_VER)
+        position.y=bf2x87::store(wide(mobile->getLodHeight())+wide(water));
+#else
         position.y = mobile->getLodHeight() + water;
+#endif
         up.x = 0.0f;
         up.y = 1.0f;
         up.z = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        right=medium_arithmetic::cross(up,forward);
+#else
         right = infantry_detail::crossInline(up, forward);
+#endif
     }
     else
     {
         LocalBoundingBox* const bounds = const_cast<LocalBoundingBox*>(physical->getLocalBoundingBox());
+#if DEDICATED && !defined(_MSC_VER)
+        position.y=bf2x87::store(wide(.5f)*wide(bounds->getSize().y)+wide(height));
+#else
         position.y = 0.5f * bounds->getSize().y + height;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        right=medium_arithmetic::crossNormal(up,forward,false);
+#else
         right = infantry_detail::crossInline(up, forward);
         vehiclecontrol::normalizeVec3(right);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        forward=medium_arithmetic::crossNormal(right,up,true);
+#else
         forward = infantry_detail::crossInline(right, up);
         vehiclecontrol::normalizeVec3(forward);
+#endif
     }
     Mat4 transformation = object->getTransformation();
     transformation.m[0] = right.x;

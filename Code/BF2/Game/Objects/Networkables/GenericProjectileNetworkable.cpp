@@ -3,6 +3,12 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/StateHistoryArithmetic.h"
+#include "../../../Physics/ObjectNetworkArithmetic.h"
+
+// Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
+// mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
+// (BF2.exe 0x4F9A26..0x4F9A35; dedicated PE 0x471E46..0x471E55).
 
 #include <cmath>
 #include <cstdio>
@@ -49,11 +55,12 @@ Vec3 projectileStatsColour()
     return c;
 }
 
-// getIsAttached - 0x8239440, 80 B, a TU-local free function in the ELF's own mangling
-// (dice::hfe::getIsAttached(IPhysicsNode*, GenericProjectile*)). "Attached" = parented (stuck to
+} // anonymous namespace
+
+// ELF 0x08239440: local dice::hfe helper. "Attached" = parented (stuck to
 // something), or physics-less, or parked out of the physics world (separate-update AND disabled).
 // setNetUpdate's apply arm refuses to teleport an attached projectile.
-bool getIsAttached(world::IPhysicsNode* node, world::GenericProjectile* projectile)
+static bool getIsAttached(world::IPhysicsNode* node, world::GenericProjectile* projectile)
 {
     typedef world::object_detail::LayoutAccess L;
     if (L::parent(projectile))
@@ -62,6 +69,8 @@ bool getIsAttached(world::IPhysicsNode* node, world::GenericProjectile* projecti
         return true;
     return node->getHasSeparatePhysicsUpdate() && !node->getEnabled();
 }
+
+namespace {
 
 // Build the identity-rotation matrix a record describes: quat -> rotation, position -> cols 12..14.
 Mat4 recordTransform(const GenericProjectileNetworkable::Record& record)
@@ -189,6 +198,23 @@ void* GenericProjectileNetworkable::queryInterface(unsigned int iid) const
 
 // Seeds pose, detonation state, replicated fields, target state, and rounded armor health.
 // Uses relative transformation when parented and absolute transformation otherwise.
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 08237926..08237A55 / 08237AAB..08237BE2.
+#define BF2_GPN_PRIME_RECORD(record, projectile) \
+    do { \
+        const Mat4& rotation=L::parent(projectile)?(projectile)->getRelativeTransformation():(projectile)->getAbsoluteTransformation(); \
+        (record).rotation.fromMat(rotation); \
+        const Mat4& position=L::parent(projectile)?(projectile)->getRelativeTransformation():(projectile)->getAbsoluteTransformation(); \
+        (record).position={position.m[12],position.m[13],position.m[14]}; \
+        (record).detonate=(projectile)->getDetonate(); \
+        (record).field1C4=(projectile)->m_dword1C4; \
+        (record).vector1CC=(projectile)->m_vector1CC; \
+        (record).hasTargetNetworkable=0; \
+        (record).targetNetworkableId=0; \
+        world::IArmorGLComp* const armor=static_cast<world::IArmorGLComp*>(L::armorComponent(projectile)); \
+        if (armor) (record).hitPointsCeil=object_network_arithmetic::ceiledHealth(armor->getHitPoints()); \
+    } while (0)
+#else
 #define BF2_GPN_PRIME_RECORD(record, projectile)                                                   \
     do                                                                                             \
     {                                                                                              \
@@ -209,6 +235,7 @@ void* GenericProjectileNetworkable::queryInterface(unsigned int iid) const
         if (primeArmor)                                                                            \
             (record).hitPointsCeil = static_cast<int>(std::ceil(primeArmor->getHitPoints()));      \
     } while (0)
+#endif
 
 // init - 0x8237870, 530 B. Bind the projectile, cache the +0x18 interface, build the ring - four
 // 80-byte records zeroed field-by-field with the quaternion seeded to identity (w = 1.0) - then
@@ -228,13 +255,20 @@ bool GenericProjectileNetworkable::init(void* object)
         ring[i].position.x = 0.0f; ring[i].position.y = 0.0f; ring[i].position.z = 0.0f;
         ring[i].rotation.x = 0.0f; ring[i].rotation.y = 0.0f; ring[i].rotation.z = 0.0f;
         ring[i].rotation.w = 1.0f;                                                // identity
+#if !(DEDICATED && !defined(_MSC_VER))
         ring[i].detonate = 0;
         ring[i].field1C4 = 0;
+#endif
         ring[i].vector1CC.x = 0.0f; ring[i].vector1CC.y = 0.0f; ring[i].vector1CC.z = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 082378F4..08237903 clears velocity scratch, not the wire-only tail.
+        ring[i].predictVelocity={0,0,0};
+#else
         ring[i].hitPointsCeil = 0;
         ring[i].hasTargetNetworkable = 0;
         ring[i].targetNetworkableId = 0;
         // predictVelocity (+0x38..+0x40) deliberately untouched - the ELF's loop skips it.
+#endif
     }
     m_records = ring;                                                             // +0x54
     m_predictTime = -1.0f;                                                        // +0x58
@@ -271,17 +305,23 @@ void GenericProjectileNetworkable::setGhostActive(bool active)
     m_ghostActive = active;                          // +0x0C
 }
 
+// BF2.exe 0x0054D4B0; dedicated PE 0x004D9EF0; ELF 0x0823AB00.
 unsigned int GenericProjectileNetworkable::getMinimumBitSize() const
 {
     return 20;
 }
 
 // the house average, over the 80-byte stride.
-float GenericProjectileNetworkable::getAverageUpdateDeltaTime() const
+io::UpdateInterval GenericProjectileNetworkable::getAverageUpdateDeltaTime() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!m_count) return bf2x87::wide(0);
+    return state_history_arithmetic::interval(m_records[m_head].time,m_records[m_tail].time,static_cast<unsigned>(m_count));
+#else
     if (m_count == 0)
         return 0.0f;
     return (m_records[m_head].time - m_records[m_tail].time) / static_cast<float>(m_count);
+#endif
 }
 
 // the house ring search (byte-identical mechanics to SoldierNetworkable's).
@@ -337,12 +377,18 @@ void GenericProjectileNetworkable::updateStateMask(unsigned int* stateMask)
         if (std::memcmp(&rec->rotation, &prev->rotation, 0x10) != 0)
             *stateMask |= 0x1;
 
+#if DEDICATED && !defined(_MSC_VER)
+        const Mat4& position=L::parent(m_object)?m_object->getRelativeTransformation():m_object->getAbsoluteTransformation();
+        rec->position={position.m[12],position.m[13],position.m[14]};
+        const bool same=object_network_arithmetic::unchanged(rec->position,prev->position);
+#else
         rec->position.x = transform.m[12];
         rec->position.y = transform.m[13];
         rec->position.z = transform.m[14];
         const bool same = std::fabs(rec->position.x - prev->position.x) <= eps
                        && std::fabs(rec->position.y - prev->position.y) <= eps
                        && std::fabs(rec->position.z - prev->position.z) <= eps;
+#endif
         if (!same)
             *stateMask |= 0x2;
     }
@@ -378,9 +424,13 @@ void GenericProjectileNetworkable::updateStateMask(unsigned int* stateMask)
 
     rec->vector1CC = projectile->m_vector1CC;
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const bool same=object_network_arithmetic::unchanged(rec->vector1CC,prev->vector1CC);
+#else
         const bool same = std::fabs(rec->vector1CC.x - prev->vector1CC.x) <= eps
                        && std::fabs(rec->vector1CC.y - prev->vector1CC.y) <= eps
                        && std::fabs(rec->vector1CC.z - prev->vector1CC.z) <= eps;
+#endif
         if (!same)
             *stateMask |= 0x4;
     }
@@ -389,7 +439,11 @@ void GenericProjectileNetworkable::updateStateMask(unsigned int* stateMask)
         static_cast<world::ArmorGLComp*>(L::armorComponent(projectile));
     if (armor)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        rec->hitPointsCeil=object_network_arithmetic::ceiledHealth(armor->getHitPoints());
+#else
         rec->hitPointsCeil = static_cast<int>(std::ceil(armor->getHitPoints()));
+#endif
         if (rec->hitPointsCeil != prev->hitPointsCeil)
             *stateMask |= 0x10;
     }
@@ -450,7 +504,11 @@ bool GenericProjectileNetworkable::getNetUpdate(io::BitStream& stream, io::BaseL
             {
                 unsigned int sign = 1;
                 stream.writeBits(&sign, 1);
+#if DEDICATED && !defined(_MSC_VER)
+                unsigned int magnitude=0u-static_cast<unsigned>(value);
+#else
                 unsigned int magnitude = static_cast<unsigned int>(-value);
+#endif
                 stream.writeBits(&magnitude, 15);
             }
             else
@@ -478,22 +536,47 @@ bool GenericProjectileNetworkable::getNetUpdate(io::BitStream& stream, io::BaseL
     if (armor && (mask & 0x10))
     {
         // the DON five-call range idiom, in the shipped call order
+#if DEDICATED && !defined(_MSC_VER)
+        namespace a=object_network_arithmetic;
+        const int wreck=a::truncated(armor->getMaxWreckHitPoints());
+        const int value=a::addInteger(rec->hitPointsCeil,wreck);
+        const int negative=a::truncated(-armor->getMaxWreckHitPoints());
+        const int positive=a::truncated(armor->getMaxWreckHitPoints());
+        const int lower=a::addInteger(negative,positive);
+        const int maximum=a::truncated(armor->getMaxHitPoints());
+        const int wreckMaximum=a::truncated(armor->getMaxWreckHitPoints());
+        const int upper=a::addInteger(maximum,wreckMaximum);
+        if (static_cast<unsigned>(value)>=static_cast<unsigned>(lower)&&static_cast<unsigned>(value)<=static_cast<unsigned>(upper))
+#else
         const int value = rec->hitPointsCeil + static_cast<int>(armor->getMaxWreckHitPoints());
         const int lower = static_cast<int>(-armor->getMaxWreckHitPoints())
                         + static_cast<int>( armor->getMaxWreckHitPoints());
         const int upper = static_cast<int>( armor->getMaxHitPoints())
                         + static_cast<int>( armor->getMaxWreckHitPoints());
         if (value >= lower && value <= upper)
+#endif
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned int range=static_cast<unsigned>(upper)-static_cast<unsigned>(lower);
+#else
             const unsigned int range = static_cast<unsigned int>(upper - lower);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned bits=a::rangeBits(range);
+#else
             unsigned int bits = 0;
             if (range != 0xFFFFFFFFu)
             {
                 do
                     ++bits;
-                while (range + 1 > (1u << bits) - 1);
+                while (range + 1 > (1u << (bits & 31u)) - 1);
             }
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+            unsigned int scratch=static_cast<unsigned>(value)-static_cast<unsigned>(lower);
+#else
             unsigned int scratch = static_cast<unsigned int>(value - lower);
+#endif
             stream.writeBits(&scratch, bits);
         }
         else
@@ -603,21 +686,40 @@ void GenericProjectileNetworkable::setNetUpdate(io::BitStream& stream, float upd
     if (armor && (mask & 0x10))
     {
         // the mirror of the sender's five-call bounds, in the shipped call order
+#if DEDICATED && !defined(_MSC_VER)
+        namespace a=object_network_arithmetic;
+        const int negative=a::truncated(-armor->getMaxWreckHitPoints());
+        const int positive=a::truncated(armor->getMaxWreckHitPoints());
+        const int lower=a::addInteger(negative,positive);
+        const int maximum=a::truncated(armor->getMaxHitPoints());
+        const int wreckMaximum=a::truncated(armor->getMaxWreckHitPoints());
+        const unsigned range=static_cast<unsigned>(a::addInteger(maximum,wreckMaximum))-static_cast<unsigned>(lower);
+#else
         const int lower = static_cast<int>(-armor->getMaxWreckHitPoints())
                         + static_cast<int>( armor->getMaxWreckHitPoints());
         const int range = static_cast<int>( armor->getMaxHitPoints())
                         + static_cast<int>( armor->getMaxWreckHitPoints()) - lower;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        const unsigned bits=a::rangeBits(range);
+#else
         unsigned int bits = 0;
         if (range != -1)
         {
             do
                 ++bits;
-            while (static_cast<unsigned int>(range) + 1 > (1u << bits) - 1);
+            while (static_cast<unsigned int>(range) + 1 > (1u << (bits & 31u)) - 1);
         }
+#endif
         unsigned int raw = 0;
         stream.readBits(&raw, bits);
+#if DEDICATED && !defined(_MSC_VER)
+        const int wreck=a::truncated(armor->getMaxWreckHitPoints());
+        rec->hitPointsCeil=a::subtractInteger(a::addInteger(static_cast<int>(raw),lower),wreck);
+#else
         rec->hitPointsCeil = static_cast<int>(raw) + lower
                            - static_cast<int>(armor->getMaxWreckHitPoints());
+#endif
     }
 
     if (stream.hasError())
@@ -659,6 +761,9 @@ void GenericProjectileNetworkable::setNetUpdate(io::BitStream& stream, float upd
 
             if (physicsNode)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                stopPhysicsNode(physicsNode);
+#else
                 world::PointPhysicsNode* const node =
                     static_cast<world::PointPhysicsNode*>(physicsNode);
                 Vec3 zero;
@@ -669,6 +774,7 @@ void GenericProjectileNetworkable::setNetUpdate(io::BitStream& stream, float upd
                 node->setRotationalAcceleration(zero);                // +0x7C
                 node->setRotationalFriction(zero);                    // +0x84
                 node->setPositionalFriction(zero);                    // +0x80
+#endif
             }
         }
     }
@@ -719,7 +825,11 @@ void GenericProjectileNetworkable::setNetUpdate(io::BitStream& stream, float upd
     }
 
     if (armor && (mask & 0x10))
+#if DEDICATED && !defined(_MSC_VER)
+        armor->setHitPoints(bf2x87::store(bf2x87::wide(rec->hitPointsCeil)));
+#else
         armor->setHitPoints(static_cast<float>(rec->hitPointsCeil));
+#endif
 }
 
 // Predicts the networked projectile at time and blends a local projectile into that trajectory.
@@ -764,11 +874,21 @@ void GenericProjectileNetworkable::predict(float time)
     if (localProjectile)
     {
         const float now = static_cast<float>(g_system->getExactTime());           // ELF +0x18
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::greater(bf2x87::add(bf2x87::wide(*g_localPredictionMinDelay),bf2x87::wide(localProjectile->m_exactLaunchTime)),bf2x87::wide(now)))
+#else
         if (*g_localPredictionMinDelay + localProjectile->m_exactLaunchTime > now)
+#endif
             return;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace a=object_network_arithmetic;
+    const float lerpTime=store(mul(wide(1000),wide(*g_localPredictionLerpTime)));
+#else
     const float lerpTime = 1000.0f * *g_localPredictionLerpTime;                  // ms
+#endif
     if (m_predictTime < 0.0f)
     {
         m_predictTime = time;
@@ -790,7 +910,11 @@ void GenericProjectileNetworkable::predict(float time)
             localProjectile->m_interpolationProxyWeak = incoming;
         }
     }
+#if DEDICATED && !defined(_MSC_VER)
+    const float blend=store(div(sub(wide(time),wide(m_predictTime)),wide(lerpTime)));
+#else
     const float blend = (time - m_predictTime) / lerpTime;
+#endif
 
     switch (m_networkableInfo->getPredictionMode())                                // vptr +0x24
     {
@@ -805,9 +929,13 @@ void GenericProjectileNetworkable::predict(float time)
 
     case io::PMLinear:
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const double predictTime=storeDouble(sub(wide(time),wide(static_cast<std::uint64_t>(static_cast<unsigned>(io::networkManager->getInterpolationTime())))));
+#else
         const double predictTime = static_cast<double>(time)
             - static_cast<double>(
                   static_cast<unsigned int>(io::networkManager->getInterpolationTime()));   // +0x50
+#endif
         float deltaTime = 0.0f;
 
         if (physicsNode && physicsNode->getIsMobile())                             // ELF +0x134
@@ -816,6 +944,11 @@ void GenericProjectileNetworkable::predict(float time)
             if (static_cast<unsigned int>(m_count) > 1u)
             {
                 const Record& prev = m_records[(static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask()];
+#if DEDICATED && !defined(_MSC_VER)
+                const Real span=sub(wide(rec.time),wide(prev.time));
+                deltaTime=store(span);
+                rec.predictVelocity=a::velocity(rec.position,prev.position,span);
+#else
                 deltaTime = rec.time - prev.time;
                 if (deltaTime > 0.0f)
                 {
@@ -830,6 +963,7 @@ void GenericProjectileNetworkable::predict(float time)
                     rec.predictVelocity.y = 0.0f;
                     rec.predictVelocity.z = 0.0f;
                 }
+#endif
             }
             else
             {
@@ -856,12 +990,24 @@ void GenericProjectileNetworkable::predict(float time)
         if (predictTime > rec.time)
         {
             // extrapolate, at most extrapolationTime ms past the newest record
+#if DEDICATED && !defined(_MSC_VER)
+            const Real over=sub(wide(predictTime),wide(rec.time));
+#else
             const double over = predictTime - rec.time;
+#endif
             const unsigned int extrapolationTime =
                 static_cast<unsigned int>(io::networkManager->getExtrapolationTime());   // +0x54
+#if DEDICATED && !defined(_MSC_VER)
+            if (greaterEqual(wide(static_cast<std::uint64_t>(extrapolationTime)),over))
+#else
             if (static_cast<double>(extrapolationTime) >= over)
+#endif
             {
                 if (deltaTime == 0.0f)
+#if DEDICATED && !defined(_MSC_VER)
+                    deltaTime=store(wide(static_cast<std::uint64_t>(extrapolationTime)));
+                const Vec3 position=a::extrapolateMotion(rec.position,rec.predictVelocity,store(wide(predictTime)),rec.time,wide(deltaTime));
+#else
                     deltaTime = static_cast<float>(extrapolationTime);
                 const float fraction =
                     (static_cast<float>(predictTime) - rec.time) / deltaTime;
@@ -870,6 +1016,7 @@ void GenericProjectileNetworkable::predict(float time)
                 position.x = rec.position.x + rec.predictVelocity.x * span * fraction;
                 position.y = rec.position.y + rec.predictVelocity.y * span * fraction;
                 position.z = rec.position.z + rec.predictVelocity.z * span * fraction;
+#endif
                 applyTransform(projectile, rec.rotation, position);
                 break;
             }
@@ -882,12 +1029,21 @@ void GenericProjectileNetworkable::predict(float time)
             if (deltaTime < 500.0f
                 && findEmbracingIndices(static_cast<float>(predictTime), &lo, &hi))
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const Real span=sub(wide(m_records[hi].time),wide(m_records[lo].time));
+                deltaTime=store(span);
+#else
                 deltaTime = m_records[hi].time - m_records[lo].time;
+#endif
                 if (deltaTime > 0.0f && deltaTime < 500.0f)
                 {
+#if DEDICATED && !defined(_MSC_VER)
+                    const float fraction=store(greaterEqual(wide(1),span)?wide(1):div(sub(wide(store(wide(predictTime))),wide(m_records[lo].time)),span));
+#else
                     const float fraction = (deltaTime <= 1.0f)
                         ? 1.0f
                         : (static_cast<float>(predictTime) - m_records[lo].time) / deltaTime;
+#endif
 
                     Quat rotation;
                     rotation.x = 0.0f; rotation.y = 0.0f; rotation.z = 0.0f; rotation.w = 1.0f;
@@ -896,9 +1052,15 @@ void GenericProjectileNetworkable::predict(float time)
                     const Vec3& from = m_records[lo].position;
                     const Vec3& to   = m_records[hi].position;
                     Vec3 position;
+#if DEDICATED && !defined(_MSC_VER)
+                    position.x=a::interpolate(from.x,to.x,fraction);
+                    position.y=a::interpolate(from.y,to.y,fraction);
+                    position.z=a::interpolate(from.z,to.z,fraction);
+#else
                     position.x = from.x + (to.x - from.x) * fraction;
                     position.y = from.y + (to.y - from.y) * fraction;
                     position.z = from.z + (to.z - from.z) * fraction;
+#endif
                     applyTransform(projectile, rotation, position);
                     break;
                 }
@@ -947,9 +1109,15 @@ void GenericProjectileNetworkable::predict(float time)
 
         const Vec3& networkPosition = projectile->getAbsolutePosition();
         Vec3 position;
+#if DEDICATED && !defined(_MSC_VER)
+        position.x=a::interpolate(proxyPosition.x,networkPosition.x,blend);
+        position.y=a::interpolate(proxyPosition.y,networkPosition.y,blend);
+        position.z=a::interpolate(proxyPosition.z,networkPosition.z,blend);
+#else
         position.x = proxyPosition.x + (networkPosition.x - proxyPosition.x) * blend;
         position.y = proxyPosition.y + (networkPosition.y - proxyPosition.y) * blend;
         position.z = proxyPosition.z + (networkPosition.z - proxyPosition.z) * blend;
+#endif
 
         if (world::IPhysicsNode* const node =
                 static_cast<world::IPhysicsNode*>(L::physicsNode(localProjectile)))

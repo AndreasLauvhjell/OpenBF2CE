@@ -30,6 +30,7 @@ ReplenishDetonationComp::ReplenishDetonationComp(
 {
 }
 
+// BF2.exe 0x00619560; dedicated PE 0x005B8890: deleting form with member/base cleanup inlined.
 ReplenishDetonationComp::~ReplenishDetonationComp() {}
 
 void ReplenishDetonationComp::addRef() { ++m_refCount; }

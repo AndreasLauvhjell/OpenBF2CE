@@ -144,18 +144,6 @@ const unsigned int& carrierDepthFront(const renddx9abi::HostDisplayMode& carrier
     return *renddx9abi::hostDepthFirst(carrier);
 }
 
-// Copies display-mode scalars (0x4547F0 skips the pad byte) and assigns both lists.
-void assignDisplayMode(renddx9abi::HostDisplayMode& carrier, const RendererDisplayMode& mode)
-{
-    carrier.width     = mode.width;
-    carrier.height    = mode.height;
-    carrier.refreshHz = mode.refresh;
-    carrier.bpp       = mode.bpp;
-
-    carrier.depthFormats.assign(mode.depthFormats.begin(), mode.depthFormats.end());
-    carrier.multiSamples.assign(mode.multiSample.begin(), mode.multiSample.end());
-}
-
 } // anonymous namespace
 
 // BF2.exe 0x00453060.
@@ -233,7 +221,7 @@ bool BF2Render::init()
     const int height       = settings->intGet("GSWindowSizeY", 600);
 
     if (!m_window->isCreated()
-        && !m_window->createFromSettings(title.str(), width, height,
+        && !m_window->open(title.str(), width, height,
                                          fullscreen, fullscreen, -1))
         return false;
 
@@ -241,14 +229,14 @@ bool BF2Render::init()
 
     m_displayModeCarrier = new renddx9abi::HostDisplayMode();
     m_displayModeCarrier->fullscreen = fullscreen ? 1 : 0;
-    m_displayModeCarrier->width       = static_cast<unsigned short>(width);
-    m_displayModeCarrier->height      = static_cast<unsigned short>(height);
-    m_displayModeCarrier->refreshHz   = static_cast<unsigned short>(
+    m_displayModeCarrier->mode.width       = static_cast<unsigned short>(width);
+    m_displayModeCarrier->mode.height      = static_cast<unsigned short>(height);
+    m_displayModeCarrier->mode.refresh   = static_cast<unsigned short>(
         settings->intGet("GSRefresh", 85));
-    m_displayModeCarrier->bpp         = 32;
+    m_displayModeCarrier->mode.bpp         = 32;
     m_displayModeCarrier->vsync       = 0;
 
-    m_displayModeCarrier->depthFormats.push_back(75u); // D3DFMT_D24S8
+    m_displayModeCarrier->mode.depthFormats.push_back(75u); // D3DFMT_D24S8
     m_displayModeCarrier->windows.push_back(
         reinterpret_cast<void*>(m_window->getHwnd()));
 
@@ -420,22 +408,22 @@ unsigned int BF2Render::toggleFullscreen()
     // predate profile application; use the renderer's applied mode and AA, then resize the
     // host before Reset so its drawable, pointer mapping and restored window agree.
     dx9rend::prepareMacFullscreenMode(m_renderer, *m_displayModeCarrier);
-    m_window->resizeClient(m_displayModeCarrier->width, m_displayModeCarrier->height);
+    m_window->resize(m_displayModeCarrier->mode.width, m_displayModeCarrier->mode.height);
     eventManager->postEvent(static_cast<EventCategory>(11), 3, 0, 0.0f);
 #endif
     m_renderer->setDisplayMode(*m_displayModeCarrier);                          // +0x10
 #if defined(__APPLE__)
     // [CHOSEN, not recovered] As on video-options apply, notify menu layout after Reset.
     // The retail toggle event below does not reach BF2Engine's resolution handler.
-    unsigned int packedSize = (static_cast<unsigned int>(m_displayModeCarrier->width) << 16)
-                              | m_displayModeCarrier->height;
+    unsigned int packedSize = (static_cast<unsigned int>(m_displayModeCarrier->mode.width) << 16)
+                              | m_displayModeCarrier->mode.height;
     eventManager->postEvent(static_cast<EventCategory>(11), 2, &packedSize, 0.0f);
 #endif
 
     settings->boolSet(std::string("GSFullScreen"),                              // +0x54
                       reinterpret_cast<const bool&>(m_displayModeCarrier->fullscreen));
 
-    long long payload = static_cast<int>(m_displayModeCarrier->height);         // movzx / cdq
+    long long payload = static_cast<int>(m_displayModeCarrier->mode.height);         // movzx / cdq
     return eventManager->postEvent(static_cast<EventCategory>(11), 1,          // ECRenderer,
                                    &payload, 0.0f);                             //   REToggleFullscreen
 }
@@ -470,20 +458,20 @@ void BF2Render::setDisplayMode(int index)
     }
 
     const unsigned int depthFormat = carrierDepthFront(*m_displayModeCarrier);
-    assignDisplayMode(*m_displayModeCarrier, rendererModeAt(modes, index));
-    m_displayModeCarrier->depthFormats.clear();
-    m_displayModeCarrier->depthFormats.push_back(depthFormat);
-    m_displayModeCarrier->multiSamples.clear();
+    m_displayModeCarrier->mode = rendererModeAt(modes, index);
+    m_displayModeCarrier->mode.depthFormats.clear();
+    m_displayModeCarrier->mode.depthFormats.push_back(depthFormat);
+    m_displayModeCarrier->mode.multiSample.clear();
 
-    m_window->resizeClient(m_displayModeCarrier->width,                         // +0x44
-                           m_displayModeCarrier->height);
+    m_window->resize(m_displayModeCarrier->mode.width,                         // +0x44
+                           m_displayModeCarrier->mode.height);
     m_renderer->setDisplayMode(*m_displayModeCarrier);                          // +0x10
     m_displayModeIndex = index;
 
     // `shl ecx, 10h / add ecx, edx` (0x454A27..0x454A2A). Unsigned here only so a width above
     // 0x7FFF cannot overflow a signed shift; the dword is bit-identical.
-    unsigned int packed = (static_cast<unsigned int>(m_displayModeCarrier->width) << 16)
-                        + m_displayModeCarrier->height;
+    unsigned int packed = (static_cast<unsigned int>(m_displayModeCarrier->mode.width) << 16)
+                        + m_displayModeCarrier->mode.height;
     eventManager->postEvent(static_cast<EventCategory>(11), 2, &packed, 0.0f); // ECRenderer,
 }                                                                               //   REChangeResolution
 

@@ -9,6 +9,7 @@ namespace dice { namespace hfe { namespace io {
 
 // mode, table, refcount 1, the retained source, then the helper for the mode. A helper
 // whose open fails is destroyed and left null, so the stream simply cannot read (or write).
+// BF2.exe 0x006B5620; dedicated PE 0x0066C9F0; ELF C2 0x0848CF20.
 ZStream::ZStream(IStream* source, ZStreamMode mode)
     : m_refCount(1), m_mode(mode), m_source(source), m_reader(0), m_writer(0)
 {
@@ -29,6 +30,7 @@ ZStream::ZStream(IStream* source, ZStreamMode mode)
 }
 
 // the writer is closed and freed first, then the reader, then the source released.
+// BF2.exe 0x006B5480; dedicated PE 0x0066C8A0; ELF D2 0x0848D120.
 ZStream::~ZStream()
 {
     if (m_writer) {

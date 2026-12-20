@@ -16,6 +16,7 @@ IkTemplateComponent::IkTemplateComponent()
     m_rotationLeft.m[0] = m_rotationLeft.m[5] = m_rotationLeft.m[10] = m_rotationLeft.m[15] = 1.0f;
     m_rotationRight.m[0] = m_rotationRight.m[5] = m_rotationRight.m[10] = m_rotationRight.m[15] = 1.0f;
 }
+// BF2.exe 0x00640D40; bf2_w32ded.exe 0x005F8E50; ELF 0x081E6DB0.
 IkTemplateComponent::~IkTemplateComponent() {}
 void IkTemplateComponent::addRef() { ++m_refCount; }
 int IkTemplateComponent::getRef() { return m_refCount; }

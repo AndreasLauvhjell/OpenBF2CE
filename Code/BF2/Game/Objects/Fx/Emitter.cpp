@@ -6,6 +6,8 @@
 // Source path is attested by __FILE__; the original TU also contains EmitterTemplate.
 
 #include "Emitter.h"
+#include "../../../Platform/X87Compat.h"
+#include "../../../Core/RandomSample.h"
 #include "EffectBundle.h"                                   // g_effectsDisabled, add/decNumEmittersPlaying,
                                                             // m_fovOverride (EffectBundle befriends Emitter)
 #include "../TemplateLeaves.h"                              // EmitterTemplate
@@ -224,25 +226,51 @@ typedef object_detail::LayoutAccess L;
 
 // Samples the distribution using the shared generator; unit draws lie in (0,1].
 // [PLATFORM] Relative distributions draw sign before value on the client, after value in the ELF.
-// This follows client order; dedicated factories do not instantiate emitters.
+// Dedicated factories refuse emitters, but the dedicated image still contains these bodies.
 float unitDraw(Random& random)
 {
     return static_cast<float>((static_cast<int>(random.getRaw() | 0x80u) >> 7) + 1) * 0.000000059604645f;
 }
 
-float sampleDistribution(const RandomDistribution& distribution, Random& random)
+RandomSample sampleDistribution(const RandomDistribution& distribution, Random& random)
 {
+#if !DEDICATED
     const float sign = (distribution.relative && unitDraw(random) <= 0.5f) ? -1.0f : 1.0f;
-    float result;
+#endif
+    RandomSample result;
     switch (distribution.distribution)
     {
     case CRD_NONE:        result = distribution.value; break;
     case CRD_UNIFORM:     result = distribution.value + (distribution.variation - distribution.value) * unitDraw(random); break;
-    case CRD_EXPONENTIAL: result = -distribution.value * std::log(unitDraw(random)); break;
-    case CRD_NORMAL:      result = distribution.value + random.getNormal() * distribution.variation; break;
+    case CRD_EXPONENTIAL:
+#if DEDICATED
+        result = -distribution.value *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogStoredFloat // ELF calls 081FE7E3 / 081FE90A / 081FEB80 / 081FEC67 / 081FEFA0 / 081FF084 / 081FF133 / 081FF217
+#else
+std::log
+#endif
+(unitDraw(random));
+#else
+        // BF2.exe's 19 emitter sites call 0x005E7360; FYL2X is unspilled.
+        result = static_cast<float>(-static_cast<double>(distribution.value)
+            * std::log(static_cast<double>(unitDraw(random))));
+#endif
+        break;
+    case CRD_NORMAL:      result = normalSample(random, distribution.value, distribution.variation); break;
     default:              result = 0.0f; break;
     }
+#if DEDICATED
+    // ELF 0x081FE64D/0x081FEB38/0x081FEDEB: relative samples spill before the sign draw.
+    if (distribution.relative)
+    {
+        const float rounded = bf2x87::store(result);
+        return bf2x87::wide(unitDraw(random) <= 0.5f ? -rounded : rounded);
+    }
+    return result;
+#else
     return result * sign;
+#endif
 }
 
 #if !DEDICATED
@@ -380,10 +408,33 @@ void Emitter::init()
 }
 
 // Returns seconds per particle from sampled intensity, lifetime curve and speed scaling.
-// Near-zero/nonfinite intensity returns 100; otherwise returns the absolute reciprocal.
+// Near-zero intensity returns 100. A nonfinite product substitutes intensity 100
+// before taking the absolute reciprocal.
 // Test the double product for finiteness before float rounding and preserve NaN comparison behavior.
 float Emitter::calcInvItensity(const EmitterTemplate* objectTemplate, float speed) const
 {
+#if DEDICATED
+    using namespace bf2x87;
+    // ELF 0x081FE590..0x081FE743: the normal sample survives through the curve
+    // products; only the speed factor, fractional index and final intensity spill.
+    const float speedFactor = quietGreater(wide(FLT_EPSILON), wide(objectTemplate->m_intensityAtSpeed))
+        ? 1.0f : store(div(wide(speed), wide(objectTemplate->m_intensityAtSpeed)));
+    Real t = div(wide(m_age), wide(m_timeToLive));
+    if (quietGreater(t, wide(1.0f))) t = wide(1.0f);
+    const Real scaled = mul(t, wide(100.0f));
+    const int index = toIntTruncate(wide(store(scaled)));
+    const float fraction = store(sub(scaled, wide(index)));
+    const Real sampled = sampleDistribution(objectTemplate->m_intensity, Rand);
+    const Real curve = add(
+        mul(sub(wide(1.0f), wide(fraction)), wide(objectTemplate->m_intensityOverTime.m_samples[index])),
+        mul(wide(fraction), wide(objectTemplate->m_intensityOverTime.m_samples[index + 1])));
+    const Real product = mul(mul(sampled, curve), wide(speedFactor));
+    const double finiteArgument = storeDouble(product);
+    float intensity = store(product);
+    if (!std::isfinite(finiteArgument)) intensity = 100.0f;
+    if (quietGreater(wide(FLT_EPSILON), bf2x87::abs(wide(intensity)))) return 100.0f;
+    return store(bf2x87::abs(div(wide(1.0f), wide(intensity))));
+#else
     const float speedFactor = objectTemplate->m_intensityAtSpeed < FLT_EPSILON
                             ? 1.0f : speed / objectTemplate->m_intensityAtSpeed;
     float t = m_age / m_timeToLive;
@@ -402,6 +453,7 @@ float Emitter::calcInvItensity(const EmitterTemplate* objectTemplate, float spee
     if (std::fabs(intensity) < FLT_EPSILON)
         return 100.0f;
     return std::fabs(1.0f / intensity);
+#endif
 }
 
 // handleVisualUpdate - ELF 0x81FE990 (55 B) / BF2.exe 0x647AE0 (84 B). The first child's geometry is
@@ -533,8 +585,8 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
             handleMessage(static_cast<TemplateMessage>(1), 0, false);
             return;
         }
-        m_delay = sampleDistribution(t->m_delay, Rand);
-        m_timeToLive = sampleDistribution(t->m_timeToLive, Rand);
+        m_delay = static_cast<float>(sampleDistribution(t->m_delay, Rand));
+        m_timeToLive = static_cast<float>(sampleDistribution(t->m_timeToLive, Rand));
         if (m_timeToLive < 0.01f)                   // ds:0x892ADC, NaN kept
             m_timeToLive = 0.01f;
         m_age = 0.0f;
@@ -621,9 +673,7 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
             // Spawn point: this emission's share of the frame's travel (0x647CC0, a + b * s), then the
             // relative offsets along the same axes, then the distance its own velocity covers.
             const float along = emitOffset * inverseDeltaTime;
-            position.x = travel.x * along + m_lastPosition.x;
-            position.y = travel.y * along + m_lastPosition.y;
-            position.z = travel.z * along + m_lastPosition.z;
+            position.setScaledSum(m_lastPosition, travel, along);
             const float relativeDof = sampleDistribution(t->m_relativePosition[0], Rand);    // +0x4D0
             position.x = transform.m[8] * relativeDof + position.x;
             position.y = transform.m[9] * relativeDof + position.y;
@@ -823,8 +873,13 @@ void Emitter::handleMessage(TemplateMessage message, IPlayer* /*player*/, bool /
             if (m_particleTemplate)
                 updateFlags(0x3800, 1);     // updates + visual + frame updates on, the disabled bit off
         }
-        m_delay = sampleDistribution(t->m_delay, Rand);
-        m_timeToLive = sampleDistribution(t->m_timeToLive, Rand);
+#if DEDICATED && !defined(_MSC_VER)
+        m_delay = bf2x87::store(sampleDistribution(t->m_delay, Rand)); // ELF 081FEE4D
+        m_timeToLive = bf2x87::store(sampleDistribution(t->m_timeToLive, Rand)); // ELF 081FEEEB
+#else
+        m_delay = static_cast<float>(sampleDistribution(t->m_delay, Rand));
+        m_timeToLive = static_cast<float>(sampleDistribution(t->m_timeToLive, Rand));
+#endif
         m_startTime = static_cast<float>(g_system->getExactTime());
         m_age = 0.0f;
         m_nextEmitTime = 0.0f;
@@ -861,7 +916,11 @@ void Emitter::handleMessage(TemplateMessage message, IPlayer* /*player*/, bool /
             static_cast<EffectBundle*>(getParent())->decNumEmittersPlaying();
         if (t->m_looping)
         {
-            m_timeToLive = sampleDistribution(t->m_timeToLive, Rand);
+#if DEDICATED && !defined(_MSC_VER)
+            m_timeToLive = bf2x87::store(sampleDistribution(t->m_timeToLive, Rand)); // ELF 081FEB10
+#else
+            m_timeToLive = static_cast<float>(sampleDistribution(t->m_timeToLive, Rand));
+#endif
             m_nextEmitTime = 0.0f;
             return;
         }

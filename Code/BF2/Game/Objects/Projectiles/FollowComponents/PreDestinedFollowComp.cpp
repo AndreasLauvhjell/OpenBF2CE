@@ -1,6 +1,7 @@
 // Delayed artillery ballistic tracing.
 
 #include "PreDestinedFollowComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <new>
 #include <sstream>
@@ -47,6 +48,7 @@ PreDestinedFollowComp::PreDestinedFollowComp(PreDestinedFollowCompTemplate* obje
 
 // Generated list/WeakPtr/base destruction is exactly the ELF D2/D1 pair at 0x8297E50/0x8297EC0
 // and PE 0x5BB760. The target's control block is released after the debug list is destroyed.
+// BF2.exe 0x0061C280; dedicated PE 0x005BBB60: deleting form with member/base cleanup inlined.
 PreDestinedFollowComp::~PreDestinedFollowComp() {}
 
 void PreDestinedFollowComp::addRef() { ++m_refCount; }
@@ -153,7 +155,9 @@ bool PreDestinedFollowComp::followTarget(IObject* target, float)
         if (++m_debugPointCounter > 5)
         {
             m_debugPointCounter = 0;
-            m_debugPoints.insert(m_debugPoints.begin(), m_initObject->getAbsolutePosition());
+            // ELF 82982CE..82982EC inserts before the header; BF2.exe 61C38C
+            // calls push_back 61C1D0 (head, head->prev): oldest point first.
+            m_debugPoints.push_back(m_initObject->getAbsolutePosition());
         }
 #if !DEDICATED
         // BF2.exe 0x0061C391..0x0061C484: only subsequent follow updates
@@ -180,6 +184,7 @@ bool PreDestinedFollowComp::followTarget(IObject* target, float)
     {
         IPhysicsNode* const node = static_cast<IPhysicsNode*>(
             object_detail::LayoutAccess::physicsNode(m_initObject));
+#if DEDICATED && !defined(_MSC_VER)
         const Vec3 currentSpeed = node->getPositionalSpeed();
         const Vec3& currentPosition = m_initObject->getAbsolutePosition();
         const Vec3 startPosition = projectile->getStartPos();
@@ -187,19 +192,31 @@ bool PreDestinedFollowComp::followTarget(IObject* target, float)
                                  currentPosition.y - startPosition.y,
                                  currentPosition.z - startPosition.z };
 
-        const float elapsed =
-            static_cast<float>(WorldPref::getWorldTime()) - m_launchWorldTime;
-        const Vec3 predictedSpeed = { m_launchSpeed.x,
-                                      m_launchSpeed.y + gravity * elapsed,
-                                      m_launchSpeed.z };
-        const Vec3 predictedTravel = { m_launchSpeed.x * elapsed,
-                                       m_launchSpeed.y * elapsed
-                                           + elapsed * elapsed * gravity * 0.5f,
-                                       m_launchSpeed.z * elapsed };
+        // ELF 0x08298238..0x082982AB spills world time, keeps elapsed
+        // live, and stores predicted speed before the travel expression.
+        const auto elapsed = bf2x87::sub(bf2x87::wide(static_cast<float>(WorldPref::getWorldTime())),
+                                         bf2x87::wide(m_launchWorldTime));
+        const Vec3 predictedSpeed = {m_launchSpeed.x,
+            bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(gravity),elapsed),
+                                     bf2x87::wide(m_launchSpeed.y))),m_launchSpeed.z};
+        const Vec3 predictedTravel = {
+            bf2x87::store(bf2x87::mul(bf2x87::wide(m_launchSpeed.x),elapsed)),
+            bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(m_launchSpeed.y),elapsed),
+                bf2x87::mul(bf2x87::mul(bf2x87::mul(elapsed,elapsed),bf2x87::wide(gravity)),
+                            bf2x87::wide(0.5f)))),
+            bf2x87::store(bf2x87::mul(bf2x87::wide(m_launchSpeed.z),elapsed))};
         (void)currentSpeed;
         (void)travelled;
         (void)predictedSpeed;
         (void)predictedTravel;
+#else
+        // PE 0x0061C48D..0x0061C4BE / 0x005BB8BC..0x005BB8E6:
+        // retain these queries in order; no travel arithmetic survives in either image.
+        (void)node->getPositionalSpeed();
+        (void)projectile->getStartPos();
+        (void)m_initObject->getAbsolutePosition();
+        (void)WorldPref::getWorldTime();
+#endif
     }
 
     return true;

@@ -12,6 +12,7 @@
 #include "../Base/Bundle.h"
 #include "../OverheadCameraTemplate.h"
 #include "../ICameraObject.h"                     // the real third base
+#include "../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -93,6 +94,10 @@ public:
                                                      // the .cpp; needs heightmapCluster live to
                                                      // go past its gate.
     float getMaxSpeed() const;                       // m_speedScale * template maxSpeed
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native carrier name for ELF 081E8750's live product.
+    bf2x87::Real getMaxSpeedExtended() const;
+#endif
     bool requestNewPosition(const Vec3&);            // server force-set / client
                                                      // CommanderCamEvent send
     bool forceSetPosition(const Vec3&);              // (server gate, teleport

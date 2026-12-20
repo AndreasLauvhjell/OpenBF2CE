@@ -1,0 +1,24 @@
+{
+  "candidates": 1481,
+  "counts": {
+    "ambiguous": 548,
+    "confirmed (unique body shape)": 657,
+    "not established: incomplete comparison": 82,
+    "not established: no equal body": 193,
+    "wrong: corrected by complete dispatch and aligned caller instructions": 1
+  },
+  "frame_normalized_counts": {
+    "ambiguous": 548,
+    "confirmed (unique body shape)": 670,
+    "not established: incomplete comparison": 82,
+    "not established: no equal body": 180,
+    "wrong: corrected by complete dispatch and aligned caller instructions": 1
+  },
+  "image_sha256": {
+    "BF2.exe": "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "bf2_w32ded.exe": "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae"
+  },
+  "input_sha256": "c18cea48bc13c0d9c61b694bab3f96ae65fc0c44e8f985c0892725fb209c1bd3",
+  "scope": "immediate address neighbours, including boundary neighbours; TU runs not available",
+  "admissions_changed": false
+}

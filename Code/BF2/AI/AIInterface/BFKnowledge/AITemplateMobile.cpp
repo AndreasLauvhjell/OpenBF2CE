@@ -13,6 +13,16 @@ namespace dice {
 namespace hfe {
 namespace ai {
 
+// ELF 0x08417590 / 0x084175F0: +0x10 (drag) remains untouched.
+AITemplateMobile::AITemplateMobile(int vehicleNumber, float maxSpeed, float turnRadius,
+                                   float coverSearchRadius)
+    : m_vehicleNumber(vehicleNumber), m_maxSpeed(maxSpeed), m_turnRadius(turnRadius),
+      m_coverSearchRadius(coverSearchRadius), m_lodHeight(0.75f), m_soundSphereRadius2(30.0f),
+      m_soundSphereRadius1(0.0f), m_hearingProbability2(0.1f), m_hearingProbability1(0.01f),
+      m_avoidCollisionLookAhead(2.0f), m_isTurnable(false)
+{
+}
+
 // Every store read; +0x10 is not among them (see the header).
 AITemplateMobile::AITemplateMobile()
     : m_vehicleNumber(-1), m_maxSpeed(0.0f), m_turnRadius(0.0f), m_coverSearchRadius(0.0f),

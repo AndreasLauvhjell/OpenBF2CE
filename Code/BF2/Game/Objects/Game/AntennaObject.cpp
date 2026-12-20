@@ -1,6 +1,7 @@
 // Antenna-object lifecycle and visual simulation.
 
 #include "AntennaObject.h"
+#include "AntennaArithmetic.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include <cfloat>
@@ -159,6 +160,44 @@ void* AntennaObject::queryInterface(unsigned int iid) const
 // Zero previous position reseeds motion; the original behavior at the world origin is retained.
 void AntennaObject::handleVisualUpdate(float deltaTime, float)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    void* geometry=m_geometry;
+    if(!m_skeleton||!geometry||library_site_arithmetic::quietLessEqual(wide(deltaTime),wide(FLT_EPSILON)))return;
+    const Mat4& absolute=getAbsoluteTransformation();
+    const Vec3 position{absolute.m[12],absolute.m[13],absolute.m[14]};
+    if(m_previousPosition.x==0&&m_previousPosition.y==0&&m_previousPosition.z==0)m_previousPosition=position;
+    Vec3 velocity;
+    Vec3 acceleration=antenna_arithmetic::motion(position,m_previousPosition,m_previousVelocity,deltaTime,velocity);
+    m_previousVelocity=velocity;m_previousPosition=position;
+    const Mat4& inverse=getInvAbsoluteTransformation();
+    const Real accelerationZ=antenna_arithmetic::rotate(acceleration,inverse);
+    const Real velocityZ=antenna_arithmetic::rotate(velocity,inverse);
+    const auto* t=m_template;
+    antenna_arithmetic::spring(m_swayVelocityX,m_swayAngleX,accelerationZ,velocityZ,t->accelerationFactor,
+        t->speedFactor,t->stiffness,t->damping,t->maxSwayAngle[0],deltaTime,false);
+    antenna_arithmetic::spring(m_swayVelocityZ,m_swayAngleZ,wide(acceleration.x),wide(velocity.x),t->accelerationFactor,
+        t->speedFactor,t->stiffness,t->damping,t->maxSwayAngle[1],deltaTime,true);
+    Real target=antenna_arithmetic::target(m_swayAngleX,m_swayAngleZ),wobble=wide(0);
+    const Real x=wide(velocity.x),y=wide(velocity.y),z=wide(velocity.z);
+    const Real sq=add(add(mul(x,x),mul(y,y)),mul(z,z));
+    Real speed=squareRoot(sq);
+    if(isNaN(speed)){target=wide(store(target));speed=wide(::sqrtf(store(sq)));}
+    if(quietGreater(speed,wide(.5f))) {
+        Real phase=add(mul(speed,wide(deltaTime)),wide(m_wobblePhase));
+        m_wobblePhase=store(phase);
+        if(quietGreater(bf2x87::abs(wide(m_wobblePhase)),wide(360)))for(;;) {
+            const Real current=wide(m_wobblePhase);
+            const Real sign=quietGreater(current,wide(0))?wide(1):(quietGreater(wide(0),current)?wide(-1):wide(0));
+            phase=sub(current,mul(sign,wide(360)));m_wobblePhase=store(phase);
+            if(!quietGreater(bf2x87::abs(phase),wide(360)))break;
+        }
+        const float argument=store(mul(wide(.017453292f),wide(m_wobblePhase)));
+        target=wide(store(target));
+        wobble=mul(libSinf(argument),wide(10)); // ELF calls 08169389
+    }
+    const float headingArgument=antenna_arithmetic::heading(m_heading,target,wobble,deltaTime);
+#else
     void* geometry = m_geometry;                                                     // +0x38
     if (!m_skeleton || !geometry || deltaTime <= FLT_EPSILON)
         return;
@@ -276,6 +315,8 @@ void AntennaObject::handleVisualUpdate(float deltaTime, float)
         }
     }
 
+    const float headingArgument=wobble+m_heading;
+#endif
     // pose the two bones
     // The shipped code inlines dice's zeroing Mat4 constructor and then calls makeIdentity over it
     // (PE 0x440B20 then 0x45AFE0, one after the other on every one of these four). This tree's Mat4
@@ -283,7 +324,7 @@ void AntennaObject::handleVisualUpdate(float deltaTime, float)
     // which is the same value. It is load-bearing: setRotate*Deg and rotMult both write only the
     // nine rotation elements and leave the translation row and m[15] untouched.
     Mat4 headingRotation = Mat4::getIdentity();
-    setRotateYDeg(headingRotation, wobble + m_heading);
+    setRotateYDeg(headingRotation, headingArgument);
     setBoneOverride(m_skeleton, 0, headingRotation);
 
     Mat4 bendX = Mat4::getIdentity();

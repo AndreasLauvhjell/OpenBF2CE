@@ -9,6 +9,7 @@
 
 #include "PointPhysicsNode.h"
 #include "../Math/Quat.h"
+#include "../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -86,6 +87,9 @@ public:
     // Non-virtual.
     PhysicsNode* getTopFixParent();                          // see the header
     float getDragMod(float underWater);                      // 1 - u + 25u
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real getDragModLive(float underWater);
+#endif
     void updatePositionalDragSimple(float, float);
     void updateRotationalDragSimple(float, float);
     void updatePositionalDragAdvanced(float, float, float, float);

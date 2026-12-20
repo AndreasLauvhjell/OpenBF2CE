@@ -18,6 +18,66 @@ it up later; the AI subproject's matching-build plan (kept outside the repositor
 
 ## Rules for every track
 
+The server, client and auxiliary image inventories can be regenerated from this worktree with
+`tools/tracks/regenerate.py`. It requires the original images and pinned read-only
+exports, as the individual generators do. Keep client/class exports at
+`out/name-map/exports`; the client name-map guide describes their extraction.
+Keep the original ia-32 `libaidll.so` beside the server binary. The command also
+regenerates its AI inventory and refreshes source markers before checking progress.
+For example, with `BF2_RETAIL_GAME_DIR` set to the original Windows installation:
+
+```sh
+python3 tools/tracks/regenerate.py \
+  --binary "$BF2_LINUX_SERVER_DIR/bin/ia-32/bf2" \
+  --pe-export /path/to/pe-exports \
+  --pe-evidence /path/to/pe-evidence \
+  --renderer-export /path/to/renderer-exports
+```
+
+`out/name-map/console-pairs.csv` is disposable output from `name_map.py`: it lists
+the PE/ELF console slot and bound-target relations derived from the current
+console tables, ELF vtables and PE exports. The command regenerates it after
+`console_bindings.py` and before client body attribution. It does not depend on a
+copy left by a helper script or another checkout. Logs go under `out/tracks` by
+default. No image or export is modified.
+
+Client body verification records current extents, refusal reasons, ordered switch
+destinations and stack-slot witnesses in [client/twin-routes.csv](client/twin-routes.csv).
+The `server-twin` route first preserves the original exported-range comparison,
+then permits conservative flow reconstruction with an exact imported-size check.
+The separate `compiler-variant-twin` route permits only dedicated stack protection,
+proved frame/stack-slot changes and fixed alignment instructions, with complete
+same-route callee proofs (including ledger `same` pairs), and equal import modules
+and names. Seeded instruction samples and negative
+controls gate both routes; see [the body contract](client/bodies-summary.md#server-twins).
+Writable identities require complete reference-set correspondence through proved
+function pairs. Two independent user pairs suffice; a single user or circular
+proof needs a nonzero initializer and size, or two proved positional neighbours.
+A pointer initializer supplies that anchor only when its target is proved outside
+the mapping's circular group; a self-pointer cannot prove its own identity.
+Writable objects exceeding the 4 KiB proof budget remain missing proof.
+The older `same-twin-account.csv`, `minor-twin-account.csv` and `diff-twin-account.csv`
+retain historical export diagnostics, not the current tied/untied state.
+
+After image-checked body generation, `python3 tools/tracks/twin_proof_report.py`
+regenerates [the proof accounting](client/twin-proof-summary.md), with cause counts
+against fixed route populations and separate complete lists of observed differences
+and missing proofs. `--check` verifies those reports. The callee/object dependency
+graph preserves local refusal witnesses; the dependency hold-out remains unjudged.
+
+The renderer export directory must contain the current `BF2exe/functions.tsv`
+alongside `RendDX9/functions.tsv`. An older client list can silently omit folded
+entries even when the renderer list itself is unchanged. A local directory view
+of read-only exports can combine the matching inventories without modifying them.
+
+`python3 tools/tracks/server_frequency.py --binary <original-ia32-ELF>` records
+an inspection order for open group-10 arithmetic rows. `server_order` preserves completed
+ordinals; `server_frequency` infers frequency from direct calls, tail calls to other function
+entries, and up to four caller
+generations; `elf_callers` names the immediate ELF callers. Indirect dispatch remains pending
+inspection. These columns prioritize instruction comparison and do not claim measured frequency
+or prove that a function never runs on a dedicated server.
+
 1. **Branches.** Work on your track branch; agents use sub-worktrees `<track>-<tag>` on
    branches `<track>/<tag>`, merged into the track branch by the track session. Never commit to `main`,
    `mac-metal` or `mac/c-asan-heap`. **Never push anything** (owner, 2026-11-02: no pushes to origin until the
@@ -307,6 +367,16 @@ lifecycle verification. Missing member offsets remain explicit. An absent row do
 not prove absence of readers through unresolved aliases, virtual-returned template
 pointers or unbounded block-copy ranges.
 
+The hidden-result argument is distinct from `this` in the inspected ELF entries
+`SupplyObject::getArmorInfo` (`0x081BEE70`), `CollisionMesh::getPathAndName`
+(`0x0839E5D0`) and `ControlPoint::getName` (`0x0816F740`). Each loads `this` from
+`EBP+0xC`, takes the result buffer at `EBP+8`, and returns with `ret 4`.
+Discovery and must-write analysis use that convention only for these exact symbols,
+instruction anchors and image hash. Changed anchors or identities refuse the
+summary. Hidden-result conventions for other entries remain uninspected; a name
+or an unmangled return-type guess cannot supply one. This correction adds three
+SupplyObject quantity reads; it removes no prior query or proof obligation.
+
 `python3 tools/tracks/constructor_lifecycle.py --binary "$BF2_ELF"` assesses the
 raw read inventory without changing it. `--check` checks all four generated files:
 
@@ -325,6 +395,60 @@ raw read inventory without changing it. `--check` checks all four generated file
   without established incoming ordering explicitly says so. Factory, attachment,
   virtual initialization and message ordering across these bodies remains open;
   a method name never supplies an ordering edge.
+
+The separate range-consumer audit runs on every open (`decision=c`) question in
+`constructor-lifecycle-inspections.csv`:
+
+```sh
+python3 tools/tracks/constructor_consumers.py --binary "$BF2_ELF" \
+  --client-image "$BF2_RETAIL_GAME_DIR/BF2.exe" \
+  --dedicated-image "$BF2_RETAIL_GAME_DIR/bf2_w32ded.exe"
+```
+
+Add `--check` to check its three generated tables. `constructor-consumers.csv`
+retains each original question's identity and one verdict per image.
+`constructor-consumer-evidence.csv` stores identical observations once; its
+semicolon-separated `queries` column links every affected question. It records
+direct reads (including intersecting wider loads), local write coverage and store
+addresses, member-address formation, pointer arguments with callees, string copies,
+named `memcpy`/`memmove` calls with constant bounds, and adjacent memberwise copy
+lanes. Reads through a passed member pointer are followed into one direct callee.
+Copied destination bytes are inspected in the same entry; destination escapes,
+readers and deeper copy/call chains remain obligations. A copied lane is also
+retained as a direct source read; this conservative result does not establish that
+its destination has a semantic consumer. Array indexing without a proven bound,
+unknown call/receiver identities, unsupported instructions, callee-popped argument
+words and unresolved tails likewise produce obligations. No unknown store is
+credited as initialization. Distinct template-pointer roots do not share writes.
+
+The ELF scan uses the existing primary-base and template-pointer receiver
+attribution, including primary-base entries on possible derived receivers,
+and adds pointer/reference-argument discovery while preceding argument
+widths are known. Discovery does not prove static-member or hidden-result calling
+conventions. Strict extractor states are observed only after their fixed point;
+the observer cannot change extraction. Per-class entry states are reused across
+all queried ranges. Synthetic controls check direct and derived reads, a different
+class at the same displacement, member-pointer callees, bounded and unbounded
+copies, destination escapes, conditional writes and first-iteration reads.
+
+This pass has **not established whole-image receiver closure**. Erased or returned
+pointers, secondary/virtual-base adjustments, array element identities and incoming
+allocation-to-entry ordering remain explicit obligations for every mapped ELF
+range. Its local before-write observations are candidates, not genuine retail
+defects. A class verdict of `no reader` requires all those obligations to be closed;
+absence from the direct receiver inventory never supplies that verdict. Existing
+lifecycle candidates and inspection decisions are unchanged.
+
+`constructor-consumer-images.csv` records Windows image hashes and the available
+class-entry maps. Accepted client names establish function identities; the legacy
+ledger's server pairs supply dedicated candidates only. Those maps establish
+neither Windows member byte ranges nor image-bound complete function extents.
+Windows queries therefore remain obligations, with blank offsets; no ELF offset
+is applied to a Windows object and no Windows instruction coverage is claimed.
+The current application retains all 173 open questions across 38 classes as
+obligations in each image. It supplies no new constructor default or never-read
+proof. Windows range/extent validation and complete receiver/copy propagation are
+still required before any of these questions can be settled.
 
 The must-write pass intersects byte coverage at control-flow joins and follows
 direct callees with proven adjusted receivers through six levels. Unknown calls,
@@ -399,16 +523,20 @@ coverage are still needed before declaring those bytes unobservable.
 
 [`bf2/constructor-lifecycle-inspections.csv`](bf2/constructor-lifecycle-inspections.csv)
 is a manually inspected evidence table, separate from the generated inventories.
-Its 152 questions cover thirteen classes: 76 have constructor writes established
-(`a`), none establishes a new unwritten-read defect (`b`), and 76 remain open
-(`c`). Each row names the original ELF query and the three image findings or the
+Its 352 questions cover fifty classes: 173 have prior writes or unreachable
+server-accessor reads established in the images containing the class (`a`),
+six describe original unwritten reads already corrected by the area-radius and
+UAV-team retail fixes (`b`), and 173 remain open (`c`). The six `b` rows introduce
+no additional source initialization. No padding range is classified as never read.
+Each row names the original ELF query and the three image findings or the
 specific missing evidence. The table is not an input to candidate elimination.
 An initialized scalar read does not discharge an opaque aggregate's other alias
 or block-copy obligations. A constructor store also does not validate subsequent
 container indices.
 
 The independent i386 layout metadata maps HelpHudInfo, WeaponHudIcons,
-AirDraftEffectBundle, WheelEffectBundle, SupplyDepot and ArtilleryHandler by name.
+AirDraftEffectBundle, WheelEffectBundle, SupplyDepot, ArtilleryHandler,
+PortalEvent and PortalPassing by name.
 Constructor extents and direct instruction anchors reject disagreements; similarly
 named classes receive no mapping. HelpHudInfo's two three-string constructor loops
 are bounded separately (`0x08227468`, `0x08227488`), so neither covers the following
@@ -417,16 +545,151 @@ string. Only AirDraftEffectBundle's attested sound-node owner maps the source
 unique_ptr types and deleters remain unsupported. These metadata changes establish
 original offsets and initialization coverage, not new engine defaults.
 
-The unresolved findings include the HUD records' dedicated-PE identity (their
-registration/property strings were not found), PlayerScoreData's independent
-Windows constructor identity, SupplyObject's client quantity initialization order,
-SupplyDepot's client timer and ammo-flag ordering, GenericFireArmTemplate's
-weapon-class setter/read ordering, and skipped padding/unused ranges. Absence of
-a searched string is not a proof that a body or consumer is absent. The HUD
-strings are constructed empty in the ELF and client; those two images alone do
-not settle the three-image question. BspBuilder's mode arms both write its four
+PortalEvent copies its four arguments before callback publication: ELF
+`0x08325C9F..0x08325CB1`, client `0x0073538B..0x007353A0`, dedicated
+`0x006F49BB..0x006F49D0`. PortalPassing constructs its coordinate, sector and
+callback vector before registration returns (ELF `0x08328680` / `0x08328810`,
+client `0x007354D0`, dedicated `0x006F4B80`). Its vector receives two callback-set
+pointers, each naming an empty set after successful allocation; the Windows
+allocation-refusal arms append null instead (`0x006F4BD0..0x006F4BFE` in the
+dedicated image). The original ELF vector occupies twelve bytes;
+the MSVC representation has an extra allocator word. The layout proof uses
+the ELF getters `0x08325D30`, `0x08325D60`, `0x08328CA0`, `0x08328B10` and
+the allocation sizes: PortalPassing's `0x24` at `0x083265CE` and PortalEvent's
+`0x14` at `0x08326F6B` / `0x083270D7`. Wrong offsets, widths, receiver
+arguments, incomplete declarations and similarly named foreign classes refuse
+the mapping. Dedicated PortalManager's primary table `0x00803030` identifies
+registration at `+0x14` (`0x006EC3E0`) and update at `+0x3C` (`0x006EC630`);
+their calls `0x006EC401`, `0x006EC913` and `0x006EC956` establish the two
+constructor identities without borrowing client addresses.
+
+The HUD string questions have constructor evidence in ELF and the client; the
+dedicated PE excludes their registered production classes. That exclusion uses
+registration, class-ID return and name searches together. HelpHud's ID `50427`
+occurs only at `0x00784C78` and `0x00784D9C`, with neither address referenced and
+no immediate return in code. WeaponHud's ID `50415` occurs at `0x00784C44` and
+`0x00784D6C`; the first copy is used by unrelated weapon-fire interface queries,
+and the second has no reference. Neither has a HUD class-ID return or registration.
+The complete dedicated image contains none of the HelpHud, WeaponHud, HelpHudInfo,
+WeaponHudIcons or ModuleHudComp names. In the client, HelpHud's registration at
+`0x0058C889` and ID return at `0x0065D380`, and WeaponHud's registration at
+`0x0058C7CC` and ID return at `0x0065C380`, provide positive controls. String
+absence alone supplies no exclusion proof. This disposition concerns those
+registered owner/record construction paths; it is not a blanket rule for HUD types.
+
+The generated ELF inventory omits HelpHudInfo's fourteen string placeholders,
+WeaponHudIcons' ten, and HelpHudCompTemplate's six script reads on ELF constructor
+evidence alone (`0x08227410` with loops `0x08227468`/`0x08227488`, and
+`0x08230740`). That is independent of the manual three-image dispositions and
+does not use the dedicated-class exclusion to remove an ELF query.
+
+PlayerScoreData's Windows constructor identities follow the player's `new(0x60)`
+sites: client `0x00505824` calls the allocator and `0x00505832` calls
+`0x005CD060`, publishing at `0x00505855`; dedicated `0x0047A6B4` allocates,
+`0x0047A6C2` calls `0x0056C120`, and `0x0047A6E5` publishes. The nine selected
+scalar words have unconditional zero stores in both constructors, matching ELF
+`0x080F9FF0`. QuadTreeCuller's two original horizontal Vec2s likewise have all
+four words cleared by each constructor; their native Vec3 helper Y lanes have
+no corresponding original storage. These findings supply no aggregate-copy proof.
+
+SupplyDepot's ammo flag is cleared by `update` before either reader helper:
+ELF `0x081BA726`, client `0x005D2EAF`, dedicated `0x0057331F`. The two helpers
+have only their respective update-entry calls and no function-address references
+outside ELF `.symtab` or anywhere in the PEs. The early destroyed-armor return
+does not call them. The client timer ordering remains open. Other open questions
+include SupplyObject's client quantity ordering, culler
+aggregate interiors and skipped padding/unused ranges. The padding dispositions
+name the missing adjusted-receiver and copy-source/destination proofs explicitly;
+a zero-hit class-owned scan does not close them. BspBuilder's mode arms both write its four
 selected split parameters before build dispatch; the automatic unknown-call
 refusal remains conservative around its external math calls.
+
+GenericFireArmTemplate's weapon-class cache has a client-specific producer:
+`templateInitialize` (`0x005E26E0`) stores the haptic name lookup at `0x005E2751`.
+Its primary vtable `0x008ED130` holds that body at `+0x18`; manager creation
+(`0x00730280`) calls that slot at `0x00730370` before publishing into indexes
+(`0x00730407`/`0x00730428`) or the active-template cursor (`0x00730465`). The
+client getter is called directly at `0x005AE455`, `0x0060935E` and `0x0060A0EA`,
+with a separate inline haptic read at `0x005E2AD7`. The ELF getter
+`0x08253C80` has no incoming transfer or vtable word; its sole address word is
+in `.symtab`, not a callable dispatch table. The dedicated getter `0x00582500`
+likewise has no incoming transfer; the raw match at `0x007E0503` straddles data
+words `0x005D6CE0` / `0x00005825`, not a dispatch entry. Stores to ELF displacement
+`+0x1D0` at `0x0862497E`, `0x0864737E` and
+`0x0868B0CC` select KitTemplate, GrapplingHookRopeTemplate and
+RotationalBundleTemplate respectively, as proved by their symbol-named selector
+constants. They supply no firearm write.
+
+The getter belongs to the firearm instance and is nonvirtual in these images:
+neither the ELF entry nor either Windows entry has a vtable reference. Ghidra's
+ELF xref/caller queries also return no references. The ELF `templateInitialize`
+at `0x08254FA0` is empty; the dedicated primary table `0x007D0B68` has the empty
+`0x00582AC0` at `+0x18`. Thus there is no required server writer for this cache:
+the two dedicated images contain an unused accessor, not a reachable unwritten
+read. The constructor omission does not establish a numeric default.
+
+The ELF factory `0x085B5450` allocates `0x208` bytes at `0x085B5477`, calls C1
+at `0x085B5481`, then only queries the interface (`0x085B5492`) or releases it.
+It does not clear the payload or write this cache. C1 has no other incoming code
+transfer; no other ELF type-info object names the firearm-template type-info
+`0x088B4BE0` as a base. The whole-text fixed-displacement scan has 37 stores
+to `+0x1D0` (three additional `fmul` operands are reads). Their receivers are:
+
+| Receiver | Store instructions |
+| --- | --- |
+| GameLogic | `0x080C8BA7`, `0x080C9CF7`, `0x080CCDD9` |
+| GrapplingHookRope | `0x0817748D`, `0x081776E0`, `0x0817A21F` |
+| PlayerControlObjectTemplate | `0x08181AC9` |
+| KitTemplate | `0x081859B9`, `0x08185AE9` |
+| PlayerControlObject | `0x0819654C`, `0x08196A00` |
+| SoldierTemplate | `0x081B86A7`, `0x081B88C7` |
+| Camera | `0x081DA8AD`, `0x081DADFD`, `0x081DB149`, `0x081DCE74`, `0x081DCFAF` |
+| RotationalBundleTemplate | `0x081ECB4F`, `0x081ECCBF` |
+| GenericFireArm instance, storing its template pointer | `0x0824ED30`, `0x0824EFD0` |
+| GenericProjectileTemplate | `0x08285F43` |
+| CarEngine / Engine / EngineBase | `0x0829FA26`, `0x082A0F42`, `0x082A167E`, `0x082A2AB0`, `0x082A2BA0`, `0x082A2EDB` |
+| PhysicsNode | `0x0835D19A`, `0x0835D4AA`, `0x0835DB91` |
+| Frustum | `0x083B0CC1`, `0x083B0E03` |
+| Console-selected KitTemplate / GrapplingHookRopeTemplate / RotationalBundleTemplate | `0x0862497E`, `0x0864737E`, `0x0868B0CC`; selectors `0x0896AC90`, `0x0896AE0C`, `0x0896AC4C` |
+
+None is a write to the firearm template's cache. In the client the sole call to
+its template constructor is `0x00506E23`, in factory callback `0x00506E06`;
+the callback's sole address word is its registration at `0x005374F2`. The factory
+allocates `0x300` bytes, constructs and queries the interface, without creating a
+weapon or invoking a cache reader. Content creation then names and numbers the
+template and invokes `templateInitialize` before publication. The duplicate-name
+arm returns a previously published template. These paths do not require a content
+property: the initialization lookup uses the name already assigned by the manager.
+The weapon-producing template slot calls `0x005E52E0`; its sole constructor call
+at `0x005E52F7` builds the firearm with that template. The three getter callers
+above use weapon instances, as does the inline local-player haptic arm at
+`0x005E2AD1..0x005E2AD7`. None is a call from template construction or the manager's
+prepublication setup. A same-displacement address at `0x005E2108` is different:
+`makeScript` takes the console interface at object `+8` (secondary table
+`0x008ED118`, `+0x10` = `0x005E20C0`), so its relative `+0x280` is the projectile
+name at complete-object `+0x288`, not the cache.
+
+The disposition for content-created firearms is **written before use in the
+client, unreachable accessor in both dedicated images**. Omitting a property does
+not expose allocation bytes on those paths. No new default or retail fix is added,
+and archived haptic functionality is not restored. The raw ELF query remains in
+the generated inventory; its manual disposition does not remove an inventory row.
+The scanned BF2 1.50 `Objects_server.zip` contains 3,962 `.con`/`.tweak` files,
+and the Special Forces archive contains 1,042; neither contains an
+`ObjectTemplate.weaponClass` statement. A second Special Forces server archive
+has the same script count and zero such statements. This property search supplies
+no ordering proof and does not replace the observed client cache producer.
+
+The fixed-fill metadata also covers ParticleTemplate C1's four authored masks
+(`0x08209B1E`, `0x08209B4E`, `0x08209B7E`, `0x08209BAE`, four words each),
+EmitterTemplate's mask and five-pointer cache in both constructor variants
+(`0x081FF4B6`/`0x081FF7F6`, `0x081FF6F6`/`0x081FFA36`), and the spawner's
+three pointer/string slots (`0x08190F20`/`0x08190F2E`,
+`0x08191060`/`0x0819106E`). The exact constructor addresses and pinned image
+limit each bound. Tests retain sample gaps, intervening emitter fields and the
+spawner's following delay; conditional fills, another constructor, an unverified
+image and a changed store width cannot discharge those reads. These are original
+constructor writes, not chosen defaults or lifecycle assumptions.
 
 `python3 tools/tracks/constructor_network.py --binary "$BF2_ELF"` generates
 [`bf2/constructor-network-state.csv`](bf2/constructor-network-state.csv), with

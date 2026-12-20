@@ -9,6 +9,9 @@ Event::Event() : m_inputIndex(0) {} // Factory writes only this byte; padding un
 // BF2.exe 0x0083B080
 TypeDescriptor* Event::getClassType()
 {
+    // BF2.exe 0x0083B050 addInstance.
+    // BF2.exe 0x0083B060 removeInstance.
+    // BF2.exe 0x0083B070 getInstanceCount.
     static ClassTypeDescriptor<Event, Object> type("dice::meme::Event");
     return &type;
 }

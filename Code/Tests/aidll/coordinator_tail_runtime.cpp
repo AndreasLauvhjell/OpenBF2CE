@@ -64,7 +64,7 @@ class ObservedTimer : public IBFTimer {
 public:
     double getGameTime() const override { ++clockCalls; require(!testedFormation->m_b56, "flag clears before clock"); return 20.125; }
     double getTimeIncrease() const override { unexpected("time increase"); }
-    double getUpdateTime() const override { unexpected("update clock"); }
+    UpdateTimeScalar getUpdateTime() const override { unexpected("update clock"); }
     double getWallClockTime() const override { unexpected("wall clock"); }
     void setPause(bool) override { unexpected("pause"); }
     bool getPause() override { unexpected("pause query"); }

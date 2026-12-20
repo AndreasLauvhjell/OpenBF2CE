@@ -1,6 +1,7 @@
 // Engine tuning, drivetrain selection, and template serialization.
 
 #include "EngineTemplate.h"
+#include "../../Physics/EngineArithmetic.h"
 #include "../../IO/Stream/IStream.h"
 #include <sstream>
 
@@ -166,6 +167,9 @@ int EngineTemplate::release()
 // the Bundle-chain hop plus this class's own interface at +0x214.
 void* EngineTemplate::queryInterface(unsigned int iid) const
 {
+    // ELF 0x082A61F4..0x082A6201: return the adjusted secondary receiver for 0x8C230.
+    if (iid == 0x8C230)
+        return static_cast<IEngineTemplate*>(const_cast<EngineTemplate*>(this));
     return RotationalBundleTemplate::queryInterface(iid);
 }
 
@@ -248,6 +252,9 @@ void EngineTemplate::setGearRatios(float a, float b, float c, float d, float e)
 // The two curve samplers - 0x82A5EB0 (154 B) / 0x82A5F50 (142 B).
 bf2x87::EngineValue EngineTemplate::getGearRatio(int gear) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return engine_arithmetic::gearCurve(gear,m_numberOfGears,m_distributionB.m_samples);
+#else
     using namespace bf2x87;
     const int n = m_numberOfGears;                                        // +0x3C8
     int g = 0;
@@ -271,10 +278,14 @@ bf2x87::EngineValue EngineTemplate::getGearRatio(int gear) const
     const Real frac = sub(f, wideExact(index));
     return add(mul(sub(1.0f, frac), m_distributionB.m_samples[index]),
                mul(frac, m_distributionB.m_samples[index + 1]));
+#endif
 }
 
 bf2x87::EngineValue EngineTemplate::getTorque(float rpm) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return engine_arithmetic::torqueCurve(rpm,m_distributionA.m_samples,m_torque);
+#else
     using namespace bf2x87;
     float f = std::fabs(rpm);
     // BF2.exe 651EF4 / dedicated PE 60A3E6 / ELF 82A5F94: unordered selects one.
@@ -289,6 +300,7 @@ bf2x87::EngineValue EngineTemplate::getTorque(float rpm) const
     const Real frac = sub(axis, wideExact(index));
     return mul(add(mul(sub(1.0f, frac), m_distributionA.m_samples[index]),
                    mul(frac, m_distributionA.m_samples[index + 1])), m_torque);
+#endif
 }
 
 // ELF 82A47A0 / dedicated PE 6093B0. Default checks intentionally differ from
@@ -347,12 +359,24 @@ bool EngineTemplate::makeScript(io::IStream* stream)
     if (m_airFlowAffect != 0.0f) out << "ObjectTemplate.airFlowAffect " << m_airFlowAffect << std::endl;
     if (m_noEffectAtPerpSpeed != 10000.0f) out << "ObjectTemplate.noEffectAtPerpSpeed " << m_noEffectAtPerpSpeed << std::endl;
     if (!m_canReverse) out << "ObjectTemplate.canReverse 0" << std::endl;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082A4EE6..082A4FC0: first difference spills; later differences remain live; JB emits unordered.
+    using namespace bf2x87;
+    const auto differs=[](Real value) { return !lessEqual(bf2x87::abs(value),wide(1.1920929e-7f)); };
+    if (differs(wide(store(sub(wide(m_trackTurnLowAmplitude),wide(2)))))) out << "ObjectTemplate.trackTurnLowAmplitude " << m_trackTurnLowAmplitude << std::endl;
+    if (differs(sub(wide(m_trackTurnLowOffset),wide(-1.5f)))) out << "ObjectTemplate.trackTurnLowOffset " << m_trackTurnLowOffset << std::endl;
+    if (differs(sub(wide(m_trackTurnHighAmplitude),wide(1.3f)))) out << "ObjectTemplate.trackTurnHighAmplitude " << m_trackTurnHighAmplitude << std::endl;
+    if (differs(sub(wide(m_trackTurnHighOffset),wide(0.45f)))) out << "ObjectTemplate.trackTurnHighOffset " << m_trackTurnHighOffset << std::endl;
+    if (differs(sub(wide(m_trackTurnAcceleration),wide(120)))) out << "ObjectTemplate.trackTurnAcceleration " << m_trackTurnAcceleration << std::endl;
+    if (differs(sub(wide(m_trackTurnSpeed),wide(1.5f)))) out << "ObjectTemplate.trackTurnSpeed " << m_trackTurnSpeed << std::endl;
+#else
     if (std::fabs(static_cast<double>(m_trackTurnLowAmplitude) - 2.0f) > 1.1920929e-7f) out << "ObjectTemplate.trackTurnLowAmplitude " << m_trackTurnLowAmplitude << std::endl;
     if (std::fabs(static_cast<double>(m_trackTurnLowOffset) - -1.5f) > 1.1920929e-7f) out << "ObjectTemplate.trackTurnLowOffset " << m_trackTurnLowOffset << std::endl;
     if (std::fabs(static_cast<double>(m_trackTurnHighAmplitude) - 1.3f) > 1.1920929e-7f) out << "ObjectTemplate.trackTurnHighAmplitude " << m_trackTurnHighAmplitude << std::endl;
     if (std::fabs(static_cast<double>(m_trackTurnHighOffset) - 0.45f) > 1.1920929e-7f) out << "ObjectTemplate.trackTurnHighOffset " << m_trackTurnHighOffset << std::endl;
     if (std::fabs(static_cast<double>(m_trackTurnAcceleration) - 120.0f) > 1.1920929e-7f) out << "ObjectTemplate.trackTurnAcceleration " << m_trackTurnAcceleration << std::endl;
     if (std::fabs(static_cast<double>(m_trackTurnSpeed) - 1.5f) > 1.1920929e-7f) out << "ObjectTemplate.trackTurnSpeed " << m_trackTurnSpeed << std::endl;
+#endif
     if ((m_engineType & 0xC2) == 0xC2)
     {
         out << "ObjectTemplate.newCar2.minRpm " << m_newCar2MinRpm << std::endl;
@@ -376,9 +400,8 @@ bool EngineTemplate::makeScript(io::IStream* stream)
         out << "ObjectTemplate.newCar2.wheelLatMinDynamicFriction " << m_newCar2WheelLatMinDynamicFriction << std::endl;
         out << "ObjectTemplate.newCar2.wheelLatScale " << m_newCar2WheelLatScale << std::endl;
     }
-    // EngineSoundTemplate::serialize, ELF 83F2600 / PE 703980: only these two flags.
-    if (m_engineSound.m_byte00) out << "ObjectTemplate.audio.newStyleAudio 1" << std::endl;
-    if (m_engineSound.m_byte01) out << "ObjectTemplate.audio.transformationRelativeRoot 1" << std::endl;
+    // ELF 0x082A4FE9: serialize through the sound-template member.
+    m_engineSound.serialize(out);
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }

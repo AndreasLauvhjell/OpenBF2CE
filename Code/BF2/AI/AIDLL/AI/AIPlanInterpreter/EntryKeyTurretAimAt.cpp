@@ -2,10 +2,12 @@
 
 // static init: ELF 0x2B9580 (__tcf_0 0x2B95E0, _GLOBAL__I 0x2B9610): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "EntryKeyTurretAimAt.h"
 
 #include "ControlFunctions.h"
+#include "../AIUtils/TickArithmetic.h"
 #include "InfanteryControl.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAAimAt.h"
@@ -46,6 +48,9 @@ int EntryKeyTurretAimAt::getTargetId()
 // their previous errors. The plain target-vector fallback is used without normalising it.
 bool EntryKeyTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+#endif
     BAPAAimAt* const aim = static_cast<BAPAAimAt*>(script);
     Vec3 direction;
     direction.x = direction.y = direction.z = 0.0f;
@@ -96,6 +101,15 @@ bool EntryKeyTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& d
             return true;
         }
     }
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 upAxis={transformation.m[4],transformation.m[5],transformation.m[6]};
+    const Vec3 rightAxis={transformation.m[0],transformation.m[1],transformation.m[2]};
+    const Vec3 forwardAxis={transformation.m[8],transformation.m[9],transformation.m[10]};
+    const float pitchError=tick_arithmetic::aimError(direction,upAxis);
+    float yawError=tick_arithmetic::aimError(direction,rightAxis);
+    if (wide(0)>tick_arithmetic::forward(direction,forwardAxis))
+        yawError=bf2x87::store(wide(yawError<0 ? -3.1415927f : 3.1415927f)-wide(yawError));
+#else
     float pitchDot = direction.x * transformation.m[4] + direction.y * transformation.m[5]
                    + direction.z * transformation.m[6];
     if (pitchDot < -1.0f)
@@ -113,6 +127,7 @@ bool EntryKeyTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& d
     if (direction.x * transformation.m[8] + direction.y * transformation.m[9]
         + direction.z * transformation.m[10] < 0.0f)
         yawError = (yawError < 0.0f ? -3.141592741f : 3.141592741f) - yawError;
+#endif
 
     IPIControlInfo* const controlInfo = info->getControlInfo();
     io::PlayerInput* const pitchInput = bot->getInput();
@@ -124,12 +139,24 @@ bool EntryKeyTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& d
     const float pitchScale = controlInfo->getPitchScale();
     const float pitchLookAhead = controlInfo->getPitchLookAhead();
     const float pitchSensitivity = controlInfo->getPitchSensitivity();
-    updateAngle(pitchError, pitchError - aim->m_pitchErrors[aim->m_pitchIndex], pitch,
+    updateAngle(pitchError,
+#if DEDICATED && !defined(_MSC_VER)
+                bf2x87::store(wide(pitchError)-wide(aim->m_pitchErrors[aim->m_pitchIndex])),
+#else
+                pitchError - aim->m_pitchErrors[aim->m_pitchIndex],
+#endif
+                pitch,
                 pitchSensitivity, pitchLookAhead, pitchScale);
     const float yawScale = controlInfo->getRollScale();
     const float yawLookAhead = controlInfo->getRollLookAhead();
     const float yawSensitivity = controlInfo->getRollSensitivity();
-    updateAngle(yawError, yawError - aim->m_lastYawError, yaw, yawSensitivity, yawLookAhead, yawScale);
+    updateAngle(yawError,
+#if DEDICATED && !defined(_MSC_VER)
+                bf2x87::store(wide(yawError)-wide(aim->m_lastYawError)),
+#else
+                yawError - aim->m_lastYawError,
+#endif
+                yaw, yawSensitivity, yawLookAhead, yawScale);
     io::PlayerInput* const output = bot->getInput();
     const io::PlayerInputMap vertical = controlInfo->getAimVerticalControl();
     output->setInput(vertical, pitch);

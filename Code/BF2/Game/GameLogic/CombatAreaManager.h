@@ -11,7 +11,7 @@ namespace dice {
 namespace hfe {
 
 class CombatArea;
-namespace world { class IPlayer; class IObject; }
+namespace world { class IPlayer; class IObject; enum VehicleCategory : int; }
 
 // Owns battlefield boundaries and their authoring cursor. The first constructed manager
 // installs itself as the singleton; destruction clears that pointer only for its owner.
@@ -54,10 +54,10 @@ public:
     std::string getActiveCombatAreaName();
 
     // Set or replace a per-category damage override.
-    void addVehicleDamage(int vehicleCategory, float damage);
+    void addVehicleDamage(world::VehicleCategory vehicleCategory, float damage);
 
     // Set or replace a per-category grace period in seconds.
-    void addVehicleTimer(int vehicleCategory, float seconds);
+    void addVehicleTimer(world::VehicleCategory vehicleCategory, float seconds);
 
     static CombatAreaManager* getInstance() { return m_instance; }   // ds:0x8AAC96C
 
@@ -74,8 +74,8 @@ public:
     /* +0x18 */ float m_defaultDamage;                       // ctor 20.0f
 
     // Per-category overrides. Only the timer map is seeded, with 10 seconds for categories 0 and 2.
-    /* +0x1C */ std::map<int, float> m_vehicleDamage;         // ctor leaves it empty
-    /* +0x28 */ std::map<int, float> m_vehicleTimers;         // ctor {0: 10.0f, 2: 10.0f}
+    /* +0x1C */ std::map<world::VehicleCategory, float> m_vehicleDamage; // ctor leaves it empty
+    /* +0x28 */ std::map<world::VehicleCategory, float> m_vehicleTimers; // ctor {land: 10, air: 10}
 
 private:
     static CombatAreaManager* m_instance;                    // ds:0x8AAC96C

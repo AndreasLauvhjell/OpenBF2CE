@@ -119,7 +119,7 @@ BotScript* BBPC4::createPlan(Bot* bot)
     serial->addStatement(checkPointer(new BAPAResetControls(true, true, true, m_id)));
     serial->addStatement(checkPointer(activate));   // checkPointer'd a second time (0x232945)
 
-    // 0x23296B: the plan variable of the C4 weapon (inline BAPVariable, then list insert at begin).
+    // ELF 2329C1 loads the context header passed to insert2329EA: append the weapon variable.
     BAPVariable<WeaponInfo*>* const weaponVariable = checkPointer(new BAPVariable<WeaponInfo*>(context, c4));
     context->addVariable(weaponVariable);
 

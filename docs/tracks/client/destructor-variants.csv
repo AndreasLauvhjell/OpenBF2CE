@@ -1,0 +1,29 @@
+address,server,this_class,destruction_only,client_evidence,dedicated_evidence,disposition
+0x00482130,0x005DD870,,undecided,0x48214e call 0x40e0b0,0x5dd88e call 0x40a250,open; local container payload/base classification required
+0x004E7C30,0x00462240,,undecided,0x4e7c54 call 0x458940,0x462264 call 0x43f040,open; local container payload/base classification required
+0x004E9C40,0x00462BC0,SquadManager,no,0x004E9C4E call 0x004E5A20 (removeAllSquads),0x00462BCE call 0x0045E050 (removeAllSquads),open; written cleanup requires source comparison
+0x00549800,0x005476F0,,yes,0x0054982D calls classified list<string> clear 0x004072F0; 0x00549836 frees header; 0x00549847 calls BundleTemplate destructor,0x0054771D calls classified list<string> clear 0x0046E8B0; 0x00547726 frees header; 0x00547737 calls BundleTemplate destructor,open; exact inline list tidy is not recognized by the automatic rule; source destructor identity required
+0x005C9600,0x00569A30,,no,0x5c961d call 0x402d20,0x569a4d call 0x4023a0,open; written cleanup requires source comparison
+0x0060C0A0,0x005AAD60,,undecided,0x60c0c5 call 0x60bb30,0x5aad85 call 0x5aa830,open; local container payload/base classification required
+0x006666B0,0x0063E3F0,,no,0x6666cd call dword ptr [eax],0x63e40d call dword ptr [eax],open; written cleanup requires source comparison
+0x0068D620,0x0063F3C0,,no,0x68d635 call dword ptr [eax + 0x8],0x63f3d5 call dword ptr [eax + 0x8],open; written cleanup requires source comparison
+0x006C4D50,0x00672240,,undecided,0x6c4d62 call 0x6c4c80,0x672252 call 0x672190,open; local container payload/base classification required
+0x006C7050,0x006783B0,,no,0x6c7091 call dword ptr [eax + 0x8],0x6783f1 call dword ptr [eax + 0x8],open; written cleanup requires source comparison
+0x0072C3B0,0x006EBCB0,,no,0x72c3cc call 0x72be50,0x6ebccc call 0x6ea9f0,open; written cleanup requires source comparison
+0x007E2370,0x007041A0,,no,0x007E238F call dword ptr [eax + 0x4],0x007041BF call dword ptr [eax + 0x4],open; written cleanup requires source comparison
+0x007FFC50,0x00723AC0,,yes,0x007FFC67/0x007FFC80 free storage; zero triples +0x18/+0x1C/+0x20 and +8/+0xC/+0x10,0x00723AD7/0x00723AF0 free storage; same two pointer triples,open; source destructor identity required
+0x008134D0,0x0073E640,IKitTemplateManager,no,0x813501 call dword ptr [eax + 0x54],0x73e671 call dword ptr [eax + 0x54],open; written cleanup requires source comparison
+0x00821DD0,0x0074D1B0,IBFModuleCourier,no,0x821e01 call dword ptr [eax + 0x54],0x74d1e1 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00825B00,0x007514C0,IBFGraphCreator,no,0x825b31 call dword ptr [eax + 0x54],0x7514f1 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00825BF0,0x007515B0,IAIGame,no,0x825c21 call dword ptr [eax + 0x54],0x7515e1 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00825DA0,0x00752AB0,IBFRadioComm,no,0x825dd1 call dword ptr [eax + 0x54],0x752ae1 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00825EA0,0x00752BB0,IBFSquad,no,0x825ed1 call dword ptr [eax + 0x54],0x752be1 call dword ptr [eax + 0x54],open; written cleanup requires source comparison
+0x00825FA0,0x00752CB0,IBFCommander,no,0x825fd1 call dword ptr [eax + 0x54],0x752ce1 call dword ptr [eax + 0x54],open; written cleanup requires source comparison
+0x00826730,0x00753470,IAIPlayerFactory,no,0x826761 call dword ptr [eax + 0x54],0x7534a1 call dword ptr [eax + 0x54],open; written cleanup requires source comparison
+0x00826820,0x00753560,IDebugRenderer,no,0x826851 call dword ptr [eax + 0x54],0x753591 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00826910,0x00753650,IAIPhysics,no,0x826941 call dword ptr [eax + 0x54],0x753681 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00826A10,0x00753750,IAIObjectEnvironment,no,0x826a41 call dword ptr [eax + 0x54],0x753781 call dword ptr [eax + 0x54],open; written cleanup requires source comparison
+0x00826B00,0x00753840,IAIGameEffector,no,0x826b31 call dword ptr [eax + 0x54],0x753871 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00826BF0,0x00753930,IBFTimer,no,0x826c21 call dword ptr [eax + 0x54],0x753961 call dword ptr [eax + 0x54],source destructor; original unregister body matches
+0x00826CF0,0x00753A30,IBFCollisionHandler,no,0x826d21 call dword ptr [eax + 0x54],0x753a61 call dword ptr [eax + 0x54],open; written cleanup requires source comparison
+0x00826DF0,0x00753B30,IAITerrain,no,0x826e21 call dword ptr [eax + 0x54],0x753b61 call dword ptr [eax + 0x54],open; written cleanup requires source comparison

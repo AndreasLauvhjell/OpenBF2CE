@@ -74,7 +74,7 @@ namespace ai {
 namespace {
 
 // The image's inlined plan-variable construction: `checkPointer(new BAPVariable<T>(context, value))`
-// followed by `std::list<BotScriptVariable*>::insert(context->begin(), &variable)`.
+// followed by append: ELF 253B77/255426/25710E loads the context header for list::insert.
 template <class T>
 BAPVariable<T>* newVariable(BAPContext* context, const T& value)
 {

@@ -5,6 +5,8 @@
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
+#include "../AIUtils/EventArithmetic.h"
+#include "../AIUtils/TickArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -67,12 +69,21 @@ bool BAPAMoveTo3dDirection::execute(Bot* bot, bool& success, bool& finished)
         m_initialize = false;
         Information* self = bapinline::info(bot->getCurrentEquipment());
         const Mat4& transform = self->getTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+        m_target.x = event_arithmetic::projectedTarget(m_distance,transform.m[8],transform.m[12]);
+        m_target.z = event_arithmetic::projectedTarget(m_distance,transform.m[10],transform.m[14]);
+#else
         m_target = bapinline::vec3(m_distance * transform.m[8] + transform.m[12],
             m_distance * transform.m[9] + transform.m[13],
             m_distance * transform.m[10] + transform.m[14]);
+#endif
         m_target.y = m_altitude;
         Vec3 direction = bapinline::vec3(transform.m[8], 0.0f, transform.m[10]);
+#if DEDICATED && !defined(_MSC_VER)
+        tick_arithmetic::normal3(direction); // ELF SQRTF fallback 001D78BC
+#else
         bapinline::normalize(direction);
+#endif
         m_direction = direction;
     }
     return false;

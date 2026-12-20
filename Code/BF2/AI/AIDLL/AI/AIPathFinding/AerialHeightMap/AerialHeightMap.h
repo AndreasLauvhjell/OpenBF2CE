@@ -19,7 +19,7 @@ public:
     AerialHeightMap();
     ~AerialHeightMap();
 
-    float getAltitude(const Vec3&);
+    CoordinateScalar getAltitude(const Vec3&);
     float getGroundHeight(const Vec3&);
     float getGroundHeight(float, float);
 

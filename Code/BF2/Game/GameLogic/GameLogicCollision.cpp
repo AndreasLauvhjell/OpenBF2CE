@@ -1,6 +1,13 @@
 // Collision damage and effects. [INFERRED] source path.
 
 #include "GameLogicCollision.h"
+#include "CollisionProjectionArithmetic.h"
+#include "CollisionDirectionArithmetic.h"
+#include "CollisionImpactArithmetic.h"
+#include "ProjectileCollisionArithmetic.h"
+#include "CollisionTypeArithmetic.h"
+#include "CollisionFrameArithmetic.h"
+#include "../../Platform/X87Compat.h"
 #include "ServerGameLogic.h"                       // resurrect - concrete server-only rule
 
 #include <cmath>
@@ -150,6 +157,15 @@ const Mat4& GameLogicCollision::getCollisionEffectTransformation(
     const Vec3& position, const Vec3& up, const Vec3& normal)
 {
     m_effectTransformation = Mat4::getIdentity();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 080DF0B0..080DF42C: live dot/cross products and distinct normalization stores.
+    collision_frame_arithmetic::build(m_effectTransformation,up,normal);
+    // 080DF316..080DF32E loads all coordinates before writing the translation.
+    const float px=position.x,py=position.y,pz=position.z;
+    m_effectTransformation.m[12]=px;
+    m_effectTransformation.m[13]=py;
+    m_effectTransformation.m[14]=pz;
+#else
     const float dot = up.x * normal.x + up.y * normal.y + up.z * normal.z;
     if (!(std::fabs(dot) > 0.99989998f))
     {
@@ -179,6 +195,7 @@ const Mat4& GameLogicCollision::getCollisionEffectTransformation(
     m_effectTransformation.m[12] = position.x;
     m_effectTransformation.m[13] = position.y;
     m_effectTransformation.m[14] = position.z;
+#endif
     return m_effectTransformation;
 }
 
@@ -197,9 +214,16 @@ float getMassMod(IObject* other, IObject* self)
             static_cast<SimpleObjectTemplate*>(rootOther->queryImplementation(CID_SimpleObjectTemplate));   // +0x50
         SimpleObjectTemplate* simpleSelf =
             static_cast<SimpleObjectTemplate*>(rootSelf->queryImplementation(CID_SimpleObjectTemplate));
+#if DEDICATED && !defined(_MSC_VER)
+        const float massOther=bf2x87::store(bf2x87::wide(simpleOther->m_mass)); // ELF 080DCCA3, before class callback
+#else
         const float massOther = simpleOther->m_mass;                                   // +92
+#endif
         const float massSelf  = self->getTemplate()->getClassID() == CID_SoldierTemplate
                               ? 200.0f : simpleSelf->m_mass;
+#if DEDICATED && !defined(_MSC_VER)
+        return collision_impact_arithmetic::massModifier(massOther,massSelf);
+#else
         if (massSelf > 0.0f)
         {
             float ratio = massOther / massSelf;
@@ -209,6 +233,7 @@ float getMassMod(IObject* other, IObject* self)
                 return 0.3f;
             return ratio;
         }
+#endif
     }
     return mod;
 }
@@ -422,15 +447,30 @@ bool GameLogicCollision::calculateCollisionType(const Vec3& speed, const Vec3& n
         b = materials()->getMaterialPtr(0);
     const float hardnessA = a->getProjectileCollisionHardness();              // slot 13
     const float hardness  = b->getProjectileCollisionHardness() * hardnessA;
-    if (hardness <= 0.0f)
+    if (
+#if DEDICATED && !defined(_MSC_VER)
+        !bf2x87::quietGreater(bf2x87::wide(hardness), bf2x87::wide(0))
+#else
+        hardness <= 0.0f
+#endif
+    )
     {
         out = 0.1f;
         return false;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    const auto arguments = collision_type_arithmetic::arguments(speed, normal, hardness);
+    const float d = arguments.incidence;
+    out = arguments.output;
+    // ELF call 080DEFB3: comparison reloads incidence from the 080DEFAA store.
+    const bf2x87::Real cosine = bf2x87::libCosf(arguments.angle);
+    return !bf2x87::isNaN(cosine) && !bf2x87::isNaN(bf2x87::wide(d)) && cosine >= bf2x87::wide(d);
+#else
     const float d = -(normal.y * speed.y + normal.x * speed.x + normal.z * speed.z);
     const float v = sqrtf(1.0f - d * d) * hardness;
     out = v;
     return cosf((1.0f - v) * 1.5707964f) >= d;
+#endif
 }
 
 void GameLogicCollision::getAttackPlayer(const IObject* other, const IObject* self, const Vec3& speed,
@@ -454,6 +494,9 @@ void GameLogicCollision::getAttackPlayer(const IObject* other, const IObject* se
         return;
     const Vec3 vSelf  = nodeSelf->getPositionalSpeed();                       // +0x60
     const Vec3 vOther = nodeOther->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    if(collision_projection_arithmetic::selfProjectionFaster(vSelf,vOther,speed))
+#else
     const float sx = speed.x, sy = speed.y, sz = speed.z;
     const float lenSq = sy * sy + sx * sx + sz * sz;
 
@@ -473,6 +516,7 @@ void GameLogicCollision::getAttackPlayer(const IObject* other, const IObject* se
         qx = sx * k; qy = sy * k; qz = speed.z * k;
     }
     if (sqrtf(px * px + py * py + pz * pz) > sqrtf(qx * qx + qy * qy + qz * qz))
+#endif
     {
         player = 0;
         team = -1;
@@ -490,12 +534,19 @@ void GameLogicCollision::serverHandleCollisionLandOrWater(IObject* other, IObjec
     if (!armor)
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 dir=collision_direction_arithmetic::normal(speed,false);
+    const Vec3 n=collision_direction_arithmetic::normal(normal,false);
+    const float cosA=collision_impact_arithmetic::incidence(dir,n);
+    const float v=collision_impact_arithmetic::speed(speed);
+#else
     Vec3 dir = speed;
     normaliseIfNeeded(dir);
     Vec3 n = normal;
     normaliseIfNeeded(n);
     const float cosA = fabsf(dir.y * n.y + dir.x * n.x + dir.z * n.z);
     const float v = sqrtf(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z);
+#endif
     IObject* root = getRootParent(self);
 
     const bool soldier = self->getTemplate()->getClassID() == CID_SoldierTemplate;
@@ -512,30 +563,51 @@ void GameLogicCollision::serverHandleCollisionLandOrWater(IObject* other, IObjec
     Vec3 contact;
     {
         const Vec3& pos = self->getAbsolutePosition();                        // +0x6C
+#if DEDICATED && !defined(_MSC_VER)
+        contact=collision_direction_arithmetic::contact(relative,pos);
+#else
         contact.x = relative.x + pos.x;
         contact.y = relative.y + pos.y;
         contact.z = relative.z + pos.z;
+#endif
     }
     // Pass the surface material before own material, and use the collision normal.
     doImpact(mat, ownMaterial, static_cast<MaterialCollisionType>(0), contact, normal, dir, other,
              self, 0, 0, hitDir, false);
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF getAngleMod 0821BCB0 returns a float template field; the caller's
+    // unordered selection chooses the stored cosine before the final angle store.
+    const float angle=collision_impact_arithmetic::angle(armor->getAngleMod(),cosA);
+    const bool damageSoldier=self->getTemplate()->getClassID()==CID_SoldierTemplate;
+    const float speedTerm=damageSoldier?collision_impact_arithmetic::speedTerm(v,*g_soldierTerrainSpeedLimit,true)
+                                      :collision_impact_arithmetic::speedTerm(v,0,false);
+#else
     float angle = armor->getAngleMod();                                       // +0x78
     if (angle <= cosA)
         angle = cosA;
     const float speedTerm = self->getTemplate()->getClassID() == CID_SoldierTemplate
                           ? (v - *g_soldierTerrainSpeedLimit) * v
                           : v * v;
+#endif
     const float damageMod = materials()->getDamageMod(mat, ownMaterial);      // +0x58
+#if DEDICATED && !defined(_MSC_VER)
+    const float damage=collision_impact_arithmetic::damage(damageMod,angle,speedTerm);
+#else
     const float damage = damageMod * (angle * speedTerm);
+#endif
     g_collisionLog.report(GLCT_LandOrWater, self, other, ownMaterial, mat, damage, 0.0f, angle,
                           speedTerm, damageMod, 0.0f);
     hitDir = dir;
     {
         const Vec3& pos = self->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        contact=collision_direction_arithmetic::contact(relative,pos,true);
+#else
         contact.x = relative.x + pos.x;
         contact.y = relative.y + pos.y;
         contact.z = relative.z + pos.z;
+#endif
     }
     gameLogic->giveDamage(root, damage, 0, 0, 0, -1, 0, 0, contact, hitDir, mat, false, true, false);   // +0xE4
 }
@@ -557,6 +629,12 @@ void GameLogicCollision::serverHandleCollisionObjectVsObject(IObject* other, IOb
     }
 
     Vec3 dir = speed;
+#if DEDICATED && !defined(_MSC_VER)
+    dir=collision_direction_arithmetic::normal(speed,false); // ELF 080DE30D..080DE380
+    Vec3 n=collision_direction_arithmetic::normal(normal,false); // ELF 080DE386..080DE3F0
+    const float cosA=collision_impact_arithmetic::incidence(dir,n);
+    float excess=collision_impact_arithmetic::excessSpeed(speed,*g_collisionImpactSpeedLimit);
+#else
     normaliseIfNeeded(dir);
     Vec3 n = normal;
     normaliseIfNeeded(n);
@@ -565,11 +643,15 @@ void GameLogicCollision::serverHandleCollisionObjectVsObject(IObject* other, IOb
                  - *g_collisionImpactSpeedLimit;
     if (excess <= 0.0f)
         excess = 0.0f;
+#endif
 
     IObject* rootSelf = getRootParent(self);
     if (getRootParent(other) == rootSelf)
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    (void)findArmor(other); // ELF 080DE47E..080DE49E: discarded first parent walk.
+#endif
     IArmorGLComp* armor = findArmor(self);
     if (armor)
     {
@@ -579,13 +661,25 @@ void GameLogicCollision::serverHandleCollisionObjectVsObject(IObject* other, IOb
         const float notProjectile =
             (other->queryInterface(IID_IProjectileObject) || self->queryInterface(IID_IProjectileObject)
              || other->queryInterface(IID_IParticle)) ? 0.0f : 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        const float cos2=bf2x87::store(bf2x87::mul(bf2x87::wide(cosA),bf2x87::wide(cosA))); // ELF 080DE51B..080DE522
+#else
         const float cos2 = cosA * cosA;
+#endif
         const float speedMod = armor->getSpeedMod();                          // +0x8C - float in ST(0)
+#if DEDICATED && !defined(_MSC_VER)
+        const float speedTerm=collision_impact_arithmetic::objectSpeedTerm(excess,speedMod,*g_collisionUseCubicSpeedMod!=0);
+#else
         const float speedTerm = speedMod * (*g_collisionUseCubicSpeedMod ? excess * excess * excess
                                                                       : excess * excess);
+#endif
         const float massMod = getMassMod(other, self);
         const float damageMod = materials()->getDamageMod(otherMaterial, ownMaterial);   // +0x58
+#if DEDICATED && !defined(_MSC_VER)
+        const float damage=collision_impact_arithmetic::objectDamage(damageMod,notProjectile,cos2,speedTerm,massMod);
+#else
         const float damage = damageMod * (notProjectile * cos2 * speedTerm * massMod);
+#endif
         g_collisionLog.report(GLCT_ObjectVsObject, self, other, ownMaterial, otherMaterial, damage,
                               notProjectile, cos2, speedTerm, damageMod, massMod);
 
@@ -593,9 +687,13 @@ void GameLogicCollision::serverHandleCollisionObjectVsObject(IObject* other, IOb
         Vec3 contact;
         {
             const Vec3& pos = self->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            contact=collision_direction_arithmetic::contact(relative,pos);
+#else
             contact.x = relative.x + pos.x;
             contact.y = relative.y + pos.y;
             contact.z = relative.z + pos.z;
+#endif
         }
         // Pass other material before own material.
         doImpact(otherMaterial, ownMaterial, static_cast<MaterialCollisionType>(0), contact, normal,
@@ -604,9 +702,13 @@ void GameLogicCollision::serverHandleCollisionObjectVsObject(IObject* other, IOb
         hitDir = dir;
         {
             const Vec3& pos = self->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            contact=collision_direction_arithmetic::contact(relative,pos,true); // ELF 080DE6A3..080DE6BF
+#else
             contact.x = relative.x + pos.x;
             contact.y = relative.y + pos.y;
             contact.z = relative.z + pos.z;
+#endif
         }
         IObject* target = armor->getObject();                                 // +0x20
         gameLogic->giveDamage(target, damage, player, 0, other, team, 0, 0, contact, hitDir,
@@ -617,9 +719,13 @@ void GameLogicCollision::serverHandleCollisionObjectVsObject(IObject* other, IOb
         Vec3 hitDir = { 0.0f, 0.0f, 0.0f };
         Vec3 contact;
         const Vec3& pos = self->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        contact=collision_direction_arithmetic::contact(relative,pos);
+#else
         contact.x = relative.x + pos.x;
         contact.y = relative.y + pos.y;
         contact.z = relative.z + pos.z;
+#endif
         // Pass other material before own material.
         doImpact(otherMaterial, ownMaterial, static_cast<MaterialCollisionType>(0), contact, normal,
                  dir, other, self, 0, 0, hitDir, false);
@@ -635,10 +741,16 @@ void GameLogicCollision::serverHandleCollisionObjectVsSoldier(IObject* other, IO
                                                               int ownMaterial)
 {
     Vec3 dir = speed;
+#if DEDICATED && !defined(_MSC_VER)
+    dir=collision_direction_arithmetic::normal(speed,false,true); // ELF 080DE953..080DE9B0
+    Vec3 n=collision_direction_arithmetic::normal(normal,true,true); // ELF 080DE9BB..080DEA40
+    const float v=collision_impact_arithmetic::speed(speed); // ELF 080DEA56..080DEA73
+#else
     normaliseIfNeeded(dir);
     Vec3 n = normal;
     normaliseIfNeeded(n);
     const float v = sqrtf(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z);
+#endif
 
     Material* material = materials()->getMaterialPtr(otherMaterial);          // +0x24
     const bool deadly = otherMaterial == 666 || (material && material->getIsBarbwire());   // slot 27
@@ -649,15 +761,28 @@ void GameLogicCollision::serverHandleCollisionObjectVsSoldier(IObject* other, IO
     if (nodeOther && nodeSelf && nodeOther->getIsMobile())                    // +0x134
     {
         const Vec3& vo = nodeOther->getPositionalSpeed();                     // +0x60
+#if DEDICATED && !defined(_MSC_VER)
+        const float otherSq=bf2x87::store(collision_impact_arithmetic::squaredSpeed(vo)); // ELF 080DED9E
+#else
         const float otherSq = vo.x * vo.x + vo.y * vo.y + vo.z * vo.z;
+#endif
         const Vec3& vs = nodeSelf->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        limit=collision_impact_arithmetic::overtakes(otherSq,vs)?*g_soldierImpactSpeedLimit2:*g_soldierImpactSpeedLimit;
+#else
         limit = otherSq > vs.x * vs.x + vs.y * vs.y + vs.z * vs.z ? *g_soldierImpactSpeedLimit2
                                                                    : *g_soldierImpactSpeedLimit;
+#endif
     }
     else
         limit = *g_soldierImpactSpeedLimit;
 
+#if DEDICATED && !defined(_MSC_VER)
+    limit=bf2x87::store(bf2x87::wide(limit)); // ELF 080DEAD8
+    if (bf2x87::quietGreater(bf2x87::wide(limit),bf2x87::wide(v)) && !deadly)
+#else
     if (!(limit <= v || deadly))
+#endif
         return;
 
     IPlayer* player = 0;
@@ -667,14 +792,22 @@ void GameLogicCollision::serverHandleCollisionObjectVsSoldier(IObject* other, IO
 
     float speedTerm = 1.0f;
     if (otherMaterial != 666)
+#if DEDICATED && !defined(_MSC_VER)
+        speedTerm=collision_impact_arithmetic::speedTerm(v,limit,true); // ELF 080DEB50..080DEB5B
+#else
         speedTerm = (v - limit) * v;
+#endif
     const float massMod = getMassMod(other, self);
     float matMod;
     if (*g_collisionUseModOnSoldier || otherMaterial == 666)
         matMod = materials()->getDamageMod(otherMaterial, ownMaterial);       // +0x58
     else
         matMod = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    const float damage=collision_impact_arithmetic::soldierDamage(speedTerm,massMod,matMod);
+#else
     const float damage = speedTerm * massMod * matMod;
+#endif
     g_collisionLog.report(GLCT_ObjectVsSoldier, self, other, ownMaterial, otherMaterial, damage, 1.0f,
                           1.0f, speedTerm, matMod, massMod);
 
@@ -682,9 +815,13 @@ void GameLogicCollision::serverHandleCollisionObjectVsSoldier(IObject* other, IO
     Vec3 contact;
     {
         const Vec3& pos = self->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        contact=collision_direction_arithmetic::contact(relative,pos);
+#else
         contact.x = relative.x + pos.x;
         contact.y = relative.y + pos.y;
         contact.z = relative.z + pos.z;
+#endif
     }
     // Pass other material before own material.
     doImpact(otherMaterial, ownMaterial, static_cast<MaterialCollisionType>(0), contact, normal, dir,
@@ -730,6 +867,9 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                                                             CollisionFaceInfo* faceA,
                                                             CollisionFaceInfo* faceB)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "ProjectileCollision.inl"
+#else
     (void)faceA;                     // read by neither arm; both impacts forward faceB
     bool damaged = false;
 
@@ -920,6 +1060,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
     }
 
     return damaged;
+#endif
 }
 
 // Applies heal/ammo service at the world contact. Accepted service penetrates
@@ -932,8 +1073,12 @@ bool GameLogicCollision::serverHandleCollisionForReplenisher(bool isHeal, IObjec
                                                               const Vec3& collisionOffset,
                                                               int materialA, int materialB)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 unitVelocity=collision_direction_arithmetic::normal(velocity);
+#else
     Vec3 unitVelocity = velocity;
     normaliseIfNeeded(unitVelocity);
+#endif
 
     IObject* const projectileRoot = getRootParent(projectile);
     IProjectileObject* proj = 0;
@@ -943,9 +1088,13 @@ bool GameLogicCollision::serverHandleCollisionForReplenisher(bool isHeal, IObjec
 
     Vec3 contact;
     const Vec3& projectilePosition = projectileRoot->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    contact=collision_direction_arithmetic::contact(collisionOffset,projectilePosition);
+#else
     contact.x = projectilePosition.x + collisionOffset.x;
     contact.y = projectilePosition.y + collisionOffset.y;
     contact.z = projectilePosition.z + collisionOffset.z;
+#endif
 
     bool handled = false;
     IArmorGLComp* const armor = hitObject ? findArmor(hitObject) : 0;
@@ -957,12 +1106,22 @@ bool GameLogicCollision::serverHandleCollisionForReplenisher(bool isHeal, IObjec
         const float amount = gp->getHealEffect(contact);
         if (amount > 0.0099999998f)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 080DD90E..080DD962 / 080DD982..080DD9D0 retain
+            // the logic receiver before player and armor callbacks, in that order.
+            IGameLogic* const logic=gameLogic;
+            IPlayer* const player=gp->getPlayer();
+            IObject* const target=armor->getObject();
+            if(isHeal)handled=logic->heal(target,amount,player,materialA,materialB,0,false,false);
+            else handled=logic->replenishAmmo(target,amount,player,materialA,materialB,0,false);
+#else
             if (isHeal)
                 handled = gameLogic->heal(armor->getObject(), amount, gp->getPlayer(),
                                           materialA, materialB, 0, false, false);
             else
                 handled = gameLogic->replenishAmmo(armor->getObject(), amount, gp->getPlayer(),
                                                    materialA, materialB, 0, false);
+#endif
         }
     }
 
@@ -992,8 +1151,12 @@ bool GameLogicCollision::serverHandleCollisionForResurrecter(IObject* projectile
                                                               const Vec3& collisionOffset,
                                                               int materialA, int materialB)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 unitVelocity=collision_direction_arithmetic::normal(velocity);
+#else
     Vec3 unitVelocity = velocity;
     normaliseIfNeeded(unitVelocity);
+#endif
 
     IObject* const projectileRoot = getRootParent(projectile);
     IProjectileObject* proj = 0;
@@ -1003,9 +1166,13 @@ bool GameLogicCollision::serverHandleCollisionForResurrecter(IObject* projectile
 
     Vec3 contact;
     const Vec3& projectilePosition = projectileRoot->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    contact=collision_direction_arithmetic::contact(collisionOffset,projectilePosition);
+#else
     contact.x = projectilePosition.x + collisionOffset.x;
     contact.y = projectilePosition.y + collisionOffset.y;
     contact.z = projectilePosition.z + collisionOffset.z;
+#endif
 
     bool handled = false;
     IArmorGLComp* const armor = hitObject ? findArmor(hitObject) : 0;
@@ -1017,9 +1184,17 @@ bool GameLogicCollision::serverHandleCollisionForResurrecter(IObject* projectile
         const float amount = gp->getDamage(contact);
         if (amount > 0.0099999998f)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 080DDCDF..080DDD2E saves the logic receiver before both callbacks.
+            ServerGameLogic* const logic=static_cast<ServerGameLogic*>(gameLogic);
+            IPlayer* const player=gp->getPlayer();
+            IObject* const target=armor->getObject();
+            handled=logic->resurrect(proj,target,amount,resurrectDamage,restoreHP,player,materialA,materialB);
+#else
             handled = static_cast<ServerGameLogic*>(gameLogic)->resurrect(
                 proj, armor->getObject(), amount, resurrectDamage, restoreHP, gp->getPlayer(),
                 materialA, materialB);
+#endif
         }
     }
 

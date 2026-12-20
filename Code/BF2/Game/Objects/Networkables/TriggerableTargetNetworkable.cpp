@@ -3,6 +3,7 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/SoldierNetworkArithmetic.h"
 
 #include <cmath>
 
@@ -52,7 +53,8 @@ void triggerReadError(io::BitStream& stream,int line)
 }
 io::RegistredNetworkStats TriggerableTargetNetworkable::m_stats(
     "TriggerableTargetNetworkable",triggerableStatsColour());
-TriggerableTargetNetworkable::Record::Record()
+// ELF 0x0824D810 / 0x0824D850: zero logical fields, leaving padding untouched.
+TriggerableTargetNetworkable::UPDATE::UPDATE()
     : time(0),used(0),position{0,0,0},rotation{0,0,0},field14C(0),field154(0) {}
 TriggerableTargetNetworkable::TriggerableTargetNetworkable() : m_refCount(1),m_records(0) {}
 TriggerableTargetNetworkable::~TriggerableTargetNetworkable()
@@ -135,9 +137,14 @@ void TriggerableTargetNetworkable::updateStateMask(unsigned int* stateMask)
 
     const float* source = live;
     if (prev->used
+#if DEDICATED && !defined(_MSC_VER)
+        && soldier_network_arithmetic::unchanged(
+            Vec3{prev->position[0],prev->position[1],prev->position[2]},Vec3{live[0],live[1],live[2]}))
+#else
         && std::fabs(prev->position[0] - live[0]) <= eps
         && std::fabs(prev->position[1] - live[1]) <= eps
         && std::fabs(prev->position[2] - live[2]) <= eps)
+#endif
     {
         source = prev->position;                     // unchanged - keep the previous bits exactly
     }
@@ -160,9 +167,16 @@ void TriggerableTargetNetworkable::updateStateMask(unsigned int* stateMask)
 
     source = liveRotation;
     if (prev->used
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0824DD44..0824DD77: all three rotation differences remain live.
+        && bf2x87::greaterEqual(bf2x87::wide(eps),bf2x87::abs(bf2x87::sub(bf2x87::wide(prev->rotation[0]),bf2x87::wide(liveRotation[0]))))
+        && bf2x87::greaterEqual(bf2x87::wide(eps),bf2x87::abs(bf2x87::sub(bf2x87::wide(prev->rotation[1]),bf2x87::wide(liveRotation[1]))))
+        && bf2x87::greaterEqual(bf2x87::wide(eps),bf2x87::abs(bf2x87::sub(bf2x87::wide(prev->rotation[2]),bf2x87::wide(liveRotation[2])))))
+#else
         && std::fabs(prev->rotation[0] - liveRotation[0]) <= eps
         && std::fabs(prev->rotation[1] - liveRotation[1]) <= eps
         && std::fabs(prev->rotation[2] - liveRotation[2]) <= eps)
+#endif
     {
         source = prev->rotation;
     }

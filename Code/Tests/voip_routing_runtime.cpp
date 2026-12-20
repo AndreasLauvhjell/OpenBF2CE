@@ -3,6 +3,9 @@
 // Drives HandlePacketBF2SetPlayerData (both forms), HandlePacketBF2RemovePlayer,
 // HandlePacketBF2ResetRouting and HandlePacketBF2FullRoutingDataSet directly, inspecting the
 // private client table and routing array through a local private/public include.
+// ELF expectations: set-data slot selection/packing 0x084EE1E4..0x084EE1F2,
+// 0x084EF6C6 and 0x084F1240; removal 0x084EFB30/0x084EFB90; reset 0x084EFC10;
+// full-packet validation, comparison and reconciliation 0x084EF6E0..0x084EFAA9.
 
 #include <cstdio>
 #include <cstring>
@@ -50,7 +53,7 @@ int main()
         expect(client != 0 && client->m_outgoingSets[0].size() == 9
                && client->m_outgoingSets[0][0] == 1 && client->m_outgoingSets[0][8] == 9,
                "commander's first set is {1..9}");
-        expect(instance.m_routing[0].m_flags == 0x40 && instance.m_routing[0].m_sessionId == 100,
+        expect(instance.m_routing.players[0].m_flags == 0x40 && instance.m_routing.players[0].m_sessionId == 100,
                "routing slot 0 mirrors the entry");
     }
 
@@ -105,19 +108,19 @@ int main()
         entry.m_reserved = 0;
         entry.m_sessionId = 104;
         instance.HandlePacketBF2SetPlayerData(entry, 4);
-        expect(instance.m_routing[4].m_sessionId == 104, "slot 4 set");
+        expect(instance.m_routing.players[4].m_sessionId == 104, "slot 4 set");
 
         P::RemovePlayerData removeData;
         removeData.m_sessionId = 104;
         expect(instance.HandlePacketBF2RemovePlayer(removeData) == VOIP::VRESULT_SUCCESS, "remove player");
         expect(instance.GetNumClients() == 0, "client removed");
-        expect(instance.m_routing[4].m_flags == 0 && instance.m_routing[4].m_sessionId == 0, "slot 4 cleared");
+        expect(instance.m_routing.players[4].m_flags == 0 && instance.m_routing.players[4].m_sessionId == 0, "slot 4 cleared");
 
         instance.HandlePacketBF2SetPlayerData(entry, 5);
         expect(instance.GetNumClients() == 1, "client re-added");
         expect(instance.HandlePacketBF2ResetRouting() == VOIP::VRESULT_SUCCESS, "reset routing");
         expect(instance.GetNumClients() == 0, "reset removed clients");
-        expect(instance.m_routing[5].m_flags == 0, "reset cleared the routing array");
+        expect(instance.m_routing.players[5].m_flags == 0, "reset cleared the routing array");
     }
 
     // FullRoutingDataSet reconciles the whole table, and a matching table is a no-op.
@@ -133,7 +136,7 @@ int main()
         expect(instance.HandlePacketBF2FullRoutingDataSet(reinterpret_cast<const char*>(table), 260) == VOIP::VRESULT_SUCCESS,
                "full routing data set accepted");
         expect(instance.GetNumClients() == 1, "full table registers the changed slot");
-        expect(instance.m_routing[5].m_sessionId == 200, "slot 5 reconciled");
+        expect(instance.m_routing.players[5].m_sessionId == 200, "slot 5 reconciled");
 
         int clientCount = instance.GetNumClients();
         expect(instance.HandlePacketBF2FullRoutingDataSet(reinterpret_cast<const char*>(table), 260) == VOIP::VRESULT_SUCCESS,

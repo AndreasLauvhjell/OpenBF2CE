@@ -2,6 +2,7 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/ObjectNetworkArithmetic.h"
 
 #include <cmath>
 
@@ -148,9 +149,13 @@ void TargetObjectNetworkable::updateStateMask(unsigned int* stateMask)
     const Vec3& next = ring[m_next].position;
     const Vec3& prev = ring[m_prev].position;
     const float eps  = 1.1920929e-7f;
+#if DEDICATED && !defined(_MSC_VER)
+    const bool same=object_network_arithmetic::unchanged(next,prev);
+#else
     const bool same  = std::fabs(next.x - prev.x) <= eps
                     && std::fabs(next.y - prev.y) <= eps
                     && std::fabs(next.z - prev.z) <= eps;
+#endif
     if (!same)
         *stateMask |= 0x01;
 
@@ -267,6 +272,7 @@ void TargetObjectNetworkable::setNetUpdate(io::BitStream& stream, float /*update
 }
 
 
+// BF2.exe 0x0054D643; dedicated PE 0x006127C0; ELF 0x0824D800.
 unsigned int TargetObjectNetworkable::getMinimumBitSize() const
 {
     return 40;

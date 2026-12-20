@@ -3,6 +3,7 @@
 // and cross-checked against bf2_w32ded.exe.
 
 #include "TargetDeviationComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <sstream>
@@ -31,6 +32,37 @@ float rawUnit(Random& random)
     const unsigned int raw = ((random.getRaw() >> 7) | 1u) + 1u;
     return static_cast<float>(static_cast<int>(raw)) * 0.000000059604645f;
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+struct TargetPositionOffsets {
+    float x, z;
+    bf2x87::Real liveX, liveZ;
+};
+TargetPositionOffsets targetPositionOffsets(Random& random, const TargetDeviationCompTemplate& objectTemplate)
+{
+    // ELF 0x0825F624..0x0825F727: raw X is stored, the sin/chord chain
+    // stays live, and offset copies do not narrow the terrain arguments.
+    using namespace bf2x87;
+    const auto draw=[&]() {
+        const unsigned int raw=((random.getRaw() >> 7) | 1u) + 1u;
+        return mul(wide(static_cast<float>(static_cast<int>(raw))),wide(0.000000059604645f));
+    };
+    const Real first=draw();
+    const Real rawX=add(add(first,first),wide(-1));
+    Real clamped=rawX;
+    if (quietGreater(wide(-1),rawX)) clamped=wide(-1);
+    else if (quietGreater(rawX,wide(1))) clamped=wide(1);
+    const float savedX=store(rawX);
+    const float angle=bf2x87::libAcosfStored(store(clamped)); // ELF calls 0825F64D
+    const Real halfChord=wide(bf2x87::libSinf(angle)); // ELF calls 0825F655
+    const Real lower=-halfChord;
+    const Real chord=add(mul(sub(halfChord,lower),draw()),lower);
+    const float radius=objectTemplate.getRadius();
+    const Real x=mul(wide(savedX),wide(radius));
+    const Real z=mul(chord,wide(radius));
+    return {store(x),store(z),x,z};
+}
+#endif
 
 } // anonymous namespace
 
@@ -77,19 +109,31 @@ unsigned int TargetDeviationComp::getInterfaceID() const
 void TargetDeviationComp::updateComponent(float, unsigned int) {}
 void TargetDeviationComp::updateDeviation(io::PlayerInput, bool, bool) {}
 
-// . The seed is rebuilt for each burst member from the weapon object's id, current
+// ELF 0x0825F540. The seed is rebuilt for each burst member from the weapon object's id, current
 // tick and caller index. The first sample chooses x on the radius; the second chooses z within the
 // matching circle chord. Y is snapped to terrain at the resulting x/z, exactly as shipped.
 Vec3 TargetDeviationComp::deviatePosition(Vec3& position, int projectileIndex)
 {
     IObject* const object = static_cast<IObject*>(
         m_initObject->queryInterface(IID_IObject));
-    const int seed = projectileIndex
-                   + (WorldPref::getTickCount() & 0x3FF)
-                   + (static_cast<int>(object->getObjectId()) & 0x3FF)
-                   + 3323;
-    m_targetRandom.m_seed = static_cast<unsigned int>(seed) & 0x7FFFFFFFu;
+    const unsigned int objectId=object->getObjectId();
+    const unsigned int seed = static_cast<unsigned int>(projectileIndex)
+                   + (static_cast<unsigned int>(WorldPref::getTickCount()) & 0x3FFu)
+                   + (objectId & 0x3FFu) + 3323u;
+    m_targetRandom.m_seed = seed & 0x7FFFFFFFu;
 
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const TargetPositionOffsets offset=targetPositionOffsets(m_targetRandom,*m_targetTemplate);
+    const float x=store(add(offset.liveX,wide(position.x)));
+    const float z=store(add(offset.liveZ,wide(position.z)));
+    IHeightmapCluster* const cluster=static_cast<IHeightmapCluster*>(heightmapCluster);
+    const Real heightDelta=sub(wide(cluster->getHeightInWorldCoords(x,z)),wide(position.y));
+    // ELF 0x0825F748..0x0825F76B reloads the input after the terrain callback.
+    return {store(add(wide(position.x),wide(offset.x))),
+            store(add(heightDelta,wide(position.y))),
+            store(add(wide(position.z),wide(offset.z)))};
+#else
     const float rawX = rawUnit(m_targetRandom) * 2.0f - 1.0f;
     float clampedX = rawX;
     if (clampedX < -1.0f)
@@ -107,6 +151,7 @@ Vec3 TargetDeviationComp::deviatePosition(Vec3& position, int projectileIndex)
     const float heightDelta = cluster->getHeightInWorldCoords(x, z) - position.y;
     Vec3 result = { x, position.y + heightDelta, z };
     return result;
+#endif
 }
 
 void TargetDeviationComp::setProjectileDeviationFixed(Vec3& direction, int projectileIndex)
@@ -123,9 +168,20 @@ void TargetDeviationComp::postFire(WeaponFireEvent& event)
     IPhysicsNode* const node = static_cast<IPhysicsNode*>(
         object_detail::LayoutAccess::physicsNode(event.projectile));
     const Vec3& velocity = node->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0825F87B..0x0825F8B2: unspilled (y*y+x*x)+z*z and
+    // FSQRT, followed by the speed spill across the map lookup.
+    using namespace bf2x87;
+    const Real squared = add(add(mul(wide(velocity.y),wide(velocity.y)),
+        mul(wide(velocity.x),wide(velocity.x))),mul(wide(velocity.z),wide(velocity.z)));
+    Real root = squareRoot(squared);
+    if (isNaN(root)) root = wide(std::sqrt(store(squared)));
+    const float speed = store(root);
+#else
     const float speed = std::sqrt(velocity.x * velocity.x
                                 + velocity.y * velocity.y
                                 + velocity.z * velocity.z);
+#endif
     const Vec3& direction = m_fixedDeviations[event.sequenceNumber];
     Vec3 redirected = { direction.x * speed, direction.y * speed, direction.z * speed };
     node->setPositionalSpeed(redirected);
@@ -197,6 +253,7 @@ void* TargetDeviationCompTemplate::queryImplementation(unsigned int classId)
     return 0;
 }
 
+// BF2.exe 0x0060B370; dedicated PE 0x005A9EE0; ELF D0 0x08260470.
 TargetDeviationCompTemplate::~TargetDeviationCompTemplate()
 {
 }

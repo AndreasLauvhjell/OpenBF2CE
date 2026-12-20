@@ -34,7 +34,7 @@ public:
     {
         std::string name;                                  // +0x00
         std::string gameMode;                              // +0x04
-        short       mapSize;                               // +0x08 (word; see note)
+        unsigned short mapSize;                           // +0x08; ELF 0x0806304A/0x08063189 unsigned raw overloads
     };
 
     const Entry* getEntry(int) const;

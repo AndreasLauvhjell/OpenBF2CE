@@ -8,6 +8,9 @@ Bf2ActionListAction::Bf2ActionListAction() {}             // 7CB910, base then v
 // BF2.exe 0x007CB8D0
 TypeDescriptor* Bf2ActionListAction::getClassType()
 {
+    // BF2.exe 0x007CB880 addInstance.
+    // BF2.exe 0x007CB890 removeInstance.
+    // BF2.exe 0x007CB8A0 getInstanceCount.
     static ClassTypeDescriptor<Bf2ActionListAction, ActionListAction>
         type("dice::meme::Bf2ActionListAction");
     return &type;

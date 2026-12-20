@@ -2,6 +2,7 @@
 // Contents: recovered Bundle construction and composite child propagation.
 
 #include "Bundle.h"
+#include "BundleLaunchArithmetic.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "BundleTemplate.h"
 #include "../../../Core/Debug.h"
@@ -9,6 +10,7 @@
 #include "../../../Physics/CollisionManager.h"
 #include "../../../Physics/ICollisionMesh.h"
 #include "../../../Physics/IPhysicsNode.h"
+#include "../../../Physics/ResponseArithmetic.h"
 #include "../GameLogicComp/IArmorGLComp.h"
 #if !DEDICATED
 #include "../../Main/Game.h"
@@ -142,6 +144,7 @@ Bundle::Bundle(const BundleTemplate* objectTemplate)
 {
 }
 
+// BF2.exe 0x00626F30; dedicated PE 0x00614770; ELF D0 0x081D7310.
 Bundle::~Bundle() {}
 
 void Bundle::init()
@@ -231,6 +234,15 @@ void Bundle::handleMessage(TemplateMessage message, IPlayer* player, bool flag)
             {
                 parent->removeChild(this);
 
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 081D7680..081D78DA: double radius spills across the position call;
+                // differences stay live through the norm, but normalization scales saved lanes.
+                const float doubled=bundle_launch_arithmetic::doubledRadius(getRootParent(parent)->getPhysicBoundingRadius());
+                const Vec3& position=getAbsolutePosition();
+                const Vec3 raised=bundle_launch_arithmetic::raised(position,doubled);
+                const Vec3& rootPosition=getRootParent(parent)->getAbsolutePosition();
+                const Vec3 launch=bundle_launch_arithmetic::launch(raised,rootPosition);
+#else
                 const float radius =
                     getRootParent(parent)->getPhysicBoundingRadius();
 
@@ -246,7 +258,15 @@ void Bundle::handleMessage(TemplateMessage message, IPlayer* player, bool flag)
                 launch.x *= 10.0f;
                 launch.y *= 10.0f;
                 launch.z *= 10.0f;
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+                IPhysicsNode* const node=static_cast<IPhysicsNode*>(m_physicsNode); // ELF 081D777F: retained across all three calls.
+                if(node)node->getIsMobile();
+                else Debug(DEBUGTYPE_6,"Game/Objects/Base/Bundle.cpp",277)<<"No physicsNodeComp!";
+                node->setPositionalSpeed(launch);
+                const Vec3 stop={0,0,0};node->setRotationalSpeed(stop);
+#else
                 if (m_physicsNode)
                     static_cast<IPhysicsNode*>(m_physicsNode)->getIsMobile();
                 else
@@ -256,6 +276,7 @@ void Bundle::handleMessage(TemplateMessage message, IPlayer* player, bool flag)
                 static_cast<IPhysicsNode*>(m_physicsNode)->setPositionalSpeed(launch);
                 const Vec3 stop = {0.0f, 0.0f, 0.0f};
                 static_cast<IPhysicsNode*>(m_physicsNode)->setRotationalSpeed(stop);
+#endif
             }
         }
     }

@@ -1,6 +1,7 @@
 // Pathfinding trace helpers. Evidence: libaidll.so 1.5.3153 (ia-32), see TraceUtils.h.
 
 #include "TraceUtils.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include "../Main/IAIPathfinding.h"
 
@@ -27,13 +28,31 @@ bool TraceUtils::tracePointOnCircle(const Vec3& direction, const Vec3& centre, c
     target.x = 0.0f;
     target.y = 0.0f;
     target.z = 0.0f;
-    const float sine = std::sin(angle);
+    const float sine =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored // ELF 0036ACCB
+#else
+std::sin
+#endif
+(angle);
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 0036ACD8..0036AD29: cosine, rotated components and radius products
+    // stay live to the target's stores. The sine has already spilled above.
+    const Real cosine = libCosf(angle); // ELF 0036ACD8
+    const Real rotatedX = sub(mul(wide(direction.x), cosine), mul(wide(direction.y), wide(sine)));
+    const Real rotatedZ = add(mul(wide(direction.z), cosine), mul(wide(direction.z), wide(sine)));
+    target.x = store(add(mul(rotatedX, wide(radius)), wide(centre.x)));
+    target.y = store(add(mul(wide(radius), wide(target.y)), wide(centre.y)));
+    target.z = store(add(mul(rotatedZ, wide(radius)), wide(centre.z)));
+#else
     const float cosine = std::cos(angle);
     const float rotatedX = direction.x * cosine - direction.y * sine;
     const float rotatedZ = direction.z * cosine + direction.z * sine;
     target.x = rotatedX * radius + centre.x;
     target.y = radius * target.y + centre.y;
     target.z = rotatedZ * radius + centre.z;
+#endif
     unsigned int polygon;
     return IAIPathfinding::instance->trace(map, from, target, point, polygon, 1, -1, 0.0f, 0, 0);
 }

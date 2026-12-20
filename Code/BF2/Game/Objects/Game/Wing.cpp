@@ -4,6 +4,7 @@
 
 #include "../../../Math/Mat4.h"                         // setRotateXDeg / rotMult / mult
 #include "../../../Physics/PhysicsWing.h"              // world::calculateLift
+#include "../../../Physics/WingArithmetic.h"
 
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
@@ -83,11 +84,18 @@ void Wing::handleUpdate(float deltaTime, unsigned int)
     Mat4 combined;
 
     // pass 1: the aerodynamic frame
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082AEF06..082AEF84: flap quotient, offset and clamp remain live until the angle argument.
+    using namespace bf2x87;
+    const float deflection=wing_arithmetic::flapDeflection(m_currentRotation.y,wingTemplate->m_flapLift,
+        wingTemplate->m_wingLift,wingTemplate->m_pitchOffset);
+#else
     float deflection = m_currentRotation.y * wingTemplate->m_flapLift
                      / (wingTemplate->m_flapLift + wingTemplate->m_wingLift)
                      - wingTemplate->m_pitchOffset;
     if (deflection < -360.0f)     deflection = -360.0f;
     else if (deflection > 360.0f) deflection =  360.0f;
+#endif
 
     rotation = Mat4::getIdentity();
     {
@@ -125,13 +133,19 @@ void Wing::handleUpdate(float deltaTime, unsigned int)
 }
 
 // BF2.exe 0x006844F0.
-float Wing::calculateNeutralLift(const Vec3& airflow, float pitchDegrees, float scale)
+LiveScalar Wing::calculateNeutralLift(const Vec3& airflow, float pitchDegrees, float scale)
 {
     Mat4 frame = Mat4::getIdentity();
 
     float angle = pitchDegrees;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082AEB98..082AEC32 leaves unordered pitch unchanged.
+    if (angle < -360.0f) angle=-360.0f;
+    else if (angle > 360.0f) angle=360.0f;
+#else
     if (!(angle >= -360.0f))    angle = -360.0f;
     else if (angle > 360.0f)    angle = 360.0f;
+#endif
 
     Mat4 pitch = Mat4::getIdentity();
     setRotateXDeg(pitch, angle);

@@ -246,11 +246,12 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         BBPFeedback* const feedback = getBBPFeedback(object->m_handle);
         if (now - feedback->m_time < 20.0)
         {
-            float speed = 0.0f;
+            CoordinateScalar speed = 0.0f;
             if (mobile)
                 speed = mobile->getSpeedMagnitude();
             if (info->getMobile())
-                speed = speed + info->getMobile()->getSpeedMagnitude();
+                // ELF 00209F59 reloads the float spill across this second callback.
+                speed = bf2x87::store(speed) + info->getMobile()->getSpeedMagnitude();
             if (speed < 2.0f)
                 continue;
             static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(now);
@@ -587,7 +588,14 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         const float weaponMaxRange = bestWeaponInfo->getMaxRange();
         const float weaponMinRange = bestWeaponInfo->getMinRange();
         const float rangeQuality = ((weaponMaxRange - weaponMinRange) * 0.1f + weaponMinRange) / distance;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 00209785..002097A6: the draw stores float; the curve result does
+        // not store before the two multiplies and the final score publication.
+        const float draw=bf2x87::store(bf2x87::wide(static_cast<double>(AIRandom::m_instance->next()))*bf2x87::wide(0x1p-32f));
+        score=bf2x87::store(m_curve->calculateExtended(draw,true)*bf2x87::wide(score)*bf2x87::wide(rangeQuality));
+#else
         score = m_curve->calculate(AIRandom::m_instance->nextFloat(), true) * score * rangeQuality;
+#endif
         if (strengthSum <= static_cast<float>(static_cast<BotMain*>(bot)->getHarmlessThrsh()))
             score = score * 0.33f;
         if (!info->getUnit())

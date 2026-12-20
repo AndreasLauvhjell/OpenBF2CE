@@ -1,6 +1,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining ClusterNodeManager operations.
 
 #include "ClusterNodeManager.h"
+#include "../../AIUtils/PathCostArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x3215F0, __tcf_0 0x321650, _GLOBAL__I 0x321680).
@@ -245,7 +246,11 @@ ClusterNode* ClusterNodeManager::getNeighbourOfNode(ClusterNode* node, unsigned 
     {
         status = nodeStatus::kUnvisited;
         neighbour->m_g = cost;
+#if DEDICATED && !defined(_MSC_VER)
+        neighbour->m_f = bf2x87::store(calculateHeuristicCost(cost, neighbourPortal, neighbour)); // ELF 00320B03
+#else
         neighbour->m_f = calculateHeuristicCost(cost, neighbourPortal, neighbour);
+#endif
     }
     recycleOCData(probe);
     return neighbour;
@@ -334,7 +339,11 @@ bool ClusterNodeManager::updateNode(ClusterNode* parent, ClusterNode* existing,
     if (0.0f > cost)
         return false;
 
+#if DEDICATED && !defined(_MSC_VER)
+    const float f = bf2x87::store(calculateHeuristicCost(cost, neighbourPortal, existing)); // ELF 00320EC3
+#else
     const float f = calculateHeuristicCost(cost, neighbourPortal, existing);
+#endif
     if (f >= existing->m_f)
         return false;
 
@@ -351,7 +360,7 @@ bool ClusterNodeManager::updateNode(ClusterNode* parent, ClusterNode* existing,
 
 // ELF 0x320F30. The accumulated cost of leaving `node` through `portal`: from the start position
 // for the start node, otherwise the cluster's portal-to-portal table (-1 when negative).
-float ClusterNodeManager::calculateCost(ClusterNode* node, unsigned short portal) const
+bf2x87::AIExtendedReturn ClusterNodeManager::calculateCost(ClusterNode* node, unsigned short portal) const
 {
     if (node == 0)
         return 0.0f;
@@ -364,25 +373,37 @@ float ClusterNodeManager::calculateCost(ClusterNode* node, unsigned short portal
                                                                          costType);
         if (0.0f > step)
             return -1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        return bf2x87::wide(step)+bf2x87::wide(node->m_g); // ELF 00320F93..00320F96
+#else
         return step + node->m_g;
+#endif
     }
 
     const ClusterPortal* const exit = m_clusterGraph->getClusterPortal(node->m_key, costType, portal);
+#if DEDICATED && !defined(_MSC_VER)
+    return path_cost_arithmetic::heuristic(node->m_g,exit->m_position,m_start); // ELF SQRTF fallback 00321046
+#else
     const float dx = exit->m_position.x - m_start.x;
     const float dy = exit->m_position.y - m_start.y;
     const float dz = exit->m_position.z - m_start.z;
     return std::sqrt(dx * dx + dy * dy + dz * dz) + node->m_g;
+#endif
 }
 
 // ELF 0x321060. g plus the straight distance from the node's entry point to the goal position.
-float ClusterNodeManager::calculateHeuristicCost(float cost, unsigned short portal,
+bf2x87::AIExtendedReturn ClusterNodeManager::calculateHeuristicCost(float cost, unsigned short portal,
                                                  ClusterNode* node) const
 {
     const Vec3* const entry = getEntryPoint(portal, node);
+#if DEDICATED && !defined(_MSC_VER)
+    return path_cost_arithmetic::heuristic(cost,m_goalPosition,*entry); // ELF SQRTF fallback 00321109
+#else
     const float dx = m_goalPosition.x - entry->x;
     const float dy = m_goalPosition.y - entry->y;
     const float dz = m_goalPosition.z - entry->z;
     return cost + std::sqrt(dx * dx + dy * dy + dz * dz);
+#endif
 }
 
 // ELF 0x321110. Appends (cluster, entry portal) from the start to `goal`. The path's nodes are not
@@ -458,7 +479,11 @@ float ClusterNodeManager::findBestPortalAndCost(unsigned short& bestPortal,
         ClusterPortal* const candidate = m_clusterGraph->getClusterPortal(cluster, costType, i);
         if (candidate->m_neighbourCluster != neighbour)
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const float cost = bf2x87::store(calculateCost(node, i)); // ELF 0032159B
+#else
         const float cost = calculateCost(node, i);
+#endif
         if (best > cost && cost >= 0.0f)
         {
             bestPortal = i;

@@ -21,6 +21,9 @@ FloatData::~FloatData()
 TypeDescriptor* FloatData::getClassType()
 {
     // Full eight-slot metadata, Data parent and independent counterA39944.
+    // BF2.exe 0x0082E250 addInstance.
+    // BF2.exe 0x0082E260 removeInstance.
+    // BF2.exe 0x0082E270 getInstanceCount.
     static ClassTypeDescriptor<FloatData, Data> type("dice::meme::FloatData");
     return &type;
 }

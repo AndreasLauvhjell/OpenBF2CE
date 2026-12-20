@@ -97,6 +97,9 @@ SetVariableSoftAction::SetVariableSoftAction() : m_speed(100.0f) {} // 8331A0..A
 // BF2.exe 0x00833050
 TypeDescriptor* SetVariableSoftAction::getClassType()
 {
+    // BF2.exe 0x00832E20 addInstance.
+    // BF2.exe 0x00832E30 removeInstance.
+    // BF2.exe 0x00832E40 getInstanceCount.
     static ClassTypeDescriptor<SetVariableSoftAction, SetVariableAction>
         type("dice::meme::SetVariableSoftAction");
     return &type;

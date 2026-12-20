@@ -268,24 +268,24 @@ bf2,0x080b95a0,14,dice::hfe::GameServer::getAutoRecorder(),Code/BF2/Game/GameSer
 bf2,0x080b95c0,15,dice::hfe::GameServer::useContentChecking(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b95e0,15,dice::hfe::GameServer::isPunkBusterEnabled() const,Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b95f0,10,dice::hfe::GameServer::IEventWrapper::getTargetId(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
-bf2,0x080b9600,14,dice::hfe::(anonymous namespace)::RadioMessageEW::~RadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
-bf2,0x080b9610,21,dice::hfe::(anonymous namespace)::RadioMessageEW::~RadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
+bf2,0x080b9600,14,dice::hfe::(anonymous namespace)::RadioMessageEW::~RadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
+bf2,0x080b9610,21,dice::hfe::(anonymous namespace)::RadioMessageEW::~RadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
 bf2,0x080b9630,15,dice::hfe::(anonymous namespace)::RadioMessageEW::getSenderId(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9640,14,dice::hfe::(anonymous namespace)::RadioMessageEW::getChannel(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9650,15,dice::hfe::(anonymous namespace)::RadioMessageEW::getFlags(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9660,229,dice::hfe::(anonymous namespace)::RadioMessageEW::sendMessage(dice::hfe::ServerConnection*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
-bf2,0x080b9750,14,dice::hfe::(anonymous namespace)::ServerRadioMessageEW::~ServerRadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
-bf2,0x080b9760,21,dice::hfe::(anonymous namespace)::ServerRadioMessageEW::~ServerRadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
+bf2,0x080b9750,14,dice::hfe::(anonymous namespace)::ServerRadioMessageEW::~ServerRadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
+bf2,0x080b9760,21,dice::hfe::(anonymous namespace)::ServerRadioMessageEW::~ServerRadioMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
 bf2,0x080b9780,117,dice::hfe::(anonymous namespace)::ServerRadioMessageEW::sendMessage(dice::hfe::ServerConnection*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
-bf2,0x080b9800,14,dice::hfe::(anonymous namespace)::StringMessageEW::~StringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
-bf2,0x080b9810,21,dice::hfe::(anonymous namespace)::StringMessageEW::~StringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
+bf2,0x080b9800,14,dice::hfe::(anonymous namespace)::StringMessageEW::~StringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
+bf2,0x080b9810,21,dice::hfe::(anonymous namespace)::StringMessageEW::~StringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
 bf2,0x080b9830,14,dice::hfe::(anonymous namespace)::StringMessageEW::getSenderId(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9840,14,dice::hfe::(anonymous namespace)::StringMessageEW::getChannel(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9850,14,dice::hfe::(anonymous namespace)::StringMessageEW::getFlags(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9860,14,dice::hfe::(anonymous namespace)::StringMessageEW::getTargetId(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9870,158,dice::hfe::(anonymous namespace)::StringMessageEW::sendMessage(dice::hfe::ServerConnection*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
-bf2,0x080b9910,14,dice::hfe::(anonymous namespace)::ServerStringMessageEW::~ServerStringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
-bf2,0x080b9920,21,dice::hfe::(anonymous namespace)::ServerStringMessageEW::~ServerStringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,todo,,,1
+bf2,0x080b9910,14,dice::hfe::(anonymous namespace)::ServerStringMessageEW::~ServerStringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
+bf2,0x080b9920,21,dice::hfe::(anonymous namespace)::ServerStringMessageEW::~ServerStringMessageEW(),Code/BF2/Game/GameServer/GameServer.cpp,done,793e0fac,,0
 bf2,0x080b9940,168,dice::hfe::(anonymous namespace)::ServerStringMessageEW::sendMessage(dice::hfe::ServerConnection*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,,0
 bf2,0x080b9b30,14,dice::hfe::GameServer::IEventWrapper::~IEventWrapper(),Code/BF2/Game/GameServer/GameServer.h,done,74a4af14,,0
 bf2,0x080b9b40,21,dice::hfe::GameServer::IEventWrapper::~IEventWrapper(),Code/BF2/Game/GameServer/GameServer.h,done,74a4af14,,0
@@ -1657,46 +1657,46 @@ bf2,0x08499600,15,dice::hfe::io::ControlMapManager::addRef(),Code/BF2/IO/Input/C
 bf2,0x08499610,11,dice::hfe::io::ControlMapManager::getRef(),Code/BF2/IO/Input/ControlMapManager.cpp,done,74a4af14,,0
 bf2,0x08499620,57,dice::hfe::io::ControlMapManager::release(),Code/BF2/IO/Input/ControlMapManager.cpp,done,74a4af14,,0
 bf2,0x08499660,32,dice::hfe::io::ControlMapManager::queryInterface(unsigned int) const,Code/BF2/IO/Input/ControlMapManager.cpp,done,74a4af14,,0
-bf2,0x08499860,335,dice::hfe::io::FalconDevice::FalconDevice(),,todo,,FalconDevice.cpp,1
-bf2,0x084999b0,160,dice::hfe::io::FalconDevice::FalconDevice(),,todo,,FalconDevice.cpp,1
-bf2,0x08499a50,62,dice::hfe::io::FalconDevice::~FalconDevice(),,todo,,FalconDevice.cpp,1
-bf2,0x08499a90,62,dice::hfe::io::FalconDevice::~FalconDevice(),,todo,,FalconDevice.cpp,1
-bf2,0x08499ad0,15,dice::hfe::io::FalconDevice::init(),,todo,,FalconDevice.cpp,1
-bf2,0x08499ae0,19,dice::hfe::io::FalconDevice::setCooperativeMode(dice::hfe::io::InputDeviceMode),,todo,,FalconDevice.cpp,1
-bf2,0x08499b00,11,dice::hfe::io::FalconDevice::getCooperativeMode() const,,todo,,FalconDevice.cpp,1
-bf2,0x08499b10,7,dice::hfe::io::FalconDevice::activate(),,todo,,FalconDevice.cpp,1
-bf2,0x08499b20,10,dice::hfe::io::FalconDevice::deActivate(),,todo,,FalconDevice.cpp,1
-bf2,0x08499b30,24,dice::hfe::io::FalconDevice::buttonDown(dice::hfe::io::InputDeviceButtons) const,,todo,,FalconDevice.cpp,1
-bf2,0x08499b50,31,dice::hfe::io::FalconDevice::buttonPressed(dice::hfe::io::InputDeviceButtons) const,,todo,,FalconDevice.cpp,1
-bf2,0x08499b70,46,dice::hfe::io::FalconDevice::buttonPressedSampleLatency(dice::hfe::io::InputDeviceButtons) const,,todo,,FalconDevice.cpp,1
-bf2,0x08499ba0,31,dice::hfe::io::FalconDevice::buttonReleased(dice::hfe::io::InputDeviceButtons) const,,todo,,FalconDevice.cpp,1
-bf2,0x08499bc0,23,"dice::hfe::io::FalconDevice::setInvertAxis(dice::hfe::io::InputDeviceAxes, bool)",,todo,,FalconDevice.cpp,1
-bf2,0x08499be0,25,dice::hfe::io::FalconDevice::getInvertAxis(dice::hfe::io::InputDeviceAxes) const,,todo,,FalconDevice.cpp,1
-bf2,0x08499c00,23,"dice::hfe::io::FalconDevice::setAxisScale(dice::hfe::io::InputDeviceAxes, float)",,todo,,FalconDevice.cpp,1
-bf2,0x08499c20,24,dice::hfe::io::FalconDevice::getAxisScale(dice::hfe::io::InputDeviceAxes) const,,todo,,FalconDevice.cpp,1
-bf2,0x08499c40,41,"dice::hfe::io::FalconDevice::readAxis(dice::hfe::io::InputDeviceAxes, bool) const",,todo,,FalconDevice.cpp,1
-bf2,0x08499c70,7,"dice::hfe::io::FalconDevice::getNextInput(dice::hfe::io::InputDeviceAxes&, dice::hfe::io::InputDeviceButtons&, dice::hfe::io::InputDeviceKeys&, bool&)",,todo,,FalconDevice.cpp,1
-bf2,0x08499c80,115,dice::hfe::io::FalconDevice::updateCurrentState(float),,todo,,FalconDevice.cpp,1
-bf2,0x08499d00,5,dice::hfe::io::FalconDevice::update(float),,todo,,FalconDevice.cpp,1
-bf2,0x08499d10,10,"dice::hfe::io::falconHandler(void*, int, int, int, unsigned char)",,todo,,FalconDevice.cpp,1
+bf2,0x08499860,335,dice::hfe::io::FalconDevice::FalconDevice(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x084999b0,160,dice::hfe::io::FalconDevice::FalconDevice(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499a50,62,dice::hfe::io::FalconDevice::~FalconDevice(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499a90,62,dice::hfe::io::FalconDevice::~FalconDevice(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499ad0,15,dice::hfe::io::FalconDevice::init(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499ae0,19,dice::hfe::io::FalconDevice::setCooperativeMode(dice::hfe::io::InputDeviceMode),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499b00,11,dice::hfe::io::FalconDevice::getCooperativeMode() const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499b10,7,dice::hfe::io::FalconDevice::activate(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499b20,10,dice::hfe::io::FalconDevice::deActivate(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499b30,24,dice::hfe::io::FalconDevice::buttonDown(dice::hfe::io::InputDeviceButtons) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499b50,31,dice::hfe::io::FalconDevice::buttonPressed(dice::hfe::io::InputDeviceButtons) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499b70,46,dice::hfe::io::FalconDevice::buttonPressedSampleLatency(dice::hfe::io::InputDeviceButtons) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499ba0,31,dice::hfe::io::FalconDevice::buttonReleased(dice::hfe::io::InputDeviceButtons) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499bc0,23,"dice::hfe::io::FalconDevice::setInvertAxis(dice::hfe::io::InputDeviceAxes, bool)",Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499be0,25,dice::hfe::io::FalconDevice::getInvertAxis(dice::hfe::io::InputDeviceAxes) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499c00,23,"dice::hfe::io::FalconDevice::setAxisScale(dice::hfe::io::InputDeviceAxes, float)",Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499c20,24,dice::hfe::io::FalconDevice::getAxisScale(dice::hfe::io::InputDeviceAxes) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499c40,41,"dice::hfe::io::FalconDevice::readAxis(dice::hfe::io::InputDeviceAxes, bool) const",Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499c70,7,"dice::hfe::io::FalconDevice::getNextInput(dice::hfe::io::InputDeviceAxes&, dice::hfe::io::InputDeviceButtons&, dice::hfe::io::InputDeviceKeys&, bool&)",Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499c80,115,dice::hfe::io::FalconDevice::updateCurrentState(float),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499d00,5,dice::hfe::io::FalconDevice::update(float),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,FalconDevice.cpp,0
+bf2,0x08499d10,10,"dice::hfe::io::falconHandler(void*, int, int, int, unsigned char)",Code/Archive/NovintFalcon/IO/Input/FalconHandler.cpp,chosen,,FalconDevice.cpp,0
 bf2,0x08499d20,66,"__static_initialization_and_destruction_0(int, int)",,todo,,FalconDevice.cpp,1
 bf2,0x08499d70,16,__tcf_0,,todo,,FalconDevice.cpp,1
 bf2,0x08499d80,31,_GLOBAL__I__ZN4dice3hfe2io17g_FalconInputListE,,todo,,FalconDevice.cpp,1
 bf2,0x08499df0,20,"dice::hfe::io::IAdvancedInputDevice::peakXYAxis(float&, float&)",Code/BF2/IO/Input/Input.h,done,74a4af14,,0
-bf2,0x08499e10,15,dice::hfe::io::FalconDevice::addRef(),,todo,,,1
-bf2,0x08499e20,11,dice::hfe::io::FalconDevice::getRef(),,todo,,,1
-bf2,0x08499e30,60,dice::hfe::io::FalconDevice::release(),,todo,,,1
-bf2,0x08499e70,40,dice::hfe::io::FalconDevice::queryInterface(unsigned int) const,,todo,,,1
-bf2,0x08499ea0,10,dice::hfe::io::FalconDevice::getType() const,,todo,,,1
-bf2,0x08499eb0,11,dice::hfe::io::FalconDevice::getNumAxes() const,,todo,,,1
-bf2,0x08499ec0,5,"dice::hfe::io::FalconDevice::setAxisAdd(dice::hfe::io::InputDeviceAxes, float)",,todo,,,1
-bf2,0x08499ed0,7,dice::hfe::io::FalconDevice::getAxisAdd(dice::hfe::io::InputDeviceAxes) const,,todo,,,1
-bf2,0x08499ee0,11,dice::hfe::io::FalconDevice::getNumButtons() const,,todo,,,1
-bf2,0x08499ef0,7,dice::hfe::io::FalconDevice::isActive() const,,todo,,,1
+bf2,0x08499e10,15,dice::hfe::io::FalconDevice::addRef(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499e20,11,dice::hfe::io::FalconDevice::getRef(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499e30,60,dice::hfe::io::FalconDevice::release(),Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499e70,40,dice::hfe::io::FalconDevice::queryInterface(unsigned int) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499ea0,10,dice::hfe::io::FalconDevice::getType() const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499eb0,11,dice::hfe::io::FalconDevice::getNumAxes() const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499ec0,5,"dice::hfe::io::FalconDevice::setAxisAdd(dice::hfe::io::InputDeviceAxes, float)",Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499ed0,7,dice::hfe::io::FalconDevice::getAxisAdd(dice::hfe::io::InputDeviceAxes) const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499ee0,11,dice::hfe::io::FalconDevice::getNumButtons() const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
+bf2,0x08499ef0,7,dice::hfe::io::FalconDevice::isActive() const,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,chosen,,,0
 bf2,0x08499f00,780,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::GameInputMap)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
 bf2,0x0849a210,11214,"dice::hfe::io::operator>>(std::basic_istream<wchar_t, std::char_traits<wchar_t>>&, dice::hfe::io::GameInputMap&)",Code/BF2/IO/Input/InputMapStream.cpp,done,18728f5e,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
 bf2,0x0849cde0,10846,"dice::hfe::io::operator>>(std::istream&, dice::hfe::io::GameInputMap&)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
-bf2,0x0849f840,7,"dice::hfe::io::InputHandler::mouse(int, int, unsigned char)",,todo,,InputHandler.cpp,1
+bf2,0x0849f840,7,"dice::hfe::io::InputHandler::mouse(int, int, unsigned char)",Code/BF2/IO/Input/InputHandler.cpp,done,a3664b49,InputHandler.cpp,0
 bf2,0x0849f850,14,dice::hfe::io::IInputFilter::~IInputFilter(),Code/BF2/IO/IInputFilter.h,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
 bf2,0x0849f860,14,dice::hfe::io::IInputFilter::~IInputFilter(),Code/BF2/IO/IInputFilter.h,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
 bf2,0x0849f870,21,dice::hfe::io::IInputFilter::~IInputFilter(),Code/BF2/IO/IInputFilter.h,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
@@ -1746,7 +1746,7 @@ bf2,0x084a1850,11,dice::hfe::io::NullInputDeviceManager::getAllDevices(),Code/BF
 bf2,0x084a18c0,672,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::PlayerInputMap)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,NullInputDeviceManager.cpp|PlayerInput.cpp|UnixFileSystem.cpp,0
 bf2,0x084a1b60,9947,"dice::hfe::io::operator>>(std::istream&, dice::hfe::io::PlayerInputMap&)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,NullInputDeviceManager.cpp|PlayerInput.cpp|UnixFileSystem.cpp,0
 bf2,0x084a4240,9677,"dice::hfe::io::operator>>(std::basic_istream<wchar_t, std::char_traits<wchar_t>>&, dice::hfe::io::PlayerInputMap&)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,NullInputDeviceManager.cpp|PlayerInput.cpp|UnixFileSystem.cpp,0
-bf2,0x084a6810,76,"(anonymous namespace)::buildFileInfo(dice::hfe::io::FileInfo*, stat const*)",,todo,,NullInputDeviceManager.cpp|PlayerInput.cpp|UnixFileSystem.cpp,1
+bf2,0x084a6810,76,"(anonymous namespace)::buildFileInfo(dice::hfe::io::FileInfo*, stat const*)",Code/BF2/IO/File/UnixFileSystem.cpp,done,793e0fac,UnixFileSystem.cpp,0
 bf2,0x084a6860,94,dice::hfe::io::UnixFileSystem::UnixFileSystem(),Code/BF2/IO/File/UnixFileSystem.cpp,done,74a4af14,UnixFileSystem.cpp,0
 bf2,0x084a68c0,94,dice::hfe::io::UnixFileSystem::UnixFileSystem(),Code/BF2/IO/File/UnixFileSystem.cpp,done,74a4af14,UnixFileSystem.cpp,0
 bf2,0x084a6920,175,dice::hfe::io::UnixFileSystem::~UnixFileSystem(),Code/BF2/IO/File/UnixFileSystem.cpp,done,74a4af14,UnixFileSystem.cpp,0
@@ -1804,12 +1804,12 @@ bf2,0x084f9100,37,dice::hfe::Module::close(),Code/BF2/Core/Module.cpp,done,74a4a
 bf2,0x084f9130,2799,"dice::hfe::Module::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/Module.cpp,done,74a4af14,Module.cpp,0
 bf2,0x084f9c20,958,"dice::hfe::Module::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/Module.cpp,done,74a4af14,Module.cpp,0
 bf2,0x084f9fe0,132,"dice::hfe::createMemoryPool(int, int, bool, unsigned int)",Code/BF2/Core/MemoryPool.cpp,done,74a4af14,Module.cpp,0
-bf2,0x084fa070,312,"__static_initialization_and_destruction_0(int, int)",Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
-bf2,0x084fa1b0,16,__tcf_0,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
-bf2,0x084fa1c0,160,__tcf_1,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
-bf2,0x084fa260,71,__tcf_2,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
-bf2,0x084fa2b0,44,__tcf_3,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
-bf2,0x084fa2e0,31,_GLOBAL__I__ZN4dice3hfe12classManagerE,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
+bf2,0x084fa070,312,"__static_initialization_and_destruction_0(int, int)",,todo,,Module.cpp,1
+bf2,0x084fa1b0,16,__tcf_0,,todo,,Module.cpp,1
+bf2,0x084fa1c0,160,__tcf_1,,todo,,Module.cpp,1
+bf2,0x084fa260,71,__tcf_2,,todo,,Module.cpp,1
+bf2,0x084fa2b0,44,__tcf_3,,todo,,Module.cpp,1
+bf2,0x084fa2e0,31,_GLOBAL__I__ZN4dice3hfe12classManagerE,,todo,,Module.cpp,1
 bf2,0x084fa300,15,dice::hfe::Module::addRef(),Code/BF2/Core/Module.cpp,done,18728f5e,,0
 bf2,0x084fa310,11,dice::hfe::Module::getRef(),Code/BF2/Core/Module.cpp,done,18728f5e,,0
 bf2,0x084fa320,42,dice::hfe::Module::release(),Code/BF2/Core/Module.cpp,done,18728f5e,,0
@@ -1849,7 +1849,7 @@ bf2,0x084fb520,11,dice::hfe::io::NetworkModule::getRef(),Code/BF2/Core/ModuleReg
 bf2,0x084fb530,42,dice::hfe::io::NetworkModule::release(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
 bf2,0x084fb560,40,dice::hfe::io::NetworkModule::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
 bf2,0x084fb590,89,"dice::hfe::io::NetworkableInfoManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Network/NetworkableInfo.cpp,done,74a4af14,,0
-bf2,0x084fd170,10,dice::hfe::io::FileModule::init(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleFile.cpp,1
+bf2,0x084fd170,10,dice::hfe::io::FileModule::init(),Code/BF2/Core/ModuleRegistry.cpp,done,793e0fac,ModuleFile.cpp,0
 bf2,0x084fd180,10,dice::hfe::io::FileModule::close(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,ModuleFile.cpp,0
 bf2,0x084fd190,5,"dice::hfe::io::FileModule::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleFile.cpp,0
 bf2,0x084fd1a0,1438,"dice::hfe::io::FileModule::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleFile.cpp,0
@@ -1863,7 +1863,7 @@ bf2,0x084fd880,89,"dice::hfe::io::UnixFileSystem::create(unsigned int, dice::hfe
 bf2,0x084fd8e0,95,"dice::hfe::io::ZipArchiveHandler::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/File/ZipArchiveHandler.cpp,done,74a4af14,,0
 bf2,0x084fd940,89,"dice::hfe::io::MemStream::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Stream/MemStream.cpp,done,74a4af14,,0
 bf2,0x084fd9a0,89,"dice::hfe::io::BufferedStream::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/File/BufferedStream.cpp,done,74a4af14,,0
-bf2,0x084fda00,10,dice::hfe::io::InputDX8Module::init(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleInput.cpp,1
+bf2,0x084fda00,10,dice::hfe::io::InputDX8Module::init(),Code/BF2/Core/ModuleRegistry.cpp,done,793e0fac,ModuleInput.cpp,0
 bf2,0x084fda10,10,dice::hfe::io::InputDX8Module::close(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,ModuleInput.cpp,0
 bf2,0x084fda20,5,"dice::hfe::io::InputDX8Module::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleInput.cpp,0
 bf2,0x084fda30,5,"dice::hfe::io::InputDX8Module::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleInput.cpp,0

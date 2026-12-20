@@ -16,12 +16,14 @@ namespace dice { namespace hfe { namespace world {
 ObjectPriorityCalculator::ObjectPriorityCalculator() : m_refCount(1) {}
 void ObjectPriorityCalculator::addRef() { ++m_refCount; }
 int ObjectPriorityCalculator::getRef() { return m_refCount; }
-int ObjectPriorityCalculator::release() // ELF 0x831B6E0 / PE 0x424BB0: no virtual destructor
+// BF2.exe 0x00446F00; dedicated PE 0x00424BB0; ELF 0x0831B6E0: no virtual destructor.
+int ObjectPriorityCalculator::release()
 {
     const int result = --m_refCount;
     if (!result) delete this;
     return result;
 }
+// BF2.exe 0x00715AFE; dedicated PE 0x006D1300; ELF 0x0831B710.
 void* ObjectPriorityCalculator::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IObjectPriorityCalculator)

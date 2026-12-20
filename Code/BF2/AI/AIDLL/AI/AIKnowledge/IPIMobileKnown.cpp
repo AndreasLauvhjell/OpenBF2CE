@@ -1,7 +1,7 @@
 // so and AIDLL_w32ded.dll .
 
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered]
+#if !defined(_MSC_VER)
+#include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "IPIMobileKnown.h"
 
@@ -97,10 +97,18 @@ const Vec3& IPIMobileKnown::getRotationalSpeed()
     return m_rotationalSpeed;
 }
 
-float IPIMobileKnown::getSpeedMagnitude()
+CoordinateScalar IPIMobileKnown::getSpeedMagnitude()
 {
     const Vec3& speed = getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 002EF26F..002EF297: retain the sum and successful root in ST0.
+    using bf2x87::wide;
+    return static_cast<CoordinateScalar>(bf2x87::rootFloat(
+        (wide(speed.y) * wide(speed.y) + wide(speed.x) * wide(speed.x))
+        + wide(speed.z) * wide(speed.z)));
+#else
     return std::sqrt(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z);
+#endif
 }
 
 float IPIMobileKnown::getSoundSphereRadius() const
@@ -133,19 +141,23 @@ void IPIMobileKnown::getPositionEstimate(double time, Vec3& position)
     position.y = scaledY;
     position.z = scaledZ;
 #else
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     // [PLATFORM] ELF rounds age before security and retains one x87-wide scale for X/Y/Z.
+#if DEDICATED
+    const float age=bf2x87::store(bf2x87::wide(m_time)-bf2x87::wide(time)); // ELF 002EF4C6
+    const bf2x87::Real security=m_information->getSecurity(time); // ELF 002EF4D8..002EF4E6 consumes ST0 live.
+#else
     const float age = static_cast<float>(m_time - time);
     const float security = m_information->getSecurity(time);
+#endif
     const bf2x87::Real wideScale =
         static_cast<bf2x87::Real>(security) * static_cast<bf2x87::Real>(age);
     const float scaledX =
-        static_cast<float>(static_cast<bf2x87::Real>(m_speed.x) * wideScale);
+        bf2x87::store(static_cast<bf2x87::Real>(m_speed.x) * wideScale);
     const float scaledY =
-        static_cast<float>(static_cast<bf2x87::Real>(m_speed.y) * wideScale);
+        bf2x87::store(static_cast<bf2x87::Real>(m_speed.y) * wideScale);
     const float scaledZ =
-        static_cast<float>(static_cast<bf2x87::Real>(m_speed.z) * wideScale);
+        bf2x87::store(static_cast<bf2x87::Real>(m_speed.z) * wideScale);
     // ELF materializes its temporary Vec3 in Z, X, Y store order.
     position.z = scaledZ;
     position.x = scaledX;

@@ -556,7 +556,8 @@ PortalManager::PortalCollision* PortalManager::checkAddPortalCollision(
     collision->distance = distance;
     collision->portalObject = object;
     collision->sector = sector;
-    collisions.push_front(collision);
+    // ELF 0x08326A36/0x08326A53 uses the header; PE 0x0072E20D..0x0072E22C links before it.
+    collisions.push_back(collision);
     return collision;
 }
 

@@ -130,6 +130,7 @@ template <class T>
 class GameEventMakerMaker : public IGameEventMaker
 {
 public:
+    // BF2.exe 0x004417A0; bf2_w32ded.exe 0x00436A70. FixPlayerTeamEvent specialization: base and vptr only.
     virtual GameEvent* createEvent() { return new T; } // NO parentheses - see above
 };
 

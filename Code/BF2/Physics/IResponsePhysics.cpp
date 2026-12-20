@@ -15,6 +15,7 @@ CollisionStatsData  collisionStatsData_internal = {0};      // zeroed, as the EL
 CollisionStatsData* collisionStatsData = &collisionStatsData_internal;   // ds:0x898BA4C
 
 // vptr plus the three link fields, zeroed.
+// BF2.exe 0x00700C40; bf2_w32ded.exe 0x006B5970.
 IResponsePhysics::IResponsePhysics()
 {
     m_listPrev = 0;
@@ -25,6 +26,7 @@ IResponsePhysics::IResponsePhysics()
 // 14 B - vptr reset only. no still-listed abort here, unlike IPhysicsNode's destructor: the two
 // sides of the physics family made opposite choices about dying while registered, and the response
 // side's removeObject is what keeps the lists clean instead.
+// BF2.exe 0x00700B20; bf2_w32ded.exe 0x006B5850.
 IResponsePhysics::~IResponsePhysics() {}
 
 // the tag raw, so the caller learns list identity too.

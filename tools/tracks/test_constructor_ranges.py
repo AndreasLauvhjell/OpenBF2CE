@@ -9,6 +9,52 @@ from constructor_defaults import opaque_range_rows, rows_for
 
 
 class ConstructorRangesTest(unittest.TestCase):
+    def assert_fill_candidates(self, ctor, events, initialized, retained):
+        bounded = apply_bounds(events, FILLS.get(ctor, []))
+        fields = [dict(member="field_%x" % off, offset=off, source="fixture.h:1")
+                  for off in initialized + retained]
+        text = "100: movl 4(%esp), %eax\n" + "\n".join(
+            "%x: movl 0x%x(%%eax), %%edx" % (0x104 + 4*n, off)
+            for n, off in enumerate(initialized + retained))
+        text += "\n%x: retl" % (0x104 + 4*len(fields))
+        body = parse_listing(text)
+        method = (dict(address=0x100, demangled="X::read()"), body,
+                  extract(body, include_reads=True))
+        def candidates(writes):
+            return [r["member"] for r in candidate_rows("X", dict(address=ctor), fields, writes, [method])]
+        self.assertEqual(candidates(bounded), ["field_%x" % off for off in retained])
+        self.assertEqual(len(candidates([dict(e, conditional=True) for e in bounded])), len(fields))
+        self.assertEqual(apply_bounds(events, FILLS.get(0x100, [])), events)
+        self.assertEqual(len(candidates(apply_bounds(events, FILLS.get(0x100, [])))), len(fields))
+        class OtherImage:
+            data = b"unverified image"
+        self.assertEqual(bounded_events(OtherImage(), ctor, events), events)
+        with self.assertRaises(ValueError):
+            apply_bounds([dict(events[0], width=1)], FILLS[ctor])
+
+    def test_particle_complete_constructor_masks_keep_sample_gaps_and_tail(self):
+        events = [dict(kind="store", address=a, offset=None, width=4, value=0,
+                       conditional=False, loop=True, indexed=True)
+                  for a in (0x8209b1e, 0x8209b4e, 0x8209b7e, 0x8209bae)]
+        self.assert_fill_candidates(0x8209950, events,
+            [0x2b4, 0x2c0, 0x460, 0x46c, 0x60c, 0x618, 0x7b8, 0x7c4],
+            [0x2b0, 0x2c4, 0x470, 0x61c, 0x7c8])
+
+    def test_emitter_masks_and_caches_keep_the_intervening_fields(self):
+        for ctor, stores in ((0x81ff3d0, (0x81ff4b6, 0x81ff6f6)),
+                             (0x81ff710, (0x81ff7f6, 0x81ffa36))):
+            events = [dict(kind="store", address=a, offset=None, width=4, value=0,
+                           conditional=False, loop=True, indexed=True) for a in stores]
+            self.assert_fill_candidates(ctor, events, [0x350, 0x35c, 0x378, 0x388],
+                                        [0x34c, 0x360, 0x374, 0x38c])
+
+    def test_spawner_slots_keep_the_following_delay_outside_the_fill(self):
+        for ctor, stores in ((0x8190ec0, (0x8190f20, 0x8190f2e)),
+                             (0x8191000, (0x8191060, 0x819106e))):
+            events = [dict(kind="store", address=a, offset=None, width=4, value=0,
+                           conditional=False, loop=True, indexed=True) for a in stores]
+            self.assert_fill_candidates(ctor, events, [0x170, 0x174, 0x180, 0x184], [0x16c, 0x188])
+
     def test_help_record_fills_cover_only_the_two_three_string_groups(self):
         ctor = 0x8227410
         events = [dict(kind="store", address=address, offset=start, width=4,

@@ -1,6 +1,8 @@
 // m_magazines[0] is the loaded magazine; later entries are spares. A loaded count of -1 means infinite ammo.
 
 #include "AmmoComp.h"
+#include "../../TickConversion.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <sstream>
 #include <string>
@@ -103,7 +105,8 @@ AmmoComp::AmmoComp(AmmoCompTemplate* objectTemplate)
         m_magazines.push_back(-1);
 }
 
-// . The vptr resets plus the vector's own teardown; no owned pointers.
+// Destroys magazine storage before the component bases; no owned pointers.
+// BF2.exe 0x00623040; dedicated PE 0x005C29E0; ELF D0 0x08257100.
 AmmoComp::~AmmoComp() {}
 
 unsigned int AmmoComp::getInterfaceID() const { return IID_IWeaponAmmoComp; }
@@ -357,8 +360,15 @@ void AmmoComp::queueReload() { ++m_reloadStepsLeft; }
 void AmmoComp::doReload(unsigned int startTick)
 {
     const int reloadTicks = m_template->getReloadTimeTimes30();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08257B1B..0x08257B39 (also 0x08257BA3 / 0x08257BEF):
+    // zero-extended ticks reach FILDLL, FMUL, then truncating FISTPLL.
+    const int swapOffset = bf2x87::lowWord(bf2x87::toInt64Truncate(bf2x87::mul(
+        bf2x87::wide(static_cast<unsigned int>(reloadTicks)),bf2x87::wide(m_template->getChangeMagAt()))));
+#else
     const int swapOffset =
         static_cast<int>(static_cast<float>(reloadTicks) * m_template->getChangeMagAt());
+#endif
 
     if (m_template->getReloadAmount())
     {
@@ -622,20 +632,41 @@ float AmmoComp::refillPercent(float percent, bool testOnly)
         carry = 0.0f;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08257413..0x0825744D: percentage and amount each spill;
+    // the unsigned refill amount is loaded exactly before multiplication.
+    const float fraction = bf2x87::store(bf2x87::mul(bf2x87::wide(percent),bf2x87::wide(0.01f)));
+    const float amount = bf2x87::store(bf2x87::mul(
+        bf2x87::wide(static_cast<unsigned int>(getMaxRefillAmount())),bf2x87::wide(fraction)));
+    float total = bf2x87::store(bf2x87::add(
+        bf2x87::sub(bf2x87::wide(amount),bf2x87::wide(0)),bf2x87::wide(carry)));
+#else
     const float amount = static_cast<float>(getMaxRefillAmount()) * (percent * 0.01f);
     float total = amount + carry;
+#endif
 
     float result = percent;
     int whole = 0;
     if (total > 1.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0825745E: CVTTSS2SI, including integer indefinite.
+        whole = bf2x87::toIntTruncate(bf2x87::wide(total));
+#else
         whole = static_cast<int>(total);
+#endif
         total -= static_cast<float>(whole);
         if (whole)
             result = static_cast<float>(refillInternal(static_cast<unsigned int>(whole), testOnly));
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08257489..0x0825749F zero-extends the word before FILDLL.
+    if (total > m_refillCarry || bf2x87::quietGreater(
+            bf2x87::wide(static_cast<unsigned int>(whole)),bf2x87::wide(result)))
+#else
     if (total > m_refillCarry || static_cast<float>(whole) > result)
+#endif
         result = 0.0f;
 
     if (testOnly)
@@ -743,8 +774,9 @@ bool AmmoComp::busy()
 }
 
 // The reload-progress pair - 0x8257C30 / 0x8257C80. Both feed the HUD bar.
-// getReloadTimeLeftInPercent goes negative once the done tick has passed but the
-// state has not yet been cleared, and its denominator is reloadTimeTimes30 even for a shell reload
+// The client getReloadTimeLeftInPercent goes negative once the done tick has passed but the
+// state has not yet been cleared. The ELF zero-extends the wrapped deadline difference after
+// expiry. Its denominator is reloadTimeTimes30 even for a shell reload
 // whose real duration is the extra-first/extra-last time. Shipped as-is.
 // getTotalReloadTimeLeftInPercent is the auto-reload variant and measures against the whole
 // gate-plus-reload window. The ELF computes the quotient before the mode test; manual
@@ -754,9 +786,24 @@ float AmmoComp::getReloadTimeLeftInPercent() const
     if (!getIsReloading())
         return 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08257C54..0x08257C75: both tick words use zero-extended
+    // FILDLL loads and FDIVRP returns live ST(0).
+    return bf2x87::store(bf2x87::div(bf2x87::wide(m_reloadDoneAtTick -
+        static_cast<unsigned int>(WorldPref::getTickCount())),
+        bf2x87::wide(static_cast<unsigned int>(m_template->getReloadTimeTimes30()))));
+#elif DEDICATED
+    // Dedicated PE 0x005C1643..0x005C1670: signed FILD plus 2^32
+    // for negative words zero-extends both operands exactly at PC53.
+    const unsigned int remaining=m_reloadDoneAtTick-
+        static_cast<unsigned int>(WorldPref::getTickCount());
+    return bf2x87::store(bf2x87::div(bf2x87::wide(remaining),
+        bf2x87::wide(static_cast<unsigned int>(m_template->getReloadTimeTimes30()))));
+#else
     return static_cast<float>(
                static_cast<int>(m_reloadDoneAtTick) - WorldPref::getTickCount()) /
            static_cast<float>(m_template->getReloadTimeTimes30());
+#endif
 }
 
 float AmmoComp::getTotalReloadTimeLeftInPercent() const
@@ -850,8 +897,9 @@ AmmoCompTemplate::AmmoCompTemplate()
     , m_toggleWhenNoAmmo(false)
     , m_reloadWithoutPlayer(true)         // the one bool that starts true
 {
+    // ELF 0x082582c0: FSTPS precedes CVTTSS2SI.
     m_reloadTime = 2.0f;
-    m_reloadTimeTimes30 = static_cast<int>(m_reloadTime * tickrate::ticksPerSecondF());
+    m_reloadTimeTimes30 = tick_conversion::stored(m_reloadTime);
     setMinimumTimeToReload(0.0f);
     setExtraReloadTimeFirst(0.0f);
     setExtraReloadTimeLast(0.0f);
@@ -887,6 +935,10 @@ IObjectComponent* AmmoCompTemplate::createComponent()
 // the reload, not a duration. A NaN takes the first arm and lands on 1.0.
 void AmmoCompTemplate::setChangeMagAt(float value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0825842A/36/3C: unordered retains the input, as does negative zero.
+    m_changeMagAt = value > 1.0f ? 1.0f : (value < 0.0f ? 0.0f : value);
+#else
     float clamped = 1.0f;
     if (value <= 1.0f)
     {
@@ -895,30 +947,35 @@ void AmmoCompTemplate::setChangeMagAt(float value)
             clamped = value;
     }
     m_changeMagAt = clamped;
+#endif
 }
 
 void AmmoCompTemplate::setReloadTime(float seconds)
 {
+    // ELF 0x08258450: FSTPS precedes CVTTSS2SI.
     m_reloadTime = seconds;
-    m_reloadTimeTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_reloadTimeTimes30 = tick_conversion::stored(seconds);
 }
 
 void AmmoCompTemplate::setExtraReloadTimeFirst(float seconds)
 {
+    // ELF 0x08258480: FSTPS precedes CVTTSS2SI.
     m_firstShotExtraTime = seconds;
-    m_extraReloadTimeFirstTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_extraReloadTimeFirstTimes30 = tick_conversion::stored(seconds);
 }
 
 void AmmoCompTemplate::setExtraReloadTimeLast(float seconds)
 {
+    // ELF 0x082584b0: FSTPS precedes CVTTSS2SI.
     m_lastShotExtraTime = seconds;
-    m_lastShotExtraTimeTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_lastShotExtraTimeTimes30 = tick_conversion::stored(seconds);
 }
 
 void AmmoCompTemplate::setMinimumTimeToReload(float seconds)
 {
+    // ELF 0x082584e0: FSTPS precedes CVTTSS2SI.
     m_minimumTimeUntilReload = seconds;
-    m_minimumTimeToReloadTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_minimumTimeToReloadTimes30 = tick_conversion::stored(seconds);
 }
 
 // (1,996 B) / PE 0x5C1CF0 (855 B).  Both ports emit the same fourteen properties in

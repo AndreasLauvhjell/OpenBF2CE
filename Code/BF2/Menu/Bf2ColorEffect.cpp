@@ -24,6 +24,9 @@ Bf2ColorEffect::~Bf2ColorEffect() {}                       // 7C2410, nothing ow
 TypeDescriptor* Bf2ColorEffect::getClassType()
 {
     // Complete eight-slot metadata936080; independent counter A221D8.
+    // BF2.exe 0x007C23E0 addInstance.
+    // BF2.exe 0x007C23F0 removeInstance.
+    // BF2.exe 0x007C2400 getInstanceCount.
     static ClassTypeDescriptor<Bf2ColorEffect, ColorEffect> type("dice::meme::Bf2ColorEffect");
     return &type;
 }

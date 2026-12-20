@@ -1,6 +1,7 @@
 // Animation bundle ownership, events, and script serialization.
 
 #include "Bundle.h"
+#include "../../Math/EventValueArithmetic.h"
 
 #include "AnimationManager.h"         // the choke point,
 #include "AnimationSystem.h"          // the owner, for TriggerManager access in deleteBundle
@@ -95,24 +96,42 @@ void Bundle::adjustLength()
     if (m_animations.empty())
         return;
 
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real longest = bf2x87::wide(0);
+#else
     float longest = 0.0f;
+#endif
     for (AnimationList::iterator it = m_animations.begin(); it != m_animations.end(); ++it)
     {
         if (it->second->m_loaded)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real end = hfe::event_arithmetic::animationEnd(it->first, it->second->length);
+            if (bf2x87::quietGreater(end, longest))
+#else
             const float end = it->first + it->second->length;
             if (end > longest)
+#endif
                 longest = end;
         }
     }
 
     for (EventList::iterator it = m_events.begin(); it != m_events.end(); ++it)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (bf2x87::quietGreater(bf2x87::wide(it->first), longest))
+            longest = bf2x87::wide(it->first);
+#else
         if (it->first > longest)
             longest = it->first;
+#endif
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    length = bf2x87::store(longest);
+#else
     length = longest;
+#endif
 }
 
 const std::string& Bundle::getName() const

@@ -7,6 +7,22 @@ Battlefield 2 1.50 `BF2.exe`, SHA-256
 The symbolized dedicated Linux executable has no matching BFMeme classes.
 Unattested individual source paths and member names remain marked `[INFERRED]`.
 
+`PathNode` retains two borrowed node references for a requested path and its outgoing
+path, alongside Node's active successor. It keeps independent two-float interaction
+states and four transition rates. Its paint and update bodies (`0x00836710`,
+`0x00836D10`) preserve outgoing/active ordering, separate activation and fade phases,
+zero-duration transitions, callback-driven reference changes and child-update refusal.
+The two transition visitors normalize interaction states before traversing children.
+MSVC x64 currently computes transition intermediates in binary64 on this branch;
+the client binary32 policy is maintained separately.
+The native event-16 adapter reaches its recovered reset handler without extending
+Node's still-incomplete virtual suffix. `StackPathNode` (table `0x94E460`, size
+`0x44`, descriptor parent PathNode) owns singly linked entries containing borrowed
+path pointers. Set clears the stack, push saves the pending requested path (or the
+active one), and pop clamps only the signed upper bound. Node slots 0x84/0x88 remain
+unresolved. Content-free checks cover transitions, stack lifetime and fade contexts; no
+live menu rendering or gameplay is established by those checks.
+
 `ClassTypeDescriptor<T, Base>` represents the complete eight-slot descriptor:
 destructor, base type, factory, description, increment, decrement, count, and
 instance size. Each specialization has its own counter, independent of object
@@ -17,6 +33,13 @@ allocation branch, and the original constructor initialization. The new type
 instances cite each factory and counter address beside the specialization.
 Descriptor lookup retains eager discovery and the same function-local descriptor
 used by the lazy type getter.
+
+The client body ledger ties explicitly named `ClassTypeDescriptor` member addresses
+at each concrete instantiation to the written template methods. This covers all
+169 descriptor classes' counter triples, including the descriptors with explicit
+counter overrides. Counter instantiations are source bodies, not compiler-created
+functions without source. A parent or constructor address merely mentioned beside
+an instantiation does not receive a tie.
 
 `NotEqualData`, `LessEqualData`, `LessData`, and `ExclusiveOrData` retain
 LogicalData's complete 29-slot interface. Their sample methods are at
@@ -189,12 +212,15 @@ draw refusal. SingleLineStyle's diagnostic is filtered through the real Debug
 filter for painting checks. Unrelated HUD suffix descriptors and registry saving
 abort if reached. Neither fixture starts a game or loads fonts or game content.
 
-SetPathAction, PushPathAction and PopPathAction remain absent: their execution
-requires PathNode/StackPathNode's virtual suffix, including `+0xC8/+0xCC/+0xD0`,
-whose typed declarations are not present. Their factories and descriptors are
-not published separately. The checked-cast helpers at `0x00831E90`,
-`0x00831ED0` and `0x00831F10` target PathNode, NameNode and StackPathNode
-respectively; their original source-level helper signatures remain unestablished.
+SetPathAction, PushPathAction and PopPathAction stream their fields in retail order
+and stop at the first refusal (`0x00831BA0`, `0x00831C70`, `0x00831D40`). Pop omits
+the destination link but retains the inherited 32-byte allocation. Both derived
+descriptors have SetPathAction as parent. Execution casts through the descriptor
+chain (`0x00831E90`, `0x00831ED0`, `0x00831F10`) and always returns false, even
+after a successful operation. The native +C8 adapter selects StackPathNode's
+stack-clearing override without guessing the intervening Node slots. This is the
+same temporary native-prefix policy as PathNode publication; a full retail Node
+vtable and live UI transitions remain unverified.
 
 These node classes add no virtual slots. They use the existing typed Node prefix
 through `+0x80`; Node's `+0x84/+0x88` signatures and suffix-routing boundaries
@@ -241,14 +267,17 @@ truncation, including for negative values; the string setter converts with
 `atof`, calls the virtual numeric setter and discards its result. Its property
 visitor streams only the integer labeled `Int` and does not invalidate the cache.
 The complete Data interface gains the attested no-argument invalidation slot at
-`+0x70`. Cache-hit character reads retain the signed index comparison; cache
-fill stops at `locale-string-system-lookup` before the unidentified collaborator.
+`+0x70`. Cache-hit character reads retain the signed index comparison. Cache
+fill marks the cache valid before calling `Ref2System::lookupString`
+(`0x007AD790`), then assigns the returned wide string. An absent collaborator
+returns an empty wide string; otherwise its first post-IBase slot receives the
+integer ID. The imported empty constructor is `basic_string<unsigned short>`,
+which establishes the wide result. Interface and member names are inferred.
 
 These descriptors use the same `ClassTypeDescriptor<T, Base>` mechanism described
-above. LocaleStringData's eager registration (`0x0086D2D0`) is withheld until
-`locale-string-system-lookup` is recovered and cache fill and invalidation are
-validated. Its explicit `getClassType` still constructs and registers the descriptor
-on demand. The other descriptors retain eager registration; their virtual bodies
+above. LocaleStringData's eager registration (`0x0086D2D0`) is restored after
+recovering the lookup and validating cache fill and invalidation.
+The other descriptors retain eager registration; their virtual bodies
 and inherited paths contain no additional frontier stops.
 The node classes add no Node virtual slots;
 the inherited Node frontiers and native accessor retirement conditions remain.
@@ -259,9 +288,10 @@ and child traversal without game content. The slider cases also check the
 release timer's missing-mouse branch and the unspilled far-edge comparison.
 `bf2_meme_menu_compile_check` compiles
 the list-box translation unit in that configuration. The runtime fixture also
-checks LocaleStringData's absence from descriptor lookup before explicit descriptor
-access, locale-ID conversion, invalidation, cached character reads and the complete
-Data suffix.
+checks LocaleStringData's eager descriptor lookup, locale-ID conversion,
+invalidation, cached character reads and the complete Data suffix. The client
+value-helper fixture checks the real Ref2System lookup with an absent collaborator
+and an observing typed collaborator, including cache hits, refills and ID changes.
 Rendering, physical input,
 production menus and full client startup remain separate validation paths.
 
@@ -281,12 +311,23 @@ character indices are not rejected. The three descriptors use
 ClassTypeDescriptor with eager registration (`0x0086B740`, `0x0086B780`,
 `0x0086B7D0`).
 
-LocaleStringData's character reader still requires Ref2System's lookup at
-`0x007AD790`, whose +684 collaborator lacks a typed +10 interface. The
-`locale-string-system-lookup` diagnostic aborts on each attempted cache fill.
-The minimap suffix entries at
-`0x007CE450`, `0x007CE8E0`, `0x007CF630` and `0x007CF6B0` remain absent
-until their signatures and complete native suffix contract are established.
+The `locale-string-system-lookup` frontier is retired; the lookup and cache path
+are recovered. Runtime menu content and external locale-provider lifetime remain
+outside these device-free checks.
+The minimap suffix entries at `0x007CE450`, `0x007CE8E0` and `0x007CF630`
+remain absent until their signatures and complete native suffix contract are
+established. The effects of `0x007CF6B0` have a native two-input accessor: it
+requires a squad leader, request type one and the blink flag, reloads the squad
+index before the palette copy, and adds two to each icon size component. The
+original unread first stack word remains untyped; no retail +168 declaration or
+new production caller is supplied. This is still a `bf2-picture-native-accessors`
+boundary, and live minimap behaviour has not been validated.
+
+QuadCorner interpolation (`0x00800A10`) writes position followed by colour and
+leaves the final corner word untouched. Each component retains the x87
+subtract/multiply/add sequence; y/z inputs precede the x store, and all four
+colour results precede their stores. Its arithmetic check uses exact dyadic
+inputs and includes an aliased destination.
 
 `bf2_meme_actions_check` links the production timer, cull, variable-action,
 movement, descriptor and shared base bodies. It checks callback mutations,

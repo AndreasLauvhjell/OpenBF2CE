@@ -29,6 +29,9 @@ IStream::~IStream() {} // 794CA0, borrowed source is not deleted
 // BF2.exe 0x0083A160
 TypeDescriptor* IStream::getClassType()
 {
+    // BF2.exe 0x0083A130 addInstance.
+    // BF2.exe 0x0083A140 removeInstance.
+    // BF2.exe 0x0083A150 getInstanceCount.
     static ClassTypeDescriptor<IStream, RuntimeObject> type("dice::meme::IStream");
     return &type;
 }

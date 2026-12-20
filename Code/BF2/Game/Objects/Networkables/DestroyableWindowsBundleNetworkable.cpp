@@ -26,6 +26,7 @@ IBase* DestroyableWindowsBundleNetworkable::create(unsigned int iid, IBase* oute
     if (!result) self->release();
     return result;
 }
+// BF2.exe 0x00634CE0; bf2_w32ded.exe 0x005E6D00.
 DestroyableWindowsBundleNetworkable::~DestroyableWindowsBundleNetworkable()
 {
     if (m_baselines) { delete[] m_baselines; m_baselines = 0; }
@@ -99,5 +100,6 @@ void DestroyableWindowsBundleNetworkable::setNetUpdate(
 }
 // Retail is empty on both ports: no interpolation for discrete pane bits.
 void DestroyableWindowsBundleNetworkable::predict(float) {}
+// BF2.exe 0x0054D5E6; dedicated PE 0x004DA090; ELF 0x08233B20.
 unsigned int DestroyableWindowsBundleNetworkable::getMinimumBitSize() const { return 32; }
 } }

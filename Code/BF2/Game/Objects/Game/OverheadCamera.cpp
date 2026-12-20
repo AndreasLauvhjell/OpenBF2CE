@@ -241,6 +241,21 @@ void OverheadCamera::pan(float dx, float dz, float dt)
         else if (z > limZ)  z = limZ;
 
         Vec3 probe;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081E8519..081E85E8: centre, +Z, -Z, +X, -X. The fifth
+        // addition stays live through division; the first four samples spill.
+        probe.x = x; probe.y = 0.0f; probe.z = z;
+        float sum = bf2x87::store(cluster->getHeightInWorldCoords(probe)); // 081E852D
+        probe.z = z + 2.0f;
+        sum = bf2x87::store(bf2x87::add(cluster->getHeightInWorldCoords(probe), bf2x87::wide(sum))); // 081E855C
+        probe.z = z - 2.0f;
+        sum = bf2x87::store(bf2x87::add(cluster->getHeightInWorldCoords(probe), bf2x87::wide(sum))); // 081E858B
+        probe.x = x + 2.0f; probe.z = z;
+        sum = bf2x87::store(bf2x87::add(cluster->getHeightInWorldCoords(probe), bf2x87::wide(sum))); // 081E85BA
+        probe.x = x - 2.0f;
+        y = bf2x87::store(bf2x87::div(bf2x87::add(cluster->getHeightInWorldCoords(probe),
+            bf2x87::wide(sum)), bf2x87::wide(5.0f))); // 081E85E8
+#else
         float sum;
         probe.x = x; probe.y = 0.0f; probe.z = z + 2.0f;
         sum  = cluster->getHeightInWorldCoords(probe);
@@ -253,6 +268,7 @@ void OverheadCamera::pan(float dx, float dz, float dt)
         probe.x = x;
         sum += cluster->getHeightInWorldCoords(probe);
         y = sum / 5.0f;
+#endif
 
         probe.x = x; probe.y = 0.0f; probe.z = z;
         const float waterLevel = cluster->getWaterLevelInWorldCoords(probe);
@@ -303,6 +319,14 @@ bool OverheadCamera::requestNewPosition(const Vec3& pos)
 
 float OverheadCamera::getMaxSpeed() const
 { return m_speedScale * static_cast<const OverheadCameraTemplate*>(m_template)->m_speed; }
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real OverheadCamera::getMaxSpeedExtended() const
+{
+    // ELF 081E875A..081E8766: FLD / FMUL / RET, with no store.
+    return bf2x87::mul(bf2x87::wide(m_speedScale),
+        bf2x87::wide(static_cast<const OverheadCameraTemplate*>(m_template)->m_speed));
+}
+#endif
 
 // the camera surface, slots 96..133 - tiny bodies, all read
 const Mat4& OverheadCamera::getTransformation(float) { return getAbsoluteTransformation(); }

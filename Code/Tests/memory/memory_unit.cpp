@@ -1,6 +1,6 @@
 // [TEMP] Test scaffolding, not recovered source: black-box checks of the rebuilt Memory library
 // through its 32 exports. Links the shared library, so the library's
-// load hook runs on this process's main thread, as DllMain attach does for the game.
+// load hook runs on this process's main thread. Linux leaves pools inactive, as in the ELF.
 
 #include <cstdio>
 #include <cstdlib>
@@ -57,6 +57,12 @@ const unsigned int kAlign = 16;
 const int kClassSizes[] = {4, 8, 12, 16, 20, 24, 28, 32, 48, 58, 64, 68, 72, 76, 80, 84, 88};
 const int kNumClasses = sizeof(kClassSizes) / sizeof(kClassSizes[0]);
 const unsigned int kMaxPooled = 88;
+#if defined(__linux__)
+// ELF 0x08050861 compares pthread_self against the unwritten zero at 0x08991F60.
+const bool kPoolsEnabled = false;
+#else
+const bool kPoolsEnabled = !BF2_MEMORY_PASSTHROUGH;
+#endif
 
 unsigned int headerOf(void* p)
 {
@@ -155,7 +161,7 @@ void testSizesAndHeaders()
         const unsigned int effective = size == 0 ? 1 : size;
         CHECK(getSizeOfAllocation(p) == static_cast<int>(effective));
         const unsigned int block = effective + kHeader;
-        const bool pooled = !BF2_MEMORY_PASSTHROUGH && block <= kMaxPooled;
+        const bool pooled = kPoolsEnabled && block <= kMaxPooled;
         CHECK(isPooled(p) == pooled);
         CHECK((headerOf(p) & 1) == 0);
         if (pooled)
@@ -249,6 +255,21 @@ void testMaxAllocAndCallback()
     s_callbackRan = false;
     register_err_callback([](bool, const char*) { s_callbackRan = true; });
 
+#if defined(__linux__)
+    // ELF 0x08050960 -> 0x080507E0 -> 0x08050726: even this continuable check aborts.
+    const pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        bf_malloc(2000, 0);
+        _exit(99);
+    }
+    if (child > 0) {
+        int status = 0;
+        CHECK(waitpid(child, &status, 0) == child);
+        CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    }
+#else
+    // PE 0x10001DD6/DA: a continuable error reports, then allocation continues.
     void* p = 0;
     const std::string text = captureStderr([&] { p = bf_malloc(2000, 0); });
     CHECK(p != 0);
@@ -256,6 +277,7 @@ void testMaxAllocAndCallback()
     bf_free(p);
 #if !defined(_WIN32)
     CHECK(text.find("BF2 Memory Error: memory.dll: sanity check: block size 2000 (") != std::string::npos);
+#endif
 #endif
     // The shipped DLL ignores the registration.
     CHECK(!s_callbackRan);
@@ -328,10 +350,21 @@ void testResourceIds()
 }
 
 #if !defined(_WIN32)
-// A pooled block freed on another thread is a non-continuable error: the built-in handler reports
-// it and stops the process.
-void testFatalCrossThreadFree()
+// Native ports with active pools report and fault on a cross-thread pooled free.
+// Linux can only allocate heap blocks, whose cross-thread free succeeds.
+void testCrossThreadFree()
 {
+#if defined(__linux__)
+    // ELF 0x08050867 -> 0x08050887 never sets the pooled bit; bf_free takes the
+    // heap branch at 0x080509D9 -> 0x08050A75, before the thread check can fail.
+    void* heap = bf_malloc(8, 0);
+    CHECK(!isPooled(heap));
+    const std::string text = captureStderr([&] {
+        std::thread worker([&] { bf_free(heap); });
+        worker.join();
+    });
+    CHECK(text.empty());
+#else
     void* pooled = bf_malloc(8, 0);
     CHECK(isPooled(pooled));
     int pipeFd[2];
@@ -353,9 +386,11 @@ void testFatalCrossThreadFree()
     close(pipeFd[0]);
     int status = 0;
     waitpid(child, &status, 0);
+    // PE 0x100020BE -> 0x10001DC0: message precedes the non-continuable fault.
     CHECK(WIFSIGNALED(status));
     CHECK(text.find("is deallocating main thread memory") != std::string::npos);
     bf_free(pooled);
+#endif
 }
 #endif
 
@@ -363,7 +398,7 @@ void testFatalCrossThreadFree()
 
 int main()
 {
-    if (!BF2_MEMORY_PASSTHROUGH) {
+    if (kPoolsEnabled) {
         testFreshSlabStrides();
     } else {
         void* p = bf_malloc(8, 0);
@@ -371,7 +406,7 @@ int main()
         bf_free(p);
     }
     testSizesAndHeaders();
-    if (!BF2_MEMORY_PASSTHROUGH) {
+    if (kPoolsEnabled) {
         testLifoReuse();
         testChainOverflow();
     }
@@ -381,7 +416,7 @@ int main()
     testResourceIds();
 #if !defined(_WIN32)
     if (!BF2_MEMORY_PASSTHROUGH)
-        testFatalCrossThreadFree();
+        testCrossThreadFree();
 #endif
     std::printf("memory_unit: pass-through %s\n", BF2_MEMORY_PASSTHROUGH ? "on" : "off");
     if (g_failures) {

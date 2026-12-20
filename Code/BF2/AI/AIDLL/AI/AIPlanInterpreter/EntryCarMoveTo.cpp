@@ -6,6 +6,7 @@
 // static init: ELF 0x2B43A0 (__tcf_0 0x2B4400, _GLOBAL__I 0x2B4430): the <iostream> guard object only.
 
 #include "EntryCarMoveTo.h"
+#include "../AIUtils/PlanArithmetic.h"
 
 #include "CarControl.h"
 #include "../AIBot/BotMain.h"
@@ -80,7 +81,11 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     const double last = static_cast<BotMain*>(bot)->getLastCheckMoveToFinishedTime();   // Bot +0x274 (pure in Bot, declared on BotMain in this tree)
     done = false;
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::wide(now) - bf2x87::wide(last) > bf2x87::wide(1))
+#else
     if (now - last > 1.0)
+#endif
     {
         static_cast<BotMain*>(bot)->setLastCheckMoveToFinishedTime(now);   // +0x270
         if (moveTo->isFinished(bot))
@@ -101,7 +106,11 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = CarControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                       plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                        speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         done = true;
         return true;
     }
@@ -111,7 +120,11 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = CarControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                       plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                        speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         return true;
     }
 
@@ -123,6 +136,10 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     forward.x = info->getTransformation().m[8];
     forward.y = info->getTransformation().m[10];
     (void)forward;
+#if DEDICATED && !defined(_MSC_VER)
+    Vec2 direction;
+    const float distance = plan_arithmetic::vehicleDirection(target,position,direction,1e-06f);
+#else
     Vec2 toTarget;
     toTarget.x = target.x - position.x;
     toTarget.y = target.y - position.y;
@@ -134,12 +151,16 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         direction.x = direction.x * inverse;
         direction.y = inverse * direction.y;
     }
+#endif
     float turnFactor = 1.0f;
     // A -0.0f store to an otherwise unread local follows here (0x2B3F81).
     float largestAngle;
     if (std::fabs(mobile->getSpeedMagnitude()) > 1.0f && moveTo->getLargestAngleDiff(largestAngle))
     {
         // 0x2B4266
+#if DEDICATED && !defined(_MSC_VER)
+        turnFactor = plan_arithmetic::turnFactor(largestAngle,startAngle,1.8f,speedScale);
+#else
         float excess = 0.0f;
         if (0.0f <= std::fabs(largestAngle) - startAngle)
             excess = std::fabs(largestAngle) - startAngle;
@@ -147,6 +168,7 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         if (1.0f < excess * 1.8f)
             scaled = 1.0f;
         turnFactor = 1.0f - scaled * speedScale;
+#endif
     }
 
     float mode;
@@ -160,7 +182,11 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = CarControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                       plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                        speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         done = true;
         return true;
     }
@@ -173,6 +199,11 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     Vec2 speed2d;   // computed, never read
     speed2d.x = speed2d.y = 0.0f;
     vec3ToVec2XZ(mobile->getSpeed(), speed2d);
+#if DEDICATED && !defined(_MSC_VER)
+    const float remainingDistance = plan_arithmetic::approachDistance(target,position);
+    approachFactor = plan_arithmetic::carApproach(remainingDistance,physical->getSmallestRadius());
+    if (!(turnFactor > approachFactor)) approachFactor = turnFactor;
+#else
     Vec2 remaining;
     remaining.x = target.x - position.x;
     remaining.y = target.y - position.y;
@@ -189,6 +220,7 @@ bool EntryCarMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     }
     if (turnFactor <= approachFactor)
         approachFactor = turnFactor;
+#endif
     ok = CarControl::controlTowardsDirection(info, controlInfo, mobile, physical, bot->getInput(),
                                              approachFactor * maxSpeed, mode, angle, reference, limit) != 0;
     return true;

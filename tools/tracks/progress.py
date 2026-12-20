@@ -141,6 +141,13 @@ def load_universe(root):
 
 def load_bodies(root, rows):
     bodies, _ = client.read_table(root / "docs/tracks/client/bodies.csv", client_bodies.FIELDS)
+    proof_path = root / 'docs/tracks/client/twin-routes.csv'
+    proofs = {}
+    if proof_path.exists():
+        proof_rows, _ = client.read_table(proof_path, ('address', 'server', 'size', 'route', 'basis'))
+        proofs = {r['address']: r for r in proof_rows}
+        if len(proofs) != len(proof_rows):
+            raise ValueError('client bodies: duplicate twin-route proof')
     expected = {(r["image"], int(r["address"], 16)): r["size"] for r in rows}
     ledger = {(r["image"], int(r["address"], 16)): r for r in rows}
     seen = set()
@@ -156,10 +163,23 @@ def load_bodies(root, rows):
         if b["library"] and b["body"] != "library":
             raise ValueError(f"client bodies: library name on non-library row at {b['address']}")
         r = ledger[key]
-        if b["evidence"] == "server-twin":
-            if (b["body"] != "done" or r["kind"] != "same" or not r["server"] or
+        if b["evidence"] in ("server-twin", "compiler-variant-twin"):
+            if (b["body"] != "done" or r["kind"] not in ("same", "minor", "diff") or not r["server"] or
                     b["via"] != r["server"] or b["file"] or b["near"]):
-                raise ValueError(f"client bodies: invalid server-twin at {b['address']}")
+                raise ValueError(f"client bodies: invalid {b['evidence']} at {b['address']}")
+            if b['evidence'] == 'compiler-variant-twin' or r['kind'] != 'same':
+                proof = proofs.get(b['address'], {})
+                if (proof.get('route') != b['evidence'] or proof.get('server') != r['server'] or
+                        proof.get('size') != b['size'] or proof.get('basis') !=
+                        ('flow' if b['evidence'] == 'server-twin' else 'compiler-variant-twin')):
+                    raise ValueError(f"client bodies: missing twin-route proof at {b['address']}")
+        elif b['evidence'] == 'console-registration':
+            path = root / 'docs/tracks/client/console-registration.csv'
+            records, _ = client.read_table(path, ('address', 'accepted', 'file', 'symbol'))
+            matches = [p for p in records if p['address'] == b['address'] and p['accepted'] == '1']
+            if (len(matches) != 1 or b['body'] != 'done' or b['file'] != matches[0]['file'] or
+                    b['symbol'] != matches[0]['symbol'] or b['via']):
+                raise ValueError(f"client bodies: missing console registration proof at {b['address']}")
         elif b["via"]:
             raise ValueError(f"client bodies: dedicated via on non-twin row at {b['address']}")
     if seen != set(expected):
@@ -169,7 +189,7 @@ def load_bodies(root, rows):
 
 def body_counts(rows, field="status"):
     counts = {s: sum(r[field] == s for r in rows) for s in
-              ("done", "chosen", "generated", "library", "skip", "stop")}
+              ("done", "chosen", "generated", "library", "skip", "stop", "artifact")}
     counts["library"] += sum(r[field] == "skip-lib" for r in rows)
     return (*counts.values(), len(rows) - sum(counts.values()))
 
@@ -179,8 +199,8 @@ def universe_tables(inventory, ledgers, bodies, attribution=None):
              "Recovered means a source body exists and is tied to the original function, "
              "or a client function is accepted through its dedicated-server twin as detailed below. "
              "Deliberate replacements are shown separately. Neither count establishes that a body "
-             "was compared or tested. Compiler-emitted functions, library code, jump stubs, stops "
-             "and open rows are separate categories. Counts are function rows, not a percentage "
+             "was compared or tested. Compiler-emitted functions, library code, jump stubs, stops, "
+             "inventory artifacts and open rows are separate categories. Counts are inventory rows, not a percentage "
              "of the game.", ""]
     measured = []
     for r in inventory:
@@ -203,27 +223,32 @@ def universe_tables(inventory, ledgers, bodies, attribution=None):
         split = f"{tied:,} / {len(bodies) - tied:,}" if client_image else "—"
         reviews = "; ".join(f"{s}: {sum(x['status'] == s for x in rows):,}" for s in client.STATUSES) if client_image else "—"
         measured.append((r["image"], r["platform"], len(rows), *counts, split, reviews))
-    lines += client.table(["Image", "Platform", "Functions", "Recovered body", "Deliberate replacement",
-                           "Compiler-emitted (generated)", "Library", "Jump stubs (skip)", "Stops", "Open",
+    lines += client.table(["Image", "Platform", "Inventory rows", "Recovered body", "Deliberate replacement",
+                           "Compiler-emitted (generated)", "Library", "Jump stubs (skip)", "Stops", "Inventory artifacts", "Open",
                            "Tied / untied", "Client review verdicts"], measured)
     lines += ["BF2.exe body figures come from the separate [source-body table](tracks/client/bodies.csv) "
               "and [its evidence and conflict summary](tracks/client/bodies-summary.md). "
               "The [class-slot remainder](tracks/client/class-slots-summary.md) accounts for untied "
               "same-as-server functions still present in class tables. Tied includes "
-              "body, stop, compiler and library classifications; it does not mean recovered body. "
+              "body, stop, compiler, library and inventory-artifact classifications; it does not mean recovered body. "
               "`review` evidence uses recorded present/deliberate verdicts separately "
               "from mechanical binary ties; its counts are in the body summary. A tied server symbol establishes the available source "
               "body, not coverage of all client-specific behaviour.", ""]
     recovered = [r for r in bodies if r["body"] == "done"]
     lines += client.table(["Client recovery evidence", "Functions", "Retail bytes"], [
-        ("Direct source ties", *client.totals([r for r in recovered if r["evidence"] not in ("server-twin", "review")])),
+        ("Direct source ties", *client.totals([r for r in recovered if r["evidence"] not in ("server-twin", "compiler-variant-twin", "review")])),
         ("Recorded source reviews (review)", *client.totals([r for r in recovered if r["evidence"] == "review"])),
         ("server-twin", *client.totals([r for r in recovered if r["evidence"] == "server-twin"])),
+        ("compiler-variant-twin", *client.totals([r for r in recovered if r["evidence"] == "compiler-variant-twin"])),
         ("Recovered total", *client.totals(recovered))])
     lines += ["`server-twin` is the same code as the paired `bf2_w32ded.exe` function, counted "
               "as recovered through the dedicated server (owner decision 2026-11-29). The tie to "
-              "a particular Linux function is not established per row. It is a fallback only for "
-              "ledger `kind=same` with a server entry; all existing body evidence wins. The "
+              "a particular Linux function is not established per row. Verified flow can also establish "
+              "a complete masked-equal twin for ledger `minor` or `diff` rows. The separate "
+              "`compiler-variant-twin` route permits only proved dedicated /GS code, EBP frame/stack-slot "
+              "changes and alignment instructions (owner decision 2026-12-03). It requires memoised "
+              "same-route callee comparison including ledger `same` pairs, equal import modules/names "
+              "and proved relocated operands. All existing source evidence wins. The "
               "[body summary](tracks/client/bodies-summary.md#server-twins) explains the imported "
               "comparison's unspecified basis and reports the optional masked-byte image recheck. "
               "Direct source ties and recorded reviews remain separate from this server route.", "",
@@ -443,7 +468,7 @@ def build_page(root):
               "(tracks/client/bodies-summary.md#server-twins), using "
               "`client_bodies.py --verify-server-twins` for generation and "
               "`client_bodies.py --verify-server-twins --check` for checking. Omitting the flag "
-              "trusts imported `same` judgments and can readmit refused rows. The body check "
+              "reuses saved operand proofs only when their comparison inputs are unchanged. The body check "
               "repeats the source scan and, with the flag, the masked-byte image comparison.", "",
               "`progress.py --check` also checks each measured image's expected function count against "
               "`binaries.csv`, duplicate addresses within and across ledgers, subset membership "

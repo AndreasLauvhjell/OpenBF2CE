@@ -3,10 +3,37 @@
 #if !DEDICATED
 #include "System.h"
 #include "InputNodeVisitors.h"
+#include "../../Platform/X87Compat.h"
+#include "../../Math/Vec3.h"
+#include <cstring>
 namespace dice { namespace meme {
+// BF2.exe 0x00838E70; the current word is copied before encoding the target.
+NodeState::NodeState(float targetValue, float currentValue, bool inside)
+{
+    std::memcpy(&current, &currentValue, sizeof(currentValue));
+    if (inside)
+        target = bf2x87::store(-bf2x87::add(bf2x87::wideQuiet(targetValue), bf2x87::wide(1.0f)));
+    else
+        std::memcpy(&target, &targetValue, sizeof(targetValue));
+}
+
+// BF2.exe 0x00836360; name [INFERRED]. FCOM of the old current precedes the store.
+void NodeState::setCurrent(float value)
+{
+    if (bf2x87::less(bf2x87::wideQuiet(current), bf2x87::wide(0.0f)))
+        current = bf2x87::store(-bf2x87::add(bf2x87::wideQuiet(value), bf2x87::wide(1.0f)));
+    else
+        std::memcpy(&current, &value, sizeof(value));
+}
 namespace {
-double decoded(float value) // 7C1BB0 and inlined equivalents; unordered stays raw
-{ return value < 0.0f ? -(static_cast<double>(value) + 1.0) : value; }
+// BF2.exe 0x007C1BB0; reference in ECX, extended ST0 result. Name [INFERRED].
+// Real retains that result through the existing native x87 numeric policy.
+bf2x87::Real __fastcall decoded(const float& value)
+{
+    const bf2x87::Operand loaded = bf2x87::wideQuiet(value);
+    return bf2x87::less(loaded, bf2x87::wide(0.0f))
+        ? -bf2x87::add(loaded, bf2x87::wide(1.0f)) : loaded;
+}
 // BF2.exe 0x0082BD30
 float transitionRate(Node*, float target, float current) // 82BD30, receiver unused
 {
@@ -40,7 +67,10 @@ bool pointerUnchanged(System* system)
 {
     const float* previous = system->getPreviousPointerPosition();
     const float* current = system->getPointerPosition();
-    return previous[0] == current[0] && previous[1] == current[1];
+    hfe::Vec2 previousValue, currentValue;
+    std::memcpy(&previousValue, previous, sizeof(previousValue));
+    std::memcpy(&currentValue, current, sizeof(currentValue));
+    return previousValue == currentValue;
 }
 
 // Complete three-slot table94EB2C. Source class spelling is [INFERRED].

@@ -58,6 +58,7 @@ MemStream::MemStream()
 }
 
 // 0x8489B50/0x8489B80 (D2/D1), 0x8489BB0 (D0). Frees the buffer if one was ever allocated.
+// BF2.exe 0x006CBAB0; bf2_w32ded.exe 0x0067E960; ELF 0x08489B80.
 MemStream::~MemStream()
 {
     if (m_buffer)
@@ -217,6 +218,8 @@ IAsyncResult* MemStream::beginRead(void* dest, unsigned int offset, unsigned int
     return new DummySyncResult<unsigned int>(n);
 }
 
+// BF2.exe 0x006CBBA0, shared by table914268 +34/+3C. Constructor6CBCC0
+// publishes this secondary MemStream face; neither slot releases the token.
 unsigned int MemStream::endRead(IAsyncResult* result)
 {
     return static_cast<DummySyncResult<unsigned int>*>(result)->getValue();
@@ -228,6 +231,7 @@ IAsyncResult* MemStream::beginWrite(const void* src, unsigned int offset, unsign
     return new DummySyncResult<unsigned int>(n);
 }
 
+// BF2.exe 0x006CBBA0, folded with endRead.
 unsigned int MemStream::endWrite(IAsyncResult* result)
 {
     return static_cast<DummySyncResult<unsigned int>*>(result)->getValue();

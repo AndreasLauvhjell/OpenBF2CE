@@ -279,6 +279,7 @@ using ::ID3DXEffectCompiler;
 using ::ID3DXEffectPool;
 using ::ID3DXEffectStateManager;
 using ::ID3DXInclude;
+using ::ID3DXLine;
 using ::ID3DXMesh;
 using ::ID3DXRenderToSurface;
 using ::IDirect3D9;
@@ -316,6 +317,8 @@ using ::IDirect3DVolumeTexture9;
 #define BF2_FWD_IID_IDirect3DQuery9 __uuidof(::IDirect3DQuery9)
 #define BF2_FWD_IID_IDirect3DDevice9 __uuidof(::IDirect3DDevice9)
 #define BF2_FWD_IID_ID3DXBuffer IID_ID3DXBuffer
+#define BF2_FWD_IID_ID3DXLine IID_ID3DXLine
+#define BF2_FWD_IID_ID3DXEffectPool IID_ID3DXEffectPool
 #define BF2_FWD_IID_ID3DXBaseEffect IID_ID3DXBaseEffect
 #define BF2_FWD_IID_ID3DXEffect IID_ID3DXEffect
 #define BF2_FWD_IID_ID3DXEffectCompiler IID_ID3DXEffectCompiler

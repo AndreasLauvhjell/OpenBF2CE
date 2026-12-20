@@ -7,6 +7,7 @@
 #define PHYSICS_PHYSICSWING_H
 
 #include "PhysicsNode.h"
+#include "LiveScalar.h"
 #include "../Math/Mat4.h"
 
 namespace dice {
@@ -18,7 +19,7 @@ class WingTemplate;
 // a free function in the PhysicsWing TU (mangled
 // _ZN4dice3hfe5world13calculateLiftERKNS0_4Vec3ES4_S4_f). its second Vec3 is never read; see the
 // body. Wing::calculateNeutralLift is the other caller.
-float calculateLift(const Vec3& airflow, const Vec3& unused, const Vec3& surfaceNormal, float scale);
+LiveScalar calculateLift(const Vec3& airflow, const Vec3& unused, const Vec3& surfaceNormal, float scale);
 
 class PhysicsWing : public PhysicsNode
 {

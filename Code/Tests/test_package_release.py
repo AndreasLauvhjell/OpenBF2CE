@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -53,21 +54,32 @@ def fake_vc_redist(root):
     return redist
 
 
-def fake_openal_stage(build_dir, platform, extra=""):
+def fake_openal_stage(build_dir, platform, extra="", library_dir=None):
     """A synthetic OpenAL Soft stage as Code/Build/build_openal_soft.py writes it: the current
     patch set recorded and copied, and the DLL the client folder holds (populate it first)."""
-    arch = "x64" if platform == "windows-x64" else "x86"
+    system, arch = platform.split("-", 1)
+    if system != "windows" and arch == "x64":
+        arch = "x86_64"
     openal = build_dir / "openal-soft"
     openal.mkdir(parents=True, exist_ok=True)
     (openal / "COPYING").write_text("Synthetic LGPL text\n")
     tarball = openal / "openal-soft-0.0.0.tar.bz2"
     tarball.write_bytes(b"synthetic source tarball")
     changes = PACKAGER.openal_expected_changes(arch)
-    (openal / "BUILD.txt").write_text("OpenAL Soft 0.0.0 (MSVC {})\nSource SHA-256: {}\n{}\n{}".format(
-        arch, hashlib.sha256(tarball.read_bytes()).hexdigest(), changes, extra))
+    spec = importlib.util.spec_from_file_location("openal_builder", PACKAGER.OPENAL_BUILD_SCRIPT)
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    compiler = {"windows": "MSVC 19.44", "macos": "AppleClang 17.0.0", "linux": "GNU 13.3.0"}[system]
+    info = builder.build_info(arch, system, compiler=compiler).replace("OpenAL Soft 1.25.2", "OpenAL Soft 0.0.0")
+    info = re.sub(r"^Source SHA-256: .*$", "Source SHA-256: " + hashlib.sha256(tarball.read_bytes()).hexdigest(), info, flags=re.M)
+    (openal / "BUILD.txt").write_text(info + extra)
     for name, _ in PACKAGER.openal_patches(changes):
         (openal / name).write_bytes((PACKAGER.OPENAL_BUILD_SCRIPT.parent / "openal-soft-patches" / name).read_bytes())
-    (openal / "BF2OpenAL.dll").write_bytes((build_dir / "bin_client" / "BF2OpenAL.dll").read_bytes())
+    library = "libopenal.1.dylib" if platform.startswith("macos-") else (
+        "libopenal.so.1" if platform.startswith("linux-") else "BF2OpenAL.dll")
+    directory = "bin_macos" if platform.startswith("macos-") else (
+        "bin_linux" if platform.startswith("linux-") else "bin_client")
+    (openal / library).write_bytes(((library_dir or (build_dir / directory)) / library).read_bytes())
     return openal
 
 
@@ -88,7 +100,7 @@ class PackageReleaseTests(unittest.TestCase):
                 path = self.args.build_dir / directory / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"synthetic fixture: " + name.encode("ascii"))
-        if self.args.platform.startswith("windows-"):
+        if self.args.platform.startswith(("windows-", "macos-")):
             # A synthetic OpenAL Soft stage (Code/Build/build_openal_soft.py writes the real one).
             fake_openal_stage(self.args.build_dir, self.args.platform, "CMake options: -DALSOFT_EAX=ON\n")
         # Synthetic dependency notices let macOS archive fixtures stay offline.
@@ -458,6 +470,125 @@ class PackageReleaseTests(unittest.TestCase):
                     self.assertNotIn("this archive is notarized", readme)
                     self.assertIn("xattr -dr com.apple.quarantine .", readme)
 
+    def test_macos_openal_sources_and_patch_record(self):
+        self.args.platform = "macos-x86_64"
+        self.populate()
+        self.package()
+        name = "openbf2-macos-x86_64-client"
+        with zipfile.ZipFile(self.args.output_dir / (name + ".zip")) as archive:
+            self.assertIn(name + "/libopenal.1.dylib", archive.namelist())
+            self.assertIn(name + "/licenses/OpenAL-Soft-COPYING.txt", archive.namelist())
+            notice = archive.read(name + "/OpenAL-Soft-NOTICE.txt").decode()
+            self.assertIn("libopenal.1.dylib", notice)
+            self.assertIn("Contents/Frameworks", notice)
+            self.assertIn("no system OpenAL fallback", notice)
+            self.assertIn("Contents/MacOS/libopenal.1.dylib", notice)
+            self.assertIn("Contents/Resources/OpenAL-Soft/", notice)
+            self.assertIn("codesign --force --deep --sign - --options=0", notice)
+            self.assertIn("--preserve-metadata=entitlements", notice)
+            self.assertIn("Gatekeeper", notice)
+            self.assertIn("outside /Applications", notice)
+            self.assertIn("ask for microphone permission again", notice)
+            self.assertNotIn("retains microphone", notice)
+            self.assertIn("System OpenAL rows load no library and are refused", notice)
+            self.assertNotIn("disable-library-validation", notice)
+            for patch, _ in PACKAGER.openal_patches(PACKAGER.openal_expected_changes("x64")):
+                self.assertIn(name + "/" + PACKAGER.OPENAL_PATCH_DIR + patch, archive.namelist())
+        self.assertTrue((self.args.output_dir / "openal-soft-0.0.0.tar.bz2").is_file())
+        build = self.args.build_dir / "openal-soft/BUILD.txt"
+        build.write_text(re.sub(r"^Source changes:.*$", "Source changes: none", build.read_text(), flags=re.M))
+        with self.assertRaisesRegex(ValueError, "current patch set"):
+            self.package()
+
+    def test_posix_openal_refuses_incomplete_or_stale_sources(self):
+        for platform, library, directory in (("linux", "libopenal.so.1", "bin_linux"),
+                                              ("macos", "libopenal.1.dylib", "bin_macos")):
+            with self.subTest(platform=platform):
+                client = self.args.build_dir / directory / library
+                client.parent.mkdir(parents=True, exist_ok=True)
+                client.write_bytes(b"synthetic shared library")
+                stage = fake_openal_stage(self.args.build_dir, platform + "-x64")
+                info, archive, patches = PACKAGER.validate_openal_stage(stage, platform, client, "x86_64")
+                self.assertEqual(len(patches), len(PACKAGER.openal_patches(info)))
+                original = (stage / "BUILD.txt").read_text()
+                for changed, error in ((re.sub(r"^Source changes:.*\n", "", original, flags=re.M), "current patch set"),
+                                       (original.replace("-DALSOFT_EAX=ON", "-DALSOFT_EAX=OFF"), "ALSOFT_EAX=ON")):
+                    (stage / "BUILD.txt").write_text(changed)
+                    with self.assertRaisesRegex(ValueError, error):
+                        PACKAGER.validate_openal_stage(stage, platform, client, "x86_64")
+                (stage / "BUILD.txt").write_text(original)
+                patch = patches[-1]
+                original_patch = patch.read_bytes()
+                patch.write_bytes(b"tampered")
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    PACKAGER.validate_openal_stage(stage, platform, client, "x86_64")
+                patch.write_bytes(original_patch)
+                client.write_bytes(b"stale library")
+                with self.assertRaisesRegex(ValueError, "is not the staged"):
+                    PACKAGER.validate_openal_stage(stage, platform, client, "x86_64")
+
+    def test_openal_stage_matches_the_package_target(self):
+        for platform, arch, library, directory in (
+                ("windows", "x86", "BF2OpenAL.dll", "bin_client"),
+                ("windows", "x64", "BF2OpenAL.dll", "bin_client"),
+                ("linux", "x86_64", "libopenal.so.1", "bin_linux"),
+                ("linux", "arm64", "libopenal.so.1", "bin_linux"),
+                ("macos", "x86_64", "libopenal.1.dylib", "bin_macos"),
+                ("macos", "arm64", "libopenal.1.dylib", "bin_macos")):
+            with self.subTest(platform=platform, arch=arch):
+                client = self.args.build_dir / directory / library
+                client.parent.mkdir(parents=True, exist_ok=True)
+                client.write_bytes(b"synthetic library")
+                stage = fake_openal_stage(self.args.build_dir, platform + "-" + arch)
+                PACKAGER.validate_openal_stage(stage, platform, client, arch)
+                original = (stage / "BUILD.txt").read_text()
+                wrong_arch = "x86" if arch != "x86" else "x64"
+                mutations = [(original.replace("Target platform: " + platform, "Target platform: wrong"), "target platform"),
+                             (original.replace("Target platform: " + platform + " " + arch,
+                                               "Target platform: " + platform + " " + wrong_arch), "target platform"),
+                             (re.sub(r"^Built with:.*$", "Built with: MSVC x86", original, flags=re.M), "Built with")]
+                if platform == "macos":
+                    mutations.extend((
+                        (original.replace("-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0", "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"), "DEPLOYMENT_TARGET"),
+                        (original.replace("-DCMAKE_OSX_ARCHITECTURES=" + arch, "-DCMAKE_OSX_ARCHITECTURES=" + wrong_arch), "ARCHITECTURES")))
+                for changed, message in mutations:
+                    (stage / "BUILD.txt").write_text(changed)
+                    with self.assertRaisesRegex(ValueError, message):
+                        PACKAGER.validate_openal_stage(stage, platform, client, arch)
+                (stage / "BUILD.txt").write_text(original)
+                if platform == "macos":
+                    stage = fake_openal_stage(self.args.build_dir, "macos-universal")
+                    PACKAGER.validate_openal_stage(stage, platform, client, arch)
+
+    def test_linux_artifact_openal_sources_without_elf_tools(self):
+        # Exercise the real data-copy path here too; the full ELF closure fixture needs Linux.
+        spec = importlib.util.spec_from_file_location("linux_stage", SOURCE / "tools/linux/release/stage-artifacts.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        prefix = self.args.build_dir / "sdk"
+        library_dir = prefix / "lib"
+        library_dir.mkdir(parents=True)
+        (library_dir / "libopenal.so.1").write_bytes(b"synthetic shared library")
+        stage = fake_openal_stage(prefix, "linux-x64", library_dir=library_dir)
+        retained = prefix / "share/openbf2/openal-soft"
+        retained.parent.mkdir(parents=True)
+        shutil.move(stage, retained)
+        artifact = module.Artifact(self.args.output_dir, "engine", None, None, None, "", "", {}, [])
+        module.openal_sources(artifact, prefix, SOURCE)
+        self.assertEqual((self.args.output_dir / "share/licenses/openal-soft-0.0.0.tar.bz2").read_bytes(),
+                         (retained / "openal-soft-0.0.0.tar.bz2").read_bytes())
+        notice = (self.args.output_dir / "lib/OpenAL-Soft-NOTICE.txt").read_text()
+        self.assertIn("-DALSOFT_EAX=ON", notice)
+        self.assertIn("no system OpenAL fallback", notice)
+        for patch in retained.glob("*.patch"):
+            self.assertEqual((self.args.output_dir / "share/licenses/OpenAL-Soft-patches" / patch.name).read_bytes(),
+                             patch.read_bytes())
+        record = retained / "BUILD.txt"
+        record.write_text("\n".join(line for line in record.read_text().splitlines()
+                                   if not line.startswith("Source changes:")) + "\n")
+        with self.assertRaisesRegex(ValueError, "current patch set"):
+            module.openal_sources(artifact, prefix, SOURCE)
+
     def test_unsigned_windows_packages_say_so(self):
         self.populate()
         self.package()
@@ -602,6 +733,23 @@ class ReleasePackageTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "No OpenAL Soft source tarball"):
                     self.assemble("windows", allow_missing=allow_missing)
                 self.assertFalse(self.output.exists())
+
+    def test_windows_release_requires_the_current_patch_record(self):
+        self.build("windows-x86", omit=("client",))
+        for replacement in ("", "Source changes: none\n"):
+            self.build("windows-x64")
+            path = self.packages / "packages-windows-x64/openbf2-windows-x64-client.zip"
+            with zipfile.ZipFile(path) as archive:
+                notice = archive.read("openbf2-windows-x64-client/OpenAL-Soft-NOTICE.txt").decode()
+            changed = re.sub(r"^Source changes:.*\n", replacement, notice, flags=re.M)
+            self.rewrite_x64_client(omit=tuple(PACKAGER.OPENAL_PATCH_DIR + patch for patch, _ in
+                                              PACKAGER.openal_patches(PACKAGER.openal_expected_changes("x64"))),
+                                    replacements={"OpenAL-Soft-NOTICE.txt": changed.encode()})
+            for allow_missing in (False, True):
+                with self.subTest(replacement=replacement, allow_missing=allow_missing):
+                    with self.assertRaisesRegex(ValueError, "current patch set"):
+                        self.assemble("windows", allow_missing=allow_missing)
+                    self.assertFalse(self.output.exists())
 
     def test_windows_release_merges_the_openal_patches(self):
         self.build("windows-x86")
@@ -959,6 +1107,14 @@ class ReleasePackageTests(unittest.TestCase):
         client.mkdir()
         for item in PACKAGER.MACOS_CLIENT_FILES:
             (client / item).write_bytes(b"universal " + item.encode("ascii"))
+        stage = fake_openal_stage(self.root / "macos-build", "macos-universal", library_dir=client)
+        info = (stage / "BUILD.txt").read_text()
+        (client / "OpenAL-Soft-NOTICE.txt").write_text(PACKAGER.openal_notice(info, "64-bit", "macos"))
+        (client / "licenses/OpenAL-Soft-patches").mkdir(parents=True)
+        shutil.copyfile(stage / "COPYING", client / "licenses/OpenAL-Soft-COPYING.txt")
+        shutil.copyfile(stage / "openal-soft-0.0.0.tar.bz2", client / "openal-soft-0.0.0.tar.bz2")
+        for patch in stage.glob("*.patch"):
+            shutil.copyfile(patch, client / PACKAGER.OPENAL_PATCH_DIR / patch.name)
         dmg = self.root / "openbf2-macos.dmg"
         dmg.write_bytes(b"synthetic disk image")
         for signing in ("developer-id", "adhoc"):
@@ -980,12 +1136,53 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertEqual(metadata["runtime_files"], {
                     item: hashlib.sha256((client / item).read_bytes()).hexdigest()
                     for item in PACKAGER.MACOS_CLIENT_FILES})
+        notice_path = client / "OpenAL-Soft-NOTICE.txt"
+        original_notice = notice_path.read_bytes()
+        for replacement in (b"", re.sub(rb"^Source changes:.*\n", b"", original_notice, flags=re.M),
+                            re.sub(rb"^Source changes:.*\n", b"Source changes: none\n", original_notice, flags=re.M)):
+            notice_path.write_bytes(replacement)
+            with self.assertRaisesRegex(ValueError, "notice|NOTICE|patch set"):
+                PACKAGER.macos_build_info(args)
+        notice_path.write_bytes(original_notice)
+        for path in [client / "openal-soft-0.0.0.tar.bz2"] + list((client / PACKAGER.OPENAL_PATCH_DIR).glob("*.patch")):
+            original = path.read_bytes()
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "source tarball|missing"):
+                PACKAGER.macos_build_info(args)
+            path.write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "source tarball|SHA-256"):
+                PACKAGER.macos_build_info(args)
+            path.write_bytes(original)
         (client / "libaidll.dylib").unlink()
         with self.assertRaisesRegex(ValueError, "missing or empty"):
             PACKAGER.macos_build_info(args)
 
 
 class OpenALSoftPinTests(unittest.TestCase):
+    def test_universal_macos_notice_has_one_replacement_procedure(self):
+        notices = [PACKAGER.openal_notice("Target platform: macos " + arch + "\n", "64-bit", "macos")
+                   for arch in ("arm64", "x86_64")]
+        notice = PACKAGER.universal_macos_openal_notice(notices)
+        self.assertEqual(notice.count("codesign --force --deep --sign -"), 1)
+        self.assertEqual(notice.count("Replacing it:"), 1)
+        self.assertGreater(notice.index("Replacing it:"), notice.index("Target platform: macos x86_64"))
+        self.assertEqual(notice.count("ask for microphone permission again"), 1)
+        with self.assertRaisesRegex(ValueError, "same replacement procedure"):
+            PACKAGER.universal_macos_openal_notice([notices[0], notices[1].replace("codesign", "other")])
+
+    def test_compiler_record_matches_running_cmake(self):
+        spec = importlib.util.spec_from_file_location("build_openal_soft", SOURCE / "Code/Build/build_openal_soft.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as scratch:
+            build = Path(scratch)
+            for version, compiler in (("1.0", "Old"), ("3.31.7", "Clang")):
+                record = build / "CMakeFiles" / version / "CMakeCXXCompiler.cmake"
+                record.parent.mkdir(parents=True)
+                record.write_text(f'set(CMAKE_CXX_COMPILER_ID "{compiler}")\nset(CMAKE_CXX_COMPILER_VERSION "17.0.0")\n')
+            with mock.patch.object(module.subprocess, "check_output", return_value='{"version":{"string":"3.31.7"}}'):
+                self.assertEqual(module.cmake_compiler(build), "Clang 17.0.0")
+
     def test_openal_soft_source_is_pinned(self):
         spec = importlib.util.spec_from_file_location("build_openal_soft", SOURCE / "Code/Build/build_openal_soft.py")
         module = importlib.util.module_from_spec(spec)
@@ -1010,6 +1207,29 @@ class OpenALSoftPinTests(unittest.TestCase):
             self.assertNotIn(b"\r\n", data)
             self.assertRegex(data.decode("utf-8"), r"made \d{4}-\d{2}-\d{2}")
             self.assertIn(b"\n+++ b/", data)
+
+    def test_native_openal_configuration(self):
+        spec = importlib.util.spec_from_file_location("build_openal_soft", SOURCE / "Code/Build/build_openal_soft.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for platform in ("linux", "macos"):
+            options = module.cmake_options(platform, "universal" if platform == "macos" else "x86_64")
+            self.assertIn("-DALSOFT_EAX=ON", options)
+            self.assertIn("-DALSOFT_ENABLE_MODULES=OFF", options)
+            self.assertNotIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", options)
+            if platform == "macos":
+                for option in ("-DALSOFT_REQUIRE_COREAUDIO=ON", "-DALSOFT_BACKEND_COREAUDIO=ON",
+                               "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"):
+                    self.assertIn(option, options)
+                enabled = [x for x in options if x.startswith("-DALSOFT_BACKEND_") and x.endswith("=ON")]
+                self.assertEqual(enabled, ["-DALSOFT_BACKEND_COREAUDIO=ON"])
+            recorded = PACKAGER.openal_patches(module.build_info("x86_64", platform))
+            self.assertEqual([name for name, _ in recorded], module.PATCHES)
+            for name, digest in recorded:
+                self.assertEqual(digest, hashlib.sha256((module.PATCH_DIR / name).read_bytes()).hexdigest())
+            info = module.build_info("x86_64", platform, compiler="Clang 20.1.0")
+            self.assertIn("Built with: Clang 20.1.0 x86_64", info)
+            self.assertIn("Target platform: " + platform + " x86_64", info)
 
 
 if __name__ == "__main__":

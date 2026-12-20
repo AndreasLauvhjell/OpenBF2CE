@@ -13,110 +13,150 @@ The GCC 3.3 and MSVC 7.1 linked images do not exhibit a universal shared functio
 | Image | Identified non-thunk weak bodies | Inside ordinary TU span | Outside ordinary TU span | No ordinary TU span |
 | --- | --- | --- | --- | --- |
 | bf2 | 28762 | 3482 | 17774 | 7506 |
-| BF2.exe | 4230 | 2339 | 910 | 981 |
-| Bf2_w32ded.exe | 3721 | 303 | 1153 | 2265 |
+| BF2.exe | 4278 | 2464 | 894 | 920 |
+| Bf2_w32ded.exe | 3759 | 303 | 2645 | 811 |
 
 Linux spans use every ordinary function with a single ledger TU; Windows spans use ordinary anchors only. Weak placement uses each weak body's independently established TU, where one exists. These are address-span tests, not section/COMDAT ownership assertions. Weak bodies occur both inside and outside ordinary TU spans in all images: removing one global weak tail is not a valid symmetric exclusion. Counts exclude weak adjustment thunks, already removed by the thunk rule. The PE columns cover identified counterparts only; they cannot quantify anonymous inline/template/COMDAT bodies.
 
 | Windows image | All anchors | TUs ≥4 ordinary anchors | Forward | Reverse | Mixed | Contiguous Windows anchors | Contiguous Linux anchors |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| BF2.exe | 5237 | 62 | 3 | 0 | 59 | 43 | 59 |
-| Bf2_w32ded.exe | 4242 | 30 | 3 | 0 | 27 | 21 | 29 |
+| BF2.exe | 5664 | 84 | 4 | 0 | 80 | 61 | 81 |
+| Bf2_w32ded.exe | 4581 | 48 | 5 | 0 | 43 | 37 | 47 |
 
 Contiguity means no differently owned or unknown-TU ordinary anchor inside the TU's first/last anchor span; it cannot certify ownership of unnamed Windows functions. Every qualifying TU is listed below. A zero foreign-anchor count is a necessary observed condition, not proof that MSVC kept the entire translation unit together.
 
 | Image | TU | Anchors | Order | Foreign Windows anchors | Foreign Linux anchors |
 | --- | --- | --- | --- | --- | --- |
-| BF2.exe | AIInterfaceModule.cpp | 5 | mixed | 0 | 0 |
-| BF2.exe | ArmorGLComp.cpp | 6 | mixed | 0 | 0 |
-| BF2.exe | BF2Engine.cpp | 27 | mixed | 0 | 0 |
-| BF2.exe | BanList.cpp | 6 | mixed | 217 | 0 |
+| BF2.exe | AIInterfaceModule.cpp | 8 | mixed | 0 | 0 |
+| BF2.exe | AntennaObject.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | ArmorGLComp.cpp | 30 | mixed | 0 | 0 |
+| BF2.exe | BF2Engine.cpp | 29 | mixed | 0 | 0 |
+| BF2.exe | BFGameEffector.cpp | 11 | mixed | 0 | 0 |
+| BF2.exe | BanList.cpp | 6 | mixed | 267 | 0 |
+| BF2.exe | BfSound.cpp | 4 | mixed | 0 | 0 |
 | BF2.exe | Camera.cpp | 6 | mixed | 0 | 0 |
-| BF2.exe | ClassManager.cpp | 5 | mixed | 0 | 0 |
-| BF2.exe | CombatAreaManager.cpp | 7 | mixed | 0 | 0 |
+| BF2.exe | ClassManager.cpp | 20 | mixed | 1 | 0 |
+| BF2.exe | ClientSquadManager.cpp | 20 | mixed | 0 | 0 |
+| BF2.exe | CombatAreaManager.cpp | 8 | mixed | 0 | 0 |
 | BF2.exe | CommanderToolsManager.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | ControlMap.cpp | 25 | mixed | 0 | 0 |
+| BF2.exe | ControlMapManager.cpp | 12 | mixed | 0 | 0 |
 | BF2.exe | DemoRecorder.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | DistributedLightRenderer.cpp | 8 | mixed | 0 | 0 |
 | BF2.exe | EffectBundle.cpp | 7 | mixed | 0 | 0 |
 | BF2.exe | Emitter.cpp | 9 | mixed | 0 | 0 |
-| BF2.exe | Engine.cpp | 4 | mixed | 0 | 0 |
-| BF2.exe | EventManager.cpp | 4 | mixed | 0 | 0 |
-| BF2.exe | FileManager.cpp | 39 | mixed | 289 | 0 |
-| BF2.exe | FireComp.cpp | 5 | mixed | 103 | 0 |
-| BF2.exe | GameLogic.cpp | 25 | mixed | 123 | 0 |
-| BF2.exe | GameLogicCollision.cpp | 4 | mixed | 0 | 0 |
-| BF2.exe | GameServer.cpp | 47 | mixed | 74 | 0 |
+| BF2.exe | Engine.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | EventManager.cpp | 11 | mixed | 0 | 0 |
+| BF2.exe | FileManager.cpp | 39 | mixed | 362 | 0 |
+| BF2.exe | FireComp.cpp | 5 | mixed | 113 | 0 |
+| BF2.exe | GameLogic.cpp | 27 | mixed | 189 | 0 |
+| BF2.exe | GameLogicCollision.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | GameServer.cpp | 49 | mixed | 113 | 0 |
 | BF2.exe | GenericFireArm.cpp | 6 | mixed | 0 | 0 |
 | BF2.exe | GenericProjectile.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | Ladder.cpp | 4 | mixed | 0 | 0 |
 | BF2.exe | MaterialManager.cpp | 4 | mixed | 0 | 0 |
-| BF2.exe | ModInfo.cpp | 4 | mixed | 0 | 0 |
-| BF2.exe | Module.cpp | 21 | mixed | 773 | 27 |
-| BF2.exe | ModuleWorldObjTemplBF.cpp | 13 | mixed | 0 | 0 |
-| BF2.exe | ModuleWorldObjTemplBase.cpp | 4 | mixed | 467 | 14 |
-| BF2.exe | ModuleWorldObjTemplVehicle.cpp | 4 | mixed | 0 | 0 |
-| BF2.exe | Object.cpp | 36 | mixed | 179 | 0 |
-| BF2.exe | ObjectManager.cpp | 14 | mixed | 0 | 0 |
+| BF2.exe | ModInfo.cpp | 16 | mixed | 0 | 0 |
+| BF2.exe | Module.cpp | 25 | mixed | 1029 | 40 |
+| BF2.exe | ModuleNetwork.cpp | 4 | forward | 0 | 0 |
+| BF2.exe | ModulePhysics.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | ModuleWorldObjTemplBF.cpp | 14 | mixed | 0 | 0 |
+| BF2.exe | ModuleWorldObjTemplBase.cpp | 5 | mixed | 635 | 22 |
+| BF2.exe | ModuleWorldObjTemplFx.cpp | 7 | mixed | 0 | 0 |
+| BF2.exe | ModuleWorldObjTemplVehicle.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | NetServer.cpp | 20 | mixed | 0 | 0 |
+| BF2.exe | NetworkStats.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | NetworkableInfoManager.cpp | 10 | mixed | 1 | 0 |
+| BF2.exe | NonScreenAlignedParticleSystemTemplate.cpp | 5 | mixed | 13 | 0 |
+| BF2.exe | Object.cpp | 36 | mixed | 382 | 0 |
+| BF2.exe | ObjectManager.cpp | 54 | mixed | 0 | 0 |
 | BF2.exe | ObjectTemplate.cpp | 6 | mixed | 0 | 0 |
-| BF2.exe | ObjectTemplateAdm.cpp | 8 | mixed | 0 | 0 |
+| BF2.exe | ObjectTemplateAdm.cpp | 36 | mixed | 0 | 0 |
 | BF2.exe | Particle.cpp | 8 | mixed | 0 | 0 |
-| BF2.exe | ParticleSystemTemplateBase.cpp | 16 | mixed | 0 | 0 |
+| BF2.exe | ParticleSystemTemplateBase.cpp | 18 | mixed | 0 | 0 |
 | BF2.exe | Player.cpp | 85 | mixed | 0 | 0 |
 | BF2.exe | PlayerControlObject.cpp | 8 | mixed | 0 | 0 |
-| BF2.exe | PlayerManager.cpp | 36 | mixed | 516 | 0 |
-| BF2.exe | PortalManager.cpp | 11 | mixed | 0 | 0 |
-| BF2.exe | PortalPassing.cpp | 6 | mixed | 492 | 0 |
+| BF2.exe | PlayerManager.cpp | 36 | mixed | 622 | 0 |
+| BF2.exe | PlayerStatsManager.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | PortalManager.cpp | 14 | mixed | 0 | 0 |
+| BF2.exe | PortalPassing.cpp | 6 | mixed | 726 | 0 |
 | BF2.exe | Profiler.cpp | 7 | mixed | 0 | 0 |
-| BF2.exe | PythonHost.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | PythonHost.cpp | 7 | mixed | 0 | 0 |
 | BF2.exe | RagDoll.cpp | 14 | mixed | 0 | 0 |
-| BF2.exe | ReservedSlots.cpp | 5 | mixed | 26 | 0 |
+| BF2.exe | ReservedSlots.cpp | 6 | mixed | 41 | 0 |
 | BF2.exe | Sector.cpp | 6 | mixed | 0 | 0 |
-| BF2.exe | ServerGameLogic.cpp | 12 | mixed | 0 | 0 |
+| BF2.exe | ServerGameLogic.cpp | 17 | mixed | 0 | 0 |
 | BF2.exe | ServerSettings.cpp | 9 | forward | 0 | 0 |
 | BF2.exe | ServerVoteManager.cpp | 11 | mixed | 0 | 0 |
 | BF2.exe | SimpleObject.cpp | 6 | mixed | 1 | 0 |
-| BF2.exe | SimpleObjectTemplate.cpp | 6 | mixed | 83 | 0 |
+| BF2.exe | SimpleObjectTemplate.cpp | 6 | mixed | 90 | 0 |
 | BF2.exe | Soldier.cpp | 10 | mixed | 0 | 0 |
-| BF2.exe | SoldierResponse.cpp | 4 | mixed | 31 | 0 |
-| BF2.exe | SquadManager.cpp | 9 | mixed | 115 | 0 |
+| BF2.exe | SoldierAnimation.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | SoldierResponse.cpp | 4 | mixed | 116 | 0 |
+| BF2.exe | SpriteParticleSystemTemplate.cpp | 9 | mixed | 2 | 0 |
+| BF2.exe | SquadManager.cpp | 27 | mixed | 145 | 0 |
 | BF2.exe | SupplyObject.cpp | 6 | mixed | 0 | 0 |
-| BF2.exe | Trigger.cpp | 5 | mixed | 455 | 364 |
+| BF2.exe | Trigger.cpp | 5 | mixed | 683 | 506 |
 | BF2.exe | UAVVehicle.cpp | 6 | mixed | 0 | 0 |
 | BF2.exe | ValueHolder.cpp | 5 | mixed | 0 | 0 |
-| BF2.exe | VoipServerConnection.cpp | 6 | mixed | 59 | 0 |
+| BF2.exe | VehicleHudComp.cpp | 8 | mixed | 0 | 0 |
+| BF2.exe | VoiceMessages.cpp | 4 | mixed | 0 | 0 |
+| BF2.exe | VoipServerConnection.cpp | 6 | mixed | 66 | 0 |
 | BF2.exe | WeaponHudComp.cpp | 5 | forward | 0 | 0 |
-| BF2.exe | WheelEffectBundle.cpp | 14 | mixed | 226 | 0 |
+| BF2.exe | WeaponObject.cpp | 22 | mixed | 0 | 0 |
+| BF2.exe | WheelEffectBundle.cpp | 14 | mixed | 244 | 0 |
+| BF2.exe | ZipArchive.cpp | 9 | mixed | 0 | 0 |
 | BF2.exe | game.cpp | 18 | mixed | 1 | 0 |
 | BF2.exe | gpiConnect.c | 5 | mixed | 0 | 0 |
 | BF2.exe | gpiInfo.c | 4 | forward | 0 | 0 |
-| BF2.exe | pbsv.cpp | 5 | mixed | 0 | 0 |
+| BF2.exe | pbsv.cpp | 14 | mixed | 0 | 0 |
 | BF2.exe | py_ObjectManager.cpp | 5 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | BF2Engine.cpp | 5 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | BanList.cpp | 4 | mixed | 10 | 0 |
-| Bf2_w32ded.exe | ClassManager.cpp | 4 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | AIInterfaceModule.cpp | 4 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ArmorGLComp.cpp | 25 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | BF2Engine.cpp | 8 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | BFGameEffector.cpp | 9 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | BanList.cpp | 4 | mixed | 15 | 0 |
+| Bf2_w32ded.exe | ClassManager.cpp | 17 | mixed | 1 | 0 |
+| Bf2_w32ded.exe | ClientSquadManager.cpp | 20 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | CombatAreaManager.cpp | 5 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ControlMap.cpp | 25 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ControlMapManager.cpp | 12 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | DemoRecorder.cpp | 4 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | EventManager.cpp | 8 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | FileManager.cpp | 15 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | GameLogic.cpp | 9 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | GameServer.cpp | 19 | mixed | 21 | 0 |
+| Bf2_w32ded.exe | GameLogic.cpp | 11 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | GameServer.cpp | 20 | mixed | 22 | 0 |
 | Bf2_w32ded.exe | GenericFireArm.cpp | 4 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | Module.cpp | 13 | forward | 2 | 2 |
+| Bf2_w32ded.exe | ModInfo.cpp | 13 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | Module.cpp | 16 | forward | 9 | 4 |
+| Bf2_w32ded.exe | ModuleNetwork.cpp | 4 | forward | 0 | 0 |
+| Bf2_w32ded.exe | NetServer.cpp | 19 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | NetworkStats.cpp | 4 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | NetworkableInfoManager.cpp | 10 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | Object.cpp | 29 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | ObjectManager.cpp | 13 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ObjectManager.cpp | 52 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | ObjectTemplate.cpp | 5 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ObjectTemplateAdm.cpp | 30 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | Particle.cpp | 4 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | ParticleSystemTemplateBase.cpp | 7 | forward | 0 | 0 |
+| Bf2_w32ded.exe | ParticleSystemTemplateBase.cpp | 8 | forward | 0 | 0 |
 | Bf2_w32ded.exe | Player.cpp | 52 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | PlayerControlObject.cpp | 4 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | PlayerManager.cpp | 35 | mixed | 47 | 0 |
-| Bf2_w32ded.exe | PortalManager.cpp | 9 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | PlayerManager.cpp | 35 | mixed | 50 | 0 |
+| Bf2_w32ded.exe | PortalManager.cpp | 12 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | Profiler.cpp | 7 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | RagDoll.cpp | 13 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | ReservedSlots.cpp | 6 | mixed | 41 | 0 |
+| Bf2_w32ded.exe | PythonHost.cpp | 4 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | RagDoll.cpp | 14 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ReservedSlots.cpp | 7 | mixed | 55 | 0 |
 | Bf2_w32ded.exe | Sector.cpp | 5 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | ServerGameLogic.cpp | 8 | mixed | 0 | 0 |
+| Bf2_w32ded.exe | ServerGameLogic.cpp | 13 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | ServerSettings.cpp | 9 | forward | 0 | 0 |
-| Bf2_w32ded.exe | SoldierResponse.cpp | 4 | mixed | 24 | 0 |
-| Bf2_w32ded.exe | SquadManager.cpp | 4 | mixed | 97 | 0 |
+| Bf2_w32ded.exe | SoldierResponse.cpp | 4 | mixed | 103 | 0 |
+| Bf2_w32ded.exe | SpriteParticleSystemTemplate.cpp | 4 | mixed | 2 | 0 |
+| Bf2_w32ded.exe | SquadManager.cpp | 20 | mixed | 118 | 0 |
 | Bf2_w32ded.exe | ValueHolder.cpp | 4 | mixed | 0 | 0 |
-| Bf2_w32ded.exe | WheelEffectBundle.cpp | 10 | mixed | 27 | 0 |
+| Bf2_w32ded.exe | WeaponObject.cpp | 9 | forward | 0 | 0 |
+| Bf2_w32ded.exe | WheelEffectBundle.cpp | 10 | mixed | 35 | 0 |
+| Bf2_w32ded.exe | ZipArchive.cpp | 4 | mixed | 0 | 0 |
 | Bf2_w32ded.exe | game.cpp | 13 | mixed | 1 | 0 |
 | Bf2_w32ded.exe | py_ObjectManager.cpp | 4 | mixed | 0 | 0 |
 
@@ -130,53 +170,53 @@ Optional vetoes only drop pairs. Strings require equal complete exported SHA-256
 
 ## Hold-out measurements
 
-Python Random seed 150, five samples, each withholding 1,041 distinct ELF anchor identities (a fifth). Every PE anchor and exclusion derived from a withheld identity is masked in both images, including independent overlaps and dedicated transfers. TU eligibility/order, call visibility and interval counts are recomputed using only the remaining anchors. Produced counts below sum five trials; checked counts include repeated predictions across trials, not unique functions. Checked truth is the client anchor pool even for the dedicated route. Exact ELF-address equality determines agreement. The gate requires at least 200 pooled checked predictions and ≥99% pooled agreement. No empty test admits a variant.
+Python Random seed 150, five samples, each withholding 1,126 distinct ELF anchor identities (a fifth). Every PE anchor and exclusion derived from a withheld identity is masked in both images, including independent overlaps and dedicated transfers. TU eligibility/order, call visibility and interval counts are recomputed using only the remaining anchors. Produced counts below sum five trials; checked counts include repeated predictions across trials, not unique functions. Checked truth is the client anchor pool even for the dedicated route. Exact ELF-address equality determines agreement. The gate requires at least 200 pooled checked predictions and ≥99% pooled agreement. No empty test admits a variant.
 
 | Variant | Produced | Checked | Agreeing | Agreement | Admitted | Fixed-point rounds |
 | --- | --- | --- | --- | --- | --- | --- |
-| client | 18 | 10 | 8 | 80.000% | no | 0 |
-| client+strings | 18 | 10 | 8 | 80.000% | no | 0 |
-| client+calls | 18 | 10 | 8 | 80.000% | no | 0 |
-| client+strings+calls | 18 | 10 | 8 | 80.000% | no | 0 |
-| dedicated | 23 | 15 | 13 | 86.667% | no | 0 |
-| dedicated+strings | 23 | 15 | 13 | 86.667% | no | 0 |
-| dedicated+calls | 23 | 15 | 13 | 86.667% | no | 0 |
-| dedicated+strings+calls | 23 | 15 | 13 | 86.667% | no | 0 |
+| client | 12 | 4 | 2 | 50.000% | no | 0 |
+| client+strings | 8 | 2 | 2 | 100.000% | no | 0 |
+| client+calls | 12 | 4 | 2 | 50.000% | no | 0 |
+| client+strings+calls | 8 | 2 | 2 | 100.000% | no | 0 |
+| dedicated | 15 | 12 | 12 | 100.000% | no | 0 |
+| dedicated+strings | 14 | 11 | 11 | 100.000% | no | 0 |
+| dedicated+calls | 15 | 12 | 12 | 100.000% | no | 0 |
+| dedicated+strings+calls | 14 | 11 | 11 | 100.000% | no | 0 |
 
 Intervals are binned by their number of candidate functions before either veto. The produced column counts function predictions, not intervals.
 
 | Variant | Interval length | Produced | Checked | Agreeing | Agreement |
 | --- | --- | --- | --- | --- | --- |
-| client | 1 | 12 | 8 | 8 | 100.000% |
-| client | 2-4 | 6 | 2 | 0 | 0.000% |
+| client | 1 | 8 | 2 | 2 | 100.000% |
+| client | 2-4 | 4 | 2 | 0 | 0.000% |
 | client | 5-16 | 0 | 0 | 0 | unmeasured |
 | client | >16 | 0 | 0 | 0 | unmeasured |
-| client+strings | 1 | 12 | 8 | 8 | 100.000% |
-| client+strings | 2-4 | 6 | 2 | 0 | 0.000% |
+| client+strings | 1 | 8 | 2 | 2 | 100.000% |
+| client+strings | 2-4 | 0 | 0 | 0 | unmeasured |
 | client+strings | 5-16 | 0 | 0 | 0 | unmeasured |
 | client+strings | >16 | 0 | 0 | 0 | unmeasured |
-| client+calls | 1 | 12 | 8 | 8 | 100.000% |
-| client+calls | 2-4 | 6 | 2 | 0 | 0.000% |
+| client+calls | 1 | 8 | 2 | 2 | 100.000% |
+| client+calls | 2-4 | 4 | 2 | 0 | 0.000% |
 | client+calls | 5-16 | 0 | 0 | 0 | unmeasured |
 | client+calls | >16 | 0 | 0 | 0 | unmeasured |
-| client+strings+calls | 1 | 12 | 8 | 8 | 100.000% |
-| client+strings+calls | 2-4 | 6 | 2 | 0 | 0.000% |
+| client+strings+calls | 1 | 8 | 2 | 2 | 100.000% |
+| client+strings+calls | 2-4 | 0 | 0 | 0 | unmeasured |
 | client+strings+calls | 5-16 | 0 | 0 | 0 | unmeasured |
 | client+strings+calls | >16 | 0 | 0 | 0 | unmeasured |
-| dedicated | 1 | 10 | 6 | 6 | 100.000% |
-| dedicated | 2-4 | 13 | 9 | 7 | 77.778% |
+| dedicated | 1 | 10 | 7 | 7 | 100.000% |
+| dedicated | 2-4 | 5 | 5 | 5 | 100.000% |
 | dedicated | 5-16 | 0 | 0 | 0 | unmeasured |
 | dedicated | >16 | 0 | 0 | 0 | unmeasured |
-| dedicated+strings | 1 | 10 | 6 | 6 | 100.000% |
-| dedicated+strings | 2-4 | 13 | 9 | 7 | 77.778% |
+| dedicated+strings | 1 | 9 | 6 | 6 | 100.000% |
+| dedicated+strings | 2-4 | 5 | 5 | 5 | 100.000% |
 | dedicated+strings | 5-16 | 0 | 0 | 0 | unmeasured |
 | dedicated+strings | >16 | 0 | 0 | 0 | unmeasured |
-| dedicated+calls | 1 | 10 | 6 | 6 | 100.000% |
-| dedicated+calls | 2-4 | 13 | 9 | 7 | 77.778% |
+| dedicated+calls | 1 | 10 | 7 | 7 | 100.000% |
+| dedicated+calls | 2-4 | 5 | 5 | 5 | 100.000% |
 | dedicated+calls | 5-16 | 0 | 0 | 0 | unmeasured |
 | dedicated+calls | >16 | 0 | 0 | 0 | unmeasured |
-| dedicated+strings+calls | 1 | 10 | 6 | 6 | 100.000% |
-| dedicated+strings+calls | 2-4 | 13 | 9 | 7 | 77.778% |
+| dedicated+strings+calls | 1 | 9 | 6 | 6 | 100.000% |
+| dedicated+strings+calls | 2-4 | 5 | 5 | 5 | 100.000% |
 | dedicated+strings+calls | 5-16 | 0 | 0 | 0 | unmeasured |
 | dedicated+strings+calls | >16 | 0 | 0 | 0 | unmeasured |
 
@@ -186,26 +226,26 @@ Admitted variants alone may add their pairs as anchors. They iterate to a fixed 
 
 | Candidate interval length | Client intervals | Dedicated intervals |
 | --- | --- | --- |
-| 0 | 6 | 11 |
+| 0 | 8 | 17 |
 | 1 | 1 | 7 |
-| 2-4 | 0 | 0 |
-| 5-16 | 0 | 0 |
+| 2-4 | 0 | 2 |
+| 5-16 | 0 | 1 |
 | >16 | 0 | 0 |
 
 | Reason | client | client+strings | client+calls | client+strings+calls | dedicated | dedicated+strings | dedicated+calls | dedicated+strings+calls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| same-tu-neighbours | 688 | 688 | 688 | 688 | 331 | 331 | 331 | 331 |
-| order-mixed | 590 | 590 | 590 | 590 | 257 | 257 | 257 | 257 |
-| order-insufficient | 83 | 83 | 83 | 83 | 49 | 49 | 49 | 49 |
+| same-tu-neighbours | 1049 | 1049 | 1049 | 1049 | 611 | 611 | 611 | 611 |
+| order-mixed | 949 | 949 | 949 | 949 | 519 | 519 | 519 | 519 |
+| order-insufficient | 82 | 82 | 82 | 82 | 52 | 52 | 52 | 52 |
 | elf-anchor-between | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| count-mismatch | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 |
-| windows-more | 4 | 4 | 4 | 4 | 3 | 3 | 3 | 3 |
-| linux-more | 3 | 3 | 3 | 3 | 4 | 4 | 4 | 4 |
+| count-mismatch | 7 | 7 | 7 | 7 | 13 | 13 | 13 | 13 |
+| windows-more | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| linux-more | 3 | 3 | 3 | 3 | 9 | 9 | 9 | 9 |
 | mismatch-with-foreign-or-unknown-tu | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | foreign-or-unknown-tu | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| unestablished-entry-or-conflict | 1 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |
-| equal-count-intervals | 7 | 7 | 7 | 7 | 18 | 18 | 18 | 18 |
-| string-veto | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| unestablished-entry-or-conflict | 2 | 2 | 2 | 2 | 0 | 0 | 0 | 0 |
+| equal-count-intervals | 9 | 9 | 9 | 9 | 27 | 27 | 27 | 27 |
+| string-veto | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | call-veto | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 Count failures record the direction of the imbalance and whether Linux's candidate span contains foreign/unknown TUs. Unclassified Windows COMDATs, client-only code, compiler helper placement, inlining and ABI destructor multiplicity can all change counts; a count delta alone cannot attribute the cause. The tool does not invent per-cause totals without independent evidence. Most spans are rejected earlier by nonmonotone order, so count failures describe only the surviving bracket population. Private intervals.csv records endpoints, candidate addresses and the first failing rule.
@@ -215,20 +255,23 @@ Count failures record the direction of the imbalance and whether Linux's candida
 | BF2.exe | ServerSettings.cpp | 5 |
 | BF2.exe | gpiInfo.c | 2 |
 | Bf2_w32ded.exe | Module.cpp | 2 |
+| Bf2_w32ded.exe | ModuleNetwork.cpp | 1 |
+| Bf2_w32ded.exe | ParticleSystemTemplateBase.cpp | 1 |
 | Bf2_w32ded.exe | ServerSettings.cpp | 5 |
+| Bf2_w32ded.exe | WeaponObject.cpp | 4 |
 
 Distinct client entries with checked disagreements: 1. An equal-count interval can conceal an internal permutation even when its surviving anchors are monotone. Empty string sets and absence of distinguishing established direct callees cannot veto such a permutation. The error inventory records reference counts without image literals; below, 'feature-empty' means both string sets and both sets of visible established callees are empty.
 
 | Variant | Wrong checked predictions | Interval lengths | Feature-empty errors |
 | --- | --- | --- | --- |
-| client | 2 | 3 | 2 |
-| client+strings | 2 | 3 | 2 |
-| client+calls | 2 | 3 | 2 |
-| client+strings+calls | 2 | 3 | 2 |
-| dedicated | 2 | 3 | 2 |
-| dedicated+strings | 2 | 3 | 2 |
-| dedicated+calls | 2 | 3 | 2 |
-| dedicated+strings+calls | 2 | 3 | 2 |
+| client | 2 | 2 | 0 |
+| client+strings | 0 | none | 0 |
+| client+calls | 2 | 2 | 0 |
+| client+strings+calls | 0 | none | 0 |
+| dedicated | 0 | none | 0 |
+| dedicated+strings | 0 | none | 0 |
+| dedicated+calls | 0 | none | 0 |
+| dedicated+strings+calls | 0 | none | 0 |
 
 Equal counts and monotone endpoints therefore require independent held-out validation before naming the unnamed functions. Private holdout-errors.csv retains the exact predicted/expected addresses and trials.
 
@@ -265,12 +308,12 @@ Input content hashes:
 | Linux ELF | 375142257fd35ccef948701755ec133015251664eb8bdf8b5c1ef0b95379d675 |
 | Client PE | 2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257 |
 | Dedicated PE | 6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae |
-| Original client functions | e875d45aef4cd9d9171d7e3ad2edd63a4188f450da8da4963d44b7692a93a40e |
-| docs/tracks/client/ledger.csv | 9316e64042d503225fd92b600809824c6a20e71702409df8440b3f5c8756895a |
-| docs/tracks/client/names.csv | 54fd0246a19afb2c7c3df07e37c1910fc2df2ad76e39d8c518e8532a22f28260 |
-| docs/tracks/client/console-bindings.csv | eafa29297147a1d89418423d5e54b29842861fb8aa146fba334277dc0cde1453 |
-| docs/tracks/bf2/ledger.csv | cd9904bb7c0e0b33ebae40c94cefa5ce7b8a9d57d2f2797eae2a024f26d9f6ed |
-| docs/tracks/bf2/console-bindings.csv | 3e9f65903abeb4a1d6d2d7d8cd24e0008f1cff2281f309e4e829ff0cd4e52ad6 |
+| Original client functions | 212c6bc548e8582f74004cebfd72ff87cf82fbad5f01ca6a08e7c20a36b257e5 |
+| docs/tracks/client/ledger.csv | 9ec5197531c730428c1c627d8ef32bccb51c0540b2ec279be0ff5b833ba404fc |
+| docs/tracks/client/names.csv | 1cbc13f3d5dce1eddb7f8551223112653ec925364a25efd5843546a7dad2fc09 |
+| docs/tracks/client/console-bindings.csv | 1bd2ae4429f46e4bfd56f2e4281a69ce89d3b197136994c89632b330a5b66d6c |
+| docs/tracks/bf2/ledger.csv | 611550f463cfbc8135de264893f9b2dfb0228fb79cb5fa9463d18de4602b413d |
+| docs/tracks/bf2/console-bindings.csv | 824ac3e6344e0c012785f9509123299c9432b5b113f7cc49de68bf1f2bfa441d |
 | exports/BF2exe/image.tsv | 0145b720ab1c7c45d6dd6722ff73a062f12f2ad5e78c2eebdce9318d53ee93dd |
 | exports/BF2exe/functions.tsv | 212c6bc548e8582f74004cebfd72ff87cf82fbad5f01ca6a08e7c20a36b257e5 |
 | exports/BF2exe/calls.tsv | e7cb49e0bfc0d1e3229e6a13b52a1fb308a98fd75923ecd7cb3ffe5990b32323 |

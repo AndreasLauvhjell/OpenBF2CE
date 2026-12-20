@@ -77,6 +77,19 @@ FILLS = {
                 ((0x820961e,), 0x460, 4, 4), ((0x8209630,), 0x2c8, 102, 4),
                 ((0x820964e,), 0x60c, 4, 4), ((0x8209660,), 0x474, 102, 4),
                 ((0x820967e,), 0x7b8, 4, 4), ((0x8209690,), 0x620, 102, 4)],
+    # C1 repeats the four authored-mask loops, each EAX = 0..3. These bounds
+    # establish no sample bytes or following member. PE curve constructors
+    # 0055F1F0 (client) / 004F6970 (dedicated) clear the same four mask words.
+    0x8209950: [((0x8209b1e,), 0x2b4, 4, 4), ((0x8209b4e,), 0x460, 4, 4),
+                ((0x8209b7e,), 0x60c, 4, 4), ((0x8209bae,), 0x7b8, 4, 4)],
+    # Emitter's authored mask uses EAX = 0..3; its separate cache loop uses
+    # EAX = 0..4. The intervening fields are outside both fills.
+    0x81ff3d0: [((0x81ff4b6,), 0x350, 4, 4), ((0x81ff6f6,), 0x378, 5, 4)],
+    0x81ff710: [((0x81ff7f6,), 0x350, 4, 4), ((0x81ffa36,), 0x378, 5, 4)],
+    # Three {resolved pointer, SGI string} slots. EDX counts 2 through -1,
+    # EAX advances by eight, and the next delay at +188 is not included.
+    0x8190ec0: [((0x8190f20, 0x8190f2e), 0x170, 3, 8)],
+    0x8191000: [((0x8191060, 0x819106e), 0x170, 3, 8)],
     # Six Vec2s, then six groups of six Vec2s, followed by the six flags.
     # 081FD921/961/972 initialize descending counters to 5; the second pass
     # at 081FD9A0 uses ascending 0..5 indices over the same 36 pairs.

@@ -125,6 +125,10 @@ class IdleTrigger : public Trigger
 {
 public:
     IdleTrigger();
+#if !DEDICATED
+    // Sets the idle range and restarts its countdown at the minimum.
+    void setIdleTime(const hfe::Vec2& value);
+#endif
 
     virtual void makeScript(hfe::io::IStream* stream);
     virtual TriggerType getType() const;                          // -> 2

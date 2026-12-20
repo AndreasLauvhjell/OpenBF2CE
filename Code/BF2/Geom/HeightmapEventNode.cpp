@@ -15,6 +15,7 @@ namespace geom {
 
 // ELF 0x84A8930 (C1) / 0x84A8900 (C2), 47 B; PE 0x756520. EventNode's m_next = 0, the vptr, the
 // type, then the four area floats zeroed. RendDX9's own copy: PE 0x101C8460 (vtable 0x10223094).
+// BF2.exe 0x0083D310; bf2_w32ded.exe 0x00756520.
 HeightmapEventNode::HeightmapEventNode(unsigned int type)
     : SimpleEventNode(type)
 {

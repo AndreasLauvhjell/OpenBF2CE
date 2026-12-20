@@ -316,9 +316,9 @@ inline int projectileMapIcon(void* projectileTemplate)
 {
     return static_cast<world::GenericProjectileTemplate*>(projectileTemplate)->m_field1FC;
 }
-// The IProjectileObject interface is deliberately undeclared in this tree (IProjectileObject.h), so
-// the native host's subobject table does NOT carry retail's +0x60/+0xC4. GenericProjectile is the
-// interface's only implementor; its own table does, typed.
+// GenericProjectile is IProjectileObject's sole implementer in the inspected ELF and this tree.
+// These helpers retain the typed calls through its primary object face; the complete projectile
+// secondary face is declared separately in IProjectileObject.h.
 inline int projectileTeam(world::IObject* object, void*)
 {
     return static_cast<world::GenericProjectile*>(object)->getTeam();

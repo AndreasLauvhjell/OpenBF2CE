@@ -1,6 +1,10 @@
 // Camera-spring configuration, merging, and serialization.
 
 #include "CameraSpring.h"
+#include "../../Game/Objects/ObjectTickArithmetic.h"
+#include "../../Platform/X87Compat.h"
+#include <cstdint>
+#include <cstring>
 #include <cmath>
 #include <cfloat>
 #include <sstream>
@@ -9,6 +13,49 @@
 namespace dice {
 namespace anim {
 
+#if !DEDICATED
+namespace {
+// Shared spelling of the setters' FLD z, FLD y, integer x copy, then y/x/z stores.
+void storeSpringVector(hfe::Vec3& destination, const hfe::Vec3& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(value.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    destination.y = bf2x87::store(y);
+    std::memcpy(&destination.x, &x, sizeof(x));
+    destination.z = bf2x87::store(z);
+}
+}
+// BF2.exe 0x007EED01; console cameraSpring.zoomDamping calls with the spring receiver.
+void CameraSpring::setZoomDamping(const hfe::Vec3& value) { storeSpringVector(zoomDamping, value); }
+// BF2.exe 0x007EEE82.
+void CameraSpring::setStiffness(const hfe::Vec3& value) { storeSpringVector(stiffness, value); }
+// BF2.exe 0x007EF164.
+void CameraSpring::setMove(const hfe::Vec3& value) { storeSpringVector(move, value); }
+// BF2.exe 0x007EF2E5.
+void CameraSpring::setHit(const hfe::Vec3& value) { storeSpringVector(hit, value); }
+// BF2.exe 0x007EF472.
+void CameraSpring::setFire(const hfe::Vec3& value) { storeSpringVector(fire, value); }
+// BF2.exe 0x007EEFE9.
+void CameraSpring::setLook(const hfe::Vec2& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    look.y = bf2x87::store(y);
+    std::memcpy(&look.x, &x, sizeof(x));
+}
+#endif
 
 // Initializes all camera-spring coefficients and state to zero.
 
@@ -41,7 +88,11 @@ void CameraSpring::merge(const CameraSpring* other)
     if (!springVectorIsZero(other->zoomDamping)) zoomDamping = other->zoomDamping;
     if (!springVectorIsZero(other->stiffness))   stiffness = other->stiffness;
     if (!springVectorIsZero(other->move))        move = other->move;
+#if DEDICATED && !defined(_MSC_VER)
+    if (hfe::world::object_tick_arithmetic::hasLook(other->look.x,other->look.y))
+#else
     if (!(std::fabs(other->look.x) + std::fabs(other->look.y) <= FLT_EPSILON))
+#endif
         look = other->look;
     if (!springVectorIsZero(other->hit))         hit = other->hit;
     if (!springVectorIsZero(other->fire))        fire = other->fire;
@@ -61,7 +112,11 @@ void CameraSpring::makeScript(hfe::io::IStream* stream)
         output << "animationSystem.cameraSpring.stiffness " << stiffness.x << '/' << stiffness.y << '/' << stiffness.z << std::endl;
     if (!springVectorIsZero(move))
         output << "animationSystem.cameraSpring.move " << move.x << '/' << move.y << '/' << move.z << std::endl;
+#if DEDICATED && !defined(_MSC_VER)
+    if (hfe::world::object_tick_arithmetic::hasLook(look.x,look.y))
+#else
     if (!(std::fabs(look.x) + std::fabs(look.y) <= FLT_EPSILON))
+#endif
         output << "animationSystem.cameraSpring.look " << look.x << '/' << look.y << std::endl;
     if (!springVectorIsZero(hit))
         output << "animationSystem.cameraSpring.hit " << hit.x << '/' << hit.y << '/' << hit.z << std::endl;

@@ -51,6 +51,31 @@ ALLOCATION_CONSTRUCTORS = {
         ({0x839dc60, 0x839dd70, 0x839de80, 0x839ded0}, {0x839de80, 0x839ded0}),
 }
 
+# Each listing loads this from ebp+0xc, the result buffer from ebp+8, and
+# returns with ret $4. These are observed ELF calling sequences, not a rule
+# inferred from a method name or a return type absent from its mangling.
+SRET_RECEIVERS = {
+    0x81bee70: ("_ZN4dice3hfe5world12SupplyObject12getArmorInfoEv", 0x81bee79, "%edx", 0x81beec3),
+    0x839e5d0: ("_ZNK4dice3hfe5world13CollisionMesh14getPathAndNameEv", 0x839e5d9, "%eax", 0x839e603),
+    0x816f740: ("_ZN4dice3hfe5world12ControlPoint7getNameEv", 0x816f749, "%eax", 0x816f76c),
+}
+
+
+def reader_this_word(image, address, instructions):
+    """Select only an instruction-attested hidden-result receiver convention."""
+    if address not in SRET_RECEIVERS:
+        return 4
+    name, load, register, end = SRET_RECEIVERS[address]
+    if (hashlib.sha256(image.data).hexdigest() != ELF_SHA256
+            or image.name(address, mangled=True) != name):
+        raise ValueError("unverified hidden-result receiver")
+    by_address = {i.address: i for i in instructions}
+    first, last = by_address.get(load), by_address.get(end)
+    if not (first and first.mnemonic == "movl" and first.operands == ("0xc(%ebp)", register)
+            and last and last.mnemonic == "retl" and last.operands in (("$0x4",), ("$4",))):
+        raise ValueError("hidden-result receiver instructions changed")
+    return 8
+
 
 def table_rows(path):
     with path.open() as stream:
@@ -416,7 +441,8 @@ def generate(image, tables):
         body = image.instructions(symbol["address"])
         argument = re.fullmatch(r".+::\w+\(([\w:]+Template(?:Base)?) const\*\)", symbol["demangled"]) if constructor_reader else None
         events = extract(body, include_reads=True, receiver_members=receivers.get(scope, {}), immutable_receiver=True,
-                         receiver_arguments={8: argument[1]} if argument else None)
+                         receiver_arguments={8: argument[1]} if argument else None,
+                         this_word=reader_this_word(image, symbol["address"], body))
         own = (symbol, body, [e for e in events if "receiver_class" not in e])
         # A constructor's final store set cannot prove that its own earlier
         # reads were initialized. Here constructors contribute only consumers

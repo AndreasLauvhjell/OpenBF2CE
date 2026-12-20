@@ -52,6 +52,7 @@ IDebugRenderer::IDebugRenderer()
         classManager->registerSimpleSingleton(std::string("IDebugRenderer"), this);
 }
 
+// BF2.exe 0x00826820; dedicated PE 0x00753560; ELF 0x842EDA0.
 IDebugRenderer::~IDebugRenderer()
 {
     if (BFSingletonServer::m_iDebugRenderer == this)

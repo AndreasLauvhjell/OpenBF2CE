@@ -23,6 +23,14 @@ namespace dice {
 namespace hfe {
 namespace ai {
 
+// ELF 0x0841A750 / 0x0841A790: the five arguments, zero radius and two cleared flags.
+AITemplatePhysical::AITemplatePhysical(float maxHealth, float mass, float volume,
+                                       float bestArmour, int strType)
+    : m_maxHealth(maxHealth), m_mass(mass), m_volume(volume), m_bestArmour(bestArmour),
+      m_radius(0.0f), m_strType(strType), m_initialized(false), m_affectsPathfinding(false)
+{
+}
+
 // , - every field zero, in field order.
 AITemplatePhysical::AITemplatePhysical()
     : m_maxHealth(0.0f), m_mass(0.0f), m_volume(0.0f), m_bestArmour(0.0f), m_radius(0.0f),

@@ -11,6 +11,9 @@ Effect::~Effect() {}                                  // 835660 -> Object destru
 // BF2.exe 0x0082D860
 TypeDescriptor* Effect::getClassType()
 {
+    // BF2.exe 0x0082D7E0 addInstance.
+    // BF2.exe 0x0082D7F0 removeInstance.
+    // BF2.exe 0x0082D800 getInstanceCount.
     static ClassTypeDescriptor<Effect, Object> type("dice::meme::Effect");
     return &type;
 }

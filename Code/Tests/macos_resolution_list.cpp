@@ -1,3 +1,5 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED && defined(__APPLE__)
 // [TEMP] Headless renderer/options regression fixture. Included instead of VideoOptions.cpp in
 // a private test copy of the renderer archive so its real list builder needs no public test API.
 // No engine initialization, window, device creation, content, or audio. Also checks the production
@@ -13,7 +15,7 @@ extern "C" void fullscreenHeadlessReset(void* renderer, const renddx9abi::HostDi
     dice::hfe::dx9rend::buildPresentParameters(renderer);
     const auto& pp = static_cast<dice::hfe::dx9rend::RendDX9Base*>(renderer)->pp;
     if (pp.Windowed != !mode.fullscreen || (mode.fullscreen &&
-        (pp.BackBufferWidth != mode.width || pp.BackBufferHeight != mode.height)))
+        (pp.BackBufferWidth != mode.mode.width || pp.BackBufferHeight != mode.mode.height)))
         std::abort();
 }
 
@@ -135,3 +137,4 @@ extern "C" int resolutionListCheck(int, const char**)
     std::puts("PASS: renderer/options modes and presets; full-screen toggles, MSAA, host resize and layout events");
     return 0;
 }
+#endif

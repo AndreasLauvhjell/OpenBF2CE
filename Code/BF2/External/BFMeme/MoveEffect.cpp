@@ -16,6 +16,9 @@ MoveEffect::~MoveEffect() {}                               // 835660, owns neith
 // BF2.exe 0x00832700
 TypeDescriptor* MoveEffect::getClassType()                 // 832700 / factory832740
 {
+    // BF2.exe 0x00832550 addInstance.
+    // BF2.exe 0x00832560 removeInstance.
+    // BF2.exe 0x00832570 getInstanceCount.
     static ClassTypeDescriptor<MoveEffect, Effect> type("dice::meme::MoveEffect");
     return &type;
 }

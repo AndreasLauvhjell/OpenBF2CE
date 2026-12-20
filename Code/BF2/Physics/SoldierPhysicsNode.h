@@ -71,6 +71,10 @@ public:
     void updatePositionalDragSimple(float, float);           // ELF 0x8375AA0 / PE 0x69EB30 (hides the base's)
     void updatePositionalDragAdvanced(float, float, float, float);
     void updatePositionalPhysics(float dt); // Hides the base implementation.
+#if !DEDICATED
+    // Adds acceleration and snaps each component whose magnitude is below epsilon.
+    void addPositionalAcceleration(const Vec3& value);
+#endif
 
 protected:
     // Layout 0x90..0x10B, every default from the 238-byte ctor.

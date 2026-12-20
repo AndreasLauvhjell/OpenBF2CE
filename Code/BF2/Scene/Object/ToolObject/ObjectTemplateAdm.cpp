@@ -3,9 +3,16 @@
 #endif
 
 // Object/template console administration. Source path attested by __FILE__.
-// Unrecovered manager/geometry/archive boundaries remain explicit aborting frontiers.
+// Unrecovered archive read/write interfaces remain explicit aborting frontiers.
 
 #include "ObjectTemplateAdm.h"
+#include "../../../Platform/X87Compat.h"
+#if defined(_WIN32)
+#include <windows.h>
+#elif !DEDICATED
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 
 #include "../../../Core/Ids.h"                          // io::IID_IConsoleSaveable
 #include "../../../Game/IGame.h"                        // game / IGame::destroyObject
@@ -23,6 +30,10 @@
 #include "../../../Core/StringUtil.h"
 #include "../../../IO/File/File.h"
 #include "../../../IO/File/FileManager.h"
+#include "../../../IO/Network/NetworkableInfo.h"
+#if !DEDICATED
+#include "../../../Geom/GeometryTemplateManager.h"
+#endif
 #include "../../../IO/Console/Console.h"
 #include "../../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../../Game/Objects/TemplateLeaves.h"
@@ -38,6 +49,13 @@
 
 namespace dice {
 namespace hfe {
+
+#if !DEDICATED
+extern IBase* g_geometryTemplateManager; // BF2Render.cpp, BF2.exe ds:0x009A5578.
+#endif
+namespace io {
+extern IBase* networkableInfoManager;
+}
 
 // The ELF hierarchy signatures name StringHash<T>; its inlined operations and destructor use
 // Hash<std::string, T, StringHashFunc>, with no additional state.
@@ -214,9 +232,7 @@ const world::IObjectTemplate* ObjectTemplateAdm::getTemplateFromName(const std::
     return world::objectTemplateManager->getTemplate(name);
 }
 
-namespace {
-
-// tool::makeConsoleScript (ELF 0x6a6dc0): resolve the object's IConsoleSaveable face and let it
+// ELF 0x08329D10: resolve the object's IConsoleSaveable face and let it
 // write the script into the stream. Returns whether a writer ran.
 bool makeConsoleScript(const IBase* object, io::IStream* stream)
 {
@@ -229,7 +245,7 @@ bool makeConsoleScript(const IBase* object, io::IStream* stream)
     return saveable->makeScript(stream);
 }
 
-// tool::getAsString (ELF 0x6a82d0): return the bytes the writer left in the stream.
+// ELF 0x08329D60: return the bytes the writer left in the stream.
 // [CHOSEN, not recovered] Retail fix "tool::getAsString no longer writes past its string"
 // (docs/retail-fixes.md). This body is deliberately not the shipped one. The shipped body sizes the
 // result with the strlen-based std::string(const char*) constructor, then writes a NUL at _M_p +
@@ -245,8 +261,6 @@ std::string getAsString(io::IMemStream* stream)
         return std::string();
     return std::string(static_cast<const char*>(stream->getPtr()), size);
 }
-
-} // namespace
 
 // ObjectTemplateAdm::getTemplateType (ELF 0x6a8060): the registered class name, or the shipped
 // miss text when no template is selected.
@@ -309,7 +323,7 @@ std::string ObjectTemplateAdm::listObjectsOfTemplate(const world::IObjectTemplat
     return result;
 }
 
-// ObjectTemplateAdm::initMemStream (ELF 0x6a7120): create the admin's owned memory stream once
+// ObjectTemplateAdm::initMemStream (ELF 0x08330340): create the admin's owned memory stream once
 // through the CID_MemStream factory, or clear the existing one so the next writer starts at zero.
 void ObjectTemplateAdm::initMemStream()
 {
@@ -319,8 +333,9 @@ void ObjectTemplateAdm::initMemStream()
         m_memStream.create(io::CID_MemStream);
 }
 
-// ObjectTemplateAdm::printObjectCreationScript (ELF 0x6a83b0): write the object's script into the
+// ObjectTemplateAdm::printObjectCreationScript (ELF 0x08330930): write the object's script into the
 // admin's stream, then read it back as text.
+// BF2.exe 0x007314A0 (folded with the template variant).
 std::string ObjectTemplateAdm::printObjectCreationScript(world::IObject* object)
 {
     initMemStream();
@@ -328,7 +343,8 @@ std::string ObjectTemplateAdm::printObjectCreationScript(world::IObject* object)
     return getAsString(m_memStream);
 }
 
-// ObjectTemplateAdm::printTemplateCreationScript (ELF 0x6a8410): the template variant.
+// ObjectTemplateAdm::printTemplateCreationScript (ELF 0x08330380): the template variant.
+// BF2.exe 0x007314A0. MemStream CID/IID at 911B08/911A4C; IConsoleSaveable at911A80.
 std::string ObjectTemplateAdm::printTemplateCreationScript(const world::IObjectTemplate* objectTemplate)
 {
     initMemStream();
@@ -1009,10 +1025,60 @@ int ObjectTemplateAdm::saveTemplateTreeStructure(const std::string& templateName
     return 1;
 }
 
+// [PLATFORM] BF2.exe 0x00734970 / dedicated PE 0x006F3D80 enumerate with Win32.
 // ELF 0x08333090 returns zero without touching its arguments.
-int ObjectTemplateAdm::addArchiveFiles(const std::string&, std::vector<std::string>&, bool)
+// Dot-prefixed directories are skipped; the Windows search handles remain unclosed as shipped.
+int ObjectTemplateAdm::addArchiveFiles(const std::string& folder,
+                                      std::vector<std::string>& files, bool recursive)
 {
+#if defined(_WIN32)
+    std::string filename;
+    WIN32_FIND_DATAA data;
+    const HANDLE search = FindFirstFileA((folder + "*").c_str(), &data);
+    if (search != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            {
+                if (data.cFileName[0] != '.' && recursive)
+                    addArchiveFiles(folder + data.cFileName + "/", files, true);
+            }
+            else
+            {
+                filename = data.cFileName;
+                files.push_back(folder + filename);
+            }
+        } while (FindNextFileA(search, &data));
+    }
+    return static_cast<int>(files.size());
+#elif !DEDICATED
+    // [CHOSEN, not recovered] POSIX clients have no retail counterpart. Follow
+    // the PE's depth-first traversal in enumeration order, skipping dot directories
+    // but retaining dot files. Close POSIX directory handles after enumeration.
+    DIR* const directory = opendir(folder.c_str());
+    if (directory)
+    {
+        while (dirent* entry = readdir(directory))
+        {
+            const std::string path = folder + entry->d_name;
+            struct stat info;
+            if (stat(path.c_str(), &info) != 0)
+                continue;
+            if (S_ISDIR(info.st_mode))
+            {
+                if (entry->d_name[0] != '.' && recursive)
+                    addArchiveFiles(path + "/", files, true);
+            }
+            else
+                files.push_back(path);
+        }
+        closedir(directory);
+    }
+    return static_cast<int>(files.size());
+#else
     return 0;
+#endif
 }
 
 // ELF 0x08329BD0..0x08329D06: object and template classification used by persistence.
@@ -1233,22 +1299,22 @@ void ObjectTemplateAdm::saveSpawners(bool spawnPoints, bool objectSpawners, bool
     }
 }
 
-// [TEMP] [CHOSEN, not recovered] ELF 0x0832BE60 calls a literal-null renderer manager at
-// 0x0832BF5B (+0x2C), before the networkable-info and addFile passes.
-// [RETIRE-WHEN: tool-used-template-renderer] Establish that interface and preserve the dedicated
-// null-receiver failure and the remaining ordered filename collection before replacing this stop.
+// BF2.exe 0x007345F0; dedicated PE 0x006F39E0; ELF 0x0832BE60.
+// Collects unique object, geometry and network-policy script paths in that order.
+// The dedicated images deliberately dispatch the geometry pass through a null receiver.
 bool ObjectTemplateAdm::saveAllUsedTemplates(const std::string& path) const
 {
     io::File file;
     if (!file.open(path, static_cast<io::FileMode>(0), static_cast<io::FileAccess>(2), 0))
         return false;
+    auto* objectTemplates = world::objectTemplateManager;
     std::vector<const world::IObjectTemplate*> templates;
     templates.reserve(2000);
-    world::objectTemplateManager->getAllUsedTemplates(templates);
+    objectTemplates->getAllUsedTemplates(templates);
     std::vector<std::string> paths;
     for (auto it = templates.begin(); it != templates.end(); ++it)
     {
-        const std::string& filename = world::objectTemplateManager->getWorkingFolderAndFile((*it)->getName());
+        const std::string& filename = objectTemplates->getWorkingFolderAndFile((*it)->getName());
         if (!filename.empty() && compareIgnoreCase(std::string("objects/"), filename, 8) == 0)
         {
             auto found = paths.begin();
@@ -1259,9 +1325,60 @@ bool ObjectTemplateAdm::saveAllUsedTemplates(const std::string& path) const
                 paths.push_back(filename);
         }
     }
-    std::fprintf(stderr, "[FRONTIER] dice::hfe::tool::ObjectTemplateAdm::saveAllUsedTemplates: dedicated null renderer manager\n");
-    std::fflush(stderr);
-    std::abort();
+    // PE 0x006F3AFB/ELF 0x0832BF4F use literal zero; the client loads its manager global.
+#if DEDICATED
+    // The initial vptr load itself faults in both dedicated images.
+    (void)*static_cast<void* volatile*>(nullptr);
+#else
+    geom::IGeometryTemplateManager* geometry =
+        static_cast<geom::IGeometryTemplateManager*>(g_geometryTemplateManager);
+    const auto& geometryTemplates = geometry->slot_0x2C();
+    for (auto it = geometryTemplates.begin(); it != geometryTemplates.end(); ++it)
+    {
+        if (!*it)
+            continue;
+        const std::string& filename = static_cast<geom::IGeometryTemplateManager*>(
+            g_geometryTemplateManager)->slot_0x30(*it);
+        if (!filename.empty() && compareIgnoreCase(std::string("objects/"), filename, 8) == 0)
+        {
+            auto found = paths.begin();
+            for (; found != paths.end(); ++found)
+                if (equalsIgnoreCase(*found, filename))
+                    break;
+            if (found == paths.end())
+                paths.push_back(filename);
+        }
+    }
+#endif
+    const auto& usedInfos = static_cast<io::INetworkableInfoManager*>(
+        io::networkableInfoManager)->getAllUsedTemplates();
+    for (auto it = usedInfos.begin(); it != usedInfos.end(); ++it)
+    {
+        if (!*it)
+            continue;
+        const std::string& filename = static_cast<io::INetworkableInfoManager*>(
+            io::networkableInfoManager)->getWorkingFolderAndFile((*it)->getName());
+        if (!filename.empty() && compareIgnoreCase(std::string("objects/"), filename, 8) == 0)
+        {
+            auto found = paths.begin();
+            for (; found != paths.end(); ++found)
+                if (equalsIgnoreCase(*found, filename))
+                    break;
+            if (found == paths.end())
+                paths.push_back(filename);
+        }
+    }
+    for (auto it = paths.begin(); it != paths.end(); ++it)
+    {
+        addFile(*it, file);
+        auto separator = it->rfind('\\');
+        if (separator == std::string::npos)
+            separator = it->rfind('/');
+        // Both PEs and the ELF construct and discard this substring.
+        std::string directory = it->substr(0, separator + 1);
+    }
+    file.write(std::string("console.workingPath \"\"") + "\r\n");
+    return true;
 }
 
 // ELF 0x083309C0; 0x08330BA0 deliberately substitutes a null receiver on the child-geometry arm.
@@ -1300,8 +1417,9 @@ int ObjectTemplateAdm::restoreFolderFromArchive(const std::string&)
     std::abort();
 }
 
-// [TEMP] [CHOSEN, not recovered] ELF 0x083328A0 has an IFlatArchive write arm after the
-// shipped addArchiveFiles zero-result arm.
+// [TEMP] [CHOSEN, not recovered] BF2.exe 0x00734B70 / dedicated PE 0x006F3FB0 and
+// ELF 0x083328A0 require IFlatArchive on the write arm. Only the ELF's enumeration
+// always returns zero; Win32 enumeration can reach the stop below with real files.
 // [RETIRE-WHEN: tool-flat-archive-write] Recover IFlatArchive metadata/compression methods and
 // the original allocation ownership, then restore the whole writer and validate archive output.
 int ObjectTemplateAdm::saveFolderToArchive(const std::string& folder, bool recursive, bool compress)

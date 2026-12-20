@@ -141,6 +141,13 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 #include <cerrno>
 #include <cstdio>
 #include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include <unistd.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #if defined(__linux__) && defined(BF2_LINUX_CLIENT)
 #include "BfOpenAL.h"
 #endif
@@ -157,25 +164,79 @@ void* g_dllInstance = 0;
 
 namespace {
 
-// The two OpenAL DLL names the provider loads (the system OpenAL32.dll and BF2's own
-// BF2OpenAL.dll). macOS has one OpenAL, the system framework, and it opens the default output
-// for every device name the provider rows pass, so both names load it.
-const char* mapLibraryName(const char* fileName)
+// [CHOSEN, not recovered] Non-system providers require the bundled OpenAL Soft
+// (docs/ci-releases.md). Absolute paths prevent an installed library from masking a broken
+// package. Flat builds keep libraries beside the executable; distribution layouts also use
+// Contents/Frameworks on macOS and ../lib on Linux. There is no system-library fallback.
+std::string executableDirectory()
 {
 #if defined(__APPLE__)
-    if (fileName && (::strcasecmp(fileName, "OpenAL32.dll") == 0 || ::strcasecmp(fileName, "BF2OpenAL.dll") == 0))
-        return "/System/Library/Frameworks/OpenAL.framework/OpenAL";
-#elif defined(__linux__) && defined(BF2_LINUX_CLIENT)
-    // [CHOSEN, not recovered] Native Linux OpenAL Soft, issue #36.
-    if (fileName && (::strcasecmp(fileName, "OpenAL32.dll") == 0 || ::strcasecmp(fileName, "BF2OpenAL.dll") == 0))
-        return "libopenal.so.1";
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(0, &size);
+    std::vector<char> path(size + 1, 0);
+    if (_NSGetExecutablePath(path.data(), &size) != 0)
+        return {};
+#else
+    std::vector<char> path(256);
+    for (;;)
+    {
+        const ssize_t size = ::readlink("/proc/self/exe", path.data(), path.size() - 1);
+        if (size < 0) return {};
+        if (static_cast<std::size_t>(size) < path.size() - 1) { path[size] = 0; break; }
+        path.resize(path.size() * 2);
+    }
 #endif
-    return fileName;
+    char* canonical = ::realpath(path.data(), 0);
+    if (!canonical) return {};
+    const std::string executable(canonical);
+    std::free(canonical);
+    const std::string::size_type slash = executable.find_last_of('/');
+    if (slash == std::string::npos) return {};
+    return executable.substr(0, slash);
+}
+
+#if defined(__APPLE__)
+const char* const library = "libopenal.1.dylib";
+const char* const relative = "/../Frameworks/";
+#else
+const char* const library = "libopenal.so.1";
+const char* const relative = "/../lib/";
+#endif
+
+void* loadBundledOpenAL()
+{
+    const std::string directory = executableDirectory();
+    if (directory.empty()) return 0;
+    const std::string adjacent = directory + "/" + library;
+    // An existing but unloadable library is a packaging fault too. Do not hide it by
+    // trying another copy after dlopen fails.
+    if (::access(adjacent.c_str(), F_OK) == 0)
+        return ::dlopen(adjacent.c_str(), RTLD_NOW | RTLD_LOCAL);
+    const std::string packaged = directory + relative + library;
+    if (::access(packaged.c_str(), F_OK) != 0) return 0;
+    return ::dlopen(packaged.c_str(), RTLD_NOW | RTLD_LOCAL);
+}
+
+void* loadSystemOpenAL()
+{
+    // [CHOSEN, not recovered] These saved provider rows have no native system-library
+    // contract on macOS/Linux. Refuse without loading anything, even when a system
+    // library is installed or allow-any-system-openal is set (docs/ci-releases.md).
+    g_soundTrace->warning("OpenAL error: System OpenAL providers are unavailable on this platform; no library was loaded.",
+                          "Sound/SoundEngine/Win32System.cpp", 0);
+    return 0;
 }
 
 } // namespace
 
-void* loadLibrary(const char* fileName)              { return ::dlopen(mapLibraryName(fileName), RTLD_NOW | RTLD_LOCAL); }
+void* loadLibrary(const char* fileName)
+{
+    if (fileName && ::strcasecmp(fileName, "OpenAL32.dll") == 0)
+        return loadSystemOpenAL();
+    if (fileName && ::strcasecmp(fileName, "BF2OpenAL.dll") == 0)
+        return loadBundledOpenAL();
+    return ::dlopen(fileName, RTLD_NOW | RTLD_LOCAL);
+}
 void  freeLibrary(void* module)                       { if (module) ::dlclose(module); }
 void* getProcAddress(void* module, const char* name) { return module ? ::dlsym(module, name) : 0; }
 
@@ -282,7 +343,13 @@ bool hasSoundDevice()
 #elif defined(__linux__) && defined(BF2_LINUX_CLIENT)
     // [CHOSEN, not recovered] Probe the real output rather than infer device availability
     // from the presence of a library. This does not retain a device or change provider state.
-    void* module = loadLibrary("OpenAL32.dll");
+    void* module = loadLibrary("BF2OpenAL.dll");
+    if (!module)
+    {
+        g_soundTrace->warning(sndFormat("Bundled OpenAL Soft library could not be loaded. Sound will be disabled."),
+                              "Sound/SoundEngine/Win32System.cpp", 0);
+        return false;
+    }
     typedef ALCdevice* (*OpenDevice)(const ALchar*);
     typedef ALboolean (*CloseDevice)(ALCdevice*);
     OpenDevice open = reinterpret_cast<OpenDevice>(getProcAddress(module, "alcOpenDevice"));

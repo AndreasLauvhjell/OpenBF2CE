@@ -443,7 +443,7 @@ ACCESS_RE = re.compile(r"\b(public|private|protected)\s*:(?!:)")
 QUAL_TAIL_RE = re.compile(r"(\s*(const|volatile|override|final|noexcept|throw\s*\([^)]*\)|&|&&))*\s*$")
 NAME_BEFORE_PAREN_RE = re.compile(
     r"((?:::)?(?:[A-Za-z_]\w*\s*(?:<[^()]*?>)?\s*::\s*)*(?:~\s*[A-Za-z_]\w*|operator\s*(?:\(\)|\[\]|"
-    r"new\[\]|delete\[\]|[^\s(]+|\s+[A-Za-z_][\w:<>*& ]*?)|[A-Za-z_]\w*))\s*$")
+    r"new\[\]|delete\[\]|[^\s(]+|\s+[A-Za-z_][\w:<>*& ]*?)|[A-Za-z_]\w*(?:<[^()]*?>)?))\s*$")
 
 
 def find_matching(code, i, open_c, close_c):
@@ -476,8 +476,8 @@ def parse_head(head):
     if re.search(r"\benum\b", hs) and "(" not in hs.split("enum")[-1]:
         return ("other", None)
     hc = re.sub(r"\btemplate\s*<[^{};]*?>", " ", hs)
-    m = re.search(r"\b(class|struct|union)\s+(?:[A-Z_][A-Z0-9_]*\s+)?([A-Za-z_]\w*)\s*(?:<[^{};()]*>)?\s*"
-                  r"(?:final\s*)?(?::[^{};()]*)?$", hc)
+    m = re.search(r"\b(class|struct|union)\s+(?:[A-Z_][A-Z0-9_]*\s+)?([A-Za-z_]\w*(?:::\w+)*)\s*(?:<[^{};()]*>)?\s*"
+                  r"(?:final\s*)?(?::(?!:)[^{};()]*)?$", hc)
     if m and "(" not in hc[m.start():]:
         return ("class", m.group(2))
     if hs.endswith("=") or re.search(r"=\s*$", hs):
@@ -636,9 +636,12 @@ def parse_file(rel, text=None):
                 elif kind == "transparent":
                     walk(i + 1, end, scope, tmpl)
                 elif kind == "class":
-                    classes.append((val, [n for t, n in scope if t == "class"], rel,
+                    # A nested class may be defined after its enclosing class:
+                    # struct Outer::Inner { ... }; keep both components for inline members.
+                    parts = val.split("::")
+                    classes.append((parts[-1], [n for t, n in scope if t == "class"] + parts[:-1], rel,
                                     line_of(line_starts, i)))
-                    walk(i + 1, end, scope + [("class", val)],
+                    walk(i + 1, end, scope + [("class", part) for part in parts],
                          tmpl or bool(re.search(r"\btemplate\s*<", head)))
                     # the declarator of `class X {...} name;` follows; skip to ';'
                 elif kind == "function":
@@ -659,6 +662,10 @@ def parse_file(rel, text=None):
                                  "nparams": count_params(params), "comment": ctext, "body": body,
                                  "types": norm_types(params, True), "const": is_const,
                                  "template": tmpl or bool(re.search(r"\btemplate\s*<", head)),
+                                 "specialization": (qual if not tmpl and not chain and re.search(
+                                     r"\btemplate\s*<\s*>", head) and
+                                     "<" in split_top(qual, "::")[-1] and
+                                     all("<" not in part for part in split_top(qual, "::")[:-1]) else ""),
                                  "namespaces": [n for t, n in scope if t == "namespace"]})
                 i = end
                 boundary = end + 1

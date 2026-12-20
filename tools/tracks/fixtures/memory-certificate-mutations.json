@@ -1,0 +1,833 @@
+{
+  "original_sha256": "d3e777b4303783d8057cb31428a4ebb341dc9b1d3210031af955773f9bda5a0b",
+  "controls": [
+    {
+      "control": "01",
+      "attack": "byte outside relocation (.text bf_malloc body)",
+      "expected": "refuse",
+      "image_sha256": "82013e55175b635102a7f50db36cdc9142085706c6199fa09658e269cea77e81",
+      "patches": [
+        {
+          "offset": 7968,
+          "original": "74",
+          "replacement": "75"
+        }
+      ]
+    },
+    {
+      "control": "02",
+      "attack": "relocation moved by +1 (.text site 0x1235)",
+      "expected": "refuse",
+      "image_sha256": "9a21181e3863d9fe50abc580f754229f05cc5add55878045f5b7a5beadcbcf02",
+      "patches": [
+        {
+          "offset": 32830,
+          "original": "35",
+          "replacement": "36"
+        }
+      ]
+    },
+    {
+      "control": "03",
+      "attack": "relocation moved: B site 0x328f entry repointed to 0x3290 and bytes shifted",
+      "expected": "refuse",
+      "image_sha256": "562187edb05b1b8d60302e8bc373434936400176166ec6c40b30fdb80a1b29f0",
+      "patches": [
+        {
+          "offset": 33476,
+          "original": "8f",
+          "replacement": "93"
+        }
+      ]
+    },
+    {
+      "control": "04",
+      "attack": "operand retargeted to different content of equal length (\"wt\" -> \"%s\")",
+      "expected": "refuse",
+      "image_sha256": "7c104b58a062185388edf10d44e94638d3b1b811a8412f64df4e768f6e3d8eac",
+      "patches": [
+        {
+          "offset": 4373,
+          "original": "94",
+          "replacement": "98"
+        }
+      ]
+    },
+    {
+      "control": "05",
+      "attack": "string last character changed (no traces found -> foune)",
+      "expected": "refuse",
+      "image_sha256": "7104443dcca5c0a0afacdd798749df1d28952348f1c91874f759177be1f7f05a",
+      "patches": [
+        {
+          "offset": 22262,
+          "original": "64",
+          "replacement": "65"
+        }
+      ]
+    },
+    {
+      "control": "06",
+      "attack": "next-target string last char changed (Memory.dll Ver ... Final)",
+      "expected": "refuse",
+      "image_sha256": "9730c43c7093163fb3239033b6f56cb862a6dc006af92ff782c3de98ac1107e0",
+      "patches": [
+        {
+          "offset": 21482,
+          "original": "6c",
+          "replacement": "4c"
+        }
+      ]
+    },
+    {
+      "control": "07",
+      "attack": "export removed (EAT entry of last ordinal zeroed)",
+      "expected": "refuse",
+      "image_sha256": "3dcc23b7efc7c9f1eb9d768b2db1219f9b1146a1ccb2609945a3718578572589",
+      "patches": [
+        {
+          "offset": 24740,
+          "original": "e0",
+          "replacement": "00"
+        },
+        {
+          "offset": 24741,
+          "original": "21",
+          "replacement": "00"
+        }
+      ]
+    },
+    {
+      "control": "08",
+      "attack": "export removed (NumberOfNames-1)",
+      "expected": "refuse",
+      "image_sha256": "1adc0e518296b113bfe7cb019a42a51b4590d267c2e3c3b515f4bae7c297ca38",
+      "patches": [
+        {
+          "offset": 24600,
+          "original": "20",
+          "replacement": "1f"
+        }
+      ]
+    },
+    {
+      "control": "09",
+      "attack": "writable initial byte changed (.data 0x7038 max size)",
+      "expected": "refuse",
+      "image_sha256": "fffbe8d4f865c7583ffe2d40165ed815db5a5f48738e0af0e86664f0c5ef5b88",
+      "patches": [
+        {
+          "offset": 28731,
+          "original": "01",
+          "replacement": "00"
+        }
+      ]
+    },
+    {
+      "control": "10",
+      "attack": "A address mapped to two B addresses (dup string written in dead RSDS area)",
+      "expected": "refuse",
+      "image_sha256": "bbd2667fa1d98afe5f548e14197a4cc0ddb2dc04a57d10aba02d14aa34da2dfd",
+      "patches": [
+        {
+          "offset": 12943,
+          "original": "e8",
+          "replacement": "c0"
+        },
+        {
+          "offset": 12944,
+          "original": "56",
+          "replacement": "57"
+        },
+        {
+          "offset": 22464,
+          "original": "2c",
+          "replacement": "6e"
+        },
+        {
+          "offset": 22465,
+          "original": "d2",
+          "replacement": "6f"
+        },
+        {
+          "offset": 22466,
+          "original": "e0",
+          "replacement": "20"
+        },
+        {
+          "offset": 22467,
+          "original": "c3",
+          "replacement": "74"
+        },
+        {
+          "offset": 22468,
+          "original": "01",
+          "replacement": "72"
+        },
+        {
+          "offset": 22469,
+          "original": "00",
+          "replacement": "61"
+        },
+        {
+          "offset": 22470,
+          "original": "00",
+          "replacement": "63"
+        },
+        {
+          "offset": 22471,
+          "original": "00",
+          "replacement": "65"
+        },
+        {
+          "offset": 22472,
+          "original": "43",
+          "replacement": "73"
+        },
+        {
+          "offset": 22473,
+          "original": "3a",
+          "replacement": "20"
+        },
+        {
+          "offset": 22474,
+          "original": "5c",
+          "replacement": "66"
+        },
+        {
+          "offset": 22475,
+          "original": "64",
+          "replacement": "6f"
+        },
+        {
+          "offset": 22476,
+          "original": "69",
+          "replacement": "75"
+        },
+        {
+          "offset": 22477,
+          "original": "63",
+          "replacement": "6e"
+        },
+        {
+          "offset": 22478,
+          "original": "65",
+          "replacement": "64"
+        },
+        {
+          "offset": 22479,
+          "original": "5c",
+          "replacement": "00"
+        }
+      ]
+    },
+    {
+      "control": "11",
+      "attack": "byte inside relocated word, target stays inside same string (+1)",
+      "expected": "refuse",
+      "image_sha256": "67914c254368fa248180d1fa8b0ed58dbcf75270fcf256017cb5a9d249cde977",
+      "patches": [
+        {
+          "offset": 6651,
+          "original": "60",
+          "replacement": "61"
+        }
+      ]
+    },
+    {
+      "control": "12",
+      "attack": "byte inside relocated .data operand (+1 within global)",
+      "expected": "refuse",
+      "image_sha256": "0409e172a89b7085ac21b47b4e4416a5a53f4c68a9012959d3bc312c193eff25",
+      "patches": [
+        {
+          "offset": 7916,
+          "original": "0c",
+          "replacement": "0d"
+        }
+      ]
+    },
+    {
+      "control": "13",
+      "attack": "changed import name (fclose -> fclosf)",
+      "expected": "refuse",
+      "image_sha256": "514c33d610427389212b2fe666e74d03bba69047d178ed4804e2a5b6ab92b06e",
+      "patches": [
+        {
+          "offset": 24201,
+          "original": "65",
+          "replacement": "66"
+        }
+      ]
+    },
+    {
+      "control": "14",
+      "attack": "swapped two ILT entries (malloc<->free, IAT on-disk unchanged)",
+      "expected": "refuse",
+      "image_sha256": "cabcac7d77a6bc1e6fe1fdcd75b6cf1c11e196eb5bbd7892ef9b7424cce8eb33",
+      "patches": [
+        {
+          "offset": 23164,
+          "original": "78",
+          "replacement": "8c"
+        },
+        {
+          "offset": 23172,
+          "original": "8c",
+          "replacement": "78"
+        }
+      ]
+    },
+    {
+      "control": "15",
+      "attack": "swapped two IAT+ILT entries (malloc<->free)",
+      "expected": "refuse",
+      "image_sha256": "35c239f156ff35b59ac08e4e4d0dac5851c0a52a74b6916d351f6667c8fd99ec",
+      "patches": [
+        {
+          "offset": 20572,
+          "original": "78",
+          "replacement": "8c"
+        },
+        {
+          "offset": 20580,
+          "original": "8c",
+          "replacement": "78"
+        },
+        {
+          "offset": 23164,
+          "original": "78",
+          "replacement": "8c"
+        },
+        {
+          "offset": 23172,
+          "original": "8c",
+          "replacement": "78"
+        }
+      ]
+    },
+    {
+      "control": "16",
+      "attack": "swapped export ordinals (name ordinal table bf_free<->bf_malloc)",
+      "expected": "refuse",
+      "image_sha256": "85ced570a556a39ada385d317bd5aae46387dfff519c8818ade02d1ad4bfffaf",
+      "patches": [
+        {
+          "offset": 24874,
+          "original": "01",
+          "replacement": "02"
+        },
+        {
+          "offset": 24876,
+          "original": "02",
+          "replacement": "01"
+        }
+      ]
+    },
+    {
+      "control": "17",
+      "attack": "swapped EAT addresses (bf_free<->bf_malloc)",
+      "expected": "refuse",
+      "image_sha256": "2852be07b9bf7930efcdec48cfb86b230ac31eca14abb29c2ef4c760c4c1ff92",
+      "patches": [
+        {
+          "offset": 24620,
+          "original": "60",
+          "replacement": "10"
+        },
+        {
+          "offset": 24621,
+          "original": "20",
+          "replacement": "1f"
+        },
+        {
+          "offset": 24624,
+          "original": "10",
+          "replacement": "60"
+        },
+        {
+          "offset": 24625,
+          "original": "1f",
+          "replacement": "20"
+        }
+      ]
+    },
+    {
+      "control": "18",
+      "attack": "entry point changed (+0x10)",
+      "expected": "refuse",
+      "image_sha256": "a13d7ce96b850be1fd6d369e3cb0cfad47cb3578aea12a017c981acef67413b1",
+      "patches": [
+        {
+          "offset": 288,
+          "original": "bb",
+          "replacement": "cb"
+        }
+      ]
+    },
+    {
+      "control": "19",
+      "attack": "byte in int3 padding between functions",
+      "expected": "refuse",
+      "image_sha256": "ad1a58406669692ef6416d4293565ce02fc896ab4b2568d08c43ade3edc83f8d",
+      "patches": [
+        {
+          "offset": 4103,
+          "original": "cc",
+          "replacement": "90"
+        }
+      ]
+    },
+    {
+      "control": "20",
+      "attack": "jump-table entry retargeted (0x2838 -> other case)",
+      "expected": "refuse",
+      "image_sha256": "0a49993da92d1e53abf0a09d55a0f45be6d8045b4fd93fb32c07ef401ddcbb71",
+      "patches": [
+        {
+          "offset": 10296,
+          "original": "c8",
+          "replacement": "e1"
+        }
+      ]
+    },
+    {
+      "control": "21",
+      "attack": "read-only string lengthened (terminator of \"no traces found\" overwritten)",
+      "expected": "refuse",
+      "image_sha256": "c6a6e5af266b31f43b8a1171a5f0f91041f6a0d7cadf2e623b0739801f896011",
+      "patches": [
+        {
+          "offset": 22263,
+          "original": "00",
+          "replacement": "21"
+        }
+      ]
+    },
+    {
+      "control": "22",
+      "attack": "section characteristic changed (.rdata made writable)",
+      "expected": "refuse",
+      "image_sha256": "909f7f1138091b96e25fa15ae72f0ebcef56fab062f9c7475908b3daca114c41",
+      "patches": [
+        {
+          "offset": 575,
+          "original": "40",
+          "replacement": "c0"
+        }
+      ]
+    },
+    {
+      "control": "23",
+      "attack": "section characteristic changed (.text loses EXECUTE)",
+      "expected": "refuse",
+      "image_sha256": "c27304154f5188c0121b52eb5ef3546319074eea4ffe46d471cf195e9f3e2ed8",
+      "patches": [
+        {
+          "offset": 535,
+          "original": "60",
+          "replacement": "40"
+        }
+      ]
+    },
+    {
+      "control": "24",
+      "attack": "DllCharacteristics NO_SEH set (loader refuses SEH handlers)",
+      "expected": "refuse",
+      "image_sha256": "357562d9b538a064239c74f4faf6ea00b78e1707988287429a5cbfe98aba526e",
+      "patches": [
+        {
+          "offset": 343,
+          "original": "00",
+          "replacement": "04"
+        }
+      ]
+    },
+    {
+      "control": "25",
+      "attack": "Subsystem changed to console",
+      "expected": "refuse",
+      "image_sha256": "c0f5457278780a61d69b16e3b3bb60c87362931b8dff9e0a5f8d660b12bbb646",
+      "patches": [
+        {
+          "offset": 340,
+          "original": "02",
+          "replacement": "03"
+        }
+      ]
+    },
+    {
+      "control": "26",
+      "attack": "FILE characteristics: DLL flag cleared",
+      "expected": "refuse",
+      "image_sha256": "0fbc84b94552ffc14f71eb70533fd50441d75608efb111e72f751eb34b68d410",
+      "patches": [
+        {
+          "offset": 271,
+          "original": "21",
+          "replacement": "01"
+        }
+      ]
+    },
+    {
+      "control": "27",
+      "attack": "SafeSEH handler table entry changed (+1)",
+      "expected": "refuse",
+      "image_sha256": "247331a143dfcdd3c378e97021f0f372e5d34ba4966a7d26cdfe5bd203cccd69",
+      "patches": [
+        {
+          "offset": 22608,
+          "original": "50",
+          "replacement": "51"
+        }
+      ]
+    },
+    {
+      "control": "28",
+      "attack": "load-config SEH count changed 3->2",
+      "expected": "refuse",
+      "image_sha256": "e7eb0fa04e7c5c960be5ae30b49002b0a352d584bd692261c4a8dd47ac97d49e",
+      "patches": [
+        {
+          "offset": 22444,
+          "original": "03",
+          "replacement": "02"
+        }
+      ]
+    },
+    {
+      "control": "29",
+      "attack": "non-relocated EH scope-table field changed (try level)",
+      "expected": "refuse",
+      "image_sha256": "b18c91caea1676f2e114e4e7da1b58f19421fb95efdf9d8740ce13e861c2017c",
+      "patches": [
+        {
+          "offset": 22296,
+          "original": "ff",
+          "replacement": "00"
+        },
+        {
+          "offset": 22297,
+          "original": "ff",
+          "replacement": "00"
+        },
+        {
+          "offset": 22298,
+          "original": "ff",
+          "replacement": "00"
+        },
+        {
+          "offset": 22299,
+          "original": "ff",
+          "replacement": "00"
+        }
+      ]
+    },
+    {
+      "control": "30",
+      "attack": "float constant changed 100.0 -> 101.0",
+      "expected": "refuse",
+      "image_sha256": "b570fed7d6d481eac62fb2bf12e8da92b00be5d82256b7f349c5758951e05e03",
+      "patches": [
+        {
+          "offset": 20838,
+          "original": "c8",
+          "replacement": "ca"
+        }
+      ]
+    },
+    {
+      "control": "31",
+      "attack": "resource directory added (pointing at dead RSDS bytes)",
+      "expected": "refuse",
+      "image_sha256": "71279207d27c692da4adf860157d40188dca85cc0ff5a1266cd90c882cafac64",
+      "patches": [
+        {
+          "offset": 384,
+          "original": "00",
+          "replacement": "b0"
+        },
+        {
+          "offset": 385,
+          "original": "00",
+          "replacement": "57"
+        },
+        {
+          "offset": 388,
+          "original": "00",
+          "replacement": "10"
+        }
+      ]
+    },
+    {
+      "control": "32",
+      "attack": "delay-import directory added",
+      "expected": "refuse",
+      "image_sha256": "998c63e20444b265f9def826e327d010abb018164c7be49526ae32eeb460a2a4",
+      "patches": [
+        {
+          "offset": 472,
+          "original": "00",
+          "replacement": "b0"
+        },
+        {
+          "offset": 473,
+          "original": "00",
+          "replacement": "57"
+        },
+        {
+          "offset": 476,
+          "original": "00",
+          "replacement": "20"
+        }
+      ]
+    },
+    {
+      "control": "33",
+      "attack": "type_info vftable word [1] changed 0->1 (beyond 1-entry contract)",
+      "expected": "equal",
+      "image_sha256": "0989b00796b19a01a19126a12c3477b1e3ae909c601a80abfc8ac54fcc2118cf",
+      "patches": [
+        {
+          "offset": 22292,
+          "original": "00",
+          "replacement": "01"
+        }
+      ]
+    },
+    {
+      "control": "34",
+      "attack": "sentinel size table entry changed (indexed 0x52a0 table, element 5)",
+      "expected": "refuse",
+      "image_sha256": "b6fe215e9bf598ef9a1287dd8646373094d6cb84a5ddd69ab343d9036c361694",
+      "patches": [
+        {
+          "offset": 21172,
+          "original": "18",
+          "replacement": "1c"
+        }
+      ]
+    },
+    {
+      "control": "35",
+      "attack": "table sentinel 0xffffffff changed",
+      "expected": "refuse",
+      "image_sha256": "21fc9be0a094801b3661c133f2a15fab4f4b25ae01e6340494be45675f3ccd73",
+      "patches": [
+        {
+          "offset": 21223,
+          "original": "ff",
+          "replacement": "7f"
+        }
+      ]
+    },
+    {
+      "control": "36",
+      "attack": "detached marker text changed (BF2{ -> BF2[)",
+      "expected": "refuse",
+      "image_sha256": "081114d17b54229819898c9c6779213cece2130f42c020aec357eb16cc79884c",
+      "patches": [
+        {
+          "offset": 21435,
+          "original": "7b",
+          "replacement": "5b"
+        }
+      ]
+    },
+    {
+      "control": "37",
+      "attack": "dead debug RSDS byte changed (unreferenced)",
+      "expected": "equal",
+      "image_sha256": "7645a330a2ff146319f1e91bb54b2923771c8f7bb757bc1b5789ecdffccdb408",
+      "patches": [
+        {
+          "offset": 22464,
+          "original": "2c",
+          "replacement": "2d"
+        }
+      ]
+    },
+    {
+      "control": "38",
+      "attack": "IAT slot referenced by code repointed to other slot (call [malloc] -> [free])",
+      "expected": "refuse",
+      "image_sha256": "124c91a096b191ef129e04966a38cb8eb394ecd05de15d7d3d9855f2ec1d5faf",
+      "patches": [
+        {
+          "offset": 4183,
+          "original": "5c",
+          "replacement": "64"
+        }
+      ]
+    },
+    {
+      "control": "39",
+      "attack": ".rdata vftable entry retargeted (0x5624 slot0 -> 0x29a0)",
+      "expected": "refuse",
+      "image_sha256": "12b40cda12f44fe33ce6bf3f3358267c5e706b9f189d35e04ecba122f51b1651",
+      "patches": [
+        {
+          "offset": 22052,
+          "original": "30",
+          "replacement": "a0"
+        }
+      ]
+    },
+    {
+      "control": "40",
+      "attack": "import DLL name changed (USER32.dll -> USER33.dll)",
+      "expected": "refuse",
+      "image_sha256": "2815f997063fa31db4ef6e3f86e58fad3157e49413863cd7f38e0fa8934bf050",
+      "patches": [
+        {
+          "offset": 23547,
+          "original": "32",
+          "replacement": "33"
+        }
+      ]
+    },
+    {
+      "control": "41",
+      "attack": "import by ordinal instead of name (MessageBoxA -> #478)",
+      "expected": "refuse",
+      "image_sha256": "5fb4f60de4a82ad5ae8f27f38ccfeb7414d5c4084fb241fc05e0528d7a311b74",
+      "patches": [
+        {
+          "offset": 20672,
+          "original": "e8",
+          "replacement": "de"
+        },
+        {
+          "offset": 20673,
+          "original": "5b",
+          "replacement": "01"
+        },
+        {
+          "offset": 20675,
+          "original": "00",
+          "replacement": "80"
+        },
+        {
+          "offset": 23264,
+          "original": "e8",
+          "replacement": "de"
+        },
+        {
+          "offset": 23265,
+          "original": "5b",
+          "replacement": "01"
+        },
+        {
+          "offset": 23267,
+          "original": "00",
+          "replacement": "80"
+        }
+      ]
+    },
+    {
+      "control": "42",
+      "attack": "ImageBase changed (relocations make it loadable)",
+      "expected": "refuse",
+      "image_sha256": "4ed7c7fc6b928bb21c7968db9935dcc0d9fd3fc8de1180319c637995e2235e5a",
+      "patches": [
+        {
+          "offset": 303,
+          "original": "10",
+          "replacement": "20"
+        }
+      ]
+    },
+    {
+      "control": "43",
+      "attack": "SizeOfStackReserve changed",
+      "expected": "refuse",
+      "image_sha256": "46decd2485a86728ab269f588f25c71d691187dbf7b92160b7118ce5adf0c7bd",
+      "patches": [
+        {
+          "offset": 346,
+          "original": "10",
+          "replacement": "20"
+        }
+      ]
+    },
+    {
+      "control": "44",
+      "attack": "export forwarder introduced for one name",
+      "expected": "refuse",
+      "image_sha256": "07ef15c829b8e5ac8a0ec9a381a4a242fef877de02bece4710a1ed4d093c9a35",
+      "patches": [
+        {
+          "offset": 24740,
+          "original": "e0",
+          "replacement": "68"
+        },
+        {
+          "offset": 24741,
+          "original": "21",
+          "replacement": "61"
+        }
+      ]
+    },
+    {
+      "control": "45",
+      "attack": "TLS directory added in both? (B only)",
+      "expected": "refuse",
+      "image_sha256": "fda495d05d2b19cc9585ad5e3cc2180f4508e8d538e39d5294c91f60bd3425f8",
+      "patches": [
+        {
+          "offset": 440,
+          "original": "00",
+          "replacement": "b0"
+        },
+        {
+          "offset": 441,
+          "original": "00",
+          "replacement": "57"
+        },
+        {
+          "offset": 444,
+          "original": "00",
+          "replacement": "18"
+        }
+      ]
+    },
+    {
+      "control": "46",
+      "attack": "extra relocation entry added in .rdata dead area (type 3)",
+      "expected": "refuse",
+      "image_sha256": "e992f1be22e61e7706aa651080ec0be57c8b4628378de1571f621e7bc11c463c",
+      "patches": [
+        {
+          "offset": 22464,
+          "original": "2c",
+          "replacement": "30"
+        },
+        {
+          "offset": 22465,
+          "original": "d2",
+          "replacement": "29"
+        },
+        {
+          "offset": 22466,
+          "original": "e0",
+          "replacement": "00"
+        },
+        {
+          "offset": 22467,
+          "original": "c3",
+          "replacement": "10"
+        },
+        {
+          "offset": 33814,
+          "original": "00",
+          "replacement": "c0"
+        },
+        {
+          "offset": 33815,
+          "original": "00",
+          "replacement": "37"
+        }
+      ]
+    }
+  ]
+}

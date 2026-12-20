@@ -163,6 +163,7 @@ IBFGraphCreator::IBFGraphCreator()
         classManager->registerSimpleSingleton(std::string("IBFGraphCreator"), this);
 }
 
+// BF2.exe 0x00825B00; dedicated PE 0x007514C0: unregister only when this is the published interface.
 IBFGraphCreator::~IBFGraphCreator()
 {
     if (CommonSingletonServer::m_iBFGraphCreator == this)

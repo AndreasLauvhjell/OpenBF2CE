@@ -50,12 +50,15 @@ namespace world { extern IBase* scoreManager; } // Core/Globals.cpp's shared sto
 namespace ai {
 
 // First wins in, exact match out.
+// BF2.exe 0x00825B60; bf2_w32ded.exe 0x00751520.
 IAIGame::IAIGame()
 {
     if (!CommonSingletonServer::m_iaiGame)
         classManager->registerSimpleSingleton(std::string("IAIGame"), this);
 }
 
+// BF2.exe 0x00825BF0; dedicated PE 0x007515B0; ELF 0x840E060.
+// BF2.exe 0x00825BB0; bf2_w32ded.exe 0x00751570.
 IAIGame::~IAIGame()
 {
     if (CommonSingletonServer::m_iaiGame == this)

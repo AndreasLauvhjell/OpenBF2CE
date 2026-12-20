@@ -7,6 +7,7 @@
 #include "Stream.h"
 #include "TypeDescriptor.h"
 #include "System.h"
+#include "PathNode.h"
 // Concrete menu node types permit event-20 dispatch while the shared Node suffix remains untyped.
 #include "../../Menu/Bf2ButtonNode.h"
 #include "../../Menu/Bf2ObjectMarkerNode.h"
@@ -227,6 +228,9 @@ bool dispatchNodeEvent15(Node*, System*, const Rect*, const NodeState*)
 // BF2.exe 0x007AA9B0
 bool dispatchNodeEvent16(Node* node, System* system, const Rect* rect, const NodeState* state)
 {
+    // [CHOSEN, not recovered] Native suffix routing, as for the edit nodes below.
+    // [RETIRE-WHEN: node-suffix-call-frontiers] Use typed +A0 dispatch after +84/+88 are known.
+    if (PathNode* path = dynamic_cast<PathNode*>(node)) return path->resetTransition();
     // Match exact descriptors while the remaining Node suffix is untyped. BfEditNode/Bf2EditNode
     // +A0 (7AA9B0): drop focus and unlock the pointer, then the 455410 false default.
     TypeDescriptor* const type = node->getType();
@@ -246,8 +250,7 @@ bool dispatchNodeEvent16(Node* node, System* system, const Rect* rect, const Nod
         }
         return false;
     }
-    // Every other class in this tree keeps Node's own +A0, the shared `return false` at 455410. The
-    // remaining overrides belong to PathNode/StackPathNode (836A80), whose typed suffix is incomplete.
+    // Every other class in this tree keeps Node's own +A0, the shared `return false` at 455410.
     return false;
 }
 bool dispatchNodeEvent13(Node*, System*, const Rect*, const NodeState*)

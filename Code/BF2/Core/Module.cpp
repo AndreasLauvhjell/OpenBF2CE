@@ -9,6 +9,18 @@
 #include "EventManager.h"                  // registerEvent (vtable +0x34) and the eventManager global
 #include "ConsoleObjects.h"
 #include <list>
+#if !DEDICATED
+#include "ClassManager.h"
+#include "System.h"
+#include "SystemInfo.h"
+#include "StringUtil.h"
+#include "../Memory/Status.h"
+#include "../GeomMisc/IDebugTextDrawer.h"
+#include <cstring>
+#if !defined(_MSC_VER) || !defined(_M_IX86)
+#include "../Platform/X87Compat.h"
+#endif
+#endif
 
 // Uses the shared typed console registry; all declarations must agree across translation units.
 
@@ -18,6 +30,9 @@ namespace hfe {
 // Register addresses of the typed singleton globals; keep declaration types consistent across translation units.
 class System;
 extern System* g_system;              // ds:0x8AC0D20 - attested as _ZN4dice3hfe8g_systemE,
+#if !DEDICATED
+extern ClassManager* classManager;
+#endif
 
 extern IBase* profiler;               // ds:0x8ABBCAC
 extern IBase* debugCounterManager;    // ds:0x8AC86EC
@@ -137,8 +152,98 @@ bool Module::init()
 
 #undef REGISTER_CORE_EVENT
 
+#if !DEDICATED
+namespace {
+int fpuErrorsPerSecond;       // BF2.exe 9FFA5C
+double nextFpuReport;         // BF2.exe 9FFA60
+bool memoryInfoEnabled;       // BF2.exe 9FF9B8
+
+// [INFERRED] Class name; the sole slot in BF2.exe vtable 0x0090D078.
+class MemoryInfoDrawerListener : public IEventListener
+{
+public:
+    // BF2.exe 0x0068CF40. Category, node and user data are deliberately ignored.
+    void handleEvent(EventCategory, unsigned int id, EventNode*, void*) override
+    {
+        if (id == 0xDEADBEEF && memoryInfoEnabled) {
+            drawMemoryInfo();
+            frameEventManager->postEventNextUpdate(ECCore, 0xDEADBEEF, 0);
+        }
+    }
+} memoryInfoDrawerListener;   // BF2.exe 978DF0
+}
+
+// BF2.exe 0x0068CC08. [INFERRED] Name; CL is compared with the old enabled flag.
+void __fastcall enableMemoryInfo(bool enabled)
+{
+    if (enabled == memoryInfoEnabled) return;
+    if (!memoryInfoEnabled) {
+        memoryInfoEnabled = true;
+        frameEventManager->registerEventHandler(ECCore, &memoryInfoDrawerListener, 0);
+        frameEventManager->postEvent(ECCore, 0xDEADBEEF, 0, 0.0f);
+    } else {
+        frameEventManager->unregisterEventHandler(ECCore, &memoryInfoDrawerListener);
+        memoryInfoEnabled = false;
+    }
+}
+
+// BF2.exe 0x0068CF71. [INFERRED] Name and placement; caller 68CF57 prepares no receiver or arguments.
+void drawMemoryInfo()
+{
+    geom::IDebugTextDrawer* drawer = static_cast<geom::IDebugTextDrawer*>(
+        classManager->getSingleton(std::string("DebugTextDrawer")));
+    if (!drawer) return;
+    // Precision limit: retail 433121 FDIVP returns a PC24 time for both the
+    // 68CFB9 comparison and 68CFD1 addend. System currently returns a full double,
+    // so this comparison is unrounded and the addition can round twice. Keep
+    // that discrepancy documented here; retail never enables this overlay.
+    if (g_system->getWallClockTime() > nextFpuReport) {
+#if !defined(_MSC_VER) || !defined(_M_IX86)
+        nextFpuReport = bf2x87::storeDouble(bf2x87::add(
+            bf2x87::wideExact(g_system->getWallClockTime()), bf2x87::wide(1.0)));
+#else
+        // FADD then FSTP qword, under the client's active x87 precision control.
+        const double now = g_system->getWallClockTime();
+        const double one = 1.0;
+        double deadline;
+        __asm {
+            fld now
+            fadd one
+            fstp deadline
+        }
+        nextFpuReport = deadline;
+#endif
+        g_system->resetFpuErrorCount();
+        fpuErrorsPerSecond = g_system->getFpuErrorCount();
+    }
+    drawer->drawText(10, 0, formatString("Application memory usage:%uMB",
+                                         systemInfo()->getMemoryUsage() >> 20));
+    drawer->drawText(10, 10, formatString("FPU errors per sec:%d", fpuErrorsPerSecond));
+    // Retail imports memory::getStatus(const char*) through IAT 87F63C with null.
+    // Issue #7's native heap boundary shares only the Final metadata here.
+    char* cursor = memory::statusText();
+    int y = 20;
+    while (*cursor) {
+        char* first = cursor;
+        if (*cursor) {
+            while (*cursor && *cursor != '\n') ++cursor;
+            if (*cursor) { *cursor = 0; ++cursor; }
+        }
+        char line[200];
+        std::strncpy(line, first, 198);
+        line[199] = 0;
+        drawer->drawText(10, y, std::string(line));
+        y += 15;
+    }
+}
+#endif
+
+// BF2.exe 0x0068CF26.
 bool Module::close()
 {
+#if !DEDICATED
+    enableMemoryInfo(false);                         // BF2.exe 0x0068CF26
+#endif
     consoleObjects()->unregisterConsoleObjects(coreConsoleObjectList());
     return true;
 }

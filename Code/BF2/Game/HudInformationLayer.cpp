@@ -7,6 +7,7 @@
 #include "../Core/ClassManager.h"
 #include "../Core/SmartItf.h"
 #include "../Core/Ids.h"
+#include "../Math/Math.h"
 #include "../Menu/BF2HudManager.h"
 #include "../Menu/Bf2MenuMapNode.h"
 #include "../Menu/HudAmmo.h"
@@ -294,6 +295,13 @@ void HudInformationLayer::setCloseToControlPointTeam(int team)
     m_state.CPInterfaceEnabled = false;
 }
 
+// BF2.exe 0x00464230; caller 465C16 passes this and the computed level.
+void HudInformationLayer::sendTicketLevelMessage(int level)
+{
+    game->localGameInfoMessage(static_cast<TargetChannel>(14),
+        formatString("AUTO_RULES_ticketlevel_%i", level));
+}
+
 // . Events2..51,53..69 and every out-of-range ID do nothing.
 // BF2.exe 0x00465B50.
 void HudInformationLayer::handleHudEvent(unsigned int id, EventNode*, void* data)
@@ -312,11 +320,8 @@ void HudInformationLayer::handleHudEvent(unsigned int id, EventNode*, void* data
         if (team < 1 || team > 2 || team != m_state.PlayerTeam) break;
         const int state = static_cast<world::IScoreManager*>(world::scoreManager)
             ->getTeamScore(team)->m_ticketState;
-        // PE464640 adds10 for every negative input, including negative multiples.
-        const int level = state >= 0 ? state % 10 : 10 + state % 10;
-        if (level)
-            game->localGameInfoMessage(static_cast<TargetChannel>(14),
-                formatString("AUTO_RULES_ticketlevel_%i", level));
+        const int level = signedModulo(state, 10);
+        if (level) sendTicketLevelMessage(level);
         break;
     }
     case 70: {

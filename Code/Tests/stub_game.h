@@ -150,7 +150,6 @@ public:
 // which it never declares.
 void bf2ExitCallback(void*);            // _ZN4dice3hfe15bf2ExitCallbackEPv
 void atIncLoadCallback();               // _ZN4dice3hfe17atIncLoadCallbackEv
-bool HandleCommandHookPB(const char*, int);  // signature (char const*, int), cited
 
 // Called by init(); PunkBuster server SDK.
 void PbServerInitialize();

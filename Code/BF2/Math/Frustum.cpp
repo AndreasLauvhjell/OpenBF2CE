@@ -4,11 +4,12 @@
 
 // Frustum setup and intersection queries.
 
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../Platform/X87Compat.h" // [CHOSEN, not recovered]
+#if !defined(_MSC_VER)
+#include "../Platform/X87Compat.h"
 #endif
 #include "Frustum.h"
 #include "PortableX87.h"
+#include "FrustumPerspectiveArithmetic.h"
 #include "../Core/Debug.h"
 
 #include <cfloat>
@@ -25,6 +26,9 @@ namespace {
 // degenerate -> zero).
 inline void normalizePlaneNormal(Vec3& n)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    frustum_perspective_arithmetic::normalize(n);
+#else
     const float lengthSq = n.z * n.z + n.y * n.y + n.x * n.x;
     if (std::fabs(lengthSq - 1.0f) >= 1.1920929e-07f)
     {
@@ -38,6 +42,7 @@ inline void normalizePlaneNormal(Vec3& n)
             n.x = 0.0f; n.y = 0.0f; n.z = 0.0f;
         }
     }
+#endif
 }
 } // namespace
 
@@ -86,6 +91,21 @@ Frustum& Frustum::operator=(const Frustum& other)
 // ELF 0x494270.
 void Frustum::setPerspective(float fov, float aspect, float nearDist, float farDist, const Mat4& m)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real fovValue=bf2x87::wide(frustum_perspective_arithmetic::load(fov));
+    const bf2x87::Real aspectValue=bf2x87::wide(frustum_perspective_arithmetic::load(aspect));
+    m_fov=bf2x87::store(fovValue);
+    const bf2x87::Real liveHalf=bf2x87::mul(fovValue,bf2x87::wide(.5f));
+    m_aspect=bf2x87::store(aspectValue);
+    const float nearCopy=frustum_perspective_arithmetic::load(nearDist);
+    const bf2x87::Real horizontal=bf2x87::div(liveHalf,aspectValue); // ELF 083B0E0E / 004942C2
+    m_nearDist=nearCopy;
+    const float farCopy=frustum_perspective_arithmetic::load(farDist);
+    m_type=0;
+    m_farDist=farCopy;
+    const float halfFovA=bf2x87::store(horizontal); // ELF 083B0E2B / 004942F7
+    const float halfFov=bf2x87::store(liveHalf); // ELF 083B0E4B / 004942FD
+#else
     m_fov = fov;                                                 // +0x1CC
     const float halfFov = fov * 0.5f;
     m_aspect = aspect;                                           // +0x1D0
@@ -93,21 +113,32 @@ void Frustum::setPerspective(float fov, float aspect, float nearDist, float farD
     m_type = 0;                                                  // +0x1E4
     m_farDist = farDist;                                         // +0x1E0
     const float halfFovA = halfFov / aspect;
-#if !DEDICATED || defined(_MSC_VER)
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    const float sinA = bf2x87::libSinfStored(halfFovA); // ELF calls 00494300 / 083B0E4E
+    const float cosA = bf2x87::libCosfStored(halfFovA); // ELF calls 0049431C / 083B0E6A
+    const float sinB = bf2x87::libSinfStored(halfFov); // ELF calls 0049432A / 083B0E78
+    const float cosB = bf2x87::libCosfStored(halfFov); // ELF calls 00494346 / 083B0E94
+#else
     // BF2.exe 0x006DD18E/0x006DD1A9; RendDX9 0x1007A4BE/0x1007A4D9.
     float sinA, cosA, sinB, cosB;
     bf2x87::trig(halfFovA, sinA, cosA);
     bf2x87::trig(halfFov, sinB, cosB);
-#else
-    const float sinA = std::sin(halfFovA), cosA = std::cos(halfFovA);
-    const float sinB = std::sin(halfFov),  cosB = std::cos(halfFov);
 #endif
 
     // planes 4 / 5: near and far, in view space
     m_planes[4].normal.x = 0.0f; m_planes[4].normal.y = 0.0f; m_planes[4].normal.z = -1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    m_planes[4].d=bf2x87::store(-bf2x87::add(bf2x87::mul(bf2x87::wide(-1),bf2x87::wide(nearDist)),bf2x87::wide(0)));
+#else
     m_planes[4].d = -(-1.0f * nearDist + 0.0f);
+#endif
     m_planes[5].normal.x = 0.0f; m_planes[5].normal.y = 0.0f; m_planes[5].normal.z = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    m_planes[5].d=bf2x87::store(-bf2x87::add(bf2x87::wide(farDist),bf2x87::wide(0)));
+#else
     m_planes[5].d = -(farDist + 0.0f);
+#endif
 
     // planes 0..3: the four side planes, each normalized in place, d = -(n . origin) = 0
     m_planes[0].normal.x = -cosA; m_planes[0].normal.y = 0.0f;  m_planes[0].normal.z = -sinA;
@@ -134,6 +165,10 @@ void Frustum::setPerspective(float fov, float aspect, float nearDist, float farD
         m_planeOutcodes[i] = static_cast<int>((bits[0] >> 31)
             | ((bits[1] >> 30) & 2u) | ((bits[2] >> 29) & 4u));
     }
+#if DEDICATED && !defined(_MSC_VER)
+    frustum_perspective_arithmetic::copy(m_transformation,m);
+    frustum_perspective_arithmetic::center(m_center,m,nearDist,farDist);
+#else
     m_transformation = m;                                        // +0x174..+0x1B0
     // the centre: the matrix applied to (0, 0, (near + far) / 2)
     const float cy = 0.0f;
@@ -141,6 +176,7 @@ void Frustum::setPerspective(float fov, float aspect, float nearDist, float farD
     m_center.x = m.m[4] * cy + m.m[0] * 0.0f + m.m[8] * cz + m.m[12];
     m_center.y = m.m[9] * cz + m.m[5] * cy + m.m[1] * 0.0f + m.m[13];
     m_center.z = cz * m.m[10] + cy * m.m[6] + 0.0f * m.m[2] + m.m[14];
+#endif
     updateSecondarySizes();
 }
 
@@ -238,11 +274,11 @@ void Frustum::setOrtho(float width, float height, float nearDist, float farDist,
     m_boundingRadius = static_cast<float>(midpoint);
     m_boundingRadiusSq = static_cast<float>(midpoint * midpoint);
     m_center.x = m_center.y = 0.0f;
-    m_center.z = static_cast<float>(midpoint);
+    m_center.z = bf2x87::store(midpoint); // ELF 083B1754 fstps
     const bf2x87::Real x = m_center.x, y = m_center.y, z = m_center.z;
-    m_center.z = static_cast<float>(m.m[10] * z + m.m[6] * y + m.m[2] * x + m.m[14]);
-    m_center.y = static_cast<float>(m.m[9] * z + m.m[5] * y + m.m[1] * x + m.m[13]);
-    m_center.x = static_cast<float>(m.m[0] * x + m.m[4] * y + m.m[8] * z + m.m[12]);
+    m_center.z = bf2x87::store(m.m[10] * z + m.m[6] * y + m.m[2] * x + m.m[14]); // ELF 083B17CD
+    m_center.y = bf2x87::store(m.m[9] * z + m.m[5] * y + m.m[1] * x + m.m[13]); // ELF 083B17CA
+    m_center.x = bf2x87::store(m.m[0] * x + m.m[4] * y + m.m[8] * z + m.m[12]); // ELF 083B17C2
 #else
     const long double midpoint = (static_cast<long double>(nearDist) + farDist) * 0.5L;
     m_boundingRadius = static_cast<float>(midpoint);

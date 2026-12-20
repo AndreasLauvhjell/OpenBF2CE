@@ -526,7 +526,7 @@ bool ProfileManager::createOnlineAccount(const std::string& nick, const std::str
         reportError(std::string("serveroffline"), true);
         return false;
     }
-    gpSetCallback(&m_connection, GP_ERROR, &profileManagerGPError, this);
+    installErrorCallback();
 
     std::vector<OnlineProfileEntry> registered;
     if (gpGetUserNicks(&m_connection, email.c_str(), password.c_str(), GP_BLOCKING,
@@ -603,6 +603,12 @@ bool ProfileManager::setProfileInformation(const ProfileInformation& value)
     gpSetInfod(&m_connection, GP_BIRTHDAY, value.birthDay, value.birthMonth, value.birthYear);
     update();                                                              // virtual +0x48
     return true;
+}
+
+// BF2.exe 0x004A4C60; name [INFERRED]. The caller ignores the SDK status.
+void ProfileManager::installErrorCallback()
+{
+    gpSetCallback(&m_connection, GP_ERROR, &profileManagerGPError, this);
 }
 
 // Logs in by email after resolving its unique nicknames. Uses the requested nickname

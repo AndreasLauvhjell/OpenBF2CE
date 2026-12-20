@@ -12,11 +12,13 @@
 #include "../Math/LocalBoundingBox.h"
 #include "../Math/Vec3.h"
 #include "Bsp.h"                                 // Bsp / BspNode::Face / BspV8 - the query trees
+#include "CollisionMeshTemplate.h"
 
 namespace dice {
 namespace hfe {
 
 namespace io { class IStream; class INonlinearStream; }
+namespace geom { class IGeometry; }
 
 namespace world {
 
@@ -29,7 +31,7 @@ struct CollisionFace
 };
 
 // One collision layer's geometry, vertices, bounds, BSP, and debug resources.
-struct CollisionLod
+struct CollisionMeshTemplate::Lod
 {
     /* 0x00 */ std::vector<CollisionFace> faces;         // 8-byte elements
     /* 0x0C */ std::vector<Vec3> vertices;               // (IDB: vertexVec3End/vertexVec3 - the
@@ -41,11 +43,11 @@ struct CollisionLod
                                                          //   its dirty byte is the ctor's
                                                          //   `gap7C[16] = 1`
     /* 0xA8 */ float maxBoundingRadius;                  // Set from boundingBox.m_radiusFromOrigin after load.
-// [RETIRE-WHEN: COLLISION-DEBUG-GEOMETRY-TYPE] Replace these IBase prefixes with the
-// complete geometry interface when available. Their release slot is confirmed on both ports.
-    /* 0xAC */ IBase* debugMesh;                        // [INFERRED name], ctor null
-    /* 0xB0 */ IBase* dwordB0;
-    /* 0xB4 */ IBase* dwordB4;                          // [UNRESOLVED descriptive names]
+// [RETIRE-WHEN: COLLISION-DEBUG-GEOMETRY-TYPE] Replace the named raw adapters with the
+// complete geometry interface when its methods and both image tables are verified.
+    /* 0xAC */ geom::IGeometry* debugMesh;              // [INFERRED name], ctor null
+    /* 0xB0 */ geom::IGeometry* dwordB0;
+    /* 0xB4 */ geom::IGeometry* dwordB4;                // [UNRESOLVED descriptive names]
     /* 0xB8 */ unsigned short* faceAdjacency;            // (IDB: someBuffer) v10+: three u16 per
                                                          //   face - the neighbour across each edge
                                                          //   (getAdjacentCollisionFaceIndices reads
@@ -60,8 +62,16 @@ struct CollisionLod
                                                          //   fills: vertex-index pairs (v0,v1,
                                                          //   v1,v2, v2,v0) of every col1 face
                                                          //   steeper than the edge threshold
-    CollisionLod();
-    ~CollisionLod(); // ELF inlined in template D1 / PE 0x6BFAA0: adjacency, then members
+    // ELF 0x083A9740 (weak): maxBoundingRadius is left untouched.
+    Lod()
+    {
+        debugMesh = dwordB0 = dwordB4 = 0;
+        faceAdjacency = 0;
+    }
+    // ELF 0x0839EE12 / PE 0x6BFAA0: adjacency, then automatic member teardown.
+    // BF2.exe 0x00703EF0; bf2_w32ded.exe 0x006BFAA0.
+    // Debug references are released separately by destroyDebugMeshes.
+    ~Lod() { delete[] faceAdjacency; }
 };
 
 // 32 bytes: the per-geometry Lod list plus the col-layer remap.

@@ -51,10 +51,12 @@ int main(int argc, char** argv)
         return 0;
     }
     require(win32::hasSoundDevice(), "OpenAL default output probe");
-    const char* names[] = { "OpenAL32.dll", "BF2OpenAL.dll" };
+    // The system library is optional and its provenance is checked separately by
+    // openal_loader_runtime.py without opening any device.
+    const char* names[] = { "BF2OpenAL.dll", "bf2openal.DLL" };
     for(const char* name : names)
     {
-        require(loadOpenAL(name), "Windows library name maps to native OpenAL");
+        require(loadOpenAL(name), "Bundled library name maps to native OpenAL");
         ALCdevice* device = alc_OpenDevice(NULL);
         require(device != NULL, "OpenAL device opens");
         ALCcontext* context = alc_CreateContext(device, NULL);

@@ -40,6 +40,7 @@ UAVVehicle::UAVVehicle(const UAVVehicleTemplate* objectTemplate)
     m_template = objectTemplate;                  // +0x13C
 }
 
+// BF2.exe 0x005C5D20; dedicated PE 0x005651C0; ELF D0 0x081CC980.
 UAVVehicle::~UAVVehicle() {}
 
 // Notifies teammates that the UAV is gone, cancels pending messages and destroys the object.

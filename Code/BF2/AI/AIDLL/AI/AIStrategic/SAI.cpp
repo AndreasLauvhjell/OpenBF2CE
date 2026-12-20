@@ -1,8 +1,10 @@
 // Strategic simulation and supporting statistics.
-// [RETIRE-WHEN: aidll-02-skeleton] chooseStrategy's body is recovered; remove this note after
-// the coordinator validates strategy loading and selection at runtime.
+// [RETIRE-WHEN: aidll-02-skeleton] Validate strategy loading and selection at runtime.
 
 #include "SAI.h"
+#include "../../../../Platform/X87Compat.h"
+#include "../AIUtils/TimerArithmetic.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 
 #include <cmath>
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF 0x330020,
@@ -170,6 +172,15 @@ EnemyStatistics::~EnemyStatistics()
 // entry sample count for every bucket. Integer counts are accumulated as floats.
 void EnemyStatistics::sample(float* strength, int* count)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real total=bf2x87::wide(static_cast<float>(m_samples))+bf2x87::wide(m_weight);
+    for (unsigned int i=0;i<m_size;++i) {
+        m_strength[i]=squad_tick_arithmetic::sampleOld(static_cast<float>(m_samples),total,m_strength[i]);
+        m_strength[i]=squad_tick_arithmetic::sampleObservation(m_weight,total,strength[i],m_strength[i]);
+        m_count[i]=squad_tick_arithmetic::sampleOld(static_cast<float>(m_samples),total,m_count[i]);
+        m_count[i]=squad_tick_arithmetic::sampleObservation(m_weight,total,static_cast<float>(count[i]),m_count[i]);
+    }
+#else
     const float samples = static_cast<float>(m_samples);
     const float total   = samples + m_weight;
 
@@ -182,6 +193,7 @@ void EnemyStatistics::sample(float* strength, int* count)
         m_count[i] = m_weight / total * static_cast<float>(count[i]) + m_count[i];
     }
 
+#endif
     ++m_samples;
 }
 
@@ -493,13 +505,13 @@ void SAI::update(double budget)
         // fall through
     case 0:
         m_int18C = 1;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 1:
         updateStrengths();
         m_int18C = 2;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 2:
@@ -507,7 +519,7 @@ void SAI::update(double budget)
         const bool next = !m_int1F4;
         clearStates(next ? m_stateB : m_stateA, next ? m_stateD : m_stateC);
         m_int18C = 3;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     }
@@ -517,7 +529,7 @@ void SAI::update(double budget)
         updateStates(next ? m_stateB : m_stateA, next ? m_stateD : m_stateC);
         m_int18C = 4;
         m_int1F4 = next;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     }
@@ -539,7 +551,7 @@ void SAI::update(double budget)
             return;
         prepareUpdate();
         m_int18C = 6;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     }
@@ -551,33 +563,33 @@ void SAI::update(double budget)
             checkCommanderUseArtillery();
         }
         m_int18C = 7;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 7:
         if (!m_flag1D1)
             chooseStrategy();
         m_int18C = 8;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 8:
         modifyStrategicObjectsTemperatures();
         m_int18C = 9;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 9:
         updateBotPositions();
         m_int18C = 10;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 10:
         if (!m_flag1D1)
             updateDistribution();
         m_int18C = 11;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 11:
@@ -589,21 +601,21 @@ void SAI::update(double budget)
             return;
         }
         m_int18C = 12;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 12:
         if (!m_flag1D1)
             distributeDefence();
         m_int18C = 13;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 13:
         if (!m_flag1D1)
             distributeAttack();
         m_int18C = 14;
-        if (timer->getUpdateTime() - start > budget * 0.95)
+        if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 14:
@@ -842,10 +854,19 @@ void SAI::setPlayerIsCommander(bool isCommander)
     {
         SquadManager::m_instance->unAssignSquads(m_side);
         const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+#if DEDICATED && !defined(_MSC_VER)
+        const auto minute = bf2x87::wide(now)+bf2x87::wide(60);
+        const auto ten = bf2x87::wide(now)+bf2x87::wide(10);
+        m_time68 = bf2x87::storeDouble(minute);
+        m_time70 = bf2x87::storeDouble(minute);
+        m_time78 = bf2x87::storeDouble(minute);
+        m_time80 = bf2x87::storeDouble(ten);
+#else
         m_time68 = now + 60.0f;
         m_time70 = now + 60.0f;
         m_time78 = now + 60.0f;
         m_time80 = now + 10.0f;
+#endif
     }
     m_flag1D1 = isCommander;
 }
@@ -1453,15 +1474,27 @@ void SAI::updateStrengths()
             IPIUnit* unit = current->getUnit();
             if (unit->isOccupied())
             {
+#if DEDICATED && !defined(_MSC_VER)
+                const bf2x87::Real returnedSecurity=current->getSecurity(); // ELF 0032EDAD: retained through all six accumulations.
+#else
                 const float security = current->getSecurity();
+#endif
                 for (int category = 0; category != 6; ++category)
                 {
                     // Both shipped x87 paths retain the product through the add before storing
                     // float. Widen explicitly so modern SSE does not round the product early.
+#if DEDICATED && !defined(_MSC_VER)
+                    strengths[category]=bf2x87::store(returnedSecurity*bf2x87::wide(unit->getBattleStrengths()[category])
+                        +bf2x87::wide(strengths[category])); // ELF 0032EDC3..0032EDD1
+#else
                     strengths[category] = static_cast<float>(
                         static_cast<double>(security) * unit->getBattleStrengths()[category]
                         + strengths[category]);
+#endif
                 }
+#if DEDICATED && !defined(_MSC_VER)
+                const float security=bf2x87::store(returnedSecurity); // ELF 0032EDDF precedes the strength-type callback.
+#endif
                 const int category = current->getPhysical()->getStrengthType();
                 counts[category] += security;
             }
@@ -1510,7 +1543,11 @@ void SAI::updateStates(float* a, float* b)
     b[15] = static_cast<float>(now);
     StrategyContainer* const end = m_strategies.empty()
         ? m_strategies.data() : m_strategies.data() + m_strategies.size();
+#if DEDICATED && !defined(_MSC_VER)
+    a[16]=m_activeStrategy==end?0.f:bf2x87::store(bf2x87::wide(now)-bf2x87::wide(m_activeStrategy->m_startTime)); // ELF 0032CEC7..0032CED3.
+#else
     a[16] = m_activeStrategy == end ? 0.0f : static_cast<float>(now - m_activeStrategy->m_startTime);
+#endif
     b[16] = 0.0f;
     a[17] = static_cast<float>(m_list1BC.size());
     a[18] = static_cast<float>(m_list1B8.size());
@@ -1893,9 +1930,18 @@ void SAI::chooseStrategy()
     if (!changed)
     {
         const float limit = m_activeStrategy->strategy->m_f20;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 00329C9B..00329CBC: the power, difference, doubling and scale
+        // remain live until the double threshold store before the timer call.
+        using namespace bf2x87;
+        const Real p = libPowf(0.5f, static_cast<float>(m_activeStrategy->m_i0C)); // ELF 00329C9B
+        const Real d = sub(wide(0.5f), p);
+        const double threshold = storeDouble(mul(add(add(d, d), wide(1)), wide(limit)));
+#else
         const float p = powf(0.5f, static_cast<float>(m_activeStrategy->m_i0C));
         const float d = 0.5f - p;
         const double threshold = ((d + d) + 1.0f) * limit;
+#endif
         const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
         if (!(now - m_activeStrategy->m_startTime >= threshold))
             return;
@@ -1941,8 +1987,16 @@ void SAI::changeStrategy(std::vector<StrategyContainer>::iterator& it)
             m_bots[*unit]->free(*object, false, unit, this);
     }
     StrategyContainer* const active = m_activeStrategy;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 003297C6..003297DB: capture the active record before the clock
+    // callback, then write its flag and float time after the callback returns.
+    const double start=static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    active->m_i0C=1;
+    active->m_startTime=bf2x87::store(bf2x87::wide(start));
+#else
     active->m_i0C = 1;
     active->m_startTime = static_cast<float>(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime());
+#endif
 }
 
 // ELF 0x32FDF0. The occupied-set erase uses find() unchecked, as shipped.
@@ -2119,6 +2173,15 @@ void SAI::updateDistribution()
         AIStrategicObjectManager::getInstance()->getStrategicObjects();
     float attackSum = 0.0f;
     float defenceSum = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 00329EAF..00329EBD captures the bot manager for all four traversals.
+    const auto currentUnit=[bots=IBotManager::instance](unsigned int id)->IPIUnit* {
+        Bot* const bot=bots->getBotFromId(id);
+        InformationManager* const registry=informationManager; // 0032A0E1 precedes 0032A0E8; repeated in each traversal.
+        Information* const information=registry->getInformation(bot->getCurrentEquipment());
+        return information?information->getUnit():nullptr;
+    };
+#endif
     m_flag1CE = false;
     m_intD8 = 0;
     m_intDC = 0;
@@ -2213,6 +2276,7 @@ void SAI::BotInfo::assign(std::set<int>::iterator& it, bool attacker, SAI* sai)
     sai->m_assignedBots.insert(m_bot->getBotId());
 }
 
+// ELF 0x32F660.
 void SAI::BotInfo::removeAssigned(AIStrategicObject* object, std::set<int>::iterator& it, bool release, SAI* sai)
 {
     object->getAssignedUnits(sai->m_side).erase(it++);
@@ -2223,7 +2287,8 @@ void SAI::BotInfo::removeAssigned(AIStrategicObject* object, std::set<int>::iter
     else
     {
         AIStrategicObject* const current = AIStrategicObjectManager::getInstance()->getStrategicObject(m_currentlyOccupiedSquare);
-        if (current->isAttack(sai->m_side))
+        // The removed assignment determines the role; current receives the registration.
+        if (object->isAttack(sai->m_side))
             current->registerAvailableAttacker(m_bot->getBotId(), sai->m_side);
         else
             current->registerAvailableDefender(m_bot->getBotId(), sai->m_side);
@@ -2234,8 +2299,15 @@ void SAI::BotInfo::removeAssigned(AIStrategicObject* object, std::set<int>::iter
 
 int SAI::BotInfo::setLastOrderedSquare(int square)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 00330000..00330005 stores the square before narrowing the timestamp.
+    const double time = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    m_lastOrderedSquare = square;
+    m_double14 = time;
+#else
     m_double14 = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     m_lastOrderedSquare = square;
+#endif
     return square;
 }
 
@@ -2426,11 +2498,21 @@ void SAI::categoryDistributeDefence(const std::vector<AIStrategicObject*>& objec
     for (; it != squares.end(); ++it)
     {
         ++rank;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0032B653/70 repeats the count lookup. The 0032B684
+        // product reaches FUCOMIP at 0032B68F without a float store.
+        if(rank==m_activeStrategy->strategy->getNumberOfDefences()*2)
+            threshold=it->m_value;
+        else if(rank>m_activeStrategy->strategy->getNumberOfDefences()*2 &&
+                bf2x87::wide(threshold)*bf2x87::wide(.9f)>bf2x87::wide(it->m_value))
+            break;
+#else
         const unsigned int keep = m_activeStrategy->strategy->getNumberOfDefences() * 2;
         if (rank == keep)
             threshold = it->m_value;
         else if (rank > keep && threshold * 0.9f > it->m_value)
             break;
+#endif
     }
     while (it != squares.end())
     {

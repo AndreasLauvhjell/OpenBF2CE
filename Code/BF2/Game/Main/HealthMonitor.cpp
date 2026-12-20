@@ -60,8 +60,8 @@ void HealthMonitor::sampleFrame()
         return;
 
 #if !defined(_MSC_VER)
-    // [CHOSEN, not recovered] Keep the unspilled x87 division until its float store.
-    m_fps.sample(static_cast<float>(bf2x87::Real(1.0L) / bf2Engine->frameTime));
+    // ELF 08145219..08145224: divide before the float sample store.
+    m_fps.sample(bf2x87::store(bf2x87::Real(1.0L) / bf2Engine->frameTime));
 #else
     m_fps.sample(static_cast<float>(1.0L / bf2Engine->frameTime));
 #endif
@@ -135,7 +135,11 @@ template<> std::ostream& operator<<(std::ostream& out, const running_average<flo
 #endif
     const Sum sum = std::accumulate(average.samples.begin(),
         average.samples.begin() + average.count, Sum(0.0L));
+#if !defined(_MSC_VER)
+    const double mean = bf2x87::storeDouble(sum / Sum(average.count)); // ELF 081464DE fstpl
+#else
     const double mean = static_cast<double>(sum / Sum(average.count));
+#endif
     out << average.name << ": " << mean << " [l:"
         << *std::min_element(average.samples.begin(), average.samples.begin() + average.count)
         << "/h:" << *std::max_element(average.samples.begin(), average.samples.begin() + average.count)

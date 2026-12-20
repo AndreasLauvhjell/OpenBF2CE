@@ -70,6 +70,7 @@ class PlainReportFormatter : public ReportFormatter
 {
 public:
     PlainReportFormatter() : m_depth(0) {} // ELF 0x083C66F8..0x083C67F5
+    // BF2.exe 0x004561E0; dedicated PE 0x0043D510; ELF D0 0x083CAE20.
     virtual ~PlainReportFormatter() {} // ELF 0x083CADF0/0x083CAE20
 
     // ELF 0x083CAE60/0x083CAF00; resetting the buffer does not reset nesting depth or stream flags.
@@ -115,6 +116,7 @@ public:
         infoNode(name, text.str());
     }
 
+    // BF2.exe 0x004570E0; bf2_w32ded.exe 0x0043DC70.
     virtual void infoNode(const std::string& name, const std::string& value) // ELF 0x083CB230
     {
         m_report << name;
@@ -123,6 +125,7 @@ public:
         m_report << std::endl;
     }
 
+    // BF2.exe 0x00457150; bf2_w32ded.exe 0x0043DCE0.
     virtual void beginHeader(const std::string& name, const std::string& value) // ELF 0x083CB450
     {
         m_report << std::endl << name;
@@ -150,10 +153,11 @@ private:
     int m_depth;                // +0xEC
 };
 
+// ELF 0x083C656E..0x083C66F2 constructs the stream with in|out, like PlainReportFormatter.
 class XmlReportFormatter : public ReportFormatter
 {
 public:
-    // ELF 0x083C656E..0x083C66F2 constructs the stream with in|out, like PlainReportFormatter.
+    // BF2.exe 0x00455940; bf2_w32ded.exe 0x0043D0B0: scalar deleting forms.
     virtual ~XmlReportFormatter() {} // ELF 0x083CA1B0/0x083CA1E0
     virtual void beginReport() // ELF 0x083CA220, data 0x088D1478..0x088D1B60
     {

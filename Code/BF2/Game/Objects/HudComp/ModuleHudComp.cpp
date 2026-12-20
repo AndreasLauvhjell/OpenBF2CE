@@ -16,13 +16,12 @@ namespace dice { namespace hfe { namespace world {
 namespace {
 const char* const hudCompConsoleTag = "world.hudComp"; // PE9E8940 / ELF8B0CC84
 
-// PE8525C6 installs these defaults before the first generated constructor.
-BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
-
 // [PLATFORM] The ELF contains list 0x8B0CC84 and HudCompModule::init (0x8748DE0),
 // but dedicated initModules (0x813B120) never constructs that module: no registration.
 // The dedicated PE omits the list and module construction. Clients register the list.
 #if !DEDICATED || !defined(_WIN32)
+// PE8525C6 installs these defaults before the first generated constructor.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 
 // BF2.exe 5846DC..58BEF7: 92 generated bindings. The ordinary rows use the
 // shared generator's get/set or fixed-arity method bodies. All 92 tables also
@@ -95,7 +94,6 @@ const std::string& vehicleHudAbilityIcon()
             T parameter(value); \
             auto* selected = (receiver);
 #endif
-
 #define HUD_PROPERTY(fnName, T, receiver, setFn, getFn)                                           \
 class BF2_CC_NAME : public ConsoleObjectBaseImpl                                                  \
 {                                                                                                 \
@@ -332,6 +330,7 @@ HUD_PROPERTY(helpHud.lowAmmoHelpSoundKey, std::string, activeHelpHud(), setLowAm
 #undef HUD_PROPERTY
 #undef HUD_PARAMETER_AND_RECEIVER
 #undef HUD_CC_TAIL
+
 StrategicObjectCompTemplate* activeStrategicObject()
 {
     return static_cast<StrategicObjectCompTemplate*>(

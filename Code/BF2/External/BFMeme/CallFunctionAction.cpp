@@ -11,6 +11,9 @@ CallFunctionAction::~CallFunctionAction() {}                     // 835660, shar
 // BF2.exe 0x00834A50
 TypeDescriptor* CallFunctionAction::getClassType()
 {
+    // BF2.exe 0x008349E0 addInstance.
+    // BF2.exe 0x008349F0 removeInstance.
+    // BF2.exe 0x00834A00 getInstanceCount.
     static ClassTypeDescriptor<CallFunctionAction, Action> type("dice::meme::CallFunctionAction");
     return &type;
 }

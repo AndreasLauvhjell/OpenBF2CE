@@ -329,12 +329,19 @@ extern "C" int bf2ClientCheckMain(int, char**)
     // ELF 8440391..844055C: the recording flag appends raw lines without expansion.
     // This handler does not set the flag; console::Parser has separate while setup.
     console.m_currentLevel->m_unknown18 = true;
+    // BF2.exe 69EE91..69EE9F / ELF 843EE38..843EE4B skips mixed-case comments first.
+    CHECK(line("  ReM\tignored") == 1 && console.m_currentLevel->m_lines1C.empty());
     CHECK(line("while raw") == 1 && console.m_currentLevel->m_whileDepth == 1);
     CHECK(line("echo v_missing") == 1); // no argument expansion while recording
     CHECK(line("endWhile") == 1 && console.m_currentLevel->m_whileDepth == 0);
     CHECK(console.m_currentLevel->m_lines1C.front() == "while raw" &&
         console.m_currentLevel->m_lines1C.back() == "endWhile");
     CHECK(line("endWhile") == 2 && console.m_currentLevel->m_whileDepth == 0);
+    // BF2.exe 69F1E5..69F26B / ELF 8440391..8440554: append the outer delimiter,
+    // then fall through without clearing the recording flag or replaying the body.
+    CHECK(console.m_currentLevel->m_lines1C.size() == 4 &&
+        console.m_currentLevel->m_lines1C.back() == "endWhile" &&
+        console.m_currentLevel->m_unknown18);
     console.m_currentLevel->m_unknown18 = false;
     CHECK(console.decDepth());
     // ELF 844C4DD..844C517 / 844CB28..844CB59 passes access 7 for fullAccess

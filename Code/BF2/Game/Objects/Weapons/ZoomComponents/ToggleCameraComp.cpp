@@ -123,6 +123,7 @@ void ToggleCameraComp::enable()
         eventManager->postEvent(ECHud, 31, this, 0.0f);
 }
 
+// BF2.exe 0x00607800; dedicated PE 0x005A68F0.
 void ToggleCameraComp::toggle(TemplateMessage message)
 {
     if (message != static_cast<TemplateMessage>(7))

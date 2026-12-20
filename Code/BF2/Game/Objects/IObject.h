@@ -156,6 +156,10 @@ public:
     unsigned int getObjectId() const { return m_objectId; }
     unsigned int getFlags() const { return m_flags; }
     IObject* getParent() const { return m_parent; }
+#if !DEDICATED
+    const Mat4& getTransformation() const;
+    void setTransformation(const Mat4& transform);
+#endif
     IObject* getSibling() const { return m_sibling; }
     // NetworkManager::updateStateMasks tests it from outside the hierarchy
     // (the scopable include rule), and unlike Bundle/SimpleObject it is not a derived class.

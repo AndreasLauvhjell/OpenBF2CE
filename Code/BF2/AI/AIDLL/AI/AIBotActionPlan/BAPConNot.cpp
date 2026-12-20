@@ -13,7 +13,8 @@ namespace ai {
 BAPConNot::BAPConNot(BAPCondition* condition)
 {
     condition->mpOwner = this;
-    m_conditions.insert(m_conditions.end(), condition);
+    // ELF 0x1F4613..0x1F4630 / C1 0x1F4749..0x1F4766 uses header->next.
+    m_conditions.insert(m_conditions.begin(), condition);
 }
 
 // ELF 0x1F4780 (C2; C1 0x1F4850). Only the list's front is taken (owner set, appended).
@@ -52,7 +53,8 @@ void BAPConNot::addCondition(BAPCondition* condition)
     if (!m_conditions.empty())
         return;
     condition->mpOwner = this;
-    m_conditions.insert(m_conditions.end(), condition);
+    // ELF 0x1F4C99..0x1F4CB6 uses header->next; the list is necessarily empty.
+    m_conditions.insert(m_conditions.begin(), condition);
 }
 
 // ELF 0x1F4CC0.

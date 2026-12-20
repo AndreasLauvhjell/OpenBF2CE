@@ -1,5 +1,4 @@
-// Recovered from libaidll.so 1.5.3153 (ia-32); objdump listings with Ghidra cross-checks, ELF
-// addresses on every body. Static init: ELF 0x1DFB40 (the <iostream> guard object only).
+// Interception and steering towards a moving target. Evidence: libaidll.so 1.5.3153 (ia-32).
 
 #include "BAPARunOverObject.h"
 
@@ -11,6 +10,8 @@
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIPlanInterpreter/CarControl.h"
+#include "../AIUtils/RunOverArithmetic.h"
+#include "../AIUtils/TickArithmetic.h"
 #include "../Main/IAIPathfinding.h"
 #include "../../../../Math/Vec3.h"
 
@@ -35,7 +36,7 @@ BAPARunOverObject::~BAPARunOverObject()
 {
 }
 
-// ELF 0x1DF4D0 (listing; Ghidra cross-check). Without the bot's equipment it returns false and
+// ELF 0x1DF4D0. Without the bot's equipment it returns false and
 // leaves ok = true, done = false. Without the target's information, or when IAIPathfinding +0x8C
 // finds no clear line from the bot's last valid position to the target's (for the bot's vehicle
 // number), it is done. Otherwise the intercept point is the target's position advanced by its
@@ -66,8 +67,9 @@ bool BAPARunOverObject::execute(Bot* bot, bool& ok, bool& done)
     hit.y = 0.0f;
     hit.z = 0.0f;
     unsigned int polygon;
+    IAIPathfinding* const pathfinding = IAIPathfinding::instance;
     const int equipmentType = equipment->getUnit()->getEquipmentType();
-    if (!IAIPathfinding::instance->trace(ownValid.polygon, ownValid.island, mobile->getVehicleNumber(),
+    if (!pathfinding->trace(ownValid.polygon, ownValid.island, mobile->getVehicleNumber(),
                                          ownValid.position, targetValid.position, hit, polygon, equipmentType,
                                          -1, 0.0f, 5, 0))
     {
@@ -77,13 +79,27 @@ bool BAPARunOverObject::execute(Bot* bot, bool& ok, bool& done)
 
     const Vec3& own = equipment->getPosition();
     const Vec3& at = target->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+    const float distance = run_over_arithmetic::distance(at,own);
+#else
     const float dx = at.x - own.x;
     const float dy = at.y - own.y;
     const float dz = at.z - own.z;
     const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001DF788..001DF792: divide by the live magnitude, then spill both values.
+    const CoordinateScalar liveSpeed = mobile->getSpeedMagnitude();
+    const float speed = bf2x87::store(liveSpeed);
+    const float time = bf2x87::store(bf2x87::wide(distance) / bf2x87::wide(liveSpeed));
+#else
     const float speed = mobile->getSpeedMagnitude();
     const float time = distance / speed;
+#endif
     const Vec3& velocity = targetMobile->getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    const float refinedTime=run_over_arithmetic::refine(at,own,velocity,time,speed);
+#else
     Vec3 predicted;
     predicted.x = at.x + time * velocity.x;
     predicted.y = at.y + time * velocity.y;
@@ -92,7 +108,11 @@ bool BAPARunOverObject::execute(Bot* bot, bool& ok, bool& done)
     const float py = predicted.y - own.y;
     const float pz = predicted.z - own.z;
     const float refinedTime = std::sqrt(pz * pz + px * px + py * py) / speed;
+#endif
     const Vec3& velocity2 = targetMobile->getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 toIntercept=run_over_arithmetic::direction(at,own,velocity2,refinedTime);
+#else
     Vec3 intercept;
     intercept.x = refinedTime * velocity2.x + at.x;
     intercept.y = refinedTime * velocity2.y + at.y;
@@ -101,6 +121,7 @@ bool BAPARunOverObject::execute(Bot* bot, bool& ok, bool& done)
     toIntercept.x = intercept.x - own.x;
     toIntercept.y = intercept.y - own.y;
     toIntercept.z = intercept.z - own.z;
+#endif
     Vec2 direction;
     direction.x = 0.0f;
     direction.y = 0.0f;
@@ -113,9 +134,18 @@ bool BAPARunOverObject::execute(Bot* bot, bool& ok, bool& done)
     facing.x = 0.0f;
     facing.y = 0.0f;
     vec3ToVec2XZ(equipment->getFaceing(), facing);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001DF968..001DFAB4: live unit test, stored-square zero test, live reciprocal.
+    tick_arithmetic::carNormal(facing); // ELF SQRTF fallback 001DFABB
+#else
     bapinline::normalize(facing);
+#endif
     getNormal(facing, normal);
+#if DEDICATED && !defined(_MSC_VER)
+    const float angle=bf2x87::store(getSignedDiffAngleToDirWithNormal(facing,normal,direction)); // ELF 001DFA36
+#else
     const float angle = getSignedDiffAngleToDirWithNormal(facing, normal, direction);
+#endif
     ok = CarControl::controlTowardsDirection(equipment, equipment->getControlInfo(), mobile, physical, bot->getInput(),
                                              50.0f, 1.0f, angle, 1.0f, 1.0f) != 0;
     return true;

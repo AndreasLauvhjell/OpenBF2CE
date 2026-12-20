@@ -4,6 +4,7 @@
 // functions follow JCurve's (0x36EEE0..0x36F500) without a static-init block of their own.
 
 #include "SCurve.h"
+#include "CurveArithmetic.h"
 
 #include <cmath>       // isfinite - SCurve's guard
 
@@ -30,6 +31,9 @@ SCurve::~SCurve()
 // [PLATFORM] Uses the standard isfinite name for the original finite predicate.
 float SCurve::calculate(float x)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store(calculateExtended(x));
+#else
     if (!std::isfinite(x))
         return 0.0f;
     if (x >= 1.0f)
@@ -42,7 +46,15 @@ float SCurve::calculate(float x)
     const float frac   = scaled - static_cast<float>(index);
 
     return frac * curveValues[index + 1] + (1.0f - frac) * curveValues[index];
+#endif
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real SCurve::calculateExtended(float x)
+{
+    return curve_arithmetic::interpolate(x,curveValues);
+}
+#endif
 
 // 101 constants, transcribed.
 void SCurve::init()

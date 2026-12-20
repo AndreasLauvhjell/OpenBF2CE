@@ -882,6 +882,7 @@ bool BF2HudManager::onLevelLoaded()
 }
 
 // The singleton call is unconditional, then the shipped body returns true.
+// BF2.exe 0x0074F100; HudInformationLayer +0x50 is deactivateHud, with no argument.
 bool BF2HudManager::onLevelUnloaded()
 {
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->deactivateHud();

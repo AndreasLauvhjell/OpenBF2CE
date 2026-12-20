@@ -11,7 +11,8 @@ public:
     // 4E8150 (28 B). The first word is never written, as shipped.
     // BF2.exe 0x004E8150. [CHOSEN, not recovered] Plain value replacement documented by this header.
     explicit HudSquadInputValue(const int& value) : m_value(value) {}
-    // BF2.exe 0x004CBE60. [CHOSEN, not recovered] Plain value replacement documented by this header.
+    // [CHOSEN, not recovered] Plain value replacement documented by this header.
+    // The retail read passes through an excluded arithmetic dispatcher.
     int get() const { return m_value; }  // the inlined +4 read through 4CBE60
 private:
     std::uint32_t m_untouched;           // +0, never written

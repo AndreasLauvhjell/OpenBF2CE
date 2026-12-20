@@ -187,14 +187,14 @@ bool CDebugRoutingState::OutputFullState(CBF2VoipServerInstance* instance, unsig
     // [ROUTING BLOCK]: the server slot (64, printed as 255) when it has a name and a routing byte,
     // then every channel 0..63 with a routing byte.
     os << std::endl << std::endl << "[ROUTING BLOCK]" << std::endl << std::endl;
-    if (instance->m_playerNames[64][0] != 0 && instance->m_routing[64].m_flags != 0)
+    if (instance->m_playerNames[64][0] != 0 && instance->m_routing.players[64].m_flags != 0)
     {
         os << "Player: 255" << ", " << instance->m_playerNames[64];
-        writeRoutingFields(os, decodeRouting(instance->m_routing[64].m_flags));
+        writeRoutingFields(os, decodeRouting(instance->m_routing.players[64].m_flags));
     }
     for (int channel = 0; channel <= 63; ++channel)
     {
-        const unsigned char flags = instance->m_routing[channel].m_flags;
+        const unsigned char flags = instance->m_routing.players[channel].m_flags;
         if (flags == 0)
             continue;
         os << "Player: " << channel << ", " << instance->m_playerNames[channel];

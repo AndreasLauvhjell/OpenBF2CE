@@ -7,6 +7,7 @@
 // 0x8154163..0x8154404) comes from an included squad header, not from this file; it is not used here.
 
 #include "DemoSpectatorCamera.h"
+#include "../../Platform/X87Compat.h"
 
 #include "DemoRecorder.h"                     // isOpenForPlayback, tickResynced, demoConfig, stopCameraRecording
 #include "../IGame.h"                         // game->setSimulationRate (+0xE4), queryInterface
@@ -58,23 +59,55 @@ inline float mappedInput(const io::PlayerInput& input, io::PlayerInputMap index)
     return 0.0f;
 }
 
+} // anonymous namespace
+} } // dice::hfe
+
+namespace {
+using dice::hfe::Vec3;
+
 // ELF 0x8154690 (W) float lerp<float> and 0x8154630 (W) Vec3 lerp<Vec3> / PE 0x629DC0.
 // Both compute (1 - t) * a + t * b. They are instances of one anonymous-namespace template in the
 // ELF; the tree's Vec3 has no arithmetic operators, so the two instances are spelled as explicit
-// specializations [CHOSEN, not recovered].
+// specializations of the same recovered operations.
+// [CHOSEN, not recovered] Specialization spelling compensates for the missing Vec3 operators;
+// the arithmetic bodies below are the recovered operations, not a port-specific policy.
 template <class T> T lerp(T a, T b, float t);
 
+// ELF 0x08154690.
+// [CHOSEN, not recovered] Explicit specialization spelling; arithmetic follows the listing.
 template <> float lerp<float>(float a, float b, float t)
 {
+#if DEDICATED
+    // ELF keeps both products and the sum in x87 registers until the caller stores.
+    using namespace bf2x87;
+    const Real right = mul(wide(t), wide(b));
+    return store(add(right, mul(sub(wide(1.0f), wide(t)), wide(a))));
+#else
     return (1.0f - t) * a + t * b;
+#endif
 }
 
-template <> Vec3 lerp<Vec3>(Vec3 a, Vec3 b, float t)
+// ELF 0x08154630.
+// [CHOSEN, not recovered] Explicit specialization spelling in place of missing Vec3 operators.
+template <> Vec3 lerp<dice::hfe::Vec3>(Vec3 a, Vec3 b, float t)
 {
+#if DEDICATED
+    // ELF 0x08154648..0x0815467D: no binary32 temporary before the three stores.
+    using namespace bf2x87;
+    const Real weight = wide(t), s = sub(wide(1.0f), weight);
+    Vec3 result = {store(add(mul(s, wide(a.x)), mul(weight, wide(b.x)))),
+                   store(add(mul(s, wide(a.y)), mul(weight, wide(b.y)))),
+                   store(add(mul(s, wide(a.z)), mul(weight, wide(b.z))))};
+#else
+    // BF2.exe 0x629DC0..0x629E19, with the client's 24-bit precision control.
     const float s = 1.0f - t;
     Vec3 result = { s * a.x + t * b.x, s * a.y + t * b.y, s * a.z + t * b.z };
+#endif
     return result;
 }
+
+} // anonymous namespace
+namespace dice { namespace hfe { namespace {
 
 // [CHOSEN, not recovered] spelling of the identity fill the constructors and ensureCamerasCreated
 // expand: sixteen zero stores, then 1.0f on the diagonal (the tree's Mat4 has no such inline).

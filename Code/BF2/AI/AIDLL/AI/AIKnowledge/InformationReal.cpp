@@ -69,7 +69,12 @@ bool InformationReal::setTime(double time)
         if (physical)
         {
             physical->setTime(time);                                            // +4
+#if DEDICATED && !defined(_MSC_VER)
+            const float health=physical->getHealth(); // ELF 002DC7EB..002DC7EE reloads the unit afterwards.
+            m_unit->calculateStrMod(health);
+#else
             m_unit->calculateStrMod(physical->getHealth());                     // +5
+#endif
         }
     }
     setTimeOnPlugIns(time);
@@ -107,12 +112,12 @@ bool InformationReal::hasContact() const
 }
 
 // full security, whenever.
-float InformationReal::getSecurity(double /*time*/)
+CoordinateScalar InformationReal::getSecurity(double /*time*/)
 {
     return 1.0f;
 }
 
-float InformationReal::getSecurity()
+CoordinateScalar InformationReal::getSecurity()
 {
     return 1.0f;
 }
@@ -125,15 +130,51 @@ Vec3& InformationReal::getPosition()
 }
 
 // the height above the ground (AerialHeightMap) at the object.
-float InformationReal::getAltitude()
+CoordinateScalar InformationReal::getAltitude()
 {
     return AerialHeightMap::m_instance->getAltitude(m_object->getPosition());
 }
 
 // Returns the minimum sampled height above ground along direction.
 // Samples the start, then skips the first tenth-step; a zero direction samples only the start.
-float InformationReal::getAltitude(const Vec3& direction)
+CoordinateScalar InformationReal::getAltitude(const Vec3& direction)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    using R = bf2x87::Real;
+    // ELF 002DC95F..002DCAA9: root stores once; initial increments remain live.
+    const float length = bf2x87::store(bf2x87::rootFloat(
+        (wide(direction.y) * wide(direction.y) + wide(direction.x) * wide(direction.x))
+        + wide(direction.z) * wide(direction.z))); // ELF 002DC979; sqrtf fallback 002DCAA1
+    Vec3 probe = m_object->getPosition();
+    R lowest = wide(AerialHeightMap::m_instance->getAltitude(probe));
+    const R fraction = wide(1.0f) / wide(10.0f);
+    const R dx = wide(direction.x) * fraction, dy = wide(direction.y) * fraction,
+            dz = wide(direction.z) * fraction;
+    const Vec3 step = {bf2x87::store(dx), bf2x87::store(dy), bf2x87::store(dz)};
+    R travelled = wide(length) / wide(10.0f);
+    const float storedStep = bf2x87::store(travelled);
+    probe.x = bf2x87::store(dx + wide(probe.x));
+    probe.y = bf2x87::store(dy + wide(probe.y));
+    probe.z = bf2x87::store(dz + wide(probe.z));
+    if (wide(length) > travelled)
+    {
+        do
+        {
+            probe.x = bf2x87::store(wide(step.x) + wide(probe.x));
+            probe.y = bf2x87::store(wide(step.y) + wide(probe.y));
+            probe.z = bf2x87::store(wide(step.z) + wide(probe.z));
+            const float distance = bf2x87::store(travelled);
+            const float previous = bf2x87::store(lowest); // ELF 002DCA5D..002DCA60
+            const R altitude = wide(AerialHeightMap::m_instance->getAltitude(probe));
+            travelled = wide(distance) + wide(storedStep);
+            // FCMOVNBE selects previous only for an ordered greater result.
+            lowest = altitude > wide(previous) ? wide(previous) : altitude;
+        }
+        while (wide(length) > travelled);
+    }
+    return static_cast<CoordinateScalar>(lowest);
+#else
     Vec3 probe;
     probe.x = 0.0f;
     probe.y = 0.0f;
@@ -171,6 +212,7 @@ float InformationReal::getAltitude(const Vec3& direction)
         while (next < length);
     }
     return lowest;
+#endif
 }
 
 // the engine object's transformation (IAIObject +0xDC). [CHOSEN] cast.

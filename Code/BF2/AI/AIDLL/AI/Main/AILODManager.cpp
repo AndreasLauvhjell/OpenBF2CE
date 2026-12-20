@@ -6,6 +6,7 @@
 #include "AILODManager.h"
 
 #include <cmath>
+#include "../../../../Platform/X87Compat.h"
 #include "CommonSingletonServer.h"
 #include "IBotManager.h"
 #include "../AIBot/BotMain.h"
@@ -61,7 +62,12 @@ void PlayerLODStats::update(float basicDistance, float speedScale)
     }
     speedScale *= speed;
     m_lodDistance = basicDistance + speedScale;
-    m_lodDistance *= m_player->getFieldOfViewModifier();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0039B2CA..0039B2D0: multiply the live modifier before FSTPS.
+    m_lodDistance = bf2x87::store(bf2x87::mul(m_player->getFieldOfViewModifier(), bf2x87::wide(m_lodDistance)));
+#else
+    m_lodDistance *= static_cast<float>(m_player->getFieldOfViewModifier());
+#endif
 }
 
 // ELF 0x39B320 / 0x39B4C0. Seeds both distances equally and updates players before

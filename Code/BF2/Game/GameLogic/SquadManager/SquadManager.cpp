@@ -101,6 +101,7 @@ SquadManager::SquadManager()
 }
 
 // Removes all teams' squads before the team map is destroyed.
+// BF2.exe 0x004E9B30; bf2_w32ded.exe 0x00460D70; ELF 0x0811C210/0x0811C290.
 SquadManager::~SquadManager()
 {
     removeAllSquads();
@@ -270,6 +271,7 @@ bool SquadManager::addToSquad(int teamId, int squadId, int playerId)
 // addToSquad(int,int,int,int) - ELF 0x811CC20, 802 B / PE 0x45FE70. This is the admission gate:
 // living/man-down state, six-player cap, then private-squad invitation. Failure notifications and
 // their recipients are preserved exactly; the actual membership transition lives in Squad.
+// BF2.exe 0x004E8AA0; dedicated PE 0x0045FE70; ELF 0x0811CC20.
 bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int teamId)
 {
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);

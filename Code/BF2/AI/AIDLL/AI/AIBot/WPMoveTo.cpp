@@ -23,7 +23,11 @@ namespace ai {
 // the clamp, +0x10..+0x18, the empty list, +0x20 = false, +0xC = 0, a clear, and the copy.
 WPMoveTo::WPMoveTo(float radius, float stepRadius, unsigned int flags, const GoalList& goals)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(stepRadius>1.0f)) // ELF 001B982B..001B983D: FCMOVBE also selects one for NaN.
+#else
     if (stepRadius <= 1.0f)
+#endif
         stepRadius = 1.0f;
     m_radius = radius;
     m_stepRadius = stepRadius;

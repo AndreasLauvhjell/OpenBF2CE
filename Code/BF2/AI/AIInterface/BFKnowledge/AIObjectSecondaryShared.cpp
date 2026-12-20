@@ -44,6 +44,7 @@ void AIObjectSecondaryShared::init()
 
 // Requires a primary object. Unregisters this secondary, then looks up the handle
 // even when zero and frees it only if the courier still knows it.
+// BF2.exe 0x00813A40; bf2_w32ded.exe 0x0073ECA0; ELF 0x08420520.
 AIObjectSecondaryShared::~AIObjectSecondaryShared()
 {
     m_primaryObject->unregisterSecondaryPosition(this);                             // +0x110

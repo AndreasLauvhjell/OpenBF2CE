@@ -13,6 +13,7 @@
 #include "CoverPosition.h"
 #include "../../AIUtils/checkPointer.h"
 #include "../../Main/AIRandom.h"
+#include "../../../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -103,8 +104,18 @@ void CoverPositionManager::createCoverPosition(const Vec2& a, const Vec2& b)
 // ELF 0x357D10. One random draw per axis.
 void CoverPositionManager::RandomizeCoverPos(Vec2 low, Vec2 high, Vec2& out)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const float xBase=store(wide(1.f)+wide(low.x)); // ELF 00357D41.
+    const Real xDraw=wide(AIRandom::m_instance->next())*wide(0x1p-32f);
+    out.x=store(xDraw*((wide(high.x)-wide(low.x))-wide(2.f))+wide(xBase)); // 00357DB3..DB9.
+    const float yBase=store(wide(1.f)+wide(low.y)); // 00357DC4.
+    const Real yDraw=wide(AIRandom::m_instance->next())*wide(0x1p-32f);
+    out.y=store(yDraw*((wide(high.y)-wide(low.y))-wide(2.f))+wide(yBase)); // 00357E31..E37.
+#else
     out.x = (high.x - low.x - 2.0f) * AIRandom::m_instance->nextFloat() + low.x + 1.0f;
     out.y = (high.y - low.y - 2.0f) * AIRandom::m_instance->nextFloat() + low.y + 1.0f;
+#endif
 }
 
 // ELF 0x357E70. A first draw picks the edge direction (at least 0.5: along y); the second the
@@ -113,6 +124,27 @@ void CoverPositionManager::RandomizeCoverPos(Vec2 low, Vec2 high, Vec2& out)
 // `d - 1`, along y it is `d`.
 void CoverPositionManager::RandomizeCoverPosAlongEdge(Vec2 low, Vec2 high, Vec2& out)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const Real draw=wide(AIRandom::m_instance->next())*wide(0x1p-32f);
+    if(!(wide(.5f)>draw)) { // ELF 00357EF3..EF7: JBE includes equality/unordered.
+        const Real d=(wide(AIRandom::m_instance->next())*wide(0x1p-32f)*wide(.5f))
+            *(wide(high.y)-wide(low.y));
+        const Real y=wide(out.y)+d;
+        out.y=store(y>wide(high.y)?wide(out.y)-d:y); // 00358061..06B.
+        const Real x=wide(out.x)+wide(1.f);
+        out.x=store(x>wide(high.x)?wide(out.x)-wide(1.f):x);
+    } else {
+        const Real d=(wide(AIRandom::m_instance->next())*wide(0x1p-32f)*wide(.5f))
+            *(wide(high.x)-wide(low.x));
+        const Real x=wide(out.x)+d;
+        // ELF 00357F77..F8B: JBE also takes the forward arm when unordered.
+        out.x=store(x>wide(high.x)?wide(out.x)-(d-wide(1.f))
+            :wide(out.x)+(d+wide(1.f)));
+        const Real y=wide(out.y)+wide(1.f);
+        out.y=store(y>wide(high.y)?wide(out.y)-wide(1.f):y);
+    }
+#else
     if (AIRandom::m_instance->nextFloat() >= 0.5f)
     {
         const float d = (high.y - low.y) * AIRandom::m_instance->nextFloat() * 0.5f;
@@ -137,6 +169,7 @@ void CoverPositionManager::RandomizeCoverPosAlongEdge(Vec2 low, Vec2 high, Vec2&
             y = out.y - 1.0f;
         out.y = y;
     }
+#endif
 }
 
 // ELF 0x3580E0: the first cover position whose box (+0 min, +8 max, bounds inclusive) holds the

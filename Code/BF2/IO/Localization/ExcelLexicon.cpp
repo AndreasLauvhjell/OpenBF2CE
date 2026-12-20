@@ -25,6 +25,7 @@ ExcelLexicon::ExcelLexicon()
 }
 
 // Destroys the string table and default string through their member destructors.
+// BF2.exe 0x006C4D50; bf2_w32ded.exe 0x00672240; ELF 0x08464BD0.
 ExcelLexicon::~ExcelLexicon()
 {
 }

@@ -5,6 +5,10 @@
 #include "Hash.h"        // dice::hfe::Hash<K,V,HashFunc>, StringHashFunc. API proven by this TU:
 
 #include <cstdlib>       // abort
+#if defined(_WIN32)
+#include <windows.h>
+#include <intrin.h>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -40,6 +44,7 @@ Debug::Debug(DebugType type, const std::string& file, int line, const std::strin
 
 // Dispatches the accumulated message through the registered callback after filtering.
 // Emitted types other than Log and Info terminate the process after the callback returns.
+// BF2.exe 0x00455000; bf2_w32ded.exe 0x00438EA0; ELF 0x083BFFB0 / 0x083C0580.
 // BF2VoipServer.dll 0x1000BD00; identity only, this voice copy differs from the current implementation
 // BF2VoipServer.exe 0x00408C20; identity only, this voice copy differs from the current implementation
 Debug::~Debug()
@@ -59,9 +64,13 @@ Debug::~Debug()
 
     // Derive module from the parent directory and fileName from the basename.
     // Without a slash, both retain the whole input string.
-    std::string::size_type namePos = m_file.rfind('/');
+    // [CHOSEN, not recovered] Accept either source-path separator in port builds.
+    // PE 0x455040 splits on backslash; ELF 0x83BFFFA/0x83C0048 splits on slash.
+    // Mixed "root/Module\\file.cpp" therefore yields module "Module" here,
+    // versus "root/Module" in the PE. POSIX also accepts backslashes here.
+    std::string::size_type namePos = m_file.find_last_of("/\\");
     std::string fileName   = m_file.substr(namePos + 1);
-    std::string::size_type dirPos  = m_file.rfind('/', namePos - 1);
+    std::string::size_type dirPos  = m_file.find_last_of("/\\", namePos - 1);
     std::string moduleName = m_file.substr(dirPos + 1, namePos - dirPos - 1);
 
     // The module list excludes entries when the type is enabled and includes entries when disabled.
@@ -80,11 +89,20 @@ Debug::~Debug()
             internal_debugCallback(m_type, moduleName, fileName, m_line, m_func,
                                    m_stream.str(), m_file, bfGlobal_callbackData[m_type]);
 
-        // Emitted types other than Log and Info abort after the callback returns.
+        // Emitted types other than Log and Info terminate after the callback returns.
         if (m_type != DebugTypeLog && m_type != DebugTypeInfo)
             forceAbort = true;
         if (forceAbort)
+        {
+            // [PLATFORM] PE client 0x455181/0x455182 and dedicated 0x439029/0x43902A
+            // break, then fault if resumed. ELF 0x83C0576 / 0x83C0B70 calls abort.
+#if defined(_WIN32)
+            __debugbreak();
+            *static_cast<volatile unsigned int*>(nullptr) = 0x7306B;
+#else
             abort();
+#endif
+        }
     }
 
     // Types 6/7 and 3/4 have identical termination behavior after folding.
@@ -139,8 +157,9 @@ void turnOffDebug(int type, const std::string& module)
         debugModules[type].insert(module, std::string());
 }
 
-// Fallback callback for types without a registered handler. It formats but does not emit the message.
-// file and data are unused; formatting uses the module path. Fatal types can therefore abort silently.
+// Fallback callback for types without a registered handler. The first formatted stream is discarded.
+// BF2.exe 0x00454C70; bf2_w32ded.exe 0x00438B60; ELF 0x083C0F30.
+// file and data are unused. Only Assert and Error enter the fatal-message block.
 // BF2VoipServer.dll 0x1000B9D0; identity only, this voice copy differs from the current implementation
 // BF2VoipServer.exe 0x004088F0; identity only, this voice copy differs from the current implementation
 void internal_debugCallback(DebugType type, const std::string& module, const std::string& file,
@@ -170,8 +189,7 @@ void internal_debugCallback(DebugType type, const std::string& module, const std
 
     if (type == DebugTypeAssert || type == DebugTypeError)
     {
-        std::ostringstream caption;     // [UNRESOLVED] constructed before msg and never written -
-                                        // almost certainly the Win32 MessageBox caption
+        std::ostringstream caption;     // Constructed but unused in both PE images and the ELF.
         std::ostringstream msg;
         msg << "Debug assertion failed!" << std::endl << std::endl;
         msg << "Module: " << module << std::endl;
@@ -183,8 +201,15 @@ void internal_debugCallback(DebugType type, const std::string& module, const std
         if (!text.empty())
             msg << "Text: " << text << std::endl;
         msg << std::endl;
-        abort();                        // `caption` and `msg` are discarded too; the abort is all
-                                        // that survives on this build
+        // [PLATFORM] PE client 0x454F1F..0x454F38 / dedicated 0x438E17..0x438E30:
+        // literal caption, flags 0x16, discarded answer, then unconditional INT3.
+        // ELF 0x83C14AD aborts; other native platforms retain that existing policy.
+#if defined(_WIN32)
+        MessageBoxA(NULL, msg.str().c_str(), "BF2 Error", MB_ICONERROR | MB_CANCELTRYCONTINUE);
+        __debugbreak();
+#else
+        abort();
+#endif
     }
 }
 

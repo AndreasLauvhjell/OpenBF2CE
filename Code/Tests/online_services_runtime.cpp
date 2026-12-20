@@ -1,3 +1,5 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED
 // [TEMP] [CHOSEN, not recovered] Offline owner checks. No engine or SDK networking is linked.
 // ClassManager is real; the profile and patch collaborators observe only the calls under test.
 #include "online_service_layout.h"
@@ -153,6 +155,12 @@ template<class Owner, class Interface> void lifetime(unsigned iid)
 
 int main()
 {
+    // BF2.exe 0x004A7570: leading zero and six default strings; trailing integers are not initialized.
+    ProfileInformation information;
+    check(information.profileId == 0 && information.nick.empty() && information.uniqueNick.empty() &&
+          information.email.empty() && information.firstName.empty() && information.lastName.empty() &&
+          information.country.empty(), "profile information starts with id zero and empty strings");
+
     lifetime<RankManager, IRankManager>(IID_IRankManager);
     lifetime<ClanManager, IClanManager>(IID_IClanManager);
     lifetime<NewsManager, INewsManager>(IID_INewsManager);
@@ -219,3 +227,4 @@ int main()
     std::printf("online services: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }
+#endif

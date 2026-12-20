@@ -184,7 +184,7 @@ TypeDescriptor* ExtendedButtonEvent::getClassType()
 {
     // BF2.exe 0x00834700 create; BF2.exe 0x00834560 addInstance;
     // BF2.exe 0x00834570 removeInstance; BF2.exe 0x00834580 getInstanceCount.
-    // Descriptor 0x0094D784 uses BF2.exe 0x00834520: its metadata base is TypeEvent.
+    // BF2.exe 0x00834520 getBaseType -> TypeEvent; descriptor 0x0094D784.
     static ClassTypeDescriptor<ExtendedButtonEvent, TypeEvent> type("dice::meme::ExtendedButtonEvent");
     return &type;
 }
@@ -212,6 +212,7 @@ TypeDescriptor* const registeredAnyKeyEventType = AnyKeyEvent::getClassType();
 // BF2.exe 0x00834BF0
 TypeDescriptor* TypeEvent::getClassType()
 {
+    // BF2.exe 0x008347C0 getBaseType -> Event (BF2.exe 0x0083B080).
     // BF2.exe 0x00834C30 create; BF2.exe 0x00834B70 addInstance;
     // BF2.exe 0x00834B80 removeInstance; BF2.exe 0x00834B90 getInstanceCount.
     static ClassTypeDescriptor<TypeEvent, Event> type("dice::meme::TypeEvent");

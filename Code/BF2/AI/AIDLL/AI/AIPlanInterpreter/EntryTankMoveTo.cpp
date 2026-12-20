@@ -6,6 +6,7 @@
 // static init: ELF 0x2C4680 (__tcf_0 0x2C46E0, _GLOBAL__I 0x2C4710): the <iostream> guard object only.
 
 #include "EntryTankMoveTo.h"
+#include "../AIUtils/PlanArithmetic.h"
 
 #include "TankControl.h"
 #include "../AIBot/BotMain.h"
@@ -70,7 +71,11 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     const double last = static_cast<BotMain*>(bot)->getLastCheckMoveToFinishedTime();   // Bot +0x274
     done = false;
+#if DEDICATED && !defined(_MSC_VER)
+    if (bf2x87::wide(now) - bf2x87::wide(last) > bf2x87::wide(1))
+#else
     if (now - last > 1.0)
+#endif
     {
         static_cast<BotMain*>(bot)->setLastCheckMoveToFinishedTime(now);   // +0x270
         if (moveTo->isFinished(bot))
@@ -90,7 +95,11 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = TankControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                        plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                         speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         done = true;
         return true;
     }
@@ -99,7 +108,11 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = TankControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                        plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                         speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         return true;
     }
 
@@ -110,6 +123,10 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     forward.x = info->getTransformation().m[8];
     forward.y = info->getTransformation().m[10];
     (void)forward;
+#if DEDICATED && !defined(_MSC_VER)
+    Vec2 direction;
+    const float distance = plan_arithmetic::vehicleDirection(target,position,direction,1e-05f);
+#else
     Vec2 toTarget;
     toTarget.x = target.x - position.x;
     toTarget.y = target.y - position.y;
@@ -121,10 +138,14 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         direction.x = direction.x * inverse;
         direction.y = inverse * direction.y;
     }
+#endif
     float turnFactor = 1.0f;
     float largestAngle;
     if (std::fabs(mobile->getSpeedMagnitude()) > 3.0f && moveTo->getLargestAngleDiff(largestAngle))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        turnFactor = plan_arithmetic::turnFactor(largestAngle,.35f,2.5f,.7f);
+#else
         float excess = 0.0f;
         if (0.0f <= std::fabs(largestAngle) - 0.35f)
             excess = std::fabs(largestAngle) - 0.35f;
@@ -132,6 +153,7 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         if (1.0f < excess * 2.5f)
             scaled = 1.0f;
         turnFactor = 1.0f - scaled * 0.7f;
+#endif
     }
 
     float mode;
@@ -144,7 +166,11 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const Vec3 facing = info->getFaceing();
         const Vec3& speed = mobile->getSpeed();
         ok = TankControl::resetControls(bot, bot->getInput(), true, false, false,
+#if DEDICATED && !defined(_MSC_VER)
+                                        plan_arithmetic::forwardSpeed(speed,facing)) != 0;
+#else
                                         speed.x * facing.x + speed.y * facing.y + speed.z * facing.z) != 0;
+#endif
         done = true;
         return true;
     }
@@ -152,6 +178,11 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         return true;
 
     const float maxSpeed = mobile->getMaxSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    const float remainingSqr = plan_arithmetic::approachSquared(target,position);
+    const float selectedSpeed = plan_arithmetic::tankSpeed(remainingSqr,physical->getSmallestRadius(),
+                                                          fallOffDistanceSqr,turnFactor,maxSpeed);
+#else
     Vec2 remaining;
     remaining.x = target.x - position.x;
     remaining.y = target.y - position.y;
@@ -165,8 +196,13 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
             approachFactor = 0.35f;
     }
     const float factor = (approachFactor < turnFactor) ? approachFactor : turnFactor;
+#endif
     ok = TankControl::controlTowardsDirection(info, controlInfo, mobile, physical, bot->getInput(), direction,
+#if DEDICATED && !defined(_MSC_VER)
+                                              selectedSpeed, mode, angle, reference, limit) != 0;
+#else
                                               factor * maxSpeed, mode, angle, reference, limit) != 0;
+#endif
     return true;
 }
 

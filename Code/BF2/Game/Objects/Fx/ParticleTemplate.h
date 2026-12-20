@@ -84,6 +84,14 @@ public:
     // Non-virtual pair (0x820B9B0 / 0x820BA00): the +0x7C8 Vec4.
     void setTransparencyGraph(const Vec4& v);
     const Vec4& getTransparencyGraph() const;
+#if !DEDICATED
+    // Console vector setters preserve the client's x87 component loads.
+    void setDragOffset(const Vec3& value);
+    void setCenterOfMassOffset(const Vec3& value);
+    void setCenterOfCollisionOffset(const Vec3& value);
+    void setInertiaModifier(const Vec3& value);
+    void setSizeModifier(const Vec3& value);
+#endif
 
     // Non-virtual, ELF 0x820C1D0 (61 B) / BF2.exe 0x64AA20: the three has*Physics console rows call
     // it after their store. The first set flag names the type - point (1), rotational point (2),

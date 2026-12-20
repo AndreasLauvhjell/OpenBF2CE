@@ -40,6 +40,9 @@ Bf2CompassNode::~Bf2CompassNode()
 TypeDescriptor* Bf2CompassNode::getClassType()
 {
     // Complete eight-slot metadata938C28; independent counter A23830.
+    // BF2.exe 0x007D0200 addInstance.
+    // BF2.exe 0x007D0210 removeInstance.
+    // BF2.exe 0x007D0220 getInstanceCount.
     static ClassTypeDescriptor<Bf2CompassNode, Bf2BarNode> type("dice::meme::Bf2CompassNode");
     return &type;
 }

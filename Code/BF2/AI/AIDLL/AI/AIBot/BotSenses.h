@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../../../../Math/Frustum.h"
+#include "SensingNodeAllocator.h"
 
 namespace dice {
 namespace hfe {
@@ -69,8 +70,10 @@ public:
 private:
     // BotMain::getAttackers (ELF 0x18B180) returns the map at +100 inline.
     friend class BotMain;
+    friend struct BotSensesListCheck;
     typedef std::pair<double, SensedObject*>      TimedObject;   // a time and a thing
-    typedef std::list<TimedObject>                TimedList;
+    typedef std::list<TimedObject, SensingNodeAllocator<TimedObject>> TimedList;
+    typedef std::list<TimedObject> HearingList;
     typedef std::map<unsigned int, SensedObject*> SensedObjectMap;
 
     /*   0 */ BotMain* m_bot;                // the ctor argument, and the first store
@@ -91,10 +94,10 @@ private:
     // A cursor into the list above, seeded to end by the constructor's last statement.
     /*  60 */ TimedList::iterator m_cursor60;
     /*  64 */ std::set<unsigned int> m_hearingMemHelperSet;   // name: AIDLL_r assert 0x101D6BF0 (PE +0x50)
-    /*  76 */ TimedList m_hearingMemCheckQueue;   // name: AIDLL_r assert 0x101D6BF0 (PE +0x5C)
+    /*  76 */ HearingList m_hearingMemCheckQueue;   // name: AIDLL_r assert 0x101D6BF0 (PE +0x5C)
     // A cursor into the list above - and unlike +60 the constructor leaves it default-constructed.
     // Only `reset` makes it valid. See the header block.
-    /*  80 */ TimedList::iterator m_cursor80;
+    /*  80 */ HearingList::iterator m_cursor80;
     /*  84 */ std::list<FireEntry> m_list84;
     // Floats: BotMain::getIncommingFireTotalStrength (ELF 0x18b0e0) and
     // ...AgainstSelf (0x18b100) return `flds 0x58/0x5c(senses)`, getAttackerStrength (0x18b120)

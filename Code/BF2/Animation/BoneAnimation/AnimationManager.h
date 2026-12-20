@@ -65,11 +65,6 @@ public:
     const std::string& getActiveAnimationFile();
     const std::string& getName(BoneAnimation* animation);
 
-    // [TEMP] [CHOSEN, not recovered] Looks up a cached animation's registered name for diagnostics.
-    // [RETIRE-WHEN: bone-staging-index] Remove after validating animation lifetime and staging indices.
-    const std::string* debugFindRegisteredName(const BoneAnimation* animation) const;
-    int debugPostLoadCalls() const;
-
     // Returns the registered basename truncated at its first lowercase .baf occurrence.
     std::string getShortName(BoneAnimation* animation);
     std::string listAnimations() const;

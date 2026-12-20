@@ -1,6 +1,7 @@
 // Routes projectile collisions to ServerGameLogic for resolution.
 
 #include "DefaultCollisionComp.h"
+#include "../ProjectileFrame.h"
 
 #include <cstddef>
 #include <cfloat>                                    // FLT_EPSILON
@@ -52,6 +53,7 @@ DefaultCollisionComp::DefaultCollisionComp(DefaultCollisionCompTemplate* objectT
     ProjectileComp::m_refCount = 1;
 }
 
+// BF2.exe 0x00615E50; dedicated PE 0x005B52F0; ELF D0 0x082886D0.
 DefaultCollisionComp::~DefaultCollisionComp() {}
 
 void DefaultCollisionComp::addRef() { ++m_refCount; }
@@ -178,25 +180,18 @@ bool DefaultCollisionComp::handleCollision(IObject* target, const Vec3& velocity
         type = collisionTypeOverride;
 
     Vec3 unitNormal = normal;
-    const float lengthSq = unitNormal.x * unitNormal.x +
-                           unitNormal.y * unitNormal.y +
-                           unitNormal.z * unitNormal.z;
-    if (fabsf(lengthSq - 1.0f) >= FLT_EPSILON)
-    {
-        if (fabsf(lengthSq) >= FLT_EPSILON)
-        {
-            const float inverse = 1.0f / sqrtf(lengthSq);
-            unitNormal.x *= inverse;
-            unitNormal.y *= inverse;
-            unitNormal.z *= inverse;
-        }
-        else
-        {
-            unitNormal.x = 0.0f;
-            unitNormal.y = 0.0f;
-            unitNormal.z = 0.0f;
-        }
-    }
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082887B2..0x08288909: x*x + y*y + z*z is live;
+    // only the near-one difference is stored before its epsilon test.
+    const auto n = projectile_frame::load(unitNormal);
+    projectile_frame::normalise(unitNormal,projectile_frame::add(
+        projectile_frame::add(projectile_frame::mul(n.x,n.x),projectile_frame::mul(n.y,n.y)),
+        projectile_frame::mul(n.z,n.z)),true);
+#else
+    // PE 0x00615F9E / 0x005B511E call the shared normalizer;
+    // length spills before both comparisons, reciprocal remains live.
+    projectile_frame::normalisePe(unitNormal);
+#endif
 
     if (!m_collisionHandled &&
         static_cast<GenericProjectile*>(projectile)->getProjectileDamage() > 0 &&

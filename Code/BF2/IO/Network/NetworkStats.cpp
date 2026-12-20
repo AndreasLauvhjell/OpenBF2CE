@@ -4,7 +4,7 @@
 
 // Network telemetry sampling, aggregation and graphical presentation.
 
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
+#if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
 
@@ -15,6 +15,7 @@ using NetworkStatsReal = bf2x87::Real;
 using NetworkStatsReal = long double;
 #endif
 #include "NetworkStats.h"
+#include "../../Platform/FloatPrecision.h"
 #include "NetworkStatsGraph.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Debug.h"
@@ -47,6 +48,7 @@ BasicNetworkStats::BasicNetworkStats()
 
 // ELF D2 84712A0 / D1 8471340 / D0 84713E0; PE 666900 / scalar 666C30.
 // The only work is compiler-generated vector destruction in reverse declaration order.
+// BF2.exe 0x006BB150; nondeleting body.
 BasicNetworkStats::~BasicNetworkStats()
 {
 }
@@ -78,7 +80,7 @@ void BasicNetworkStats::sampleNetworkableReadStats()
     }
 }
 
-// ELF 8471680 / PE 666580. The bool is accumulate (ELF mangling ends EPNS0_17IClientConnectionEb),
+// ELF 8471680 / dedicated PE 666580 / client PE 6BADD0. The bool is accumulate (ELF mangling ends EPNS0_17IClientConnectionEb),
 // not a stream index. Both images acquire each stream manager twice, with no null guards.
 void BasicNetworkStats::sampleStreamManagerReadStats(IClientConnection* connection, bool accumulate)
 {
@@ -98,7 +100,7 @@ void BasicNetworkStats::sampleStreamManagerReadStats(IClientConnection* connecti
     }
 }
 
-// ELF 8471710 / PE 6665E0; same acquisition/accumulation contract, using the +8 counter.
+// ELF 8471710 / dedicated PE 6665E0 / client PE 6BAE30; same contract, using the +8 counter.
 void BasicNetworkStats::sampleStreamManagerWriteStats(IClientConnection* connection, bool accumulate)
 {
     for (unsigned int i = 0; i < 3; ++i) {
@@ -249,6 +251,7 @@ bool getNetworkableColors(unsigned int* colors)
 }
 
 // ELF C2 0x08471A40 / C1 0x08471A80.
+// BF2.exe 0x006BB270; bf2_w32ded.exe 0x00666A40.
 GraphicalNetworkStats::GraphicalNetworkStats()
     : m_sentGraph(0), m_receivedGraph(0), m_streamGraph(0), m_ghostGraph(0)
 {
@@ -256,6 +259,7 @@ GraphicalNetworkStats::GraphicalNetworkStats()
 
 // ELF D2 0x08471AC0 / D1 0x08471B20 / D0 0x08471B80. These are plain
 // deallocations, without release, graph destructors or renderer removal.
+// BF2.exe 0x006BB2A0; bf2_w32ded.exe 0x00666C60; ELF 0x08471B20.
 GraphicalNetworkStats::~GraphicalNetworkStats()
 {
     if (m_sentGraph) {

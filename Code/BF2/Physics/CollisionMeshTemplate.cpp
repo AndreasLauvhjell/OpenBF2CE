@@ -25,6 +25,8 @@
 #include "../IO/Stream/IStream.h"                // INonlinearStream - the parser's input
 #include "CollisionManager.h"                    // ICollisionManager::drawTriangle/drawLine (debug)
 #include "GeomUtil.h"                            // checkCapsuleEdgesCollision - the capsule query
+#include "../Platform/X87Compat.h"
+#include "ResponseArithmetic.h"
 
 namespace dice {
 namespace hfe {
@@ -32,33 +34,7 @@ extern ClassManager* classManager;
 #if !DEDICATED
 extern IBase* g_geometryTemplateManager;           // Game/Main/BF2Render.cpp
 #endif
-namespace geom {
-// Type name attested by ELF 0x83A6250/0x83A63D0. Field names are [INFERRED]; both engine
-// builders and RendDX9 0x10093590/0x10093330 use two ints followed by one Vec3 (20 bytes).
-struct DebugXMeshFaceColorInfo
-{
-    int firstIndex;
-    int indexCount;
-    Vec3 color;
-};
-static_assert(sizeof(DebugXMeshFaceColorInfo) == 20, "debug face-color record width");
-}
 namespace world {
-
-// Initializes LOD bounds, BSP, empty containers, and null debug/adjacency storage.
-CollisionLod::CollisionLod()
-{
-    maxBoundingRadius = 0.0f;
-    debugMesh = dwordB0 = dwordB4 = 0;
-    faceAdjacency = 0;
-}
-
-// Deletes adjacency storage before automatic member teardown. Debug references must
-// be released separately by CollisionMeshTemplate::destroyDebugMeshes.
-CollisionLod::~CollisionLod()
-{
-    delete[] faceAdjacency;
-}
 
 // Shared query settings and temporary face/debug vectors; collision queries are not reentrant.
 // [CHOSEN] static values replace value/pointer pairs that are never rebound.
@@ -156,10 +132,10 @@ bool CollisionMeshTemplate::isLodValid(int geom, int lod) const
 }
 
 // getValidLod - the Lod at remap[lod]. The two shipped variants differ on absent layers: the
-// non-const body (retail ELF 0x71c800) indexes lods[remap[lod]] unchecked, while the const body
-// (retail ELF 0x719810) clamps the remapped slot into [0, lods.size()-1] before indexing.
+// non-const body (ELF 0x083A1710 / PE 0x71C800) indexes lods[remap[lod]] unchecked, while
+// the const body (ELF 0x083A16C0 / PE 0x719810) clamps into [0, lods.size()-1] before indexing.
 // getBoundingBox is const and relies on that clamp, so an absent layer (colRemap == -1) resolves
-// to lod 0 instead of walking the vector out of bounds. (PE: 0x83A1710 / 0x83A16C0.)
+// to lod 0 instead of walking the vector out of bounds.
 CollisionLod* CollisionMeshTemplate::getValidLod(int geom, int lod)
 {
     return m_lods[geom].lods[m_lods[geom].colRemap[lod]];
@@ -539,7 +515,7 @@ namespace {
 // DebugXMeshTemplate owners. These are logical vtable ordinals, never retail byte offsets
 // divided by native pointer size. No partial virtual interface or renderer factory is published.
 template <typename Fn>
-Fn collisionDebugSlot(IBase* object, unsigned int ordinal)
+Fn collisionDebugSlot(void* object, unsigned int ordinal)
 {
     return reinterpret_cast<Fn>((*reinterpret_cast<void***>(object))[ordinal]);
 }
@@ -565,9 +541,10 @@ static const Vec3 collisionDebugColors[10] = {
     { .66f, .185f, .66f }, { .185f, .185f, .185f }, { 1.f, 1.f, 1.f }, { 0.f, 0.f, 0.f }
 };
 
-// PE 6BA9E0 / ELF 83A6250 (createDebugMesh). [CHOSEN, not recovered] The local helper
-// keeps the existing IBase ownership view until the complete IGeometry type is recovered.
-void createCollisionDebugMesh(IBase** output, const std::string& name, int vertexCount,
+} // anonymous namespace
+
+// PE 0x006BA9E0 / ELF 0x083A6250: member; output is [ebp+0xC], name [ebp+0x10].
+void CollisionMeshTemplate::createDebugMesh(geom::IGeometry** output, const std::string& name, int vertexCount,
                              int faceCount, unsigned char* vertices, unsigned short* indices,
                              std::vector<DebugFaceColor> colors)
 {
@@ -586,14 +563,14 @@ void createCollisionDebugMesh(IBase** output, const std::string& name, int verte
         collisionDebugSlot<CreateTemplate>(manager, 5)(
             manager, geom::CID_DebugXMeshTemplate, templateName));
 #endif
-    *output = static_cast<IBase*>(meshTemplate->createInstance());
+    *output = static_cast<geom::IGeometry*>(meshTemplate->createInstance());
 #if defined(_WIN32)
     const unsigned int setNameOrdinal = 26;       // PE +68; ELF +6C, after its extra dtor
 #else
     const unsigned int setNameOrdinal = 27;
 #endif
     // DebugXMesh +68 (RendDX9 10082D30) takes the shared std::string (issue #7).
-    typedef void (__thiscall* SetName)(IBase*, const std::string&);
+    typedef void (__thiscall* SetName)(geom::IGeometry*, const std::string&);
     collisionDebugSlot<SetName>(*output, setNameOrdinal)(*output, std::string("collisionMesh"));
     // RendDX9 template table 1020C5C0: +D8=10092AE0, +DC=10093590. The sixth
     // argument is a byte-tested optimization bool; the seventh is a VertexDeclaration*.
@@ -613,7 +590,7 @@ void createCollisionDebugMesh(IBase** output, const std::string& name, int verte
 // PE 6BAB00 / ELF 83A63D0 (extractAdjacencyFromDebugMesh). The name and colors parameters
 // are unused. The RendDX9 debug X-mesh template's +E0 returns the D3DX mesh's unsigned face count;
 // its +E4 takes float epsilon, ushort output[], unsigned count and narrows dword neighbours.
-void extractCollisionDebugAdjacency(const std::string&, int vertexCount, int faceCount,
+void CollisionMeshTemplate::extractAdjacencyFromDebugMesh(const std::string&, int vertexCount, int faceCount,
                                    unsigned char* vertices, unsigned short* indices,
                                    std::vector<DebugFaceColor>, unsigned short** output)
 {
@@ -659,6 +636,13 @@ void extractCollisionDebugAdjacency(const std::string&, int vertexCount, int fac
     typedef void (__thiscall* RemoveTemplate)(IBase*, const std::string&);
     collisionDebugSlot<RemoveTemplate>(manager, 9)(manager, name);
 #endif
+}
+
+namespace {
+// [CHOSEN, not recovered] Opaque IGeometry's IBase prefix; both tables have release at slot 2.
+void releaseCollisionDebugGeometry(geom::IGeometry* geometry)
+{
+    reinterpret_cast<IBase*>(geometry)->release();
 }
 
 Vec3 collisionDebugCorner(const LocalBoundingBox& box, int corner)
@@ -720,11 +704,11 @@ void CollisionMeshTemplate::buildDebugMesh(int geom, int lod, bool wreck)
     }
     if (wreck)
     {
-        extractCollisionDebugAdjacency("_debugMesh_", vertexCount, faceCount,
+        extractAdjacencyFromDebugMesh("_debugMesh_", vertexCount, faceCount,
             reinterpret_cast<unsigned char*>(vertices), indices, colors, &data->faceAdjacency);
         return;                                  // do not repair the shipped array leak
     }
-    createCollisionDebugMesh(&data->debugMesh, "_debugMesh_", vertexCount, faceCount,
+    createDebugMesh(&data->debugMesh, "_debugMesh_", vertexCount, faceCount,
         reinterpret_cast<unsigned char*>(vertices), indices, colors);
     colors.resize(0);
     delete[] indices;
@@ -758,7 +742,7 @@ void CollisionMeshTemplate::buildDebugMesh(int geom, int lod, bool wreck)
     const Vec3& boxColor = collisionDebugColors[0];
     DebugFaceColor color = { 0, 36, { boxColor.x * .5f, boxColor.y * .5f, boxColor.z * .5f } };
     colors.push_back(color);
-    createCollisionDebugMesh(&data->dwordB0, "_debugBoundingBox_",
+    createDebugMesh(&data->dwordB0, "_debugBoundingBox_",
         static_cast<int>(debugVertices.size() / 2), static_cast<int>(debugIndices.size() / 3),
         reinterpret_cast<unsigned char*>(debugVertices.data()), debugIndices.data(), colors);
 
@@ -767,9 +751,16 @@ void CollisionMeshTemplate::buildDebugMesh(int geom, int lod, bool wreck)
     if (box.m_derivedDataDirty)
         box.calcRadius();
     const float radius = box.m_radiusFromOrigin;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083A58B7..083A5A5A: width remains in the x87 stack until each vertex store.
+    const bf2x87::Real scaled=bf2x87::mul(bf2x87::wide(radius),bf2x87::wide(0.01f));
+    const bf2x87::Real capped=bf2x87::less(scaled,bf2x87::wide(0.1f))?scaled:bf2x87::wide(0.1f);
+    const bf2x87::Real halfWidth=bf2x87::mul(bf2x87::greater(capped,bf2x87::wide(0.05f))?capped:bf2x87::wide(0.05f),bf2x87::wide(0.5f));
+#else
     const float scaled = .01f * radius;
     const float capped = scaled < .1f ? scaled : .1f;
     const float halfWidth = (capped > .05f ? capped : .05f) * .5f;
+#endif
     for (int axis = 2; axis >= 0; --axis)
         for (int i = 0; i < 12; ++i)
         {
@@ -783,7 +774,17 @@ void CollisionMeshTemplate::buildDebugMesh(int geom, int lod, bool wreck)
                 for (int j = 1; j <= 2; ++j)
                 {
                     const int component = (axis + j) % 3;
+#if DEDICATED && !defined(_MSC_VER)
+#if defined(BF2X87_SOFT_EXTENDED)
+                    const bf2x87::Real width=delta[component]>=0.f?halfWidth:-halfWidth;
+#else
+                    // [CHOSEN, not recovered] Retain sign selection before host narrowing.
+                    volatile bf2x87::Real width=delta[component]>=0.f?halfWidth:-halfWidth;
+#endif
+                    p[component]=bf2x87::store(width);
+#else
                     p[component] = delta[component] >= 0.f ? halfWidth : -halfWidth;
+#endif
                 }
                 const Vec3 point = { p[0], p[1], p[2] };
                 debugVertices[2 * (i + 8 * axis)] = point;
@@ -806,7 +807,7 @@ void CollisionMeshTemplate::buildDebugMesh(int geom, int lod, bool wreck)
     }
     static const int vertexVecSize = static_cast<int>(debugVertices.size() / 2);
     static const int indexVecSize = static_cast<int>(debugIndices.size() / 3);
-    createCollisionDebugMesh(&data->dwordB4, "_debugPivot_", vertexVecSize, indexVecSize,
+    createDebugMesh(&data->dwordB4, "_debugPivot_", vertexVecSize, indexVecSize,
         reinterpret_cast<unsigned char*>(debugVertices.data()), debugIndices.data(), colors);
     ++collisionDebugMeshNumber;
 }
@@ -819,8 +820,8 @@ void CollisionMeshTemplate::drawDebugMesh(int geom, int lod, const Mat4& transfo
     if (!isLodValid(geom, lod))
         return;
     CollisionLod* data = getValidLod(geom, lod);
-    typedef void (__thiscall* Transform)(IBase*, const Mat4*);
-    typedef void (__thiscall* Draw)(IBase*, void*, void*, int);
+    typedef void (__thiscall* Transform)(geom::IGeometry*, const Mat4*);
+    typedef void (__thiscall* Draw)(geom::IGeometry*, void*, void*, int);
     if (mesh && data->debugMesh)
     {
         collisionDebugSlot<Transform>(data->debugMesh, 20)(data->debugMesh, &transform);
@@ -854,13 +855,13 @@ void CollisionMeshTemplate::destroyDebugMeshes(bool)
             CollisionLod* const data = getValidLod(static_cast<int>(geom), static_cast<int>(lod));
             if (data->debugMesh)
             {
-                data->debugMesh->release();
+                releaseCollisionDebugGeometry(data->debugMesh);
                 data->debugMesh = 0;
                 if (data->dwordB0)
-                    data->dwordB0->release();
+                    releaseCollisionDebugGeometry(data->dwordB0);
                 data->dwordB0 = 0;
                 if (data->dwordB4)
-                    data->dwordB4->release();
+                    releaseCollisionDebugGeometry(data->dwordB4);
                 data->dwordB4 = 0;
             }
         }
@@ -868,7 +869,7 @@ void CollisionMeshTemplate::destroyDebugMeshes(bool)
 }
 
 // Builds wall-edge index pairs for collision layer 1, using the normal-Y threshold.
-// Visits layers 1 and 2 for every valid geometry; degenerate faces use normal Y=1.
+// Visits layer 1 for every valid geometry; degenerate faces use normal Y=1.
 // Preserve the discarded getValidLod call. The manager invokes this only on mesh part 0.
 void CollisionMeshTemplate::buildEdgeInfo()
 {
@@ -876,7 +877,9 @@ void CollisionMeshTemplate::buildEdgeInfo()
     {
         if (!isGeomValid(static_cast<int>(geom)))
             continue;
-        for (int lod = 1; lod <= 2; ++lod)
+        // The same bound is shipped in bf2 083A0DEC..083A0DF3,
+        // Bf2_w32ded.exe 006BA9B8..006BA9C1 and BF2.exe 007044A8..007044B1.
+        for (int lod = 1; lod <= 1; ++lod)
         {
             if (!isLodValid(static_cast<int>(geom), lod))
                 continue;
@@ -888,10 +891,50 @@ void CollisionMeshTemplate::buildEdgeInfo()
             for (unsigned int j = 0; j < faceCount; ++j)
             {
                 const CollisionFace& f = faces[j];
+#if DEDICATED && !defined(_MSC_VER)
+                const int idx[3]={static_cast<unsigned short>(f.v0),static_cast<unsigned short>(f.v1),static_cast<unsigned short>(f.v2)}; // ELF 083A0EF0: MOVZWL
+                const Vec3 p0=verts[idx[0]],p1=verts[idx[1]],p2=verts[idx[2]]; // ELF 083A0F07..083A0F14: raw copies before library calls.
+#else
                 const int idx[3] = { f.v0, f.v1, f.v2 };
                 const Vec3& p0 = verts[idx[0]];
                 const Vec3& p1 = verts[idx[1]];
                 const Vec3& p2 = verts[idx[2]];
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 083A0F1F..083A1285: lengths use live differences; the cross
+                // reloads their float copies and retains its own lanes for the norm.
+                using namespace bf2x87;
+                const Real dx=sub(wide(p1.x),wide(p0.x)),dy=sub(wide(p1.y),wide(p0.y)),dz=sub(wide(p1.z),wide(p0.z));
+                const Vec3 e1={store(dx),store(dy),store(dz)};
+                const Real sq1=add(mul(dz,dz),add(mul(dy,dy),mul(dx,dx)));
+                Real len1=squareRoot(sq1);
+                if (isNaN(len1)) len1=wide(::sqrtf(store(sq1)));
+                const Real ex=sub(wide(p2.x),wide(p0.x)),ey=sub(wide(p2.y),wide(p0.y)),ez=sub(wide(p2.z),wide(p0.z));
+                const Vec3 e2={store(ex),store(ey),store(ez)};
+                const Real sq2=add(add(mul(ey,ey),mul(ex,ex)),mul(ez,ez));
+                Real len2=squareRoot(sq2);
+                if (isNaN(len2)) { len1=wide(store(len1)); len2=wide(::sqrtf(store(sq2))); }
+                float ny;
+                if (!greaterEqual(wide(0.000099999997f),len1) && !greaterEqual(wide(0.000099999997f),len2)) {
+                    const Real nx=sub(mul(wide(e1.y),wide(e2.z)),mul(wide(e1.z),wide(e2.y)));
+                    const Real cy=sub(mul(wide(e1.z),wide(e2.x)),mul(wide(e2.z),wide(e1.x)));
+                    const Real nz=sub(mul(wide(e2.y),wide(e1.x)),mul(wide(e2.x),wide(e1.y)));
+                    const Vec3 normal={store(nx),store(cy),store(nz)};
+                    const Real l2=add(mul(nz,nz),add(mul(cy,cy),mul(nx,nx)));
+                    ny=normal.y;
+                    if (!greater(wide(FLT_EPSILON),wide(std::fabs(store(sub(l2,wide(1))))))) {
+                        if (greater(wide(FLT_EPSILON),bf2x87::abs(l2))) ny=0;
+                        else {
+                            Real root=squareRoot(l2);
+                            if (isNaN(root)) root=wide(::sqrtf(store(l2)));
+                            const Real inverse=div(wide(1),root);
+                            store(mul(wide(normal.x),inverse));
+                            ny=store(mul(wide(normal.y),inverse));
+                            store(mul(inverse,wide(normal.z)));
+                        }
+                    }
+                } else { if (!degenerateSeen) degenerateSeen=true; ny=1; }
+#else
                 const float e1x = p1.x - p0.x, e1y = p1.y - p0.y, e1z = p1.z - p0.z;
                 const float e2x = p2.x - p0.x, e2y = p2.y - p0.y, e2z = p2.z - p0.z;
                 const float len1 = sqrtf(e1z * e1z + e1y * e1y + e1x * e1x);
@@ -916,7 +959,14 @@ void CollisionMeshTemplate::buildEdgeInfo()
                     if (!degenerateSeen) degenerateSeen = true;
                     ny = 1.0f;
                 }
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 083A6CA1..083A6CB0 initializes the value/pointer pair to 3F5DB22D.
+                // 083A103E..083A1064 compares that float against the stored normal Y.
+                if(lod==1 && greaterEqual(wide(.866f),bf2x87::abs(wide(ny))))
+#else
                 if (lod == 1 && s_edgeMaxNormalY >= fabsf(ny))
+#endif
                 {
                     addEdgeIndex(static_cast<int>(geom), 1, idx[0]);
                     addEdgeIndex(static_cast<int>(geom), 1, idx[1]);
@@ -1033,9 +1083,16 @@ bool CollisionMeshTemplate::getBoundingBoxMinMax(Vec3& outMin, Vec3& outMax) con
                 if (outMin.x > bb.m_min.x) outMin.x = bb.m_min.x;
                 if (outMin.y > bb.m_min.y) outMin.y = bb.m_min.y;
                 if (outMin.z > bb.m_min.z) outMin.z = bb.m_min.z;
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 083A688C..083A68AD: FCMOVBE also takes the candidate on unordered.
+                if (!(outMax.x > bb.m_max.x)) outMax.x = bb.m_max.x;
+                if (!(outMax.y > bb.m_max.y)) outMax.y = bb.m_max.y;
+                if (!(outMax.z > bb.m_max.z)) outMax.z = bb.m_max.z;
+#else
                 if (outMax.x <= bb.m_max.x) outMax.x = bb.m_max.x;
                 if (outMax.y <= bb.m_max.y) outMax.y = bb.m_max.y;
                 if (outMax.z <= bb.m_max.z) outMax.z = bb.m_max.z;
+#endif
             }
         }
     }
@@ -1082,6 +1139,66 @@ bool CollisionMeshTemplate::getDistance(int geom, int lod, bool noFacingFilter,
         float& outPlaneDist, float& outAlong, int* outMaterial, CollisionFaceInfo* faceInfo,
         bool frontFaces, bool firstHit) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083A1C50..083A2316. Translation differences remain live into
+    // rotation; the tree writes the caller's position before the normal.
+    using namespace bf2x87;
+    const CollisionLod* l=getValidLod(geom,lod);
+    if (!l || !l->bsp.bspV8) return false;
+    const float* o2w=objectToWorld.m;
+    const float* w2o=worldToObject.m;
+    const Real sx=sub(wide(rayStart.x),wide(o2w[12]));
+    const Real sy=sub(wide(rayStart.y),wide(o2w[13]));
+    const Real sz=sub(wide(rayStart.z),wide(o2w[14]));
+    Vec3 localStart,localDir;
+    localStart.x=store(add(add(mul(wide(w2o[4]),sy),mul(wide(w2o[0]),sx)),mul(wide(w2o[8]),sz)));
+    localStart.y=store(add(add(mul(wide(w2o[1]),sx),mul(wide(w2o[5]),sy)),mul(wide(w2o[9]),sz)));
+    localStart.z=store(add(add(mul(wide(w2o[2]),sx),mul(wide(w2o[6]),sy)),mul(wide(w2o[10]),sz)));
+    const Real dx=wide(rayEnd.x),dy=wide(rayEnd.y),dz=wide(rayEnd.z);
+    localDir.x=store(add(add(mul(wide(w2o[4]),dy),mul(wide(w2o[0]),dx)),mul(wide(w2o[8]),dz)));
+    localDir.y=store(add(add(mul(wide(w2o[1]),dx),mul(wide(w2o[5]),dy)),mul(wide(w2o[9]),dz)));
+    localDir.z=store(add(add(mul(wide(w2o[2]),dx),mul(wide(w2o[6]),dy)),mul(wide(w2o[10]),dz)));
+    const BspNode::Face* face=l->bsp.getClosestFace(&outPosition,&outAlong,&outPlaneDist,
+        localStart,localDir,l->boundingBox,l->vertices,noFacingFilter,!frontFaces,firstHit);
+    if (!face) return false;
+    if (s_debugDrawHitFace) {
+        const Vec3* vertices=getVertexVector(geom,lod);
+        Vec3 w[3];
+        const unsigned short indices[]={face->v0,face->v1,face->v2};
+        for (int i=0;i<3;++i) {
+            const Real x=wide(vertices[indices[i]].x),y=wide(vertices[indices[i]].y),z=wide(vertices[indices[i]].z);
+            w[i].x=store(add(add(add(mul(wide(o2w[4]),y),mul(wide(o2w[0]),x)),mul(wide(o2w[8]),z)),wide(o2w[12])));
+            w[i].y=store(add(add(add(mul(wide(o2w[1]),x),mul(wide(o2w[5]),y)),mul(wide(o2w[9]),z)),wide(o2w[13])));
+            w[i].z=store(add(add(add(mul(wide(o2w[2]),x),mul(wide(o2w[6]),y)),mul(wide(o2w[10]),z)),wide(o2w[14])));
+        }
+        ICollisionManager* manager=static_cast<ICollisionManager*>(
+            classManager->getSingleton(std::string("CollisionManager")));
+        manager->drawTriangle(w[0],w[1],w[2],0xFF00007Fu);
+    }
+    const Real nx=wide(face->normal.x),ny=wide(face->normal.y),nz=wide(face->normal.z);
+    outNormal={store(nx),store(ny),store(nz)};
+    const Real normalX=add(add(mul(wide(o2w[4]),ny),mul(wide(o2w[0]),nx)),mul(wide(o2w[8]),nz));
+    const Real normalY=add(add(mul(wide(o2w[1]),nx),mul(wide(o2w[5]),ny)),mul(wide(o2w[9]),nz));
+    const Real normalZ=add(add(mul(wide(o2w[2]),nx),mul(wide(o2w[6]),ny)),mul(wide(o2w[10]),nz));
+    outNormal={store(normalX),store(normalY),store(normalZ)};
+    const Real px=wide(outPosition.x),py=wide(outPosition.y),pz=wide(outPosition.z);
+    const Real positionX=add(add(mul(wide(o2w[4]),py),mul(wide(o2w[0]),px)),mul(wide(o2w[8]),pz));
+    const Real positionY=add(add(mul(wide(o2w[1]),px),mul(wide(o2w[5]),py)),mul(wide(o2w[9]),pz));
+    const Real positionZ=add(add(mul(wide(o2w[2]),px),mul(wide(o2w[6]),py)),mul(wide(o2w[10]),pz));
+    outPosition={store(positionX),store(positionY),store(positionZ)};
+    outPosition.x=store(add(positionX,wide(o2w[12])));
+    outPosition.y=store(add(positionY,wide(o2w[13])));
+    outPosition.z=store(add(positionZ,wide(o2w[14])));
+    if (outMaterial) {
+        const unsigned short material=face->material;
+        *outMaterial=m_materialIndex ? (static_cast<int>(material)<m_materialCount ? m_materialIndex[material] : 0) : material;
+    }
+    if (faceInfo) {
+        const int index=l->bsp.getFaceIndex(face);
+        if (index>0) *reinterpret_cast<unsigned short*>(reinterpret_cast<unsigned char*>(faceInfo)+2)=static_cast<unsigned short>(index);
+    }
+    return true;
+#else
     const CollisionLod* l = getValidLod(geom, lod);
     if (!l || !l->bsp.bspV8)
         return false;
@@ -1155,6 +1272,7 @@ bool CollisionMeshTemplate::getDistance(int geom, int lod, bool noFacingFilter,
                 = static_cast<unsigned short>(index);
     }
     return true;
+#endif
 }
 
 // ELF 0x083A1380. Serializes raw LODs and builds their V8 trees before saving them.
@@ -1208,6 +1326,22 @@ bool CollisionMeshTemplate::getDistanceToCapsules(int geom, int lod,
     const float* w2o = worldToObject.m;
 
     // 1. into object space
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 083A39D3..083A3AF9: only the first position lane accumulates
+    // through float stores; Y/Z stay live through endpoint addition.
+    const Real sx=sub(wide(p0.x),wide(o2w[12])),sy=sub(wide(p0.y),wide(o2w[13])),sz=sub(wide(p0.z),wide(o2w[14]));
+    float localX=store(mul(wide(w2o[0]),sx));
+    localX=store(add(mul(wide(w2o[4]),sy),wide(localX)));
+    localX=store(add(mul(wide(w2o[8]),sz),wide(localX)));
+    const Real localY=add(mul(wide(w2o[9]),sz),add(mul(wide(w2o[5]),sy),mul(wide(w2o[1]),sx)));
+    const Real localZ=add(mul(sz,wide(w2o[10])),add(mul(sy,wide(w2o[6])),mul(sx,wide(w2o[2]))));
+    const Real ax=add(add(mul(wide(w2o[4]),wide(axis.y)),mul(wide(w2o[0]),wide(axis.x))),mul(wide(w2o[8]),wide(axis.z)));
+    const Real ay=add(mul(wide(w2o[9]),wide(axis.z)),add(mul(wide(w2o[5]),wide(axis.y)),mul(wide(w2o[1]),wide(axis.x))));
+    const Real az=add(mul(wide(axis.z),wide(w2o[10])),add(mul(wide(axis.y),wide(w2o[6])),mul(wide(axis.x),wide(w2o[2]))));
+    const Vec3 lp0={localX,store(localY),store(localZ)};
+    const Vec3 lp1={store(add(ax,wide(localX))),store(add(localY,ay)),store(add(localZ,az))};
+#else
     const float sx = p0.x - o2w[12], sy = p0.y - o2w[13], sz = p0.z - o2w[14];
     Vec3 lp0, laxis, lp1;
     lp0.x = w2o[8] * sz + w2o[4] * sy + w2o[0] * sx;
@@ -1219,6 +1353,7 @@ bool CollisionMeshTemplate::getDistanceToCapsules(int geom, int lod,
     lp1.x = laxis.x + lp0.x;
     lp1.y = laxis.y + lp0.y;
     lp1.z = laxis.z + lp0.z;
+#endif
 
     // 2. gather
     m_temporaryFaces.resize(0);
@@ -1250,6 +1385,21 @@ bool CollisionMeshTemplate::getDistanceToCapsules(int geom, int lod,
     {
         Vec3& n = outNormals[i];
         const Vec3 nl = n;
+#if DEDICATED && !defined(_MSC_VER)
+        const auto rotate=[&](const Vec3& value) {
+            const Real x=add(add(mul(wide(o2w[4]),wide(value.y)),mul(wide(o2w[0]),wide(value.x))),mul(wide(o2w[8]),wide(value.z)));
+            const Real y=add(mul(wide(o2w[9]),wide(value.z)),add(mul(wide(o2w[5]),wide(value.y)),mul(wide(o2w[1]),wide(value.x))));
+            const Real z=add(mul(wide(value.z),wide(o2w[10])),add(mul(wide(value.y),wide(o2w[6])),mul(wide(value.x),wide(o2w[2]))));
+            return Vec3{store(x),store(y),store(z)};
+        };
+        n=rotate(nl);
+        Vec3& p=outPositions[i];
+        p=rotate(p);
+        // ELF 083A3E4F..083A3E69 reloads the stored rotation before translation.
+        p.x=store(add(wide(o2w[12]),wide(p.x)));
+        p.y=store(add(wide(o2w[13]),wide(p.y)));
+        p.z=store(add(wide(o2w[14]),wide(p.z)));
+#else
         n.x = o2w[4] * nl.y + o2w[0] * nl.x + o2w[8] * nl.z;
         n.y = o2w[9] * nl.z + o2w[5] * nl.y + o2w[1] * nl.x;
         n.z = nl.z * o2w[10] + nl.y * o2w[6] + nl.x * o2w[2];
@@ -1258,6 +1408,7 @@ bool CollisionMeshTemplate::getDistanceToCapsules(int geom, int lod,
         p.x = o2w[4] * pl.y + o2w[0] * pl.x + o2w[8] * pl.z + o2w[12];
         p.y = o2w[9] * pl.z + o2w[5] * pl.y + o2w[1] * pl.x + o2w[13];
         p.z = pl.z * o2w[10] + pl.y * o2w[6] + pl.x * o2w[2] + o2w[14];
+#endif
         if (s_debugDrawQueries)
         {
             // ELF 0x083A3E90..0x083A40E8; BF2.exe 0x705A10..0x705B6D.
@@ -1297,8 +1448,8 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
         std::vector<int>* outMaterials) const
 {
 #if defined(_WIN32)
-    // [PLATFORM] PE 0x6BAC62..0x6BAC92 clamps the remapped slot before dereferencing it. The
-    // symbolised ELF calls its unchecked getValidLod helper instead.
+    // PE 0x6BAC62..0x6BAC92 inlines the same clamp performed by the
+    // const ELF helper at 0x083A16C0 below.
     const CollisionGeom& collisionGeom = m_lods[geom];
     int remappedLod = collisionGeom.colRemap[lod];
     const int lodCount = static_cast<int>(collisionGeom.lods.size());
@@ -1316,6 +1467,29 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
     const float* o2w = objectToWorld.m;
     const float* w2o = worldToObject.m;
 
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace response_arithmetic;
+    using bf2x87::add;
+    // ELF 083A2428..083A2583: X spills after each product/sum; Y spills
+    // its first sum; Z and the rotated velocity stay live into the endpoint.
+    const auto rotateSphere=[](const float* m,const Vector& v) -> Vector {
+        return {add(add(mul(wide(m[4]),v.y),mul(wide(m[0]),v.x)),mul(wide(m[8]),v.z)),
+                add(mul(wide(m[9]),v.z),add(mul(wide(m[5]),v.y),mul(wide(m[1]),v.x))),
+                add(mul(v.z,wide(m[10])),add(mul(v.y,wide(m[6])),mul(v.x,wide(m[2]))))};
+    };
+    const Vector relative=minus(response_arithmetic::load(center),translation(objectToWorld));
+    float cx=store(mul(wide(w2o[0]),relative.x));
+    cx=store(add(mul(wide(w2o[4]),relative.y),wide(cx)));
+    cx=store(add(mul(wide(w2o[8]),relative.z),wide(cx)));
+    float cy=store(add(mul(wide(w2o[1]),relative.x),mul(wide(w2o[5]),relative.y)));
+    cy=store(add(mul(wide(w2o[9]),relative.z),wide(cy)));
+    const Real cz=add(mul(relative.z,wide(w2o[10])),add(mul(relative.y,wide(w2o[6])),mul(relative.x,wide(w2o[2]))));
+    const Vec3 localCenter={cx,cy,store(cz)};
+    const Vector localVelocity=rotateSphere(w2o,response_arithmetic::load(velocity));
+    stored(localVelocity);
+    const Vec3 localEnd=stored(plus(localVelocity,{wide(cx),wide(cy),cz}));
+    const bool stationary=!greater(squaredXYZ(response_arithmetic::load(velocity)),mul(wide(s_sphereStationarySpeed),wide(s_sphereStationarySpeed)));
+#else
     // World -> object. The centre is translated and rotated; velocity is rotated only.
     const float sx = center.x - o2w[12];
     const float sy = center.y - o2w[13];
@@ -1337,6 +1511,7 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
     const float stationarySpeedSquared = s_sphereStationarySpeed * s_sphereStationarySpeed;
     const bool stationary = velocity.x * velocity.x + velocity.y * velocity.y
                           + velocity.z * velocity.z <= stationarySpeedSquared;
+#endif
 
     m_temporaryFaces.resize(0);
     if (stationary)
@@ -1399,6 +1574,15 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
     {
         Vec3& normal = outNormals[i];
         const Vec3 localNormal = normal;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083A290E..083A2A0D: rotate, store every lane, then translate.
+        normal=stored(rotateSphere(o2w,response_arithmetic::load(localNormal)));
+        Vec3& position=outPositions[i];
+        position=stored(rotateSphere(o2w,response_arithmetic::load(position)));
+        position.x=store(add(wide(o2w[12]),wide(position.x)));
+        position.y=store(add(wide(o2w[13]),wide(position.y)));
+        position.z=store(add(wide(o2w[14]),wide(position.z)));
+#else
         normal.x = o2w[4] * localNormal.y + o2w[0] * localNormal.x
                  + o2w[8] * localNormal.z;
         normal.y = o2w[9] * localNormal.z + o2w[5] * localNormal.y
@@ -1414,6 +1598,7 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
                    + o2w[1] * localPosition.x + o2w[13];
         position.z = localPosition.z * o2w[10] + localPosition.y * o2w[6]
                    + localPosition.x * o2w[2] + o2w[14];
+#endif
     }
 
     // Retail enters the finite-edge fallback only when the whole moving face pass found nothing.
@@ -1435,6 +1620,23 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
                 continue;
 
             Vec3 worldNormal;
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 083A2E37..083A2F81: the sign and squared length consume
+            // live rotated lanes; normalization scales their stored copies.
+            const Vector rotated=rotateSphere(o2w,response_arithmetic::load(localNormal));
+            worldNormal=stored(rotated);
+            if (less(rotated.y,wide(0))) {
+                worldNormal.y=0;
+                const Real square=add(mul(rotated.z,rotated.z),add(mul(rotated.x,rotated.x),wide(0)));
+                if (greater(wide(FLT_EPSILON),square)) continue;
+                if (!less(wide(std::fabs(store(sub(square,wide(1))))),wide(FLT_EPSILON))) {
+                    if (less(bf2x87::abs(square),wide(FLT_EPSILON))) worldNormal={0,0,0};
+                    else worldNormal=stored(times(response_arithmetic::load(worldNormal),div(wide(1),root(square))));
+                }
+            }
+            // ELF 083A2F81..083A3052: position translation precedes its stores.
+            const Vec3 worldPosition=stored(plus(rotateSphere(o2w,response_arithmetic::load(localPosition)),translation(objectToWorld)));
+#else
             worldNormal.x = o2w[4] * localNormal.y + o2w[0] * localNormal.x
                           + o2w[8] * localNormal.z;
             worldNormal.y = o2w[9] * localNormal.z + o2w[5] * localNormal.y
@@ -1460,6 +1662,7 @@ bool CollisionMeshTemplate::getDistanceToSphere(int geom, int lod, bool /*second
                             + o2w[1] * localPosition.x + o2w[13];
             worldPosition.z = localPosition.z * o2w[10] + localPosition.y * o2w[6]
                             + localPosition.x * o2w[2] + o2w[14];
+#endif
 
             anyHit = true;
             outPositions.push_back(worldPosition);

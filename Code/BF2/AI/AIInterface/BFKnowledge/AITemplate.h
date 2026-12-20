@@ -19,10 +19,10 @@ class AITemplate
 {
 public:
     // Every scalar zero, the name copied, no wreck.
-    // (The ELF also has AITemplate(int, float, float, float, bool, const std::string&),
-    // which leaves m_wreckTemplate UNinitialised; nothing in this tree calls it, so it is not
-    // declared.)
     explicit AITemplate(const std::string& name);
+    // The parameterized constructor leaves the wreck pointer uninitialized, as shipped.
+    AITemplate(int types, float degeneration, float allowedTimeDiff, float basicTemp,
+               bool commonKnowledge, const std::string& name);
     ~AITemplate();
 
     void initFromObject(world::IObject* object);

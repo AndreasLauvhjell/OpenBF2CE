@@ -165,7 +165,7 @@ IAISettings::~IAISettings() {}
 static int heightMapToken;
 static std::map<float, float> heights;
 AerialHeightMap* AerialHeightMap::m_instance = reinterpret_cast<AerialHeightMap*>(&heightMapToken);
-float AerialHeightMap::getAltitude(const Vec3& position)
+CoordinateScalar AerialHeightMap::getAltitude(const Vec3& position)
 {
     if (reinterpret_cast<void*>(this) != &heightMapToken) unexpected("height map instance");
     trace("height:" + num(position.x) + "/" + num(position.y) + "/" + num(position.z));

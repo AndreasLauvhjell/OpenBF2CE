@@ -8,6 +8,9 @@ namespace {
 class BfEditDataTypeDescriptor : public ClassTypeDescriptor<BfEditData, Data>
 {
 public:
+    // BF2.exe 0x007AAE50 addInstance.
+    // BF2.exe 0x007AAE60 removeInstance.
+    // BF2.exe 0x007AAE70 getInstanceCount.
     BfEditDataTypeDescriptor() : ClassTypeDescriptor<BfEditData, Data>("dice::meme::BfEditData") {}
 };
 }

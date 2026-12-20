@@ -45,6 +45,9 @@ public:
     virtual bool readBinary(io::IStream*);
     virtual bool makeScript(io::IStream* stream);
 
+    // [CHOSEN, not recovered] Retail fix: Particle template reads refuse absent descriptors.
+    bool hasParticleSystemDescriptor() const { return m_impl != nullptr; }
+
     // Base particle-system virtual methods.
     virtual void  setIsLocalSystem(bool);                            // +0xE8 impl-forward
     virtual bool  getIsLocalSystem() const;                          // +0xEC impl-pull

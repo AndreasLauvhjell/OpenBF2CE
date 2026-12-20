@@ -2,6 +2,9 @@
 
 // static init: ELF 0x2C5110 (__tcf_0 0x2C5170, _GLOBAL__I 0x2C51A0): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
+#include "../AIUtils/LibraryArgumentArithmetic.h"
+#include "../AIUtils/TickArithmetic.h"
 
 #include "EntryTankMoveToDirection.h"
 
@@ -39,6 +42,12 @@ int EntryTankMoveToDirection::getTargetId()
 // ELF 0x2C4800.
 bool EntryTankMoveToDirection::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const auto normalize=[](Vec2& v) { tick_arithmetic::carNormal(v); };
+#else
+    const auto normalize=[](Vec2& v) { vehiclecontrol::normalizeVec2(v); };
+#endif
     BAPAMoveToDirection* const moveTo = static_cast<BAPAMoveToDirection*>(script);
     Vec2 position = {0.0f, 0.0f};
     Vec2 direction = {0.0f, 0.0f};
@@ -65,31 +74,64 @@ bool EntryTankMoveToDirection::execute(BotScript* script, Bot* bot, bool& ok, bo
     const Vec3 face = info->getFaceing();
     vec3ToVec2XZ(face, facing);
     getNormal(facing, normal);
-    vehiclecontrol::normalizeVec2(normal);
+    normalize(normal);
+#if DEDICATED && !defined(_MSC_VER)
+    const float magnitude = store(info->getMobile()->getSpeedMagnitude()); // ELF 002C4A21
+#else
     const float magnitude = info->getMobile()->getSpeedMagnitude();
+#endif
     const Vec3 facing3 = info->getFaceing();
     const Vec3& speed = info->getMobile()->getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    const Real speedDot=tick_arithmetic::forward(speed,facing3);
+#else
     const float speedDot = speed.x * facing3.x + speed.y * facing3.y + speed.z * facing3.z;
+#endif
     const float sign = speedDot > 0.0f ? 1.0f : (speedDot < 0.0f ? -1.0f : 0.0f);
+#if DEDICATED && !defined(_MSC_VER)
+    const float signedSpeed=store(wide(sign)*wide(magnitude));
+    const auto clampCos=[](Real value) {
+        const Real upper=value>wide(1) ? wide(1) : value;
+        return upper>wide(-1) ? upper : wide(-1);
+    };
+    Real targetAngle;
+#else
     const float signedSpeed = sign * magnitude;
     const auto clampCos = [](float value) {
         const float upper = value > 1.0f ? 1.0f : value;
         return upper > -1.0f ? upper : -1.0f;
     };
     float targetAngle;
+#endif
     float targetSpeed;
     if (moveTo->m_condition64->evaluate(bot))
     {
         vec3ToVec2XZ(moveTo->m_direction, direction);
         targetSpeed = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        const Real dot=tick_arithmetic::dot2(direction,normal);
+        const Real facingDot=tick_arithmetic::dot2(facing,direction);
+#else
         const float dot = direction.x * normal.x + direction.y * normal.y;
-        if (facing.x * direction.x + facing.y * direction.y > 0.0f)
-            targetAngle = std::acos(clampCos(dot)) - 1.5707964f;
+        const float facingDot=facing.x * direction.x + facing.y * direction.y;
+#endif
+        if (facingDot > 0.0f)
+            targetAngle =
+#if DEDICATED && !defined(_MSC_VER)
+                libAcosf(store(clampCos(dot)))-wide(1.5707964f); // ELF 002C4B31
+#else
+std::acos
+(clampCos(dot)) - 1.5707964f;
+#endif
         else
         {
-            const float clamped = clampCos(dot);
+            const auto clamped = clampCos(dot);
             const float directionSign = clamped > 0.0f ? 1.0f : (clamped < 0.0f ? -1.0f : 0.0f);
+#if DEDICATED && !defined(_MSC_VER)
+            targetAngle=wide(directionSign)*wide(1.5707964f);
+#else
             targetAngle = directionSign * 1.5707964f;
+#endif
         }
     }
     else
@@ -101,6 +143,18 @@ bool EntryTankMoveToDirection::execute(BotScript* script, Bot* bot, bool& ok, bo
             done = true;
             return true;
         }
+#if DEDICATED && !defined(_MSC_VER)
+        library_argument_arithmetic::tankDirection(point.x, point.y, position.x, position.y,
+                                                   direction.x, direction.y);
+        // ELF 002C4E47..002C4E70: the sign test sees the live subtraction;
+        // the angle and its absolute copy then materialize as floats.
+        using namespace bf2x87;
+        const Real liveAngle = sub(libAcosf(library_argument_arithmetic::tankAcosArgument( // ELF 002C4E47
+            direction.x, direction.y, normal.x, normal.y)), wide(1.5707964f));
+        const float angleSign = quietGreater(liveAngle, wide(0)) ? 1.0f
+            : (quietGreater(wide(0), liveAngle) ? -1.0f : 0.0f);
+        targetAngle = liveAngle;
+#else
         direction = {point.x - position.x, point.y - position.y};
         const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
         if (length > 1e-06f)
@@ -109,23 +163,48 @@ bool EntryTankMoveToDirection::execute(BotScript* script, Bot* bot, bool& ok, bo
             direction.x *= inverse;
             direction.y *= inverse;
         }
-        targetAngle = std::acos(clampCos(direction.x * normal.x + direction.y * normal.y)) - 1.5707964f;
+        targetAngle =
+std::acos
+(clampCos(direction.x * normal.x + direction.y * normal.y)) - 1.5707964f;
         const float angleSign = targetAngle > 0.0f ? 1.0f : (targetAngle < 0.0f ? -1.0f : 0.0f);
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        const float absoluteAngle=std::fabs(store(targetAngle));
+        const float firstDot=store(wide(facing.x)*wide(direction.x));
+        const float facingDot=store(wide(facing.y)*wide(direction.y)+wide(firstDot));
+#else
         const float absoluteAngle = targetAngle < 0.0f ? -targetAngle : targetAngle;
         const float facingDot = facing.x * direction.x + facing.y * direction.y;
-        vehiclecontrol::normalizeVec2(facing);
+#endif
+        normalize(facing);
         if (absoluteAngle > 0.87266463f || facingDot < 0.0f)
+#if DEDICATED && !defined(_MSC_VER)
+            targetAngle=(wide(angleSign)*wide(0.017453292f))*wide(90);
+        targetAngle=wide(store(targetAngle)); // ELF 002C4F70, across getMaxSpeed.
+#else
             targetAngle = angleSign * 0.017453292f * 90.0f;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        const Real maximum=wide(info->getMobile()->getMaxSpeed());
+        targetSpeed=store(wide(moveTo->m_maxSpeed)>maximum ? maximum : wide(moveTo->m_maxSpeed)); // ELF 002C4F98
+#else
         const float maximum = info->getMobile()->getMaxSpeed();
         targetSpeed = moveTo->m_maxSpeed > maximum ? maximum : moveTo->m_maxSpeed;
+#endif
         if (facingDot < 0.0f)
             targetSpeed = 0.0f;
     }
     io::PlayerInput* const input = bot->getInput();
     float turnInput = (input->mappingFlags & 1ULL) ? input->inputs[0] : 0.0f;
     float throttle = (input->mappingFlags & 8ULL) ? input->inputs[3] : 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    const Real facingDot=tick_arithmetic::dot2(facing,{moveTo->m_state68.y,moveTo->m_state68.z});
+    const float previousAngle=libAcosfStored(store(clampCos(facingDot))); // ELF 002C4BDF
+    updateAngle(store(targetAngle),previousAngle,turnInput,1.0f,1.0f,0.8f);
+#else
     const float facingDot = facing.x * moveTo->m_state68.y + facing.y * moveTo->m_state68.z;
-    updateAngle(targetAngle, std::acos(clampCos(facingDot)), turnInput, 1.0f, 1.0f, 0.8f);
+    updateAngle(targetAngle,std::acos(clampCos(facingDot)),turnInput,1.0f,1.0f,0.8f);
+#endif
     updateLinear(targetSpeed, signedSpeed, moveTo->m_state68.x, throttle, -0.9f, 1.0f, 1.0f);
     moveTo->m_state68.y = facing.x;
     moveTo->m_state68.z = facing.y;

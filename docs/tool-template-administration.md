@@ -112,9 +112,20 @@ implementation. No player action reaching restore is established.
 `Editor.saveFolderToArchive <folder> <recursive> <compress>` calls the writer
 (ELF `0x088139ED`). The shipped Linux `addArchiveFiles` (`0x08333090`, 7 bytes)
 always returns zero, so the positive-enumeration frontier is unreachable through
-that helper on the original server. The existing zero-result return remains
-usable. A client archive write arm and a client restore caller have not been
-established from BF2.exe instructions.
+that helper on the original server. Native dedicated builds retain that return.
+BF2.exe `0x734970` and Windows dedicated `0x6F3D80` enumerate files in OS order,
+descending into each eligible directory immediately. Dot-prefixed directories
+are skipped; dot files are included. The PEs leave the search handles open.
+`[CHOSEN, not recovered]` POSIX clients use `opendir`/`readdir` and `stat` with
+the same traversal rules, closing their directory handles. They have no retail
+POSIX client counterpart; ordering between siblings follows the native filesystem.
+
+With a nonempty file list the console command reaches the named
+`ObjectTemplateAdm::saveFolderToArchive: IFlatArchive writer` diagnostic and
+aborts on Windows and POSIX clients. Removing `tool-flat-archive-write` requires
+the complete archive metadata/compression methods, allocation ownership and
+validated output from the whole writer. The command currently cannot write an
+archive. A client restore caller remains unestablished.
 
 ## Content-free checks
 

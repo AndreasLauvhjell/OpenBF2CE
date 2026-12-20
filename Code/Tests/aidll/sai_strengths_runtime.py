@@ -43,8 +43,8 @@ def generate(out):
     specs = [
         ('Information', 'ObservedInformation', {'getSecurity', 'getSide'},
          'int identity = 0; ObservedInformation() : Information(nullptr, 0.0) {}',
-         'float getSecurity() override { return observeSecurity(identity); }\n'
-         'float getSecurity(double) override { unexpected("Information::getSecurity(double)"); }\n'
+         'CoordinateScalar getSecurity() override { return observeSecurity(identity); }\n'
+         'CoordinateScalar getSecurity(double) override { unexpected("Information::getSecurity(double)"); }\n'
          'int getSide() const override { return observeSide(identity); }'),
         ('IPIPhysical', 'ObservedPhysical', {'getStrengthType'}, 'int identity = 0;',
          'int getStrengthType() override { return observeCategory(identity); }'),

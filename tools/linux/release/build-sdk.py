@@ -243,15 +243,18 @@ def main():
           "-DSDL_WAYLAND_LIBDECOR=OFF", "-DSDL_X11=ON", "-DSDL_WAYLAND=ON",
           "-DSDL_X11_SHARED=OFF", "-DSDL_WAYLAND_SHARED=OFF",
           "-DSDL_LIBUDEV=ON", "-DSDL_HIDAPI_LIBUSB=OFF")
-    # OpenAL's optional C++20 modules require a newer Ninja than Jammy provides.
-    cmake("OpenAL-Soft", "openal", "-DALSOFT_UTILS=OFF", "-DALSOFT_EXAMPLES=OFF",
-          "-DALSOFT_ENABLE_MODULES=OFF", "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF",
-          "-DALSOFT_TESTS=OFF", "-DALSOFT_BACKEND_PIPEWIRE=OFF",
-          "-DALSOFT_BACKEND_JACK=OFF", "-DALSOFT_BACKEND_OSS=OFF",
-          "-DALSOFT_BACKEND_SNDIO=OFF", "-DALSOFT_BACKEND_ALSA=ON",
-          "-DALSOFT_BACKEND_PULSEAUDIO=ON", "-DALSOFT_BACKEND_PORTAUDIO=OFF",
-          "-DALSOFT_BACKEND_SDL2=OFF", "-DALSOFT_BACKEND_SDL3=OFF",
-          "-DALSOFT_SEARCH_INSTALL_DATADIR=OFF")
+    # [CHOSEN, not recovered] One EAX build recipe and patch set for every client.
+    # Keep the exact archive and patches in the SDK for the artifact's LGPL source notice.
+    before = snapshot()
+    openal_item = next(item for item in lock["sources"] if item["name"] == "OpenAL-Soft")
+    openal_stage = PREFIX / "share/openbf2/openal-soft"
+    run("python3", Path(__file__).with_name("build_openal_soft.py"),
+        "--platform", "linux", "--arch", "x86_64", "--jobs", args.jobs,
+        "--stage-dir", openal_stage, "--work-dir", BUILD / "openal-soft",
+        "--tarball", download(openal_item), "--client-dir", PREFIX / "lib")
+    owners.update({path: "OpenAL-Soft" for path in snapshot() - before})
+    next(item for item in dependencies if item["name"] == "OpenAL-Soft")["patches"] = [
+        {"file": path.name, "sha256": file_hash(path)} for path in sorted(openal_stage.glob("*.patch"))]
     cmake("QtBase", "qtbase", "-DQT_BUILD_EXAMPLES=OFF", "-DQT_BUILD_TESTS=OFF",
           "-DQT_BUILD_BENCHMARKS=OFF", "-DFEATURE_relocatable=ON",
           "-DFEATURE_dbus=ON", "-DFEATURE_mimetype=ON", "-DFEATURE_regularexpression=ON",

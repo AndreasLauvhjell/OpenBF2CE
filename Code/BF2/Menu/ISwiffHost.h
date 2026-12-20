@@ -125,6 +125,8 @@ struct SwiffLeaderboardScoreRow
 };
 struct SwiffLeaderboardRisingStarRow     // 128 B (constructor 0x486830, destructor 0x487A60)
 {
+    // BF2.exe 0x00486830: construct the four strings, then clear only pid.
+    SwiffLeaderboardRisingStarRow() { pid = 0; }
     int         n;                        // +0   "n"
     int         pid;                      // +4   "pid"
     std::string nick;                     // +8   "nick"

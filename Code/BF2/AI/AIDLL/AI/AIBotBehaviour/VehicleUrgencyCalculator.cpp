@@ -513,9 +513,14 @@ float calculateFireStrength(Bot* bot, Information* vehicle, int side, const floa
         const std::list<std::pair<FireObject*, unsigned int> > fire = *bot->getIncommingFire();
         for (std::list<std::pair<FireObject*, unsigned int> >::const_iterator it = fire.begin(); it != fire.end(); ++it)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real strength=it->first->getBattleStrength(ownType);
+            if (strength>bf2x87::wide(fireThreat)) fireThreat=bf2x87::store(strength); // ELF 0022844A..00228458
+#else
             const float strength = it->first->getBattleStrength(ownType);
             if (fireThreat < strength)
                 fireThreat = strength;
+#endif
         }
         if (driven != 0 || !noMobile)
         {

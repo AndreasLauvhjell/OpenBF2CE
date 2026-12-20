@@ -5,6 +5,8 @@
 // Specialized client/effect branches retain named [FRONTIER] boundaries.
 
 #include "GenericProjectile.h"
+#include "../../../Platform/X87Compat.h"
+#include "../../../Platform/FloatPrecision.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../../Geom/IScaleable.h"
 #if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
@@ -15,10 +17,12 @@
 #include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 
 #include <cfloat>                                   // FLT_EPSILON
+#include <cfenv>
 #include <cmath>
 #include <cstring>
 
 #include "GenericProjectileTemplate.h"
+#include "ProjectileFrame.h"
 #include "GrenadeTrace.h"
 #include "../../GameEvents/MissileInitEvent.h"
 #include "../../IGame.h"
@@ -48,6 +52,7 @@
 #include "../Fx/EffectBundleTemplate.h"              // activate samples the trail template
 #include "../../../Physics/PhysicsUtil.h"            // reset/disabled/reenable launch sequence
 #include "../../../Scene/Object/ObjectManager.h"     // objectManager - resetProjectile's weak targets
+#include "../../../Core/RandomSample.h"
 #include "../../../Scene/Object/ObjectUtil.h"        // world::setNetworkableComp
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -56,6 +61,7 @@
 
 namespace dice {
 namespace hfe {
+extern int g_debugMissiles;          // direct counter: PE 0x009A8E0C / ELF 0x08AAC284
 namespace world {
 
 extern IBase* materialManager;      // ds:0x8AD2820, defined in Core/Globals.cpp
@@ -69,32 +75,61 @@ float unitRandom(Random& random)
 }
 
 // activate and the trail-template arm both use the process-global generator, not the Random
-// embedded in the distribution. Relative is a second independent draw that chooses the sign.
-float sampleRandomDistribution(const RandomDistribution& distribution)
+// embedded in the distribution. Relative uses an independent sign draw in the image's order.
+RandomSample sampleRandomDistribution(const RandomDistribution& distribution)
 {
-    float sample;
+#if !DEDICATED || defined(_MSC_VER)
+    // PE 0x005E74B0 (client) / 0x00588B30 (dedicated): sign first.
+    const double sign = distribution.relative && unitRandom(Rand) <= 0.5f ? -1.0 : 1.0;
+#endif
+    RandomSample sample;
     switch (distribution.distribution)
     {
     case CRD_NONE:
         sample = distribution.value;
         break;
     case CRD_UNIFORM:
+#if DEDICATED
+        // ELF 0x08284539/0x08284608: subtract, multiply and add in ST(0).
+        sample = bf2x87::add(bf2x87::mul(
+            bf2x87::sub(bf2x87::wide(distribution.variation), bf2x87::wide(distribution.value)),
+            bf2x87::wide(unitRandom(Rand))), bf2x87::wide(distribution.value));
+#else
         sample = distribution.value
             + (distribution.variation - distribution.value) * unitRandom(Rand);
+#endif
         break;
     case CRD_EXPONENTIAL:
-        sample = -distribution.value * static_cast<float>(std::log(unitRandom(Rand)));
+#if DEDICATED && defined(_MSC_VER)
+        sample = -distribution.value * std::log(static_cast<double>(unitRandom(Rand)));
+#elif DEDICATED
+        // ELF 0x08284515 calls logf, then retains its product in ST(0).
+        sample = bf2x87::mul(bf2x87::wide(-distribution.value),
+                             bf2x87::wide(bf2x87::libLogf(unitRandom(Rand)))); // ELF calls 08280C9A / 08280DB3 / 08280FA4 / 082810BE / 0828127D / 08281392 / 08283B5E / 08283C3C / 082840DA / 082841EF / 08284515 / 082845EF
+#else
+        // BF2.exe 0x00611E02 et al. -> 0x005E7360: multiply before narrowing.
+        sample = static_cast<float>(-static_cast<double>(distribution.value)
+            * std::log(static_cast<double>(unitRandom(Rand))));
+#endif
         break;
     case CRD_NORMAL:
-        sample = distribution.value + Rand.getNormal() * distribution.variation;
+        sample = normalSample(Rand, distribution.value, distribution.variation);
         break;
     default:
         sample = 0.0f;
         break;
     }
 
-    if (distribution.relative && unitRandom(Rand) <= 0.5f)
-        sample = -sample;
+#if !DEDICATED || defined(_MSC_VER)
+    sample *= sign;
+#else
+    if (distribution.relative)
+    {
+        // ELF 0x0828443F: only the relative arm stores before the sign draw.
+        const float rounded = bf2x87::store(sample);
+        sample = unitRandom(Rand) <= 0.5f ? -rounded : rounded;
+    }
+#endif
     return sample;
 }
 
@@ -151,6 +186,66 @@ void normaliseVec3(Vec3& v)
     const float inverse = 1.0f / sqrtf(lengthSq);
     v.x *= inverse; v.y *= inverse; v.z *= inverse;
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 0x08281B1C..0x0828207F. The threshold and normalizer share a live
+// (y*y+x*x)+z*z; the first cross product stays live into the second.
+bool projectileTracerBasis(Vec3& direction, Vec3& right, Vec3& up)
+{
+    const auto v = projectile_frame::load(direction);
+    const auto squared = bf2x87::add(bf2x87::add(bf2x87::mul(v.y,v.y),
+        bf2x87::mul(v.x,v.x)),bf2x87::mul(v.z,v.z));
+    if (!bf2x87::quietGreater(squared,bf2x87::wide(0.025f)))
+        return false;
+    projectile_frame::normalise(direction,squared,false);
+    if (std::fabs(direction.x) < 0.000099999997f && std::fabs(direction.z) < 0.000099999997f)
+    {
+        right = {1,0,0};
+        if (direction.y > 0.0f)
+        {
+            direction = {0,1,0};
+            up = {0,0,-1};
+        }
+        else
+        {
+            direction = {0,-1,0};
+            up = {0,0,1};
+        }
+    }
+    else
+    {
+        const auto d = projectile_frame::load(direction);
+        const auto r = projectile_frame::cross(projectile_frame::load(Vec3{0,1,0}),d);
+        right = projectile_frame::stored(r);
+        up = projectile_frame::stored(projectile_frame::cross(d,r));
+    }
+    return true;
+}
+
+// ELF 0x08281D76..0x08281F51: retain the speed root, spill the normalizer's
+// near-one difference and its scaled lanes, then keep the speed/dot product live.
+bool projectileAcceleration(const Vec3& input, const Vec3& forward, float maximum,
+                            float force, Vec3& acceleration)
+{
+    const auto v = projectile_frame::load(input);
+    const auto squared = bf2x87::add(bf2x87::add(bf2x87::mul(v.x,v.x),
+        bf2x87::mul(v.y,v.y)),bf2x87::mul(v.z,v.z));
+    auto speed = bf2x87::squareRoot(squared);
+    if (bf2x87::isNaN(speed))
+        speed = bf2x87::wide(std::sqrt(bf2x87::store(squared)));
+    Vec3 direction = input;
+    projectile_frame::normalise(direction,squared,true,&speed);
+    const auto d = projectile_frame::load(direction);
+    const auto f = projectile_frame::load(forward);
+    const auto along = bf2x87::mul(speed,bf2x87::add(bf2x87::add(
+        bf2x87::mul(d.x,f.x),bf2x87::mul(d.y,f.y)),bf2x87::mul(d.z,f.z)));
+    if (!bf2x87::greaterEqual(bf2x87::wide(maximum),along))
+        return false;
+    acceleration = projectile_frame::stored({bf2x87::mul(f.x,bf2x87::wide(force)),
+        bf2x87::mul(f.y,bf2x87::wide(force)),bf2x87::mul(f.z,bf2x87::wide(force))});
+    return true;
+}
+#endif
 
 } // namespace
 
@@ -240,25 +335,6 @@ void dropWeakBlock(void* block)
     int* refCount = static_cast<int*>(block);
     if ((*refCount)-- == 1)
         ::operator delete(block);
-}
-
-// IProjectileObject::getWeakPtr - its non-virtual 74-byte producer is not declared on the
-// deliberately narrow interface header yet. This is the same {owner ref, returned ref} operation
-// as IObject::getWeakPtr and IPlayer::getWeakPtr, applied to the public control-block field.
-WeakPtr<IProjectileObject> getProjectileWeakPtr(IProjectileObject* projectile)
-{
-    if (!projectile->m_weakControl)
-    {
-        projectile->m_weakControl = static_cast<WeakPtr<IProjectileObject>::Ctrl*>(
-            ::operator new(sizeof(WeakPtr<IProjectileObject>::Ctrl)));
-        projectile->m_weakControl->refCount = 1;
-        projectile->m_weakControl->target = projectile;
-    }
-
-    WeakPtr<IProjectileObject> result;
-    result.m_ctrl = projectile->m_weakControl;
-    ++projectile->m_weakControl->refCount;
-    return result;
 }
 
 void assignProjectileWeakBlock(void*& destination,
@@ -557,6 +633,22 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         && timeUntilCanDetonate <= 0.0f)
     {
         const Vec3& position = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08282386..0x082823D6: differences/squares stay live; the sum
+        // spills before the minimum-speed query, whose product with dt stays live.
+        const auto dx = bf2x87::sub(bf2x87::wide(position.x),bf2x87::wide(m_vec210.x));
+        const auto dy = bf2x87::sub(bf2x87::wide(position.y),bf2x87::wide(m_vec210.y));
+        const auto dz = bf2x87::sub(bf2x87::wide(position.z),bf2x87::wide(m_vec210.z));
+        const float distanceSquared = bf2x87::store(bf2x87::add(bf2x87::add(
+            bf2x87::mul(dx,dx),bf2x87::mul(dy,dy)),bf2x87::mul(dz,dz)));
+        // [CHOSEN, not recovered] Off 30 Hz the same speed threshold as at 30 Hz (see the other arm).
+        const bool stopped = tickrate::isRetailRate()
+            ? bf2x87::quietGreater(bf2x87::mul(
+                bf2x87::wide(getDetonateAfterProjectileStoppedMinSpeed()),bf2x87::wide(dt)),
+                bf2x87::wide(distanceSquared))
+            : getDetonateAfterProjectileStoppedMinSpeed() * tickrate::kRetailTicksPerSecondF * dt * dt
+                > distanceSquared;
+#else
         const float dx = position.x - m_vec210.x;
         const float dy = position.y - m_vec210.y;
         const float dz = position.z - m_vec210.z;
@@ -567,8 +659,9 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         const float stopThreshold = tickrate::isRetailRate()
             ? getDetonateAfterProjectileStoppedMinSpeed() * dt
             : getDetonateAfterProjectileStoppedMinSpeed() * tickrate::kRetailTicksPerSecondF * dt * dt;
-        if (stopThreshold > distanceSquared
-            && !getDetonate())
+        const bool stopped = stopThreshold > distanceSquared;
+#endif
+        if (stopped && !getDetonate())
         {
             updateFlags(0, 0x800u);
             m_byte20C = false;
@@ -605,7 +698,7 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         if (m_followComp)
         {
             m_followComp->setDelayTick(
-                static_cast<unsigned int>(m_dword1BC + seekTickOffset));
+                static_cast<unsigned int>(m_dword1BC) + static_cast<unsigned int>(seekTickOffset));
             m_followComp->setTargetObject(target);
             m_followComp->updateComponent(dt, flags);
         }
@@ -613,8 +706,10 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         if (m_collisionComp)
             m_collisionComp->updateComponent(dt, flags);
 
-        if (m_dword1BC + m_template->m_armingDelayTicks
-            <= static_cast<int>(WorldPref::getTickCount()))
+        // ELF 0x08281956..0x08281971; dedicated PE 0x005B256B..0x005B2579 /
+        // client PE 0x006135CB..0x006135D9: wrapping addition and unsigned tick test.
+        if (static_cast<unsigned int>(m_dword1BC) + static_cast<unsigned int>(m_template->m_armingDelayTicks)
+            <= WorldPref::getTickCount())
         {
             if (m_detonationComp)
             {
@@ -637,20 +732,31 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         // The ELF compares this projectile's template name against the literal
         // "AAV_TYPE95guns_Projectile" and gives that one - and only that one - the convergence
         // behaviour; every other projectile just copies its velocity onto the tracer.
-        // The ELF queries IID_IObject off the stored face; this tree reaches the same object by
-        // the downcast handleCollision already uses on the identical pointer a few lines above.
-        IObject* const tracerObject = static_cast<GenericProjectile*>(tracerFace);
+        // ELF 0x082819D3..0x082819F3; dedicated PE 0x005B25E0..0x005B25E5 /
+        // client PE 0x00613640..0x00613645 query IID_IObject through the stored face.
+        IObject* const tracerObject = static_cast<IObject*>(tracerFace->queryInterface(IID_IObject));
         IPhysicsNode* const tracerNode = objectPhysicsNode(tracerObject);
         IPhysicsNode* const ourNode = objectPhysicsNode(this);
 
         const Vec3& here = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08281A16..0x08281A6A: live differences, stored root.
+        const auto dx = bf2x87::sub(bf2x87::wide(m_startPos.x),bf2x87::wide(here.x));
+        const auto dy = bf2x87::sub(bf2x87::wide(m_startPos.y),bf2x87::wide(here.y));
+        const auto dz = bf2x87::sub(bf2x87::wide(m_startPos.z),bf2x87::wide(here.z));
+        const auto distanceSquared = bf2x87::add(bf2x87::add(bf2x87::mul(dx,dx),
+            bf2x87::mul(dy,dy)),bf2x87::mul(dz,dz));
+        float travelled = bf2x87::store(bf2x87::squareRoot(distanceSquared));
+        if (std::isnan(travelled)) travelled = std::sqrt(bf2x87::store(distanceSquared));
+#else
         const float travelled = sqrtf(
             (m_startPos.x - here.x) * (m_startPos.x - here.x) +
             (m_startPos.y - here.y) * (m_startPos.y - here.y) +
             (m_startPos.z - here.z) * (m_startPos.z - here.z));
+#endif
 
         const std::string special("AAV_TYPE95guns_Projectile");
-        if (compareIgnoreCase(getTemplate()->getName(), special) != 0)
+        if (compareIgnoreCase(object_detail::LayoutAccess::objectTemplate(this)->getName(), special) != 0)
         {
             // The ordinary path: hand the tracer our current velocity.
             if (ourNode)
@@ -697,14 +803,20 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         if (tracerNode)
         {
             Vec3 direction = tracerNode->getPositionalSpeed();
+            Vec3 right;
+            Vec3 up;
+#if DEDICATED && !defined(_MSC_VER)
+            const bool hasBasis = projectileTracerBasis(direction,right,up);
+#else
             const float speedSquared = direction.y * direction.y + direction.x * direction.x
                                      + direction.z * direction.z;
-            if (speedSquared > 0.025f)
+            const bool hasBasis = speedSquared > 0.025f;
+#endif
+            if (hasBasis)
             {
+#if !DEDICATED || defined(_MSC_VER)
                 normaliseVec3(direction);
 
-                Vec3 right;
-                Vec3 up;
                 if (fabsf(direction.x) < 0.000099999997f && fabsf(direction.z) < 0.000099999997f)
                 {
                     right.x = 1.0f; right.y = 0.0f; right.z = 0.0f;
@@ -731,7 +843,7 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
                     up.y = direction.z * right.x - direction.x * right.z;
                     up.z = direction.x * right.y - direction.y * right.x;
                 }
-
+#endif
                 const Mat4& current = tracerObject->getAbsoluteTransformation();
                 Mat4 frame = Mat4::getIdentity();
                 frame.m[0] = right.x;     frame.m[1] = right.y;     frame.m[2] = right.z;
@@ -753,7 +865,8 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     if (m_template->m_field1EC > 0.0f)
     {
         IPhysicsNode* const node = objectPhysicsNode(this);
-        if (node)
+        // ELF 0x08281D28/0x08281D6E; dedicated PE 0x005B28DE/0x005B290F /
+        // client PE 0x0061393E/0x0061396F dereference the cached node without a guard.
         {
             const Mat4& transform = getAbsoluteTransformation();
             Vec3 forward;
@@ -762,6 +875,11 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
             forward.z = transform.m[10];
 
             Vec3 velocity = node->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+            Vec3 acceleration;
+            if (projectileAcceleration(velocity,forward,m_template->m_field1F0,m_template->m_field1EC,acceleration))
+                node->setPositionalAcceleration(acceleration);
+#else
             const float speed = sqrtf(velocity.x * velocity.x +
                                       velocity.y * velocity.y +
                                       velocity.z * velocity.z);
@@ -778,6 +896,7 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
                 acceleration.z = forward.z * m_template->m_field1EC;
                 node->setPositionalAcceleration(acceleration);
             }
+#endif
         }
     }
 }
@@ -813,9 +932,22 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
             if (node)
             {
                 const Vec3& speed = node->getPositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 0x082815C6..0x082815F6: (x*x+y*y)+z*z and
+                // FSQRT stay live through the comparison with one.
+                const bf2x87::Real squared = bf2x87::add(bf2x87::add(
+                    bf2x87::mul(bf2x87::wide(speed.x),bf2x87::wide(speed.x)),
+                    bf2x87::mul(bf2x87::wide(speed.y),bf2x87::wide(speed.y))),
+                    bf2x87::mul(bf2x87::wide(speed.z),bf2x87::wide(speed.z)));
+                bf2x87::Real magnitude = bf2x87::squareRoot(squared);
+                if (bf2x87::isNaN(magnitude)) magnitude = bf2x87::wide(std::sqrt(bf2x87::store(squared)));
+                const bool moving = bf2x87::quietGreater(magnitude,bf2x87::wide(1));
+#else
                 const float speedMagnitude = static_cast<float>(std::sqrt(
                     speed.x * speed.x + speed.y * speed.y + speed.z * speed.z));
-                if (speedMagnitude > 1.0f
+                const bool moving = speedMagnitude > 1.0f;
+#endif
+                if (moving
                     && m_tick1C8 + tick_window_settings::window(10) < static_cast<int>(WorldPref::getTickCount()))
                 {
                     m_dword1C4 = 0;
@@ -870,6 +1002,7 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
 // . This covers the complete componentless server arm and the typed
 // collision-component dispatch. The seek-only target-position calculation feeds a dead local in
 // the shipped function; its currently untyped manager callback is isolated to that non-null arm.
+// BF2.exe 0x006142A0; dedicated PE 0x005B3240; ELF 0x08283600.
 bool GenericProjectile::handleCollision(IObject* other,
                                         const Vec3& vecA,
                                         const Vec3& vecB,
@@ -910,12 +1043,33 @@ bool GenericProjectile::handleCollision(IObject* other,
         static_cast<MaterialManager*>(materialManager)->getMaterialPtr(
             static_cast<unsigned int>(materialId));
     if (getUnderWater() == 0.0f
-        || (collisionMaterial && collisionMaterial->getHasWaterPhysics()))
+        || collisionMaterial->getHasWaterPhysics())
     {
         m_dword1C4 = materialId;
     }
 
-    m_vector1CC = vecB;
+    // [PLATFORM] PE 0x614380 loads z/y through x87 (also Vec3 copy 0x6EA5A0).
+    // ELF 0x08283724..0x08283734 copies integer words.
+#if defined(_WIN32) && defined(_M_IX86)
+    const auto collisionLoad = [](float value) {
+        std::uint32_t bits;
+        std::memcpy(&bits, &value, sizeof(bits));
+        if ((bits & 0x7fffffffU) - 0x7f800001U < 0x003fffffU) {
+            std::feraiseexcept(FE_INVALID);
+            bits |= 0x00400000U;
+            std::memcpy(&value, &bits, sizeof(value));
+        }
+        return value;
+    };
+    const float collisionZ = collisionLoad(vecB.z);
+    const float collisionY = collisionLoad(vecB.y);
+    const float collisionX = vecB.x;
+    m_vector1CC.y = collisionY;
+    m_vector1CC.x = collisionX;
+    m_vector1CC.z = collisionZ;
+#else
+    std::memmove(&m_vector1CC, &vecB, sizeof(m_vector1CC));
+#endif
     m_tick1C8 = static_cast<int>(WorldPref::getTickCount());
     const Vec3& absolutePosition = getAbsolutePosition();
     m_vec1D8.x = absolutePosition.x + vecC.x;
@@ -935,14 +1089,11 @@ bool GenericProjectile::handleCollision(IObject* other,
     }
 
     // Missile debugging still performs the target/position calls even though their result is discarded.
-    // [PLATFORM] This build reads the debug counter through GameLogic instead of the ELF's direct global load.
-    if (gameLogic->getDebugMissiles() && m_seekComp)
+    if (g_debugMissiles && m_seekComp)
     {
-        IObject* const seekTarget = m_seekComp->getTargetObject();
-        if (seekTarget)
+        if (m_seekComp->getTargetObject())
         {
-            const Vec3 debugTargetPosition = seekTarget->getAbsolutePosition();
-            (void)debugTargetPosition;
+            m_seekComp->getTargetObject()->getAbsolutePosition();
         }
     }
 
@@ -1167,7 +1318,11 @@ void GenericProjectile::activate()
     else
         objectManager->postMessage(this, static_cast<TemplateMessage>(0), startDelay);
 
-    float timeToLive = sampleRandomDistribution(m_template->m_timeToLive);
+#if DEDICATED && !defined(_MSC_VER)
+    float timeToLive = bf2x87::store(sampleRandomDistribution(m_template->m_timeToLive));
+#else
+    float timeToLive = static_cast<float>(sampleRandomDistribution(m_template->m_timeToLive));
+#endif
     if (getLocalPredict())
         timeToLive = 1.0f;
     objectManager->postMessage(this, static_cast<TemplateMessage>(29), timeToLive);
@@ -1294,6 +1449,22 @@ void GenericProjectile::playTrailEffect()
     row2.x = basis.m[8]; row2.y = basis.m[9]; row2.z = basis.m[10];
 
     Vec3 row0;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08285754..0x082859F3: both crosses feed their live values
+    // into the length; only the second near-one difference is spilled.
+    const auto right = projectile_frame::cross(projectile_frame::load(row1),
+                                                projectile_frame::load(row2));
+    row0 = projectile_frame::stored(right);
+    projectile_frame::normalise(row0, projectile_frame::lengthZYX(right), false);
+    const auto forward = projectile_frame::cross(projectile_frame::load(row0),
+                                                  projectile_frame::load(row1));
+    row2 = projectile_frame::stored(forward);
+    const auto squared = projectile_frame::add(projectile_frame::add(
+        projectile_frame::mul(forward.y, forward.y),
+        projectile_frame::mul(forward.x, forward.x)),
+        projectile_frame::mul(forward.z, forward.z));
+    projectile_frame::normalise(row2, squared, true);
+#else
     row0.x = row1.y * row2.z - row1.z * row2.y;
     row0.y = row1.z * row2.x - row1.x * row2.z;
     row0.z = row1.x * row2.y - row1.y * row2.x;
@@ -1303,6 +1474,7 @@ void GenericProjectile::playTrailEffect()
     row2.y = row0.z * row1.x - row1.z * row0.x;
     row2.z = row1.y * row0.x - row1.x * row0.y;
     normaliseVec3(row2);
+#endif
 
     basis.m[0] = row0.x; basis.m[1] = row0.y; basis.m[2] = row0.z;
     basis.m[8] = row2.x; basis.m[9] = row2.y; basis.m[10] = row2.z;
@@ -1335,8 +1507,15 @@ void GenericProjectile::updateTracer()
     Vec3 scale;
     scale.x = m_template->m_tracerSizeModifier;
     scale.y = m_template->m_tracerSizeModifier;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08281811..0x08281845: the FSTS of the half-sum is only a copy.
+    scale.z = bf2x87::store(bf2x87::mul(bf2x87::mul(bf2x87::add(
+        bf2x87::wide(m_template->m_maxTracerScaler),bf2x87::wide(m_template->m_minTracerScaler)),
+        bf2x87::wide(0.5f)),bf2x87::wide(m_template->m_tracerSizeModifier)));
+#else
     scale.z = ((m_template->m_maxTracerScaler + m_template->m_minTracerScaler) * 0.5f)
         * m_template->m_tracerSizeModifier;
+#endif
     // ELF 0x8281851 / PE 0x6127EB use the same shared scale face as activation.
     scaleable->setScale(scale);
 }
@@ -1919,11 +2098,11 @@ void GenericProjectile::turnIntoTracer(bool tracer)
     m_byte1FC = tracer;
 }
 
-// , 133 B. The interface owns the control block; this object keeps
+// ELF 0x08284790. The interface owns the control block; this object keeps
 // one weak reference at +0x1F0, then flags the geometry/state change on self and descendants.
 void GenericProjectile::setAssociatedTracer(IProjectileObject* tracer)
 {
-    WeakPtr<IProjectileObject> weak = getProjectileWeakPtr(tracer);
+    WeakPtr<IProjectileObject> weak = tracer->getWeakPtr();
     assignProjectileWeakBlock(m_associatedTracerWeak, weak);
     updateFlags(0x800u, 0);
     updateFlagsRecursive(0x800u, 0);
@@ -2072,7 +2251,25 @@ bool GenericProjectile::canTK()
 {
     if (m_template->m_timeToRemoveTK == -1.0f)
         return true;
-    return m_template->m_timeToRemoveTK > (static_cast<float>(WorldPref::getWorldTime()) - m_worldLaunchTime);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08284357..0x0828436B: double clock load, live FSUBS,
+    // then FUCOMPI/SETA. No float spill of either clock or difference.
+    return bf2x87::quietGreater(bf2x87::wide(m_template->m_timeToRemoveTK),
+        bf2x87::sub(bf2x87::wideExact(WorldPref::getWorldTime()),
+                    bf2x87::wide(m_worldLaunchTime)));
+#elif DEDICATED
+    // Dedicated PE 0x005B1061..0x005B1071: PC53 subtraction, FCOM.
+    return bf2x87::greater(bf2x87::wide(m_template->m_timeToRemoveTK),
+        bf2x87::sub(bf2x87::wide(WorldPref::getWorldTime()),bf2x87::wide(m_worldLaunchTime)));
+#elif !DEDICATED && defined(_MSC_VER) && defined(_M_IX86)
+    // Keep the client PE comparison in ST(0), including its exponent range.
+    return bf2fp24::greaterAfterSub(m_template->m_timeToRemoveTK,
+        WorldPref::getWorldTime(),m_worldLaunchTime);
+#else
+    // Client PE 0x00611ED1..0x00611EE1: the same loads at PC24.
+    return bf2x87::greater(bf2x87::wide(m_template->m_timeToRemoveTK),
+        bf2x87::wideExact(bf2fp24::subRegister(WorldPref::getWorldTime(),m_worldLaunchTime)));
+#endif
 }
 
 // Returns damage at point using linear falloff from m_startPos; water multiplies distance by 100.
@@ -2087,22 +2284,56 @@ float GenericProjectile::getDamage(Vec3 point)
 
     if (damage > m_template->getMinDamage() && m_template->m_distToStartLoseDamage > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08284956..0x082849BF: differences and squares stay
+        // live through FSQRT; the distance is then stored across the query.
+        const auto dx = bf2x87::sub(bf2x87::wide(m_startPos.x),bf2x87::wide(point.x));
+        const auto dy = bf2x87::sub(bf2x87::wide(m_startPos.y),bf2x87::wide(point.y));
+        const auto dz = bf2x87::sub(bf2x87::wide(m_startPos.z),bf2x87::wide(point.z));
+        const auto length = bf2x87::add(bf2x87::mul(dz,dz),
+            bf2x87::add(bf2x87::mul(dy,dy),bf2x87::mul(dx,dx)));
+        auto root = bf2x87::squareRoot(length);
+        if (bf2x87::isNaN(root))
+            root = bf2x87::wide(std::sqrt(bf2x87::store(length)));
+        float distance = bf2x87::store(root);
+#else
         const float dx = point.x - m_startPos.x;
         const float dy = point.y - m_startPos.y;
         const float dz = point.z - m_startPos.z;
         float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+#endif
 
         if (getUnderWater() > 0.0f)                                      // +0x264
             distance = distance * 100.0f;                                // see the header block
 
         if (distance > m_template->m_distToStartLoseDamage)
         {
-            if (distance <= m_template->m_distToMinDamage)
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x082849F7..0x082849FB: JBE includes unordered.
+            if (!(distance > m_template->m_distToMinDamage))
+#else
+            // PE 0x006129C1..0x006129CC / 0x005B1B81..0x005B1B8C:
+            // TEST AH,41/JNE likewise interpolates on unordered, after FCOMP.
+            if (!bf2x87::greater(distance, m_template->m_distToMinDamage))
+#endif
             {
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 0x08284A18..0x08284A47: divide the damage drop
+                // by the live range span, multiply by live travelled distance,
+                // then subtract. The FSTPS copies only the distance operand.
+                const auto drop = bf2x87::sub(bf2x87::wide(damage),
+                    bf2x87::wide(m_template->getMinDamage()));
+                const auto start = bf2x87::wide(m_template->m_distToStartLoseDamage);
+                const auto span = bf2x87::sub(bf2x87::wide(m_template->m_distToMinDamage),start);
+                const auto travelled = bf2x87::sub(bf2x87::wide(distance),start);
+                return bf2x87::store(bf2x87::sub(bf2x87::wide(damage),
+                    bf2x87::mul(bf2x87::div(drop,span),travelled)));
+#else
                 return damage
                      - (damage - m_template->getMinDamage())
                        / (m_template->m_distToMinDamage - m_template->m_distToStartLoseDamage)
                        * (distance - m_template->m_distToStartLoseDamage);
+#endif
             }
             return m_template->getMinDamage();
         }
@@ -2113,11 +2344,35 @@ float GenericProjectile::getDamage(Vec3 point)
 // Returns a fresh lifetime sample plus launch time minus current world time, as a float.
 // [PLATFORM] This body follows ELF rounding of world time to float and draws a relative sign after
 // the sampled value; the PE keeps world-time precision and draws the sign first.
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real GenericProjectile::getTimeToLiveExtended()
+{
+    // ELF 0x08284498..0x082844F1: sample+launch stores first;
+    // subtract the float clock spill and return live ST(0). The FSTS at
+    // 0x082844AF does not narrow that returned register.
+    const float total=bf2x87::store(bf2x87::add(
+        sampleRandomDistribution(m_template->m_timeToLive),bf2x87::wide(m_worldLaunchTime)));
+    return bf2x87::sub(bf2x87::wide(total),bf2x87::wide(static_cast<float>(WorldPref::getWorldTime())));
+}
+#endif
 float GenericProjectile::getTimeToLive()
 {
-    return sampleRandomDistribution(m_template->m_timeToLive)
-         + m_worldLaunchTime
-         - static_cast<float>(WorldPref::getWorldTime());
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store(getTimeToLiveExtended());
+#elif DEDICATED
+    // Dedicated PE stores sample+launch before the clock query.
+    const float total = bf2x87::store(bf2x87::add(
+        sampleRandomDistribution(m_template->m_timeToLive), bf2x87::wide(m_worldLaunchTime)));
+    // [PLATFORM] Dedicated PE 0x005B10FD..0x005B1105 stores the sum,
+    // then subtracts the double world-time return without the ELF float spill.
+    return bf2x87::store(bf2x87::sub(bf2x87::wide(total),
+        bf2x87::wide(WorldPref::getWorldTime())));
+#else
+    // BF2.exe 0x00611F45..0x00611F55 stores the sum, then subtracts
+    // the double world-time load in one PC24 operation.
+    const float total = sampleRandomDistribution(m_template->m_timeToLive) + m_worldLaunchTime;
+    return bf2fp24::sub(total, WorldPref::getWorldTime());
+#endif
 }
 
 // Attempts ricochet, allowing the component to update launch time, origin and damage by reference.
@@ -2130,7 +2385,11 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
 
     if (m_ricochetComp)
     {
-        const float sampledLifetime = sampleRandomDistribution(m_template->m_timeToLive);
+#if DEDICATED && !defined(_MSC_VER)
+        const float sampledLifetime = bf2x87::store(sampleRandomDistribution(m_template->m_timeToLive)); // ELF 08283A6A
+#else
+        const float sampledLifetime = static_cast<float>(sampleRandomDistribution(m_template->m_timeToLive));
+#endif
 
         bounced = m_ricochetComp->ricochet(
             impactOffset, incomingVelocity, surfaceNormal, retainedFraction,
@@ -2181,7 +2440,11 @@ bool GenericProjectile::penetrate(IObject* target, const Vec3& offset,
 
     if (m_penetrateComp)
     {
-        const float sampledLifetime = sampleRandomDistribution(m_template->m_timeToLive);
+#if DEDICATED && !defined(_MSC_VER)
+        const float sampledLifetime = bf2x87::store(sampleRandomDistribution(m_template->m_timeToLive)); // ELF 08283DAB
+#else
+        const float sampledLifetime = static_cast<float>(sampleRandomDistribution(m_template->m_timeToLive));
+#endif
 
         penetrated = m_penetrateComp->penetrate(
             target, offset, materialA, materialB, retainedFraction,

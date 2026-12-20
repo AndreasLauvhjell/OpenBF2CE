@@ -48,6 +48,7 @@
 #define MATH_POLYNOM_H
 
 #include <cmath>
+#include "../Platform/X87Compat.h"
 #include <complex>
 #include <vector>
 
@@ -95,11 +96,55 @@ inline std::complex<float> complexSqrt(const std::complex<float>& z)
 inline std::complex<float> complexPow(const std::complex<float>& z, const float& y)
 {
     if (z.imag() == 0.0f)
-        return std::complex<float>(std::pow(z.real(), y), 0.0f);
-    const float logAbs = std::log(complexAbs(z));
-    const float angle = std::atan2(z.imag(), z.real());
-    const float r = std::exp(logAbs * y);
-    return std::complex<float>(r * std::cos(y * angle), std::sin(y * angle) * r);
+        return std::complex<float>(
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libPowfStored // ELF calls 001CABE6 / 083AF5F7
+#else
+std::pow
+#endif
+(z.real(), y), 0.0f);
+    const float logAbs =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libLogfStored // ELF calls 001CAB2D / 083AF54D
+#else
+std::log
+#endif
+(complexAbs(z));
+    const float angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAtan2fStored // ELF calls 001CAB44 / 083AF564
+#else
+std::atan2
+#endif
+(z.imag(), z.real());
+    const float r =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libExpfStored // ELF calls 001CAB5C / 083AF57A
+#else
+std::exp
+#endif
+(logAbs * y);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083AF590..083AF5B2 / AIDLL 001CAB72..001CAB96: each trig
+    // result multiplies the stored exponential before the component store.
+    const float real = bf2x87::store(bf2x87::mul(bf2x87::libCosf(y * angle), bf2x87::wide(r))); // ELF calls 001CAB72 / 083AF590
+    const float imaginary = bf2x87::store(bf2x87::mul(bf2x87::libSinf(y * angle), bf2x87::wide(r))); // ELF calls 001CAB87 / 083AF5A5
+    return std::complex<float>(real, imaginary);
+#else
+    return std::complex<float>(r *
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored
+#else
+std::cos
+#endif
+(y * angle),
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libSinfStored
+#else
+std::sin
+#endif
+(y * angle) * r);
+#endif
 }
 
 } // namespace polynom_detail
@@ -242,9 +287,29 @@ public:
             const float root = std::sqrt(discriminant);
             float a = -q * 0.5f + root;
             float b = -q * 0.5f - root;
-            const float u = a < 0.0f ? -std::pow(-a, 0.33333334f) : std::pow(a, 0.33333334f);
+            const float u = a < 0.0f ? -
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libPowfStored // ELF calls 001C971A / 083AE4E4
+#else
+std::pow
+#endif
+(-a, 0.33333334f) :
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libPowfStored // ELF calls 001C983B / 083AE5E0
+#else
+std::pow
+#endif
+(a, 0.33333334f);
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 083AE520/083AE5CB / AIDLL 001C976E/001C982A: only u
+            // spills. The second power stays live through its sign and the sum.
+            const bf2x87::Real v = b < 0.0f ? -bf2x87::libPowf(-b, 0.33333334f) // ELF calls 001C976E / 083AE520
+                                                      : bf2x87::libPowf(b, 0.33333334f); // ELF calls 001C982A / 083AE5CB
+            roots.push_back(shift.evaluate(bf2x87::store(bf2x87::add(v, bf2x87::wide(u)))));
+#else
             const float v = b < 0.0f ? -std::pow(-b, 0.33333334f) : std::pow(b, 0.33333334f);
             roots.push_back(shift.evaluate(v + u));
+#endif
             return;
         }
 

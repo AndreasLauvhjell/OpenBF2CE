@@ -6,6 +6,7 @@
 
 #ifndef GAME_OBJECTS_WEAPONS_GENERICFIREARM_H
 #define GAME_OBJECTS_WEAPONS_GENERICFIREARM_H
+#include "../../../Platform/X87Compat.h"
 
 #include "../Game/AnimatedBundle.h"
 #include "../Game/PlayerControlObject.h"      // dice::hfe::FireButtonState - the real 4-byte latch
@@ -169,6 +170,10 @@ public:
     virtual const std::vector<float>& getRecoilVector() const;
     virtual float getPitchRecoil();
     virtual float getYawRecoil();
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Native companion; existing virtual slots stay unchanged.
+    bf2x87::Real getRecoilExtended(bool pitch);
+#endif
     virtual int   getPrevCameraId() const;
     virtual int   getChangeCameraId() const;
     virtual int   getZoom();

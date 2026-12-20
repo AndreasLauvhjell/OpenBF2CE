@@ -7,6 +7,7 @@
 #define AI_AIDLL_AI_AIBOT_WPCLOSETO_H
 
 #include "WaypointList.h"
+#include "../../../../Platform/AIExtendedReturn.h"
 
 namespace dice {
 namespace hfe {
@@ -23,7 +24,7 @@ public:
     virtual int   getId() { return 0; }                          // ELF 0x1B9040 (weak)
     virtual float getWayPointRadius() const { return m_radius; } // ELF 0x1B8F80: flds +0x14
 
-    float modifyMaxSpeed(float speed);                           // ELF 0x1B8E30
+    bf2x87::AIExtendedReturn modifyMaxSpeed(float speed);         // ELF 0x1B8E30: live ST0 return
     unsigned int getTarget() const { return m_target; }          // [INFERRED] reader of +0x10
 
     // [INFERRED] names; the stores are attested (constructor 0x1B8780).

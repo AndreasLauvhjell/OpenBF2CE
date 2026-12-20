@@ -12,16 +12,15 @@ namespace {
 const int GEFixPlayerTeam = 69;
 } // namespace
 
-//  (C2) / 0x80713D0 (C1), 101 B. Four virtual calls, four byte stores. The store order in
-// the ELF is +0x0D, +0x0C, +0x0F, +0x0E - compiler scheduling, not meaning; VerifyPlayerTeamEvent
-// does the same four in the order +0x0C, +0x0D, +0x0F, +0x0E. Written in field order here.
+// BF2.exe 0x005452E0; bf2_w32ded.exe 0x005428C0; ELF 0x080713D0.
+// Preserve the order of the four virtual reads as well as their byte narrowing.
 FixPlayerTeamEvent::FixPlayerTeamEvent(world::IPlayer* localPlayer, world::IPlayer* player)
     : GameEvent()
-    , m_playerTeamId(static_cast<unsigned char>(player->getTeam()))            // +0x0C  (+0xE8)
-    , m_localPlayerTeamId(static_cast<unsigned char>(localPlayer->getTeam()))  // +0x0D  (+0xE8)
-    , m_playerId(static_cast<unsigned char>(player->getId()))                  // +0x0E  (+0x54)
-    , m_localPlayerId(static_cast<unsigned char>(localPlayer->getId()))        // +0x0F  (+0x54)
 {
+    m_localPlayerTeamId = static_cast<unsigned char>(localPlayer->getTeam());
+    m_playerTeamId = static_cast<unsigned char>(player->getTeam());
+    m_localPlayerId = static_cast<unsigned char>(localPlayer->getId());
+    m_playerId = static_cast<unsigned char>(player->getId());
 }
 
 int  FixPlayerTeamEvent::getType() const { return GEFixPlayerTeam; }

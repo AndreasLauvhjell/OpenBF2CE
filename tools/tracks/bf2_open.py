@@ -8,6 +8,7 @@ they are not recovered source-placement claims.
 import collections
 import os
 import re
+import anonymous_tu
 
 import bf2_evidence as evidence
 import srv_ledger as srv
@@ -94,11 +95,7 @@ def anonymous_source(mangled, paths):
     Compare encoded paths instead of replacing every underscore with a slash:
     underscores can also be part of a real file name. No basename fallback.
     """
-    key = re.search(r"_GLOBAL__N_(.*?\.cpp)", mangled)
-    if not key:
-        return None
-    matches = [p for p in paths if p.removeprefix("Code/BF2/").replace("/", "_") == key[1]]
-    return matches[0] if len(matches) == 1 else None
+    return anonymous_tu.source(mangled, paths)
 
 
 def match_bodies(rows, paths, parser, protected):
@@ -126,6 +123,8 @@ def match_bodies(rows, paths, parser, protected):
         attested_file = anonymous_files.get(key[1]) if key else None
         matches = []
         for d in by_name[info["comps"][-1]]:
+            if not anonymous_tu.allows(row.get("mangled", ""), d["file"], paths):
+                continue
             if d["template"] or d["types"] != info["types"] or d["const"] != info["const"]:
                 continue
             exact = full_components(d) == info["comps"]
@@ -253,6 +252,8 @@ def classify(rows, paths, parser):
             filename, reason = memory_open[int(row["address"], 16)]
             expected = "Code/BF2/Memory/" + filename
             group = "Memory-image candidate: identity or contract differs"
+        if row.get("evidence", "").startswith("open-fact: "):
+            reason = row["evidence"].removeprefix("open-fact: ")
         result.append({k: row[k] for k in FIELDS if k not in ("group", "expected_file", "open_reason")})
         result[-1].update(group=group, expected_file=expected, open_reason=reason)
     return sorted(result, key=lambda r: (r["owner"], r["tu"], r["address"]))

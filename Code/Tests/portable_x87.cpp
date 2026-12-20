@@ -110,6 +110,12 @@ int main()
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
     const float large = std::numeric_limits<float>::max();
+    // ELF FUCOMI/FUCOMPI at 0x08166ECE / 0x08372B52: quiet NaN -> unordered,
+    // without FCOM's FE_INVALID. The input load is already quiet.
+    const auto quietNan = wide(nan);
+    std::feclearexcept(FE_ALL_EXCEPT);
+    CHECK(!quietGreater(quietNan, wide(1)) && !quietLess(quietNan, wide(1)));
+    CHECK(!std::fetestexcept(FE_INVALID));
     const float samples[] = {nan,0.0f,-0.0f,inf,-inf,0.5f,-0.5f,1.5f,2.5f,large,-large};
 
     // FISTP invalid produces the signed minimum, never a C++ out-of-range cast.
@@ -148,7 +154,12 @@ int main()
 
     CHECK(notLess(nan,0) && greaterOrUnordered(nan,0));
     std::feclearexcept(FE_ALL_EXCEPT);
-    CHECK(notLess(nan,0) && std::fetestexcept(FE_INVALID));
+    CHECK(notLess(nan,0));
+#if DEDICATED && !defined(_MSC_VER)
+    CHECK(!std::fetestexcept(FE_INVALID)); // ELF FUCOM*, including negated predicates.
+#else
+    CHECK(std::fetestexcept(FE_INVALID));
+#endif
     CHECK(notLess(0,-0.0L) && !greaterOrUnordered(0,-0.0L));
     same(store(decoded(-2)),1); same(store(decoded(-1)),-0.0f);
     same(store(decoded(-0.0f)),-0.0f);
@@ -431,9 +442,19 @@ int main()
     // NaN operands: unordered, FE_INVALID for every comparison, the integer indefinite.
     const double nanD = std::numeric_limits<double>::quiet_NaN();
     std::feclearexcept(FE_ALL_EXCEPT);
-    CHECK(!less(nanD,0) && std::fetestexcept(FE_INVALID));
+    CHECK(!less(nanD,0));
+#if DEDICATED && !defined(_MSC_VER)
+    CHECK(!std::fetestexcept(FE_INVALID));
+#else
+    CHECK(std::fetestexcept(FE_INVALID));
+#endif
     std::feclearexcept(FE_ALL_EXCEPT);
-    CHECK(!greaterEqual(wide(nan),wide(nan)) && std::fetestexcept(FE_INVALID));
+    CHECK(!greaterEqual(wide(nan),wide(nan)));
+#if DEDICATED && !defined(_MSC_VER)
+    CHECK(!std::fetestexcept(FE_INVALID));
+#else
+    CHECK(std::fetestexcept(FE_INVALID));
+#endif
     std::feclearexcept(FE_ALL_EXCEPT);
     CHECK(unordered(nanD,1) && !ordered(1,nanD) && !std::fetestexcept(FE_INVALID));
     compare(1,nanD); CHECK(std::fetestexcept(FE_INVALID));

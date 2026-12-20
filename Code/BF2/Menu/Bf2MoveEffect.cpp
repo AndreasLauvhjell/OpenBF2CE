@@ -14,6 +14,9 @@ Bf2MoveEffect::~Bf2MoveEffect() {}                           // 835660, nothing 
 TypeDescriptor* Bf2MoveEffect::getClassType()
 {
     // Complete eight-slot metadata937A04; independent counter A22B10.
+    // BF2.exe 0x007CB5B0 addInstance.
+    // BF2.exe 0x007CB5C0 removeInstance.
+    // BF2.exe 0x007CB5D0 getInstanceCount.
     static ClassTypeDescriptor<Bf2MoveEffect, MoveEffect> type("dice::meme::Bf2MoveEffect");
     return &type;
 }

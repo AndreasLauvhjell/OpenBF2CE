@@ -50,6 +50,23 @@ explicit software override remain available, with Windows execution unverified.
 GCC/Clang extended opt-ins and `BF2_TEST_CLIENT_FLOAT` retain their existing roles.
 Contradictory test overrides are not supported configurations.
 
+The arithmetic type is not an engine/AI interface type. The client engine loads the
+AI library built with `DEDICATED=1`, so both must declare identical virtual returns.
+`[CHOSEN, not recovered]` `AIInterfaceReturn<Stored>` in `Platform/AIExtendedReturn.h`
+keeps the dedicated image's return conversion for timer update time and terrain
+altitude: native non-MSVC x87 uses long double; MSVC and software-extended hosts
+use double and float respectively. The build-wide `BF2_TEST_SOFT_EXTENDED` and
+`BF2_TEST_CLIENT_FLOAT` overrides retain that stored representation in both images;
+the per-image arithmetic flags and client extended opt-in do not select the carrier.
+Computation within each image is unchanged.
+The existing slope, field-of-view-modifier and map maximum-slope interfaces use
+`AIExtendedReturn`, including its software-extended carrier. The device-free
+`bf2_ai_interface_{client,dedicated}_{native,float,exact,soft}_check` targets compile
+their provider and caller with separate image definitions and test the live returns.
+CTest registers them with `BUILD_TESTING=ON`; plain MSVC omits the soft targets.
+Build the group with `cmake --build <build> --target bf2_ai_interface_checks -j2`,
+then run `ctest --test-dir <build> -R '^bf2_ai_interface_' --output-on-failure`.
+
 ## Per-image operation order
 
 The original program files were read without modification. BF2.exe 1.50 is PE x86,

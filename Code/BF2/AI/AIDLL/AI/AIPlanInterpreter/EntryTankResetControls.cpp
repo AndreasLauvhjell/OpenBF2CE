@@ -7,6 +7,7 @@
 #include "EntryTankResetControls.h"
 
 #include "TankControl.h"
+#include "ControlArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAResetControls.h"
 #include "../AIKnowledge/Information.h"
@@ -53,7 +54,12 @@ bool EntryTankResetControls::execute(BotScript* script, Bot* bot, bool& ok, bool
     done = true;
     const Vec3 facing = equipment->getFaceing();                      // +0x40
     const Vec3& speed = mobile->getSpeed();                           // +0x1C
+#if !defined(_MSC_VER)
+    const float forwardSpeed = bf2x87::store(control_arithmetic::dotYXZ(
+        bf2x87::wide(speed.x), bf2x87::wide(speed.y), bf2x87::wide(speed.z), facing.x, facing.y, facing.z));
+#else
     const float forwardSpeed = speed.y * facing.y + speed.x * facing.x + speed.z * facing.z;
+#endif
     ok = TankControl::resetControls(bot, bot->getInput(), reset->m_resetMove, reset->m_resetLook,
                                     reset->m_resetTrigger, forwardSpeed) != 0;
     return true;

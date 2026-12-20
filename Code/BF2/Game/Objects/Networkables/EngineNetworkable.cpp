@@ -2,6 +2,12 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/EngineNetworkArithmetic.h"
+#include "../../../Physics/ObjectNetworkArithmetic.h"
+
+// Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
+// mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
+// (BF2.exe 0x4F9A26..0x4F9A35; dedicated PE 0x471E46..0x471E55).
 
 #include <cmath>
 
@@ -134,6 +140,16 @@ void EngineNetworkable::updateStateMask(unsigned int* stateMask)
         const float upperBound = engineTemplate->m_newCar2MaxRpm;   // ELF +0x624
 
         const int divisor = eng->m_dword1F0;                        // ELF +0x1F0 - wheels summed
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        Real ratio=wide(0);
+        if (divisor>0)
+            ratio=div(wide(eng->m_dword1EC),wide(store(wide(divisor))));
+        Real excess=bf2x87::abs(ratio);
+        if (greater(wide(lowerBound),excess)) excess=wide(lowerBound);
+        else if (greater(excess,wide(upperBound))) excess=wide(upperBound);
+        next.excessRpm=store(excess);
+#else
         float ratio = 0.0f;
         if (divisor > 0)                             // zero or less yields 0.0, no division
             ratio = eng->m_dword1EC / static_cast<float>(divisor);  // ELF +0x1EC - the rpm sum
@@ -145,6 +161,7 @@ void EngineNetworkable::updateStateMask(unsigned int* stateMask)
             excess = upperBound;
 
         next.excessRpm = excess;
+#endif
         if (next.excessRpm != prev.excessRpm)
             *stateMask |= 0x400;
 
@@ -220,6 +237,7 @@ EngineNetworkable::EngineNetworkable()
 }
 
 // D2/D1 0x8233B30/0x8233B80, 65 B each: revector, delete[] the ring and NULL it, chain.
+// BF2.exe 0x00638320; bf2_w32ded.exe 0x005EA3C0.
 EngineNetworkable::~EngineNetworkable()
 {
     if (m_records)
@@ -344,13 +362,17 @@ bool EngineNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
         }
         else
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const unsigned bits=object_network_arithmetic::rangeBits(maxGear);
+#else
             unsigned int bits = 0;
             if (maxGear != 0xFFFFFFFFu)                  // the -1 guard - zero bits otherwise
             {
                 do
                     ++bits;
-                while (maxGear + 1 > (1u << bits) - 1u);
+                while (maxGear + 1 > (1u << (bits & 31u)) - 1u);
             }
+#endif
             unsigned int value = gear;
             stream.writeBits(&value, bits);
         }
@@ -359,23 +381,41 @@ bool EngineNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
     // The speed scales are the RB base's rotation-limit fields - engines reuse min/maxRotation as
     // their speed range (ELF +0x184/+0x190 = minRotation.z/maxRotation.z, +0x17C/+0x188 = the .x
     // pair, +0x1A8 = maxSpeed.z). Typed via the RotationalBundleTemplate public island.
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace a=engine_network_arithmetic;
+    const float fwdScale=a::range(templ->m_minRotation.z,templ->m_maxRotation.z);
+#else
     const float fwdScale = (std::fabs(templ->m_minRotation.z) <=
                             std::fabs(templ->m_maxRotation.z))
                                ? std::fabs(templ->m_maxRotation.z)
                                : std::fabs(templ->m_minRotation.z);
+#endif
     if (stateMask & 0x004)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q=a::pack(rec.forwardSpeed,mul(wide(fwdScale),wide(1.25f)),65535);
+#else
         unsigned int q = quantiseUnit((rec.forwardSpeed / (fwdScale * 1.25) + 1.0) * 0.5, 65535.0);
+#endif
         stream.writeBits(&q, 16);
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    const float latScale=a::range(templ->m_minRotation.x,templ->m_maxRotation.x);
+#else
     const float latScale = (std::fabs(templ->m_minRotation.x) <=
                             std::fabs(templ->m_maxRotation.x))
                                ? std::fabs(templ->m_maxRotation.x)
                                : std::fabs(templ->m_minRotation.x);
+#endif
     if (stateMask & 0x008)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q=a::pack(rec.lateralSpeed,mul(wide(latScale),wide(1.25f)),65535);
+#else
         unsigned int q = quantiseUnit((rec.lateralSpeed / (latScale * 1.25) + 1.0) * 0.5, 65535.0);
+#endif
         stream.writeBits(&q, 16);
     }
 
@@ -388,7 +428,11 @@ bool EngineNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
     if (stateMask & 0x010)
     {
         const float angScale = std::fabs(templ->m_maxSpeed.z);      // ELF +0x1A8
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q=a::pack(rec.angularRate,mul(wide(angScale),wide(1.25f)),65535);
+#else
         unsigned int q = quantiseUnit((rec.angularRate / (angScale * 1.25) + 1.0) * 0.5, 65535.0);
+#endif
         stream.writeBits(&q, 16);
     }
 
@@ -400,17 +444,29 @@ bool EngineNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
 
     if (stateMask & 0x020)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q=a::pack(rec.field1C4,wide(1.25f),4095);
+#else
         unsigned int q = quantiseUnit((rec.field1C4 / 1.25 + 1.0) * 0.5, 4095.0);
+#endif
         stream.writeBits(&q, 12);
     }
     if (stateMask & 0x040)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q=a::pack(rec.field1D4,wide(1.25f),4095);
+#else
         unsigned int q = quantiseUnit((rec.field1D4 / 1.25 + 1.0) * 0.5, 4095.0);
+#endif
         stream.writeBits(&q, 12);
     }
     if (stateMask & 0x080)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q=a::pack(rec.throttle,wide(1.25f),4095);
+#else
         unsigned int q = quantiseUnit((rec.throttle / 1.25 + 1.0) * 0.5, 4095.0);
+#endif
         stream.writeBits(&q, 12);
     }
 
@@ -419,7 +475,11 @@ bool EngineNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
         if (stateMask & 0x100)
         {
             const float scale = std::fabs(engineTemplateOf(m_object)->getMaxAngleOfAttack());   // ELF vt +0x154
+#if DEDICATED && !defined(_MSC_VER)
+            unsigned int q=a::pack(rec.field1D8,mul(wide(scale),wide(1.25f)),65535);
+#else
             unsigned int q = quantiseUnit((rec.field1D8 / (scale * 1.25) + 1.0) * 0.5, 65535.0);
+#endif
             stream.writeBits(&q, 16);
         }
     }
@@ -444,17 +504,29 @@ bool EngineNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /*
         unsigned int negativeBit = rec.differentialNegative ? 1u : 0u;
         stream.writeBits(&negativeBit, 1);
 
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q16=soldier_network_arithmetic::pack(div(sub(wide(rec.excessRpm),wide(lower)),sub(wide(upper),wide(lower))),65535);
+#else
         unsigned int q16 = quantiseUnit((rec.excessRpm - lower) / (upper - lower), 65535.0);
+#endif
         stream.writeBits(&q16, 16);
 
+#if DEDICATED && !defined(_MSC_VER)
+        unsigned int q8=soldier_network_arithmetic::pack(wide(rec.field1E4),255);
+#else
         double t = rec.field1E4;
         unsigned int q8 = quantiseUnit(t, 255.0);
+#endif
         stream.writeBits(&q8, 8);
 
         const int gearChange = engineGearChange(m_engine);
         if (gearChange < 0)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            unsigned int sign = 1, magnitude = 0u-static_cast<unsigned int>(gearChange);
+#else
             unsigned int sign = 1, magnitude = static_cast<unsigned int>(-gearChange);
+#endif
             stream.writeBits(&sign, 1);
             stream.writeBits(&magnitude, 2);
         }
@@ -523,18 +595,45 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
     if (mask & 0x002)
     {
         const unsigned int maxGear = static_cast<unsigned int>(templ->m_numberOfGears);   // ELF +0x3C8
+#if DEDICATED && !defined(_MSC_VER)
+        const unsigned bits=object_network_arithmetic::rangeBits(maxGear);
+#else
         unsigned int bits = 0;
         if (maxGear != 0xFFFFFFFFu)                      // the same -1 guard as the sender
         {
             do
                 ++bits;
-            while (maxGear + 1 > (1u << bits) - 1u);
+            while (maxGear + 1 > (1u << (bits & 31u)) - 1u);
         }
+#endif
         unsigned int value = 0;
         stream.readBits(&value, bits);
         rec.currentGear = static_cast<int>(value);
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace a=engine_network_arithmetic;
+    const auto read=[&stream](unsigned bits,float scale,bool storedMagnitude) {
+        unsigned q=0;
+        stream.readBits(&q,bits);
+        return a::unpack(q,(1u<<bits)-1u,scale,storedMagnitude);
+    };
+    const float fwdScale=a::range(templ->m_minRotation.z,templ->m_maxRotation.z);
+    if (mask&4) rec.forwardSpeed=read(16,store(mul(wide(fwdScale),wide(1.25f))),false);
+    const float latScale=a::range(templ->m_minRotation.x,templ->m_maxRotation.x);
+    if (mask&8) rec.lateralSpeed=read(16,store(mul(wide(latScale),wide(1.25f))),false);
+    // ELF 08235086..082350AE uses forward rotation limits here, unlike the sender.
+    const float angularScale=a::range(templ->m_minRotation.z,templ->m_maxRotation.z);
+    if (mask&16) rec.angularRate=read(16,store(mul(wide(angularScale),wide(1.25f))),true);
+    if (mask&32) rec.field1C4=read(12,1.25f,true);
+    if (mask&64) rec.field1D4=read(12,1.25f,true);
+    if (mask&128) rec.throttle=read(12,1.25f,true);
+    if ((static_cast<unsigned>(engineState(m_engine))&32u)&&(mask&256)) {
+        const float scale=store(mul(bf2x87::abs(wide(templ->getMaxAngleOfAttack())),wide(1.25f)));
+        rec.field1D8=read(16,scale,true);
+    }
+#else
     const float fwdScale = (std::fabs(templ->m_minRotation.z) <=      // ELF +0x184 / +0x190
                             std::fabs(templ->m_maxRotation.z))
                                ? std::fabs(templ->m_maxRotation.z)
@@ -551,7 +650,12 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
 
     if (mask & 0x010)
     {
-        const float angScale = std::fabs(templ->m_maxSpeed.z);        // ELF +0x1A8
+        // BF2.exe 0x638FFE..0x639089; dedicated PE 0x5EB0AE..0x5EB139:
+        // receive uses the forward range, although send uses maxSpeed.z.
+        const float angScale = (std::fabs(templ->m_minRotation.z) <=
+                                std::fabs(templ->m_maxRotation.z))
+                                   ? std::fabs(templ->m_maxRotation.z)
+                                   : std::fabs(templ->m_minRotation.z);
         rec.angularRate = dequantiseUnit16(stream) * (angScale * 1.25f);
     }
 
@@ -562,7 +666,8 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
     if (mask & 0x080)
         rec.throttle = dequantiseUnit12(stream) * 1.25f;
 
-    if ((static_cast<unsigned int>(engineTemplateOf(m_object)->getEngineType()) & 0x20u) != 0)   // ELF vt +0x144
+    // BF2.exe 0x6391AF..0x6391BC; dedicated PE 0x5EB25F: ask the engine object.
+    if ((static_cast<unsigned int>(engineState(m_engine)) & 0x20u) != 0)
     {
         if (mask & 0x100)
         {
@@ -570,6 +675,7 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
             rec.field1D8 = dequantiseUnit16(stream) * (scale * 1.25f);
         }
     }
+#endif
 
     if (mask & 0x200)
     {
@@ -592,24 +698,39 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
 
         unsigned int negativeBit = 0;
         stream.readBits(&negativeBit, 1);
+#if DEDICATED && !defined(_MSC_VER)
+        const float span=store(sub(wide(upper),wide(lower)));
+#endif
         unsigned int q16 = 0;
         stream.readBits(&q16, 16);
+#if DEDICATED && !defined(_MSC_VER)
+        rec.excessRpm=a::rpm(q16,lower,span,negativeBit==1);
+#else
         const float span = upper - lower;
         const float rpm  = static_cast<float>(q16 / 65535.0) * span + lower;
         rec.excessRpm = (negativeBit == 1) ? -rpm : rpm;  // the bit is the decode's sign
+#endif
 
         // the integrator reseed - engine ELF +0x1EC / +0x1F0, in place.
         eng->m_dword1EC = 0.0f;
         eng->m_dword1F0 = 0;
         if (rec.excessRpm != 0.0f)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            eng->m_dword1EC=store(add(wide(rec.excessRpm),wide(eng->m_dword1EC)));
+#else
             eng->m_dword1EC += rec.excessRpm;
+#endif
             ++eng->m_dword1F0;
         }
 
         unsigned int q8 = 0;
         stream.readBits(&q8, 8);
+#if DEDICATED && !defined(_MSC_VER)
+        rec.field1E4=soldier_network_arithmetic::ratio(q8,255);
+#else
         rec.field1E4 = static_cast<float>(q8 / 255.0);
+#endif
         eng->m_soundInput = rec.field1E4;                 // ELF +0x1E4 - applied NOW
 
         unsigned int sign = 0;
@@ -731,6 +852,7 @@ void EngineNetworkable::dumpState(int)
 }
 
 // 0x20 - thirty-TWO bits of descriptor headroom.
+// BF2.exe 0x0054D5E6; ELF 0x08236140. Folded with DestroyableWindowsBundleNetworkable.
 unsigned int EngineNetworkable::getMinimumBitSize() const
 {
     return 32;

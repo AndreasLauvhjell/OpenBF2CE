@@ -5,6 +5,7 @@
 // bodies. Prediction does not change the three-bit wire payload or 56-byte snapshot.
 
 #include "FreeCameraNetworkable.h"
+#include "../../../Physics/ObjectNetworkArithmetic.h"
 #include <cmath>
 #include <cstring>
 
@@ -179,10 +180,16 @@ void FreeCameraNetworkable::updateStateMask(unsigned int* stateMask)
     next.position[1] = forPosition.m[13];
     next.position[2] = forPosition.m[14];
 
+#if DEDICATED && !defined(_MSC_VER)
+    const bool same=object_network_arithmetic::unchanged(
+        Vec3{next.position[0],next.position[1],next.position[2]},
+        Vec3{prev.position[0],prev.position[1],prev.position[2]});
+#else
     const float eps  = 1.1920929e-7f;
     const bool same  = std::fabs(next.position[0] - prev.position[0]) <= eps
                     && std::fabs(next.position[1] - prev.position[1]) <= eps
                     && std::fabs(next.position[2] - prev.position[2]) <= eps;
+#endif
     if (!same)
         *stateMask |= 0x02;
 
@@ -363,10 +370,64 @@ bool FreeCameraNetworkable::findEmbracingIndices(float time, unsigned int* lo,
 }
 
 // / PE secondary-base body 0x5E4EF0, with transform helper 0x5E30C0.
-// [CHOSEN, not recovered] typed native fields replace all shipped pointer/byte arithmetic.
 // Preserve the discarded policy query, unsigned millisecond settings and zero/500-ms gates.
 void FreeCameraNetworkable::predict(float time)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    namespace a=object_network_arithmetic;
+    m_next=m_head;
+    if (m_forceFullUpdate) return;
+    if (static_cast<world::FreeCamera*>(m_object)->getViewMode()==6) return;
+    m_networkableInfo->getPredictionMode();
+    const Real predictedTime=sub(wide(time),wide(static_cast<std::uint64_t>(static_cast<unsigned>(io::networkManager->getInterpolationTime()))));
+    Real timeDelta=wide(0);
+    Record& newest=m_records[m_next];
+    if (static_cast<unsigned>(m_count)>1) {
+        const Record& previous=m_records[(static_cast<unsigned>(m_next)+3)&3];
+        timeDelta=sub(wide(newest.time),wide(previous.time));
+        const Vec3 velocity=a::velocity(
+            Vec3{newest.position[0],newest.position[1],newest.position[2]},
+            Vec3{previous.position[0],previous.position[1],previous.position[2]},timeDelta);
+        newest.velocity[0]=velocity.x; newest.velocity[1]=velocity.y; newest.velocity[2]=velocity.z;
+    } else newest.velocity[0]=newest.velocity[1]=newest.velocity[2]=0;
+    const auto apply=[this](const Quat& rotation,const Vec3& position) {
+        world::IObject* const object=m_object;
+        Mat4 transform=Mat4::getIdentity();
+        rotation.toMat(transform);
+        transform.m[12]=position.x; transform.m[13]=position.y; transform.m[14]=position.z;
+        if (object->getParent()) object->setRelativeTransformation(transform);
+        else object->setAbsoluteTransformation(transform);
+    };
+    if (greater(predictedTime,wide(newest.time))) {
+        const Real limit=wide(static_cast<std::uint64_t>(static_cast<unsigned>(io::networkManager->getExtrapolationTime())));
+        if (less(limit,sub(predictedTime,wide(newest.time)))||unordered(limit,sub(predictedTime,wide(newest.time)))) {
+            apply(newest.rotation,Vec3{newest.position[0],newest.position[1],newest.position[2]}); return;
+        }
+        if (timeDelta==wide(0)) timeDelta=limit;
+        const Vec3 position=a::extrapolateMotion(
+            Vec3{newest.position[0],newest.position[1],newest.position[2]},
+            Vec3{newest.velocity[0],newest.velocity[1],newest.velocity[2]},store(predictedTime),newest.time,timeDelta);
+        apply(newest.rotation,position); return;
+    }
+    const float storedTime=store(predictedTime);
+    unsigned low,high;
+    if (findEmbracingIndices(storedTime,&low,&high)) {
+        const Record& first=m_records[low];
+        const Record& second=m_records[high];
+        const Real span=sub(wide(second.time),wide(first.time));
+        if (greater(span,wide(0))&&greater(wide(500),span)) {
+            const float fraction=store(greaterEqual(wide(1),span)?wide(1):div(sub(wide(storedTime),wide(first.time)),span));
+            Quat rotation={0,0,0,1};
+            rotation.slerp(first.rotation,second.rotation,fraction);
+            const Vec3 position={a::interpolate(first.position[0],second.position[0],fraction),
+                a::interpolate(first.position[1],second.position[1],fraction),
+                a::interpolate(first.position[2],second.position[2],fraction)};
+            apply(rotation,position); return;
+        }
+    }
+    apply(newest.rotation,Vec3{newest.position[0],newest.position[1],newest.position[2]});
+#else
     m_next = m_head;
     if (m_forceFullUpdate)
         return;
@@ -460,6 +521,7 @@ void FreeCameraNetworkable::predict(float time)
         }
     }
     applyTransform(newest.rotation, newest.position);
+#endif
 }
 
 } // namespace hfe

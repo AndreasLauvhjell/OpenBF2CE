@@ -1,6 +1,7 @@
 // Item replication. Mask bit 0x04 reports item-type changes but neither wire direction transfers it.
 
 #include "Networkables.h"
+#include "../../../Physics/ObjectNetworkArithmetic.h"
 #include <cmath>
 #include <cstring>
 #include "../Item.h"
@@ -59,6 +60,7 @@ ItemNetworkable::ItemNetworkable()
 }
 
 
+// BF2.exe 0x00633D80; bf2_w32ded.exe 0x005E5D60.
 ItemNetworkable::~ItemNetworkable()
 {
     if (m_records)
@@ -131,9 +133,13 @@ void ItemNetworkable::updateStateMask(unsigned int* stateMask)
     const Vec3& next = m_records[m_next].position;
     const Vec3& prev = m_records[m_prev].position;
     const float eps = 1.1920929e-7f;
+#if DEDICATED && !defined(_MSC_VER)
+    if (!object_network_arithmetic::unchanged(next,prev))
+#else
     if (!(std::fabs(next.x - prev.x) <= eps
        && std::fabs(next.y - prev.y) <= eps
        && std::fabs(next.z - prev.z) <= eps))
+#endif
         *stateMask |= 0x01;
     m_records[m_next].ownerId = static_cast<world::Item*>(m_object)->getOwnerId();
     if (m_records[m_next].ownerId != m_records[m_prev].ownerId)
@@ -262,6 +268,7 @@ void ItemNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bool
 // (empty); PE 0x5E5D90: ret 4.
 void ItemNetworkable::predict(float) {}
 // 36, despite the variable-width packet.
+// BF2.exe 0x0054D1F6; dedicated PE 0x004D9B20; ELF 0x0823BD30.
 unsigned int ItemNetworkable::getMinimumBitSize() const { return 36; }
 
 static_assert(sizeof(ItemNetworkable::Record) == 52, "Item baseline stride");

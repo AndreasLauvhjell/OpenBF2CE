@@ -31,12 +31,15 @@ namespace hfe {
 // writeFile to find the directory part of a path. `extractFilePath(path, '/')`.
 std::string extractFilePath(const std::string& path, char separator);
 
-namespace io {
+} } // dice::hfe
+
 namespace {
+using dice::hfe::io::FileInfo;
 
 // Fills directory and size information from stat; timestamps are zero except in the macOS and Linux
 // clients.
 // The caller supplies the name.
+// ELF 0x084A6810: original anonymous namespace is at global scope.
 void buildFileInfo(FileInfo* info, const struct stat* st)
 {
     info->isDirectory = (st->st_mode & S_IFMT) == S_IFDIR;   // stat + 16
@@ -74,6 +77,9 @@ void buildFileInfo(FileInfo* info, const struct stat* st)
 #endif
 #endif
 }
+
+} // anonymous namespace
+namespace dice { namespace hfe { namespace io { namespace {
 
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
 // [CHOSEN, not recovered] The client image's directory removal. BF2.exe's Win32FileSystem::deleteFile

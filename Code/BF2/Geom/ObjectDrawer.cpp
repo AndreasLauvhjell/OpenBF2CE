@@ -204,37 +204,6 @@ private:
 };
 
 
-// [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: RW-objectdrawer-census]
-// Counts rejection and missing geometry on the first drawn frame. updateGeometry only
-// updates transforms; submission also requires a geometry instance.
-// Remove this census and its two call sites once the first-frame result is established.
-
-struct ObjectDrawerCensus
-{
-    unsigned int seen;
-    unsigned int rejectedFlags;
-    unsigned int withGeometry;
-    unsigned int withGeometryPart;
-    unsigned int nothingToDraw;
-};
-
-ObjectDrawerCensus g_objectDrawerCensus = { 0, 0, 0, 0, 0 };
-bool               g_objectDrawerCensusReported = false;
-
-void objectDrawerCensusReport()
-{
-    if (g_objectDrawerCensusReported)
-        return;
-    g_objectDrawerCensusReported = true;
-
-    const ObjectDrawerCensus& c = g_objectDrawerCensus;
-    std::fprintf(stderr,
-                 "[CENSUS] ObjectDrawer first frame: %u seen, %u rejected by flags, "
-                 "%u WITH geometry, %u with getGeometryPart>0, %u with NOTHING to draw\n",
-                 c.seen, c.rejectedFlags, c.withGeometry, c.withGeometryPart, c.nothingToDraw);
-    std::fflush(stderr);
-}
-
 // Updates visual transforms and decals for an object; geometry submission runs in the deferred pass.
 // Null objects are ignored. Typed calls preserve platform-specific virtual ordering.
 // PE 0x100F7BE0
@@ -243,12 +212,10 @@ void objectDrawerDrawObject(world::IObject* object)
     if (!object)
         return;
 
-    ++g_objectDrawerCensus.seen;                               // [TEMP] census
 
     const unsigned int flags = object->getFlags();
     if ((flags & world::IObject::OFIsDisabled) != 0 || (flags & world::IObject::OFIsVisible) == 0)
     {
-        ++g_objectDrawerCensus.rejectedFlags;                  // [TEMP] census
         return;
     }
 
@@ -261,20 +228,14 @@ void objectDrawerDrawObject(world::IObject* object)
 
     if (world::object_detail::LayoutAccess::geometry(object))
     {
-        ++g_objectDrawerCensus.withGeometry;                      // [TEMP] census
         object->updateGeometry();                                 // PE +0xB4
     }
     else if (object->getGeometryPart() > 0)                       // PE +0xC4
     {
-        ++g_objectDrawerCensus.withGeometryPart;                  // [TEMP] census
         // THE result IS discarded.  0x100F7C1E calls it and drops the matrix; the only
         // effect that can matter is whatever recomputing it does.  Shipped, reproduced.
         object->getAbsoluteTransformation();                      // PE +0x80
         object->updateGeometry();
-    }
-    else
-    {
-        ++g_objectDrawerCensus.nothingToDraw;                     // [TEMP] census
     }
 }
 
@@ -750,7 +711,6 @@ void ObjectDrawer::draw(float time)
 
     m_byte0E = 1;                                          // +0x0E
 
-    objectDrawerCensusReport();                            // [TEMP] census, once
 }
 
 

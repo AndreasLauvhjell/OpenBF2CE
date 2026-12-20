@@ -97,6 +97,8 @@ def walk(insns, initial=None, globals_=None, on_call=None):
         if op in REGS:
             return regs.get(op)
         if op in ("AL", "CL", "DL", "BL"):
+            if op in regs:
+                return regs[op]
             v = regs.get("E" + op[0] + "X")
             return v & 255 if isinstance(v, int) else None
         a = memory(op, regs)
@@ -107,11 +109,14 @@ def walk(insns, initial=None, globals_=None, on_call=None):
     def assign(dst, v):
         if dst in REGS:
             regs[dst] = v
+            if dst in ('EAX', 'EBX', 'ECX', 'EDX'):
+                regs.pop(dst[1] + 'L', None)
         elif dst in ("AL", "CL", "DL", "BL"):
             full = "E" + dst[0] + "X"
             old = regs.get(full)
             regs[full] = ((old & ~255) | (v & 255)
                           if isinstance(old, int) and isinstance(v, int) else None)
+            regs[dst] = v
         else:
             a = memory(dst, regs)
             if a is not None:
@@ -145,6 +150,7 @@ def walk(insns, initial=None, globals_=None, on_call=None):
             result = on_call(ins, regs, stack, mem, stores) if on_call else None
             for r in ("EAX", "ECX", "EDX"):
                 regs.pop(r, None)
+                regs.pop(r[1] + 'L', None)
             if result is not None:
                 regs["EAX"] = result
         elif mn.startswith("J"):
@@ -278,6 +284,8 @@ def decode(image, binary, export):
                     raise ValueError("unresolved console object prefix")
                 globals_[static] = name
                 globals_[dynamic] = name[:1].lower() + name[1:]
+                globals_[static + 8] = stack[-2] if len(stack) >= 2 else None
+                globals_[static + 12] = stack[-3] if len(stack) >= 3 else None
                 declaration = i.address
                 del stack[-3:]
             elif target in templates:
@@ -296,6 +304,12 @@ def decode(image, binary, export):
                 result.append(dict(image=image, console_name=prefix + "." + member, initializer=hx(init),
                                    constructor=hx(target), instance=hx(instance), vtable=hx(vt),
                                    type=one(4), min_args=one(24), max_args=one(28), dynamic=one(161),
+                                   access=one(16), category=one(20),
+                                   member_address=one(12), return_type_address=one(76),
+                                   argument_type_addresses=tuple(one(80 + 4*n) for n in range(one(28))),
+                                   return_type=pe.cstr(one(76)) if isinstance(one(76), int) else None,
+                                   argument_types=tuple(pe.cstr(one(80 + 4*n)) if isinstance(one(80 + 4*n), int) else None
+                                                        for n in range(one(28))),
                                    declaration=declaration, position=position,
                                    slots=";".join(map(hx, slots))))
                 return instance
@@ -326,7 +340,7 @@ def source_sites(root):
         members = dict(common_members, **{name: be.macro_members(name, definitions) for name in local})
         bindings = {name for name, methods in members.items() if "~ConsoleClass" in methods}
         code, _ = be.srv.bl.blank_code(raw)
-        prefix = ""
+        prefix, declared_prefix, access, category = "", "", None, None
         for m in re.finditer(r"\b(SetConsoleClassDefaults\s+\w+|\w+)\s*\(", code):
             name = m[1].split()[0]
             if name not in ("BF2_CONSOLE_OBJECT", "SetConsoleClassDefaults") and name not in bindings:
@@ -339,11 +353,15 @@ def source_sites(root):
             if name in ("BF2_CONSOLE_OBJECT", "SetConsoleClassDefaults"):
                 name = args[0].strip('"')
                 prefix = name[:1].lower() + name[1:]
+                declared_prefix = name
+                access, category = args[1:3] if len(args) >= 3 else (None, None)
             elif len(args) >= 2:
                 sites.append(dict(file=path, line=raw.count("\n", 0, m.start()) + 1,
                                   macro=name, name=args[0].strip('"'), args=args, prefix=prefix,
                                   members=members[name], shape=macro_shape(name, args, definitions),
                                   dynamic=(macro_shape(name, args, definitions, dynamic=True) or (None,))[-1]))
+                sites[-1].update(declared_prefix=declared_prefix, access=access, category=category,
+                                 definitions=definitions)
     return sites
 
 
@@ -559,7 +577,9 @@ def generate_rows(root, export=None, game=None):
     sites = source_sites(root)
     enrich(rows, funcs, sites, linux)
     import client_console_links
-    return client_console_links.enrich(root, PE(game / CLIENT), funcs[CLIENT], rows, sites)
+    client_console_links.enrich(root, PE(game / CLIENT), funcs[CLIENT], rows, sites)
+    client_console_links.dedicated_receivers(PE(game / DED), funcs[DED], rows, sites)
+    return rows
 
 
 def public_csv(rows, linux):

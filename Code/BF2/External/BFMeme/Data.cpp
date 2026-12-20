@@ -7,11 +7,13 @@
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
 #include "Data.h"
+#include "BoolData.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../../Math/PortableX87.h"
 #endif
 #if !DEDICATED
 #include "DataFormatting.h"
+#include "RuntimeStrings.h"
 #include "TypeDescriptor.h"
 #include "System.h"
 #include "Stream.h"
@@ -23,6 +25,62 @@
 #include <emmintrin.h>
 #endif
 namespace dice { namespace meme {
+// BF2.exe 0x00737D80; all four inspected callers discard EAX.
+void copyRuntimeBytes(void* destination, const void* source, unsigned int count)
+{
+    char* out = static_cast<char*>(destination);
+    const char* in = static_cast<const char*>(source);
+    while (count >= 4) {
+        unsigned int word;
+        std::memcpy(&word, in, 4);
+        std::memcpy(out, &word, 4);
+        in += 4; out += 4; count -= 4;
+    }
+    while (count--) *out++ = *in++;
+}
+// BF2.exe 0x00737DA0.
+unsigned int runtimeStringLength(const char* text)
+{
+    const char* end = text;
+    while (*end) ++end;
+    return static_cast<unsigned int>(end - text);
+}
+// BF2.exe 0x00737E00; all four callers discard the incidental end pointer in EAX.
+void copyRuntimeString(char* destination, const char* source)
+{
+    do { *destination++ = *source; } while (*source++);
+}
+// BF2.exe 0x00737E40; the source length is read before scanning the destination.
+void appendRuntimeString(char* destination, const char* source)
+{
+    const unsigned int count = runtimeStringLength(source) + 1;
+    while (*destination) ++destination;
+    copyRuntimeBytes(destination, source, count);
+}
+// BF2.exe 0x00737E80; CMP/SBB normalizes unequal unsigned bytes to +/-1.
+int compareRuntimeStrings(const char* first, const char* second)
+{
+    for (;;) {
+        const unsigned char a = static_cast<unsigned char>(*first++);
+        const unsigned char b = static_cast<unsigned char>(*second++);
+        if (a != b) return a < b ? -1 : 1;
+        if (!a) return 0;
+    }
+}
+// BF2.exe 0x00737F00; native wchar_t storage follows the existing menu port policy.
+unsigned int runtimeWideStringLength(const wchar_t* text)
+{
+    unsigned int count = 0;
+    if (text) while (text[count]) ++count;
+    return count;
+}
+// BF2.exe 0x0082DD30. Unsigned bounds also reject negative indices. Placement [INFERRED].
+int booleanCharacter(bool value, int character)
+{
+    if (static_cast<unsigned int>(character) >= (value ? 4u : 5u)) return 0;
+    return (value ? "true" : "false")[character];
+}
+
 namespace {
 // BF2.exe 0x00737DC0
 char* cloneName(const char* name)
@@ -36,6 +94,9 @@ char* cloneName(const char* name)
 class DataTypeDescriptor : public ClassTypeDescriptor<Data, Object>
 {
 public:
+    // BF2.exe 0x00829BE0 addInstance.
+    // BF2.exe 0x00829BF0 removeInstance.
+    // BF2.exe 0x00829C00 getInstanceCount.
     DataTypeDescriptor() : ClassTypeDescriptor<Data, Object>("dice::meme::Data") {}
     // BF2.exe 0x00829CB0
     RuntimeObject* create() override // 0x829CB0 -> 0x737D60 (ordinary operator new)
@@ -47,6 +108,9 @@ public:
 class StringDataTypeDescriptor : public ClassTypeDescriptor<StringData, Data>
 {
 public:
+    // BF2.exe 0x00829640 addInstance.
+    // BF2.exe 0x00829650 removeInstance.
+    // BF2.exe 0x00829660 getInstanceCount.
     StringDataTypeDescriptor() : ClassTypeDescriptor<StringData, Data>("dice::meme::StringData") {}
 };
 }
@@ -328,6 +392,9 @@ FloatRefData::~FloatRefData() { ::operator delete(m_text); m_text = nullptr; }
 // BF2.exe 0x0082E3C0
 TypeDescriptor* FloatRefData::getClassType()
 {
+    // BF2.exe 0x0082E2D0 addInstance.
+    // BF2.exe 0x0082E2E0 removeInstance.
+    // BF2.exe 0x0082E2F0 getInstanceCount.
     static ClassTypeDescriptor<FloatRefData, Data> type("dice::meme::FloatRefData");
     return &type;
 }
@@ -362,7 +429,7 @@ bool BoolRefData::setFloat(System*, float value)
 { *m_value = value == 1.0f; return true; }
 // BF2.exe 0x0082DE20
 bool BoolRefData::setString(System*, const char* value)
-{ *m_value = _stricmp(value, "true") == 0 || std::strcmp(value, "1") == 0; return true; }
+{ *m_value = _stricmp(value, "true") == 0 || compareRuntimeStrings(value, "1") == 0; return true; }
 // BF2.exe 0x0082DEC0
 float BoolRefData::getFloat(System*)
 {
@@ -375,8 +442,7 @@ int BoolRefData::getCharacter(System*, int index)
 {
     // Helper 0x82DD30 uses a nonzero test, unlike getFloat's exact-one test.
     const bool value = *reinterpret_cast<unsigned char*>(m_value) != 0;
-    if (index < 0 || index >= (value ? 4 : 5)) return 0;
-    return (value ? L"true" : L"false")[index];
+    return booleanCharacter(value, index);
 }
 // BF2.exe 0x0082DEA0
 bool BoolRefData::bind(System*, bool* value)
@@ -437,6 +503,9 @@ StringRefData::~StringRefData() {}                          // 829800, owns noth
 // BF2.exe 0x008298E0
 TypeDescriptor* StringRefData::getClassType()
 {
+    // BF2.exe 0x008296B0 addInstance.
+    // BF2.exe 0x008296C0 removeInstance.
+    // BF2.exe 0x008296D0 getInstanceCount.
     static ClassTypeDescriptor<StringRefData, Data> type("dice::meme::StringRefData");
     return &type;
 }
@@ -478,6 +547,9 @@ WstringRefData::~WstringRefData() {}                        // 829830, owns noth
 // BF2.exe 0x00829920
 TypeDescriptor* WstringRefData::getClassType()
 {
+    // BF2.exe 0x00829720 addInstance.
+    // BF2.exe 0x00829730 removeInstance.
+    // BF2.exe 0x00829740 getInstanceCount.
     static ClassTypeDescriptor<WstringRefData, Data> type("dice::meme::WstringRefData");
     return &type;
 }
@@ -488,7 +560,7 @@ bool WstringRefData::setString(System*, const char* value)
 {
     ::operator delete(const_cast<wchar_t*>(*m_value));
     wchar_t* widened = allocateWide(
-        static_cast<unsigned int>(std::strlen(value)) + 1);
+        runtimeStringLength(value) + 1);
     *m_value = widened;
     widenInto(widened, value);
     return true;
@@ -527,6 +599,9 @@ WstringData::~WstringData()
 // BF2.exe 0x00829960
 TypeDescriptor* WstringData::getClassType()
 {
+    // BF2.exe 0x00829790 addInstance.
+    // BF2.exe 0x008297A0 removeInstance.
+    // BF2.exe 0x008297B0 getInstanceCount.
     static ClassTypeDescriptor<WstringData, Data> type("dice::meme::WstringData");
     return &type;
 }
@@ -542,7 +617,7 @@ bool WstringData::streamProperties(System* system, Stream* stream)
 bool WstringData::setString(System*, const char* value)
 {
     ::operator delete(m_value);
-    m_value = allocateWide(static_cast<unsigned int>(std::strlen(value)) + 1);
+    m_value = allocateWide(runtimeStringLength(value) + 1);
     widenInto(m_value, value);
     return true; // the shipped body answers true without checking anything
 }

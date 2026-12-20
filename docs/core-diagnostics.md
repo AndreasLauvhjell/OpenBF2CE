@@ -49,8 +49,16 @@ Their names differ from the Linux server's `AllocInfoManager` and `TraceInfoMana
 members. They are not linked into the engine: the native engine uses the shared CRT under
 [issue #7](https://github.com/B2BF/OpenBF2/issues/7). Reintroducing a second set of those
 implementations would duplicate existing recovered behavior and cross that image boundary.
-The POSIX Memory image also deliberately uses native thread IDs; the original ia-32 helpers
-call `pthread_self`. Those representations are not interchangeable ABI evidence.
+The Linux Memory image uses `pthread_self`, as do the original ia-32 helpers
+(`0x0804F5B0`, `0x08050710`, `0x08051210`). Each allocation/trace caller uses its own
+translation unit's helper. Other platforms retain their numeric thread-id API;
+Windows uses `GetCurrentThreadId` (`Memory.dll` `0x10001DB0`) and macOS uses
+`pthread_threadid_np`. Those representations are not interchangeable ABI evidence.
+Linux's default error callback aborts even for continuable errors (`0x08050720`).
+Other builds follow the PE callback (`0x10001DC0`): report the message and fault only
+for non-continuable errors; native non-Windows ports report to stderr.
+`CallStack` consistently owns the disabled initialization, capture and module-count
+methods (`0x0804FE60` through `0x0804FEA0`); capture and module enumeration return zero.
 
 `StringManagerEvent` is a dormant short-chat event (`0x0807D920..0x0807E396`). Its constructors
 have no incoming code references in the inspected server, and `getType` returns zero. It is

@@ -39,6 +39,19 @@ public:
     // Returns a formatted listing of registered setting names with known types.
     std::string listKeys();
 
+#if !DEDICATED
+    // Typed console access to this instance's registry; values belong to the global repository.
+    // Setters store even equal values and notify only changes. Names and placement [INFERRED].
+    bool floatSet(std::string& name, const float& value);
+    bool U32Set(std::string& name, const unsigned int& value);
+    bool intSet(std::string& name, const int& value);
+    std::string stringGet(const std::string& name);
+    bool boolGet(const std::string& name);
+    int intGet(const std::string& name);
+    float floatGet(const std::string& name);
+    unsigned int U32Get(const std::string& name);
+#endif
+
 // [CHOSEN] Public access lets getType inspect the singleton's variable registry.
 public:
     // The six paired sets: allocated, destroyed, and never touched by this TU. [UNRESOLVED]

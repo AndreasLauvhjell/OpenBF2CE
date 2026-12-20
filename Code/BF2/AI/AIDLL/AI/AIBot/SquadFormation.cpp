@@ -1,6 +1,6 @@
 
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered]
+#if !defined(_MSC_VER)
+#include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "SquadFormation.h"
 
@@ -14,6 +14,8 @@
 
 #include "SquadCoordinator.h"
 #include "SquadMember.h"
+#include "../AIUtils/EventArithmetic.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/AIRandom.h"
@@ -193,12 +195,15 @@ static float trailCrumbDistanceSq(const Vec3& anchor, const Vec3& crumb)
     const long double dz = static_cast<float>(static_cast<long double>(anchor.z) - crumb.z);
     return static_cast<float>((dx * dx + dy * dy) + dz * dz);
 #else
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     const bf2x87::Real dx = static_cast<bf2x87::Real>(crumb.x) - anchor.x;
     const bf2x87::Real dy = static_cast<bf2x87::Real>(crumb.y) - anchor.y;
     const bf2x87::Real dz = static_cast<bf2x87::Real>(crumb.z) - anchor.z;
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store((dy * dy + dx * dx) + dz * dz);
+#else
     return static_cast<float>((dy * dy + dx * dx) + dz * dz);
+#endif
 #else
     const long double dx = static_cast<long double>(crumb.x) - anchor.x;
     const long double dy = static_cast<long double>(crumb.y) - anchor.y;
@@ -242,15 +247,13 @@ static float trailMemberDistanceSq(const Vec3& position, const Vec3& anchor)
 #if defined(_WIN32)
     const long double dx = static_cast<float>(static_cast<long double>(position.x) - anchor.x);
 #else
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     const bf2x87::Real dx = static_cast<bf2x87::Real>(position.x) - anchor.x;
 #else
     const long double dx = static_cast<long double>(position.x) - anchor.x;
 #endif
 #endif
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     const bf2x87::Real dy = static_cast<bf2x87::Real>(position.y) - anchor.y;
     const bf2x87::Real dz = static_cast<bf2x87::Real>(position.z) - anchor.z;
 #else
@@ -260,7 +263,11 @@ static float trailMemberDistanceSq(const Vec3& position, const Vec3& anchor)
 #if defined(_WIN32)
     return static_cast<float>((dz * dz + dy * dy) + dx * dx);
 #else
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store((dy * dy + dx * dx) + dz * dz);
+#else
     return static_cast<float>((dy * dy + dx * dx) + dz * dz);
+#endif
 #endif
 #endif
 }
@@ -308,8 +315,30 @@ void SquadFormation::updateFormationForwardVector()
 
     IAIPlayer* const player = m_coordinator->getSquadMember(anchor->m_memberIndex)->getPlayer();
     IAIObject* const vehicle = player->getCurrentVehicle();
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager; // ELF 001AB4DD precedes 001AB4EC.
+    Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
     Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+#endif
     const Vec3 speed = info->getMobile()->getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001AB525..001AB554: the speed square reaches the ordered gate live.
+    using namespace bf2x87;
+    const Real x=wide(speed.x),y=wide(speed.y),z=wide(speed.z);
+    if(!((x*x+y*y)+z*z>wide(.25f)))return;
+    vec3ToVec2XZ(speed,m_forward);
+    // 001AB56F..001AB5D8: the unit test consumes the live square; only
+    // the second absolute-value test reloads a binary32 copy.
+    const Real lengthSq=z*z+x*x;
+    if(wide(1.1920929e-07f)>bf2x87::abs(lengthSq-wide(1)))return;
+    if(wide(1.4210855e-14f)>wide(std::fabs(store(lengthSq)))) {
+        m_forward.x=0;m_forward.y=0;return;
+    }
+    const Real inverse=wide(1)/rootFloat(lengthSq); // ELF 001AB5F1; SQRTF fallback 001AB61C.
+    m_forward.y=store(z*inverse); // ELF 001AB60B precedes the X store.
+    m_forward.x=store(wide(m_forward.x)*inverse); // ELF 001AB60E.
+#else
     if (!(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z > 0.25f))
         return;
 
@@ -326,6 +355,7 @@ void SquadFormation::updateFormationForwardVector()
     const float inverse = 1.0f / std::sqrt(lengthSq);
     m_forward.y = m_forward.y * inverse;
     m_forward.x = m_forward.x * inverse;
+#endif
 }
 
 // Adds a trail position when the anchor moves more than six metres from the last position.
@@ -436,8 +466,12 @@ bool SquadFormation::getSlotWorldPos(int memberIndex, Vec3& position)
     bool found = true;
     Vec3 squad = {};
     m_coordinator->getSquadPosition(squad);
+#if DEDICATED && !defined(_MSC_VER)
+    if(bf2x87::wide(.001f)>squad_tick_arithmetic::square({0,0,0},squad)) // ELF 001AC621.
+#else
     if ((0.0f - squad.x) * (0.0f - squad.x) + (0.0f - squad.y) * (0.0f - squad.y)
         + (0.0f - squad.z) * (0.0f - squad.z) < 0.001f)
+#endif
     {
         found = false;
         if (m_coordinator->getSquadLeader()->getPosition(position))
@@ -452,6 +486,24 @@ bool SquadFormation::getSlotWorldPos(int memberIndex, Vec3& position)
         if (slot->m_memberIndex != memberIndex)
             continue;
         const Vec3 offset = slot->m_offset;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 001AC681..001AC714: live unit test, stored zero test.
+        const bf2x87::Real forwardX=bf2x87::wide(fx),forwardY=bf2x87::wide(fy);
+        const bf2x87::Real lengthSq=forwardY*forwardY+forwardX*forwardX;
+        if(!(bf2x87::wide(1.1920929e-07f)>bf2x87::abs(lengthSq-bf2x87::wide(1)))) {
+            if(bf2x87::wide(1.4210855e-14f)>bf2x87::wide(std::fabs(bf2x87::store(lengthSq)))) {
+                fx=0;fy=0;
+            } else {
+                const bf2x87::Real inverse=bf2x87::wide(1)/bf2x87::rootFloat(lengthSq); // ELF 001AC99C; SQRTF fallback 001AC9D8.
+                fx=bf2x87::store(bf2x87::wide(fx)*inverse); // ELF 001AC9BB.
+                fy=bf2x87::store(bf2x87::wide(fy)*inverse); // ELF 001AC9BD.
+            }
+        }
+        // 001AC73C..001AC75C: lower JA and upper FCMOVBE retain NaN.
+        float clamped=fy;
+        if(-1.f>clamped)clamped=-1.f;
+        else if(clamped>1.f)clamped=1.f;
+#else
         const float lengthSq = fx * fx + fy * fy;
         if (1.1920929e-07f <= std::fabs(lengthSq - 1.0f))
         {
@@ -474,13 +526,38 @@ bool SquadFormation::getSlotWorldPos(int memberIndex, Vec3& position)
             if (fy <= 1.0f)
                 clamped = fy;
         }
-        float angle = std::acos(clamped);
+#endif
+        float angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosfStored // ELF 001AC75F
+#else
+std::acos
+#endif
+(clamped);
         if (0.0f < fx)
             angle = -angle;
-        const float s = std::sin(angle);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 001AC7AA..001AC81B: the sine products remain live through
+        // the local rotation and squad translation. Scratch stores do not pop them.
+        using namespace bf2x87;
+        const Real s = libSinf(angle); // ELF 001AC7AA
+        const Real localZ = add(mul(wide(offset.z), wide(fy)), mul(wide(offset.x), s));
+        const Real localX = sub(mul(wide(offset.x), wide(fy)), mul(wide(offset.z), s));
+        (void)store(localZ);
+        const Real x = add(wide(squad.x), localX);
+        const Real z = add(wide(squad.z), localZ);
+        (void)store(localX);
+        position.x = store(x);
+        position.y = store(add(wide(offset.y), wide(squad.y)));
+        position.z = store(z);
+#else
+        const float s =
+std::sin
+(angle);
         position.x = squad.x + (offset.x * fy - offset.z * s);
         position.y = offset.y + squad.y;
         position.z = squad.z + offset.x * s + offset.z * fy;
+#endif
         if (i == 0)
             return true;
         SquadMember* member = m_coordinator->getSquadMember(slot->m_memberIndex);
@@ -680,6 +757,11 @@ void SquadFormation::updateWaitForSquadMembers(double time)
             if (hasPosition && 1500.0f > arrival && arrival > 150.0f)
             {
                 const Vec3& goal = m_coordinator->getSquadGotoPos();
+#if DEDICATED && !defined(_MSC_VER)
+                const float memberDistanceSq=bf2x87::store(squad_tick_arithmetic::square(memberPosition,goal)); // ELF 001AB18C, before the second getter.
+                const Vec3& goal2=m_coordinator->getSquadGotoPos();
+                wait=bf2x87::wide(memberDistanceSq)>squad_tick_arithmetic::square(squadPosition,goal2); // ELF 001AB203.
+#else
                 const float mx = memberPosition.x - goal.x;
                 const float my = memberPosition.y - goal.y;
                 const float mz = memberPosition.z - goal.z;
@@ -689,6 +771,7 @@ void SquadFormation::updateWaitForSquadMembers(double time)
                 const float sy = squadPosition.y - goal2.y;
                 const float sz = squadPosition.z - goal2.z;
                 wait = memberDistanceSq > sx * sx + sy * sy + sz * sz;
+#endif
             }
         }
 
@@ -701,7 +784,11 @@ void SquadFormation::updateWaitForSquadMembers(double time)
 
         if (slot->m_b24)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            if(bf2x87::store(bf2x87::wide(time))>slot->m_i28) // ELF 001AB219.
+#else
             if (static_cast<float>(time) > slot->m_i28)
+#endif
                 slot->m_b24 = false;
             else
                 m_b36 = false;
@@ -710,8 +797,16 @@ void SquadFormation::updateWaitForSquadMembers(double time)
         {
             m_b36 = false;
             slot->m_b24 = true;
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 001AB2BA..001AB2E6: unsigned FILD, float constants,
+            // one stored time conversion, then a live sum to the deadline store.
+            const bf2x87::Real draw=bf2x87::wide(static_cast<double>(AIRandom::m_instance->next()))*bf2x87::wide(0x1p-32f);
+            const float now=bf2x87::store(bf2x87::wide(time));
+            slot->m_i28=bf2x87::store(bf2x87::wide(now)+(draw*bf2x87::wide(10)+bf2x87::wide(10)));
+#else
             const double draw = static_cast<double>(AIRandom::m_instance->next()) * 2.3283064e-10;
             slot->m_i28 = static_cast<float>(static_cast<double>(static_cast<float>(time)) + (draw * 10.0 + 10.0));
+#endif
         }
     }
 }
@@ -762,21 +857,19 @@ static bool nearerFormationMember(const Vec3& position, const Vec3& destination,
 #if defined(_WIN32)
     const long double dx = static_cast<float>(static_cast<long double>(position.x) - destination.x);
 #else
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     const bf2x87::Real dx = static_cast<bf2x87::Real>(position.x) - destination.x;
 #else
     const long double dx = static_cast<long double>(position.x) - destination.x;
 #endif
 #endif
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+#if !defined(_MSC_VER)
     const bf2x87::Real dy = static_cast<bf2x87::Real>(position.y) - destination.y;
     const bf2x87::Real dz = static_cast<bf2x87::Real>(position.z) - destination.z;
     const bf2x87::Real distance = (dy * dy + dx * dx) + dz * dz;
     if (distance < minimum)
     {
-        minimum = static_cast<float>(distance);
+        minimum = bf2x87::store(distance);
         return true;
     }
     return false;
@@ -950,6 +1043,12 @@ int SquadFormation::getClosestSlotIndex(int slotIndex)
             continue;
         if (!m_coordinator->getSquadMember(m_slots[i]->m_memberIndex)->getPosition(position))
             continue;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real distanceSq=squad_tick_arithmetic::square(target,position);
+        if(bf2x87::wide(minimum)>distanceSq) { // ELF 001AAF99: compare before the selected float store.
+            minimum=bf2x87::store(distanceSq);best=static_cast<int>(i);
+        }
+#else
         const float dx = target.x - position.x;
         const float dy = target.y - position.y;
         const float dz = target.z - position.z;
@@ -959,6 +1058,7 @@ int SquadFormation::getClosestSlotIndex(int slotIndex)
             minimum = distanceSq;
             best = static_cast<int>(i);
         }
+#endif
     }
     return best;
 }
@@ -1087,18 +1187,32 @@ void SquadFormation::updateMovementFlag(bool force)
     bool update = force;
     if (!update)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        update = event_arithmetic::distanceSquared(m_v60,m_v72)>bf2x87::wide(4) && now>m_d92;
+#else
         const float dx = m_v60.x - m_v72.x;
         const float dy = m_v60.y - m_v72.y;
         const float dz = m_v60.z - m_v72.z;
         // The PE sums z squared, y squared, then x squared.
         update = dz * dz + dy * dy + dx * dx > 4.0f && now > m_d92;
+#endif
     }
 
     if (update)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const auto deadline=event_arithmetic::formationDeadline(now);
+        m_b56 = true;
+        const float y=m_v72.y,z=m_v72.z;
+        m_v60.x=m_v72.x;
+        m_d92=bf2x87::storeDouble(deadline);
+        m_v60.y=y;
+        m_v60.z=z;
+#else
         m_b56 = true;
         m_d92 = now + 0.2;
         m_v60 = m_v72;
+#endif
     }
 }
 
@@ -1248,12 +1362,20 @@ void SquadFormation::setLineFormation()
         // product's sum in x87 precision).
         if (slot->hasSquadMemberAssigned)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const float own = bf2x87::store(bf2x87::wide(3)*bf2x87::wide(
+                m_coordinator->getSquadMember(slot->m_memberIndex)->getVehicleRadius()));
+            Slot* const reference = m_slots[slot->m_referenceSlot];
+            const float radius = m_coordinator->getSquadMember(reference->m_memberIndex)->getVehicleRadius();
+            slot->m_offset = event_arithmetic::formationOffset(slot->m_offset,reference->m_offset,own,radius);
+#else
             const float own = 3.0f * m_coordinator->getSquadMember(slot->m_memberIndex)->getVehicleRadius();
             Slot* const reference = m_slots[slot->m_referenceSlot];
             const float spread = 3.0f * m_coordinator->getSquadMember(reference->m_memberIndex)->getVehicleRadius() + own;
             slot->m_offset.x = slot->m_offset.x * spread + reference->m_offset.x;
             slot->m_offset.y = slot->m_offset.y * spread + reference->m_offset.y;
             slot->m_offset.z = slot->m_offset.z * spread + reference->m_offset.z;
+#endif
         }
     }
 }
@@ -1298,12 +1420,20 @@ void SquadFormation::setWedgeFormation()
 
         if (slot->hasSquadMemberAssigned)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const float own = bf2x87::store(bf2x87::wide(3)*bf2x87::wide(
+                m_coordinator->getSquadMember(slot->m_memberIndex)->getVehicleRadius()));
+            Slot* const reference = m_slots[slot->m_referenceSlot];
+            const float radius = m_coordinator->getSquadMember(reference->m_memberIndex)->getVehicleRadius();
+            slot->m_offset = event_arithmetic::formationOffset(slot->m_offset,reference->m_offset,own,radius);
+#else
             const float own = 3.0f * m_coordinator->getSquadMember(slot->m_memberIndex)->getVehicleRadius();
             Slot* const reference = m_slots[slot->m_referenceSlot];
             const float spread = 3.0f * m_coordinator->getSquadMember(reference->m_memberIndex)->getVehicleRadius() + own;
             slot->m_offset.x = slot->m_offset.x * spread + reference->m_offset.x;
             slot->m_offset.y = slot->m_offset.y * spread + reference->m_offset.y;
             slot->m_offset.z = slot->m_offset.z * spread + reference->m_offset.z;
+#endif
         }
     }
 }
@@ -1346,12 +1476,20 @@ void SquadFormation::setEchelonFormation()
 
         if (slot->hasSquadMemberAssigned)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const float own = bf2x87::store(bf2x87::wide(3)*bf2x87::wide(
+                m_coordinator->getSquadMember(slot->m_memberIndex)->getVehicleRadius()));
+            Slot* const reference = m_slots[slot->m_referenceSlot];
+            const float radius = m_coordinator->getSquadMember(reference->m_memberIndex)->getVehicleRadius();
+            slot->m_offset = event_arithmetic::formationOffset(slot->m_offset,reference->m_offset,own,radius);
+#else
             const float own = 3.0f * m_coordinator->getSquadMember(slot->m_memberIndex)->getVehicleRadius();
             Slot* const reference = m_slots[slot->m_referenceSlot];
             const float spread = 3.0f * m_coordinator->getSquadMember(reference->m_memberIndex)->getVehicleRadius() + own;
             slot->m_offset.x = slot->m_offset.x * spread + reference->m_offset.x;
             slot->m_offset.y = slot->m_offset.y * spread + reference->m_offset.y;
             slot->m_offset.z = slot->m_offset.z * spread + reference->m_offset.z;
+#endif
         }
     }
 }

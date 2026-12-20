@@ -39,12 +39,23 @@ float distanceBetween(const Vec3& a, const Vec3& b)
 Vec3 transformPoint(const Mat4& transform, const Vec3& point)
 {
     Vec3 result;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083B2D33..083B2D9B / AI 00496521..00496586: each lane
+    // retains its three products and translation until the argument store.
+    using namespace bf2x87;
+    for (int lane=0;lane<3;++lane)
+        (&result.x)[lane]=store(add(add(add(mul(wide(transform.m[lane]),wide(point.x)),
+                                           mul(wide(transform.m[lane+4]),wide(point.y))),
+                                       mul(wide(transform.m[lane+8]),wide(point.z))),
+                                   wide(transform.m[lane+12])));
+#else
     result.x = transform.m[0] * point.x + transform.m[4] * point.y
              + transform.m[8] * point.z + transform.m[12];
     result.y = transform.m[1] * point.x + transform.m[5] * point.y
              + transform.m[9] * point.z + transform.m[13];
     result.z = transform.m[2] * point.x + transform.m[6] * point.y
              + transform.m[10] * point.z + transform.m[14];
+#endif
     return result;
 }
 
@@ -98,6 +109,24 @@ bool LocalBoundingBox::inside(const Frustum& frustum) const
 bool LocalBoundingBox::isInside(const Vec3& point, const Vec3& ownerPosition,
                                const Mat4& ownerInverse) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // bf2 083B49B0..083B4A98; libaidll 004981F0..004982D8.
+    using namespace bf2x87;
+    const Real dx=sub(wide(point.x),wide(ownerPosition.x));
+    const Real dy=sub(wide(point.y),wide(ownerPosition.y));
+    const Real dz=sub(wide(point.z),wide(ownerPosition.z));
+    const float* m=ownerInverse.m;
+    const Real x=add(add(mul(wide(m[4]),dy),mul(wide(m[0]),dx)),mul(wide(m[8]),dz));
+    const Real y=add(add(mul(wide(m[5]),dy),mul(wide(m[1]),dx)),mul(wide(m[9]),dz));
+    const Real z=add(add(mul(wide(m[6]),dy),mul(wide(m[2]),dx)),mul(wide(m[10]),dz));
+    store(x); store(y); store(z);
+    if (!greaterEqual(x,wide(m_min.x))) return false;
+    if (!greaterEqual(wide(m_max.x),x)) return false;
+    if (!greaterEqual(y,wide(m_min.y))) return false;
+    if (!greaterEqual(wide(m_max.y),y)) return false;
+    if (!greaterEqual(z,wide(m_min.z))) return false;
+    return greaterEqual(wide(m_max.z),z);
+#else
     const float dx = point.x - ownerPosition.x;
     const float dy = point.y - ownerPosition.y;
     const float dz = point.z - ownerPosition.z;
@@ -111,6 +140,7 @@ bool LocalBoundingBox::isInside(const Vec3& point, const Vec3& ownerPosition,
     if (!(m_max.y >= ly)) return false;
     if (!(lz >= m_min.z)) return false;
     return m_max.z >= lz;
+#endif
 }
 
 // ELF 0x496A70; RendDX9.dll copy PE 0x101C6050 (unreachable there: no code or data references; the
@@ -128,6 +158,9 @@ bool LocalBoundingBox::intersectRay(const Ray3& ray, Vec3& position, Vec3* norma
 bool LocalBoundingBox::intersectRay(const Ray3& ray, const Mat4& transform,
                                     Vec3& position, Vec3* normal) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "BoxRayIntersection.inl"
+#else
     const Vec3 worldMin = transformPoint(transform, m_min);
     const Vec3 worldMax = transformPoint(transform, m_max);
 
@@ -249,6 +282,7 @@ bool LocalBoundingBox::intersectRay(const Ray3& ray, const Mat4& transform,
     if (normal)
         *normal = planes[entryPlane].normal;
     return true;
+#endif
 }
 
 // ELF 0x497600; RendDX9.dll copy PE 0x101C6080 (unreachable there: no code or data references;
@@ -259,6 +293,121 @@ bool LocalBoundingBox::testIntersectWithOBB(const Mat4& thisTransform,
                                              const Mat4& otherTransform,
                                              const Vec3& grow) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 083B3D60..083B49A1; AI 00497600..004981E1. The ELF's
+    // adjusted grow bounds are dead stores: centre construction rereads the originals.
+    if (m_derivedDataDirty) const_cast<LocalBoundingBox*>(this)->calcRadius();
+    const float a[]={store(mul(wide(m_size.x),wide(0.5f))),store(mul(wide(m_size.y),wide(0.5f))),store(mul(wide(m_size.z),wide(0.5f)))};
+    if (other.m_derivedDataDirty) const_cast<LocalBoundingBox&>(other).calcRadius();
+    const float b[]={store(mul(wide(other.m_size.x),wide(0.5f))),store(mul(wide(other.m_size.y),wide(0.5f))),store(mul(wide(other.m_size.z),wide(0.5f)))};
+    for (int i=0;i<3;++i) {
+        const float bound=less(wide((&grow.x)[i]),wide(0))?(&m_min.x)[i]:(&m_max.x)[i];
+        store(add(wide((&grow.x)[i]),wide(bound)));
+    }
+    Real ac[3],bc[3];
+    for (int i=0;i<3;++i) {
+        ac[i]=mul(add(wide((&m_min.x)[i]),wide((&m_max.x)[i])),wide(0.5f));
+        bc[i]=mul(add(wide((&other.m_min.x)[i]),wide((&other.m_max.x)[i])),wide(0.5f));
+    }
+    const float* A=thisTransform.m; const float* B=otherTransform.m;
+    const auto worldLane=[](const float* m,const Real* c,int lane) {
+        const Real x=mul(wide(m[lane]),c[0]),y=mul(wide(m[lane+4]),c[1]),z=mul(wide(m[lane+8]),c[2]);
+        return add(lane==1?add(add(x,y),z):add(z,add(y,x)),wide(m[lane+12]));
+    };
+    float awx=store(mul(wide(A[0]),ac[0]));
+    awx=store(add(mul(wide(A[4]),ac[1]),wide(awx)));
+    awx=store(add(mul(wide(A[8]),ac[2]),wide(awx)));
+    awx=store(add(wide(awx),wide(A[12])));
+    const Real awy=worldLane(A,ac,1),awz=worldLane(A,ac,2);
+    const float d[]={store(sub(worldLane(B,bc,0),wide(awx))),store(sub(worldLane(B,bc,1),awy)),store(sub(worldLane(B,bc,2),awz))};
+    float r[3][3],q[3][3],t[3]; Real liveT2=wide(0);
+    bool parallel=false;
+    const auto dotLane=[&](const float* m,int column) {
+        return add(add(mul(wide(m[4*column+1]),wide(d[1])),mul(wide(m[4*column]),wide(d[0]))),mul(wide(m[4*column+2]),wide(d[2])));
+    };
+    const auto magnitude=[](Real v,bool storedSigned) {
+#if defined(BF2_IMAGE_AIDLL)
+        if (!storedSigned) return bf2x87::abs(v);
+#endif
+        if (storedSigned) return wide(std::fabs(store(v)));
+#if defined(BF2X87_SOFT_EXTENDED)
+        const Real absolute=bf2x87::abs(v);
+#else
+        // [CHOSEN, not recovered] Keep the host magnitude operation before narrowing.
+        volatile Real absolute=bf2x87::abs(v);
+#endif
+        return wide(store(absolute));
+    };
+    for (int i=0;i<3;++i) {
+        for (int j=0;j<3;++j) {
+            const Real value=add(add(mul(wide(A[4*i+1]),wide(B[4*j+1])),mul(wide(A[4*i]),wide(B[4*j]))),mul(wide(A[4*i+2]),wide(B[4*j+2])));
+            r[i][j]=store(value);
+#if defined(BF2X87_SOFT_EXTENDED)
+            const Real absolute=bf2x87::abs(value);
+#else
+            volatile Real absolute=bf2x87::abs(value);
+#endif
+            q[i][j]=store(absolute);
+            if (greater(bf2x87::abs(value),wide(0.999999f))) parallel=true;
+        }
+        const Real value=dotLane(A,i); t[i]=store(value);
+        if (i==2) liveT2=value;
+        const Real radius=add(add(add(mul(wide(q[i][0]),wide(b[0])),mul(wide(q[i][1]),wide(b[1]))),mul(wide(q[i][2]),wide(b[2]))),wide(a[i]));
+#if defined(BF2_IMAGE_AIDLL)
+        if (greater(bf2x87::abs(value),radius)) return false;
+#else
+        if (greater(wide(std::fabs(t[i])),radius)) return false;
+#endif
+    }
+    Real bt0=add(wide(store(add(mul(wide(B[0]),wide(d[0])),mul(wide(B[1]),wide(d[1]))))),mul(wide(B[2]),wide(d[2])));
+    float bx=store(mul(wide(B[4]),wide(d[0])));
+    bx=store(add(mul(wide(B[5]),wide(d[1])),wide(bx)));
+    Real bt1=add(mul(wide(B[6]),wide(d[2])),wide(bx));
+    Real bt2=add(add(mul(wide(d[0]),wide(B[8])),mul(wide(d[1]),wide(B[9]))),mul(wide(d[2]),wide(B[10])));
+    for (int j=0;j<3;++j) {
+        const Real radius=add(add(add(mul(wide(a[1]),wide(q[1][j])),mul(wide(a[0]),wide(q[0][j]))),mul(wide(q[2][j]),wide(a[2]))),wide(b[j]));
+        if (greater(magnitude(j==0?bt0:j==1?bt1:bt2,false),radius)) return false;
+    }
+    if (parallel) return true;
+    const auto product=[](float x,float y) { return mul(wide(x),wide(y)); };
+    for (int j=0;j<3;++j) {
+        const int k=(j+1)%3,l=(j+2)%3;
+        const Real value=sub(mul(wide(r[1][j]),liveT2),product(t[1],r[2][j]));
+        const Real radius=add(add(product(b[l],q[0][k]),product(b[k],q[0][l])),
+            add(product(q[1][j],a[2]),product(a[1],q[2][j])));
+        if (greater(magnitude(value,false),radius)) return false;
+    }
+    for (int j=0;j<3;++j) {
+        const int k=(j+1)%3,l=(j+2)%3;
+        Real first=product(t[0],r[2][j]);
+        if (j==0) first=wide(store(first));
+#if defined(BF2_IMAGE_AIDLL)
+        if (j==2) first=wide(store(first));
+#endif
+        const Real value=sub(first,mul(j==2?wide(t[2]):liveT2,wide(r[0][j])));
+        const Real radius=add(add(product(b[l],q[1][k]),product(b[k],q[1][l])),
+            add(product(q[0][j],a[2]),product(a[0],q[2][j])));
+        if (greater(magnitude(value,false),radius)) return false;
+    }
+    for (int j=0;j<3;++j) {
+        const int k=(j+1)%3,l=(j+2)%3;
+        const Real value=sub(product(t[1],r[0][j]),product(t[0],r[1][j]));
+        Real ar=add(product(a[1],q[0][j]),product(a[0],q[1][j]));
+        const Real br=add(product(b[k],q[2][l]),product(b[l],q[2][k]));
+        if (j<2) ar=wide(store(ar));
+#if defined(BF2_IMAGE_AIDLL)
+        if (j==2) ar=wide(store(ar));
+        const Real radius=j==2?wide(store(add(br,ar))):add(br,ar);
+        if (j==2) return !greater(wide(std::fabs(store(value))),radius);
+#else
+        const Real radius=wide(store(add(ar,br)));
+        if (j==2) return !greater(magnitude(value,false),radius);
+#endif
+        if (greater(magnitude(value,false),radius)) return false;
+    }
+    return true;
+#else
     if (m_derivedDataDirty)
         const_cast<LocalBoundingBox*>(this)->calcRadius();
 
@@ -423,6 +572,7 @@ bool LocalBoundingBox::testIntersectWithOBB(const Mat4& thisTransform,
         return false;
 
     return true;
+#endif
 }
 
 } // namespace hfe

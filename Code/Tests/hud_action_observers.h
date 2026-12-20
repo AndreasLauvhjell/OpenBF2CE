@@ -270,7 +270,7 @@ bool heal(world::IObject*, float, world::IPlayer*, int, int, float*, bool, bool)
 bool replenishAmmo(world::IObject*, float, world::IPlayer*, int, int, float*, bool) override { actionUnsupported("ActionLogicBoundary::replenishAmmo"); }
 void doImpact(int, int, world::MaterialCollisionType, const Vec3&, const Vec3&, const Vec3&, world::IObject*, world::IObject*, world::IProjectileObject*, world::CollisionFaceInfo*, Vec3, bool) override { actionUnsupported("ActionLogicBoundary::doImpact"); }
 void playCollisionEffect(Vec3, const world::IObjectTemplate*, Vec3, Vec3) override { actionUnsupported("ActionLogicBoundary::playCollisionEffect"); }
-void spawnMultipleObjects(const world::IObjectTemplate*, int) override { actionUnsupported("ActionLogicBoundary::spawnMultipleObjects"); }
+const std::vector<dice::hfe::world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate*, int) override { actionUnsupported("ActionLogicBoundary::spawnMultipleObjects"); }
 world::IObject* spawnObject(const std::string&, Vec3, Vec3, int) override { actionUnsupported("ActionLogicBoundary::spawnObject"); }
 world::IObject* spawnObject(const world::IObjectTemplate*, Vec3, Vec3, int) override { actionUnsupported("ActionLogicBoundary::spawnObject"); }
 void triggerSpecialGameEvent(SpecialGameEventType, void*) override { actionUnsupported("ActionLogicBoundary::triggerSpecialGameEvent"); }

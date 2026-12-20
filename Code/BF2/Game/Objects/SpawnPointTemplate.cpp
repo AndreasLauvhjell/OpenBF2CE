@@ -17,6 +17,7 @@ namespace hfe {
 // recovered so far sets as a pair.
 // The two non-obvious defaults: the spawn offset's Y is 1.02f (not zero - it lifts the spawn off
 // the ground), and minSpawnHeight is -1.0f, a disabled-sentinel rather than a height.
+// BF2.exe 0x00659DA0; bf2_w32ded.exe 0x00612F10.
 SpawnPointTemplate::SpawnPointTemplate()
 {
     m_refCount = 1;                              // +0x34

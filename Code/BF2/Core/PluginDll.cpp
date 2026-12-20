@@ -114,14 +114,21 @@ void* LoadLibraryBf(const char* name)
     return module;
 }
 
+// BF2.exe 0x0054CD80; dedicated PE 0x004CBCD0. The PE inventory excludes part of the SEH tail.
 #if defined(_MSC_VER)
 bool __fastcall FreeLibraryBf(void* handle, const char* diagnosticName)
 #else
+// BF2.exe 0x0054CD80; dedicated PE 0x004CBCD0.
 bool FreeLibraryBf(void* handle, const char* diagnosticName)
 #endif
 {
 #if defined(_WIN32)
+#if defined(_MSC_VER)
+    // [PLATFORM] _except_handler3 with filters 0x54CDDC/0x4CBD2C returning one.
+    __try
+#else
     try
+#endif
     {
         HMODULE module = static_cast<HMODULE>(handle);
         if (module)
@@ -135,7 +142,11 @@ bool FreeLibraryBf(void* handle, const char* diagnosticName)
         // The retail body calls FreeLibrary even when handle is null.
         return ::FreeLibrary(module) != FALSE;
     }
+#if defined(_MSC_VER)
+    __except (EXCEPTION_EXECUTE_HANDLER)
+#else
     catch (...)
+#endif
     {
         ::MessageBoxA(0, diagnosticName, "DLL unload error:", 0x16);
         return false;

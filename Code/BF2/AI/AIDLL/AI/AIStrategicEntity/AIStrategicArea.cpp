@@ -1,4 +1,7 @@
 #include "AIStrategicArea.h"
+#include "../AIUtils/StrategicGravityArithmetic.h"
+#include "../AIUtils/CurveArithmetic.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x33F260, __tcf_0 0x33F2C0, _GLOBAL__I 0x33F2F0).
@@ -537,6 +540,11 @@ void AIStrategicArea::update(int side, ISAI* sai, bool& changed)
         // suppression. Keep selected unit/physical/array receivers across their callbacks.
         const auto sampleInformation = [&](Information* information, bool root)
         {
+#if DEDICATED && !defined(_MSC_VER)
+            const bf2x87::Real returnedSecurity=information->getSecurity(); // ELF 00338358 / 00338435
+            const float security=bf2x87::store(returnedSecurity); // ELF 00338363 / 00338440, non-popping copy.
+            const bf2x87::Real weighted=returnedSecurity*bf2x87::wide(information->getStrength());
+#else
             const double returnedSecurity = information->getSecurity();
             const float security = static_cast<float>(returnedSecurity);
 #if defined(_MSC_VER)
@@ -544,11 +552,20 @@ void AIStrategicArea::update(int side, ISAI* sai, bool& changed)
 #else
             const double weighted = returnedSecurity * information->getStrength();
 #endif
+#endif
             IPIUnit* const unit = information->getUnit();
+#if DEDICATED && !defined(_MSC_VER)
+            total=bf2x87::store(bf2x87::wide(total)+weighted); // ELF 0033836C..00338370 / 00338449..0033844D
+#else
             total = static_cast<float>(static_cast<double>(total) + weighted);
+#endif
             if (!unit)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                withoutUnits=bf2x87::store(weighted+bf2x87::wide(withoutUnits)); // ELF 00338BA5 / 00338A1A
+#else
                 withoutUnits = static_cast<float>(weighted + withoutUnits);
+#endif
                 return;
             }
 
@@ -704,8 +721,13 @@ void AIStrategicArea::update(int side, ISAI* sai, bool& changed)
 #else
     // [PLATFORM] ELF scales the base first and narrows the final product before cvttss2si.
     const float base = owned ? floored : floored * 1.25f;
+#if DEDICATED
+    const float need=curve_arithmetic::resourceNeed(SCurve::calculateExtended(input),base); // ELF 0033871C..00338738
+    m_resourceNeed[side-1]=bf2x87::toIntTruncate(need); // ELF 00338746
+#else
     const float need = static_cast<float>((2.0 - static_cast<double>(SCurve::calculate(input))) * base);
     m_resourceNeed[side - 1] = static_cast<int>(need);
+#endif
 #endif
 }
 
@@ -741,8 +763,13 @@ float AIStrategicArea::calculateDefenseNeed(int side)
 {
     if (getStatus(side) != StatusMap::Owned)
         return 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    float need=curve_arithmetic::defenseNeed(SCurve::calculateExtended(m_needCurveInput[side-1]),
+        m_enemyBattleStrength[side-1],m_f164[side-1]); // ELF 00338C5C..00338C8B
+#else
     float need = (2.0f - SCurve::calculate(m_needCurveInput[side - 1]))
         * (m_enemyBattleStrength[side - 1] + m_f164[side - 1]);
+#endif
     if (hasNeighbourWithStatus(StatusMap::Hostile, side))
         need = need * 1.5f;
     else if (hasNeighbourWithStatus(StatusMap::Neutral, side))
@@ -760,8 +787,12 @@ float AIStrategicArea::calculateAttackValue(int side)
     if (getStatus(side) != StatusMap::Owned && hasNeighbourWithStatus(StatusMap::Owned, side))
     {
         value = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+        value=squad_tick_arithmetic::attackBase(m_needCurveInput[side-1],m_f164[side-1]);
+#else
         value = value + m_needCurveInput[side - 1];
         value = value * m_f164[side - 1];
+#endif
         if (!hasNeighbourWithStatus(StatusMap::Hostile, side))
             value = (hasNeighbourWithStatus(StatusMap::Neutral, side) ? 1.5f : 1.25f) * value;
         const float x = m_position[0].x;
@@ -769,11 +800,16 @@ float AIStrategicArea::calculateAttackValue(int side)
         position.y = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(x, m_position[0].y);
         position.z = m_position[0].y;
         position.x = x;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real distance=SquadManager::m_instance->getDistanceToClosestSquad(position,side);
+        value=squad_tick_arithmetic::attackDistance(value,distance);
+#else
         const float distance = SquadManager::m_instance->getDistanceToClosestSquad(position, side);
         if (distance > 1.0f && 100000.0f > distance)
             value = 1.0f / distance * 100.0f * value;
         else
             value = 0.0f;
+#endif
     }
     value = value - calculateAttackCost(side);
     return value;
@@ -1139,7 +1175,7 @@ bool AIStrategicArea::releaseSurplus(int side)
 // Both delegations stay virtual;
 // MSVC groups the Vec2/Vec3 overload slots in the opposite order to the ELF.
 // ELF 0x33A990.
-float AIStrategicArea::gravity(const Vec3& position, int side)
+CoordinateScalar AIStrategicArea::gravity(const Vec3& position, int side)
 {
     Vec2 flat;
     flat.x = 0.0f;
@@ -1151,8 +1187,11 @@ float AIStrategicArea::gravity(const Vec3& position, int side)
 // The position is read directly
 // using side-1. x87 keeps the arithmetic wide until the float call argument.
 // ELF 0x33A9F0.
-float AIStrategicArea::gravity(const Vec2& position, int side)
+CoordinateScalar AIStrategicArea::gravity(const Vec2& position, int side)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return gravity(strategic_gravity_arithmetic::distance(position,m_position[side-1]),side);
+#else
     const double dx = static_cast<double>(position.x) - m_position[side - 1].x;
     const double dz = static_cast<double>(position.y) - m_position[side - 1].y;
     const double squaredDistance = dx * dx + dz * dz;
@@ -1164,6 +1203,7 @@ float AIStrategicArea::gravity(const Vec2& position, int side)
         distance = std::sqrt(static_cast<float>(squaredDistance));
 #endif
     return gravity(static_cast<float>(distance), side);
+#endif
 }
 
 // ELF 0x33EFA0: true when the bot's current equipment is a known mobile unit; the
@@ -1662,12 +1702,16 @@ void AIStrategicArea::orderNormalBot(int side, const std::list<AIStrategicObject
 // The size uses side, unlike the
 // position's side-1 index above. Unordered distance takes the division arm.
 // ELF 0x33AA80.
-float AIStrategicArea::gravity(float distance, int side)
+CoordinateScalar AIStrategicArea::gravity(float distance, int side)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(strategic_gravity_arithmetic::gravity(distance,m_size[side]));
+#else
     if (distance <= 1.0f)
         return m_size[side];
     const double wideDistance = distance;
     return static_cast<float>(m_size[side] / (wideDistance * wideDistance));
+#endif
 }
 
 // ELF 0x339890 (added by ai-bot). The flag test is vtable +0x4C with 0x10 (ControlPoint).
@@ -1685,11 +1729,17 @@ bool AIStrategicArea::isOrderPosOutsideCpRadius(int map, int side)
         bool active;
         static_cast<const IAIGame*>(CommonSingletonServer::m_iaiGame)
             ->getControlPointInfo(m_controlPointId, centre, radius, active);
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real square=squad_tick_arithmetic::square(order,centre);
+        if (bf2x87::rootFloat(square)>bf2x87::wide(radius)) // ELF FSQRT 00339998, SQRTF fallback 003399BF.
+            outside=true;
+#else
         const float dx = order.x - centre.x;
         const float dy = order.y - centre.y;
         const float dz = order.z - centre.z;
         if (std::sqrt(dx * dx + dy * dy + dz * dz) > radius)
             outside = true;
+#endif
     }
     return outside;
 }
@@ -1698,16 +1748,24 @@ bool AIStrategicArea::isOrderPosOutsideCpRadius(int map, int side)
 bool AIStrategicArea::getClosestFlankingPositions(Vec3 position, Vec3& first, Vec3& second)
 {
     bool found = false;
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real best=bf2x87::wide(3.40282347e+38f); // ELF 00339013, live through the list walk.
+#else
     float best = 3.40282347e+38f;
+#endif
     for (std::list<std::pair<Vec3, Vec3> >::const_iterator it = m_flankPositions.begin();
          it != m_flankPositions.end(); ++it)
     {
         const Vec3 a = it->first;
         const Vec3 b = it->second;
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real d=squad_tick_arithmetic::square(a,position); // ELF 0033908D..003390C6.
+#else
         const float dx = a.x - position.x;
         const float dy = a.y - position.y;
         const float dz = a.z - position.z;
         const float d = dx * dx + dy * dy + dz * dz;
+#endif
         if (d < best)
         {
             best = d;

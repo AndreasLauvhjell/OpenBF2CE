@@ -52,16 +52,17 @@ void ChunkPool::addToFreeList(MemoryPool* pool)
     }
 }
 
-// PE 0x100016F0.
-void ChunkPool::updateFreeList()
+// PE 0x100016F0 / ELF 0x0804FF70. allocate consumes the returned pool at ELF 0x08050306.
+MemoryPool* ChunkPool::getNextFreePool()
 {
     MemoryPool* const head = m_freeHead;
     if (!head)
-        return;
+        return 0;
     if (head->m_numUsed + 1 >= head->m_capacity) {
         head->m_inFreeList = false;
         m_freeHead = head->m_nextFree;
     }
+    return head;
 }
 
 // PE 0x10001710.
@@ -161,8 +162,10 @@ bool ChunkPools::free(void* block, int size, int chainIndex)
     return false;
 }
 
-// PE 0x100019C0. Registers a new slab at its chain position and offers it for allocation.
-void ChunkPools::setInternalPoolByIndex(int size, int chainIndex, MemoryPool* slab)
+// ELF 0x080503E0 / PE 0x100019C0: register the slab and offer it for allocation.
+// [INFERRED] void: ELF 0x080500FC/0x080506DD and PE 0x10001B1D consume no result;
+// ELF failure at 0x08050424 tail-jumps memoryError, without materializing a bool.
+void ChunkPools::internalAddNewPool(unsigned int size, int chainIndex, MemoryPool* slab)
 {
     ChunkPool* const pool = s_poolBySize[size];
     if (chainIndex >= 0 && chainIndex < ChunkPool::kMaxChains) {
@@ -196,7 +199,7 @@ void* MemoryPool::alloc(unsigned int size, int* chainIndex)
         m_next = new (std::malloc(sizeof(MemoryPool))) MemoryPool();
         m_next->init(m_elementSize, m_chunkSize);
         m_next->m_prev = this;
-        ChunkPools::setInternalPoolByIndex(size, *chainIndex, m_next);
+        ChunkPools::internalAddNewPool(size, *chainIndex, m_next);
     }
     return m_next->alloc(size, chainIndex);
 }
@@ -244,9 +247,8 @@ void* ChunkPools::alloc(unsigned int size, int* chainIndex)
         return 0;
 
     void* element;
-    MemoryPool* const slab = pool->m_freeHead;
+    MemoryPool* const slab = pool->getNextFreePool();
     if (slab) {
-        pool->updateFreeList();
         *chainIndex = slab->m_chainIndex;
         element = slab->alloc(size, chainIndex);
     } else {

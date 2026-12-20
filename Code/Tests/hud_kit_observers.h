@@ -265,7 +265,7 @@ bool heal(world::IObject*, float, world::IPlayer*, int, int, float*, bool, bool)
 bool replenishAmmo(world::IObject*, float, world::IPlayer*, int, int, float*, bool) override { fixtureUnsupported("LogicBoundary::replenishAmmo"); }
 void doImpact(int, int, world::MaterialCollisionType, const Vec3&, const Vec3&, const Vec3&, world::IObject*, world::IObject*, world::IProjectileObject*, world::CollisionFaceInfo*, Vec3, bool) override { fixtureUnsupported("LogicBoundary::doImpact"); }
 void playCollisionEffect(Vec3, const world::IObjectTemplate*, Vec3, Vec3) override { fixtureUnsupported("LogicBoundary::playCollisionEffect"); }
-void spawnMultipleObjects(const world::IObjectTemplate*, int) override { fixtureUnsupported("LogicBoundary::spawnMultipleObjects"); }
+const std::vector<dice::hfe::world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate*, int) override { fixtureUnsupported("LogicBoundary::spawnMultipleObjects"); }
 world::IObject* spawnObject(const std::string&, Vec3, Vec3, int) override { fixtureUnsupported("LogicBoundary::spawnObject"); }
 world::IObject* spawnObject(const world::IObjectTemplate*, Vec3, Vec3, int) override { fixtureUnsupported("LogicBoundary::spawnObject"); }
 void triggerSpecialGameEvent(SpecialGameEventType, void*) override { fixtureUnsupported("LogicBoundary::triggerSpecialGameEvent"); }

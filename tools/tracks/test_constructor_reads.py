@@ -8,11 +8,88 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch, Mock
 
-from constructor_reads import candidate_rows, local_write_dominates, constructor_effects, template_receivers, is_constructor, primary_ancestors, reader_contexts, generate, load_listing
+from constructor_reads import candidate_rows, local_write_dominates, constructor_effects, template_receivers, is_constructor, primary_ancestors, reader_contexts, generate, load_listing, reader_this_word, SRET_RECEIVERS
 from constructor_stores import extract, parse_listing
 
 
 class ConstructorReadsTest(unittest.TestCase):
+    def test_hidden_result_receiver_requires_image_symbol_and_instructions(self):
+        class Image:
+            data = b'fixture'
+            def name(self, address, mangled=False):
+                return SRET_RECEIVERS[address][0]
+        image = Image()
+        for address, (_, load, register, end) in SRET_RECEIVERS.items():
+            body = parse_listing(f'{load:x}: movl 0xc(%ebp), {register}\n{end:x}: retl $4')
+            with self.assertRaises(ValueError):
+                reader_this_word(image, address, body)
+            with patch('constructor_reads.ELF_SHA256', hashlib.sha256(image.data).hexdigest()):
+                self.assertEqual(reader_this_word(image, address, body), 8)
+                for altered in (parse_listing(f'{load:x}: movl 8(%ebp), {register}\n{end:x}: retl $4'),
+                                parse_listing(f'{load:x}: movl 0xc(%ebp), %ebx\n{end:x}: retl $4'),
+                                parse_listing(f'{load:x}: movl 0xc(%ebp), {register}\n{end:x}: retl'),
+                                parse_listing(f'{load+1:x}: movl 0xc(%ebp), {register}\n{end:x}: retl $4')):
+                    with self.assertRaises(ValueError):
+                        reader_this_word(image, address, altered)
+                with patch.object(image, 'name', return_value='Other::getName()'):
+                    with self.assertRaises(ValueError):
+                        reader_this_word(image, address, body)
+        self.assertEqual(reader_this_word(image, 0x100, []), 4)
+
+    def test_supply_hidden_result_exposes_all_three_quantity_reads(self):
+        body = parse_listing('''81bee70: pushl %ebp
+81bee71: movl %esp, %ebp
+81bee73: subl $0x28, %esp
+81bee79: movl 0xc(%ebp), %edx
+81bee7c: movl 8(%ebp), %ebx
+81bee8e: flds 0x14c(%edx)
+81bee98: flds 0x148(%edx)
+81beea2: flds 0x144(%edx)
+81beec3: retl $4''')
+        self.assertFalse([e for e in extract(body, include_reads=True) if e['kind'] == 'load'])
+        events = extract(body, include_reads=True, this_word=8)
+        self.assertEqual([(e['address'], e['offset'], e['width']) for e in events if e['kind'] == 'load'],
+                         [(0x81bee8e, 0x14c, 4), (0x81bee98, 0x148, 4), (0x81beea2, 0x144, 4)])
+
+    def test_generated_inventory_keeps_hidden_result_quantity_reads(self):
+        cls = 'dice::hfe::world::SupplyObject'
+        class Image:
+            data = b'fixture'
+            symbols = [dict(function=True, address=0x100, name='_ZN4dice3hfe5world12SupplyObjectC1Ev',
+                            demangled=cls+'::SupplyObject()'),
+                       dict(function=True, address=0x81bee70, name=SRET_RECEIVERS[0x81bee70][0],
+                            demangled=cls+'::getArmorInfo()')]
+            def name(self, address, mangled=False):
+                return SRET_RECEIVERS[address][0] if address in SRET_RECEIVERS else ''
+            def instructions(self, address):
+                return parse_listing('100: retl' if address == 0x100 else '''81bee70: pushl %ebp
+81bee71: movl %esp, %ebp
+81bee79: movl 0xc(%ebp), %edx
+81bee7c: movl 8(%ebp), %ebx
+81bee8e: flds 0x14c(%edx)
+81bee98: flds 0x148(%edx)
+81beea2: flds 0x144(%edx)
+81beec3: retl $4''')
+        with tempfile.TemporaryDirectory() as directory:
+            table = Path(directory) / 'fields.csv'
+            table.write_text('class,constructor,member,offset,source\n' + ''.join(
+                f'{cls},0x100,{member},{offset},fixture.h:1\n' for member, offset in
+                [('heal','0x144'),('ammo','0x148'),('shared','0x14c')]))
+            opaque = Path(directory) / 'docs/tracks/bf2/constructor-opaque-ranges.csv'
+            opaque.parent.mkdir(parents=True)
+            opaque.write_text('class_name,constructor,range_start,range_end,member,source\n')
+            with patch('constructor_reads.ELF_SHA256', hashlib.sha256(Image.data).hexdigest()), \
+                 patch('constructor_reads.template_receivers', return_value=({}, {})), \
+                 patch('constructor_reads.classes', return_value={}), \
+                 patch('constructor_reads.load_listing'), \
+                 patch('constructor_reads.ROOT', Path(directory)):
+                rows = list(csv.DictReader(io.StringIO(generate(Image(), [table]))))
+                self.assertEqual({(r['member'],r['read']) for r in rows},
+                                 {('heal','0x081beea2'),('ammo','0x081bee98'),('shared','0x081bee8e')})
+                # Restoring the wrong convention reproduces the omission.
+                with patch('constructor_reads.reader_this_word', return_value=4):
+                    self.assertEqual(list(csv.DictReader(io.StringIO(generate(Image(), [table])))), [])
+
     def test_collision_factory_receiver_excludes_only_the_inspected_unused_overload(self):
         cls = "dice::hfe::world::CollisionMesh"
         class Image:

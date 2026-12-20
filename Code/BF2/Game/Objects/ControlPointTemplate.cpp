@@ -1,6 +1,7 @@
 // Control-point template configuration. Original method placement is Game/Objects/Game/ControlPoint.cpp.
 
 #include "ControlPointTemplate.h"
+#include "../../Core/ConsoleVectorCopy.h"
 
 #include "../../Core/Ids.h"
 #include "../../Core/Debug.h"
@@ -207,6 +208,15 @@ bool ControlPointTemplate::getHasGreyCapturingState()           { return hasGrey
 
 void ControlPointTemplate::setMinimapNameOffset(Vec2 v)         { minimapNameOffset = v; }
 Vec2 ControlPointTemplate::getMinimapNameOffset()               { return minimapNameOffset; }
+#if !DEDICATED
+// BF2.exe 0x0050CC31; FLD y, integer x load, then y/x stores.
+void ControlPointTemplate::setMinimapNameOffsetValue(const Vec2& value)
+{
+    const auto copy = copyConsoleVector(value);
+    minimapNameOffset.y = copy.y;
+    std::memcpy(&minimapNameOffset.x, &copy.x, sizeof(float));
+}
+#endif
 
 // Supply arrays use team - 1. Add and remove accept only teams 1 and 2.
 // getSupplyGroupNeeded does not validate the index; callers must supply a valid team.

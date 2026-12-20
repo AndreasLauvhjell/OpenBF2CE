@@ -16,6 +16,7 @@ class AITemplateMobile : public AITemplatePlugIn
 {
 public:
     AITemplateMobile();
+    AITemplateMobile(int vehicleNumber, float maxSpeed, float turnRadius, float coverSearchRadius);
     virtual ~AITemplateMobile();
 
     virtual IAIObjectPlugIn* createPlugIn(IAIObject* object, AITemplate* aiTemplate);

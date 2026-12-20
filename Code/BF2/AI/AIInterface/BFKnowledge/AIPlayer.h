@@ -6,6 +6,7 @@
 #define AI_AIINTERFACE_BFKNOWLEDGE_AIPLAYER_H
 
 #include <string>
+#include "../../../Platform/AIExtendedReturn.h"
 
 namespace dice {
 namespace hfe {
@@ -46,7 +47,7 @@ public:
     virtual IAIObject* getCurrentVehicle() = 0;                     // +0x54
     // Returns the wrapped player's field of view as a float.
     virtual float getFieldOfView() = 0;                             // +0x58
-    virtual float getFieldOfViewModifier() = 0;                     // +0x5C
+    virtual bf2x87::AIExtendedReturn getFieldOfViewModifier() = 0;  // +0x5C
     virtual float getStandardFieldOfView() = 0;                     // +0x60
     virtual float getViewDistance() = 0;                            // +0x64
     // the one this tree calls. `AISettings::setViewDistance` reaches it once per live bot.
@@ -93,7 +94,7 @@ public:
     virtual IAIObject* getDefaultVehicle();
     virtual IAIObject* getCurrentVehicle();
     virtual float getFieldOfView();
-    virtual float getFieldOfViewModifier();
+    virtual bf2x87::AIExtendedReturn getFieldOfViewModifier();
     virtual float getStandardFieldOfView();
     virtual float getViewDistance();
     virtual void setViewDistance(float distance);

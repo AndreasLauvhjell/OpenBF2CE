@@ -7,6 +7,7 @@
 #include "RotationalBundle.h"
 #include "../../../Core/WeakPtr.h"
 #include "../EngineValue.h"
+#include "../../../Physics/LiveScalar.h"
 
 namespace dice {
 namespace hfe {
@@ -46,7 +47,7 @@ public:
     void  updateEngineSound();
     float getEngineIntensity();
     float mapInputToWantedAngle(float, float, float);
-    float mapWantedAngleToAngle(float, float, float, float);
+    LiveScalar mapWantedAngleToAngle(float, float, float, float);
     void  accumulate(IPlayer*, Vec3&, float);
     bf2x87::EngineValue getCurrentDifferentialRPM(float relativeX) const;
     static void initSoundTemplates(EngineTemplate* objectTemplate);

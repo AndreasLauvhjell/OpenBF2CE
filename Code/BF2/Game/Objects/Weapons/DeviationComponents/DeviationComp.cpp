@@ -3,6 +3,7 @@
 // the Win32 dedicated-server image.
 
 #include "DeviationComp.h"
+#include "../../../../Core/RandomSample.h"
 
 #include <string>
 
@@ -46,11 +47,19 @@ DeviationComp::DeviationComp(DeviationCompTemplate* objectTemplate)
     {
         m_random.m_seed = 135150u;
         for (int i = 0; i != 1024; ++i)
+        {
+#if DEDICATED
+            // ELF C2 0x0825C306..0x0825C310 / C1 0x0825C396: add +0 in ST(0).
+            g_normalTable[i] = bf2x87::store(bf2x87::add(randomNormalExtended(m_random), bf2x87::wide(0.0f)));
+#else
             g_normalTable[i] = m_random.getNormal();
+#endif
+        }
         g_normalTableInitialized = true;
     }
 }
 
+// BF2.exe 0x00623740; dedicated PE 0x005C2FA0; ELF D0 0x0825C410.
 DeviationComp::~DeviationComp()
 {
 }
@@ -96,7 +105,18 @@ void DeviationComp::postFire(WeaponFireEvent& event)
         {
             IPlayer* const player = weapon->getPlayer();
             if (player && player->getIsAIPlayer())
-                deviation = (100.0f - serverSettings->getCoopBotDifficulty()) / 10.0f;
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 0x0825C839..0x0825C852: no intermediate float store.
+                deviation = bf2x87::store(bf2x87::div(bf2x87::sub(bf2x87::wide(100),
+                    bf2x87::wide(serverSettings->getCoopBotDifficulty())),bf2x87::wide(10)));
+#elif DEDICATED
+                // Dedicated PE 0x005C2D55..0x005C2D66 uses a binary32 reciprocal.
+                deviation = bf2x87::store(bf2x87::mul(bf2x87::sub(bf2x87::wide(100),
+                    bf2x87::wide(serverSettings->getCoopBotDifficulty())),bf2x87::wide(0.1f)));
+#else
+                // Client PE 0x0062386D..0x0062387E likewise multiplies by 0.1f.
+                deviation = (100.0f - serverSettings->getCoopBotDifficulty()) * 0.1f;
+#endif
         }
     }
 
@@ -104,6 +124,62 @@ void DeviationComp::postFire(WeaponFireEvent& event)
     {
         const int tableIndex =
             (event.projectileIndex + game->getCurrentInputIndex()) & 0x3FF;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0825C67D..0x0825C80F: Y spills before the dummy test;
+        // X remains live through its cached addition. Both spill across velocity.
+        auto x = bf2x87::mul(bf2x87::wide(deviation),bf2x87::wide(g_normalTable[tableIndex]));
+        float y = bf2x87::store(bf2x87::mul(bf2x87::wide(deviation),
+            bf2x87::wide(g_normalTable[(tableIndex+1)&0x3ff])));
+        if (event.dummyProjectile)
+        {
+            m_cachedDeviationX = bf2x87::store(x);
+            m_cachedDeviationY = y;
+        }
+        else
+        {
+            y = bf2x87::store(bf2x87::add(bf2x87::wide(y),bf2x87::wide(m_cachedDeviationY)));
+            x = bf2x87::add(x,bf2x87::wide(m_cachedDeviationX));
+        }
+        const float deviationX = bf2x87::store(x);
+        const auto scaleX = bf2x87::div(bf2x87::wide(firearm()->getVelocity()),bf2x87::wide(100));
+        for (int lane = 0; lane < 3; ++lane)
+            (&speed.x)[lane] = bf2x87::store(bf2x87::add(bf2x87::mul(
+                bf2x87::mul(bf2x87::wide(transform.m[4+lane]),scaleX),bf2x87::wide(deviationX)),
+                bf2x87::wide((&speed.x)[lane])));
+        const auto scaleY = bf2x87::div(bf2x87::wide(firearm()->getVelocity()),bf2x87::wide(100));
+        for (int lane = 0; lane < 3; ++lane)
+            (&speed.x)[lane] = bf2x87::store(bf2x87::add(bf2x87::mul(
+                bf2x87::mul(bf2x87::wide(transform.m[lane]),scaleY),bf2x87::wide(y)),
+                bf2x87::wide((&speed.x)[lane])));
+#elif DEDICATED
+        // Dedicated PE 0x005C2D88..0x005C2E8A: X stays live through
+        // the cache addition; Y spills first. Each spread application has
+        // additional Y/Z product stores that are absent from the ELF.
+        auto x=bf2x87::mul(bf2x87::wide(deviation),bf2x87::wide(g_normalTable[tableIndex]));
+        float y=bf2x87::store(bf2x87::mul(bf2x87::wide(deviation),
+                                        bf2x87::wide(g_normalTable[(tableIndex+1)&0x3ff])));
+        if (event.dummyProjectile) {
+            m_cachedDeviationX=bf2x87::store(x); m_cachedDeviationY=y;
+        } else {
+            x=bf2x87::add(x,bf2x87::wide(m_cachedDeviationX));
+            y=bf2x87::store(bf2x87::add(bf2x87::wide(y),bf2x87::wide(m_cachedDeviationY)));
+        }
+        const float deviationX=bf2x87::store(x);
+        const auto applySpread=[&](int axis,float amount) {
+            const auto scale=bf2x87::mul(bf2x87::wide(firearm()->getVelocity()),bf2x87::wide(0.01f));
+            const auto first=bf2x87::mul(bf2x87::wide(transform.m[axis]),scale);
+            const float second=bf2x87::store(bf2x87::mul(bf2x87::wide(transform.m[axis+1]),scale));
+            const float third=bf2x87::store(bf2x87::mul(bf2x87::wide(transform.m[axis+2]),scale));
+            const auto dx=bf2x87::mul(first,bf2x87::wide(amount));
+            const auto dy=bf2x87::mul(bf2x87::wide(second),bf2x87::wide(amount));
+            const float dz=bf2x87::store(bf2x87::mul(bf2x87::wide(third),bf2x87::wide(amount)));
+            speed.x=bf2x87::store(bf2x87::add(dx,bf2x87::wide(speed.x)));
+            speed.y=bf2x87::store(bf2x87::add(dy,bf2x87::wide(speed.y)));
+            speed.z=bf2x87::store(bf2x87::add(bf2x87::wide(dz),bf2x87::wide(speed.z)));
+        };
+        applySpread(4,deviationX);
+        applySpread(0,y);
+#else
         float deviationX = deviation * g_normalTable[tableIndex];
         float deviationY = deviation * g_normalTable[(tableIndex + 1) & 0x3FF];
 
@@ -120,20 +196,37 @@ void DeviationComp::postFire(WeaponFireEvent& event)
 
         // Spread is a percentage of weapon velocity. Retail queries velocity separately for
         // each axis and scales the transform before multiplying by the deviation sample.
-        const float velocityScaleX = firearm()->getVelocity() / 100.0f;
+        const float velocityScaleX = firearm()->getVelocity() * 0.01f;
         speed.x += (transform.m[4] * velocityScaleX) * deviationX;
         speed.y += (transform.m[5] * velocityScaleX) * deviationX;
         speed.z += (transform.m[6] * velocityScaleX) * deviationX;
 
-        const float velocityScaleY = firearm()->getVelocity() / 100.0f;
+        const float velocityScaleY = firearm()->getVelocity() * 0.01f;
         speed.x += (transform.m[0] * velocityScaleY) * deviationY;
         speed.y += (transform.m[1] * velocityScaleY) * deviationY;
         speed.z += (transform.m[2] * velocityScaleY) * deviationY;
+#endif
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0825C619..0x0825C62B compares the live sum after its FSTS copy.
+    const auto accumulated = bf2x87::add(bf2x87::wide(m_template->getFireDevAdd()),
+                                         bf2x87::wide(m_fireDeviation));
+    m_fireDeviation = bf2x87::store(accumulated);
+    if (bf2x87::quietGreater(accumulated,bf2x87::wide(m_template->getFireDevMax())))
+        m_fireDeviation = m_template->getFireDevMax();
+#elif DEDICATED
+    // Dedicated PE 0x005C2E90..0x005C2EA1 compares after FST, before narrowing the live sum.
+    const auto accumulated=bf2x87::add(bf2x87::wide(m_template->getFireDevAdd()),
+                                      bf2x87::wide(m_fireDeviation));
+    m_fireDeviation=bf2x87::store(accumulated);
+    if (bf2x87::greater(accumulated,bf2x87::wide(m_template->getFireDevMax())))
+        m_fireDeviation=m_template->getFireDevMax();
+#else
     m_fireDeviation += m_template->getFireDevAdd();
     if (m_fireDeviation > m_template->getFireDevMax())
         m_fireDeviation = m_template->getFireDevMax();
+#endif
 
     node->setPositionalSpeed(speed);
 }

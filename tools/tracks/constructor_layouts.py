@@ -146,12 +146,20 @@ SPECS = {
     # C2 0816C3B0 has one vptr, list sentinel and WeakPtr control pointer.
     "ArtilleryHandler": (4, 0x30, ((0x816dc00, "m_fireAtTick", 4),
                                    (0x816dc00, "m_fireDelayTicks", 4))),
+    # C2 08325C90 / 08328680 and C1 08325CC0 / 08328810: one vptr,
+    # four payload words / refcount, Vec3, sector and SGI vector. Independent
+    # getters bound both blocks; the MSVC vector's extra word is not used here.
+    "PortalEvent": (4, 0x14, ((0x8325d30, "m_type", 4),
+                               (0x8325d60, "m_portalId", 4))),
+    "PortalPassing": (4, 0x24, ((0x8328ca0, "m_refCount", 4),
+                                 (0x8328b10, "m_sector", 4))),
 }
 
 # These blocks are attested only for the exact world-scope class, not a nested
 # or unrelated declaration with the same final component of its name.
 EXACT_WORLD_SPECS = {"HelpHudInfo", "WeaponHudIcons", "AirDraftEffectBundle",
-                     "WheelEffectBundle", "SupplyDepot", "ArtilleryHandler"}
+                     "WheelEffectBundle", "SupplyDepot", "ArtilleryHandler",
+                     "PortalEvent", "PortalPassing"}
 
 # Compact native cullers have no declaration-order layout. Validate every mapped
 # comment against an exact original access: (body, instruction, offset, width).
@@ -229,6 +237,9 @@ SCALARS = {"bool": (1, 1), "char": (1, 1), "unsigned char": (1, 1),
            # (ELF +1ac, PE +1c4); no other unique_ptr/deleter layout is inferred.
            "std::unique_ptr<ObjectSoundNodeFixed>": (4, 4),
            "FireRate": (4, 4), "FireState": (4, 4),
+           # PortalEvent C2 08325C90 copies a four-byte argument to +4;
+           # getType 08325D30 returns the same four-byte value.
+           "PortalEventType": (4, 4),
            "io::PlayerInputMap": (4, 4), "TargetSystem": (4, 4), "ReplenishingType": (4, 4)}
 SCALARS.update({name: (size, 4) for name, size in RECORDS.items()})
 

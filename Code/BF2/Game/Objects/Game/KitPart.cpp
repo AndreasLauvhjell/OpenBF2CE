@@ -3,6 +3,7 @@
 #include "KitPart.h"
 #include "../../../Animation/BoneAnimation/BoneManager.h"
 #include "../../../Core/Ids.h"
+#include <utility>
 
 namespace dice { namespace hfe { namespace world {
 
@@ -27,6 +28,14 @@ short KitPartTemplate::getBoneNameIndex() { return m_boneNameIndex; }
 // BF2.exe 0x005FDEB0; KitPartTemplate table 0x008F2FA8 +0x10C.
 void KitPartTemplate::setCopyLinksCount(int count) { m_copyLinksCount = count; }
 int KitPartTemplate::getCopyLinksCount() { return m_copyLinksCount; }
+
+// BF2.exe 0x005254D4: this +234 is the map; RET 0x20 includes a by-value string.
+// Insert helper 45CD90 compares signed keys and refuses an equal key at 45CE33.
+// [INFERRED] Member spelling; the console command supplies the name.
+void KitPartTemplate::setTeamGeometry(int team, std::string geometry)
+{
+    m_teamGeometry.insert(std::make_pair(team, geometry));
+}
 
 KitPart::KitPart(const KitPartTemplate* objectTemplate) : Bundle(objectTemplate), m_refCount(1) {}
 KitPart::~KitPart() {}

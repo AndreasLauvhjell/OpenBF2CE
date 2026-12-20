@@ -12,6 +12,45 @@
 #include <cmath>
 #include <cstddef>
 namespace dice { namespace meme {
+namespace {
+float interpolateComponent(float a, float b, float weight)
+{
+#if defined(_MSC_VER) && defined(_M_IX86)
+    float result;
+    __asm {
+        fld b
+        fsub a
+        fmul weight
+        fadd a
+        fstp result
+    }
+    return result;
+#else
+    return bf2x87::store(bf2x87::add(bf2x87::mul(
+        bf2x87::sub(bf2x87::wide(b), bf2x87::wide(a)), bf2x87::wide(weight)),
+        bf2x87::wide(a)));
+#endif
+}
+}
+// BF2.exe 0x00800A10. [INFERRED] Method name. The instruction order retains
+// y/z operands before writing x, then evaluates all colours before their stores.
+// No caller was found in the original image; this body is unreached there.
+void QuadCorner::interpolate(const QuadCorner* first, const QuadCorner* second, float weight)
+{
+    const float az = first->z, bz = second->z;
+    const float ay = first->y, by = second->y;
+    x = interpolateComponent(first->x, second->x, weight);
+    y = interpolateComponent(ay, by, weight);
+    z = interpolateComponent(az, bz, weight);
+    const float alpha = interpolateComponent(first->color.a, second->color.a, weight);
+    const float blue = interpolateComponent(first->color.b, second->color.b, weight);
+    const float green = interpolateComponent(first->color.g, second->color.g, weight);
+    const float red = interpolateComponent(first->color.r, second->color.r, weight);
+    color.r = red;
+    color.g = green;
+    color.b = blue;
+    color.a = alpha;
+}
 // BF2.exe 0x007C1B60; the two sums stay on the x87 stack until comparison.
 bool pointInRectangle(const float* point, const Rect* bounds)
 {

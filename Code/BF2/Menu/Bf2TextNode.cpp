@@ -39,6 +39,9 @@ Bf2TextNode::~Bf2TextNode() { releaseTextNodeName(m_name); }
 TypeDescriptor* Bf2TextNode::getClassType()
 {
     // Complete eight-slot metadata93619C; independent counter.
+    // BF2.exe 0x007C24B0 addInstance.
+    // BF2.exe 0x007C24C0 removeInstance.
+    // BF2.exe 0x007C24D0 getInstanceCount.
     static ClassTypeDescriptor<Bf2TextNode, BfTextNode> type("dice::meme::Bf2TextNode");
     return &type;
 }

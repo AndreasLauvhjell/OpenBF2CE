@@ -10,6 +10,8 @@ class CExplosionEffectMolotovCocktail : public IExplosionEffect
 {
 public:
     CExplosionEffectMolotovCocktail(const Vec3&, const IProjectileObject*);
+    // ELF 0x0812CE60 / 0x0812CE70: only installs the derived vptr.
+    CExplosionEffectMolotovCocktail(const CExplosionEffectMolotovCocktail&);
     virtual void handleImmediateEffect(IPlayer*, const IProjectileObject*);
     virtual void handlePersistentEffect(IPlayer*);
     virtual bool updateAndCull(float);

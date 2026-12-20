@@ -3,6 +3,8 @@
 #include "CustomCurve.h"
 
 #include <cassert>     // CustomCurve: the image asserts
+#include <cstdio>
+#include <cstdlib>
 
 #include <cmath>
 #include <iostream>
@@ -56,8 +58,7 @@ float JCurve::calculate(float x)
     return frac * curveValues[index + 1] + (1.0f - frac) * curveValues[index];
 }
 
-// Has no NaN guard and reads past the table at x == 1. Preserves the interpolation
-// term order, which is reversed relative to the other curves.
+// Has no NaN guard and reads past the table at x == 1.
 float DecleiningSlopeCurve::calculate(float x)
 {
     if (x > 1.0f)
@@ -65,11 +66,23 @@ float DecleiningSlopeCurve::calculate(float x)
     if (x < 0.0f)
         return 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0036E7E4..0036E80F: FSUB ST2 subtracts two live copies of the
+    // scaled argument, not its integer index. Keep the second table read even
+    // with a zero coefficient. The initialized finite table gives a float-exact
+    // return; its consumers need no additional result precision.
+    const bf2x87::Real scaled=bf2x87::wide(x)*bf2x87::wide(100);
+    const bf2x87::Real fraction=scaled-scaled;
+    const int index=bf2x87::toIntTruncate(bf2x87::wide(bf2x87::store(scaled)));
+    return bf2x87::store((bf2x87::wide(1)-fraction)*bf2x87::wide(curveValues[index])+
+        fraction*bf2x87::wide(curveValues[index+1]));
+#else
     const float scaled = x * 100.0f;
     const int   index  = static_cast<int>(scaled);
     const float frac   = scaled - static_cast<float>(index);
 
     return (1.0f - frac) * curveValues[index] + frac * curveValues[index + 1];
+#endif
 }
 
 // 101 constants, transcribed.
@@ -332,6 +345,9 @@ CustomCurve::~CustomCurve()
 // interpolated index has no successor.
 float CustomCurve::calculate(float x, bool interpolate) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store(calculateExtended(x,interpolate));
+#else
     if (m_min > x || x > m_max)
         assert(0);
     // The image keeps the step, offset and fraction on the x87 stack; doubles stand in for that.
@@ -344,7 +360,31 @@ float CustomCurve::calculate(float x, bool interpolate) const
     if (index >= m_size)
         assert(0);
     return static_cast<float>(m_table[index] + (static_cast<double>(m_table[index + 1]) - m_table[index]) * fraction);
+#endif
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real CustomCurve::calculateExtended(float x,bool interpolate) const
+{
+    // ELF 0036D824..0036D8EA: unordered x follows the in-range arm.
+    const auto failBounds=[]() {
+        // [CHOSEN, not recovered] Diagnostic text. The ELF assertion stops
+        // independently of build configuration (0036D85D / 0036D8D4).
+        std::fputs("CustomCurve::calculate: curve bounds assertion failed\n",stderr);
+        std::fflush(stderr);std::abort();
+    };
+    if (m_min>x || x>m_max) failBounds();
+    const bf2x87::Real step=(bf2x87::wide(m_max)-bf2x87::wide(m_min))/
+        bf2x87::wide(static_cast<float>(m_size));
+    const bf2x87::Real offset=bf2x87::wide(x)-bf2x87::wide(m_min);
+    const int index=bf2x87::toIntTruncate(bf2x87::wide(bf2x87::store(offset/step)));
+    if (!interpolate) return bf2x87::wide(m_table[index]);
+    const bf2x87::Real fraction=(offset-bf2x87::wide(static_cast<float>(index))*step)/step;
+    if (index>=m_size) failBounds();
+    return bf2x87::wide(m_table[index])+
+        (bf2x87::wide(m_table[index+1])-bf2x87::wide(m_table[index]))*fraction;
+}
+#endif
 
 // ELF 0x36DFB0. Samples m_size + 1 points, then writes the two ends again from min and max exactly.
 void CustomCurve::init()

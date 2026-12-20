@@ -2,6 +2,7 @@
 
 #include "SoundObjectTemplate.h"
 #include "BfSound.h"
+#include "../Platform/X87Compat.h"
 
 #include <cmath>
 #include <sstream>
@@ -80,6 +81,7 @@ std::ostream& operator<<(std::ostream& stream, const SoundEnvelopePoint& value)
 // all 0.0f through the null engine - and the six multipliers are 1.0f. Tail: updateFlags(0x2000) -
 // the sound-id-space flag createTemplate tests when assigning ids.
 
+// BF2.exe 0x007E3D80; bf2_w32ded.exe 0x00705610.
 SoundObjectTemplate::SoundObjectTemplate()
 {
     m_refCount = 1;                             // +0x34 the per-class quartet's count
@@ -108,7 +110,7 @@ SoundObjectTemplate::SoundObjectTemplate()
 
 
 // Releases the bound engine template; the shared null template is not deleted.
-
+// BF2.exe 0x007E3C50; dedicated PE 0x007066D0: deleting form with this release inlined.
 SoundObjectTemplate::~SoundObjectTemplate()
 {
     if (m_impl)
@@ -466,6 +468,16 @@ float SoundObjectTemplate::getMinDistance() const { return m_minDistance; }
 void SoundObjectTemplate::setHalfVolumeDistance(float v)
 {
     m_halfVolumeDistance = v;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083F542B..083F5464: one virtual read, doubled live, then both multipliers.
+    auto forwarded = bf2x87::wide(v);
+    if (std::fabs(v) <= 0.00000011920929f)
+    {
+        const auto minimum = bf2x87::wide(getMinDistance());
+        forwarded = bf2x87::mul(bf2x87::add(minimum, minimum), bf2x87::wide(m_minDistanceMultiplier));
+    }
+    m_impl->setHalfVolumeDistance(bf2x87::store(bf2x87::mul(forwarded, bf2x87::wide(m_halfVolumeDistanceMultiplier))));
+#else
     float forwarded = v;
     float av = v < 0.0f ? -v : v;                // andnps sign-strip in the ELF
     if (av <= 0.00000011920929f)                 // FLT_EPSILON as the ELF spells it
@@ -480,6 +492,7 @@ void SoundObjectTemplate::setHalfVolumeDistance(float v)
 #endif
     }
     m_impl->setHalfVolumeDistance(forwarded * m_halfVolumeDistanceMultiplier);
+#endif
 }
 float SoundObjectTemplate::getHalfVolumeDistance() const { return m_halfVolumeDistance; }
 

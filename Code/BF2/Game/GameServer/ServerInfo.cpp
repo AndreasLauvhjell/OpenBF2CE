@@ -100,6 +100,7 @@ void ServerInfo::setGameName(const std::string& name)
     internalSetDirty();
 }
 
+// BF2.exe 0x0058C910; GameServer::update loads this singleton before getDataBlock.
 bool ServerInfo::isDirty() const        { return m_dirty; }
 void ServerInfo::setDirty(bool dirty)   { m_dirty = dirty; }
 void ServerInfo::internalSetDirty()     { m_dirty = true; }

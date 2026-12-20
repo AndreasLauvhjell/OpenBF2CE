@@ -14,6 +14,7 @@
 
 #include "UrgeCurve.h"
 #include "../AIUtils/CustomCurve.h"
+#include "../AIUtils/EventArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIBot/CommunicationAgent.h"
@@ -725,8 +726,14 @@ float BBChange::modifyForDriver(Information* vehicle, bool current)
         return 1.0f;
     IPIUnit* unit = vehicle->getUnit();
     // ELF 0x202E54: the time is taken before the unit's null test (retail order).
+#if DEDICATED && !defined(_MSC_VER)
+    const double now=static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    const double sincePossessed=event_arithmetic::driverAge(
+        now,vehicle->getUnit()->getLastPlayerPossesionTime());
+#else
     const double sincePossessed = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime()
                                   - vehicle->getUnit()->getLastPlayerPossesionTime();
+#endif
     if (!unit)
         return 1.0f;
     if (!current && unit->isOccupied())
@@ -806,9 +813,21 @@ bool BBChange::isUpsideDown(Information* vehicle, IAITerrain*, float) const
 // 0x10) that is primary and between 2 and 12 (rodata 0x49CC74 / 0x49F594) above the aerial height map.
 bool BBChange::isBailAllowed(Bot* bot) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 002032F7..00203362 captures each manager before its callbacks;
+    // the side callback precedes player/soldier lookup, not just getInformation.
+    InformationManager* const equipmentManager=informationManager;
+    Information* equipment=equipmentManager->getInformation(bot->getCurrentEquipment());
+    InformationManager* const soldierManager=informationManager;
+    const int side=bot->getSide();
+    IAIPlayer* const player=bot->getPlayer();
+    IAIObject* const soldierObject=player->getSoldier();
+    Information* soldier=soldierManager->getInformation(soldierObject->getInformation(side));
+#else
     Information* equipment = informationManager->getInformation(bot->getCurrentEquipment());
     Information* soldier =
         informationManager->getInformation(bot->getPlayer()->getSoldier()->getInformation(bot->getSide()));
+#endif
     if (!soldier)
         return false;
     if (equipment->isPrimary())
@@ -819,7 +838,7 @@ bool BBChange::isBailAllowed(Bot* bot) const
         equipment->isPrimary();
         if (equipment->isOfType(ITAir))
         {
-            const float altitude = AerialHeightMap::m_instance->getAltitude(position);
+            const CoordinateScalar altitude = AerialHeightMap::m_instance->getAltitude(position);
             if (altitude > 2.0f && 12.0f > altitude)
                 return false;
         }
@@ -864,6 +883,16 @@ void BBChange::denyGetIn(Information* vehicle, unsigned int caller, Communicatio
     if (!comm->generalConfirmReceivedMessage(static_cast<AIRadioMessageType>(1)))
         return;
     // ELF 0x20366C: no null test of the caller's information (retail).
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 00203673..0020368F: both callbacks precede coordinate reads.
+    const Vec3& callerPos=informationManager->getInformation(caller)->getPosition();
+    const Vec3& vehiclePos=vehicle->getPosition();
+    const bf2x87::Real dx=bf2x87::wide(vehiclePos.x)-bf2x87::wide(callerPos.x);
+    const bf2x87::Real dy=bf2x87::wide(vehiclePos.y)-bf2x87::wide(callerPos.y);
+    const bf2x87::Real dz=bf2x87::wide(vehiclePos.z)-bf2x87::wide(callerPos.z);
+    // 002036C4..002036E6: scratch delta stores do not pop; 225>S is ordered.
+    if(bf2x87::wide(225)>(dy*dy+dx*dx)+dz*dz)
+#else
     const Vec3 callerPos = informationManager->getInformation(caller)->getPosition();
     const Vec3 vehiclePos = vehicle->getPosition();
     Vec3 delta;
@@ -871,6 +900,7 @@ void BBChange::denyGetIn(Information* vehicle, unsigned int caller, Communicatio
     delta.y = vehiclePos.y - callerPos.y;
     delta.z = vehiclePos.z - callerPos.z;
     if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z < 225.0f)
+#endif
         comm->enqueueRadioMessage(static_cast<AIRadioMessageType>(7), static_cast<AIRadioChannelType>(6), 3, 1.0f, -1);
 }
 

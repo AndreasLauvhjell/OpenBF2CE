@@ -1,6 +1,7 @@
 // Rotational-bundle defaults, initialization, and script serialization.
 
 #include "RotationalBundleTemplate.h"
+#include "../../Physics/RotationSerializationArithmetic.h"
 #include "../../IO/Stream/IStream.h"
 #include <sstream>
 #include <cmath>
@@ -8,11 +9,72 @@
 
 #include "../../Core/Ids.h"
 #include "../../Sound/SoundObjectTemplate.h"
+#include "../../Platform/X87Compat.h"
+#include <cstdint>
+#include <cstring>
 
 namespace dice {
 namespace hfe {
 namespace world {
 
+#if !DEDICATED
+namespace {
+void storeRotationVector(Math::Vec3& destination, const Math::Vec3& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(value.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    destination.y = bf2x87::store(y);
+    std::memcpy(&destination.x, &x, sizeof(x));
+    destination.z = bf2x87::store(z);
+}
+void storeRegulation(Math::Vec2& destination, const Math::Vec2& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    destination.y = bf2x87::store(y);
+    std::memcpy(&destination.x, &x, sizeof(x));
+}
+}
+// BF2.exe 0x0055595F; member names and source placement [INFERRED] from console callers.
+void RotationalBundleTemplate::setMinRotation(const Math::Vec3& value)
+{ storeRotationVector(m_minRotation, value); }
+// BF2.exe 0x00555C74.
+void RotationalBundleTemplate::setPivotPosition(const Math::Vec3& value)
+{ storeRotationVector(m_pivotPosition, value); }
+// BF2.exe 0x00555E0F.
+void RotationalBundleTemplate::setMaxSpeed(const Math::Vec3& value)
+{ storeRotationVector(m_maxSpeed, value); }
+// BF2.exe 0x00555FAA.
+void RotationalBundleTemplate::setMaxResetSpeed(const Math::Vec3& value)
+{ storeRotationVector(m_maxResetSpeed, value); }
+// BF2.exe 0x005562BF.
+void RotationalBundleTemplate::setDeAcceleration(const Math::Vec3& value)
+{ storeRotationVector(m_deAcceleration, value); }
+// BF2.exe 0x0055645A.
+void RotationalBundleTemplate::setContinousRotationSpeed(const Math::Vec3& value)
+{ storeRotationVector(m_continousRotationSpeed, value); }
+// BF2.exe 0x005573B8.
+void RotationalBundleTemplate::setRegulateYaw(const Math::Vec2& value)
+{ storeRegulation(m_regulateYaw, value); }
+// BF2.exe 0x0055752C.
+void RotationalBundleTemplate::setRegulatePitch(const Math::Vec2& value)
+{ storeRegulation(m_regulatePitch, value); }
+// BF2.exe 0x005576A0.
+void RotationalBundleTemplate::setRegulateRoll(const Math::Vec2& value)
+{ storeRegulation(m_regulateRoll, value); }
+#endif
 
 // Zeroes rotation, regulation and speed state and marks each input axis unmapped.
 // Trailing alignment bytes are left untouched.
@@ -114,14 +176,31 @@ bool RotationalBundleTemplate::makeScript(io::IStream* stream)
     if (m_useDeAcceleration) out << "ObjectTemplate.setUseDeAcceleration " << m_useDeAcceleration << std::endl;
     if (m_automaticYawStabilization) out << "ObjectTemplate.automaticYawStabilization " << m_automaticYawStabilization << std::endl;
     if (m_automaticPitchStabilization) out << "ObjectTemplate.automaticPitchStabilization " << m_automaticPitchStabilization << std::endl;
-    if (std::fabs(m_lesserYawAtSpeed) > epsilon) out << "ObjectTemplate.setLesserYawAtSpeed " << m_lesserYawAtSpeed << std::endl;
+#if DEDICATED && !defined(_MSC_VER)
+    if (rotation_serialization_arithmetic::scalar(m_lesserYawAtSpeed))
+#else
+    if (std::fabs(m_lesserYawAtSpeed) > epsilon)
+#endif
+        out << "ObjectTemplate.setLesserYawAtSpeed " << m_lesserYawAtSpeed << std::endl;
     if (m_rememberExcessInput) out << "ObjectTemplate.rememberExcessInput " << m_rememberExcessInput << std::endl;
     if (m_startAutoRotateOnEnter) out << "ObjectTemplate.startAutoRotateOnEnter 1" << std::endl;
+#if DEDICATED && !defined(_MSC_VER)
+    if (rotation_serialization_arithmetic::pair(m_regulateYaw.x,m_regulateYaw.y))
+#else
     if (std::fabs(static_cast<double>(m_regulateYaw.y)) + std::fabs(static_cast<double>(m_regulateYaw.x)) > epsilon)
+#endif
         out << "ObjectTemplate.regulateYaw " << m_regulateYaw.x << '/' << m_regulateYaw.y << std::endl;
+#if DEDICATED && !defined(_MSC_VER)
+    if (rotation_serialization_arithmetic::pair(m_regulatePitch.x,m_regulatePitch.y))
+#else
     if (std::fabs(static_cast<double>(m_regulatePitch.y)) + std::fabs(static_cast<double>(m_regulatePitch.x)) > epsilon)
+#endif
         out << "ObjectTemplate.regulatePitch " << m_regulatePitch.x << '/' << m_regulatePitch.y << std::endl;
+#if DEDICATED && !defined(_MSC_VER)
+    if (rotation_serialization_arithmetic::pair(m_regulateRoll.x,m_regulateRoll.y))
+#else
     if (std::fabs(static_cast<double>(m_regulateRoll.y)) + std::fabs(static_cast<double>(m_regulateRoll.x)) > epsilon)
+#endif
         out << "ObjectTemplate.regulateRoll " << m_regulateRoll.x << '/' << m_regulateRoll.y << std::endl;
     if (m_restoreRotationOnExit) out << "ObjectTemplate.restoreRotationOnExit " << m_restoreRotationOnExit << std::endl;
     const std::string text = out.str();

@@ -8,6 +8,8 @@ namespace dice { namespace meme {
 namespace {
 // Metadata835D00 has a real description; the generic null description is wrong
 // for this class. Local descriptor spelling [INFERRED], full eight-slot closure.
+// BF2.exe 0x00835D10 addInstance; BF2.exe 0x00835D20 removeInstance;
+// BF2.exe 0x00835D30 getInstanceCount.
 class ToggleDataDescriptor : public ClassTypeDescriptor<ToggleData, Data>
 {
 public:

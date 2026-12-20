@@ -160,6 +160,17 @@ void BF2HudManager::toggleMode(int first, int second)
     if (getMode() == first) setMode(second, true);
     else setMode(first, true);
 }
+// BF2.exe 0x0074FF00; exactly one mode query and a virtual set in either arm.
+void BF2HudManager::toggleHudMode(int mode)
+{
+    setMode(getMode() == mode ? 0 : mode, true);
+}
+// BF2.exe 0x0074FEB0; keep the single virtual read before both comparisons.
+bool BF2HudManager::isSquadMode()
+{
+    const int mode = getMode();
+    return mode == 17 || mode == 18;
+}
 // BF2.exe 0x00751A00
 int BF2HudManager::getMode() { return m_field250; }
 // BF2.exe 0x00751A10

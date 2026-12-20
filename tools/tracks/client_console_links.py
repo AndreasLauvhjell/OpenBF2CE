@@ -93,6 +93,7 @@ def source_models(root, sites):
             args = site['args']
             site['list_tag'] = lists.literal_tag(args[-1], raw) if args else None
             expr = ''
+            adapter_ids = set()
             macro = site['macro']
             if macro in ('BF2_CONSOLE_PROPERTY', 'BF2_CONSOLE_PROPERTY_RANGED', 'BF2_CONSOLE_FIELD'):
                 expr = args[2]
@@ -101,6 +102,9 @@ def source_models(root, sites):
             elif macro.startswith('BF2_CONSOLE_METHOD'):
                 adapters = [d['body'] for d in parsed.get(site['file'], ([],))[0]
                             if d['comps'][-1] == args[1].split('::')[-1]]
+                adapter_ids = {cid_values[name] for body in adapters for name in
+                               re.findall(r'\bgetActiveTemplate\s*\(\s*(CID_\w+)\s*\)', body)
+                               if name in cid_values}
                 receivers = {m[1] for body in adapters for m in
                              re.finditer(r'([\w:]+\([^;{}]*?\))\s*->\s*\w+', body)}
                 if len(receivers) == 1:
@@ -116,13 +120,15 @@ def source_models(root, sites):
             cast = re.search(r'static_cast\s*<\s*([\w:]+)\s*\*', expr)
             types = returns.get(getter[1], set()) if getter else {cast[1].split('::')[-1]} if cast else set()
             site['receiver'] = next(iter(types)) if len(types) == 1 else ''
-            ids = {cid_values[x] for body in helpers.get(getter[1], []) for x in re.findall(r'\bCID_\w+\b', body)
-                   if x in cid_values} if getter else set()
+            ids = {cid_values['CID_' + x] for x in c.be.receiver_queries(expr, helpers)
+                   if 'CID_' + x in cid_values}
             if cast:
                 ids.update(cid_values[x] for x in re.findall(r'\bCID_\w+\b', expr) if x in cid_values)
             if macro.startswith('BF2_CONSOLE_PROPERTY_FN') or '_ACTIVE' in macro:
                 active = args[2]
                 ids.update(cid_values[x] for x in re.findall(r'\bCID_\w+\b', active) if x in cid_values)
+            if not ids and adapter_ids:
+                ids = adapter_ids
             if not ids and 'CID_' + site['receiver'] in cid_values:
                 ids = {cid_values['CID_' + site['receiver']]}
             site['cids'] = ids if len(ids) == 1 else set()
@@ -225,7 +231,7 @@ def binary_ownership(pe, funcs, rows, modules):
     return helpers, registered
 
 
-def receiver_evidence(pe, funcs, row):
+def receiver_evidence(pe, funcs, row, active_template=0x71d140, active_component=0x71af30):
     """Read CID arguments to the inspected active-template query and its fields.
 
     BF2.exe 0071D140 receives the CID in ECX, obtains the active template through
@@ -242,8 +248,8 @@ def receiver_evidence(pe, funcs, row):
             target = c.number(i.ops[0])
             if target is not None:
                 targets.add(target)
-            if target in (0x71d140, 0x71af30):
-                value = regs.get('ECX' if target == 0x71d140 else 'EDX')
+            if target is not None and target in (active_template, active_component):
+                value = regs.get('ECX' if target == active_template else 'EDX')
                 if isinstance(value, tuple) and value[0] == 'global':
                     value = pe.dword(value[1])
                 if isinstance(value, int):
@@ -257,7 +263,8 @@ def receiver_evidence(pe, funcs, row):
                     fields.add(int(m[2], 16))
             if i.mnemonic == 'CALL':
                 receiver_regs -= {'EAX', 'ECX', 'EDX'}
-                if c.number(i.ops[0]) in (0x71d140, 0x71af30):
+                target = c.number(i.ops[0])
+                if target is not None and target in (active_template, active_component):
                     receiver_regs.add('EAX')
             elif i.mnemonic.startswith('J'):
                 receiver_regs.clear()
@@ -523,3 +530,34 @@ def enrich(root, pe, funcs, rows, sites):
     facts = {int(r['instance'], 16): receiver_evidence(pe, funcs, r) for r in rows if r['image'] == c.CLIENT}
     resolve(rows, sites, owned, facts, funcs)
     return rows
+
+
+def dedicated_receivers(pe, funcs, rows, sites):
+    """Distinguish duplicate dedicated bindings by an exact receiver CID.
+
+    Bf2_w32ded.exe 0x006DB3E0 is the inspected getActiveTemplate helper.
+    Base 0x004E6F60/0x004E6F9D loads 0x007FEB78 (Bundle), while Vehicle
+    0x00526AF0/0x00526B2D loads 0x007FEBB0 (Wing). Require every candidate
+    to have a known CID; an unknown receiver cannot be rejected by absence.
+    """
+    index = c.source_index(sites)
+    assigned = []
+    for row in rows:
+        if row['image'] != c.DED or row['file']:
+            continue
+        candidates = [s for s in index.get(row['console_name'], []) if c.compatible(row, s)]
+        if len(candidates) < 2 or any(not s.get('cids') for s in candidates):
+            continue
+        ids, _, _ = receiver_evidence(pe, funcs, row, active_template=0x6db3e0, active_component=None)
+        if len(ids) != 1:
+            continue
+        agreeing = [s for s in candidates if s['cids'] == ids]
+        if len(agreeing) == 1:
+            assign(row, agreeing[0], 'receiver-cid', 'dedicated getActiveTemplate 0x006DB3E0; image/source CID ' +
+                   '/'.join(map(c.hx, sorted(ids))))
+            assigned.append(row)
+    multiplicity = collections.Counter((r['file'], r['line']) for r in rows if r['image'] == c.DED and r['file'])
+    for row in assigned:
+        if multiplicity[row['file'], row['line']] > 1:
+            row.update(file='', line='', macro='', members='', source_rule='', source_proof='',
+                       source_reason='dedicated receiver source invocation multiplicity disagreement')

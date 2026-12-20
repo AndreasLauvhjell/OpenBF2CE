@@ -96,8 +96,8 @@ source whose buffer format is anything other than 16-bit mono to the EAX environ
 - its hardware path (`0x1001B110`) plays such a source as a 2D DirectSound buffer, without 3D
   control, and on EAX 4/5 drivers sets its active FX slots to none.
 
-The Windows clients cannot load that 32-bit library and ship OpenAL Soft 1.25.2 with
-`ALSOFT_EAX=ON` instead ([OpenAL Soft in the Windows clients](ci-releases.md#openal-soft-in-the-windows-clients)).
+The native clients ship OpenAL Soft 1.25.2 with
+`ALSOFT_EAX=ON` instead ([OpenAL Soft in every client](ci-releases.md#openal-soft-in-every-client)).
 In legacy EAX mode OpenAL Soft sends every source, stereo included, to FX slot 0. The menu
 music is a stereo stream on a plain source (BF2Audio `0x1000FB20`), and the in-game menu starts
 it while the game runs (`0x4033B0` calls the music player's state change `0x7E1B70`) with the
@@ -110,10 +110,13 @@ that is not mono keeps no auxiliary send. The game only creates 16-bit mono and 
 buffers (`OpenALSample.cpp`, `SoundFile.cpp`; the music streams 16-bit stereo), so "not mono"
 and retail's "not 16-bit mono" select the same sounds; they would differ only for 8-bit or
 float mono, which the patch leaves in the EAX room. The direct path is unchanged, as in
-Creative's library. Unaffected: mono sources, programs that never make an EAX call, macOS
-(Apple's OpenAL has no EAX, so no EAX reverb is applied at all), and Linux (the bundled and the
-usual system OpenAL Soft are built without EAX, the library's default off Windows). A Linux
-OpenAL Soft built with EAX would still reverberate stereo sources; it is not patched.
+Creative's library. Unaffected: mono sources and programs that never make an EAX call.
+Windows, macOS and Linux client packages all apply this patch and enable EAX using the same
+build script. macOS uses the CoreAudio backend instead of Apple's EAX-less OpenAL framework;
+Linux enables EAX explicitly rather than relying on upstream's non-Windows default (OFF).
+This is an owner-requested native-port policy, `[CHOSEN, not recovered]`, preserving the
+client's shared EAX calls. POSIX x64 EAX property fields are explicitly 32-bit to preserve
+the library API layout.
 
 `bf2_openal_eax_stereo_check` verifies the staged library without an audio device: under an
 indoor EAX room a mono source keeps a reverb tail and a stereo source has none. Measured with
@@ -122,6 +125,14 @@ patched, it is 0 while the mono tail stays 0.107.
 
 On Windows the repository script builds the patched library with MSVC for both architectures and
 the check passes on both (mono tail 0.107, stereo tail 0). Not yet verified by ear in the client.
+
+The macOS CoreAudio library builds as arm64 + x86_64 with deployment target 11.0.
+The x86_64 loopback measurement is mono tail 0.106802, stereo tail 0, with the stereo direct
+path retained. The same result passes through the production preset parser and provider's
+listener update; OpenAL accepts the native client's 72-byte source block too. Unqueue/delete
+and zero-gain/update/play ordering pass without Apple's library workarounds. The unpatched
+control retains the incorrect stereo tail (0.118230). These are device-free measurements;
+arm64 execution and audible client behavior remain unverified.
 
 ## Mod restarts refuse option-shaped folder names
 
@@ -172,3 +183,46 @@ There is no ABI, protocol or file-format change. `bf2_mod_restart_policy_check` 
 the real parser and checks raw and native split/join restart lines, including a byte
 sweep around `+`. The native split grammar in the fixture models `MacSystem.cpp:30-64`;
 the check starts no engine, process or network connection.
+
+
+## Completed bot schedule
+
+[CHOSEN, not recovered] Owner decision, 2026-12-03: when `BotManager::action`
+completes all five scheduled updates, its saved end iterator uses a defined tag
+of -1, outside the update range 0..4. The five subsequent list moves leave the
+order unchanged. A compile-time check rejects a tag that would select an update.
+
+The original `libaidll.so` at `0x3DD6EB` (exit test `0x3DD668`) saves the current node, which can be the
+list header; `0x3DD8D7..0x3DD8DD` then reads its +8 payload during rotation.
+Retail's stale pool storage can accidentally select a type 0..4; otherwise five
+moves leave the order unchanged. Reading through `end()` is undefined with the
+current STL and can assert with checked iterators. The defined marker preserves
+the current macOS and Linux order without depending on sentinel storage. Other
+scheduling, budget and rotation behavior remains as recovered.
+
+## Plain arithmetic
+
+[CHOSEN, not recovered] Owner decision, 2026-12-02: leave BF2.exe's scrambled
+arithmetic out on every platform. The image decodes operands, performs the plain
+operation, calls the result dispatcher at `0x004320A0` (which returns its third
+argument), then encodes the result. Other helpers construct the operation records
+or compare scrambled constants. The tree computes the same operations on plain
+values; it does not reproduce those records, transforms or dispatch plumbing.
+This is an intentional representation change, not a recovered protection ABI.
+
+The exact address/size/byte-digest table read by the classifier is
+[`client_exclusions.csv`](../tools/tracks/client_exclusions.csv). It contains 161
+protection rows: the previous 152 seeds, the dispatcher, both transforms, and
+`0x004E8000`, `0x004E8120`, `0x004F2160`, `0x006BE4A0`. The four game functions
+which consume protected values keep their game behavior with plain arguments.
+The table also includes dispatcher `0x004CBE60` and evaluator-only argument
+forwarder `0x004E33F0`; neither is a game-method identity.
+
+`Core/IntegerTransform` and `Core/KeyValueBuffer` were used only by the combined
+`integer_transform_runtime.cpp` fixture; neither had a production caller. Their
+implementations, declarations and that test are removed. The latter belongs to
+the isolated EA online library, classified separately as outside-library code.
+Its initializer at `0x0085D650` creates an unnamed mutex for global `0x009FDCAC`;
+excluding that block also omits this mutex. The interface constructor/destructor
+at `0x0068BD40` / `0x0068BD50` and module-registry static destructor at
+`0x0068D508` are game code, classified as generated rather than excluded library code.

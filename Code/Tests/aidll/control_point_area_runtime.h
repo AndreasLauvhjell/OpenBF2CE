@@ -7,6 +7,7 @@
 #include "../../BF2/AI/AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../BF2/AI/AIDLL/AI/Main/AISettingsInterfaces.h"
 #include "../../BF2/AI/AIInterface/BFKnowledge/BFTimer.h"
+#include "../../BF2/AI/AIDLL/AI/AIUtils/TimerArithmetic.h"
 #include "../../BF2/AI/AIDLL/AI/AIStrategic/SAI.h"
 #include "../../BF2/AI/AIDLL/AI/AIUtils/checkPointer.h"
 #include "../../BF2/AI/AIDLL/AI/AIUtils/DebugRendering/AIRenderUtil.h"

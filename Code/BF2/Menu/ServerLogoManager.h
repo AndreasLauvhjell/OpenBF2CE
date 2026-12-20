@@ -34,6 +34,8 @@ public:
     bool parseUrl(const std::string& url, std::string& directory, std::string& file) override;
     bool getCachedPath(const std::string& url, std::string& out) override;
     bool download(const std::string& url) override;
+    void onGetFailure(const std::string& error) override;
+    void onGetFileComplete() override;
 
 private:
     int m_refCount;                                            // +0x1C

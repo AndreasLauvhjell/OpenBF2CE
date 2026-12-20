@@ -2,6 +2,8 @@
 // Random penetration decisions use a separate stream from ricochet.
 
 #include "DefaultPenetrateComp.h"
+#include "../../../../Platform/FloatPrecision.h"
+#include "../../../../Core/RandomSample.h"
 
 #include <cfloat>       // FLT_EPSILON
 #include <cmath>
@@ -10,6 +12,7 @@
 
 #include "../ProjectileCompTemplates.h"
 #include "../GenericProjectile.h"
+#include "../ProjectileFrame.h"
 #include "../../IObject.h"
 #include "../../ObjectLayoutAccess.h"
 #include "../../../IGameLogic.h"
@@ -44,59 +47,37 @@ namespace {
 // Preserve its tick-derived seed and combined multiplicative step; sharing Random would change deviation draws.
 int g_penetrateRandomState = 0;                      // ds:0x8AB0700
 
+unsigned int penetrateRandomHalfStep(unsigned int value, int factor, bool maskHigh)
+{
+    // ELF 0x0829A89B..0x0829A915: first high half masked, then signed high half.
+        const unsigned int low = (value & 0xFFFFu) * static_cast<unsigned int>(factor);
+        const int high = (static_cast<int>(maskHigh ? value & 0x7FFFFFFFu : value) >> 16) * factor;
+        const int carry = static_cast<int>(low >> 16) + high;
+        const unsigned int next = (low & 0xFFFFu)
+            + ((static_cast<unsigned int>(carry) & 0x7FFFu) << 16)
+            + static_cast<unsigned int>(carry >> 15);
+        const int reduced = static_cast<int>(next - 0x7FFFFFFFu);
+        return reduced < 0 ? next : static_cast<unsigned int>(reduced);
+}
+
 int penetrateRandomStep(int seed)
 {
-    int state = (((24112 * seed) >> 16) + 24112 * ((seed & 0x7FFFFFFF) >> 16)) >> 15;
-    state += (((24112 * (seed & 0x7FFFFFFF)) >> 16) & 0x7FFF) << 16;
-    state += 24112 * seed;
-    if (state - 0x7FFFFFFF >= 0)
-        state -= 0x7FFFFFFF;
-
-    int next = ((((26143 * state) >> 16) + 26143 * (state >> 16)) >> 15);
-    next += ((((26143 * state) >> 16) & 0x7FFF) << 16);
-    next += 26143 * state;
-    if (next - 0x7FFFFFFF >= 0)
-        next -= 0x7FFFFFFF;
-
-    return next;
+    return static_cast<int>(penetrateRandomHalfStep(penetrateRandomHalfStep(
+        static_cast<unsigned int>(seed), 24112, true), 26143, false));
 }
 
 // The signed deviation the cone uses: centred on zero, scaled by the material's deviation.
-float penetrateRandomDeviation(int state, float scale)
+RandomSample penetrateRandomDeviation(int state, float scale)
 {
     const float raw = static_cast<float>(((state >> 7) | 1) + 1);
+#if DEDICATED
+    // ELF 0x0829A96D..0x0829AA10 / dedicated PE 0x005B901A..0x005B9029:
+    // keep the deviation in the image's register precision.
+    return bf2x87::mul(bf2x87::sub(bf2x87::wide(0.5f),
+        bf2x87::mul(bf2x87::wide(raw), bf2x87::wide(5.9604645e-8f))), bf2x87::wide(scale));
+#else
     return (0.5f - raw * 5.9604645e-8f) * scale;
-}
-
-// Renormalise in place with the epsilon guard this tree uses everywhere: a length-squared already
-// within FLT_EPSILON of 1 is left alone, a length-squared under FLT_EPSILON collapses to zero.
-void normaliseInPlace(Vec3& v)
-{
-    const float lengthSq = v.x * v.x + v.y * v.y + v.z * v.z;
-    if (fabsf(lengthSq - 1.0f) < FLT_EPSILON)
-        return;
-
-    if (fabsf(lengthSq) < FLT_EPSILON)
-    {
-        v.x = 0.0f;
-        v.y = 0.0f;
-        v.z = 0.0f;
-        return;
-    }
-
-    const float inverse = 1.0f / sqrtf(lengthSq);
-    v.x *= inverse;
-    v.y *= inverse;
-    v.z *= inverse;
-}
-
-Vec3 cross(const Vec3& a, const Vec3& b)
-{
-    Vec3 out;
-    out.x = a.y * b.z - a.z * b.y;
-    out.y = a.z * b.x - a.x * b.z;
-    out.z = a.x * b.y - a.y * b.x;
-    return out;
+#endif
 }
 
 } // namespace
@@ -111,6 +92,7 @@ DefaultPenetrateComp::DefaultPenetrateComp(DefaultPenetrateCompTemplate* objectT
     m_initObject = 0;
 }
 
+// BF2.exe 0x00619A10; dedicated PE 0x005B9590; ELF D0 0x0829A540.
 DefaultPenetrateComp::~DefaultPenetrateComp() {}
 
 void DefaultPenetrateComp::addRef() { ++m_refCount; }
@@ -194,9 +176,15 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
 
     IPhysicsNode* const physics = static_cast<IPhysicsNode*>(L::physicsNode(projectile));
     const Vec3& velocity = physics->getPositionalSpeed();
-    const float speed = sqrtf(velocity.x * velocity.x +
-                              velocity.y * velocity.y +
-                              velocity.z * velocity.z);
+    namespace F = projectile_frame;
+    const F::Registers v = F::load(velocity);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0829A7D7..0x0829A807: z*z + (x*x + y*y), FSQRT, FSTPS.
+    const float speed = F::speed(F::add(F::mul(v.z,v.z),F::add(F::mul(v.x,v.x),F::mul(v.y,v.y))));
+#else
+    // BF2.exe 0x00619B8E..0x00619BB2 / dedicated PE 0x005B8FBE..0x005B8FE2.
+    const float speed = F::speed(F::add(F::add(F::mul(v.x,v.x),F::mul(v.z,v.z)),F::mul(v.y,v.y)));
+#endif
 
     const float deviation = material->getPenetrationDeviation();
 
@@ -208,41 +196,45 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
     const int second = penetrateRandomStep(first);
     g_penetrateRandomState = second;
 
-    const float deviationA = penetrateRandomDeviation(first, deviation);
-    const float deviationB = penetrateRandomDeviation(second, deviation);
+    const auto deviationA = penetrateRandomDeviation(first, deviation);
+    const auto deviationB = penetrateRandomDeviation(second, deviation);
 
     // THE cone IS built ON THE projectile'S OWN frame. Mat4 is a flat float[16] in this tree, so
     // the rows are m[0..3], m[4..7], m[8..11], m[12..15]. Row 2 is the direction of travel; rows 0
     // and 1 are the two axes the deviation is spread across.
     Vec3 forward;
-    forward.x = transform.m[0] * deviationA + transform.m[4] * deviationB + transform.m[8];
-    forward.y = transform.m[1] * deviationA + transform.m[5] * deviationB + transform.m[9];
-    forward.z = transform.m[2] * deviationA + transform.m[6] * deviationB + transform.m[10];
-    normaliseInPlace(forward);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0829A9CD..0x0829AA76: (row0 * A + row2) + row1 * B.
+    F::Registers perturbed;
+    perturbed.x = F::add(F::add(F::mul(F::Real(transform.m[0]),deviationA),F::Real(transform.m[8])),F::mul(F::Real(transform.m[4]),deviationB));
+    perturbed.y = F::add(F::add(F::mul(F::Real(transform.m[1]),deviationA),F::Real(transform.m[9])),F::mul(F::Real(transform.m[5]),deviationB));
+    perturbed.z = F::add(F::add(F::mul(F::Real(transform.m[2]),deviationA),F::Real(transform.m[10])),F::mul(F::Real(transform.m[6]),deviationB));
+    forward = F::stored(perturbed);
+    F::normalise(forward,F::lengthZYX(perturbed),false);
+#else
+    // BF2.exe 0x00619BFC..0x00619C7D / dedicated PE 0x005B902C..0x005B90AD:
+    // products stay in registers; store after each addition.
+    for (int i = 0; i != 3; ++i) {
+        const float partial = F::store(F::add(F::Real(transform.m[8+i]),F::mul(F::Real(transform.m[i]),deviationA)));
+        (&forward.x)[i] = F::store(F::add(F::Real(partial),F::mul(F::Real(transform.m[4+i]),deviationB)));
+    }
+    F::normalisePe(forward);
+#endif
 
     // rebuild THE frame around THE NEW direction - cross with the OLD row 1 first, then cross
     // back. Each result is renormalised with the same epsilon guard.
-    Vec3 right;
-    {
-        Vec3 oldRow1;
-        oldRow1.x = transform.m[4];
-        oldRow1.y = transform.m[5];
-        oldRow1.z = transform.m[6];
-        right = cross(oldRow1, forward);
-    }
-    normaliseInPlace(right);
-
-    Vec3 up = cross(forward, right);
-    normaliseInPlace(up);
+    Vec3 right, up;
+    up.x = transform.m[4]; up.y = transform.m[5]; up.z = transform.m[6];
+    F::rebuild(right,up,forward,true);
 
     transform.m[0] = right.x;   transform.m[1] = right.y;   transform.m[2] = right.z;
     transform.m[4] = up.x;      transform.m[5] = up.y;      transform.m[6] = up.z;
     transform.m[8] = forward.x; transform.m[9] = forward.y; transform.m[10] = forward.z;
 
     Vec3 exitVelocity;
-    exitVelocity.x = forward.x * speed;
-    exitVelocity.y = forward.y * speed;
-    exitVelocity.z = forward.z * speed;
+    exitVelocity.x = F::store(F::mul(F::Real(forward.x),F::Real(speed)));
+    exitVelocity.y = F::store(F::mul(F::Real(forward.y),F::Real(speed)));
+    exitVelocity.z = F::store(F::mul(F::Real(forward.z),F::Real(speed)));
 
     projectile->setAbsoluteTransformation(transform);
     physics->setPositionalSpeed(exitVelocity);
@@ -351,9 +343,23 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
     outPosition = exit;
 
     // The remaining time-to-live, posted to the object manager as TemplateMessage 29.
-    const float remaining = timeScale * damageScale +
-        static_cast<GenericProjectile*>(projectile)->getWorldLaunchTime() -
-        static_cast<float>(WorldPref::getWorldTime());
+    // ELF 0x0829AEB6..0x0829AEE8: the product stays extended through
+    // the addition. PE client 0x00619F94..0x00619FB7 / dedicated
+    // 0x005B93C4..0x005B93E7 retain it at their own precision as well.
+    const float total = projectile_frame::store(projectile_frame::add(
+        projectile_frame::mul(projectile_frame::Real(timeScale),
+                              projectile_frame::Real(damageScale)),
+        projectile_frame::Real(static_cast<GenericProjectile*>(projectile)->getWorldLaunchTime())));
+#if DEDICATED && !defined(_MSC_VER)
+    const float remaining = bf2x87::store(bf2x87::sub(bf2x87::wide(total),
+        bf2x87::wide(static_cast<float>(WorldPref::getWorldTime()))));
+#elif DEDICATED
+    // Dedicated PE subtracts at PC53.
+    const float remaining = static_cast<float>(static_cast<double>(total) - WorldPref::getWorldTime());
+#else
+    // BF2.exe 0x00619FAC: one PC24 subtraction of exact double loads.
+    const float remaining = bf2fp24::sub(total, WorldPref::getWorldTime());
+#endif
     objectManager->postMessage(projectile, static_cast<TemplateMessage>(29), remaining);
 
     outTime = static_cast<float>(g_system->getExactTime());

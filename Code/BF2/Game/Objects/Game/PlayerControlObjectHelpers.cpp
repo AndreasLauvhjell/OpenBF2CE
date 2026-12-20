@@ -3,6 +3,7 @@
 
 #include "PlayerControlObject.h"
 #include "PlayerControlObjectUtils.h"
+#include "../../../Physics/SoldierContactArithmetic.h"
 #include "../ICameraObject.h"
 
 #include <list>
@@ -25,6 +26,7 @@
 #include <cmath>                                           // the distance
 #include <cstdio>                                          // [TEMP] BF2_ENTRY_TRACE
 #include <cstdlib>                                         // [TEMP] BF2_ENTRY_TRACE
+#include "../../../Physics/PlayerControlMotionArithmetic.h"
 #include <vector>
 
 #if defined(_MSC_VER)
@@ -102,8 +104,14 @@ IPlayerControlObject* validateBFEntryPoint(IObject* object, const Vec3& position
     if (useEntryPointRadius)
         radius = static_cast<const EntryPointTemplate*>(L::objectTemplate(entry))->m_entryRadius;
     const Vec3& absolute = object->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    const auto delta=soldier_contact_arithmetic::difference(absolute,position);
+    if (bf2x87::greaterEqual(bf2x87::mul(bf2x87::wide(radius),bf2x87::wide(radius)),
+                            soldier_contact_arithmetic::squaredXYZ(delta)))
+#else
     Vec3 delta = {absolute.x - position.x, absolute.y - position.y, absolute.z - position.z};
     if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z <= radius * radius)
+#endif
         return pco;
     return 0;
 }
@@ -134,8 +142,15 @@ IPlayerControlObject* BFfindPlayerControlObject(const Vec3& position, float radi
     {
         IObject* object = *it;
         const Vec3& absolute = object->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081A37CB..081A3839: stored delta copies are not reloaded for length.
+        const float distance=bf2x87::store(drag_arithmetic::root(
+            soldier_contact_arithmetic::squaredXYZ(
+                soldier_contact_arithmetic::difference(absolute,position))));
+#else
         Vec3 delta = {absolute.x - position.x, absolute.y - position.y, absolute.z - position.z};
         const float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+#endif
         if (distance > radius || distance > bestDistance) continue;
 
         IArmorGLComp* armor = 0;
@@ -178,6 +193,7 @@ IPlayerControlObject* BFfindPlayerControlObject(const Vec3& position, float radi
 
 // findPlayerControlObjects - 0x81A1C60, 463 B. Every IPlayerControlObject in the subtree
 // (root included), keyed by its pcoId. insert_unique: a duplicate id keeps the first found.
+// BF2.exe 0x005AA510; dedicated PE 0x00554830; ELF 0x081A1C60.
 void findPlayerControlObjects(IObject* root, std::map<int, IPlayerControlObject*>& out)
 {
     if (!root)
@@ -389,15 +405,20 @@ IObject* findObjectHavingTemplateId(IObject* node, unsigned int templateId)
 namespace {
 inline bool isInputDrivenTemplate(IObject* o)
 {
-    const IObjectTemplate* t = L::objectTemplate(o);
-    if (!t) return false;
-    const unsigned int cid = static_cast<const ObjectTemplate*>(t)->getClassID();
-    return cid == CID_CameraTemplate || cid == CID_WingTemplate || cid == CID_EngineTemplate ||
-           cid == CID_ForceObjectTemplate || cid == CID_FloatingBundleTemplate ||
-           cid == CID_RotationalBundleTemplate;
+    if (!L::objectTemplate(o)) return false;
+    // BF2.exe 0x5AA1F6..0x5AA253 / dedicated 0x554516..0x554573 /
+    // ELF 0x81A1986..0x81A1A16 re-read the template and call getClassID for
+    // each comparison, stopping at the first match.
+    const auto classId = [&]() {
+        return static_cast<const ObjectTemplate*>(L::objectTemplate(o))->getClassID();
+    };
+    return classId() == CID_CameraTemplate || classId() == CID_WingTemplate ||
+           classId() == CID_EngineTemplate || classId() == CID_ForceObjectTemplate ||
+           classId() == CID_FloatingBundleTemplate || classId() == CID_RotationalBundleTemplate;
 }
 } // namespace
 
+// BF2.exe 0x005AA1D0; bf2_w32ded.exe 0x005544F0; ELF 0x081A1960.
 void findPlayerInputObjects(IObject* root, std::list<IObject*>& out, bool stopAtMatchingRoot)
 {
     if (!root)
@@ -443,7 +464,7 @@ static bool epTraceArmed()
     static const bool armed = std::getenv("BF2_ENTRY_TRACE") != 0;
     return armed;
 }
-#define BF2_EP_TRACE(...) do { if (player && !player->getIsAIPlayer() && epTraceArmed()) { \
+#define BF2_EP_TRACE(...) do { if (epTraceArmed() && player && !player->getIsAIPlayer()) { \
     std::fprintf(stderr, "[ENTRY]   " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } } while (0)
 #else
 #define BF2_EP_TRACE(...) do { } while (0)
@@ -506,17 +527,28 @@ IPlayerControlObject* BFfindEntryPoint(const Vec3& position, float radius, int t
             continue;
 
         // gate 3/4: how far away is it
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3& absolute = object->getAbsolutePosition();                        // +0x6C
+#endif
         Vec3 from;
         from.x = position.x; from.y = position.y; from.z = position.z;
-        const Vec3& absolute = object->getAbsolutePosition();                        // +0x6C
+#if !DEDICATED || defined(_MSC_VER)
+        const Vec3& absolute = object->getAbsolutePosition();
+#endif
         Vec3 to;
         to.x = absolute.x; to.y = absolute.y; to.z = absolute.z;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081A32EC..081A3358: the differences and squared sum stay live
+        // until FSQRT; its binary32 copy is used by every distance gate.
+        const float distance=bf2x87::store(drag_arithmetic::root(player_control_motion_arithmetic::distanceSquared(from,to)));
+#else
         Vec3 delta;
         delta.x = to.x - from.x;
         delta.y = to.y - from.y;
         delta.z = to.z - from.z;
         const float distance =
             std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+#endif
 
         if (useEntryPointRadius)
         {

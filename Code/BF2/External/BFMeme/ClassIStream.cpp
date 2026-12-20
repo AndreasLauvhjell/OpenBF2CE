@@ -1,5 +1,6 @@
 // Complete41-slot tables94EF00/94F1F0 and all distinct bodies read in BF2.exe.
 #include "ClassIStream.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include "System.h"
 #include "TypeDescriptor.h"
@@ -81,6 +82,9 @@ ClassIStream::~ClassIStream()
 // BF2.exe 0x0083C2B0
 TypeDescriptor* ClassIStream::getClassType()
 {
+    // BF2.exe 0x0083C220 addInstance.
+    // BF2.exe 0x0083C230 removeInstance.
+    // BF2.exe 0x0083C240 getInstanceCount.
     static ClassTypeDescriptor<ClassIStream, IStream> type("dice::meme::ClassIStream");
     return &type;
 }
@@ -92,7 +96,7 @@ bool ClassIStream::init(System* system)
 {
     char version[256];
     if (!ForwardingIStream::readShortString(system,version,256,"Static string")) return false;
-    if (std::strcmp(version,"MemeFile 2.0")) {
+    if (compareRuntimeStrings(version,"MemeFile 2.0")) {
         systemPrintf(system,"Meme: Error: Wrong file version(%s)\r\n",version);
         return false;
     }
@@ -122,7 +126,7 @@ bool ClassIStream::readShortString(System*, char* buffer, int, const char*)
     buffer[0] = 0; // Cleared even if the following ushort read fails.
     unsigned short id;
     if (!ForwardingIStream::streamUShort(&id,"Ushort")) return false;
-    if (id) std::strcpy(buffer,m_strings[id - 1]); // Capacity and index are not checked.
+    if (id) copyRuntimeString(buffer,m_strings[id - 1]); // Capacity and index are not checked.
     return true;
 }
 // BF2.exe 0x0082AD50

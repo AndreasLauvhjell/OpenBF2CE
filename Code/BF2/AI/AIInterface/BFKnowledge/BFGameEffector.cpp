@@ -34,6 +34,7 @@ IAIGameEffector::IAIGameEffector()
 }
 
 // ELF 0x840E2E0 / 0x840E360 / 0x840E3E0.
+// BF2.exe 0x00826B00; dedicated PE 0x00753840; ELF 0x840E2E0.
 IAIGameEffector::~IAIGameEffector()
 {
     if (CommonSingletonServer::m_iaiGameEffector == this)
@@ -46,6 +47,7 @@ BFGameEffector::BFGameEffector()
 }
 
 // ELF 0x8400380 / 0x84003E0 / 0x8400440.
+// BF2.exe 0x0081FBF0; dedicated PE 0x0074AEA0: vector member then interface base destruction.
 BFGameEffector::~BFGameEffector()
 {
 }
@@ -179,8 +181,15 @@ void BFGameEffector::playSoundEffects(double budget)
 {
 #if !DEDICATED
     IBFTimer* const timer = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer);
+    // [CHOSEN, not recovered] Consume the shared return carrier in the client's
+    // existing clock arithmetic type; widening the ABI must not widen the addition.
+#if defined(BF2X87_NATIVE_EXTENDED)
+    using ClockValue = bf2x87::Real;
+#else
+    using ClockValue = double;
+#endif
     // BFTimer's PE table 0x947D18 +0x0C is 0x81FE20 -> 0x81FD80, getUpdateTime.
-    const double deadline = timer->getUpdateTime() + budget;
+    const double deadline = static_cast<ClockValue>(timer->getUpdateTime()) + budget;
     for (std::vector<SoundEffect>::const_iterator it = m_soundEffects.begin();
          it != m_soundEffects.end(); ++it)
     {
@@ -191,7 +200,7 @@ void BFGameEffector::playSoundEffects(double budget)
                                     static_cast<unsigned int>(it->materialB), 0));
         const Vec3 point = it->position;
         gameLogic->playEffect(point, effect, up);
-        if (timer->getUpdateTime() > deadline)
+        if (static_cast<ClockValue>(timer->getUpdateTime()) > deadline)
             break;
     }
     m_soundEffects.clear();

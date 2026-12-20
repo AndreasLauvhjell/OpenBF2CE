@@ -146,3 +146,6 @@ ConsoleObjectList& physicsConsoleObjects()
 
 // setWind and getWind intentionally access different vectors; getWind retains the zero vector.
 // The additional constructor-only vector remains [UNRESOLVED].
+
+// ELF 0x088445D5: final defaults of this original TU.
+BF2_CONSOLE_OBJECT("collisionManager", 2, 0)

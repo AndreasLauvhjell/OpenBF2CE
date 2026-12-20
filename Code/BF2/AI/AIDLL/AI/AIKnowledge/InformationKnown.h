@@ -31,11 +31,11 @@ public:
     virtual void   removeContact();                                     // +7
     virtual void   removeAllContacts();                                 // +8
     virtual bool   hasContact() const;                                  // +9
-    virtual float  getSecurity(double time);                            // +10
-    virtual float  getSecurity();                                       // +11
+    virtual CoordinateScalar getSecurity(double time);                            // +10
+    virtual CoordinateScalar getSecurity();                                       // +11
     virtual Vec3&  getPosition();                                       // +12
-    virtual float  getAltitude();                                       // +13
-    virtual float  getAltitude(const Vec3& direction);                  // +14
+    virtual CoordinateScalar getAltitude();                             // +13
+    virtual CoordinateScalar getAltitude(const Vec3& direction);        // +14
     virtual Mat4&  getTransformation();                                 // +15
     virtual Vec3   getFaceing();                                        // +16
     virtual int    getSide() const;                                     // +17 - the cached side

@@ -15,6 +15,8 @@
 #include "BotMain.h"
 #include "SquadCoordinator.h"
 #include "SquadFormation.h"
+#include "../AIUtils/EventArithmetic.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/IPIPhysical.h"
@@ -418,7 +420,12 @@ bool SquadMember::isAllowedInFormation()
     IAIObject* const vehicle = m_player->getCurrentVehicle();
     if (!vehicle)
         return false;
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager; // ELF 001B53EC
+    Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
     Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+#endif
     if (info && info->getUnit() && info->isOfType(ITSoldier) && info->getMobile())
     {
         allowed = true;
@@ -429,10 +436,14 @@ bool SquadMember::isAllowedInFormation()
             m_squad->getValidSaPos(this, goal);
             if (getPosition(position))
             {
+#if DEDICATED && !defined(_MSC_VER)
+                if (bf2x87::wide(m_formationDistanceSq)>squad_tick_arithmetic::square(goal,position)) // ELF 001B5515
+#else
                 const float dz = goal.z - position.z;
                 const float dx = goal.x - position.x;
                 const float dy = goal.y - position.y;
                 if (dz * dz + dx * dx + dy * dy < m_formationDistanceSq)
+#endif
                     allowed = false;
             }
         }
@@ -449,8 +460,15 @@ void SquadMember::updateMemberPos()
     m_moved = false;
     if (!vehicle)
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const vehicleManager=informationManager; // ELF 001B1AAE
+    Information* const info=vehicleManager->getInformation(vehicle->getInformation(m_side+1));
+    InformationManager* const primaryManager=informationManager; // ELF 001B1AE9
+    Information* const primary=primaryManager->getInformation(info->getPrimaryObject(m_side+1));
+#else
     Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
     Information* const primary = informationManager->getInformation(info->getPrimaryObject(m_side + 1));
+#endif
     if (primary && primary->getUnit())
     {
         const float oldY = m_position.y;
@@ -458,10 +476,15 @@ void SquadMember::updateMemberPos()
         const float oldZ = m_position.z;
         m_position = primary->getPosition();
         m_positionValid = true;
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 previous={oldX,oldY,oldZ};
+        if (squad_tick_arithmetic::square(previous,m_position)>bf2x87::wide(.01f)) // ELF 001B1BC0
+#else
         const float dz = oldZ - m_position.z;
         const float dx = oldX - m_position.x;
         const float dy = oldY - m_position.y;
         if (dz * dz + dx * dx + dy * dy > 0.01f)
+#endif
             m_moved = true;
     }
 }
@@ -485,7 +508,8 @@ bool SquadMember::isMobile()
 // refreshed from the vehicle's mobile information (no null checks). A bot member: within
 // sqrt(10) of the slot it counts as arrived (+0x30; arriving clears the path flag). The slot-0
 // member leads: on a mission once the formation moves out, at the formation's speed, towards the
-// goal (snapped to the area order position) unless it has a path or is within sqrt(8); otherwise
+// goal (snapped to the area order position). ELF takes that move only below the live squared
+// distance eight and without a path; otherwise
 // only with a player commander and no path. Everyone else moves to the slot while +0x49 / +0x4A
 // ask for it (+0x4A is consumed).
 void SquadMember::moveWithFormation()
@@ -496,18 +520,33 @@ void SquadMember::moveWithFormation()
     Vec3 slotPosition = {};
     if (!formation->getSlotWorldPos(m_memberIndex, slotPosition))
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    const float distanceSq=bf2x87::store(squad_tick_arithmetic::square(slotPosition,position)); // ELF 001B3BC3.
+    IAIObject* const vehicle=m_player->getCurrentVehicle(); // 001B3BD1 before manager capture.
+    InformationManager* const manager=informationManager; // 001B3BDA before handle callback 001B3BE9.
+    Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
+#else
     const float dx = slotPosition.x - position.x;
     const float dy = slotPosition.y - position.y;
     const float dz = slotPosition.z - position.z;
     const float distanceSq = dy * dy + dx * dx + dz * dz;
     Information* const info =
         informationManager->getInformation(m_player->getCurrentVehicle()->getInformation(m_side + 1));
+#endif
     const float maxSpeed = info->getMobile()->getMaxSpeed();
     m_maxSpeed = maxSpeed;
+#if DEDICATED && !defined(_MSC_VER)
+    m_estimatedArrival=bf2x87::store(bf2x87::wide(distanceSq)/bf2x87::wide(maxSpeed)); // ELF 001B3C1F..001B3C27.
+#else
     m_estimatedArrival = static_cast<float>(static_cast<double>(distanceSq) / maxSpeed);
+#endif
     if (!m_bot)
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(distanceSq>10.0f)) // ELF 001B3C38..001B3C3F: JBE includes unordered.
+#else
     if (distanceSq <= 10.0f)
+#endif
     {
         if (!m_flag30)
             m_havePath = false;
@@ -527,11 +566,16 @@ void SquadMember::moveWithFormation()
                 m_squad->getValidSaPos(this, goal);
             if (m_havePath)
                 return;
+#if DEDICATED && !defined(_MSC_VER)
+            if (!(bf2x87::wide(8.f)>squad_tick_arithmetic::square(goal,position))) // ELF 001B3DCE..001B3DD2.
+                return;
+#else
             const float gx = goal.x - position.x;
             const float gy = goal.y - position.y;
             const float gz = goal.z - position.z;
             if (gz * gz + gx * gx + gy * gy <= 8.0f)
                 return;
+#endif
         }
         else
         {
@@ -600,10 +644,14 @@ void SquadMember::moveWithoutFormation()
     {
         if (m_havePath)
             return;
+#if DEDICATED && !defined(_MSC_VER)
+        if (squad_tick_arithmetic::square(goal,position)>bf2x87::wide(8)) // ELF 001B3FD7
+#else
         const float dz = goal.z - position.z;
         const float dx = goal.x - position.x;
         const float dy = goal.y - position.y;
         if (8.0f < dz * dz + dx * dx + dy * dy)
+#endif
         {
             moveToGoalPos(info);
             return;
@@ -792,10 +840,14 @@ bool SquadMember::isSameWaypointList(WaypointList* current, WaypointList* candid
     std::list<Vec3>::const_iterator j = b.begin();
     while (i != a.end())
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (squad_tick_arithmetic::square(*j,*i)>bf2x87::wide(100)) // ELF 001B52A7
+#else
         const float dx = j->x - i->x;
         const float dy = j->y - i->y;
         const float dz = j->z - i->z;
         if (dx * dx + dy * dy + dz * dz > 100.0f)
+#endif
             return false;
         ++i;
         ++j;
@@ -847,10 +899,14 @@ bool SquadMember::isCloseToNonOwnedTarget() const
     if (!m_positionValid)
         return false;
     const Vec3& target = m_squad->getSquadGotoPos();
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::wide(m_formationDistanceSq)>event_arithmetic::distanceSquared(m_position,target);
+#else
     const double dx = static_cast<double>(target.x) - m_position.x;
     const double dy = static_cast<double>(target.y) - m_position.y;
     const double dz = static_cast<double>(target.z) - m_position.z;
     return m_formationDistanceSq > dx * dx + dy * dy + dz * dz;
+#endif
 }
 
 // ELF 0x1B1D10: status 1 uses the second threshold; other nonzero statuses use the first.
@@ -870,9 +926,15 @@ bool SquadMember::isCloseToNonOwnedTarget(float otherDistanceSq, float statusOne
     Vec2 position = {0.0f, 0.0f};
     vec3ToVec2XZ(m_squad->getSquadGotoPos(), target);
     vec3ToVec2XZ(m_position, position);
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real x=bf2x87::wide(position.x)-bf2x87::wide(target.x);
+    const bf2x87::Real z=bf2x87::wide(position.y)-bf2x87::wide(target.y);
+    return bf2x87::wide(distanceSq)>x*x+z*z; // ELF 001B1E38
+#else
     const float dx = position.x - target.x;
     const float dy = position.y - target.y;
     return distanceSq > dx * dx + dy * dy;
+#endif
 }
 
 // ELF 0x1B2840 (1609 bytes). Already avoiding: true. Otherwise up to five candidates at the
@@ -977,10 +1039,14 @@ bool SquadMember::isTakingFlag()
             radius = radius * radius;
             if (m_player->getIsAlive() && !m_player->isManDown())
             {
+#if DEDICATED && !defined(_MSC_VER)
+                if (squad_tick_arithmetic::takingFlag(position,point,radius)) // ELF 001B3937
+#else
                 const float dx = position.x - point.x;
                 const float dy = position.y - point.y;
                 const float dz = position.z - point.z;
                 if (dx * dx + dy * dy + dz * dz < radius + 5.0f)
+#endif
                     taking = true;
             }
         }

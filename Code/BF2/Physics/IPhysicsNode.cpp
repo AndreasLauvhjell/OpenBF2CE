@@ -3,6 +3,9 @@
 #include "IPhysicsNode.h"
 
 #include <cstdlib>                     // abort() - yes, really; see the destructor
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 #include "PhysicsNodeManager.h"        // physicsNodeManager, getPhysicsNodeList
 
@@ -19,14 +22,19 @@ IPhysicsNode::IPhysicsNode()
     m_listPosition = physicsNodeManager->getPhysicsNodeList().end();
 }
 
-// The check is exactly this and nothing else: recompute end(), compare, and
-// abort() - not Debug, not a leak, a process abort - if the node is still registered. It can never
-// fire for a static node (addPhysicsNode refuses non-mobile nodes, so their iterator never leaves
-// end()); for mobile nodes it makes "destroyed while simulating" maximally loud.
+// Requires removal from the manager list before destruction.
+// BF2.exe 0x70A3B0 / dedicated PE 0x6B8FF0 compare the end sentinel and trap
+// at 0x70A3CF / 0x6B900F. ELF D0 0x835BF10 aborts at 0x835BF4B.
 IPhysicsNode::~IPhysicsNode()
 {
     if (m_listPosition != physicsNodeManager->getPhysicsNodeList().end())
+    {
+#if defined(_MSC_VER)
+        __debugbreak();
+#else
         abort();
+#endif
+    }
 }
 
 } // namespace world

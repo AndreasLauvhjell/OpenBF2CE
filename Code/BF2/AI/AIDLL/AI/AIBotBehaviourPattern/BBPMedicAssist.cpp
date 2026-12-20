@@ -114,7 +114,7 @@ BAPATrigger* newKeyTrigger(const WeaponInfo* weapon, int (WeaponInfo::*key)() co
 }
 
 // The image's inlined plan-variable construction: `checkPointer(new BAPVariable<T>(context, value))`
-// followed by the list insert at the context's begin.
+// followed by append: ELF 291A9B/291B2A loads the context header for list::insert.
 template <class T>
 BAPVariable<T>* newVariable(BAPContext* context, const T& value)
 {

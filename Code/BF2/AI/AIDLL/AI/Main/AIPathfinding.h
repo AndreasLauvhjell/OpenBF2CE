@@ -47,7 +47,7 @@ public:
         virtual void setMinPolygonsInLeaf(int);
         virtual int getMaxDepthInTree() const;
         virtual void setMaxDepthInTree(int);
-        virtual float getMaxSlope() const;
+        virtual bf2x87::AIExtendedReturn getMaxSlope() const;
         virtual void setMaxSlope(float);
         virtual void setHeadClearance(float);
         virtual float getHeadClearance() const;

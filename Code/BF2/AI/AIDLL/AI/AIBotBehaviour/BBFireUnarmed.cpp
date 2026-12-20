@@ -277,19 +277,29 @@ float BBFireUnarmed::calculateUrgency(Bot* bot, bool evaluate, float modifier)
     return 0.0f;
 }
 
-// ELF 0x214800 (Ghidra). Ten times the strongest incoming fire against the equipment's strength
+// ELF 0x214800. Ten times the strongest incoming fire against the equipment's strength
 // type, over a copy of the bot's incoming-fire list (the type asked for once per entry).
 float BBFireUnarmed::getIncomingFireUrgency(BotMain* bot)
 {
     float strongest = 0.0f;
     const std::list<std::pair<FireObject*, unsigned int> > incoming = *bot->getIncommingFire();   // +0xA0
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager;
+    Information* const equipment=manager->getInformation(bot->getCurrentEquipment());
+#else
     Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
+#endif
     IPIPhysical* const physical = equipment->getPhysical();
     for (std::list<std::pair<FireObject*, unsigned int> >::const_iterator it = incoming.begin();
          it != incoming.end(); ++it)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real strength=it->first->getBattleStrength(physical->getStrengthType());
+        if (strength>bf2x87::wide(strongest)) strongest=bf2x87::store(strength); // ELF 002149A9..002149AF
+#else
         const float strength = it->first->getBattleStrength(physical->getStrengthType());
         strongest = (strength <= strongest) ? strongest : strength;
+#endif
     }
     return strongest * 10.0f;
 }

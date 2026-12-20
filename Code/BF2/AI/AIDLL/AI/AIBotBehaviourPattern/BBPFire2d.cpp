@@ -75,6 +75,7 @@ namespace {
 // distance, input-mask and repeated reload-trigger operations; these helper names have no symbols.
 
 // Inline construction and context-list insertion in ELF 0x245B58 and subsequent allocations.
+// The position loads (245BD2/245C71 and later) read the context header, so insertion appends.
 template <class T>
 BAPVariable<T>* newVariable(BAPContext* context, const T& value)
 {

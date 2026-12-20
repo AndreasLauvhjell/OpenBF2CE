@@ -25,6 +25,7 @@ DefaultAmmoComp::DefaultAmmoComp(DefaultAmmoCompTemplate* objectTemplate)
 {
 }
 
+// BF2.exe 0x00605360; dedicated PE 0x005A43A0; ELF D0 0x08259600.
 DefaultAmmoComp::~DefaultAmmoComp() {}
 
 void DefaultAmmoComp::addRef() { ++m_refCount; }

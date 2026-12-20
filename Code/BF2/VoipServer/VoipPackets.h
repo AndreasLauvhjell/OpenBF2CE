@@ -7,6 +7,8 @@
 #ifndef BF2_VOIPSERVER_VOIPPACKETS_H   // [INFERRED] guard style
 #define BF2_VOIPSERVER_VOIPPACKETS_H
 
+#include <cstring>
+
 namespace BF2VoipPacketData {
 
 // One 4-byte routing entry, carried by FULL_ROUTING_DATA_SET, RESET_PLAYER_ROUTING and the
@@ -41,7 +43,40 @@ struct RemovePlayerData
 // BF2_VOIP_PACKET_FULL_ROUTING_DATA_SET payload: exactly 65 routing entries (0x104 bytes). Slot 64
 // is the server/overflow entry, the one RoutingDataPlayer writes at +0x0BAC when a packet names
 // channel 255.
-typedef RoutingDataPlayer FullRoutingDataSet[65];
+struct FullRoutingDataSet
+{
+    // ELF 0x084F11D0: clear all 65 records before optionally copying the payload.
+    explicit FullRoutingDataSet(const char* data)
+    {
+        for (int i = 0; i < 65; ++i)
+        {
+            players[i].m_flags = 0;
+            players[i].m_reserved = 0;
+            players[i].m_sessionId = 0;
+        }
+        if (data)
+        {
+            std::memset(players, 0, sizeof(players));
+            std::memcpy(players, data, sizeof(players));
+        }
+    }
+
+    // ELF 0x084F1240: preserve reserved byte, OR the entire squad byte without masking.
+    void setData(RoutingDataPlayer* player, const SetPlayerData& data)
+    {
+        if (!player)
+            return;
+        player->m_flags = 0;
+        player->m_sessionId = data.m_sessionId;
+        if (data.m_team == 2) player->m_flags = 0x80;
+        if (data.m_isCommander) player->m_flags |= 0x40;
+        if (data.m_isSquadLeader) player->m_flags |= 0x20;
+        player->m_flags |= data.m_squadIndex;
+    }
+
+    RoutingDataPlayer players[65]; // [INFERRED] member name; ELF extent 0x104.
+};
+static_assert(sizeof(FullRoutingDataSet) == 260, "full routing packet width");
 
 } // namespace BF2VoipPacketData
 

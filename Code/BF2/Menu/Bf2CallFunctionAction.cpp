@@ -8,6 +8,9 @@ Bf2CallFunctionAction::Bf2CallFunctionAction() {}         // 7CFF80, base then v
 // BF2.exe 0x007CFF40
 TypeDescriptor* Bf2CallFunctionAction::getClassType()
 {
+    // BF2.exe 0x007CFF10 addInstance.
+    // BF2.exe 0x007CFF20 removeInstance.
+    // BF2.exe 0x007CFF30 getInstanceCount.
     static ClassTypeDescriptor<Bf2CallFunctionAction, CallFunctionAction>
         type("dice::meme::Bf2CallFunctionAction");
     return &type;

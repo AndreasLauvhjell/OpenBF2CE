@@ -1,6 +1,7 @@
 // [INFERRED] path beside Trigger.cpp; both dedicated images contain this runtime pair.
 // ELF81C4E60..81C5CDC / PE545E20,544810,5449D0,5450E0,5464B0.
 #include "Triggerable.h"
+#include "AreaDistanceArithmetic.h"
 #include "TriggerableManager.h"
 #include "../TemplateLeaves.h"
 #include "../IPlayer.h"
@@ -16,11 +17,13 @@ namespace dice { namespace hfe { namespace world {
 namespace {
 // ELF8AADC94 / PE884ED8: process-lifetime counter, not reset by the manager.
 int nextTriggerableId = 0;
+#if !DEDICATED || defined(_MSC_VER)
 float distance(const Vec3& a, const Vec3& b)
 {
     const float x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
     return std::sqrt(x*x + y*y + z*z);
 }
+#endif
 bool usePressed(const io::PlayerInput& input)
 {
     return (input.mappingFlags & (1ULL << 10)) != 0 && input.inputs[10] > 0.5f;
@@ -86,7 +89,16 @@ bool Triggerable::checkTriggerableArea()
         if (!player->getIsAlive()) continue;
         IObject* vehicle = player->getDefaultVehicle();
         if (!vehicle) continue;
+#if DEDICATED && !defined(_MSC_VER)
+        if (vehicle->getParent())
+        {
+            const IObject* vehicleRoot=getRootParent(vehicle); // ELF 081C52FB
+            const IObject* triggerRoot=getRootParent(this); // 081C530F
+            if (vehicleRoot!=triggerRoot) continue;
+        }
+#else
         if (vehicle->getParent() && getRootParent(vehicle) != getRootParent(this)) continue;
+#endif
 #if defined(_MSC_VER)
         const Vec3& vehiclePosition = vehicle->getAbsolutePosition();
         const Vec3& position = getAbsolutePosition();
@@ -94,7 +106,13 @@ bool Triggerable::checkTriggerableArea()
         const Vec3& position = getAbsolutePosition();
         const Vec3& vehiclePosition = vehicle->getAbsolutePosition();
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081C534C..081C53C1: ordered radius >= live root; NaN refuses.
+        if (!bf2x87::lessEqual(area_distance_arithmetic::distance(position,vehiclePosition),
+                              bf2x87::wide(m_template->m_radius))) continue;
+#else
         if (distance(position, vehiclePosition) > m_template->m_radius) continue;
+#endif
         if (getTypes() == 1)
         {
             const io::PlayerInput input = player->getPlayerInput();
@@ -119,7 +137,16 @@ bool Triggerable::isOccupied()
         if (!player->getIsAlive()) continue;
         IObject* vehicle = player->getDefaultVehicle();
         if (!vehicle) continue;
+#if DEDICATED && !defined(_MSC_VER)
+        if (vehicle->getParent())
+        {
+            const IObject* vehicleRoot=getRootParent(vehicle); // ELF 081C5551
+            const IObject* triggerRoot=getRootParent(this); // 081C555E
+            if (vehicleRoot!=triggerRoot) continue;
+        }
+#else
         if (vehicle->getParent() && getRootParent(vehicle) != getRootParent(this)) continue;
+#endif
 #if defined(_MSC_VER)
         const Vec3& vehiclePosition = vehicle->getAbsolutePosition();
         const Vec3& position = getAbsolutePosition();
@@ -127,13 +154,25 @@ bool Triggerable::isOccupied()
         const Vec3& position = getAbsolutePosition();
         const Vec3& vehiclePosition = vehicle->getAbsolutePosition();
 #endif
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 081C55C3..081C5600: live differences/root; ordered radius >= root.
+        if (bf2x87::lessEqual(area_distance_arithmetic::distance(position,vehiclePosition),
+                             bf2x87::wide(m_template->m_radius))) return true;
+#else
         if (distance(position, vehiclePosition) <= m_template->m_radius) return true;
+#endif
     }
     return false;
 }
 bool Triggerable::isInArea(const Vec3& position)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081C563A..081C568F: own-position, live root, ordered strict radius test.
+    return bf2x87::less(area_distance_arithmetic::distance(position,getAbsolutePosition()),
+                        bf2x87::wide(m_template->m_radius));
+#else
     return distance(getAbsolutePosition(), position) < m_template->m_radius;
+#endif
 }
 void Triggerable::updateOnTime(float deltaTime)
 {

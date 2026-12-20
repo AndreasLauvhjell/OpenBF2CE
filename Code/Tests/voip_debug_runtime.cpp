@@ -167,9 +167,9 @@ int main()
     }
 
     // ---- OutputFullState / OutputRDMismatch (ELF 0x84F2BF0 / 0x84F29A0) ----
-    instance.m_routing[64].m_flags = 0x40;          // server slot: team 1 commander
-    instance.m_routing[3].m_flags  = 0xC5;          // team 2, commander, squad 5
-    instance.m_routing[7].m_flags  = 0x23;          // team 1, squad leader, squad 3
+    instance.m_routing.players[64].m_flags = 0x40;          // server slot: team 1 commander
+    instance.m_routing.players[3].m_flags  = 0xC5;          // team 2, commander, squad 5
+    instance.m_routing.players[7].m_flags  = 0x23;          // team 1, squad leader, squad 3
     VOIP::ClientData client = VOIP::ClientData();
     client.m_sessionId     = 0x0102;
     client.m_connectionId  = 42;

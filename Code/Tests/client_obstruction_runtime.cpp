@@ -53,7 +53,7 @@ struct Logic : GameLogic {
     UNUSED_SLOT(bool, handleCollisionForReplenisher, (bool, world::IObject*, world::IObject*, const Vec3&, const Vec3&, const Vec3&, int, int))
     UNUSED_SLOT(bool, handleCollisionForResurrecter, (world::IObject*, world::IObject*, float, float, const Vec3&, const Vec3&, const Vec3&, int, int))
     UNUSED_SLOT(void, handleCollision, (world::IObject*, world::IObject*, const Vec3&, const Vec3&, const Vec3&, int, int, world::CollisionFaceInfo*, world::CollisionFaceInfo*))
-    UNUSED_SLOT(void, spawnMultipleObjects, (const world::IObjectTemplate*, int))
+    UNUSED_SLOT(const std::vector<dice::hfe::world::IObject*>&, spawnMultipleObjects, (const world::IObjectTemplate*, int))
     UNUSED_SLOT(world::IObject*, spawnObject, (const std::string&, Vec3, Vec3, int))
     UNUSED_SLOT(world::IObject*, spawnObject, (const world::IObjectTemplate*, Vec3, Vec3, int))
     UNUSED_SLOT(void, checkPlayerTriggers, (world::IPlayer*, world::IObject*, io::PlayerInput, bool))
@@ -118,10 +118,9 @@ extern "C" int bf2ClientCheckMain(int, char**)
 #if !DEDICATED || defined(_WIN32)
     CHECK(vehicle.result() == 3.335376845825522e-7f);
 #else
-    // Our float intermediates round each operation. The original x87 expression
-    // can retain extended precision until its final store; this checks our arm's
-    // association and division, not bit equality with extended x87 evaluation.
-    CHECK(bits(vehicle.result()) == 0x34B2EEEFu);
+    // ELF 0819CC7C..0819CCD8 keeps the squared sum, FSQRT, subtraction and
+    // division live until FSTPS. Rounding the root first gives 0x34B2EEEF.
+    CHECK(bits(vehicle.result()) == 0x34B2F2B3u);
 #endif
     velocity.value = {std::numeric_limits<float>::quiet_NaN(), 0, 0};
     vehicle.handleUpdate(0, 0);

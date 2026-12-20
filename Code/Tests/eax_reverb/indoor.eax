@@ -1,0 +1,53 @@
+Synthetic indoor environment for the device-free audio fixture
+environment
+26
+size
+9
+diffusion
+0.8
+room
+-1800
+room HF
+-900
+room LF
+-100
+decay
+1.8
+decay HF
+0.65
+decay LF
+1.1
+reflections
+-1200
+reflections delay
+0.012
+reflections pan
+0
+0
+0
+reverb
+-400
+reverb delay
+0.018
+reverb pan
+0
+0
+0
+echo time
+0.14
+echo depth
+0.05
+modulation time
+0.8
+modulation depth
+0
+air absorption HF
+-6
+HF reference
+6200
+LF reference
+320
+room rolloff
+0.5
+flags
+63

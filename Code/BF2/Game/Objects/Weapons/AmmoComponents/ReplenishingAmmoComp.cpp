@@ -4,6 +4,7 @@
 // (0x8259DA0..0x825C2AF) and cross-checked against bf2_w32ded.exe.
 
 #include "ReplenishingAmmoComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <sstream>
@@ -183,7 +184,13 @@ void ReplenishingAmmoComp::updateComponent(float seconds, unsigned int flags)
     {
         m_targetRefreshTimer += seconds;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0825A311..0x0825A31F compares the live reciprocal.
+    else if (bf2x87::quietGreater(bf2x87::wide(m_targetRefreshTimer),
+                bf2x87::div(bf2x87::wide(1),bf2x87::wide(refreshFrequency))))
+#else
     else if (m_targetRefreshTimer > 1.0f / refreshFrequency)
+#endif
     {
         if (m_replenishingTemplate->getOnlyActiveWhileFiring())
             updateAbilityObjectAim();
@@ -271,7 +278,13 @@ void ReplenishingAmmoComp::updateComponent(float seconds, unsigned int flags)
     }
 
     if (reloadedProjectile)
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0825A621..0x0825A629 retains the quotient until the addition.
+        m_targetRefreshTimer = bf2x87::store(bf2x87::add(bf2x87::div(
+            bf2x87::wide(1),bf2x87::wide(*targetRefreshFrequency)),bf2x87::wide(1)));
+#else
         m_targetRefreshTimer = 1.0f / *targetRefreshFrequency + 1.0f;
+#endif
 }
 
 void ReplenishingAmmoComp::updateAbilityObjectAim()
@@ -492,8 +505,14 @@ int ReplenishingAmmoComp::getMaxNrOfMags() const
     if (m_magazines[0] == -1)
         return 1;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0825B264..0x0825B27E: truncating FISTPL of the live quotient.
+    const int fromAbility = bf2x87::toIntTruncate(bf2x87::div(bf2x87::wide(1),
+        bf2x87::wide(m_replenishingTemplate->getAbilityCost()))) + 1;
+#else
     const int fromAbility = static_cast<int>(
         1.0f / m_replenishingTemplate->getAbilityCost()) + 1;
+#endif
     return m_replenishingTemplate->getNrOfMags() <= fromAbility
         ? m_replenishingTemplate->getNrOfMags()
         : fromAbility;
@@ -511,9 +530,18 @@ int ReplenishingAmmoComp::getMagVectorSize() const
     }
     else
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0825B2F9..0x0825B318 stores only after divide/add/subtract,
+        // then CVTTSS2SI truncates. The magazine count itself uses CVTSI2SS.
+        const float value = bf2x87::store(bf2x87::sub(bf2x87::add(bf2x87::div(
+            bf2x87::wide(getAbility()),bf2x87::wide(m_replenishingTemplate->getAbilityCost())),
+            bf2x87::wide(1)),bf2x87::wide(static_cast<float>(m_magazines[0]))));
+        desired = bf2x87::toIntTruncate(bf2x87::wide(value));
+#else
         desired = static_cast<int>(
             getAbility() / m_replenishingTemplate->getAbilityCost()
             + 1.0f - static_cast<float>(m_magazines[0]));
+#endif
     }
 
     if (m_replenishingTemplate->getNrOfMags() <= desired)
@@ -607,6 +635,7 @@ ReplenishingAmmoCompTemplate::ReplenishingAmmoCompTemplate()
 {
 }
 
+// BF2.exe 0x00605AE0; bf2_w32ded.exe 0x005A5700; ELF 0x0825B6B0.
 ReplenishingAmmoCompTemplate::~ReplenishingAmmoCompTemplate() {}
 
 void ReplenishingAmmoCompTemplate::addRef() { ++m_refCount; }

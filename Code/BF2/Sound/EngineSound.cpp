@@ -1,6 +1,9 @@
 // Engine RPM, load, and sway sound updates.
 
 #include "EngineSound.h"
+#include "EngineSwayArithmetic.h"
+#include "SoundTickArithmetic.h"
+#include "../Platform/X87Compat.h"
 
 #include <cmath>
 #include <string>
@@ -111,6 +114,7 @@ void EngineSound::resetAudioRpm()
 // Starts the idle/RPM sounds when stopped, or stops active sounds using forceStop when requested.
 // Starting resets audio RPM and listener velocity; notLocal controls the idle sound's locality flag.
 
+// BF2.exe 0x007E23C0; bf2_w32ded.exe 0x00703C00.
 void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
 {
     static const float zero = 0.0f;                                                   // setIsRunning(bool,bool,bool)::zero
@@ -158,14 +162,22 @@ void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
 void EngineSound::setVelocity(const Vec3& velocity)      { m_velocity = velocity; }
 
 
-// Updates load/RPM evaluators and returns their shared input, snapping values below 1e-4 to zero.
+// Updates load/RPM evaluators, snapping values below 1e-4 to zero.
 // New-style load changes by at most 0.2 per call; old-style audio uses absolute RPM.
 
+#if DEDICATED && !defined(_MSC_VER)
+void EngineSound::update(bool engineOn, float input, int material)
+#else
 float EngineSound::update(bool engineOn, float input, int material)
+#endif
 {
     float value;
     if (m_newStyleAudio)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        sound_tick_arithmetic::load(m_load,m_evaluators[1].m_scale,m_evaluators[2].m_scale,engineOn,input);
+        value=sound_tick_arithmetic::audioValue(updateAudioRpm(engineOn,input,material));
+#else
         const float target = engineOn ? input : 0.0f;
         float delta = target - m_load;
         if (delta < -0.2f)      delta = -0.2f;
@@ -179,16 +191,23 @@ float EngineSound::update(bool engineOn, float input, int material)
         m_evaluators[2].m_scale = rpm2;                                               // +0x50
         value = updateAudioRpm(engineOn, input, material) / 1.1f;
         if (value < 0.0f) value = 0.0f; else if (value > 1.0f) value = 1.0f;
+#endif
     }
     else
     {
         m_rpm = *m_rpmSource;
+#if DEDICATED && !defined(_MSC_VER)
+        value=sound_tick_arithmetic::legacyValue(m_rpm);
+#else
         value = std::fabs(m_rpm / 1.2f);
+#endif
     }
     if (std::fabs(value) < 0.000099999997f)
         value = 0.0f;
     m_values[1] = m_values[2] = m_values[0] = value;
+#if !DEDICATED || defined(_MSC_VER)
     return value;
+#endif
 }
 
 // both read end to end. Noise uses the shared engine RNG,
@@ -200,6 +219,20 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
         m_noiseRpm = 0.0f;
     else if (m_noiseCountdown <= 0)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083F2122..083F217E: multiply gain by wheel before the reciprocal;
+        // only an unordered root spills the gain before the SQRTF fallback.
+        const auto parameters = engine_sway_arithmetic::noiseParameters(rpm,
+            m_template->m_materialTweak, *g_rpmWheel, m_velocity);
+        const float noiseDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
+        m_noiseRpm = engine_sway_arithmetic::noise(parameters, noiseDraw); // 083F2249
+        const float delayDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
+        // 083F219F divides the live speed by 30; 083F22EC stores before CVTTSS2SI.
+        m_noiseCountdown = engine_sway_arithmetic::countdown(parameters, delayDraw);
+        if (material < 0 && material != -2)
+            m_noiseRpm = bf2x87::store(bf2x87::add(bf2x87::wide(0.30000001f),
+                                                 bf2x87::wide(m_noiseRpm))); // 083F2322
+#else
         const float amount = (0.1f * m_template->m_materialTweak)
                            * (6.5f / (rpm * 5.0f + 1.0f)) * *g_rpmWheel;
         const float speedSquared = m_velocity.x * m_velocity.x
@@ -214,8 +247,29 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
                                           * delayDraw * 0.000000059604645f);
         if (material < 0 && material != -2)
             m_noiseRpm += 0.30000001f;
+#endif
     }
+#if DEDICATED && !defined(_MSC_VER)
+    m_noiseCountdown = bf2x87::lowWord(static_cast<std::int64_t>(m_noiseCountdown) - 1);
+#else
     --m_noiseCountdown;
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083F207A..083F20F2: add (rpm + noise) to the live sway. The
+    // difference spills for FABS; target stays live until its field/argument store.
+    using namespace bf2x87;
+    const Real sway = updateSwayEffect(engineOn);
+    const Real target = add(add(wide(rpm), wide(m_noiseRpm)), sway);
+    if (std::fabs(store(sub(target, wide(m_audioRpm)))) < 0.001f)
+    {
+        m_audioRpm = store(target);
+        m_audioVelocity = 0.0f;
+    }
+    else
+        // ELF 083F2107..083F210C: smooth_in_out returns live, then FSTPS.
+        m_audioRpm = store(smooth_in_out(m_audioRpm, store(target), &m_audioVelocity,
+                                      *g_engineSoundSmoothTime, tickrate::tickSeconds()));
+#else
     const float sway = updateSwayEffect(engineOn);
     const float target = sway + m_noiseRpm + rpm;
     if (std::fabs(target - m_audioRpm) < 0.001f)
@@ -224,15 +278,48 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
         m_audioVelocity = 0.0f;
     }
     else
-        m_audioRpm = smooth_in_out(m_audioRpm, target, &m_audioVelocity,
-                                  *g_engineSoundSmoothTime, tickrate::tickSeconds());
+        m_audioRpm = static_cast<float>(smooth_in_out(m_audioRpm, target, &m_audioVelocity,
+                                  *g_engineSoundSmoothTime, tickrate::tickSeconds()));
+#endif
     return m_audioRpm;
 }
 
 // Uses (gear - 1) / 5 for duration, but unscaled gear for amplitude and frequency.
 // Downshifts halve amplitude even with the engine off. Requires engine and System.
-float EngineSound::updateSwayEffect(bool engineOn)
+EngineSound::SwayReturn EngineSound::updateSwayEffect(bool engineOn)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const int gear = m_engine->m_gear > 0 ? m_engine->m_gear : 1;
+    const int oldGear = m_lastGear;
+    if (gear != oldGear)
+    {
+        // ELF 083F2394..083F23BE: CVTSI2SS, live division by five, one store.
+        const float factor = static_cast<float>(gear - 1);
+        m_lastGear = gear;
+        m_swayTime = engine_sway_arithmetic::duration(factor, m_template->m_swayTimeFirst,
+                                                     m_template->m_swayTimeLast);
+        playGearShift();
+    }
+    else
+        m_swayTime = store(sub(wide(m_swayTime), wide(tickrate::tickSeconds()))); // 083F247C
+
+    if (m_swayTime >= 0.0f)
+    {
+        const float gearValue = static_cast<float>(gear);
+        // 083F23E7..083F2408: the downshift halves the live value after FSTS.
+        const float amplitude = engine_sway_arithmetic::amplitude(gearValue,
+            m_template->m_swayAmplitudeFirst, m_template->m_swayAmplitudeLast,
+            m_swayTime, oldGear > gear, engineOn);
+        const float time = store(g_system->getWallClockTimeExtended()); // 083D24A9 -> 083F2421
+        const float remainder = std::fmod(time, 6.2831855f); // ELF calls 083F2424
+        // 083F2429..083F2441: reload the template after the clock and remainder calls.
+        const float phase = engine_sway_arithmetic::phase(remainder, gearValue,
+            m_template->m_swayFrequencyFirst, m_template->m_swayFrequencyLast);
+        return mul(libSinf(phase), wide(amplitude)); // ELF calls 083F2444
+    }
+    return wide(0.0f);
+#else
     const int gear = m_engine->m_gear > 0 ? m_engine->m_gear : 1;
     const int oldGear = m_lastGear;
     if (gear != oldGear)
@@ -272,6 +359,7 @@ float EngineSound::updateSwayEffect(bool engineOn)
 #endif
     }
     return 0.0f;
+#endif
 }
 
 // the Load sound plays.

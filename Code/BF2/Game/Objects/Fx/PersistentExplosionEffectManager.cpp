@@ -30,8 +30,12 @@ namespace {
 
 } // namespace
 
-// ELF 812D820/812D890/812D900 / PE 563320/563390/563400, full paired reads.
-// Ordinary source-level new plus list::insert at begin. Only FlashBang is 16 bytes
+// BF2.exe 0x005C46E0, 0x005C4740: FlashBang; the second entry is folded for Molotov and TearGas.
+// ELF 0812D820/0812D890/0812D900; dedicated PE 563320/563390/563400, full paired reads.
+// PE 5C470B/5C476B inserts before the sentinel (head, head->prev).
+// ELF 812D859/812D8C9/812D939 passes the header, not header->next, to insert
+// 812D970; dedicated PE 563351/5633C1/563431 agrees: append on every platform.
+// Ordinary source-level new plus list::push_back. Only FlashBang is 16 bytes
 // on retail x86; TearGas/Molotov are four-byte vptr-only objects. Both arguments
 // are present in ALL three instruction streams, even when constructors ignore them.
 template<class Effect>
@@ -39,7 +43,7 @@ IExplosionEffect* CPersistentExplosionEffectManager::initExplosionEffect(
         const Vec3& position, const IProjectileObject* projectile)
 {
     IExplosionEffect* const effect = new Effect(position, projectile);
-    m_effects.insert(m_effects.begin(), effect);
+    m_effects.push_back(effect);
     return effect;
 }
 

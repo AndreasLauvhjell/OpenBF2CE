@@ -122,13 +122,6 @@ void __cdecl musicThreadMain(win32::Thread* thread)
         what += (char) ('0' + j);
         threadError(errors, what.c_str());
     }
-#if defined(__APPLE__)
-    // [CHOSEN, not recovered] macOS port: Apple's OpenAL.framework keeps buffers that were queued
-    // on a source attached after they are unqueued, so alDeleteBuffers fails with
-    // AL_INVALID_OPERATION and the twelve buffers leak, until the source's AL_BUFFER is cleared.
-    // Clearing it is a no-op for the OpenAL implementations the Win32 image loads.
-    al_Sourcei(source, AL_BUFFER, 0);
-#endif
     al_DeleteBuffers(12, buffers);
     threadError(errors, "alDeleteBuffers");
     al_DeleteSources(1, &source);

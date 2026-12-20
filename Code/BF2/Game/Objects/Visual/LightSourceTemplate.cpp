@@ -80,6 +80,7 @@ LightSourceTemplate::LightSourceTemplate()
 
 // (D1), 189 B: release the projector geometry if bound, then the three strings
 // (compiler's job in our build), then ~ObjectTemplate.
+// BF2.exe 0x0063FB00; bf2_w32ded.exe 0x005F8160; ELF 0x082B20C0.
 LightSourceTemplate::~LightSourceTemplate()
 {
     if (m_projectorGeometry)

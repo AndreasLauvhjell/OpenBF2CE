@@ -2,6 +2,7 @@
 // slots are in IPIPhysicalDummy.h.
 
 #include "IPIPhysicalDummy.h"
+#include "../AIUtils/CurveArithmetic.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x2EFF40, __tcf_0 0x2EFFA0, _GLOBAL__I 0x2EFFD0).
@@ -67,7 +68,11 @@ void IPIPhysicalDummy::setTime(double /*time*/)
         m_health = 0.0f;
     const float half = 0.5f;
     m_mod = half;
+#if DEDICATED && !defined(_MSC_VER)
+    m_mod = curve_arithmetic::physicalModifier(SCurve::calculateExtended(m_health),m_mod);
+#else
     m_mod = SCurve::calculate(m_health) * half + m_mod;
+#endif
 }
 
 // ELF 0x2EFEF0: the engine object's maximum health (IAIObjectPhysical +0x1C).

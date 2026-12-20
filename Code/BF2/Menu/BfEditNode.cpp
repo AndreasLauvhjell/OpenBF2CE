@@ -130,6 +130,9 @@ bool BfEditNode::onEvent4(System* system, const Rect* rect, const NodeState*,
 // BF2.exe 0x007AC340
 TypeDescriptor* BfEditNode::getClassType()                 // 7AC340, singletonA20EFC
 {
+    // BF2.exe 0x007AADD0 addInstance.
+    // BF2.exe 0x007AADE0 removeInstance.
+    // BF2.exe 0x007AADF0 getInstanceCount.
     static ClassTypeDescriptor<BfEditNode, Node> type("dice::meme::BfEditNode");
     return &type;
 }
@@ -278,8 +281,7 @@ bool BfEditNode::onEvent1(System* system, const Rect* rect, const NodeState* sta
             system->unlockPointer();
             // System 82A2D0 reloads its +20 pointer and tail-calls the guarded
             // 828DF0 wrapper; the result is ignored.
-            pointerEvent1(system, static_cast<Pointer*>(system->getPointerObject()),
-                          1, 1, second);
+            system->pointerEvent1(1, 1, second);
             return false;
         }
     }

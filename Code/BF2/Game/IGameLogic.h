@@ -169,7 +169,9 @@ public:
     // [CHOSEN, not recovered] void return: original callers discard the value and current fixtures use void (RW-254).
     virtual void  playCollisionEffect(Vec3, const world::IObjectTemplate*,
                                       Vec3, Vec3) = 0;                          // +0x110
-    virtual void  spawnMultipleObjects(const world::IObjectTemplate*, int) = 0; // +0x114 [S]
+    // Returns the function-static dummy vector. [INFERRED] Reference rather than pointer,
+    // and constness: all three ELF overrides return its address; no caller distinguishes them.
+    virtual const std::vector<world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate*, int) = 0; // +0x114
     virtual world::IObject* spawnObject(const std::string&, Vec3, Vec3,
                                         int) = 0;                               // +0x118 [S]
     virtual world::IObject* spawnObject(const world::IObjectTemplate*, Vec3,

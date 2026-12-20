@@ -6,6 +6,7 @@
 #define AI_AIDLL_AI_AIPATHFINDING_CLUSTER_CLUSTERNODEMANAGER_H
 
 #include <vector>
+#include "../../../../../Platform/AIExtendedReturn.h"
 
 #include "../../Main/AIPathfindingSearchTypes.h"      // Hash, nodeStatus
 
@@ -77,8 +78,8 @@ public:
     void reset();
     void returnReset();
     bool updateNode(ClusterNode* parent, ClusterNode* existing, unsigned int maxDepth);
-    float calculateCost(ClusterNode* node, unsigned short portal) const;
-    float calculateHeuristicCost(float cost, unsigned short portal, ClusterNode* node) const;
+    bf2x87::AIExtendedReturn calculateCost(ClusterNode* node, unsigned short portal) const;
+    bf2x87::AIExtendedReturn calculateHeuristicCost(float cost, unsigned short portal, ClusterNode* node) const;
     void buildPath(ClusterNodePath& path, ClusterNode* goal);
     OCData* getNewOCData();
     void recycleOCData(OCData* data);

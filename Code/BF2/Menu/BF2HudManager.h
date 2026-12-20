@@ -197,6 +197,9 @@ public:
     virtual meme::Data* getStringData(int selector);  // +1D0 7AF2D0
     virtual meme::BfOccupiedVehicleData* getOccupiedVehicleData(int selector); // +1D4 74F160
     virtual void toggleMode(int first, int second);   // +1D8 74FF40
+    // Nonvirtual wrappers; names [INFERRED] from the mode and input callers.
+    void toggleHudMode(int mode);
+    bool isSquadMode();
     virtual void setMode(int mode, bool savePrevious); // +1DC 74FD50, adapter786260
     virtual int getMode();                           // +1E0 751A00
     virtual int getPreviousMode();                   // +1E4 751A10

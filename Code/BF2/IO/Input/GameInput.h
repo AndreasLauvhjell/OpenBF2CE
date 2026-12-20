@@ -12,6 +12,12 @@ namespace io {
 
 class GameInput : public Input<GameInputMap, 74>
 {
+public:
+#if !DEDICATED
+    // Tests a mapped value against 0.5. Values 64..73 have no representable
+    // mapping bit. Indices below zero are outside the caller's valid range.
+    bool getInputAsBool(GameInputMap index) const;
+#endif
 };
 
 } // namespace io

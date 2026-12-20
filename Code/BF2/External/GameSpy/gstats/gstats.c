@@ -1382,6 +1382,7 @@ static char *FindFinal(char *buff, int len)
 }
 
 /* find the request in the callback list */
+/* BF2.exe 0x00599D60; dedicated PE 0x00624000; ELF 0x084C71D0. */
 static int FindRequest(reqtype_t reqtype, int localid, int profileid)
 {
 	int i;

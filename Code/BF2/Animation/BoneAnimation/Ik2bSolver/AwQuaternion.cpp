@@ -2,6 +2,7 @@
 // Contents: every AwQuaternion body reachable from maya::solveIK and its float-matrix adapter.
 
 #include "AwQuaternion.h"
+#include "../../../Platform/X87Compat.h"
 
 #include <math.h>
 
@@ -20,7 +21,13 @@ AwQuaternion::AwQuaternion(const AwVector& from, const AwVector& to)
     if (fabs(factor) > kFloatEpsilon)
     {
         const double dot = from.dotProduct(to) / factor;
-        const double angle = acos(clamp(dot, -1.0, 1.0));
+        const double angle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosStored // ELF calls 08359A7A / 08359CBA
+#else
+acos
+#endif
+(clamp(dot, -1.0, 1.0));
         AwVector axis = from ^ to;
 
         if (dot < 0.0 && axis.length() < kFloatEpsilon)
@@ -87,13 +94,39 @@ AwQuaternion& AwQuaternion::setAxisAngle(const AwVector& axis, double angle)
     else
     {
         angle *= 0.5;
-        w = cos(angle);
+        w =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosStored // ELF calls 0835A2E4
+#else
+cos
+#endif
+(angle);
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        // ELF 0835A2F2..0835A336: normalization and axis products use live sine.
+        Real factor = libSin(angle); // ELF calls 0835A2F2
+        if (!equivalent(squaredLength, 1.0))
+        {
+            Real root = squareRoot(wide(squaredLength));
+            if (isNaN(root))
+            {
+                // ELF 0835A338..0835A34C spills sine only on the SQRT fallback.
+                factor = wide(storeDouble(factor));
+                root = wide(sqrt(squaredLength));
+            }
+            factor = div(factor, root);
+        }
+        x = storeDouble(mul(factor, wide(axis.x)));
+        y = storeDouble(mul(factor, wide(axis.y)));
+        z = storeDouble(mul(factor, wide(axis.z)));
+#else
         double factor = sin(angle);
         if (!equivalent(squaredLength, 1.0))
             factor /= sqrt(squaredLength);
         x = factor * axis.x;
         y = factor * axis.y;
         z = factor * axis.z;
+#endif
     }
     return *this;
 }
@@ -102,12 +135,24 @@ bool AwQuaternion::getAxisAngle(AwVector& axis, double& angle) const
 {
     if (!equivalent(w, 1.0))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        // ELF 0835A417..0835A443: double the live acos, spill its sin argument,
+        // then keep reciprocal sine through each axis product's double store.
+        const Real halfAngle = libAcos(clamp(w, -1.0, 1.0)); // ELF calls 0835A417
+        angle = storeDouble(add(halfAngle, halfAngle));
+        const Real inverseSin = div(wide(1), libSin(storeDouble(halfAngle))); // ELF calls 0835A425
+        axis.x = storeDouble(mul(wide(x), inverseSin));
+        axis.y = storeDouble(mul(wide(y), inverseSin));
+        axis.z = storeDouble(mul(inverseSin, wide(z)));
+#else
         const double halfAngle = acos(clamp(w, -1.0, 1.0));
         angle = halfAngle * 2.0;
         const double inverseSin = 1.0 / sin(halfAngle);
         axis.x = x * inverseSin;
         axis.y = y * inverseSin;
         axis.z = z * inverseSin;
+#endif
         return true;
     }
 

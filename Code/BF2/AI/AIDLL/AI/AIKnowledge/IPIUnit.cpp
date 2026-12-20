@@ -13,6 +13,7 @@
 #include "WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIUtils/CustomCurve.h"                          // SCurve::calculate (static)
+#include "../AIUtils/CurveArithmetic.h"
 #include "../AIUtils/checkPointer.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
@@ -122,15 +123,23 @@ float IPIUnit::getAmmo(double time)
 }
 
 // The PE compares the unrounded double result before storing the rounded float. The ELF rounds
-// first; this reconstruction follows the dedicated PE [PLATFORM].
+// first. Each image retains its own comparison width [PLATFORM].
 bool IPIUnit::calculateStrMod(float health)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const float fromAmmo = curve_arithmetic::ammoTerm(SCurve::calculateExtended(m_ammo));
+    const float modifier = curve_arithmetic::unitModifier(SCurve::calculateExtended(health),fromAmmo);
+    const bool changed = modifier != m_strengthMod;
+    m_strengthMod = modifier;
+    return changed;
+#else
     const float fromAmmo =
         static_cast<float>(static_cast<double>(SCurve::calculate(m_ammo)) * 0.5 + 0.25);
     const double modifier = static_cast<double>(SCurve::calculate(health)) * 0.25 + fromAmmo;
     const bool changed = modifier != static_cast<double>(m_strengthMod);
     m_strengthMod = static_cast<float>(modifier);
     return changed;
+#endif
 }
 
 unsigned int IPIUnit::getOccupier(int side)

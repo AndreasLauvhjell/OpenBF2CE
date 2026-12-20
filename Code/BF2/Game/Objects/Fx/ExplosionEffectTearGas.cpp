@@ -1,6 +1,8 @@
 // [INFERRED] path: see header. These empty bodies are retail behavior, not scaffolding.
 #include "ExplosionEffectTearGas.h"
 namespace dice { namespace hfe { namespace world {
+// ELF 0x0812D0B0 / 0x0812D0C0: out-of-line copy, only installs the derived vptr.
+CExplosionEffectTearGas::CExplosionEffectTearGas(const CExplosionEffectTearGas&) = default;
 // ELF 812D0A0 / PE 621150: installs the vptr; neither argument is used.
 CExplosionEffectTearGas::CExplosionEffectTearGas(const Vec3&, const IProjectileObject*) {}
 // ELF destructor pair / PE shared deleting destructor 620750: base destruction only.

@@ -13,8 +13,8 @@ namespace dice {
 namespace hfe {
 
 struct SoundEnvelopePoint;            // 3 floats / 12 bytes; defined by SoundObjectTemplate.cpp
-// Quality values: 2 low, 1 medium, 0 high/ultra-high. [UNRESOLVED] Enumerator names.
-enum SoundQuality { SoundQuality_UNRECOVERED = 0 };
+// ELF qualityToString 0x083D6AC0: 0 high, 1 medium, 2 low. Enumerator names [INFERRED].
+enum SoundQuality { SoundQuality_High = 0, SoundQuality_Medium = 1, SoundQuality_Low = 2 };
 class ISound;                         // below
 class ISoundNode;                     // parameter-only [UNRESOLVED]
 class ISoundEvaluator;                // parameter-only [UNRESOLVED]

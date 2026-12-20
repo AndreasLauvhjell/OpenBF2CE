@@ -821,7 +821,7 @@ static void run(void (*check)(bool, const char*))
     call("objectTemplate", "updateAll"); call("editor", "updateAllTemplates");
     call("objectTemplate", "update"); call("editor", "updateTemplate");
     reloads(classes, templates, objects, files, receiver);
-    stops([] { call("editor", "saveAllUsedTemplates", {"used.con"}); }, "[FRONTIER] dice::hfe::tool::ObjectTemplateAdm::saveAllUsedTemplates");
+    // Successful enumeration is covered by used_template_paths_runtime.py.
     files->refuse = true;
     verify(call("editor", "saveAllUsedTemplates", {"refused.con"}) == "0", "used templates preserves open refusal");
     files->refuse = false;

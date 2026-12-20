@@ -41,6 +41,9 @@ Bf2EditNode::~Bf2EditNode() { releaseEditNodeName(m_name); }
 // BF2.exe 0x007D1000
 TypeDescriptor* Bf2EditNode::getClassType()
 {
+    // BF2.exe 0x007D0EB0 addInstance.
+    // BF2.exe 0x007D0EC0 removeInstance.
+    // BF2.exe 0x007D0ED0 getInstanceCount.
     static ClassTypeDescriptor<Bf2EditNode, BfEditNode> type("dice::meme::Bf2EditNode");
     return &type;
 }

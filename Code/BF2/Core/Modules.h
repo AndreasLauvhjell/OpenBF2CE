@@ -95,6 +95,7 @@ class AIInterfaceModule : public IModule
 {
 public:
     // Born with one reference - see the note on BF2_MODULE. Refcount at +0x04.
+    // BF2.exe 0x00801410; +0x08 remains uninitialized.
     AIInterfaceModule() : m_refCount(1), m_needsConsoleRegister(true) {}
     virtual void  addRef();
     virtual int   getRef();

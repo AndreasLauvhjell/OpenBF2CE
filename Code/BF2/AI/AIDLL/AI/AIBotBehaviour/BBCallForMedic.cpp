@@ -6,6 +6,7 @@
 #include "BBCallForMedic.h"
 
 #include "../AIUtils/CustomCurve.h"
+#include "../AIUtils/CurveArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotBehaviourPattern/BBPCallForMedic.h"
 #include "../AIKnowledge/AIInformationGrid.h"
@@ -135,7 +136,11 @@ float BBCallForMedic::calculateUrgency(Bot* bot, bool evaluate, float)
         if (ratio > 1.0f)
             ratio = 1.0f;
         const unsigned int index = bot->getBotId();
+#if DEDICATED && !defined(_MSC_VER)
+        m_urgency[index]=curve_arithmetic::complement(SCurve::calculateExtended(ratio)); // ELF 001FFE2F..001FFE3A
+#else
         m_urgency[index] = 1.0f - SCurve::calculate(ratio);
+#endif
     }
     else
         m_urgency[bot->getBotId()] = 0.0f;

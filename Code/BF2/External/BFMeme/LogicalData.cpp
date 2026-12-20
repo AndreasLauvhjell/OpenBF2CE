@@ -14,6 +14,9 @@ LogicalData::~LogicalData() {}                            // 835D40; only Data o
 TypeDescriptor* LogicalData::getClassType()
 {
     // Complete eight-slot metadata; independent static counterA39998.
+    // BF2.exe 0x0082EA10 addInstance.
+    // BF2.exe 0x0082EA20 removeInstance.
+    // BF2.exe 0x0082EA30 getInstanceCount.
     static ClassTypeDescriptor<LogicalData, Data> type("dice::meme::LogicalData");
     return &type;
 }
@@ -48,8 +51,21 @@ int LogicalData::getCharacter(System* system, int character)
     // The virtual sample occurs for every character, even an invalid index.
     // Zero selects false; nonzero and unordered samples select true.
     const bool value = getFloat(system) != 0.0f;
-    if (static_cast<unsigned int>(character) >= (value ? 4u : 5u)) return 0;
-    return (value ? "true" : "false")[character];
+    return value ? trueCharacter(character) : falseCharacter(character);
+}
+
+// BF2.exe 0x0082E600.
+int LogicalData::falseCharacter(int character)
+{
+    if (static_cast<unsigned int>(character) >= 5u) return 0;
+    return "false"[character];
+}
+
+// BF2.exe 0x0082E660.
+int LogicalData::trueCharacter(int character)
+{
+    if (static_cast<unsigned int>(character) >= 4u) return 0;
+    return "true"[character];
 }
 
 #if defined(_M_IX86)

@@ -7,6 +7,7 @@
 
 #include <set>
 #include <vector>
+#include "../../../../../Platform/AIExtendedReturn.h"
 
 #include "../../Main/AIPathfindingSearchTypes.h"   // QTPath, nodeStatus
 
@@ -93,10 +94,10 @@ public:
     // Clears the per-search additional goals and the smoothing flag.
     void returnReset();
     bool updateNode(QTSearchNode* parent, QTSearchNode* existing, unsigned int maxDepth);
-    float calculateCost(QTSearchNode* from, QTSearchNode* to, const Vec3& entry) const;
-    float calculateCostBetweenPolygons(unsigned int fromPolygon, const Vec3& from,
+    bf2x87::AIExtendedReturn calculateCost(QTSearchNode* from, QTSearchNode* to, const Vec3& entry) const;
+    bf2x87::AIExtendedReturn calculateCostBetweenPolygons(unsigned int fromPolygon, const Vec3& from,
                                        unsigned int toPolygon, const Vec3& to) const;
-    float calculateHeuristicCost(float cost, const Vec3& position) const;
+    bf2x87::AIExtendedReturn calculateHeuristicCost(float cost, const Vec3& position) const;
     void buildPath(QTPath& path, QTSearchNode* goal);
     float calculateCostOfPath(const QTPath& path) const;
     void calculateEntryPoint(Vec3& entry, unsigned short edge, QTSearchNode* node);

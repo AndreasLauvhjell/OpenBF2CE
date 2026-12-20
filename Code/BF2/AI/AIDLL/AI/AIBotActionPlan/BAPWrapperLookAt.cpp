@@ -15,6 +15,7 @@
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/AIDllFrontier.h"
+#include "../AIUtils/WrapperArithmetic.h"
 
 #include <cmath>
 
@@ -84,16 +85,24 @@ bool BAPWrapperLookAt::execute(Bot* bot, bool& ok, bool& done)
 
     const Mat4& t = target->getTransformation();
     const Vec3& l = sensed->m_seenPosition;
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 point=wrapper_arithmetic::worldPoint(t,l);
+#else
     const Vec3 point = bapinline::vec3(t.m[8] * l.z + t.m[0] * l.x + t.m[4] * l.y + t.m[12],
                                        t.m[1] * l.x + t.m[5] * l.y + t.m[9] * l.z + t.m[13],
                                        l.y * t.m[6] + l.x * t.m[2] + l.z * t.m[10] + t.m[14]);
+#endif
     Vec3 dir;
     if (!m_lead) {
         m_lookPoint->m_value = point;
         if (!m_lookDirection)
             return true;
+#if DEDICATED && !defined(_MSC_VER)
+        dir=wrapper_arithmetic::direction(point,self->getPosition());
+#else
         dir = bapinline::sub(point, self->getPosition());
         bapinline::normalize(dir);
+#endif
     } else {
         IPIMobile* targetMobile = target->getMobile();
         IPIArmament* armament = self->getArmament();
@@ -103,7 +112,11 @@ bool BAPWrapperLookAt::execute(Bot* bot, bool& ok, bool& done)
         const bool haveSpeed = armament->getProjectileSpeed(projSpeed);
         Vec3 projPos = bapinline::vec3(0.0f, 0.0f, 0.0f);
         armament->getProjectilePosition(projPos);
+#if DEDICATED && !defined(_MSC_VER)
+        const bf2x87::Real speedLen=wrapper_arithmetic::magnitude(projSpeed); // ELF SQRTF fallback 001FAD0F
+#else
         const float speedLen = std::sqrt(projSpeed.z * projSpeed.z + projSpeed.y * projSpeed.y + projSpeed.x * projSpeed.x);
+#endif
         const Vec3 from = (speedLen == 0.0f || !haveSpeed) ? bapinline::vec3(origin.m[12], origin.m[13], origin.m[14])
                                                            : projPos;
         Vec3 rel = bapinline::sub(point, from);
@@ -111,11 +124,23 @@ bool BAPWrapperLookAt::execute(Bot* bot, bool& ok, bool& done)
         Vec3 targetVelocity = bapinline::vec3(0.0f, 0.0f, 0.0f);
         if (targetMobile)
             targetVelocity = targetMobile->getSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+        if (wrapper_arithmetic::magnitude(projSpeed)==bf2x87::wide(0)) { // ELF SQRTF fallback 001FAD00
+#else
         if (std::sqrt(projSpeed.z * projSpeed.z + projSpeed.y * projSpeed.y + projSpeed.x * projSpeed.x) == 0.0f) {
+#endif
             projSpeed.x = camera->m[8] * 20.0f;
             projSpeed.y = camera->m[9] * 20.0f;
             projSpeed.z = camera->m[10] * 20.0f;
         }
+#if DEDICATED && !defined(_MSC_VER)
+        bf2x87::Real closing=wrapper_arithmetic::closing(projSpeed,targetVelocity); // ELF SQRTF fallback 001FACF1
+        const bf2x87::Real distance=wrapper_arithmetic::magnitude(rel); // ELF SQRTF fallback 001FACDA
+        if (bf2x87::isNaN(distance)) closing=bf2x87::wide(bf2x87::store(closing)); // ELF 001FACD1 spills across sqrtf.
+        const bf2x87::Real flight=distance/closing;
+        if (bf2x87::wide(2.5f)>flight) wrapper_arithmetic::lead(rel,targetVelocity,flight);
+        const float rise=bf2x87::store(distance*bf2x87::wide(.05f)); // ELF 001FAB03..001FAB0F precedes the camera callback.
+#else
         const float closing = std::sqrt((projSpeed.z - targetVelocity.z) * (projSpeed.z - targetVelocity.z)
                                         + (projSpeed.x - targetVelocity.x) * (projSpeed.x - targetVelocity.x)
                                         + (projSpeed.y - targetVelocity.y) * (projSpeed.y - targetVelocity.y));
@@ -126,14 +151,24 @@ bool BAPWrapperLookAt::execute(Bot* bot, bool& ok, bool& done)
             rel.z = targetVelocity.z * flight + rel.z;
             rel.y = rel.y + 0.0f;
         }
+#endif
         camera = &self->getControlInfo()->getCameraTransformation();
         if (self->isOfType(ITSoldier))
+#if DEDICATED && !defined(_MSC_VER)
+            rel.y=bf2x87::store(bf2x87::wide(rise)+bf2x87::wide(rel.y));
+#else
             rel.y = distance * 0.05f + rel.y;
+#endif
         m_lookPoint->m_value = bapinline::vec3(rel.x + camera->m[12], rel.y + camera->m[13], rel.z + camera->m[14]);
         if (!m_lookDirection)
             return true;
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3& position=self->getPosition(); // ELF 001FAB92 precedes reloading m_lookPoint.
+        dir=wrapper_arithmetic::direction(m_lookPoint->m_value,position);
+#else
         dir = bapinline::sub(m_lookPoint->m_value, self->getPosition());
         bapinline::normalize(dir);
+#endif
     }
     m_lookDirection->m_value = dir;
     return true;

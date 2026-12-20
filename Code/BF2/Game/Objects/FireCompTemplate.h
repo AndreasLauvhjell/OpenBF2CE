@@ -76,10 +76,14 @@ public:
     void setIgnoreFireButton(io::PlayerInputMap input) { m_ignoreFireButton = input; }
     io::PlayerInputMap getIgnoreFireButton() const { return m_ignoreFireButton; }
 
+#if !DEDICATED
+    void setProjectileStartPosition(Math::Vec3 position);
+#else
     void setProjectileStartPosition(const Math::Vec3& position)
     {
         m_projectileStartPosition = position;
     }
+#endif
     const Math::Vec3& getProjectileStartPosition() const { return m_projectileStartPosition; }
 
     void setProjectileStartRotation(const Math::Vec3& rotation)

@@ -27,7 +27,7 @@ def declarations(name):
 def generate(out):
     evidence = []
     for path, pattern, count in [
-        (ENTITY / 'AIStrategicArea.cpp', r'^float AIStrategicArea::gravity\([^)]*\)\s*\{[\s\S]*?^}', 3),
+        (ENTITY / 'AIStrategicArea.cpp', r'^CoordinateScalar AIStrategicArea::gravity\([^)]*\)\s*\{[\s\S]*?^}', 3),
         (CODE / 'BF2/Math/Vec3.cpp', r'^void vec3ToVec2XZ\([^)]*\)\s*\{[\s\S]*?^}', 1),
     ]:
         source = path.read_text(encoding='utf-8')

@@ -45,7 +45,7 @@ MapList* mapList = MapList::instance();
 
 // Writes maplist.append commands to the configured file and releases its stream.
 // Returns false without a path/stream or if the write count differs from text size.
-// Map size is formatted as a short.
+// Map size is zero-extended before decimal formatting (ELF 0x08061336/0x08061346).
 bool MapList::save() const
 {
     if (m_configFile.empty())
@@ -84,43 +84,62 @@ int MapList::getIndexFromName(const std::string& name) const
 // Wire block: u16 entry count, u16 current index, then length-prefixed name and
 // game-mode bytes plus u16 map size per entry. Values use raw host order.
 // Mutations invalidate the cached buffer; the next read rebuilds it at exact size.
+} // namespace hfe
+} // namespace dice
 namespace {
-inline void write_raw(unsigned char*& p, unsigned short v)
+// ELF 0x08060630.
+void write_raw(unsigned char*& p, unsigned short v)
 {
     *reinterpret_cast<unsigned short*>(p) = v;
     p += 2;
 }
-inline void write_raw(unsigned char*& p, const void* src, unsigned int n)
+// ELF 0x080605F0.
+void write_raw(unsigned char*& p, const void* src, unsigned int n)
 {
     memcpy(p, src, n);
     p += n;
 }
-inline void write_raw(unsigned char*& p, const std::string& s)
+// ELF 0x080606B0: c_str materializes the terminator before the byte copy.
+void write_raw(unsigned char*& p, const std::string& s)
 {
     const unsigned short length = static_cast<unsigned short>(s.length());
     write_raw(p, length);
-    write_raw(p, s.data(), length);
+    write_raw(p, s.c_str(), length);
 }
 
 // Reads host-order scalars and length-prefixed strings without bounds checks; advances the input pointer.
-inline void read_raw(const unsigned char*& p, unsigned short& v)
+// ELF 0x08060650.
+void read_raw(unsigned char const*& p, unsigned short* v)
 {
-    v = *reinterpret_cast<const unsigned short*>(p);
+    *v = *reinterpret_cast<const unsigned short*>(p);
     p += 2;
 }
-inline void read_raw(const unsigned char*& p, short& v)
+// ELF 0x08060670. No retail caller; inline suppresses unused-function warnings
+// while retaining the anonymous namespace's internal linkage for replay access.
+inline void write_raw(unsigned char*& p, short v)
 {
-    v = *reinterpret_cast<const short*>(p);
+    *reinterpret_cast<short*>(p) = v;
     p += 2;
 }
-inline void read_raw(const unsigned char*& p, std::string& s)
+
+// ELF 0x08060690. Also unused in retail; same internal-linkage spelling as above.
+inline void read_raw(unsigned char const*& p, short* v)
+{
+    *v = *reinterpret_cast<const short*>(p);
+    p += 2;
+}
+// ELF 0x08060710.
+void read_raw(unsigned char const*& p, std::string* s)
 {
     unsigned short length = 0;
-    read_raw(p, length);
-    s.assign(reinterpret_cast<const char*>(p), length);
+    read_raw(p, &length);
+    *s = std::string(reinterpret_cast<const char*>(p), length);
     p += length;
 }
 } // namespace
+
+namespace dice {
+namespace hfe {
 
 unsigned char* MapList::generateDataBlock() const
 {
@@ -137,7 +156,7 @@ unsigned char* MapList::generateDataBlock() const
     {
         write_raw(p, it->name);
         write_raw(p, it->gameMode);
-        write_raw(p, static_cast<unsigned short>(it->mapSize));
+        write_raw(p, it->mapSize);
     }
     return block;
 }
@@ -152,15 +171,15 @@ void MapList::updateFromDataBlock(const unsigned char* data, unsigned int /*size
     const unsigned char* p = data;
     unsigned short count      = 0;
     unsigned short currentMap = 0;
-    read_raw(p, count);
-    read_raw(p, currentMap);
+    read_raw(p, &count);
+    read_raw(p, &currentMap);
 
     for (unsigned short i = 0; i < count; ++i)
     {
         Entry entry;
-        read_raw(p, entry.name);
-        read_raw(p, entry.gameMode);
-        read_raw(p, entry.mapSize);
+        read_raw(p, &entry.name);
+        read_raw(p, &entry.gameMode);
+        read_raw(p, &entry.mapSize);
         m_entries.push_back(entry);
     }
 
@@ -363,10 +382,10 @@ bool MapList::checkIfValidEntry(const std::string& mapName, const std::string& g
 bool MapList::appendEntry(const std::string& name, const std::string& gameMode,
                           int mapSize, bool modifiableOverride)
 {
-    short clamped = 0;
+    unsigned short clamped = 0;
     if (mapSize >= 0)
     {
-        clamped = (short)mapSize;
+        clamped = static_cast<unsigned short>(mapSize);
         if (mapSize >= 65)
             clamped = 64;
     }
@@ -399,10 +418,10 @@ bool MapList::appendEntry(const std::string& name, const std::string& gameMode,
 bool MapList::insertEntry(int idx, const std::string& name, const std::string& gameMode,
                           int mapSize, bool modifiableOverride)
 {
-    short clamped = 0;
+    unsigned short clamped = 0;
     if (mapSize >= 0)
     {
-        clamped = (short)mapSize;
+        clamped = static_cast<unsigned short>(mapSize);
         if (mapSize >= 65)
             clamped = 64;
     }

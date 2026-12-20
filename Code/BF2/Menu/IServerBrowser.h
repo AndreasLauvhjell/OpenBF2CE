@@ -60,6 +60,7 @@ struct ServerBrowserEntry
     float       fps;                // +268  "bf2_fps"
     int         hostPort;           // +272  "hostport" - the game port SwiffHost::joinServer reads (record +276)
     bool        plasma;             // +276  qr2 key 77 "bf2_plasma" != 0
+    // BF2.exe 0x00482190. Eight default strings and every scalar/flag agree in declaration order.
     ServerBrowserEntry()
         : queryPort(0), privateQueryPort(0), ping(0), numPlayers(0), maxPlayers(0), reservedSlots(0),
           password(false), field140(0), dedicated(false), ranked(false), antiCheat(false),

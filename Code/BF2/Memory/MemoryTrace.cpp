@@ -14,6 +14,16 @@
 
 #include "MemoryInternal.h"
 
+namespace {
+// ELF 0x08051210 tail-calls pthread_self; encoded TU is Memory/TraceInfoManager.cpp.
+// PE 0x100029D0 tail-calls GetCurrentThreadId (inlined at 0x10002BE4/0x10002C24).
+// [INFERRED] placement in this tree's MemoryTrace.cpp split.
+dice::hfe::memory::ThreadId get_current_thread_id()
+{
+    return dice::hfe::memory::currentThreadId();
+}
+}
+
 #if defined(_WIN32)
 #  define bf2MemoryStricmp _stricmp
 #else
@@ -147,7 +157,7 @@ void pushMemoryTrace(int& id, const char* name)
         return;
     ++g_traceStackTop;
     g_traceStack[g_traceStackTop].id = id;
-    g_traceStack[g_traceStackTop].thread = currentThreadId();
+    g_traceStack[g_traceStackTop].thread = ::get_current_thread_id();
 }
 
 // PE 0x10002C00. Closes the innermost scope when it is `id`'s on the calling thread. An empty stack
@@ -158,7 +168,7 @@ void popMemoryTrace(int id)
         g_traceStackTop = 0;
         return;
     }
-    if (g_traceStack[g_traceStackTop].id == id && g_traceStack[g_traceStackTop].thread == currentThreadId()) {
+    if (g_traceStack[g_traceStackTop].id == id && g_traceStack[g_traceStackTop].thread == ::get_current_thread_id()) {
         g_traceStack[g_traceStackTop].id = -1;
         --g_traceStackTop;
     }

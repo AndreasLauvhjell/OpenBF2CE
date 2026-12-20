@@ -1,6 +1,8 @@
 // Light state, attenuation, projection, and shadow queries.
 
 #include "LightSource.h"
+#include "LightDirectionArithmetic.h"
+#include "../ObjectTickArithmetic.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -149,6 +151,7 @@ LightSource::LightSource(const LightSourceTemplate* objectTemplate)
 }
 
 // / 0x82B0550 / 0x82B0580: the two vptrs re-seated, then ~Object.
+// BF2.exe 0x0067DBE0; bf2_w32ded.exe 0x006286F0; ELF 0x082B0550.
 LightSource::~LightSource()
 {
 }
@@ -234,12 +237,27 @@ void LightSource::handleFrameUpdate(float)
     {
         // [PLATFORM] Scale by the CRT generator's RAND_MAX (bf2crt) to preserve the full [0, 1] flicker range.
         const float r = static_cast<float>(bf2crt::rand()) * (1.0f / bf2crt::kRandMax);
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 082B095F/96D: first getter stored, then second getter, then the shared factor.
+        const float first=m_template->getAttenuationRange1();
+        const float second=m_template->getAttenuationRange2();
+        const auto factor=object_tick_arithmetic::flickerFactor(r,flicker);
+        const auto firstRange=bf2x87::mul(bf2x87::wide(first),factor);
+        const auto secondRange=bf2x87::mul(bf2x87::wide(second),factor);
+        m_attenuationRange1=bf2x87::store(firstRange);
+        m_attenuationRange2=bf2x87::store(secondRange);
+#else
         m_attenuationRange1 = m_template->getAttenuationRange1() * ((r - 1.0f) * flicker + 1.0f);   // +0x148
         m_attenuationRange2 = m_template->getAttenuationRange2() * ((r - 1.0f) * flicker + 1.0f);   // +0x14C
+#endif
     }
+#if DEDICATED && !defined(_MSC_VER)
+    object_tick_arithmetic::scaleRanges(m_attenuationRange1,m_attenuationRange2,m_attenuationIntensity);
+#else
     const float scaledRange2 = m_attenuationIntensity * m_attenuationRange2;
     m_attenuationRange1 = m_attenuationRange1 * m_attenuationIntensity;
     m_attenuationRange2 = scaledRange2;
+#endif
     if (m_template->getAffectingType() == 1 && m_enabled)
     {
         if (++m_frameCounter > 1)                                // +0x180
@@ -282,6 +300,11 @@ void LightSource::setRelativeTransformation(const Mat4& m)
 // left alone; degenerate -> zero); the light and absolute-direction dirty flags raised.
 void LightSource::setDirection(const Vec3& direction)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 082B09E6..082B0AA9: input copies do not round the live square sum;
+    // only squared-minus-one spills before the ordered tests and live reciprocal.
+    light_direction_arithmetic::set(m_direction,direction);
+#else
     m_direction = direction;                                     // +0x130
     const auto x = bf2x87::wide(m_direction.x);
     const auto y = bf2x87::wide(m_direction.y);
@@ -311,6 +334,7 @@ void LightSource::setDirection(const Vec3& direction)
             m_direction.x = m_direction.y = m_direction.z = 0.0f;
         }
     }
+#endif
     m_lightDirty = true;                                         // +0x380
     m_absoluteDirectionDirty = true;                             // +0x382
 }
@@ -387,11 +411,19 @@ const Vec3& LightSource::getSpecColor() const         { return m_specColor; }
 void LightSource::setHDRIntensity(float intensity)    { m_hdrIntensity = intensity; }
 float LightSource::getHDRIntensity() const            { return m_hdrIntensity; }
 
+// BF2.exe 0x0067E0E0; dedicated PE 0x00628040; ELF 0x082B1010.
 void LightSource::setConeAngle1(float degrees)
 {
     if (degrees > 180.0f)
     {
+#if !DEDICATED || defined(_WIN32)
+        // [PLATFORM] Client 0x0067E132/0x0067E142; dedicated 0x00628092/0x006280A2.
+        Debug message(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 335);
+        const std::string& name = getName();
+        message << "Light " << name << " coneAngle1>180, capped to 180.";
+#else
         reportLightCap(*this, 335, " inner cone angle exceeds its limit of 180 degrees.");
+#endif
         degrees = 180.0f;
     }
     m_coneAngle1 = degrees;                                      // +0x16C
@@ -403,11 +435,19 @@ void LightSource::setConeAngle1(float degrees)
 float LightSource::getConeAngle1() const     { return m_coneAngle1; }
 float LightSource::getConeAngleRads1() const { return m_coneAngleRads1; }    // +0x170
 
+// BF2.exe 0x0067E1B0; dedicated PE 0x00628110; ELF 0x082B1190.
 void LightSource::setConeAngle2(float degrees)
 {
     if (degrees > 180.0f)
     {
+#if !DEDICATED || defined(_WIN32)
+        // [PLATFORM] Client 0x0067E202/0x0067E212; dedicated 0x00628164/0x00628174.
+        Debug message(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 360);
+        const std::string& name = getName();
+        message << "Light " << name << " coneAngle2 >180, capped to 180.";
+#else
         reportLightCap(*this, 360, " outer cone angle exceeds its limit of 180 degrees.");
+#endif
         degrees = 180.0f;
     }
     m_coneAngle2 = degrees;                                      // +0x174

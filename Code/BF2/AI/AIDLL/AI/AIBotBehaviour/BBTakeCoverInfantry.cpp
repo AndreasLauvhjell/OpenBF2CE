@@ -2,6 +2,8 @@
 
 #include "BBTakeCoverInfantry.h"
 #include "../AIUtils/CustomCurve.h"
+#include "../AIUtils/CurveArithmetic.h"
+#include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIBot/SensedObject.h"
@@ -212,7 +214,11 @@ float BBTakeCoverInfantry::calculateUrgency(Bot* bot, bool evaluate, float /*sca
         const float distance = vehiclecontrol::distanceVec3(selfPosition, fire->getTarget());
         const float divisor = distance <= 0.0f ? 0.1f : distance;
         const float attenuation = clampCoverWeight(4.0f / divisor);
+#if DEDICATED && !defined(_MSC_VER)
+        float strength=squad_tick_arithmetic::attenuatedFire(fire->getBattleStrength(strengthType),attenuation); // ELF 002226D2..002226E9
+#else
         float strength = fire->getBattleStrength(strengthType) * attenuation * 15.0f;
+#endif
         m_lastIncomingFireTime = fire->getTime();
         if (fire->isDirect()) strength += strength;
         sums[first] += strength;
@@ -287,11 +293,21 @@ float BBTakeCoverInfantry::calculateUrgency(Bot* bot, bool evaluate, float /*sca
             }
         }
         else if (sensedObject->m_flags & 1)
+#if DEDICATED && !defined(_MSC_VER)
+            strength=bf2x87::store((information->getSecurity()*bf2x87::wide(unit->getBattleStrengths()[strengthType]))
+                /bf2x87::wide(distance)); // ELF 0022358F..002235B2: the security copy does not pop.
+#else
             strength = information->getSecurity() * unit->getBattleStrengths()[strengthType] / distance;
+#endif
         if ((sensedObject->m_flags & 3) && weapon)
         {
             if (distance >= weapon->getMaxRange()) continue;
+#if DEDICATED && !defined(_MSC_VER)
+            const float argument=bf2x87::store(bf2x87::wide(distance)/bf2x87::wide(weapon->getMaxRange())); // ELF 002235EA..002235F0
+            strength=curve_arithmetic::coveredStrength(SCurve::calculateExtended(argument),strength); // ELF 002235F3..00223604
+#else
             strength *= 1.0f - SCurve::calculate(distance / weapon->getMaxRange());
+#endif
         }
         if (bot->isOrderedObject(handle, this))
         {

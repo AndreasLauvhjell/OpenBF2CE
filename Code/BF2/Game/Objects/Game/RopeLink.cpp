@@ -5,8 +5,11 @@
 #include "RopeLink.h"
 
 #include "GrapplingHookRope.h"
+#include "ZiplineCollisionArithmetic.h"
+#include "ObjectMotionArithmetic.h"
 #include "../TemplateLeaves.h"
 #include "../../../Core/Ids.h"
+#include "../../../Physics/MomentArithmetic.h"
 
 #include <cmath>
 
@@ -27,6 +30,7 @@ RopeLink::RopeLink(const RopeLinkTemplate* objectTemplate)
 }
 
 // /0x81A5100/0x81A5130: no owned tail state.
+// BF2.exe 0x005FFF40; dedicated PE 0x0059F0B0; ELF D0 0x081A5130.
 RopeLink::~RopeLink()
 {
 }
@@ -34,6 +38,10 @@ RopeLink::~RopeLink()
 // . Explicit components preserve the shipped subtraction, half-scale, then add.
 Vec3 RopeLink::getMidpoint()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081A519B..081A51EA: difference and half-step stay live to the final sum.
+    return moment_arithmetic::ropeMidpoint(m_startParticle->m_position,m_endParticle->m_position);
+#else
     Vec3 midpoint;
     midpoint.x = (m_endParticle->m_position.x - m_startParticle->m_position.x) * 0.5f
                + m_startParticle->m_position.x;
@@ -42,6 +50,7 @@ Vec3 RopeLink::getMidpoint()
     midpoint.z = (m_endParticle->m_position.z - m_startParticle->m_position.z) * 0.5f
                + m_startParticle->m_position.z;
     return midpoint;
+#endif
 }
 
 // . Hook links place their model 60 percent along the segment and retain its forward
@@ -57,6 +66,11 @@ void RopeLink::setTransformation()
         end.z - start.z
     };
     Vec3 direction = rawDirection;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081A521D..081A5280 computes a discarded root from live differences.
+    (void)traversal_arithmetic::root(object_motion_arithmetic::squaredDifference(end,start)); // ELF SQRTF 081A5669
+    direction=zipline_collision_arithmetic::normal(direction); // ELF SQRTF 081A564F
+#else
     const float lengthSquared = direction.x * direction.x +
                                 direction.y * direction.y +
                                 direction.z * direction.z;
@@ -75,20 +89,35 @@ void RopeLink::setTransformation()
             direction.x = direction.y = direction.z = 0.0f;
         }
     }
+#endif
 
     Mat4 transformation = Mat4::getIdentity();
     if (getTemplate()->getClassID() == CID_HookLinkTemplate)
     {
         static const float percent = 0.6f; // ds:0x8987DA4
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        transformation.m[12]=store(add(mul(wide(rawDirection.x),wide(percent)),wide(start.x)));
+        transformation.m[13]=store(add(mul(wide(rawDirection.y),wide(percent)),wide(start.y)));
+        transformation.m[14]=store(add(mul(wide(percent),wide(rawDirection.z)),wide(start.z)));
+#else
         transformation.m[12] = start.x + rawDirection.x * percent;
         transformation.m[13] = start.y + rawDirection.y * percent;
         transformation.m[14] = start.z + rawDirection.z * percent;
+#endif
     }
     else
     {
+#if DEDICATED && !defined(_MSC_VER)
+        using namespace bf2x87;
+        transformation.m[12]=store(add(mul(wide(rawDirection.x),wide(0.5f)),wide(start.x)));
+        transformation.m[13]=store(add(mul(wide(rawDirection.y),wide(0.5f)),wide(start.y)));
+        transformation.m[14]=store(add(mul(wide(0.5f),wide(rawDirection.z)),wide(start.z)));
+#else
         transformation.m[12] = start.x + rawDirection.x * 0.5f;
         transformation.m[13] = start.y + rawDirection.y * 0.5f;
         transformation.m[14] = start.z + rawDirection.z * 0.5f;
+#endif
         direction.x *= -1.0f;
         direction.y *= -1.0f;
         direction.z *= -1.0f;
@@ -139,6 +168,7 @@ void RopeLink::setTransformation()
 }
 
 // deliberately no null guard.
+// BF2.exe 0x005FFEC0: tail forward through the Rope at +154.
 void RopeLink::setAwake()
 {
     m_rope->setAwake();

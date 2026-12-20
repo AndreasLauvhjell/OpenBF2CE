@@ -7,6 +7,7 @@
 #include "../../Game/Objects/Object.h"
 #include "../../Game/Objects/GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../Game/Objects/ObjectLayoutAccess.h"
+#include "../../Game/Objects/ActiveObjectArithmetic.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/IGameLogic.h"
 #include "../../Geom/IGeometryTemplate.h"
@@ -14,6 +15,7 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Core/StringUtil.h"
 #include "ObjectManager.h"
+#include "GroundContactArithmetic.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
@@ -21,6 +23,7 @@
 #include "../../Physics/ResponsePhysicsManager.h"
 #include "../../Physics/ICollisionMesh.h"          // checkIfObjectIntersects
 #include "../../Physics/IPhysicsNode.h"
+#include "../../Physics/MomentArithmetic.h"
 #include "../../Physics/IResponsePhysics.h"        // checkIfObjectIntersectsSoldier
 #include "../../Physics/HeightmapCluster.h"        // isObjectCloseToGround
 #include "ObjectPredicator.h"                    // getChilds' two predicators
@@ -185,16 +188,19 @@ void mergeBoundingEndpoints(LocalBoundingBox*& box, const Vec3& minimum, const V
     setBoundingEndpoints(box, mergedMinimum, mergedMaximum);
 }
 
-void updateDescendantFlags(IObject* object, unsigned int set, unsigned int clear)
+// ELF 0x08307A50.
+void uf_recurseHelper(IObject* object, unsigned int set, unsigned int clear)
 {
-    for (IObject* child = object->getChild(); child; child = child->getSibling())
+    for (IObject* child = object->getChild(); child;
+         child = object_detail::LayoutAccess::sibling(child))
     {
         child->updateFlags(set, clear);
-        updateDescendantFlags(child, set, clear);
+        uf_recurseHelper(child, set, clear);
     }
 }
 
-void updateDirectChildrenFlags(IObject* object, unsigned int set, unsigned int clear)
+// ELF 0x08307A00.
+void uf_childrenHelper(IObject* object, unsigned int set, unsigned int clear)
 {
     for (IObject* child = object->getChild(); child;
          child = object_detail::LayoutAccess::sibling(child))
@@ -322,9 +328,15 @@ bool checkIfObjectIntersects(ICollisionMesh* mesh, const Mat4& transform, IObjec
     {
         const float* v = static_cast<const float*>(mesh->getVertexVector(1)) + 3 * i;   // slot 17, re-fetched per vertex as shipped
         Vec3 rayDelta;
+#if DEDICATED && !defined(_MSC_VER)
+        rayDelta.x=active_object_arithmetic::vertexComponent(transform.m[0],transform.m[4],transform.m[8],v);
+        rayDelta.y=active_object_arithmetic::vertexComponent(transform.m[1],transform.m[5],transform.m[9],v);
+        rayDelta.z=active_object_arithmetic::vertexComponent(transform.m[2],transform.m[6],transform.m[10],v);
+#else
         rayDelta.x = transform.m[4] * v[1] + transform.m[0] * v[0] + transform.m[8] * v[2];
         rayDelta.y = transform.m[5] * v[1] + transform.m[1] * v[0] + transform.m[9] * v[2];
         rayDelta.z = transform.m[6] * v[1] + transform.m[2] * v[0] + transform.m[10] * v[2];
+#endif
         if (objectMesh->getDistance(2, false, objectToWorld, worldToObject, rayStart, rayDelta,
                                     hitNormal, hitPosition, planeDist, along, &material,
                                     reinterpret_cast<CollisionFaceInfo*>(&faceInfoStorage), true, false))
@@ -380,6 +392,11 @@ bool _checkIfObjectIntersectsSoldier(IObject* object, IObject* soldier, bool ext
     ICollisionMesh* const objectMesh = static_cast<ICollisionMesh*>(
         object_detail::LayoutAccess::collisionMesh(object));                    // +0x40, unchecked
 
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 center,sweep;
+    active_object_arithmetic::soldierSweep(objectToWorld.m[13],
+        *reinterpret_cast<const Vec3*>(&soldierToWorld.m[12]),extendToObjectHeight,center,sweep);
+#else
     const float bottom = extendToObjectHeight
                        ? std::min(-1.0f, objectToWorld.m[13] - soldierToWorld.m[13])
                        : 1.0f;
@@ -395,6 +412,7 @@ bool _checkIfObjectIntersectsSoldier(IObject* object, IObject* soldier, bool ext
     center.x = soldierToWorld.m[12] + offset.x;
     center.y = soldierToWorld.m[13] + offset.y;
     center.z = soldierToWorld.m[14] + offset.z;
+#endif
 
     return objectMesh->getDistanceToSphere(2, true, objectToWorld, worldToObject, center, sweep,
                                            g_soldierRadius, hitNormals, hitPositions,
@@ -859,14 +877,14 @@ void Object::updateFlags(unsigned int set, unsigned int clear)
         setTransformationIsDirty(this);
 
     if ((newlySet & 8u) != 0)
-        updateDirectChildrenFlags(this, 0x10u, 0);
+        uf_childrenHelper(this, 0x10u, 0);
     else if ((newlyCleared & 8u) != 0)
-        updateDirectChildrenFlags(this, 0, 0x10u);
+        uf_childrenHelper(this, 0, 0x10u);
 
     if ((newlySet & 0x10u) != 0)
-        updateDirectChildrenFlags(this, 0x10u, 0);
+        uf_childrenHelper(this, 0x10u, 0);
     else if ((newlyCleared & 0x10u) != 0 && (m_flags & 8u) == 0)
-        updateDirectChildrenFlags(this, 0, 0x10u);
+        uf_childrenHelper(this, 0, 0x10u);
 
     if (!m_parent)
     {
@@ -1067,9 +1085,15 @@ bool isObjectCloseToGround(IObject* object, Vec3& outNormal, float margin)
     const float radius = object->getPhysicBoundingRadius();      // slot +0x98
 
     unsigned char material = 0;
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real height = static_cast<IHeightmapCluster*>(heightmapCluster)
+                                  ->getHeightAndNormalInWorldCoords(pos.x, pos.z, outNormal, material);
+    if (ground_contact_arithmetic::close(height, pos.y, radius, margin))
+#else
     const float height = static_cast<IHeightmapCluster*>(heightmapCluster)
                              ->getHeightAndNormalInWorldCoords(pos.x, pos.z, outNormal, material);
     if (height > pos.y - radius + margin)
+#endif
         return true;                    // outNormal keeps the terrain normal - not overwritten
 
     // The image materialises `Vec3(0, radius - margin, 0)` and subtracts it from pos, which is why
@@ -1077,12 +1101,21 @@ bool isObjectCloseToGround(IObject* object, Vec3& outNormal, float margin)
     // subtraction is spelled out rather than dropped.
     Vec3 offset;
     offset.x = 0.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    const auto rayHeight = ground_contact_arithmetic::rayHeight(pos.y, radius, margin);
+    offset.y = rayHeight.offset;
+#else
     offset.y = radius - margin;
+#endif
     offset.z = 0.0f;
 
     Vec3 to;
     to.x = pos.x - offset.x;
+#if DEDICATED && !defined(_MSC_VER)
+    to.y = rayHeight.end;
+#else
     to.y = pos.y - offset.y;
+#endif
     to.z = pos.z - offset.z;
 
     if (!checkIfRayHitAnyObject(pos, to, object, true))
@@ -1117,12 +1150,26 @@ void Object::setAbsolutePosition(const Vec3& p)
     if (m_parent)
     {
         const Mat4& inverse = m_parent->getInvAbsoluteTransformation();
+#if !DEDICATED || defined(_WIN32)
+        // BF2.exe 0x71E576 calls 0x505DE1, computing every component before
+        // writing the relative translation, including when p aliases it.
+        // Dedicated PE 0x6DCB56 likewise calls the member at 0x47C6C0.
+        Vec3 relative;
+        inverse.transformPoint(p, relative);
+        m_relativeTransformation->m[12] = relative.x;
+        m_relativeTransformation->m[13] = relative.y;
+        m_relativeTransformation->m[14] = relative.z;
+#else
+        // ELF 0x830AFFB..0x830B078 inlines this different addition order.
+        // All three input components are loaded before the first output store.
+        const Vec3 q = p;
         m_relativeTransformation->m[12] =
-            p.x * inverse.m[0] + p.y * inverse.m[4] + p.z * inverse.m[8] + inverse.m[12];
+            q.x * inverse.m[0] + q.y * inverse.m[4] + q.z * inverse.m[8] + inverse.m[12];
         m_relativeTransformation->m[13] =
-            p.x * inverse.m[1] + p.y * inverse.m[5] + p.z * inverse.m[9] + inverse.m[13];
+            q.x * inverse.m[1] + q.y * inverse.m[5] + q.z * inverse.m[9] + inverse.m[13];
         m_relativeTransformation->m[14] =
-            p.x * inverse.m[2] + p.y * inverse.m[6] + p.z * inverse.m[10] + inverse.m[14];
+            q.x * inverse.m[2] + q.y * inverse.m[6] + q.z * inverse.m[10] + inverse.m[14];
+#endif
         setBoundRadiusIsDirty(this);
     }
     else
@@ -1270,6 +1317,33 @@ float Object::getVisualBoundingRadius() const
 
 float Object::getPhysicBoundingRadius() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0830A7F0..0x0830A935. The spring radius query consumes this cached float return.
+    using namespace world::moment_arithmetic;
+    Object* self=const_cast<Object*>(this);
+    if (self->m_flags&1u) {
+        self->m_physicBoundingRadius=0;
+        self->m_flags|=0x20000000u;
+        return 0;
+    }
+    if (!(self->m_flags&0x20000000u)) return self->m_physicBoundingRadius;
+    float candidate=self->m_collisionMesh ? static_cast<ICollisionMesh*>(self->m_collisionMesh)->getMaxBoundingRadius() : 0;
+    candidate=store(add(wide(getBoundingRadiusModifier()),wide(candidate)));
+    for (IObject* child=getChild();child;child=object_detail::LayoutAccess::sibling(child)) {
+        const float radius=child->getPhysicBoundingRadius();
+        if (radius>0) {
+            const Real extent=add(root(squaredXYZ(load(child->getRelativePosition()))),wide(radius));
+            candidate=store(greater(extent,wide(candidate)) ? extent : wide(candidate));
+        }
+    }
+    const float delta=store(sub(wide(candidate),wide(self->m_physicBoundingRadius)));
+    if (std::fabs(delta)>0.0001f) {
+        self->m_flags|=0x00100000u;
+        self->m_physicBoundingRadius=candidate;
+    }
+    self->m_flags&=~0x20000000u;
+    return self->m_physicBoundingRadius;
+#else
     Object* self = const_cast<Object*>(this);
     if ((self->m_flags & 1u) != 0)
     {
@@ -1299,6 +1373,7 @@ float Object::getPhysicBoundingRadius() const
     }
     self->m_flags &= ~0x20000000u;
     return self->m_physicBoundingRadius;
+#endif
 }
 
 float Object::getBoundingRadiusModifier() const { return 0.0f; }
@@ -1764,7 +1839,7 @@ bool Object::makeScript(io::IStream* stream)
 
 void Object::updateFlagsRecursive(unsigned int set, unsigned int clear)
 {
-    updateDescendantFlags(this, set, clear);
+    uf_recurseHelper(this, set, clear);
 }
 
 // PE 0x0071EB50; ELF 0x0830A1D0. Null is not accepted; flag 0x200 is required before release.

@@ -1,6 +1,8 @@
 // Single-shot firing and template properties.
 
 #include "SingleFireComp.h"
+#include "../../TickConversion.h"
+#include "../../../../Platform/X87Compat.h"
 #include "../../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native static geometry tables retain PE slot order.
@@ -82,6 +84,8 @@ int geometryGetLodCount(void* geometry) { return geometry_part::getLodCount(geom
 // ELF C2/C1 0x826B760/0x826B800 (150 B), PE 0x5A0D90.  The launch-delay start tick is
 // deliberately absent from the initializer list: neither shipped constructor writes it, and the
 // adjacent false validity byte prevents a read until fire() has populated it.
+// BF2.exe 0x006038E0; allocation603990 is0x15C, and the three event bytes,
+// drop-effect fields and borrowed template match this leaf's source order.
 SingleFireComp::SingleFireComp(SingleFireCompTemplate* objectTemplate)
     : FireComp(objectTemplate)
     , m_refCount(1)
@@ -96,6 +100,8 @@ SingleFireComp::SingleFireComp(SingleFireCompTemplate* objectTemplate)
 {
 }
 
+// BF2.exe 0x00603830/0x00603960; dedicated PE 0x005A28A0; ELF 0x826B8A0.
+// Restores the two SingleFireComp faces then enters FireComp.
 SingleFireComp::~SingleFireComp()
 {
 }
@@ -166,12 +172,24 @@ void SingleFireComp::updateComponent(float seconds, unsigned int flags)
         const unsigned int elapsed =
             static_cast<unsigned int>(WorldPref::getTickCount()) - m_dropWeaponFxAtTick;
         const Vec3& absolutePosition = firearm()->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0826BBFE..0x0826BC4F stores the converted tick count,
+        // then retains the reciprocal and each subtraction through scaling.
+        const bf2x87::Real multiplier = bf2x87::div(bf2x87::wide(1),
+            bf2x87::wide(static_cast<float>(elapsed)));
+        Vec3 velocity;
+        for (int i = 0; i < 3; ++i)
+            (&velocity.x)[i] = bf2x87::store(bf2x87::mul(bf2x87::sub(
+                bf2x87::wide((&m_dropWeaponFxPosition.x)[i]),
+                bf2x87::wide((&absolutePosition.x)[i])),multiplier));
+#else
         const float multiplier = 1.0f / static_cast<float>(elapsed);
         Vec3 velocity = {
             (m_dropWeaponFxPosition.x - absolutePosition.x) * multiplier,
             (m_dropWeaponFxPosition.y - absolutePosition.y) * multiplier,
             (m_dropWeaponFxPosition.z - absolutePosition.z) * multiplier
         };
+#endif
 
         IPlayer* const player = firearm()->getPlayer();
         if (player)
@@ -507,6 +525,8 @@ SingleFireCompTemplate::SingleFireCompTemplate()
 {
 }
 
+// BF2.exe 0x006035C0; bf2_w32ded.exe 0x005A2700; ELF 0x0826DA90.
+// BF2.exe 0x0060F750; dedicated PE 0x005AE810 are the nondeleting body.
 SingleFireCompTemplate::~SingleFireCompTemplate()
 {
 }
@@ -568,11 +588,12 @@ void SingleFireCompTemplate::addWeaponTimeEvent(WeaponTrigger trigger,
                                                  WeaponAction action,
                                                  float value)
 {
+    // ELF 0x0826c8d0: FISTPLL truncates the live product.
     WEventStruct event = {
         action,
         trigger,
         value,
-        static_cast<int>(value * tickrate::ticksPerSecondF())
+        tick_conversion::unspilled(value)
     };
 
     // Preserve the shipped iterator restart exactly.  erase's returned iterator is discarded;

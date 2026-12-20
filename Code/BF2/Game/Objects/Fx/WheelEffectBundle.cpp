@@ -169,13 +169,23 @@ void WheelEffectBundle::updateEffectProperties()
         bool used = false;
         if (t->m_property[i][EA_Speed].x != 0 || t->m_property[i][EA_Speed].y != 0)
         {
-            speedFactor = t->updateVar(magnitude, t->getProperty(static_cast<EffectProperty>(i), EA_Speed));
+            speedFactor =
+#if DEDICATED && !defined(_MSC_VER)
+                bf2x87::store(t->updateVar(magnitude, t->getProperty(static_cast<EffectProperty>(i), EA_Speed))); // ELF 08215A84
+#else
+                t->updateVar(magnitude, t->getProperty(static_cast<EffectProperty>(i), EA_Speed));
+#endif
             used = true;
         }
         if (t->m_property[i][EA_SpeedInDof].x != 0 || t->m_property[i][EA_SpeedInDof].y != 0)
         {
             if (forward < 0) forward = 0;
-            forwardFactor = t->updateVar(forward, t->getProperty(static_cast<EffectProperty>(i), EA_SpeedInDof));
+            forwardFactor =
+#if DEDICATED && !defined(_MSC_VER)
+                bf2x87::store(t->updateVar(forward, t->getProperty(static_cast<EffectProperty>(i), EA_SpeedInDof))); // ELF 08215B06
+#else
+                t->updateVar(forward, t->getProperty(static_cast<EffectProperty>(i), EA_SpeedInDof));
+#endif
             used = true;
         }
 #if defined(_WIN32)

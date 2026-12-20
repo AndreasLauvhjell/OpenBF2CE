@@ -47,8 +47,8 @@ def generate(out):
     classes=[
         ('Information',AI+'AIKnowledge/Information.h','ObservedInformation',{'getSecurity','getSide'},
          'int identity; ObservedInformation() : Information(nullptr,0.0), identity(constructing) {}',
-         'float getSecurity() override { return security(identity); }\n'
-         'float getSecurity(double) override { unexpected("timed security"); }\n'
+         'CoordinateScalar getSecurity() override { return security(identity); }\n'
+         'CoordinateScalar getSecurity(double) override { unexpected("timed security"); }\n'
          'int getSide() const override { return informationSide(identity); }'),
         ('IPIPhysical',AI+'AIKnowledge/IPIPhysical.h','ObservedPhysical',{'getStrengthType'},'int identity = 0;',
          'int getStrengthType() override { return category(identity); }'),

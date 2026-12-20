@@ -1,6 +1,17 @@
 // [INFERRED] path: see header. These empty bodies are retail behavior, not scaffolding.
 #include "ExplosionEffectMolotovCocktail.h"
+#include "CObjectTickManager.h"
 namespace dice { namespace hfe { namespace world {
+// ELF 0x0812CE10: player and zero float, inserted before the heap header (end).
+// 0x0812CE36 loads that header; 0x0812CFDF..0x0812CFF4 links the new last node.
+// [INFERRED] void return: no caller and eax is not materialized after list::insert.
+void CObjectTickManager::add(IPlayer* player)
+{
+    const SObjectTick tick = {player, 0.0f};
+    ticks.push_back(tick);
+}
+// ELF 0x0812CE60 / 0x0812CE70: out-of-line copy, only installs the derived vptr.
+CExplosionEffectMolotovCocktail::CExplosionEffectMolotovCocktail(const CExplosionEffectMolotovCocktail&) = default;
 // ELF 812CE90 / PE 621200: installs the vptr; neither argument is used.
 // BF2.exe 0x0067CBF0 likewise only installs table 0x00908B38.
 CExplosionEffectMolotovCocktail::CExplosionEffectMolotovCocktail(const Vec3&, const IProjectileObject*) {}

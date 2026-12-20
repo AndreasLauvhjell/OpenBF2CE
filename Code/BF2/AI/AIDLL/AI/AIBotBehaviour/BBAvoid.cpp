@@ -22,6 +22,7 @@
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../../../../Platform/X87Compat.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
@@ -367,6 +368,32 @@ float BBAvoid::calculateUrgency(Bot* bot, bool update, float modifier)
 float BBAvoid::collisionPredicted(Vec3& relative, Vec3& velocity, int, float lookAhead, float radius, Vec3& point,
                                   float& time)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    const float radiusSq=store(wide(radius)*wide(radius)*wide(1.5f)); // ELF 001FCE13..001FCE21.
+    const Real vx=wide(velocity.x),vy=wide(velocity.y),vz=wide(velocity.z);
+    const Real speedSq=(vx*vx+vy*vy)+vz*vz;
+    const Real minimum=wide(.001);
+    if(minimum*minimum>speedSq)return 0.f; // 001FCE4D: unordered proceeds.
+    const float speed=store(rootFloat(speedSq)); // FSQRT 001FCE59; SQRTF fallback 001FD077.
+    const Real inverse=wide(1.f)/wide(speed);
+    const Real dx=vx*inverse,dy=vy*inverse,dz=inverse*vz;
+    const Real closestTime=((wide(-relative.y)*dy+wide(-relative.x)*dx)
+        +wide(-relative.z)*dz)/wide(speed); // 001FCEE8..001FCF1A.
+    if(wide(0.f)>closestTime)return 0.f;
+    const Real cx=wide(relative.x)+vx*closestTime;
+    const Real cy=wide(relative.y)+vy*closestTime;
+    const Real cz=wide(relative.z)+vz*closestTime;
+    const Real closestSq=(cy*cy+cx*cx)+cz*cz;
+    if(closestSq>=wide(radiusSq))return 0.f; // 001FCF91/93: unordered proceeds.
+    const Real entryTime=closestTime-rootFloat(bf2x87::abs(wide(radiusSq)-closestSq))/wide(speed); // SQRTF fallback 001FD04A.
+    time=store(entryTime); // 001FCFBD is non-popping.
+    if(entryTime>wide(lookAhead) || wide(0.f)>entryTime)return 0.f;
+    point.x=store(vx*entryTime+wide(relative.x));
+    point.y=store(vy*entryTime+wide(relative.y));
+    point.z=store(vz*entryTime+wide(relative.z));
+    return 1.f;
+#else
     const float radiusSq = radius * radius * 1.5f;   // 0x1FCE13: stored back into the argument slot
     const float speedSq = velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z;
     const double minSpeed = 0.001;
@@ -400,6 +427,7 @@ float BBAvoid::collisionPredicted(Vec3& relative, Vec3& velocity, int, float loo
     point.y = velocity.y * entryTime + relative.y;
     point.z = velocity.z * entryTime + relative.z;
     return 1.0f;
+#endif
 }
 
 } // namespace ai

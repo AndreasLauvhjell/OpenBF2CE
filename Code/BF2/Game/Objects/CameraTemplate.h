@@ -43,6 +43,15 @@ public:
     // Interior lighting values consumed directly by Camera.
     const Math::Vec3& getInsideStaticSunDirection() const    { return m_insideStaticSunDirection; }     // +744
     const Math::Vec3& getInsideStaticSunColor() const        { return m_insideStaticSunColor; }         // +756
+#if !DEDICATED
+    void setInsideStaticSunColor(const Math::Vec3& value);
+    void setInsideStaticSunDirection(const Math::Vec3& value);
+    void setInsideStaticSunDamageColor(const Math::Vec3& value);
+    void setInsideStaticSunAmbientColor(const Math::Vec3& value);
+    void setNosePos(Math::Vec3 value);
+    void setChaseOffset(Math::Vec3 value);
+    Math::Vec3 getChaseOffsetValue() const;
+#endif
     const Math::Vec3& getInsideStaticSunDamageColor() const  { return m_insideStaticSunDamageColor; }   // +768
     float             getInsideDamageFrequency() const       { return m_insideDamageFrequency; }        // +780
     float             getInsideDamageThreshold() const       { return m_insideDamageThreshold; }        // +784

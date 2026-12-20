@@ -55,6 +55,9 @@ Bf2ButtonNode::~Bf2ButtonNode()
 // BF2.exe 0x007D0CE0
 TypeDescriptor* Bf2ButtonNode::getClassType()
 {
+    // BF2.exe 0x007D0A40 addInstance.
+    // BF2.exe 0x007D0A50 removeInstance.
+    // BF2.exe 0x007D0A60 getInstanceCount.
     static ClassTypeDescriptor<Bf2ButtonNode, Bf2PictureNode> type("dice::meme::Bf2ButtonNode");
     return &type;
 }

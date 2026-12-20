@@ -2,8 +2,11 @@
 
 // static init: ELF 0x3E5BD0 (__tcf_0 0x3E5C30, _GLOBAL__I 0x3E5C60): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "CommunicationHub.h"
+#include "../AIUtils/DecisionArithmetic.h"
+#include "../AIUtils/EventArithmetic.h"
 
 #include <cmath>
 #include <cstring>
@@ -93,7 +96,13 @@ void CommunicationHub::reset()
 // The object's world object is fetched before the bot's player, as shipped.
 void CommunicationHub::enemySpottedByAI(IAIPlayer* player, IAIObject* object, int side)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const manager=informationManager; // ELF 003E580C, before the object callback.
+    const unsigned handle=object->getInformation(side);
+    Information* const information=manager->getInformation(handle);
+#else
     Information* const information = informationManager->getInformation(object->getInformation(side));
+#endif
     if (!information->isPrimary())
         return;
     IPIPhysical* const physical = information->getPhysical();
@@ -116,17 +125,27 @@ void CommunicationHub::enemySpottedByAI(IAIPlayer* player, IAIObject* object, in
         position.y = 0.0f;
         vec3ToVec2XZ(object->getPosition(), position);
         const Vec2& centre = it->second->getCenterPosition();
+#if DEDICATED && !defined(_MSC_VER)
+        if (!(bf2x87::wide(rangeSq)>event_arithmetic::messageDistanceSquared(position,centre)))
+            continue;
+        if (largeType && event_arithmetic::messageExpired(now,m_time44))
+#else
         const float dx = position.x - centre.x;
         const float dy = position.y - centre.y;
         if (!(rangeSq > dx * dx + dy * dy))
             continue;
         if (largeType && now - m_time44 > 60.0f)
+#endif
         {
             m_time44 = now;
             break;
         }
         std::pair<CombatStrengthType, double>& entry = strengths[index];
+#if DEDICATED && !defined(_MSC_VER)
+        if (event_arithmetic::messageExpired(now,entry.second))
+#else
         if (now - entry.second > 60.0f)
+#endif
         {
             entry.first = static_cast<CombatStrengthType>(strengthType);
             entry.second = now;
@@ -173,7 +192,11 @@ void CommunicationHub::filterAndSendAIRadioMessage(BotMain*, int senderPlayerId,
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (type == 2)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (!decision_arithmetic::elapsedLess(now,m_lastReqPickupSendTime[side-1],20))
+#else
         if (!(20.0f > now - m_lastReqPickupSendTime[side - 1]))
+#endif
         {
             m_lastReqPickupSendTime[side - 1] = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
         }
@@ -188,7 +211,12 @@ void CommunicationHub::filterAndSendAIRadioMessage(BotMain*, int senderPlayerId,
             int typeVoice;
             courier->getVoiceFromAiMessageType(static_cast<AIRadioMessageType>(2), typeVoice);
             AIRadioMessageSettings settings;
+#if DEDICATED && !defined(_MSC_VER)
+            static_cast<IBFModuleCourier*>(CommonSingletonServer::m_iBFModuleCourier)
+                ->getAIMessageSettings(typeVoice,settings); // ELF 003E5459 reloads the courier.
+#else
             courier->getAIMessageSettings(typeVoice, settings);
+#endif
             filterAndReceiveAIRadioMessage(settings, playerId, argument, true);
             return;
         }
@@ -262,7 +290,12 @@ void CommunicationHub::filterAndReceiveAIRadioMessage(const AIRadioMessageSettin
                 cosine = -1.0f;
             else if (cosine > 1.0f)
                 cosine = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+            if (bf2x87::quietGreater(bf2x87::libAcosf(static_cast<float>(cosine)), // ELF 003E56A8
+                                     bf2x87::wide(1.5707963705062866f)))
+#else
             if (std::acos(static_cast<float>(cosine)) > 1.5707963705062866f)
+#endif
                 return;
         }
     }

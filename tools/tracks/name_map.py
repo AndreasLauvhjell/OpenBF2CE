@@ -256,10 +256,13 @@ def citation_pairs(root, pools):
     out = set()
     # Definition/declaration attachment is taken from the existing C++ parser.
     # A declaration can establish a name even when the source body is absent.
-    items = [(d["comment"], d["file"], d.get("line", 0))
-             for d in [*defs, *decls, *citations]]
-    for comment, path, line in items:
+    compared = client_bodies.compared_image_prefix_bodies(root)
+    for d in [*defs, *decls, *citations]:
+        comment, path, line = d["comment"], d["file"], d.get("line", 0)
         for image, pe, elf in comment_pairs(comment, pools):
+            if d.get("image_supplement") and (
+                    pe, path, "::".join(d["comps"])) not in compared:
+                continue
             out.add(Pair(image, pe, elf, "citation", f"{path}:{line}"))
     return sorted(out)
 

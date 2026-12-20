@@ -1,0 +1,9 @@
+{
+  "image_sha256": {
+    "Memory.dll": "6940da10520c59ba857144efc0541f399d2c1f659ea8e2abd5fcde0fb670689f",
+    "Memory_w32ded.dll": "d3e777b4303783d8057cb31428a4ebb341dc9b1d3210031af955773f9bda5a0b",
+    "BF2.exe": "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "bf2_w32ded.exe": "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae"
+  },
+  "candidate_enabled": false
+}

@@ -28,6 +28,7 @@ AbilityGLCompTemplate::AbilityGLCompTemplate()
 
 // D1/D0 at vtable +0x4C/+0x50 - the compiler's member teardown only (the two strings drop their
 // reps, in reverse declaration order). No hand-written body in the ELF beyond the vptr restores.
+// BF2.exe 0x00656950; bf2_w32ded.exe 0x0060F960; ELF 0x08216BB0.
 AbilityGLCompTemplate::~AbilityGLCompTemplate()
 {
 }

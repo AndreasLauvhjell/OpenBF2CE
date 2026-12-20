@@ -359,11 +359,17 @@ python3 tools/linux/client.py out/build/linux-client/bin_linux/bf2_client \
 
 `--runtime /absolute/path/to/private/lib` adds a matching runtime library directory. The local
 Deck validation uses `out/linux-vulkan-runtime/lib`, containing the build's SDL3, JPEG and
-OpenAL libraries plus missing dependencies. `tools/linux/stage-runtime.py` records their
+missing dependencies. `tools/linux/stage-runtime.py` records their
 package versions and hashes; it does not replace the system's libc, C++ runtime or graphics
 driver. This local Distrobox runtime uses `SDL_AUDIODRIVER=pulseaudio` and
 `ALSOFT_DRIVERS=pulse`; playback-device checks passed against the desktop service without
 opening a microphone.
+
+OpenAL is built separately by `Code/Build/build_openal_soft.py` with EAX and the shared
+patches; see [building](building.md#linux-and-wsl). Stage `libopenal.so.1` beside `bf2_client`
+or in its `../lib` directory. The client uses those absolute paths; `--runtime` and system
+OpenAL installations cannot substitute a different library for it. Dedicated servers do
+not need OpenAL. The earlier desktop playback checks do not validate this replacement build.
 
 Each launch prints its directory under `out/linux-vulkan-client-runs`. F12 queues a PNG in
 that run's `captures` directory. The renderer saves the actual swap-chain backbuffer before

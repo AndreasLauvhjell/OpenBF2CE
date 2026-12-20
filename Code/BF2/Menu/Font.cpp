@@ -20,6 +20,7 @@ bool Font::getGlyphMetrics(int, meme::GlyphMetrics*) { return false; }
 float Font::getKerning(int, int) { return 0.0f; }
 
 DifFont::DifFont(const char* name) : Font(name), m_texture(0), m_metadata(0) {}
+// BF2.exe 0x007D51B0: handwritten teardown with its deleting wrapper folded in.
 DifFont::~DifFont()
 {
     if (m_texture) m_texture->release();
@@ -85,6 +86,7 @@ bool DifFont::drawCharacter(int character, meme::Quad* quad)
 // BF2.exe 0x007D5200
 BitmapFont::BitmapFont(const char* name)
     : Font(name), m_texture(0), m_height(0.0f), m_glyphs(new BitmapGlyph[256]) {}
+// BF2.exe 0x007D5370: handwritten teardown with its deleting wrapper folded in.
 BitmapFont::~BitmapFont()
 {
     if (m_texture) m_texture->release();

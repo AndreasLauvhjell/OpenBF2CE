@@ -1,6 +1,8 @@
 // [INFERRED] Source placement.
 
 #include "BFTerrain.h"
+#include "CameraArithmetic.h"
+#include "../../../Platform/X87Compat.h"
 
 #include "../../../Core/Debug.h"
 #include "../../AIDLL/AI/Main/IAIPathfinding.h"
@@ -21,6 +23,14 @@ namespace hfe {
 extern ClassManager* classManager;
 
 namespace ai {
+
+namespace {
+// ELF 0x0840C860.
+int edgesSize(int x, int z)
+{
+    return (x - 1) * z + (z - 1) * x + (x - 1) * (z - 1);
+}
+}
 
 // First wins in, exact match out.
 IAITerrain::IAITerrain()
@@ -71,15 +81,22 @@ BFTerrain::~BFTerrain()
 // slot 2 - one forward, no arithmetic.
 float BFTerrain::getHeight(float x, float z) const
 {
-    return static_cast<world::IHeightmapCluster*>(m_heightmapCluster)
-               ->getHeightInWorldCoords(x, z);
+    // Explicit: the heightmap's scalar is not implicitly a float on the software extended arm.
+    return static_cast<float>(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)
+               ->getHeightInWorldCoords(x, z));
 }
 
 // slot 3. height above the surface - see the block above. The subtraction is
 // an `fsubr` against the Vec3's second word, i.e. `position.y - surface`, in that order.
-float BFTerrain::getAltitude(const Vec3& position) const
+TerrainAltitudeScalar BFTerrain::getAltitude(const Vec3& position) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0840BF5B: the surface subtraction reaches the caller without a store.
+    return static_cast<TerrainAltitudeScalar>(bf2x87::wide(position.y)
+        - bf2x87::wide(getTerrainAltitude(position)));
+#else
     return position.y - getTerrainAltitude(position);
+#endif
 }
 
 // slot 4 - X and Z, and Y is dropped. A Vec3 goes in and a two-dimensional
@@ -95,8 +112,12 @@ float BFTerrain::getTerrainAltitude(float x, float z) const
     const float height = getHeight(x, z);
     const float water  = getWaterLevel(x, z);
 
-    // `fcmovbe`: the water losing a tie - or an unordered compare - yields the height.
+    // ELF 0840BFE6..0840BFED: FCMOVBE selects height on a tie or unordered compare.
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(water > height))
+#else
     if (water <= height)
+#endif
         return height;
 
     return water;
@@ -132,13 +153,13 @@ void BFTerrain::getNormal(float x, float z, Vec3& normal) const
 // (the caller pops it from st0, hence the float return the port's declaration lacked).
 float BFTerrain::getHeightAndNormal(float x, float z, Vec3& normal, unsigned char& material) const
 {
-    return static_cast<world::IHeightmapCluster*>(m_heightmapCluster)
-        ->getHeightAndNormalInWorldCoords(x, z, normal, material);
+    return static_cast<float>(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)
+        ->getHeightAndNormalInWorldCoords(x, z, normal, material));
 }
 
 // bf2 0x840C170: acos of the terrain normal's y (IHeightmapCluster +0x7C into a zeroed Vec3),
 // clamped to [-1, 1].
-float BFTerrain::getSlope(float x, float z) const
+bf2x87::AIExtendedReturn BFTerrain::getSlope(float x, float z) const
 {
     Vec3 normal;
     normal.x = 0.0f;
@@ -150,7 +171,13 @@ float BFTerrain::getSlope(float x, float z) const
         y = -1.0f;
     else if (y > 1.0f)
         y = 1.0f;
-    return std::acos(y);
+    return
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosf // bf2 0840C1C9
+#else
+std::acos
+#endif
+(y);
 }
 
 // slot 12 - the second half of `getTerrainAltitude`, and the same one-line
@@ -235,29 +262,45 @@ int BFTerrain::getWorldMaxZ() const
 // bf2 0x840C420: floor of the primary heightmap's getLowBoundaryX (as double), stored to float, then truncated.
 int BFTerrain::getPrimaryWorldMinX() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return camera_arithmetic::primaryBoundary(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getLowBoundaryX(),false);
+#else
     return static_cast<int>(static_cast<float>(
         std::floor(static_cast<double>(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getLowBoundaryX()))));
+#endif
 }
 
 // bf2 0x840C460: floor of the primary heightmap's getLowBoundaryZ (as double), stored to float, then truncated.
 int BFTerrain::getPrimaryWorldMinZ() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return camera_arithmetic::primaryBoundary(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getLowBoundaryZ(),false);
+#else
     return static_cast<int>(static_cast<float>(
         std::floor(static_cast<double>(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getLowBoundaryZ()))));
+#endif
 }
 
 // bf2 0x840C4A0: ceil of the primary heightmap's getHighBoundaryX (as double), stored to float, then truncated.
 int BFTerrain::getPrimaryWorldMaxX() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return camera_arithmetic::primaryBoundary(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getHighBoundaryX(),true);
+#else
     return static_cast<int>(static_cast<float>(
         std::ceil(static_cast<double>(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getHighBoundaryX()))));
+#endif
 }
 
 // bf2 0x840C4E0: ceil of the primary heightmap's getHighBoundaryZ (as double), stored to float, then truncated.
 int BFTerrain::getPrimaryWorldMaxZ() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return camera_arithmetic::primaryBoundary(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getHighBoundaryZ(),true);
+#else
     return static_cast<int>(static_cast<float>(
         std::ceil(static_cast<double>(static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap()->getHighBoundaryZ()))));
+#endif
 }
 
 // bf2 0x840C520: the heightmap cluster's intersectRayInWorldCoords (+0x90, verified in the ELF
@@ -304,11 +347,11 @@ void BFTerrain::getAllTerrainPolygons(std::pair<Vec2, Vec2> bounds, std::vector<
     world::IHeightmap* const heightmap =
         static_cast<world::IHeightmapCluster*>(m_heightmapCluster)->getPrimaryHeightmap();
     Vec2 max;
-    max.x = heightmap->getHighBoundaryX();
-    max.y = heightmap->getHighBoundaryZ();
+    max.x = static_cast<float>(heightmap->getHighBoundaryX());
+    max.y = static_cast<float>(heightmap->getHighBoundaryZ());
     Vec2 min;
-    min.x = heightmap->getLowBoundaryX();
-    min.y = heightmap->getLowBoundaryZ();
+    min.x = static_cast<float>(heightmap->getLowBoundaryX());
+    min.y = static_cast<float>(heightmap->getLowBoundaryZ());
     getAllTerrainPolygonsWithinBoundary(bounds, min, max, vertices, edges, triangles);
 }
 
@@ -340,7 +383,7 @@ void BFTerrain::getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2> bounds
         {
             Vec3 position;
             position.x = x;
-            position.y = heightmap->getHeightInWorldCoords(x, z);
+            position.y = static_cast<float>(heightmap->getHeightInWorldCoords(x, z));
             position.z = z;
             if (pointInsideBbox(position, bounds))
             {
@@ -353,7 +396,7 @@ void BFTerrain::getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2> bounds
     }
 
     // ELF 0x840C860: edgesSize(countX, countZ).
-    const int edgeCount = (countZ - 1) * (countX - 1) + (countZ - 1) * countX + countZ * (countX - 1);
+    const int edgeCount = edgesSize(countX, countZ);
     edges.reserve(static_cast<unsigned int>(edgeCount));
     std::vector<int> edgeMap;
     edgeMap.reserve(static_cast<unsigned int>(3 * countZ * countX));
@@ -423,6 +466,8 @@ void BFTerrain::getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2> bounds
 }
 
 // ELF 0x840D470. The retail trailing scans do not remove or remap any mesh data.
+// BF2.exe 0x00821120; bf2_w32ded.exe 0x0074C4D0. Heap-cap calls are omitted
+// under issue #7's native heap policy, as documented above createMeshData.
 void BFTerrain::checkUnconnectedMeshData(std::vector<Vec3>& vertices,
                                        std::vector<std::pair<int, int>>& edges,
                                        std::list<triple<int, int, int>>& triangles) const

@@ -13,6 +13,7 @@ namespace hfe {
 namespace io {
 
 // Initializes an inactive file-change manager with one reference.
+// BF2.exe 0x006CB850; bf2_w32ded.exe 0x0067CAD0.
 FileChangeManager::FileChangeManager()
     : m_refCount(1)
     , m_initialised(false)
@@ -23,6 +24,7 @@ FileChangeManager::FileChangeManager()
 }
 
 // Removes all listeners and watches before releasing container storage.
+// BF2.exe 0x006CB770; bf2_w32ded.exe 0x0067CA70; ELF 0x08480620/0x08480790.
 FileChangeManager::~FileChangeManager()
 {
     removeAll();

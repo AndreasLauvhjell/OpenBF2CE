@@ -50,6 +50,13 @@ public:
     // Bodies the LadderContainer chain
     // made them load-bearing:
     PlayerControlObjectTemplate();
+#if !DEDICATED
+    void setRegulateYaw(const Vec2& value);
+    void setRegulatePitch(const Vec2& value);
+    void setRegulateRoll(const Vec2& value);
+    void setRegulateVerticalPos(const Vec2& value);
+    Vec3 getAltSoldierExitPosition() const;
+#endif
     virtual void  addRef();
     virtual int   getRef();
     virtual int   release();
@@ -151,6 +158,7 @@ public:
 
     // Tests whether the target type occurs in the watched-type set.
     bool watchesTargetObjectType(int type) const;
+    void addTargetObjectTypeToWatch(int type);
 
 protected:
     // layout, offsets 380..775. BundleTemplate occupies 0..379.

@@ -80,6 +80,7 @@ void PacketFilter::AgentData::bufferPacket(const unsigned char* src, unsigned in
 // Returns true when the packet should pass to the game protocol, false when the agent claims it.
 // A registered record must contain a live agent. PunkBuster claims only the seven-byte prefix
 // FF FF FF FF PB_; AgentData owns that agent. Its source placement here is [INFERRED].
+// BF2.exe 0x006D67B0; bf2_w32ded.exe 0x00684810.
 bool PunkBusterFilterAgent::match(const unsigned char* data, unsigned int size)
 {
     // The function-local static the ELF keeps in .rodata at 0x88DDC69.

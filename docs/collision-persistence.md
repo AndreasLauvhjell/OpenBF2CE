@@ -74,6 +74,12 @@ No player action, map or mode is established as a production trigger for these t
 entries. They require an already prepared shared query context if called directly.
 The Windows client callers for these two legacy entries have not been established.
 
+`BspBuilder::build2` (`0x08391DF0`) likewise has no dedicated entry: its only code references
+are the recursive calls at `0x0839270D` and `0x08392726`, with no immediate address load or
+entry pointer in allocated non-executable ELF sections. The constructor calls `build` at
+`0x08390945`; the source's private nonvirtual `build2` also has only self-calls. This establishes
+dedicated unreachability, not arithmetic equality for a direct tool invocation.
+
 Material-pair scripts bind sounds through MaterialManager and IMMCell on both images.
 Collision response and impulse effects query cached sounds on the server as well as
 the client; the dedicated backend is silent. On the client, projectile impacts and
@@ -81,6 +87,27 @@ soldier movement also query material sounds. Trigger an authored material pair b
 walking on its surface, firing into it, or colliding a vehicle with it. First use
 creates the sound; later contacts reuse it. These paths do not establish that any
 particular content set authors a sound for every material pair.
+
+## Static collision diagnostics
+
+`CollisionCheck.checkStaticCollisionMeshes <lod>` is the original always-active diagnostic
+command, registered last with the BF object-template commands. It copies the grid object map,
+skips objects without collision geometry and objects with mobile physics, then counts each
+undirected triangle edge. Every use after the second produces a diagnostic and, when the AI
+static-primitive creator exists, a red world-space line and an object-name label. The maximum
+label height starts at `FLT_MIN`, so an entirely negative mesh retains that positive minimum.
+
+The ELF body at `0x08581BF0` aborts when a selected object lacks the requested collision LOD.
+It also writes an unopened output `File`, dereferencing a null stream even for the summary
+when no objects qualify. The [retail fix](retail-fixes.md#collision-checks-skip-unopened-report-files)
+guards only those writes; the command still does not produce a report file. The console
+fixture observes edge counting, transform order, map-copy lifetime and the label, then
+checks that both a populated check and the empty-map summary return in a child process.
+
+`CollisionMeshTemplate::createDebugMesh` and `extractAdjacencyFromDebugMesh` are members;
+their face-color vector is passed by value. Debug resources carry the attested opaque
+`geom::IGeometry*` type. Their existing named native adapters remain until the complete
+geometry interface and both image tables have been verified.
 
 ## Focused validation
 

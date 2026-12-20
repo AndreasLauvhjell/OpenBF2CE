@@ -49,6 +49,7 @@ bool LeaderBoard::getLeaderBoardPlayer(int profileId, const std::string& query, 
 int LeaderBoard::getUpdated() { return m_updated; }
 int LeaderBoard::getNumPlayers() { return m_numPlayers; }
 int LeaderBoard::getNumKeyMaps() { return m_parser.getNumKeyMaps(); }
+// BF2.exe 0x0047C280: forward through the embedded KeyParser at +0x20.
 KeyMap* LeaderBoard::getKeyMap(unsigned int index) { return m_parser.getKeyMap(index); }
 void LeaderBoard::onGetComplete(const std::string& response)
 {

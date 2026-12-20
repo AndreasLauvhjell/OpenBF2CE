@@ -442,6 +442,7 @@ int Win32FileSystem::getRef()
     return m_refCount;
 }
 
+// BF2.exe 0x006C8230; dedicated PE 0x00679060. Windows-only class, no ELF body.
 int Win32FileSystem::release()
 {
     const int remaining = --m_refCount;
@@ -473,6 +474,7 @@ Win32FileSystem::Win32FileSystem()
 }
 
 // reverse member destruction, including listener ownership.
+// BF2.exe 0x006C8100; dedicated PE 0x00677D40. Windows-only class, no ELF body.
 Win32FileSystem::~Win32FileSystem()
 {
     // list destruction releases listeners but does not close their
@@ -638,6 +640,7 @@ bool Win32FileSystem::addListener(IDirectoryChangeListener* listener, const std:
     return true;
 }
 
+// BF2.exe 0x006C76D0; dedicated PE 0x00677A90. Windows-only notification API.
 void Win32FileSystem::removeListener(IDirectoryChangeListener* listener)
 {
     // PE 0x677A90 removes only the first match.
@@ -910,7 +913,7 @@ IBase* Win32FileSystem::create(unsigned int iid, IBase* outer)
 
 // Returns the cached application-data dump directory. [INFERRED] Helper name.
 // [PLATFORM] Windows startup uses this path before engine initialization.
-const wchar_t* getCrashDumpDirectory()
+const wchar_t* crashDumpDirectoryPath()
 {
     static const std::wstring directory = io::applicationDataDirectory(false) + L"\\dmp\\";
 
@@ -921,6 +924,9 @@ const wchar_t* getCrashDumpDirectory()
             CreateDirectoryW(directory.substr(0, i).c_str(), 0);
     return directory.c_str();
 }
+
+// BF2.exe 0x00698AF0 forwards unchanged to the path helper at 0x006C6400.
+const wchar_t* getCrashDumpDirectory() { return crashDumpDirectoryPath(); }
 
 } // namespace hfe
 } // namespace dice

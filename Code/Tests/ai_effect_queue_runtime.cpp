@@ -9,6 +9,7 @@
 #include "../BF2/AI/AIInterface/BFKnowledge/BFTimer.h"
 #include "../BF2/AI/AIDLL/AI/Main/CommonSingletonServer.h"
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <initializer_list>
 #include <limits>
@@ -58,7 +59,7 @@ struct Timer : IBFTimer
     mutable unsigned int reads = 0;
     std::vector<double> times;
     void resetTimes(std::initializer_list<double> values) { times = values; reads = 0; }
-    double getUpdateTime() const override
+    UpdateTimeScalar getUpdateTime() const override
     { check(reads < times.size(), "timer read count"); if (reads >= times.size()) std::abort(); return times[reads++]; }
     double getGameTime() const override { std::abort(); }
     double getTimeIncrease() const override { std::abort(); }
@@ -122,6 +123,17 @@ int main()
     dispatches.clear(); selections.clear();
     timer->resetTimes({1, 2, 3}); effector.playSoundEffects(1);
     check(dispatches.size() == 2, "budget equality continues to next item");
+#if !defined(_MSC_VER) && !defined(BF2X87_NATIVE_EXTENDED)
+    // [TEMP] A binary64 sum above a midpoint that extended addition rounds to the
+    // midpoint before the double store. The interface carrier must not widen it.
+    for (int i = 0; i < 2; ++i)
+        BFGameEffectorQueueFixture::seed(effector, position, 4, 8);
+    dispatches.clear(); selections.clear();
+    const double next = std::nextafter(1.0, 2.0);
+    const double budget = std::ldexp(1.0, -53) + std::ldexp(1.0, -64);
+    timer->resetTimes({1, next, next}); effector.playSoundEffects(budget);
+    check(dispatches.size() == 2, "shared clock carrier preserves binary64 budget addition");
+#endif
     BFGameEffectorQueueFixture::seed(effector, position, 4, 8);
     BFGameEffectorQueueFixture::seed(effector, position, 9, 11);
     dispatches.clear(); selections.clear();

@@ -4,6 +4,8 @@
 // (0x8266A10..0x826799F) and cross-checked in bf2_w32ded.exe.
 
 #include "LPFireComp.h"
+#include "../../TickConversion.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <sstream>
 #include <string>
@@ -36,6 +38,7 @@ LPFireComp::LPFireComp(LPFireCompTemplate* objectTemplate)
 {
 }
 
+// BF2.exe 0x0060F050; dedicated PE 0x005AE040; ELF D0 0x08266C30.
 LPFireComp::~LPFireComp() {}
 
 void LPFireComp::addRef() { ++m_refCount; }
@@ -131,9 +134,17 @@ void LPFireComp::launchProjectile(int)
     m_startPosition.y = origin.m[13];
     m_startPosition.z = origin.m[14];
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08266F1F..0x08266F6D: FSTS copies do not round the products.
+    for (int i = 0; i < 3; ++i)
+        (&m_endPosition.x)[i] = bf2x87::store(bf2x87::add(
+            bf2x87::mul(bf2x87::wide(origin.m[8+i]),bf2x87::wide(100)),
+            bf2x87::wide((&m_startPosition.x)[i])));
+#else
     m_endPosition.x = origin.m[12] + origin.m[8] * 100.0f;
     m_endPosition.y = origin.m[13] + origin.m[9] * 100.0f;
     m_endPosition.z = origin.m[14] + origin.m[10] * 100.0f;
+#endif
     m_fireAtTick = static_cast<unsigned int>(WorldPref::getTickCount());
 }
 
@@ -154,6 +165,7 @@ LPFireCompTemplate::LPFireCompTemplate()
     setRadioMessageDelay(0.0f);
 }
 
+// BF2.exe 0x0060EF30; bf2_w32ded.exe 0x005ADF80; ELF 0x08267910.
 LPFireCompTemplate::~LPFireCompTemplate() {}
 
 void LPFireCompTemplate::addRef() { ++m_refCount; }
@@ -195,8 +207,9 @@ void* LPFireCompTemplate::queryImplementation(unsigned int classId)
 
 void LPFireCompTemplate::setRadioMessageDelay(float seconds)
 {
+    // ELF 0x08267040: FISTPLL truncates the live product.
     m_radioMessageDelay = seconds;
-    m_radioMessageDelayTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
+    m_radioMessageDelayTimes30 = tick_conversion::unspilled(seconds);
 }
 
 // . Unlike most optional leaf properties, radioMessageDelay is emitted

@@ -7,6 +7,7 @@
 
 #include "RotationalBundleTemplate.h"
 #include "../../Core/OverTimeDistribution.h"
+#include "../../Physics/LiveScalar.h"
 #include "../../Sound/EngineSoundTemplate.h"
 #include "EngineValue.h"
 #include <string>
@@ -24,12 +25,29 @@ enum heatBarType : int {};
 std::ostream& operator<<(std::ostream&, heatBarType);
 std::istream& operator>>(std::istream&, heatBarType&);
 
-// The RTTI-attested second base at +0x214. Its surface is the seven accessor pairs the primary
-// table carries at +0x140..+0x174 [slot order attested; the interface's OWN table is not dumped].
-class IEngineTemplate;    // [FRONTIER] - declared, not modelled
+// ELF secondary address point 0x088C1C38, this +0x214; PE face this +0x2C4.
+// IBase quartet, then seven accessor pairs; no destructor in this interface.
+class IEngineTemplate : public IBase
+{
+public:
+    virtual void setEngineType(int) = 0;
+    virtual int getEngineType() const = 0;
+    virtual void setPropRotAxis(int) = 0;
+    virtual int getPropRotAxis() const = 0;
+    virtual void setMaxAngleOfAttack(float) = 0;
+    virtual float getMaxAngleOfAttack() const = 0;
+    virtual void setDefaultAngleOfAttack(float) = 0;
+    virtual float getDefaultAngleOfAttack() const = 0;
+    virtual void setAccumulate(float) = 0;
+    virtual float getAccumulate() const = 0;
+    virtual void setPureRotational(bool) = 0;
+    virtual bool getPureRotational() const = 0;
+    virtual void setHorizontalSpeedMagnifier(float) = 0;
+    virtual float getHorizontalSpeedMagnifier() const = 0;
+};
 struct VehicleTemplateConsoleAccess;
 
-class EngineTemplate : public RotationalBundleTemplate  /* , public IEngineTemplate @ +0x214 */
+class EngineTemplate : public RotationalBundleTemplate, public IEngineTemplate
 {
     friend class EngineBase;                      // the object family reads the block directly
     friend class Engine;

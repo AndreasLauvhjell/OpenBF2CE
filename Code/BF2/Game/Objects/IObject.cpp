@@ -15,6 +15,22 @@ namespace world {
 
 bool IObject::useForceDestroy = false;
 
+#if !DEDICATED
+// BF2.exe 0x004C4B40. [INFERRED] helper name; the parent selects the virtual getter.
+const Mat4& IObject::getTransformation() const
+{
+    return m_parent ? getRelativeTransformation() : getAbsoluteTransformation();
+}
+// BF2.exe 0x004C4B60. [INFERRED] helper name; keep the selected member call.
+void IObject::setTransformation(const Mat4& transform)
+{
+    if (m_parent)
+        setRelativeTransformation(transform);
+    else
+        setAbsoluteTransformation(transform);
+}
+#endif
+
 IObject::IObject()
     : m_interpolationTransformation(0),
       m_gridCullerObject(0),
@@ -26,6 +42,7 @@ IObject::IObject()
     // The shipped constructor deliberately leaves the remaining state to Object.
 }
 
+// BF2.exe 0x007207A0; bf2_w32ded.exe 0x006DECD0; ELF 0x08307040.
 IObject::~IObject()
 {
     if (m_weakControl)

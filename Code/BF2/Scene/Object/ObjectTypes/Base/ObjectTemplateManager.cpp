@@ -207,7 +207,9 @@ IObjectTemplate* ObjectTemplateManager::createTemplate(unsigned int classId, con
     if (!m_objTemplateNameHashes.exists(localName, insertBucket))
         m_objTemplateNameHashes.insert(localName, temp, insertBucket);   // operator new(0xC), push-front
 
-    m_globalTemplateList.insert(m_globalTemplateList.begin(), temp);
+    // ELF 8323B60 passes the header to insert 8323B87; BF2.exe 73042D..73045E
+    // links before head using head->prev. Enumeration and teardown keep creation order.
+    m_globalTemplateList.push_back(temp);
 
     setActiveObjectTemplate(temp);
     return temp;

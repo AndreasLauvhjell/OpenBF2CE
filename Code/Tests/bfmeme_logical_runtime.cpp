@@ -1,3 +1,5 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !DEDICATED && !defined(_WIN32)
 // [TEMP] Content-free fixtures for BF2.exe 0x0082E700..0x0082EFC0.
 #include "../BF2/External/BFMeme/NotEqualData.h"
 #include "../BF2/External/BFMeme/LessEqualData.h"
@@ -15,6 +17,7 @@
 #include "../BF2/External/BFMeme/IfElseEventActionNode.h"
 #include "../BF2/External/BFMeme/NativeSavedDispatch.h"
 #include "../BF2/External/BFMeme/Quad.h"
+#include "../BF2/External/BFMeme/BoolData.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -161,6 +164,28 @@ template<class T> void lifecycle(const char* name)
 }
 int main()
 {
+    // BF2.exe 0x0082DD30, 0x0082E600 and 0x0082E660: lowercase ASCII and unsigned bounds.
+    LogicalData spelling;
+    const char* words[] = {"false", "true"};
+    for (int value = 0; value != 2; ++value)
+        for (int index = -1; index != 7; ++index)
+        {
+            const int expected = index < 0 || index >= (value ? 4 : 5) ? 0 : words[value][index];
+            CHECK(booleanCharacter(value != 0, index) == expected);
+            CHECK((value ? spelling.trueCharacter(index) : spelling.falseCharacter(index)) == expected);
+        }
+    // BF2.exe 0x0082EDC0: samples on every request, including invalid indices; unordered selects true.
+    struct LogicalSample : LogicalData {
+        int calls = 0;
+        float value = 0;
+        float getFloat(System*) override { ++calls; return value; }
+    } sample;
+    CHECK(sample.getCharacter(nullptr, 0) == 'f' && sample.calls == 1);
+    sample.value = std::numeric_limits<float>::quiet_NaN();
+    CHECK(sample.getCharacter(nullptr, 0) == 't' && sample.calls == 2);
+    CHECK(sample.getCharacter(nullptr, -1) == 0 && sample.calls == 3);
+    CHECK(sample.getCharacter(nullptr, 4) == 0 && sample.calls == 4);
+
     virtualOrder();
     rotations();
     lifecycle<NotEqualData>("NotEqualData");
@@ -219,3 +244,4 @@ int main()
     std::printf("BFMeme logical data: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
+#endif

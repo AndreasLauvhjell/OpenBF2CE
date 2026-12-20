@@ -19,9 +19,12 @@ if(BUILD_TESTING)
     set_tests_properties(bf2_shape_numeric_check PROPERTIES TIMEOUT 30)
 endif()
 
-# Compile the five production TUs with the client selectors. Dedicated objects supply
-# the remaining engine dependencies; exclude the replaced objects entirely.
+# Compile the five production TUs with the client selectors, and the two TUs whose
+# client-only helpers they call. Dedicated objects supply the remaining engine
+# dependencies; exclude the replaced objects entirely.
 set(shape_client_sources
+    "${BF2_ROOT}/Math/Mat4.cpp"
+    "${BF2_ROOT}/Game/Objects/IObject.cpp"
     "${BF2_ROOT}/Game/Objects/Networkables/DestroyableObjectNetworkable.cpp"
     "${BF2_ROOT}/Game/Objects/Game/AreaObject.cpp"
     "${BF2_ROOT}/Game/Objects/GameLogicComp/ArmorGLComp.cpp"
@@ -29,7 +32,7 @@ set(shape_client_sources
     "${BF2_ROOT}/Game/Objects/Game/GrapplingHookRope.cpp")
 add_executable(bf2_shape_numeric_client_check EXCLUDE_FROM_ALL
     runtime.cpp ${shape_client_sources}
-    "$<FILTER:$<TARGET_OBJECTS:bf2_engine_objects>,EXCLUDE,/(DestroyableObjectNetworkable|AreaObject|ArmorGLComp|AmmoComp|GrapplingHookRope)\\.cpp\\.o$>"
+    "$<FILTER:$<TARGET_OBJECTS:bf2_engine_objects>,EXCLUDE,/(DestroyableObjectNetworkable|AreaObject|ArmorGLComp|AmmoComp|GrapplingHookRope|Mat4|IObject)\\.cpp\\.o$>"
     $<TARGET_OBJECTS:bf2_zlib_objects>
     $<TARGET_OBJECTS:bf2_tinyxml_objects>
     $<TARGET_OBJECTS:bf2_gamespy_objects>

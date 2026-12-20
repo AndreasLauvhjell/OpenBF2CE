@@ -9,6 +9,7 @@
 #include <iosfwd>
 #include <cmath>
 #include <string>
+#include "../../../Platform/X87Compat.h"
 
 #include "../CompTemplateInterfaces.h"
 #include "../IObjectTemplateComponent.h"
@@ -156,7 +157,11 @@ class StickyCollisionCompTemplate : public IProjectileCompTemplate, public io::I
               const float clamped = m_maxStickAngle < -1.0f ? -1.0f
                                   : m_maxStickAngle > 1.0f ? 1.0f
                                   : m_maxStickAngle;
+#if DEDICATED && !defined(_MSC_VER)
+              return bf2x87::store(bf2x87::mul(bf2x87::libAcosf(clamped),bf2x87::wide(57.2957763671875f))); // ELF calls 08600E70
+#else
               return std::acos(clamped) * 57.2957763671875f;
+#endif
           }
           bool  getStickToTerrain() const     { return m_stickToTerrain; }
           bool  getStickToStaticObjects() const     { return m_stickToStaticObjects; }
@@ -269,6 +274,10 @@ class DefaultDetonationCompTemplate : public IProjectileCompTemplate, public io:
           // effectRotation arrives as three floats; the console binds it as a Vec3.
           void setEffectRotation(float x, float y, float z)
           { m_effectRotation[0] = x; m_effectRotation[1] = y; m_effectRotation[2] = z; }
+#if !DEDICATED
+          void setEffectRotation(const Vec3& value);
+          Vec3 getEffectRotation() const;
+#endif
 
           // The clamped pair's getters - retail has the setters as real symbols but no
           // getters; these are [CHOSEN] read-backs so the bindings can round-trip.
@@ -402,7 +411,7 @@ class ReplenishDetonationCompTemplate : public DefaultDetonationCompTemplate
     virtual bool  makeScript(io::IStream*);
 
     // Retail's generated console executors store these two leaf fields directly. These trivial
-    // wrappers preserve that operation while keeping ModuleProjectileComp.cpp out of the layout.
+    // wrappers preserve that operation while keeping console bindings out of the layout.
     void setReplenishingStrength(float value) { m_replenishingStrength = value; }
     float getReplenishingStrength() const { return m_replenishingStrength; }
     void setReplenishingType(ReplenishingType value) { m_replenishingType = value; }

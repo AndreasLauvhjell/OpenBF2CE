@@ -70,7 +70,7 @@ struct Surface : IHeightmapCluster
     UNUSED(float, getWorldScaledHeightInWorldCoords, (const Vec3&), const)
     UNUSED(void, getNormalInWorldCoords, (float, float, Vec3&), const)
     UNUSED(void, getNormalInWorldCoords, (const Vec3&, Vec3&), const)
-    UNUSED(float, getHeightAndNormalInWorldCoords, (float, float, Vec3&, unsigned char&), const)
+    UNUSED(TerrainContactHeight, getHeightAndNormalInWorldCoords, (float, float, Vec3&, unsigned char&), const)
     UNUSED(bool, getTriangleAndNormalAndMaterialInWorldCoords,
            (float, float, Vec3&, Vec3&, Vec3&, Vec3&, unsigned char&), const)
     UNUSED(bool, getSquareInWorldCoords, (float, float, Vec3*, bool&), const)

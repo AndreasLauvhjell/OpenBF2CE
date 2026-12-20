@@ -176,6 +176,9 @@ MovePointer::~MovePointer() {} // 82B8D0, inherited Pointer owns no graphic
 // BF2.exe 0x0082B900
 TypeDescriptor* MovePointer::getClassType()
 {
+    // BF2.exe 0x0082B530 addInstance.
+    // BF2.exe 0x0082B540 removeInstance.
+    // BF2.exe 0x0082B550 getInstanceCount.
     static ClassTypeDescriptor<MovePointer, Pointer> type("dice::meme::MovePointer");
     return &type;
 }

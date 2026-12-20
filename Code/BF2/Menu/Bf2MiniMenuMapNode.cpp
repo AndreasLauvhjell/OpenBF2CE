@@ -146,6 +146,9 @@ Bf2MiniMenuMapNode::~Bf2MiniMenuMapNode() {}
 // BF2.exe 0x007CF750
 TypeDescriptor* Bf2MiniMenuMapNode::getClassType()       // 7CF750, singletonA23414
 {
+    // BF2.exe 0x007CE910 addInstance.
+    // BF2.exe 0x007CE920 removeInstance.
+    // BF2.exe 0x007CE930 getInstanceCount.
     static ClassTypeDescriptor<Bf2MiniMenuMapNode, Bf2MenuMapNode>
         type("dice::meme::Bf2MiniMenuMapNode");
     return &type;
@@ -216,6 +219,22 @@ bool Bf2MiniMenuMapNode::populateNetworkIcon(int, MapIconRecord* icon, bool)
     return true;
 }
 TextureHandle Bf2MiniMenuMapNode::getSmallSquadIcon(int) { return 0; }
+// BF2.exe 0x007CF6B0. [INFERRED] Name. Body uses only the player and icon;
+// the native accessor omits the unread first stack word instead of typing it.
+// No caller was found in the original image. The unread word is probably the
+// icon type ID, by comparison with addSquadRequestIcon at 77E420 [INFERRED].
+void Bf2MiniMenuMapNode::highlightSquadRequestIcon(hfe::world::IPlayer* player,
+                                                 MapIconRecord* icon)
+{
+    if (!player || !player->getIsSquadLeader()) return;
+    if (m_squadRequestTypes[player->getSquadId()] != 1 || !m_fielda18) return;
+    const hfe::Vec2 position = icon->position;
+    icon->position = position;
+    // Reload the squad after the position copy, as the second virtual query can mutate it.
+    icon->color = hfe::hud::mapSquadRequestColors[m_squadRequestTypes[player->getSquadId()]][0];
+    icon->size.x += 2.0f;
+    icon->size.y += 2.0f;
+}
 // +110, the same shared 4553E0 (`xor eax, eax; retn 4`) - vtable 938858 slot +110.
 TextureHandle Bf2MiniMenuMapNode::getSupportRequestTexture(int) { return 0; }
 

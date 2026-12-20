@@ -1,6 +1,8 @@
 // Point-physics motion, acceleration, sleep, and latency state.
 
 #include "PointPhysicsNode.h"
+#include "DragArithmetic.h"
+#include "../Platform/X87Compat.h"
 
 #include <math.h>                                    // fabsf, sqrtf
 
@@ -83,6 +85,23 @@ const Vec3&   PointPhysicsNode::getPositionalSpeed() const { return m_positional
 // store, clamp the magnitude to the max speed, snap.
 void PointPhysicsNode::setPositionalSpeed(const Vec3& v)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362F20..0x08363021. Input lanes are loaded before publication; length stays live.
+    using namespace drag_arithmetic;
+    const Vector input{wide(v.x),wide(v.y),wide(v.z)};
+    m_positionalSpeed={store(input.x),store(input.y),store(input.z)};
+    const Real sq=squared(input);
+    Real maximum=wide(s_maxPositionalSpeed);
+    if (greater(sq,mul(maximum,maximum))) {
+        Real length=squareRoot(sq);
+        if (isNaN(length)) { length=wide(std::sqrt(store(sq))); maximum=wide(s_maxPositionalSpeed); }
+        const Real k=div(maximum,length);
+        m_positionalSpeed.x=store(mul(wide(m_positionalSpeed.x),k));
+        m_positionalSpeed.y=store(mul(wide(m_positionalSpeed.y),k));
+        m_positionalSpeed.z=store(mul(k,wide(m_positionalSpeed.z)));
+    }
+    snapSmall(m_positionalSpeed);
+#else
     m_positionalSpeed = v;
     const float max = s_maxPositionalSpeed;
     const float sq  = v.y * v.y + v.x * v.x + v.z * v.z;
@@ -94,11 +113,31 @@ void PointPhysicsNode::setPositionalSpeed(const Vec3& v)
         m_positionalSpeed.z *= k;
     }
     snapSmall(m_positionalSpeed);
+#endif
 }
 
 // the additive twin - same clamp, same snap, on the SUM.
 void PointPhysicsNode::addPositionalSpeed(const Vec3& v)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362E10. FSTS publishes each sum, but its unrounded value drives the length.
+    using namespace bf2x87;
+    const Real x = add(wide(v.x), wide(m_positionalSpeed.x));
+    m_positionalSpeed.x = store(x);
+    const Real y = add(wide(v.y), wide(m_positionalSpeed.y));
+    m_positionalSpeed.y = store(y);
+    const Real z = add(wide(v.z), wide(m_positionalSpeed.z));
+    m_positionalSpeed.z = store(z);
+    const Real sq = add(add(mul(y,y), mul(x,x)), mul(z,z));
+    const Real max = wide(s_maxPositionalSpeed);
+    if (greater(sq, mul(max,max))) {
+        const Real k = div(max, squareRoot(sq));
+        m_positionalSpeed.x = store(mul(wide(m_positionalSpeed.x), k));
+        m_positionalSpeed.y = store(mul(wide(m_positionalSpeed.y), k));
+        m_positionalSpeed.z = store(mul(k, wide(m_positionalSpeed.z)));
+    }
+    snapSmall(m_positionalSpeed);
+#else
     m_positionalSpeed.x += v.x;
     m_positionalSpeed.y += v.y;
     m_positionalSpeed.z += v.z;
@@ -114,6 +153,7 @@ void PointPhysicsNode::addPositionalSpeed(const Vec3& v)
         m_positionalSpeed.z *= k;
     }
     snapSmall(m_positionalSpeed);
+#endif
 }
 
 // store + snap (no clamp on accelerations).
@@ -157,15 +197,31 @@ void PointPhysicsNode::updatePhysics(float dt)
         return;
     if (m_drag > 0.0f)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x08362812..0x08362840: FCMOVBE clamps unordered to one.
+        using namespace bf2x87;
+        Real u = div(wide(m_underWater), wide(0.1f));
+        if (!quietLess(u, wide(1))) u = wide(1);
+        const float dragMod = store(add(sub(wide(1), u), mul(u, wide(25.0f))));
+#else
         float u = m_underWater / 0.1f;
         if (u >= 1.0f)
             u = 1.0f;
         const float dragMod = 1.0f - u + u * 25.0f;
+#endif
         updatePositionalDragSimple(0.1f, dragMod);
     }
     updatePositionalPhysics(dt);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362862..0x0836286B: no store between the product and accumulation.
+    const auto gravity = bf2x87::wide(physicsSystem()->getGravity());
+    m_positionalAcceleration.y = bf2x87::store(bf2x87::add(
+        bf2x87::mul(gravity, bf2x87::wide(m_gravityModifier)),
+        bf2x87::wide(m_positionalAcceleration.y)));
+#else
     m_positionalAcceleration.y = physicsSystem()->getGravity() * m_gravityModifier
                                + m_positionalAcceleration.y;
+#endif
 }
 
 // BF2.exe 0x00682AE0.
@@ -295,12 +351,25 @@ void PointPhysicsNode::postFrameUpdate()
 {
     const Vec3& pos = getAbsolutePosition();         // the virtual +0x48 call (-> the object's)
     const float px = pos.x, py = pos.y, pz = pos.z;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362B9C..0x08362C30: differences and scaled Y/Z remain live;
+    // X's epsilon test instead reads its binary32 copy.
+    using namespace bf2x87;
+    const Real wx = mul(wide(30.0f), sub(wide(px), wide(m_lastPosition.x)));
+    const Real wy = mul(wide(30.0f), sub(wide(py), wide(m_lastPosition.y)));
+    const Real wz = mul(wide(30.0f), sub(wide(pz), wide(m_lastPosition.z)));
+    float vx = store(wx), vy = store(wy), vz = store(wz);
+    if (quietLess(wide(std::fabs(vx)), wide(EPS))) vx = 0.0f;
+    if (quietLess(bf2x87::abs(wy), wide(EPS))) vy = 0.0f;
+    if (quietLess(bf2x87::abs(wz), wide(EPS))) vz = 0.0f;
+#else
     float vx = (px - m_lastPosition.x) * tickrate::ticksPerSecondF();
     float vy = tickrate::ticksPerSecondF() * (py - m_lastPosition.y);
     float vz = tickrate::ticksPerSecondF() * (pz - m_lastPosition.z);
     if (fabsf(vx) < EPS) vx = 0.0f;
     if (fabsf(vy) < EPS) vy = 0.0f;
     if (fabsf(vz) < EPS) vz = 0.0f;
+#endif
     m_absolutePositionalSpeed.x = vx;
     m_absolutePositionalSpeed.y = vy;
     m_absolutePositionalSpeed.z = vz;
@@ -320,14 +389,34 @@ void  PointPhysicsNode::setSleepTimeout(int v)               { m_sleepTimeout = 
 // addAccelerationAtAbsolutePosition (slot +0x90) at Vec3::getZero() - so PhysicsNode's override,
 // which turns an off-centre acceleration into torque as well, receives it. -pi * r^2 * drag / mass
 // times (speed * dragMod - wind), component-wise.
+// BF2.exe 0x006F34B0; ELF 0x08362880. Both arguments and the virtual application at zero agree.
 void PointPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362880. Only scaled velocity and the final acceleration argument spill.
+    using namespace bf2x87;
+    if (!m_enabled) return;
+    const Vec3 scaled = {store(mul(wide(m_positionalSpeed.x), wide(dragMod))),
+        store(mul(wide(m_positionalSpeed.y), wide(dragMod))),
+        store(mul(wide(dragMod), wide(m_positionalSpeed.z)))};
+    const Vec3 wind = physicsSystem()->getWind();
+    const Real r2 = mul(wide(radius), wide(radius));
+    const Real inv = div(wide(1), wide(m_mass));
+    const auto drag = [&](float v, float w) {
+        return store(mul(mul(mul(mul(sub(wide(v), wide(w)), wide(-3.1415927f)), r2), wide(m_drag)), inv));
+    };
+    const Vec3 a = {drag(scaled.x,wind.x), drag(scaled.y,wind.y), drag(scaled.z,wind.z)};
+    addAccelerationAtAbsolutePosition(Vec3::getZero(), a);
+#else
     if (!m_enabled)
         return;
+    const Vec3 scaledSpeed = {m_positionalSpeed.x * dragMod,
+                              m_positionalSpeed.y * dragMod,
+                              m_positionalSpeed.z * dragMod};
     const Vec3 wind = physicsSystem()->getWind();
-    const float rx = m_positionalSpeed.x * dragMod - wind.x;
-    const float ry = m_positionalSpeed.y * dragMod - wind.y;
-    const float rz = dragMod * m_positionalSpeed.z - wind.z;
+    const float rx = scaledSpeed.x - wind.x;
+    const float ry = scaledSpeed.y - wind.y;
+    const float rz = scaledSpeed.z - wind.z;
     const float r2 = radius * radius;
     const float invMass = 1.0f / m_mass;
     Vec3 a;
@@ -335,6 +424,7 @@ void PointPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
     a.y = (ry * -3.1415927f) * r2 * m_drag * invMass;
     a.z = (rz * -3.1415927f) * r2 * m_drag * invMass;
     addAccelerationAtAbsolutePosition(Vec3::getZero(), a);
+#endif
 }
 
 // the trapezoidal step. Both speed additions go through the virtual
@@ -350,16 +440,31 @@ void PointPhysicsNode::updatePositionalPhysics(float dt)
     dv.y = dt * m_positionalAcceleration.y;
     dv.z = dt * m_positionalAcceleration.z;
     addPositionalSpeed(dv);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362A14..0x08362A6F: average the live sums, then store all axes.
+    using namespace bf2x87;
+    m_linearIntegrationVelocity.x = store(mul(add(wide(m_positionalSpeed.x), wide(ox)), wide(0.5f)));
+    m_linearIntegrationVelocity.y = store(mul(add(wide(m_positionalSpeed.y), wide(oy)), wide(0.5f)));
+    m_linearIntegrationVelocity.z = store(mul(wide(0.5f), add(wide(m_positionalSpeed.z), wide(oz))));
+#else
     m_linearIntegrationVelocity.x = (m_positionalSpeed.x + ox) * 0.5f;
     m_linearIntegrationVelocity.y = (m_positionalSpeed.y + oy) * 0.5f;
     m_linearIntegrationVelocity.z = 0.5f * (m_positionalSpeed.z + oz);
+#endif
     snapSmall(m_linearIntegrationVelocity);
 
     const Vec3& p = m_object->getAbsolutePosition();
     Vec3 np;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08362AD6..0x08362B0E keeps each displacement through the position sum.
+    np.x = store(add(wide(p.x), mul(wide(dt), wide(m_linearIntegrationVelocity.x))));
+    np.y = store(add(wide(p.y), mul(wide(dt), wide(m_linearIntegrationVelocity.y))));
+    np.z = store(add(wide(p.z), mul(wide(dt), wide(m_linearIntegrationVelocity.z))));
+#else
     np.x = p.x + dt * m_linearIntegrationVelocity.x;
     np.y = p.y + dt * m_linearIntegrationVelocity.y;
     np.z = p.z + dt * m_linearIntegrationVelocity.z;
+#endif
     if (grenade_trace::selected(m_object))
     {
         grenade_trace::log(m_object, "physics",

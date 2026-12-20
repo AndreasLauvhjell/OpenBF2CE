@@ -174,7 +174,7 @@ public:
 extern IBfSound*     g_bfSound;
 extern ISoundEngine* g_soundEngine;
 
-// Console rows registered and removed by BfSoundModule; Sound.* rows are client-only.
+// Console rows registered and removed by BfSoundModule in both images.
 ConsoleObjectList& bfSoundConsoleObjects();
 
 #if !DEDICATED

@@ -17,6 +17,17 @@ from test_bf2_ledger import row
 
 
 class BodyIdentities(unittest.TestCase):
+    def test_concrete_specialization_requires_exact_template_arguments(self):
+        source = '''namespace n {
+template <class T> int generic(int x) { return x; }
+template <> int pick<double>(int x) { return x; }
+}'''
+        ds = bf.bl.parse_file('Body.cpp', text=source)[0]
+        rs = [row('int n::pick<double>(int)'), row('int n::pick<int>(int)'),
+              row('int n::generic<int>(int)')]
+        identity.match(rs, ds, [], '/unused')
+        self.assertEqual(['done', 'todo', 'todo'], [r['status'] for r in rs])
+
     def test_only_exact_stl_defaults_are_removed(self):
         for old, new in (
             ("vector<int,allocator<int>>&", "vector<int>&"),

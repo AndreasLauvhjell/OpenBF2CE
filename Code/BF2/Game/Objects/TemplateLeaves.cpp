@@ -2,6 +2,9 @@
 // Unimplemented factories retain named boundaries beside their definitions.
 
 #include "TemplateLeaves.h"
+#include "TemplateArithmetic.h"
+#include "Game/ZiplinePlacementArithmetic.h"
+#include "Game/ZiplineEndpointArithmetic.h"
 #include "Game/TriggerableManager.h"
 #include "Game/Triggerable.h"
 #include "../../IO/Stream/IStream.h"
@@ -47,6 +50,7 @@
 #include "../../Animation/BoneAnimation/AnimationSystem.h"
 #include "../../Core/StringUtil.h"
 #include "../../IO/Input/Input.h"
+#include "../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <cstring>
@@ -376,6 +380,7 @@ BF2_LEAF_SIMPLE(GroundEffectBundleTemplate)
 GroundEffectBundleTemplate::GroundEffectBundleTemplate() : m_maxTriggerDistance(3.0f) {}
 
 // ELF 8202E70 / dedicated PE 5FE6E0.
+// BF2.exe 0x00646A60; dedicated PE 0x005FE6E0.
 bool GroundEffectBundleTemplate::makeScript(io::IStream* stream)
 {
     if (!SimpleObjectTemplate::makeScript(stream)) return false;
@@ -399,12 +404,24 @@ IObject* GroundEffectBundleTemplate::createObject() const
 void GroundEffectBundleTemplate::templateInitialize() {}
 
 // Hook links create RopeLink objects using this template's compatible layout.
+// BF2.exe 0x006003B0; bf2_w32ded.exe 0x0059F070.
 HookLinkTemplate::HookLinkTemplate()
 {
     m_refCount = 1;
     updateFlags(0x40, 0);
 }
-BF2_LEAF_SIMPLE(HookLinkTemplate)
+// BF2.exe 0x006003F0; bf2_w32ded.exe 0x0059F1B0; ELF 0x081A61B0.
+unsigned int HookLinkTemplate::getClassID() const { return CID_HookLinkTemplate; }
+// BF2.exe 0x00600400; bf2_w32ded.exe 0x0059F1C0; ELF 0x081A61F0.
+void* HookLinkTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_HookLinkTemplate || classId == CID_SimpleObjectTemplate ||
+        classId == CID_ObjectTemplate)
+        return this;
+    return 0;
+}
+// BF2.exe 0x00600430; bf2_w32ded.exe 0x0059F1F0; ELF 0x081A6060.
+HookLinkTemplate::~HookLinkTemplate() {}
 BF2_LEAF_IBASE_IMPL(HookLinkTemplate, SimpleObjectTemplate)
 IObject* HookLinkTemplate::createObject() const
 {
@@ -413,6 +430,13 @@ IObject* HookLinkTemplate::createObject() const
 }
 
 // The template owns and releases its seat-animation template.
+// BF2.exe 0x00537130; ELF 0x085B58A1..0x085B58CD inlines this construction
+// in ClassFactory<LadderTemplate>::create, including refcount one before null seat data.
+// Shared dedicated behavior: this restores the factory's refcount initialization;
+// it previously remained uninitialized when the tree used an implicit constructor.
+LadderTemplate::LadderTemplate()
+    : SimpleObjectTemplate(), m_refCount(1), m_seatAnimationSystem(nullptr) {}
+
 unsigned int LadderTemplate::getClassID() const { return CID_LadderTemplate; }
 LadderTemplate::~LadderTemplate()
 {
@@ -461,7 +485,18 @@ RopeLinkTemplate::RopeLinkTemplate()
     m_refCount = 1;
     updateFlags(0x40, 0);
 }
-BF2_LEAF_SIMPLE(RopeLinkTemplate)
+// BF2.exe 0x006002D0; bf2_w32ded.exe 0x0059F0F0; ELF 0x081A5D70.
+unsigned int RopeLinkTemplate::getClassID() const { return CID_RopeLinkTemplate; }
+// BF2.exe 0x006002E0; bf2_w32ded.exe 0x0059F100; ELF 0x081A5DB0.
+void* RopeLinkTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_RopeLinkTemplate || classId == CID_SimpleObjectTemplate ||
+        classId == CID_ObjectTemplate)
+        return this;
+    return 0;
+}
+// BF2.exe 0x00600470; bf2_w32ded.exe 0x0059F230; ELF 0x081A5C20.
+RopeLinkTemplate::~RopeLinkTemplate() {}
 BF2_LEAF_IBASE_IMPL(RopeLinkTemplate, SimpleObjectTemplate)
 IObject* RopeLinkTemplate::createObject() const
 {
@@ -478,7 +513,18 @@ ZiplineRopeTemplate::ZiplineRopeTemplate()
     m_refCount = 1;
     updateFlags(0x40, 0);
 }
-BF2_LEAF_SIMPLE(ZiplineRopeTemplate)
+// BF2.exe 0x005DE410; bf2_w32ded.exe 0x0057F8D0; ELF 0x081D6580.
+unsigned int ZiplineRopeTemplate::getClassID() const { return CID_ZiplineRopeTemplate; }
+// BF2.exe 0x005D9EA0; bf2_w32ded.exe 0x0057AF40; ELF 0x081CDE60.
+void* ZiplineRopeTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_ZiplineRopeTemplate || classId == CID_SimpleObjectTemplate ||
+        classId == CID_ObjectTemplate)
+        return this;
+    return 0;
+}
+// BF2.exe 0x005DE570; bf2_w32ded.exe 0x0057FA20; ELF 0x081D63F0.
+ZiplineRopeTemplate::~ZiplineRopeTemplate() {}
 BF2_LEAF_IBASE_IMPL(ZiplineRopeTemplate, SimpleObjectTemplate)
 IObject* ZiplineRopeTemplate::createObject() const
 {
@@ -502,7 +548,18 @@ ZiplineTemplate::ZiplineTemplate()
     m_refCount = 1;
     updateFlags(0x40, 0);
 }
-BF2_LEAF_SIMPLE(ZiplineTemplate)
+// BF2.exe 0x005DE4E0; bf2_w32ded.exe 0x0057F990; ELF 0x081D6AF0.
+unsigned int ZiplineTemplate::getClassID() const { return CID_ZiplineTemplate; }
+// BF2.exe 0x005DA050; bf2_w32ded.exe 0x0057B110; ELF 0x081D1520.
+void* ZiplineTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_ZiplineTemplate || classId == CID_SimpleObjectTemplate ||
+        classId == CID_ObjectTemplate)
+        return this;
+    return 0;
+}
+// BF2.exe 0x005DE520; bf2_w32ded.exe 0x0057F9D0; ELF 0x081D6960.
+ZiplineTemplate::~ZiplineTemplate() {}
 BF2_LEAF_IBASE_IMPL(ZiplineTemplate, SimpleObjectTemplate)
 IObject* ZiplineTemplate::createObject() const
 {
@@ -607,7 +664,13 @@ bool ZiplineTemplate::checkForRopeCreation(IPlayer* player,
         return false;
 
     Vec3 raisedStart = soldierPosition;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081D18EB..081D191F: the height sum stays live until the argument store.
+    raisedStart.y = bf2x87::store(bf2x87::add(bf2x87::wide(soldierPosition.y),
+        bf2x87::add(bf2x87::wide(m_creationHeightOffset), bf2x87::wide(2))));
+#else
     raisedStart.y += m_creationHeightOffset + 2.0f;
+#endif
     return findRopeCollisionPoint(
         player, raisedStart, hitPoint, endpoint, fromFireComp, firearm);
 }
@@ -623,15 +686,22 @@ bool ZiplineTemplate::findRopeCollisionPoint(IPlayer* /*player*/,
                                              bool /*fromFireComp*/,
                                              IObject* /*firearm*/) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "Game/ZiplineEndpoint.inl"
+#else
     bool terrainHit = false;
     ObjectFlagPredicator collisionPredicator(0x100u);
 
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 direction=traversal_arithmetic::normalisedDifference(coarsePoint,start,false);
+#else
     Vec3 direction = {
         coarsePoint.x - start.x,
         coarsePoint.y - start.y,
         coarsePoint.z - start.z
     };
     normalizeZiplinePlacementVector(direction);
+#endif
     direction.x *= m_searchRadius;
     direction.y *= m_searchRadius;
     direction.z *= m_searchRadius;
@@ -698,6 +768,7 @@ bool ZiplineTemplate::findRopeCollisionPoint(IPlayer* /*player*/,
 
     endpoint = hitPoint;
     return objectHit || terrainHit;
+#endif
 }
 
 // . Both two-metre vertical rays always execute: the first is offset half a metre
@@ -708,6 +779,10 @@ bool ZiplineTemplate::checkForVerticalObstruction(Soldier* soldier) const
 
     const Vec3& position = soldier->getAbsolutePosition();
     const Mat4& transformation = soldier->getAbsoluteTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 firstFrom,firstDirection;
+    zipline_placement_arithmetic::firstRay(position,transformation.m,forwardOffset,firstFrom,firstDirection);
+#else
     const Vec3 centre = {
         position.x + transformation.m[8] * forwardOffset,
         position.y + transformation.m[9] * forwardOffset,
@@ -718,6 +793,7 @@ bool ZiplineTemplate::checkForVerticalObstruction(Soldier* soldier) const
     const Vec3 firstDirection = {
         firstTo.x - firstFrom.x, firstTo.y - firstFrom.y, firstTo.z - firstFrom.z
     };
+#endif
 
     ObjectFlagPredicator predicator(0x100u);
     IObject* hitObject = 0;
@@ -729,6 +805,10 @@ bool ZiplineTemplate::checkForVerticalObstruction(Soldier* soldier) const
         true, false, false, true, CID_SoldierTemplate);
 
     const Vec3& secondPosition = soldier->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    Vec3 secondFrom,secondDirection;
+    zipline_placement_arithmetic::secondRay(secondPosition,secondFrom,secondDirection);
+#else
     const Vec3 secondFrom = {
         secondPosition.x, secondPosition.y - 1.0f, secondPosition.z
     };
@@ -740,6 +820,7 @@ bool ZiplineTemplate::checkForVerticalObstruction(Soldier* soldier) const
         secondTo.y - secondFrom.y,
         secondTo.z - secondFrom.z
     };
+#endif
     const bool secondHit = objectManager->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, secondFrom, secondDirection, &predicator,
         true, false, false, true, CID_SoldierTemplate);
@@ -754,7 +835,17 @@ DropVehicleTemplate::DropVehicleTemplate()
 {
 }
 
-BF2_LEAF_SIMPLE(DropVehicleTemplate)
+unsigned int DropVehicleTemplate::getClassID() const { return CID_DropVehicleTemplate; }
+DropVehicleTemplate::~DropVehicleTemplate() {}
+
+// BF2.exe 0x00536FE9; dedicated PE 0x004C78B0. The three IDs return this, all others return null.
+void* DropVehicleTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_DropVehicleTemplate || classId == CID_SimpleObjectTemplate ||
+        classId == CID_ObjectTemplate)
+        return this;
+    return 0;
+}
 IObject* DropVehicleTemplate::createObject() const { return new DropVehicle(this); }
 
 // BundleTemplate leaves
@@ -779,8 +870,13 @@ void AreaObjectTemplate::addLinePoint(const Vec2& point)
     // . Expand away from zero by twice the trigger radius.
     m_linePoints.push_back(point);
     Vec3 expanded = {point.x, 0, point.y};
+#if DEDICATED && !defined(_MSC_VER)
+    expanded.x=template_arithmetic::expandedPoint(point.x,m_triggerRadius);
+    expanded.z=template_arithmetic::expandedPoint(point.y,m_triggerRadius);
+#else
     expanded.x += point.x < 0.0f ? -2.0f * m_triggerRadius : 2.0f * m_triggerRadius;
     expanded.z += point.y < 0.0f ? -2.0f * m_triggerRadius : 2.0f * m_triggerRadius;
+#endif
     m_areaBounds.expand(expanded);
 }
 // BF2.exe 0x005FF4E0.
@@ -828,7 +924,15 @@ DestroyableWindowsBundleTemplate::DestroyableWindowsBundleTemplate()
     for (int i = 0; i < 9; ++i)
         m_effectTemplates[i] = 0;                    // +0x19C..+0x1BF, non-owning 3x3 cache
 }
-BF2_LEAF_BUNDLE(DestroyableWindowsBundleTemplate)
+unsigned int DestroyableWindowsBundleTemplate::getClassID() const { return CID_DestroyableWindowsBundleTemplate; }
+// BF2.exe 0x005F2000; dedicated PE 0x00590120; ELF D0 0x08176690.
+DestroyableWindowsBundleTemplate::~DestroyableWindowsBundleTemplate() {}
+void* DestroyableWindowsBundleTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_DestroyableWindowsBundleTemplate)
+        return this;
+    return BundleTemplate::queryImplementation(classId);
+}
 void DestroyableWindowsBundleTemplate::addRef() { ++m_refCount; }
 int DestroyableWindowsBundleTemplate::getRef() { return m_refCount; }
 int DestroyableWindowsBundleTemplate::release()
@@ -980,7 +1084,17 @@ void SpringTemplate::setPhysicsNodeComponent(IObject* object) const
 }
 
 // Triggerable-target defaults and runtime-object construction.
-BF2_LEAF_BUNDLE(TriggerableTargetTemplate)
+// BF2.exe 0x005467F0; bf2_w32ded.exe 0x00546750; ELF 0x081C9970.
+unsigned int TriggerableTargetTemplate::getClassID() const { return CID_TriggerableTargetTemplate; }
+// BF2.exe 0x00546800; bf2_w32ded.exe 0x00544120; ELF 0x081C8490.
+void* TriggerableTargetTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_TriggerableTargetTemplate)
+        return this;
+    return BundleTemplate::queryImplementation(classId);
+}
+// BF2.exe 0x00546F40; bf2_w32ded.exe 0x00546840; ELF 0x081C83B0.
+TriggerableTargetTemplate::~TriggerableTargetTemplate() {}
 BF2_LEAF_IBASE_IMPL(TriggerableTargetTemplate, BundleTemplate)
 TriggerableTargetTemplate::TriggerableTargetTemplate()
     : m_unresolved180(-1), m_targetType(0), m_movementSpeed(1), m_movementType(0),
@@ -1007,7 +1121,15 @@ bool TriggerableTargetTemplate::makeScript(io::IStream* stream)
 // self-linked node), 3 at +0x184, 5.0f at +0x188, -1 at +0x18C, 100.0f at +0x190, 10.0f at
 // +0x194 1.0f at +0x198, three false bools, and a "TriggerableInf..." literal into +0x10.
 // createObject: new(0x170) Triggerable(this).
-BF2_LEAF_BUNDLE(TriggerableTemplate)
+unsigned int TriggerableTemplate::getClassID() const { return CID_TriggerableTemplate; }
+// BF2.exe 0x00549800; bf2_w32ded.exe 0x005476F0: member-list and base teardown.
+TriggerableTemplate::~TriggerableTemplate() {}
+void* TriggerableTemplate::queryImplementation(unsigned int classId)
+{
+    if (classId == CID_TriggerableTemplate)
+        return this;
+    return BundleTemplate::queryImplementation(classId);
+}
 BF2_LEAF_IBASE_IMPL(TriggerableTemplate, BundleTemplate)
 IObject* TriggerableTemplate::createObject() const { return new Triggerable(this); }
 // ELF81C6050: preserve the setter's inclusive clamp and NaN pass-through.
@@ -1031,6 +1153,7 @@ bool TriggerableTemplate::makeScript(io::IStream* stream)
 
 // ELF81C5CE0 / dedicated PE5464D0. List, defaults, networkable name,
 // flags, then guarded registration.
+// BF2.exe 0x005496C0; bf2_w32ded.exe 0x005464D0.
 TriggerableTemplate::TriggerableTemplate()
 {
     m_refCount = 1;

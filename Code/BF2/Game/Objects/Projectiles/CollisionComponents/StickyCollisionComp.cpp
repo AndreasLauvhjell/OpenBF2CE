@@ -1,6 +1,7 @@
 // Latches a collision target, then attaches and broadcasts on the next update.
 
 #include "StickyCollisionComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <cfloat>
 #include <cmath>
@@ -10,6 +11,7 @@
 
 #include "../ProjectileCompTemplates.h"
 #include "../GenericProjectile.h"
+#include "../ProjectileFrame.h"
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
 #include "../../ObjectLayoutAccess.h"
@@ -74,6 +76,50 @@ Vec3 cross(const Vec3& a, const Vec3& b)
     out.z = a.x * b.y - a.y * b.x;
     return out;
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 0x0828C0C3..0x0828C385, normalizer tails 0x0828CA5A..0x0828CC28.
+// Preserve the one product spill, the reloaded cross X, and the final
+// near-one difference spill. The other near-one tests consume registers.
+void stickyFrame(Mat4& frame, const Vec3& normal)
+{
+    using namespace projectile_frame;
+    Vec3 right{frame.m[0], frame.m[1], frame.m[2]};
+    auto a = load(right);
+    normalise(right, add(add(mul(a.y,a.y),mul(a.x,a.x)),mul(a.z,a.z)), false);
+    Vec3 up = normal;
+    a = load(up);
+    normalise(up, add(add(mul(a.y,a.y),mul(a.x,a.x)),mul(a.z,a.z)), false);
+    const auto u = load(up);
+    const auto r = load(right);
+    Registers f;
+    f.x = sub(Real(store(mul(r.y,u.z))),mul(r.z,u.y));
+    f.y = sub(mul(r.z,u.x),mul(r.x,u.z));
+    f.z = sub(mul(r.x,u.y),mul(r.y,u.x));
+    Vec3 forward = stored(f);
+    const Real fx = Real(forward.x);
+    normalise(forward, add(add(mul(fx,fx),mul(f.y,f.y)),mul(f.z,f.z)), false);
+    const auto ff = load(forward);
+    const auto rr = cross(u,ff);
+    right = stored(rr);
+    normalise(right, lengthZYX(rr), false);
+    const auto uu = cross(ff,load(right));
+    up = stored(uu);
+    normalise(up, lengthZYX(uu), true);
+    frame.m[0]=right.x; frame.m[1]=right.y; frame.m[2]=right.z;
+    frame.m[4]=up.x; frame.m[5]=up.y; frame.m[6]=up.z;
+    frame.m[8]=forward.x; frame.m[9]=forward.y; frame.m[10]=forward.z;
+}
+
+void stickyTranslation(Mat4& transform, float along, const Vec3& normal)
+{
+    using namespace bf2x87;
+    const float lanes[] = {normal.x,normal.y,normal.z};
+    for (int lane=0; lane!=3; ++lane)
+        transform.m[12+lane] = store(add(mul(wide(along),wide(lanes[lane])),
+                                            wide(transform.m[12+lane])));
+}
+#endif
 
 } // namespace
 
@@ -312,10 +358,19 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
                                           CollisionFaceInfo* face1, CollisionFaceInfo* face2)
 {
     // already stuck? A projectile with a parent has nothing more to decide.
-    if (!m_object || m_object->getParent())
+    if (!m_object ||
+#if DEDICATED && !defined(_MSC_VER)
+        object_detail::LayoutAccess::parent(m_object))
+#else
+        m_object->getParent())
+#endif
         return false;
 
+#if DEDICATED && !defined(_MSC_VER)
+    IObject*& projectile = m_initObject;
+#else
     IObject* const projectile = m_initObject;
+#endif
 
     // The same one-second self-hit window DefaultCollisionComp uses.
     if (target)
@@ -323,8 +378,16 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
         IObject* const firingRoot =
             static_cast<GenericProjectile*>(projectile)->getLauncherVehicle();
         if (firingRoot && firingRoot == getRootParent(target) &&
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x0828CC51..0x0828CC71: binary64 clock minus binary32
+            // launch time, compared in ST without a binary64 result store.
+            bf2x87::greater(bf2x87::wide(1), bf2x87::sub(
+                bf2x87::wide(WorldPref::getWorldTime()), bf2x87::wide(
+                    static_cast<GenericProjectile*>(projectile)->getWorldLaunchTime()))))
+#else
             WorldPref::getWorldTime() -
                 static_cast<GenericProjectile*>(projectile)->getWorldLaunchTime() < 1.0)
+#endif
         {
             return false;
         }
@@ -345,7 +408,11 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
     // A player-control object that IS NOT THE base template takes THE HIT BUT IS never stuck TO.
     if (target && target->queryInterface(IID_IPlayerControlObject))
     {
+#if DEDICATED && !defined(_MSC_VER)
+        if (object_detail::LayoutAccess::objectTemplate(target)->getClassID() != CID_PlayerControlObjectTemplate)
+#else
         if (target->getTemplate()->getClassID() != CID_PlayerControlObjectTemplate)
+#endif
             return handled;
     }
 
@@ -361,8 +428,15 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
     }
 
     // build an orthonormal frame whose up axis is the collision normal
+#if DEDICATED && !defined(_MSC_VER)
+    Mat4 frame = getObject()->getAbsoluteTransformation();
+#else
     Mat4 frame = m_object->getAbsoluteTransformation();
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    stickyFrame(frame, normal);
+#else
     Vec3 row0;
     row0.x = frame.m[0]; row0.y = frame.m[1]; row0.z = frame.m[2];
     normaliseInPlace(row0);
@@ -382,22 +456,46 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
     frame.m[0] = row0.x; frame.m[1] = row0.y; frame.m[2] = row0.z;
     frame.m[4] = up.x;   frame.m[5] = up.y;   frame.m[6] = up.z;
     frame.m[8] = row2.x; frame.m[9] = row2.y; frame.m[10] = row2.z;
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    getObject()->setAbsoluteTransformation(frame);
+#else
     m_object->setAbsoluteTransformation(frame);
+#endif
 
     // HOW FAR TO push OUT along THE normal. A projectile with its own collision LOD 1 uses the
     // negated second component of that geometry's extent; everything else uses the global default.
     float pushOut = *stickDefaultDistance;
+#if DEDICATED && !defined(_MSC_VER)
+    if (getObject()->hasCollisionLod(1))
+#else
     if (m_object->hasCollisionLod(1))
+#endif
     {
         ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(
-            object_detail::LayoutAccess::collisionMesh(m_object));
+            object_detail::LayoutAccess::collisionMesh(
+#if DEDICATED && !defined(_MSC_VER)
+                getObject()));
+#else
+                m_object));
+#endif
         pushOut = -mesh->getBoundingBox(1)->m_min.y;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0828C3EE..0x0828C423 spills X, then X+Y; Z+sum and
+    // push-out remain live until the final binary32 store.
+    const float xProduct = bf2x87::store(bf2x87::mul(bf2x87::wide(normal.x),bf2x87::wide(collisionOffset.x)));
+    const float xy = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(normal.y),
+        bf2x87::wide(collisionOffset.y)),bf2x87::wide(xProduct)));
+    const float along = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(
+        bf2x87::wide(normal.z),bf2x87::wide(collisionOffset.z)),bf2x87::wide(xy)),bf2x87::wide(pushOut)));
+#else
     const float along = normal.x * collisionOffset.x +
                         normal.y * collisionOffset.y +
                         normal.z * collisionOffset.z + pushOut;
+#endif
 
     if (!gameLogic->isServer() &&
         !static_cast<GenericProjectile*>(projectile)->getLocalPredict())
@@ -409,8 +507,13 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
     IObject* const host = findClosestParentHavingNetworkable(target);
 
     bool notControlPoint = true;
+#if DEDICATED && !defined(_MSC_VER)
+    if (host && object_detail::LayoutAccess::objectTemplate(host))
+        notControlPoint = object_detail::LayoutAccess::objectTemplate(host)->getClassID() != CID_ControlPointTemplate;
+#else
     if (host && host->getTemplate())
         notControlPoint = host->getTemplate()->getClassID() != CID_ControlPointTemplate;
+#endif
 
     if (host && !static_cast<GenericProjectile*>(projectile)->getLocalPredict() && notControlPoint)
     {
@@ -418,12 +521,28 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
         IObject* const bundle =
             findClosestChildOfType(host, target, CID_RotationalBundleTemplate);
 
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0828C6E3..0x0828C78A publishes the inverse before the
+        // next virtual query; a callback can observe the pending transform.
+        m_stickTransform = bundle->getInvAbsoluteTransformation();
+        const Mat4& bundleInverse = m_stickTransform;
+#else
         const Mat4 bundleInverse = bundle->getInvAbsoluteTransformation();
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+        Mat4 world = getObject()->getAbsoluteTransformation();
+#else
         Mat4 world = m_object->getAbsoluteTransformation();
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0828C85A..0x0828C8A7: product FSTS values are copies.
+        stickyTranslation(world, along, normal);
+#else
         world.m[12] += along * normal.x;
         world.m[13] += along * normal.y;
         world.m[14] += along * normal.z;
+#endif
 
         Mat4 local = Mat4::getIdentity();
         local.mult(world, bundleInverse);
@@ -434,9 +553,14 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
     else
     {
         m_stickTransform = projectile->getAbsoluteTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0828C55C..0x0828C5A1 has the same unspilled products.
+        stickyTranslation(m_stickTransform, along, normal);
+#else
         m_stickTransform.m[12] += along * normal.x;
         m_stickTransform.m[13] += along * normal.y;
         m_stickTransform.m[14] += along * normal.z;
+#endif
 
         m_hostHandle = WeakPtr<IObject>();
     }
@@ -539,11 +663,24 @@ bool StickyCollisionCompTemplate::makeScript(io::IStream* stream)
         clamped = -1.0f;
     else if (clamped > 1.0f)
         clamped = 1.0f;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0828D0AC..0x0828D0F3: the float libm argument is explicit;
+    // its result is scaled and subtracts -1 before the binary32 test spill.
+    const auto degrees = bf2x87::mul(bf2x87::wide(bf2x87::libAcosf(clamped)),bf2x87::wide(57.295776f)); // ELF calls 0828D0AF
+    const float difference = bf2x87::store(bf2x87::sub(degrees,bf2x87::wide(-1)));
+    const bool emitAngle = !bf2x87::greaterEqual(bf2x87::wide(FLT_EPSILON),
+                                               bf2x87::abs(bf2x87::wide(difference)));
+#else
     const float degrees = acosf(clamped) * 57.295776f;
+#endif
 
     // Retail compares the converted degree value with -1.0f, not with the stored-cosine default.
     // Consequently the constructor default (-1 cosine => 180 degrees) is emitted.
+#if DEDICATED && !defined(_MSC_VER)
+    if (emitAngle)
+#else
     if (fabsf(degrees - -1.0f) > FLT_EPSILON)
+#endif
     {
         clamped = m_maxStickAngle;
         if (clamped < -1.0f)
@@ -551,7 +688,14 @@ bool StickyCollisionCompTemplate::makeScript(io::IStream* stream)
         else if (clamped > 1.0f)
             clamped = 1.0f;
         script << "ObjectTemplate.collision.maxStickAngle "
+#if DEDICATED && !defined(_MSC_VER)
+               // ELF 0x0828D3BE..0x0828D3D3: the stream gets binary64,
+               // with no binary32 store after scaling.
+               << bf2x87::storeDouble(bf2x87::mul(bf2x87::wide(bf2x87::libAcosf(clamped)), // ELF calls 0828D3C1
+                                                bf2x87::wide(57.295776f))) << std::endl;
+#else
                << acosf(clamped) * 57.295776f << std::endl;
+#endif
     }
 
     if (m_stickToStaticObjects)
@@ -578,7 +722,13 @@ void StickyCollisionCompTemplate::setMaxStickAngle(float degrees)
     else
         clamped = degrees;
 
-    m_maxStickAngle = cosf(clamped * 0.017453292f);
+    m_maxStickAngle =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF calls 0828D49E
+#else
+cosf
+#endif
+(clamped * 0.017453292f);
 }
 
 // . zero, not the sticky type - `xor eax, eax`. The component's own

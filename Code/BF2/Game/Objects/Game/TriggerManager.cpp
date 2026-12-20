@@ -6,6 +6,7 @@
 namespace dice { namespace hfe { namespace world {
 
 // ELF 81C9AF0 / PE 543480. Containers are non-owning. Publication is first-wins.
+// BF2.exe 0x00546450; bf2_w32ded.exe 0x00543480.
 TriggerManager::TriggerManager()
 {
     if (!triggerManager)
@@ -15,6 +16,7 @@ TriggerManager::TriggerManager()
 
 // ELF 81C9C40 / PE 542D00. Unregistration is unconditional, even for a
 // second instance that did not publish itself. Retail has no matching ctor registration.
+// BF2.exe 0x00545CD0; dedicated PE 0x00542D00.
 TriggerManager::~TriggerManager()
 {
     if (triggerManager == this)
@@ -31,6 +33,7 @@ void TriggerManager::removeAll()
 }
 
 // ELF 81C9D70 / PE 542D70. Collect iterators before erasing invalid links.
+// BF2.exe 0x00545D40; dedicated PE 0x00542D70.
 void TriggerManager::setupTriggerLinks()
 {
     std::list<std::list<Trigger*>::iterator> invalid;

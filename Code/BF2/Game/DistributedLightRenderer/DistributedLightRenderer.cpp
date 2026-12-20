@@ -84,6 +84,7 @@ void* DistributedLightRenderer::queryInterface(unsigned int iid) const
 }
 
 // 46C1E0: objects carry patch -1; the id is the running counter.
+// BF2.exe 0x0046C1E0.
 void DistributedLightRenderer::addObjectToJobQueue(world::IObject* object, int terrainPatch)
 {
     DLRWorkItem* const item = new (std::nothrow) DLRWorkItem();              // 0xC, zeroed

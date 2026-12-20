@@ -42,6 +42,7 @@ DefaultProjectileSoundComp::DefaultProjectileSoundComp(
     m_initObject = 0;
 }
 
+// BF2.exe 0x00619780; dedicated PE 0x005B8C50: deleting form with member/base cleanup inlined.
 DefaultProjectileSoundComp::~DefaultProjectileSoundComp()
 {
     if (m_sound)
@@ -123,6 +124,7 @@ void DefaultProjectileSoundComp::reset()
 // PE cross-check: initTemplates 0x5B89D0. It reaches the same "Looping" child through the active
 // SimpleObjectTemplate and applies the same three ISoundTemplate operations in the same order.
 
+// BF2.exe 0x00619840; bf2_w32ded.exe 0x005B8B90.
 DefaultProjectileSoundCompTemplate::DefaultProjectileSoundCompTemplate()
     : m_refCount(1)
 {

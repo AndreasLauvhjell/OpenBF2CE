@@ -1,5 +1,6 @@
 // Kit-template defaults, creation, and serialization.
 #include "KitTemplate.h"
+#include "../ActiveObjectArithmetic.h"
 #include "Kit.h"
 #include <cstdlib>                                  // std::abort - setAbilityRestoreRate's shipped guard
 #include <utility>                                  // std::make_pair - addKitVehicleMod
@@ -14,6 +15,12 @@
 namespace dice {
 namespace hfe {
 namespace world {
+
+// ELF 0x081863D0: tail-calls the inherited BundleTemplate implementation.
+void KitTemplate::addTemplate(const std::string& name)
+{
+    BundleTemplate::addTemplate(name);
+}
 
 #if DEDICATED && !defined(_WIN32)
 // ELF 0x08185BE0: serialization terminates immediately through abort.
@@ -121,7 +128,12 @@ int kitChosenUnlockLevel(IObject* kit)
 // Rates of 0.2 or greater abort; use this setter so the derived increment stays synchronized.
 void KitTemplate::setAbilityRestoreRate(float rate)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081863A5/081863A7: unordered takes the abort branch too.
+    if (active_object_arithmetic::kitRateMustAbort(rate))
+#else
     if (rate >= 0.2f)
+#endif
         std::abort();
 
     m_abilityRestoreRate = rate;

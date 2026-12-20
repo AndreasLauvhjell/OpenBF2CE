@@ -283,6 +283,10 @@ void PbClientInitialize(void* instance)
 // BF2.exe 0x00436220: the connect event (0x75), sent right after initialize when the server runs PunkBuster.
 void PbClientConnect() { sendLifecycleEvent(&pbcl, 0x75, 0); }
 
+// BF2.exe 0x004362A0. Same guards/load/reload/notice as 436220, event 76 and null data.
+// No caller was found in the original image; this body is unreached there.
+void PbClientSendDisableEvent() { sendLifecycleEvent(&pbcl, 0x76, 0); }
+
 // BF2.exe 0x00436000.
 char* PbClAddEvent(int type, int length, char* data) { return addPbEvent(&pbcl, type, length, data, 0); }
 

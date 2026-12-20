@@ -49,6 +49,7 @@ void playCommanderMessage(int team, const char* name)
 }
 
 // First wins in, exact match out.
+// BF2.exe 0x00825F00; bf2_w32ded.exe 0x00752C10.
 IBFCommander::IBFCommander()
 {
     if (!CommonSingletonServer::m_iBFCommander)
@@ -59,6 +60,7 @@ IBFCommander::IBFCommander()
     }
 }
 
+// BF2.exe 0x00825F50, 0x00825FA0; bf2_w32ded.exe 0x00752C60, 0x00752CB0.
 IBFCommander::~IBFCommander()
 {
     if (CommonSingletonServer::m_iBFCommander == this)
@@ -69,6 +71,7 @@ IBFCommander::~IBFCommander()
     }
 }
 
+// BF2.exe 0x00817150; bf2_w32ded.exe 0x00742620.
 BFCommander::BFCommander()
 {
 }

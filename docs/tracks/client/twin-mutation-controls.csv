@@ -1,0 +1,33 @@
+control,reason,baseline,focused_reason,baseline_focus,new_local_failures
+recursive member delete call,unknown vtable extent: adjacent head without RTTI,unknown vtable extent: adjacent head without RTTI,unproven callee counterpart 0x00402d10->0x006c0b60: callee fallback: different function extents,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,1
+table byte at offset 128,unknown read-only object extent: different lengths,unknown read-only object extent: different lengths,different read-only object bytes,,0
+last narrow string character,unanchored single-user writable global,unanchored single-user writable global,different read-only string bytes,,1
+printable-prefix integer table byte 64,unknown read-only object extent: different lengths,unknown read-only object extent: different lengths,different read-only object bytes,,0
+printable-prefix integer table byte 160,unknown read-only object extent: different lengths,unknown read-only object extent: different lengths,different read-only object bytes,,0
+vtable slots eight and nine,unproven callee counterpart 0x0040e5c0->0x0040ade0: callee fallback: different function extents,unproven callee counterpart 0x00406670->0x00407da0: unknown vtable extent: adjacent head without RTTI,unproven callee counterpart 0x0040e5c0->0x0040ade0: callee fallback: different function extents,unproven callee counterpart 0x004069a0->0x004080a0: unknown vtable extent: adjacent head without RTTI,1
+EH handler immediate,unproven callee counterpart 0x004026c2->0x004022b6: fallthrough into another function,,unproven callee counterpart 0x004026c2->0x004022b6: fallthrough into another function,,1
+FuncInfo catch entry,unproven callee counterpart 0x0040269c->0x004077ef: callee fallback: different function extents,,unproven callee counterpart 0x0040269c->0x004077ef: callee fallback: different function extents,,1
+shared writable global first user 0x432ea0,unproven callee counterpart 0x00432ea0->0x0040e740: writable global mapping conflict 0x0099e290->0x0083b13c,unproven callee counterpart 0x00432ea0->0x0040e740: unestablished writable global reference identities,,,1
+shared writable global first user 0x432fa0,unproven callee counterpart 0x00432ea0->0x0040e740: writable global mapping conflict 0x0099e290->0x0083b0f8,unproven callee counterpart 0x00432ea0->0x0040e740: unestablished writable global reference identities,,,1
+import module identity,unproved writable global reference identity,unproved writable global reference identity,different import module or name,,0
+function pointer immediate 0x6c0b60,unanchored single-user writable global,unanchored single-user writable global,unproven callee counterpart 0x008732c0->0x006c0b60: callee fallback: different function extents,unproven callee counterpart 0x008732c0->0x007772d0: unproved writable global reference identity,1
+function pointer immediate 0x7772e0,unanchored single-user writable global,unanchored single-user writable global,unproven callee counterpart 0x008732c0->0x007772e0: writable global mapping conflict 0x0099e158->0x0083b15c,unproven callee counterpart 0x008732c0->0x007772d0: unproved writable global reference identity,1
+writable nonzero initializer,different writable initial value,unproven callee counterpart 0x004013f0->0x004012f0: callee fallback: different function extents,different writable initial value,unproven callee counterpart 0x004013f0->0x004012f0: callee fallback: different function extents,0
+single-user writable global,unknown writable global size,unproven callee counterpart 0x004013f0->0x004012f0: callee fallback: different function extents,unknown writable global size,unproven callee counterpart 0x004013f0->0x004012f0: callee fallback: different function extents,1
+vtable slots beyond interior reference,unproven callee counterpart 0x0046c740->0x005c7d20: callee fallback: different function extents,unproven callee counterpart 0x00599b40->0x00623a70: callee fallback: different function extents,unproven callee counterpart 0x0068e7b0->0x005c7d40: callee fallback: different function extents,unproven callee counterpart 0x0059b580->0x006261f0: callee fallback: different function extents,2
+direct callee,unproven callee counterpart 0x0054cbf0->0x00402390: callee fallback: different function extents,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,unproven callee counterpart 0x0054cbf0->0x00402390: callee fallback: different function extents,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,1
+delete replaced by cookie check,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,unproven callee counterpart 0x00402d10->0x0075663f: callee fallback: different function extents,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,1
+object field displacement,masked bytes or masks differ,unproven callee counterpart 0x00402d10->0x00402390: different import module or name,,,0
+local stack slot,different normalized instruction or operand,unproved writable global reference identity,different normalized instruction or operand,,0
+return cleanup,different normalized instruction or operand,,different normalized instruction or operand,,0
+compiler variant direct callee,unproven callee counterpart 0x004312e0->0x00402390: callee fallback: different function extents,,unproven callee counterpart 0x004312e0->0x00402390: callee fallback: different function extents,,1
+compiler variant writable global,writable global mapping conflict 0x00987338->0x0082cbf4,unproved writable global reference identity,writable global mapping conflict 0x00987338->0x0082cbf4,unproved writable global reference identity,0
+compiler variant string,different read-only string bytes,unproved writable global reference identity,different read-only string bytes,,1
+field-offset pair: flow,different function extents,,,,0
+field-offset pair: compiler-variant-twin,different normalized instruction or operand,,,,0
+different callees: flow,different function extents,,,,0
+different callees: compiler-variant-twin,different normalized instruction or operand,,,,0
+client chat calls: flow,masked bytes or masks differ,,,,0
+client chat calls: compiler-variant-twin,different normalized instruction count,,,,0
+incorrect partner: flow,different function extents,,,,0
+incorrect partner: compiler-variant-twin,different normalized instruction count,,,,0

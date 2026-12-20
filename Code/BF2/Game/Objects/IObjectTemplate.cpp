@@ -14,6 +14,7 @@ IObjectTemplate::IObjectTemplate()
 {
 }
 
+// BF2.exe 0x00720D80; dedicated PE 0x006DF310: deleting form with member/base cleanup inlined.
 IObjectTemplate::~IObjectTemplate()
 {
     WeakPtr<IObjectTemplate>::Ctrl* control =
@@ -26,6 +27,7 @@ IObjectTemplate::~IObjectTemplate()
     }
 }
 
+// BF2.exe 0x00720DD0. Lazily creates the owner's control block and retains the returned handle.
 WeakPtr<IObjectTemplate> IObjectTemplate::getWeakPtr()
 {
     typedef WeakPtr<IObjectTemplate> TemplateWeakPtr;

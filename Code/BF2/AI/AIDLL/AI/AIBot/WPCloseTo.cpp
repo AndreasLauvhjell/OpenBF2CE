@@ -2,6 +2,7 @@
 // WPCloseTo.h.
 
 #include "WPCloseTo.h"
+#include "../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x1B8F90, __tcf_0 0x1B8FF0, _GLOBAL__I 0x1B9020).
@@ -124,12 +125,29 @@ bool WPCloseTo::getGoalPoint(Vec3& out)
 // reaches the kept distance (+0x14 against +0x18 as stored), else the speed. With one: within
 // that, at most the object's speed magnitude (IPIMobile +0x24); beyond twice the distance the
 // speed stands; in between at most magnitude * 1.33 (0x49D240) * d / r.
-float WPCloseTo::modifyMaxSpeed(float speed)
+bf2x87::AIExtendedReturn WPCloseTo::modifyMaxSpeed(float speed)
 {
     Information* const info = informationManager->getInformation(m_target);
     if (!info)
         return speed;
     IPIMobile* const mobile = info->getMobile();
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    if (!mobile)
+        return !isNaN(wide(m_radius)) && !isNaN(wide(m_distanceSq)) && m_radius >= m_distanceSq
+            ? wide(0) : wide(speed); // 001B8E8D..001B8E9C: FCMOVNB
+    Real limit;
+    if (!isNaN(wide(m_radius)) && !isNaN(wide(m_distanceSq)) && m_radius >= m_distanceSq)
+        limit = wide(mobile->getSpeedMagnitude()); // 001B8EEB: ST0, no store
+    else {
+        const Real doubled = add(wide(m_distanceSq), wide(m_distanceSq));
+        // 001B8EBF: JB also takes the unordered arm.
+        if (isNaN(wide(m_radius)) || isNaN(doubled) || wide(m_radius) < doubled) return wide(speed);
+        limit = div(mul(mul(wide(mobile->getSpeedMagnitude()), wide(1.33f)),
+                        wide(m_distanceSq)), wide(m_radius)); // 001B8EC8..001B8ED4
+    }
+    return quietGreater(limit, wide(speed)) ? wide(speed) : limit; // 001B8EDC..001B8EE0
+#else
     if (!mobile)
         return m_radius < m_distanceSq ? speed : 0.0f;
     float limit;
@@ -144,6 +162,7 @@ float WPCloseTo::modifyMaxSpeed(float speed)
         limit = mobile->getSpeedMagnitude() * 1.33f * m_distanceSq / m_radius;
     }
     return limit > speed ? speed : limit;
+#endif
 }
 
 } // namespace ai

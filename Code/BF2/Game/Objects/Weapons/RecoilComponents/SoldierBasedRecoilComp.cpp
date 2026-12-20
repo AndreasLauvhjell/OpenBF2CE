@@ -3,6 +3,7 @@
 // cross-checked against PE 0x5A81A0..0x5A8768.
 
 #include "SoldierBasedRecoilComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <sstream>
@@ -11,6 +12,7 @@
 #include "../GenericFireArm.h"
 #include "../../IObject.h"
 #include "../../../../Core/Ids.h"
+#include "../../../../Core/RandomSample.h"
 #include "../../../../Core/System.h"
 #include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] recoil graph by time
 #include "../../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
@@ -34,6 +36,11 @@ float randomUnit(Random& random)
 
 float sampleDistribution(const RandomDistribution& distribution, Random& random)
 {
+#if !DEDICATED || defined(_MSC_VER)
+    // [PLATFORM] BF2.exe 0x0060904F calls 0x005E74B0; dedicated PE
+    // uses 0x00588B30. Both draw the relative sign before the sample.
+    const float sign = distribution.relative && randomUnit(random) <= 0.5f ? -1.0f : 1.0f;
+#endif
     float result;
     switch (distribution.distribution)
     {
@@ -42,22 +49,50 @@ float sampleDistribution(const RandomDistribution& distribution, Random& random)
         break;
     case CRD_UNIFORM:
         // Retail treats `value` and `variation` as the two endpoints, not centre/radius.
+#if DEDICATED
+        // ELF 0x0827D1B9..0x0827D1DA: subtract/product/sum before FSTPS.
+        result = bf2x87::store(bf2x87::add(bf2x87::mul(
+            bf2x87::sub(bf2x87::wide(distribution.variation), bf2x87::wide(distribution.value)),
+            bf2x87::wide(randomUnit(random))), bf2x87::wide(distribution.value)));
+#else
         result = distribution.value
                + (distribution.variation - distribution.value) * randomUnit(random);
+#endif
         break;
     case CRD_EXPONENTIAL:
-        result = -distribution.value * std::log(randomUnit(random));
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x0827D190..0x0827D19B: log(double) spills to float, then FMUL.
+        result = bf2x87::store(bf2x87::mul(bf2x87::wide(-distribution.value),
+            bf2x87::wide(bf2x87::store(bf2x87::libLog(static_cast<double>(randomUnit(random))))))); // ELF calls 0827CF46 / 0827D016 / 0827D0B9 / 0827D190
+#elif DEDICATED
+        result = static_cast<float>(-distribution.value * std::log(static_cast<double>(randomUnit(random))));
+#else
+        // BF2.exe 0x005E7381..0x005E7386: FYL2X is not narrowed
+        // before the PC24 multiply. Host log(double) retains that extra
+        // precision; exact transcendental parity remains unverified.
+        result = static_cast<float>(-static_cast<double>(distribution.value)
+            * std::log(static_cast<double>(randomUnit(random))));
+#endif
         break;
     case CRD_NORMAL:
-        result = distribution.value + random.getNormal() * distribution.variation;
+        // ELF 0x0827CFD1/0x0827D14B: FMUL/FADD, then FSTPS at 0x0827CED6/0x0827CE29.
+#if DEDICATED && !defined(_MSC_VER)
+        result = bf2x87::store(normalSample(random, distribution.value, distribution.variation));
+#else
+        result = static_cast<float>(normalSample(random, distribution.value, distribution.variation));
+#endif
         break;
     default:
         result = 0.0f;
         break;
     }
 
+#if !DEDICATED || defined(_MSC_VER)
+    result *= sign;
+#else
     if (distribution.relative && randomUnit(random) <= 0.5f)
         result = -result;
+#endif
     return result;
 }
 
@@ -96,6 +131,7 @@ SoldierBasedRecoilComp::SoldierBasedRecoilComp(
     // The three alignment bytes are untouched, as shipped.
 }
 
+// BF2.exe 0x00608FD0; dedicated PE 0x005A8810; ELF D0 0x0827CC10.
 SoldierBasedRecoilComp::~SoldierBasedRecoilComp()
 {
 }
@@ -142,14 +178,19 @@ void SoldierBasedRecoilComp::updateComponent(float, unsigned int flags)
 
 // .  One Lehmer draw is deliberately discarded after seeding so the
 // two distributions start at the same points as retail prediction.
+// ELF 0x0827CCD0 / BF2.exe 0x00609000.
 void SoldierBasedRecoilComp::calcRecoil()
 {
     if (!getHasRandomRecoilForce())
         return;
 
     Random random;
-    random.m_seed = static_cast<unsigned int>(game->getCurrentInputIndex());
+    // ELF 0x0827CD0A..0x0827CD1E masks the first high half before SAR;
+    // 0x0827CD86 masks the discarded draw's result before later samples.
+    // BF2.exe 0x00609027/0x00609039 has the same two masks.
+    random.m_seed = static_cast<unsigned int>(game->getCurrentInputIndex()) & 0x7FFFFFFFu;
     (void)random.getRaw();
+    random.m_seed &= 0x7FFFFFFFu;
 
     m_pitchRecoil = sampleDistribution(getRandomRecoilForceUp(), random)
                   * getRecoilForceModifier();
@@ -157,6 +198,8 @@ void SoldierBasedRecoilComp::calcRecoil()
                 * getRecoilForceModifier();
 }
 
+// BF2.exe 0x006096D0. IRecoilComp receiver is this+10; load +80, adjust -10,
+// then call getRecoil at 609170. The float result remains in ST0.
 float SoldierBasedRecoilComp::getPitchRecoil()
 {
     return getRecoil(m_pitchRecoil);
@@ -183,6 +226,18 @@ unsigned int SoldierBasedRecoilComp::tickAtRetailIndex(int index) const
 // the newest non-future history entry drives a reverse-indexed recoil graph sample.
 float SoldierBasedRecoilComp::getRecoil(float recoil)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store(getRecoilValueExtended(recoil));
+}
+
+bf2x87::Real SoldierBasedRecoilComp::getRecoilExtended(bool pitch)
+{
+    return getRecoilValueExtended(pitch ? m_pitchRecoil : m_yawRecoil);
+}
+
+bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
+{
+#endif
     if (!getHasRandomRecoilForce())
         return 0.0f;
 
@@ -256,7 +311,12 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
         >= startTick + static_cast<unsigned int>(getRecoilVector().size()))
         return 0.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0827D2E1..0x0827D2F0 subtracts as a word before the signed index test.
+    const int elapsed=bf2x87::lowWord(static_cast<unsigned int>(WorldPref::getTickCount())-startTick);
+#else
     const int elapsed = WorldPref::getTickCount() - static_cast<int>(startTick);
+#endif
     if (elapsed >= static_cast<int>(getRecoilVector().size()) - 1)
         return 0.0f;
 
@@ -266,10 +326,17 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
     if (kickRestored && elapsed == 1)                       // [CHOSEN, not recovered]
         graphedRecoil += recoil * getRecoilVector()[getRecoilVector().size() - 1u];
     // The scale is the firearm's getDevMod (always 1.0), not its zoom mouse-speed modifier.
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0827D334..0x0827D347 stores the graph product before
+    // the modifier query, then returns the final multiply live in ST(0).
+    return bf2x87::mul(bf2x87::wide(static_cast<GenericFireArm*>(m_initObject)->getDevMod()),
+                       bf2x87::wide(graphedRecoil));
+#else
     const float result = static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
     if (tracePitch)                                                      // [TEMP]
         traceRecoil(m_initObject, startTick, kickRestored, recoil, result);
     return result;
+#endif
 }
 
 // .  The ancestor walk starts at the weapon's parent (not the weapon),
@@ -303,11 +370,13 @@ void SoldierBasedRecoilComp::setZoom(int zoom)
     m_zoomed = zoom > 0;
 }
 
+// BF2.exe 0x00608CA0; primary table 0x008F6138 slots 25 and 31 share this body.
 void SoldierBasedRecoilComp::reset()
 {
     m_zoomed = false;
 }
 
+// BF2.exe 0x00608CA0.
 void SoldierBasedRecoilComp::disable()
 {
     m_zoomed = false;
@@ -363,6 +432,7 @@ SoldierBasedRecoilCompTemplate::SoldierBasedRecoilCompTemplate()
     // +0x36/+0x37 remain untouched alignment padding in the shipped constructor.
 }
 
+// BF2.exe 0x006097C0; dedicated PE 0x005A88E0; ELF D0 0x0827E240.
 SoldierBasedRecoilCompTemplate::~SoldierBasedRecoilCompTemplate()
 {
 }
@@ -436,6 +506,57 @@ void SoldierBasedRecoilCompTemplate::setTemplate(IObjectTemplate*)
 // zero total movement and indices produced from authored negative values retain retail behavior.
 void SoldierBasedRecoilCompTemplate::calcRecoilVectors()
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0827D6D0..0x0827D98A. The first reduction spills on each
+    // iteration; the go-back reductions and their quotient remain live.
+    using namespace bf2x87;
+    m_recoilGraph.resize(static_cast<std::size_t>(m_recoilGraphFrameCount), 0.0f);
+    float total = 0.0f;
+    for (int i = 0; i < m_recoilGraphFrameCount; ++i)
+    {
+        const float argument = store(add(wide(static_cast<float>(i)), wide(1)));
+        total = store(add(wide(bf2x87::libPowf(argument, m_recoilGraphExponent)), wide(total))); // ELF calls 0827D94D
+    }
+    const float divisor = store(div(wide(total), wide(m_recoilGraphTotalMovement)));
+    for (int i = 0; i < m_recoilGraphFrameCount; ++i)
+    {
+        const float argument = store(add(wide(static_cast<float>(i)), wide(1)));
+        m_recoilGraph[static_cast<std::size_t>(i)] = store(div(
+            -wide(bf2x87::libPowf(argument, m_recoilGraphExponent)), wide(divisor))); // ELF calls 0827D769
+    }
+    // The dynamically bound powf returns in ST0 at 0x0827D769/0x0827D94D.
+    // The native fixed library carrier retains it through the addition or division above.
+    if (m_goBackOnRecoil)
+    {
+        const float halfLast = store(mul(wide(-0.5f),
+            wide(m_recoilGraph[static_cast<std::size_t>(m_recoilGraphFrameCount - 1)])));
+        const int extraFrames = toIntTruncate(wide(store(mul(
+            wide(static_cast<float>(m_recoilGraphFrameCount)), wide(0.25f)))));
+        const int graphSize = lowWord(static_cast<unsigned int>(m_recoilGraphFrameCount)
+                                   + static_cast<unsigned int>(extraFrames));
+        m_recoilGraphGoBack.resize(static_cast<std::size_t>(graphSize), 0.0f);
+        Real positiveTotal = wide(0), nonPositiveTotal = wide(0);
+        for (int i = 0; i < graphSize; ++i)
+        {
+            const Real scaled = mul(add(wide(0.5f), wide(1)), wide(m_recoilGraph[
+                static_cast<std::size_t>(i >= extraFrames ? i - extraFrames : extraFrames - i)]));
+            const float value = store(i >= extraFrames
+                ? add(scaled, wide(halfLast)) : sub(wide(halfLast), scaled));
+            m_recoilGraphGoBack[static_cast<std::size_t>(i)] = value;
+            if (quietGreater(wide(value), wide(0)))
+                positiveTotal = add(wide(value), positiveTotal);
+            else
+                nonPositiveTotal = add(wide(value), nonPositiveTotal);
+        }
+        const Real positiveScale = div(positiveTotal, -nonPositiveTotal);
+        for (int i = 0; i < graphSize; ++i)
+        {
+            float& value = m_recoilGraphGoBack[static_cast<std::size_t>(i)];
+            if (quietGreater(wide(value), wide(0)))
+                value = store(div(wide(value), positiveScale));
+        }
+    }
+#else
     m_recoilGraph.resize(static_cast<std::size_t>(m_recoilGraphFrameCount), 0.0f);
 
     float total = 0.0f;
@@ -489,6 +610,7 @@ void SoldierBasedRecoilCompTemplate::calcRecoilVectors()
         }
     }
     // When goBackOnRecoil is false, retail deliberately leaves any prior go-back graph intact.
+#endif
 }
 
 bool SoldierBasedRecoilCompTemplate::makeScript(io::IStream* stream)

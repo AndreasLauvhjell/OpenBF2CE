@@ -2,6 +2,7 @@
 
 // static init: ELF 0x1EB990 (__tcf_0 0x1EB9F0, _GLOBAL__I 0x1EBA20): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "BAPCConLookDeviation.h"
 
@@ -29,7 +30,13 @@ BAPCConLookDeviation::BAPCConLookDeviation(BAPALook* look, float angle, bool fla
         if (3.1415927f < angle)
             a = 3.1415927f;
     }
-    m_cosLimit = std::cos(a);
+    m_cosLimit =
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libCosfStored // ELF 001EB5AA / 001EB62A
+#else
+std::cos
+#endif
+(a);
 }
 
 // ELF 0x1EB670 (D0 0x1EB690)

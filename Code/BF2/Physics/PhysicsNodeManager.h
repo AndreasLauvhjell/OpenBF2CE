@@ -25,7 +25,10 @@ class IPhysicsNode;
 class IPhysicsNodeManager : public IBase
 {
 public:
+    // BF2.exe 0x0070A450 / ELF 0x0835BF50/0x0835BF60: only the interface vptr.
+    IPhysicsNodeManager() {}
     // +0x10 / +0x14. must be declared before the members below - it is what places them.
+    // BF2.exe 0x0070A440; ELF complete destructor835BF70/835BF80.
     virtual ~IPhysicsNodeManager() {}
 
     virtual std::list<IPhysicsNode*>& getPhysicsNodeList()          = 0;   // +0x18

@@ -14,6 +14,14 @@
 namespace dice { namespace hfe { namespace menu {
 class Font;                                        // [INFERRED] map payload name
 
+// [INFERRED] Interface and member names. BF2.exe 0x7AD7B0..0x7AD7B7
+// passes an integer id and a hidden wide-string result to the first post-IBase slot.
+class ILocaleLookup : public IBase
+{
+public:
+    virtual std::wstring lookup(int id) = 0;
+};
+
 // [INFERRED] concrete name. Embedded table935368 differs from OStream9352A0
 // only at write+8C (7D3760); it retains OStream's descriptor and four-byte size.
 class Ref2OutputStream : public meme::OStream
@@ -61,8 +69,12 @@ public:
     void setInput(const io::GameInput& input, int user); // nonvirtual7AD360, complete320-byte copy
     // [CHOSEN, not recovered] Issue #33: refresh optional HUD projection before input and animation.
     void refreshHudLayout();
+    // BF2.exe 0x007AD790; IAT87F224 constructs an empty unsigned-short string.
+    std::wstring lookupString(int id)
+    { return m_field684 ? m_field684->lookup(id) : std::wstring(); }
 
 private:
+    friend struct Ref2SystemLocaleFixture;
     // [INFERRED] nonvirtual helper names, read complete at 0x7AD450/0x7AD6D0.
     void prepareRenderView();
     void prepareViewMatrix();
@@ -77,7 +89,7 @@ private:
     IBase* m_renderView;                          // +678, untouched by ctor
     IBase* m_previousRenderView;                  // +67C, borrowed
     IBase* m_renderer;                            // +680, singleton, borrowed
-    IBase* m_field684;                            // released only by destructor
+    ILocaleLookup* m_field684;                     // released only by destructor
     unsigned char m_textureFlags;                // +688
     std::uint32_t m_field68c;
 };

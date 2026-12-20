@@ -50,6 +50,9 @@ unsigned int Style::getObjectSize() { return sizeof(Style); }
 // BF2.exe 0x00838C90
 TypeDescriptor* Style::getClassType()               // 838C90, factory838D40
 {
+    // BF2.exe 0x008387D0 addInstance.
+    // BF2.exe 0x008387E0 removeInstance.
+    // BF2.exe 0x008387F0 getInstanceCount.
     static ClassTypeDescriptor<Style, Object> type("dice::meme::Style");
     return &type;
 }

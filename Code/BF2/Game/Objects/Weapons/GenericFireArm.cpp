@@ -5,12 +5,15 @@
 
 #include "GenericFireArm.h"
 #include "../../../Core/TempBotReactLog.h"       // [TEMP] BF2_LOG_BOTREACT
+#include "../../../Platform/X87Compat.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
 #include "FireComponents/FireComp.h"
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
 #include "RecoilComponents/WeaponBasedRecoilComp.h"
+#include "RecoilComponents/SoldierBasedRecoilComp.h"
+#include <typeinfo>
 #include "ZoomComponents/ZoomComp.h"
 
 #include "../../../AI/AIInterface/AIInstance.h"
@@ -351,10 +354,11 @@ void GenericFireArm::init()
         weapon->init(this);
 }
 
+// PE 0x005E31E0 / ELF 0x08252580: insert before the header; consumption takes the front.
 void GenericFireArm::setLocalPredictedProjectile(IObject* projectile)
 {
     if (projectile)
-        m_projectiles.push_front(projectile->getWeakPtr());
+        m_projectiles.push_back(projectile->getWeakPtr());
 }
 
 IObject* GenericFireArm::getLocalPredictedProjectile()
@@ -815,9 +819,19 @@ bool GenericFireArm::enableItem()
         return true;
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082534D3..0x08253506: subtract as a word, zero-extend
+    // into FILDLL and compare the live quotient; no binary32 tick load.
+    const unsigned int elapsedTicks = static_cast<unsigned int>(WorldPref::getTickCount())
+                                   - static_cast<unsigned int>(m_enableTick);
+    const auto elapsedSeconds=bf2x87::div(bf2x87::wide(elapsedTicks),bf2x87::wide(tickrate::ticksPerSecondF()));
+    if (m_soundComp && bf2x87::quietGreater(
+            elapsedSeconds,bf2x87::wide(kRedeployInterval)))
+#else
     const int elapsedTicks = WorldPref::getTickCount() - m_enableTick;
     if (m_soundComp
         && static_cast<float>(elapsedTicks) / tickrate::ticksPerSecondF() > kRedeployInterval)
+#endif
     {
         m_soundComp->disable();
         m_soundComp->enable();
@@ -1442,10 +1456,18 @@ bool GenericFireArm::checkAreaToFireZipline(Soldier* soldier,
     {
         // The x and z argument evaluations make two independent virtual calls, then a third call
         // supplies y after the terrain result has been materialised.
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 082549D9..082549DC: store terrain before the third position call.
+        const float terrainHeight = bf2x87::store(
+            static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(
+                soldier->getAbsolutePosition().x,
+                soldier->getAbsolutePosition().z));
+#else
         const float terrainHeight =
             static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(
                 soldier->getAbsolutePosition().x,
                 soldier->getAbsolutePosition().z);
+#endif
         if (soldier->getAbsolutePosition().y - terrainHeight > 1.5f)
             return false;
     }
@@ -1491,11 +1513,26 @@ bool GenericFireArm::checkAreaToFireZipline(Soldier* soldier,
         if (object->getTemplate()->getClassID() == CID_ZiplineTemplate)
         {
             const Vec3& position = object->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 0x08254C32..0x08254CC2: FSTS copies do not narrow the
+            // differences, squares or root before the quiet radius comparison.
+            const auto x = bf2x87::sub(bf2x87::wide(position.x),bf2x87::wide(centre.x));
+            const auto y = bf2x87::sub(bf2x87::wide(position.y),bf2x87::wide(centre.y));
+            const auto z = bf2x87::sub(bf2x87::wide(position.z),bf2x87::wide(centre.z));
+            const auto length = bf2x87::add(bf2x87::mul(z,z),
+                bf2x87::add(bf2x87::mul(x,x),bf2x87::mul(y,y)));
+            auto distance = bf2x87::squareRoot(length);
+            if (bf2x87::isNaN(distance))
+                distance = bf2x87::wide(std::sqrt(bf2x87::store(length)));
+            if (bf2x87::greaterEqual(bf2x87::wide(ziplineTemplate->m_entryRadius),distance))
+                return false;
+#else
             const float x = position.x - centre.x;
             const float y = position.y - centre.y;
             const float z = position.z - centre.z;
             if (radius >= std::sqrt(x * x + y * y + z * z))
                 return false;
+#endif
         }
     }
     return true;
@@ -1980,10 +2017,18 @@ void GenericFireArm::coolWeapon(float)
     const unsigned int elapsedTicks =
         static_cast<unsigned int>(WorldPref::getTickCount())
         - static_cast<unsigned int>(m_heatSetTick);
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08254805..0x0825482B compares the unspilled subtraction.
+    const bf2x87::Real heat = bf2x87::sub(bf2x87::wide(m_float1A4),
+        bf2x87::mul(bf2x87::div(bf2x87::wide(elapsedTicks),bf2x87::wide(tickrate::ticksPerSecondF())),
+                    bf2x87::wide(m_template->m_coolDownPerSec)));
+    m_heat = bf2x87::store(bf2x87::quietGreater(bf2x87::wide(0),heat) ? bf2x87::wide(0) : heat);
+#else
     m_heat = m_float1A4
            - (static_cast<float>(elapsedTicks) / tickrate::ticksPerSecondF()) * m_template->m_coolDownPerSec;
     if (m_heat < 0.0f)
         m_heat = 0.0f;
+#endif
 
     if (gameLogic->isServer())
     {
@@ -2042,7 +2087,12 @@ unsigned int GenericFireArm::updateAcceptStateSyncAtTick(bool includeDelays)
     {
         const unsigned int weightedPing =
             static_cast<unsigned int>(*g_weaponDelayPingFactor) * m_player.get()->getPing();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x082502A5..0x082502B1 loads the unsigned product exactly.
+        pingDelay = bf2x87::store(bf2x87::div(bf2x87::wide(weightedPing),bf2x87::wide(1000)));
+#else
         pingDelay = static_cast<float>(weightedPing) / 1000.0f;
+#endif
     }
 
     float componentDelay = 0.0f;
@@ -2054,7 +2104,17 @@ unsigned int GenericFireArm::updateAcceptStateSyncAtTick(bool includeDelays)
             componentDelay += m_fireComp->getAcceptDelay(true);
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x082502DE..0x08250303 multiplies each delay before adding,
+    // stores binary32, then CVTTSS2SI truncates that stored value.
+    const float ticks = bf2x87::store(bf2x87::add(
+        bf2x87::mul(bf2x87::wide(pingDelay),bf2x87::wide(tickrate::ticksPerSecondF())),
+        bf2x87::mul(bf2x87::wide(componentDelay),bf2x87::wide(tickrate::ticksPerSecondF()))));
+    int delayTicks = bf2x87::toIntTruncate(bf2x87::wide(ticks));
+#else
     int delayTicks = static_cast<int>((pingDelay + componentDelay) * tickrate::ticksPerSecondF());
+#endif
+    // [CHOSEN, not recovered] wp-delay-ticks is a number of 30 Hz ticks.
     if (tickrate::scaledRetailTicks(*g_weaponDelayTicks) >= delayTicks)
         delayTicks = tickrate::scaledRetailTicks(*g_weaponDelayTicks);
 
@@ -2263,6 +2323,21 @@ float GenericFireArm::getYawRecoil()
 {
     return m_recoilComp ? m_recoilComp->getYawRecoil() : 0.0f;
 }
+
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::Real GenericFireArm::getRecoilExtended(bool pitch)
+{
+    // [CHOSEN, not recovered] Native dispatch for the two shipped recoil
+    // families. RecoilComp/WeaponBased return zero; SoldierBased owns the
+    // extended implementation. Other test/native implementations retain
+    // their declared float API. No retail vtable or object layout changes.
+    // ELF forwarding bodies 0x08253680/0x082536B0 do not store ST(0).
+    if (!m_recoilComp) return bf2x87::wide(0);
+    if (typeid(*m_recoilComp)==typeid(SoldierBasedRecoilComp))
+        return static_cast<SoldierBasedRecoilComp*>(m_recoilComp)->getRecoilExtended(pitch);
+    return bf2x87::wide(pitch ? m_recoilComp->getPitchRecoil() : m_recoilComp->getYawRecoil());
+}
+#endif
 
 int GenericFireArm::getPrevCameraId() const
 {

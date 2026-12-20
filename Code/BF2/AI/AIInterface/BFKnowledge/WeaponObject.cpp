@@ -1,5 +1,6 @@
 
 #include "WeaponObject.h"
+#include "AdapterEventArithmetic.h"
 
 #include "BFGame.h"                                          // IAIGame::getIsPrecaching (+0x68)
 #include "BFTimer.h"                                         // IBFTimer::getGameTime
@@ -455,12 +456,18 @@ float WeaponObject::getReplenishRadius() const
 // (the ELF computes ((1 - t) * 0.5 + 0.5) * ((1 - skill) * deviation * scale) - [PLATFORM]).
 void WeaponObject::setBotSkill(float skill, double since, float scale)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const double now=timer()->getGameTime();
+    const float deviation=adapter_event_arithmetic::botDeviation(now,since,
+        m_template->m_deviationCorrectionRate,skill,m_template->m_deviation,scale);
+#else
     double t = (timer()->getGameTime() - since) * static_cast<double>(m_template->m_deviationCorrectionRate);
     if (t > 1.0)
         t = 1.0;
     const float deviation = static_cast<float>(
         ((((1.0 - t) + 1.0) * 0.5) * (1.0 - static_cast<double>(skill))) *
         static_cast<double>(m_template->m_deviation) * static_cast<double>(scale));
+#endif
     m_weaponObject->setAIDeviation(deviation);                                         // +0xD0
 }
 

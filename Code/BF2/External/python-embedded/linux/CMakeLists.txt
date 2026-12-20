@@ -90,7 +90,7 @@ endforeach()
 set(DICE_PY_MANIFEST_WINDOWS_ONLY
     PC/config.c             # the Windows builtin table; config.c beside this file is the Linux one
     PC/dl_nt.c              # DllMain
-    PC/getpathp.c           # registry/exe-relative sys.path; Modules/getpath.c is the Unix reader
+    PC/getpathp.c           # replaced by retail libdice_py.so's hardcode_getpath.c
     PC/import_nt.c          # registry lookup of extension modules
     PC/msvcrtmodule.c       # the msvcrt module
     Python/dynload_win.c    # LoadLibrary; Python/dynload_shlib.c is the dlopen loader
@@ -107,7 +107,6 @@ set(DICE_PY_MANIFEST_NOT_64BIT_CLEAN
     Modules/yuvconvert.c
 )
 set(DICE_PY_UNIX_ONLY
-    Modules/getpath.c       # sys.path/prefix computation (Makefile.pre.in: Modules/getpath.o)
     Python/dynload_shlib.c  # dlopen-based extension loading (configure: DYNLOADFILE)
 )
 
@@ -138,6 +137,7 @@ foreach(entry IN LISTS DICE_PY_UNIX_ONLY)
     list(APPEND dice_py_sources "${DICE_PY_SRC}/${entry}")
 endforeach()
 list(APPEND dice_py_sources "${CMAKE_CURRENT_SOURCE_DIR}/config.c")
+list(APPEND dice_py_sources "${CMAKE_CURRENT_SOURCE_DIR}/hardcode_getpath.c")
 
 # zlib, built IN, exactly as build_python.cmd does it: the retail dice_py carries zlib inside
 # (version string, inflate and deflate are all in its bytes - 1.2.2 there, the engine's vendored
@@ -230,8 +230,6 @@ endforeach()
 # [CHOSEN, not recovered] macOS keeps "linux2" too: the game's Python scripts were only ever run
 # on win32 and linux2, so reporting the retail Linux value keeps their platform tests on the
 # path the retail Linux server took. See ../macos/README.md.
-set_source_files_properties("${DICE_PY_SRC}/Modules/getpath.c" PROPERTIES COMPILE_DEFINITIONS
-    "PREFIX=\"/usr/local\";EXEC_PREFIX=\"/usr/local\";VERSION=\"2.3\";VPATH=\"\";PYTHONPATH=\":plat-linux2:lib-tk\"")
 set_source_files_properties("${DICE_PY_SRC}/Python/getplatform.c" PROPERTIES COMPILE_DEFINITIONS
     "PLATFORM=\"linux2\"")
 
@@ -269,7 +267,7 @@ endif()
 # -------------------------------------------------------------------------------------------------
 add_executable(dice_py_check "${DICE_PY_CHECK_SOURCE}")
 target_link_libraries(dice_py_check PRIVATE dice_py)
-target_compile_definitions(dice_py_check PRIVATE DEDICATED=1)
+target_compile_definitions(dice_py_check PRIVATE DEDICATED=1 BF2_PYTHON_FIXED_PATHS=1)
 target_compile_options(dice_py_check PRIVATE "-include${DICE_PY_BUILDCONFIG_H}")
 if(DICE_PY_MACOS)
     set(DICE_PY_RPATH "@loader_path")             # the Mach-O spelling of $ORIGIN

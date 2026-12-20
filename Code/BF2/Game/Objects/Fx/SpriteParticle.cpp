@@ -13,6 +13,7 @@ SpriteParticleTemplate::SpriteParticleTemplate() : m_refCount(1)
     updateFlags(0x40, 0);
     m_particleSystem = 0;
 }
+// BF2.exe 0x0064BC20; bf2_w32ded.exe 0x006034E0; ELF 0x082119B0.
 SpriteParticleTemplate::~SpriteParticleTemplate() {}
 void SpriteParticleTemplate::addRef() { ++m_refCount; }
 int SpriteParticleTemplate::getRef() { return m_refCount; }

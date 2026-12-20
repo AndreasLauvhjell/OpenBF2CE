@@ -11,6 +11,7 @@
 #include <cmath>
 #include "Vec3.h"
 #include "Mat4.h"       // isInside / testIntersectWithOBB
+#include "../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -37,6 +38,46 @@ struct LocalBoundingBox
     // ELF 0x4983E0. Recomputes center, size and corner-derived radii, then clears the dirty flag.
     void calcRadius()
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // bf2 083B4BA0..083B4E5D; libaidll 004983E0..004986AA.
+        using namespace bf2x87;
+        const auto root=[](Real value) {
+            const Real answer=squareRoot(value);
+            return isNaN(answer) ? wide(sqrtf(store(value))) : answer;
+        };
+        Real maximum=wide(0);
+        for (int i=0;i<8;++i) {
+            const Real x=wide((i&4) ? m_max.x : m_min.x);
+            const Real y=wide((i&2) ? m_max.y : m_min.y);
+            const Real z=wide((i&1) ? m_max.z : m_min.z);
+            const Real square=add(add(mul(x,x),mul(y,y)),mul(z,z));
+            if (greater(square,maximum)) maximum=square;
+        }
+        m_radiusFromOrigin=store(root(maximum));
+        const Real centreX=mul(add(wide(m_min.x),wide(m_max.x)),wide(0.5f));
+        m_centre.x=store(centreX);
+        m_centre.y=store(mul(add(wide(m_min.y),wide(m_max.y)),wide(0.5f)));
+        m_centre.z=store(mul(wide(0.5f),add(wide(m_min.z),wide(m_max.z))));
+        maximum=wide(0);
+        for (int i=0;i<8;++i) {
+            const Real x=sub(wide((i&4) ? m_max.x : m_min.x),centreX);
+            const Real y=sub(wide((i&2) ? m_max.y : m_min.y),wide(m_centre.y));
+            const Real z=sub(wide((i&1) ? m_max.z : m_min.z),wide(m_centre.z));
+            store(x); store(y); store(z);
+            const Real square=add(mul(z,z),add(mul(y,y),mul(x,x)));
+            if (greater(square,maximum)) maximum=square;
+        }
+        m_radiusFromCentre=store(root(maximum));
+        m_size.x=store(sub(wide(m_max.x),wide(m_min.x)));
+#if defined(BF2_IMAGE_AIDLL)
+        m_size.y=store(sub(wide(m_max.y),wide(m_min.y)));
+        m_size.z=store(sub(wide(m_max.z),wide(m_min.z)));
+#else
+        m_size.z=store(sub(wide(m_max.z),wide(m_min.z)));
+        m_size.y=store(sub(wide(m_max.y),wide(m_min.y)));
+#endif
+        m_derivedDataDirty=false;
+#else
         float maxOrigin = 0.0f;
         for (int i = 0; i < 8; ++i)
         {
@@ -64,11 +105,25 @@ struct LocalBoundingBox
         m_size.y = m_max.y - m_min.y;
         m_size.z = m_max.z - m_min.z;
         m_derivedDataDirty = false;
+#endif
     }
 
     // ELF 0x497590. Tests squared point-to-box distance against squared radius, visiting x, y, then z.
     bool intersectSphere(const Vec3& centre, float radius) const
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // bf2 083B3D00..083B3D58; libaidll 00497590..004975FB.
+        using namespace bf2x87;
+        Real distance=wide(0);
+        for (int i=0;i<3;++i) {
+            const Real c=wide((&centre.x)[i]),lo=wide((&m_min.x)[i]),hi=wide((&m_max.x)[i]);
+            if (greater(lo,c) || greater(c,hi)) {
+                const Real delta=sub(c,greater(lo,c) ? lo : hi);
+                distance=add(distance,mul(delta,delta));
+            }
+        }
+        return greaterEqual(mul(wide(radius),wide(radius)),distance);
+#else
         float d2 = 0.0f;
         const float* p = &centre.x;
         const float* lo = &m_min.x;
@@ -81,6 +136,7 @@ struct LocalBoundingBox
                 d2 += (p[i] - hi[i]) * (p[i] - hi[i]);
         }
         return radius * radius >= d2;
+#endif
     }
 
     // ELF 0x495DA0. Expands max before min on each axis, then marks derived bounds dirty.
@@ -130,6 +186,25 @@ struct LocalBoundingBox
     bool isInside(const Vec3& centre, float radius, const Vec3& ownerPosition,
                   const Mat4& ownerInverse) const
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // bf2 083B4AA0..083B4B98; libaidll 004982E0..004983D8.
+        using namespace bf2x87;
+        const Real dx=sub(wide(centre.x),wide(ownerPosition.x));
+        const Real dy=sub(wide(centre.y),wide(ownerPosition.y));
+        const Real dz=sub(wide(centre.z),wide(ownerPosition.z));
+        const float* m=ownerInverse.m;
+        const Real x=add(add(mul(wide(m[4]),dy),mul(wide(m[0]),dx)),mul(wide(m[8]),dz));
+        const Real y=add(add(mul(wide(m[5]),dy),mul(wide(m[1]),dx)),mul(wide(m[9]),dz));
+        const Real z=add(add(mul(wide(m[6]),dy),mul(wide(m[2]),dx)),mul(wide(m[10]),dz));
+        store(x); store(y); store(z);
+        const Real r=wide(radius);
+        if (!greaterEqual(x,sub(wide(m_min.x),r))) return false;
+        if (!greaterEqual(add(wide(m_max.x),r),x)) return false;
+        if (!greaterEqual(y,sub(wide(m_min.y),r))) return false;
+        if (!greaterEqual(add(wide(m_max.y),r),y)) return false;
+        if (!greaterEqual(z,sub(wide(m_min.z),r))) return false;
+        return greaterEqual(add(r,wide(m_max.z)),z);
+#else
         const float dx = centre.x - ownerPosition.x;
         const float dy = centre.y - ownerPosition.y;
         const float dz = centre.z - ownerPosition.z;
@@ -143,6 +218,7 @@ struct LocalBoundingBox
         if (!(m_max.y + radius >= ly)) return false;
         if (!(lz >= m_min.z - radius)) return false;
         return radius + m_max.z >= lz;
+#endif
     }
 
     // Separating-axis test under the supplied transforms; refreshes dirty bounds.

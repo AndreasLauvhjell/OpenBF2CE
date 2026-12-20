@@ -38,6 +38,15 @@ private:
     /* 4 */ int m_refCount;         // initModules writes 1 into this word at construction
 };
 
+#if !DEDICATED
+// Queues process-memory, FPU-error and Final heap-version text when a drawer is registered.
+// The drawer is borrowed from ClassManager; this function does not flush its queue.
+// [INFERRED] Name and source placement.
+void drawMemoryInfo();
+// Starts or stops the frame-event memory overlay. Repeating the current setting does nothing.
+void __fastcall enableMemoryInfo(bool enabled);
+#endif
+
 } // namespace hfe
 } // namespace dice
 

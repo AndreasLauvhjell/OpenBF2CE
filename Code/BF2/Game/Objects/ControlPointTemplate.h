@@ -133,6 +133,10 @@ public:
     // Same Vec2 shape as the hoist pair.
     virtual void  setMinimapNameOffset(Vec2);                        // +0x23C
     virtual Vec2  getMinimapNameOffset();                            // +0x240
+#if !DEDICATED
+    // Nonvirtual console path; name [INFERRED].
+    void setMinimapNameOffsetValue(const Vec2& value);
+#endif
 
 protected:
     // [CHOSEN] access mechanism: ControlPoint reads this template's fields RAW in the ELF

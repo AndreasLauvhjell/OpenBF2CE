@@ -122,6 +122,6 @@ int main(int argc, char** argv)
         require(bits(game.getControlPointTakeOverCounter(17)) == 0x40000000u, "getter callback global change applies next call");
         require(logic.calls == 1 && other.calls == 1 && visits == std::vector<int>({1, 3}), "no extra dispatches");
     }
-    else unexpected("unknown mode");
+    else unexpectedCounterCall("unknown mode");
     std::printf("PASS %s checks=%d\n", argv[1], checks);
 }

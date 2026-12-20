@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../Base/SimpleObject.h"
+#include "../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -29,6 +30,13 @@ class IPlayer;
 class ISoldier;
 class RopeLink;
 class Soldier;
+
+// [CHOSEN, not recovered] Native carrier for the dedicated image's live x87 return.
+#if DEDICATED && !defined(_MSC_VER)
+using RopeAngleScalar=bf2x87::Real;
+#else
+using RopeAngleScalar=float;
+#endif
 
 // 44-byte particle record. GrapplingHookUpdateEvent writes the two leading Vec3s and byte +0x29;
 // the constructor (ELF 0x81A6220) zeroes dwords +0x00..+0x24 and bytes +0x28/+0x29.
@@ -64,7 +72,7 @@ public:
     void attachSoldier(Soldier* soldier, int segmentIndex, float entryAngle);
     void initContainer(GrapplingHookRopeContainer*, Soldier*, int, float);
     bool checkForEntry(IPlayer* player);
-    void detachSoldier(ISoldier* soldier);
+    bool detachSoldier(ISoldier* soldier);
     void setAwake();
     void destroyGrapplingHook();
 
@@ -85,7 +93,7 @@ private:
     int findUnclimbableIndexFromLink(std::vector<RopeLink*>::iterator, int direction);
     int findLinkIndexWithinHeightRange(std::vector<RopeLink*>::iterator, int direction,
                                        float height, float minimum, float maximum);
-    float findAttachAngle(int segmentIndex);
+    RopeAngleScalar findAttachAngle(int segmentIndex);
     void throwRope();
     void dropRope();
     Vec3 getDismountPosition(const Vec3&, const Vec3&, const RopeLink&);

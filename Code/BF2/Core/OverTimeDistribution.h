@@ -19,6 +19,12 @@ public:
     // Inlined in ELF ConsoleClass124; PE 0x4F6970 takes the default sample value.
     explicit OverTimeDistribution(float defaultValue = 1.0f);
 
+#if !DEDICATED
+    // Restores the default samples and clears the authored mask.
+    void reset();
+    // Stores one unchecked key, marks it authored and regenerates the curve.
+    void setKeyAndGenerate(int index, float value);
+#endif
 
     void generateDistribution();                    // interpolate keys and the final unauthored tail
 

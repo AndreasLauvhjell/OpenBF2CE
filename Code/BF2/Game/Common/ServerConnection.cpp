@@ -45,6 +45,7 @@
 #include "../../Core/Debug.h"                 // the attested line-98 "Control object not found"
 #include <cstdlib>                            // std::abort - the shipped asserts in clientSendDatabase
 #include <cmath>                              // std::sqrt - calculateObjectPriority's distance
+#include "../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -621,6 +622,9 @@ float ServerConnection::calculateObjectPriority(io::NetworkableDescriptor* descr
     const Vec3& objectPosition = root->getAbsolutePosition();               // slot 27
     const float* const view = viewTransform.m;
 
+#if DEDICATED && !defined(_MSC_VER)
+#include "ServerObjectPriority.inl"
+#else
     // the range gate, squared - view minus object
     const float gx = view[12] - objectPosition.x;
     const float gy = view[13] - objectPosition.y;
@@ -669,6 +673,7 @@ float ServerConnection::calculateObjectPriority(io::NetworkableDescriptor* descr
                     ? 0.30000001f : 0.0f;                // projectiles get the same +0.3 as below
     }
     return (priority + bonus) * networkable->m_basePriority;                // +0x10
+#endif
 }
 
 // Scopes root groups by shared camera priority, giving player-owned groups maximum priority.

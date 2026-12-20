@@ -6,10 +6,18 @@
 #include <math.h>
 
 #include "AwMath.h"
+#include "../../../Platform/X87Compat.h"
 
 namespace maya {
 
 class AwQuaternion;
+
+#if DEDICATED && !defined(_MSC_VER)
+// [CHOSEN, not recovered] Native carrier for the ELF's unrounded ST0 return.
+using VectorAngleScalar = bf2x87::Real;
+#else
+using VectorAngleScalar = double;
+#endif
 
 class AwVector
 {
@@ -56,7 +64,7 @@ public:
     bool isParallel(const AwVector& rhs,
                     double tolerance = kDoubleEpsilon) const;
     unsigned dominantAxis() const;
-    double angle(const AwVector& rhs) const;
+    VectorAngleScalar angle(const AwVector& rhs) const;
 
     double x;
     double y;

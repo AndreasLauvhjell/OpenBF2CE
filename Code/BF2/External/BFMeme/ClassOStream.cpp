@@ -1,6 +1,7 @@
 // All distinct table bodies and helpers read from the client PE before writing.
 // Source names [INFERRED]; no stream descriptor/factory is published here.
 #include "ClassOStream.h"
+#include "RuntimeStrings.h"
 #if !DEDICATED
 #include "System.h"
 #include "NamedObjectRegistry.h"
@@ -57,7 +58,7 @@ int MemoryOStream::write(const void* bytes, int count) // 83D230, signed compari
 {
     if (static_cast<int>(static_cast<unsigned int>(m_position) + static_cast<unsigned int>(count)) >= m_capacity)
         count = m_capacity - m_position;
-    if (count) std::memcpy(m_bytes + m_position, bytes, count);
+    if (count) copyRuntimeBytes(m_bytes + m_position, bytes, static_cast<unsigned int>(count));
     m_position += count;
     return count;
 }
@@ -90,7 +91,7 @@ bool ClassOStream::writeShortString(System*, const char* value, const char*)
     int index = 0;
     if (value && *value) {
         while (m_strings[index]) {
-            if (!std::strcmp(value, m_strings[index])) {
+            if (!compareRuntimeStrings(value, m_strings[index])) {
                 id = static_cast<unsigned short>(index + 1);
                 break;
             }

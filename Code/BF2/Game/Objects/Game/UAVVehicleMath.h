@@ -3,6 +3,9 @@
 #define GAME_OBJECTS_GAME_UAVVEHICLEMATH_H
 
 #include "../../../Platform/X87Compat.h"
+#if !defined(_MSC_VER)
+#include "../../../Platform/X87Transcendental.h"
+#endif
 #include <cmath>
 
 #if defined(_MSC_VER) && defined(_M_IX86)
@@ -34,17 +37,27 @@ inline float turnRatePE(float bankArgument)
         fstp result
     }
     return result;
-#else
-    // Follow X87Compat's native numeric arms: native x87 retains the extended libm result;
-    // the binary32 client carries the binary64 transcendental into its first rounded multiply,
-    // and software extended uses the existing binary64 libm policy. Never call asinf here.
-    // X87Compat.h records client PC24 (D3D9 flags 0x50, no FPU_PRESERVE); dedicated PE
-    // startup 0x756E08 selects PC53. Native x87 operations honor the caller's control word.
-#if defined(BF2X87_SOFT_EXTENDED)
-    const bf2x87::Operand radians = bf2x87::wideExact(std::asin(static_cast<double>(bankArgument)));
-#else
+#elif defined(_MSC_VER)
     const bf2x87::Operand radians = std::asin(bf2x87::wideExact(bankArgument));
+    return bf2x87::store(bf2x87::mul(
+        bf2x87::mul(radians, bf2x87::wide(kRadiansToDegrees)),
+        bf2x87::wide(kTurnRateReciprocal)));
+#else
+    // [CHOSEN, not recovered] Fixed arc-sine value policy for native clients
+    // without MSVCR71. Its identity is unverified; no host libm participates.
+    using namespace bf2x87::transcendental;
+    const Ext value=evaluate(Op::Asinf,{fromFloat(bankArgument),{}}).value;
+#if defined(BF2X87_SOFT_EXTENDED)
+    const bf2x87::Operand radians=bf2x87::Real::fromBinary80(value.sig,value.se);
+#elif defined(BF2X87_CLIENT_FLOAT)
+    const bf2x87::Operand radians=toDouble(value);
+#else
+    // Load ST0's binary80 bits exactly, without an intervening numeric cast.
+    unsigned char bytes[sizeof(bf2x87::Operand)]={};
+    std::memcpy(bytes,&value.sig,8);std::memcpy(bytes+8,&value.se,2);
+    bf2x87::Operand radians;std::memcpy(&radians,bytes,sizeof(radians));
 #endif
+    // PE 005C5ED0/005C5ED6: multiply at the caller's precision, then FSTPS.
     return bf2x87::store(bf2x87::mul(
         bf2x87::mul(radians, bf2x87::wide(kRadiansToDegrees)),
         bf2x87::wide(kTurnRateReciprocal)));
@@ -56,7 +69,11 @@ inline float turnRatePE(float bankArgument)
 // 0x081CD551 is the only result store. The dedicated ELF keeps extended arithmetic.
 inline float turnRateELF(float bankArgument)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const bf2x87::Real radians=bf2x87::libAsinf(bankArgument); // ELF calls 081CD531
+#else
     const float radians = std::asin(bankArgument);
+#endif
     return bf2x87::store(bf2x87::div(
         bf2x87::mul(bf2x87::wide(radians), bf2x87::wide(kRadiansToDegrees)),
         bf2x87::wide(kTurnRateDivisor)));

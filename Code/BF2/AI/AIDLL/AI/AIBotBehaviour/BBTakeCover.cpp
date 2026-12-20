@@ -6,6 +6,8 @@
 #include "BBTakeCover.h"
 
 #include "../AIUtils/CustomCurve.h"
+#include "../AIUtils/CurveArithmetic.h"
+#include "../AIUtils/CoverTickArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIBotBehaviourPattern/BBPTakeCover.h"
@@ -99,7 +101,12 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
     };
 
     const int side = bot->getSide();
+#if DEDICATED && !defined(_MSC_VER)
+    InformationManager* const selfManager=informationManager; // ELF 0021E298 precedes the equipment callback.
+    Information* self=selfManager->getInformation(bot->getCurrentEquipment());
+#else
     Information* self = informationManager->getInformation(bot->getCurrentEquipment());
+#endif
     IPIPhysical* physical = self->getPhysical();
     IPIMobile* mobile = self->getMobile();
     const int equipmentType = self->getUnit()->getEquipmentType();
@@ -138,12 +145,19 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
     {
         FireObject* fire = entry.first;
         const Vec3& origin = fire->getOrigin();
-        const Vec3 delta = {origin.x - position.x, origin.y - position.y, origin.z - position.z};
         int first, second;
+#if DEDICATED && !defined(_MSC_VER)
+        cover_tick_arithmetic::quadrants(position,origin,true,first,second);
+        const bf2x87::Real liveStrength=fire->getBattleStrength(strengthType);
+        float strength=bf2x87::store(liveStrength); // ELF 0021E593: the non-direct arm still consumes ST0.
+        if (!fire->isDirect()) strength=bf2x87::store(liveStrength*bf2x87::wide(.8f)); // ELF 0021E5A5..0021E5AB
+#else
+        const Vec3 delta = {origin.x - position.x, origin.y - position.y, origin.z - position.z};
         quadrants(delta, first, second);
         float strength = fire->getBattleStrength(strengthType);
         if (!fire->isDirect())
             strength *= 0.8f;
+#endif
         sums[first] += strength;
         sums[second] += strength;
         total += strength;
@@ -165,7 +179,12 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
         }
     }
 
+#if DEDICATED && !defined(_MSC_VER)
+    const unsigned sector=mobile->getSector(); // ELF 0021E671 precedes the singleton load.
+    Information* ownSector=informationManager->getInformation(sector);
+#else
     Information* ownSector = informationManager->getInformation(mobile->getSector());
+#endif
     unsigned int matchedOrders = 0;
     const auto weightOrder = [&](unsigned int handle, float& rating)
     {
@@ -188,11 +207,16 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
         if (!target || target->getSide() != 0 || !vehicleOccupied(entry.first, side) || !target->getUnit())
             continue;
         const Vec3& at = target->getPosition();
-        const Vec3 delta = {at.x - position.x, at.y - position.y, at.z - position.z};
         int first, second;
+#if DEDICATED && !defined(_MSC_VER)
+        cover_tick_arithmetic::quadrants(position,at,false,first,second);
+        float distance=cover_tick_arithmetic::threatDistance(position,target->getPosition());
+#else
+        const Vec3 delta = {at.x - position.x, at.y - position.y, at.z - position.z};
         quadrants(delta, first, second);
         float distance = vehiclecontrol::distanceVec3(position, target->getPosition());
         distance = distance > 5.0f ? distance : 5.0f;
+#endif
         IPIMobile* targetMobile = target->getMobile();
         if (targetMobile && ownSector)
         {
@@ -299,10 +323,18 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 (threatSector && threatSector->getAIObject() == cover->getAIObject()))
                 continue;
             const Vec3 at = cover->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+            const Vec3 direction=cover_tick_arithmetic::direction(at,threatPosition);
+            const bf2x87::Real startRadius=coverPhysical->getRadius();
+            const Vec3 start=cover_tick_arithmetic::along(at,direction,startRadius*bf2x87::wide(.75f));
+            const bf2x87::Real endRadius=coverPhysical->getRadius();
+            const Vec3 end=cover_tick_arithmetic::along(at,direction,endRadius*bf2x87::wide(3));
+#else
             Vec3 direction = {at.x - threatPosition.x, at.y - threatPosition.y, at.z - threatPosition.z};
             vehiclecontrol::normalizeVec3(direction);
             const Vec3 start = vehiclecontrol::alongFrom(at, direction, coverPhysical->getRadius() * 0.75f);
             const Vec3 end = vehiclecontrol::alongFrom(at, direction, coverPhysical->getRadius() * 3.0f);
+#endif
             Vec3 valid = {};
             unsigned int polygon, island;
             if (!pathfinding->findClosestValidPolygon(polygon, island, valid, mobile->getVehicleNumber(),
@@ -313,6 +345,10 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
             const float coverZ = coverBounds->getSize().z;
             const float coverWidth = coverZ > coverX ? coverZ : coverX;
             const float coverHeight = coverBounds->getSize().y;
+#if DEDICATED && !defined(_MSC_VER)
+            const float factor=cover_tick_arithmetic::dimensionFactor(coverWidth,width,coverHeight,height);
+            float denominator=cover_tick_arithmetic::denominator(position,cover->getPosition(),factor);
+#else
             float widthFactor = (coverWidth / width) * 0.2f;
             float heightFactor = (coverHeight / height) * 0.5f;
             if (widthFactor < 0.0f) widthFactor = 0.0f;
@@ -321,6 +357,7 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
             if (heightFactor > 1.0f) heightFactor = 1.0f;
             const float factor = widthFactor * 0.25f + heightFactor * 0.75f;
             float denominator = vehiclecontrol::distanceVec3(cover->getPosition(), position) * factor;
+#endif
             if (plugin->getPortalCount())
                 denominator *= 0.1f;
             float rating = plugin->getCoverValue() / denominator;
@@ -333,7 +370,11 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 multiplier *= 1.3f;
             }
             else if (rating > 0.0f)
+#if DEDICATED && !defined(_MSC_VER)
+                multiplier=cover_tick_arithmetic::multiplier(multiplier,rating,bestCover);
+#else
                 multiplier *= (rating / bestCover) * 0.3f + 1.0f;
+#endif
         }
         total = bestCover > 0.0f ? total * multiplier : 0.0f;
     }
@@ -359,13 +400,22 @@ float BBTakeCover::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 pattern->init(bot, static_cast<InfoDanger*>(danger)->m_information, coverPosition, coverHandle);
             else
                 pattern->init(bot, threatPosition, coverPosition, coverHandle);
+#if DEDICATED && !defined(_MSC_VER)
+            const float distance=curve_arithmetic::coverArgument(threatPosition,self->getPosition());
+#else
             float distance = vehiclecontrol::distanceVec3(threatPosition, self->getPosition());
             distance = (distance > 10.0f ? distance : 10.0f) * 0.1f;
+#endif
             const unsigned int urgencyIndex = bot->getBotId();
             float* urgency = m_urgency;
             const float strengthCurve = DecleiningSlopeCurve::calculate(total);
+#if DEDICATED && !defined(_MSC_VER)
+            const float result=curve_arithmetic::coverUrgency(SCurve::calculateExtended(distance),strengthCurve,scale); // ELF 0021EFA3..0021EFC3
+            // The live return is discarded by the decision caller at 00189722 / 0018994E.
+#else
             const float distanceCurve = SCurve::calculate(distance);
             const float result = (distanceCurve * strengthCurve - 0.19f) * 1.0f * scale;
+#endif
             urgency[urgencyIndex] = result;
             return result;
         }

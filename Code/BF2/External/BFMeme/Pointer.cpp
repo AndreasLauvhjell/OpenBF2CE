@@ -14,6 +14,9 @@ Pointer::~Pointer() {}
 // BF2.exe 0x008291C0
 TypeDescriptor* Pointer::getClassType()
 {
+    // BF2.exe 0x00829110 addInstance.
+    // BF2.exe 0x00829120 removeInstance.
+    // BF2.exe 0x00829130 getInstanceCount.
     static ClassTypeDescriptor<Pointer, Object> type("dice::meme::Pointer");
     return &type;
 }

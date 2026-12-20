@@ -1,6 +1,7 @@
 // Path: [INFERRED]. Runtime/template pairing follows the ELF TU's global constructor.
 // Evidence: ELF 0x8174430..0x81754FF; PE 0x590200/210/220/2A0/380.
 #include "DestroyableWindowsBundle.h"
+#include "WindowEffectArithmetic.h"
 #include "../TemplateLeaves.h"
 #include "../../GameLogic/GameLogicCollision.h"
 #include "../../../Core/Ids.h"
@@ -52,6 +53,9 @@ void DestroyableWindow::setIsBroken(bool broken)
                 const Vec3& a = vertices[faces[0]];
                 const Vec3& b = vertices[faces[1]];
                 const Vec3& c = vertices[faces[2]];
+#if DEDICATED && !defined(_MSC_VER)
+                const Vec3 normal=window_effect_arithmetic::normal(a,b,c);
+#else
                 const Vec3 ab = {b.x - a.x, b.y - a.y, b.z - a.z};
                 const Vec3 ac = {c.x - a.x, c.y - a.y, c.z - a.z};
                 Vec3 normal = {ab.y * ac.z - ab.z * ac.y,
@@ -67,16 +71,29 @@ void DestroyableWindow::setIsBroken(bool broken)
                     }
                     else normal.x = normal.y = normal.z = 0.0f;
                 }
+#endif
                 if (box->m_derivedDataDirty) const_cast<LocalBoundingBox*>(box)->calcRadius();
-                const Vec3 centre = box->m_centre;
+                Vec3 centre = box->m_centre;
                 const Mat4& absolute = getAbsoluteTransformation();
+#if DEDICATED && !defined(_MSC_VER)
+                const Vec3 position=window_effect_arithmetic::centre(absolute,centre);
+#elif !DEDICATED
+                absolute.transformPoint(centre); // BF2.exe 0x005F25F0 calls 0x00505E3D
+                const Vec3 position = centre;
+#else
                 const Vec3 position = {
                     absolute.m[0] * centre.x + absolute.m[4] * centre.y + absolute.m[8] * centre.z + absolute.m[12],
                     absolute.m[1] * centre.x + absolute.m[5] * centre.y + absolute.m[9] * centre.z + absolute.m[13],
                     absolute.m[2] * centre.x + absolute.m[6] * centre.y + absolute.m[10] * centre.z + absolute.m[14]};
+#endif
                 const Vec3 up = {0, 1, 0};
                 // Retail transforms the centre, but leaves the triangle normal in local space.
+#if DEDICATED && !defined(_MSC_VER)
+                const Mat4 effectTransform=window_effect_arithmetic::effectCopy(
+                    GameLogicCollision::getCollisionEffectTransformation(position,up,normal));
+#else
                 const Mat4 effectTransform = GameLogicCollision::getCollisionEffectTransformation(position, up, normal);
+#endif
                 IObject* root = getRootParent(this);
                 if (root && root->m_template->getClassID() == CID_DestroyableWindowsBundleTemplate)
                 {
@@ -108,6 +125,7 @@ bool DestroyableWindow::handleCollision(IObject* other, const Vec3& a, const Vec
     return SimpleObject::handleCollision(other, a, b, c, first, second, firstFace, secondFace);
 }
 
+// BF2.exe 0x005F2820; bf2_w32ded.exe 0x005905B0.
 DestroyableWindowTemplate::DestroyableWindowTemplate() : _dword168(0), _dword16C(1)
 {
     m_refCount = 1;

@@ -17,23 +17,49 @@ OverTimeDistribution::OverTimeDistribution(float defaultValue)
     for (int i = 0; i <= 101; ++i) m_samples[i] = defaultValue;
 }
 
+#if !DEDICATED
+// BF2.exe 0x00561F39; names and placement of these two helpers are [INFERRED].
+void OverTimeDistribution::reset()
+{
+    for (int i = 0; i != 4; ++i) m_authored[i] = 0;
+    for (int i = 0; i != 102; ++i)
+        std::memcpy(&m_samples[i], &m_field00, sizeof(float));
+}
+
+// BF2.exe 0x00561F5A; FLD/FSTP precedes the mask update and member call.
+void OverTimeDistribution::setKeyAndGenerate(int index, float value)
+{
+    m_samples[index] = bf2x87::store(bf2x87::wideQuiet(value));
+    m_authored[index >> 5] |= 1u << (index & 31);
+    generateDistribution();
+}
+#endif
+
 // Reads authored distribution keys and consumes the terminating character.
 // Separators, stream state and sample indices are not validated.
 // BF2.exe 0x00561EDD.
 std::istream& operator>>(std::istream& stream, OverTimeDistribution& distribution)
 {
+#if !DEDICATED
+    distribution.reset();
+#else
     for (int i = 0; i != 4; ++i) distribution.m_authored[i] = 0;
     float defaultValue;
     std::memcpy(&defaultValue, &distribution.m_field00, sizeof(defaultValue));
     for (int i = 0; i <= 101; ++i) distribution.m_samples[i] = defaultValue;
+#endif
     int index;
     float value;
     char separator;
     do
     {
         stream >> index >> separator >> value;
+#if !DEDICATED
+        distribution.setKeyAndGenerate(index, value);
+#else
         distribution.setKey(index, value);
         distribution.generateDistribution();
+#endif
     } while (stream.get() == '|');
     return stream;
 }

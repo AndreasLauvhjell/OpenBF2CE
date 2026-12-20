@@ -19,8 +19,8 @@ receiver/target, relative position within an independently identified original
 declaration, or instruction-identical registrations with equal source multiplicity.
 The last case explicitly records interchangeable source locations.
 An original CID load rejects incompatible known source receiver types in both
-the target-proved and name/shape passes. An RTTI-proved base receiver is
-compatible with the original derived CID; a CID does not prove an operation.
+the target-proved and name/shape passes. A source receiver broader than the
+original CID is incompatible; a CID does not prove an operation.
 RTTI reads both relocated and statically linked vtable address points. Runtime
 objects can check a template CID; only a receiver with its own CID or proven
 IObjectTemplate ancestry is comparable. Overloaded virtual names do not prove a
@@ -29,6 +29,7 @@ initializer-list/module-init/source-tag ownership chain.
 """
 
 import collections
+import anonymous_tu
 import hashlib
 import os
 import re
@@ -142,8 +143,12 @@ def registrations(elf, funcs, files, syms):
             for offset, values in relative.items():
                 if sentinel <= offset < sentinel + 0x100:
                     stores[instance + offset - sentinel].update(values)
-        declarations = {}
-        prefixes = registration_prefixes(elf, funcs.get(addr, []), funcs=funcs, declarations=declarations)
+        declarations, metadata, defaults_trace = {}, {}, []
+        prefixes = registration_prefixes(elf, funcs.get(addr, []), funcs=funcs, declarations=declarations,
+                                         metadata=metadata, defaults_trace=defaults_trace)
+        if not hasattr(elf, "console_defaults_trace"):
+            elf.console_defaults_trace = {}
+        elf.console_defaults_trace[addr] = defaults_trace
         for base, values in stores.items():
             hits = values & vtables.keys()
             if len(hits) != 1:
@@ -156,6 +161,7 @@ def registrations(elf, funcs, files, syms):
                               init=addr, instance=base, vtable=next(iter(hits)),
                               prefix=prefixes.get(base + 8, ""))
                 record["declaration"] = declarations.get(base + 8)
+                record["defaults"] = tuple(metadata.get(base + offset) for offset in (8, 16, 20))
                 record["shape"] = {}
                 for offset, field in ((4, "kind"), (24, "min"), (28, "max"), (161, "dynamic")):
                     values_at = stores.get(base + offset, set())
@@ -175,7 +181,7 @@ def registrations(elf, funcs, files, syms):
 
 
 def registration_prefixes(elf, insns, funcs=None, initial_globals=None, this_base=None,
-                          declarations=None, default_block=None):
+                          declarations=None, default_block=None, metadata=None, defaults_trace=None):
     """Follow the initialize=1, priority=65535 arm to defaults and name stores.
 
     SetConsoleClassDefaults C1 at 0x083be5c0 copies argument 1 and lowercases
@@ -199,6 +205,9 @@ def registration_prefixes(elf, insns, funcs=None, initial_globals=None, this_bas
             return gc.imm(op)
         if op in gc.REG32:
             return regs.get(op)
+        if op in ("%al", "%bl", "%cl", "%dl"):
+            v = regs.get("%e" + op[1] + "x")
+            return v & 255 if isinstance(v, int) else None
         if re.fullmatch(r"0x[0-9a-f]+", op):
             return globals_.get(int(op, 16))
         pm = gc.parse_mem(op)
@@ -220,13 +229,20 @@ def registration_prefixes(elf, insns, funcs=None, initial_globals=None, this_bas
                 if name is not None:
                     for a, kind in defaults.items():
                         globals_[a] = name[:1].lower() + name[1:] if kind == "dynamic" else name
+                    # SetConsoleClassDefaults 0x083be608/0x083be61b stores
+                    # arg2 (uint32 access) and arg3 (uint8 category).
+                    globals_[0x08abbc34] = stack.get(8)
+                    category = stack.get(12)
+                    globals_[0x08abbc38] = category & 255 if isinstance(category, int) else None
+                    if defaults_trace is not None:
+                        defaults_trace.append((i.addr, name, globals_[0x08abbc34], globals_[0x08abbc38]))
                 else:
                     globals_.clear()
             elif (funcs is not None and this_base is None and i.tsym and console_key(i.tsym) and
                   re.search(r"C[12]Ev$", i.tsym) and isinstance(stack.get(0), int)):
                 result.update(registration_prefixes(elf, funcs.get(i.target, []),
                               initial_globals=globals_, this_base=stack[0],
-                              declarations=declarations, default_block=default_block))
+                              declarations=declarations, default_block=default_block, metadata=metadata))
             for r in ("%eax", "%ecx", "%edx"):
                 regs.pop(r, None)
             flags = None
@@ -236,6 +252,8 @@ def registration_prefixes(elf, insns, funcs=None, initial_globals=None, this_bas
             if dst in gc.REG32:
                 regs[dst] = v
             elif re.fullmatch(r"0x[0-9a-f]+", dst):
+                if metadata is not None and v is not None:
+                    metadata[int(dst, 16)] = v
                 if isinstance(v, str):
                     result[int(dst, 16)] = v
                     if declarations is not None:
@@ -248,6 +266,9 @@ def registration_prefixes(elf, insns, funcs=None, initial_globals=None, this_bas
                     result[regs[pm[1]] + pm[0]] = v
                     if declarations is not None:
                         declarations[regs[pm[1]] + pm[0]] = default_block
+                if (metadata is not None and pm and not pm[2] and
+                        isinstance(regs.get(pm[1]), int) and v is not None):
+                    metadata[regs[pm[1]] + pm[0]] = v
         elif i.mn == "xorl" and len(i.ops) == 2 and i.ops[0] == i.ops[1]:
             regs[i.ops[1]], flags = 0, 0
         elif i.mn.startswith("cmp") and len(i.ops) == 2:
@@ -437,6 +458,7 @@ def source_bindings(paths, repo):
                 name = literal[1]
             result.append(dict(site, file=rel, line=raw.count("\n", 0, m.start()) + 1,
                                macro="handwritten " + m[1], args=[], params=[],
+                               instance_line=raw.count("\n", 0, location) + 1,
                                prefix_block=defaults[-1].start() if defaults else None,
                                prefix=name[:1].lower() + name[1:]))
         from bf2_console_links import literal_tag
@@ -445,7 +467,7 @@ def source_bindings(paths, repo):
         raw_lines = raw.splitlines()
         for site in result[first_site:]:
             line = site["line"] - 1
-            site["dedicated"] = bool(dedicated_lines[line].strip())
+            site["dedicated"] = bool(dedicated_lines[site.get("instance_line", site["line"]) - 1].strip())
             expression = site.get("list_expression")
             if expression is None:
                 # Handwritten constructors register through the same accessor.
@@ -700,6 +722,24 @@ def receiver_accesses(insns):
     return slots, fields
 
 
+def receiver_queries(expression, helpers, seen=None):
+    """Literal active-template CIDs, including pure pointer-cast forwarding getters."""
+    result = set(re.findall(r'\bgetActiveTemplate\s*\(\s*CID_(\w+)\s*\)', expression))
+    seen = set() if seen is None else seen
+    for getter in re.findall(r'\b([\w:]+)\s*\(\s*\)', expression):
+        name = getter.split('::')[-1]
+        if name in seen or len(helpers.get(name, [])) != 1:
+            continue
+        seen.add(name)
+        body = helpers[name][0]
+        result.update(re.findall(r'\bgetActiveTemplate\s*\(\s*CID_(\w+)\s*\)', body))
+        forward = re.fullmatch(r'\s*\{?\s*return\s+(?:static_cast\s*<[^>]+>\s*\(\s*)?'
+                               r'([\w:]+)\s*\(\s*\)\s*\)?\s*;\s*\}?\s*', body)
+        if forward:
+            result.update(receiver_queries(forward[1] + '()', helpers, seen))
+    return result
+
+
 def virtual_targets(elf, sites, repo, paths, parser=None):
     """Unique source receiver types and original primary-vtable slots.
 
@@ -803,10 +843,12 @@ def virtual_targets(elf, sites, repo, paths, parser=None):
         return field_cache.get((cls, member), set())
     for site in sites:
         args, macro = site["args"], site["macro"]
+        adapter = ""
         if macro in ("BF2_CONSOLE_PROPERTY", "BF2_CONSOLE_PROPERTY_RANGED", "BF2_CONSOLE_FIELD", "HUD_PROPERTY"):
             expr = args[2]
         elif macro.startswith("BF2_CONSOLE_METHOD"):
             target = args[1]
+            adapter = target.split("::")[-1] + "()" if "->" not in target else ""
             expr = target.rsplit("->", 1)[0] if "->" in target else ""
             if not expr:
                 adapters = bodies.get(site["file"], {}).get(target.split("::")[-1], [])
@@ -818,6 +860,9 @@ def virtual_targets(elf, sites, repo, paths, parser=None):
             expr = args[2]
         else:
             continue
+        # A cast inside a value-returning adapter need not expose a pointer
+        # return type. Its literal query still constrains the receiver CID.
+        site["receiver_query_types"] = receiver_queries(expr + " " + adapter, bodies.get(site["file"], {}))
         types = receiver_types(expr, site["file"])
         if macro.startswith("BF2_CONSOLE_PROPERTY_FN"):
             operation_text = list(args[3:5])
@@ -1014,7 +1059,7 @@ def match_consoles(rows, files, paths, binary, cache, parser=None):
         if reg:
             entry.update(prefix=reg.get("prefix", ""), init=reg["init"], instance=reg["instance"],
                          vtable=reg["vtable"], list_link=reg.get("list_link", ""),
-                         declaration=reg.get("declaration"))
+                         declaration=reg.get("declaration"), defaults=reg.get("defaults"))
             for row in members:
                 row.update(tu=reg["tu"], tuname=files[reg["tu"]], cands=[reg["tu"]])
         shape = binary_shape(reg, members, funcs) if reg else {}
@@ -1027,6 +1072,7 @@ def match_consoles(rows, files, paths, binary, cache, parser=None):
         # Original findInMultiMap 0x083bf1e0 calls lower_bound 0x083bf8b0;
         # its comparator calls strcasecmp at 0x083bf8fd. Case is not identity.
         all_candidates = [s for s in sites if reg and s["name"].lower() == reg["name"].lower() and
+                          anonymous_tu.allows(key[0], s["file"], paths) and
                           (not reg.get("prefix") or not s.get("prefix") or
                            reg["prefix"].lower() == s["prefix"].lower())]
         # Mutually exclusive image arms are distinct invocations. Prefer the
@@ -1087,12 +1133,17 @@ def match_consoles(rows, files, paths, binary, cache, parser=None):
 
         def cid_agrees(site):
             cls = site.get("receiver_type")
+            # A secondary interface can hide the concrete template's type, but
+            # an explicit CID in its receiver getter still constrains selection.
+            queries = site.get("receiver_query_types", set())
+            if queries and cid_types and not queries <= cid_types:
+                return False
             # Runtime objects can test their template's CID; that CID does not
             # describe the runtime receiver. A receiver without its own CID is
             # comparable only when original RTTI proves IObjectTemplate ancestry.
             comparable = cls in cid_at.values() or cls in original_types and receiver_type_agrees(cls, "IObjectTemplate", parents)
             return not (cls and comparable and cid_types and not any(
-                receiver_type_agrees(cid, cls, parents) for cid in cid_types))
+                cls == cid for cid in cid_types))
 
         compatible = [s for s in candidates if cid_agrees(s)]
         if candidates and not compatible:
@@ -1260,8 +1311,11 @@ def match_consoles(rows, files, paths, binary, cache, parser=None):
             entry.update(list_tag=site.get("list_tag"), source_declaration=site.get("declaration_line"),
                          source_citations=site.get("citations", set()),
                          receiver_citations=site.get("receiver_citations", set()))
+    from console_defaults import compare
+    counts, errors = compare(report, sites, getattr(elf, "console_defaults_trace", {}), srv.REPO)
     return dict(classes=report, sites=sites, matched_sites=matched_sites,
-                named_sites=named_sites, registrations=len(regs), elf=elf)
+                named_sites=named_sites, registrations=len(regs), elf=elf,
+                defaults_counts=counts, defaults_errors=errors)
 
 
 def executor_identity(insns, elf):

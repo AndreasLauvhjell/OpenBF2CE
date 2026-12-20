@@ -48,7 +48,7 @@ class DestroyableObjectNetworkable : public io::NetworkableBase, public io::Netw
 { public: BF2_NETWORKABLE_CONTRACT(DestroyableObjectNetworkable);
           static IBase* create(unsigned int iid, IBase* outer);     // the factory
           DestroyableObjectNetworkable();
-          virtual float getAverageUpdateDeltaTime() const;
+          virtual io::UpdateInterval getAverageUpdateDeltaTime() const;
           virtual void  predict(float);                             // — empty stub
 
     // Baseline records have 24-byte stride; the object belongs to NetworkableObjectBase.
@@ -165,7 +165,7 @@ class GenericProjectileNetworkable : public io::NetworkableBase, public io::Netw
     /* +0x58 */ float   m_predictTime;              // [INFERRED name]
           virtual void reset();                                     // re-primes slot 0
           virtual void setGhostActive(bool);                        // unique to this class
-          virtual float getAverageUpdateDeltaTime() const;
+          virtual io::UpdateInterval getAverageUpdateDeltaTime() const;
           virtual void predict(float);                              // client
           // . Returns the proxy (was declared void): both images
           // hand the created object back in eax and predict takes its weak pointer. The pointee
@@ -210,7 +210,7 @@ class KitNetworkable : public io::NetworkableBase, public io::NetworkableObjectB
           KitNetworkable();
           virtual void addedToManager();                            // unique to this class
           virtual void removedFromManager();                        // unique to this class
-          virtual float getAverageUpdateDeltaTime() const;
+          virtual io::UpdateInterval getAverageUpdateDeltaTime() const;
           virtual void predict(float);                              // — empty stub
 
     // [CHOSEN] a stride carrier only. getAverageUpdateDeltaTime indexes m_baselines at a 40-byte
@@ -377,7 +377,7 @@ class SimpleObjectNetworkable : public io::NetworkableBase, public io::Networkab
           virtual void reset();
           virtual unsigned int getGhostStateMask() const;           // 0x5849B
           virtual bool getBaseLine(io::BaseLineData&);
-          virtual float getAverageUpdateDeltaTime() const;
+          virtual io::UpdateInterval getAverageUpdateDeltaTime() const;
           virtual void predict(float);                              // real body
 
           // the same ring search RotationalBundleNetworkable carries, over the
@@ -445,7 +445,7 @@ class SoldierNetworkable : public io::NetworkableBase, public io::NetworkableObj
                                                                     // skips the base reset too
           virtual unsigned int getGhostStateMask() const;
           virtual bool getBaseLine(io::BaseLineData&);              // cursor test only
-          virtual float getAverageUpdateDeltaTime() const;
+          virtual io::UpdateInterval getAverageUpdateDeltaTime() const;
           virtual void predict(float);                              // real body
           virtual void setOwnerID(int);                             // — unique among 16
 
@@ -538,9 +538,9 @@ class TriggerableTargetNetworkable : public io::NetworkableBase, public io::Netw
           static io::RegistredNetworkStats m_stats;
 
     // Comparisons use the previous record only after getUpdateAndMarkUsed marks it valid.
-    struct Record
+    struct UPDATE
     {
-        Record();                                    // ELF824D850: zero all logical fields
+        UPDATE();                                    // ELF 0x0824D810 / 0x0824D850
         /* +0x00 */ float time;                     // the shared header
         /* +0x04 */ unsigned char used;             // the valid flag - see above
         /* +0x08 */ float position[3];              // the transform translation - bit 0
@@ -548,6 +548,7 @@ class TriggerableTargetNetworkable : public io::NetworkableBase, public io::Netw
         /* +0x20 */ int   field14C;                 // target motion state, ELF +14C / PE +17C, bit2
         /* +0x24 */ int   field154;                 // cycles remaining, ELF +154 / PE +184, bit3
     };
+    typedef UPDATE Record;
     Record* getUpdate(unsigned int slot);
     Record* getUpdateAndMarkUsed(unsigned int slot);
     /* +0x50 */ int     m_refCount;

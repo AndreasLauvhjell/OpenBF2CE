@@ -16,6 +16,9 @@ DynamicIndexPointer::~DynamicIndexPointer() {}            // 82B8D0 ->Pointer; n
 // BF2.exe 0x00837A80
 TypeDescriptor* DynamicIndexPointer::getClassType()
 {
+    // BF2.exe 0x00837990 addInstance.
+    // BF2.exe 0x008379A0 removeInstance.
+    // BF2.exe 0x008379B0 getInstanceCount.
     static ClassTypeDescriptor<DynamicIndexPointer, Pointer> type("dice::meme::DynamicIndexPointer");
     return &type;
 }

@@ -7,6 +7,9 @@ namespace dice { namespace meme {
 // BF2.exe 0x0083C320
 TypeDescriptor* Action::getClassType()
 {
+    // BF2.exe 0x0083C2F0 addInstance.
+    // BF2.exe 0x0083C300 removeInstance.
+    // BF2.exe 0x0083C310 getInstanceCount.
     static ClassTypeDescriptor<Action, Object> type("dice::meme::Action");
     return &type;
 }

@@ -3,6 +3,11 @@
 
 #include "Networkables.h"
 #include "../../../Core/SimulationTickRate.h"   // netRecordRing*
+#include "../../../Physics/StateHistoryArithmetic.h"
+
+// Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
+// mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
+// (BF2.exe 0x4F9A26..0x4F9A35; dedicated PE 0x471E46..0x471E55).
 
 #include <cmath>
 
@@ -86,6 +91,7 @@ DestroyableObjectNetworkable::DestroyableObjectNetworkable()
 }
 
 // D2/D1 0x8232450/0x82324A0, 65 B each: revector, delete[] the ring and NULL it, chain.
+// BF2.exe 0x006345F0; bf2_w32ded.exe 0x005E6600.
 DestroyableObjectNetworkable::~DestroyableObjectNetworkable()
 {
     if (m_baselines)
@@ -193,7 +199,7 @@ bool DestroyableObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseL
                 {
                     do
                         ++bits;
-                    while (range + 1 > (1u << bits) - 1);
+                    while (range + 1 > (1u << (bits & 31u)) - 1);
                 }
                 unsigned int scratch = value - lower;
                 stream.writeBits(&scratch, bits);
@@ -271,7 +277,7 @@ void DestroyableObjectNetworkable::setNetUpdate(io::BitStream& stream, float upd
             {
                 do
                     ++bits;
-                while (static_cast<unsigned int>(range) + 1 > (1u << bits) - 1);
+                while (static_cast<unsigned int>(range) + 1 > (1u << (bits & 31u)) - 1);
             }
             unsigned int raw = 0;
             stream.readBits(&raw, bits);
@@ -316,14 +322,20 @@ void DestroyableObjectNetworkable::predict(float)
 }
 
 // newest minus oldest over the count - the base ring's average update interval.
-float DestroyableObjectNetworkable::getAverageUpdateDeltaTime() const
+io::UpdateInterval DestroyableObjectNetworkable::getAverageUpdateDeltaTime() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    if (!m_count) return bf2x87::wide(0);
+    return state_history_arithmetic::interval(m_baselines[m_head].time,m_baselines[m_tail].time,static_cast<unsigned>(m_count));
+#else
     if (m_count == 0)
         return 0.0f;
     return (m_baselines[m_head].time - m_baselines[m_tail].time) / static_cast<float>(m_count);
+#endif
 }
 
 // SIX bits - the two mask bits and change.
+// BF2.exe 0x0054D54B; ELF 0x082333D0. Folded with ControlPointNetworkable.
 unsigned int DestroyableObjectNetworkable::getMinimumBitSize() const
 {
     return 6;

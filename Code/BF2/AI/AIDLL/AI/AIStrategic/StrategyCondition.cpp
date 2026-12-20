@@ -2,6 +2,7 @@
 // Evidence: libaidll.so (ia-32) 0x334150..0x334570.
 
 #include "StrategyCondition.h"
+#include "../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF 0x334580,
 // __tcf_0 0x3345E0, _GLOBAL__I 0x334610).
@@ -71,6 +72,35 @@ float StrategyCondition::internalCompare(float a, float b) const
 // -1, except QuotientGreater, which answers 1.
 float StrategyCondition::internalCompareCrisp(float a, float b) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 00334360..00334422: neither the quotient nor difference stores
+    // before FUCOMIP. CMOVB rejects unordered in both relational arms;
+    // equality additionally rejects parity. The result is float-exact.
+    bf2x87::Real value;
+    switch(m_compare)
+    {
+    case Equal: case EqualGreater: case EqualSmaller:
+    case Difference: case DifferenceGreater: case DifferenceSmaller:
+        value=bf2x87::wide(a)-bf2x87::wide(b);
+        break;
+    case Quotient: case QuotientGreater: case QuotientSmaller:
+        if(b==0.0f)return m_compare==QuotientGreater ? 1.0f : -1.0f;
+        value=bf2x87::wide(a)/bf2x87::wide(b);
+        break;
+    default:
+        return 0.0f;
+    }
+    const bf2x87::Real target=bf2x87::wide(m_targetValue);
+    switch(m_compare)
+    {
+    case Equal: case Difference: case Quotient:
+        return value==target ? 1.0f : -1.0f;
+    case EqualGreater: case DifferenceGreater: case QuotientGreater:
+        return value>=target ? 1.0f : -1.0f;
+    default:
+        return target>=value ? 1.0f : -1.0f;
+    }
+#else
     float x;
     switch (m_compare)
     {
@@ -104,6 +134,7 @@ float StrategyCondition::internalCompareCrisp(float a, float b) const
     default:
         return 0.0f;
     }
+#endif
 }
 
 // ELF 0x334440: the signed distance to the target (negated absolute distance for the Equal

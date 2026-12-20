@@ -1,0 +1,45 @@
+image,call_site,container_entry,source_file,symbol,action
+BF2.exe,0x00505E46,0x00505E3D,Code/BF2/Math/Mat4.cpp,Mat4::transformPoint,existing alias wrapper forwards to member
+BF2.exe,0x00536C56,0x0053690F,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,dice::hfe::world::(anonymous namespace)::ObjectChecker::checkStaticCollisionMeshes(int),client member call restored
+BF2.exe,0x00536C74,0x0053690F,Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp,dice::hfe::world::(anonymous namespace)::ObjectChecker::checkStaticCollisionMeshes(int),client member call restored
+BF2.exe,0x005CDADB,0x005CD940,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x005F57A5,0x005F5670,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x005F611D,0x005F60C0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0061F388,0x0061EBC0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0061F419,0x0061EBC0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x006E82A0,0x006E7500,Code/BF2/Physics/ResponsePhysics.cpp,"dice::hfe::world::ResponsePhysics::checkObjectVsObject(dice::hfe::world::IObject*, dice::hfe::world::IObject*, float, bool)",pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x006E82E8,0x006E7500,Code/BF2/Physics/ResponsePhysics.cpp,"dice::hfe::world::ResponsePhysics::checkObjectVsObject(dice::hfe::world::IObject*, dice::hfe::world::IObject*, float, bool)",pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x006E83B8,0x006E7500,Code/BF2/Physics/ResponsePhysics.cpp,"dice::hfe::world::ResponsePhysics::checkObjectVsObject(dice::hfe::world::IObject*, dice::hfe::world::IObject*, float, bool)",pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x006EE622,0x006EE4D0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x006EE64E,0x006EE4D0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0071E576,0x0071E530,Code/BF2/Scene/Object/Object.cpp,dice::hfe::world::Object::setAbsolutePosition(dice::hfe::Vec3 const&),client member call restored
+BF2.exe,0x007F34DD,0x007F32A0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x007F3555,0x007F32A0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0081BCD8,0x0081B9C0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0081BCF6,0x0081B9C0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0081BDA7,0x0081B9C0,,,pending caller identity and image-specific arithmetic comparison
+BF2.exe,0x0081BDC5,0x0081B9C0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0056CE4B,0x0056CCB0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x00593715,0x005935E0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x00593CED,0x00593C90,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x005BE488,0x005BDCC0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x005BE519,0x005BDCC0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068BFA0,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068BFD7,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068C00E,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068C046,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068C07E,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068C0B2,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0068C0E6,0x0068BF10,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0069C44C,0x0069B680,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0069C494,0x0069B680,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x0069C564,0x0069B680,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x006A2E42,0x006A2CF0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x006A2E6E,0x006A2CF0,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x006DCB56,0x006DCB10,Code/BF2/Scene/Object/Object.cpp,dice::hfe::world::Object::setAbsolutePosition(dice::hfe::Vec3 const&),corrected: Windows member call; native dedicated preserves ELF 0x830AFFB..0x830B078 order and consumes all input components before stores
+Bf2_w32ded.exe,0x0071563D,0x00715400,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x007156B5,0x00715400,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x00744B98,0x00744880,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x00744BB6,0x00744880,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x00744C67,0x00744880,,,pending caller identity and image-specific arithmetic comparison
+Bf2_w32ded.exe,0x00744C85,0x00744880,,,pending caller identity and image-specific arithmetic comparison

@@ -11,15 +11,27 @@
 #include <cstring>
 
 #include "MemoryInternal.h"
+#include "Status.h"
 
 #if !defined(_WIN32)
-#  if defined(__APPLE__)
-#    include <pthread.h>
-#  else
+#  include <pthread.h>
+#  if !defined(__linux__) && !defined(__APPLE__)
 #    include <sys/syscall.h>
 #    include <unistd.h>
 #  endif
 #endif
+
+namespace {
+// ELF 0x08050710; PE 0x10001DB0 tail-calls GetCurrentThreadId instead.
+dice::hfe::memory::ThreadId get_current_thread_id()
+{
+    return dice::hfe::memory::currentThreadId();
+}
+#if defined(__linux__)
+// ELF 0x08050720: always aborts, without reading either argument.
+void internal_memoryDebugCallback(bool, const char*) { std::abort(); }
+#endif
+}
 
 namespace dice {
 namespace hfe {
@@ -48,14 +60,34 @@ union BlockHeader
     unsigned int raw;
 };
 
-void defaultErrorCallback(bool continuable, const char* message);
+#if !defined(__linux__)
+// PE 0x10001DC0: report the message and fault only when the error is non-continuable.
+void defaultErrorCallback(bool continuable, const char* message)
+{
+#  if defined(_WIN32)
+    MessageBoxA(0, message, "BF2 Memory Error", MB_CANCELTRYCONTINUE | MB_ICONHAND);
+#  else
+    // [CHOSEN, not recovered] Native ports report to stderr instead of a Windows message box.
+    std::fprintf(stderr, "BF2 Memory Error: %s\n", message);
+    std::fflush(stderr);
+#  endif
+    if (!continuable)
+        *static_cast<volatile int*>(0) = 0x7306b;
+}
+#endif
 
 const char* s_notActive = "no active in final build";
-char* s_status = const_cast<char*>("Memory.dll Ver:1.01 Date:2005/01/10 - Final");
 unsigned int s_maxAllocSize = 0x1000000;
 
 // The handler pointer sits in read-only data: register_err_callback cannot replace it.
-void (*const s_errorCallback)(bool, const char*) = defaultErrorCallback;
+// [PLATFORM] ELF 0x08050720 aborts unconditionally on Linux; PE 0x10001DC0
+// reports and conditionally faults on every other platform.
+void (*const s_errorCallback)(bool, const char*) =
+#if defined(__linux__)
+    ::internal_memoryDebugCallback;
+#else
+    defaultErrorCallback;
+#endif
 
 ThreadId s_mainThreadId;
 bool s_disabled;
@@ -65,43 +97,22 @@ Mutex s_memoryLock;          // constructed and destroyed with the DLL, never ta
 } // namespace
 
 #if !defined(_WIN32)
-// [CHOSEN, not recovered] POSIX thread identity.
+// Platform API used by the TU-local helpers; see the [PLATFORM] thread-id declaration.
 ThreadId currentThreadId()
 {
-#  if defined(__APPLE__)
-    unsigned long long id = 0;
+#  if defined(__linux__)
+    return pthread_self();
+#  elif defined(__APPLE__)
+    // [CHOSEN, not recovered] Retain the macOS numeric thread identity API.
+    ThreadId id = 0;
     pthread_threadid_np(0, &id);
     return id;
 #  else
+    // [CHOSEN, not recovered] Retain the other native ports' numeric thread identity API.
     return static_cast<ThreadId>(syscall(SYS_gettid));
 #  endif
 }
 #endif
-
-// PE 0x10001DB0. [INFERRED] An out-of-line copy of the thread-id helper; nothing calls it.
-ThreadId memoryCurrentThreadId()
-{
-    return currentThreadId();
-}
-
-namespace {
-
-// PE 0x10001DC0. Shows the message; a non-continuable error then stops the process with a write
-// through a null pointer.
-void defaultErrorCallback(bool continuable, const char* message)
-{
-#if defined(_WIN32)
-    MessageBoxA(0, message, "BF2 Memory Error", MB_CANCELTRYCONTINUE | MB_ICONHAND);
-#else
-    // [CHOSEN, not recovered] No message box on the POSIX ports: the message goes to stderr.
-    std::fprintf(stderr, "BF2 Memory Error: %s\n", message);
-    std::fflush(stderr);
-#endif
-    if (!continuable)
-        *static_cast<volatile int*>(0) = 0x7306b;
-}
-
-} // namespace
 
 // PE 0x10001DF0 (Windows). Attach builds the pools and records the main thread; detach releases the
 // pools and, when call stacks were active, the allocation records.
@@ -120,8 +131,8 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID)
         return TRUE;
     case DLL_PROCESS_DETACH:
         ChunkPools::shutdown();
-        if (isCallstackActive()) {
-            shutdownCallstack();
+        if (CallStack::isInitialized()) {
+            CallStack::finish();
             dumpLeaks(0, false);
         }
         break;
@@ -135,22 +146,29 @@ namespace memory {
 #else
 namespace {
 
-// [CHOSEN, not recovered] The POSIX ports run the DllMain attach and detach bodies from the shared
-// library's constructor and destructor.
+#if defined(__linux__)
+// [PLATFORM] ELF ChunkPools::init (0x0804FFA0) has no caller or runtime pointer.
+// mainThreadId (0x08991F60) is never written; its only reads are 0x08050861
+// and 0x080509E4. Omit the load hook, so bf_malloc uses the CRT heap on Linux.
+// ChunkPools::release 0x08050130 and CallStack::finish 0x0804FE80 also
+// have no ELF caller; do not introduce a Linux unload hook either.
+#else
+// [CHOSEN, not recovered] The native load hook replaces DllMain attach.
 __attribute__((constructor)) void memoryLibraryLoad()
 {
     ChunkPools::init();
     s_mainThreadId = currentThreadId();
 }
-
+// [CHOSEN, not recovered] The native unload hook replaces DllMain detach.
 __attribute__((destructor)) void memoryLibraryUnload()
 {
     ChunkPools::shutdown();
-    if (isCallstackActive()) {
-        shutdownCallstack();
+    if (CallStack::isInitialized()) {
+        CallStack::finish();
         dumpLeaks(0, false);
     }
 }
+#endif // !__linux__: the ELF has no unload call to ChunkPools or CallStack.
 
 } // namespace
 #endif
@@ -214,7 +232,7 @@ void* bf_malloc(unsigned int size, int unused)
     header.pool.reserved = 0;
     const unsigned int blockSize = size + kHeaderSize;
     void* block;
-    if (!BF2_MEMORY_PASSTHROUGH && currentThreadId() == s_mainThreadId) {
+    if (!BF2_MEMORY_PASSTHROUGH && ::get_current_thread_id() == s_mainThreadId) {
         int chainIndex = 0; // left unset by a rejected size; the heap path overwrites the bits
         block = ChunkPools::alloc(blockSize, &chainIndex);
         header.pool.chainIndex = chainIndex;
@@ -262,9 +280,16 @@ void bf_free(void* p)
     header.raw = *reinterpret_cast<unsigned int*>(static_cast<char*>(p) - 4);
     if (header.pool.pooled) {
         char message[128];
-        if (currentThreadId() != s_mainThreadId) {
+        const ThreadId thread = ::get_current_thread_id();
+        if (thread != s_mainThreadId) {
+            // [PLATFORM] ELF 0x080509DF/EC reuses the identity; PE 0x100020A3 queries again.
+#if defined(__linux__)
+            const ThreadId reportedThread = thread;
+#else
+            const ThreadId reportedThread = ::get_current_thread_id();
+#endif
             std::sprintf(message, "memory.dll: thread %d is deallocating main thread memory",
-                         static_cast<int>(currentThreadId()));
+                         static_cast<int>((std::size_t)reportedThread));
             memoryError(false, message);
         }
         if (ChunkPools::free(block, header.pool.size, header.pool.chainIndex))
@@ -310,7 +335,7 @@ void histogramClearCurrent()
 char* getStatus(const char* unused)
 {
     (void)unused;
-    return s_status;
+    return statusText();
 }
 
 // PE 0x10002180.

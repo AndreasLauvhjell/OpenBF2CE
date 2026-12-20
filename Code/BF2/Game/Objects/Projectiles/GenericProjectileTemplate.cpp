@@ -5,6 +5,7 @@
 
 #include "GenericProjectileTemplate.h"
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../TickConversion.h"
 #include "../../../IO/Stream/IStream.h"
 #include <sstream>
 
@@ -280,8 +281,9 @@ IObjectTemplate* GenericProjectileTemplate::getWaterTracerTemplate() const
 // timestep; the truncation (not rounding) is the ELF's cvttss2si.
 void GenericProjectileTemplate::setArmingDelay(float seconds)
 {
+    // ELF 0x08285f10: FISTPLL truncates the live product.
     m_armingDelay = seconds;
-    m_armingDelayTicks = int(seconds * tickrate::ticksPerSecondF());
+    m_armingDelayTicks = tick_conversion::unspilled(seconds);
 }
 
 // the one console getter (minDamage): -1.0f means "unset, use the +0x1DC value".

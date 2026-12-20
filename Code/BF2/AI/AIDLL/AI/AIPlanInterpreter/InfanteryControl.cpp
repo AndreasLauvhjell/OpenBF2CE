@@ -11,6 +11,10 @@
 
 #include "../AIBot/SensingAgent.h"
 #include "InfanteryControl.h"
+#include "ControlArithmetic.h"
+#include "../AIUtils/DecisionArithmetic.h"
+#include "../AIUtils/TickArithmetic.h"
+#include "../AIUtils/MovementTickArithmetic.h"
 
 #include <cmath>
 #include <string>
@@ -157,11 +161,15 @@ void infanteryControlThrottle(Bot* bot, io::PlayerInput* input, IPIControlInfo*,
     const float squadSpeed = bot->getSquadMember()->getMaxSpeed();   // 0x2CB5D1
     if (sprint)
     {
+#if !defined(_MSC_VER)
+        const float throttle = bf2x87::store(control_arithmetic::sign(bf2x87::wide(maxSpeed)));
+#else
         float throttle;
         if (maxSpeed <= 0.0f)
             throttle = (maxSpeed < 0.0f) ? -1.0f : 0.0f;
         else
             throttle = 1.0f;
+#endif
         input->setInput(io::PIThrottle, throttle);
         input->setInput(io::PISprint, 1.0f);
     }
@@ -287,9 +295,13 @@ bool needsUpdate(const Vec2& point, unsigned int handle, float radius)
     position.x = 0.0f;
     position.y = 0.0f;
     vec3ToVec2XZ(info->getPosition(), position);
+#if DEDICATED && !defined(_MSC_VER)
+    return decision_arithmetic::needsUpdate(point.x, point.y, position.x, position.y, radius);
+#else
     const float distSqr = (point.y - position.y) * (point.y - position.y)
                         + (point.x - position.x) * (point.x - position.x);
     return distSqr < radius * radius || (radius + 1.5f) * (radius + 1.5f) < distSqr;
+#endif
 }
 
 // ELF 0x2CBD70. Picks the nearest obstacle in front of the bot on the way to `target` (from the
@@ -318,6 +330,17 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
     botPos.y = 0.0f;
     vec3ToVec2XZ(botPos3, botPos);
     Vec2 dir;
+#if DEDICATED && !defined(_MSC_VER)
+    using bf2x87::wide;
+    using bf2x87::store;
+    using R=bf2x87::Real;
+    const R dx=wide(target.x)-wide(botPos.x),dy=wide(target.y)-wide(botPos.y);
+    dir={store(dx),store(dy)};
+    const R length=bf2x87::rootFloat(dy*dy+dx*dx);
+    if (length<wide(.0001f)) return false;
+    const R inverse=wide(1)/length;
+    dir={store(wide(dir.x)*inverse),store(inverse*wide(dir.y))};
+#else
     dir.x = target.x - botPos.x;
     dir.y = target.y - botPos.y;
     const float length = std::sqrt(dir.y * dir.y + dir.x * dir.x);
@@ -325,6 +348,7 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
         return false;
     dir.x = dir.x * (1.0f / length);
     dir.y = (1.0f / length) * dir.y;
+#endif
     Vec2 normal;
     normal.x = 0.0f;
     normal.y = 0.0f;
@@ -379,20 +403,36 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
         else
         {
             const float smallest = physical->getSmallestRadius();
+#if DEDICATED && !defined(_MSC_VER)
+            R grown=wide(physical->getSmallestRadius())+wide(4);
+            if (grown>wide(10)) grown=wide(10);
+            if (!(grown>wide(smallest))) grown=wide(smallest);
+            radius=store(grown*wide(1.3f)); // ELF 002CC3CB..002CC415
+#else
             float grown = physical->getSmallestRadius() + 4.0f;
             if (10.0f < grown)
                 grown = 10.0f;
             if (grown <= smallest)
                 grown = smallest;
             radius = grown * 1.3f;
+#endif
         }
 
+#if DEDICATED && !defined(_MSC_VER)
+        const float heightDifference=store(wide(info->getPosition().y)-wide(botPos3.y));
+        if (std::fabs(heightDifference)>2.0f)
+#else
         if (!(std::fabs(info->getPosition().y - botPos3.y) <= 2.0f))
+#endif
             continue;
         Vec2 pos;
         pos.x = 0.0f;
         pos.y = 0.0f;
         vec3ToVec2XZ(info->getPosition(), pos);
+#if DEDICATED && !defined(_MSC_VER)
+        R along;
+        if (!movement_tick_arithmetic::obstacleProjection(pos,botPos,dir,normal,radius,bestAlong,along)) continue;
+#else
         const float rx = pos.x - botPos.x;
         const float ry = pos.y - botPos.y;
         const float distSqr = rx * rx + ry * ry;
@@ -405,6 +445,7 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
             continue;
         if (bestAlong <= along)
             continue;
+#endif
         closest = pos;
         obstacleRadius = radius;
         bestPos3 = info->getPosition();
@@ -412,11 +453,21 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
         obstaclePos = pos;
         obstacleDamaged = damaged;
         bestMobile = mobile;
+#if DEDICATED && !defined(_MSC_VER)
+        bestAlong=store(along);
+#else
         bestAlong = along;
+#endif
     }
+#if DEDICATED && !defined(_MSC_VER)
+    if (!(wide(99999)>wide(bestAlong)))
+#else
     if (99999.0f <= bestAlong)
+#endif
         return false;
 
+    // ELF 002CC49E: capture the pathfinder before the vehicle/navigation callbacks.
+    IAIPathfinding* pathfinding = IAIPathfinding::instance;
     const int vehicleNumber = botInfo->getMobile()->getVehicleNumber();
     bot->getBotNavigation();   // retail: called and dropped
     const int equipmentType = botInfo->getUnit()->getEquipmentType();
@@ -427,7 +478,6 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
     Vec3 normal3;
     normal3.x = normal3.y = normal3.z = 0.0f;
     vec2ToVec3XZ(normal, normal3);
-    IAIPathfinding* pathfinding = IAIPathfinding::instance;
     unsigned int polygon;   // trace output, unused
     float frontDist;
     if (bestMobile == 0)
@@ -435,35 +485,60 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
         if (!pathfinding->isValidPosition(vehicleNumber, equipmentType, bestPos3, true))
             return true;
         Vec3 to;
+#if DEDICATED && !defined(_MSC_VER)
+        to=tick_arithmetic::traceTarget(bestPos3,normal3,15,false);
+#else
         to.x = normal3.x * 15.0f + bestPos3.x;
         to.y = normal3.y * 15.0f + bestPos3.y;
         to.z = normal3.z * 15.0f + bestPos3.z;
+#endif
         pathfinding->trace(vehicleNumber, bestPos3, to, hitFront, polygon, equipmentType, -1, 0.0f, 0, 0);
+#if DEDICATED && !defined(_MSC_VER)
+        frontDist=isZeroVec(hitFront) ? 0 : store(tick_arithmetic::distance3(hitFront,bestPos3));
+        to=tick_arithmetic::traceTarget(bestPos3,normal3,15,true);
+#else
         frontDist = isZeroVec(hitFront) ? 0.0f : distance(hitFront, bestPos3);
         to.x = bestPos3.x - normal3.x * 15.0f;
         to.y = bestPos3.y - normal3.y * 15.0f;
         to.z = bestPos3.z - normal3.z * 15.0f;
+#endif
         pathfinding->trace(vehicleNumber, bestPos3, to, hitBack, polygon, equipmentType, -1, 0.0f, 0, 0);
     }
     else
     {
         const IPIMobile::ValidPos& valid = bestMobile->getLastValidPosition(vehicleNumber);
         Vec3 to;
+#if DEDICATED && !defined(_MSC_VER)
+        to=tick_arithmetic::traceTarget(valid.position,normal3,15,false);
+#else
         to.x = normal3.x * 15.0f + valid.position.x;
         to.y = normal3.y * 15.0f + valid.position.y;
         to.z = normal3.z * 15.0f + valid.position.z;
+#endif
         pathfinding->trace(valid.polygon, valid.island, vehicleNumber, valid.position, to, hitFront, polygon,
                            equipmentType, -1, 0.0f, 0, 0);
         // retail: measured from the obstacle's position, not from the valid position traced from
+#if DEDICATED && !defined(_MSC_VER)
+        frontDist=isZeroVec(hitFront) ? 0 : store(tick_arithmetic::distance3(hitFront,bestPos3));
+        to=tick_arithmetic::traceTarget(valid.position,normal3,15,true);
+#else
         frontDist = isZeroVec(hitFront) ? 0.0f : distance(hitFront, bestPos3);
         to.x = valid.position.x - normal3.x * 15.0f;
         to.y = valid.position.y - normal3.y * 15.0f;
         to.z = valid.position.z - normal3.z * 15.0f;
+#endif
         pathfinding->trace(valid.polygon, valid.island, vehicleNumber, valid.position, to, hitBack, polygon,
                            equipmentType, -1, 0.0f, 0, 0);
     }
+#if DEDICATED && !defined(_MSC_VER)
+    const R backDist=isZeroVec(hitBack) ? wide(0) : tick_arithmetic::distance3(hitBack,bestPos3);
+#else
     const float backDist = isZeroVec(hitBack) ? 0.0f : distance(hitBack, bestPos3);
+#endif
 
+#if DEDICATED && !defined(_MSC_VER)
+    movement_tick_arithmetic::obstacleOffset(closest,botPos,normal,obstacleRadius,frontDist,backDist,avoidPos,avoidOffset);
+#else
     avoidPos = closest;
     bool goBack;
     float room = frontDist;
@@ -487,6 +562,7 @@ bool updateInfantryMoveToPosWithObstacles(Bot* bot, const Vec2& target, const Ve
     avoidPos.x = normal.x * signedOffset + avoidPos.x;
     avoidPos.y = signedOffset * normal.y + avoidPos.y;
     avoidOffset = offset;
+#endif
     return false;
 }
 

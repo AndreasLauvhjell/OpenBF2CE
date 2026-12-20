@@ -1,6 +1,9 @@
 // Object spawning, placement, occupancy checks and lifecycle. [INFERRED] Source placement.
 
 #include "ObjectSpawner.h"
+#include "SpawnerDisplacementArithmetic.h"
+#include "../../ObjectPhaseArithmetic.h"
+#include "../ActiveObjectArithmetic.h"
 #include "../../../IO/Stream/IStream.h"
 #include <sstream>
 
@@ -257,8 +260,12 @@ void ObjectSpawner::calcSpawnDelay()
     playerManager->getNumberOfPlayers();             // result unused
     int maxPlayers = 16;
     settings->intGet("GSMaxNrOfPlayers", maxPlayers);   // read, unused
+#if DEDICATED && !defined(_MSC_VER)
+    m_spawnDelay = tick_arithmetic::spawnDelay(m_template->m_minSpawnDelay, m_template->m_maxSpawnDelay);
+#else
     m_spawnDelay = m_template->m_minSpawnDelay
                  + (m_template->m_maxSpawnDelay - m_template->m_minSpawnDelay) * 0.0f;
+#endif
 }
 
 // getCollisionMesh - 0x818EF90, 307 B: the per-team lazy cache. The int argument is ignored -
@@ -551,12 +558,24 @@ int ObjectSpawner::spawnObject()
     if (mesh)
     {
         Mat4 transform = getAbsoluteTransformation();            // slot 33
+#if DEDICATED && !defined(_MSC_VER)
+        transform.m[12] = bf2x87::store(bf2x87::add(bf2x87::wide(m_spawnOffset.x),bf2x87::wide(transform.m[12])));
+        transform.m[13] = bf2x87::store(bf2x87::add(bf2x87::wide(m_spawnOffset.y),bf2x87::wide(transform.m[13])));
+        transform.m[14] = bf2x87::store(bf2x87::add(bf2x87::wide(m_spawnOffset.z),bf2x87::wide(transform.m[14])));
+        Vec3 position = V3(transform.m[12],transform.m[13],transform.m[14]);
+#else
         Vec3 position = V3(transform.m[12] + m_spawnOffset.x,
                       transform.m[13] + m_spawnOffset.y,
                       transform.m[14] + m_spawnOffset.z);
+#endif
         Vec3 snapped = V3(0.0f, 0.0f, 0.0f);
         if (getSnappedPosition(snapped))
+        {
             position = snapped;
+#if DEDICATED && !defined(_MSC_VER)
+            transform.m[12]=snapped.x; transform.m[13]=snapped.y; transform.m[14]=snapped.z;
+#endif
+        }
 
         ObjectInterfacePredicator pcoPredicator(0x100u, IID_IPlayerControlObject);
         std::vector<IObject*> found;
@@ -600,7 +619,11 @@ int ObjectSpawner::spawnObject()
     getRotationZXY(getAbsoluteTransformation(), rz, rx, ry);
     const Vec3 rotation = V3(-ry, -rx, -rz);
     const Vec3& here = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 position = active_object_arithmetic::offset(m_spawnOffset,here);
+#else
     const Vec3 position = V3(m_spawnOffset.x + here.x, m_spawnOffset.y + here.y, m_spawnOffset.z + here.z);
+#endif
     IObject* object = gameLogic->spawnObject(spawnTemplate, position, rotation, vehicleTeam);   // +0x11C [S]
     if (object)
     {
@@ -621,7 +644,11 @@ int ObjectSpawner::spawnObject()
         {
             pco->setObjectSpawnerId(static_cast<int>(getObjectId()));   // +0xB8
             pco->setTimeToLiveUnused(t->m_timeToLive);           // +0xA0 <- template +0x190
+#if DEDICATED && !defined(_MSC_VER)
+            pco->setTimeSpawned(bf2x87::store(bf2x87::wide(g_system->getExactTime())));
+#else
             pco->setTimeSpawned(static_cast<float>(g_system->getExactTime())); // +0xB0
+#endif
             if (t->m_holdObject)                                 // +0x1C0
             {
                 pco->setObjectSpawnerHolding(true);              // +0xC0
@@ -657,40 +684,73 @@ void ObjectSpawner::playEffectOnObjectSpawner()
 bool ObjectSpawner::getSnappedPosition(Vec3& out)
 {
     Mat4 transform = getAbsoluteTransformation();                // slot 33
+#if DEDICATED && !defined(_MSC_VER)
+    transform.m[12]=bf2x87::store(bf2x87::add(bf2x87::wide(m_spawnOffset.x),bf2x87::wide(transform.m[12])));
+    transform.m[13]=bf2x87::store(bf2x87::add(bf2x87::wide(m_spawnOffset.y),bf2x87::wide(transform.m[13])));
+    transform.m[14]=bf2x87::store(bf2x87::add(bf2x87::wide(m_spawnOffset.z),bf2x87::wide(transform.m[14])));
+    ICollisionMesh* mesh = getCollisionMesh(m_team);
+#else
     transform.m[12] += m_spawnOffset.x;
     transform.m[13] += m_spawnOffset.y;
     transform.m[14] += m_spawnOffset.z;
     ICollisionMesh* mesh = getCollisionMesh(0);
+#endif
     if (!mesh)
         return false;
 
     const LocalBoundingBox* box = static_cast<const LocalBoundingBox*>(mesh->getBoundingBox(1));   // slot 22
     const Vec3 up = V3(transform.m[4], transform.m[5], transform.m[6]);
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 top=active_object_arithmetic::scale(up,box->m_max.y);
+    const Vec3 bottom=active_object_arithmetic::scale(up,box->m_min.y);
+#else
     const Vec3 top = V3(up.x * box->m_max.y, up.y * box->m_max.y, up.z * box->m_max.y);
     const Vec3 bottom = V3(up.x * box->m_min.y, up.y * box->m_min.y, up.z * box->m_min.y);
+#endif
 
     ObjectFlagPredicatorEx predicator(0x1000100u, 8u);
     IObject* hitObject = 0;
     Vec3 hitPoint = V3(0.0f, 0.0f, 0.0f);
     Vec3 hitNormal = V3(0.0f, 0.0f, 0.0f);
     int hitPart = 0;
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 start=active_object_arithmetic::offset(top,V3(transform.m[12],transform.m[13],transform.m[14]));
+    const Vec3 direction=active_object_arithmetic::difference(bottom,top);
+#else
     const Vec3 start = V3(top.x + transform.m[12], top.y + transform.m[13], top.z + transform.m[14]);
     const Vec3 direction = V3(bottom.x - top.x, bottom.y - top.y, bottom.z - top.z);
+#endif
     objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart, start, direction,
                                  &predicator, true, false, false, true, 0);   // +0x68; object-line path live
     if (hitObject)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        out=active_object_arithmetic::difference(hitPoint,bottom);
+#else
         out.x = hitPoint.x - bottom.x;
         out.y = hitPoint.y - bottom.y;
         out.z = hitPoint.z - bottom.z;
+#endif
         return true;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081902F6..08190340: neither the comparison nor height-bottom spills the return.
+    const bf2x87::Real height = reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
+                             ->getHeightInWorldCoords(transform.m[12], transform.m[14]);
+    if (!bf2x87::quietGreater(bf2x87::wide(-bottom.y),
+            bf2x87::sub(bf2x87::wide(transform.m[13]), height)))
+#else
     const float height = reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
                              ->getHeightInWorldCoords(transform.m[12], transform.m[14]);   // +0x6C
     if (-bottom.y <= transform.m[13] - height)
+#endif
         return false;
     out.x = transform.m[12];
+#if DEDICATED && !defined(_MSC_VER)
+    out.y = bf2x87::store(bf2x87::sub(height, bf2x87::wide(bottom.y))); // ELF 08190340
+#else
     out.y = height - bottom.y;
+#endif
     out.z = transform.m[14];
     return true;
 }
@@ -705,37 +765,72 @@ void ObjectSpawner::snapSpawnedObject(IObject* object)
         return;
     if (!object_detail::LayoutAccess::collisionMesh(object))     // +0x40
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    const Mat4 transform = object->getAbsoluteTransformation();
+#else
     const Mat4& transform = object->getAbsoluteTransformation();
+#endif
     const LocalBoundingBox* box = object->getFullBoundingBox();  // slot 40
     const Vec3 up = V3(transform.m[4], transform.m[5], transform.m[6]);
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 top=active_object_arithmetic::scale(up,box->m_max.y);
+    box=object->getFullBoundingBox();
+    const Vec3 bottom=active_object_arithmetic::scale(up,box->m_min.y);
+#else
     const Vec3 top = V3(up.x * box->m_max.y, up.y * box->m_max.y, up.z * box->m_max.y);
     const Vec3 bottom = V3(up.x * box->m_min.y, up.y * box->m_min.y, up.z * box->m_min.y);
+#endif
 
     ObjectIgnorePredicator predicator(0x100u, object);
     IObject* hitObject = 0;
     Vec3 hitPoint = V3(0.0f, 0.0f, 0.0f);
     Vec3 hitNormal = V3(0.0f, 0.0f, 0.0f);
     int hitPart = 0;
+#if DEDICATED && !defined(_MSC_VER)
+    const Vec3 start=active_object_arithmetic::offset(top,V3(transform.m[12],transform.m[13],transform.m[14]));
+    const Vec3 direction=active_object_arithmetic::difference(bottom,top);
+#else
     const Vec3 start = V3(top.x + transform.m[12], top.y + transform.m[13], top.z + transform.m[14]);
     const Vec3 direction = V3(bottom.x - top.x, bottom.y - top.y, bottom.z - top.z);
+#endif
     objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart, start, direction,
                                  &predicator, true, false, false, true, 0);   // object-line path live
     if (hitObject)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        object->setAbsolutePosition(active_object_arithmetic::difference(hitPoint,bottom));
+#else
         object->setAbsolutePosition(V3(hitPoint.x - bottom.x, hitPoint.y - bottom.y, hitPoint.z - bottom.z));
+#endif
         return;
     }
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08190609..0819064E: unordered rejects; the taken arm subtracts from live height.
+    const bf2x87::Real height = reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
+                             ->getHeightInWorldCoords(transform.m[12], transform.m[14]);
+    if (!bf2x87::quietGreater(bf2x87::wide(-bottom.y),
+            bf2x87::sub(bf2x87::wide(transform.m[13]), height)))
+#else
     const float height = reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
                              ->getHeightInWorldCoords(transform.m[12], transform.m[14]);
     if (-bottom.y <= transform.m[13] - height)
+#endif
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    object->setAbsolutePosition(V3(transform.m[12],
+        bf2x87::store(bf2x87::sub(height, bf2x87::wide(bottom.y))), transform.m[14]));
+#else
     object->setAbsolutePosition(V3(transform.m[12], height - bottom.y, transform.m[14]));
+#endif
 }
 
 // Pushes nearby intersecting soldiers away from the spawned object, retrying collision checks.
 // Blocked displacement falls back to a vehicle exit position when available, then resets soldier physics.
 void ObjectSpawner::moveIntersectingSoldiers(IObject* object)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "SpawnerDisplacement.inl"
+#else
     IPlayerControlObject* objectPco = pcoOf(object);
     ObjectInterfacePredicator soldierPredicator(0x100u, IID_ISoldier);
     std::vector<IObject*> soldiers;
@@ -820,8 +915,10 @@ void ObjectSpawner::moveIntersectingSoldiers(IObject* object)
                           && fabsf(startPos.z - now.z) <= 1.1920929e-7f;
         bool rayHit = false;
         if (!unmoved)
+        {
             rayHit = checkIfRayHitAnyObject(object->getAbsolutePosition(), soldier->getAbsolutePosition(),
                                             object, true) != 0;
+        }
         if (objectPco && (intersects || rayHit))
         {
             IPlayerControlObject* soldierPco = pcoOf(soldier);
@@ -840,6 +937,7 @@ void ObjectSpawner::moveIntersectingSoldiers(IObject* object)
         if (IPhysicsNode* node = static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(soldier)))
             node->reset(true);                                   // +0x118
     }
+#endif
 }
 
 // . The live team gates the saved start-team value; the

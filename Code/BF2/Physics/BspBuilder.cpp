@@ -2,6 +2,7 @@
 #include "BspBuilder.h"
 #include "CollisionGeometry.h"
 #include "../Math/TriangleToAABBIntersection.h"
+#include "../Platform/X87Compat.h"
 #include <algorithm>
 #include <cstddef>
 #include <cmath>
@@ -13,6 +14,20 @@
 
 namespace dice { namespace hfe {
 namespace world {
+
+#if DEDICATED && !defined(_MSC_VER)
+namespace {
+// ELF 08392CA0..08392CDD: unsigned count is loaded exactly through FILD qword.
+bf2x87::Real bspCost(const AABB& bounds,unsigned int count)
+{
+    using namespace bf2x87;
+    const Real x=sub(wide(bounds.maxs.x),wide(bounds.mins.x));
+    const Real y=sub(wide(bounds.maxs.y),wide(bounds.mins.y));
+    const Real z=sub(wide(bounds.maxs.z),wide(bounds.mins.z));
+    return mul(add(add(mul(x,z),mul(x,y)),mul(z,y)),wide(count));
+}
+}
+#endif
 
 #if defined(_M_IX86)
 static_assert(sizeof(BspBuilderFace) == 72, "retail x86 builder face size");
@@ -32,10 +47,19 @@ bool clipPolyToPlane(Vec3* output, unsigned int* count, const Vec3* input,
     for (unsigned int i = 0; i < inputCount; ++i)
     {
         const Vec3* current = input + i;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0838F837..0838F856: classify the live coordinate differences.
+        using namespace bf2x87;
+        const Real a=sub(wide((&previous->x)[axis]),wide(plane));
+        const Real b=sub(wide((&current->x)[axis]),wide(plane));
+        const bool previousInside=positiveSide ? greaterEqual(a,wide(0)) : greaterEqual(wide(0),a);
+        const bool currentInside=positiveSide ? greaterEqual(b,wide(0)) : greaterEqual(wide(0),b);
+#else
         const float a = (&previous->x)[axis] - plane;
         const float b = (&current->x)[axis] - plane;
         const bool previousInside = positiveSide ? a >= 0.0f : a <= 0.0f;
         const bool currentInside = positiveSide ? b >= 0.0f : b <= 0.0f;
+#endif
         if (previousInside)
         {
             if (output) output[size] = *previous;
@@ -45,10 +69,19 @@ bool clipPolyToPlane(Vec3* output, unsigned int* count, const Vec3* input,
         {
             if (output)
             {
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 0838F88F..0838F8FE: all lanes are computed before output publication.
+                const Real fraction=div(a,sub(a,b));
+                const auto lane=[&](float c,float p) { return add(mul(sub(wide(c),wide(p)),fraction),wide(p)); };
+                const Real px=lane(current->x,previous->x),py=lane(current->y,previous->y),pz=lane(current->z,previous->z);
+                store(px); store(py); store(pz);
+                output[size]={store(px),store(py),store(pz)};
+#else
                 const float fraction = a / (a - b);
                 output[size].x = (current->x - previous->x) * fraction + previous->x;
                 output[size].y = (current->y - previous->y) * fraction + previous->y;
                 output[size].z = (current->z - previous->z) * fraction + previous->z;
+#endif
                 (&output[size].x)[axis] = plane;
             }
             ++size;
@@ -117,6 +150,16 @@ BspBuilder::BspBuilder(const std::vector<Vec3>& vertices,
       m_minDepth(~0u), m_deepestDepth(0), m_totalDepth(0), m_depthSamples(0),
       m_leafCount(0), m_emptyLeaves(0), m_numFaceReferences(0)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08390477..083904E8 / 08390B26..08390B99: the first logarithm's
+    // quotient spills, the second logarithm's affine expression does not.
+    using namespace bf2x87;
+    m_minImprovement=mode ? .05f : .1f;
+    const float count=static_cast<float>(faces.size());
+    const float argument=store(div(wide(count),wide(bf2x87::libLogf(2)))); // ELF calls 0838FC5A / 08390305 / 0839048A / 08390B35
+    const Real depth=add(mul(wide(bf2x87::libLogf(argument)),wide(mode ? 1.7f : 1.2f)),wide(mode ? 3 : 2)); // ELF calls 0838FC68 / 08390313 / 08390498 / 08390B43
+    m_maxDepth=static_cast<unsigned int>(toInt64Truncate(depth))+1u;
+#else
     if (mode)
     {
         m_minImprovement = 0.05f;
@@ -129,6 +172,7 @@ BspBuilder::BspBuilder(const std::vector<Vec3>& vertices,
         m_maxDepth = static_cast<unsigned int>(static_cast<int>(
             logf(static_cast<float>(faces.size()) / logf(2.0f)) * 1.2f + 2.0f) + 1);
     }
+#endif
     m_leafThreshold = 6;
     m_smallNodeSize = 16;
     m_maxLeafSize = 255;
@@ -144,6 +188,30 @@ BspBuilder::BspBuilder(const std::vector<Vec3>& vertices,
             vertices[static_cast<unsigned short>(faces[i].v2)]};
         face.bounds.fitPointSet(triangle, 3);
         face.index = i;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083906A5..08390721: X uses live edge differences, Y/Z reload
+        // their saved copies. Normalization squares the published normal lanes.
+        Real a[3],b[3]; float savedA[3],savedB[3];
+        for (int lane=0;lane<3;++lane) {
+            a[lane]=sub(wide((&triangle[2].x)[lane]),wide((&triangle[1].x)[lane]));
+            b[lane]=sub(wide((&triangle[1].x)[lane]),wide((&triangle[0].x)[lane]));
+            savedA[lane]=store(a[lane]); savedB[lane]=store(b[lane]);
+        }
+        face.normal.x=store(sub(mul(a[1],b[2]),mul(a[2],b[1])));
+        face.normal.y=store(sub(mul(wide(savedB[0]),wide(savedA[2])),mul(wide(savedB[2]),wide(savedA[0]))));
+        face.normal.z=store(sub(mul(wide(savedB[1]),wide(savedA[0])),mul(wide(savedB[0]),wide(savedA[1]))));
+        const Real nx=wide(face.normal.x),ny=wide(face.normal.y),nz=wide(face.normal.z);
+        const Real nn=add(add(mul(ny,ny),mul(nx,nx)),mul(nz,nz));
+        if (!greater(wide(FLT_EPSILON),wide(std::fabs(store(sub(nn,wide(1))))))) {
+            if (greater(wide(FLT_EPSILON),bf2x87::abs(nn))) face.normal={0,0,0};
+            else {
+                Real root=squareRoot(nn);
+                if (isNaN(root)) root=wide(::sqrtf(store(nn)));
+                const Real inverse=div(wide(1),root);
+                face.normal={store(mul(nx,inverse)),store(mul(ny,inverse)),store(mul(nz,inverse))};
+            }
+        }
+#else
         const Vec3 a = {triangle[2].x - triangle[1].x, triangle[2].y - triangle[1].y,
                         triangle[2].z - triangle[1].z};
         const Vec3 b = {triangle[1].x - triangle[0].x, triangle[1].y - triangle[0].y,
@@ -166,6 +234,7 @@ BspBuilder::BspBuilder(const std::vector<Vec3>& vertices,
                 face.normal.z *= inverse;
             }
         }
+#endif
     }
     m_root = new BspBuilderNode;
     m_root->bounds.fitPointSet(vertices.data(), static_cast<unsigned int>(vertices.size()));
@@ -193,6 +262,7 @@ BspBuilder::BspBuilder(const std::vector<Vec3>& vertices,
 
 // ELF 8390C30 / PE 6C5670: scalar deallocation of the trivial-destructor face array
 // is a shipped mismatch, retained explicitly (no array cookie for this type).
+// BF2.exe 0x0070EA30; dedicated PE 0x006C5670.
 BspBuilder::~BspBuilder()
 {
     ::operator delete(m_faces);
@@ -264,7 +334,13 @@ void BspBuilder::build(BspBuilderNode& node, unsigned int depth)
     float bestSplit = 0.0f;
     int coplanarSide = 0;
     AABB bestLeft, bestRight;
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 08391059..08391084: initial cost spills before the live policy product.
+    const float targetCost=store(mul(sub(wide(1),wide(m_minImprovement)),wide(store(bspCost(node.bounds,count)))));
+#else
     const float targetCost = (1.0f - m_minImprovement) * computeCost(node.bounds, count);
+#endif
     float bestCost = std::numeric_limits<float>::infinity();
     unsigned int bestLeftCount = count, bestRightCount = count;
     for (int axis = 0; axis < 3; ++axis)
@@ -290,14 +366,23 @@ void BspBuilder::build(BspBuilderNode& node, unsigned int depth)
             AABB left = node.bounds, right = node.bounds;
             (&left.maxs.x)[axis] = split;
             (&right.mins.x)[axis] = split;
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 083913FB..08391408: no spill in the epsilon comparison.
+            while (scanned<count && greater(wide(split),sub(wide((&node.faces[scanned]->bounds.mins.x)[axis]),wide(m_epsilon))))
+#else
             while (scanned < count && split > (&node.faces[scanned]->bounds.mins.x)[axis] - m_epsilon)
+#endif
                 active.insert(node.faces[scanned++]);
             std::vector<BspBuilderFace*> candidates;
             candidates.reserve(count);
             for (std::set<BspBuilderFace*>::iterator it = active.begin(); it != active.end(); )
             {
                 BspBuilderFace* face = *it;
+#if DEDICATED && !defined(_MSC_VER)
+                if (greater(wide(split),add(wide(m_epsilon),wide((&face->bounds.maxs.x)[axis])))) active.erase(it++);
+#else
                 if (split > (&face->bounds.maxs.x)[axis] + m_epsilon) active.erase(it++);
+#endif
                 else { candidates.push_back(face); ++it; }
             }
             const unsigned int outsideRight = count - scanned;
@@ -312,11 +397,25 @@ void BspBuilder::build(BspBuilderNode& node, unsigned int depth)
                     + (side == 0 ? static_cast<unsigned int>(coplanar.size()) : 0);
                 const unsigned int rightCount = outsideRight + static_cast<unsigned int>(rightFaces.size())
                     + (side == 1 ? static_cast<unsigned int>(coplanar.size()) : 0);
+#if DEDICATED && !defined(_MSC_VER)
+                // ELF 0839169D..083916DD: left spills across right's call;
+                // the sum is compared live, then stored only for an improvement.
+                const float leftCost=store(bspCost(left,leftCount));
+                const Real cost=add(bspCost(right,rightCount),wide(leftCost));
+                const bool improves=greater(wide(bestCost),cost);
+#else
                 const float leftCost = computeCost(left, leftCount);
                 const float cost = leftCost + computeCost(right, rightCount);
-                if (cost < bestCost)
+                const bool improves=cost<bestCost;
+#endif
+                if (improves)
                 {
-                    bestCost = cost; bestLeft = left; bestRight = right;
+#if DEDICATED && !defined(_MSC_VER)
+                    bestCost=store(cost);
+#else
+                    bestCost=cost;
+#endif
+                    bestLeft=left; bestRight=right;
                     bestAxis = axis; bestSplit = split; coplanarSide = side;
                     bestLeftCount = leftCount; bestRightCount = rightCount;
                 }
@@ -439,9 +538,17 @@ unsigned int BspBuilder::classifyFace(const BspBuilderFace& face, const BspBuild
     if (minimum < split) sides |= 1;
     if (minimum == split && minimum == maximum)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083927D2..083927E1: both child spans reach CMOVBE without a store.
+        using namespace bf2x87;
+        if (!greater(sub(wide((&node.bounds.maxs.x)[axis]),wide(split)),
+                     sub(wide(split),wide((&node.bounds.mins.x)[axis])))) sides|=2;
+        else sides|=1;
+#else
         if (!((&node.bounds.maxs.x)[axis] - split > split - (&node.bounds.mins.x)[axis]))
             sides |= 2;
         else sides |= 1;
+#endif
     }
     return sides;
 }
@@ -455,8 +562,16 @@ void BspBuilder::partition(const std::vector<BspBuilderFace*>& faces, const AABB
     for (unsigned int i = 0; i < faces.size(); ++i)
     {
         const AABB& bounds = faces[i]->bounds;
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 08392895..083928E1 keeps the minimum difference live, while
+        // the maximum difference crosses a binary32 spill before clearing its sign.
+        using namespace bf2x87;
+        if (greater(wide(m_coplanarEpsilon),bf2x87::abs(sub(wide((&bounds.mins.x)[axis]),wide(split))))
+            && greater(wide(m_coplanarEpsilon),wide(std::fabs(store(sub(wide((&bounds.maxs.x)[axis]),wide(split)))))))
+#else
         if (fabsf((&bounds.mins.x)[axis] - split) < m_coplanarEpsilon
             && fabsf((&bounds.maxs.x)[axis] - split) < m_coplanarEpsilon)
+#endif
         {
             coplanar.push_back(faces[i]);
             continue;
@@ -465,6 +580,18 @@ void BspBuilder::partition(const std::vector<BspBuilderFace*>& faces, const AABB
         for (int a = 0; a < 3; ++a)
         {
             const float low = (&bounds.mins.x)[a];
+#if DEDICATED && !defined(_MSC_VER)
+            // ELF 083929B0..08392A34: the thin-face and epsilon-expanded
+            // boundary tests consume live differences/sums, with ordered containment.
+            if (greater(wide(m_epsilon),bf2x87::abs(sub(wide((&bounds.maxs.x)[a]),wide(low))))) {
+                if (greaterEqual(wide(low),sub(wide((&left.mins.x)[a]),wide(m_epsilon))) &&
+                    greaterEqual(add(wide((&left.maxs.x)[a]),wide(m_epsilon)),wide(low)))
+                    { (&testLeft.mins.x)[a]=-1e9f; (&testLeft.maxs.x)[a]=1e9f; }
+                if (greaterEqual(wide(low),sub(wide((&right.mins.x)[a]),wide(m_epsilon))) &&
+                    greaterEqual(add(wide((&right.maxs.x)[a]),wide(m_epsilon)),wide(low)))
+                    { (&testRight.mins.x)[a]=-1e9f; (&testRight.maxs.x)[a]=1e9f; }
+            }
+#else
             if (fabsf((&bounds.maxs.x)[a] - low) < m_epsilon)
             {
                 if (low >= (&left.mins.x)[a] - m_epsilon && (&left.maxs.x)[a] + m_epsilon >= low)
@@ -472,6 +599,7 @@ void BspBuilder::partition(const std::vector<BspBuilderFace*>& faces, const AABB
                 if (low >= (&right.mins.x)[a] - m_epsilon && (&right.maxs.x)[a] + m_epsilon >= low)
                 { (&testRight.mins.x)[a] = -1e9f; (&testRight.maxs.x)[a] = 1e9f; }
             }
+#endif
         }
         const bool intersectsLeft = bounds.maxs.x > testLeft.mins.x && testLeft.maxs.x > bounds.mins.x
             && bounds.maxs.y > testLeft.mins.y && testLeft.maxs.y > bounds.mins.y
@@ -495,12 +623,16 @@ void BspBuilder::partition(const std::vector<BspBuilderFace*>& faces, const AABB
 // ELF 8392CA0; inlined in PE 6C5912 / 6C5E57. No factor of two.
 float BspBuilder::computeCost(const AABB& bounds, unsigned int count)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return bf2x87::store(bspCost(bounds,count));
+#else
     const float x = bounds.maxs.x - bounds.mins.x;
     const float y = bounds.maxs.y - bounds.mins.y;
     const float z = bounds.maxs.z - bounds.mins.z;
     // Use the standalone ELF helper's product order. PE inlines and reassociates
     // differently at its initial-cost and candidate-cost sites; see evidence notes.
     return (x * z + x * y + z * y) * static_cast<float>(count);
+#endif
 }
 
 
@@ -524,6 +656,7 @@ void BspBuilder::createLeaf(const BspBuilderNode& node, unsigned int depth)
 }
 
 // ELF 8392D70 / PE 6C5610: post-order destruction, left before right.
+// BF2.exe 0x0070E7C0; dedicated PE 0x006C5610.
 void BspBuilder::deleteNode(BspBuilderNode* node)
 {
     if (node)

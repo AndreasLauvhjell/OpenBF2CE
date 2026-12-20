@@ -1,0 +1,16 @@
+{
+  "files": {
+    "docs/tracks/client/function-kinds.csv": "6d7f85698d857339aad6d39207da198eb35344e8ef5e28ace5644611e337ebf5",
+    "docs/tracks/client/function-members.csv": "b19ce024158996a26c659294d1f457e7190ab6445816a1e426e9ff4d3eec5727",
+    "tools/tracks/fixtures/destructor-callees.csv": "d7aaa5cc0568c15d13c43e5f728ded32de14bebaaf7023b42578e83c9693a471",
+    "tools/tracks/fixtures/function-member-hand.csv": "00a21a471b0b5101d2626dcbd3d384eb8c182a04f5c2df3901d071d0455e3cc0",
+    "tools/tracks/fixtures/function-member-holdout.csv": "920282e4fdcc398c76a88839e0294c47ea6e1c9dfbc36619f1dcd1238a1284a5",
+    "tools/tracks/fixtures/function-member-scope.csv": "2933e3bb18820d4f4a5f7bc5316cf26c3ac9d1a6d0f504361edb3750358e9b0c",
+    "tools/tracks/function_kinds.py": "98cb7c7080e1c97695aebef6fef2146f742e9233f21794b1d8a3eab77e309d6e",
+    "tools/tracks/function_members.py": "e0a1a11a0d3e20e71350f0441d1b4ce89a312ffddf5d4e7c755fff001bed532c"
+  },
+  "images": {
+    "BF2.exe": "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "Bf2_w32ded.exe": "6707351b6ecb35198725c69f76dff30edb2c0783745a664b349605e197f7edae"
+  }
+}

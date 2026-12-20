@@ -76,6 +76,7 @@ MaterialManager::MaterialManager()
 
 // ELF D1 0x810E6A0 / dedicated PE 0x5ED040: remove owned materials/cells, then the
 // compiler destroys the Hash and map members. The calls in the two bodies are direct.
+// BF2.exe 0x0063C100; dedicated PE 0x005ED040.
 MaterialManager::~MaterialManager()
 {
     MaterialManager::removeAll();
@@ -281,6 +282,9 @@ void killMMCell(const IMMCell* cell)
 // Materials use virtual deletion, not IBase::release. Values remain in their containers until each
 // deletion pass completes, so concurrent lookups are invalid during teardown.
 // The original map stores IMaterial*; the current concrete-pointer API retains the same ownership.
+// BF2.exe 0x0063B5B0; bf2_w32ded.exe 0x005EC7D0; ELF 0x0810EA80.
+// Both PEs continue after node deallocation (client 63B643..63B650); a terminal-call
+// annotation in the exported ranges omits that loop continuation.
 void MaterialManager::removeAll()
 {
     for (std::map<unsigned int, Material*>::iterator i = m_materials.begin();

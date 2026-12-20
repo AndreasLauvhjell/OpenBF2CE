@@ -95,12 +95,14 @@ BFCollisionHandler::BotProjectile::BotProjectile()
 // return, so the distXZSqr arithmetic is repeated here in double - equal to the PE's 53-bit x87.
 // [PLATFORM] the ELF keeps a 64-bit mantissa. Strictly short of the target; equality and NaN
 // count as passed.
+#if !(DEDICATED && !defined(_MSC_VER))
 static bool botProjectileShortOfTarget(const Vec3& start, const Vec3& position, float passDistanceSq)
 {
     const double dx = static_cast<double>(start.x) - position.x;
     const double dz = static_cast<double>(start.z) - position.z;
     return dx * dx + dz * dz < passDistanceSq;
 }
+#endif
 
 // bf2 0x83FD2F0: every record is deleted, then the array - with scalar delete although the
 // constructor allocated it with new[] (a shipped defect, kept: the element type is a plain
@@ -314,6 +316,7 @@ void BFCollisionHandler::handleProjectileFire(world::IProjectileObject* projecti
 // m_strengths for the victim's combat-strength type. Every lookup that fails returns silently.
 // The handler goes through checkPointer (a null one is logged, then called, as shipped).
 // `amount` and `at` are not read.
+// BF2.exe 0x00820680; ELF 0x083FE410. All refusal paths and strength/weapon-index arguments agree.
 void BFCollisionHandler::handleProjectileDamage(world::IObject* target, float /*amount*/, int type,
                                                 unsigned int id, Vec3 /*at*/)
 {
@@ -434,16 +437,24 @@ void BFCollisionHandler::reset()
 // an unordered height keeps the old value (ELF fcmovbe / PE ordered-less test).
 void BFCollisionHandler::updateBotProjectiles()
 {
-    for (int id = 0; id < m_count; ++id)
+    int count=m_count;
+    for (int id = 0; id < count; ++id)
     {
         BotProjectile* const record = m_projectiles[id];
         if (!record->m_active || record->m_passed)
             continue;
 
         const Vec3& position = record->m_object->getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 083FE958..083FE973: preserve ST(0) across the maximum-height store.
+        const bf2x87::Real distance=distXZSqr(record->m_startPoint,position);
+        record->m_maxHeight=record->m_maxHeight < position.y ? position.y : record->m_maxHeight;
+        const bool shortOfTarget=bf2x87::greater(bf2x87::wide(record->m_passDistanceSq),distance);
+#else
         const bool shortOfTarget =
             botProjectileShortOfTarget(record->m_startPoint, position, record->m_passDistanceSq);
         record->m_maxHeight = record->m_maxHeight < position.y ? position.y : record->m_maxHeight;
+#endif
         if (shortOfTarget)
             record->m_prePoint = position;
         else
@@ -451,6 +462,7 @@ void BFCollisionHandler::updateBotProjectiles()
             record->m_passed = true;
             record->m_postPoint = position;
         }
+        count=m_count;
     }
 }
 

@@ -265,7 +265,8 @@ BF2_CONSOLE_METHOD_0_1_RET_STATIC_ACTIVE(printScript, objectTemplateAdm.printObj
                                          std::string, true, world::IObject_ptrproxy,
                                          world::objectManager->getActiveObject(), kToolObjectConsoleTag)
 
-// Object.listObjectsOfTemplate (ELF ConsoleClass195 at 0xac7660, executor 0xac7560): every grid
+// Object.listObjectsOfTemplate (ELF ConsoleClass137, instance 0x08B1F480,
+// executor 0x08805120): every grid
 // object whose template pointer matches the named or active template, one row per line.
 BF2_CONSOLE_METHOD_0_1_RET_STATIC_ACTIVE(listObjectsOfTemplate, objectTemplateAdm.listObjectsOfTemplate,
                                          std::string, true, world::IObjectTemplate_ptrproxy,
@@ -496,13 +497,6 @@ BF2_CONSOLE_METHOD_0_RET_STATIC_ACTIVE(loadAll, consoleLoadAllTemplates, bool, t
 // class name ("Kit", "Soldier", ...).
 BF2_CONSOLE_METHOD_0_1_RET_STATIC_ACTIVE(type, objectTemplateAdm.getTemplateType, std::string, true,
                                          world::IObjectTemplate_ptrproxy,
-                                         world::objectTemplateManager->getActiveObjectTemplate(),
-                                         kToolObjectConsoleTag)
-
-// ObjectTemplate.listObjectsOfTemplate (ELF ConsoleClass137 at 0xaca3a0, executor 0xaca2a0): the
-// same object rows as the Object binding, keyed on the named or active template.
-BF2_CONSOLE_METHOD_0_1_RET_STATIC_ACTIVE(listObjectsOfTemplate, objectTemplateAdm.listObjectsOfTemplate,
-                                         std::string, true, world::IObjectTemplate_ptrproxy,
                                          world::objectTemplateManager->getActiveObjectTemplate(),
                                          kToolObjectConsoleTag)
 

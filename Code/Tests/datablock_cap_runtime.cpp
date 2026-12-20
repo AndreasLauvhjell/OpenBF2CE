@@ -10,6 +10,8 @@
 #include "../BF2/Game/Common/GameEventManager.h"
 #include "../BF2/Game/GameEvents/DataBlockEvent.h"
 #include "../BF2/IO/BitStream.h"
+#include "../BF2/Game/Main/BF2Log.h"
+#include "../BF2/IO/Console/Console.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -39,6 +41,19 @@ namespace dice { namespace hfe {
 IGame* game = nullptr;
 EventManager* eventManager = nullptr;
 namespace world { class PlayerManager; PlayerManager* playerManager = nullptr; }
+
+// EventManager's client validation now references content-error services. This
+// fixture records completed blocks through ReadyEvents below and never enters
+// those base posting paths. Any attempt to use them must fail visibly.
+bool isDedicated() { unexpected("isDedicated"); }
+DebugCallback* bfGlobal_callback = nullptr;
+void** bfGlobal_callbackData = nullptr;
+namespace io { OldConsole* mainConsole = nullptr; }
+void BF2Log::addLogEntry(DebugType, const std::string&) { unexpected("BF2Log::addLogEntry"); }
+void BF2Log::flushWrite() { unexpected("BF2Log::flushWrite"); }
+void BF2Log::debugCallback(DebugType, const std::string&, const std::string&, int,
+                         const std::string&, const std::string&, const std::string&, void*)
+{ unexpected("BF2Log::debugCallback"); }
 
 Debug::Debug(DebugType, const std::string&, int, const std::string&) { unexpected("Debug"); }
 Debug::~Debug() { unexpected("~Debug"); }

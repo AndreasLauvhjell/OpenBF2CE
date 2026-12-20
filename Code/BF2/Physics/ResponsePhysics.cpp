@@ -3,6 +3,13 @@
 
 #include "ResponsePhysics.h"
 #include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "MomentArithmetic.h"
+#include "ResponseArithmetic.h"
+#include "VehicleFrictionArithmetic.h"
+#include "EngineArithmetic.h"
+#include "LiveScalar.h"
+#include "../Game/Objects/Game/CarEngine.h"
+#include <typeinfo>
 
 #include <float.h>
 #include <math.h>
@@ -63,6 +70,7 @@ static void initEffect(ResponsePhysics::EffectRecord& e)
 }
 
 // PointResponsePhysics ctor, then every field.
+// BF2.exe 0x006E6630; bf2_w32ded.exe 0x0069A9F0.
 ResponsePhysics::ResponsePhysics()
 {
     m_refCount = 1;
@@ -92,6 +100,7 @@ ResponsePhysics::ResponsePhysics()
 }
 
 // the vector's storage (its own dtor here), the +0xF4 intrusive count, the base.
+// BF2.exe 0x006E6870; bf2_w32ded.exe 0x0069DD50.
 ResponsePhysics::~ResponsePhysics()
 {
     if (m_sharedF4)
@@ -146,6 +155,17 @@ const Vec3& ResponsePhysics::getPositionalAdjusts() const     { return m_positio
 // the two countdowns - faster (4x) while there are no contacts.
 void ResponsePhysics::updateEffect(float dt)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x0836E150..0x0836E229 compares the unspilled countdown, including unordered.
+    using namespace bf2x87;
+    for (EffectRecord* record : {&m_effect0,&m_effect1}) {
+        if (!greater(wide(record->timer),wide(0))) continue;
+        const Real step=m_contacts.empty() ? mul(wide(dt),wide(4)) : wide(dt);
+        const Real next=sub(wide(record->timer),step);
+        record->timer=store(next);
+        if (greaterEqual(wide(0),next)) { record->speedSq=0; record->active=0; }
+    }
+#else
     if (m_effect0.timer > 0.0f)
     {
         const float t = m_effect0.timer - (m_contacts.empty() ? dt * 4.0f : dt);
@@ -166,6 +186,7 @@ void ResponsePhysics::updateEffect(float dt)
             m_effect1.active = 0;
         }
     }
+#endif
 }
 
 // Spawns a contact effect only on the client, aligning its Y axis to the contact normal when possible.
@@ -354,6 +375,9 @@ bool ResponsePhysics::getShouldTestDeathMaterial()
 // magnitude, and opposite signs add.
 void setAdjust(float& accumulator, float value)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    accumulator=moment_arithmetic::adjusted(accumulator,value);
+#else
     const float current = accumulator;
     if (current == 0.0f)
     {
@@ -378,6 +402,7 @@ void setAdjust(float& accumulator, float value)
     }
     if (!(current <= value))
         accumulator = value;
+#endif
 }
 
 // world::setAdjustVector(Vec3*, const Vec3*) - 0x8365470, 115 B: setAdjust per component, x y z.
@@ -397,6 +422,9 @@ void setAdjustVector(Vec3* accumulator, const Vec3* value)
 // Adds value to the running mean over count prior samples, snapping components below 1e-6 to zero.
 void addAdjustVector(Vec3* accumulator, const Vec3* value, int count)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    *accumulator=moment_arithmetic::adjustmentMean(*accumulator,*value,count);
+#else
     const float n  = static_cast<float>(count);
     const float n1 = static_cast<float>(count + 1);
     float x = (accumulator->x * n + value->x) / n1;
@@ -408,6 +436,7 @@ void addAdjustVector(Vec3* accumulator, const Vec3* value, int count)
     accumulator->y = y;
     if (fabsf(z) < 0.000001f) z = 0.0f;
     accumulator->z = z;
+#endif
 }
 
 // Records a contact and accumulates position/speed adjustments and mean material properties.
@@ -416,6 +445,55 @@ void addAdjustVector(Vec3* accumulator, const Vec3* value, int count)
 void ResponsePhysics::impulseOn(const Vec3& position, const Vec3& speed, const Vec3& normal,
                                 float depth, int ownMaterial, int otherMaterial)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x083654F0..0x083659C6. The closing dot spills after each add, unlike the projection.
+    using namespace moment_arithmetic;
+    if (!m_enabled) return;
+    const Vec3 negative{-speed.x,-speed.y,-speed.z};
+    float closing=store(mul(wide(speed.x),wide(normal.x)));
+    closing=store(add(mul(wide(normal.y),wide(speed.y)),wide(closing)));
+    closing=-store(add(mul(wide(normal.z),wide(speed.z)),wide(closing)));
+    const float ownElasticity=static_cast<MaterialManager*>(materialManager)->getElasticityForMaterial(ownMaterial);
+    const float elasticity=store(mul(add(wide(static_cast<MaterialManager*>(materialManager)->getElasticityForMaterial(otherMaterial)),
+        wide(ownElasticity)),wide(0.5f)));
+    const float ownFriction=static_cast<MaterialManager*>(materialManager)->getFrictionForMaterial(ownMaterial);
+    const Real friction=add(wide(ownFriction),
+        wide(static_cast<MaterialManager*>(materialManager)->getFrictionForMaterial(otherMaterial)));
+    Contact contact;
+    contact.position=position; contact.normal=normal; contact.negativeSpeed=negative;
+    contact.normalSpeed=closing; contact.elasticity=elasticity; contact.friction=store(mul(friction,wide(0.5f)));
+    m_contacts.push_back(contact);
+    const Real nn=squared(load(normal));
+    Vec3 speedAdjust{0,0,0};
+    // JB enters projection for unordered denominators too; comparison uses the binary32 copy.
+    if (!lessEqual(bf2x87::abs(wide(store(nn))),wide(FLT_EPSILON))) {
+        const Real dot=add(add(mul(wide(-speed.x),wide(normal.x)),mul(wide(-speed.y),wide(normal.y))),
+            mul(wide(-speed.z),wide(normal.z)));
+        const Real k=div(dot,nn);
+        speedAdjust={store(mul(wide(normal.x),k)),store(mul(wide(normal.y),k)),store(mul(k,wide(normal.z)))};
+    }
+    const Vec3 positionalAdjust{store(mul(wide(normal.x),-wide(depth))),
+        store(mul(wide(normal.y),-wide(depth))),store(mul(wide(normal.z),-wide(depth)))};
+    setAdjustVector(&m_positionalAdjusts,&positionalAdjust);
+    setAdjustVector(&m_speedAdjusts,&speedAdjust);
+    addAdjustVector(&m_averageNormal,&normal,m_contactCount);
+    addAdjustVector(&m_averagePosition,&position,m_contactCount);
+    addAdjustVector(&m_averageSpeed,&speed,m_contactCount);
+    const unsigned char permanent=getPermanentGrip();
+    m_grip=static_cast<unsigned char>(permanent|(m_grip&0x40));
+    const float f=static_cast<MaterialManager*>(materialManager)->getFrictionForMaterial(ownMaterial);
+    m_averageFriction=store(mul(add(wide(f),
+        wide(static_cast<MaterialManager*>(materialManager)->getFrictionForMaterial(otherMaterial))),wide(0.5f)));
+    const float e=static_cast<MaterialManager*>(materialManager)->getElasticityForMaterial(ownMaterial);
+    m_averageElasticity=store(mul(add(wide(e),
+        wide(static_cast<MaterialManager*>(materialManager)->getElasticityForMaterial(otherMaterial))),wide(0.5f)));
+    const float r=static_cast<MaterialManager*>(materialManager)->getResistanceForMaterial(ownMaterial);
+    m_averageResistance=store(mul(add(wide(r),
+        wide(static_cast<MaterialManager*>(materialManager)->getResistanceForMaterial(otherMaterial))),wide(0.5f)));
+    IResponsePhysics* root=getRootResponse();
+    if (root && root!=this) m_rootPositionalAdjusts=root->getPositionalAdjusts();
+    m_contactCount=increment(m_contactCount);
+#else
     if (!m_enabled)
         return;
 
@@ -473,6 +551,7 @@ void ResponsePhysics::impulseOn(const Vec3& position, const Vec3& speed, const V
     if (root && root != this)
         m_rootPositionalAdjusts = root->getPositionalAdjusts();                            // +0x90
     ++m_contactCount;
+#endif
 }
 
 // ResponsePhysics::addEffect(ownMaterial, otherMaterial, speed, speedSq, point, normal)
@@ -516,13 +595,27 @@ void ResponsePhysics::addEffect(int ownMaterial, int otherMaterial, Vec3 speed, 
         record = &m_effect0;
     }
     const unsigned int raw = Rand.getRaw();
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0836E355..0836E372 / 0836E4E4..0836E501: CVTSI2SS, then live multiply/add.
+    using namespace bf2x87;
+    record->timer=store(add(mul(wide(static_cast<float>(static_cast<int>(((raw>>7)|1u)+1u))),
+        wide(0.000000059604645f)),wide(0.5f)));
+#else
     record->timer = static_cast<float>(static_cast<int>(((raw >> 7) | 1u) + 1u)) * 0.000000059604645f + 0.5f;
+#endif
     record->position = point;
     record->normal = normal;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0836E3B1..0836E3EE: FSQRT and reciprocal stay live through the lane products.
+    const Real inverse=div(wide(1),response_arithmetic::root(wide(speedSq)));
+    record->direction={store(mul(wide(speed.x),inverse)),store(mul(wide(speed.y),inverse)),
+        store(mul(inverse,wide(speed.z)))};
+#else
     const float inv = 1.0f / sqrtf(speedSq);
     record->direction.x = speed.x * inv;
     record->direction.y = speed.y * inv;
     record->direction.z = inv * speed.z;
+#endif
 }
 
 // Collects hull terrain/water contacts, updates submersion and applies root-body buoyancy.
@@ -532,6 +625,9 @@ void ResponsePhysics::addEffect(int ownMaterial, int otherMaterial, Vec3 speed, 
 // Function-static scratch transforms make this path non-reentrant.
 void ResponsePhysics::checkVsTerrain(float /*dt*/)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "ResponseTerrainCollision.inl"
+#else
     typedef object_detail::LayoutAccess L;
 
     if (!m_enabled)
@@ -817,6 +913,7 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
     // 8.
     m_isIntersectingTerrain = intersecting;
     m_intersectingTerrainPoint = adjustMean;
+#endif
 }
 
 // Applies accumulated contacts and positional correction, then clears the contact state.
@@ -826,6 +923,105 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
 // typed interface: overload slot order differs between MSVC and Itanium.
 void ResponsePhysics::solveImpulse(IPhysicsNode* node)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08365AE0..0x083668A1. Float scratch stores do not replace the live x87 values.
+    using namespace response_arithmetic;
+    typedef object_detail::LayoutAccess L;
+    if (!m_enabled) return;
+    m_hardPush=0;
+    const std::uint32_t levelBits=static_cast<std::uint32_t>(m_pushLevel)-1u;
+    int level; std::memcpy(&level,&levelBits,sizeof(level));
+    m_pushLevel=level < -1 ? -1 : level >= 4 ? 3 : level;
+    if (m_contactCount>0 && L::objectTemplate(getObject())->getClassID()==CID_SpringTemplate) {
+        wheelNormal(m_averageNormal);
+        const float* direction=s_wheelAdjustAlongNormal==1 ? &m_averageNormal.x :
+            getRootParent(m_object)->getAbsoluteTransformation().m+4;
+        const Vector live=wheelAdjust(m_positionalAdjusts,m_rootPositionalAdjusts,direction);
+        Vec3 adjust=stored(live);
+        if (isNaN(live.x) || isNaN(live.y) || isNaN(live.z) ||
+            live.x!=wide(0) || live.y!=wide(0) || live.z!=wide(0)) {
+            const Vec3& position=node->getAbsolutePosition();
+            adjust.x=store(add(wide(position.x),wide(adjust.x)));
+            adjust.y=store(add(wide(position.y),wide(adjust.y)));
+            adjust.z=store(add(wide(position.z),wide(adjust.z)));
+            node->setAbsolutePosition(adjust);
+        }
+    } else {
+        Vec3 adjust{store(wide(m_positionalAdjusts.x)),store(wide(m_positionalAdjusts.y)),
+            store(wide(m_positionalAdjusts.z))};
+        if (!(adjust.x==0 && adjust.z==0 && adjust.y==0)) {
+            if (gameLogic->isServer()==true) {
+                const Real length=squaredXYZ(load(adjust));
+                if (greater(length,mul(wide(s_hardPushAdjust),wide(s_hardPushAdjust))))
+                    m_pushLevel=increment(increment(m_pushLevel));
+                const Real peak=wide(m_peakAdjustSq);
+                const Real maximum=!greater(peak,length) ? length : peak;
+                if (m_pushLevel>=s_hardPushLevel)
+                    m_hardPush=store(mul(sub(root(maximum),wide(s_hardPushAdjust)),wide(s_hardPushScale)));
+                m_peakAdjustSq=store(maximum);
+            }
+            IObject* const object=getObject();
+            IObject* const rootObject=getRootParent(getObject());
+            if (object!=rootObject)
+                node=static_cast<IPhysicsNode*>(L::physicsNode(getRootParent(getObject())));
+            const Vec3& position=node->getAbsolutePosition();
+            adjust.x=store(add(wide(position.x),wide(adjust.x)));
+            adjust.y=store(add(wide(position.y),wide(adjust.y)));
+            adjust.z=store(add(wide(position.z),wide(adjust.z)));
+            node->setAbsolutePosition(adjust);
+            const int count=static_cast<int>(m_contacts.size());
+            float total=0;
+            for (int i=0;i<count;++i) {
+                const Real speed=wide(m_contacts[i].normalSpeed);
+                total=store(add(greater(speed,wide(0)) ? speed : wide(0),wide(total)));
+            }
+            if (total>0.000099999997f) total=store(div(wide(1),wide(total)));
+            for (int i=0;i<count;++i) {
+                const Contact& c=m_contacts[i];
+                const Vec3 impulse=contactImpulse(c.negativeSpeed,c.normal,c.normalSpeed,total,
+                    c.elasticity,c.friction,s_frictionScale,s_elasticityScale,s_maxImpulseSq);
+                node->addRelativeImpulse(c.position,impulse);
+            }
+            if (node->getShouldGravityCompensateOnContact() && count>=s_contactsForHasContact)
+                node->setHasContact(true);
+            m_contactCount=0;
+            zero(m_averageNormal); zero(m_averageSpeed); zero(m_averagePosition);
+        }
+    }
+    zero(m_positionalAdjusts); zero(m_rootPositionalAdjusts); zero(m_speedAdjusts);
+    m_contacts.resize(0);
+    if (m_effect0.active==1) {
+        const IObjectTemplate* const effect=static_cast<const IObjectTemplate*>(
+            static_cast<MaterialManager*>(materialManager)->getEffectTemplate(
+                static_cast<unsigned>(m_effect0.id0),static_cast<unsigned>(m_effect0.id1),0));
+        if (effect) {
+            playCollisionEffect(m_effect0.position,effect,m_effect0.normal,m_effect0.direction);
+            m_effect0.active=2;
+        }
+    }
+    if (m_effect1.active==1) {
+        const int id=m_effect1.id0;
+        if (id!=61 && id!=67) {
+            ISound* const sound=static_cast<ISound*>(static_cast<MaterialManager*>(materialManager)->getSound(
+                static_cast<unsigned>(id),static_cast<unsigned>(m_effect1.id1),0,true));
+            if (sound) {
+                sound->setSoundFlags(1);
+                const Vec3 at{store(add(mul(wide(m_effect1.normal.x),wide(0.050000001f)),wide(m_effect1.position.x))),
+                    store(add(mul(wide(m_effect1.normal.y),wide(0.050000001f)),wide(m_effect1.position.y))),
+                    store(add(mul(wide(0.050000001f),wide(m_effect1.normal.z)),wide(m_effect1.position.z)))};
+                sound->playAt(at,1);
+                m_effect1.active=2;
+            }
+            const IObjectTemplate* const effect=static_cast<const IObjectTemplate*>(
+                static_cast<MaterialManager*>(materialManager)->getEffectTemplate(
+                    static_cast<unsigned>(m_effect1.id0),static_cast<unsigned>(m_effect1.id1),0));
+            if (effect) {
+                playCollisionEffect(m_effect1.position,effect,m_effect1.normal,m_effect1.direction);
+                m_effect0.active=2;
+            }
+        }
+    }
+#else
     typedef object_detail::LayoutAccess L;
     using namespace bf2x87;
     using bf2x87::abs;
@@ -1175,6 +1371,7 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
             }
         }
     }
+#endif
 }
 
 // Friction tuning values; flattened pointer pairs and descriptive names are [CHOSEN].
@@ -1353,6 +1550,9 @@ inline float collisionClampedShare(float share)
 void ResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, float dt,
                                           bool treePassOnly)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "ResponseObjectCollision.inl"
+#else
     typedef object_detail::LayoutAccess L;
 
     if (!m_enabled)
@@ -2022,6 +2222,7 @@ void ResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, float
             }
         }
     }
+#endif
 }
 
 // Returns signed friction from slip magnitude: linear rise to one at peakAt, then
@@ -2270,6 +2471,9 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
 // Updates engine feedback, wheel animation and contact state in order, then clears the accumulators.
 void ResponsePhysics::addFriction(IPhysicsNode* node)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "ResponseContactFriction.inl"
+#else
     typedef object_detail::LayoutAccess L;
     static float lat_lim = 1.0f;                                          // 0x898BC04, the ELF's name
 
@@ -2672,6 +2876,7 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     m_averageNormal.x = m_averageNormal.y = m_averageNormal.z = 0.0f;
     m_averageSpeed.x = m_averageSpeed.y = m_averageSpeed.z = 0.0f;
     m_averagePosition.x = m_averagePosition.y = m_averagePosition.z = 0.0f;
+#endif
 }
 
 // Computes newCar2 wheel friction; the spring must have an engine.
@@ -2680,6 +2885,9 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
 // relative velocity as appropriate. Applies force at the mean contact, wakes the root and resets contact sums.
 void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
 {
+#if DEDICATED && !defined(_MSC_VER)
+#include "ResponseWheelFriction.inl"
+#else
     typedef object_detail::LayoutAccess L;
     using namespace bf2x87;
     using bf2x87::abs;
@@ -2953,6 +3161,7 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     m_averageNormal.x = m_averageNormal.y = m_averageNormal.z = 0.0f;
     m_averageSpeed.x = m_averageSpeed.y = m_averageSpeed.z = 0.0f;
     m_averagePosition.x = m_averagePosition.y = m_averagePosition.z = 0.0f;
+#endif
 }
 
 } // namespace world

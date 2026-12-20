@@ -11,6 +11,9 @@ OrData::OrData(const char* name) : LogicalData(name) {}       // Both operands n
 TypeDescriptor* OrData::getClassType()
 {
     // Complete eight-slot descriptor; independent counterA399AC.
+    // BF2.exe 0x0082EC40 addInstance.
+    // BF2.exe 0x0082EC50 removeInstance.
+    // BF2.exe 0x0082EC60 getInstanceCount.
     static ClassTypeDescriptor<OrData, LogicalData> type("dice::meme::OrData");
     return &type;
 }

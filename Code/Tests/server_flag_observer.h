@@ -74,7 +74,7 @@ struct ServerFlagObserver : dice::hfe::IGameLogic {
     bool replenishAmmo(world::IObject*, float, world::IPlayer*, int, int, float*, bool) override { std::abort(); }
     void doImpact(int, int, world::MaterialCollisionType, const Vec3&, const Vec3&, const Vec3&, world::IObject*, world::IObject*, world::IProjectileObject*, world::CollisionFaceInfo*, Vec3, bool) override { std::abort(); }
     void playCollisionEffect(Vec3, const world::IObjectTemplate*, Vec3, Vec3) override { std::abort(); }
-    void spawnMultipleObjects(const world::IObjectTemplate*, int) override { std::abort(); }
+    const std::vector<world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate*, int) override { std::abort(); }
     world::IObject* spawnObject(const std::string&, Vec3, Vec3, int) override { std::abort(); }
     world::IObject* spawnObject(const world::IObjectTemplate*, Vec3, Vec3, int) override { std::abort(); }
     void triggerSpecialGameEvent(SpecialGameEventType, void*) override { std::abort(); }

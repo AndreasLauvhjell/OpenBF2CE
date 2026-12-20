@@ -66,11 +66,15 @@ AerialHeightMap::~AerialHeightMap()
 }
 
 // Samples height above ground. Grid lookup requires a position inside the configured bounds.
-// An unloaded map returns the missing-height sentinel 9999.
+// An unloaded grid uses ground height 9999 in the altitude subtraction.
 // ELF 0x313960.
-float AerialHeightMap::getAltitude(const Vec3& position)
+CoordinateScalar AerialHeightMap::getAltitude(const Vec3& position)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    return static_cast<CoordinateScalar>(bf2x87::wide(position.y) - bf2x87::wide(getGroundHeight(position)));
+#else
     return position.y - getGroundHeight(position);
+#endif
 }
 
 // ELF 0x3139A0.
@@ -85,8 +89,16 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     if (!m_heights)
         return 9999.0f;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 00313A12/00313A25: both quotients spill to float before CVTTSS2SI.
+    const int column = bf2x87::toIntTruncate(bf2x87::wide(bf2x87::store(
+        (bf2x87::wide(x) - bf2x87::wide(m_origin.x)) / bf2x87::wide(m_cellSize))));
+    const int row = bf2x87::toIntTruncate(bf2x87::wide(bf2x87::store(
+        (bf2x87::wide(z) - bf2x87::wide(m_origin.y)) / bf2x87::wide(m_cellSize))));
+#else
     const int column = static_cast<int>((x - m_origin.x) / m_cellSize);
     const int row    = static_cast<int>((z - m_origin.y) / m_cellSize);
+#endif
 
     return static_cast<float>(m_heights[column + m_width * row]);
 }

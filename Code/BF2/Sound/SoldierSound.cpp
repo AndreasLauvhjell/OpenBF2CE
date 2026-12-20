@@ -1,6 +1,7 @@
 // Soldier sound playback. Dedicated-server sound factories return null.
 
 #include "SoldierSound.h"
+#include "SoundTickArithmetic.h"
 
 #include <string>
 #include <cstdio>                                    // the bounded update() stop
@@ -220,7 +221,11 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
                 if (pcoTemplate)
                 {
                     const float obstruction = pcoTemplate->getListenerObstruction();
+#if DEDICATED && !defined(_MSC_VER)
+                    if (sound_tick_arithmetic::startWind(obstruction))
+#else
                     if (!(obstruction > FLT_EPSILON))
+#endif
                         g_bfSound->startWind();
                 }
                 else if (vehicle->getTemplate()->getClassID() == world::CID_SoldierTemplate)
@@ -241,8 +246,12 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
     if (!physicsNode)
         return;
     const Vec3& speed = physicsNode->getAbsolutePositionalSpeed();
+#if DEDICATED && !defined(_MSC_VER)
+    m_movementSpeedEvaluator=sound_tick_arithmetic::speed(speed);
+#else
     m_movementSpeedEvaluator = std::sqrt(
         speed.x * speed.x + speed.y * speed.y + speed.z * speed.z);
+#endif
 
     world::SoldierResponsePhysics* response = static_cast<world::SoldierResponsePhysics*>(
         world::object_detail::LayoutAccess::responsePhysics(m_soldier));
@@ -265,8 +274,13 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
 
     updateContactMaterial(material);
 
+#if DEDICATED && !defined(_MSC_VER)
+    const bool phase=sound_tick_arithmetic::phase(animationLength,animationTime);
+    if (sound_tick_arithmetic::movementArm(m_movementSpeedEvaluator))
+#else
     const bool phase = 0.5f * animationLength > animationTime;
     if (m_movementSpeedEvaluator >= 0.1f)
+#endif
     {
         if (phase != m_phaseLatch)
         {
@@ -404,6 +418,7 @@ void SoldierSound::playDrowningSound()
     m_drowningPlaying = true;
 }
 
+// BF2.exe 0x007E2DB0, target of Soldier's forwarder at 0x005A8300.
 void SoldierSound::stopDrowningSound()
 {
     if (!m_drowningPlaying)

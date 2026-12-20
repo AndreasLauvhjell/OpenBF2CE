@@ -1,6 +1,8 @@
 // Spawn-point lifecycle and position selection.
 
 #include "SpawnPoint.h"
+#include "SpawnRotationArithmetic.h"
+#include "../../Platform/X87Compat.h"
 
 #include "../../Core/Ids.h"
 #include "../IGameLogic.h"                                    // gameLogic - isPrecaching (+0x228)
@@ -208,10 +210,10 @@ bool SpawnPoint::getProneOnSpawn()               { return m_proneOnSpawn || m_bo
 bool SpawnPoint::getOnlyForAI() const            { return m_spawnTemplate->getOnlyForAI(); }
 bool SpawnPoint::getOnlyForHuman() const         { return m_spawnTemplate->getOnlyForHuman(); }
 
-// [FRONTIER] - the spawn-selection engine: getActive (862 B), getObjectToEnter (224 B),
-// getSpawnPosition (1,562 B), getSpawnRotation (649 B), findValidSpawnPos (1,283 B). One
-// subsystem - height maps, scatter, occupancy sweeps, the s_scatterRandomSeed cursor - dispatched
-// when a player picks a spawn, which no current drive reaches. Each faults by name.
+// [FRONTIER] Spawn-selection integration: terrain queries, scatter, occupancy
+// sweeps and the scatter cursor need player-driven validation through the real
+// server path. The methods below have bodies; pure rotation checks do not prove
+// a working spawn. Retire after those production paths pass with a retail client.
 
 
 // Returns whether this point accepts the requested player kind and team, checking ownership, damage, height and occupancy.
@@ -298,7 +300,11 @@ bool SpawnPoint::getActive(bool isAI, int team)
         world::IHeightmapCluster* hm =
             static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
 
-        const float ground = hm->getHeightInWorldCoords(p.x, p.z);      // +0x6C
+#if DEDICATED && !defined(_MSC_VER)
+        const float ground = bf2x87::store(hm->getHeightInWorldCoords(p.x, p.z)); // ELF 08115FC0
+#else
+        const float ground = static_cast<float>(hm->getHeightInWorldCoords(p.x, p.z));      // +0x6C
+#endif
         const float water  = hm->getWaterLevelInWorldCoords(p.x, p.z);  // +0x98
         const float surface = (ground > water) ? ground : water;        // fucomi/fcmovbe = max
 
@@ -484,8 +490,13 @@ bool SpawnPoint::findValidSpawnPos(const Vec3& base, Vec3& candidate)
         Vec3 position = {base.x + direction.x * distanceToTry,
                          base.y + direction.y * distanceToTry,
                          base.z + direction.z * distanceToTry};
-        float ground = static_cast<world::IHeightmapCluster*>(world::heightmapCluster)
-            ->getHeightInWorldCoords(position.x, position.z);
+#if DEDICATED && !defined(_MSC_VER)
+        float ground = bf2x87::store(static_cast<world::IHeightmapCluster*>(world::heightmapCluster)
+            ->getHeightInWorldCoords(position.x, position.z)); // ELF 08115942
+#else
+        float ground = static_cast<float>(static_cast<world::IHeightmapCluster*>(world::heightmapCluster)
+            ->getHeightInWorldCoords(position.x, position.z));
+#endif
         const Vec3 down = {0.0f, -4.0f, 0.0f};
         if (world::objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
                 position, down, &pred, true, false, false, true, 0))
@@ -541,6 +552,10 @@ const Vec3& SpawnPoint::getSpawnRotation()
     const Vec3& pos = getAbsolutePosition();                                 // slot 27
     const Vec3& offset = m_spawnTemplate->m_spawnPositionOffset;             // template +0x38
 
+#if DEDICATED && !defined(_MSC_VER)
+    bool nearby;
+    Vec3 d = spawn_rotation_arithmetic::direction(pos, offset, m_lastSpawnPosition, nearby);
+#else
     Vec3 marker;
     marker.x = pos.x + offset.x;
     marker.y = pos.y + offset.y;
@@ -551,9 +566,16 @@ const Vec3& SpawnPoint::getSpawnRotation()
     d.x = marker.x - m_lastSpawnPosition.x;                                  // +0x148
     d.y = marker.y - m_lastSpawnPosition.y;
     d.z = marker.z - m_lastSpawnPosition.z;
+#endif
 
     // TOO close TO mean anything - fall back to the point's own orientation.
-    if (sqrtf(d.x * d.x + d.y * d.y + d.z * d.z) < 1.0f)
+    if (
+#if DEDICATED && !defined(_MSC_VER)
+        nearby
+#else
+        sqrtf(d.x * d.x + d.y * d.y + d.z * d.z) < 1.0f
+#endif
+    )
     {
         float zDeg, xDeg, yDeg;
         getRotationZXY(getAbsoluteTransformation(), zDeg, xDeg, yDeg);
@@ -565,6 +587,7 @@ const Vec3& SpawnPoint::getSpawnRotation()
 
     // The same normalise-if-needed shape as FreeCamera's: |len2 - 1| against FLT_EPSILON to skip
     // the work, then |len2| against it to avoid dividing by zero.
+#if !DEDICATED || defined(_MSC_VER)
     const float len2 = d.x * d.x + d.y * d.y + d.z * d.z;
     if (fabsf(len2 - 1.0f) >= 1.192092896e-07f)
     {
@@ -578,18 +601,26 @@ const Vec3& SpawnPoint::getSpawnRotation()
             d.x = 0.0f; d.y = 0.0f; d.z = 0.0f;
         }
     }
+#endif
 
     // ONE axis decides THE YAW, and d.z picks the quadrant.
     float s = d.x;
     if (s < -1.0f)      s = -1.0f;                 // written as two compares, not a clamp
     else if (s > 1.0f)  s =  1.0f;
 
-    float yaw = asinf(s) * 57.29747f;              // NOT 180/pi - see the block above
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08115610..08115636: the quadrant correction also precedes the store.
+    bf2x87::Real yaw = bf2x87::mul(bf2x87::libAsinf(s), bf2x87::wide(57.29747f)); // ELF calls 08115610
+    if (d.z < 0.0f)
+        yaw = bf2x87::sub(bf2x87::wide(180), yaw);
+    result.x = bf2x87::store(yaw);
+#else
+    float yaw = asinf(s) * 57.29747f;
     if (d.z < 0.0f)
         yaw = 180.0f - yaw;
-
-    // pitch AND roll ARE hard zeros - a scattered spawn is always level.
     result.x = yaw;
+#endif
+    // pitch AND roll ARE hard zeros - a scattered spawn is always level.
     result.y = 0.0f;
     result.z = 0.0f;
     return result;

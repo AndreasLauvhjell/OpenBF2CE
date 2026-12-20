@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "WeaponBasedRecoilComp.h"
+#include "../../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -30,6 +31,10 @@ public:
     virtual void setZoom(int zoom);
     virtual float getPitchRecoil();
     virtual float getYawRecoil();
+#if DEDICATED && !defined(_MSC_VER)
+    // [CHOSEN, not recovered] Nonvirtual carrier for the native extended return.
+    bf2x87::Real getRecoilExtended(bool pitch);
+#endif
     virtual bool getGoBackOnRecoil() const;
     virtual const RandomDistribution& getRandomRecoilForceUp() const;
     virtual const RandomDistribution& getRandomRecoilForceLeftRight() const;
@@ -43,6 +48,9 @@ public:
 private:
     void calcRecoil();
     float getRecoil(float recoil);
+#if DEDICATED && !defined(_MSC_VER)
+    bf2x87::Real getRecoilValueExtended(float recoil);
+#endif
     unsigned int tickAtRetailIndex(int index) const;
 
     /* +0x5C */ int m_soldierRefCount;

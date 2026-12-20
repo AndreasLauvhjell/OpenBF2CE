@@ -394,8 +394,16 @@ def graph(insns, entry=0):
 
 
 def extract(insns, image=None, factory=False, include_reads=False, argument_word=None, receiver_members=None,
-            immutable_receiver=False, audit_provenance=False, call_returns=None, receiver_arguments=None):
-    """Fixed-point register/stack provenance with intersection at every CFG join."""
+            immutable_receiver=False, audit_provenance=False, call_returns=None, receiver_arguments=None,
+            this_word=4, entry_state=None, state_observer=None):
+    """Fixed-point register/stack provenance with intersection at every CFG join.
+
+    Optional entry facts and read-only snapshots support consumer/copy audits.
+    The observer runs only after convergence, on a copy of each incoming state;
+    it cannot affect extraction or turn a discovery alias into a write proof.
+    """
+    if this_word not in (4, 8):
+        raise ValueError("this must occupy the first argument word or follow an attested return buffer")
     if not insns:
         return []
     allocations = [n for n, i in enumerate(insns) if i.mnemonic.startswith("call") and
@@ -408,15 +416,16 @@ def extract(insns, image=None, factory=False, include_reads=False, argument_word
     edges, always, cyclic = graph(insns, allocation+1 if factory else 0)
     initial = {"%esp": Value("stack", 0)}
     if not factory:
-        initial[("stack", 4)] = Value("object", 0)
+        initial[("stack", this_word)] = Value("object", 0)
         if argument_word is not None:
-            initial[("stack", 8)] = Value("constant", argument_word)
+            initial[("stack", this_word + 4)] = Value("constant", argument_word)
         for offset, cls in (receiver_arguments or {}).items():
-            if offset <= 4 or offset % 4:
+            if offset <= this_word or offset % 4:
                 raise ValueError("receiver arguments must be distinct i386 argument words after this")
-            if offset == 8 and argument_word is not None:
+            if offset == this_word + 4 and argument_word is not None:
                 raise ValueError("argument cannot be both a constant and a receiver")
             initial[("stack", offset)] = Value("receiver:" + cls + "@arg%x" % offset, 0)
+    initial.update(entry_state or {})
     incoming = {0: initial}
     todo = collections.deque([0])
     instruction_addresses = {i.address for i in insns}
@@ -636,7 +645,7 @@ def extract(insns, image=None, factory=False, include_reads=False, argument_word
                                 for key, v in state.items())
             forget_outgoing()
             for key in list(state):
-                if isinstance(key, tuple) and key[0] == "stack" and (key[1] != 4 or escaped_stack) and not retain_receiver(key):
+                if isinstance(key, tuple) and key[0] == "stack" and (key[1] != this_word or escaped_stack) and not retain_receiver(key):
                     state.pop(key, None)
             for r in ("%eax", "%ecx", "%edx"):
                 write(r, None, 4)
@@ -774,6 +783,8 @@ def extract(insns, image=None, factory=False, include_reads=False, argument_word
                 todo.append(t)
     result = []
     for n in sorted(incoming):
+        if state_observer is not None:
+            state_observer(insns[n], dict(incoming[n]))
         emitted = []
         for event in step(n, incoming[n], True)[1]:
             if event not in emitted:

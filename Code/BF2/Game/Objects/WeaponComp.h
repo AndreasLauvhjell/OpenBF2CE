@@ -48,6 +48,8 @@ protected:
 class ProjectileComp : public IObjectComponent
 {
 public:
+    ProjectileComp();
+
     virtual void  addRef();                             // +0x00
     virtual int   getRef();                             // +0x04
     virtual int   release();                            // vptr +0x08, 0x8289350 - returns new count

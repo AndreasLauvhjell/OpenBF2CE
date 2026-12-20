@@ -14,6 +14,7 @@ class AITemplatePhysical : public AITemplatePlugIn
 {
 public:
     AITemplatePhysical();
+    AITemplatePhysical(float maxHealth, float mass, float volume, float bestArmour, int strType);
     virtual ~AITemplatePhysical();
 
     virtual IAIObjectPlugIn* createPlugIn(IAIObject* object, AITemplate* aiTemplate);

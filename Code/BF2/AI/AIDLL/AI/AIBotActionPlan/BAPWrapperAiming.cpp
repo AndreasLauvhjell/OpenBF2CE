@@ -16,6 +16,8 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../AIUtils/EventArithmetic.h"
+#include "../AIUtils/WrapperArithmetic.h"
 #include "../../../AIInterface/BFKnowledge/BFPhysics.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
@@ -29,13 +31,19 @@ namespace {
 
 // The sensed hit point (SensedObject +0x04) through the target's transformation (Information slot
 // +0x3C), spelled out in place three times in execute.
-Vec3 sensedWorldPoint(Information* target, const SensedObject* sensed)
+Vec3 sensedWorldPoint(Information* target, const SensedObject* sensed,bool addOffset=false,float offset=0)
 {
     const Mat4& t = target->getTransformation();
     const Vec3& l = sensed->m_seenPosition;
-    return bapinline::vec3(t.m[8] * l.z + t.m[0] * l.x + t.m[4] * l.y + t.m[12],
+#if DEDICATED && !defined(_MSC_VER)
+    return wrapper_arithmetic::aimPoint(t,l,addOffset,offset);
+#else
+    Vec3 result=bapinline::vec3(t.m[8] * l.z + t.m[0] * l.x + t.m[4] * l.y + t.m[12],
                            t.m[1] * l.x + t.m[5] * l.y + t.m[9] * l.z + t.m[13],
                            l.x * t.m[2] + l.y * t.m[6] + l.z * t.m[10] + t.m[14]);
+    if (addOffset) result.y+=offset;
+    return result;
+#endif
 }
 
 } // namespace
@@ -68,12 +76,22 @@ bool BAPWrapperAiming::getGroundLevelAtPos(Bot*, const Vec3& pos, float& level)
     Information* target = bapinline::info(m_target);
     if (!target)
         return false;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 001F8D73..001F8DD6: X/Y stay live, Z stores, and every unordered lane misses.
+    if (!event_arithmetic::samePosition(m_groundQuery,pos)) {
+#else
     if (std::fabs(m_groundQuery.x - pos.x) > 1.1920929e-07f || std::fabs(m_groundQuery.y - pos.y) > 1.1920929e-07f
         || std::fabs(m_groundQuery.z - pos.z) > 1.1920929e-07f) {
+#endif
+        // ELF 001F8E00..001F8EAA: retain the environment before building the ignore predicate.
+        IAIObjectEnvironment* environment=static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment);
+        std::vector<IAIObject*> ignore;
+        ignore.push_back(target->getAIObject());
+        IgnoreListPredicate predicate(ignore);
         // pos - (0, 2, 0) (the image subtracts 0.0 from x and z).
         const Vec3 below = bapinline::vec3(pos.x - 0.0f, pos.y - 2.0f, pos.z - 0.0f);
         Vec3 hit = bapinline::vec3(0.0f, 0.0f, 0.0f);
-        if (!bapinline::collideLineIgnoring(pos, below, target->getAIObject(), hit))
+        if (!environment->collideLineWithWorld(pos,below,&predicate,&hit))
             return false;
         level = hit.y;
         m_groundQuery = pos;
@@ -120,11 +138,20 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
 
     const float drag = weapon->getDrag();
     m_aimer.m_drag = drag;
+#if DEDICATED && !defined(_MSC_VER)
+    m_aimer.m_inverseDrag=drag!=0 ? bf2x87::store(bf2x87::wide(1)/bf2x87::wide(drag)) : 0; // ELF 001F913A..001F9142
+#else
     m_aimer.m_inverseDrag = drag != 0.0f ? 1.0f / drag : 0.0f;
+#endif
     m_aimer.m_speed = weapon->getExitVelocity();
     const float gravityModifier = weapon->getGravityModifier();
+#if DEDICATED && !defined(_MSC_VER)
+    m_aimer.m_gravity=bf2x87::store(bf2x87::wide(static_cast<IAIPhysics*>(CommonSingletonServer::m_iaiPhysics)->getGravity())
+        *bf2x87::wide(gravityModifier)); // ELF 001F917D..001F9186
+#else
     m_aimer.m_gravity = static_cast<float>(
         static_cast<double>(static_cast<IAIPhysics*>(CommonSingletonServer::m_iaiPhysics)->getGravity()) * gravityModifier);
+#endif
     m_aimer.m_grenade = weapon->getIsThrown();
     const double now = bapinline::gameTime();
 
@@ -145,6 +172,10 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
     Vec3 point = sensedWorldPoint(target, sensed);
     const double now2 = bapinline::gameTime();
     const Vec3& from = self->getPosition();
+#if DEDICATED && !defined(_MSC_VER)
+    float dy;
+    Vec3 toTarget=wrapper_arithmetic::aimDirection(point,from,dy);
+#else
     const float dy = point.y - from.y;
     Vec3 toTarget = bapinline::vec3(point.x - from.x, dy, point.z - from.z);
     const float len = std::sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y + toTarget.z * toTarget.z);
@@ -154,6 +185,7 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
         toTarget.y *= inv;
         toTarget.z = inv * toTarget.z;
     }
+#endif
 
     const bool explosive = weapon->getExplosionRadius() != 0.0f && weapon->getWeaponGuidanceType() == 0;
     const bool explosiveShot = explosive && !weapon->getIsThrown();
@@ -163,12 +195,32 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
     const bool indirect = (sensed->m_flags & 2u) && ((sensed->m_flags & 8u) || vehicleAtSoldier || highAbove)
                           && explosive;
     const double lastFailed = static_cast<BotMain*>(bot)->getTimeOfLastFailedStaticSkyAttack();
+#if DEDICATED && !defined(_MSC_VER)
+    const bool staticShot = indirect && !(lastFailed>sensed->m_lastPositionTime) && !vehicleAtSoldier
+#else
     const bool staticShot = indirect && lastFailed <= sensed->m_lastPositionTime && !vehicleAtSoldier
+#endif
                             && (!explosiveShot || 10.0f < dy || 0.6f < toTarget.y);
     m_aimer.m_flag69 = indirect && !staticShot;
 
     if (staticShot) {
         if (targetMobile) {
+#if DEDICATED && !defined(_MSC_VER)
+            bf2x87::Real sinceSeen=bf2x87::wide(999999.0f);
+            if (sensed->m_flags&2u) sinceSeen=bf2x87::wide(now2)-bf2x87::wide(sensed->m_lastSeenTime);
+            point=!(bf2x87::wide(5)>sinceSeen) ? sensed->m_lastSeenPosition : sensed->m_lastPosition;
+            const bf2x87::Real age=bf2x87::wide(now)-bf2x87::wide(sensed->m_lastPositionTime);
+            double lead;
+            if (age>bf2x87::wide(1)) {
+                const double scaled=bf2x87::storeDouble((age-bf2x87::wide(1))*bf2x87::wide(.05)+bf2x87::wide(1)); // ELF 001F9995
+                const double grenadeTime=bot->getTimeOfGrenadeThrown(0);
+                const double grenadeAge=bf2x87::storeDouble(bf2x87::wide(now2)-bf2x87::wide(grenadeTime)); // ELF 001F99AF
+                const float limit=!(8.0>grenadeAge) ? 2.0f : .5f;
+                lead=bf2x87::storeDouble(bf2x87::wide(limit)>bf2x87::wide(scaled) ? bf2x87::wide(scaled) : bf2x87::wide(limit));
+            } else lead=bf2x87::storeDouble(age); // ELF 001F95FB, before the speed callback.
+            const Vec3& velocity=targetMobile->getSpeed();
+            point=wrapper_arithmetic::aimLead(point,velocity,bf2x87::store(bf2x87::wide(lead))); // ELF 001F960D
+#else
             double sinceSeen = 999999.0;
             if (sensed->m_flags & 2u)
                 sinceSeen = now2 - sensed->m_lastSeenTime;
@@ -187,6 +239,7 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
             point.x = v.x * s + point.x;
             point.y = v.y * s + point.y;
             point.z = s * v.z + point.z;
+#endif
         } else {
             point = sensedWorldPoint(target, sensed);
         }
@@ -198,8 +251,7 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
     } else if (!(sensed->m_flags & 2u) || (sensed->m_flags & 8u)) {
         point.y = yOffset + point.y;
     } else {
-        point = sensedWorldPoint(target, sensed);
-        point.y = point.y + yOffset;
+        point = sensedWorldPoint(target, sensed,true,yOffset);
     }
 
     if (explosive && !weapon->getIsThrown() && !indirect && target->isOfType(ITSoldier))

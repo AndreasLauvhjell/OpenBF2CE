@@ -4,8 +4,9 @@
 # bf2_client builds). The M16 first-person fire WAV is read from the game's Objects_client.zip into a
 # temporary directory; nothing from the game is kept. No audio device is opened.
 # Usage: run_static_sample_loops.sh <build dir> <game mods/bf2 dir> [-v] [-q<quality>] [--real]
-# --real links no fake: the real OpenAL.framework plays with every gain forced to 0 (opens the
-# default output device, silently) and the framework's source counters are printed. Opt-in only.
+# Stage the pinned library first with build_openal_soft.py. The fake needs the same file layout.
+# --real links no fake: bundled OpenAL Soft plays with every gain forced to 0 (opens the
+# default output device, silently) and the library's source counters are printed. Opt-in only.
 set -e
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 B=${1:?build directory}
@@ -17,6 +18,7 @@ for a in "$@"; do
     if [ "$a" = "--real" ]; then REAL="-DBF2_TEST_REAL_OPENAL=1"; else ARGS="$ARGS $a"; fi
 done
 mkdir -p "$B/macos_audio"
+cp "$B/openal-soft/libopenal.1.dylib" "$B/macos_audio/"
 c++ $REAL -arch x86_64 -std=gnu++14 -DDEDICATED=0 -include "$ROOT/Code/BF2/Core/BuildConfig.h" \
     -include "$ROOT/Code/BF2/Core/PlatformCompat.h" -o "$B/macos_audio/static_sample_loops" \
     "$ROOT/Code/Tests/macos_audio/static_sample_loops.cpp" \

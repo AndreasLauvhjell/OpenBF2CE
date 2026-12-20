@@ -5,6 +5,7 @@
 #define GAME_OBJECTS_GAME_WING_H
 
 #include "RotationalBundle.h"
+#include "../../../Physics/LiveScalar.h"
 
 namespace dice {
 namespace hfe {
@@ -22,7 +23,7 @@ public:
     virtual void handleUpdate(float, unsigned int);                          // written
     virtual void handleMessage(TemplateMessage, IPlayer*, bool);
 
-    float calculateNeutralLift(const Vec3& airflow, float pitchDegrees, float scale);
+    LiveScalar calculateNeutralLift(const Vec3& airflow, float pitchDegrees, float scale);
 
     friend class PhysicsWing;                                                // writes m_liftRegulator
 

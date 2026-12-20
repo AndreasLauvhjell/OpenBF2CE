@@ -5,6 +5,7 @@
 #include "../../BF2/AI/AIDLL/AI/AIStrategic/SAI.h"
 #include "../../BF2/AI/AIDLL/AI/AIBot/SquadManager.h"
 #include "../../BF2/AI/AIDLL/AI/AIUtils/CustomCurve.h"
+#include "../../BF2/AI/AIDLL/AI/AIUtils/CurveArithmetic.h"
 #include "../../BF2/AI/AIDLL/AI/AIKnowledge/BFInformationEnvironment.h"
 #include "../../BF2/AI/AIDLL/AI/AIKnowledge/AIInformationGrid.h"
 #include "../../BF2/AI/AIDLL/AI/AIKnowledge/Information.h"

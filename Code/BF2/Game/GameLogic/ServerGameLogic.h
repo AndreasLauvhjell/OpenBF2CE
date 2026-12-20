@@ -49,7 +49,7 @@ public:
     virtual void  reset();                            //   +0x24
 
     virtual void  playEffect(Vec3 position, const world::IObjectTemplate* effect, Vec3 direction);
-    virtual void  spawnMultipleObjects(const world::IObjectTemplate* objectTemplate, int count);
+    virtual const std::vector<world::IObject*>& spawnMultipleObjects(const world::IObjectTemplate* objectTemplate, int count);
     virtual world::IObject* spawnObject(const std::string& name, Vec3 position, Vec3 rotation, int team);
     virtual world::IObject* spawnObject(const world::IObjectTemplate* objectTemplate, Vec3 position,
                                         Vec3 rotation, int team);

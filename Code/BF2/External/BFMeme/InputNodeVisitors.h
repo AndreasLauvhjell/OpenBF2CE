@@ -7,6 +7,18 @@
 namespace dice { namespace meme {
 // No receiver/null guard; source helper name is [INFERRED].
 bool dispatchNodeEvent(System*, Node*, const Rect*, const NodeState*, const NodeInputEvent*);
+// Traverses the complete subtree with the generic event visitor (including state-owning children).
+void visitNodeEvent(const NodeInputEvent&, System*, Node*&, const Rect*, NodeState*);
+
+// Table 94990C. Traverses through state-owning children as well.
+class EventNodeVisitor : public NodeVisitor
+{
+public:
+    explicit EventNodeVisitor(const NodeInputEvent&);
+    void visit(System*, Node*&, const Rect*, NodeState*) override;
+private:
+    NodeInputEvent m_event;
+};
 
 class Event1NodeVisitor : public NodeVisitor
 {

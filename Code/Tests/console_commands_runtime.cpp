@@ -8,6 +8,7 @@
 #include "../BF2/Core/SettingsRepostitory.h"
 #include "../BF2/Core/System.h"
 #include "../BF2/Game/Main/Game.h"
+#include "../BF2/Game/Main/BF2Engine.h"
 #include "../BF2/Game/Python/PythonHost.h"
 #include "../BF2/Game/GameLogic/GameLogic.h"
 #include "../BF2/Game/GameLogic/ServerGameLogic.h"
@@ -38,20 +39,28 @@
 #include "../BF2/AI/AIInterface/BFKnowledge/KitTemplateManager.h"
 #include "../BF2/AI/AIInterface/BFKnowledge/KitTemplate.h"
 #include "../BF2/Game/MapList.h"
+#include "../BF2/Game/GameLogic/CombatAreaManager.h"
+#include "../BF2/Sound/EngineSoundTemplate.h"
+#include "console_collision_check_runtime.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <execinfo.h>
 #include <map>
 #include <functional>
 
 namespace dice { namespace hfe {
 extern ClassManager* classManager;
 extern IBase* squadManager;
+extern BF2Engine* bf2Engine;
+ConsoleObjectList& gameConsoleObjects();
 ConsoleObjectList& gameLogicConsoleObjects();
 ConsoleObjectList& moduleGameConsoleObjects();
 ConsoleObjectList& serverSettingsConsoleObjects();
+ConsoleObjectList& combatAreaConsoleObjects();
+ConsoleObjectList& bf2RenderConsoleObjects();
 namespace world { extern IBase* scoreManager; }
 namespace world { extern PhysicsNodeManager* physicsNodeManager; }
 namespace world { ConsoleObjectList& objectManagerConsoleObjects(); }
@@ -194,7 +203,7 @@ struct Logic : GameLogic
     UNUSED_SLOT(bool, handleCollisionForReplenisher, (bool, world::IObject*, world::IObject*, const Vec3&, const Vec3&, const Vec3&, int, int))
     UNUSED_SLOT(bool, handleCollisionForResurrecter, (world::IObject*, world::IObject*, float, float, const Vec3&, const Vec3&, const Vec3&, int, int))
     UNUSED_SLOT(void, handleCollision, (world::IObject*, world::IObject*, const Vec3&, const Vec3&, const Vec3&, int, int, world::CollisionFaceInfo*, world::CollisionFaceInfo*))
-    UNUSED_SLOT(void, spawnMultipleObjects, (const world::IObjectTemplate*, int))
+    UNUSED_SLOT(const std::vector<dice::hfe::world::IObject*>&, spawnMultipleObjects, (const world::IObjectTemplate*, int))
     UNUSED_SLOT(world::IObject*, spawnObject, (const std::string&, Vec3, Vec3, int))
     UNUSED_SLOT(world::IObject*, spawnObject, (const world::IObjectTemplate*, Vec3, Vec3, int))
     UNUSED_SLOT(void, checkPlayerTriggers, (world::IPlayer*, world::IObject*, io::PlayerInput, bool))
@@ -500,10 +509,18 @@ struct TeleportObject : world::Object, world::ICameraObject
 
 extern "C" int bf2ConsoleCommandsMain(int, char**)
 {
+    // [TEMP] Preserve a useful failure location for the isolated fixture process.
+    std::signal(SIGSEGV, [](int) {
+        void* frames[32];
+        const int count = backtrace(frames, 32);
+        backtrace_symbols_fd(frames, count, STDERR_FILENO);
+        _exit(139);
+    });
 #if !DEDICATED
     setDedicated(true); // Constructor-only environment: prevents renderer/tutorial initialization.
 #endif
     g_system = new System;
+    BF2Engine* engine = new BF2Engine(nullptr);
     classManager = new Classes;
     eventManager = new EventManager;
     settings = new SettingsRepostitory;
@@ -511,15 +528,47 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     io::mainConsole->setAccess(2);
     Files* files = new Files;
     io::fileManager = files;
+    mainConsoleObjects->registerConsoleObjects(gameConsoleObjects());
     mainConsoleObjects->registerConsoleObjects(gameLogicConsoleObjects());
     mainConsoleObjects->registerConsoleObjects(consoleBindingList("hfe.gameLogic.adminBanList"));
     mainConsoleObjects->registerConsoleObjects(moduleGameConsoleObjects());
-    mainConsoleObjects->registerConsoleObjects(serverSettingsConsoleObjects());
     mainConsoleObjects->registerConsoleObjects(world::objectManagerConsoleObjects());
     mainConsoleObjects->registerConsoleObjects(ai::kitTemplateConsoleObjects());
+    for (const char* command : {"listScreenModes", "screenMode"})
+        check(!row("renderer", command)->isActive(), "renderer commands remain registered but inactive without a receiver");
+    auto* combatAreas = new CombatAreaManager;
+    check(std::string(row("combatAreaManager", "addVehicleDamage")->getArgType(0)) == "world::VehicleCategory",
+          "combat-area damage uses category vocabulary");
+    invoke(row("combatAreaManager", "addVehicleDamage"), {"VCAir", "7.5"});
+    invoke(row("combatAreaManager", "addVehicleTimer"), {"Sea", "3.25"});
+    check(combatAreas->m_vehicleDamage[static_cast<world::VehicleCategory>(2)] == 7.5f &&
+          combatAreas->m_vehicleTimers[static_cast<world::VehicleCategory>(1)] == 3.25f,
+          "combat-area commands parse category names and forward float values");
+    for (const char* token : {"", "unknown"})
+    {
+        invoke(row("combatAreaManager", "addVehicleDamage"), {"VCAir", "7.5"});
+        invoke(row("combatAreaManager", "addVehicleDamage"), {token, "9.25"});
+        check(combatAreas->m_vehicleDamage[static_cast<world::VehicleCategory>(4)] == 9.25f &&
+              combatAreas->m_vehicleDamage[static_cast<world::VehicleCategory>(2)] == 7.5f,
+              "failed category token overwrites the persistent slot with the no-category sentinel");
+    }
+    EngineSoundTemplate engineSound;
+    const char* const soundScripts[] = { "", "ObjectTemplate.audio.newStyleAudio 1\n",
+        "ObjectTemplate.audio.transformationRelativeRoot 1\n",
+        "ObjectTemplate.audio.newStyleAudio 1\nObjectTemplate.audio.transformationRelativeRoot 1\n" };
+    for (unsigned flags = 0; flags < 4; ++flags)
+    {
+        engineSound.m_byte00 = flags & 1;
+        engineSound.m_byte01 = flags & 2;
+        std::ostringstream text;
+        engineSound.serialize(text);
+        check(text.str() == soundScripts[flags], "engine sound serialization preserves flag filtering, line order and newlines");
+    }
 
     struct Metadata { const char* object; const char* command; int type, min, max; const char* result; bool dynamic; int access; };
     const Metadata expected[] = {
+        {"game", "lockFps", 1, 0, 1, "int", true, 1},
+        {"game", "allowToggleFullscreen", 1, 0, 1, "bool", true, 1},
         {"squadManager", "joinSquad", 0, 1, 1, "void", false, 2},
         {"squadManager", "leaveSquad", 0, 1, 1, "void", false, 2},
         {"squadManager", "makeMeCommander", 0, 0, 0, "void", false, 2},
@@ -528,7 +577,8 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
         {"kitTemplate", "active", 1, 0, 1, "std::string", true, 2},
         {"kitTemplate", "getStrategicStrength", 0, 1, 1, "int", false, 2},
         {"kitTemplate", "getBattleStrength", 0, 1, 1, "int", false, 2},
-        {"aiCheats", "code", 0, 1, 1, "std::string", true, 2},
+        // ELF defaults 0x08852A14 set aiCheats access to 1.
+        {"aiCheats", "code", 0, 1, 1, "std::string", true, 1},
         {"gameLogic", "togglePause", 0, 0, 0, "void", false, 1},
         {"gameLogic", "reset", 0, 0, 0, "void", false, 2},
         {"gameLogic", "refreshTriggerables", 0, 0, 0, "void", false, 2},
@@ -593,6 +643,17 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
         check(c->isSetGet() == (m.type == 1) && !c->hasRange(), "unranged console shape");
     }
 
+    {
+        const AccessType access = static_cast<AccessType>(2);
+        std::string reply;
+        check(io::mainConsole->handleCommand("Vars.set one", reply, access) == 2 &&
+              reply == "Too few arguments, the min no of arguments is 2!",
+              "both images return the exact minimum-argument diagnostic");
+        check(io::mainConsole->handleCommand("Vars.set one two three", reply, access) == 2 &&
+              reply == "Too many arguments, the max no of arguments is 2!",
+              "both images return the exact maximum-argument diagnostic");
+    }
+
     gameLogic = nullptr;
     game = nullptr;
     for (const char* name : {"changeSquadName", "listSquadMembers", "listSquads"})
@@ -617,6 +678,45 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
         return out;
     };
     io::mainConsole->setAccess(1);
+    {
+        const AccessType access = static_cast<AccessType>(2);
+        std::string reply;
+        io::OldConsole quitting;
+        check(quitting.handleCommand("quit", reply, access) == 0 && reply == "*** Game will exit! ***",
+              "both images return the retail quit text without an installed callback");
+        for (const char* text : {"run", "include"})
+            check(quitting.handleCommand(text, reply, access) == 2 &&
+                  reply == "\"run/include\" requires atleast 1 argument (filename [arg1 arg2 arg3 arg4])!",
+                  "both images diagnose a missing script filename");
+        check(quitting.handleCommand("if 1 == 1", reply, access) == 2 &&
+              reply == "\"if\" not allowed on the highest level!", "if requires script depth");
+        check(quitting.incDepth(), "reply fixture enters a script scope");
+        const std::pair<const char*, const char*> syntax[] = {
+            {"if", "\"if\" requires a expression!"},
+            {"if 1 == 1 extra", "Syntax error in boolean expression!"},
+            {"if 1 nonsense 2", "Condition operator is unrecognized: nonsense"},
+            {"else extra", "\"else\" takes no arguments!"},
+            {"endIf extra", "\"endIf\" takes no arguments!"},
+            {"else", "Can not have an \"else\" without an \"if\"!"},
+            {"elseIf 1 == 1", "Can not have an \"elseIf\" without an \"if\"!"},
+            {"endIf", "Can not have an \"endIf\" without an \"if\"!"},
+        };
+        for (const auto& test : syntax)
+            check(quitting.handleCommand(test.first, reply, access) == 2 && reply == test.second,
+                  "both images retain the conditional syntax diagnostics");
+        check(quitting.handleCommand("if 1 == 1", reply, access) == 1, "valid expression opens a branch");
+        check(quitting.handleCommand("elseIf", reply, access) == 2 &&
+              reply == "\"elseIf\" requires a expression!", "elseIf checks expression presence even after a taken branch");
+        check(quitting.handleCommand("elseIf 1 == 1 extra", reply, access) == 2 &&
+              reply == "Syntax error in boolean expression!", "elseIf checks expression arity");
+        check(quitting.handleCommand("else", reply, access) == 1, "first else is accepted");
+        check(quitting.handleCommand("else", reply, access) == 2 &&
+              reply == "Can not have an \"else\" after an \"else\"!", "second else is refused");
+        check(quitting.handleCommand("elseIf 1 == 1", reply, access) == 2 &&
+              reply == "Can not have an \"elseIf\" after an \"else\"!", "elseIf after else is refused");
+        check(quitting.handleCommand("endIf", reply, access) == 1 && quitting.decDepth(),
+              "reply fixture closes its branch and script scope");
+    }
     serverSettings = new ServerSettings;
     check(line("sv.maxConnectionType") == "CTLanT1", "default connection ceiling prints its name");
     const char* connections[] = {"CTConnecting", "CTModem28Kbps", "CTModem56Kbps",
@@ -639,6 +739,34 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
         serverSettings->m_maxConnectionType = invalid;
         check(line("sv.maxConnectionType") == "CTNumTypes", "out-of-range stored connection prints sentinel");
     }
+    check(line("game.lockFps") == "100", "frame lock retains the retail constructor value before init");
+    // [TEMP] Seed the value that BF2Engine::init writes; this fixture never starts the engine.
+    engine->setLockFPS(60);
+    check(line("game.lockFps") == "60" && line("game.allowToggleFullscreen") == "0",
+          "both image bindings expose post-init frame lock and default fullscreen permission");
+    check(line("game.lockFps 72").empty() && line("game.lockFps") == "72",
+          "frame lock accepts a positive write");
+    line("game.lockFps 0");
+    line("game.lockFps -1");
+    check(line("game.lockFps") == "72", "dedicated mode ignores nonpositive frame locks");
+#if !DEDICATED
+    setDedicated(false);
+    line("game.lockFps 0");
+    check(line("game.lockFps") == "0", "client mode allows an unlocked frame rate");
+    line("game.lockFps 45");
+    line("game.lockFps -1");
+    check(line("game.lockFps") == "0", "client mode converts a negative frame lock to zero");
+    setDedicated(true);
+#endif
+    check(line("game.allowToggleFullscreen 1").empty() && line("game.allowToggleFullscreen") == "1",
+          "fullscreen permission is writable in both images");
+    line("game.allowToggleFullscreen 0");
+    check(line("game.allowToggleFullscreen") == "0", "fullscreen permission can be cleared");
+    bf2Engine = nullptr;
+    check(!row("game", "lockFps")->isActive() && !row("game", "allowToggleFullscreen")->isActive(),
+          "both properties require a live engine");
+    bf2Engine = engine;
+
     files->input.text = "sv.maxConnectionType CTCable256Kbps\n";
     std::string scriptResult;
     check(io::mainConsole->run("settings/serversettings.con", "", "", "", "", "", "", "", "", scriptResult) &&
@@ -814,6 +942,7 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     // Real Game receivers with observed squad/player/event collaborators, followed by
     // ServerGameLogic position/physics/camera checks. No server initialization or sockets.
     world::objectManager = new world::ObjectManager;
+    console_collision_check::run(check);
     gameEventRegistry = new GameEventRegistry;
     Server* squadGame = new Server;
     game = squadGame;

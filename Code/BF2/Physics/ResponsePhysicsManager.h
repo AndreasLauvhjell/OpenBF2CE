@@ -35,6 +35,7 @@ class IResponsePhysicsManager : public IBase
 {
 public:
     // +0x10 / +0x14. must be declared before the members below - it is what places them.
+    // BF2.exe 0x0070A430; ELF complete destructor835C200/835C210.
     virtual ~IResponsePhysicsManager() {}
 
     virtual void addObject(IObject* obj)                    = 0;   // +0x18

@@ -20,6 +20,7 @@
 #endif
 #include <cfloat>
 #include <cmath>
+#include "../../../Platform/X87Compat.h"
 
 namespace dice { namespace hfe { namespace world {
 namespace {
@@ -86,6 +87,18 @@ float clampUnit(float value)
     return value;
 }
 enum FadeStep { FadeChanged, FadeHolding, FadeFinished };
+#if !DEDICATED
+// BF2.exe 0x0067C190; name [INFERRED]. The ST0 result reaches the caller's
+// multiplication without an intervening float store.
+bf2x87::Real healFraction(float elapsed, float duration)
+{
+    const bf2x87::Real value = bf2x87::sub(bf2x87::wide(1.0f),
+        bf2x87::div(bf2x87::wideQuiet(elapsed), bf2x87::wideQuiet(duration)));
+    if (bf2x87::less(value, bf2x87::wide(0.0f))) return bf2x87::wide(0.0f);
+    if (bf2x87::greater(value, bf2x87::wide(1.0f))) return bf2x87::wide(1.0f);
+    return value;
+}
+#endif
 FadeStep updateChannel(FadeState& state, float& alpha, float deltaTime)
 {
     if (state.curRamp < state.maxRamp) {
@@ -96,7 +109,12 @@ FadeStep updateChannel(FadeState& state, float& alpha, float deltaTime)
         return FadeHolding;
     } else if (state.curHeal < state.maxHeal) {
         state.curHeal += deltaTime;
+#if !DEDICATED
+        alpha = bf2x87::store(bf2x87::mul(healFraction(state.curHeal, state.maxHeal),
+            bf2x87::wideQuiet(state.maxAlpha)));
+#else
         alpha = clampUnit(1.0f - state.curHeal / state.maxHeal) * state.maxAlpha;
+#endif
     } else {
         return FadeFinished;
     }

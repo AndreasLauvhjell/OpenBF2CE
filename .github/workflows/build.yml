@@ -21,7 +21,7 @@ permissions:
 
 env:
   LINUX_SETUP_REPOSITORY: kr4uzi/openbf2-setup
-  LINUX_SETUP_REVISION: c9e9994b5ec509fa1f115d530f263677f4e22c97 # x64-only Windows setup; OPENBF2_RELEASE on every platform
+  LINUX_SETUP_REVISION: d6a1fec50ea70626fa8f19d0b01841c908f67d10 # Steam Complete Collection keys accepted; the macOS app embeds the client's OpenAL Soft library; the macOS disk image has a volume icon
 
 jobs:
   windows:
@@ -153,9 +153,11 @@ jobs:
         run: |
           call Code\Build\vsdevcmd.cmd ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cmake --build out/build/ci-${{ matrix.arch }} --target bf2_openal_eax_stereo_check
+          cmake --build out/build/ci-${{ matrix.arch }} --target bf2_openal_eax_stereo_check bf2_eax_reverb_check
           if errorlevel 1 exit /b 1
           out\build\ci-${{ matrix.arch }}\bf2_openal_eax_stereo_check.exe out\build\ci-${{ matrix.arch }}\openal-soft\BF2OpenAL.dll
+          if errorlevel 1 exit /b 1
+          out\build\ci-${{ matrix.arch }}\bf2_eax_reverb_check.exe out\build\ci-${{ matrix.arch }}\openal-soft\BF2OpenAL.dll Code\Tests\eax_reverb\indoor.eax --patched
 
       - name: Build the x86 editor with its plugins
         if: matrix.arch == 'x86' && steps.dxsdk.outputs.found == 'true'
@@ -314,7 +316,7 @@ jobs:
       signed: ${{ steps.signing.outputs.signed }}
     env:
       SETUP_REPOSITORY: kr4uzi/openbf2-setup
-      SETUP_REVISION: c9e9994b5ec509fa1f115d530f263677f4e22c97 # x64-only Windows setup; OPENBF2_RELEASE on every platform
+      SETUP_REVISION: d6a1fec50ea70626fa8f19d0b01841c908f67d10 # Steam Complete Collection keys accepted; the macOS app embeds the client's OpenAL Soft library; the macOS disk image has a volume icon
       BF2_RELEASE_RUN: ${{ (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')) && 'true' || 'false' }}
     defaults:
       run:
@@ -588,7 +590,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/openbf2-linux-sdk.oci
-          key: linux-sdk-x64-v1-${{ hashFiles('tools/linux/release/Containerfile', 'tools/linux/release/sdk*', 'tools/linux/release/build-sdk.py') }}
+          key: linux-sdk-x64-v1-${{ hashFiles('.containerignore', 'tools/linux/release/Containerfile', 'tools/linux/release/sdk*', 'tools/linux/release/build-sdk.py', 'Code/Build/build_openal_soft.py', 'Code/Build/openal-soft-patches/**') }}
 
       - name: Build and export the baseline SDK
         if: matrix.role == 'client' && steps.sdk-cache.outputs.cache-hit != 'true'
@@ -596,7 +598,7 @@ jobs:
           podman build --format oci --layers \
             --build-arg "SDK_SOURCE_REVISION=$GITHUB_SHA" \
             --tag localhost/openbf2-linux-sdk:ci \
-            --file tools/linux/release/Containerfile tools/linux/release
+            --file tools/linux/release/Containerfile .
           podman save --format oci-archive \
             --output "$RUNNER_TEMP/openbf2-linux-sdk.oci" localhost/openbf2-linux-sdk:ci
 
@@ -703,8 +705,14 @@ jobs:
           import hashlib
           import json
           import os
+          import re
+          import sys
           import tarfile
           from pathlib import Path
+
+          sys.path.insert(0, str(Path(os.environ["GITHUB_WORKSPACE"]) / "Code/Build"))
+          import build_openal_soft as openal
+          from package_release import openal_expected_changes, openal_patches
 
           name = "openbf2-linux-x86_64-client.tar.gz"
           assert {path.name for path in Path.cwd().iterdir()} == {name, name + ".sha256"}, "Unexpected client artifact files"
@@ -716,8 +724,25 @@ jobs:
           with tarfile.open(name, "r:gz") as archive:
               names = archive.getnames()
               assert len(names) == len(set(names)), "Duplicate Linux client archive members"
-              for entry in ("bin/OpenBF2", "bin/bf2_client", "lib/libdice_py.so", "lib/libaidll.so", "lib/libdxvk_d3d9.so.0"):
-                  assert archive.getmember("OpenBF2/" + entry).isfile(), "Linux client archive lacks regular file " + entry
+              def require_file(entry):
+                  member = "OpenBF2/" + entry
+                  assert member in names and archive.getmember(member).isfile(), "Linux client archive lacks regular file " + entry
+                  return archive.extractfile(member).read()
+              for entry in ("bin/OpenBF2", "bin/bf2_client", "lib/libdice_py.so", "lib/libaidll.so", "lib/libdxvk_d3d9.so.0",
+                            "lib/libopenal.so.1", "share/licenses/OpenAL-Soft-COPYING.txt"):
+                  require_file(entry)
+              text = require_file("lib/OpenAL-Soft-NOTICE.txt").decode("utf-8")
+              changes = re.search(r"^Source changes: (.*)$", text, re.M)
+              expected_changes = openal_expected_changes("x64")
+              assert changes and changes.group(0) == expected_changes, "Linux lib/OpenAL-Soft-NOTICE.txt lacks the current patch record"
+              for patch, digest in openal_patches(expected_changes):
+                  entry = "share/licenses/OpenAL-Soft-patches/" + patch
+                  assert hashlib.sha256(require_file(entry)).hexdigest() == digest, "Linux OpenAL patch differs from its notice: " + entry
+              entry = "share/licenses/" + openal.TARBALL
+              digest = hashlib.sha256(require_file(entry)).hexdigest()
+              assert digest == openal.SHA256, "Linux OpenAL source differs from the pinned tarball: " + entry
+              pinned = re.search(r"^Source SHA-256: ([0-9a-f]{64})$", text, re.M)
+              assert pinned and pinned.group(1) == digest, "Linux OpenAL source differs from lib/OpenAL-Soft-NOTICE.txt"
               info = json.load(archive.extractfile("OpenBF2/share/openbf2/release.json"))
               assert info["engine_revision"] == os.environ["GITHUB_SHA"], "Wrong Linux client revision"
               assert info["setup_revision"] == os.environ["LINUX_SETUP_REVISION"], "Wrong Linux setup revision"
@@ -758,7 +783,9 @@ jobs:
   macos:
     if: ${{ !inputs.linux_only && !inputs.windows_only }}
     name: macOS ${{ matrix.arch }}
-    runs-on: macos-15
+    # The repository variable MACOS_RUNNER names another runner label for runs other than pull
+    # requests; unset, the hosted image.
+    runs-on: ${{ (github.event_name != 'pull_request' && vars.MACOS_RUNNER) || 'macos-15' }}
     timeout-minutes: 150
     environment: ${{ (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')) && 'release' || '' }}
     strategy:
@@ -778,13 +805,21 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          brew install flex bison mingw-w64 autoconf automake libtool pkgconf cpanminus vulkan-headers spirv-headers
+          # Only what is missing: a runner that keeps its tools between runs is left as it is.
+          missing=()
+          for formula in flex bison mingw-w64 autoconf automake libtool pkgconf vulkan-headers spirv-headers; do
+            brew list --versions "$formula" > /dev/null 2>&1 || missing+=("$formula")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then brew install "${missing[@]}"; fi
           # vkd3d's configure needs the Vulkan and SPIR-V headers; /opt/homebrew/include is not on the
           # compiler's default search path on Apple silicon.
           echo "CPPFLAGS=-I$(brew --prefix vulkan-headers)/include -I$(brew --prefix spirv-headers)/include" >> "$GITHUB_ENV"
           # vkd3d's configure needs Perl's JSON module.
-          cpanm --notest --local-lib "$HOME/perl5" JSON
-          echo "PERL5LIB=$HOME/perl5/lib/perl5" >> "$GITHUB_ENV"
+          if ! perl -MJSON -e 1 2> /dev/null; then
+            brew list --versions cpanminus > /dev/null 2>&1 || brew install cpanminus
+            cpanm --notest --local-lib "$HOME/perl5" JSON
+            echo "PERL5LIB=$HOME/perl5/lib/perl5" >> "$GITHUB_ENV"
+          fi
           echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
           echo "WIDL=$(brew --prefix mingw-w64)/toolchain-x86_64/bin/x86_64-w64-mingw32-widl" >> "$GITHUB_ENV"
@@ -813,14 +848,31 @@ jobs:
       - name: Build the client, the dedicated server and the AI library
         run: cmake --build out/build/ci-macos-${{ matrix.arch }} --target bf2_client bf2 bf2_aidll
 
+      # [CHOSEN, not recovered] Same pinned EAX library and patches as Windows and Linux.
+      - name: Build the bundled OpenAL Soft
+        run: |
+          python3 Code/Build/build_openal_soft.py --platform macos --arch ${{ matrix.arch }} \
+            --deployment-target "$MACOSX_DEPLOYMENT_TARGET" --jobs 2 \
+            --stage-dir out/build/ci-macos-${{ matrix.arch }}/openal-soft \
+            --work-dir out/build/ci-macos-${{ matrix.arch }}/openal-work \
+            --client-dir out/build/ci-macos-${{ matrix.arch }}/bin_macos
+          cmake -S . -B out/build/ci-macos-${{ matrix.arch }}
+          cmake --build out/build/ci-macos-${{ matrix.arch }} --target bf2_openal_eax_stereo_check bf2_eax_reverb_check bf2_openal_loader_probe
+          # The runner executes only the leg built for its own architecture.
+          if [ "${{ matrix.arch }}" = "$(uname -m)" ]; then
+            out/build/ci-macos-${{ matrix.arch }}/bf2_openal_eax_stereo_check out/build/ci-macos-${{ matrix.arch }}/bin_macos/libopenal.1.dylib
+            out/build/ci-macos-${{ matrix.arch }}/bf2_eax_reverb_check out/build/ci-macos-${{ matrix.arch }}/bin_macos/libopenal.1.dylib Code/Tests/eax_reverb/indoor.eax --patched
+            python3 -I Code/Tests/openal_loader_runtime.py out/build/ci-macos-${{ matrix.arch }}/bf2_openal_loader_probe out/build/ci-macos-${{ matrix.arch }}/openal-soft/libopenal.1.dylib --work-dir out/build/ci-macos-${{ matrix.arch }}
+          fi
+
       - name: Check the architecture and the Python runtime
         run: |
-          for image in bf2_client bf2 libdice_py.dylib libaidll.dylib; do
+          for image in bf2_client bf2 libdice_py.dylib libaidll.dylib libopenal.1.dylib; do
             lipo out/build/ci-macos-${{ matrix.arch }}/bin_macos/$image -verify_arch ${{ matrix.arch }}
           done
-          # The runner is arm64; the cross-compiled x86_64 images are not executed here.
-          if [ "${{ matrix.arch }}" = arm64 ]; then
-            cmake --build out/build/ci-macos-arm64 --target dice_py_check_run
+          # The cross-compiled leg's images are not executed here.
+          if [ "${{ matrix.arch }}" = "$(uname -m)" ]; then
+            cmake --build out/build/ci-macos-${{ matrix.arch }} --target dice_py_check_run
           fi
 
       # Release only, after every build step, so the keychain exists only for signing and packaging.
@@ -834,7 +886,9 @@ jobs:
 
       - name: Sign the macOS binaries (release)
         if: env.BF2_RELEASE_SIGNING == 'true'
-        run: bash tools/macos/ci/release-signing.sh sign-standalone out/build/ci-macos-${{ matrix.arch }}/bin_macos
+        run: |
+          bash tools/macos/ci/release-signing.sh sign-standalone out/build/ci-macos-${{ matrix.arch }}/bin_macos
+          cp out/build/ci-macos-${{ matrix.arch }}/bin_macos/libopenal.1.dylib out/build/ci-macos-${{ matrix.arch }}/openal-soft/
 
       - name: Package macOS binaries
         run: |
@@ -853,6 +907,7 @@ jobs:
           path: |
             out/packages/*.zip
             out/packages/*.sha256
+            out/packages/*.tar.bz2
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -878,14 +933,18 @@ jobs:
   macos-app:
     name: macOS app (universal)
     needs: macos
-    runs-on: macos-15
+    runs-on: ${{ (github.event_name != 'pull_request' && vars.MACOS_RUNNER) || 'macos-15' }}
     timeout-minutes: 120
     environment: ${{ (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')) && 'release' || '' }}
     env:
       SETUP_REPOSITORY: kr4uzi/openbf2-setup
-      SETUP_REVISION: c9e9994b5ec509fa1f115d530f263677f4e22c97 # x64-only Windows setup; OPENBF2_RELEASE on every platform
+      SETUP_REVISION: d6a1fec50ea70626fa8f19d0b01841c908f67d10 # Steam Complete Collection keys accepted; the macOS app embeds the client's OpenAL Soft library; the macOS disk image has a volume icon
       BF2_RELEASE_SIGNING: ${{ (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')) && 'true' || 'false' }}
     steps:
+      # A runner that keeps its workspace between jobs still holds an earlier job's files.
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
       # The client entitlements, the signing helper and the packager (for the build-info); the app
       # is built from the setup repository.
       - name: Check out the signing files
@@ -914,13 +973,24 @@ jobs:
             ditto -x -k "packages/openbf2-macos-$arch-client.zip" "legs/$arch"
           done
           mkdir client-universal
-          for item in bf2_client libdice_py.dylib libaidll.dylib; do
+          for item in bf2_client libdice_py.dylib libaidll.dylib libopenal.1.dylib; do
             lipo -create "legs/arm64/openbf2-macos-arm64-client/$item" \
                          "legs/x86_64/openbf2-macos-x86_64-client/$item" \
                  -output "client-universal/$item"
             lipo "client-universal/$item" -verify_arch arm64 x86_64
           done
           chmod +x client-universal/bf2_client
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("openbf2/Code/Build").resolve()))
+          from package_release import universal_macos_openal_notice
+          notices = [Path(f"legs/{arch}/openbf2-macos-{arch}-client/OpenAL-Soft-NOTICE.txt").read_text()
+                     for arch in ("arm64", "x86_64")]
+          Path("client-universal/OpenAL-Soft-NOTICE.txt").write_text(universal_macos_openal_notice(notices))
+          PY
+          cp -R legs/arm64/openbf2-macos-arm64-client/licenses client-universal/
+          cp packages/openal-soft-*.tar.bz2 client-universal/
 
       - name: Check out the setup app
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -944,6 +1014,11 @@ jobs:
 
       - name: Prepare the Rust toolchain
         run: |
+          # rustup's own folder is not on every runner's PATH.
+          if ! command -v rustup > /dev/null; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo fetch --locked --manifest-path out/openbf2-setup/core/rtp-bridge/Cargo.toml
 
@@ -980,6 +1055,33 @@ jobs:
           fi
           bash out/openbf2-setup/macos/build-release.sh "$GITHUB_WORKSPACE/out/client-universal" "$GITHUB_WORKSPACE/out/packages-app/openbf2-macos.dmg" "$GITHUB_WORKSPACE/out/setup-build"
 
+      # Refuse an installer revision that still drops the library or its exact LGPL sources.
+      - name: Check the embedded OpenAL library and sources
+        run: |
+          mount=$(mktemp -d "$RUNNER_TEMP/openal-dmg.XXXXXX")
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" out/packages-app/openbf2-macos.dmg
+          trap 'hdiutil detach -quiet "$mount"' EXIT
+          app="$mount/OpenBF2.app"
+          test -s "$app/Contents/MacOS/libopenal.1.dylib" || { echo "::error::OpenBF2.app lacks Contents/MacOS/libopenal.1.dylib"; exit 1; }
+          lipo "$app/Contents/MacOS/libopenal.1.dylib" -verify_arch arm64 x86_64
+          resources="$app/Contents/Resources/OpenAL-Soft"
+          cmp out/client-universal/OpenAL-Soft-NOTICE.txt "$resources/OpenAL-Soft-NOTICE.txt" || {
+            echo "::error::App lacks the matching $resources/OpenAL-Soft-NOTICE.txt"; exit 1;
+          }
+          cmp out/client-universal/licenses/OpenAL-Soft-COPYING.txt "$resources/licenses/OpenAL-Soft-COPYING.txt" || {
+            echo "::error::App lacks the matching $resources/licenses/OpenAL-Soft-COPYING.txt"; exit 1;
+          }
+          for patch in out/client-universal/licenses/OpenAL-Soft-patches/*.patch; do
+            cmp "$patch" "$resources/licenses/OpenAL-Soft-patches/$(basename "$patch")" || {
+              echo "::error::App lacks the matching $resources/licenses/OpenAL-Soft-patches/$(basename "$patch")"; exit 1;
+            }
+          done
+          for archive in out/client-universal/openal-soft-*.tar.bz2; do
+            cmp "$archive" "$resources/$(basename "$archive")" || {
+              echo "::error::App lacks the matching $resources/$(basename "$archive")"; exit 1;
+            }
+          done
+
       - name: Sign, check and notarize the disk image (release)
         if: env.BF2_RELEASE_SIGNING == 'true'
         env:
@@ -1003,8 +1105,7 @@ jobs:
           rm -f openbf2-macos.dmg.sha256
           shasum -a 256 openbf2-macos.dmg > openbf2-macos.dmg.sha256
 
-      # The disk image cannot hold it (the setup build copies only the client's three files), so the
-      # build-info is a CI artifact beside the image: revision, setup app revision, the client's
+      # The build-info is a CI artifact beside the image: revision, setup app revision, the client's
       # SHA-256s, the image's SHA-256 and the signing and notarization state.
       - name: Write the disk image build-info
         run: |

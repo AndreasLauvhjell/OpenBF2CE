@@ -1,14 +1,104 @@
 // Camera template defaults and object creation.
 #include "CameraTemplate.h"
+#include "../../Platform/X87Compat.h"
+#include <cstdint>
+#include <cstring>
 #include "Base/Camera.h"
 #include "../../Core/Ids.h"
 #include "../../IO/Stream/IStream.h"
 #include <cmath>
+#include <cstring>
 #include <sstream>
 
 namespace dice {
 namespace hfe {
 namespace world {
+#if !DEDICATED
+namespace {
+// The vector setters fetch both floating components before copying x as bits.
+void storeLightingVector(Math::Vec3& destination, const Math::Vec3& value)
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(value.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    destination.y = bf2x87::store(y);
+    std::memcpy(&destination.x, &x, sizeof(x));
+    destination.z = bf2x87::store(z);
+}
+}
+// BF2.exe 0x0055A21E; setter name and source placement [INFERRED].
+void CameraTemplate::setInsideStaticSunDirection(const Math::Vec3& value)
+{ storeLightingVector(m_insideStaticSunDirection, value); }
+// BF2.exe 0x0055A554; setter name and source placement [INFERRED].
+void CameraTemplate::setInsideStaticSunDamageColor(const Math::Vec3& value)
+{ storeLightingVector(m_insideStaticSunDamageColor, value); }
+// BF2.exe 0x0055A929; setter name and source placement [INFERRED].
+void CameraTemplate::setInsideStaticSunAmbientColor(const Math::Vec3& value)
+{ storeLightingVector(m_insideStaticSunAmbientColor, value); }
+
+// BF2.exe 0x0055862D; by-value argument, three integer stores. Names [INFERRED].
+void CameraTemplate::setNosePos(Math::Vec3 value)
+{
+    std::memcpy(&m_nosePos.x, &value.x, sizeof(float));
+    std::memcpy(&m_nosePos.y, &value.y, sizeof(float));
+    std::memcpy(&m_nosePos.z, &value.z, sizeof(float));
+}
+// BF2.exe 0x00558B25; the getter below is called only by the console executor.
+void CameraTemplate::setChaseOffset(Math::Vec3 value)
+{
+    std::memcpy(&m_chaseOffset.x, &value.x, sizeof(float));
+    std::memcpy(&m_chaseOffset.y, &value.y, sizeof(float));
+    std::memcpy(&m_chaseOffset.z, &value.z, sizeof(float));
+}
+// BF2.exe 0x00558B42; [INFERRED] name distinguishes this value copy from the
+// existing direct-read bridge. All three FLDs precede the hidden-result stores.
+Math::Vec3 CameraTemplate::getChaseOffsetValue() const
+{
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(m_chaseOffset.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(m_chaseOffset.y);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand x = bf2x87::wideQuiet(m_chaseOffset.x);
+    Math::Vec3 result;
+    result.x = bf2x87::store(x);
+    result.y = bf2x87::store(y);
+    result.z = bf2x87::store(z);
+    return result;
+}
+
+// BF2.exe 0x0055A3B9; caller 0x0055A3AF discards the result. [INFERRED] setter name.
+void CameraTemplate::setInsideStaticSunColor(const Math::Vec3& value)
+{
+    // Materialize both FLDs before the stores on the native x87 backend.
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand z = bf2x87::wideQuiet(value.z);
+#if defined(BF2X87_NATIVE_EXTENDED)
+    volatile
+#endif
+    const bf2x87::Operand y = bf2x87::wideQuiet(value.y);
+    std::uint32_t x;
+    std::memcpy(&x, &value.x, sizeof(x));
+    m_insideStaticSunColor.y = bf2x87::store(y);
+    std::memcpy(&m_insideStaticSunColor.x, &x, sizeof(x));
+    m_insideStaticSunColor.z = bf2x87::store(z);
+}
+#endif
 
 // Initializes an uncached parent-control id and an unnumbered camera id.
 // Inside, chase, fly-by and front-chase start enabled; trace, external trace and nose views start disabled.

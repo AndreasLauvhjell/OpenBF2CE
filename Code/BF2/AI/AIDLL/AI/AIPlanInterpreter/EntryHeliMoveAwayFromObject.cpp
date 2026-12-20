@@ -6,6 +6,7 @@
 #include "EntryHeliMoveAwayFromObject.h"
 
 #include "HeliControl.h"
+#include "ControlArithmetic.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAMoveAwayFrom3dObject.h"
 #include "../AIKnowledge/Information.h"
@@ -62,18 +63,33 @@ bool EntryHeliMoveAwayFromObject::execute(BotScript* script, Bot* bot, bool& ok,
                          speed.y - moveAway->m_vec30.y,
                          speed.z - moveAway->m_vec30.z};
     const float dt = static_cast<float>(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease());
+#if !defined(_MSC_VER)
+    const auto values = control_arithmetic::acceleration(change.x, change.y, change.z, dt);
+    const Vec3 acceleration = {values.x, values.y, values.z};
+#else
     const float inverse = 1.0f / dt;
     const Vec3 acceleration = {change.x * inverse, change.y * inverse, change.z * inverse};
+#endif
     moveAway->m_vec30 = speed;
+#if !defined(_MSC_VER)
+    const Vec3 point = {control_arithmetic::ahead(transform.m[8], transform.m[12]),
+                        control_arithmetic::ahead(0.0f, transform.m[13]),
+                        control_arithmetic::ahead(transform.m[10], transform.m[14])};
+#else
     const Vec3 point = {transform.m[8] * 100.0f + transform.m[12],
                         0.0f * 100.0f + transform.m[13],
                         transform.m[10] * 100.0f + transform.m[14]};
+#endif
     ok = HeliControl::moveToPoint(bot, point, 25.0f, acceleration) != 0;
     const float distance = moveAway->m_distance;
     const Vec3 target = *moveAway->getFirstPoint();
+#if !defined(_MSC_VER)
+    done = control_arithmetic::outside(target.x, target.z, transform.m[12], transform.m[14], distance);
+#else
     const float x = target.x - transform.m[12];
     const float z = target.z - transform.m[14];
     done = x * x + 0.0f + z * z > distance * distance;
+#endif
     return true;
 }
 

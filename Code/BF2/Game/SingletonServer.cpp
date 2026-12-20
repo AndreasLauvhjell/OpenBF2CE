@@ -13,6 +13,7 @@ namespace dice {
 namespace hfe {
 
 extern ClassManager* classManager;
+namespace geom { class NametagItem; }
 
 // Fallback nametag implementation for images without a registered HUD manager.
 // Operations are no-ops; reference counting is inert and the object lives until
@@ -22,7 +23,7 @@ namespace {
 class NullNametagManager : public INametagManager
 {
 public:
-    NullNametagManager() : m_unknown04(0) {}
+    NullNametagManager() {}
 
     // The IBase quartet - all stubs in the binary (7-10 bytes each).
     virtual void  addRef()                                  {}
@@ -49,9 +50,8 @@ public:
     virtual void  clearAll()                                        {}
     virtual void  removeItem(int, void*)                            {}
     virtual void  removeItem(int, void*, int)                       {}
-    // 11 B: returns the map's internal word. [CHOSEN] as the map's address here - the concrete
-    // type is [UNRESOLVED], nothing in the server build consumes the value, and the null object's
-    // contract is only "something stable and empty".
+    // ELF 0x08303FE7: returns this +4, the address of the empty map.
+    // [INFERRED] pointer spelling rather than reference; the shared interface erases its type.
     virtual const void* getItems() const                            { return &m_nametags; }
     virtual bool  get3dMapOn() const                                { return false; }
     virtual void  set3dMapOn(bool)                                  {}
@@ -62,10 +62,28 @@ public:
     //  / BF2.exe 0x5AB2B0 `xor al,al; ret`.
     virtual bool  isDemoPlayback() const                            { return false; }
 
+    // ELF 0x08303D60/0x08303DE0, table 0x088C8C94/0x088C8C98: map destruction,
+    // then optional delete; followed by null-only methods.
+    // These are not part of the renderer's shared INametagManager prefix.
+    virtual ~NullNametagManager() {}
+    // ELF 0x08303F00 / table 0x088C8C9C: no reads, eax=0.
+    // BF2.exe 0x455400 / table 0x89C660: xor al,al; ret 4 establishes bool.
+    // Dedicated PE table 0x78EE30 points to the same-shaped body at 0x7318E0.
+    virtual bool addTouchItem(world::TargetObject*) { return false; }
+    // ELF 0x08303FC0/0x08303FD0 / table 0x088C8CA0/0x088C8CA4: eax=0.
+    // BF2.exe table 0x89C664/0x89C668 both point at 0x80D430 (xor eax,eax).
+    // Dedicated PE table 0x78EE34/0x78EE38 both point at 0x723A40 (xor eax,eax).
+    // [INFERRED] opaque pointer types; neither getter has a caller in this image.
+    virtual void* getNametagRenderer() { return 0; }
+    virtual void* getOrderMarkertagRenderer() { return 0; }
+    // ELF 0x08303FF0 / table 0x088C8CA8: no reads, eax=0.
+    // BF2.exe 0x455420 / table 0x89C66C: xor al,al; ret 8 establishes bool.
+    // Dedicated PE table 0x78EE3C points to 0x46F8E0 with the same instructions.
+    virtual bool testAngleToCrosshair(world::IObject*, float) const { return false; }
+
 private:
-    /* +0x04 */ int m_unknown04;
-    /* +0x08 */ std::map<std::string, int> m_nametags;   // [UNRESOLVED] key/value types; the ctor
-                                                         // only builds an empty _Rb_tree header
+    // ELF destructor 0x08303DAD calls _Rb_tree<int, pair<int const, geom::NametagItem*>>::_M_erase.
+    /* +0x04 */ std::map<int, geom::NametagItem*> m_nametags;
 };
 
 } // anonymous namespace

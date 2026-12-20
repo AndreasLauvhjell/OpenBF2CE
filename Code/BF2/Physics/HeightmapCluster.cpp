@@ -1,6 +1,7 @@
 // Terrain-tile lifecycle and query dispatch for the heightmap cluster.
 
 #include "HeightmapCluster.h"
+#include "../Platform/X87Compat.h"
 
 #include <cmath>
 #include <iostream>     // not decorative - see the file-scope statics block below
@@ -75,6 +76,7 @@ HeightmapCluster::HeightmapCluster()
 // cleanup() then the base destructor. The D0 form adds `operator delete(this)`, which is the
 // compiler's, not the author's. The call to cleanup is direct (`call 0x8384CF0`), not virtual -
 // GCC devirtualises inside a destructor because the dynamic type is fixed there.
+// BF2.exe 0x006E3400; dedicated PE 0x00698410: deleting form with member/base cleanup inlined.
 HeightmapCluster::~HeightmapCluster()
 {
     cleanup();
@@ -200,13 +202,27 @@ void HeightmapCluster::setHeightmapSize(int size)
 
 int HeightmapCluster::getHeightmapSize() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08386EF7: CVTTSS2SI, including integer indefinite on invalid input.
+    return bf2x87::toIntTruncate(bf2x87::wide(m_heightmapSize));
+#else
     return static_cast<int>(m_heightmapSize);             // cvttss2si - truncation, not rounding
+#endif
 }
 
 // Tiles across, times metres per tile.
 int HeightmapCluster::getWorldSize() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08386F0A..0x08386F0F: truncate first, then low-word IMUL.
+    const unsigned size = static_cast<unsigned>(bf2x87::toIntTruncate(bf2x87::wide(m_heightmapSize)));
+    const unsigned product = size * static_cast<unsigned>(m_clusterSize);
+    int result;
+    std::memcpy(&result, &product, sizeof(result));
+    return result;
+#else
     return static_cast<int>(m_heightmapSize) * m_clusterSize;
+#endif
 }
 
 // Creates a tile after stripping the Editable class suffix. Requires a registered class
@@ -237,8 +253,15 @@ void HeightmapCluster::addHeightmap(const std::string& name, int sectorX, int se
 
     // Tile origin in world units: sector index times the tile's world size (m_heightmapSize, the
     // metres per tile getWorldSize multiplies), truncated to int by the ABI.
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08384FA0..0x08385014 stores each product before CVTTSS2SI.
+    const int z = bf2x87::toIntTruncate(bf2x87::wide(static_cast<float>(sectorZ) * m_heightmapSize));
+    const int x = bf2x87::toIntTruncate(bf2x87::wide(static_cast<float>(sectorX) * m_heightmapSize));
+    heightmap->setPos(x, z);
+#else
     heightmap->setPos(static_cast<int>(sectorX * m_heightmapSize),
                       static_cast<int>(sectorZ * m_heightmapSize));      // vtable +0x34
+#endif
 }
 
 
@@ -295,6 +318,27 @@ IHeightmap* HeightmapCluster::getHeightmapInWorldCoords(float x, float z) const
     if (m_heightmaps == 0)
         return 0;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083851AF..083852E9: half-size, bound and repeated coordinate updates stay live.
+    using namespace bf2x87;
+    const Real size=wide(m_heightmapSize),half=mul(size,wide(0.5f));
+    const Real bound=mul(wide(static_cast<float>(m_clusterSize)),half);
+    if (greaterEqual(-bound,wide(x)) || greaterEqual(wide(x),bound) ||
+        greaterEqual(-bound,wide(z)) || greaterEqual(wide(z),bound)) return 0;
+    int sectorX=0,sectorZ=0;
+    Real px=wide(x),pz=wide(z);
+    if (greater(wide(0),px)) {
+        while (greater(-half,px)) { px=add(px,size); --sectorX; }
+    } else {
+        while (greaterEqual(px,half)) { px=sub(px,size); ++sectorX; }
+    }
+    if (greater(wide(0),pz)) {
+        while (greater(-half,pz)) { pz=add(pz,size); --sectorZ; }
+    } else {
+        while (greaterEqual(pz,half)) { pz=sub(pz,size); ++sectorZ; }
+    }
+    return m_heightmaps[getGridIndex(sectorX,sectorZ)];
+#else
     const float half  = 0.5f * m_heightmapSize;
     const float bound = std::fabs(static_cast<float>(m_clusterSize)) * half;
 
@@ -328,12 +372,35 @@ IHeightmap* HeightmapCluster::getHeightmapInWorldCoords(float x, float z) const
     }
 
     return m_heightmaps[getGridIndex(sectorX, sectorZ)];
+#endif
 }
 
 // The same walk without the cluster bounds check - it will happily report a
 // sector outside the cluster.
 void HeightmapCluster::getSectorOfWorldCoords(float x, float z, int* sectorX, int* sectorZ) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 083852F0..083853FD: initial negative tests use a signed float copy of half.
+    // The repeated tests and coordinates retain the live half-size and additions.
+    using namespace bf2x87;
+    const Real half=mul(wide(0.5f),wide(m_heightmapSize));
+    *sectorX=0;
+    Real px=wide(x);
+    if (greater(wide(0),px)) {
+        if (greater(wide(-store(half)),px))
+            do { --*sectorX; px=add(px,wide(m_heightmapSize)); } while (greater(-half,px));
+    } else {
+        while (greaterEqual(px,half)) { ++*sectorX; px=sub(px,wide(m_heightmapSize)); }
+    }
+    *sectorZ=0;
+    Real pz=wide(z);
+    if (greater(wide(0),pz)) {
+        if (greater(wide(-store(half)),pz))
+            do { --*sectorZ; pz=add(pz,wide(m_heightmapSize)); } while (greater(-half,pz));
+    } else {
+        while (greaterEqual(pz,half)) { ++*sectorZ; pz=sub(pz,wide(m_heightmapSize)); }
+    }
+#else
     const float half = 0.5f * m_heightmapSize;
 
     *sectorX = 0;
@@ -359,6 +426,7 @@ void HeightmapCluster::getSectorOfWorldCoords(float x, float z, int* sectorX, in
         for (float v = z; -half > v; v += m_heightmapSize)
             --*sectorZ;
     }
+#endif
 }
 
 // scale - ELF slots 22-23
@@ -422,7 +490,7 @@ int HeightmapCluster::getHeightFromGrid(int /*x*/, int /*z*/) const
 }
 
 
-float HeightmapCluster::getHeightInWorldCoords(float x, float z) const
+TerrainContactHeight HeightmapCluster::getHeightInWorldCoords(float x, float z) const
 {
     if (isInsideHeightmapCluster(x, z) != true)                          // vtable +0xA0
         return 0.0f;
@@ -434,13 +502,13 @@ float HeightmapCluster::getHeightInWorldCoords(float x, float z) const
 
 // Y is discarded - the vector's X and Z are the ground-plane coordinates.
 // Virtual re-dispatch to the (float,float) form, vtable +0x6C.
-float HeightmapCluster::getHeightInWorldCoords(const Vec3& p) const
+TerrainContactHeight HeightmapCluster::getHeightInWorldCoords(const Vec3& p) const
 {
     return getHeightInWorldCoords(p.x, p.z);
 }
 
 // Same shape, tile vtable +0xAC.
-float HeightmapCluster::getWorldScaledHeightInWorldCoords(float x, float z) const
+TerrainContactHeight HeightmapCluster::getWorldScaledHeightInWorldCoords(float x, float z) const
 {
     if (isInsideHeightmapCluster(x, z) != true)
         return 0.0f;
@@ -451,7 +519,7 @@ float HeightmapCluster::getWorldScaledHeightInWorldCoords(float x, float z) cons
 }
 
 
-float HeightmapCluster::getWorldScaledHeightInWorldCoords(const Vec3& p) const
+TerrainContactHeight HeightmapCluster::getWorldScaledHeightInWorldCoords(const Vec3& p) const
 {
     return getWorldScaledHeightInWorldCoords(p.x, p.z);                  // vtable +0x74
 }
@@ -488,7 +556,7 @@ void HeightmapCluster::getNormalInWorldCoords(const Vec3& p, Vec3& normal) const
 
 // Same +Y fallback as getNormalInWorldCoords, and the same 0.0f height fallback as the height
 // getters, in one function.
-float HeightmapCluster::getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal,
+TerrainContactHeight HeightmapCluster::getHeightAndNormalInWorldCoords(float x, float z, Vec3& normal,
                                                         unsigned char& material) const
 {
     ++collisionStatsData->heightAndNormalQueries;
@@ -546,21 +614,42 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
         return false;
 
     Vec3 direction;
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace bf2x87;
+    // ELF 083858A0..08386068: horizontal differences remain live for this test.
+    const Real dx=sub(wide(to.x),wide(from.x)),dz=sub(wide(to.z),wide(from.z));
+    direction={store(dx),store(sub(wide(to.y),wide(from.y))),store(dz)};
+    if (less(add(mul(dx,dx),mul(dz,dz)),wide(0.00000001f)))
+#else
     direction.x = to.x - from.x;
     direction.y = to.y - from.y;
     direction.z = to.z - from.z;
     if (direction.x * direction.x + direction.z * direction.z < 0.00000001f)
+#endif
     {
         IHeightmap* fromHeightmap = getHeightmapInWorldCoords(from.x, from.z);
         if (fromHeightmap == getHeightmapInWorldCoords(to.x, to.z))
         {
             ++gVerticalRayCount;
-            const float terrainHeight =
-                getHeightAndNormalInWorldCoords(to.x, to.z, hitNormal, material);
+#if DEDICATED && !defined(_MSC_VER)
+            const float terrainHeight = bf2x87::store(
+                getHeightAndNormalInWorldCoords(to.x, to.z, hitNormal, material)); // ELF 08385F88
+#else
+            const float terrainHeight = static_cast<float>(
+                getHeightAndNormalInWorldCoords(to.x, to.z, hitNormal, material));
+#endif
             const float waterHeight = getWaterLevelInWorldCoords(to.x, to.z);
+#if DEDICATED && !defined(_MSC_VER)
+            if (twoSided && greater(wide(waterHeight),wide(terrainHeight)) && !less(wide(from.y),wide(waterHeight)))
+#else
             if (twoSided && waterHeight > terrainHeight && from.y >= waterHeight)
+#endif
             {
+#if DEDICATED && !defined(_MSC_VER)
+                if (!less(wide(waterHeight),wide(to.y)))
+#else
                 if (waterHeight >= to.y)
+#endif
                 {
                     hitPoint.x = to.x;
                     hitPoint.y = waterHeight;
@@ -573,7 +662,11 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
                     return true;
                 }
             }
+#if DEDICATED && !defined(_MSC_VER)
+            else if (!less(wide(terrainHeight),wide(to.y)))
+#else
             else if (terrainHeight >= to.y)
+#endif
             {
                 hitPoint.x = to.x;
                 hitPoint.y = terrainHeight;
@@ -587,8 +680,12 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
 
     ++collisionStatsData->unknown34;
     const Vec3& scale = getPrimaryScale();
+#if DEDICATED && !defined(_MSC_VER)
+    const float horizontalBound=store(sub(mul(mul(wide(0.5f),wide(m_heightmapSize)),wide(static_cast<float>(m_clusterSize))),wide(1)));
+#else
     const float horizontalBound =
         0.5f * m_heightmapSize * static_cast<float>(m_clusterSize) - 1.0f;
+#endif
     Vec3 boxMinimum;
     boxMinimum.x = -horizontalBound;
     boxMinimum.y = 0.0f;
@@ -605,6 +702,16 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
         return false;
 
     Vec3 segmentFrom;
+#if DEDICATED && !defined(_MSC_VER)
+    const auto clipped=[&](float fraction) {
+        return Vec3{store(add(mul(wide(direction.x),wide(fraction)),wide(from.x))),
+            store(add(mul(wide(direction.y),wide(fraction)),wide(from.y))),
+            store(add(mul(wide(direction.z),wide(fraction)),wide(from.z)))};
+    };
+    const bool keepFrom=less(wide(firstFraction),wide(0)),keepTo=greater(wide(lastFraction),wide(1));
+    segmentFrom=keepFrom?from:clipped(firstFraction);
+    Vec3 segmentTo=keepTo?to:clipped(lastFraction);
+#else
     if (firstFraction >= 0.0f)
     {
         segmentFrom.x = from.x + direction.x * firstFraction;
@@ -627,6 +734,7 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
     {
         segmentTo = to;
     }
+#endif
 
     if (!(firstFraction < 0.0f && lastFraction > 1.0f))
     {
@@ -650,6 +758,26 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
         if (!heightmap)
             return false;
 
+#if DEDICATED && !defined(_MSC_VER)
+        const bool positiveX=greater(wide(direction.x),wide(0)),positiveZ=greater(wide(direction.z),wide(0));
+        const float boundaryX=store(positiveX?heightmap->getHighBoundaryX():heightmap->getLowBoundaryX());
+        const float boundaryZ=store(positiveZ?heightmap->getHighBoundaryZ():heightmap->getLowBoundaryZ());
+        const Real distanceX=sub(wide(boundaryX),wide(segmentFrom.x)),distanceZ=sub(wide(boundaryZ),wide(segmentFrom.z));
+        Real boundaryOrder=sub(mul(wide(direction.x),distanceZ),mul(wide(direction.z),distanceX));
+        if (less(distanceZ,wide(0))!=less(distanceX,wide(0))) boundaryOrder=-boundaryOrder;
+        Vec3 next;
+        if (greater(boundaryOrder,wide(0))) {
+            const Real fraction=div(distanceX,wide(direction.x));
+            next={boundaryX,store(add(mul(wide(direction.y),fraction),wide(segmentFrom.y))),
+                store(add(mul(fraction,wide(direction.z)),wide(segmentFrom.z)))};
+            sectorX+=positiveX?1:-1;
+        } else {
+            const Real fraction=div(distanceZ,wide(direction.z));
+            next={store(add(mul(wide(direction.x),fraction),wide(segmentFrom.x))),
+                store(add(mul(fraction,wide(direction.y)),wide(segmentFrom.y))),boundaryZ};
+            sectorZ+=positiveZ?1:-1;
+        }
+#else
         const float boundaryX = direction.x <= 0.0f
                               ? heightmap->getLowBoundaryX()
                               : heightmap->getHighBoundaryX();
@@ -679,6 +807,7 @@ bool HeightmapCluster::intersectRayInWorldCoords(const Vec3& from, const Vec3& t
             next.z = segmentFrom.z + direction.z * fraction;
             sectorX += direction.x <= 0.0f ? -1 : 1;
         }
+#endif
 
         direction.x = next.x - segmentFrom.x;
         direction.y = next.y - segmentFrom.y;
@@ -725,6 +854,12 @@ float HeightmapCluster::getWaterLevelInWorldCoords(const Vec3& p) const
 // fail getHeightmapInWorldCoords' strict boundary check; retain that distinction.
 bool HeightmapCluster::isInsideHeightmapCluster(float x, float z) const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08386996..083869E7: the count is signed; JB/JAE refuse unordered bounds.
+    using namespace bf2x87;
+    const Real half=mul(mul(wide(0.5f),wide(m_heightmapSize)),wide(static_cast<float>(m_clusterSize)));
+    return greaterEqual(half,wide(std::fabs(x))) && greaterEqual(half,bf2x87::abs(wide(z)));
+#else
     const float half = 0.5f * m_heightmapSize * std::fabs(static_cast<float>(m_clusterSize));
 
     if (half < std::fabs(x))
@@ -732,6 +867,7 @@ bool HeightmapCluster::isInsideHeightmapCluster(float x, float z) const
     if (half < std::fabs(z))
         return false;
     return true;
+#endif
 }
 
 // PE 0x006E2A70; ELF 0x08386110. The console discards the result (PE 0x006DF574).
@@ -905,6 +1041,18 @@ float* HeightmapCluster::clipRay(const Vec3& from, Vec3& to, float plane, int ax
     const int next = (axis + 1) % 3;
     const int prev = (axis + 2) % 3;
 
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 08386C27..08386C6A: live quotient; publish the plane before other input reloads.
+    using namespace bf2x87;
+    const Real base=wide(in[axis]),delta=sub(wide(out[axis]),base);
+    const Real numerator=sub(wide(plane),base);
+    out[axis]=plane;
+    const Real t=div(numerator,delta);
+    const Real nextBase=wide(in[next]);
+    out[next]=store(add(nextBase,mul(sub(wide(out[next]),nextBase),t)));
+    const Real prevBase=wide(in[prev]);
+    out[prev]=store(add(prevBase,mul(sub(wide(out[prev]),prevBase),t)));
+#else
     const float base  = in[axis];
     const float delta = out[axis] - base;
     out[axis] = plane;
@@ -912,6 +1060,7 @@ float* HeightmapCluster::clipRay(const Vec3& from, Vec3& to, float plane, int ax
 
     out[next] = in[next] + (out[next] - in[next]) * t;
     out[prev] = in[prev] + (out[prev] - in[prev]) * t;
+#endif
     return &out[prev];
 }
 

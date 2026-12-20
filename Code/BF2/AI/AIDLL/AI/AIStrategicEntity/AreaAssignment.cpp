@@ -1,6 +1,7 @@
 // [INFERRED] Source placement: the TU's static initializer is _GLOBAL__I__ZN4dice3hfe2ai14AreaAssignmentC2Ev.
 
 #include "AreaAssignment.h"
+#include "../../../../Platform/X87Compat.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x34E7F0, __tcf_0 0x34E850, _GLOBAL__I 0x34E880).
@@ -128,7 +129,11 @@ float* AreaAssignment::setVecToMatch(float* strength, float* count)
     for (int i = 0; i < m_size; ++i)
     {
         m_target[i] = strength[i];
+#if DEDICATED && !defined(_MSC_VER)
+        m_targetCount[i] = bf2x87::toIntTruncate(count[i]); // ELF 0034DF92 CVTTSS2SI
+#else
         m_targetCount[i] = static_cast<int>(count[i]);
+#endif
         m_assigned[i] = 0.0f;
         m_assignedCount[i] = 0;
     }
@@ -144,7 +149,11 @@ float* AreaAssignment::setVecToMatch(EnemyStatistics* statistics)
     for (int i = 0; i < m_size; ++i)
     {
         m_target[i] = strength[i];
+#if DEDICATED && !defined(_MSC_VER)
+        m_targetCount[i] = bf2x87::toIntTruncate(count[i]); // ELF 0034E012 CVTTSS2SI
+#else
         m_targetCount[i] = static_cast<int>(count[i]);
+#endif
         m_assigned[i] = 0.0f;
         m_assignedCount[i] = 0;
     }

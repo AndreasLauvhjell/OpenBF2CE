@@ -1,6 +1,9 @@
 // Authored trigger volumes, their template properties and effector dispatch.
 
 #include "Trigger.h"
+#include "TriggerArithmetic.h"
+#include "../../../Platform/X87Compat.h"
+#include "../ObjectTickArithmetic.h"
 #include "../../../IO/Stream/IStream.h"
 #include <sstream>
 #include "TriggerManager.h"
@@ -53,6 +56,7 @@ TriggerTemplate::TriggerTemplate()
 }
 
 // (D1) / 65 B (D0): vptr restores, then BundleTemplate's dtor.
+// BF2.exe 0x00601B00; bf2_w32ded.exe 0x005A0FF0; ELF 0x081C2870.
 TriggerTemplate::~TriggerTemplate() {}
 
 unsigned int TriggerTemplate::getClassID() const { return CID_TriggerTemplate; }
@@ -169,10 +173,15 @@ float Trigger::getRadius() const { return m_template->getRadius(); }
 bool Trigger::isInArea(const Vec3& point) const
 {
     const Vec3& position = getAbsolutePosition();
+#if DEDICATED && !defined(_MSC_VER)
+    const auto distance = trigger_arithmetic::distance(position,point);
+    return bf2x87::greater(bf2x87::wide(m_template->getRadius()),distance);
+#else
     const float dx = position.x - point.x;
     const float dy = position.y - point.y;
     const float dz = position.z - point.z;
     return m_template->getRadius() > std::sqrt(dz * dz + dy * dy + dx * dx);
+#endif
 }
 
 // a trigger with no effectors is never valid; with effectors it is valid on the
@@ -192,8 +201,10 @@ inline unsigned int lehmerStep(unsigned int x, unsigned int factor)
 {
     // (x * factor) mod (2^31 - 1), the ELF's exact operation order and widths.
     const unsigned int lo = (x & 0xFFFFu) * factor;             // movzx / imul
-    const unsigned int hi = (x >> 16) * factor;                 // shr 16 / imul
-    const int carry = static_cast<int>(lo >> 16) + static_cast<int>(hi);   // lea ebx,[edx+eax]
+    // ELF 0x081C253B uses SHR for the bounded first seed; the second step
+    // uses SAR. Both reachable inputs are below 2^31, so the shifts agree.
+    const int hi = (static_cast<int>(x) >> 16) * static_cast<int>(factor);
+    const int carry = static_cast<int>(lo >> 16) + hi;           // lea ebx,[edx+eax]
     unsigned int r = (lo & 0xFFFFu)
                    + ((static_cast<unsigned int>(carry) & 0x7FFFu) << 16)
                    + static_cast<unsigned int>(carry >> 15);
@@ -204,7 +215,11 @@ inline unsigned int lehmerStep(unsigned int x, unsigned int factor)
 
 bool Trigger::tryRandomTrigger(float chance)
 {
-    if (!(chance < 1.0f))                            // ucomiss / jb: >= 1.0 (and NaN) -> true
+#if DEDICATED && !defined(_MSC_VER)
+    if (chance >= 1.0f) // ELF 081C251A takes the random arm on unordered.
+#else
+    if (!(chance < 1.0f))
+#endif
         return true;
     unsigned int x = (static_cast<unsigned int>(WorldPref::getTickCount()) & 0x3FFu) + 3793797u;
     x = lehmerStep(x, 24112u);
@@ -285,9 +300,16 @@ bool Trigger::checkTriggerArea()
 // A NaN minimum does not prevent dispatch in either binary.
 void Trigger::updateOnEvent(TriggerType type, IBase* source)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    const float ticks=bf2x87::store(bf2x87::wide(static_cast<unsigned int>(WorldPref::getTickCount())
+        - static_cast<unsigned int>(m_lastTriggerTick)));
+    const float tickTime=bf2x87::store(bf2x87::wide(WorldPref::getTickTime())); // ELF 081C2154
+    const float elapsed=bf2x87::store(bf2x87::mul(bf2x87::wide(ticks),bf2x87::wide(tickTime)));
+#else
     const float ticks = static_cast<float>(static_cast<unsigned int>(WorldPref::getTickCount())
         - static_cast<unsigned int>(m_lastTriggerTick));
     const float elapsed = static_cast<float>(ticks * WorldPref::getTickTime());
+#endif
     if (m_template->m_minimumTimeBetweenTriggering > elapsed)
         return;
     IBase* cause = 0;
@@ -315,9 +337,17 @@ void Trigger::updateOnTime()
 {
     if (!m_lastTestTick)
         m_lastTestTick = WorldPref::getTickCount();
+#if DEDICATED && !defined(_MSC_VER)
+    const unsigned int ticks = static_cast<unsigned int>(WorldPref::getTickCount())
+        - static_cast<unsigned int>(m_lastTriggerTick);
+    // Count conversion precedes the clock read in the image.
+    const float count = bf2x87::store(bf2x87::wide(ticks));
+    const float elapsed = trigger_arithmetic::elapsed(count,WorldPref::getTickTime());
+#else
     const float ticks = static_cast<float>(static_cast<unsigned int>(WorldPref::getTickCount())
         - static_cast<unsigned int>(m_lastTriggerTick));
     const float elapsed = static_cast<float>(ticks * WorldPref::getTickTime());
+#endif
     if (m_template->m_minimumTimeBetweenTriggering > elapsed)
         return;
     std::vector<IObject*> unused; // Empty local in ELF81C2297..22A8.
@@ -334,6 +364,8 @@ void Trigger::updateOnTime()
 #if defined(_WIN32)
             // [PLATFORM] PE5A0EE5..0EFD sums y*y + z*z + x*x.
             const float length = std::sqrt(speed.y * speed.y + speed.z * speed.z + speed.x * speed.x);
+#elif DEDICATED && !defined(_MSC_VER)
+            const auto length = trigger_arithmetic::speed(speed);
 #else
             // ELF81C22F2..230A sums x*x + y*y + z*z.
             const float length = std::sqrt(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z);
@@ -364,6 +396,13 @@ void Trigger::handleTrigger(IPlayer* player, const Vec3& position)
         - static_cast<unsigned int>(m_lastTestTick));
     if (ticks <= 0)
         return;
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 081C243C converts with SSE, independently of the x87 stores that follow.
+    const float count = static_cast<float>(ticks);
+    const double tickTime = WorldPref::getTickTime();
+    const float chance = trigger_arithmetic::chance(count,tickTime,
+        m_template->m_chance,m_template->m_averageTimeBetweenTests);
+#else
     const float elapsed = static_cast<float>(static_cast<float>(ticks) * WorldPref::getTickTime());
     float average = m_template->m_averageTimeBetweenTests;
     if (average < 1.0f)
@@ -374,7 +413,14 @@ void Trigger::handleTrigger(IPlayer* player, const Vec3& position)
     // [PLATFORM] PE uses CRT _CIpow (double); ELF calls powf.
     const float chance = static_cast<float>(1.0 - std::pow(1.0 - fraction, static_cast<double>(exponent)));
 #else
-    const float chance = 1.0f - std::pow(1.0f - fraction, exponent);
+    const float chance = 1.0f -
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libPowfStored
+#else
+std::pow
+#endif
+(1.0f - fraction, exponent);
+#endif
 #endif
     if (tryRandomTrigger(chance))
         executeTrigger(player, position, -1);

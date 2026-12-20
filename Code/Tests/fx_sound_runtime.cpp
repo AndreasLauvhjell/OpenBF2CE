@@ -1,6 +1,9 @@
+// [TEMP] [CHOSEN, not recovered] Match the fixture's supported image and platform.
+#if !defined(_WIN32)
 // [TEMP] [CHOSEN, not recovered] Synthetic curves, script lists and renderer inputs.
 // Uses the production dedicated bodies without game startup, files, sockets or content.
 #include "Core/Ids.h"
+#include "Core/RandomSample.h"
 #include "Core/ClassManager.h"
 #include "Core/EventManager.h"
 #include "Animation/BoneAnimation/AnimationSystem.h"
@@ -9,6 +12,8 @@
 #include "Game/Objects/Fx/ParticleTemplate.h"
 #include "Game/Objects/Fx/ParticleSystemBase.h"
 #include "Game/Objects/Fx/ParticleSystemTemplates.h"
+#include "Game/Objects/Fx/EffectBundle.h"
+#include "Game/Objects/Fx/EffectBundleTemplate.h"
 #include "Game/Objects/Fx/EditableEnvMapObject.h"
 #include "Game/Objects/Fx/EffectBundleTemplate.h"
 #include "Game/Objects/Game/PlayerControlObject.h"
@@ -68,6 +73,8 @@
 #include "Scene/Object/ObjectManager.h"
 #include "Scene/Object/BinTreeCuller.h"
 #include "Scene/Object/QuadTreeCuller.h"
+#include "retail_seams/collision_culler.h"
+#include "Platform/X87Compat.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -105,6 +112,7 @@ void* operator new[](std::size_t size)
 void operator delete[](void* storage) noexcept { std::free(storage); }
 
 namespace dice { namespace hfe { extern ClassManager* classManager; } }
+namespace dice { namespace hfe { bf2x87::Real randomNormalExtended(Random& random); } }
 namespace dice { namespace hfe { namespace world { extern ResponsePhysicsManager* responsePhysicsManager; } } }
 using namespace dice::hfe;
 using namespace dice::hfe::world;
@@ -598,6 +606,22 @@ struct System : ParticleSystemBase
         if (replacement) const_cast<System*>(this)->m_instance = replacement;
         return Mat4::getIdentity();
     }
+};
+
+// [TEMP] Only the two virtual queries made by the positive-radius culler arm.
+struct CullerPosition : Object
+{
+    explicit CullerPosition(const IObjectTemplate* t) : Object(t) {}
+    Vec3 position = {1.0f, 0.0001220703125f, 0.0f};
+    const Vec3& getAbsolutePosition() const override { return position; }
+    bool isCreatedByLocalPlayer() const override { return false; }
+};
+
+// [TEMP] Expose only the constructor's sampled TTL for the instruction-derived case.
+struct SampledBundle : EffectBundle
+{
+    explicit SampledBundle(const EffectBundleTemplate* t) : EffectBundle(t) {}
+    float timeToLive() const { return m_timeToLive; }
 };
 
 void particleLifecycle(Services& services)
@@ -1094,6 +1118,79 @@ void particleLifecycle(Services& services)
               "rope frame interval defaults to one thirtieth");
     }
     {
+        const unsigned int saved = Rand.m_seed;
+        Rand.m_seed = 12345;
+        bf2x87::Real first = randomNormalExtended(Rand);
+        if (Rand.m_seed == 12345) // Consume a pre-existing shared cached sample.
+            first = randomNormalExtended(Rand);
+        const double carrier = bf2x87::storeDouble(first);
+        unsigned long long bits;
+        std::memcpy(&bits, &carrier, sizeof(bits));
+        Random other; other.m_seed = 77;
+        const float second = other.getNormal();
+        unsigned int cachedBits;
+        std::memcpy(&cachedBits, &second, sizeof(cachedBits));
+        // ELF 0x08166EE6..0x08166F31: double radius, float scale,
+        // extended first product; float second product shared across instances.
+        check(bits == 0x3fe7c56d006f6800ULL && cachedBits == 0x3f8ca43fu &&
+              Rand.m_seed == 0x6227807au && other.m_seed == 77,
+              "normal carrier retains the first product and shares the float cache");
+        Rand.m_seed = saved;
+    }
+    {
+        // ELF 0x08166CF3/0x08166D2D use SAR for state high halves.
+        // Recorded original 0x08166D70 results, rounded only for this float check.
+        const unsigned int seeds[] = {0x80000000u, 0xffffffffu};
+        const unsigned int expected[] = {0xbf5ee730u, 0x3f777015u};
+        for (unsigned int i = 0; i != 2; ++i)
+        {
+            Random random;
+            random.m_seed = seeds[i];
+            const float value = random.getNormal();
+            unsigned int result;
+            std::memcpy(&result, &value, sizeof(result));
+            check(result == expected[i], "normal generator accepts high-bit seeds with arithmetic shifts");
+            random.getNormal(); // Consume the shared cached float before the next seed.
+        }
+    }
+    {
+        Random random;
+        random.m_seed = 12345;
+        // ELF 0x08166F25..0x08166F31 returns the exact first product
+        // 0x3FE7C56D006F6800 (binary64 carrier); 0x082845AB/AE multiply
+        // by binary32 0.2 and add binary32 -0.1 before the first float store.
+        const float sampled = bf2x87::store(normalSample(random, -0.1f, 0.2f));
+        unsigned int result;
+        std::memcpy(&result, &sampled, sizeof(result));
+        check(result == 0x3d46f14d, "normal distribution keeps the extended return through multiply and add");
+        random.getNormal();
+    }
+    {
+        EffectBundleTemplate t;
+        t.m_dist2E0.distribution = CRD_UNIFORM;
+        t.m_dist2E0.value = 2; t.m_dist2E0.variation = 4; t.m_dist2E0.relative = true;
+        const unsigned int saved = Rand.m_seed;
+        Rand.m_seed = 12345;
+        SampledBundle value(&t);
+        unsigned int bits;
+        const float ttl = value.timeToLive();
+        std::memcpy(&bits, &ttl, sizeof(bits));
+        // ELF 0x08166CE0: draws 0x57174B77 then 0x6227807A. C2
+        // 0x081F9349..0x081F937E samples first, 0x081F913A draws the sign.
+        check(bits == 0x4057174c && Rand.m_seed == 0x6227807a,
+              "relative bundle sample rounds before its later sign draw");
+        value.destroy(true);
+        Rand.m_seed = saved;
+    }
+    {
+        CullerPosition value(&objectTemplate);
+        // ELF 0x08372B83..0x08372BA2 keeps 1 + 2^-26 above radius^2=1;
+        // binary32 intermediate arithmetic rounds that sum to 1 and misses it.
+        check(retail_seam::collisionCull(true, Vec3{0, 0, 0}, 0, &value, 1),
+              "collision culler keeps extended squared distance");
+        value.destroy(true);
+    }
+    {
         System value(&objectTemplate);
         check(!value.getParticleSystemInstance() && (value.getFlags() & 0x1802) == 0x1802,
               "world particle starts with no renderer instance and the shipped update flags");
@@ -1301,6 +1398,25 @@ void curves()
     HeightmapDefaults heightmap;
     // ELF 0837DD8F; BF2.exe 006F4A0B; dedicated PE 006A92DB.
     check(heightmap.m_rayHitKind == -1, "heightmap ray hit starts with the no-water sentinel");
+#if !DEDICATED
+    // BF2.exe 0x00561F39 copies the default as integer bits, including sNaNs.
+    OverTimeDistribution resetCurve;
+    const unsigned int resetBits = 0x7f812345;
+    std::memcpy(&resetCurve.m_field00, &resetBits, sizeof(resetBits));
+    resetCurve.setKey(32, 4);
+    resetCurve.reset();
+    bool resetMatches = true;
+    for (float& sample : resetCurve.m_samples)
+        resetMatches = resetMatches && std::memcmp(&sample, &resetBits, sizeof(resetBits)) == 0;
+    check(resetMatches && resetCurve.m_authored[0] == 0 && resetCurve.m_authored[1] == 0 &&
+          resetCurve.m_authored[2] == 0 && resetCurve.m_authored[3] == 0,
+          "561F39 resets all samples as bits and clears all four mask words");
+    // BF2.exe 0x00561F5A calls generateDistribution after the authored-bit store.
+    OverTimeDistribution generated(1);
+    generated.setKeyAndGenerate(32, 3);
+    check(generated.m_authored[1] == 1 && generated.m_samples[16] == 2 && generated.m_samples[101] == 3,
+          "561F5A stores a key, crosses the mask boundary and regenerates the tail");
+#endif
     // ELF 0x082013A0 / BF2.exe 0x00561F8A: tail search and inclusive interpolation.
     OverTimeDistribution empty(3.0f);
     empty.m_samples[101] = 9;
@@ -1493,3 +1609,4 @@ int main()
     std::printf("fx/sound: %d checks, %d failures\n", checks, failures);
     return failures || particleFailures ? 1 : 0;
 }
+#endif

@@ -42,6 +42,9 @@ SetVariableAction::~SetVariableAction() {}
 // BF2.exe 0x00832F50
 TypeDescriptor* SetVariableAction::getClassType()
 {
+    // BF2.exe 0x00832D60 addInstance.
+    // BF2.exe 0x00832D70 removeInstance.
+    // BF2.exe 0x00832D80 getInstanceCount.
     static ClassTypeDescriptor<SetVariableAction, Action> type("dice::meme::SetVariableAction");
     return &type;
 }

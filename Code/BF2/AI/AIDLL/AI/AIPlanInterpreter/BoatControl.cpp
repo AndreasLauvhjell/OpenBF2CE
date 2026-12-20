@@ -2,12 +2,15 @@
 
 // static init: ELF 0x2AAE90 (__tcf_0 0x2AAEF0, _GLOBAL__I 0x2AAF20): <iostream>'s Init object only.
 #include <iostream>
+#include "../../../../Platform/X87Compat.h"
 
 #include "BoatControl.h"
 
 #include "CarControl.h"
 #include "ControlFunctions.h"
 #include "VehicleControlInline.h"
+#include "../AIUtils/PlanArithmetic.h"
+#include "../AIUtils/TickArithmetic.h"
 #include "../AIBotActionPlan/BAPAMoveTo.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
@@ -52,6 +55,68 @@ bool BoatControl::speedControl(Bot* bot, Information* equipment, const Vec2& dir
                                float speedFraction, float angle, BAPAMoveTo* move,
                                float speedLimit, io::PlayerInput* input, float selectedFraction)
 {
+#if DEDICATED && !defined(_MSC_VER)
+    using namespace tick_arithmetic;
+    IPIMobile* const mobile=equipment->getMobile();
+    const float speedMagnitude=bf2x87::store(mobile->getSpeedMagnitude()); // ELF 002AA0D0
+    mobile->getSpeed();
+    const Vec3& rotation=mobile->getRotationalSpeed();
+    const Mat4& transform=equipment->getTransformation();
+    const Vec3 yawAxis={transform.m[4],transform.m[5],transform.m[6]};
+    const float yaw=boatYaw(yawAxis,rotation);
+    Vec2 position={},facing={},normal={};
+    vec3ToVec2XZ(equipment->getPosition(),position);
+    vec3ToVec2XZ(equipment->getFaceing(),facing);
+    getNormal(facing,normal);
+    normal2(normal);
+    equipment->getAIObject()->releaseObjectFromSpawner();
+    if (speedFraction==0 || (static_cast<BotMain*>(bot)->getMoveToStatus()==0
+                            && std::fabs(angle)>.5235988f)) {
+        float alignment;
+        const float turn=boatPivot(normal,facing,direction,alignment);
+        const Mat4& current=equipment->getTransformation();
+        const Vec3& velocity=mobile->getSpeed();
+        const Vec3 axis={current.m[8],current.m[9],current.m[10]};
+        const R speed=forward(velocity,axis);
+        input->setInput(static_cast<io::PlayerInputMap>(0),0.0f);
+        const float previous=mappedInput(input,static_cast<io::PlayerInputMap>(3));
+        if (alignment>.996f) {
+            float brake=0;
+            if (bf2x87::abs(speed)>wide(1)) brake=-tick_arithmetic::sign(speed);
+            else if (bf2x87::abs(speed)>wide(.03f)) {
+                // ELF 002AA449: the magnitude reloads the speed's binary32 spill.
+                const float argument=logArgument(wide(std::fabs(bf2x87::store(speed))));
+                brake=bf2x87::store(bf2x87::libLog10f(argument)*wide(-tick_arithmetic::sign(speed))); // ELF 002AA484
+            }
+            input->setInput(static_cast<io::PlayerInputMap>(3),brake);
+            return true;
+        }
+        float throttle=previous;
+        if (bf2x87::abs(speed)>wide(3)) throttle=-tick_arithmetic::sign(speed);
+        else if (std::fabs(previous)!=1) throttle=tick_arithmetic::sign(speed);
+        // ELF 002AA510: every arm writes throttle and spills speed across that call.
+        const float storedSpeed=bf2x87::store(speed);
+        input->setInput(static_cast<io::PlayerInputMap>(3),throttle);
+        input->setInput(static_cast<io::PlayerInputMap>(0),
+                        tick_arithmetic::sign(wide(turn))*tick_arithmetic::sign(wide(storedSpeed)));
+        return true;
+    }
+    if (speedFraction!=0 && speedFraction!=selectedFraction && speedMagnitude>1) angle=-angle;
+    const float maximum=mobile->getMaxSpeed();
+    const float target=bf2x87::store(wide(maximum>speedLimit ? speedLimit : maximum)*wide(speedFraction));
+    float throttle=mappedInput(input,equipment->getControlInfo()->getDriveThrottleControl());
+    simpleReg(bf2x87::store(wide(target)-wide(speedMagnitude)),
+              bf2x87::store(wide(move->m_previousSpeed)-wide(speedMagnitude)),1,throttle);
+    const float argument=clamp(angle,-1.5707964f,1.5707964f);
+    const R turn=boatTurn(bf2x87::libSinf(argument),yaw); // ELF 002AA7AE
+    move->m_previousHeading=facing;
+    move->m_previousSpeed=speedMagnitude;
+    const float logarithmArgument=logArgument(bf2x87::abs(turn));
+    input->setInput(static_cast<io::PlayerInputMap>(0),bf2x87::store(
+        bf2x87::libLog10f(logarithmArgument)*wide(tick_arithmetic::sign(turn)))); // ELF 002AA852
+    input->setInput(static_cast<io::PlayerInputMap>(3),throttle);
+    return true;
+#else
     IPIMobile* const mobile = equipment->getMobile();
     const float speedMagnitude = mobile->getSpeedMagnitude();
     mobile->getSpeed();
@@ -113,6 +178,7 @@ bool BoatControl::speedControl(Bot* bot, Information* equipment, const Vec2& dir
     input->setInput(static_cast<io::PlayerInputMap>(0), sign(turn) * log10f(std::fabs(turn) * 9.0f + 1.0f));
     input->setInput(static_cast<io::PlayerInputMap>(3), throttle);
     return true;
+#endif
 }
 
 // ELF 0x2AA910
@@ -141,12 +207,22 @@ int BoatControl::resetControls(Bot* bot, bool move, bool look, bool trigger, boo
     done = true;
     if (move)
     {
+#if DEDICATED && !defined(_MSC_VER)
+        InformationManager* const manager=informationManager;
+        Information* const equipment=manager->getInformation(bot->getCurrentEquipment());
+#else
         Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
+#endif
         IPIMobile* const mobile = equipment->getMobile();                 // +0x38
         const Mat4& transformation = equipment->getTransformation();      // +0x3C
         const Vec3& speed = mobile->getSpeed();                           // +0x1C
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 facing={transformation.m[8],transformation.m[9],transformation.m[10]};
+        const float forwardSpeed=plan_arithmetic::forwardSpeed(speed,facing);
+#else
         const float forwardSpeed = speed.y * transformation.m[9] + speed.x * transformation.m[8]
                                  + speed.z * transformation.m[10];
+#endif
         input->setInput(static_cast<io::PlayerInputMap>(0), 0.0f);
         input->setInput(static_cast<io::PlayerInputMap>(2), 0.0f);
         input->setInput(static_cast<io::PlayerInputMap>(1), 0.0f);
@@ -155,7 +231,12 @@ int BoatControl::resetControls(Bot* bot, bool move, bool look, bool trigger, boo
             const float sign = (forwardSpeed > 0.0f) ? 1.0f : ((0.0f > forwardSpeed) ? -1.0f : 0.0f);
             float throttle;
             if (std::fabs(forwardSpeed) > 0.03f)
+#if DEDICATED && !defined(_MSC_VER)
+                throttle=bf2x87::store(bf2x87::libLog10f(tick_arithmetic::logArgument( // ELF 002AADDD
+                    bf2x87::wide(std::fabs(forwardSpeed))))*bf2x87::wide(-sign)); // ELF 002AADDD
+#else
                 throttle = log10f(std::fabs(forwardSpeed) * 9.0f + 1.0f) * -sign;
+#endif
             else
                 throttle = -sign;
             input->setInput(static_cast<io::PlayerInputMap>(3), throttle);

@@ -95,7 +95,7 @@ void dropPlan(Bot* bot)
 }
 
 // The image's inlined plan-variable construction: `checkPointer(new BAPVariable<T>(context, value))`
-// followed by `std::list<BotScriptVariable*>::insert(context->begin(), &variable)`.
+// followed by append: ELF 24C792/24C814/24C8DC/24C9A2 loads the context header for list::insert.
 template <class T>
 BAPVariable<T>* newVariable(BAPContext* context, const T& value)
 {

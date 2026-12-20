@@ -18,6 +18,8 @@ class AITemplateUnit : public AITemplatePlugIn
 {
 public:
     AITemplateUnit();
+    // Takes ownership of the two strength arrays; their contents are preserved.
+    AITemplateUnit(int maxAmmo, int* battleStrengths, int* strategicStrengths, int equipmentType);
     virtual ~AITemplateUnit();
 
     virtual IAIObjectPlugIn* createPlugIn(IAIObject* object, AITemplate* aiTemplate);

@@ -57,6 +57,7 @@ public:
           m_overrideNeverPenetrate(false), m_hasWaterPhysics(false), m_isBarbwire(false),
           m_isOneSided(false), m_isSeeThrough(false)
     {}
+    // BF2.exe 0x00639F60; bf2_w32ded.exe 0x005ED450.
     virtual ~Material() {}
 
     virtual int   getType() const                       { return m_type; }

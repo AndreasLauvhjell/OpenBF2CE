@@ -201,6 +201,7 @@ std::vector<IObjectTemplate*>* KitTemplate::getUnlockItems(int level)
 
 // Initializes empty kit containers and an unselected unlock level.
 // An ability restore rate of -1 disables the meter; other rates start the meter full.
+// BF2.exe 0x005974C0; bf2_w32ded.exe 0x0055DAC0.
 Kit::Kit(const KitTemplate* objectTemplate)
     : Item(objectTemplate)
     , m_partOwners()
@@ -216,6 +217,7 @@ Kit::Kit(const KitTemplate* objectTemplate)
 }
 
 // the two map destructors and Item's, all compiler-emitted. Nothing of its own.
+// BF2.exe 0x00597690; dedicated PE 0x0055F440; ELF D0 0x081876A0.
 Kit::~Kit()
 {
 }

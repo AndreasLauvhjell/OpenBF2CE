@@ -1,5 +1,6 @@
 // ELF FILE symbol GTSDataOptimiser.cpp; OptPolygon methods occur in this translation unit.
 #include "GTSDataOptimiser.h"
+#include "../../../../../Platform/X87Compat.h"
 #include "QuadTree.h"
 #include "../Cluster/ClusterGraph.h"
 #include "../../AIUtils/checkPointer.h"
@@ -45,12 +46,23 @@ int wrappedIndex(int index, int count)
     // shipped defect: a negative multiple produces count rather than zero.
     return index < 0 ? count + index % count : index % count;
 }
+#if DEDICATED && !defined(_MSC_VER)
+// ELF 002F675A/002F78E9/002F7945/002F79A7 compare the live angle.
+bf2x87::Real normalAngle(const DoubleVec3& a, const DoubleVec3& b)
+#else
 float normalAngle(const DoubleVec3& a, const DoubleVec3& b)
+#endif
 {
     float dot = static_cast<float>(scalarProduct(a, b));
     if (dot < -1.0f) dot = -1.0f;
     else if (dot > 1.0f) dot = 1.0f;
-    return std::acos(dot);
+    return
+#if DEDICATED && !defined(_MSC_VER)
+bf2x87::libAcosf // ELF 002F675A / 002F78E9 / 002F7945 / 002F79A7
+#else
+std::acos
+#endif
+(dot);
 }
 }
 

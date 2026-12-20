@@ -1,0 +1,33 @@
+symbol,result
+?addMemoryName@memory@hfe@dice@@YAHPBD@Z,equal
+?bf_free@memory@hfe@dice@@YAXPAX@Z,not established
+?bf_malloc@memory@hfe@dice@@YAPAXIH@Z,not established
+?dump_active_allocations_to_file@memory@hfe@dice@@YAPBDPBD@Z,not established
+?dump_allocations_to_file@memory@hfe@dice@@YAPBDPBDH@Z,not established
+?endMemoryTrace@memory@hfe@dice@@YAXH@Z,equal
+?getSizeOfAllocation@memory@hfe@dice@@YAHPAX@Z,equal
+?getStatus@memory@hfe@dice@@YAPADPBD@Z,not established
+?get_accumulated_allocation_call_count@memory@hfe@dice@@YAHXZ,equal
+?get_accumulated_bytes_allocated@memory@hfe@dice@@YA_JXZ,equal
+?get_callstack_debug_str@memory@hfe@dice@@YAXPADHH@Z,not established
+?get_max_alloc_size@memory@hfe@dice@@YAIXZ,not established
+?get_total_allocation_call_count@memory@hfe@dice@@YAHXZ,equal
+?get_total_bytes_allocated@memory@hfe@dice@@YAHXZ,equal
+?histogramClearCurrent@memory@hfe@dice@@YAXXZ,not established
+?histogramClearPeaks@memory@hfe@dice@@YAXXZ,not established
+?histogramCurrentUsedMemory@memory@hfe@dice@@YAIXZ,not established
+?histogramDumpToFile@memory@hfe@dice@@YAXPBD@Z,not established
+?histogramPeakUsedMemory@memory@hfe@dice@@YAIXZ,not established
+?memoryTraceReport@memory@hfe@dice@@YAPBDXZ,not established
+?memoryTraceReportToFile@memory@hfe@dice@@YAXPBD@Z,equal
+?memoryTraceReset@memory@hfe@dice@@YAXXZ,equal
+?memory_update_modules@memory@hfe@dice@@YAXPBD@Z,equal
+?nextPhysicFrame@memory@hfe@dice@@YAXXZ,equal
+?nextVisualFrame@memory@hfe@dice@@YAXXZ,equal
+?register_err_callback@memory@hfe@dice@@YAXP6AX_NPBD@Z@Z,equal
+?reset_max_alloc_size@memory@hfe@dice@@YAXXZ,not established
+?resourceTraceAllocate@memory@hfe@dice@@YAXAAHPBDH@Z,not established
+?resourceTraceFree@memory@hfe@dice@@YAXAAHPBDH@Z,not established
+?set_all_allocations_to_zero@memory@hfe@dice@@YAXXZ,equal
+?set_max_alloc_size@memory@hfe@dice@@YAXI@Z,not established
+?startMemoryTrace@memory@hfe@dice@@YAXAAHPBD@Z,equal
