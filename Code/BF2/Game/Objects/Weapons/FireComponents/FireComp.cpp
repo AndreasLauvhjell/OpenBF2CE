@@ -1028,7 +1028,7 @@ int FireComp::getFireStartDelayInTicks()
     const auto zero = bf2x87::wide(0.0f);
     // FCMOVBE also selects the sample on unordered: NaN reaches FISTPLL.
     const auto nonNegative = !bf2x87::quietGreater(zero, sample) ? sample : zero;
-    return static_cast<int>(bf2x87::toInt64Truncate(bf2x87::mul(nonNegative, bf2x87::wide(30.0f))));
+    return static_cast<int>(bf2x87::toInt64Truncate(bf2x87::mul(nonNegative, bf2x87::wide(tickrate::ticksPerSecondF()))));
 #else
     float nonNegative = 0.0f;
     if (nonNegative <= sample)

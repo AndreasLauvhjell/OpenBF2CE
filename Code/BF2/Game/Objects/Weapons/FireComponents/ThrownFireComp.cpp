@@ -646,7 +646,7 @@ void ThrownFireCompTemplate::setTimeToReachMaxStrengthSlow(float value)
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x082702F6..0x08270308: no spill between multiply and divide.
     m_inverseStrengthPerTick = bf2x87::store(bf2x87::div(bf2x87::wide(1),
-        bf2x87::mul(bf2x87::wide(value),bf2x87::wide(30))));
+        bf2x87::mul(bf2x87::wide(value),bf2x87::wide(tickrate::ticksPerSecondF()))));
 #else
     m_inverseStrengthPerTick = 1.0f / (value * tickrate::ticksPerSecondF());
 #endif
