@@ -12,6 +12,7 @@
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 
 namespace dice {
 namespace hfe {
@@ -101,7 +102,7 @@ void ReplenishDetonationComp::detonate(IObject* source, int collisionType, Vec3 
     DefaultDetonationComp::detonate(source, collisionType, position, tick, normal, face);
 
     if (m_replenishTick != 0u
-        && m_replenishTick + 5u
+        && m_replenishTick + static_cast<unsigned int>(tick_window_settings::window(5))
             > static_cast<unsigned int>(WorldPref::getTickCount()))
     {
         IObject* const target = m_replenishTarget.get();

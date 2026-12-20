@@ -23,6 +23,7 @@
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Physics/IPhysicsNode.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -556,7 +557,7 @@ ThrownFireCompTemplate::ThrownFireCompTemplate()
     : FireCompTemplate()
     , m_refCount(1)
     , m_timeToReachMaxStrengthSlow(1.0f)
-    , m_inverseStrengthPerTick(1.0f / 30.0f)
+    , m_inverseStrengthPerTick(tickrate::tickSeconds())
     , m_pullbackTime(0.2f)
     , m_pullbackTimeTimes30(6)
     , m_fireLaunchDelaySoft(0.0f)
@@ -660,9 +661,9 @@ void ThrownFireCompTemplate::setTimeToReachMaxStrengthSlow(float value)
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x082702F6..0x08270308: no spill between multiply and divide.
     m_inverseStrengthPerTick = bf2x87::store(bf2x87::div(bf2x87::wide(1),
-        bf2x87::mul(bf2x87::wide(value),bf2x87::wide(30))));
+        bf2x87::mul(bf2x87::wide(value),bf2x87::wide(tickrate::ticksPerSecondF()))));
 #else
-    m_inverseStrengthPerTick = 1.0f / (value * 30.0f);
+    m_inverseStrengthPerTick = 1.0f / (value * tickrate::ticksPerSecondF());
 #endif
 }
 

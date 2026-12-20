@@ -47,6 +47,7 @@
 #include "../IObjectTemplate.h"
 #include "../IPlayerControlObjectTemplate.h"
 #include "../IPlayer.h"
+#include "TempBotAimLog.h"                       // [TEMP] BF2_LOG_BOTAIM
 #include "../Base/SimpleObjectTemplate.h"
 #include "../ObjectLayoutAccess.h"
 #include <string>                                             // playDamageAnimations' trigger names
@@ -93,6 +94,10 @@
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
+#include "../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
+#include "../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
 
 namespace dice {
 namespace hfe {
@@ -1622,7 +1627,7 @@ void Soldier::setHitByVehicleSpeed(const Vec3& speed)
     m_hitByVehicleSpeed.x = speed.x;
     m_hitByVehicleSpeed.y = speed.y;
     m_hitByVehicleSpeed.z = speed.z;
-    m_hitByVehicleSpeedTicks = WorldPref::getTickCount() + 16;
+    m_hitByVehicleSpeedTicks = WorldPref::getTickCount() + tick_window_settings::window(16);
 }
 
 // BF2.exe 0x61D210..0x61D3EC. Dedicated PE 0x5BC660 / ELF 0x81B6E60 only clear the timer.
@@ -2486,7 +2491,8 @@ bool Soldier::handleCollision(IObject* object, const Vec3& speed, const Vec3& no
                 up.y = 1.0f;
                 up.z = 0.0f;
                 Vec3 at = getAbsolutePosition();                                  // slot 27
-                gameLogic->giveDamage(this, 0.5f, 0, 0, 0, -1, 0, 0, at, up, -1,
+                // [CHOSEN, not recovered] 0.5 per 30 Hz tick, not per tick (TickWindowSettings.h).
+                gameLogic->giveDamage(this, 0.5f * tick_window_settings::amountFactor(), 0, 0, 0, -1, 0, 0, at, up, -1,
                                       false, true, false);                        // IGameLogic +0xE4
             }
             result = false;
@@ -2576,7 +2582,7 @@ bool Soldier::hasRagdollLanded() const
     const float landedTick=soldier_arithmetic::landedThreshold(static_cast<unsigned int>(m_dword224),objectTemplate->m_ragdollLandedDelay);
     return greater(wide(static_cast<unsigned int>(WorldPref::getTickCount())),wide(landedTick));
 #else
-    const float landedTick = 30.0f * objectTemplate->m_ragdollLandedDelay   // template +632
+    const float landedTick = tickrate::ticksPerSecondF() * objectTemplate->m_ragdollLandedDelay   // template +632
                            + static_cast<float>(m_dword224);
     return static_cast<float>(WorldPref::getTickCount()) > landedTick;
 #endif
@@ -2751,7 +2757,7 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
     if (savedCharacterMode != 1)
     {
         m_characterMode = 1;
-        updateAnimationSystems(0.033333335f);
+        updateAnimationSystems(tickrate::tickSeconds());
     }
 
     anim::Skeleton* const skeleton = m_collisionSkeleton;
@@ -2759,7 +2765,7 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
         && (m_dword26C != static_cast<int>(WorldPref::getTickCount())
             || m_dword270 != m_pose))
     {
-        applyAnimationsOnSkeleton(0.033333335f, false);
+        applyAnimationsOnSkeleton(tickrate::tickSeconds(), false);
     }
 
     m_characterMode = savedCharacterMode;
@@ -3557,7 +3563,7 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
 #else
                 // seconds TO ticks: the setting is multiplied by 30 and added to the current tick.
                 occupant->setSpawnAtTick(
-                    static_cast<int>(serverSettings->getManDownTime() * 30.0f
+                    static_cast<int>(serverSettings->getManDownTime() * tickrate::ticksPerSecondF()
                                      + WorldPref::getTickCount()));
 #endif
                 if (aiConnectionIsUp())
@@ -4126,12 +4132,16 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
     }
 
     // two rates: one to press, one to release
-    const float fRate = (forwardInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate;
+    // [CHOSEN, not recovered] Retail (Soldier::updateSoldierSpeed, PE 0x5A7C50; the press/release
+    // rate read at 0x5A7D4B) applies phy-soldier-acceleration / phy-soldier-deceleration once per
+    // tick with no dt, so the cvars mean "per 30 Hz tick". tickrate::perTickBlend keeps the same
+    // ramp per second at other tick rates (identity at 30 Hz); the cvars stay the tuning knobs.
+    const float fRate = tickrate::perTickBlend((forwardInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate);
     m_smoothedForward += fRate * (forwardInput - m_smoothedForward);
     if (fabsf(m_smoothedForward) < 0.001f)
         m_smoothedForward = 0.0f;
 
-    const float sRate = (strafeInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate;
+    const float sRate = tickrate::perTickBlend((strafeInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate);
     m_smoothedStrafe += sRate * (strafeInput - m_smoothedStrafe);
     if (fabsf(m_smoothedStrafe) < 0.001f)
         m_smoothedStrafe = 0.0f;
@@ -4163,10 +4173,13 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
             const Vec3 before = node->getPositionalSpeed();
             const float beforeHoriz = sqrtf(before.x * before.x + before.z * before.z);
 
+            // [CHOSEN, not recovered] retail (PE 0x5A7C50) adds this steering velocity once per tick
+            // with no dt; tickrate::retailTickScale (1.0f at 30 Hz) keeps the steering per second.
+            const float steerScale = tickrate::retailTickScale();
             Vec3 add;
-            add.x = dir.x * speed * g_speedToVelocity;
+            add.x = dir.x * speed * g_speedToVelocity * steerScale;
             add.y = 0.0f;                                    // the vertical is left to gravity
-            add.z = dir.z * speed * g_speedToVelocity;
+            add.z = dir.z * speed * g_speedToVelocity * steerScale;
             node->addPositionalSpeed(add);
 
             const Vec3 after = node->getPositionalSpeed();
@@ -4282,9 +4295,14 @@ void Soldier::updateCameraTransformation()
     Mat4 out    = Mat4::getIdentity();
     out.rotMult(pitchM, yawM);                               // rotation only - see the note above
 
-    const float follow = (pose == 1) ? g_cameraFollowCrouch
-                       : (pose == 2) ? g_cameraFollowProne
-                                     : g_cameraFollowDefault;
+    const float retailFollow = (pose == 1) ? g_cameraFollowCrouch
+                             : (pose == 2) ? g_cameraFollowProne
+                                           : g_cameraFollowDefault;
+    // [CHOSEN, not recovered] camera-movement-speed-on-* is a per-tick blend factor tuned at 30 Hz;
+    // away from 30 Hz it becomes 1 - (1 - f) ^ (30 / rate), so the eye moves as fast per second.
+    const float follow = tickrate::isRetailRate()
+        ? retailFollow
+        : 1.0f - tickrate::perTickFactor(1.0f - retailFollow);
 
     // THE tree already HAD this accessor, and it carries dice's own guard: getPoseCameraPosition
     // aborts on pose > 3. Using it rather than indexing the template directly keeps that guard.
@@ -4470,15 +4488,53 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 #endif
     }
 
+    // [CHOSEN, not recovered] A human's look axis holds the mouse counts of one tick, so the per-tick
+    // turn follows the tick length by itself. A bot writes its aim as a held level every AI update
+    // (ai::mouseControlLookAtDirection), and the AI updates every tick, so off 30 Hz a bot turned
+    // rate / 30 times as fast as at 30 Hz. Its look is scaled by 30 / rate, so a bot turns as fast per
+    // second as at 30 Hz while it still thinks at the full rate. Exactly retail at 30 Hz.
+    if (IPlayer* const lookPlayer = getOccupingPlayer())
+    {
+        if (lookPlayer->getIsAIPlayer())
+        {
+            const float rawLookX = lookX;
+            const float rawLookY = lookY;
+            if (!tickrate::isRetailRate())
+            {
+                const float botLookScale = tickrate::retailTickScale();
+                lookX *= botLookScale;
+                lookY *= botLookScale;
+            }
+            if (tempbotaim::enabled())                                          // [TEMP] BF2_LOG_BOTAIM
+                tempbotaim::line(this, lookPlayer->getName().c_str(), rawLookX, rawLookY,
+                                 tickrate::retailTickScale(), lookX, lookY);
+        }
+    }
+
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x081A8F81..0x081A8FD0: yaw spills across pitch query;
     // pitch's FSTS copy does not narrow the following angle addition.
-    const float yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
-    const auto pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
+    float yawDelta;
+    bf2x87::Real pitchDeltaRegister;
+    {
+        // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
+        const recoil_settings::AimReadScope aimRead;
+        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
+        yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
+        pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
+    }
     const float pitchDelta=bf2x87::store(pitchDeltaRegister);
 #else
-    const float yawDelta   = getYawRecoil()   + lookX;
-    const float pitchRecoil = getPitchRecoil();
+    float yawRecoil;
+    float pitchRecoil;
+    {
+        // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
+        const recoil_settings::AimReadScope aimRead;
+        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
+        yawRecoil = getYawRecoil();
+        pitchRecoil = getPitchRecoil();
+    }
+    const float yawDelta   = yawRecoil   + lookX;
     const float pitchDelta = pitchRecoil + lookY;
 #endif
     // BF2.exe 0x5AE335..0x5AE72B (ledger N2 17b) feeds the Falcon's "Recoil" force here; it needs a

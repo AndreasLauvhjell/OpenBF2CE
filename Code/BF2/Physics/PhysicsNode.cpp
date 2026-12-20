@@ -19,10 +19,17 @@
 #include "../Game/Objects/Fx/ParticleTemplate.h"       // m_floaterMod (+0xA0)
 #include "../Math/Mat4.h"                              // setRotateAboutLine / rotMult
 #include "ResponsePhysics.h"                           // the +0xF4 resting-on block (the sleeping arm)
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
 namespace world {
+// [CHOSEN, not recovered] The retail rings hold 16 one-tick samples (0.5 s at 30 Hz). They keep the
+// same time span at any tick rate: 16 x rate / 30 samples, allocated for the highest rate.
+namespace {
+const int kLatencyRingCapacity = 16 * tickrate::kMaxTicksPerSecond / tickrate::kRetailTicksPerSecond;
+inline int latencyRingSize() { return tickrate::scaledRetailTicks(16); }
+}
 
 extern IBase* basicPhysicsSystem;                             // ds:0x8B2784C - Core/Globals.cpp
 
@@ -735,12 +742,12 @@ bool PhysicsNode::getIsPoint() const { return false; }
 // the two rings - positions zeroed, rotations identity.
 void PhysicsNode::initLatencyCompensation()
 {
-    Vec3* positions = new Vec3[16];
-    for (int i = 0; i < 16; ++i)
+    Vec3* positions = new Vec3[kLatencyRingCapacity];
+    for (int i = 0; i < kLatencyRingCapacity; ++i)
         positions[i].x = positions[i].y = positions[i].z = 0.0f;
     m_latencyPositions = positions;
-    Quat* rotations = new Quat[16];
-    for (int i = 0; i < 16; ++i)
+    Quat* rotations = new Quat[kLatencyRingCapacity];
+    for (int i = 0; i < kLatencyRingCapacity; ++i)
     {
         rotations[i].w = 1.0f;
         rotations[i].x = rotations[i].y = rotations[i].z = 0.0f;
@@ -770,7 +777,7 @@ void PhysicsNode::updateLatencyState()
     m_latencyRotations[m_latencyIndex] = rotation;                                   // +0x124
 
     ++m_latencyIndex;
-    if (m_latencyIndex == 16)
+    if (m_latencyIndex == latencyRingSize())
         m_latencyIndex = 0;
 }
 
@@ -783,7 +790,7 @@ void PhysicsNode::updateLatencyState()
 // int pointer is unused on this class; only SoldierPhysicsNode reports a historical pose through it.
 const Mat4& PhysicsNode::getLatencyCompensatedTransformation(float latency, int*)
 {
-    const float samplePeriod = 0.033333335f;
+    const float samplePeriod = tickrate::tickSeconds();
     if (!m_latencyPositions || latency <= samplePeriod)
         return getAbsoluteTransformation();
 
@@ -797,8 +804,8 @@ const Mat4& PhysicsNode::getLatencyCompensatedTransformation(float latency, int*
 #else
     int sampleCount = static_cast<int>(integralSamples);
 #endif
-    if (sampleCount >= 15)
-        sampleCount = 14;
+    if (sampleCount >= latencyRingSize() - 1)
+        sampleCount = latencyRingSize() - 2;
 
 #if DEDICATED && !defined(_MSC_VER)
     int newerIndex=static_cast<int>(static_cast<unsigned int>(m_latencyIndex)-static_cast<unsigned int>(sampleCount));
@@ -807,14 +814,14 @@ const Mat4& PhysicsNode::getLatencyCompensatedTransformation(float latency, int*
 #else
     int newerIndex = m_latencyIndex - sampleCount;
     if (newerIndex < 0)
-        newerIndex += 16;
-    if (newerIndex >= 16)
-        newerIndex = 15;
+        newerIndex += latencyRingSize();
+    if (newerIndex >= latencyRingSize())
+        newerIndex = latencyRingSize() - 1;
 #endif
 
     int olderIndex = newerIndex - 1;
     if (olderIndex < 0)
-        olderIndex = 15;
+        olderIndex = latencyRingSize() - 1;
 
     Quat rotation;
     rotation.x = 0.0f;
@@ -1184,7 +1191,7 @@ void PhysicsNode::updatePositionalPhysics(float dt)
         m_positionalFriction.x = m_positionalFriction.y = m_positionalFriction.z = 0.0f;
     }
 #endif
-    m_localLinearSpeed.y *= *g_localLinearYDamp;                                    // +0x3C
+    m_localLinearSpeed.y *= tickrate::perTickFactor(*g_localLinearYDamp);   // [CHOSEN] per-tick, tuned at 30 Hz                                    // +0x3C
     addPositionalSpeed(m_localLinearSpeed);                                          // +0x70 with +0x38
     const Vec3 oldSpeed = m_positionalSpeed;                                         // +0x20
     Vec3 add;
@@ -1201,7 +1208,8 @@ void PhysicsNode::updatePositionalPhysics(float dt)
     addPositionalSpeed(add);
     if (m_underWater > 0.050000001f)
         L::objectTemplate(m_object)->getClassID();                                   // dropped, as shipped
-    m_positionalSpeed.x *= *g_posDamping; m_positionalSpeed.y *= *g_posDamping; m_positionalSpeed.z *= *g_posDamping;
+    { const float posDamping = tickrate::perTickFactor(*g_posDamping);   // [CHOSEN, not recovered] tuned per 30 Hz tick
+      m_positionalSpeed.x *= posDamping; m_positionalSpeed.y *= posDamping; m_positionalSpeed.z *= posDamping; }
     if (fabsf(m_positionalSpeed.x) < 0.000001f) m_positionalSpeed.x = 0.0f;
     if (fabsf(m_positionalSpeed.y) < 0.000001f) m_positionalSpeed.y = 0.0f;
     if (fabsf(m_positionalSpeed.z) < 0.000001f) m_positionalSpeed.z = 0.0f;
@@ -1464,12 +1472,12 @@ void PhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float a
             + projectedY.z * (dragScale * areaY)
             + projectedZ.z * (dragScale * areaZ)
     };
-    drag.x *= 0.033333335f;
-    drag.y *= 0.033333335f;
-    drag.z *= 0.033333335f;
-    drag.x = clipDragComponent(m_positionalSpeed.x, drag.x) * 30.0f;
-    drag.y = clipDragComponent(m_positionalSpeed.y, drag.y) * 30.0f;
-    drag.z = clipDragComponent(m_positionalSpeed.z, drag.z) * 30.0f;
+    drag.x *= tickrate::tickSeconds();
+    drag.y *= tickrate::tickSeconds();
+    drag.z *= tickrate::tickSeconds();
+    drag.x = clipDragComponent(m_positionalSpeed.x, drag.x) * tickrate::ticksPerSecondF();
+    drag.y = clipDragComponent(m_positionalSpeed.y, drag.y) * tickrate::ticksPerSecondF();
+    drag.z = clipDragComponent(m_positionalSpeed.z, drag.z) * tickrate::ticksPerSecondF();
 
     Vec3 applicationPosition = Vec3::getZero();
     if (m_object->hasCollisionLod(1))
@@ -1547,12 +1555,12 @@ void PhysicsNode::updateRotationalDragAdvanced(float areaZ, float areaY, float a
         projectedX.y * xScale + projectedY.y * yzScale + projectedZ.y * yzScale,
         projectedX.z * xScale + projectedY.z * yzScale + projectedZ.z * yzScale
     };
-    drag.x *= 0.033333335f;
-    drag.y *= 0.033333335f;
-    drag.z *= 0.033333335f;
-    drag.x = clipDragComponent(m_rotationalSpeed.x, drag.x) * 30.0f;
-    drag.y = clipDragComponent(m_rotationalSpeed.y, drag.y) * 30.0f;
-    drag.z = clipDragComponent(m_rotationalSpeed.z, drag.z) * 30.0f;
+    drag.x *= tickrate::tickSeconds();
+    drag.y *= tickrate::tickSeconds();
+    drag.z *= tickrate::tickSeconds();
+    drag.x = clipDragComponent(m_rotationalSpeed.x, drag.x) * tickrate::ticksPerSecondF();
+    drag.y = clipDragComponent(m_rotationalSpeed.y, drag.y) * tickrate::ticksPerSecondF();
+    drag.z = clipDragComponent(m_rotationalSpeed.z, drag.z) * tickrate::ticksPerSecondF();
 
     m_rotationalAcceleration.x -= drag.x;
     m_rotationalAcceleration.y -= drag.y;
@@ -1792,6 +1800,7 @@ void PhysicsNode::updateRotationalPhysics(float dt)
         if (heavy)
             damping = *g_rotDampingWater;                                            // 0.9
     }
+    damping = tickrate::perTickFactor(damping);   // [CHOSEN, not recovered] tuned per 30 Hz tick
     m_rotationalSpeed.x *= damping;
     m_rotationalSpeed.y *= damping;
     m_rotationalSpeed.z *= damping;

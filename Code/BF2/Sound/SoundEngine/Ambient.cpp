@@ -8,6 +8,7 @@
 #include "../../Platform/X87Compat.h"
 
 #include <cmath>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {

@@ -14,6 +14,7 @@
 #include "../CompTemplateInterfaces.h"
 #include "../IObjectTemplateComponent.h"
 #include "../../../IO/Console/IConsoleSaveable.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] delay ticks at the live rate
 
 namespace dice {
 namespace hfe {
@@ -516,7 +517,10 @@ public:
 
     TargetType getTargetType() const       { return m_targetType; }
     float getTrackingDelay() const         { return m_trackingDelay; }
-    int getTrackingDelayTick() const       { return m_trackingDelayTick; }
+    // [CHOSEN, not recovered] Off the retail rate the tick count is taken from the seconds at the live
+    // rate on every read, so a template loaded before the server's rate was known cannot keep 30 Hz
+    // ticks (4x too short at 120 Hz). At 30 Hz the stored retail value is returned.
+    int getTrackingDelayTick() const       { return tickrate::isRetailRate() ? m_trackingDelayTick : static_cast<int>(m_trackingDelay * tickrate::ticksPerSecondF()); }
 
     // [CHOSEN source wrapper, recovered effect] Retail's generated seek.targetType executor writes
     // +0x0C directly. Keeping that write behind a trivial setter lets the reconstructed console
@@ -564,9 +568,12 @@ public:
     float getMaxTargetDistance() const { return m_maxTargetDistance; }
     TargetType getTargetType() const { return m_targetType; }
     float getTrackingDelay() const { return m_trackingDelay; }
-    int getTrackingDelayTick() const { return m_trackingDelayTick; }
+    // [CHOSEN, not recovered] Off the retail rate the tick count is taken from the seconds at the live
+    // rate on every read, so a template loaded before the server's rate was known cannot keep 30 Hz
+    // ticks (4x too short at 120 Hz). At 30 Hz the stored retail value is returned.
+    int getTrackingDelayTick() const { return tickrate::isRetailRate() ? m_trackingDelayTick : static_cast<int>(m_trackingDelay * tickrate::ticksPerSecondF()); }
     float getReLockDelay() const { return m_reLockDelay; }
-    int getReLockDelayTick() const { return m_reLockDelayTick; }
+    int getReLockDelayTick() const { return tickrate::isRetailRate() ? m_reLockDelayTick : static_cast<int>(m_reLockDelay * tickrate::ticksPerSecondF()); }
     float getDirectionBonus() const { return m_directionBonus; }
 
     void setMaxTargetDistance(float value) { m_maxTargetDistance = value; }

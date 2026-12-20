@@ -182,6 +182,10 @@ public:
     // Deep-copies remaps and tuning after reset. Name and ID are retained by the destination.
     ControlMap& operator=(const ControlMap& other);
 
+    // [CHOSEN, not recovered] Returns true when axisId's current value (getAxisValue) was read from
+    // a mouse axis. Used by io::getPlayerInput for the tick-rate mouse scaling; not in retail.
+    bool isAxisValueFromMouse(int axisId) const;
+
     // The factory ClassManager::createInstance calls.
     // _ZN4dice3hfe2io10ControlMap6createEjPNS0_5IBaseE.
     static IBase* create(unsigned int iid, IBase* outer);

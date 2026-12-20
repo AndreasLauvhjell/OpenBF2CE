@@ -10,6 +10,7 @@
 #include "CameraShakeArithmetic.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../../Core/System.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] the spring-back per tick
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"                 // setViewMode's attested line 1171
 #include "../../../Core/EventManager.h"          // the client tail's postEvent
@@ -1783,9 +1784,12 @@ void Camera::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     const float oldY = m_currentRotation.y;
     const float oldZ = m_currentRotation.z;
 
-    m_currentRotation.x = oldX * 0.75f;                      // 25% off, every tick
-    m_currentRotation.y = oldY * 0.75f;
-    m_currentRotation.z = oldZ * 0.75f;
+    // [CHOSEN, not recovered] 25 % off per 30 Hz tick; tickrate::perTickFactor keeps the spring's
+    // time at other tick rates (exactly 0.75f at 30 Hz).
+    const float keep = tickrate::perTickFactor(0.75f);
+    m_currentRotation.x = oldX * keep;
+    m_currentRotation.y = oldY * keep;
+    m_currentRotation.z = oldZ * keep;
 
     const bool settled = fabsf(m_currentRotation.x - oldX) <= 1.1920929e-7f
                       && fabsf(m_currentRotation.y - oldY) <= 1.1920929e-7f

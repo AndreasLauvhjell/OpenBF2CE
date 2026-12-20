@@ -24,6 +24,7 @@
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {

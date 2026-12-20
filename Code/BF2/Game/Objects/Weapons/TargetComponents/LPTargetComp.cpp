@@ -33,6 +33,7 @@
 #include "../../../../Scene/Object/ObjectPredicator.h"
 #include "../../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {

@@ -2,6 +2,10 @@
 #include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "GameClient.h"
 #include "../PunkBuster/PbGlue.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+// [CHOSEN, not recovered] The BF2Audio engine counts its frames in 30 Hz ticks; this carries
+// the fraction when the simulation runs faster (tickrate::toRetailTicks).
+namespace { int s_soundRetailTickRemainder = 0; }
 #if !DEDICATED
 
 #include <cstddef>
@@ -181,7 +185,7 @@ GameClient::GameClient()
     , m_demoRecorder(0)                   // +0x140
     , m_paused(false)                     // +0x144
     , m_shutdownComplete(false)           // +0x145
-    , m_catchUpSteps(3)                   // +0x148
+    , m_catchUpSteps(tickrate::scaledRetailTicks(3))                   // +0x148
     , m_statsMonitor(0)                   // +0x14C
     , m_checksumContext(0)                // +0x150
     , m_commanderEnabled(true)            // +0x154 (a dword 1 - bytes +0x155..+0x157 are 0)
@@ -465,7 +469,7 @@ bool GameClient::update(int steps, float dt)
                     g_bfSound->update(steps, listener, velocity, false);   // PE +0x14
                 }
                 else
-                    g_bfSound->update(steps);                               // PE +0x18
+                    g_bfSound->update(tickrate::toRetailTicks(steps, s_soundRetailTickRemainder));                               // PE +0x18
             }
             frametiming::simLap(frametiming::SecSSound);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
         }
@@ -1079,10 +1083,18 @@ void GameClient::transmit(int steps, double delta)
     m_connection->m_timer1C -= static_cast<float>(delta);
     // BF2.exe 4D358E..4D359F calls 5B13D0. Its PE +118 is the connection type,
     // stored by 5B1380 before copying the six bandwidth values, not the ELF +118 ping double.
-    if (m_connection->m_timer1C <= 0.0f ||
-        (steps > 0 && m_connection->getConnectionType() != 0))
+    // [CHOSEN, not recovered] Retail sends when the timer has run out and then restarts it at a full
+    // interval, so the real interval is rounded up to whole frames: at 120 packets/s and 150-240 fps
+    // that aliases down to 60-80 packets/s. Away from 30 Hz the client instead sends once in every frame
+    // that simulated at least one tick, carrying all new actions: about one packet per tick at any
+    // frame rate at or above the tick rate. At 30 Hz the retail timer path is unchanged.
+    const bool sendNow = tickrate::isRetailRate()
+        ? m_connection->m_timer1C <= 0.0f || (steps > 0 && m_connection->getConnectionType() != 0)
+        : steps > 0;
+    if (sendNow)
     {
-        m_connection->m_timer1C = 1.0f / static_cast<float>(m_connection->m_dword14);
+        if (tickrate::isRetailRate())
+            m_connection->m_timer1C = 1.0f / static_cast<float>(m_connection->m_dword14);
         m_connection->transmitMsgs();                          // its bool is dropped here
         io::BitStream* const packet = m_connection->m_bitStream;   // PE +0x78
         const unsigned int bytes = (packet->m_highWaterBits >> 3) + ((packet->m_highWaterBits & 7) != 0 ? 1u : 0u);
@@ -1130,6 +1142,11 @@ void GameClient::setConnectionType(int type)
     m_connection->setConnectionType(static_cast<ConnectionType>(type));
     if (m_connection)
         m_connection->m_dword14 = static_cast<int>(static_cast<float>(row[0]));   // ..55, via the FPU
+    // [CHOSEN, not recovered] Away from 30 Hz the client sends one packet per tick (60 or 120 per second),
+    // so each packet carries one new action and the 3-action send window (a fixed wire field) keeps 3
+    // packets of redundancy.
+    if (m_connection && !tickrate::isRetailRate())
+        m_connection->m_dword14 = tickrate::ticksPerSecond();
     if (m_connection)
         m_connection->m_packetSizeOverride = row[2];
     io::networkManager->setInterpolationTime(row[4]);                          //   +0x50
@@ -1683,6 +1700,13 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
         WorldPref::resetTickCount(tick);
         buffer->popFront();
         const long long replayStart = frametiming::simStart();   // [CHOSEN, not recovered] openbf2.stats.frame sim split
+        // [CHOSEN, not recovered] Marks the re-simulation below (tickrate::predictionReplayActive) so
+        // visual-only state such as the wheel angle is not advanced again for the same tick.
+        struct ReplayScope
+        {
+            ReplayScope()  { tickrate::predictionReplayActive() = true; }
+            ~ReplayScope() { tickrate::predictionReplayActive() = false; }
+        } replayScope;
         io::networkManager->getDescriptor(networkableId);           // result discarded
 
         for (std::list<ActionBufferEntry>::const_iterator it = buffer->m_entries.begin();

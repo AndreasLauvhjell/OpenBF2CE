@@ -1,5 +1,6 @@
 // [INFERRED] Placement for the dedicated ELF's traversal expressions.
 #pragma once
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../../../Platform/X87Compat.h"
 #include "../../../Math/Vec3.h"
 #if DEDICATED && !defined(_MSC_VER)
@@ -89,9 +90,9 @@ inline Vec3 ziplinePosition(const Vec3& a,const Vec3& b,float state)
 // ELF 081CBC2C..081CBC5D: differences are not narrowed before scaling.
 inline Vec3 rotationalSpeed(const Vec3& current,const Vec3& previous)
 {
-    return {store(mul(sub(wide(current.x),wide(previous.x)),wide(0.033333335f))),
-            store(mul(sub(wide(current.y),wide(previous.y)),wide(0.033333335f))),
-            store(mul(sub(wide(current.z),wide(previous.z)),wide(0.033333335f)))};
+    return {store(mul(sub(wide(current.x),wide(previous.x)),wide(tickrate::tickSeconds()))),
+            store(mul(sub(wide(current.y),wide(previous.y)),wide(tickrate::tickSeconds()))),
+            store(mul(sub(wide(current.z),wide(previous.z)),wide(tickrate::tickSeconds())))};
 }
 } } } }
 #endif

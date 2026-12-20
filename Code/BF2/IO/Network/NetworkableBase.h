@@ -25,6 +25,13 @@ public:
     // Returns true when the update being made room for must be absolute rather than a delta.
     bool makeRoomForNextUpdate(bool ghostActive);
 
+    // [CHOSEN, not recovered] makeRoomForNextUpdate over a ring of `depth` records (a power of two)
+    // instead of the shipped 4. The object networkables whose remote copies interpolate pass
+    // tickrate::netRecordRingDepth() so the ring covers the same time at every tick rate; with
+    // depth 4 it is exactly makeRoomForNextUpdate. Networkables with their own fixed 4-slot
+    // buffers (Player, ScoreManager, SpawnGroup) keep calling the shipped form.
+    bool makeRoomForNextUpdateInRing(bool ghostActive, int depth);
+
     // These override pure INetworkable policy hooks at their inherited slots. The other eight pure
     // slots remain abstract here and are implemented by each concrete networkable.
     virtual unsigned int getGhostStateMask() const;      // +0x28

@@ -7,6 +7,7 @@
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick windows counted at 30 Hz
 #if !DEDICATED
 #include "HudBlinker.h"
 #include "BF2HudManager.h"
@@ -781,15 +782,15 @@ void HudVehicleInformation::updateProximity(float)
     }
 
     setCloseToMedic(!player->getIsGivingAbility() && !player->getIsRepairing()
-                    && player->getHealRepairedAtTick() + 15u
+                    && player->getHealRepairedAtTick() + static_cast<unsigned>(tickrate::scaledRetailTicks(15))
                            > static_cast<unsigned>(WorldPref::getTickCount()));
 
     setCloseToRepair(m_field293 && !player->getIsGivingAbility() && player->getIsRepairing()
-                     && player->getHealRepairedAtTick() + 15u
+                     && player->getHealRepairedAtTick() + static_cast<unsigned>(tickrate::scaledRetailTicks(15))
                             > static_cast<unsigned>(WorldPref::getTickCount()));
 
     setCloseToAmmo(!changed && !player->getIsGivingReplenish()
-                   && player->getGaveAmmoAtTick() + 15u
+                   && player->getGaveAmmoAtTick() + static_cast<unsigned>(tickrate::scaledRetailTicks(15))
                           > static_cast<unsigned>(WorldPref::getTickCount()));
 }
 

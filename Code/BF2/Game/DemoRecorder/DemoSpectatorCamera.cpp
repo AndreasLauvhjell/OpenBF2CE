@@ -29,6 +29,7 @@
 #include <cmath>                              // fmodf
 #include <cstring>                            // memset
 #include <string>
+#include "../../IO/Input/MouseTickScale.h"   // [CHOSEN, not recovered] mouse-look tick scaling
 
 namespace dice {
 namespace hfe {
@@ -390,8 +391,10 @@ void DemoSpectatorCamera::handleFollowInput(const io::PlayerInput& input, float 
         return;
     }
 
-    const float lookY    = mappedInput(input, io::PIMouseLookY);
-    const float lookX    = mappedInput(input, io::PIMouseLookX);
+    // [CHOSEN, not recovered] One tick's mouse counts turned as a level (x deltaTime): scaled by
+    // rate / 30 like every mouse-level reader (IO/Input/MouseTickScale.h). 1.0f at 30 Hz.
+    const float lookY    = mappedInput(input, io::PIMouseLookY) * io::mousetick::mouseLookScale(io::PIMouseLookY, false);
+    const float lookX    = mappedInput(input, io::PIMouseLookX) * io::mousetick::mouseLookScale(io::PIMouseLookX, false);
     const float throttle = mappedInput(input, io::PIThrottle);
     const float lie      = mappedInput(input, io::PILie);
     const float crouch   = mappedInput(input, io::PICrouch);

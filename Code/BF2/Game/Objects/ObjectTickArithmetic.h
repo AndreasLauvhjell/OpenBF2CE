@@ -1,5 +1,6 @@
 // Native dedicated object expressions and their observed store boundaries.
 #pragma once
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../../Platform/X87Compat.h"
 #if DEDICATED && !defined(_MSC_VER)
 namespace dice { namespace hfe { namespace world { namespace object_tick_arithmetic {
@@ -7,7 +8,7 @@ using namespace bf2x87;
 // ELF 081B9564..081B956D / 081BB4B5..081BB4BE: FDIV/FSTP use x87 rounding.
 inline float depotPhase(int draw)
 {
-    return store(div(wide(draw%30),wide(30)));
+    return store(div(wide(draw%tickrate::ticksPerSecond()),wide(tickrate::ticksPerSecondF())));
 }
 // ELF 0816EC27..0816EC46: the non-popping counter store precedes live tests.
 inline Real capture(float rate,float dt,float previous,float& stored)
@@ -27,7 +28,7 @@ inline float flagHeight(float counter,float low,float high,float height)
 // ELF 081C0886..081C08BA: zero-extended tick loads; only the deadline is stored.
 inline float targetDeadline(float delay,unsigned int emptySince)
 {
-    return store(add(mul(wide(delay),wide(30)),wide(emptySince)));
+    return store(add(mul(wide(delay),wide(tickrate::ticksPerSecondF())),wide(emptySince)));
 }
 inline bool targetExpired(unsigned int now,float deadline)
 {

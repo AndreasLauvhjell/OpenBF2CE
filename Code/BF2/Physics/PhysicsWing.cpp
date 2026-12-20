@@ -16,6 +16,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"              // the object's +0x04 flags word
 #include "../Game/Utility/Vars.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -201,7 +202,7 @@ void PhysicsWing::updatePhysics(float)                                          
     {
         if (m_startTick == -1)                                                       // +0x230
         {
-            m_startTick = static_cast<int>(30.0f * m_template->m_startDelay
+            m_startTick = static_cast<int>(tickrate::ticksPerSecondF() * m_template->m_startDelay
                                            + static_cast<float>(WorldPref::getTickCount()));
             return;
         }

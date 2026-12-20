@@ -26,6 +26,7 @@
 #include "../../../Utility/Vars.h"                      // the five detonation console tunables
 #include "../../../IGameLogic.h"
 #include "../../../../Core/System.h"
+#include "../../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 #include "../../../../Math/Mat4.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../../../../Platform/FloatPrecision.h"
@@ -461,12 +462,14 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                  "tickFresh=%d materialPtr=%d node=%d",
                  projectile->getTemplate()->getName().c_str(), hasExplosion() ? 1 : 0,
                  explosionMaterial, collisionType, m_template->getUseMMOnEndEffect() ? 1 : 0,
-                 tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) ? 1 : 0,
+                 tick + static_cast<unsigned int>(tick_window_settings::window(10))
+                         >= static_cast<unsigned int>(WorldPref::getTickCount()) ? 1 : 0,
                  material ? 1 : 0, node ? 1 : 0);
 
     // NaN depth passes the effect gate.
     if (m_template->getUseMMOnEndEffect() &&
-        tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) &&
+        tick + static_cast<unsigned int>(tick_window_settings::window(10))
+                >= static_cast<unsigned int>(WorldPref::getTickCount()) &&
         (material->getHasWaterPhysics() || !(node->getUnderWater() > 0.5f)))
     {
         Vec3 impactPosition = position;

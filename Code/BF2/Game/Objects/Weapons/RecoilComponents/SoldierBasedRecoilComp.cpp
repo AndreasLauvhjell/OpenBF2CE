@@ -14,6 +14,11 @@
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/RandomSample.h"
 #include "../../../../Core/System.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] recoil graph by time
+#include "../../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
+#include "../../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
+#include "../../IPlayer.h"                         // [TEMP] the log's human occupant
+#include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // [TEMP]
 #include "../../../IGame.h"
 #include "../../../../IO/Stream/IStream.h"
 
@@ -89,6 +94,24 @@ float sampleDistribution(const RandomDistribution& distribution, Random& random)
         result = -result;
 #endif
     return result;
+}
+
+// [TEMP] [CHOSEN, not recovered] One BF2_LOG_RECOILKICK line for a human holder of the weapon.
+// [RETIRE-WHEN: recoil-first-frame-verified]
+void traceRecoil(IObject* weapon, unsigned int startTick, bool restored, float force, float pitch)
+{
+    if (pitch == 0.0f || !recoil_settings::aimReadActive() || !temprecoilkick::enabled())
+        return;
+    IObject* const holder = weapon->getParent();
+    if (!holder)
+        return;
+    IPlayerControlObject* const pco =
+        static_cast<IPlayerControlObject*>(holder->queryInterface(IID_IPlayerControlObject));
+    IPlayer* const player = pco ? pco->getOccupingPlayer() : 0;
+    if (!player || player->getIsAIPlayer())
+        return;
+    temprecoilkick::line(isDedicated(), WorldPref::getTickCount(), restored,
+                         WorldPref::getTickCount() - static_cast<int>(startTick), force, pitch);
 }
 
 } // anonymous namespace
@@ -223,7 +246,14 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
     const int sentinel = (m_currentRecoilIndex + 1) % 10;
     if (index != sentinel)
     {
-        while (tickAtRetailIndex(index) > static_cast<unsigned int>(WorldPref::getTickCount()))
+        // [CHOSEN, not recovered] The aim read also skips a shot of the current tick. Retail skips only
+        // future entries, so a shot fired before the read (the first shot of a trigger pull, and a replayed
+        // tick of a later shot on a client) moved the aim by the newest graph sample. Now every shot first
+        // moves the aim one tick after it was fired, on the server and in replay.
+        const bool aimRead = recoil_settings::aimReadActive();
+        while (tickAtRetailIndex(index) > static_cast<unsigned int>(WorldPref::getTickCount())
+               || (aimRead
+                   && tickAtRetailIndex(index) == static_cast<unsigned int>(WorldPref::getTickCount())))
         {
             --index;
             if (index < 0)
@@ -233,6 +263,48 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
         }
         if (index != sentinel)
             startTick = tickAtRetailIndex(index);
+    }
+
+    // [CHOSEN, not recovered] openbf2.sv.recoil.firstFrameKickRestored 1 (Core/RecoilSettings.h): the newest
+    // graph sample, which the aim read never reaches, is added to the first aim read of every shot. The weapon
+    // animation can read in the shot's own tick; it then gets nothing, so it is not counted twice there.
+    const bool kickRestored = recoil_settings::firstFrameKickRestored();
+    if (kickRestored && static_cast<unsigned int>(WorldPref::getTickCount()) == startTick)
+        return 0.0f;
+    const bool tracePitch = recoil == m_pitchRecoil;                     // [TEMP]
+
+    // [CHOSEN, not recovered] The recoil graph (recoil.recoilGraph*) is content tuned in 30 Hz ticks:
+    // one sample per tick, each an increment to the view angle, restarted by every shot (only the newest
+    // shot drives it). Away from 30 Hz each retail sample is held for the same time it lasts at 30 Hz
+    // (index from the elapsed time in 30 Hz ticks, rounded down) and every per-tick increment is scaled
+    // by 30 / rate, so a shot - or the part of it before the next shot restarts the graph - kicks by
+    // the same total. The retail cutoff (no sample once (size - 1) retail ticks have passed, so index 0
+    // never plays) is kept in time units. At 30 Hz the retail path below runs unchanged.
+    if (!tickrate::isRetailRate())
+    {
+        const std::vector<float>& graph = getRecoilVector();
+        // [CHOSEN, not recovered] The soldier reads the recoil before the weapon fires in a tick, so retail
+        // first reads a shot one tick later (elapsed 1: graph sample size-2, never size-1 in full auto). That
+        // first read lies one retail tick after the shot, not one short tick: the elapsed time is shifted
+        // by (1 - 30 / rate) retail ticks, so the k-th short tick after the shot maps to retail
+        // elapsed (k - 1) x 30 / rate + 1. Without it a 120 Hz shot also played the biggest sample
+        // (full-auto recoil measured 1.6-1.9x the 30 Hz amount, 2026-11-14).
+        const float elapsedRetail =
+            static_cast<float>(WorldPref::getTickCount() - static_cast<int>(startTick))
+            * tickrate::retailTickScale() + (1.0f - tickrate::retailTickScale());
+        const float last = static_cast<float>(graph.size()) - 1.0f;
+        if (elapsedRetail < 0.0f || elapsedRetail >= last)
+            return 0.0f;
+        const std::size_t index = graph.size() - 1u - static_cast<std::size_t>(elapsedRetail);
+        float sample = graph[index];
+        // The whole first retail tick carries the restored sample, so its 30 / rate parts add up to one.
+        if (kickRestored && elapsedRetail < 2.0f)
+            sample += graph[graph.size() - 1u];
+        const float scaled = static_cast<GenericFireArm*>(m_initObject)->getDevMod()
+                           * (recoil * sample * tickrate::retailTickScale());
+        if (tracePitch)                                                  // [TEMP]
+            traceRecoil(m_initObject, startTick, kickRestored, recoil, scaled);
+        return scaled;
     }
 
     if (static_cast<unsigned int>(WorldPref::getTickCount())
@@ -250,7 +322,9 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
 
     const std::size_t vectorIndex = getRecoilVector().size()
                                   - static_cast<std::size_t>(elapsed) - 1u;
-    const float graphedRecoil = recoil * getRecoilVector()[vectorIndex];
+    float graphedRecoil = recoil * getRecoilVector()[vectorIndex];
+    if (kickRestored && elapsed == 1)                       // [CHOSEN, not recovered]
+        graphedRecoil += recoil * getRecoilVector()[getRecoilVector().size() - 1u];
     // The scale is the firearm's getDevMod (always 1.0), not its zoom mouse-speed modifier.
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x0827D334..0x0827D347 stores the graph product before
@@ -258,7 +332,10 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
     return bf2x87::mul(bf2x87::wide(static_cast<GenericFireArm*>(m_initObject)->getDevMod()),
                        bf2x87::wide(graphedRecoil));
 #else
-    return static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
+    const float result = static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
+    if (tracePitch)                                                      // [TEMP]
+        traceRecoil(m_initObject, startTick, kickRestored, recoil, result);
+    return result;
 #endif
 }
 

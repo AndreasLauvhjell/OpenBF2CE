@@ -21,6 +21,7 @@
 #include "../../Utility/Vars.h"                 // cam-slow / cam-normal / cam-fast
 #include <cmath>                                // sqrt / fabs - the re-orthonormalisation
 #include "../../../IO/Input/PlayerInput.h"      // handlePlayerInput reads input 9                 // the five IIDs queryInterface answers, CID_FreeCameraNetworkable
+#include "../../../IO/Input/MouseTickScale.h"   // [CHOSEN, not recovered] free-camera look scaling
 #include "../../../Scene/Object/ObjectUtil.h"  // setNetworkableComp
 #include "../../../Scene/Object/PlayerManager.h"   // playerManager - handleUpdate's spectate target
 #include "../../IGame.h"                       // game - handleUpdate's server gate
@@ -701,8 +702,11 @@ void FreeCamera::handlePlayerInputDefault(IPlayer* /*player*/, const io::PlayerI
          (!gameServer || gameLogic->getGameStatus() != 4)))
         return;
 
-    const float lookY   = inputAxis(input, io::PIMouseLookY);
-    const float lookX   = inputAxis(input, io::PIMouseLookX);
+    // [CHOSEN, not recovered] The look axes hold one tick's mouse counts and are turned as a level
+    // (x deltaTime x 100): at a higher tick rate a tick holds fewer counts, so they are scaled by
+    // rate / 30 as every other mouse-level reader (IO/Input/MouseTickScale.h). 1.0f at 30 Hz.
+    const float lookY   = inputAxis(input, io::PIMouseLookY) * io::mousetick::mouseLookScale(io::PIMouseLookY, false);
+    const float lookX   = inputAxis(input, io::PIMouseLookX) * io::mousetick::mouseLookScale(io::PIMouseLookX, false);
     const float strafe  = inputAxis(input, io::PIYaw);
     const float forward = inputAxis(input, io::PIThrottle);
 

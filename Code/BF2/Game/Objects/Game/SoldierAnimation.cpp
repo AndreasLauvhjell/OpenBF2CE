@@ -55,6 +55,7 @@
 #include "VisualUpdateBatch.h"                                 // openbf2.mt.animJobs
 #endif
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] visual recoil scale
 
 namespace dice {
 namespace hfe {
@@ -1341,13 +1342,17 @@ void Soldier::updateFirstPersonAnimations(float dt)
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x081B4124..0x081B418B: recoil*dt and the three spring
     // products stay live through their displacement additions.
-    const auto recoil=bf2x87::mul(getRecoilExtended(true),bf2x87::wide(dt));
+    // [CHOSEN, not recovered] Divided by the tick scale, as in the other arm (1.0 at 30 Hz).
+    const auto recoil=bf2x87::div(bf2x87::mul(getRecoilExtended(true),bf2x87::wide(dt)),
+                                  bf2x87::wide(tickrate::retailTickScale()));
     const auto springX=bf2x87::add(bf2x87::mul(bf2x87::wide(spring.fire.x),recoil),bf2x87::wide(displacement.x));
     displacement.x=bf2x87::store(springX);
     displacement.y=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(spring.fire.y),recoil),bf2x87::wide(displacement.y)));
     displacement.z=bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wide(spring.fire.z),recoil),bf2x87::wide(displacement.z)));
 #else
-    const float recoil = getPitchRecoil() * dt;
+    // [CHOSEN, not recovered] getPitchRecoil is a per-tick increment, scaled by 30 / rate away from 30 Hz;
+    // dividing by that scale keeps this visual spring kick as at 30 Hz. 1.0 at 30 Hz.
+    const float recoil = getPitchRecoil() * dt / tickrate::retailTickScale();
     displacement.x += spring.fire.x * recoil;
     displacement.y += spring.fire.y * recoil;
     displacement.z += spring.fire.z * recoil;

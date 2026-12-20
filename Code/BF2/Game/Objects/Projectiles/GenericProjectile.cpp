@@ -13,6 +13,8 @@
 // [CHOSEN, not recovered] Native static geometry tables retain PE slot order.
 #include "../../../Geom/NativeGeometrySlots.h"
 #endif
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] stopped-projectile threshold
+#include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 
 #include <cfloat>                                   // FLT_EPSILON
 #include <cfenv>
@@ -639,15 +641,25 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         const auto dz = bf2x87::sub(bf2x87::wide(position.z),bf2x87::wide(m_vec210.z));
         const float distanceSquared = bf2x87::store(bf2x87::add(bf2x87::add(
             bf2x87::mul(dx,dx),bf2x87::mul(dy,dy)),bf2x87::mul(dz,dz)));
-        const bool stopped = bf2x87::quietGreater(bf2x87::mul(
-            bf2x87::wide(getDetonateAfterProjectileStoppedMinSpeed()),bf2x87::wide(dt)),
-            bf2x87::wide(distanceSquared));
+        // [CHOSEN, not recovered] Off 30 Hz the same speed threshold as at 30 Hz (see the other arm).
+        const bool stopped = tickrate::isRetailRate()
+            ? bf2x87::quietGreater(bf2x87::mul(
+                bf2x87::wide(getDetonateAfterProjectileStoppedMinSpeed()),bf2x87::wide(dt)),
+                bf2x87::wide(distanceSquared))
+            : getDetonateAfterProjectileStoppedMinSpeed() * tickrate::kRetailTicksPerSecondF * dt * dt
+                > distanceSquared;
 #else
         const float dx = position.x - m_vec210.x;
         const float dy = position.y - m_vec210.y;
         const float dz = position.z - m_vec210.z;
         const float distanceSquared = dx * dx + dy * dy + dz * dz;
-        const bool stopped = getDetonateAfterProjectileStoppedMinSpeed() * dt > distanceSquared;
+        // [CHOSEN, not recovered] Retail compares one tick of travel squared with minSpeed * dt, which is
+        // only a speed threshold (speed^2 < minSpeed * 30) at 30 Hz. Away from 30 Hz the same speed
+        // threshold is kept: distance^2 < minSpeed * 30 * dt^2. Unchanged at 30 Hz.
+        const float stopThreshold = tickrate::isRetailRate()
+            ? getDetonateAfterProjectileStoppedMinSpeed() * dt
+            : getDetonateAfterProjectileStoppedMinSpeed() * tickrate::kRetailTicksPerSecondF * dt * dt;
+        const bool stopped = stopThreshold > distanceSquared;
 #endif
         if (stopped && !getDetonate())
         {
@@ -936,7 +948,7 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
                 const bool moving = speedMagnitude > 1.0f;
 #endif
                 if (moving
-                    && m_tick1C8 + 10 < static_cast<int>(WorldPref::getTickCount()))
+                    && m_tick1C8 + tick_window_settings::window(10) < static_cast<int>(WorldPref::getTickCount()))
                 {
                     m_dword1C4 = 0;
                     const float* const transform = getAbsoluteTransformation().m;

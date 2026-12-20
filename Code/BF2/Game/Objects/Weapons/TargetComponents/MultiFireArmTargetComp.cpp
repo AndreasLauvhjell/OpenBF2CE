@@ -21,6 +21,7 @@
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/PlayerManager.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -108,7 +109,7 @@ void MultiFireArmTargetComp::updateComponent(float, unsigned int)
             if (target->getTargetActive())
             {
                 if (m_acquiredFeedbackPending
-                    && m_targetChangeTick + 35 < WorldPref::getTickCount())
+                    && m_targetChangeTick + tickrate::scaledRetailTicks(35) < WorldPref::getTickCount())
                 {
                     if (player == playerManager->getLocalHumanPlayer()
                         && !player->getIsAIPlayer())

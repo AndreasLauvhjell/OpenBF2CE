@@ -25,6 +25,9 @@
 #include "../IObjectComponent.h"                             // the wind affector / armor component words
 #include "../IWindAffector.h"                                // setIsActive (+0x40)
 #include "../ObjectLayoutAccess.h"                          // +0x3C armorComponent, +0x44 physicsNode
+#include "../../../Core/SimulationTickRate.h"                // [CHOSEN, not recovered] mouse amounts per tick
+#include "../IPlayer.h"                                     // [CHOSEN, not recovered] getIsAIPlayer - mouse amounts are human input only
+#include "../../../IO/Input/MouseTickScale.h"                   // [CHOSEN, not recovered] mouse scaling rules
 
 namespace dice {
 namespace hfe {
@@ -46,12 +49,15 @@ namespace {
     // non-car branch) index it 1..5; index 0 is never read (a denormal in the image).
     const float g_gearRatios[6] = { 0.0f, 4.0f, 2.0f, 1.5f, 1.25f, 1.0f };
 
-    inline float readEngineMappedInput(const io::PlayerInput& input, io::PlayerInputMap map)
+    inline float readEngineMappedInput(const io::PlayerInput& input, io::PlayerInputMap map, bool aiPlayer)
     {
         const int index = static_cast<int>(map);
         if (index > 63)
             return 0.0f;
-        return ((input.mappingFlags >> index) & 1ull) ? input.inputs[index] : 0.0f;
+        const float value = ((input.mappingFlags >> index) & 1ull) ? input.inputs[index] : 0.0f;
+        // [CHOSEN, not recovered] A mouse-look axis holds per-tick mouse counts, read here as a level;
+        // the scaling rules live in IO/Input/MouseTickScale.h (1.0f at 30 Hz).
+        return value * io::mousetick::mouseLookScale(map, aiPlayer);
     }
 
     // Client feedback is reached only through IGameClient. Armor message 24 marks wreckage while the armor is sending its transition.
@@ -277,14 +283,15 @@ void EngineBase::accumulate(IPlayer*, Vec3& input, float dt)
 void EngineBase::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
                                    float dt, unsigned int)
 {
+    const bool aiPlayer = !tickrate::isRetailRate() && player && player->getIsAIPlayer();   // [CHOSEN, not recovered]
     if (m_engineRunning == true && !m_wrecked)
     {
-        m_rotationInput.x = readEngineMappedInput(input, m_template->getInputToYaw());
-        m_rotationInput.y = readEngineMappedInput(input, m_template->getInputToPitch());
-        m_rotationInput.z = readEngineMappedInput(input, m_template->getInputToRoll());
+        m_rotationInput.x = readEngineMappedInput(input, m_template->getInputToYaw(), aiPlayer);
+        m_rotationInput.y = readEngineMappedInput(input, m_template->getInputToPitch(), aiPlayer);
+        m_rotationInput.z = readEngineMappedInput(input, m_template->getInputToRoll(), aiPlayer);
 
         if (m_template->m_remoteEngineInput != io::PINone)
-            m_rotationInput.x = readEngineMappedInput(input, m_template->m_remoteEngineInput);
+            m_rotationInput.x = readEngineMappedInput(input, m_template->m_remoteEngineInput, aiPlayer);
 
         if (m_template->getAccumulate() != 0.0f)
             accumulate(player, m_rotationInput, dt);

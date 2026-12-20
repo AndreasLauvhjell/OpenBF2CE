@@ -104,6 +104,7 @@
 #include "../Objects/Game/TriggerManager.h"
 #include "../Objects/Game/TriggerableManager.h"
 #include "../Utility/BuildNrUtil.h"          // getBF2Version's build stamp
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -622,8 +623,12 @@ void Game::failedExitVehicle(int playerId)
 
     // Both tick loads are interpreted unsigned. Retail stores the sum as float
     // before comparing, without wrapping the addition at UINT_MAX.
-    const float retryAtTick =
-        static_cast<float>(static_cast<double>(player->getFailedExitAtTick()) + 90.0);
+    // [CHOSEN, not recovered] Retail adds 90 ticks (ds:0x899D5C, BF2.exe 0x00440E7E), 3 s at
+    // 30 Hz. The count is scaled to the tick rate, else the refusal sound could repeat after a
+    // quarter of the time at 120 Hz.
+    const float retryAtTick = static_cast<float>(
+        static_cast<double>(player->getFailedExitAtTick())
+        + static_cast<double>(tickrate::scaledRetailTicks(90)));
     if (!(static_cast<double>(static_cast<unsigned int>(WorldPref::getTickCount())) > retryAtTick))
         return;
 
@@ -634,7 +639,10 @@ void Game::failedExitVehicle(int playerId)
     // BF2.exe 0x00440EF1: this seed is local to each refusal; global Rand is untouched.
     Random random;
     random.m_seed = static_cast<unsigned int>(playerId) & 0x7FFFFFFFu;
-    const int backoff = static_cast<int>(failedExitRandomRange(random, 0.0f, 1.5f) * 30.0f);
+    // [CHOSEN, not recovered] Retail turns the seconds into ticks with 30.0f (ds:0x899D44,
+    // BF2.exe 0x00440F0B); the tick rate keeps the backoff the same time.
+    const int backoff = static_cast<int>(
+        failedExitRandomRange(random, 0.0f, 1.5f) * tickrate::ticksPerSecondF());
     player->setFailedExitAtTick(static_cast<unsigned int>(WorldPref::getTickCount()) - backoff);
 #endif
 }

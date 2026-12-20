@@ -4,6 +4,7 @@
 // been read in both shipped ports.
 
 #include "CarEngine.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick engine factors
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/EngineArithmetic.h"
 #include "../../../Physics/ResponseArithmetic.h"
@@ -144,7 +145,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
 
     float inertia = *g_engineInertia2;
     if (m_byte1DC == true)
-        m_input *= 0.9f;
+        m_input *= tickrate::perTickFactor(0.9f);   // [CHOSEN] per 30 Hz tick
 
     if (!signedLowByteIsNegative(m_template->getEngineType())
         && !(std::fabs(m_gearChangeRatio - 1.0f)
@@ -155,7 +156,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
 
     if (std::fabs(m_rotationInput.z) < 0.05f)
         inertia = *g_engineInertia3;
-    m_input *= inertia;
+    m_input *= tickrate::perTickFactor(inertia);   // [CHOSEN] engine-inertia2/3 are per 30 Hz tick
 #endif
 }
 
@@ -334,7 +335,9 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
 #else
                 const Real factor = bf2x87::div(bf2x87::div(numerator, denominator), 600.0f);
 #endif
-                nextInput = add(m_input, mul(sub(nextRotationalInput, averageRpm), factor));
+                // [CHOSEN, not recovered] engine-inertia is a per-tick blend step tuned at 30 Hz (scale 1 there).
+                nextInput = add(m_input, mul(mul(sub(nextRotationalInput, averageRpm), factor),
+                                             tickrate::retailTickScale()));
 #if !DEDICATED || defined(_WIN32)
                 nextInput = wide(clampFloat(store(nextInput), -1.0f, 1.0f));
 #else
@@ -369,9 +372,12 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
 #endif
     if (m_template->m_heatIncrement > 0.0f)
     {
-        const Real heated = add(mul(m_template->m_heatIncrement, bf2x87::abs(nextInput)), m_heat);
+        // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz
+        // (the scale is exactly 1 there).
+        const Real heated = add(mul(mul(m_template->m_heatIncrement, bf2x87::abs(nextInput)),
+                                    tickrate::retailTickScale()), m_heat);
         m_heat = store(heated);
-        const Real heat = sub(heated, m_template->m_coolingFactor);
+        const Real heat = sub(heated, mul(m_template->m_coolingFactor, tickrate::retailTickScale()));
         m_heat = store(heat);
         if (heat >= wide(1.0f))
         {

@@ -12,6 +12,16 @@
 #include "../../../Core/SettingsRepostitory.h" // settings->boolGet("GSDebugNetwork")
 #include "../../../Core/Ids.h"                // IID_IBase / IID_INetServer
 #include <cstring>                           // getServerAddress - memset / strlen
+#include "OpenBF2Connect.h"                  // [CHOSEN, not recovered] connect marker + tick rate
+#include "../../../Core/SimulationTickRate.h" // [CHOSEN, not recovered] the server's tick rate
+#include <cstdio>
+#include <set>
+
+namespace {
+// [CHOSEN, not recovered] Connection ids whose connect request carried the OpenBF2 marker; their
+// connect accept gets the tick-rate extension. Set or cleared on every request before the accept.
+std::set<int> s_openbf2Connections;
+}
 
 // [PLATFORM] Wall-clock timestamps use gettimeofday on Unix and file time on Windows.
 #if defined(_WIN32)
@@ -709,10 +719,25 @@ unsigned int NetServer::handleConnectRequest()
         return 9;
     }
 
+    // [CHOSEN, not recovered] The optional OpenBF2 marker after the six retail fields.
+    unsigned int clientRates = 0;
+    const bool openbf2Client = openbf2_connect::readRequest(m_bitStreamIn, clientRates);
+    m_bitStreamIn->clearError();
+
     if (isPbSvEnabled() && !clientHasPb)
     {
         sendConnectDenied(31);
         return 31;
+    }
+
+    // [CHOSEN, not recovered] Away from 30 Hz only a client that supports this server's tick rate
+    // can play: a retail client would run its own simulation at 30 Hz. It gets the wrong-mod denial
+    // with a readable text instead of the mod directory.
+    if (!tickrate::isRetailRate()
+        && (!openbf2Client || !(clientRates & openbf2_connect::rateBit(tickrate::ticksPerSecond()))))
+    {
+        sendConnectDeniedTickRate();
+        return 36;
     }
 
     if (compareIgnoreCase(settings->stringGet(std::string("GSModDirectory"),
@@ -760,6 +785,7 @@ unsigned int NetServer::handleConnectRequest()
         existing->m_handshakeState = 1;
         m_listenSocket2->setPeerAddress(peerAddress);
         existing->m_handshakeStampMs = m_time + elapsedMsSinceInit();
+        if (openbf2Client) s_openbf2Connections.insert(existingId); else s_openbf2Connections.erase(existingId);
         sendConnectAccept(existingId);
         return 0;
     }
@@ -835,6 +861,7 @@ unsigned int NetServer::handleConnectRequest()
         if (m_reservedPasswordSize > 0 && reservedOk)
             c->m_hasReservedSlot = true;                    // _closeConnection gives it back
 
+        if (openbf2Client) s_openbf2Connections.insert(connectionId); else s_openbf2Connections.erase(connectionId);
         sendConnectAccept(connectionId);
         return 0;
     }
@@ -989,6 +1016,10 @@ unsigned int NetServer::sendConnectAccept(int connectionId)
     unsigned int pb = isPbSvEnabled() ? 1u : 0u;
     m_bitStreamOut->writeBits(&pb, 1);
 
+    // [CHOSEN, not recovered] The tick rate, only for a client that sent the OpenBF2 marker.
+    if (s_openbf2Connections.count(connectionId))
+        openbf2_connect::writeAccept(m_bitStreamOut, tickrate::ticksPerSecond());
+
     if (m_bitStreamOut->hasError())
     {
         m_bitStreamOut->clearError();
@@ -996,6 +1027,36 @@ unsigned int NetServer::sendConnectAccept(int connectionId)
     }
 
     m_listenSocket2->setPeerAddress(c->getPeerAddress());
+
+    unsigned int bytes = m_bitStreamOut->m_highWaterBits >> 3;
+    if ((m_bitStreamOut->m_highWaterBits & 7) != 0)
+        ++bytes;
+    return m_listenSocket2->send(m_packetOutBuffer, bytes) ? 0u : 6u;
+}
+
+// [CHOSEN, not recovered] Refuses a client that cannot run this server's tick rate: the wrong-mod
+// denial (36), whose 32-byte text the client shows, carries "OpenBF2 <rate> Hz server" instead of
+// the mod directory. Returns zero on success, 6 on send failure, or 9 on serialization failure.
+unsigned int NetServer::sendConnectDeniedTickRate()
+{
+    m_bitStreamOut->setBuffer(m_packetOutBuffer, 0x5C1u);
+    m_bitStreamOut->setBitSize(0);
+    writeBasicHeader(m_bitStreamOut, m_byte46C, 3);
+
+    unsigned int r = 36u;
+    m_bitStreamOut->writeBits(&r, 32);
+    unsigned int wrongMod = 1u;
+    m_bitStreamOut->writeBits(&wrongMod, 1);
+    char text[32];
+    std::memset(text, 0, sizeof(text));
+    std::snprintf(text, sizeof(text), "OpenBF2 %d Hz server", tickrate::ticksPerSecond());
+    m_bitStreamOut->writeBits(text, 256);
+
+    if (m_bitStreamOut->hasError())
+    {
+        m_bitStreamOut->clearError();
+        return 9;
+    }
 
     unsigned int bytes = m_bitStreamOut->m_highWaterBits >> 3;
     if ((m_bitStreamOut->m_highWaterBits & 7) != 0)

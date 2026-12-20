@@ -3,6 +3,7 @@
 #include "LatencyCompensation.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Utility/Vars.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -19,6 +20,9 @@ namespace world {
 // ds:0x898BA84 - the shipped static-init stores 1: lag compensation is on by default.
 bool LatencyCompensation::m_isEnabled = true;
 
+// [CHOSEN, not recovered] openbf2.sv.latencyCompExtra; 0 = retail.
+float LatencyCompensation::m_extraLatency = 0.0f;
+
 namespace {
 // _Z41__static_initialization_and_destruction_0ii_378 @ 0x835C6B0 registers the
 // complete latency-compensation family in this order.  Keeping the otherwise-unread handles here
@@ -27,7 +31,7 @@ int*   const g_useClientWindow = Vars::getInt("phy-latencyComp-useClientWindow",
 int*   const g_useInput = Vars::getInt("phy-latencyComp-useInput", 1);               // +0x454
 int*   const g_useRenderAhead = Vars::getInt("phy-latencyComp-useRenderAhead", 0);   // +0x458
 float* const g_maxRenderAheadTime =
-    Vars::getFloat("phy-latencyComp-maxRenderAheadTime", 0.033333335f);               // +0x45C
+    Vars::getFloat("phy-latencyComp-maxRenderAheadTime", tickrate::kRetailTickSeconds);               // +0x45C
 float* const g_pingFactor = Vars::getFloat("phy-latencyComp-pingFactor", 0.5f);       // +0x460, used
 float* const g_defaultLatency = Vars::getFloat("phy-latencyComp-default", 0.05f);    // +0x464, used
 float* const g_maxLatency = Vars::getFloat("phy-latencyComp-max", 0.3f);             // +0x468, used
@@ -101,6 +105,7 @@ bf2x87::Real LatencyCompensation::getLatencyLive(IPlayer* player)
                 const uint32_t interpolation=player->getInterpolationTime();
                 latency=add(wide(saved),mul(wide(interpolation),wide(0.001f)));
             } else latency=add(latency,wide(*g_defaultLatency));
+            latency=add(latency,wide(m_extraLatency));   // [CHOSEN, not recovered] openbf2.sv.latencyCompExtra
         } else latency=wide(getLocalLatency(player));
     }
     return greater(latency,wide(*g_maxLatency)) ? wide(*g_maxLatency) : latency;
@@ -125,6 +130,7 @@ float LatencyCompensation::getLatency(IPlayer* player)
                 latency += static_cast<float>(player->getInterpolationTime()) * 0.001f;
             else
                 latency += *g_defaultLatency;
+            latency += m_extraLatency;     // [CHOSEN, not recovered] openbf2.sv.latencyCompExtra
         }
         else
         {

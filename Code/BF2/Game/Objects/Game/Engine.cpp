@@ -4,6 +4,7 @@
 // have been read in both shipped ports.
 
 #include "Engine.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick engine factors
 #include <typeinfo>
 #include "../../../Physics/EngineArithmetic.h"
 #include "../../../Physics/ResponseArithmetic.h"
@@ -325,7 +326,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
 #if DEDICATED && !defined(_MSC_VER)
         nextInput=add(wide(m_input),mul(sub(sub(wide(turnRatio),wide(feedback)),mul(wide(m_input),wide(0.5f))),wide(inertia)));
 #else
-        nextInput = m_input + inertia * (turnRatio - feedback - m_input * 0.5f);
+        // [CHOSEN, not recovered] phy-engine-inertia / phy-tank-engine-inertia are per-tick blend steps
+        // tuned at 30 Hz; scaled by 30 / rate so RPM rises as fast per second (1.0 at 30 Hz).
+        nextInput = m_input + inertia * tickrate::retailTickScale() * (turnRatio - feedback - m_input * 0.5f);
 #endif
     }
 
@@ -426,8 +429,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         m_heat=store(heat);
         if (greaterEqual(heat,wide(1)))
 #else
-        m_heat += m_template->m_heatIncrement * std::fabs(nextInput);
-        m_heat -= m_template->m_coolingFactor;
+        // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz.
+        m_heat += m_template->m_heatIncrement * std::fabs(nextInput) * tickrate::retailTickScale();
+        m_heat -= m_template->m_coolingFactor * tickrate::retailTickScale();
         if (m_heat >= 1.0f)
 #endif
         {
@@ -448,7 +452,15 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     if (std::fabs(store(nextInput))<0.01f) nextInput=wide(0);
     m_input=store(nextInput);
 #else
-    if (std::fabs(nextInput) < 0.01f)
+    // [CHOSEN, not recovered] Retail snaps |input| < 0.01 to zero every tick (ELF 0x82A0A70, the
+    // last test before the store). From rest the first step is inertia x turnRatio per 30 Hz tick;
+    // at a higher rate the step is scaled by 30 / rate, so it stayed under 0.01 and a jet or heli
+    // engine never spooled up. While the input rises the threshold is scaled the same way, which
+    // keeps the 30 Hz start condition; a falling input keeps the retail 0.01 spin-down snap.
+    float inputDeadzone = 0.01f;
+    if (!tickrate::isRetailRate() && std::fabs(nextInput) > std::fabs(m_input))
+        inputDeadzone = 0.01f * tickrate::retailTickScale();
+    if (std::fabs(nextInput) < inputDeadzone)
         nextInput = 0.0f;
     m_input = nextInput;
 #endif

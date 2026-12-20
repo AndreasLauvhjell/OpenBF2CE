@@ -2,6 +2,7 @@
 // Uses a 5-bit mask and a 12-bit quaternion. Cached projectiles still consume deterministic network ids.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/StateHistoryArithmetic.h"
 #include "../../../Physics/ObjectNetworkArithmetic.h"
 
@@ -246,8 +247,8 @@ bool GenericProjectileNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    Record* const ring = new Record[4];                                           // 0x140 B
-    for (int i = 0; i < 4; ++i)
+    Record* const ring = new Record[tickrate::kMaxNetRecordRing];                                           // 0x140 B
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time = 0.0f;
         ring[i].byte04 = false;
@@ -338,7 +339,7 @@ bool GenericProjectileNetworkable::findEmbracingIndices(float t, unsigned int* l
         return false;
     for (unsigned int step = 1;;)
     {
-        const unsigned int idx = (step + static_cast<unsigned int>(m_tail)) & 3;
+        const unsigned int idx = (step + static_cast<unsigned int>(m_tail)) & tickrate::netRecordRingMask();
         *hi = idx;
         if (m_records[idx].time >= t)
             return true;
@@ -359,7 +360,7 @@ void GenericProjectileNetworkable::updateStateMask(unsigned int* stateMask)
     const float eps = 1.1920929e-7f;
 
     m_prev = m_head;                                       // +0x34
-    m_head = (m_head + 1) & 3;                             // +0x28
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();                             // +0x28
     m_next = m_head;                                       // +0x38
 
     Record* const rec  = &m_records[m_next];
@@ -631,7 +632,7 @@ void GenericProjectileNetworkable::setNetUpdate(io::BitStream& stream, float upd
 
     m_updateStartBitPos = stream.getBitPosition();                    // +0x30
 
-    const bool isFullUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool isFullUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     Record* const rec = &m_records[m_next];
     if (m_prev != m_next)
         *rec = m_records[m_prev];                                     // the 80-byte carry-forward
@@ -942,7 +943,7 @@ void GenericProjectileNetworkable::predict(float time)
             Record& rec = m_records[m_next];
             if (static_cast<unsigned int>(m_count) > 1u)
             {
-                const Record& prev = m_records[(static_cast<unsigned int>(m_next) + 3) & 3];
+                const Record& prev = m_records[(static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask()];
 #if DEDICATED && !defined(_MSC_VER)
                 const Real span=sub(wide(rec.time),wide(prev.time));
                 deltaTime=store(span);

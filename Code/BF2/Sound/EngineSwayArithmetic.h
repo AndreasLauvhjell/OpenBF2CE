@@ -1,5 +1,6 @@
 // [INFERRED] Private helper placement for the recovered engine-sound bodies.
 #pragma once
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../Platform/X87Compat.h"
 #include "../Math/Vec3.h"
 
@@ -24,7 +25,7 @@ inline Noise noiseParameters(float rpm, float material, float wheel, const Vec3&
         speed = wide(std::sqrt(store(squared))); // ELF SQRTF 083F2339
     }
     const Real low = mul(amount, wide(-0.30000001f));
-    Real delay = div(speed, wide(30.0f));
+    Real delay = div(speed, wide(tickrate::ticksPerSecondF()));
     const Real range = sub(amount, low);
     delay = sub(add(mul(delay, wide(23.0f)), wide(2.0f)), wide(0.0f));
     return {low, range, delay};

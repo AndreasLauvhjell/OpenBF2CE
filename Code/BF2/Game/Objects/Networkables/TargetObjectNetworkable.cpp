@@ -1,6 +1,7 @@
 // Replicates target position, activation and player id through a four-entry baseline ring.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/ObjectNetworkArithmetic.h"
 
 #include <cmath>
@@ -105,8 +106,8 @@ bool TargetObjectNetworkable::init(void* object)
         queryInterface(io::IID_INetworkableObject));
     m_targetObject = target;
 
-    BaseLine* ring = new BaseLine[4];
-    for (int i = 0; i < 4; ++i)
+    BaseLine* ring = new BaseLine[tickrate::kMaxNetRecordRing];
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time = 0.0f;
         ring[i].byte04 = false;
@@ -136,7 +137,7 @@ void TargetObjectNetworkable::updateStateMask(unsigned int* stateMask)
     BaseLine* const ring = m_baselines;
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     const Mat4& transform = m_object->getParent() ? m_object->getRelativeTransformation()
@@ -231,7 +232,7 @@ void TargetObjectNetworkable::setNetUpdate(io::BitStream& stream, float /*update
                                            int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];
 

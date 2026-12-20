@@ -31,6 +31,7 @@
 #include "../../GameEvents/GrapplingHookContainerUpdateEvent.h"
 
 #include <cmath>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -598,7 +599,10 @@ void GrapplingHookRopeContainer::handleClimber()
 #if DEDICATED && !defined(_MSC_VER)
             m_segmentProgress=rope_container_arithmetic::progress(m_segmentProgress,step,_float40C,_float3DC,direction,true);
 #else
-            m_segmentProgress += _float3C0 * 2.5f * 30.0f
+            // [CHOSEN, not recovered] Retail frameTime x 2.5 x 30.0f (ELF 0x817ECE0): a per-30-Hz-tick climb
+            // amount turned into a per-frame one. It keeps the retail 30 at every tick rate; the live rate
+            // made the grappling-hook climb 4x fast at 120 Hz.
+            m_segmentProgress += _float3C0 * 2.5f * tickrate::kRetailTicksPerSecondF
                 * (_float40C * _float3DC) * static_cast<float>(direction);
 #endif
         }

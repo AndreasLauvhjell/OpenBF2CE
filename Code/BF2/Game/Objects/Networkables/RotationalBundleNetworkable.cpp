@@ -1,10 +1,12 @@
 // Replicates bundle rotation, angular speed and excess input with client interpolation.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/RotationNetworkArithmetic.h"
 
 #include <cmath>
 
+#include "../ExcessBankAxis.h"                // which bank axis is replicated
 #include "../IObject.h"
 #include "../RotationalBundleTemplate.h"      // the input maps, automaticReset, rememberExcessInput
 #include "../Game/RotationalBundle.h"         // setState - the receiver's final act
@@ -49,6 +51,15 @@ inline float foldRotation(float v)
 
 } // namespace
 
+namespace {
+
+inline const world::RotationalBundleTemplate* bundleTemplateOf(const world::IObject* object)
+{
+    return static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
+}
+
+} // namespace
+
 // Marks exact changes in three rotation axes, three speed axes and excess input.
 // Changed angles are folded in the baseline, so an out-of-range source can remain dirty across frames.
 void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
@@ -57,7 +68,7 @@ void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
         return;                                      // before the ring moves
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record& next = m_records[m_next];
@@ -91,7 +102,8 @@ void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
             *stateMask |= (1u << (axis + 3));
     }
 
-    next.excessInput = bundle->m_excessInput.z;
+    const int bankAxis = world::replicatedBankAxis(*bundleTemplateOf(m_object));
+    next.excessInput = (&bundle->m_excessInput.x)[bankAxis];
     if (next.excessInput != prev.excessInput)
         *stateMask |= 0x40;
 }
@@ -101,11 +113,6 @@ void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
 // the widths this class ever picks (12 or 16), but compiled in at every site and kept here so the
 // helper is the codec that was shipped, not a trimmed one.
 namespace {
-
-inline const world::RotationalBundleTemplate* bundleTemplateOf(const world::IObject* object)
-{
-    return static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
-}
 
 void writeUnitChannel(io::BitStream& stream, float v, unsigned int width)
 {
@@ -203,8 +210,8 @@ bool RotationalBundleNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    Record* ring = new Record[4];                                                // 0xC0 bytes
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];                                                // 0xC0 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -264,7 +271,8 @@ void RotationalBundleNetworkable::reset()
     rec0.speed[0] = speedSrc[0];
     rec0.speed[1] = speedSrc[1];
     rec0.speed[2] = speedSrc[2];
-    rec0.excessInput = bundle->m_excessInput.z;
+    const int bankAxis = world::replicatedBankAxis(*bundleTemplateOf(m_object));
+    rec0.excessInput = (&bundle->m_excessInput.x)[bankAxis];
 }
 
 // Writes the seven-bit mask after filtering unmapped axes. Rotation/speed use 12 bits,
@@ -338,7 +346,7 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
     const world::RotationalBundleTemplate* templ = bundleTemplateOf(m_object);
 
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_records[m_next] = m_records[m_prev];                                   // twelve dwords
     m_records[m_next].time = updateTime;
@@ -432,8 +440,8 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
         speedDst[0] = rec.speed[0];  speedDst[1] = rec.speed[1];  speedDst[2] = rec.speed[2];
         rotationDst[0] = rec.rotation[0]; rotationDst[1] = rec.rotation[1]; rotationDst[2] = rec.rotation[2];
         tailDst[0] = rec.tail24[0];  tailDst[1] = rec.tail24[1];  tailDst[2] = rec.tail24[2];
-        if (mask & 0x40)
-            bundle->m_excessInput.z = rec.excessInput;
+        if (mask & 0x40)                                // the axis: ExcessBankAxis.h
+            (&bundle->m_excessInput.x)[world::replicatedBankAxis(*templ)] = rec.excessInput;
 
         // pointer identity is the ELF's own: setState is called on the object pointer itself.
         bundle->setState();
@@ -463,7 +471,7 @@ bool RotationalBundleNetworkable::findEmbracingIndices(float t, unsigned int* lo
     *hi = idx;
     for (unsigned int i = 1; i < static_cast<unsigned int>(m_count); ++i)
     {
-        idx = (static_cast<unsigned int>(m_tail) + i) & 3;
+        idx = (static_cast<unsigned int>(m_tail) + i) & tickrate::netRecordRingMask();
         *hi = idx;                                       // stored before the test
         if (m_records[idx].time >= t)
             return true;
@@ -577,7 +585,7 @@ void RotationalBundleNetworkable::predict(float now)
     float lastUpdateSpan = 0.0f;
     if (count > 1)
         lastUpdateSpan = ring[m_next].time
-                       - ring[(static_cast<unsigned int>(m_tail) + count - 1) & 3].time;
+                       - ring[(static_cast<unsigned int>(m_tail) + count - 1) & tickrate::netRecordRingMask()].time;
 
     const float newestTime = ring[m_next].time;
     if (predictTime <= newestTime)
@@ -652,7 +660,7 @@ void RotationalBundleNetworkable::predict(float now)
                 return;
             }
 
-            const Record& prev = ring[(static_cast<unsigned int>(m_tail) + count - 1) & 3];
+            const Record& prev = ring[(static_cast<unsigned int>(m_tail) + count - 1) & tickrate::netRecordRingMask()];
             speedDst[0] = (rec.speed[0] - prev.speed[0]) * frac + rec.speed[0];
             speedDst[1] = (rec.speed[1] - prev.speed[1]) * frac + rec.speed[1];
             speedDst[2] = (rec.speed[2] - prev.speed[2]) * frac + rec.speed[2];

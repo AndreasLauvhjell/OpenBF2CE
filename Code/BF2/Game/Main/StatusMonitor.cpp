@@ -19,6 +19,7 @@
 #include "../../Core/SettingsRepostitory.h" // real repository - ditto `settings`
 #include "../GameLogic/ServerGameLogic.h"   // getCurrentLevel / getGameStatus / m_roundsPlayed
 #include "../IGameServer.h"                 // THE interface, NOT GameServer - see update()
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 // These declarations have global scope; the PunkBuster query uses C linkage.
 std::string getTimeString(unsigned int seconds);
@@ -256,7 +257,7 @@ void StatusMonitor::update(bool duringLoad)
             // The 30 is a literal in the instruction stream. Another independent witness for
             // BF2's 30 Hz fixed timestep, from a completely different subsystem.
             const int ticks = svGameLogic->getNextStateChangeAtTick() - WorldPref::getTickCount();
-            m_impl->outputString(61, 3, "TimeLeft: " + getTimeString((unsigned int)(ticks / 30)));
+            m_impl->outputString(61, 3, "TimeLeft: " + getTimeString((unsigned int)(ticks / tickrate::ticksPerSecond())));
         }
 
         nextRow = 4;

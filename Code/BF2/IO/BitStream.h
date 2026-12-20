@@ -186,6 +186,13 @@ public:
         return limit - m_bitPos;
     }
 
+    // [CHOSEN, not recovered] Bits still readable before the high-water mark, whatever the mode.
+    // Used to detect optional trailing fields (IO/Network/ProtocolLayer/OpenBF2Connect.h).
+    unsigned int getReadBitsLeft() const
+    {
+        return m_highWaterBits > m_readBitPos ? m_highWaterBits - m_readBitPos : 0u;
+    }
+
     // [CHOSEN] Switches the stream to read mode for packet-header decoding.
     void setReadMode() { m_readWriteSwitch = 1; }
 

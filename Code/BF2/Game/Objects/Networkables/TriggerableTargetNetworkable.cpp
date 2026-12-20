@@ -2,6 +2,7 @@
 // Baseline validity forces the first update; unchanged fields retain their previous stored bits.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/SoldierNetworkArithmetic.h"
 
 #include <cmath>
@@ -87,7 +88,7 @@ bool TriggerableTargetNetworkable::init(void* object)
 {
     m_object=static_cast<world::IObject*>(object);
     m_networkableObject=static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));
-    m_records=new Record[4];
+    m_records=new Record[tickrate::kMaxNetRecordRing];
     return true; // Both retail ports return1 unconditionally after allocation.
 }
 bool TriggerableTargetNetworkable::getIsUpdateValid(unsigned int slot) { return m_records[slot].used!=0; }
@@ -98,7 +99,7 @@ void TriggerableTargetNetworkable::predict(float) {} // Both shipped bodies are 
 // Returns null for absent rings or indices above 3; the marking variant also sets used.
 TriggerableTargetNetworkable::Record* TriggerableTargetNetworkable::getUpdate(unsigned int slot)
 {
-    if (m_records && slot <= 3)
+    if (m_records && slot <= tickrate::netRecordRingMask())
         return m_records + slot;
     return 0;
 }
@@ -106,7 +107,7 @@ TriggerableTargetNetworkable::Record* TriggerableTargetNetworkable::getUpdate(un
 TriggerableTargetNetworkable::Record*
 TriggerableTargetNetworkable::getUpdateAndMarkUsed(unsigned int slot)
 {
-    if (!m_records || slot > 3)
+    if (!m_records || slot > tickrate::netRecordRingMask())
         return 0;
 
     Record* const record = m_records + slot;
@@ -121,7 +122,7 @@ void TriggerableTargetNetworkable::updateStateMask(unsigned int* stateMask)
     const world::TriggerableTarget* const target = static_cast<const world::TriggerableTarget*>(m_object);
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record* const next = getUpdateAndMarkUsed(static_cast<unsigned int>(m_next));
@@ -227,7 +228,7 @@ void TriggerableTargetNetworkable::setNetUpdate(io::BitStream& stream,float upda
 {
     world::TriggerableTarget* target=static_cast<world::TriggerableTarget*>(m_object);
     unsigned int stateMask=0;
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     Record* record=getUpdateAndMarkUsed(static_cast<unsigned int>(m_next));
     // This copy follows marking, so it can overwrite used with the previous slot's flag.
     if (m_prev!=m_next) *record=*getUpdate(static_cast<unsigned int>(m_prev));

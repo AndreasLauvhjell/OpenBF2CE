@@ -190,6 +190,7 @@ public:
     // 5 no such connection, 6 the socket refused, 9 the packet overflowed the stream.
     unsigned int sendConnectAccept(int);
     unsigned int sendConnectDenied(unsigned int);
+    unsigned int sendConnectDeniedTickRate();   // [CHOSEN, not recovered] non-30 Hz refusal
     // Handles admission and returns zero on acceptance or a protocol denial code.
     unsigned int handleConnectRequest();
     // Accepts the connection acknowledgement. Returns 0 on success or 11 for an absent or ineligible connection.

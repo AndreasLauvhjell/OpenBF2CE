@@ -42,6 +42,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -590,10 +591,10 @@ void TargetObjectTemplate::setTimeToLive(float seconds)
     timeToLive = seconds;
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 081C0F85..081C0FA4: extended product, truncate to int64, increment its low word.
-    const auto ticks = bf2x87::toInt64Truncate(bf2x87::mul(bf2x87::wide(seconds), bf2x87::wide(30.0f)));
+    const auto ticks = bf2x87::toInt64Truncate(bf2x87::mul(bf2x87::wide(seconds), bf2x87::wide(tickrate::ticksPerSecondF())));
     timeToLiveTicks = bf2x87::lowWord(static_cast<std::uint32_t>(ticks) + 1u);
 #else
-    timeToLiveTicks = static_cast<int>(seconds * 30.0f) + 1;   // truncating conversion, then +1
+    timeToLiveTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF()) + 1;   // truncating conversion, then +1
 #endif
 }
 

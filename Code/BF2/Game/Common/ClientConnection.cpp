@@ -25,6 +25,7 @@
 #include "../../Physics/LatencyCompensation.h"  // world::LatencyCompensation::getLocalLatency (local only)
 #include "../GameServer/ServerSettings.h"       // sv.demoQuality - demoQualityFromSettings' single read
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -86,8 +87,9 @@ const int g_connectionTypes[6][6] =
 const int* connectionTypeRow(int type) { return g_connectionTypes[type]; }
 
 
-// The ELF's zero-initialized switch has only a read reference in packet-status handling.
-bool ClientConnection::m_useAutoPingAdjust = false;
+// BF2.exe 0x00973504 is initialized to 1 in .data and has only a read reference, so the local
+// interpolation auto-adjust always runs on a client connection.
+bool ClientConnection::m_useAutoPingAdjust = true;
 
 // Creates connection-owned streams and managers according to live, recording or playback mode.
 // Registers action, event and ghost managers in that fixed wire order. Recording mode
@@ -112,7 +114,7 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_connectionId(0)                                  // +0x088  setConnectionId overwrites it
     , m_byte8C(false)                                    // +0x08C
     , m_curPingIndex(0)                                  // +0x110
-    , m_dword114(0)                                      // +0x114
+    , m_pingPassCount(0)                                      // +0x114
     , m_pingValue(0.0)                                   // +0x118
     , m_connectionType(static_cast<ConnectionType>(0))   // +0x120  setConnectionType(0) at the tail
     , m_byte146(false)                                   // +0x146
@@ -124,8 +126,8 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_dword15C(-1)                                     // +0x15C
     , m_nbConnections(0)                                 // +0x160
     , m_byte164(false)                                   // +0x164
-    , m_float168(0.0f)                                   // +0x168
-    , m_dword16C(0)                                      // +0x16C
+    , m_actionBufferSizeSum(0.0f)                                   // +0x168
+    , m_actionBufferSamples(0)                                      // +0x16C
     , m_executeServer(false)                             // +0x170  ServerConnection: true
     , m_demoMode(static_cast<int>(demoMode))             // +0x174
     , m_contentValid(false)                              // +0x178
@@ -448,8 +450,8 @@ bool ClientConnection::processReceivedPacket(io::BitStream* stream)
 // Retire the oldest packet status after notifying its selected stream managers.
 // Return false for an empty status queue, a non-finite smoothed ping, or a
 // negative ping during local automatic latency adjustment.
-// Delivered packets contribute samples in seconds; smoothing retains falling
-// samples and publishes the remote player's ping in milliseconds.
+// Delivered packets contribute samples in seconds; smoothing averages the samples below 1.5 s
+// and publishes the remote player's ping in milliseconds.
 bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 {
     if (m_packetStatuses.empty())
@@ -476,19 +478,17 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 
         if (m_curPingIndex > 31)
         {
-            // the falling-edge filter. See the warning above.
-            float prev = 1.5f;                               // the seed, in seconds
-            float sum  = 0.0f;
-            int   n    = 0;
+            // Samples of 1.5 s or more are outliers and are left out of the average (BF2.exe 0x005B1F10).
+            // [PLATFORM] The PE also tracks the minimum and maximum kept sample; neither affects the result.
+            float sum = 0.0f;
+            int   n   = 0;
             for (int i = 0; i < 32; ++i)
             {
-                const float sample = m_pingSamples[i];
-                if (prev > sample)                           // only falling samples count
+                if (m_pingSamples[i] < 1.5f)
                 {
-                    sum += sample;
+                    sum += m_pingSamples[i];
                     ++n;
                 }
-                prev = sample;
             }
             if (n > 0)
                 m_pingValue = (sum / n + m_pingValue) * 0.5;
@@ -498,18 +498,18 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
             if (!bf2IsFinite(m_pingValue))                   // a NaN disconnects the connection
                 return false;
 
-            ++m_dword114;
+            ++m_pingPassCount;
             m_curPingIndex = 0;
 
             // Sample the local queue even when automatic adjustment is disabled.
             // ELF 0x08085075..0x080850D2; BF2.exe 0x005B222F..0x005B2261.
             if (m_player && !m_player->getIsRemote())
             {
-                m_float168 += static_cast<float>(m_player->getActionBuffer()->m_entries.size());
-                ++m_dword16C;
+                m_actionBufferSizeSum += static_cast<float>(m_player->getActionBuffer()->m_entries.size());
+                ++m_actionBufferSamples;
             }
 
-            if (m_dword114 > 7)
+            if (m_pingPassCount > 7)
             {
                 if (m_player && !m_player->getIsRemote() && m_useAutoPingAdjust)
                 {
@@ -519,26 +519,34 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
                     const unsigned int packetTimeMs = static_cast<unsigned int>(
                         elapsed / m_nbProcessedPackets * 1000.0);
                     m_nbProcessedPackets = 0;
+                    // Mean action-buffer depth, in ticks converted to milliseconds.
                     // [PLATFORM] ELF truncates through 64 bits and takes the low word;
                     // PE truncates this queue term directly to a signed 32-bit int.
-                    // [CHOSEN, not recovered] Native POSIX builds select the ELF conversion.
+                    // [CHOSEN, not recovered] Native POSIX builds select the ELF conversion. Away from
+                    // 30 Hz one tick is tickrate::tickMilliseconds() long.
+                    const float depth = m_actionBufferSizeSum / static_cast<float>(m_actionBufferSamples);
+                    const float queueMs = tickrate::isRetailRate()
+                        ? depth * 1000.0f / 30.0f : depth * tickrate::tickMilliseconds();
 #if defined(_MSC_VER)
-                    const unsigned int queueTimeMs = static_cast<int>(
+                    const unsigned int queueTimeMs = static_cast<int>(queueMs);
 #else
-                    const unsigned int queueTimeMs = static_cast<unsigned int>(
+                    const unsigned int queueTimeMs = static_cast<unsigned int>(queueMs);
 #endif
-                        m_float168 / static_cast<float>(m_dword16C) * 1000.0f / 30.0f);
-                    m_dword16C = 0;
-                    m_float168 = 0.0f;
+                    m_actionBufferSamples = 0;
+                    m_actionBufferSizeSum = 0.0f;
 
                     // Counters clear before this failure; the status stays queued.
                     // ELF 0x08084F8A..0x0808506D; BF2.exe 0x005B2298..0x005B2348.
                     if (m_pingValue < 0.0)
-                        return false;
+                        return false;                        // the status stays queued, as shipped
+                    // The retail sum is used at every rate. Remote objects interpolate inside their
+                    // record ring, which holds 4 x rate / 30 records (tickrate::netRecordRingDepth),
+                    // so it spans the same time as the retail 4-record ring at 30 Hz.
                     io::networkManager->setInterpolationTime(static_cast<int>(packetTimeMs + queueTimeMs));
-                    io::networkManager->setExtrapolationTime(io::networkManager->getInterpolationTime());
+                    io::networkManager->setExtrapolationTime(
+                        io::networkManager->getInterpolationTime());
                 }
-                m_dword114 = 0;
+                m_pingPassCount = 0;
             }
 
             if (m_player && m_player->getIsRemote())

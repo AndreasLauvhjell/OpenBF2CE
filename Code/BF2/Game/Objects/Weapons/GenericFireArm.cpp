@@ -4,6 +4,7 @@
 // [RETIRE-WHEN: unrecovered-factories-registered] Register remaining factories only once their required bodies exist.
 
 #include "GenericFireArm.h"
+#include "../../../Core/TempBotReactLog.h"       // [TEMP] BF2_LOG_BOTREACT
 #include "../../../Platform/X87Compat.h"
 #include "../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
@@ -58,6 +59,7 @@
 #include <cstdlib>
 #include <climits>
 #include <vector>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 #include "../../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
@@ -70,12 +72,76 @@ namespace world {
 // ELF 0x08254FA0: the firearm template performs no initialization here.
 void GenericFireArmTemplate::templateInitialize() {}
 
+namespace {
+
+// [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: one real round of a bot on foot, with the angle from the
+// nearest enemy to the weapon direction and to the projectile direction. Read only.
+// [RETIRE-WHEN: bot-aim-tickrate-verified]
+float tempDegreesTo(const Mat4& from, const Vec3& point)
+{
+    const float dx = point.x - from.m[12];
+    const float dy = point.y - from.m[13];
+    const float dz = point.z - from.m[14];
+    const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float forward = std::sqrt(from.m[8] * from.m[8] + from.m[9] * from.m[9] + from.m[10] * from.m[10]);
+    if (length < 0.001f || forward < 0.001f)
+        return -1.0f;
+    float cosine = (dx * from.m[8] + dy * from.m[9] + dz * from.m[10]) / (length * forward);
+    cosine = cosine > 1.0f ? 1.0f : (cosine < -1.0f ? -1.0f : cosine);
+    return std::acos(cosine) * 57.29578f;
+}
+
+void tempLogBotRound(IObject* weapon, IPlayer* shooter, IObject* projectile)
+{
+    if (!shooter || !shooter->getIsAIPlayer() || shooter->getVehicle() != shooter->getDefaultVehicle()
+        || !playerManager)
+        return;
+    const Mat4& aim = weapon->getAbsoluteTransformation();
+    int target = -1;
+    float best = 45.0f;                      // further off than this is not aimed at anyone
+    Vec3 at = { 0.0f, 0.0f, 0.0f };
+    const std::list<IPlayer*>& players = playerManager->getPlayers();
+    for (std::list<IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        IPlayer* const other = *it;
+        if (!other || other == shooter || !other->getIsAlive() || other->getTeam() == shooter->getTeam())
+            continue;
+        IObject* const body = other->getVehicle();
+        if (!body)
+            continue;
+        const Vec3 position = body->getAbsolutePosition();
+        const float angle = tempDegreesTo(aim, position);
+        if (angle >= 0.0f && angle < best)
+        {
+            best = angle;
+            target = other->getId();
+            at = position;
+        }
+    }
+    float dist = -1.0f;
+    float shotError = -1.0f;
+    if (target >= 0)
+    {
+        const float dx = at.x - aim.m[12];
+        const float dy = at.y - aim.m[13];
+        const float dz = at.z - aim.m[14];
+        dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (projectile)
+            shotError = tempDegreesTo(projectile->getAbsoluteTransformation(), at);
+    }
+    tempbotreact::round(shooter->getId(), WorldPref::getTickCount(), tickrate::ticksPerSecond(), target, dist,
+                        target >= 0 ? best : -1.0f, shotError, at.x, at.y, at.z);
+}
+
+} // namespace
+
+
 // ds:0x8ABAF24 (ELF) / dword_899500 (PE), published by Core/Globals.cpp.
 extern IBase* heightmapCluster;
 
 namespace {
 
-const float kTicksPerSecond   = 30.0f;   // flt_888B174 - the fixed timestep
+// flt_888B174, the 30 Hz timestep: [CHOSEN, not recovered] read at use as tickrate::ticksPerSecondF().
 const float kRedeployInterval =  2.0f;   // flt_888FFE4 - enableItem's deploy retry gap, in seconds
 // ds:0x8AAC680.  Like the two other recovered readers, no writer exists in the dedicated server.
 const bool g_damageDebugLocalPlayer = false;
@@ -759,13 +825,13 @@ bool GenericFireArm::enableItem()
     // into FILDLL and compare the live quotient; no binary32 tick load.
     const unsigned int elapsedTicks = static_cast<unsigned int>(WorldPref::getTickCount())
                                    - static_cast<unsigned int>(m_enableTick);
-    const auto elapsedSeconds=bf2x87::div(bf2x87::wide(elapsedTicks),bf2x87::wide(kTicksPerSecond));
+    const auto elapsedSeconds=bf2x87::div(bf2x87::wide(elapsedTicks),bf2x87::wide(tickrate::ticksPerSecondF()));
     if (m_soundComp && bf2x87::quietGreater(
             elapsedSeconds,bf2x87::wide(kRedeployInterval)))
 #else
     const int elapsedTicks = WorldPref::getTickCount() - m_enableTick;
     if (m_soundComp
-        && static_cast<float>(elapsedTicks) / kTicksPerSecond > kRedeployInterval)
+        && static_cast<float>(elapsedTicks) / tickrate::ticksPerSecondF() > kRedeployInterval)
 #endif
     {
         m_soundComp->disable();
@@ -1566,6 +1632,8 @@ void GenericFireArm::postFire(FireState requestedState,
                             static_cast<IProjectileObject*>(
                                 projectileObject->queryInterface(IID_IProjectileObject)),
                             projectileObject);
+                    if (tempbotreact::enabled())                       // [TEMP]
+                        tempLogBotRound(this, getPlayer(), projectileObject);
                 }
             }
 
@@ -1737,7 +1805,7 @@ void GenericFireArm::enableWeapon()
 
     const int stowedTicks = WorldPref::getTickCount() - m_lastCoolTick;
     if (stowedTicks > 0)
-        coolWeapon(static_cast<float>(stowedTicks) / kTicksPerSecond);
+        coolWeapon(static_cast<float>(stowedTicks) / tickrate::ticksPerSecondF());
 
     if (m_ammoComp)      m_ammoComp->enable();
     if (m_targetComp)    m_targetComp->enable();
@@ -1954,12 +2022,12 @@ void GenericFireArm::coolWeapon(float)
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x08254805..0x0825482B compares the unspilled subtraction.
     const bf2x87::Real heat = bf2x87::sub(bf2x87::wide(m_float1A4),
-        bf2x87::mul(bf2x87::div(bf2x87::wide(elapsedTicks),bf2x87::wide(kTicksPerSecond)),
+        bf2x87::mul(bf2x87::div(bf2x87::wide(elapsedTicks),bf2x87::wide(tickrate::ticksPerSecondF())),
                     bf2x87::wide(m_template->m_coolDownPerSec)));
     m_heat = bf2x87::store(bf2x87::quietGreater(bf2x87::wide(0),heat) ? bf2x87::wide(0) : heat);
 #else
     m_heat = m_float1A4
-           - (static_cast<float>(elapsedTicks) / kTicksPerSecond) * m_template->m_coolDownPerSec;
+           - (static_cast<float>(elapsedTicks) / tickrate::ticksPerSecondF()) * m_template->m_coolDownPerSec;
     if (m_heat < 0.0f)
         m_heat = 0.0f;
 #endif
@@ -2042,14 +2110,15 @@ unsigned int GenericFireArm::updateAcceptStateSyncAtTick(bool includeDelays)
     // ELF 0x082502DE..0x08250303 multiplies each delay before adding,
     // stores binary32, then CVTTSS2SI truncates that stored value.
     const float ticks = bf2x87::store(bf2x87::add(
-        bf2x87::mul(bf2x87::wide(pingDelay),bf2x87::wide(kTicksPerSecond)),
-        bf2x87::mul(bf2x87::wide(componentDelay),bf2x87::wide(kTicksPerSecond))));
+        bf2x87::mul(bf2x87::wide(pingDelay),bf2x87::wide(tickrate::ticksPerSecondF())),
+        bf2x87::mul(bf2x87::wide(componentDelay),bf2x87::wide(tickrate::ticksPerSecondF()))));
     int delayTicks = bf2x87::toIntTruncate(bf2x87::wide(ticks));
 #else
-    int delayTicks = static_cast<int>((pingDelay + componentDelay) * kTicksPerSecond);
+    int delayTicks = static_cast<int>((pingDelay + componentDelay) * tickrate::ticksPerSecondF());
 #endif
-    if (*g_weaponDelayTicks >= delayTicks)
-        delayTicks = *g_weaponDelayTicks;
+    // [CHOSEN, not recovered] wp-delay-ticks is a number of 30 Hz ticks.
+    if (tickrate::scaledRetailTicks(*g_weaponDelayTicks) >= delayTicks)
+        delayTicks = tickrate::scaledRetailTicks(*g_weaponDelayTicks);
 
     unsigned int next = static_cast<unsigned int>(WorldPref::getTickCount())
                       + static_cast<unsigned int>(delayTicks);
@@ -2057,9 +2126,9 @@ unsigned int GenericFireArm::updateAcceptStateSyncAtTick(bool includeDelays)
         next = m_acceptStateSyncAtTick;
     m_acceptStateSyncAtTick = next;
 
-    if (m_acceptStateSyncAtTick - static_cast<unsigned int>(WorldPref::getTickCount()) > 300u)
+    if (m_acceptStateSyncAtTick - static_cast<unsigned int>(WorldPref::getTickCount()) > static_cast<unsigned int>(tickrate::scaledRetailTicks(300)))
     {
-        m_acceptStateSyncAtTick = static_cast<unsigned int>(*g_weaponDelayTicks)
+        m_acceptStateSyncAtTick = static_cast<unsigned int>(tickrate::scaledRetailTicks(*g_weaponDelayTicks))
                                 + static_cast<unsigned int>(WorldPref::getTickCount());
     }
     return m_acceptStateSyncAtTick;

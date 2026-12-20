@@ -43,6 +43,7 @@
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -99,7 +100,7 @@ FireCompTemplate::FireCompTemplate()
     // The ELF really calls the out-of-line setter and then performs the same cache calculation a
     // second time.  Preserve that redundant ordering; the PE optimizer folds it to one division.
     setRoundsPerMinute(600);
-    m_timePerRound = 1800 / m_roundsPerMinute;
+    m_timePerRound = tickrate::ticksPerMinute() / m_roundsPerMinute;
 }
 
 // D1/D0 at ELF 0x8266820/0x8266880 and PE 0x5A2570/0x5A2670.  The hand-written body is empty;
@@ -115,7 +116,7 @@ FireCompTemplate::~FireCompTemplate()
 void FireCompTemplate::setRoundsPerMinute(int roundsPerMinute)
 {
     m_roundsPerMinute = roundsPerMinute;
-    m_timePerRound = 1800 / roundsPerMinute;
+    m_timePerRound = tickrate::ticksPerMinute() / roundsPerMinute;
 }
 
 // PE 0x5BF9E0.  Both ports truncate toward zero after multiplying seconds by 30.
@@ -1027,12 +1028,12 @@ int FireComp::getFireStartDelayInTicks()
     const auto zero = bf2x87::wide(0.0f);
     // FCMOVBE also selects the sample on unordered: NaN reaches FISTPLL.
     const auto nonNegative = !bf2x87::quietGreater(zero, sample) ? sample : zero;
-    return static_cast<int>(bf2x87::toInt64Truncate(bf2x87::mul(nonNegative, bf2x87::wide(30.0f))));
+    return static_cast<int>(bf2x87::toInt64Truncate(bf2x87::mul(nonNegative, bf2x87::wide(tickrate::ticksPerSecondF()))));
 #else
     float nonNegative = 0.0f;
     if (nonNegative <= sample)
         nonNegative = sample;
-    return static_cast<int>(nonNegative * 30.0f);
+    return static_cast<int>(nonNegative * tickrate::ticksPerSecondF());
 #endif
 }
 

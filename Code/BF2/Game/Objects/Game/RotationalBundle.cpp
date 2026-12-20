@@ -13,16 +13,21 @@
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"                    // the attested RotationalBundle.cpp:540 line
+#include "../ExcessBankAxis.h"                       // which bank axis is replicated
 #include "../../../Game/Utility/Vars.h"              // the sound-smooth-time var (updateRotationalSound)
 #include "../../../Math/Math.h"                      // smooth_in_out
 #include "../IObjectComponent.h"                     // the armor component word (updateRotationalSound)
 #include "../ObjectLayoutAccess.h"                   // +0x3C armorComponent, +0x44 physicsNode
+#include "../../../Core/SimulationTickRate.h"         // [CHOSEN, not recovered] mouse amounts per tick
+#include "../IPlayer.h"                             // [CHOSEN, not recovered] getIsAIPlayer - mouse amounts are human input only
+#include "../../../IO/Input/MouseTickScale.h"           // [CHOSEN, not recovered] mouse scaling rules
 #include "../../../Physics/IPhysicsNode.h"           // getRotationalSpeed - updateRegulate
 #include "../../../Scene/Object/ObjectUtil.h"        // setNetworkableComp
 #include "../../../Sound/NullSound.h"                // ISound - the RotationRpm sound's surface
 #include "../../../Sound/SoundObjectTemplate.h"      // initSoundTemplates' addSoundTemplate product
 #include "../RotationalBundleTemplate.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the PCO walk
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -316,6 +321,7 @@ namespace {
 
     // The ELF addresses every Vec3 as base + 4 * axis; x, y, z are contiguous floats.
     inline float&       axisOf(Vec3& v, int axis)             { return (&v.x)[axis]; }
+
     inline const float& axisOf(const Vec3& v, int axis)       { return (&v.x)[axis]; }
 }
 
@@ -344,13 +350,28 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
     float input;
     if (t->m_rememberExcessInput && excess * axisOf(m_rotationInput, axis) >= 0.0f)   // same sign
     {
-        excess += axisOf(m_rotationInput, axis);
+        // [CHOSEN, not recovered] The bank (remember excess input, e.g. the Linebacker turret) is
+        // tuned per 30 Hz tick: each tick adds the input and draws at most 1 (the 1 x maxSpeed cap),
+        // so it fills and drains at 30 x per second. Off 30 Hz a tick is r = 30 / rate of a retail
+        // tick: it adds input x r and draws at most r, and the draw / r is the speed input. The bank
+        // then fills and drains per second as at 30 Hz (it filled 4x faster at 120 Hz: the turret
+        // kept turning, "syrup", and reversed late). Cap 40 as retail. Exactly retail at 30 Hz.
+        // For a bank the control state does not set back, a prediction replay counts as a further
+        // 30 / rate of a step, so it also fills and drains per second through replays as at 30 Hz.
+        // The control state sets the replicated pitch bank back (ExcessBankAxis.h), so its replay
+        // takes full steps, like the bundle's rotation.
+        float r = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
+        const bool restoredPitchBank = axis == 1 && getNetworkable() && replicatedBankAxis(*t) == axis;
+        if (tickrate::predictionReplayActive() && !tickrate::isRetailRate() && !restoredPitchBank)
+            r *= tickrate::retailTickScale();
+        excess += tickrate::isRetailRate() ? axisOf(m_rotationInput, axis) : axisOf(m_rotationInput, axis) * r;
         if (excess > 40.0f)  excess = 40.0f;
         if (excess < -40.0f) excess = -40.0f;
-        input = excess;
-        if (input > 1.0f)       input = 1.0f;
-        else if (input < -1.0f) input = -1.0f;
-        excess -= input;
+        float draw = excess;
+        if (draw > r)       draw = r;
+        else if (draw < -r) draw = -r;
+        excess -= draw;
+        input = tickrate::isRetailRate() ? draw : draw / r;
     }
     else
     {
@@ -603,7 +624,7 @@ void RotationalBundle::updateRotationalSound(bool fromSpeed, float level)
         if (bf2x87::greaterEqual(bf2x87::wide(0.000049999999f),v))
 #else
         float v = smooth_in_out(m_soundValue, target, reinterpret_cast<float*>(&m_dword190),
-                                *g_rotationalSoundSmoothTime, 0.033333335f);
+                                *g_rotationalSoundSmoothTime, tickrate::tickSeconds());
         if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
         m_soundValue = v;
         if (v <= 0.000049999999f)
@@ -816,9 +837,25 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     m_byte189 = true;
     const Vec3 before = m_currentRotation;
 
-    if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, deltaTime);
-    if (t->m_maxSpeed.y != 0.0f) calculateAndClipAngle(t, 1, deltaTime);
-    if (t->m_maxSpeed.z != 0.0f) calculateAndClipAngle(t, 2, deltaTime);
+    // Before the client re-simulates its unacknowledged ticks
+    // (GameClient::handleControlObjectState), the control state sets every bundle with a network
+    // component back to the server's rotation and speed
+    // (RotationalBundleNetworkable::setNetUpdate). The replay of such a bundle repeats what the
+    // server did and takes full steps, as retail does at every replay.
+    // [CHOSEN, not recovered] A bundle without a network component (the vehicle camera mounts) is
+    // not set back, so every replay turns it again for the same tick. The number of replays per tick
+    // is the input delay in ticks, so per second the extra turning grows with the rate: about 2
+    // extra steps per tick at 30 Hz, 4-5 at 120 Hz for the same delay, and the camera regulation
+    // (jeep regulatePitch/regulateRoll) then over-reacts and nods. Off 30 Hz its replayed step is
+    // scaled by 30 / rate, so the extra turning per second is what it is at 30 Hz with the same
+    // delay. Exactly retail at 30 Hz.
+    float angleDeltaTime = deltaTime;
+    if (tickrate::predictionReplayActive() && !tickrate::isRetailRate() && !getNetworkable())
+        angleDeltaTime *= tickrate::retailTickScale();
+
+    if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, angleDeltaTime);
+    if (t->m_maxSpeed.y != 0.0f) calculateAndClipAngle(t, 1, angleDeltaTime);
+    if (t->m_maxSpeed.z != 0.0f) calculateAndClipAngle(t, 2, angleDeltaTime);
 
     if (t->m_automaticYawStabilization)                             // template +0x1EC
     {
@@ -905,7 +942,13 @@ void RotationalBundle::updateRegulate(Vec3& out, float deltaTime) const
     const float ly = relative.m[1] * sx + relative.m[5] * sy + relative.m[9]  * sz;
     const float lz = relative.m[2] * sx + relative.m[6] * sy + relative.m[10] * sz;
 
-    const float inverseDt = 1.0f / deltaTime;
+    // [CHOSEN, not recovered] Retail multiplies the root's rotational speed by 1 / deltaTime (ELF
+    // 0x81EB8C0) and weights it with regulate*.y, tuned at 30 Hz: the term is speed x 30 there. At a
+    // higher rate it grew by rate / 30, the stabiliser saturated and a tank camera climbed in turns.
+    // Off retail the factor is held at its 30 Hz value (1 / deltaTime x 30 / rate).
+    float inverseDt = 1.0f / deltaTime;
+    if (!tickrate::isRetailRate())
+        inverseDt *= tickrate::retailTickScale();
     const float ax = lx * inverseDt, ay = ly * inverseDt, az = lz * inverseDt;
 
     const Mat4& rootTransform = getRootParent(this)->getAbsoluteTransformation();
@@ -971,9 +1014,12 @@ void RotationalBundle::handlePlayerInput(IPlayer* player, const io::PlayerInput&
     }
 
     // the content-mapped axes
-    m_rotationInput.x = readMappedInput(input, t->getInputToYaw());
-    m_rotationInput.y = readMappedInput(input, t->getInputToPitch());
-    m_rotationInput.z = readMappedInput(input, t->getInputToRoll());
+    // [CHOSEN, not recovered] Mouse-look axes are per-tick mouse counts read here as a rotation speed;
+    // the scaling rules live in IO/Input/MouseTickScale.h (1.0f at 30 Hz).
+    const bool aiPlayer = !tickrate::isRetailRate() && player && player->getIsAIPlayer();
+    m_rotationInput.x = readMappedInput(input, t->getInputToYaw())   * io::mousetick::mouseLookScale(t->getInputToYaw(), aiPlayer);
+    m_rotationInput.y = readMappedInput(input, t->getInputToPitch()) * io::mousetick::mouseLookScale(t->getInputToPitch(), aiPlayer);
+    m_rotationInput.z = readMappedInput(input, t->getInputToRoll())  * io::mousetick::mouseLookScale(t->getInputToRoll(), aiPlayer);
 
     if (
 #if DEDICATED && !defined(_MSC_VER)
@@ -1053,10 +1099,17 @@ void RotationalBundle::preHandlePlayerInput(io::PlayerInput& input, float dt) co
         if (axes[i] == io::PINone || values[i] == 0.0f)
             continue;
         const float current = readMappedInput(input, axes[i]);
+        // [CHOSEN, not recovered] The regulate is a level, but it is written into the player's input,
+        // and handlePlayerInput reads a mouse-look axis as one tick's mouse counts and scales it by
+        // rate / 30 (IO/Input/MouseTickScale.h). Only the local human player's input step calls this
+        // pass, so the axis is compared as that level and written back divided by the same scale:
+        // the regulate then turns the seat as fast as at 30 Hz. 1.0f at 30 Hz (retail unchanged).
+        const float levelScale = io::mousetick::mouseLookScale(axes[i], false);
+        const float currentLevel = current * levelScale;
         const float inputSign = current > 0.0f ? 1.0f : (current < 0.0f ? -1.0f : 0.0f);
         const float regulateSign = values[i] > 0.0f ? 1.0f : (values[i] < 0.0f ? -1.0f : 0.0f);
-        if (current == 0.0f || (inputSign == regulateSign && fabsf(values[i]) > fabsf(current)))
-            input.setInput(axes[i], values[i]);
+        if (current == 0.0f || (inputSign == regulateSign && fabsf(values[i]) > fabsf(currentLevel)))
+            input.setInput(axes[i], values[i] / levelScale);
     }
 }
 

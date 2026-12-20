@@ -16,6 +16,7 @@
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../GenericFireArm.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {

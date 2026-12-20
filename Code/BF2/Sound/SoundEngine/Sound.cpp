@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -328,7 +329,7 @@ int SoundTemplate::getLengthFrames(int index) const
     if (!file)
         return 0;
     if (m_loopCount)
-        return (int) (30.0 / (double) (unsigned int) file->m_format.samplesPerSecond
+        return (int) (tickrate::kRetailTicksPerSecondD / (double) (unsigned int) file->m_format.samplesPerSecond
                       * (double) (unsigned int) (m_loopCount * file->m_numSamples) * m_pitch);
     return INT_MAX;
 }

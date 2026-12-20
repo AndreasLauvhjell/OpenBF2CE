@@ -36,6 +36,7 @@
 #include "../../Core/SmartItf.h"                 // classManager - the DebugRenderer singleton
 #include "../../Core/ClassManager.h"
 #include "../../GeomMisc/DebugRenderer.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 
@@ -107,6 +108,24 @@ float* const rd_legForwardAngle      = Vars::getFloat("ragdoll_legForwardAngle",
 float* const rd_legForwardFactor     = Vars::getFloat("ragdoll_legForwardFactor", 0.0f);
 float* const rd_legPointForwardAngle = Vars::getFloat("ragdoll_legPointForwardAngle", 0.5f);
 float* const rd_legPointForwardFactor= Vars::getFloat("ragdoll_legPointForwardFactor", 0.01f);
+// [CHOSEN, not recovered] Ragdoll step at a simulation rate above 90 Hz. Retail steps the ragdoll
+// in fixed ragdoll_dT (1/90 s) steps. At 120 Hz a tick then holds 0 or 1 steps (a 1-1-1-0 beat, a
+// double image); off the retail rate, when a tick is shorter than ragdoll_dT, the ragdoll takes one
+// step per tick instead. ragdoll_dT keeps its meaning (the step the content is tuned for):
+// ragdollStepRatio() = step / ragdoll_dT converts the per-step amounts tuned at that step. Exactly
+// ragdoll_dT and 1.0f at 30 Hz.
+inline float ragdollBaseStep()
+{
+    float step = *rd_dT;
+    if (!hfe::tickrate::isRetailRate() && hfe::tickrate::tickSeconds() < step)
+        step = hfe::tickrate::tickSeconds();
+    return step;
+}
+inline float ragdollStepRatio()
+{
+    return ragdollBaseStep() / *rd_dT;
+}
+
 // Leaves unit vectors unchanged, normalizes others, and zeroes vectors with squared length below FLT_EPSILON.
 inline void normalizeShipped(Vec3& v)
 {
@@ -335,7 +354,11 @@ void RagDoll::verlet(float dt)
         if (m_isClient && p.m_netControlled)
         {
             const Vec3 cur = p.m_position;
-            const float k = *rd_netInterpolate;
+            float k = *rd_netInterpolate;
+            // [CHOSEN, not recovered] A per-step blend toward the network position, tuned at
+            // ragdoll_dT steps: off retail 1 - (1 - k)^(step ratio), the same pull per second.
+            if (!hfe::tickrate::isRetailRate())
+                k = 1.0f - powf(1.0f - k, ragdollStepRatio());
 #if DEDICATED && !defined(_MSC_VER)
             p.m_position.x=simulation_arithmetic::interpolate(cur.x,p.m_netPosition.x,k,true);
             p.m_position.y=simulation_arithmetic::interpolate(cur.y,p.m_netPosition.y,k,false);
@@ -387,10 +410,16 @@ void RagDoll::accumulateForces()
     if (m_gravityOverTime > 0.0f)
         gravityFraction = m_gravityTime / m_gravityOverTime;
 
+    // [CHOSEN, not recovered] A force acts for the one step it is added in, so its velocity change is
+    // force / mass x step. Off retail it is divided by the step ratio, so a hit pushes as hard as
+    // with ragdoll_dT steps. Gravity is a lasting acceleration and stays as it is.
+    float forceScale = 1.0f;
+    if (!hfe::tickrate::isRetailRate())
+        forceScale = 1.0f / ragdollStepRatio();
     for (size_t i = 0; i < m_particles.size(); ++i)
     {
         Particle& p = m_particles[i];
-        const float invMass = 1.0f / p.m_mass;
+        const float invMass = 1.0f / p.m_mass * forceScale;
         p.m_acceleration.x += p.m_force.x * invMass;
         p.m_acceleration.y += p.m_force.y * invMass;
         p.m_acceleration.z += p.m_force.z * invMass;
@@ -419,9 +448,13 @@ void RagDoll::addHitImpact(Particle& particle, const Vec3& normal, int material)
         }
     }
 #else
-    const float impact = -(normal.z * particle.m_lastMove.z
+    float impact = -(normal.z * particle.m_lastMove.z
                          + normal.y * particle.m_lastMove.y
                          + normal.x * particle.m_lastMove.x);
+    // [CHOSEN, not recovered] lastMove is one step's displacement; off retail it is read as the
+    // displacement of a ragdoll_dT step, so the criteria and sound strength keep their tuning.
+    if (!hfe::tickrate::isRetailRate())
+        impact /= ragdollStepRatio();
     if (m_collisionTimer >= t->m_particleCollisionCriteria2 && impact >= t->m_particleCollisionCriteria1)
     {
         if (!m_hasCollision)
@@ -1592,6 +1625,16 @@ void RagDoll::reset(const Mat4& transform, const Vec3& velocity)
     inherit.x = velocity.x * 0.015f;
     inherit.y = velocity.y * 0.015f;
     inherit.z = velocity.z * 0.015f;
+    // [CHOSEN, not recovered] The inherited speed is set as one step's displacement (0.015 of the
+    // velocity, tuned at ragdoll_dT steps); off retail it is scaled by the step ratio so the body
+    // leaves at the same speed.
+    if (!hfe::tickrate::isRetailRate())
+    {
+        const float ratio = ragdollStepRatio();
+        inherit.x *= ratio;
+        inherit.y *= ratio;
+        inherit.z *= ratio;
+    }
 
     const std::vector<Particle>& source = m_template->m_particles;
     const int mask = *rd_netBoneEnable;
@@ -1642,9 +1685,9 @@ const Vec3& RagDoll::update(float dt)
     using namespace hfe::world::response_arithmetic;
 #endif
 
-    float step = *rd_dT;
+    float step = ragdollBaseStep();                        // [CHOSEN, not recovered] *rd_dT at 30 Hz
     if (m_updateMode > 0)
-        step = *rd_dT * 1.5f;
+        step = ragdollBaseStep() * 1.5f;
     const float scaled = dt * *rd_slowMotion;
 
     if (m_template->m_distanceConstraints.empty())
@@ -1783,7 +1826,7 @@ const Vec3& RagDoll::update(float dt)
         if (greaterEqual(next,wide(0.033333335f)))
 #else
         m_stepAccumulator += scaled;
-        if (m_stepAccumulator >= 0.033333335f)
+        if (m_stepAccumulator >= hfe::tickrate::kRetailTickSeconds)   // [CHOSEN] collision gather stays at 30 Hz
 #endif
         {
             m_stepAccumulator = 0.0f;

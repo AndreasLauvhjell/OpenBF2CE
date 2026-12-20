@@ -18,6 +18,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Physics/Material.h"
 #include "../../../../Physics/MaterialManager.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -137,7 +138,7 @@ bool ReplenishCollisionComp::handleCollision(IObject* target, const Vec3& veloci
                     bf2x87::wide(static_cast<unsigned int>(WorldPref::getTickCount()))))
 #else
             const float rejectUntil =
-                static_cast<float>(static_cast<unsigned int>(projectile->m_dword1BC)) + 30.0f;
+                static_cast<float>(static_cast<unsigned int>(projectile->m_dword1BC)) + tickrate::ticksPerSecondF();
             const float now =
                 static_cast<float>(static_cast<unsigned int>(WorldPref::getTickCount()));
             if (now < rejectUntil)

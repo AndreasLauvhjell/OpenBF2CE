@@ -15,6 +15,10 @@
 #include "../PunkBuster/PbGlue.h"
 #include "../PunkBuster/PbAvailability.h"   // [CHOSEN, not recovered] the join's PunkBuster flag per build
 #include "PerformanceLogging.h"             // +0x74, deleted in shutdownGame and shutdownEngine (every image)
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+// [CHOSEN, not recovered] The BF2Audio engine counts its frames in 30 Hz ticks; this carries
+// the fraction when the simulation runs faster (tickrate::toRetailTicks).
+namespace { int s_soundRetailTickRemainder = 0; }
 #include "BF2EngineSetup.h"
 #include "BF2Log.h"                         // [INFERRED] path; Game/Main/BF2Log.cpp is attested
 #include "BF2Console.h"                     // [INFERRED] path
@@ -111,6 +115,7 @@
 #include <cstdlib>                          // std::abort   - the same stop
 #if !DEDICATED
 #include "BF2ClientSeams.h"                 // [FRONTIER] client collaborators without recovered classes
+#include "../VideoSettings.h"                // [CHOSEN, not recovered] the display refresh rate for the frame cap
 #include "../../AI/AIInterface/AIInstance.h"   // ai::g_aiInstance, IAIInstance (ds:0xA33C08 in the client)
 #include "../LocalProfileManager.h"        // native client startup interface
 #include "../ProfileManager.h"             // renderMenu case 14 clears the pending transition
@@ -170,6 +175,10 @@ void oggVorbisCreditNotice();
 void pcreCreditNotice();
 void pmeCreditNotice();
 void zlibCreditNotice();
+
+#if DEDICATED
+#include "../GameServer/NetTuning.h"         // [CHOSEN, not recovered] net_tuning::noteSimulationTicks
+#endif
 
 namespace dice {
 namespace hfe {
@@ -750,6 +759,27 @@ SingleInstanceGuard::~SingleInstanceGuard()
 }
 #undef BF2_ENGINE_INSTANCE_MUTEX
 
+// [CHOSEN, not recovered] Set once game.lockFps / vars.lockFps stored a value; until then the main
+// loop applies the OpenBF2 default frame cap (see mainLoop).
+static bool s_lockFpsSetByConsole = false;
+
+// [CHOSEN, not recovered] The refresh rate of the chosen video mode (VideoSettings resolution
+// "WxH@RHz"), 0 when there is none (dedicated, no settings, no "@").
+static int videoModeRefreshRate()
+{
+#if !DEDICATED
+    if (!g_videoSettings)
+        return 0;
+    const std::string resolution = static_cast<IVideoSettings*>(g_videoSettings)->getResolution();
+    const std::string::size_type at = resolution.find('@');
+    if (at == std::string::npos)
+        return 0;
+    return std::atoi(resolution.c_str() + at + 1);
+#else
+    return 0;
+#endif
+}
+
 BF2Engine::BF2Engine(BF2* bf2Ptr)
     : bf2(bf2Ptr)                       // +0x08  -  the constructor's only argument
     , bf2EngineSetup(0)                 // +0x0C
@@ -799,7 +829,7 @@ BF2Engine::BF2Engine(BF2* bf2Ptr)
 {
     // Scalar fields named by offset retain [UNRESOLVED] meanings. Construct classManager
     // before registering settings or other singletons.
-    tickCalculator = new TickCalculator(10, 30.0f);       // +0x68, operator new(0x20)
+    tickCalculator = new TickCalculator(tickrate::scaledRetailTicks(10), tickrate::ticksPerSecondF());       // +0x68, operator new(0x20)
     demo           = new Demo();                          // +0xAC, operator new(0x14)
     classManager   = new ClassManager();                  // > ds:0x8AC85A0
 
@@ -2268,8 +2298,8 @@ bool BF2Engine::mainLoop()
         float d = (float)(wallNow - s_prevWallClockTime);           //  fsub qword [0x8AACBF0]
         if (d < 0.0000099999997f)                                   // flt_8892F08; min path 0x8137A00
             d = 0.0000099999997f;
-        else if (d > 0.06666667f)                                   // flt_8892F0C (1/15); 0x813741C
-            d = 0.06666667f;
+        else if (d > tickrate::twoTickSeconds())                                   // flt_8892F0C (1/15); 0x813741C
+            d = tickrate::twoTickSeconds();
         mainLoopDeltaTime = d;                                      //  fstp dword [this+0x34]
         s_prevWallClockTime = wallNow;                              //  fstp qword ds:0x8AACBF0
     }
@@ -2291,8 +2321,8 @@ bool BF2Engine::mainLoop()
         frames[framesIndex] = dt;                                   //  unclamped sample
         if (frameTime < 0.0000099999997f)
             frameTime = 0.0000099999997f;
-        else if (frameTime > 0.06666667f)                           //  fcmovnbe
-            frameTime = 0.06666667f;                                // clamped store 0x81374AD
+        else if (frameTime > tickrate::twoTickSeconds())                           //  fcmovnbe
+            frameTime = tickrate::twoTickSeconds();                                // clamped store 0x81374AD
     }
 
     //  sampled once, used twice. getSimulationRate is called exactly once per frame (0x81374BA),
@@ -2301,6 +2331,28 @@ bool BF2Engine::mainLoop()
     // Calling the getter again at either site would be a behavioural change if it is not pure.
     const bool simRateZero = (g_system->getSimulationRate() == 0);  //  vcall +0x24
 
+    // [CHOSEN, not recovered] The calculator follows the runtime tick rate (Core/SimulationTickRate.h),
+    // which is set before the first map loads. At 30 Hz it keeps its constructed values.
+    if (tickCalculator->tickLength != tickrate::tickSeconds())
+    {
+        tickCalculator->tickLength       = tickrate::tickSeconds();
+        tickCalculator->maxTicksPerFrame = tickrate::scaledRetailTicks(10);
+    }
+    // [CHOSEN, not recovered] Client frame cap default (Andreas, 2026-11-14): the highest of 120 fps, the
+    // chosen video mode's refresh rate (@165Hz gives 165; @60Hz stays 120) and the tick rate (240 at
+    // 240 Hz), instead of the retail 100. Never below 120 unless game.lockFps / vars.lockFps sets a
+    // value (console or GameLogicInit.con), which is kept as given. The client sends one packet per
+    // frame that simulated a tick, carrying every new action, so no input is lost below the tick rate.
+    if (!isDedicated() && !s_lockFpsSetByConsole)
+    {
+        int cap = 120;
+        if (tickrate::ticksPerSecond() > cap)
+            cap = tickrate::ticksPerSecond();
+        const int refresh = videoModeRefreshRate();
+        if (refresh > cap)
+            cap = refresh;
+        lockFPS = cap;
+    }
     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
     int   ticks       = tickCalculator->compute(g_system->getExactTime());
     int   renderTicks = ticks;                                      // var_170 - input/render count
@@ -2426,7 +2478,7 @@ bool BF2Engine::mainLoop()
         // : the same global's +0xC8 = ELF +0xCC, IBfSound::getForceUpdate() const; facade
         // body 0x7DE970 returns the byte at this+324 that setForceUpdate (0x7DE960) raises.
         if ((!isDedicated() && ticks > 0 && !game) || g_bfSound->getForceUpdate())
-            g_bfSound->update(ticks);                               // IBfSound: the one-int update (PE slot +0x18)
+            g_bfSound->update(tickrate::toRetailTicks(ticks, s_soundRetailTickRemainder));                               // IBfSound: the one-int update (PE slot +0x18)
     }
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
     if (game && !isDedicated())
@@ -2452,8 +2504,11 @@ bool BF2Engine::mainLoop()
         if (!simRateZero)
         {
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
-            if (!game->update(ticks, 1.0f / 30.0f))                 // dt = 0x3D088889
+            if (!game->update(ticks, tickrate::tickSeconds()))                 // dt = 0x3D088889
                 shutdownGame(true);                                //  on a failed update
+#if DEDICATED
+            net_tuning::noteSimulationTicks(ticks);                 // [CHOSEN, not recovered] tick-rate watchdog (log only)
+#endif
         }
     }
 
@@ -2558,8 +2613,8 @@ bool BF2Engine::mainLoop()
             // : both arguments are narrowed to float before the push - getExactTime()'s
             // double through `fstp dword ptr`, and the calculator's `qword ptr [ecx+10h]` the same
             // way. 0x45C190 itself is `retn 8` and reads both with `fld`/`fsub dword ptr`.
-            frameInterpolator->interpolate(static_cast<float>(g_system->getExactTime()),
-                                           static_cast<float>(tickCalculator->prevTickTime));
+            frameInterpolator->interpolate(g_system->getExactTime(),       // [CHOSEN, not recovered]
+                                           tickCalculator->prevTickTime);  // narrowed inside at 30 Hz
             ::dice::hfe::mt::segMark(::dice::hfe::mt::SegInterpolate);   // [TEMP]
             demo->visualUpdate(frameTime, static_cast<float>(lockFPS),
                                frameInterpolator->getInterpolationFraction(),
@@ -2626,9 +2681,36 @@ bool BF2Engine::mainLoop()
     // iteration subtracts overhead again; a backward clock ends the wait.
     if (isDedicated())                                              // BF2.exe 0x40CA80: the frame limiter is server-only
     {
-    double remaining = (1.0 / 30.0)                                 // dbl_8892F10
+#if DEDICATED
+    // [CHOSEN, not recovered] With the 1 ms timer (openbf2.sv.highResTimer) the retail limiter below
+    // wakes on time, so its 5 ms overhead budget is never used and the loop ran early: 35 frames/s at
+    // 30 Hz (retail 32), 140 at 120 Hz. With the timer active the frame instead sleeps until
+    // openbf2.sv.limiterSpinMs before the tick deadline and spins the rest on the wall clock, so the
+    // loop runs once per tick. Without the timer (and on Linux) the retail path runs unchanged
+    // (ELF 0x8137704..0x813778C).
+    if (net_tuning::highResTimerActive())
+    {
+        const double deadline = frameStartWallClock + tickrate::tickSecondsD();
+        const double spinMargin = net_tuning::limiterSpinSeconds();
+        for (;;)
+        {
+            const double now = g_system->getWallClockTime();
+            const double left = deadline - now;
+            if (left <= 0.0 || left > tickrate::tickSecondsD())   // done, or the clock went backwards
+                break;
+            if (left > spinMargin)
+                g_system->sleep(static_cast<int>((left - spinMargin) * 1000.0));
+        }
+    }
+    else
+#endif
+    {
+    // [CHOSEN, not recovered] server-sleep-overhead-time (5 ms) is tuned for a 33 ms frame; away from
+    // 30 Hz it is scaled by 30 / rate so the limiter still sleeps most of the shorter frame (1.0 at 30 Hz).
+    const double sleepOverhead = *s_sleepOverheadTime * tickrate::retailTickScale();
+    double remaining = tickrate::tickSecondsD()                                 // dbl_8892F10
                      - (g_system->getWallClockTime() - frameStartWallClock)
-                     - *s_sleepOverheadTime;                        //  fsub m32
+                     - sleepOverhead;                        //  fsub m32
     if (remaining > 0.0)
     {
         double sleepStart = g_system->getWallClockTime();           //  (var_1B0, fixed)
@@ -2641,13 +2723,14 @@ bool BF2Engine::mainLoop()
                 g_system->sleep((int)(remaining * 1000.0f));        //  vcall +0x20
                 double elapsed = g_system->getWallClockTime() - sleepStart;
                 if (elapsed >= 0.0)
-                    remaining = remaining - elapsed - *s_sleepOverheadTime;
+                    remaining = remaining - elapsed - sleepOverhead;
                 else
                     remaining = -1.0f;                              //  flt_888B590
             }
             while (remaining > 0.0);
         }
     }
+    }   // the retail limiter
 
     // Every exit from the limiter lands here (0x8137704 jbe and 0x813778C jmp both target it), so
     // the arena boundary is crossed exactly once per frame whether or not the frame slept.
@@ -2768,6 +2851,8 @@ void BF2Engine::setLockFPS(int fps)
         lockFPS = fps;
     else if (!isDedicated())
         lockFPS = 0;
+    if (fps > 0 || !isDedicated())
+        s_lockFpsSetByConsole = true;           // [CHOSEN, not recovered] keep a value the user set, 0 included
 }
 
 int  BF2Engine::getLockFPS() const   { return lockFPS; }

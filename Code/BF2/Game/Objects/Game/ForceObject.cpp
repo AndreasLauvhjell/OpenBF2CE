@@ -21,6 +21,7 @@
 #include "../../../Physics/IPhysicsNode.h"              // +0x60 getPositionalSpeed / +0x90 add...
 #include "../../../IO/Input/PlayerInput.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // +0x18 isOccupied
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -160,10 +161,10 @@ void ForceObject::handleUpdate(float, unsigned int)
             // cast is the ordinary truncating float->int (fistp under a round-to-zero control word).
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
             m_dword144 = WorldPref::getTickCount()
-                       + bf2x87::toIntTruncate(30.0f * m_template->startDelay);
+                       + bf2x87::toIntTruncate(tickrate::ticksPerSecondF() * m_template->startDelay);
 #else
             m_dword144 = WorldPref::getTickCount()
-                       + static_cast<int>(30.0f * m_template->startDelay);
+                       + static_cast<int>(tickrate::ticksPerSecondF() * m_template->startDelay);
 #endif
             return;
         }

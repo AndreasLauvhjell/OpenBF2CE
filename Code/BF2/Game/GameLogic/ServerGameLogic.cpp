@@ -116,6 +116,7 @@
 #include "../Objects/Game/CommanderToolsManager.h"    // commander tool state / lifecycle
 #include "../Objects/Game/UAVVehicleManager.h"        // UAV object lifecycle
 #include "../Objects/Game/SupplyDropManager.h"        // TU-static manager tick
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -572,7 +573,7 @@ void ServerGameLogic::uPlaying(float deltaTime)
                                   : static_cast<float>(serverSettings->m_startDelay);
             m_roundGoing = false;
             setBeginRoundState(static_cast<BeginRoundState>(2));
-            setNextStateChangeAtTick(static_cast<unsigned int>(30.0f * m_startDelay)
+            setNextStateChangeAtTick(static_cast<unsigned int>(tickrate::ticksPerSecondF() * m_startDelay)
                                      + WorldPref::getTickCount());
 
             BeginRoundEvent* event = new BeginRoundEvent(getBeginRoundState(),
@@ -595,7 +596,7 @@ void ServerGameLogic::uPlaying(float deltaTime)
                 setNextStateChangeAtTick(0);
             else
                 setNextStateChangeAtTick(WorldPref::getTickCount()
-                                         + 30 * serverSettings->m_timeLimit);
+                                         + tickrate::ticksPerSecond() * serverSettings->m_timeLimit);
 
         BeginRoundEvent* event = new BeginRoundEvent(getBeginRoundState(),
                                                      getNextStateChangeAtTick(),
@@ -629,7 +630,7 @@ void ServerGameLogic::uPlaying(float deltaTime)
                 m_tickCount = WorldPref::getTickCount();                             // arm it
 
             const unsigned int restartTicks =
-                static_cast<unsigned int>(30.0f * serverSettings->m_notEnoughPlayersRestartDelay);
+                static_cast<unsigned int>(tickrate::ticksPerSecondF() * serverSettings->m_notEnoughPlayersRestartDelay);
             if (restartTicks
                 && restartTicks + m_tickCount < static_cast<unsigned int>(WorldPref::getTickCount()))
             {
@@ -640,7 +641,7 @@ void ServerGameLogic::uPlaying(float deltaTime)
         }
 
         // The round time limit, measured from the tick the round went live.
-        const unsigned int limitTicks = 30 * serverSettings->m_timeLimit;
+        const unsigned int limitTicks = tickrate::ticksPerSecond() * serverSettings->m_timeLimit;
         if (limitTicks)
         {
             if (m_roundStartTick != -1
@@ -903,7 +904,7 @@ void ServerGameLogic::uPreGame(float)
     if (m_preGame)                                                             // +0x1F0
         uFirstPreGame();
     setGameStatus(GameStatus_Playing, false, 0.0f);
-    const float spawnDelayTicks = 30.0f * m_startDelay;                        // +0x1FC
+    const float spawnDelayTicks = tickrate::ticksPerSecondF() * m_startDelay;                        // +0x1FC
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();   // +0x3C
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
@@ -2105,7 +2106,7 @@ bool ServerGameLogic::reSpawnPlayer(world::IPlayer* player)
         return false;
 
     const int delayTicks =
-        static_cast<int>(serverSettings->getSpawnTime() * 30.0f);   // cvttss2si - truncation
+        static_cast<int>(serverSettings->getSpawnTime() * tickrate::ticksPerSecondF());   // cvttss2si - truncation
     player->getVehicle();                                           // discarded, as shipped
     player->setIsManDown(false);                                    // vt +0xFC
     player->setSpawnAtTick(WorldPref::getTickCount() + delayTicks); // vt +0xF0
@@ -3718,7 +3719,7 @@ bool ServerGameLogic::killPlayer(world::IPlayer* player, bool a, bool b)
         return false;
 
     const bool wasManDown = player->getIsManDown();                         // +0x100
-    const int spawnDelayTicks = static_cast<int>(serverSettings->getSpawnTime() * 30.0f);   // truncated
+    const int spawnDelayTicks = static_cast<int>(serverSettings->getSpawnTime() * tickrate::ticksPerSecondF());   // truncated
 
     if (player->getVehicle())                                               // +0x48
     {

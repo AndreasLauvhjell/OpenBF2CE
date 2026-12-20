@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] Helper factoring; the cited ELF determines the operations.
 #ifndef BF2_GAME_OBJECTS_ACTIVEOBJECTARITHMETIC_H
 #define BF2_GAME_OBJECTS_ACTIVEOBJECTARITHMETIC_H
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../../Platform/X87Compat.h"
 #include "../../Platform/ObjectTickLibrary.h"
 #include "../../Math/Vec3.h"
@@ -202,7 +203,7 @@ inline float wreckRemaining(float duration,float stamp,float time,bool& expired)
 }
 // ELF 0821C646..0821C663: denominator is live; the quotient is stored before AI dispatch.
 inline float wreckBleed(float hp,float duration)
-{ return store(div(wide(hp),mul(wide(30),wide(duration)))); }
+{ return store(div(wide(hp),mul(wide(tickrate::ticksPerSecondF()),wide(duration)))); }
 // ELF 08166EFE..08166F18: binary64 radius reload; float scale after the root.
 inline float normalScale(double radius,Real logarithm)
 { return store(rootDouble(div(mul(logarithm,wide(-2)),wide(radius)))); }

@@ -128,6 +128,7 @@
 #include <string>
 #include <sstream>
 #include <vector>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -426,7 +427,7 @@ void GameLogic::beginLoadStats(const std::string& levelPath)
 
     // BF2.exe 0x4EC120..0x4EC13C; both dedicated images select this unconditionally.
     if (isDedicated())
-        stat->setSecondsBetweenCallbacks(static_cast<double>(1.0f / 30.0f));
+        stat->setSecondsBetweenCallbacks(static_cast<double>(tickrate::tickSeconds()));
     stat->registerLoadCallback(&loadCallback);
 }
 
@@ -1047,9 +1048,9 @@ float GameLogic::getTimeToNextStateChange()
     {
         const unsigned int ticks = m_nextStateChangeAtTick - WorldPref::getTickCount();
 #if defined(_WIN32)
-        return static_cast<float>(ticks) * 0.033333335f;
+        return static_cast<float>(ticks) * tickrate::tickSeconds();
 #else
-        return static_cast<float>(ticks) / 30.0f;
+        return static_cast<float>(ticks) / tickrate::ticksPerSecondF();
 #endif
     }
     return 0.0f;

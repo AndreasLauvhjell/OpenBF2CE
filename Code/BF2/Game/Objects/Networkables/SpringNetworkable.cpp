@@ -2,6 +2,7 @@
 // Parented objects use relative position; roots use absolute position.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cmath>
 
@@ -109,8 +110,8 @@ bool SpringNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    BaseLine* ring = new BaseLine[4];                                            // 0xA0 bytes
-    for (int i = 0; i < 4; ++i)
+    BaseLine* ring = new BaseLine[tickrate::kMaxNetRecordRing];                                            // 0xA0 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -156,7 +157,7 @@ void SpringNetworkable::reset()
 void SpringNetworkable::updateStateMask(unsigned int* stateMask)
 {
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     const world::PhysicsSpring* const spring = static_cast<world::PhysicsSpring*>(
@@ -275,7 +276,7 @@ void SpringNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
         static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(m_object)));
 
     unsigned int present = 0;
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];                               // the ten-dword copy
     m_baselines[m_next].time = updateTime;

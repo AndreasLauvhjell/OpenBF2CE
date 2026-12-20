@@ -4,6 +4,7 @@
 // construction/cache surface is recovered and the factory product is real.
 
 #include "GenericProjectileTemplate.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../TickConversion.h"
 #include "../../../IO/Stream/IStream.h"
 #include <sstream>

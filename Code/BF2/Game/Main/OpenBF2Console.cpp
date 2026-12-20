@@ -36,6 +36,8 @@
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.debug.log
 #include "../../Core/PerfCache.h"   // [TEMP] 004C openbf2.perf.cache.*
 #include "../../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.*
+#include "../../Core/TickWindowSettings.h"   // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes
+#include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
 
 #if DEDICATED
 
@@ -289,6 +291,14 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::
 // [TEMP] openbf2.sv.botlog 0/1: one line per counted bot event (Core/ServerStats.h). Default 0.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botlog", bool, true, ::dice::hfe::serverstats::detail(),
                               ::dice::hfe::serverstats::setDetail, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
+                              vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),
+                              tick_window_settings::setFixes, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

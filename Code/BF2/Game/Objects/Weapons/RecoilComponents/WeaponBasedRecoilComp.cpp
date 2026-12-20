@@ -20,6 +20,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Physics/IPhysicsNode.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -27,7 +28,7 @@ namespace world {
 
 namespace {
 
-const float kTicksPerSecond = 30.0f;
+// [CHOSEN, not recovered] the retail 30.0f tick rate is read at use as tickrate::ticksPerSecondF().
 const std::vector<float> g_emptyRecoilVector;
 
 #if DEDICATED && !defined(_MSC_VER)
@@ -223,7 +224,7 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
 #else
         const float seconds = static_cast<float>(
             m_returnEndTick - static_cast<unsigned int>(WorldPref::getTickCount()))
-            / kTicksPerSecond;
+            / tickrate::ticksPerSecondF();
         Mat4 transform = m_initObject->getRelativeTransformation();
         const float phase = seconds / m_weaponTemplate->getRecoilSpeedGBPeriod();
 
@@ -266,7 +267,7 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
 #else
     const float seconds = static_cast<float>(
         m_recoilEndTick - static_cast<unsigned int>(WorldPref::getTickCount()))
-        / kTicksPerSecond;
+        / tickrate::ticksPerSecondF();
     Mat4 transform = m_initObject->getRelativeTransformation();
 
     float x = transform.m[8] * m_weaponTemplate->getRecoilSize();

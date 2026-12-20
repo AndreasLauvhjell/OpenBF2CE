@@ -22,6 +22,7 @@
 #include "../TargetObjectTemplate.h"
 #include "../PlayerControlObjectTemplate.h"
 #include <map>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -213,7 +214,7 @@ void TargetObject::updateActiveStatus(TemplateMessage message, IPlayer* player)
             if (!object_tick_arithmetic::targetExpired(
                     static_cast<unsigned int>(WorldPref::getTickCount()),deadline))
 #else
-            const float deadline = delay * 30.0f + static_cast<float>(m_emptySinceTick);
+            const float deadline = delay * tickrate::ticksPerSecondF() + static_cast<float>(m_emptySinceTick);
             if (static_cast<float>(WorldPref::getTickCount()) <= deadline)
 #endif
             {

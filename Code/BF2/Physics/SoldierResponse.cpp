@@ -36,6 +36,7 @@
 #include "LatencyCompensation.h"
 #include "MaterialManager.h"
 #include "SoldierPhysicsNode.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "SoldierArithmetic.h"
 #include "DragArithmetic.h"
 #include "SoldierContactArithmetic.h"
@@ -94,7 +95,7 @@ static int g_solveImpulseDepth = 0;
 // The tick the whole soldier collision stack is hard-coded to. 0x3D088889 appears as a literal at
 // every call site (internal_checkVsTerrain, checkSoldierVsMesh, checkSoldierVsSoldier) - it is not
 // the frame's deltaTime.
-static const float k30HzTick = 0.033333335f;
+// k30HzTick (1/30): [CHOSEN, not recovered] read at use as tickrate::tickSeconds().
 
 static inline void zero(Vec3& v) { v.x = v.y = v.z = 0.0f; }
 
@@ -1637,11 +1638,11 @@ void SoldierResponsePhysics::solveImpulse(IPhysicsNode* node)
                         {
                             // static: the ELF passes the soldier IObject* in the `this` slot.
                             checkSoldierVsSoldier(getObject(), responseObject,
-                                                  k30HzTick, *g_testRadiusMod);
+                                                  tickrate::tickSeconds(), *g_testRadiusMod);
                         }
                         else if ((response->getCollisionGroups() & groups) == 0)
                         {
-                            const float d = checkSoldierVsMesh(object, responseObject, k30HzTick,
+                            const float d = checkSoldierVsMesh(object, responseObject, tickrate::tickSeconds(),
                                                                *g_testRadiusMod, earlyRound);
                             if (deepest > d)
                                 deepest = d;
@@ -1652,7 +1653,7 @@ void SoldierResponsePhysics::solveImpulse(IPhysicsNode* node)
             } while (response);
         }
 
-        const float terrain = internal_checkVsTerrain(k30HzTick, *g_testRadiusMod);
+        const float terrain = internal_checkVsTerrain(tickrate::tickSeconds(), *g_testRadiusMod);
         if (!earlyRound && deepest > terrain)
             deepest = terrain;
 
@@ -1892,14 +1893,14 @@ void SoldierResponsePhysics::addFriction(IPhysicsNode* node)
 #else
     const float n = m_feetContactNormal.y;
     const float n5 = n * (n * n * (n * n));
-    const float staticCap  = friction * 7.1999998f * 9.8199997f * n5 / 30.0f;
-    const float kineticCap = friction * 4.8000002f * 9.8199997f * n5 / 30.0f;
+    const float staticCap  = friction * 7.1999998f * 9.8199997f * n5 / tickrate::ticksPerSecondF();
+    const float kineticCap = friction * 4.8000002f * 9.8199997f * n5 / tickrate::ticksPerSecondF();
 
     Vec3 relative;
     relative.x = m_positionalAdjusts3.x - m_surfacePositionalSpeed.x;
     relative.y = m_positionalAdjusts3.y - m_surfacePositionalSpeed.y;
     relative.z = m_positionalAdjusts3.z - m_surfacePositionalSpeed.z;
-    relative.y += static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / 30.0f;   // +0x20
+    relative.y += static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::ticksPerSecondF();   // +0x20
 
     // remove the component along the feet normal
     Vec3 alongNormal;
@@ -1982,9 +1983,9 @@ void SoldierResponsePhysics::addFriction(IPhysicsNode* node)
         }
     }
 
-    demand.x = demand.x * 30.0f;
-    demand.y = demand.y * 30.0f;
-    demand.z = 30.0f * demand.z;
+    demand.x = demand.x * tickrate::ticksPerSecondF();
+    demand.y = demand.y * tickrate::ticksPerSecondF();
+    demand.z = tickrate::ticksPerSecondF() * demand.z;
 #endif
 
     Vec3 at = node->getAbsolutePosition();                                // +0x48

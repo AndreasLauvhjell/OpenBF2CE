@@ -1,5 +1,6 @@
 // [INFERRED] Shared placement for dedicated player-control expressions.
 #pragma once
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../Platform/X87Compat.h"
 #include "SoldierContactArithmetic.h"
 #if DEDICATED && !defined(_MSC_VER)
@@ -23,7 +24,7 @@ inline float listenerObstruction(const Vec3& velocity)
 }
 // ELF 081AD04B..081AD090: truncate the live product to int64, then add the tick as an integer.
 inline std::int32_t manDownDelay(float seconds)
-{ return lowWord(toInt64Truncate(mul(wide(seconds),wide(30)))); }
+{ return lowWord(toInt64Truncate(mul(wide(seconds),wide(tickrate::ticksPerSecondF())))); }
 inline std::int32_t manDownDeadline(std::int32_t delay,unsigned tick)
 { return lowWord(static_cast<std::int64_t>(static_cast<unsigned>(delay)+tick)); }
 // ELF 0819DF64..0819DF97: only the first ratio spills before use.
@@ -49,7 +50,7 @@ inline bool snapWheel(float position,float extent,float& hit)
 }
 // ELF 0819E02F..0819E05D: float product, CVTTSS2SI, unsigned tick addition.
 inline unsigned deadline(unsigned tick,float seconds)
-{ return tick+static_cast<unsigned>(toIntTruncate(wide(store(mul(wide(30),wide(seconds)))))); }
+{ return tick+static_cast<unsigned>(toIntTruncate(wide(store(mul(wide(tickrate::ticksPerSecondF()),wide(seconds)))))); }
 // ELF 0819E0F6..0819E12C: the doubled draw reaches double CEIL before its float spill.
 inline int majorAxis(float draw)
 {

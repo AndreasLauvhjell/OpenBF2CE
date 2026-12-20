@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] Helper factoring; the cited ELF determines the operations.
 #ifndef BF2_SOUND_SOUNDTICKARITHMETIC_H
 #define BF2_SOUND_SOUNDTICKARITHMETIC_H
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../Platform/X87Compat.h"
 #include "../Platform/ObjectTickLibrary.h"
 #include "../Math/Vec3.h"
@@ -31,7 +32,7 @@ inline Noise noise(float rpm,float wheel,float material,const Vec3& speed)
     const Real length=rootFloat(squared);
     if(isNaN(length))amount=wide(store(amount));
     const Real lower=mul(amount,wide(-.30000001f));
-    const Real upper=sub(add(mul(div(length,wide(30)),wide(23)),wide(2)),wide(0));
+    const Real upper=sub(add(mul(div(length,wide(tickrate::ticksPerSecondF())),wide(23)),wide(2)),wide(0));
     return {lower,sub(amount,lower),upper};
 }
 // ELF 083F223C..083F2249 / 083F22E3..083F22F4: draw*unit first.

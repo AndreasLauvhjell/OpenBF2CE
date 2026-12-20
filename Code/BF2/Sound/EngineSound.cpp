@@ -17,6 +17,7 @@
 #include "../Core/Random.h"
 #include "../Core/System.h"
 #include "../Math/Math.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -241,7 +242,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
         const float noiseDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
         m_noiseRpm = (amount - low) * noiseDraw * 0.000000059604645f + low;
         const float delayDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
-        m_noiseCountdown = static_cast<int>((std::sqrt(speedSquared) * 0.033333335f
+        m_noiseCountdown = static_cast<int>((std::sqrt(speedSquared) * tickrate::tickSeconds()
                                            * 23.0f + 2.0f)
                                           * delayDraw * 0.000000059604645f);
         if (material < 0 && material != -2)
@@ -267,7 +268,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
     else
         // ELF 083F2107..083F210C: smooth_in_out returns live, then FSTPS.
         m_audioRpm = store(smooth_in_out(m_audioRpm, store(target), &m_audioVelocity,
-                                      *g_engineSoundSmoothTime, 0.033333335f));
+                                      *g_engineSoundSmoothTime, tickrate::tickSeconds()));
 #else
     const float sway = updateSwayEffect(engineOn);
     const float target = sway + m_noiseRpm + rpm;
@@ -278,7 +279,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
     }
     else
         m_audioRpm = static_cast<float>(smooth_in_out(m_audioRpm, target, &m_audioVelocity,
-                                  *g_engineSoundSmoothTime, 0.033333335f));
+                                  *g_engineSoundSmoothTime, tickrate::tickSeconds()));
 #endif
     return m_audioRpm;
 }
@@ -301,7 +302,7 @@ EngineSound::SwayReturn EngineSound::updateSwayEffect(bool engineOn)
         playGearShift();
     }
     else
-        m_swayTime = store(sub(wide(m_swayTime), wide(0.033333335f))); // 083F247C
+        m_swayTime = store(sub(wide(m_swayTime), wide(tickrate::tickSeconds()))); // 083F247C
 
     if (m_swayTime >= 0.0f)
     {
@@ -330,7 +331,7 @@ EngineSound::SwayReturn EngineSound::updateSwayEffect(bool engineOn)
         playGearShift();
     }
     else
-        m_swayTime -= 0.033333335f;
+        m_swayTime -= tickrate::tickSeconds();
 
     if (m_swayTime >= 0.0f)
     {

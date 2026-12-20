@@ -17,6 +17,7 @@
 #include "IPhysicsNode.h"
 #include "Material.h"                                 // getHasWaterPhysics
 #include "MaterialManager.h"                          // getMaterialPtr / friction / elasticity
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -192,7 +193,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
 #else
                 const float gravityAlongNormal =
                     static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
-                    / 30.0f * hitNormal.y;
+                    / tickrate::ticksPerSecondF() * hitNormal.y;
                 float amountToRemove = speedForGate.y;
                 if (amountToRemove <= gravityAlongNormal)
                     amountToRemove = gravityAlongNormal;
@@ -231,7 +232,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
               + speed.z * m_contactNormal.z;
             const float restingThreshold =
                 static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
-                / 30.0f * 0.5f * 1.5f;
+                / tickrate::ticksPerSecondF() * 0.5f * 1.5f;
 #endif
             if (speedIntoOldNormal > restingThreshold && speedIntoOldNormal < 0.0099999998f)
             {

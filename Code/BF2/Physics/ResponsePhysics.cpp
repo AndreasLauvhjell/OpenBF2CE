@@ -2,6 +2,7 @@
 // [INFERRED] Source path.
 
 #include "ResponsePhysics.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "MomentArithmetic.h"
 #include "ResponseArithmetic.h"
 #include "VehicleFrictionArithmetic.h"
@@ -2702,13 +2703,15 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
         longForce = wide(store(longForce));
 #endif
     }
+    // [CHOSEN, not recovered] The curve's result is a per-step velocity change tuned at 30 Hz; scaled
+    // by 30 / rate (1.0 at 30 Hz) so the force per second is unchanged.
 #if !DEDICATED || defined(_WIN32)
-    const Real scale = mul(mul(m_averageFriction, s_frictionForceScale), power);
+    const Real scale = mul(mul(mul(m_averageFriction, s_frictionForceScale), power), tickrate::retailTickScale());
     out->x = store(mul(store(add(mul(forward.x, longForce), mul(right.x, latForce))), scale));
     out->y = store(mul(add(store(mul(forward.y, longForce)), mul(right.y, latForce)), scale));
     out->z = store(mul(store(add(store(mul(forward.z, longForce)), store(mul(right.z, latForce)))), scale));
 #else
-    const Real scale = mul(mul(power, m_averageFriction), s_frictionForceScale);
+    const Real scale = mul(mul(mul(power, m_averageFriction), s_frictionForceScale), tickrate::retailTickScale());
     out->x = store(mul(add(mul(forward.x, longForce), mul(right.x, latForce)), scale));
     out->y = store(mul(add(mul(forward.y, longForce), mul(right.y, latForce)), scale));
     out->z = store(mul(add(mul(forward.z, longForce), mul(right.z, latForce)), scale));
@@ -2761,7 +2764,7 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     getRootResponse();                                                    // +0x94 - result unused, as shipped
 
     Vec3 speed = m_averageSpeed;
-    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / 30.0f + speed.y;
+    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::ticksPerSecondF() + speed.y;
     Vec3 normalPart;
     alongNormal(speed, m_averageNormal, normalPart);
     Vec3 tangent;
@@ -3015,8 +3018,13 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
         float power = ny;
         for (int i = s_normalPowerExtra; i > 0; --i)
             power = power * ny;
-        const float gripping = s_grippingFrictionFactor * m_averageFriction * s_carFrictionScale * power;
-        const float sliding = power * (s_slidingFrictionFactor * m_averageFriction * s_carFrictionScale);
+        // [CHOSEN, not recovered] These caps are per-step velocity changes tuned at 30 Hz (the impulse
+        // below is multiplied by the rate and integrated over one tick). Scaled by 30 / rate so the
+        // grip per second stays as at 30 Hz; 1.0 at 30 Hz.
+        const float gripping = s_grippingFrictionFactor * m_averageFriction * s_carFrictionScale * power
+                             * tickrate::retailTickScale();
+        const float sliding = power * (s_slidingFrictionFactor * m_averageFriction * s_carFrictionScale)
+                            * tickrate::retailTickScale();
         if ((m_grip & 0x40) != 0)
         {
             if (clampLength(out, gripping))
@@ -3034,8 +3042,8 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     else
     {
         const float ny = m_averageNormal.y;
-        const float gripping = m_averageFriction * 2.25f * 9.8199997f / 30.0f * ny;
-        const float sliding = ny * (9.8199997f * (m_averageFriction * 1.5f) / 30.0f);
+        const float gripping = m_averageFriction * 2.25f * 9.8199997f / tickrate::ticksPerSecondF() * ny;
+        const float sliding = ny * (9.8199997f * (m_averageFriction * 1.5f) / tickrate::ticksPerSecondF());
         out = relative;
         if ((m_grip & 0x40) == 0)
         {
@@ -3059,6 +3067,22 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
         }
         else
         {
+            // [CHOSEN, not recovered] Engine::feedbackLoop reads out as the track load, tuned at 30 Hz.
+            // out is the slip (track drive speed minus contact speed, a level) clamped by the grip
+            // caps, and only the caps are per-tick amounts (scaled by 30 / rate above). The load the
+            // engine sees is the slip clamped by the 30 Hz cap instead: out is lengthened by at most
+            // rate / 30 and never past the slip. 1.0f at 30 Hz and whenever the cap did not bite.
+            float trackLoadScale = 1.0f;
+            if (!tickrate::isRetailRate())
+            {
+                const float slipLength = sqrtf(relative.x * relative.x + relative.y * relative.y + relative.z * relative.z);
+                const float outLength  = sqrtf(out.x * out.x + out.y * out.y + out.z * out.z);
+                if (outLength > 0.0f && slipLength > outLength)
+                {
+                    const float cap30 = outLength * tickrate::retailTickAmountScale();
+                    trackLoadScale = (slipLength < cap30 ? slipLength : cap30) / outLength;
+                }
+            }
             if (s_projectTrackForce)
             {
                 const float ff = forward.y * forward.y + forward.x * forward.x + forward.z * forward.z;
@@ -3075,7 +3099,15 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
                 }
             }
             Engine* const tracked = static_cast<Engine*>(engine);
+            // [CHOSEN, not recovered] The projection is linear, so scaling after it equals projecting
+            // the 30 Hz-capped slip. ResponsePhysics::addFriction (ELF amd64 0x6E7770), tracked arm.
             Vec3 trackForce = out;
+            if (!tickrate::isRetailRate())
+            {
+                trackForce.x *= trackLoadScale;
+                trackForce.y *= trackLoadScale;
+                trackForce.z *= trackLoadScale;
+            }
             tracked->feedbackLoop(trackForce, forward);
             tracked->m_dword210 = m_averageFriction + tracked->m_dword210;            // +0x210 (a float)
             ++tracked->m_dword214;                                                     // +0x214
@@ -3084,9 +3116,9 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     }
 
     Vec3 impulse;
-    impulse.x = out.x * 30.0f;
-    impulse.y = out.y * 30.0f;
-    impulse.z = 30.0f * out.z;
+    impulse.x = out.x * tickrate::ticksPerSecondF();
+    impulse.y = out.y * tickrate::ticksPerSecondF();
+    impulse.z = tickrate::ticksPerSecondF() * out.z;
     const Vec3& at = node->getAbsolutePosition();                         // +0x48
     Vec3 where;
     where.x = m_averagePosition.x + at.x;
@@ -3132,10 +3164,12 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     // BF2.exe 6E4DE2 / dedicated PE 6998D2 multiply by binary32 1/30;
     // ELF 836B536 divides by 30 before the float store.
 #if !DEDICATED || defined(_WIN32)
-    speed.y = store(add(mul(gravity, 0.033333335f), speed.y));
+    speed.y = tickrate::isRetailRate()
+        ? store(add(mul(gravity, 0.033333335f), speed.y)) : gravity / tickrate::ticksPerSecondF() + speed.y;
 #else
     // ELF 836B54A..836B568 uses FST, keeping the sum for 836C380's projection.
-    const Real speedY = add(div(gravity, 30.0f), speed.y);
+    const Real speedY = tickrate::isRetailRate()
+        ? add(div(gravity, 30.0f), speed.y) : wide(gravity / tickrate::ticksPerSecondF() + speed.y);
     speed.y = store(speedY);
 #endif
 #if !DEDICATED || defined(_WIN32)
@@ -3225,7 +3259,7 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
 
         // BF2.exe 6E507E..6E509E / dedicated PE 699B6E..699B8E /
         // ELF 836BA83..836BAC3 multiply the retained helper result before each float store.
-        const bf2x87::Real spin1 = wheelSpeedValue(spin, torque, resist, inertia, 0.033333335f);
+        const bf2x87::Real spin1 = wheelSpeedValue(spin, torque, resist, inertia, tickrate::tickSeconds());
         Vec3 w;
         w.x = bf2x87::store(bf2x87::mul(dir.x, spin1));
         w.y = bf2x87::store(bf2x87::mul(dir.y, spin1));
@@ -3258,14 +3292,14 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
                                          mul(scaledFriction.x, forward.x)), mul(scaledFriction.z, forward.z));
 #if !DEDICATED || defined(_WIN32)
         const float torque2 = store(add(add(mul(mul(mul(mul(feedbackDot, feedbackRadius),
-            engineTemplate->m_newCar2EngineFeedbackMod), massTerm), -30.0f), slopeTorque), driveTorque));
+            engineTemplate->m_newCar2EngineFeedbackMod), massTerm), -tickrate::ticksPerSecondF()), slopeTorque), driveTorque));
 #else
         const float feedback = store(mul(mul(mul(-wide(engineTemplate->m_newCar2EngineFeedbackMod),
-                                                 feedbackDot), 30.0f), massTerm));
+                                                 feedbackDot), tickrate::ticksPerSecondF()), massTerm));
         const float feedbackTorque = store(add(mul(wheel->getWheelRadius(), feedback), slopeTorque));
         const float torque2 = store(add(feedbackTorque, driveTorque));
 #endif
-        const float spin2 = computeWheelSpeed(spin, torque2, resist, inertia, 0.033333335f);
+        const float spin2 = computeWheelSpeed(spin, torque2, resist, inertia, tickrate::tickSeconds());
 
         const Real gearRatio2 = wide(bf2x87::engineRegister(engine->getGearRatio(engine->m_gear)));
 #if !DEDICATED || defined(_WIN32)
@@ -3366,9 +3400,9 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     if ((m_grip & 0x80) == 0)
     {
         Vec3 impulse;
-        impulse.x = friction.x * 30.0f;
-        impulse.y = friction.y * 30.0f;
-        impulse.z = 30.0f * friction.z;
+        impulse.x = friction.x * tickrate::ticksPerSecondF();
+        impulse.y = friction.y * tickrate::ticksPerSecondF();
+        impulse.z = tickrate::ticksPerSecondF() * friction.z;
         const Vec3& at = node->getAbsolutePosition();                     // +0x48
         Vec3 where;
         where.x = m_averagePosition.x + at.x;

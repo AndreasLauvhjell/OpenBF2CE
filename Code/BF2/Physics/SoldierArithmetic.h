@@ -1,5 +1,6 @@
 // Native dedicated expression carriers for the ia-32 soldier instructions.
 #pragma once
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate instead of 30
 #include "../Platform/X87Compat.h"
 #include "../Math/Vec3.h"
 #include "DragArithmetic.h"
@@ -23,7 +24,7 @@ inline float landedThreshold(unsigned int tick,float delay)
 #else
     const float saved=store(wide(tick));
 #endif
-    return store(add(mul(wide(30),wide(delay)),wide(saved)));
+    return store(add(mul(wide(tickrate::ticksPerSecondF()),wide(delay)),wide(saved)));
 }
 // ELF 081AEA8B..081AEAFB: use the live sum for strafe's epsilon test, float for forward.
 inline Real smoothedInput(float input,float current,float rate)

@@ -92,6 +92,44 @@ bool NetworkableBase::makeRoomForNextUpdate(bool ghostActive)
     return full;
 }
 
+// [CHOSEN, not recovered] The shipped body above with the ring depth as a parameter: full at
+// `depth` records, clamped to depth - 1 before the increment, indices masked by depth - 1.
+bool NetworkableBase::makeRoomForNextUpdateInRing(bool ghostActive, int depth)
+{
+    bool full = ghostActive;
+    if (m_forceFullUpdate)
+    {
+        m_forceFullUpdate = false;
+        full = true;
+    }
+    if (full)
+        m_count = 0;
+
+    if (m_count == 0)
+    {
+        m_next = 0;
+        m_prev = 0;
+        m_head = 0;
+        m_tail = 0;
+        m_count = 1;
+        return full;
+    }
+
+    const int mask = depth - 1;
+    if (m_count >= depth)
+    {
+        m_count = depth - 1;
+        m_tail  = (m_tail + 1) & mask;
+    }
+
+    m_prev  = m_head;
+    m_next  = (m_head + 1) & mask;
+    m_head  = m_next;
+    m_count = m_count + 1;
+
+    return full;
+}
+
 // Returns an unrestricted ghost mask; the per-recipient mask determines which fields are sent.
 unsigned int NetworkableBase::getGhostStateMask() const
 {

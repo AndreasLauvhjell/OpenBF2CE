@@ -7,6 +7,7 @@
 #include <string>
 
 #include "TargetComp.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] delay ticks at the live rate
 
 namespace dice {
 namespace hfe {
@@ -43,7 +44,10 @@ public:
     IObjectTemplate* getTargetObjectTemplate() const;
     void setUpdateInterval(float seconds);
     float getUpdateInterval() const { return m_updateInterval; }
-    int getUpdateIntervalTicks() const { return m_updateIntervalTicks; }
+    // [CHOSEN, not recovered] Off the retail rate the tick counts are taken from the seconds at the live
+    // rate on every read, so a template loaded before the server's rate was known cannot keep 30 Hz
+    // ticks (lock-on 4x too fast at 120 Hz). At 30 Hz the stored retail values are returned.
+    int getUpdateIntervalTicks() const { return tickrate::isRetailRate() ? m_updateIntervalTicks : static_cast<int>(m_updateInterval * tickrate::ticksPerSecondF()); }
     void setDisableFireWhenActiveMissile(bool value) { m_disableFireWhenActiveMissile = value; }
     bool getDisableFireWhenActiveMissile() const { return m_disableFireWhenActiveMissile; }
     void setDisableGuidanceOnReload(bool value) { m_disableGuidanceOnReload = value; }

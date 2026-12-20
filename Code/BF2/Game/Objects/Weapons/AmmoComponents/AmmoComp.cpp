@@ -20,6 +20,7 @@
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/ObjectUtil.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../../../Platform/X87Compat.h"
 
 namespace dice {

@@ -24,6 +24,7 @@
 #include "../Game/Objects/TemplateLeaves.h"                  // SpringTemplate::getStrength / getDamping
 #include "../Game/Utility/Vars.h"
 #include "../Math/Mat4.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../Platform/X87Compat.h"
 
 namespace dice {
@@ -246,7 +247,7 @@ void PhysicsSpring::updatePhysics(float dt)
         else
         {
             response->setPermanentGrip(18);
-            m_wheelSpin = 0.89999998f * m_wheelSpin;
+            m_wheelSpin = tickrate::perTickFactor(0.89999998f) * m_wheelSpin;   // [CHOSEN] per 30 Hz tick
         }
     }
 
@@ -402,17 +403,23 @@ void PhysicsSpring::updatePhysics(float dt)
     // whose low byte is signed-negative; it must leave before the old geared-wheel coupling.
     if (engine && (static_cast<unsigned int>(engine->getEngineType()) & 0x80u) != 0) // engine +0x1AC
     {
-        m_wheelSpin = *g_phyFriWheel2 * m_wheelSpin;
+        m_wheelSpin = tickrate::perTickFactor(*g_phyFriWheel2) * m_wheelSpin;   // [CHOSEN] per 30 Hz tick
         rotateWheel(m_wheelSpin, dt);
         return;
     }
 
-    m_wheelSpin = *g_phyFriWheel * m_wheelSpin;
+    m_wheelSpin = tickrate::perTickFactor(*g_phyFriWheel) * m_wheelSpin;   // [CHOSEN] per 30 Hz tick
     if (grip && (grip->getPermanentGrip() & 0x88) != 0 && engine && (engine->getEngineType() & 0x40) != 0)
     {
         float spin = m_wheelSpin;
         if (engine->m_byte1DC)                                                       // engine +0x1DC
         {
+            // [CHOSEN, not recovered] dt * 30 is 1 at 30 Hz: a per-tick braking factor of 0.9, kept per
+            // second away from 30 Hz.
+            if (!tickrate::isRetailRate())
+                spin = fabsf(m_wheelSpin) >= 0.1f ? m_wheelSpin * tickrate::perTickFactor(0.89999998f) : 0.0f;
+            else
+            {
 #if !DEDICATED || defined(_WIN32)
             // Both PEs multiply spin before 0.9; ELF multiplies it last.
             const bf2x87::Real scaled = bf2x87::mul(bf2x87::mul(
@@ -431,6 +438,7 @@ void PhysicsSpring::updatePhysics(float dt)
             if (fabsf(spin) < 0.1f)
 #endif
                 spin = 0.0f;
+            }
         }
 
 #if !DEDICATED || defined(_WIN32)
@@ -463,8 +471,12 @@ void PhysicsSpring::updatePhysics(float dt)
 #endif
             driven = bf2x87::wide(0.0f);
 
-        m_wheelSpin = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::sub(driven, spin),
-            bf2x87::mul(bf2x87::mul(dt, 30.0f), *g_wheelInertia)), spin));
+        // [CHOSEN, not recovered] dt * 30 is 1 at 30 Hz: a per-tick blend of wheel-inertia toward the
+        // driven speed. Away from 30 Hz the blend is converted so the approach per second is unchanged.
+        const bf2x87::Real blend = tickrate::isRetailRate()
+            ? bf2x87::mul(bf2x87::mul(dt, 30.0f), *g_wheelInertia)
+            : bf2x87::wide(1.0f - tickrate::perTickFactor(1.0f - *g_wheelInertia));
+        m_wheelSpin = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::sub(driven, spin), blend), spin));
     }
     rotateWheel(m_wheelSpin / getWheelRadius(), dt);
 }
@@ -474,6 +486,11 @@ void PhysicsSpring::updatePhysics(float dt)
 // and the absolute transform otherwise.
 void PhysicsSpring::rotateWheel(float angularStep, float dt)
 {
+    // [CHOSEN, not recovered] The wheel angle is visual state the prediction replay does not roll back:
+    // every re-simulation of a tick turned the wheel again, so wheels and tracks spun too fast (about
+    // 1.5x at 30 Hz on localhost, more with ping). The wheel now turns only on the real tick.
+    if (tickrate::predictionReplayActive())
+        return;
     // BF2.exe 0x683B50..0x683B9A; dedicated PE 0x62DA73..0x62DABB;
     // ELF 0x082AB03F..0x082AB069 / 0x082AB260: compare and wrap the register
     // value, despite its earlier float store. Only one revolution is removed.

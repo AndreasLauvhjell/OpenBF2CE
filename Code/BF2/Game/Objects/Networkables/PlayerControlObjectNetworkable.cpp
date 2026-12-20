@@ -1,6 +1,7 @@
 // Replicates vehicle-seat control state through a four-entry baseline ring.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 // Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
 // mask is zero; bounds above 0x7FFFFFFF keep looping as in the PEs
@@ -68,7 +69,7 @@ void PlayerControlObjectNetworkable::updateStateMask(unsigned int* stateMask)
     if (!pco->getOwnCameras()->empty())
     {
         m_prev = m_head;
-        m_head = (m_head + 1) & 3;
+        m_head = (m_head + 1) & tickrate::netRecordRingMask();
         m_next = m_head;
 
         Record& next = m_records[m_next];
@@ -169,8 +170,8 @@ bool PlayerControlObjectNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    Record* ring = new Record[4];                                                // 0x90 bytes
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];                                                // 0x90 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -334,7 +335,7 @@ void PlayerControlObjectNetworkable::setNetUpdate(io::BitStream& stream, float u
     if (!pco->getOwnCameras()->empty())
     {
         unsigned int mask = 0;
-        makeRoomForNextUpdate(ghostActive);                                      // result unused
+        makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());                                      // result unused
         if (m_prev != m_next)
             m_records[m_next] = m_records[m_prev];                               // the nine-dword copy
         m_records[m_next].time = updateTime;

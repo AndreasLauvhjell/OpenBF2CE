@@ -1,6 +1,7 @@
 // Replicates engine state and seeds client prediction using a four-entry baseline ring.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/EngineNetworkArithmetic.h"
 #include "../../../Physics/ObjectNetworkArithmetic.h"
 
@@ -77,7 +78,7 @@ void EngineNetworkable::updateStateMask(unsigned int* stateMask)
         return;                                      // before the ring moves
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record& next = m_records[m_next];
@@ -277,8 +278,8 @@ bool EngineNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    Record* ring = new Record[4];                                                // 0xF0 bytes
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];                                                // 0xF0 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -300,7 +301,7 @@ void EngineNetworkable::reset()
     if (m_records)                                   // the ELF has no guard - init() always
     {                                                // allocated first; kept for the ctor path
         char* raw = reinterpret_cast<char*>(m_records);
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
         {
             unsigned int* p = reinterpret_cast<unsigned int*>(raw + 60 * i);
             for (int d = 0; d < 15; ++d)
@@ -580,7 +581,7 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
     const world::EngineTemplate* const templ = engineTemplateOf(m_object);
 
-    makeRoomForNextUpdate(ghostActive);                                          // result unused
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());                                          // result unused
     if (m_prev != m_next)
         m_records[m_next] = m_records[m_prev];                                   // fifteen dwords
     m_records[m_next].time = updateTime;

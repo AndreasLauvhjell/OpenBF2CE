@@ -11,6 +11,7 @@
 #include "../../IObject.h"
 #include "../../IPlayer.h"
 #include "../../../../Core/Ids.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick deviation scale
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -70,7 +71,7 @@ void SimpleDeviationComp::updateDeviation(io::PlayerInput, bool, bool firing)
 
     if (!firing)
     {
-        m_fireDeviation -= m_simpleTemplate->getFireDevSub();
+        m_fireDeviation -= m_simpleTemplate->getFireDevSub() * tickrate::retailTickScale();   // [CHOSEN] per 30 Hz tick
         if (m_fireDeviation < 0.0f)
             m_fireDeviation = 0.0f;
     }

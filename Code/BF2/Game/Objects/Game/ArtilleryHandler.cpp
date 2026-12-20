@@ -38,6 +38,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -276,7 +277,7 @@ void ArtilleryHandler::findArtilleryPieces()
         }
     }
 
-    m_minIntervalTicks = static_cast<int>(longestInterval * 30.0f);
+    m_minIntervalTicks = static_cast<int>(longestInterval * tickrate::ticksPerSecondF());
 }
 
 // BF2.exe 0x005C55E0; bf2_w32ded.exe 0x00563F10; ELF 0x0816CE20.

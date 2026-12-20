@@ -2,6 +2,7 @@
 // Static ghosts consume deterministic network ids during map loading, shared by client and server.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/StateHistoryArithmetic.h"
 
 // Range-width shifts reproduce x86 SHL r32,CL (count modulo 32). At 32 the
@@ -40,7 +41,7 @@ io::RegistredNetworkStats DestroyableObjectNetworkable::m_stats("DestroyableObje
 void DestroyableObjectNetworkable::updateStateMask(unsigned int* stateMask)
 {
     m_prev = m_head;                                    // +0x34
-    m_head = (m_head + 1) & 3;                          // +0x28
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();                          // +0x28
     m_next = m_head;                                    // +0x38
 
     world::IObjectComponent* const armor = m_object->getArmorComponent();
@@ -132,8 +133,8 @@ bool DestroyableObjectNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    BaseLine* ring = new BaseLine[4];                                            // 0x60 bytes
-    for (int i = 0; i < 4; ++i)
+    BaseLine* ring = new BaseLine[tickrate::kMaxNetRecordRing];                                            // 0x60 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -253,7 +254,7 @@ void DestroyableObjectNetworkable::setNetUpdate(io::BitStream& stream, float upd
                                                 int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
-    makeRoomForNextUpdate(ghostActive);                                          // return discarded
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());                                          // return discarded
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];                               // the six-dword copy
     m_baselines[m_next].time = updateTime;

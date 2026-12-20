@@ -4,6 +4,7 @@
 // slot numbers differ between the ports, so all camera access below remains typed.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/CameraStateArithmetic.h"
 #include "../../../Physics/ObjectNetworkArithmetic.h"
 
@@ -116,8 +117,8 @@ bool OverheadCameraNetworkable::init(void* object)
     m_networkableObject = static_cast<io::INetworkableObject*>(
         queryInterface(io::IID_INetworkableObject));
 
-    Record* ring = new Record[4];
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time = 0.0f;
         ring[i].position.x = 0.0f;
@@ -146,7 +147,7 @@ void OverheadCameraNetworkable::updateStateMask(unsigned int* stateMask)
 
     world::OverheadCamera* camera = static_cast<world::OverheadCamera*>(m_object);
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record& next = m_records[m_next];
@@ -307,7 +308,7 @@ void OverheadCameraNetworkable::setNetUpdate(io::BitStream& stream, float update
                                              int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
 
     if (m_prev != m_next)
         std::memcpy(&m_records[m_next], &m_records[m_prev], sizeof(Record));
@@ -422,7 +423,7 @@ bool OverheadCameraNetworkable::findEmbracingIndices(float time, unsigned int* l
     unsigned int i = 1;
     for (;;)
     {
-        index = (static_cast<unsigned int>(m_tail) + i) & 3;
+        index = (static_cast<unsigned int>(m_tail) + i) & tickrate::netRecordRingMask();
         *hi = index;
         if (m_records[index].time >= time)
             return true;

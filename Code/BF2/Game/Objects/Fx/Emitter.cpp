@@ -17,6 +17,7 @@
 #include "../../../Core/Random.h"                           // RandomDistribution, Rand (ELF dice::hfe::Rand)
 #include "../../../Core/OverTimeDistribution.h"
 #include "../../../Core/System.h"                           // g_system->getExactTime (ELF +0x18 / PE +0x14)
+#include "../../../Core/SimulationTickRate.h"               // [CHOSEN, not recovered] retail emitter grid
 #include "../../../Physics/MaterialManager.h"               // playParticleCollisionSound
 #include "../../../Sound/NullSound.h"                       // ISound
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -475,6 +476,59 @@ void Emitter::handleFrameUpdate(float /*deltaTime*/)
     m_hasFrameUpdate = true;
 }
 
+#if !DEDICATED
+namespace {
+
+// [CHOSEN, not recovered] Retail updates an emitter once per 30 Hz tick, so a one-shot emitter decides
+// "emit" and "window over" only at ages that are float sums of whole 1/30 s steps. Content relies on
+// that sampling: with the default timeToLive 0.1 and intensity 11 the second emission (at 0.0909 s)
+// falls between the 30 Hz checks at 0.067 and 0.100 and never happens, so vanilla shows one shell,
+// one debris part, one wreck piece. At finer tick rates those emitters spawned two (a float32 model
+// of all 487 bf2 + xpack emitters: 338 one-shot emitters changed count at 60/120/240 Hz). At rates
+// other than 30 the decisions of a one-shot emitter use these grid values instead (identity at 30 Hz);
+// particle motion and ageing stay per tick and emissions are still spread along the frame's travel.
+// With it the model matches 30 Hz for all but one emitter (a start delay: em_destruction_fishingbox_Fish).
+
+// The retail 30 Hz age for a number of whole steps: the float sum retail accumulates, step by step.
+float retailGridAge(int steps)
+{
+    static float table[4097];
+    static bool built = false;
+    if (!built)
+    {
+        table[0] = 0.0f;
+        for (int i = 1; i < 4097; ++i)
+            table[i] = table[i - 1] + tickrate::kRetailTickSeconds;
+        built = true;
+    }
+    return table[steps < 0 ? 0 : (steps > 4096 ? 4096 : steps)];
+}
+
+// Whole retail steps in a span of seconds; the small margin absorbs float sums landing just below.
+int retailGridSteps(double seconds)
+{
+    return static_cast<int>(seconds * tickrate::kRetailTicksPerSecondD + 1.0e-3);
+}
+
+// The age a one-shot emitter decides with at the current tick rate.
+float emitterDecisionAge(float age, bool looping)
+{
+    if (looping || tickrate::isRetailRate())
+        return age;
+    return retailGridAge(retailGridSteps(age));
+}
+
+// The wall-clock span since the start a one-shot emitter ends on at the current tick rate.
+double emitterDecisionElapsed(double elapsed)
+{
+    if (tickrate::isRetailRate())
+        return elapsed;
+    return static_cast<double>(retailGridSteps(elapsed)) * tickrate::kRetailTickSecondsD;
+}
+
+} // namespace
+#endif
+
 // Advances client emission timing and spawns due particles along the frame's travel.
 // Nonlooping emitters stop at expiry; loops resample timing. Hidden/out-of-LOD emitters skip spawning
 // and catch up only after falling 1.5 seconds behind. Dedicated updates are empty.
@@ -498,7 +552,7 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
     // 2. the wall-clock end of a one-shot emitter: `test ah, 41h` (> 0 strictly) and
     // `fcompp; test ah, 5; jp` (lifetime < elapsed strictly) - the elapsed time stays double.
     if (!t->m_looping && m_startTime > 0.0f &&
-        m_timeToLive < g_system->getExactTime() - m_startTime)
+        m_timeToLive < emitterDecisionElapsed(g_system->getExactTime() - m_startTime))
     {
         handleMessage(static_cast<TemplateMessage>(1), 0, false);
         return;
@@ -520,7 +574,10 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
     // ordered age >= lifetime; otherwise (age below, or either NaN) a lifetime of exactly 0 also ends it.
     if (m_hasFrameUpdate)
         m_age = deltaTime + m_age;
-    const bool windowOver = (m_age >= m_timeToLive) ? true : (m_timeToLive == 0.0f);
+    // [CHOSEN, not recovered] decisionAge: m_age itself at 30 Hz or for a looping emitter, else the
+    // retail grid age (see emitterDecisionAge).
+    const float decisionAge = emitterDecisionAge(m_age, t->m_looping);
+    const bool windowOver = (decisionAge >= m_timeToLive) ? true : (m_timeToLive == 0.0f);
     if (windowOver)
     {
         if (!t->m_looping)
@@ -588,7 +645,7 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
                           currentPosition.z - m_lastPosition.z };
     float emitOffset = 0.0f;                        // [ebp-28h] seconds into this frame
     const float inverseDeltaTime = 1.0f / deltaTime;  // quirk 6: unguarded
-    if (m_age >= m_nextEmitTime)
+    if (decisionAge >= m_nextEmitTime)
     {
         // The alternate-template picker: a uniform [0, 1] RandomDistribution built once (the constructor's
         // seed word included) - but every draw goes to the global generator, not the local's own.
@@ -764,7 +821,7 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
             emitOffset = emitOffset + interval;
             m_nextEmitTime = interval + m_nextEmitTime;
         }
-        while (m_age >= m_nextEmitTime);
+        while (decisionAge >= m_nextEmitTime);
     }
     m_lastPosition = currentPosition;
 #else

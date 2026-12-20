@@ -11,6 +11,7 @@
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "../../Core/Debug.h"
+#include "../../Core/VehicleAbilitySettings.h"      // [CHOSEN] openbf2.sv.vehicleAbility.tickScale
 #include "../../Core/SettingsRepostitory.h"
 #include "../../IO/Stream/IStream.h"
 #include "ClientGameLogic.h"                   // getAutoInput's runtime !isServer() arm
@@ -96,6 +97,7 @@
 #include "../../RendMisc/NativePostProductionSlots.h"
 #endif
 #endif
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -618,8 +620,8 @@ void Player::updateStateMask(unsigned int* mask)
 
     // heal / gave-ammo "recent" flags: set for the 10 ticks after the event (unsigned compare)
     const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
-    if (static_cast<unsigned int>(m_healRepairedAtTick + 10) > tick) *mask |= 0x80000u;
-    if (static_cast<unsigned int>(m_gaveAmmoAtTick + 10) > tick) *mask |= 0x100000u;
+    if (static_cast<unsigned int>(m_healRepairedAtTick + tickrate::scaledRetailTicks(10)) > tick) *mask |= 0x80000u;
+    if (static_cast<unsigned int>(m_gaveAmmoAtTick + tickrate::scaledRetailTicks(10)) > tick) *mask |= 0x100000u;
 
     // team -> buff[16] - bit 0x200, with a 20-frame re-send after a team change (mask[1]&2)
     slotDword(c, 16) = m_team;
@@ -1737,9 +1739,9 @@ float Player::getTimeToSpawn() const
     const int ticks = static_cast<int>(static_cast<unsigned int>(m_spawnAtTick) -
                                        WorldPref::getTickCount());
 #if defined(_WIN32)
-    const float seconds = static_cast<float>(static_cast<double>(ticks) * (1.0f / 30.0f));
+    const float seconds = static_cast<float>(static_cast<double>(ticks) * tickrate::tickSeconds());
 #else
-    const float seconds = static_cast<float>(ticks) / 30.0f;
+    const float seconds = static_cast<float>(ticks) / tickrate::ticksPerSecondF();
 #endif
     return seconds < 0.0f ? 0.0f : seconds;
 }
@@ -5130,6 +5132,9 @@ void Player::updateAbility(float /*deltaTime*/)
     world::Kit* const kit = kitOwner->getKit();                            // +0x2A0
     const world::KitTemplate* const kitTemplate =
         static_cast<const world::KitTemplate*>(L::objectTemplate(kit));    // +0x14
+    // [CHOSEN, not recovered] Retail applies the full strength on every 30 Hz tick; see VehicleAbilitySettings.h.
+    const float abilityStrength =
+        kitTemplate->m_abilityInVehicleStrength * vehicle_ability_settings::strengthFactor();
 
     // pass 0: who is already someone's control object
     {
@@ -5239,14 +5244,14 @@ void Player::updateAbility(float /*deltaTime*/)
 
         if (kitOwner->getKitType() == 5 || kitOwner->getKitType() == 4)
         {
-            if (logic->heal(target, kitTemplate->m_abilityInVehicleStrength, this,
+            if (logic->heal(target, abilityStrength, this,
                             kitTemplate->m_abilityInVehicleMaterial,
                             armor->getDefaultMaterial(), 0, true, false))   // IGameLogic +0x104
                 served.insert(target);
         }
         else if (kitOwner->getKitType() == 3)
         {
-            if (logic->replenishAmmo(target, kitTemplate->m_abilityInVehicleStrength, this,
+            if (logic->replenishAmmo(target, abilityStrength, this,
                                      kitTemplate->m_abilityInVehicleMaterial,
                                      armor->getDefaultMaterial(), 0, true))  // IGameLogic +0x108
                 served.insert(target);
@@ -5266,15 +5271,14 @@ void Player::updateAbility(float /*deltaTime*/)
             if (kitOwner->getKitType() == 5 || kitOwner->getKitType() == 4)
             {
                 logic->heal(target,
-                            kitTemplate->m_abilityInVehicleStrength
-                                / static_cast<float>(served.size()),
+                            abilityStrength / static_cast<float>(served.size()),
                             this, kitTemplate->m_abilityInVehicleMaterial,
                             armor->getDefaultMaterial(), 0, false, false);
             }
             else if (kitOwner->getKitType() == 3)
             {
                 // NOT divided on this arm - ammo pass 2 uses the full strength. Preserved.
-                logic->replenishAmmo(target, kitTemplate->m_abilityInVehicleStrength, this,
+                logic->replenishAmmo(target, abilityStrength, this,
                                      kitTemplate->m_abilityInVehicleMaterial,
                                      armor->getDefaultMaterial(), 0, false);
             }

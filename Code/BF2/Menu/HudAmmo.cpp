@@ -8,6 +8,7 @@
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick windows counted at 30 Hz
 #if !DEDICATED
 #include "BF2HudManager.h"
 #include "HudBlinker.h"
@@ -1192,7 +1193,7 @@ void HudAmmo::updateAbility(float) // 7A9E70; argument consumed, never read
         if (player->getVehicle() && m_field1c2 && findControlParent(player->getVehicle())) {
             bool giving = false;
             if (player->getIsGivingAbility()) {
-                const unsigned expires = player->getHealRepairedAtTick() + 15u;
+                const unsigned expires = player->getHealRepairedAtTick() + static_cast<unsigned>(tickrate::scaledRetailTicks(15));
                 giving = expires > static_cast<unsigned>(WorldPref::getTickCount());
             }
             if (giving) {
@@ -1205,7 +1206,7 @@ void HudAmmo::updateAbility(float) // 7A9E70; argument consumed, never read
                 }
                 m_field1b0 = true;
             } else if (player->getIsGivingReplenish()) {
-                const unsigned expires = player->getGaveAmmoAtTick() + 15u;
+                const unsigned expires = player->getGaveAmmoAtTick() + static_cast<unsigned>(tickrate::scaledRetailTicks(15));
                 if (expires > static_cast<unsigned>(WorldPref::getTickCount())) {
                     m_field1b4 = ammoAbilityIcon;
                     m_field1ac = 1.0f;

@@ -1,6 +1,7 @@
 // Client transform snapshots and temporary render interpolation.
 
 #include "BF2FrameInterpolator.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 #include <cmath>                            // std::fabs - the 4.0f teleport guard
 #include <vector>
@@ -303,7 +304,7 @@ void restoreSnapshotRoots()
 // Interpolates the visible scene between simulation ticks, then the local vehicle and camera.
 // Requires initialized rendering, object/player managers, game logic and input services.
 // Only the optional player, vehicle, camera parent, Falcon device, console and HUD are null-checked.
-void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
+void BF2FrameInterpolator::interpolate(double exactTime, double prevTickTime)
 {
     if (!m_enabled)
         return;
@@ -316,7 +317,21 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
     // slightly outside [0,1] so a frame that runs a little early or late still extrapolates.
     float fraction = 0.0f;
     if (m_ticks > 0)
-        fraction = (exactTime - prevTickTime) / (m_ticks * 0.033333335f);   // ds:0x89D7C8, the 30 Hz tick
+    {
+        if (tickrate::isRetailRate())
+        {
+            // retail: both times as float (the caller's `fstp dword ptr` narrowing), float division
+            const float exact = static_cast<float>(exactTime);
+            const float prevTick = static_cast<float>(prevTickTime);
+            fraction = (exact - prevTick) / (m_ticks * tickrate::tickSeconds());          // ds:0x89D7C8, the 30 Hz tick
+        }
+        else
+        {
+            // [CHOSEN, not recovered] float32 game time loses about 0.25 ms after an hour (more later),
+            // 3 % of a 120 Hz tick against 0.7 % of a 30 Hz one: the difference is taken in double.
+            fraction = static_cast<float>((exactTime - prevTickTime) / (m_ticks * tickrate::tickSecondsD()));
+        }
+    }
     fraction = clampFloat(fraction, -0.1f, 1.1f);
     m_fraction = fraction;                              // `fst`/`fstp` pair: local and member both get it
 

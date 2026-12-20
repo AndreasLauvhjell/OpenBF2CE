@@ -19,6 +19,7 @@
 #include <sstream>                          // proven: __ioinit for this TU at 0x8AACC3D
 #include <list>
 #include <string>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -75,7 +76,7 @@ Demo::~Demo()                                   //  (D2) / 0x81415D0 (D1); no D0
 bool Demo::playDemo(IGameClient* client, const DemoConfig& config)
 {
     killDemoRecorder();
-    tickCalculator = new TickCalculator(10, 30.0f);         // operator new(0x20), 0x8141608..1B
+    tickCalculator = new TickCalculator(10, tickrate::kRetailTicksPerSecondF);         // operator new(0x20), 0x8141608..1B
     demoRecorder   = new DemoRecorder(config);              // operator new(0x88), 0x814162B..
     if (!demoRecorder)                                      // the binary tests it; kept
         return false;
@@ -129,7 +130,7 @@ void Demo::recordDemo(IGame* game_, const std::string& name, BF2Console* console
         cfg.cameraFile = base + "-def.bf2cam";              // +0x0C
         cfg.cameraMode = DemoConfig::CAMERA_RECORD;         // +0x04, writes 1 - record the camera too
     }
-    tickCalculator = new TickCalculator(10, 30.0f);
+    tickCalculator = new TickCalculator(10, tickrate::kRetailTicksPerSecondF);
     demoRecorder   = new DemoRecorder(cfg);
     if (!demoRecorder)
         return;
@@ -312,7 +313,7 @@ void Demo::updateTicks(float* timeStep, int* tickCount, int* playbackTicks, floa
     if (renderingSound)
     {
         *tickCount = 1;
-        *timeStep  = 0.033333335f;                          // bit-exact 0x3D088889
+        *timeStep  = tickrate::kRetailTickSeconds;                          // bit-exact 0x3D088889
     }
     int t = *tickCount;                                     // in-out from the engine
     if (t > engineCalc->maxTicksPerFrame)                   // the engine calc's +0x04
@@ -360,7 +361,7 @@ double Demo::overridePreferredFrameTime(double preferred)   // double return pro
     if (!demoRecorder || !demoRecorder->isRenderingSound())
         return preferred;                                   // unchanged
     game->setSimulationRate(100);                           // vptr+0xE4 (0x814317F), attested slot
-    return 0.03333333333333333;                             // double 1/30 (dbl_8892F10)
+    return tickrate::kRetailTickSecondsD;                             // double 1/30 (dbl_8892F10)
 }
 
 bool Demo::overrideAdvanceTime()

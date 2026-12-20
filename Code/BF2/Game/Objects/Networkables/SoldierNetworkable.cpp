@@ -5,6 +5,7 @@
 // only receive updates maintain the count used by prediction.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 #include "../../../Physics/StateHistoryArithmetic.h"
 #include "../../../Physics/SoldierNetworkArithmetic.h"
 #include "../../../Physics/ObjectNetworkArithmetic.h"
@@ -224,7 +225,7 @@ bool SoldierNetworkable::init(void* object)
     m_object = static_cast<world::IObject*>(object);                              // +0x44
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
-    m_updates = new UPDATE[4];                                                    // +0x54 0x280 B
+    m_updates = new UPDATE[tickrate::kMaxNetRecordRing];                                                    // +0x54 0x280 B
     return true;
 }
 
@@ -233,7 +234,7 @@ void SoldierNetworkable::reset()
 {
     if (!m_updates)
         return;
-    for (unsigned int slot = 0; slot <= 3; ++slot)
+    for (unsigned int slot = 0; slot < static_cast<unsigned int>(tickrate::kMaxNetRecordRing); ++slot)
         m_updates[slot].used = 0;
     io::NetworkableBase::reset();
 }
@@ -270,18 +271,18 @@ io::UpdateInterval SoldierNetworkable::getAverageUpdateDeltaTime() const
 }
 
 // / 0x8246140, 47 B: the ring accessors the wire pair goes through
-// (NetworkableBase.h's "helper shape"). Null ring or slot > 3 answer 0; MarkUsed also raises the
+// (NetworkableBase.h's "helper shape"). Null ring or a slot past the ring depth (tickrate::netRecordRingMask, 3 at 30 Hz) answers 0; MarkUsed also raises the
 // slot's valid flag.
 SoldierNetworkable::UPDATE* SoldierNetworkable::getUpdate(unsigned int slot)
 {
-    if (!m_updates || slot > 3)
+    if (!m_updates || slot > tickrate::netRecordRingMask())
         return 0;
     return &m_updates[slot];
 }
 
 SoldierNetworkable::UPDATE* SoldierNetworkable::getUpdateAndMarkUsed(unsigned int slot)
 {
-    if (!m_updates || slot > 3)
+    if (!m_updates || slot > tickrate::netRecordRingMask())
         return 0;
     UPDATE* const u = &m_updates[slot];
     u->used = 1;
@@ -312,7 +313,7 @@ bool SoldierNetworkable::findEmbracingIndices(float t, unsigned int* lo, unsigne
         return false;
     for (unsigned int step = 1;;)
     {
-        const unsigned int idx = (step + static_cast<unsigned int>(m_tail)) & 3;
+        const unsigned int idx = (step + static_cast<unsigned int>(m_tail)) & tickrate::netRecordRingMask();
         *hi = idx;
         if (m_updates[idx].time >= t)
             return true;
@@ -361,7 +362,7 @@ void SoldierNetworkable::updateStateMask(unsigned int* stateMask)
     const float eps = 1.1920929e-7f;                       // FLT_EPSILON, the ELF's constant
 
     m_prev = m_head;                                       // +0x34
-    m_head = (m_head + 1) & 3;                             // +0x28
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();                             // +0x28
     m_next = m_head;                                       // +0x38
 
     UPDATE* const rec  = getUpdateAndMarkUsed(static_cast<unsigned int>(m_head));
@@ -1122,7 +1123,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
     world::ArmorGLComp* const armor =
         static_cast<world::ArmorGLComp*>(L::armorComponent(soldier));
 
-    const bool isFullUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool isFullUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     UPDATE* const rec = getUpdateAndMarkUsed(static_cast<unsigned int>(m_next));
     if (m_prev != m_next)
         *rec = *getUpdate(static_cast<unsigned int>(m_prev));          // the 160-byte carry-forward
@@ -1631,7 +1632,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
                 if (static_cast<unsigned int>(m_count) > 1u)
                 {
                     UPDATE* const before =
-                        getUpdate((static_cast<unsigned int>(m_next) + 3) & 3);
+                        getUpdate((static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask());
                     if (before)
                     {
 #if DEDICATED && !defined(_MSC_VER)
@@ -1908,7 +1909,7 @@ void SoldierNetworkable::predict(float now)
     UPDATE* const newest = getUpdate(static_cast<unsigned int>(m_head));
     if (!newest)
         return;
-    UPDATE* const previous = getUpdate((static_cast<unsigned int>(m_head) + 3) & 3);
+    UPDATE* const previous = getUpdate((static_cast<unsigned int>(m_head) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask());
     if (!previous)
         return;
 

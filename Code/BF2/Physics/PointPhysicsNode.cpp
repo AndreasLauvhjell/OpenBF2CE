@@ -12,6 +12,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/Projectiles/GrenadeTrace.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -51,7 +52,7 @@ PointPhysicsNode::PointPhysicsNode()
     m_drag = 0.0f;
     m_underWater = 0.0f;
     m_hasSeparatePhysicsUpdate = false;
-    m_sleepTimeout = 30;
+    m_sleepTimeout = tickrate::scaledRetailTicks(30);
     m_sleepiness = 0;
     m_lastPosition.x = m_lastPosition.y = m_lastPosition.z = 0.0f;
     m_absolutePositionalSpeed.x = m_absolutePositionalSpeed.y = m_absolutePositionalSpeed.z = 0.0f;
@@ -354,17 +355,17 @@ void PointPhysicsNode::postFrameUpdate()
     // ELF 0x08362B9C..0x08362C30: differences and scaled Y/Z remain live;
     // X's epsilon test instead reads its binary32 copy.
     using namespace bf2x87;
-    const Real wx = mul(wide(30.0f), sub(wide(px), wide(m_lastPosition.x)));
-    const Real wy = mul(wide(30.0f), sub(wide(py), wide(m_lastPosition.y)));
-    const Real wz = mul(wide(30.0f), sub(wide(pz), wide(m_lastPosition.z)));
+    const Real wx = mul(wide(tickrate::ticksPerSecondF()), sub(wide(px), wide(m_lastPosition.x)));
+    const Real wy = mul(wide(tickrate::ticksPerSecondF()), sub(wide(py), wide(m_lastPosition.y)));
+    const Real wz = mul(wide(tickrate::ticksPerSecondF()), sub(wide(pz), wide(m_lastPosition.z)));
     float vx = store(wx), vy = store(wy), vz = store(wz);
     if (quietLess(wide(std::fabs(vx)), wide(EPS))) vx = 0.0f;
     if (quietLess(bf2x87::abs(wy), wide(EPS))) vy = 0.0f;
     if (quietLess(bf2x87::abs(wz), wide(EPS))) vz = 0.0f;
 #else
-    float vx = (px - m_lastPosition.x) * 30.0f;
-    float vy = 30.0f * (py - m_lastPosition.y);
-    float vz = 30.0f * (pz - m_lastPosition.z);
+    float vx = (px - m_lastPosition.x) * tickrate::ticksPerSecondF();
+    float vy = tickrate::ticksPerSecondF() * (py - m_lastPosition.y);
+    float vz = tickrate::ticksPerSecondF() * (pz - m_lastPosition.z);
     if (fabsf(vx) < EPS) vx = 0.0f;
     if (fabsf(vy) < EPS) vy = 0.0f;
     if (fabsf(vz) < EPS) vz = 0.0f;
