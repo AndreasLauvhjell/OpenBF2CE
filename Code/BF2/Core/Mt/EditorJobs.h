@@ -37,6 +37,18 @@ inline int editorOption(const char* name, int fallback)
 /// BF2Editor.exe, main thread, once at start. Returns the number of workers.
 inline int startEditorPool()
 {
+    // [CHOSEN, not recovered] The game client's default setup (render thread, frame packet, rings, automatic workers) is not for
+    // the editor: it draws on its own thread and its pool follows BF2_EDITOR_MT. Unless BF2_MT names them, they go back to 0
+    // here, before the first frame.
+    if (!std::getenv("BF2_MT"))
+    {
+        static const Item clientOnly[] = { Packet, Render, Workers, NametagUpdate, TerrainCullEarly, ObjectsEarly, RingObjects,
+                                           RingUpdate, RingWeather, RingUndergrowth, RingParticles, RingTerrain, RingSafe,
+                                           RingView, RingNametags };
+        for (std::size_t i = 0; i < sizeof(clientOnly) / sizeof(clientOnly[0]); ++i)
+            table().value[clientOnly[i]] = table().chosen[clientOnly[i]] = 0;
+        ++table().generation;
+    }
     JobPool& pool = JobPool::instance();
     int workers = editorOption("workers", -1);
     if (workers < 0)
