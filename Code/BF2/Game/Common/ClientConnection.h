@@ -99,7 +99,7 @@ public:
     };
 
     // A static, not a member - `dice::hfe::ClientConnection::m_useAutoPingAdjust`, read by
-    // handlePacketStatusNotification's auto-ping arm.
+    // handlePacketStatusNotification's interpolation auto-adjust arm. Initialized true.
     static bool m_useAutoPingAdjust;
 
 public:
@@ -129,7 +129,7 @@ public:
     /* +0x08C */ bool                 m_byte8C;
     /* +0x090 */ float                m_pingSamples[32];      // NOT zeroed by the constructor
     /* +0x110 */ int                  m_curPingIndex;
-    /* +0x114 */ int                  m_dword114;
+    /* +0x114 */ int                  m_pingPassCount;        // smoothing passes since the last adjust
     /* +0x118 */ double               m_pingValue;
     /* +0x120 */ int                  m_connectionType;
     /* +0x124 */ int                  m_profile[6];           // +0x128 = update rate, +0x130 = size
@@ -144,8 +144,8 @@ public:
     /* +0x15C */ int                  m_dword15C;
     /* +0x160 */ int                  m_nbConnections;
     /* +0x164 */ bool                 m_byte164;
-    /* +0x168 */ float                m_float168;
-    /* +0x16C */ int                  m_dword16C;
+    /* +0x168 */ float                m_actionBufferSizeSum;  // summed local action-buffer depth
+    /* +0x16C */ int                  m_actionBufferSamples;  // passes summed into +0x168
     /* +0x170 */ bool                 m_executeServer;        // ServerConnection seeds it true
     /* +0x174 */ int                  m_demoMode;
     /* +0x178 */ bool                 m_contentValid;
