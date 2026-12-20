@@ -199,6 +199,35 @@ inline world::IAbilityGLComp* ntKitAbility(world::Kit* kit)
 }
 
 
+// [CHOSEN, not recovered] openbf2.mt.drawLean: the effect is begun when the first thing is drawn. Retail begins it also when
+// this renderer has nothing for the technique.
+class NtEffectPass
+{
+public:
+    explicit NtEffectPass(dx9rend::Effect* effect) : m_effect(effect), m_begun(false)
+    {
+        if (!::dice::hfe::mt::value(::dice::hfe::mt::DrawLean))
+            begin();
+    }
+    void begin()
+    {
+        if (m_begun)
+            return;
+        m_begun = true;
+        dx9rend::effectBegin(m_effect);
+        dx9rend::effectBeginPass(m_effect, 0);
+    }
+    void end()
+    {
+        if (m_begun)
+            dx9rend::effectEnd(m_effect);
+    }
+
+private:
+    dx9rend::Effect* m_effect;
+    bool m_begun;
+};
+
 // Sets shader fading across start/end, using the item's range when nonzero (including NaN).
 // Item ranges start at 33% of their end distance. The two helper variants preserve
 // distinct floating-point expressions for their bias calculations.
@@ -532,6 +561,17 @@ void NameTagRenderer::drawArrows()
     if (g_ntDrawFrame->items.empty())                                       // `cmp [eax+8],0; jbe`
         return;
 
+    if (::dice::hfe::mt::value(::dice::hfe::mt::DrawLean))
+    {
+        const std::vector<NtDrawItem>& all = g_ntDrawFrame->items;
+        const NtDrawItem* it = &all[0];
+        const NtDrawItem* const end = it + all.size();
+        while (it != end && (it->m_type != m_type || !it->m_arrowMode))
+            ++it;
+        if (it == end)
+            return;
+    }
+
     dx9rend::effectBegin(s_effect);
     dx9rend::effectBeginPass(s_effect, 0);
     s_texLayer0->setValue(s_arrowTexture, 0);
@@ -549,7 +589,7 @@ void NameTagRenderer::drawArrows()
         ->setValue(aspectMul, 0);
 
     const std::vector<NtDrawItem>& items = g_ntDrawFrame->items;                              // the second getItems call
-    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
     {
         const NtDrawItem& item = *it;
         if (item.m_type != m_type || !item.m_arrowMode)
@@ -621,7 +661,7 @@ void NameTagRenderer::drawHealthBars()
     ntParameter(s_effect, "ColorIndex2")
         ->setInt(0);
 
-    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
     {
         if (m_type != 0)
             continue;
@@ -695,7 +735,7 @@ void NameTagRenderer::drawAmmoBars()
     ntParameter(s_effect, "ColorIndex2")
         ->setInt(0);
 
-    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
     {
         if (m_type != 0)
             continue;
@@ -752,10 +792,9 @@ void NameTagRenderer::drawIcons()
         return;
 
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagVehicleIcons);
-    dx9rend::effectBegin(s_effect);
-    dx9rend::effectBeginPass(s_effect, 0);
+    NtEffectPass effectPass(s_effect);
 
-    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
     {
         const NtDrawItem& item = *it;
         if (item.m_type != m_type)
@@ -777,6 +816,7 @@ void NameTagRenderer::drawIcons()
         if (icon == s_icons.end())
             continue;
 
+        effectPass.begin();
         const NametagIcon* flash = 0;                                // [ebp-10h]
         const NametagIcon* second = 0;                               // [ebp-0Ch]
         if (flashIcon != s_icons.end())
@@ -868,7 +908,7 @@ void NameTagRenderer::drawIcons()
             dx9rend::rendererDrawPrimitive(2, D3DPT_TRIANGLELIST, 0);
         }
     }
-    dx9rend::effectEnd(s_effect);
+    effectPass.end();
 }
 
 // draw engineer armour bars, then 3D-map supply icons, over one item list.
@@ -901,7 +941,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
         ntParameter(s_effect, "ColorIndex2")
             ->setInt(0);
 
-        for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
+        for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
         {
             if (m_type != 0)
                 continue;
@@ -938,10 +978,9 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
     const IconMap::iterator repairIcon = s_icons.find(kICVehicleRepair);   // [ebp-64h]
     const IconMap::iterator ammoIcon   = s_icons.find(kICVehicleAmmo);     // [ebp-60h]
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagVehicleIcons);
-    dx9rend::effectBegin(s_effect);
-    dx9rend::effectBeginPass(s_effect, 0);
+    NtEffectPass effectPass(s_effect);
 
-    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
     {
         if (m_type != 0)
             continue;
@@ -977,6 +1016,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
             if (icon == s_icons.end())                               // dword_102670A8, the head
                 continue;
 
+            effectPass.begin();
             s_texLayer0->setValue(icon->second.texture, 0);
             s_texLayer1->setValue(0, 0);
 
@@ -1023,7 +1063,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
             dx9rend::rendererDrawPrimitive(2, D3DPT_TRIANGLELIST, 0);
         }
     }
-    dx9rend::effectEnd(s_effect);
+    effectPass.end();
 }
 
 // s_bars.find (0x101B4D40) and s_icons.find (0x101B4CD0) are the std::map finds above; no body here.

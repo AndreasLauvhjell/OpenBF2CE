@@ -1772,6 +1772,7 @@ void RenderQueue::drawWalkNear()
         return;
     shader->beginPass(0);
     const unsigned int count = static_cast<unsigned int>(entriesNow().size());
+    const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
 
     for (unsigned int i = 0; i < count; )
     {
@@ -1783,7 +1784,19 @@ void RenderQueue::drawWalkNear()
 
         for (unsigned int j = i; j < count; ++j)
         {
-            items = &entriesNow()[0];
+            if (lean)
+            {
+                // [CHOSEN, not recovered] openbf2.mt.drawLean: only a drawn entry can move the storage.
+                RenderQueueEntry* const* at = items + j;
+                RenderQueueEntry* const* const end = items + count;
+                while (at != end && !(*at && (*at)->material == material))
+                    ++at;
+                j = static_cast<unsigned int>(at - items);
+                if (j == count)
+                    break;
+            }
+            else
+                items = &entriesNow()[0];
             RenderQueueEntry* const e = items[j];
             if (e && e->material == material)
             {
@@ -1800,6 +1813,7 @@ void RenderQueue::drawWalkNear()
                     shader->applyInstanceParameters(e);            // +0x10
                     shader->draw(e);                               // +0x18
                 }
+                items = &entriesNow()[0];
             }
         }
 

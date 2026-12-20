@@ -119,7 +119,9 @@ bool RaStreamDataEditable::applyStreams(void* shaderState)
 {
     RaShader* const shader = static_cast<RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);        // +0x174
-    RaDeclarationCache::iterator node = m_declarations.find(key);
+    RaDeclarationCache::iterator node = m_declarations.begin();     // nearly always the one ([CHOSEN, not recovered])
+    if (node == m_declarations.end() || node->first != key)
+        node = m_declarations.find(key);
     if (node == m_declarations.end())
     {
         RaStreamRequirements* const required =

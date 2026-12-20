@@ -679,7 +679,10 @@ bool StaticMeshMaterial::applyStreams(void* shaderState)
     Ra::RaShader* const shader = static_cast<Ra::RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);        // +0x174
 
-    StreamDeclarationMap::iterator node = m_map1F8.find(key);
+    // Nearly every material is drawn with one shader, so the first node is the one ([CHOSEN, not recovered]).
+    StreamDeclarationMap::iterator node = m_map1F8.begin();
+    if (node == m_map1F8.end() || node->first != key)
+        node = m_map1F8.find(key);
     if (node == m_map1F8.end())
     {
         Ra::RaStreamRequirements* const required =
@@ -727,9 +730,10 @@ bool StaticMeshMaterial::applyStreams(void* shaderState)
     const StaticMeshStreamDeclaration& record = node->second;
     ::dice::hfe::dx9rend::stateManagerSetVertexDeclaration(record.declaration);      // +0x5C
     const unsigned int count = static_cast<unsigned int>(record.streams.size());
+    const unsigned int* const streams = count ? &record.streams[0] : 0;
     for (unsigned int i = 0; i < count; ++i)
     {
-        void* const wrapper = m_vector14[record.streams[i]];
+        void* const wrapper = m_vector14[streams[i]];
         ::dice::hfe::dx9rend::vertexBufferBindStream(wrapper, i);                    // +0x58
     }
     ::dice::hfe::dx9rend::indexBufferBind(m_template->m_indexBuffer);                // +0x54

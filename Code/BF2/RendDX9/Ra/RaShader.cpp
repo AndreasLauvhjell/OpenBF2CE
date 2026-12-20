@@ -1193,6 +1193,10 @@ unsigned int g_raReleaseClipPlanesAfterUse = 0;
 // [CHOSEN, not recovered] The bindings of the shader between begin and end, null while its parameters go through the effect.
 RaTechniqueBindings* g_raBindings = 0;
 
+// [CHOSEN, not recovered] openbf2.mt.drawLean: the material block whose instance values the registers hold. Entry after entry of
+// one material then sets only the object, light and lighting values. 0 = unknown: after a pass or a template set begins.
+static const void* g_raInstanceMaterial = 0;
+
 } // anonymous namespace
 
 // Maps each valid effect technique's case-insensitive name hash to its handle.
@@ -1279,6 +1283,7 @@ void RaShader::beginPass(unsigned int pass)
     ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaPasses);              // [TEMP]
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
+    g_raInstanceMaterial = 0;
     raDirectPassActive(m_effect && g_raBindings);
 }
 
@@ -1287,6 +1292,7 @@ void RaShader::endPass()
 {
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaEnd);   // [TEMP]
     raDirectPassActive(false);
+    g_raInstanceMaterial = 0;
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->EndPass();
 }
@@ -1297,7 +1303,20 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 {
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaApplyInstance);   // [TEMP]
     if (m_effect)
-        applyParameterSet(m_instanceParameters, entry, g_raBindings ? g_raBindings->instances : 0);           // sub_1004B210(this + 0x08)
+    {
+        if (g_raBindings && g_raInstanceMaterial && g_raInstanceMaterial == entry->materialParameters)
+        {
+            RaDirectSet* const bindings = g_raBindings->instances;
+            applyParameterVector(entry->objectParameters, m_instanceParameters[1], &bindings[1]);
+            applyParameterVector(&entry->lightArray,      m_instanceParameters[4], &bindings[4]);
+            applyParameterVector(&entry->lighting,        m_instanceParameters[3], &bindings[3]);
+        }
+        else
+        {
+            applyParameterSet(m_instanceParameters, entry, g_raBindings ? g_raBindings->instances : 0);       // sub_1004B210(this + 0x08)
+            g_raInstanceMaterial = g_raBindings && ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) ? entry->materialParameters : 0;
+        }
+    }
 
     std::vector<unsigned char>& planes = entry->lighting.tail0FC;
     const unsigned int planeCount = static_cast<unsigned int>(planes.size()) / 16;
@@ -1312,6 +1331,7 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 void RaShader::applyTemplateParameters(RenderQueueEntry* entry)
 {
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaApplyTemplate);   // [TEMP]
+    g_raInstanceMaterial = 0;
     if (m_effect)
         applyParameterSet(m_templateParameters, entry, g_raBindings ? g_raBindings->templates : 0);           // sub_1004B210(this + 0xA8)
 }
