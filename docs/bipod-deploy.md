@@ -47,7 +47,7 @@ switch to its default (or `-1` where the default is "the weapon's own") to reset
 | `startAds` | 1 | 1: deploy from the aim press and zoom. 0: no zoom; moving lifts. |
 | `stayDeployedAfterAds` | 0 | 1: zooming out keeps it deployed. |
 | `readyIcon`, `deployedIcon` | `Ingame/Bipod/bipod_ready.tga`, `bipod_deployed.tga` | HUD icons. |
-| `iconPosX`, `iconPosY` | 384, 380 | HUD icon position (1280x720 reference). |
+| `iconPosX`, `iconPosY` | 384, 380 | HUD icon position on the 800x600 HUD canvas. |
 
 `gunFootForward` and `gunFootDown` can be read from the weapon model: see
 [tools/bipod-geometry/README.md](../tools/bipod-geometry/README.md).

@@ -10,6 +10,7 @@
 #include "FireComponents/FireComp.h"
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
+#include "BipodComponents/DefaultBipodComp.h"   // IWeaponBipodComp: bipod deploy hooks
 #include "RecoilComponents/WeaponBasedRecoilComp.h"
 #include "RecoilComponents/SoldierBasedRecoilComp.h"
 #include <typeinfo>

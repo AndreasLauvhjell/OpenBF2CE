@@ -42,6 +42,7 @@ the new form are asked for. Fixes to the current tree remain welcome.
 - [Development guide](docs/development.md): recovery evidence, code conventions, and validation.
 - [Documentation index](docs/README.md): public engineering guides and contribution workflow.
 - [Reconstruction progress](docs/progress.md): generated function inventories and client review coverage.
+- [Bipod deploy: tutorial and every switch](docs/bipod-deploy.md): how the bipod works, all console switches, properties and defaults.
 - [Tutorial: find a weapon's bipod foot](tools/bipod-geometry/README.md): read the bipod position from a weapon model.
 
 ## Contributing

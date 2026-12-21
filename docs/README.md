@@ -13,6 +13,7 @@ contribution workflow and validation requirements.
 | Engine images, source layout and lifecycle | [Engine architecture](architecture.md) |
 | Recovery prerequisites, contribution rules and validation | [Development guide](development.md) |
 | Function inventories and client review coverage | [Reconstruction progress](progress.md) |
+| Bipod deploy: how it works and every switch (mod feature) | [Bipod deploy](bipod-deploy.md) |
 | Fixes of incorrect retail behavior, and the rule for adding one | [Retail fixes](retail-fixes.md) |
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
