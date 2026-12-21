@@ -18,6 +18,7 @@
 
 #include "../../Core/Ids.h"                        // CID_TriggerableTargetTemplate
 #include "../../Game/Utility/Vars.h"               // the rd_* cvar handles
+#include "../../Core/RagdollStepSettings.h"         // [CHOSEN, not recovered] openbf2.ragdoll.stepCap
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/GeometryPartAccess.h"
@@ -114,11 +115,19 @@ float* const rd_legPointForwardFactor= Vars::getFloat("ragdoll_legPointForwardFa
 // step per tick instead. ragdoll_dT keeps its meaning (the step the content is tuned for):
 // ragdollStepRatio() = step / ragdoll_dT converts the per-step amounts tuned at that step. Exactly
 // ragdoll_dT and 1.0f at 30 Hz.
+// [CHOSEN, not recovered] The step never gets shorter than the 120 Hz step (Core/RagdollStepSettings.h,
+// openbf2.ragdoll.stepCap): at 240 and 480 Hz the accumulator takes a step every 2nd or 4th tick, so the
+// ragdoll behaves as at 120 Hz. Unchanged at 30, 60 and 120 Hz.
 inline float ragdollBaseStep()
 {
     float step = *rd_dT;
     if (!hfe::tickrate::isRetailRate() && hfe::tickrate::tickSeconds() < step)
+    {
         step = hfe::tickrate::tickSeconds();
+        const float floorStep = hfe::ragdoll_step_settings::minStepSeconds();
+        if (step < floorStep)
+            step = floorStep;
+    }
     return step;
 }
 inline float ragdollStepRatio()

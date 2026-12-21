@@ -35,6 +35,7 @@
 #include "../../Core/TickWindowSettings.h"   // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes
 #include "../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.botSkillTickScale
 #include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
+#include "../../Core/RagdollStepSettings.h"       // [CHOSEN, not recovered] openbf2.ragdoll.stepCap
 
 #if DEDICATED
 
@@ -280,6 +281,11 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.ragdoll.stepCap (Core/RagdollStepSettings.h): 1 = the ragdoll step is never shorter than 1/120 s
+// (240 and 480 Hz run it as 120 Hz), 0 = one step per tick at every rate. Client and server (default 1).
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.stepCap", bool, true, ragdoll_step_settings::cap(),
+                              ragdoll_step_settings::setCap, kOpenBf2ConsoleTag)
+
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
                               vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
