@@ -12,6 +12,19 @@ The plain `openbf2-windows.zip` also contains the x86 server and editor, but omi
 64-bit `d3dx9_25.dll`, which the client needs to start. Use the Windows installer
 to supply it, or provide the DLL separately. See [packages and setup](docs/ci-releases.md#release-assets).
 
+## Multithreading (this branch)
+
+`[CHOSEN, not recovered]` This branch spreads work over several threads: on the client a render thread, a frame packet
+and job workers; on the dedicated server an AI thread beside the network send and a job pool. Nothing is sent over the
+network for it, so it works with retail clients and servers. It also builds the x86 game client and dedicated server
+with `/O2`.
+
+- Defaults: client threading on (`openbf2.mt.render 6`, `packet 1`, `workers -1` = automatic); server `aiThread 1`, `workers 0`.
+- Turn it off: `openbf2.mt.render 0`, `openbf2.mt.packet 0`, `openbf2.mt.workers 0` (client); `openbf2.mt.aiThread 0` (server),
+  or at start `BF2_MT=render=0,packet=0,workers=0`.
+- Every switch, the threads and measured gains: [multithreading](docs/bf2ce/multithreading.md).
+  Step by step: [tutorial](docs/bf2ce/tutorial-multithreading.md).
+
 ## Change of approach (December 2026)
 
 The reconstruction is changing its method.
