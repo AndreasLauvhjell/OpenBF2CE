@@ -800,6 +800,15 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
                 setOutputTag(kErrorOutputTag);                        //   red in the client console
                 output("Error: " + result);
                 setOutputTag(savedTag);
+#if !DEDICATED
+                // [CHOSEN, not recovered] A word that names no command ends here with status 2 (a word
+                // without a dot: "Wrong syntax!"; an unknown object.method: "No binding matches ...").
+                // Only for a line the player typed.
+                if (addToHistory && outputToConsole
+                    && (result == "Wrong syntax!"
+                        || result.compare(0, 23, "No binding matches the") == 0))
+                    suggestCommands(this, line);
+#endif
             }
             break;
 
@@ -936,6 +945,42 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
 
     if (line.empty())
         return 1;
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] Console aliases (openbf2.console.alias): a bare first word that names an
+    // alias is replaced by its command BEFORE the arguments are read, so the alias's own arguments
+    // count (stfu = "openbf2.console.mute 1" switches mute on at once). Arguments typed after the
+    // alias replace the alias's own (stfu 0 = "openbf2.console.mute 0"). One expansion only, so an
+    // alias cannot loop. The alias names cannot be script keywords (aliasNameAllowed). Retail has no
+    // bare-word commands, so such a word was always an error.
+    {
+        const std::string::size_type begin = line.find_first_not_of(" \t");
+        if (begin != std::string::npos)
+        {
+            std::string::size_type end = line.find_first_of(" \t", begin);
+            if (end == std::string::npos)
+                end = line.size();
+            const std::string word = line.substr(begin, end - begin);
+            if (word.find('.') == std::string::npos)
+            {
+                if (const std::string* command = findConsoleAlias(word))
+                {
+                    const std::string rest = line.substr(end);
+                    std::string expanded = *command;
+                    if (rest.find_first_not_of(" \t") != std::string::npos)
+                    {
+                        const std::string::size_type space = expanded.find_first_of(" \t");
+                        if (space != std::string::npos)
+                            expanded.erase(space);             // typed arguments replace the alias's own
+                    }
+                    line = expanded + rest;
+                    if (tempconsoletab::on())                                          // [TEMP]
+                        tempconsoletab::write("alias word='%s' line='%s'", word.c_str(), line.c_str());
+                }
+            }
+        }
+    }
+#endif
 
     std::istringstream kin(line);
     std::string kw;
@@ -1224,24 +1269,7 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
 
         if ((in >> token) && !token.empty())
         {
-#if !DEDICATED
-            // [CHOSEN, not recovered] Console aliases (openbf2.console.alias): a bare word that names
-            // an alias is replaced by its command, the rest of the line kept as its arguments. One
-            // expansion only, so an alias cannot loop. Retail has no bare-word commands, so such a
-            // token was always "Unknown object or method!".
-            if (token.find('.') == std::string::npos)
-            {
-                if (const std::string* command = findConsoleAlias(token))
-                {
-                    std::string rest;
-                    std::getline(in, rest);
-                    in.clear();
-                    in.str(*command + rest);
-                    if (!(in >> token))
-                        token.clear();
-                }
-            }
-#endif
+            // Aliases are expanded at the top of this function, before the arguments are read.
             const std::string::size_type dot = token.find('.');
             // BF2.exe 0x69FB79 / ELF 0x08440D61 test only for a separator.
             if (dot != std::string::npos)

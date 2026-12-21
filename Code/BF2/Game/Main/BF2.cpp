@@ -843,7 +843,12 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
             // the line. Plain Backspace (8) is unchanged.
             unsigned char typed = static_cast<unsigned char>(wParam);
             const bool reserved = io::isConsoleEditCode(typed);     // never taken from a WM_CHAR
-            if (menuLogic && menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive())
+            // The menu console exists only in the main menu (IMenuLogic::getConsole() is null in the loading,
+            // in-game and end-of-round logics), so the engine's own console is asked as well.
+            const bool consoleOpen =
+                (menuLogic && menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive())
+                || (io::mainConsole && io::mainConsole->getConsoleActive());
+            if (consoleOpen)
             {
                 if (typed == 127)
                     typed = io::ConsoleEditDeleteSegment;
