@@ -1,5 +1,9 @@
 # OpenBF2
 
+> **Bipod deploy (this branch):** rest the bipod on a sill, ledge or the ground, with the stationary
+> machine gun body in third person. **[Tutorial and every switch, property and variable](docs/bipod-deploy.md)**
+> | [find a weapon's bipod foot from its model](tools/bipod-geometry/README.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
@@ -42,8 +46,6 @@ the new form are asked for. Fixes to the current tree remain welcome.
 - [Development guide](docs/development.md): recovery evidence, code conventions, and validation.
 - [Documentation index](docs/README.md): public engineering guides and contribution workflow.
 - [Reconstruction progress](docs/progress.md): generated function inventories and client review coverage.
-- [Bipod deploy: tutorial and every switch](docs/bipod-deploy.md): how the bipod works, all console switches, properties and defaults.
-- [Tutorial: find a weapon's bipod foot](tools/bipod-geometry/README.md): read the bipod position from a weapon model.
 
 ## Contributing
 
