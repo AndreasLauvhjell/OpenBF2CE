@@ -1,10 +1,10 @@
-# Brings bf2cebase into bf2cebase-export and checks that no test logging is left.
-# Run from anywhere inside the bf2cebase-export worktree.
+# Brings bf2cebase-test (local, with test logging) into bf2cebase (clean, for GitHub) and checks that no test logging is left.
+# Run from anywhere inside the bf2cebase worktree.
 #   powershell -File tools\make-bf2cebase-export.ps1            merge, then check
 #   powershell -File tools\make-bf2cebase-export.ps1 -CheckOnly  only check
 # The script never commits and never pushes.
 param(
-    [string]$Source = 'bf2cebase',
+    [string]$Source = 'bf2cebase-test',
     [string]$Base = 'kr4uzi-fork',
     [switch]$CheckOnly
 )
@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error 'Not inside a git worktree.'; exit 2 }
 Set-Location $root
 
 $branch = git rev-parse --abbrev-ref HEAD
-if ($branch -ne 'bf2cebase-export') { Write-Error "Current branch is '$branch', not bf2cebase-export."; exit 2 }
+if ($branch -ne 'bf2cebase') { Write-Error "Current branch is '$branch', not bf2cebase."; exit 2 }
 
 if (-not $CheckOnly) {
     if (git status --porcelain --untracked-files=no) { Write-Error 'The worktree has uncommitted changes.'; exit 2 }
