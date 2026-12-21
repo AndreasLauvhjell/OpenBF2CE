@@ -47,11 +47,36 @@ bool pipScopeGetFollowAim();
 // zoom; false (default) = the main view's zoom, so the two views keep one near/far split.
 bool pipScopeGetTreeDetail();
 
+// The lens as the last composite drew it (pipScopeGetLens). The lens picture is square (aspect 1):
+// a world point at camera-space tangents (tx, ty) = (dot(d, right), dot(d, up)) / dot(d, forward),
+// d = point - position, lies at centre + (tx, ty) / rimTan * radius pixels, inside the disc when
+// tx^2 + ty^2 <= rimTan^2. With openbf2.renderer.pipScopeInterval above 1 the picture may be one
+// drawn a frame or more earlier with a slightly different camera.
+struct PipScopeLens
+{
+    bool         shown;
+    float        axes[12];   // the lens camera: right, up, forward, position (camera matrix rows)
+    float        tan;        // tangent of the angle from the lens axis to its rim
+    float        centreX;    // disc centre, pixels from the left of the screen
+    float        centreY;    // disc centre, pixels from the bottom of the screen
+    float        radius;     // disc radius, pixels
+    float        width;      // screen, pixels
+    float        height;
+    unsigned int tick;       // GetTickCount when it was drawn
+};
+
+// openbf2.renderer.pipScopeTags: 0 off, 1 soldier nametags follow the lens, 2 every nametag and 3D
+// icon follows it, 3 the nametag code draws its own lens copy and pipScopeMapTag does nothing.
+int pipScopeGetTagsMode();
+
+// A consistent copy of the lens shown now; false when no lens shows. Safe from any thread.
+bool pipScopeGetLens(PipScopeLens& lens);
+
 // openbf2.renderer.pipScopeTags: a nametag whose screen place (x, y: -1..1, y up, as
 // NametagManager::projectToScreen gives it) lies on the lens disc moves to where the lens shows its
 // world point `world` (3 floats). False = the lens covers the tag and does not show its point: hide
 // it. Outside the disc, without a lens or with the switch off it returns true and changes nothing.
-// `soldier`: a player nametag (switch 1 moves only those).
+// `soldier`: a player nametag (switch 1 moves only those). Switch 3 leaves every tag alone.
 bool pipScopeMapTag(bool soldier, const float* world, float& x, float& y);
 
 // Decides whether a scope pass runs this frame. When it does, the current render target 0 and
