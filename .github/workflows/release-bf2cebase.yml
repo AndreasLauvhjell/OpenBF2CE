@@ -1,5 +1,7 @@
-# BF2CE base release: builds the x64 client and x64 dedicated server on a GitHub runner and
-# packages them with the bf2ce-base mod and OpenAL Soft. No retail file is included.
+# BF2CE base release: builds the Windows x64 client and x64 dedicated server (Release preset) on a
+# GitHub runner and packs the program files with OpenAL Soft and the licenses. No mod folder, no data
+# file and no retail file is included: the ModDB ZIP (HRTF settings + mods\bf2ce-base) is made locally
+# with tools\make-moddb-zip.ps1.
 # Start it by hand (Actions > "BF2CE base release" > Run workflow) or by publishing a release.
 # The ZIP is a workflow artifact; on a published release it is also attached to the release.
 # There is no signing step: the programs stay unsigned.
@@ -24,7 +26,7 @@ concurrency:
 
 jobs:
   windows-x64:
-    name: Windows x64 client, server and package
+    name: Windows x64 client and server programs
     runs-on: windows-2022
     timeout-minutes: 150
     # Write access is only used by the step that attaches files to a published release.
@@ -98,7 +100,7 @@ jobs:
           if errorlevel 1 exit /b 1
           python Code/Build/package_release.py --platform windows-x64 --build-dir %BUILD_DIR% --output-dir out/packages --revision "%GITHUB_SHA%" --repository "%GITHUB_REPOSITORY%"
 
-      - name: Assemble the BF2CE base ZIP
+      - name: Assemble the program ZIP
         shell: pwsh
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -106,11 +108,11 @@ jobs:
         run: |
           $version = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } elseif ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { $env:GITHUB_SHA.Substring(0, 8) }
           $version = $version -replace '[^A-Za-z0-9._-]', '-'
-          python tools/ci/assemble_bf2cebase_release.py --packages out/packages --mod mods/bf2ce-base --output out/bf2cebase-release --version $version --revision $env:GITHUB_SHA --repository $env:GITHUB_REPOSITORY
+          python tools/ci/assemble_bf2cebase_release.py --packages out/packages --output out/bf2cebase-release --version $version --revision $env:GITHUB_SHA --repository $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          "BF2CE_ZIP=bf2cebase-$version-windows-x64.zip" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          "BF2CE_ZIP=bf2cebase-$version-windows-x64-programs.zip" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
 
-      - name: Upload the ZIP as a workflow artifact
+      - name: Upload the program ZIP as a workflow artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: bf2cebase-windows-x64

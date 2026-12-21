@@ -64,7 +64,7 @@ The workflow `release-bf2cebase.yml` has never run on GitHub **(unverified)**.
 
 Put the build output next to your Battlefield 2 installation. Start the client with
 `BF2.exe +modPath mods/bf2ce-base`, the server with `bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
-The release package contains `Play BF2CE.bat` and `Server BF2CE.bat` that do this; both are text files you can edit.
+The GitHub release ZIP (`bf2cebase-<version>-windows-x64-programs.zip`) holds only the Windows x64 program files (client, server, OpenAL Soft, licenses). The data files (the mod folder `bf2ce-base`, HRTF settings, start files) are in the ModDB package, made locally with `tools/make-moddb-zip.ps1`.
 See the [server tutorial](tutorial-running-a-server.md).
 
 ## Retail compatibility
