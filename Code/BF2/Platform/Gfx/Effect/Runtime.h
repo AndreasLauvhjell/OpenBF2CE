@@ -88,6 +88,9 @@ private:
     // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
     // draw path asks for each shader binding on every apply). The description never changes after construction.
     mutable std::unordered_map<std::string, Handle> nameCache_;
+    // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
+    mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
+    const std::vector<Handle>& handlesOf(const Shader&) const;
     Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;
     Description data_;

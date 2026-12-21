@@ -25,7 +25,7 @@ void log(const char* format, ...);
 struct PerfStats {
     static constexpr unsigned PerfFrames = 600;
     unsigned frames = 0;
-    unsigned long long effect = 0, effectBegins = 0;
+    unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
     // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;
     unsigned long long effectFailed = 0;

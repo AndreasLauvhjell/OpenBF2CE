@@ -326,10 +326,19 @@ static void putBinding(const Binding& binding,const Value& v,const Words& words,
         if(binding.set==2) regs.f[dst]=float(n);else if(binding.set==1)regs.i[dst]=integer(n);else regs.b[dst]=n!=0;
     }
 }
+const std::vector<Handle>& Runtime::handlesOf(const Shader& shader) const {
+    auto it=bindingHandles_.find(&shader);
+    if(it!=bindingHandles_.end()) return it->second;
+    std::vector<Handle> handles;handles.reserve(shader.bindings.size());
+    for(const auto& b:shader.bindings) handles.push_back(getParameterByName(b.type.name));
+    return bindingHandles_.emplace(&shader,std::move(handles)).first->second;
+}
 Registers Runtime::mapConstants(const Shader& shader) const {
     Registers regs;
-    for(const auto& b:shader.bindings) if(b.set!=3) {
-        auto h=getParameterByName(b.type.name);if(!h)refuse("Runtime::mapConstants","Unknown parameter: "+b.type.name);
+    const auto& handles=handlesOf(shader);
+    for(size_t bi=0;bi<shader.bindings.size();++bi) if(shader.bindings[bi].set!=3) {
+        const auto& b=shader.bindings[bi];
+        const Handle h=handles[bi];if(!h)refuse("Runtime::mapConstants","Unknown parameter: "+b.type.name);
         putBinding(b,*value(h),values_[h.parameter],regs);
     }
     if(!shader.preshader.instructions.empty()) {
@@ -481,8 +490,10 @@ bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks) c
     }
     for(auto* shader:shaders) {
         callbacks.constants(*shader,mapConstants(*shader));
-        for(const auto& b:shader->bindings) if(b.set==3) {
-            auto h=getParameterByName(b.type.name);if(!h)refuse("Runtime::applyPass","Unknown sampler: "+b.type.name);
+        const auto& handles=handlesOf(*shader);
+        for(size_t bi=0;bi<shader->bindings.size();++bi) if(shader->bindings[bi].set==3) {
+            const auto& b=shader->bindings[bi];
+            const Handle h=handles[bi];if(!h)refuse("Runtime::applyPass","Unknown sampler: "+b.type.name);
             applySampler(*value(h),shader->stage,b.index,callbacks);
         }
     }return true;

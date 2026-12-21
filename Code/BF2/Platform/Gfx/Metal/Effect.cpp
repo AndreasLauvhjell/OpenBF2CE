@@ -1563,6 +1563,9 @@ public:
         EffectTime timed(true);
 #endif
         if (current < 0 || begun) return D3DERR_INVALIDCALL;
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long saveStart = bf2d9::perfNow();
+#endif
         if (!(f & D3DXFX_DONOTSAVESTATE)) {
             // [CHOSEN, not recovered] D3DX semantics: Begin saves the state the technique sets and
             // End restores it. BF2 passes 0 only from RendDX9 Effect::begin while
@@ -1571,6 +1574,9 @@ public:
             // have no call site; they follow the same D3DX rules (save()).
             save(f);
         }
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::perfStats().effectSave += bf2d9::perfNow() - saveStart;
+#endif
         begun = true; active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
         ++bf2d9::perfStats().techniques[runtime.description().techniques[std::size_t(current)].name];
@@ -1600,7 +1606,9 @@ public:
                                          std::to_string(pass)).c_str());
 #endif
 #if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long applyStart = bf2d9::perfNow();
         const HRESULT applied = apply(false);
+        bf2d9::perfStats().effectApply += bf2d9::perfNow() - applyStart;
         if (FAILED(applied)) ++bf2d9::perfStats().effectFailed;
         return applied;
 #else
@@ -1613,7 +1621,15 @@ public:
 #endif
         pullShared();
         if (active < 0) return D3D_OK; // No active pass: nothing to commit.
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long commitStart = bf2d9::perfNow();
+        ++bf2d9::perfStats().effectCommits;
+        const HRESULT committed = applied == generation ? D3D_OK : apply(true);
+        bf2d9::perfStats().effectCommit += bf2d9::perfNow() - commitStart;
+        return committed;
+#else
         return applied == generation ? D3D_OK : apply(true);
+#endif
     }
     HRESULT STDMETHODCALLTYPE EndPass() override {
         if (active < 0) return D3DERR_INVALIDCALL; active = -1;
@@ -1627,7 +1643,13 @@ public:
         EffectTime timed(false);
 #endif
         begun = false; active = -1;
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long restoreStart = bf2d9::perfNow();
+#endif
         if (saved) restore();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::perfStats().effectRestore += bf2d9::perfNow() - restoreStart;
+#endif
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override {
