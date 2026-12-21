@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: Client console object `openbf2`
+
+The client gets an `openbf2` console object with its own commands and settings. Client only.
+
+- [Feature page](docs/bf2ce/client-console-object.md)
+- [Tutorial](docs/bf2ce/tutorial-client-console-object.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
