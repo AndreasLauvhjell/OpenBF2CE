@@ -23,6 +23,7 @@
 #include "Framework/EditorSettings.h"
 #include "Framework/SourceControl.h"
 
+#include "Core/Mt/EditorJobs.h"
 #include "Core/EventManager.h"
 #include "RendMisc/IRenderer.h"
 #include "RendMisc/IRenderView.h"
