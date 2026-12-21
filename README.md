@@ -1,3 +1,13 @@
+## Bot Hellfire (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In retail, helicopter gunner bots never fire the TV-guided Hellfire-class launchers of the AH-1Z, Mi-28 Havoc and Z-10. Here a bot gunner selects the launcher, picks an enemy vehicle in range and steers the missile onto it from the server. Aim error, reaction delay and line-of-fire checks keep it from being a perfect shot. A launcher without an AI template gets one made by the engine, so no game data is needed; optional data files are in `data/bot-hellfire/`. The feature is a non-retail extension and not retail compatible, and it is off by default. Only the dedicated server needs this branch.
+
+### How to use it
+
+Set `openbf2.sv.ai.bot.tvMissile 1` in the server config; `.t1` / `.t2` switch one team. Tuning switches: `openbf2.sv.ai.bot.tvMissile.aimError`, `.aimDelay`, `.aimUp`, `.lineOfFire`, `.minRange`, `.maxRange` and `.log`. Check the server's stderr for `[tvbot]` lines. The step-by-step guide, including the helicopter `.tweak` lines, is [docs/bot-hellfire-tutorial.md](docs/bot-hellfire-tutorial.md). The branch is not compiled and not game-tested on this base.
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
