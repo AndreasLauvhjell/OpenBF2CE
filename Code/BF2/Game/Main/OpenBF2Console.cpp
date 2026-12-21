@@ -39,6 +39,8 @@
 #include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
 #include "../../Core/PerfCache.h"   // openbf2.perf.cache.*
 #include "../../Core/Mt/MtSwitches.h"   // openbf2.mt.*
+#include "../../Core/RagdollStepSettings.h"       // [CHOSEN, not recovered] openbf2.ragdoll.stepCap
+#include "../../Core/ReplayBundleSettings.h"       // [CHOSEN, not recovered] openbf2.replay.skipUnnetworked
 
 #if DEDICATED
 
@@ -284,6 +286,15 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.ragdoll.stepCap (Core/RagdollStepSettings.h): 1 = the ragdoll step is never shorter than 1/120 s
+// (240 and 480 Hz run it as 120 Hz), 0 = one step per tick at every rate. Client and server (default 1).
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.stepCap", bool, true, ragdoll_step_settings::cap(),
+                              ragdoll_step_settings::setCap, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.replay.skipUnnetworked (Core/ReplayBundleSettings.h): 1 = above 120 Hz a bundle without a network component
+// (camera mounts) is not stepped again in prediction replays, 0 = scaled replay at every rate. Client (default 1).
+BF2_CONSOLE_PROPERTY_FN_NAMED("replay.skipUnnetworked", bool, true, replay_bundle_settings::skipUnnetworked(),
+                              replay_bundle_settings::setSkipUnnetworked, kOpenBf2ConsoleTag)
+
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, ::dice::hfe::vehicle_ability_settings::tickScale(),
                               ::dice::hfe::vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)

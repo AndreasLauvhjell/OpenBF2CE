@@ -3488,9 +3488,14 @@ void GameServer::clearPlayerActions()
         if (!player)
             continue;
 
-        if (player->getActionBuffer()->size() > 4)                   // something older than the last 4?
+        // [CHOSEN, not recovered] Retail keeps the last 4 queued actions (133 ms at 30 Hz) and drops the older ones.
+        // That is a span of time: the same time in actions off the retail rate (at 480 Hz four actions were 8 ms,
+        // so every burst of one client frame beyond four actions lost input). 4 at 30 Hz.
+        // Up to 120 Hz (confirmed in play) the retail 4 stays.
+        const int keepActions = tickrate::ticksPerSecond() > 120 ? tickrate::scaledRetailTicks(4) : 4;
+        if (player->getActionBuffer()->size() > keepActions)         // something older than the last 4?
         {
-            while (player->getActionBuffer()->size() > 4)            // drop the oldest until 4 remain
+            while (player->getActionBuffer()->size() > keepActions)  // drop the oldest until 4 remain
             {
                 ActionBuffer* const buffer = player->getActionBuffer();
                 if (!buffer->m_entries.empty())

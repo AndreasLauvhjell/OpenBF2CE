@@ -6,6 +6,7 @@
 #include "../../Core/Ids.h"                      // IID_IBase, IID_IStreamManager
 #include "../../Core/Debug.h"
 #include "../../Core/StringUtil.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] the send window above the retail rate
 #include "../../IO/BitStream.h"
 #include "../GameLogic/ActionBuffer.h"           // pushBack - where received input lands
 #include "../Objects/IPlayer.h"
@@ -27,6 +28,8 @@ PlayerActionManager::PlayerActionManager()
     , m_recvActionHighWater(-1)                          // +0x078  index 0 must be acceptable
     , m_byte7C(false)                                    // +0x07C
     , m_player(0)                                        // +0x084
+    , m_sendWindowCount(0)                               // OpenBF2 extension
+    , m_sendWindowUnsent(0)
 {
     // through set(), NOT memset - see above.
     io::PlayerInput zeroInput;
@@ -40,6 +43,8 @@ PlayerActionManager::PlayerActionManager()
 
     for (int i = 0; i < 3; ++i)
         m_sendActions[i] = zeroAction;
+    for (int i = 0; i < kMaxActionsPerPacket; ++i)
+        m_sendWindow[i] = zeroAction;
 }
 
 // ~PlayerActionManager - ELF D1 0x809D2C0, 14 bytes. It re-seats its vptr and does nothing else:
@@ -109,6 +114,16 @@ bool PlayerActionManager::add(const PlayerAction& action)
 
     std::memmove(&m_sendActions[0], &m_sendActions[1], 2 * sizeof(PlayerAction));   // 56 bytes
     m_sendActions[m_sendActionCount - 1] = action;
+
+    // [CHOSEN, not recovered] The longer window of the OpenBF2 extension (see the header). Kept at every
+    // rate; only transmit() above the retail rate reads it.
+    if (m_sendWindowCount < kMaxActionsPerPacket)
+        ++m_sendWindowCount;
+    else
+        std::memmove(&m_sendWindow[0], &m_sendWindow[1], (kMaxActionsPerPacket - 1) * sizeof(PlayerAction));
+    m_sendWindow[m_sendWindowCount - 1] = action;
+    if (m_sendWindowUnsent < kMaxActionsPerPacket)
+        ++m_sendWindowUnsent;
     return true;
 }
 
@@ -238,19 +253,57 @@ unsigned int PlayerActionManager::transmit(io::BitStream* stream, PacketStatus& 
     }
     stream->m_byte38 = false;
 
-    unsigned int written = 0;
-    if (m_sendActionCount > 0)
+    // [CHOSEN, not recovered] Above the retail rate one packet per frame carries every action of the frame:
+    // all not yet sent plus kResentActions already sent, as far as three quarters of the free bits allow
+    // (the other stream managers follow). What does not fit stays unsent for the next packet. At the retail
+    // rate the three-action window of the retail transmit is used unchanged.
+    PlayerAction* sendList = m_sendActions;
+    int sendCount = m_sendActionCount;
+    int windowStart = -1;
+    if (!tickrate::isRetailRate() && m_sendWindowCount > 0)
     {
-        const int inputIndex = m_sendActions[0].m_inputIndex;
+        const unsigned int freeBits = stream->m_bitLimit > stream->m_highWaterBits
+            ? stream->m_bitLimit - stream->m_highWaterBits : 0u;
+        const unsigned int usable = freeBits / 4u * 3u;
+        int fit = 0;
+        if (usable > kActionHeaderBits)
+            fit = static_cast<int>((usable - kActionHeaderBits) / kActionBits);
+        if (fit > kMaxActionsPerPacket)
+            fit = kMaxActionsPerPacket;
+        if (fit >= kRetailActionWindow)
+        {
+            const int unsent = m_sendWindowUnsent < m_sendWindowCount ? m_sendWindowUnsent : m_sendWindowCount;
+            int start = m_sendWindowCount - unsent - kResentActions;
+            if (start < 0)
+                start = 0;
+            int count = m_sendWindowCount - start;
+            if (count > fit)
+                count = fit;
+            if (count < kRetailActionWindow && m_sendWindowCount >= kRetailActionWindow)
+            {
+                count = kRetailActionWindow;
+                if (start + count > m_sendWindowCount)
+                    start = m_sendWindowCount - count;
+            }
+            sendList = &m_sendWindow[start];
+            sendCount = count;
+            windowStart = start;
+        }
+    }
+
+    unsigned int written = 0;
+    if (sendCount > 0)
+    {
+        const int inputIndex = sendList[0].m_inputIndex;
         unsigned int sign = inputIndex < 0 ? 1u : 0u;
         stream->writeBits(&sign, 1);
         unsigned int magnitude = inputIndex < 0
             ? 0u - static_cast<unsigned int>(inputIndex) : static_cast<unsigned int>(inputIndex);
         stream->writeBits(&magnitude, 31);
 
-        for (int i = 0; i < m_sendActionCount; ++i)
+        for (int i = 0; i < sendCount; ++i)
         {
-            if (!m_sendActions[i].writeToStream(stream))
+            if (!sendList[i].writeToStream(stream))
             {
                 Debug(DebugTypeError, "Game/Common/PlayerActionManager.cpp", 129)
                     << formatString("PlayerActionManager failed to write stream size %d numNewActions %d",
@@ -265,6 +318,11 @@ unsigned int PlayerActionManager::transmit(io::BitStream* stream, PacketStatus& 
 
     if (written)
     {
+        if (windowStart >= 0)
+        {
+            const int left = m_sendWindowCount - (windowStart + sendCount);
+            m_sendWindowUnsent = left > 0 ? left : 0;
+        }
         status.m_streamManagerMask |= 1u << getStreamManagerId();
         stream->setWritePosition(mark);
         unsigned int present = 1;

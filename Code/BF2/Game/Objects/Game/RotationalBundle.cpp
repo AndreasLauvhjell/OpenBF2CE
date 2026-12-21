@@ -28,6 +28,7 @@
 #include "../RotationalBundleTemplate.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the PCO walk
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Core/ReplayBundleSettings.h"   // [CHOSEN, not recovered] openbf2.replay.skipUnnetworked
 
 namespace dice {
 namespace hfe {
@@ -759,6 +760,12 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     if (m_autoRotating && (flags & 4u) != 0)                        // +0x195
         return;
 
+    // [CHOSEN, not recovered] Flag 4 is the client's prediction replay. A bundle without a network
+    // component is not set back by the server, so its replay step is not a correction, only extra turning
+    // (and rate-squared cost). Above 120 Hz it is stepped once per real tick (ReplayBundleSettings.h).
+    if ((flags & 4u) != 0 && !getNetworkable() && replay_bundle_settings::skipReplayStep())
+        return;
+
     const RotationalBundleTemplate* const t =
         static_cast<const RotationalBundleTemplate*>(m_template);
     if (goToSleep(deltaTime))
@@ -953,9 +960,7 @@ void RotationalBundle::updateRegulate(Vec3& out, float deltaTime) const
     // 0x81EB8C0) and weights it with regulate*.y, tuned at 30 Hz: the term is speed x 30 there. At a
     // higher rate it grew by rate / 30, the stabiliser saturated and a tank camera climbed in turns.
     // Off retail the factor is held at its 30 Hz value (1 / deltaTime x 30 / rate).
-    float inverseDt = 1.0f / deltaTime;
-    if (!tickrate::isRetailRate())
-        inverseDt *= tickrate::retailTickScale();
+    const float inverseDt = tickrate::retailInverseDeltaTime(deltaTime);
     const float ax = lx * inverseDt, ay = ly * inverseDt, az = lz * inverseDt;
 
     const Mat4& rootTransform = getRootParent(this)->getAbsoluteTransformation();
@@ -1110,12 +1115,11 @@ void RotationalBundle::preHandlePlayerInput(io::PlayerInput& input, float dt) co
         // rate / 30 (IO/Input/MouseTickScale.h). Only the local human player's input step calls this
         // pass, so the axis is compared as that level and written back divided by the same scale:
         // the regulate then turns the seat as fast as at 30 Hz. 1.0f at 30 Hz (retail unchanged).
-        const float levelScale = io::mousetick::mouseLookScale(axes[i], false);
-        const float currentLevel = current * levelScale;
+        const float currentLevel = io::mousetick::axisToLevel(axes[i], current);
         const float inputSign = current > 0.0f ? 1.0f : (current < 0.0f ? -1.0f : 0.0f);
         const float regulateSign = values[i] > 0.0f ? 1.0f : (values[i] < 0.0f ? -1.0f : 0.0f);
         if (current == 0.0f || (inputSign == regulateSign && fabsf(values[i]) > fabsf(currentLevel)))
-            input.setInput(axes[i], values[i] / levelScale);
+            input.setInput(axes[i], io::mousetick::levelToAxis(axes[i], values[i]));
     }
 }
 

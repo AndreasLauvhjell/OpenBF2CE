@@ -131,6 +131,7 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_executeServer(false)                             // +0x170  ServerConnection: true
     , m_demoMode(static_cast<int>(demoMode))             // +0x174
     , m_contentValid(false)                              // +0x178
+    , m_pingSampleSkipCount(0)
 {
     // Ping samples remain uninitialized until collected; averaging starts only after all 32 are written.
     // Recording uses a staging stream 64 times larger than normal traffic.
@@ -472,7 +473,20 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
             m_streamManagers[i]->handlePacketStatus(status, delivered);           // vslot +0x1C
     }
 
-    if (delivered)
+    // [CHOSEN, not recovered] One ping sample per delivered packet, 32 samples a smoothing pass and 8 passes an
+    // adjust of the interpolation time: 1.07 s a pass and 8.5 s an adjust at 30 packets a second. Off the retail
+    // rate there are rate / 30 times as many packets, so a pass lasted 67 ms and an adjust 0.53 s at 480 Hz: the
+    // average followed single jitter spikes and the interpolation time jumped. Every rate / 30 th delivered
+    // packet is sampled, so a pass and an adjust last as long as at 30 Hz. Identical at 30 Hz.
+    bool takePingSample = delivered;
+    if (takePingSample && !tickrate::isRetailRate())
+    {
+        if (++m_pingSampleSkipCount < tickrate::scaledRetailTicks(1))
+            takePingSample = false;
+        else
+            m_pingSampleSkipCount = 0;
+    }
+    if (takePingSample)
     {
         m_pingSamples[m_curPingIndex++] = m_lastPingMs / 1000.0f;   // ms -> seconds
 

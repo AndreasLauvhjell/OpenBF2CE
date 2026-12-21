@@ -532,6 +532,12 @@ void MouseDevice::updateSamples(float deltaTime)
         for (int axis = 0; axis < 2; ++axis)
             m_axes[axis] += static_cast<float>(mousetick::takeShare(spreadWaiting[axis], passes));
     }
+    {   // [CHOSEN, not recovered] Above 120 Hz the X/Y counts are averaged over one 120 Hz tick (MouseTickScale.h).
+        static mousetick::SmoothState smooth[2] = {};
+        const int window = mousetick::smoothWindowTicks();
+        for (int axis = 0; axis < 2; ++axis)
+            m_axes[axis] = mousetick::smoothCounts(smooth[axis], m_axes[axis], window);
+    }
     for (int i = 0; i < 4; ++i)
         m_axes[i] = map->getAxisScale(static_cast<InputDeviceAxes>(i)) * m_axes[i];
 }

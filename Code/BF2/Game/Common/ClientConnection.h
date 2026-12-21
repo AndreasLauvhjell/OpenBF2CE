@@ -149,6 +149,8 @@ public:
     /* +0x170 */ bool                 m_executeServer;        // ServerConnection seeds it true
     /* +0x174 */ int                  m_demoMode;
     /* +0x178 */ bool                 m_contentValid;
+    // [CHOSEN, not recovered] Delivered packets since the last ping sample; see handlePacketStatusNotification.
+    int                            m_pingSampleSkipCount;
 };
 
 } // namespace hfe
