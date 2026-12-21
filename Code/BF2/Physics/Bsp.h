@@ -241,6 +241,7 @@ public:
 private:
     // The walkers - Physics/BspV8.cpp documents each.
     bool getCollidingFaces(const Node& node, float tMin, float tMax, SearchContext* ctx) const;
+    void getCollidingFacesLoop(float tMin, float tMax, SearchContext* ctx) const;   // openbf2.mt.bspLoop (Windows)
     bool getSphereCollidingFaces(const Node& node, SearchContext* ctx) const;
     bool copyCollidingFaces(SearchContext* ctx, unsigned int start, unsigned int count) const;
     bool findClosestFace(const Node& node, unsigned int side, SearchContext* ctx,
