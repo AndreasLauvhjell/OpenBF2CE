@@ -43,6 +43,60 @@ the new form are asked for. Fixes to the current tree remain welcome.
 - [Documentation index](docs/README.md): public engineering guides and contribution workflow.
 - [Reconstruction progress](docs/progress.md): generated function inventories and client review coverage.
 
+## Realistic fire rates (branch `core/ce/feature/realistic-fire-rates`)
+
+> The files under `docs/realistic-fire-rates/examples/` and the table `docs/realistic-fire-rates/real-life-fire-rates.md`
+> were **ADDED by this branch only to show how weapon lines, console commands and real-life rates should look**. The game
+> does not load them. The branch needs **no component file**; it adds one property line, `ObjectTemplate.fire.fireRateRoundsPerMinute`.
+
+Retail completes a round after a whole number of ticks and keeps no remainder, so at the retail 30 Hz a weapon set to 650 rpm
+fires 900 rpm. This branch keeps the remainder from round to round: the average rate equals the rpm in the weapon file at any
+tick rate, and a rate above the ticks per minute fires more than one round on a tick. A weapon can have its own rate per fire
+mode and can list one mode twice (two automatic rates, switched by list position). A server admin changes a rate while the game
+runs, and OpenBF2 clients follow at once. A looped fire sound repeats at the length of one shot of the current rate. Start with
+the [tutorial](docs/realistic-fire-rates-tutorial.md).
+
+### Weapon file lines
+
+| Line | Meaning |
+| --- | --- |
+| `ObjectTemplate.fire.roundsPerMinute <rpm>` | Rate of the whole weapon (retail line, now exact). |
+| `ObjectTemplate.fire.addFireRate <0\|1\|2>` | Adds a fire mode to the list: 0 single, 1 burst, 2 automatic. List the same mode twice for two rates. |
+| `ObjectTemplate.fire.fireRateRoundsPerMinute <rpm>` | **New.** Own rate of the entry added just before. Without it the entry uses `roundsPerMinute`. |
+
+### Console commands
+
+| Full command | Where | Meaning |
+| --- | --- | --- |
+| `openbf2.sv.fireRate <weapon> <rpm> [all\|single\|burst\|auto\|1..n]` | server | Change a rate now (1 to 6000 rpm). Clients built from this branch follow. |
+| `openbf2.sv.fireRateReset <weapon\|all>` | server | Back to the rates in the weapon files. |
+| `openbf2.fireRateInfo <weapon>` | client, server | Mode list, rate of each entry and live changes. |
+| `openbf2.stats.fireRate 0/1` | client | 1 starts measuring your own shots. |
+| `openbf2.fireRateStats` | client | Prints weapon, mode, entry, set rate and measured rate. |
+
+Set the server commands as an admin, for example:
+
+```
+rcon login admin
+rcon exec openbf2.sv.fireRate usrif_m16a2 800 burst
+```
+
+### Better together
+
+Every weapon handling feature works alone. A missing partner means no effect, never an error.
+
+| Combine | Better because | How |
+| --- | --- | --- |
+| Fire rate + Recoil based deviation | Kick and spray arrive per round on the exact schedule, so the recoil you feel per second follows the real rate of the weapon. | Merge both branches. Set the rpm in the weapon file or with `openbf2.sv.fireRate`. Untested together. |
+
+Fire rate has no link to sway, free aim, bipod, scope picture-in-picture, zoom or suppression.
+
+### Client and server files
+
+The weapon `.tweak` files are server files: put a changed rate in the mod's server archive. The branch adds no client asset.
+The branch adds a small OpenBF2 extension channel (event category 7) for the two fire-rate messages; a vanilla peer drops them
+unread. Not built or run yet.
+
 ## Contributing
 
 Make sure to name precisely which retail gap your PR fills. If this is an extension on top
