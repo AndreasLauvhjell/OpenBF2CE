@@ -104,8 +104,8 @@ struct BipodExperimentalSettings
     bool proneDrop;     // openbf2.bipod.proneDrop (default 0): lying, the gun fit may lower the body
                         // to the aim line; 0 keeps the body where its animation is
     // Round 7: limits of the third-person body and the aim on the support (standing, crouched).
-    int fitLimit;       // openbf2.bipod.fitLimit: 0 off, 1 (default) the body moves at most
-                        // fitLiftMax up and fitDropMax down for the gun fit, 2 also a hard pitch
+    int fitLimit;       // openbf2.bipod.fitLimit: 0 off, 1 the body moves at most
+                        // fitLiftMax up and fitDropMax down for the gun fit, 2 (default) also a hard pitch
                         // window: a look that would take the gun out of it is cut
     float fitLiftMax;   // openbf2.bipod.fitLiftMax, fitDropMax: metres, soldier frame (0.05)
     float fitDropMax;
@@ -171,10 +171,20 @@ struct BipodExperimentalSettings
     bool turnAnimStand;     // openbf2.sv.bipod.turnAnimStand (0): deployed standing, the legs of the
                             // stationary gun animation turn with the view yaw (the sideways shuffle)
     bool turnAnimCrouch;    // openbf2.sv.bipod.turnAnimCrouch (0): the same, deployed crouched
+    bool clipGuard;         // openbf2.sv.bipod.clipGuard (1): the shifted eye keeps clipGuardRadius
+                            // from walls, and a lying body's level move stops that far from them
+    float clipGuardRadius;  // openbf2.sv.bipod.clipGuardRadius (0.2): metres of clearance
+    bool turnRedeployStand; // openbf2.sv.bipod.turnRedeployStand (0): standing, pushing the view past
+                            // the arc lifts the bipod and it goes down again where the view stops
+    bool turnRedeployCrouch;// openbf2.sv.bipod.turnRedeployCrouch (0): the same, crouched
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
 bool bipodExperimentOn(bool BipodExperimentalSettings::*flag);
+// Clearance in metres of the shifted eye and of a lying body from walls (clipGuard widens it).
+float clipClearance();
+// True when pushing the view past the arc may redeploy the bipod in this pose.
+bool turnRedeployAllowed(int pose);
 
 // Runtime face of a weapon's bipod.
 class IWeaponBipodComp : public IBase
@@ -284,6 +294,7 @@ public:
 private:
     // True when the last update is recent enough for the deploy state to still count.
     bool isFresh(int tick) const;
+    bool isZoomedNow() const;               // the weapon's sights are up (zoom 1 or more)
     // Looks for a place to rest the bipod; sets `rest` and its horizontal distance from the eye when
     // there is one. `state.aimPitch` is degrees, positive down. `log` is kept for callers; it has no effect.
     bool findSupport(const BipodSoldierState& state, Vec3& rest, float& distance, bool log) const;
@@ -413,6 +424,8 @@ public:
     // The authored values; the console properties write them directly.
     float deviationModifier;    // bipod.deviationModifier: factor on the prone devMod
     float recoilModifier;       // bipod.recoilModifier: factor on the recoil force
+    float deviationModifierHip; // bipod.deviationModifierHip: the same, deployed and not zoomed
+    float recoilModifierHip;    // bipod.recoilModifierHip: the same, deployed and not zoomed
     float yawArc;               // bipod.yawArc: degrees each side on a ledge
     float yawArcProne;          // bipod.yawArcProne: degrees each side when prone
     float pitchArc;             // bipod.pitchArc: degrees up and down

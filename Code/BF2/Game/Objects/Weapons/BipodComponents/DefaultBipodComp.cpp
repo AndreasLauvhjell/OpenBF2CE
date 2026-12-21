@@ -67,6 +67,7 @@ const float kFootRadius     = 0.25f;
 const float kMaxPitchUp     = 30.0f;
 const float kUndeployTime   = 0.3f;
 const float kEyeClearance   = 0.1f;   // the shifted eye keeps this far from collision geometry
+const float kBodyRayHeight  = 0.3f;   // lying body: height of the wall probe above the soldier origin
 const unsigned int kMessageDeploying   = 64;    // animation messages; retail weapons use 1..32
 const unsigned int kMessageDeployed    = 128;
 const unsigned int kMessageUndeploying = 256;
@@ -206,7 +207,8 @@ BipodExperimentalSettings g_bipodExperimental = { false, true, kSnapMax, true, t
                                                    0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
-                                                   true, -2.0f, 0.0f, false, false };
+                                                   true, -2.0f, 0.0f, false, false,
+                                                   true, 0.2f, false, false };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -219,7 +221,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 59;
+const int kSettingCount = 63;
 
 void packSettings(std::vector<float>& out)
 {
@@ -240,7 +242,8 @@ void packSettings(std::vector<float>& out)
         float(s.fitEase), float(s.armIk),
         float(s.sillRest), s.sillRestHeight, float(s.netTurn),
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
-        float(s.turnAnimCrouch) };
+        float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
+        float(s.turnRedeployStand), float(s.turnRedeployCrouch) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -311,6 +314,10 @@ void unpackSetting(int index, float value)
     case 56: s.coverOffsetY = value; break;
     case 57: s.turnAnimStand = on; break;
     case 58: s.turnAnimCrouch = on; break;
+    case 59: s.clipGuard = on; break;
+    case 60: s.clipGuardRadius = value; break;
+    case 61: s.turnRedeployStand = on; break;
+    case 62: s.turnRedeployCrouch = on; break;
     default: break;
     }
 }
@@ -889,6 +896,37 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
             turn *= scale;
         }
     }
+    // clipGuard, lying: the body's level move stops short of a wall (probe from the soldier's
+    // origin, a little above the ground, along the move).
+    if (m_fitProne && g_bipodExperimental.clipGuard && m_lastState.soldier)
+    {
+        const float dx = bodyX - gun.m[12];
+        const float dz = bodyZ - gun.m[14];
+        const float travel = std::sqrt(dx * dx + dz * dz);
+        if (travel > 0.0001f)
+        {
+            const Mat4& frame = m_lastState.soldier->getAbsoluteTransformation();
+            const Vec3 from = toWorld(frame, makeVec(0.0f, kBodyRayHeight, 0.0f));
+            const Vec3 to = toWorld(frame, makeVec(dx, kBodyRayHeight, dz));
+            const float clearance = clipClearance();
+            const float reach = (travel + clearance) / travel;
+            const Vec3 direction = makeVec((to.x - from.x) * reach, (to.y - from.y) * reach,
+                                           (to.z - from.z) * reach);
+            Vec3 point;
+            Vec3 normal;
+            if (castRay(m_lastState.soldier, from, direction, point, normal))
+            {
+                const float hx = point.x - from.x;
+                const float hy = point.y - from.y;
+                const float hz = point.z - from.z;
+                const float scale = clampTo(
+                    (std::sqrt(hx * hx + hy * hy + hz * hz) - clearance) / travel, 0.0f, 1.0f);
+                bodyX = gun.m[12] + dx * scale;
+                bodyZ = gun.m[14] + dz * scale;
+                turn *= scale;
+            }
+        }
+    }
     bodyX = gun.m[12] + (bodyX - gun.m[12]) * weight;
     bodyZ = gun.m[14] + (bodyZ - gun.m[14]) * weight;
     turn *= weight;
@@ -1087,6 +1125,26 @@ BipodExperimentalSettings& bipodExperimental()
     return g_bipodExperimental;
 }
 
+// Live sideways redeploy per stance: pushing the view past the arc lifts the bipod and it goes
+// down again where the view stops. Prone is `turnRedeploy`, the others have their own switch;
+// all of them sit under the `experimental` master.
+bool turnRedeployAllowed(int pose)
+{
+    if (!g_bipodExperimental.enabled)
+        return false;
+    if (pose == SoldierPose_Prone)
+        return g_bipodExperimental.turnRedeploy;
+    return pose == SoldierPose_Crouch ? g_bipodExperimental.turnRedeployCrouch
+         : pose == SoldierPose_Stand ? g_bipodExperimental.turnRedeployStand : false;
+}
+
+// Clearance of the shifted eye and of the lying body from walls: clipGuard widens it.
+float clipClearance()
+{
+    return g_bipodExperimental.clipGuard
+        ? clampTo(g_bipodExperimental.clipGuardRadius, kEyeClearance, 0.6f) : kEyeClearance;
+}
+
 bool bipodExperimentOn(bool BipodExperimentalSettings::*flag)
 {
     return g_bipodExperimental.enabled && g_bipodExperimental.*flag;
@@ -1224,14 +1282,31 @@ void DefaultBipodComp::getHudIcons(const char*& readyIcon, const char*& deployed
     y = m_bipodTemplate->iconPosY;
 }
 
+// True while the weapon's sights are up (zoom 1 or more). Deployed and not zoomed is the "hip"
+// case: the bipod still steadies the weapon, but less than looking through the sights.
+bool DefaultBipodComp::isZoomedNow() const
+{
+    IObject* const object = getObject();
+    IWeaponObject* const weapon = object
+        ? static_cast<IWeaponObject*>(object->queryInterface(IID_IWeaponObject))
+        : 0;
+    return weapon && weapon->getZoom() >= 1;
+}
+
 float DefaultBipodComp::getDeviationModifier() const
 {
-    return isDeployed() ? m_bipodTemplate->deviationModifier : 1.0f;
+    if (!isDeployed())
+        return 1.0f;
+    return isZoomedNow() ? m_bipodTemplate->deviationModifier
+                         : m_bipodTemplate->deviationModifierHip;
 }
 
 float DefaultBipodComp::getRecoilModifier() const
 {
-    return isDeployed() ? m_bipodTemplate->recoilModifier : 1.0f;
+    if (!isDeployed())
+        return 1.0f;
+    return isZoomedNow() ? m_bipodTemplate->recoilModifier
+                         : m_bipodTemplate->recoilModifierHip;
 }
 
 void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& yawDelta,
@@ -1381,7 +1456,8 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
         const Vec3 shifted = toWorld(frame, makeVec(camera.m[12] + m_eyeShift.x,
                                                     camera.m[13] + m_eyeShift.y,
                                                     camera.m[14] + m_eyeShift.z));
-        const float reach = (length + kEyeClearance) / length;
+        const float clearance = clipClearance();
+        const float reach = (length + clearance) / length;
         const Vec3 direction = makeVec((shifted.x - eye.x) * reach, (shifted.y - eye.y) * reach,
                                        (shifted.z - eye.z) * reach);
         Vec3 point;
@@ -1391,7 +1467,7 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
             const float dx = point.x - eye.x;
             const float dy = point.y - eye.y;
             const float dz = point.z - eye.z;
-            float scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - kEyeClearance) / length;
+            float scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - clearance) / length;
             scale = clampTo(scale, 0.0f, 1.0f);
             m_eyeShift = makeVec(m_eyeShift.x * scale, m_eyeShift.y * scale, m_eyeShift.z * scale);
         }
@@ -1505,8 +1581,7 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
             blocked = 0;
         }
         // Experimental turn: prone, pushing past the arc lifts the bipod.
-        const bool turned = !blocked && state.prone
-            && bipodExperimentOn(&BipodExperimentalSettings::turnRedeploy)
+        const bool turned = !blocked && turnRedeployAllowed(m_deployPose)
             && state.tick - m_pushLastTick <= kTurnGapTicks
             && m_pushLastTick - m_pushFirstTick >= g_bipodExperimental.turnPushTicks;
         if (turned)
@@ -1553,7 +1628,7 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
     {
         m_autoTime += dt;
         m_stillTime = aimTurn < kStillDegrees ? m_stillTime + dt : 0.0f;
-        if (m_autoTime > kAutoWindow || !state.prone)
+        if (m_autoTime > kAutoWindow || !turnRedeployAllowed(state.pose))
         {
             m_autoRedeploy = false;
         }
@@ -1861,6 +1936,8 @@ void DefaultBipodComp::leave(int tick, bool undeploy)
 DefaultBipodCompTemplate::DefaultBipodCompTemplate()
     : deviationModifier(0.8f)
     , recoilModifier(0.4f)
+    , deviationModifierHip(0.9f)
+    , recoilModifierHip(0.6f)
     , yawArc(45.0f)
     , yawArcProne(30.0f)
     , pitchArc(20.0f)
@@ -1943,6 +2020,8 @@ bool DefaultBipodCompTemplate::makeScript(io::IStream* stream)
     std::ostringstream script;
     writeSetting(script, "deviationModifier", deviationModifier, 0.8f);
     writeSetting(script, "recoilModifier", recoilModifier, 0.4f);
+    writeSetting(script, "deviationModifierHip", deviationModifierHip, 0.9f);
+    writeSetting(script, "recoilModifierHip", recoilModifierHip, 0.6f);
     writeSetting(script, "yawArc", yawArc, 45.0f);
     writeSetting(script, "yawArcProne", yawArcProne, 30.0f);
     writeSetting(script, "pitchArc", pitchArc, 20.0f);

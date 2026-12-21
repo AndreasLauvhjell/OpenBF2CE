@@ -30,8 +30,10 @@ switch to its default (or `-1` where the default is "the weapon's own") to reset
 ## 3. Weapon properties (`ObjectTemplate.bipod.*`)
 | Property | Default | Meaning |
 |---|---|---|
-| `deviationModifier` | 0.8 | Factor on the prone deviation while deployed. |
-| `recoilModifier` | 0.4 | Factor on the recoil force while deployed. |
+| `deviationModifier` | 0.8 | Factor on the prone deviation while deployed and zoomed (ADS). |
+| `deviationModifierHip` | 0.9 | The same, deployed but not zoomed (right mouse left the sights). |
+| `recoilModifier` | 0.4 | Factor on the recoil force while deployed and zoomed. |
+| `recoilModifierHip` | 0.6 | The same, deployed but not zoomed. |
 | `yawArc` | 45 | Degrees to each side on a ledge. |
 | `yawArcProne` | 30 | Degrees to each side when prone. |
 | `pitchArc` | 20 | Degrees down (and the window size) from the deploy aim. |
@@ -80,7 +82,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `poseSitHeight` | -0.10 | Metres: the gun's height in the soldier frame with the sit animation. |
 | `poseStandHeight` | 0.25 | The same with the stand animation. |
 | `proneDrop` | 0 | Lying, the gun fit may lower the body to the aim line. |
-| `fitLimit` | 1 | 0 off; 1 the body moves at most `fitLiftMax` up and `fitDropMax` down for the fit; 2 also a hard pitch window. |
+| `fitLimit` | 2 | 0 off; 1 the body moves at most `fitLiftMax` up and `fitDropMax` down for the fit; 2 also a hard pitch window. |
 | `fitLiftMax` | 0.10 | Metres up. |
 | `fitDropMax` | 0.10 | Metres down. |
 | `fitSlack` | 0.05 | Metres added to both ends of the window. |
@@ -111,6 +113,10 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `sillRest` | 1 | Where the bipod cannot stand, the gun rests on the support. |
 | `sillRestHeight` | -0.08 | Metres: the gun's underside below the aim line when it rests. |
 | `netTurn` | 1 | The server tells other players about the prone turn and the rest without bipod. |
+| `clipGuard` | 1 | The shifted eye keeps `clipGuardRadius` from walls (standing, crouched, prone) and the lying body's level move stops that far from a wall. 0: only the old 0.1 m eye margin. |
+| `clipGuardRadius` | 0.2 | Metres of clearance for `clipGuard` (0.1 to 0.6). |
+| `turnRedeployStand` | 0 | Standing: pushing the view past the arc lifts the bipod, and it goes down again where the view stops. Under `experimental 1`. |
+| `turnRedeployCrouch` | 0 | The same, crouched. Prone is `turnRedeploy`. |
 | `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
 | `coverBlend` | -2 | Look x of the cover animation: -2 follows the aim pitch, -1..1 fixed. |
 | `coverOffsetY` | 0 | Metres up for the body in cover. |
