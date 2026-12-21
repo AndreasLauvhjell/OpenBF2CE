@@ -1,3 +1,144 @@
+## BF2CE features
+In 1999 Codename Eagle was released by Refraction Games, before being acquired by Digital Illusions.
+Inspired by Codename Eagle, I decided to call this repo (BF2)CE. 
+
+"Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements". The abbreviation can mean what you want it to be. 
+
+It is just a collection of stuff that I am dabbling with when it comes to the OpenBF2 project. Some fixes, some enhancements, some expansions. 
+Main branch is the original OpenBF2 project. BF2CE is built on the BF2CE base (`bf2cebase`: multithreading, tick rate up to 480 Hz, hit registration and more, on kr4uzi's fork at `f8cd6928e`, see [docs/bf2ce/README.md](docs/bf2ce/README.md)). Where BF2CE and the base overlap, the base version is used.
+BF2CE is the branch I use to create my own version of BF2 I want and has most of the individual branches that also lie here.
+The individual branches are fixes and features that I've made that lies individually so anyone can pick and choose if they want to adopt them. They have some prefixes, like
+- retail-friendly = signifies that it's compatible with vanilla BF2 and can be used to play on retail servers or create OpenBF2 servers that accepts retail clients
+- ce = signifies that it's NOT compatible with vanilla BF2
+
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the features I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
+BF2CE is a combo mod based on the BF2CE base, which is itself built on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2.
+
+**Already in the base** (so not listed below, see [docs/bf2ce/README.md](docs/bf2ce/README.md)): tick rate and
+network profile, hit registration, finer mouse steps, Raw Input mouse, the smooth HUD pointer, tracer fixes,
+the prone get-up fix, crash and bug fixes (AI guards), the client frame cap, the wheel speed fix, OpenAL Soft
+HRTF with direct channels, the client settings file and multithreading.
+
+**Not in this version** (needs the base's render-thread HUD to be adapted first): SDF outline text and the SDF
+name tags with lanes.
+
+**In here you will find these features (More info about them in each branch)**
+
+- **Console package**: Adds `openbf2.stats.*` overlays for network, performance, frame timing and
+  audio (the frame timing overlay does not time the stages of the multithreaded render path yet), and `openbf2.console.*` commands to filter the chat history, save the console and define
+  aliases. The console also gets Ctrl+V paste, cursor movement in the edit line and coloured errors
+  and answers, and the console key no longer types its character.
+- **OpenAL Soft HRTF**: HRTF that works on any headphones, Ultra High sound quality and clean music.
+  Music and 2D sounds play straight to the headphones instead of through HRTF, so they no longer
+  sound distant. [tools/bf2ce/alsoft.ini](tools/bf2ce/alsoft.ini) turns HRTF on even when Windows
+  lists the headphones as speakers (for example a Focusrite interface), and a
+  [guide](docs/openal-soft-hrtf.md) shows how to get Ultra High through Creative X-Fi + EAX on x86
+  and x64.
+- **Chat colour codes**: A section-sign `C` followed by four hexadecimal RGBA digits colours HUD,
+  menu and chat text, while shipped strings keep their retail colour. Kill messages can show player
+  names in team, squad and commander colours when the localization uses the `#PLAYERCOLOR#` tokens,
+  and a colour stays on when a chat or kill line wraps.
+- **Bullet impacts after penetration**: Shows the impact effect every time a bullet hits something,
+  also right after it has gone through an object. Retail drops the second effect.
+- **Pixel-perfect widescreen HUD**: Mods other than vanilla `bf2` get an unstretched HUD on a canvas
+  that follows the window, with HUD groups anchored to the screen edges; at 1440p and 4K every HUD
+  unit covers a whole number of pixels. Vanilla `bf2` keeps kr4uzi's
+  [widescreen HUD](docs/widescreen-hud.md). The flash bang and the vehicle TV screens cover the whole
+  canvas, the gas mask and night vision overlays keep their shape (`openbf2.hud.maskAspect`), and chat
+  and kill lines use the wider screen (`openbf2.hud.chatWidth`). `openbf2.hud.halfPixel` and
+  `openbf2.hud.atlasInset` remove thin edge stripes and neighbouring icon pixels on magnified quads.
+- **Kill feed details**: Kill lines can show headshots, the shot distance and the destroyed vehicle
+  through `#HEADSHOT#`, `#DISTANCE#` and `#VEHICLE#` in the localization, with server limits in
+  `openbf2.sv.killfeed.*`; [docs/English.utxt](docs/English.utxt) is an example localization that uses
+  these tokens and `#PLAYERCOLOR#`. Kills of one killer with the same weapon in one frame are grouped on
+  one line (`openbf2.hud.killfeed.groupkills`), artillery kills show no distance, and bullet kills can show
+  wallbang and ricochet marks (`#WALLBANG#`, `#RICOCHET#`). Your own headshot plays a cue, like in Hell Let Loose (a mod's `openbf2_headshot` sound, with variants
+  per weapon, projectile material and helmet - kits without one listed in
+  `Common/Material/OpenBf2_Helmets.con` - and kill feed icons are configurable), and destroying a manned
+  enemy vehicle adds a "You destroyed" line below your kills. For statistics, server scripts get the
+  destroyed vehicle with its weapon as the `OpenBF2VehicleDestroyed` event and every kill with its weapon,
+  headshot, distance, positions and wallbang/ricochet marks as `OpenBF2PlayerKilled`.
+- **Name indent fix**: Chat and kill feed lines show a player without a clan tag without the leading
+  space the server puts in front of the name.
+- **Scoreboard letters fix**: Letters such as `ø` and `Æ` are no longer squeezed or cut in narrow
+  list cells like the scoreboard. Their glyph size and kerning are now looked up correctly.
+- **Red blood**: Tints the puffs from bullet and knife hits on soldiers red, without changing
+  damage or any other effect. It is on by default; `openbf2.effects.redblood 0` turns it off. Body
+  hits give a light pink mist and head hits a pinker one. The colours, extra effect templates and the
+  knife-to-vest swap are `openbf2.effects.redblood.*` settings, which a mod can keep in
+  `settings/openbf2-blood.con`.
+- **Ground blood**: Hits on soldiers leave blood stains on the terrain, and dead bodies get a slowly
+  growing blood pool. `openbf2.effects.groundblood 0/1/2` turns it off, shows stains only, or stains and
+  pools; `openbf2.effects.groundblood.*` tunes it. A pool stops growing when the body
+  despawns or is revived. Only the client needs it, so it works on vanilla
+  servers.
+- **Latin-1 text**: Chat, menu text fields and profile names accept `æ`, `ø`, `å` and the other
+  Latin-1 characters, and the menus show them correctly. Retail only takes plain ASCII there. Names that already contain
+  characters such as the euro sign or curly quotes now show them instead of a blank.
+- **Longer player names**: The server keeps up to 31 characters of a player or bot name instead of
+  the retail 23. The network protocol is unchanged, and account names still follow the menu's limit
+  of 20 characters.
+- **Radio volume**: `openbf2.audio.radioVolume 0-100` sets the loudness of radio messages; 100, the
+  default, is retail loudness and 0 is silent. To keep a value, put the line in
+  `mods/<mod>/settings/openbf2-clientsettings.con`, which the client runs after every level load.
+- **Helicopter alt-fire**: In the gunner seat, one press of alt-fire switches once between cannon and TV
+  missile. This fixes the retail flicker and missed switches after a server correction.
+- **Fixed gunner seats**: Helicopter co-pilots, door gunners, jeep and boat gunners and tank cupola
+  gunners no longer float against the vehicle's turns on a server. The view stays fixed to the vehicle.
+- **Rain and snow**: New `rainManager` console commands switch on the rain built into the renderer:
+  `rainManager.particleCount` sets the number of drops, `rainManager.texture` their picture,
+  `rainManager.particleSpeed` and `rainManager.particleVelocity` their speed and direction, and
+  `rainManager.enabled 1` starts it (the count must be above 0). Other `rainManager.` commands set size,
+  colour, spread and streak lines, so a script can make rain or snow until the next level load. Only the
+  client needs it and nothing changes on the network; there is no rain sound, and roofs do not stop it.
+- **Admin free camera**: A dead or not yet spawned player listed in the server setting
+  `openbf2.sv.adminFreecam "Name1;Name2"` or `openbf2.sv.admins` (dedicated server) can turn a free flying camera on and off
+  with the client command `openbf2.freecam`. The mouse wheel changes the speed, and the spawn menu stays
+  closed until you open it. Server and client both need this; retail clients can still join but cannot
+  use it.
+- **Admin third person**: Players listed in the server setting `openbf2.sv.admins "Name1;Name2"` (or
+  `openbf2.sv.adminThirdPerson`, for this feature only) can use the normal camera keys (C, F9-F12) on
+  foot, which retail ignores there. The client command `openbf2.thirdperson` switches between first
+  person and the chase camera. It needs `sv.allowExternalViews 1`, and empty lists (the default) keep
+  retail behaviour.
+- **AI bot commander**: In co-op (`gpm_coop`) a bot takes a team's commander seat at round start, and the
+  strategic AI keeps commanding through it; its orders go out as radio messages in the bot's name. A human
+  who applies for commander or starts a mutiny takes the seat at once. It is off by default:
+  `openbf2.sv.ai.botCommander 1` (or `.t1` / `.t2` for one team) turns it on, and
+  `openbf2.sv.ai.botCommander.*` tunes which bots want the seat: by default one weighted draw decides among the bots. Only the server needs it.
+- **Flyby radius**: The server decides how many metres from a soldier a passing bullet plays the flyby
+  sound (`openbf2.sv.flyBy.radius`, default 2, 0 turns it off) and sends it to OpenBF2 clients on the OpenBF2
+  channel. `openbf2.flyBy.fromHead 1` on the client measures from the camera instead of the soldier origin.
+  Tracer rounds no longer play the flyby sound twice. Retail clients and servers are unaffected.
+- **Suppression**: Bullets that pass close to a soldier and close explosions fill a meter, and the victim gets a
+  blurred tunnel view and a sound that grow with it. Both the server and the client need it, plus suppression
+  values on the weapons in the mod data (`mods/lauvhjells`); it uses OpenBF2 channel 7, message 8. Tune it with
+  `openbf2.sv.suppression.fillScale` and `openbf2.suppression.*` ([guide](docs/suppression.md)).
+- **Gunner hitbox**: On a server, soldiers in seats without their own collision part (for example the DPV .50 cal and the
+  Nanjing cupola) can now be hit; retail lets bullets pass through them. `openbf2.sv.gunner.seatchainfix 0`
+  gives the retail behaviour, and `openbf2.sv.gunner.spawnprotection 0` removes spawn protection for seated
+  soldiers. Only the server needs it.
+- **Ricochets**: A bouncing round loses speed and damage, and bullets get a chance to bounce per surface material. The
+  server sets it with `openbf2.sv.ricochet.*` and sends the values to OpenBF2 clients on the OpenBF2 channel.
+  A retail fix also stops a ricochet from leaving into the surface it bounced off.
+- **Flag icon height**: The control point icon now stands above the highest point of the flag, so a raised flag no longer covers
+  it. Client only.
+- **Chat font size**: `openbf2.hud.chatFontSize 8/12/16` changes the size of the chat and kill feed text; rows, the Say box and
+  rank icons follow. It needs the matching `_8` and `_16` font files in the mod and only the client needs
+  it. 12, the default, is retail.
+- **Squad leader speaker marker**: After a squad leader takeover, the speaker marker on the minimap and spawn map no longer keeps the leader
+  icon on the old leader. Client only.
+- **Vehicle physics distance**: Retail stops wheel collision and friction on the client about 25 m from the camera,
+  so the wheels of a distant vehicle keep their last speed and direction. `openbf2.physics.vehicleDistanceScale`
+  multiplies that limit (1 = vanilla, 2 or 4 = further, 0 = no limit). Higher values cost client CPU time.
+- **HUD logic fixes**: A human can take the squad lead from an AI leader, only one leader flag remains, and the
+  friendly commander is yellow in name tags, lists and chat. Passengers show their vehicle icon, a picked player
+  blinks on the map, and resigning as commander no longer fires the weapon. Squad 7-9 leader icons need an
+  `Objects2.dds` in your own client archive, which is not in this repository.
+
 # OpenBF2
 
 ## BF2CE features
@@ -58,19 +199,6 @@ mechanical.
 The current tree stays buildable, and releases keep coming from it until matched source replaces
 it part by part. The workflow will be described in the development guide before contributions in
 the new form are asked for. Fixes to the current tree remain welcome.
-
-## This branch: admin third person
-
-`ce/feature/admin-third-person` (an OpenBF2 extension, not retail behaviour). Retail ignores the
-camera keys while a player is on foot. On this branch a server operator can allow named players:
-
-- Server (dedicated, for example in `mods/<mod>/openbf2.con`):
-  `openbf2.sv.admins "Name1;Name2"` and `sv.allowExternalViews 1` (the default). The older
-  `openbf2.sv.adminThirdPerson "Name1;Name2"` still works and adds names for this feature only.
-  Both empty (the default) keeps retail behaviour. `openbf2.sv.admins` is meant for every admin
-  feature; admin free camera needs one extra call where it is present.
-- Listed players use the normal camera keys (C, F9-F12) on foot. The client console command
-  `openbf2.thirdperson` switches between first person and the chase camera.
 
 ## Start here
 
