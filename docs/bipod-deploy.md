@@ -135,3 +135,15 @@ a limit log. `openbf2.debug.log 0` silences them. The clean branch has no logger
 - Hands leave the gun: check `armIk 1`; reduce `fitLiftMax` and `fitDropMax`.
 - Limits too tight or loose: `yawLimit`, `pitchUpLimit`, `pitchDownLimit`, `startLevel`.
 - No deploy on a high sill: `sillRest 1`, `sillRestHeight`, `deployCheck 0` to test.
+
+## Measured foot values (vanilla weapons)
+
+`bipodgeo.py` gives these values for `ObjectTemplate.bipod.gunFootForward` / `gunFootDown`. Other bipod weapons (PKM, HK21, MG36, L96A1, M95) have no rotating leg part in their deploy animation, so the tool cannot measure them; they keep the default 0.40 / 0.12. M82A1 needs a manual check.
+
+| Weapon | gunFootForward | gunFootDown |
+| --- | --- | --- |
+| M249 SAW | 0.29 | 0.21 |
+| RPK-74 | 0.57 | 0.24 |
+| Type 95 LMG | 0.43 | 0.26 |
+| Type 88 | 0.30 | 0.25 |
+| M24 | 0.25 | 0.25 |
