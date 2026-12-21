@@ -1,5 +1,11 @@
 # OpenBF2
 
+## This branch: dropped equipment
+
+Based on kr4uzi's OpenBF2 fork. A soldier who dies on foot, or under a parachute, drops the weapon in his hands, and a killing head hit knocks the helmet off along the shot. Retail ships both drop particles and does not use them for this. Dropped gear does not go through the terrain, tumbles for a short time and then rests (sleeps) without jitter, turned flat onto the nearest of its resting poses. Bipod weapons may stand on bipod and stock. Taking a dead soldier's kit removes his dropped weapon and headwear. Only the client changes, so no server or protocol change; every rule has a live `openbf2.drop.*` console switch. The full switch list, rules and test steps are in [docs/dropped-equipment.md](docs/dropped-equipment.md).
+
+**Added example file:** `docs/examples/dropped-equipment/Common/Material/OpenBf2_Drops.con` lists all settings with their defaults. Retail does not have it and the feature works without it; a mod copies it to `Common/Material/OpenBf2_Drops.con` (server archive) only to change a value.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

@@ -1,0 +1,47 @@
+rem ---------------------------------------------------------------------------------------------
+rem EXAMPLE FILE, added by the branch delta/ce/feature/helmet-and-weapon-drops.
+rem Retail Battlefield 2 does not ship this file. The branch works without it: every setting
+rem below already has this value built in. Copy the file into a mod only if you want to change one.
+rem Mod path: Common/Material/OpenBf2_Drops.con. It is a text file, so it belongs in the SERVER archive
+rem (Common_server.zip), not in a client archive. The client runs it with the HUD scripts at start.
+rem Every line is the same command you can type in the client console. See docs/dropped-equipment.md.
+rem ---------------------------------------------------------------------------------------------
+
+rem --- What drops -----------------------------------------------------------------------------
+openbf2.drop.weaponOnDeath 1
+openbf2.drop.headwearOnDeath 1
+openbf2.drop.parachuteWeaponDropOnDeath 1
+openbf2.drop.parachuteHeadwearDropOnDeath 1
+openbf2.drop.kitGhost 1
+
+rem --- How long a dropped weapon stays (seconds, at least 1) ------------------------------------
+openbf2.drop.weaponTime 15
+
+rem --- Falling and settling ---------------------------------------------------------------------
+openbf2.drop.fullCollision 1
+openbf2.drop.settleDamping 1
+openbf2.drop.settleSpinDamping 4
+openbf2.drop.settleSlideDamping 3
+
+rem --- Sleep (rest) -----------------------------------------------------------------------------
+openbf2.drop.objectRest 1
+openbf2.drop.headwearRest 1
+openbf2.drop.objectRestSeconds 1
+openbf2.drop.objectRestMove 0.1
+openbf2.drop.sleepMaxTurn 0
+
+rem --- Resting pose -----------------------------------------------------------------------------
+openbf2.drop.restFlat 1
+openbf2.drop.restBlendSeconds 0.3
+openbf2.drop.restBlendByAngle 1
+openbf2.drop.bipodStand 1
+
+rem --- Helmet spin from the killing shot and floating hats --------------------------------------
+openbf2.drop.headwearSpin 8
+openbf2.drop.headwearSpinYaw 6
+openbf2.drop.headwearSpinMax 20
+openbf2.drop.hatFloatHeight -0.01
+
+rem --- Taking a dead soldier's kit removes his dropped gear -------------------------------------
+openbf2.drop.removeOnKitTake 1
+openbf2.drop.removeHeadwearOnKitTake 1
