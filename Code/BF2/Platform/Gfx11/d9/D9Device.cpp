@@ -845,6 +845,19 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 perf.frames, (now - perf.lastWall) * ms, 1000.0 / ((now - perf.lastWall) * ms), perf.prepare * ms,
                 perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms,
                 perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval);
+        if (perf.lastWall && (perf.dropTarget || perf.dropShader || perf.dropLink || perf.dropPipeline || perf.dropIndices ||
+                              perf.effectFailed))
+            log("perf: dropped draws per frame: no target/declaration %llu, no shader %llu, link failed %llu, "
+                "pipeline failed %llu, no index buffer %llu; effect calls refused %llu",
+                perf.dropTarget / perf.frames, perf.dropShader / perf.frames, perf.dropLink / perf.frames,
+                perf.dropPipeline / perf.frames, perf.dropIndices / perf.frames, perf.effectFailed / perf.frames);
+        if (perf.lastWall && !perf.techniques.empty()) {
+            std::string line = "perf: effect begins per frame by technique:";
+            for (const auto& t : perf.techniques) line += " " + t.first + "=" + std::to_string(t.second / perf.frames);
+            log("%s", line.c_str());
+        }
+        perf.techniques.clear();
+        perf.dropTarget = perf.dropShader = perf.dropLink = perf.dropPipeline = perf.dropIndices = perf.effectFailed = 0;
         perf.lastWall = now;
         perf.frames = 0;
         perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;

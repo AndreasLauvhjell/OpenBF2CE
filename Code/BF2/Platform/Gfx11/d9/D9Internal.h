@@ -6,6 +6,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <map>
+#include <string>
 #include <d3d9.h>
 #include "../../../../RendDX9Abi/D3dx9Fallback.h"
 #include "../rhi/Rhi.h"
@@ -24,6 +26,10 @@ struct PerfStats {
     static constexpr unsigned PerfFrames = 600;
     unsigned frames = 0;
     unsigned long long effect = 0, effectBegins = 0;
+    // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
+    unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;
+    unsigned long long effectFailed = 0;
+    std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
     unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
     unsigned long long lastWall = 0;
 };

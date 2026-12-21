@@ -445,14 +445,14 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         PerfStats& p; unsigned long long t;
         ~Done() { p.prepare += perfNow() - t; }
     } done{ perf, started };
-    if (!declaration || !targets_[0].image) return false;
+    if (!declaration || !targets_[0].image) { ++perf.dropTarget; return false; }
     const DWORD (&rs)[256] = state.render;
 
     VertexShader* vs = state.vertexShader;
     if (!vs) vs = fixedVertex(*declaration);
     PixelShader* ps = state.pixelShader;
     if (!ps) ps = fixedPixel();
-    if (!vs || !ps) return false;
+    if (!vs || !ps) { ++perf.dropShader; return false; }
 
     bf2gfx11::PostProcess post;
     if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
@@ -465,7 +465,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     const unsigned long long linkStart = perfNow();
     PixelShader::Linked* linked = linkPixel(*ps, *vs, post);
     perf.link += perfNow() - linkStart;
-    if (!linked) return false;
+    if (!linked) { ++perf.dropLink; return false; }
 
     // targets
     const bf2rhi::PassDesc pass = targetPass();
@@ -553,6 +553,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     perf.pipeline += perfNow() - pipelineStart;
     if (!pipeline) {
         log("pipeline: %s", gpu_->lastError().c_str());
+        ++perf.dropPipeline;
         return false;
     }
     list_.setPipeline(pipeline);
@@ -674,7 +675,7 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
 
 HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT, UINT, UINT startIndex, UINT primitives)
 {
-    if (!primitives || !state.indices) return D3DERR_INVALIDCALL;
+    if (!primitives || !state.indices) { ++perfStats().dropIndices; return D3DERR_INVALIDCALL; }
     if (type == D3DPT_TRIANGLEFAN) {
         stub("IDirect3DDevice9::DrawIndexedPrimitive (triangle fan)");
         return D3DERR_INVALIDCALL;

@@ -1564,6 +1564,9 @@ public:
             save(f);
         }
         begun = true; active = -1;
+#if defined(BF2_FX_FACADE_D3D11)
+        ++bf2d9::perfStats().techniques[runtime.description().techniques[std::size_t(current)].name];
+#endif
         if (passes) *passes = UINT(runtime.description().techniques[std::size_t(current)].passes.size());
         return D3D_OK;
     }
@@ -1572,15 +1575,25 @@ public:
         EffectTime timed(false);
 #endif
         ensureShaders();
-        if (!begun || active >= 0 || pass >= runtime.description().techniques[std::size_t(current)].passes.size())
+        if (!begun || active >= 0 || pass >= runtime.description().techniques[std::size_t(current)].passes.size()) {
+#if defined(BF2_FX_FACADE_D3D11)
+            ++bf2d9::perfStats().effectFailed;
+#endif
             return D3DERR_INVALIDCALL;
+        }
         active = int(pass);
 #if defined(__APPLE__)
         if (bf2metal::drawTraceEnabled() || bf2hitch::enabled())
             bf2metal::setDrawTraceLabel((traceKey + " " + runtime.description().techniques[std::size_t(current)].name + "#" +
                                          std::to_string(pass)).c_str());
 #endif
+#if defined(BF2_FX_FACADE_D3D11)
+        const HRESULT applied = apply(false);
+        if (FAILED(applied)) ++bf2d9::perfStats().effectFailed;
+        return applied;
+#else
         return apply(false);
+#endif
     }
     HRESULT STDMETHODCALLTYPE CommitChanges() override {
 #if defined(BF2_FX_FACADE_D3D11)
