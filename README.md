@@ -1,3 +1,9 @@
+## Gunner hitbox fix (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In retail, a soldier in a vehicle seat whose seat object has no collision part of its own, such as the DPV .50 cal and the Nanjing gunner, cannot be hit: the seat never puts him on the vehicle's collision list, so bullets pass through him untested. Here the server marks that list for a rebuild when such a seat gets an occupant, so he is tested like any other gunner. The fix is general for every seat and vehicle, with no names in the code, and retail clients need no change because the server decides hits. Two server settings, both default 1, can be changed live with `rcon login admin` and `rcon exec openbf2.sv.gunner.seatchainfix 0/1` (1 = fix on, 0 = retail; applies the next time someone sits down) and `rcon exec openbf2.sv.gunner.spawnprotection 0/1` (1 = retail 1 s spawn protection also in a seat, 0 = none for seated soldiers). The guide is [docs/gunner-hitbox-fix/README.md](docs/gunner-hitbox-fix/README.md) and the step by step tutorial with a test is [docs/gunner-hitbox-fix/TUTORIAL.md](docs/gunner-hitbox-fix/TUTORIAL.md). The example settings file `docs/gunner-hitbox-fix/examples/serversettings-gunner.con` was added by this branch to show what the lines look like; the fix does not need it.
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

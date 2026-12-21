@@ -1,0 +1,13 @@
+rem EXAMPLE FILE ADDED BY THE BRANCH delta/ce/fix/gunner-hitbox-fix.
+rem Not retail data, and not needed for the fix: both values below are already the defaults.
+rem Copy the lines you want into the serversettings.con your server runs at start
+rem (by default mods/<your mod>/settings/serversettings.con, or the file given with +config), or any other .con the server runs at start.
+
+rem ---- gunner hitbox fix ----
+rem 1 = fix on: a gunner in a seat without its own collision part (DPV .50 cal, Nanjing gunner) can be hit.
+rem 0 = retail: bullets pass through that gunner without being tested.
+openbf2.sv.gunner.seatchainfix 1
+
+rem 1 = retail: a soldier who spawns into a vehicle seat is protected for armor-invunerable-time (1 s).
+rem 0 = soldiers in a vehicle seat get no spawn protection, so every confirmed hit also deals damage.
+openbf2.sv.gunner.spawnprotection 1
