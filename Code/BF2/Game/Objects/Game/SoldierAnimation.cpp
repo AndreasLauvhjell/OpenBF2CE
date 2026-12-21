@@ -10,6 +10,7 @@
 #include <cfloat>           // FLT_EPSILON
 #include <cstdio>           // fprintf / fflush - the [FRONTIER] stops
 #include "../../../Physics/SoldierPoseArithmetic.h"
+#include "../../../Animation/BoneAnimation/ZoomSpringGuard.h"  // [CHOSEN, not recovered] openbf2.zoom.safeSpring
 #include "../../../Physics/SoldierContactArithmetic.h"
 #include <cstdlib>          // rand / abort
 #include <vector>           // the used-bone list the geometry fills (RW-199)
@@ -1349,14 +1350,27 @@ void Soldier::updateFirstPersonAnimations(float dt)
         const float fov = player->getFov();
         const float cameraFov = player->getCamera()->getActiveFOV();
         const float zoomFov = weapon->getZoomFactor(1);
+#if DEDICATED && !defined(_MSC_VER)
+        // The Linux dedicated server keeps the shipped arithmetic: it has no local view, and its object
+        // code is matched to the original.
         if (fov < cameraFov && zoomFov > 0.0f)
         {
             player->getEndFov();                       // shipped call, result discarded
-#if DEDICATED && !defined(_MSC_VER)
             amplitude=soldier_pose_arithmetic::zoomAmplitude(amplitude,spring.zoomDamping,*anim_soldier_spring_zoom_factor,
                 fov,cameraFov,zoomFov);
+        }
 #else
-            const float zoom = 1.0f - (fov - zoomFov) / (cameraFov - zoomFov);
+        // [CHOSEN, not recovered] Retail computes `1 - (fov - zoomFov) / (cameraFov - zoomFov)` with no
+        // range or zero test (PE and ELF alike). anim::zoom_spring keeps that formula for ordinary data
+        // and keeps the weight within range for an aim factor next to the hip FOV and for a hold zoom
+        // below the aim factor; openbf2.zoom.safeSpring 0 gives the retail formula back.
+        anim::zoom_spring::Weight springWeight = { false, 0.0f, 0.0f };
+        if (zoomFov > 0.0f)
+            springWeight = anim::zoom_spring::weight(fov, cameraFov, zoomFov, weapon->getZoom() >= 1);
+        if (springWeight.active)
+        {
+            player->getEndFov();                       // shipped call, result discarded
+            const float zoom = springWeight.value;
             Vec3 damping = spring.zoomDamping;
             damping.x *= *anim_soldier_spring_zoom_factor;
             damping.y *= *anim_soldier_spring_zoom_factor;
@@ -1368,8 +1382,8 @@ void Soldier::updateFirstPersonAnimations(float dt)
             amplitude.x = damping.x * amplitude.x * zoom + unzoomed * amplitude.x;
             amplitude.y = damping.y * amplitude.y * zoom + unzoomed * amplitude.y;
             amplitude.z = damping.z * amplitude.z * zoom + unzoomed * amplitude.z;
-#endif
         }
+#endif
     }
     if (std::fabs(amplitude.x) < 0.001f) amplitude.x = 0.0f;
     if (std::fabs(amplitude.y) < 0.001f) amplitude.y = 0.0f;
