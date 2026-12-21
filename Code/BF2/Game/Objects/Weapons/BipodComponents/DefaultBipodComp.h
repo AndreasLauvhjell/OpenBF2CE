@@ -68,10 +68,10 @@ struct BipodSoldierState
 // holds a bipod weapon, on a change and every few seconds.
 struct BipodExperimentalSettings
 {
-    bool enabled;       // ObjectTemplate.bipodExperimental (default 0)
+    bool enabled;       // ObjectTemplate.bipodExperimental (default 1)
     bool snap;          // ObjectTemplate.bipodSnap: the eye moves up/down so the foot sits on the support
     float snapMax;      // ObjectTemplate.bipodSnapMax: largest snap, metres (default 0.15)
-    bool lock;          // ObjectTemplate.bipodLock: deployed, the move keys do nothing
+    bool lock;          // ObjectTemplate.bipodLock (default 0): deployed, the move keys do nothing
     bool duck;          // ObjectTemplate.bipodDuck: crouch while deployed standing ducks behind cover
     bool turnRedeploy;  // ObjectTemplate.bipodTurnRedeploy: prone, turning past the arc lifts the
                         // bipod and it goes down again when the view stops
