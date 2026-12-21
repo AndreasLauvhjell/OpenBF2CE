@@ -12,6 +12,7 @@
 #include "NameTagRenderer.h"
 #include "NametagSdfLog.h"                    // [TEMP] BF2_LOG_NAMETAGSDF
 #include "NametagLens.h"                         // [CHOSEN, not recovered] PiP scope tag mode 3
+#include "NametagSdfLog.h"                      // [TEMP] BF2_LOG_NAMETAGSDF
 
 #include "StaticMesh.h"                  // staticMeshRootParent - sub_10103CE0, RendDX9's getRootParent
 #include "../Core/Ids.h"
@@ -442,6 +443,29 @@ static void ntPrepareLens(NtDrawFrame& frame, const NametagLensView& lens)
 // [CHOSEN, not recovered] One item's lens copy. A tag whose main place lies on the lens disc is hidden in the main picture; its
 // copy shows where the lens sees the item's world point, when that point is on the disc too. Arrow tags and parked slots
 // are left alone. The lane layout is not applied to the copy: it stands at the tag's own anchor.
+// [TEMP] pipScopeTags 3: counts of the frame being built, logged when they change (at most four times a second).
+static int s_tempLensInLens = 0;
+static int s_tempLensHidden = 0;
+static void ntTempLensFrame(int mode, bool wanted, bool on)
+{
+    static int lastMode = -1, lastWanted = -1, lastOn = -1, lastInLens = -1, lastHidden = -1;
+    static unsigned long lastTick = 0;
+    const unsigned long now = static_cast<unsigned long>(::GetTickCount());
+    const bool changed = mode != lastMode || (wanted ? 1 : 0) != lastWanted || (on ? 1 : 0) != lastOn
+                         || s_tempLensInLens != lastInLens || s_tempLensHidden != lastHidden;
+    if (changed && (mode != lastMode || (wanted ? 1 : 0) != lastWanted || now - lastTick >= 250u))
+    {
+        nametagsdflog::nametagSdfLog("pipTags mode=%d lensFresh=%d lensPass=%d tagsInLens=%d tagsHiddenInMain=%d",
+                                     mode, wanted ? 1 : 0, on ? 1 : 0, s_tempLensInLens, s_tempLensHidden);
+        lastMode = mode;
+        lastWanted = wanted ? 1 : 0;
+        lastOn = on ? 1 : 0;
+        lastInLens = s_tempLensInLens;
+        lastHidden = s_tempLensHidden;
+        lastTick = now;
+    }
+}
+
 static void ntLensItem(NtDrawFrame& frame, const NametagLensView& lens, const NametagItem& item)
 {
     const int type = item.m_type;
@@ -464,8 +488,11 @@ static void ntLensItem(NtDrawFrame& frame, const NametagLensView& lens, const Na
         place[3] = mainPlace[3];
         frame.lensAlpha[type][slot] = frame.alpha[type][slot];
     }
+    if (inLens)
+        ++s_tempLensInLens;                                                          // [TEMP]
     if (covered)
     {
+        ++s_tempLensHidden;                                                          // [TEMP]
         mainPlace[0] = 0.0f;
         mainPlace[1] = 0.0f;
         mainPlace[2] = -1.0f;
@@ -513,6 +540,7 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
     if (lensWanted)
         ntPrepareLens(frame, lens);
     const bool lensOn = frame.lensActive;
+    s_tempLensInLens = s_tempLensHidden = 0;                                         // [TEMP]
 
     const bool skipParked = ::dice::hfe::mt::value(::dice::hfe::mt::TagParked) != 0;     // [CHOSEN, not recovered]
     const NtItemMap& items = ntItems();
@@ -572,6 +600,7 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
         draw.seatCount = static_cast<unsigned int>(frame.seatKits.size()) - draw.firstSeat;
         frame.items.push_back(draw);
     }
+    ntTempLensFrame(nametagLensMode(), lensWanted, lensOn);                          // [TEMP]
 }
 
 
