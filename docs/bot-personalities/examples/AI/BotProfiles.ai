@@ -1,0 +1,94 @@
+rem EXAMPLE FILE, added by the bot-personalities branch. Neutral sample bots, nothing here is a default.
+rem Bot profiles for openbf2.sv.ai.profile.*. Same 8-bit encoding and CRLF line ends as BotNames.ai.
+rem
+rem   openbf2.sv.ai.profile.add "Name"                              (always first)
+rem   openbf2.sv.ai.profile.chance "Name" 0..1                      chance to join, drawn at level load
+rem   openbf2.sv.ai.profile.mapChance "Name" <level>[,<level>] 0..1  chance on named levels
+rem   openbf2.sv.ai.profile.appearsOnOtherMaps "Name" 0|1           levels not in the mapChance list
+rem   openbf2.sv.ai.profile.skill "Name" 0..1                       replaces the global bot skill
+rem   openbf2.sv.ai.profile.kit "Name" Kit[,Kit...]                 Specops Sniper Assault Support Engineer Medic AT
+rem   openbf2.sv.ai.profile.team "Name" 1|2|Faction[,Faction...]    US EU CH MEC
+rem   openbf2.sv.ai.profile.squadLeader "Name" 0|1                  0 = hand the lead on, 1 = take it from a bot
+rem   openbf2.sv.ai.profile.wantsCommander "Name" 0|1               needs a bot commander policy
+rem   openbf2.sv.ai.profile.neverCommander "Name" 0|1               needs a bot commander policy
+rem
+rem Name = the full roster name from BotNames.ai: "[B] <name>". Level = level folder name.
+rem A bot without a profile line is untouched. A profile line the module cannot use prints a warning
+rem "[AI] bot profile: ..." on the server console and is ignored.
+
+rem 1. Always joins (chance 1). Joins first, before the drawn bots.
+openbf2.sv.ai.profile.add "[B] Major Mayhem"
+openbf2.sv.ai.profile.chance "[B] Major Mayhem" 1.0
+
+rem 2. Low chance: joins in about 1 of 4 level loads.
+openbf2.sv.ai.profile.add "[B] Quiet Quentin"
+openbf2.sv.ai.profile.chance "[B] Quiet Quentin" 0.25
+
+rem 3. mapChance: joins for sure on Strike at Karkand, 50 percent on Dragon Valley.
+rem    appearsOnOtherMaps 0: stays out of every level that is not in the list.
+openbf2.sv.ai.profile.add "[B] Bunker Bob"
+openbf2.sv.ai.profile.mapChance "[B] Bunker Bob" strike_at_karkand 1.0
+openbf2.sv.ai.profile.mapChance "[B] Bunker Bob" dragon_valley 0.5
+openbf2.sv.ai.profile.appearsOnOtherMaps "[B] Bunker Bob" 0
+
+rem 4. appearsOnOtherMaps 1 (the default): 100 percent on Gulf of Oman, the normal 30 percent chance elsewhere.
+openbf2.sv.ai.profile.add "[B] Sandy Sally"
+openbf2.sv.ai.profile.chance "[B] Sandy Sally" 0.3
+openbf2.sv.ai.profile.mapChance "[B] Sandy Sally" gulf_of_oman 1.0
+openbf2.sv.ai.profile.appearsOnOtherMaps "[B] Sandy Sally" 1
+
+rem 5. Skill override, high. No join rule: appears through the normal name rotation.
+openbf2.sv.ai.profile.add "[B] Radar Rita"
+openbf2.sv.ai.profile.skill "[B] Radar Rita" 1.0
+
+rem 6. Skill override, low.
+openbf2.sv.ai.profile.add "[B] Sleepy Sid"
+openbf2.sv.ai.profile.skill "[B] Sleepy Sid" 0.1
+
+rem 7. Single fixed kit.
+openbf2.sv.ai.profile.add "[B] Silent Sven"
+openbf2.sv.ai.profile.chance "[B] Silent Sven" 1.0
+openbf2.sv.ai.profile.kit "[B] Silent Sven" Sniper
+
+rem 8. Kit list: the bot keeps the kit the game picked when it is in the list, else draws one from it.
+openbf2.sv.ai.profile.add "[B] Wrench Wally"
+openbf2.sv.ai.profile.kit "[B] Wrench Wally" Assault,Support,AT
+
+rem 9. Team by number: always on team 1 (the CH / MEC side). Team 2 is the US / EU side.
+openbf2.sv.ai.profile.add "[B] Tin Hat Tony"
+openbf2.sv.ai.profile.chance "[B] Tin Hat Tony" 1.0
+openbf2.sv.ai.profile.team "[B] Tin Hat Tony" 1
+
+rem 10. Team by faction: plays for the US or the EU, whichever the level has. Stays out of levels with neither.
+openbf2.sv.ai.profile.add "[B] Hotshot Harry"
+openbf2.sv.ai.profile.chance "[B] Hotshot Harry" 1.0
+openbf2.sv.ai.profile.team "[B] Hotshot Harry" US,EU
+
+rem 11. Squad leader 0: never stays squad leader when another member may lead.
+rem     Squad leader 1: takes the lead from a bot leader, never from a human.
+openbf2.sv.ai.profile.add "[B] Quick Quinn"
+openbf2.sv.ai.profile.squadLeader "[B] Quick Quinn" 0
+openbf2.sv.ai.profile.add "[B] Sergeant Sunshine"
+openbf2.sv.ai.profile.squadLeader "[B] Sergeant Sunshine" 1
+
+rem 12. Commander: wantsCommander 1 asks for the seat, neverCommander 1 refuses it.
+rem     Needs a bot commander policy that asks for them (see the tutorial). neverCommander wins when both are 1.
+openbf2.sv.ai.profile.add "[B] Lady Lasagna"
+openbf2.sv.ai.profile.wantsCommander "[B] Lady Lasagna" 1
+openbf2.sv.ai.profile.neverCommander "[B] Silent Sven" 1
+
+rem 13. A name that is also in BotNamesNsfw.ai: with openbf2.sv.ai.allowNsfwBots 0 the name leaves the
+rem     roster and this bot stays out, even with chance 1. With the default 1 it joins.
+openbf2.sv.ai.profile.add "[B] Rude Randy"
+openbf2.sv.ai.profile.chance "[B] Rude Randy" 1.0
+
+rem 14. Combination: a sniper that always joins on two levels, plays for the CH / MEC side, never leads and is
+rem     never commander, skill 0.9.
+openbf2.sv.ai.profile.add "[B] Camper Carl"
+openbf2.sv.ai.profile.mapChance "[B] Camper Carl" dragon_valley,fushe_pass 1.0
+openbf2.sv.ai.profile.appearsOnOtherMaps "[B] Camper Carl" 0
+openbf2.sv.ai.profile.team "[B] Camper Carl" CH,MEC
+openbf2.sv.ai.profile.kit "[B] Camper Carl" Sniper
+openbf2.sv.ai.profile.skill "[B] Camper Carl" 0.9
+openbf2.sv.ai.profile.squadLeader "[B] Camper Carl" 0
+openbf2.sv.ai.profile.neverCommander "[B] Camper Carl" 1

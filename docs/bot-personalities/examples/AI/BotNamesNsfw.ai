@@ -1,0 +1,11 @@
+rem EXAMPLE FILE, added by the bot-personalities branch. All names are invented placeholders.
+rem NSFW mark list. Copy a line from BotNames.ai to this file. The line also STAYS in BotNames.ai.
+rem With openbf2.sv.ai.allowNsfwBots 0 in the server settings, every name listed here is filtered
+rem out of the bot name roster. With the default (1) this file does nothing.
+rem Same 8-bit encoding and CRLF line ends as BotNames.ai.
+
+aiSettings.addBotName [B] "Captain Fartsalot"
+aiSettings.addBotName [B] "Sir Poops-A-Lot"
+aiSettings.addBotName [B] "Butt Dialer"
+aiSettings.addBotName [B] "Naughty Nora"
+aiSettings.addBotName [B] "Rude Randy"

@@ -1,0 +1,3 @@
+rem EXAMPLE, added by the bot-personalities branch. Add to mods/<mod>/openbf2.con or send with rcon.
+rem 1 (default): every roster name can join. 0: names listed in AI/BotNamesNsfw.ai are removed from the roster.
+openbf2.sv.ai.allowNsfwBots 0

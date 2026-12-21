@@ -7,6 +7,8 @@
 #include <ios>
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/ClassManager.h"
+#include "../../../../Core/OpenBF2BotSettings.h"   // [CHOSEN] the NSFW name filter's setting
+#include "../../../../Core/SettingsRepostitory.h"
 #include "CommonSingletonServer.h"
 #include "AIMain.h"                                // IAIMain::spawnBots - setAutoSpawnBots' trigger
 #include "AILODManager.h"                          // setViewDistance's second broadcast
@@ -576,6 +578,15 @@ void AISettings::setVehicleMaterialCost(const std::string& vehicle,
 // ELF 0x3C1190.
 void AISettings::addBotName(const std::string& first, const std::string& last)
 {
+    // [CHOSEN, not recovered] Personal mod: while GameLogic::load runs AI/BotNamesNsfw.ai, a listed
+    // name leaves the roster instead of joining it.
+    const bool notFiltering = false;
+    if (::dice::hfe::settings->boolGet(std::string(kFilterBotNamesSetting), notFiltering))
+    {
+        removeBotName(first + " " + last);
+        return;
+    }
+
     const unsigned int count = static_cast<unsigned int>(m_botNames.size());
 
     float weight;
@@ -597,6 +608,32 @@ void AISettings::addBotName(const std::string& first, const std::string& last)
         ++position;
 
     m_botNames.insert(position, std::pair<float, std::string>(weight, first + " " + last));
+}
+
+// [CHOSEN, not recovered] The NSFW name filter; see AISettings.h. The roster keeps its last entry,
+// because getBotName needs one.
+void AISettings::removeBotName(const std::string& name)
+{
+    std::list<std::pair<float, std::string> >::iterator it = m_botNames.begin();
+    while (it != m_botNames.end())
+    {
+        if (it->second == name && m_botNames.size() > 1)
+        {
+            it = m_botNames.erase(it);
+        }
+        else
+            ++it;
+    }
+}
+
+// [CHOSEN, not recovered] BotProfileManager's roster lookup; see AISettings.h.
+bool AISettings::hasBotName(const std::string& name) const
+{
+    for (std::list<std::pair<float, std::string> >::const_iterator it = m_botNames.begin();
+         it != m_botNames.end(); ++it)
+        if (it->second == name)
+            return true;
+    return false;
 }
 
 // ELF 0x3C1520.

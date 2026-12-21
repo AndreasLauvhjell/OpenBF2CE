@@ -99,6 +99,7 @@
 #include "../AIUtils/TraceUtils.h"
 #include "../Main/AIRandom.h"
 #include "../Main/AISettingsInterfaces.h"
+#include "../Main/BotProfileManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
@@ -369,7 +370,7 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
 
     bool freshPlan = false;
     if (!bot->hasPlan() || static_cast<BAPInfoWrapper*>(bot->getPlan())->getGeneratorId() != m_patternId
-        || static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill() < 0.3f)
+        || BotProfileManager::botSkill(bot) < 0.3f)   // [CHOSEN] profile skill, else global
         freshPlan = true;
     m_freshPlan = freshPlan;
 
@@ -2042,7 +2043,7 @@ BAPStatement* BBPFireInfantery::createFirePlan(Bot* bot, BBPFireInfantery::Firin
     if (m_freshPlan && weaponInfo->getMaxRange() > 10.0f)
     {
         const float wait = randomFloat(1.0f, 0.0f) + 1.5f;
-        delay = (1.0f - static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill()) * wait;
+        delay = (1.0f - BotProfileManager::botSkill(bot)) * wait;   // [CHOSEN] profile skill, else global
     }
     BAPStatement* trigger;
     const int fire = weaponInfo->getWeaponFire();

@@ -137,12 +137,18 @@ public:
     virtual void setBotNameUnused(const std::string&);
     virtual void setOverrideMenuSettings(bool);
 
+    // [CHOSEN, not recovered] Non-virtual, for BotProfileManager: true when addBotName has stored
+    // this full name. Does not rotate the roster.
+    bool hasBotName(const std::string& name) const;
+
 private:
     // Non-virtual pool helpers (direct PLT calls), ELF 0x3BFA20 / 0x3BFC50 / 0x3BFDE0 / 0x3C0040.
     void prepareBehaviourPool(int vehicleTypeId, int behaviourId);
     void preparePlanGeneratorPool(int vehicleTypeId, int behaviourId);
     void preparePlanInterpreterPool(int vehicle);
     void prepareVehicleGroup(int vehicle);
+    // [CHOSEN, not recovered] Takes a name that AI/BotNamesNsfw.ai lists out of the roster.
+    void removeBotName(const std::string& name);
 
     // Field offsets describe retail x86 layout; native STL sizes may differ.
     /*   8 */ int    m_maxNBots;                  // = -1 getMaxNBots / setMaxNBots

@@ -67,6 +67,7 @@
 #include "../../Sound/NullSound.h"              // ISound::stop - stopPlayingVoMessages
 #include "../../Core/Debug.h"
 #include "../../Core/SettingsRepostitory.h"    // settings - intSet / stringSet
+#include "../../Core/OpenBF2BotSettings.h"     // [CHOSEN] bot setting keys
 #include "../../Core/EventManager.h"           // eventManager - postEvent(cat, id, void*, float)
 #include "../../Core/StringUtil.h"             // getLowerCase, compareIgnoreCase, formatString
 #include "../../Core/LoadStat.h"               // loadStat - beginLoadStats resets it
@@ -586,6 +587,16 @@ bool GameLogic::load(const std::string& levelPath)
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
     {
         runScript(std::string("AI/AIDefault.ai"));
+        // [CHOSEN, not recovered] Personal mod: with openbf2.sv.ai.allowNsfwBots 0, every name that
+        // AI/BotNamesNsfw.ai lists (in the BotNames.ai format) leaves the bot name roster.
+        const bool nsfwByDefault = true;
+        if (!settings->boolGet(std::string(kAllowNsfwBotsSetting), nsfwByDefault)
+            && io::fileManager->fileExists(std::string("AI/BotNamesNsfw.ai")))
+        {
+            settings->boolSet(std::string(kFilterBotNamesSetting), true);
+            runScript(std::string("AI/BotNamesNsfw.ai"));
+            settings->boolSet(std::string(kFilterBotNamesSetting), false);
+        }
         ai::aiInstance()->setFlag14(true);                     // settings-from-menu, literal true
         runScript(std::string("AI/AIBehaviours.ai"));
     }
@@ -2509,6 +2520,9 @@ void GameLogic::setTeamName(int team, const std::string& name)
 {
     m_teamNameMap[name] = team;
     m_teamNames[team] = name;
+    // [CHOSEN, not recovered] Personal mod: the AI module reads the level's factions here.
+    if (settings && (team == 1 || team == 2))
+        settings->stringSet(std::string(team == 1 ? kTeam1NameSetting : kTeam2NameSetting), name);
 }
 
 const std::string& GameLogic::getTeamName(int team)

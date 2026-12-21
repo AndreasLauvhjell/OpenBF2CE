@@ -38,6 +38,7 @@
 #include "AIStreamOperators.h"
 #include "BotBehaviourManager.h"
 #include "BotPlacementManager.h"
+#include "BotProfileManager.h"
 #include "CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "IAIPathfinding.h"
@@ -228,6 +229,8 @@ void AIModule::getSingletonList(std::vector<SingletonRegInfo>& /*out*/)
 bool AIModule::init()
 {
     mainConsoleObjects->registerConsoleObjects(aiList);
+    // [CHOSEN, not recovered] openbf2.sv.ai.profile.* (BotProfileManager.cpp).
+    mainConsoleObjects->registerConsoleObjects(botProfileConsoleObjects());
 
     BF2AI* ai = new BF2AI;
     // Preserves the explicit allocation check even with throwing operator new.
@@ -243,6 +246,7 @@ bool AIModule::init()
 bool AIModule::close()
 {
     mainConsoleObjects->unregisterConsoleObjects(aiList);
+    mainConsoleObjects->unregisterConsoleObjects(botProfileConsoleObjects());
 
     // getSingleton (+0x4C) searches m_normalSingletons. "AI" was registered into
     // m_simpleSingletons. This returns null on every run.
