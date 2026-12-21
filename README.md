@@ -1,3 +1,15 @@
+> **APC passengers fire their own weapons** (experimental feature branch, based on
+> [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) at `f8cd6928e`). In retail BF2 the rear seats of
+> the LAV-25, BTR-90 and WZ551 fire a fixed gun. Here the soldier fires their own pistol or primary
+> weapon through the same firing port, with the same hidden and protected position and the same aim
+> range. Only weapons whose data adds `DefaultPortholeComp` can be used in the seat. Bots use the
+> seats too; two switches fix their aim and sight. Server, client and AI module must all be built
+> from this branch. Guide: [Porthole seats](docs/porthole-seats.md), step by step:
+> [tutorial](docs/porthole-seats-tutorial.md). The files in `docs/examples/porthole-seats` were
+> added as examples. To use it, add `ObjectTemplate.createComponent DefaultPortholeComp` to a weapon
+> `.tweak`, then run `rcon login admin` and `openbf2.sv.porthole.botAimFix 1` and
+> `openbf2.sv.porthole.botSightArc 1` on the server (both default to 1).
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

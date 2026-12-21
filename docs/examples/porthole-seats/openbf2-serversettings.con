@@ -1,0 +1,6 @@
+rem ADDED EXAMPLE (porthole seats, this branch). Not retail data.
+rem Both switches default to 1. Each property takes exactly ONE value per line.
+rem Bots in a porthole seat aim from the port camera (0 = turn the camera base by the AI offset).
+openbf2.sv.porthole.botAimFix 1
+rem Bots in a porthole seat see everything inside the port's look limits (0 = normal view frustum).
+openbf2.sv.porthole.botSightArc 1

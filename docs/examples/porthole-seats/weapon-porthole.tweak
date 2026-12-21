@@ -1,0 +1,8 @@
+rem ADDED EXAMPLE (porthole seats, this branch). Not retail data.
+rem Add these lines to the .tweak of every pistol and primary weapon that an APC passenger may use.
+rem Without DefaultPortholeComp the weapon cannot be drawn in a porthole seat.
+ObjectTemplate.createComponent DefaultPortholeComp
+rem Metres from the eye to the point the view and the weapon turn about (0 to 1.5, default 0.1).
+ObjectTemplate.porthole.pivotDistance 0.1
+rem Metres from the pivot to the point where others see the muzzle effects (0 to 1.5, default 0.4).
+ObjectTemplate.porthole.flashDistance 0.4

@@ -1,0 +1,6 @@
+rem ADDED EXAMPLE (porthole seats, this branch). Not retail data.
+rem Optional. Add to the seat's PlayerControlObject in the vehicle .tweak to move the muzzle point
+rem that others see. The eye, the aim and the shots do not move.
+rem Values are right/up/forward in metres, in the port camera's frame (-1.5 to 1.5 per axis).
+ObjectTemplate.createComponent DefaultPortholeComp
+ObjectTemplate.porthole.flashOffset 0/-0.1/0
