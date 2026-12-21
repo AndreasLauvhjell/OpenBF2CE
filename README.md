@@ -43,6 +43,17 @@ the new form are asked for. Fixes to the current tree remain welcome.
 - [Documentation index](docs/README.md): public engineering guides and contribution workflow.
 - [Reconstruction progress](docs/progress.md): generated function inventories and client review coverage.
 
+## Zoom spring guard (experimental branch)
+
+This branch keeps the zoomed first-person weapon spring in range. Retail weighs it with
+`1 - (fov - aim) / (hip - aim)` and neither clamps the result nor tests for a zero divisor, so an
+`addZoomFactor` next to the hip FOV (1.1) gives a huge weight or no zoomed spring at all. The guard treats an
+aim factor within 0.05 rad of the hip FOV as "aimed, weight 1" and clamps every other weight to 0..2.
+Retail-like data is unchanged. The client console switch `openbf2.zoom.safeSpring 0/1` turns the guard off or
+on (default 1), and 0 gives the retail formula back. **The files under `examples/zoom-spring-guard/` and the
+tutorial [docs/zoom-spring-guard.md](docs/zoom-spring-guard.md) were added by this branch to show how the data
+should look; they are not retail data.** This branch has not been compiled yet.
+
 ## Contributing
 
 Make sure to name precisely which retail gap your PR fills. If this is an extension on top
