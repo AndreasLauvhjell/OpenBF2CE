@@ -1,5 +1,14 @@
 # OpenBF2
 
+## Max players 250 branch
+
+This branch, based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) at `f8cd6928e`, lets a dedicated server run with up to 254 players instead of 64. Co-op bots can fill those slots (for example 250 bots and 4 humans), and the server can use up to 15 squads of up to 15 players (`openbf2.sv.maxPlayersLimit`, `openbf2.sv.squadCount`, `openbf2.sv.squadSize`). The client draws a name tag for every player and shows squads 10 to 15 in its HUD. Every setting defaults to the retail value. Not yet tested in a game above 65 players.
+
+- **[Max players 250: tutorial and every setting](docs/max-players.md)**
+- **Example files were added so you can see what the setup should look like:** [examples/max-players/](examples/max-players/README.md) (`ServerSettings.con` and `maplist.con` lines for a 250-bot co-op round). They are documentation only.
+
+---
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

@@ -1,0 +1,18 @@
+rem EXAMPLE FILE (added by the max-players-250 branch to show the setup; the game does not read it).
+rem Copy these lines into mods/<mod>/settings/ServerSettings.con. The order does not matter.
+rem Do not put them in openbf2.con: the map list is loaded before that file runs.
+
+rem Allow up to 254 players (humans + bots). Default 64 = retail.
+openbf2.sv.maxPlayersLimit 254
+
+rem Human slots. In co-op the retail rule caps humans at 32.
+sv.maxPlayers 4
+
+rem Co-op bots: up to openbf2.sv.maxPlayersLimit - 1, and humans + bots stay within the limit.
+sv.coopBotCount 250
+sv.coopBotRatio 50
+
+rem 15 squads per team (Alpha..Oscar), 12 players each. Defaults 9 and 6 = retail.
+rem Squads above 9 need a client built from this branch.
+openbf2.sv.squadCount 15
+openbf2.sv.squadSize 12

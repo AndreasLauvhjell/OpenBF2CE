@@ -1,0 +1,6 @@
+rem EXAMPLE FILE (added by the max-players-250 branch to show the setup; the game does not read it).
+rem Copy these lines into mods/<mod>/settings/maplist.con.
+rem The size picks the map layer (16, 32, 64, or 128 if the level has one). It does not limit bots,
+rem but with reserved slots (sv.numReservedSlots) it should be at least sv.maxPlayers.
+mapList.append dragon_valley gpm_coop 64
+mapList.append gulf_of_oman gpm_coop 64
