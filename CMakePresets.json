@@ -18,6 +18,8 @@
       },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Reconstruction",
+        "CMAKE_CXX_FLAGS_RECONSTRUCTION": "/O2 /Ob2 /Oi",
+        "CMAKE_C_FLAGS_RECONSTRUCTION": "/O2 /Ob2 /Oi",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "BUILD_TESTING": "ON"
       }
