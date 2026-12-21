@@ -5705,7 +5705,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
         pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
     }
-    const float pitchDelta=bf2x87::store(pitchDeltaRegister);
+    float pitchDelta=bf2x87::store(pitchDeltaRegister);
 #else
     float yawRecoil;
     float pitchRecoil;
@@ -5718,6 +5718,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     }
     float yawDelta   = yawRecoil   + lookX;
     float pitchDelta = pitchRecoil + lookY;
+#endif
     // [CHOSEN, not recovered] bipod deploy: a deployed weapon keeps the aim inside its arc. Also
     // applies to replayed ticks, which fall inside the stored deploy interval.
     if (!parented)
@@ -5728,7 +5729,6 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
                              m_lookUpDownAngle, yawDelta, pitchDelta);
         }
     }
-#endif
     // BF2.exe 0x5AE335..0x5AE72B (ledger N2 17b) feeds the Falcon's "Recoil" force here; it needs a
     // device (archived, Code/Archive/NovintFalcon).
     m_pitchDeltaThisTick = pitchDelta;                                // +0x298

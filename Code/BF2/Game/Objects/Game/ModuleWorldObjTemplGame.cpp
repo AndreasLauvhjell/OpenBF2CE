@@ -3386,181 +3386,6 @@ BF2_FREEAIM_PROPERTY(freeAim.recoilCounter, float,        recoilCounter)
 BF2_FREEAIM_PROPERTY(freeAim.bipod, int,          bipod)
 #undef BF2_FREEAIM_PROPERTY
 
-// [CHOSEN, not recovered] Live switches of the bipod deploy: openbf2.bipod.* on the client,
-// openbf2.sv.bipod.* on the dedicated server (rcon exec). Client and server both run the deploy;
-// the server sends its values to the client, so set the server ones only. Not recovered
-// Battlefield 2 1.50 commands. The object is plain
-// "openbf2" (the console splits at the first dot) and must stay last in this file.
-namespace {
-
-BipodExperimentalSettings& bipodSettings()
-{
-    return bipodExperimental();
-}
-
-float limited(float value, float high)
-{
-    return value > 0.0f ? (value < high ? value : high) : 0.0f;
-}
-
-void setSillSnap(bool value) { bipodSettings().sillSnap = value; }
-float ownOr(float value, float high) { return value < 0.0f ? -1.0f : limited(value, high); }
-void setSnapTime(float value) { bipodSettings().snapTime = ownOr(value, 2.0f); }
-void setGunFit(int value) { bipodSettings().gunFit = value != 0; }
-void setGunFootForward(float value) { bipodSettings().gunFootForward = ownOr(value, 1.0f); }
-void setGunFootDown(float value) { bipodSettings().gunFootDown = ownOr(value, 1.0f); }
-void setStationaryThirdPerson(bool value) { bipodSettings().stationaryThirdPerson = value; }
-void setGroundGrace(float value) { bipodSettings().groundGrace = limited(value, 1.0f); }
-void setStay(int value) { bipodSettings().stayDeployedAfterAds = value < 0 ? -1 : value != 0; }
-void setExperimental(bool value) { bipodSettings().enabled = value; }
-void setSnap(bool value) { bipodSettings().snap = value; }
-void setLock(bool value) { bipodSettings().lock = value; }
-void setDuck(bool value) { bipodSettings().duck = value; }
-void setTurnRedeploy(bool value) { bipodSettings().turnRedeploy = value; }
-
-float within(float value, float low, float high)
-{
-    return value > low ? (value < high ? value : high) : low;
-}
-
-int zeroToTwo(int value)
-{
-    return value < 0 ? 0 : value > 2 ? 2 : value;
-}
-
-void setPose(int value) { bipodSettings().pose = zeroToTwo(value); }
-void setBodyFollow(int value) { bipodSettings().bodyFollow = zeroToTwo(value); }
-// Below -1: the value follows the aim.
-float fixedOrAuto(float value)
-{
-    return value <= -2.5f ? -3.0f : value < -1.0f ? -2.0f : within(value, -1.0f, 1.0f);
-}
-void setPoseBlend(float value) { bipodSettings().poseBlend = fixedOrAuto(value); }
-void setPoseTurn(float value) { bipodSettings().poseTurn = fixedOrAuto(value); }
-void setProneDrop(bool value) { bipodSettings().proneDrop = value; }
-void setPoseSitHeight(float value) { bipodSettings().poseSitHeight = within(value, -1.5f, 1.5f); }
-void setPoseStandHeight(float value)
-{
-    bipodSettings().poseStandHeight = within(value, -1.5f, 1.5f);
-}
-void setPoseOffsetY(float value) { bipodSettings().poseOffsetY = within(value, -1.0f, 1.0f); }
-void setPoseOffsetZ(float value) { bipodSettings().poseOffsetZ = within(value, -1.0f, 1.0f); }
-// Round 7: body and look limits, deploy check, edge hardness, crouch hold.
-void setFitLimit(int value) { bipodSettings().fitLimit = zeroToTwo(value); }
-void setFitLiftMax(float value) { bipodSettings().fitLiftMax = limited(value, 0.5f); }
-void setFitDropMax(float value) { bipodSettings().fitDropMax = limited(value, 0.5f); }
-void setFitSlack(float value) { bipodSettings().fitSlack = limited(value, 0.5f); }
-void setSoldierHeight(float value) { bipodSettings().soldierHeight = within(value, 1.0f, 2.5f); }
-void setPoseBlendCurve(float value) { bipodSettings().poseBlendCurve = within(value, 1.0f, 8.0f); }
-void setDeployCheck(int value) { bipodSettings().deployCheck = zeroToTwo(value); }
-void setTurnPushTicks(int value)
-{
-    bipodSettings().turnPushTicks = value < 1 ? 1 : value > 60 ? 60 : value;
-}
-void setTurnStillTime(float value) { bipodSettings().turnStillTime = limited(value, 3.0f); }
-void setProneTurnAnim(int value) { bipodSettings().proneTurnAnim = zeroToTwo(value); }
-void setProneTurnAnimSpeed(float value) { bipodSettings().proneTurnAnimSpeed = within(value, 0.05f, 10.0f); }
-void setProneTurnAnimFlip(bool value) { bipodSettings().proneTurnAnimFlip = value; }
-// Round 9: blend weights, aim limits, fit offsets.
-void setPoseBlendPitchWeight(float value) { bipodSettings().poseBlendPitchWeight = within(value, 0.0f, 2.0f); }
-void setPoseBlendHeightWeight(float value) { bipodSettings().poseBlendHeightWeight = within(value, 0.0f, 2.0f); }
-void setPoseBlendPitchRange(float value) { bipodSettings().poseBlendPitchRange = within(value, 5.0f, 90.0f); }
-void setPoseBlendHeightRange(float value) { bipodSettings().poseBlendHeightRange = within(value, 0.25f, 4.0f); }
-float limitOrOwn(float value) { return value < 0.0f ? -1.0f : within(value, 0.0f, 90.0f); }
-void setPitchUpLimit(float value) { bipodSettings().pitchUpLimit = limitOrOwn(value); }
-void setPitchDownLimit(float value) { bipodSettings().pitchDownLimit = limitOrOwn(value); }
-void setYawLimit(float value) { bipodSettings().yawLimit = limitOrOwn(value); }
-void setStartLevel(bool value) { bipodSettings().startLevel = value; }
-void setPivotDistanceAdd(float value) { bipodSettings().pivotDistanceAdd = within(value, -1.0f, 1.0f); }
-void setPivotHeightAdd(float value) { bipodSettings().pivotHeightAdd = within(value, -0.6f, 0.6f); }
-void setGunHeightStand(float value) { bipodSettings().gunHeightStand = within(value, -0.5f, 0.5f); }
-void setGunHeightCrouch(float value) { bipodSettings().gunHeightCrouch = within(value, -0.5f, 0.5f); }
-void setDeployMargin(float value) { bipodSettings().deployMargin = within(value, 0.0f, 1.0f); }
-void setProneMoveMax(float value) { bipodSettings().proneMoveMax = value < 0.0f ? -1.0f : within(value, 0.0f, 1.0f); }
-void setFitEase(int value) { bipodSettings().fitEase = value < 0 ? 0 : value > 120 ? 120 : value; }
-void setArmIk(bool value) { bipodSettings().armIk = value; }
-void setSillRest(bool value) { bipodSettings().sillRest = value; }
-void setSillRestHeight(float value) { bipodSettings().sillRestHeight = value; }
-void setNetTurn(bool value) { bipodSettings().netTurn = value; }
-#if !DEDICATED
-void setCrouchHold(bool value) { bipodSettings().crouchHold = value; }
-#endif
-
-} // anonymous namespace
-
-// Access 1, so the typed in-game console can use it.
-BF2_CONSOLE_OBJECT("openbf2", 1, 0)
-
-#if DEDICATED
-#define BF2_BIPOD_NAME(name) "sv.bipod." name
-#else
-#define BF2_BIPOD_NAME(name) "bipod." name
-#endif
-#define BF2_BIPOD_SWITCH(name, T, member, setter)                                                  \
-    BF2_CONSOLE_PROPERTY_FN_NAMED(BF2_BIPOD_NAME(name), T, true, bipodSettings().member, setter,   \
-                                  kWeaponConsoleTag)
-
-BF2_BIPOD_SWITCH("sillSnap", bool, sillSnap, setSillSnap)
-BF2_BIPOD_SWITCH("snapTime", float, snapTime, setSnapTime)
-BF2_BIPOD_SWITCH("groundGrace", float, groundGrace, setGroundGrace)
-BF2_BIPOD_SWITCH("stayDeployedAfterAds", int, stayDeployedAfterAds, setStay)
-BF2_BIPOD_SWITCH("experimental", bool, enabled, setExperimental)
-BF2_BIPOD_SWITCH("snap", bool, snap, setSnap)
-BF2_BIPOD_SWITCH("lock", bool, lock, setLock)
-BF2_BIPOD_SWITCH("duck", bool, duck, setDuck)
-BF2_BIPOD_SWITCH("turnRedeploy", bool, turnRedeploy, setTurnRedeploy)
-BF2_BIPOD_SWITCH("pose", int, pose, setPose)
-BF2_BIPOD_SWITCH("bodyFollow", int, bodyFollow, setBodyFollow)
-BF2_BIPOD_SWITCH("poseBlend", float, poseBlend, setPoseBlend)
-BF2_BIPOD_SWITCH("poseTurn", float, poseTurn, setPoseTurn)
-BF2_BIPOD_SWITCH("poseOffsetY", float, poseOffsetY, setPoseOffsetY)
-BF2_BIPOD_SWITCH("poseOffsetZ", float, poseOffsetZ, setPoseOffsetZ)
-BF2_BIPOD_SWITCH("poseSitHeight", float, poseSitHeight, setPoseSitHeight)
-BF2_BIPOD_SWITCH("poseStandHeight", float, poseStandHeight, setPoseStandHeight)
-BF2_BIPOD_SWITCH("proneDrop", bool, proneDrop, setProneDrop)
-BF2_BIPOD_SWITCH("fitLimit", int, fitLimit, setFitLimit)
-BF2_BIPOD_SWITCH("fitLiftMax", float, fitLiftMax, setFitLiftMax)
-BF2_BIPOD_SWITCH("fitDropMax", float, fitDropMax, setFitDropMax)
-BF2_BIPOD_SWITCH("fitSlack", float, fitSlack, setFitSlack)
-BF2_BIPOD_SWITCH("soldierHeight", float, soldierHeight, setSoldierHeight)
-BF2_BIPOD_SWITCH("poseBlendCurve", float, poseBlendCurve, setPoseBlendCurve)
-BF2_BIPOD_SWITCH("deployCheck", int, deployCheck, setDeployCheck)
-BF2_BIPOD_SWITCH("turnPushTicks", int, turnPushTicks, setTurnPushTicks)
-BF2_BIPOD_SWITCH("turnStillTime", float, turnStillTime, setTurnStillTime)
-BF2_BIPOD_SWITCH("proneTurnAnim", int, proneTurnAnim, setProneTurnAnim)
-BF2_BIPOD_SWITCH("proneTurnAnimSpeed", float, proneTurnAnimSpeed, setProneTurnAnimSpeed)
-BF2_BIPOD_SWITCH("proneTurnAnimFlip", bool, proneTurnAnimFlip, setProneTurnAnimFlip)
-BF2_BIPOD_SWITCH("poseBlendPitchWeight", float, poseBlendPitchWeight, setPoseBlendPitchWeight)
-BF2_BIPOD_SWITCH("poseBlendHeightWeight", float, poseBlendHeightWeight, setPoseBlendHeightWeight)
-BF2_BIPOD_SWITCH("poseBlendPitchRange", float, poseBlendPitchRange, setPoseBlendPitchRange)
-BF2_BIPOD_SWITCH("poseBlendHeightRange", float, poseBlendHeightRange, setPoseBlendHeightRange)
-BF2_BIPOD_SWITCH("pitchUpLimit", float, pitchUpLimit, setPitchUpLimit)
-BF2_BIPOD_SWITCH("pitchDownLimit", float, pitchDownLimit, setPitchDownLimit)
-BF2_BIPOD_SWITCH("yawLimit", float, yawLimit, setYawLimit)
-BF2_BIPOD_SWITCH("startLevel", bool, startLevel, setStartLevel)
-BF2_BIPOD_SWITCH("pivotDistanceAdd", float, pivotDistanceAdd, setPivotDistanceAdd)
-BF2_BIPOD_SWITCH("pivotHeightAdd", float, pivotHeightAdd, setPivotHeightAdd)
-BF2_BIPOD_SWITCH("gunHeightStand", float, gunHeightStand, setGunHeightStand)
-BF2_BIPOD_SWITCH("gunHeightCrouch", float, gunHeightCrouch, setGunHeightCrouch)
-BF2_BIPOD_SWITCH("deployMargin", float, deployMargin, setDeployMargin)
-BF2_BIPOD_SWITCH("proneMoveMax", float, proneMoveMax, setProneMoveMax)
-BF2_BIPOD_SWITCH("fitEase", int, fitEase, setFitEase)
-BF2_BIPOD_SWITCH("armIk", bool, armIk, setArmIk)
-BF2_BIPOD_SWITCH("sillRest", bool, sillRest, setSillRest)
-BF2_BIPOD_SWITCH("sillRestHeight", float, sillRestHeight, setSillRestHeight)
-BF2_BIPOD_SWITCH("netTurn", bool, netTurn, setNetTurn)
-// Client only (the input latch lives on the client): openbf2.bipod.crouchHold.
-#if !DEDICATED
-BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)
-#endif
-BF2_BIPOD_SWITCH("gunFit", int, gunFit, setGunFit)
-BF2_BIPOD_SWITCH("gunFootForward", float, gunFootForward, setGunFootForward)
-BF2_BIPOD_SWITCH("gunFootDown", float, gunFootDown, setGunFootDown)
-BF2_BIPOD_SWITCH("stationaryThirdPerson", bool, stationaryThirdPerson, setStationaryThirdPerson)
-
-#undef BF2_BIPOD_SWITCH
-#undef BF2_BIPOD_NAME
-
 BF2_CONSOLE_OBJECT("objectTemplate", 2, 20)
 BF2_CONSOLE_FIELD(hasOnTimeEffect, bool, activeGenericProjectile(), m_hasOnTimeEffect, kProjectileCompConsoleTag)
 // The remaining stock TOW lifetime/direct-impact surface. timeToLive is a full five-word
@@ -4489,3 +4314,186 @@ std::istream& operator>>(std::istream& stream, ControlPointType& type)
     return stream;
 }
 } } } }
+
+namespace dice {
+namespace hfe {
+namespace world {
+
+// [CHOSEN, not recovered] Live switches of the bipod deploy: openbf2.bipod.* on the client,
+// openbf2.sv.bipod.* on the dedicated server (rcon exec). Client and server both run the deploy;
+// the server sends its values to the client, so set the server ones only. Not recovered
+// Battlefield 2 1.50 commands. The object is plain
+// "openbf2" (the console splits at the first dot) and must stay last in this file.
+namespace {
+
+BipodExperimentalSettings& bipodSettings()
+{
+    return bipodExperimental();
+}
+
+float limited(float value, float high)
+{
+    return value > 0.0f ? (value < high ? value : high) : 0.0f;
+}
+
+void setSillSnap(bool value) { bipodSettings().sillSnap = value; }
+float ownOr(float value, float high) { return value < 0.0f ? -1.0f : limited(value, high); }
+void setSnapTime(float value) { bipodSettings().snapTime = ownOr(value, 2.0f); }
+void setGunFit(int value) { bipodSettings().gunFit = value != 0; }
+void setGunFootForward(float value) { bipodSettings().gunFootForward = ownOr(value, 1.0f); }
+void setGunFootDown(float value) { bipodSettings().gunFootDown = ownOr(value, 1.0f); }
+void setStationaryThirdPerson(bool value) { bipodSettings().stationaryThirdPerson = value; }
+void setGroundGrace(float value) { bipodSettings().groundGrace = limited(value, 1.0f); }
+void setStay(int value) { bipodSettings().stayDeployedAfterAds = value < 0 ? -1 : value != 0; }
+void setExperimental(bool value) { bipodSettings().enabled = value; }
+void setSnap(bool value) { bipodSettings().snap = value; }
+void setLock(bool value) { bipodSettings().lock = value; }
+void setDuck(bool value) { bipodSettings().duck = value; }
+void setTurnRedeploy(bool value) { bipodSettings().turnRedeploy = value; }
+
+float within(float value, float low, float high)
+{
+    return value > low ? (value < high ? value : high) : low;
+}
+
+int zeroToTwo(int value)
+{
+    return value < 0 ? 0 : value > 2 ? 2 : value;
+}
+
+void setPose(int value) { bipodSettings().pose = zeroToTwo(value); }
+void setBodyFollow(int value) { bipodSettings().bodyFollow = zeroToTwo(value); }
+// Below -1: the value follows the aim.
+float fixedOrAuto(float value)
+{
+    return value <= -2.5f ? -3.0f : value < -1.0f ? -2.0f : within(value, -1.0f, 1.0f);
+}
+void setPoseBlend(float value) { bipodSettings().poseBlend = fixedOrAuto(value); }
+void setPoseTurn(float value) { bipodSettings().poseTurn = fixedOrAuto(value); }
+void setProneDrop(bool value) { bipodSettings().proneDrop = value; }
+void setPoseSitHeight(float value) { bipodSettings().poseSitHeight = within(value, -1.5f, 1.5f); }
+void setPoseStandHeight(float value)
+{
+    bipodSettings().poseStandHeight = within(value, -1.5f, 1.5f);
+}
+void setPoseOffsetY(float value) { bipodSettings().poseOffsetY = within(value, -1.0f, 1.0f); }
+void setPoseOffsetZ(float value) { bipodSettings().poseOffsetZ = within(value, -1.0f, 1.0f); }
+// Round 7: body and look limits, deploy check, edge hardness, crouch hold.
+void setFitLimit(int value) { bipodSettings().fitLimit = zeroToTwo(value); }
+void setFitLiftMax(float value) { bipodSettings().fitLiftMax = limited(value, 0.5f); }
+void setFitDropMax(float value) { bipodSettings().fitDropMax = limited(value, 0.5f); }
+void setFitSlack(float value) { bipodSettings().fitSlack = limited(value, 0.5f); }
+void setSoldierHeight(float value) { bipodSettings().soldierHeight = within(value, 1.0f, 2.5f); }
+void setPoseBlendCurve(float value) { bipodSettings().poseBlendCurve = within(value, 1.0f, 8.0f); }
+void setDeployCheck(int value) { bipodSettings().deployCheck = zeroToTwo(value); }
+void setTurnPushTicks(int value)
+{
+    bipodSettings().turnPushTicks = value < 1 ? 1 : value > 60 ? 60 : value;
+}
+void setTurnStillTime(float value) { bipodSettings().turnStillTime = limited(value, 3.0f); }
+void setProneTurnAnim(int value) { bipodSettings().proneTurnAnim = zeroToTwo(value); }
+void setProneTurnAnimSpeed(float value) { bipodSettings().proneTurnAnimSpeed = within(value, 0.05f, 10.0f); }
+void setProneTurnAnimFlip(bool value) { bipodSettings().proneTurnAnimFlip = value; }
+// Round 9: blend weights, aim limits, fit offsets.
+void setPoseBlendPitchWeight(float value) { bipodSettings().poseBlendPitchWeight = within(value, 0.0f, 2.0f); }
+void setPoseBlendHeightWeight(float value) { bipodSettings().poseBlendHeightWeight = within(value, 0.0f, 2.0f); }
+void setPoseBlendPitchRange(float value) { bipodSettings().poseBlendPitchRange = within(value, 5.0f, 90.0f); }
+void setPoseBlendHeightRange(float value) { bipodSettings().poseBlendHeightRange = within(value, 0.25f, 4.0f); }
+float limitOrOwn(float value) { return value < 0.0f ? -1.0f : within(value, 0.0f, 90.0f); }
+void setPitchUpLimit(float value) { bipodSettings().pitchUpLimit = limitOrOwn(value); }
+void setPitchDownLimit(float value) { bipodSettings().pitchDownLimit = limitOrOwn(value); }
+void setYawLimit(float value) { bipodSettings().yawLimit = limitOrOwn(value); }
+void setStartLevel(bool value) { bipodSettings().startLevel = value; }
+void setPivotDistanceAdd(float value) { bipodSettings().pivotDistanceAdd = within(value, -1.0f, 1.0f); }
+void setPivotHeightAdd(float value) { bipodSettings().pivotHeightAdd = within(value, -0.6f, 0.6f); }
+void setGunHeightStand(float value) { bipodSettings().gunHeightStand = within(value, -0.5f, 0.5f); }
+void setGunHeightCrouch(float value) { bipodSettings().gunHeightCrouch = within(value, -0.5f, 0.5f); }
+void setDeployMargin(float value) { bipodSettings().deployMargin = within(value, 0.0f, 1.0f); }
+void setProneMoveMax(float value) { bipodSettings().proneMoveMax = value < 0.0f ? -1.0f : within(value, 0.0f, 1.0f); }
+void setFitEase(int value) { bipodSettings().fitEase = value < 0 ? 0 : value > 120 ? 120 : value; }
+void setArmIk(bool value) { bipodSettings().armIk = value; }
+void setSillRest(bool value) { bipodSettings().sillRest = value; }
+void setSillRestHeight(float value) { bipodSettings().sillRestHeight = value; }
+void setNetTurn(bool value) { bipodSettings().netTurn = value; }
+#if !DEDICATED
+void setCrouchHold(bool value) { bipodSettings().crouchHold = value; }
+#endif
+
+} // anonymous namespace
+
+// Access 1, so the typed in-game console can use it.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+#if DEDICATED
+#define BF2_BIPOD_NAME(name) "sv.bipod." name
+#else
+#define BF2_BIPOD_NAME(name) "bipod." name
+#endif
+#define BF2_BIPOD_SWITCH(name, T, member, setter)                                                  \
+    BF2_CONSOLE_PROPERTY_FN_NAMED(BF2_BIPOD_NAME(name), T, true, bipodSettings().member, setter,   \
+                                  kWeaponConsoleTag)
+
+BF2_BIPOD_SWITCH("sillSnap", bool, sillSnap, setSillSnap)
+BF2_BIPOD_SWITCH("snapTime", float, snapTime, setSnapTime)
+BF2_BIPOD_SWITCH("groundGrace", float, groundGrace, setGroundGrace)
+BF2_BIPOD_SWITCH("stayDeployedAfterAds", int, stayDeployedAfterAds, setStay)
+BF2_BIPOD_SWITCH("experimental", bool, enabled, setExperimental)
+BF2_BIPOD_SWITCH("snap", bool, snap, setSnap)
+BF2_BIPOD_SWITCH("lock", bool, lock, setLock)
+BF2_BIPOD_SWITCH("duck", bool, duck, setDuck)
+BF2_BIPOD_SWITCH("turnRedeploy", bool, turnRedeploy, setTurnRedeploy)
+BF2_BIPOD_SWITCH("pose", int, pose, setPose)
+BF2_BIPOD_SWITCH("bodyFollow", int, bodyFollow, setBodyFollow)
+BF2_BIPOD_SWITCH("poseBlend", float, poseBlend, setPoseBlend)
+BF2_BIPOD_SWITCH("poseTurn", float, poseTurn, setPoseTurn)
+BF2_BIPOD_SWITCH("poseOffsetY", float, poseOffsetY, setPoseOffsetY)
+BF2_BIPOD_SWITCH("poseOffsetZ", float, poseOffsetZ, setPoseOffsetZ)
+BF2_BIPOD_SWITCH("poseSitHeight", float, poseSitHeight, setPoseSitHeight)
+BF2_BIPOD_SWITCH("poseStandHeight", float, poseStandHeight, setPoseStandHeight)
+BF2_BIPOD_SWITCH("proneDrop", bool, proneDrop, setProneDrop)
+BF2_BIPOD_SWITCH("fitLimit", int, fitLimit, setFitLimit)
+BF2_BIPOD_SWITCH("fitLiftMax", float, fitLiftMax, setFitLiftMax)
+BF2_BIPOD_SWITCH("fitDropMax", float, fitDropMax, setFitDropMax)
+BF2_BIPOD_SWITCH("fitSlack", float, fitSlack, setFitSlack)
+BF2_BIPOD_SWITCH("soldierHeight", float, soldierHeight, setSoldierHeight)
+BF2_BIPOD_SWITCH("poseBlendCurve", float, poseBlendCurve, setPoseBlendCurve)
+BF2_BIPOD_SWITCH("deployCheck", int, deployCheck, setDeployCheck)
+BF2_BIPOD_SWITCH("turnPushTicks", int, turnPushTicks, setTurnPushTicks)
+BF2_BIPOD_SWITCH("turnStillTime", float, turnStillTime, setTurnStillTime)
+BF2_BIPOD_SWITCH("proneTurnAnim", int, proneTurnAnim, setProneTurnAnim)
+BF2_BIPOD_SWITCH("proneTurnAnimSpeed", float, proneTurnAnimSpeed, setProneTurnAnimSpeed)
+BF2_BIPOD_SWITCH("proneTurnAnimFlip", bool, proneTurnAnimFlip, setProneTurnAnimFlip)
+BF2_BIPOD_SWITCH("poseBlendPitchWeight", float, poseBlendPitchWeight, setPoseBlendPitchWeight)
+BF2_BIPOD_SWITCH("poseBlendHeightWeight", float, poseBlendHeightWeight, setPoseBlendHeightWeight)
+BF2_BIPOD_SWITCH("poseBlendPitchRange", float, poseBlendPitchRange, setPoseBlendPitchRange)
+BF2_BIPOD_SWITCH("poseBlendHeightRange", float, poseBlendHeightRange, setPoseBlendHeightRange)
+BF2_BIPOD_SWITCH("pitchUpLimit", float, pitchUpLimit, setPitchUpLimit)
+BF2_BIPOD_SWITCH("pitchDownLimit", float, pitchDownLimit, setPitchDownLimit)
+BF2_BIPOD_SWITCH("yawLimit", float, yawLimit, setYawLimit)
+BF2_BIPOD_SWITCH("startLevel", bool, startLevel, setStartLevel)
+BF2_BIPOD_SWITCH("pivotDistanceAdd", float, pivotDistanceAdd, setPivotDistanceAdd)
+BF2_BIPOD_SWITCH("pivotHeightAdd", float, pivotHeightAdd, setPivotHeightAdd)
+BF2_BIPOD_SWITCH("gunHeightStand", float, gunHeightStand, setGunHeightStand)
+BF2_BIPOD_SWITCH("gunHeightCrouch", float, gunHeightCrouch, setGunHeightCrouch)
+BF2_BIPOD_SWITCH("deployMargin", float, deployMargin, setDeployMargin)
+BF2_BIPOD_SWITCH("proneMoveMax", float, proneMoveMax, setProneMoveMax)
+BF2_BIPOD_SWITCH("fitEase", int, fitEase, setFitEase)
+BF2_BIPOD_SWITCH("armIk", bool, armIk, setArmIk)
+BF2_BIPOD_SWITCH("sillRest", bool, sillRest, setSillRest)
+BF2_BIPOD_SWITCH("sillRestHeight", float, sillRestHeight, setSillRestHeight)
+BF2_BIPOD_SWITCH("netTurn", bool, netTurn, setNetTurn)
+// Client only (the input latch lives on the client): openbf2.bipod.crouchHold.
+#if !DEDICATED
+BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)
+#endif
+BF2_BIPOD_SWITCH("gunFit", int, gunFit, setGunFit)
+BF2_BIPOD_SWITCH("gunFootForward", float, gunFootForward, setGunFootForward)
+BF2_BIPOD_SWITCH("gunFootDown", float, gunFootDown, setGunFootDown)
+BF2_BIPOD_SWITCH("stationaryThirdPerson", bool, stationaryThirdPerson, setStationaryThirdPerson)
+
+#undef BF2_BIPOD_SWITCH
+#undef BF2_BIPOD_NAME
+
+} // namespace world
+} // namespace hfe
+} // namespace dice
