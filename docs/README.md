@@ -38,6 +38,7 @@ contribution workflow and validation requirements.
 | Retail probe for movie-clip prototypes | [Prototype probe](tracks/game/swf-proto-retail-probe.md) |
 | `RendDX9_r.dll` as evidence | [rdebug findings](tracks/rend/rdebug-findings.md) |
 | Rules for the work tracks (agents) | [Work tracks](tracks/README.md) |
+| Dynamic shadows: sun-aligned shadow map, map sizes, edge softness, own shadow | [Dynamic shadows](dynamic-shadows.md) |
 
 Bink movies on macOS and Windows x64 are documented with the decoders in
 [`Code/BF2/External/ffmpeg-bink/README.md`](../Code/BF2/External/ffmpeg-bink/README.md).
