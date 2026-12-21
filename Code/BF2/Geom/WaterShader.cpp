@@ -53,7 +53,7 @@ struct State
     bool  warnedNoShader, warnedNoWaves, warnedMissing;
     std::string lastData;
     State() : shader(false), phases(false), foam(false), phaseScale(0.03f), phasePeriod(10.0f), waveNormal(1.0f),
-              foamThreshold(0.7f), foamGain(3.0f), count(0), gridCells(64), warnedNoShader(false), warnedNoWaves(false),
+              foamThreshold(0.7f), foamGain(3.0f), count(0), gridCells(0), warnedNoShader(false), warnedNoWaves(false),
               warnedMissing(false)
     {
         std::memset(a, 0, sizeof(a));
@@ -82,7 +82,7 @@ float getFoamGain()        { return g_state.foamGain; }
 void  setFoamGain(float v) { g_state.foamGain = clampf(v, 0.0f, 20.0f); }
 
 int   getGridCells()       { return g_state.gridCells; }
-void  setGridCells(int v)  { g_state.gridCells = v >= 96 ? 128 : 64; }
+void  setGridCells(int v)  { g_state.gridCells = v <= 0 ? 0 : (v >= 96 ? 128 : 64); }
 
 std::string getWaveData()  { return g_state.lastData; }
 
@@ -147,7 +147,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.shaderFoamThreshold", float, true, getFoamT
                               kRendererConsoleTag)
 // Foam sharpness, 0..20. Default 3.
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.shaderFoamGain", float, true, getFoamGain(), setFoamGain, kRendererConsoleTag)
-// Cells per side of the sea water grid, 64 (retail) or 128. A finer grid resolves shorter waves (4x the
+// Cells per side of the sea water grid: 0 = automatic (128 with openbf2.water.shader 1, else 64 retail), 64 or 128. A finer grid resolves shorter waves (4x the
 // vertices). Read once when the grid is built: set it in the client settings file before the first level.
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.shaderGridCells", int, true, getGridCells(), setGridCells, kRendererConsoleTag)
 // Wave constants, written by the game each frame from the physics wave set; do not set by hand.
@@ -171,6 +171,9 @@ const char* waterShaderInclude(const char* fileName)
 
 int waterShaderGridCells()
 {
+    // 0 = automatic: 128 while openbf2.water.shader is on (short waves need the density), else the retail 64.
+    if (g_state.gridCells == 0)
+        return g_state.shader ? 128 : 64;
     return g_state.gridCells;
 }
 
