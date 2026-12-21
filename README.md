@@ -1,3 +1,9 @@
+## Bot bullet drag (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In retail, bots stop firing a weapon whose projectile has drag and flies faster than 200 m/s, because the AI aimer lets drag grow with the square of the speed above 200 m/s while the engine does not. Here such a bot aims without drag, so it keeps firing, and a zero or negative time step no longer hangs the aimer. Only the AI module changes (`AIDLL_w32ded.dll` for a dedicated server). The change is not retail behaviour. There is no switch and no log. The guide is [docs/bot-bullet-drag/README.md](docs/bot-bullet-drag/README.md); the step by step tutorial, with the shared AI weapon template gotcha, is [docs/bot-bullet-drag/TUTORIAL.md](docs/bot-bullet-drag/TUTORIAL.md). The example data files in `docs/bot-bullet-drag/examples/` were added by this branch to show what the data looks like.
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

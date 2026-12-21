@@ -1,0 +1,14 @@
+rem Projectile of usrif_m4. Old name: M4Projectile (Weapons/Handheld/USRIF_M4/USRIF_M4.tweak).
+ObjectTemplate.create GenericProjectile 5,56_usrif_m4
+ObjectTemplate.createComponent ProjectileSuppressionComp
+ObjectTemplate.suppression.nearMiss 6
+ObjectTemplate.collisionGroups 8
+ObjectTemplate.timeToLive CRD_NONE/0.5/0/0
+ObjectTemplate.minDamage 0.2
+ObjectTemplate.damage 25
+include ../common_Bullet_small_arms.tweak
+ObjectTemplate.drag 1
+ObjectTemplate.addTemplate S_M4Projectile_Looping
+
+ObjectTemplate.activeSafe Sound S_M4Projectile_Looping
+ObjectTemplate.modifiedByUser jsa

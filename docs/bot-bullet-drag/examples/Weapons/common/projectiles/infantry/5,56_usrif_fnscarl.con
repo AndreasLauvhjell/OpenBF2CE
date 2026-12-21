@@ -1,0 +1,18 @@
+rem Projectile of usrif_fnscarl. Old name: usrif_fnscarl_Projectile (Weapons/Handheld/usrif_fnscarl/usrif_fnscarl.tweak).
+ObjectTemplate.create GenericProjectile 5,56_usrif_fnscarl
+ObjectTemplate.createComponent ProjectileSuppressionComp
+ObjectTemplate.suppression.nearMiss 6
+ObjectTemplate.collisionGroups 8
+ObjectTemplate.timeToLive CRD_NONE/1/0/0
+ObjectTemplate.hasOnTimeEffect 1
+ObjectTemplate.minDamage 0.2
+ObjectTemplate.damage 27
+include ../common_Bullet_small_arms.tweak
+ObjectTemplate.drag 1
+ObjectTemplate.detonation.detectionRadius 1.5
+ObjectTemplate.detonation.maxDepthForExplosion 2
+ObjectTemplate.addTemplate S_usrif_fnscarl_Projectile_Looping
+
+ObjectTemplate.activeSafe Sound S_usrif_fnscarl_Projectile_Looping
+ObjectTemplate.modifiedByUser "julioce"
+ObjectTemplate.createdInEditor 1

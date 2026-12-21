@@ -1,0 +1,18 @@
+rem Projectile of sasrif_g36e. Old name: sasrif_g36e_Projectile (Weapons/Handheld/sasrif_g36e/sasrif_g36e.tweak).
+ObjectTemplate.create GenericProjectile 5,56_sasrif_g36e
+ObjectTemplate.createComponent ProjectileSuppressionComp
+ObjectTemplate.suppression.nearMiss 6
+ObjectTemplate.collisionGroups 8
+ObjectTemplate.timeToLive CRD_NONE/1/0/0
+ObjectTemplate.hasOnTimeEffect 1
+ObjectTemplate.minDamage 0.2
+ObjectTemplate.damage 32
+include ../common_Bullet_small_arms.tweak
+ObjectTemplate.drag 1
+ObjectTemplate.detonation.detectionRadius 1.5
+ObjectTemplate.detonation.maxDepthForExplosion 2
+ObjectTemplate.addTemplate S_sasrif_g36e_Projectile_Looping
+
+ObjectTemplate.activeSafe Sound S_sasrif_g36e_Projectile_Looping
+ObjectTemplate.modifiedByUser "julioce"
+ObjectTemplate.createdInEditor 1
