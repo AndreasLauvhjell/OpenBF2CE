@@ -32,6 +32,36 @@ bool preprocess(const char* source, std::size_t size, const D3DXMACRO* macros, I
     return true;
 }
 
+// Names where a parse error is: the effect file of the last #line before it and the lines around it.
+std::string parseContext(const std::string& text, const std::string& error)
+{
+    const std::size_t at = error.find("line ");
+    if (at == std::string::npos) return std::string();
+    const int target = std::atoi(error.c_str() + at + 5);
+    std::vector<std::string> lines;
+    for (std::size_t from = 0; from <= text.size();) {
+        std::size_t to = text.find('\n', from);
+        if (to == std::string::npos) to = text.size();
+        lines.push_back(text.substr(from, to - from));
+        from = to + 1;
+    }
+    std::string file = "?", out;
+    char head[160];
+    for (int i = 0; i < target && i < static_cast<int>(lines.size()); ++i) {
+        const std::string& l = lines[i];
+        if (l.compare(0, 5, "#line") == 0) {
+            const std::size_t q = l.find('"');
+            if (q != std::string::npos) file = l.substr(q + 1, l.rfind('"') - q - 1);
+        }
+    }
+    std::snprintf(head, sizeof head, "\n  effect file %s, %u bytes of text, %u lines\n", file.c_str(),
+                  static_cast<unsigned>(text.size()), static_cast<unsigned>(lines.size()));
+    out = head;
+    for (int i = std::max(0, target - 3); i < target + 1 && i < static_cast<int>(lines.size()); ++i)
+        out += "  | " + lines[i].substr(0, 100) + "\n";
+    return out;
+}
+
 HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* macros, ID3DXInclude* include,
                   DWORD, bf2fx::Entry& entry, ID3DXBuffer** errors, Deferred&)
 {
@@ -62,7 +92,7 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
             entry.fx2.assign(kEnvelope, kEnvelope + sizeof kEnvelope);
             entry.fx2.insert(entry.fx2.end(), text.begin(), text.end());
         } else {
-            log = error;
+            log = error + parseContext(text, error);
         }
     }
     if (ok) return D3D_OK;
