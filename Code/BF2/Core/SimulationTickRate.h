@@ -38,7 +38,7 @@ constexpr float  kRetailTickSeconds     = 1.0f / 30.0f;   // bits 0x3D088889
 constexpr double kRetailTickSecondsD    = 1.0 / 30.0;
 
 /// The highest rate the engine accepts.
-constexpr int kMaxTicksPerSecond = 240;
+constexpr int kMaxTicksPerSecond = 480;
 
 static_assert(kRetailTickSeconds == 0.033333335f, "1/30 float, bits 0x3D088889");
 
@@ -80,12 +80,13 @@ inline int    ticksPerMinute()   { return 60 * state().ticksPerSecond; }
 /// True at the shipped 30 Hz.
 inline bool   isRetailRate()     { return state().ticksPerSecond == kRetailTicksPerSecond; }
 
-/// Sets the rate (30, 60, 120 or 240) and everything derived from it, including WorldPref::mTickTime.
+/// Sets the rate (30, 60, 120, 240 or 480) and everything derived from it, including WorldPref::mTickTime.
 /// Call before the first map loads; changing it while a world runs is not supported. Returns false
 /// and changes nothing for an unsupported rate.
 inline bool setTicksPerSecond(int ticksPerSecond)
 {
-    if (ticksPerSecond != 30 && ticksPerSecond != 60 && ticksPerSecond != 120 && ticksPerSecond != 240)
+    if (ticksPerSecond != 30 && ticksPerSecond != 60 && ticksPerSecond != 120 && ticksPerSecond != 240
+        && ticksPerSecond != 480)
         return false;
     State& s = state();
     s.ticksPerSecond   = ticksPerSecond;
@@ -159,7 +160,7 @@ inline int toRetailTicks(int ticks, int& remainder)
 /// tick that is 100 ms at 30 Hz but only 25 ms at 120 Hz, shorter than the client interpolation
 /// time. The ring therefore holds 4 x rate / 30 records (4, 8, 16) so it covers the same time at
 /// every rate. Every ring is allocated at the largest depth so that indices stay inside it; the
-/// depth in use follows the current rate and is exactly 4 at 30 Hz. 4 x 240 / 30 = 32 records at 240 Hz.
+/// depth in use follows the current rate and is exactly 4 at 30 Hz. 4 x 240 / 30 = 32 records at 240 Hz and 64 at 480 Hz.
 const int kMaxNetRecordRing = 4 * kMaxTicksPerSecond / kRetailTicksPerSecond;
 
 /// Records in use in a networkable record ring at the current tick rate (4 at 30 Hz).
