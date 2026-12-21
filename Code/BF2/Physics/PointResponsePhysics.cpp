@@ -2,6 +2,7 @@
 
 #include "PointResponsePhysics.h"
 #include "MomentArithmetic.h"
+#include "CanopyPassHook.h"                           // [CHOSEN] parachute canopy hits
 
 #include <math.h>
 #include <float.h>
@@ -26,6 +27,8 @@
 namespace dice {
 namespace hfe {
 namespace world {
+
+CanopyPassHook g_canopyPassHook = 0;                 // [CHOSEN, not recovered] see CanopyPassHook.h
 
 extern IBase* heightmapCluster;                       // ds:0x8ABAF24 - Core/Globals.cpp
 IPlayer* projectileOwner(void* projectile);            // typed IProjectileObject seam in GenericProjectile.cpp

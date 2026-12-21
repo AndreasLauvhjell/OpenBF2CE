@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "../../Core/WeakPtr.h"      // the parachute pin's anchor
 #include "../../Math/Vec3.h"
 #include "../../Math/Mat4.h"
 
@@ -112,6 +113,34 @@ public:
     // The lowest of the two feet (9, 4) and the head (47).
     hfe::Vec3 getLowestVisiblePosition();
 
+    // [CHOSEN, not recovered] Holds the particle of a bone at its current place in the frame of an
+    // object, so that it follows the object while the rest of the body hangs from it. Used for a dead
+    // soldier in a parachute harness. A pin whose object is gone is dropped, and a ragdoll with pins
+    // never goes to sleep. The body never collides with the anchor's root object, also after release.
+    // releasePins scales every particle's speed by velocityKeep (1 = unchanged), for a soft landing.
+    void pinParticleToObject(int bone, hfe::world::IObject* anchor);
+    // The same with the held point given in the anchor's frame. strength 1 holds the particle on the
+    // point; less pulls it that share of the way each constraint round, which stiffens the body.
+    // slack > 0 (with strength 1) is a joint: the particle moves freely within that distance of the point.
+    void pinParticleAt(int bone, hfe::world::IObject* anchor, const hfe::Vec3& local, float strength,
+                       float slack = 0.0f);
+    // False when the ragdoll has no particle for the bone.
+    bool getParticlePosition(int bone, hfe::Vec3& position) const;
+    // Moves every particle by offset without changing its speed.
+    void moveBy(const hfe::Vec3& offset);
+    // Turns the head forward by degrees from in line with the trunk and keeps it there: the two head-to-hip
+    // distances change to the bent pose, eased in over about half a second. 0 restores them.
+    void bendNeck(float degrees);
+    // [CHOSEN, not recovered] While pins hold the body, the retail knee rule (at least 30 degrees of bend)
+    // stays off, so the leg pins alone shape the legs.
+    void holdLegs(bool held) { m_legsHeld = held; }
+    // horizontalKeep scales every particle's speed across the ground (the fall speed stays); push is
+    // added to the speed of the head and shoulders so that a body standing on its feet folds.
+    void releasePins(float horizontalKeep = 1.0f, const hfe::Vec3* push = 0);
+    // Drops only the pulls (strength below 1), with the same speed change; the holding pins stay.
+    void releasePulls(float horizontalKeep = 1.0f, const hfe::Vec3* push = 0);
+    bool hasPins() const;
+
     // Shared collision candidates for one constraint solve; cleared by restoreCollidingObjects.
     static std::vector<hfe::world::IObject*> m_objects;
 
@@ -142,6 +171,27 @@ public:
     /* +0x5D */ bool  m_isClient;
     /* +0x5E */ bool  m_firstNetState;          // ctor 1; the first readCurrentState snaps positions
     /* +0x5F */ bool  m_settled;                // set the first time a particle hits anything
+
+    // [CHOSEN, not recovered] Not part of the retail layout.
+    struct Pin
+    {
+        int m_particle;                              // index into m_particles
+        hfe::WeakPtr<hfe::world::IObject> m_anchor;
+        hfe::Vec3 m_local;                           // the held point in the anchor's frame
+        bool m_active;                               // false after release; the anchor is still ignored
+        float m_strength;                            // 1 holds, below 1 pulls
+        float m_slack;                               // free distance around the point (0 = held)
+    };
+    std::vector<Pin> m_pins;
+    float m_neckLength[2];                           // bendNeck: head to hip 1 and hip 6 when bent
+    float m_neckEase;                                // 0 = template lengths, 1 = bent lengths
+    bool m_neckBent;
+    bool m_legsHeld;
+    float constraintLength(int a, int b, float length) const;   // particle indices
+    void changeSpeed(float horizontalKeep, const hfe::Vec3* push);
+
+private:
+    void applyPins();
 };
 
 } // namespace anim

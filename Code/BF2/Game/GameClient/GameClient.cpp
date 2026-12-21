@@ -52,6 +52,8 @@
 #include "../Objects/ISoldier.h"              // enterVehicle: the ladder arm asks getLadderId
 #include "../Objects/Game/Ladder.h"           // enterVehicle: ladderMap (ds:0x9ED63C) + detachSoldier (5C1780)
 #include "../Objects/Game/Kit.h"              // createKit: m_chosenUnlockLevel (+0x18C) + updateUnlockStatus (596080)
+#include "../Common/OpenBF2Channel.h"        // [CHOSEN, not recovered] extension-channel handshake
+#include "../Objects/Game/Parachute.h"        // destroyObject: releaseDeadSoldier
 #include "../Objects/Game/Soldier.h"          // enterVehicle: setLookUpDownAngle on the occupant (5A99F0)
 #include "../Objects/Base/Camera.h"           // enterVehicle: the camera's +0x178 = setCurrentRotation
 #include "../Objects/ObjectLayoutAccess.h"    // enterVehicle: the m_parent walks (IObject +0x28)
@@ -192,6 +194,9 @@ GameClient::GameClient()
     // IEventListener sub-object (+0xAC) is what is registered, as in GameServer's constructor.
     eventManager->registerEventHandler(ECNetwork, this, 0);
     eventManager->registerEventHandler(ECCore, this, 0);
+    // [CHOSEN, not recovered] the OpenBF2 extension channel (event category 7): the welcome and the
+    // parachute messages (Game/Common/OpenBF2Channel.h).
+    openbf2_channel::clientRegisterListener();
     // : operator new(1) with no constructor - IGame::getStatsMonitor (504C70) hands this out.
     // The client has no StatsMonitor; a one-byte object stands where the server keeps its monitor.
     m_statsMonitor = reinterpret_cast<StatsMonitor*>(new char);
@@ -270,6 +275,7 @@ void GameClient::shutdown()
     disconnect();
     eventManager->unregisterEventHandler(ECNetwork, this);
     eventManager->unregisterEventHandler(ECCore, this);
+    openbf2_channel::clientUnregisterListener();   // [CHOSEN, not recovered]
 }
 
 // requestDisconnect - 4D1C90, 23 B, the +0x120 slot: the flag (a dword 1) and the reason. update()
@@ -308,6 +314,8 @@ int GameClient::disconnect()
             delete m_netClient;                      // : the +0x74 deleting destructor
         m_netClient = 0;
     }
+    // [CHOSEN, not recovered] forget the server's extension-channel handshake.
+    openbf2_channel::clientReset();
     if (m_connection)
     {
         delete m_connection;                         // : the deleting destructor through the vtable
@@ -1974,6 +1982,12 @@ bool GameClient::destroyObject(unsigned short networkableId)
 {
     if (world::IObject* object = io::networkManager->getObject(networkableId))
     {
+        // [CHOSEN, not recovered] Destroying a parachute also destroys its children. The server
+        // detaches a dead soldier before it destroys the chute and sends no event for that, so
+        // detach the body here first; it continues as a ragdoll.
+        if (object->getTemplate()->getClassID() == world::CID_ParachuteTemplate)
+            static_cast<world::Parachute*>(object)->releaseDeadSoldier();
+
         game->destroyObject(object);
         world::objectManager->destroyObjects();
     }
@@ -2325,6 +2339,9 @@ void GameClient::handleEvent(EventCategory category, unsigned int id, EventNode*
         }
         // The store runs on both paths - the lightmap test's `je` jumps straight to it.
         m_isReady = true;                                                          // +0x158
+        // [CHOSEN, not recovered] the OpenBF2 extension-channel hello, in the same event stream
+        // right behind the ready event (Game/Common/OpenBF2Channel.h). A vanilla server drops it.
+        openbf2_channel::clientSendHello();
         break;
     }
     case 5:

@@ -17,6 +17,9 @@
 #include "../../SingletonServer.h"
 #endif
 #include "SupplyDropManager.h"                   // the landing arms' manager
+#include "../../../Physics/HeightmapCluster.h"   // [CHOSEN] terrain landing
+#include "../../../Physics/IPhysicsNode.h"       // [CHOSEN] terrain landing
+#include "../ObjectLayoutAccess.h"               // [CHOSEN] terrain landing
 #include "../../../Scene/Object/ObjectManager.h" // objectManager - postMessage (+0xD0) /
                                                  // removeAllMessagesTo (+0xD4)
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -35,6 +38,8 @@
 namespace dice {
 namespace hfe {
 namespace world {
+
+extern IBase* heightmapCluster;                  // ds:0x8ABAF24, Core/Globals.cpp
 
 // The supply-drop manager is a real class now - Game/Objects/Game/SupplyDropManager.h. Its TU-level
 // initializer publishes world::supplyDropManager (ds:0x8AADAAC) before these landing arms run.
@@ -141,8 +146,36 @@ void SupplyObject::initNetworkableComp()
 
 // Removes a destroyed supply root's client marker, then runs the server supply tick.
 // Shared fallback storage is never regenerated.
+namespace {
+// [CHOSEN, not recovered] A crate that stands on the terrain counts as landed: this far above it, this slow.
+const float kTerrainLandClearance = 1.5f;             // metres
+const float kTerrainLandSpeed = 0.5f;                 // metres per second
+}
+
 void SupplyObject::update(float dt)
 {
+    // [CHOSEN, not recovered] A crate that comes to rest on the terrain does not always reach
+    // handleCollision, so its chute never went away. The server lands it here, the same way.
+    if (!m_suppliesLanded && gameLogic->isServer() && m_template->getHasMobilePhysics())
+    {
+        IPhysicsNode* const node =
+            static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+        if (node)
+        {
+            const Vec3& speed = node->getPositionalSpeed();
+            const Vec3 p = getAbsolutePosition();
+            const float clearance =
+                p.y - static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(p.x, p.z);
+            if (clearance < kTerrainLandClearance &&
+                speed.x * speed.x + speed.y * speed.y + speed.z * speed.z < kTerrainLandSpeed * kTerrainLandSpeed)
+            {
+                m_suppliesLanded = true;
+                supplyDropManager->handleSuppliesLanding(this, 0);
+            }
+        }
+    }
+
+
     // 1. Find the nearest armor component up the parent chain.
     IObjectComponent* armor = 0;
     for (IObject* object = this; object; object = object->m_parent)
@@ -494,6 +527,7 @@ void SupplyObject::setSuppliesLanded(bool landed)
 {
     if (gameLogic->isServer())
         return;
+
 
     if (landed && !m_suppliesLanded)
     {

@@ -901,7 +901,7 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
 
 #if DEDICATED && !defined(_MSC_VER)
     float pitchDeg=soldier_pose_arithmetic::lookAngle(&mine.m[4],&cam.m[8],false);
-    const float yawDeg=soldier_pose_arithmetic::lookAngle(&mine.m[0],&cam.m[8],true);
+    float yawDeg=soldier_pose_arithmetic::lookAngle(&mine.m[0],&cam.m[8],true);
 #else
     float pitchSin = mine.m[5] * cam.m[9] + mine.m[4] * cam.m[8] + mine.m[6] * cam.m[10];
     if (pitchSin < -1.0f) pitchSin = -1.0f; else if (pitchSin > 1.0f) pitchSin = 1.0f;
@@ -909,8 +909,16 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
 
     float yawSin = mine.m[1] * cam.m[9] + mine.m[0] * cam.m[8] + mine.m[2] * cam.m[10];
     if (yawSin < -1.0f) yawSin = -1.0f; else if (yawSin > 1.0f) yawSin = 1.0f;
-    const float yawDeg = -asinf(yawSin) * -57.295776f;
+    float yawDeg = -asinf(yawSin) * -57.295776f;
 #endif
+
+    // [CHOSEN, not recovered] A dead soldier in a parachute does not look anywhere: without this the
+    // head and spine keep following the last camera direction over the death animation.
+    if (isDeadInParachute())
+    {
+        pitchDeg = 0.0f;
+        yawDeg = 0.0f;
+    }
 
     int pose = m_pose;                                                       // +0x1FC
     if (pose == 3)

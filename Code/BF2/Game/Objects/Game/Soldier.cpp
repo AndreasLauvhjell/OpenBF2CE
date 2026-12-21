@@ -2558,6 +2558,22 @@ int Soldier::calcAmmoStatus()
 #endif
 }
 
+bool Soldier::isDeadInParachute() const
+{
+    IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent());
+    if (!armor || !armor->isDestroyed())
+        return false;
+    for (const IObject* parent = getParent(); parent; parent = parent->getParent())
+        if (parent->getTemplate()->getClassID() == CID_ParachuteTemplate)
+            return true;
+    return false;
+}
+
+bool Soldier::isHungInHarness() const
+{
+    return m_ragDoll && m_ragDoll->hasPins();
+}
+
 // Returns true without a ragdoll; otherwise requires settlement and the configured tick delay.
 bool Soldier::hasRagdollLanded() const
 {

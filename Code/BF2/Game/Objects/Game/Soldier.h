@@ -253,6 +253,10 @@ public:
     Vec3 getSkeletonRayTestPoint(SkeletonRayTestPoint);
     void  enableRagDoll();                                    // SoldierAnimation.cpp
     bool  hasRagdollLanded() const;
+    // [CHOSEN, not recovered] True while the ragdoll hangs from a pin, i.e. a dead soldier in a parachute.
+    bool  isHungInHarness() const;
+    // [CHOSEN, not recovered] True for a destroyed soldier that is still a child of a parachute.
+    bool  isDeadInParachute() const;
     void  triggerDieAnimation();                              // SoldierAnimation.cpp
     void  playDamageAnimations();
     void  reviveAnimations();

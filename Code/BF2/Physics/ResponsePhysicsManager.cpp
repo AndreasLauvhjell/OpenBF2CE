@@ -22,6 +22,7 @@
 #include <stdlib.h>                   // abort - checkPointObjectVsObjects (shipped) and the stop
 #include <vector>
 
+#include "CanopyPassHook.h"           // [CHOSEN] parachute canopy hits
 #include "IPhysicsNode.h"             // the per-object node: speed, sleep, separate-update, lods
 #include "ICollisionMesh.h"           // getBoundingRadius / getBoundingBox / getVertexCount
 #include "HeightmapCluster.h"         // isInsideHeightmapCluster - the out-of-world test
@@ -487,6 +488,24 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
                                       false, 0, false);                    // +0x5C
 }
 
+namespace {
+// [CHOSEN, not recovered] Hands a projectile's sweep of this tick to the parachute canopy test.
+void passCanopy(float dt, IObject* round, IObject* chute)
+{
+    if (!round->queryInterface(IID_IProjectileObject))
+        return;
+    IPhysicsNode* const node =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(round));
+    if (!node)
+        return;
+    const Vec3& v = node->getLinearIntegrationVelocity();
+    const Vec3 moved = {dt * v.x, dt * v.y, dt * v.z};
+    const Vec3 now = round->getAbsolutePosition();
+    const Vec3 before = {now.x - moved.x, now.y - moved.y, now.z - moved.z};
+    g_canopyPassHook(chute, round, before, moved);
+}
+} // namespace
+
 // Tests a point object against nearby mesh, static and soldier responses; missing response aborts.
 // A root outside the heightmap posts message 29 and skips collision. Rebuilds candidates for roots
 // or a dirty cache. Stops each chain at the same root or a missing response, skipping destroyed
@@ -532,6 +551,13 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
             orp = static_cast<IResponsePhysics*>(L::responsePhysics(other));
             if (!orp)
                 break;
+
+            // [CHOSEN, not recovered] A parachute shares a collision group with projectiles, so the
+            // filter below never tests the pair. Its canopy is tested here, also for the rider's own
+            // rounds; a round passes through the cloth.
+            if (g_canopyPassHook && (L::flags(other) & 1) == 0 &&
+                other->getTemplate()->getClassID() == CID_ParachuteTemplate)
+                passCanopy(dt, obj, other);
 
             if ((orp->getCollisionGroups() & groups) != 0)
                 continue;

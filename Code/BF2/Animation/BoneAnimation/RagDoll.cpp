@@ -207,6 +207,11 @@ RagDoll::RagDoll(RagDollTemplate& templ)
     m_isClient = false;
     m_firstNetState = true;
     m_settled = false;
+    m_neckBent = false;                              // [CHOSEN, not recovered]
+    m_neckEase = 0.0f;
+    m_legsHeld = false;                              // [CHOSEN, not recovered]
+    m_neckLength[0] = 0.0f;
+    m_neckLength[1] = 0.0f;
     wakeUp();
 }
 
@@ -525,6 +530,22 @@ void RagDoll::getCollidingObjects()
 #endif
         if (!box->intersectSphere(local, *rd_completeCollRadius))
             m_objects[i] = 0;
+    }
+
+    // [CHOSEN, not recovered] A body hanging from an object does not collide with that object.
+    for (size_t i = 0; i < m_objects.size(); ++i)
+    {
+        if (!m_objects[i])
+            continue;
+        for (size_t k = 0; k < m_pins.size(); ++k)
+        {
+            hfe::world::IObject* const anchor = m_pins[k].m_anchor.get();
+            if (anchor && hfe::world::getRootParent(m_objects[i]) == hfe::world::getRootParent(anchor))
+            {
+                m_objects[i] = 0;
+                break;
+            }
+        }
     }
 }
 
@@ -866,7 +887,8 @@ void RagDoll::checkDistanceConstraints()
         {
             const float invA = 1.0f / a.m_mass;
             const float invB = 1.0f / b.m_mass;
-            const float f = (len - it->m_length) / (len * (invA + invB));
+            // [CHOSEN, not recovered] a bent neck has its own head-to-hip lengths
+            const float f = (len - constraintLength(it->m_a, it->m_b, it->m_length)) / (len * (invA + invB));
             if (!(m_isClient && a.m_netControlled))
             {
                 a.m_position.x += dx * f * invA;
@@ -1189,6 +1211,10 @@ void RagDoll::checkAngularConstraints()
 
 void RagDoll::checkLegAngularConstraints()
 {
+    // [CHOSEN, not recovered] A hung body's legs are pinned; retail's knee push would pull against the pins.
+    if (m_legsHeld && hasPins())
+        return;
+
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 08344930..08344E98: cross products and both dot products consume
     // live intermediates; each normalization has its own comparison width.
@@ -1491,6 +1517,8 @@ void RagDoll::satisfyConstraints()
                 }
             }
         }
+
+        applyPins();
     }
 
     restoreCollidingObjects();
@@ -1685,6 +1713,12 @@ const Vec3& RagDoll::update(float dt)
                 awake = m_awake;
             }
         }
+    }
+
+    if (hasPins())
+    {
+        wakeUp();                                   // [CHOSEN, not recovered] a hanging body does not sleep
+        awake = true;
     }
 
     if (awake)
@@ -1948,6 +1982,295 @@ RagDoll::Particle& RagDoll::getCenter()
     if (index == -1)
         std::abort();
     return m_particles[index];
+}
+
+
+// [CHOSEN, not recovered] A point from an object's frame to the world, and back. The same row-vector
+// layout RagDoll::reset and getCollidingObjects use; the way back takes the inverse rotation of the
+// offset from the object's origin.
+namespace {
+
+Vec3 pointToWorld(const Mat4& t, const Vec3& p)
+{
+    Vec3 world;
+    world.x = t.m[0] * p.x + t.m[4] * p.y + t.m[8] * p.z + t.m[12];
+    world.y = t.m[1] * p.x + t.m[5] * p.y + t.m[9] * p.z + t.m[13];
+    world.z = t.m[2] * p.x + t.m[6] * p.y + t.m[10] * p.z + t.m[14];
+    return world;
+}
+
+Vec3 pointToLocal(const Mat4& abs, const Mat4& inv, const Vec3& p)
+{
+    const float dx = p.x - abs.m[12];
+    const float dy = p.y - abs.m[13];
+    const float dz = p.z - abs.m[14];
+    Vec3 local;
+    local.x = inv.m[0] * dx + inv.m[4] * dy + inv.m[8] * dz;
+    local.y = inv.m[1] * dx + inv.m[5] * dy + inv.m[9] * dz;
+    local.z = inv.m[2] * dx + inv.m[6] * dy + inv.m[10] * dz;
+    return local;
+}
+
+} // namespace
+
+void RagDoll::pinParticleToObject(int bone, hfe::world::IObject* anchor)
+{
+    Vec3 position;
+    if (anchor && getParticlePosition(bone, position))
+        pinParticleAt(bone, anchor,
+                      pointToLocal(anchor->getAbsoluteTransformation(),
+                                   anchor->getInvAbsoluteTransformation(), position),
+                      1.0f);
+}
+
+void RagDoll::pinParticleAt(int bone, hfe::world::IObject* anchor, const Vec3& local, float strength,
+                            float slack)
+{
+    if (!anchor || strength <= 0.0f)
+        return;
+    const int index = m_template->findParticleIndex(bone);
+    if (index < 0)
+        return;
+
+    Pin pin;
+    pin.m_particle = index;
+    pin.m_active = true;
+    pin.m_strength = strength < 1.0f ? strength : 1.0f;
+    pin.m_anchor = anchor->getWeakPtr();
+    pin.m_local = local;
+    pin.m_slack = slack;
+    m_pins.push_back(pin);
+    wakeUp();
+}
+
+bool RagDoll::getParticlePosition(int bone, Vec3& position) const
+{
+    const int index = m_template->findParticleIndex(bone);
+    if (index < 0)
+        return false;
+    position = m_particles[index].m_position;
+    return true;
+}
+
+// [CHOSEN, not recovered] The bent head is found in the trunk's own frame: up from the hips to the
+// shoulders, the axis from shoulder 31 to shoulder 15, and forward = up x axis (the face side).
+void RagDoll::bendNeck(float degrees)
+{
+    m_neckBent = false;
+    m_neckEase = 0.0f;
+    const int bones[5] = { 47, 1, 6, 15, 31 };
+    Vec3 p[5];
+    for (int i = 0; i < 5; ++i)
+        if (!getParticlePosition(bones[i], p[i]))
+            return;
+    if (degrees <= 0.0f)
+        return;
+
+    Vec3 shoulders, axis, up;
+    shoulders.x = 0.5f * (p[3].x + p[4].x);
+    shoulders.y = 0.5f * (p[3].y + p[4].y);
+    shoulders.z = 0.5f * (p[3].z + p[4].z);
+    axis.x = p[3].x - p[4].x;
+    axis.y = p[3].y - p[4].y;
+    axis.z = p[3].z - p[4].z;
+    const float width = sqrtf(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+    if (width <= 1e-4f)
+        return;
+    axis.x /= width;
+    axis.y /= width;
+    axis.z /= width;
+    up.x = shoulders.x - 0.5f * (p[1].x + p[2].x);
+    up.y = shoulders.y - 0.5f * (p[1].y + p[2].y);
+    up.z = shoulders.z - 0.5f * (p[1].z + p[2].z);
+    const float across = up.x * axis.x + up.y * axis.y + up.z * axis.z;
+    up.x -= axis.x * across;
+    up.y -= axis.y * across;
+    up.z -= axis.z * across;
+    const float height = sqrtf(up.x * up.x + up.y * up.y + up.z * up.z);
+    if (height <= 1e-4f)
+        return;
+    up.x /= height;
+    up.y /= height;
+    up.z /= height;
+    Vec3 forward;
+    forward.x = up.y * axis.z - up.z * axis.y;
+    forward.y = up.z * axis.x - up.x * axis.z;
+    forward.z = up.x * axis.y - up.y * axis.x;
+
+    Vec3 neck;
+    neck.x = p[0].x - shoulders.x;
+    neck.y = p[0].y - shoulders.y;
+    neck.z = p[0].z - shoulders.z;
+    const float side = neck.x * axis.x + neck.y * axis.y + neck.z * axis.z;
+    const float square = neck.x * neck.x + neck.y * neck.y + neck.z * neck.z - side * side;
+    if (square <= 1e-8f)
+        return;
+    const float radius = sqrtf(square);
+    const float angle = degrees * 0.01745329252f;
+    const float rise = radius * cosf(angle);
+    const float reach = radius * sinf(angle);
+    Vec3 bent;
+    bent.x = shoulders.x + axis.x * side + up.x * rise + forward.x * reach;
+    bent.y = shoulders.y + axis.y * side + up.y * rise + forward.y * reach;
+    bent.z = shoulders.z + axis.z * side + up.z * rise + forward.z * reach;
+    for (int i = 0; i < 2; ++i)
+    {
+        const float dx = bent.x - p[1 + i].x;
+        const float dy = bent.y - p[1 + i].y;
+        const float dz = bent.z - p[1 + i].z;
+        m_neckLength[i] = sqrtf(dx * dx + dy * dy + dz * dz);
+    }
+    m_neckBent = true;
+    wakeUp();
+}
+
+float RagDoll::constraintLength(int a, int b, float length) const
+{
+    if (m_neckEase <= 0.0f)
+        return length;
+    const int head = m_template->findParticleIndex(47);
+    const int hips[2] = { m_template->findParticleIndex(1), m_template->findParticleIndex(6) };
+    for (int i = 0; i < 2; ++i)
+        if ((a == head && b == hips[i]) || (b == head && a == hips[i]))
+            return length + (m_neckLength[i] - length) * m_neckEase;
+    return length;
+}
+
+void RagDoll::moveBy(const Vec3& offset)
+{
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        p.m_position.x += offset.x;
+        p.m_position.y += offset.y;
+        p.m_position.z += offset.z;
+        p.m_oldPosition.x += offset.x;
+        p.m_oldPosition.y += offset.y;
+        p.m_oldPosition.z += offset.z;
+    }
+    m_position.x += offset.x;
+    m_position.y += offset.y;
+    m_position.z += offset.z;
+    wakeUp();
+}
+
+void RagDoll::releasePins(float horizontalKeep, const Vec3* push)
+{
+    for (size_t i = 0; i < m_pins.size(); ++i)
+        m_pins[i].m_active = false;
+    changeSpeed(horizontalKeep, push);
+}
+
+void RagDoll::releasePulls(float horizontalKeep, const Vec3* push)
+{
+    for (size_t i = 0; i < m_pins.size(); ++i)
+        if (m_pins[i].m_strength < 1.0f)
+            m_pins[i].m_active = false;
+    changeSpeed(horizontalKeep, push);
+}
+
+void RagDoll::changeSpeed(float horizontalKeep, const Vec3* push)
+{
+    if (horizontalKeep >= 1.0f && !push)
+        return;
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        p.m_oldPosition.x = p.m_position.x - (p.m_position.x - p.m_oldPosition.x) * horizontalKeep;
+        p.m_oldPosition.z = p.m_position.z - (p.m_position.z - p.m_oldPosition.z) * horizontalKeep;
+        p.m_lastMove.x *= horizontalKeep;
+        p.m_lastMove.z *= horizontalKeep;
+        if (push && (p.m_bone == 47 || p.m_bone == 15 || p.m_bone == 31))   // head and shoulders
+        {
+            const float dt = *rd_dT;
+            p.m_oldPosition.x -= push->x * dt;
+            p.m_oldPosition.z -= push->z * dt;
+            p.m_lastMove.x += push->x * dt;
+            p.m_lastMove.z += push->z * dt;
+        }
+    }
+    wakeUp();
+}
+
+bool RagDoll::hasPins() const
+{
+    for (size_t i = 0; i < m_pins.size(); ++i)
+        if (m_pins[i].m_active)
+            return true;
+    return false;
+}
+
+// Puts every pinned particle back on its point and stops it. Runs at the end of each constraint
+// round, so the pins win over the constraints and the body hangs from them.
+void RagDoll::applyPins()
+{
+    // [CHOSEN, not recovered] bendNeck eases in: a jump of the lengths would kick the head
+    if (m_neckBent && m_neckEase < 1.0f)
+        m_neckEase = m_neckEase + 0.01f < 1.0f ? m_neckEase + 0.01f : 1.0f;
+
+    for (size_t i = 0; i < m_pins.size();)
+    {
+        hfe::world::IObject* const anchor = m_pins[i].m_anchor.get();
+        if (!anchor)
+        {
+            m_pins.erase(m_pins.begin() + i);
+            continue;
+        }
+        if (!m_pins[i].m_active)
+        {
+            ++i;
+            continue;
+        }
+        Particle& p = m_particles[m_pins[i].m_particle];
+        Vec3 target = pointToWorld(anchor->getAbsoluteTransformation(), m_pins[i].m_local);
+        // A pin never pulls a particle under the terrain (collision runs before the pins).
+        if (hfe::world::heightmapCluster)
+        {
+            const float ground = reinterpret_cast<hfe::world::IHeightmapCluster*>(
+                hfe::world::heightmapCluster)->getHeightInWorldCoords(target.x, target.z) + p.m_size;
+            if (target.y < ground)
+                target.y = ground;
+        }
+        const float strength = m_pins[i].m_strength;
+        if (strength >= 1.0f && m_pins[i].m_slack > 0.0f)
+        {
+            // A joint: free inside the sphere, put back on its surface from outside.
+            const float dx = target.x - p.m_position.x;
+            const float dy = target.y - p.m_position.y;
+            const float dz = target.z - p.m_position.z;
+            const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (distance > m_pins[i].m_slack)
+            {
+                const float share = (distance - m_pins[i].m_slack) / distance;
+                p.m_position.x += dx * share;
+                p.m_position.y += dy * share;
+                p.m_position.z += dz * share;
+                p.m_oldPosition.x += dx * share * 0.5f;      // half is not turned into speed: damping
+                p.m_oldPosition.y += dy * share * 0.5f;
+                p.m_oldPosition.z += dz * share * 0.5f;
+            }
+        }
+        else if (strength >= 1.0f)
+        {
+            p.m_position = target;
+            p.m_oldPosition = target;
+            setVec(p.m_lastMove, 0.0f, 0.0f, 0.0f);
+        }
+        else
+        {
+            // A pull: half of it is not turned into speed, which damps the swing.
+            const float dx = (target.x - p.m_position.x) * strength;
+            const float dy = (target.y - p.m_position.y) * strength;
+            const float dz = (target.z - p.m_position.z) * strength;
+            p.m_position.x += dx;
+            p.m_position.y += dy;
+            p.m_position.z += dz;
+            p.m_oldPosition.x += dx * 0.5f;
+            p.m_oldPosition.y += dy * 0.5f;
+            p.m_oldPosition.z += dz * 0.5f;
+        }
+        ++i;
+    }
 }
 
 

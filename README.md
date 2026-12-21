@@ -1,5 +1,14 @@
 # OpenBF2
 
+## Parachute dead hang branch
+
+This branch is based on kr4uzi's fork (commit `f8cd6928e`). A soldier who dies in a parachute now stays in the harness: the body hangs from soft pins at the shoulders with the head forward, and the chute lets it down as a ragdoll at ground contact. Arms and legs are held calm by pins that lie inside the reach of the body's own bones, and the retail knee push is switched off for a hung body. The canopy also takes bullet damage (cloth dust, faster sink, collapse), and a chute can go into a death spiral. A small OpenBF2 extension channel (event category 7) carries the settings and the canopy state to clients. Every part has a live switch for the server console (`openbf2.sv.parachute.*`). It is untested code: it was not compiled or run by its author.
+
+- **[Parachute dead hang: tutorial and every switch](docs/parachute-dead-hang.md)**
+- **Example files were added so you can see what a parachute setup should look like:** [examples/parachute/](examples/parachute/README.md) (the server switches with their defaults, and four ready recipes). They are documentation only.
+
+---
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

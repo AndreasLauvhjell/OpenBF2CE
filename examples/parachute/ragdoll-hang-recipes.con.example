@@ -1,0 +1,18 @@
+rem EXAMPLE FILE, added to the repository only to show how the parachute switches combine.
+rem Each block is one setup. Use ONE block; the defaults are in parachute-server-switches.con.example.
+
+rem --- Limp body: arms and legs swing free ---
+openbf2.sv.parachute.stiffness 0
+openbf2.sv.parachute.armstiffness 0
+openbf2.sv.parachute.legstiffness 0
+
+rem --- Stiff, still body ---
+rem openbf2.sv.parachute.stiffness 200
+rem openbf2.sv.parachute.armstiffness 200
+rem openbf2.sv.parachute.legstiffness 200
+
+rem --- Head held upright ---
+rem openbf2.sv.parachute.headhang 0
+
+rem --- Seated dead soldier that loops the seat death animation ---
+rem openbf2.sv.parachute.deathanimation 1

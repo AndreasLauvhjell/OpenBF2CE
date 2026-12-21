@@ -41,6 +41,14 @@ inline unsigned int add(void* object, const Mat4* transform, void* decalTemplate
         object, transform, decalTemplate, scale, collisionMesh, collisionFaceInfo);
 }
 
+// [CHOSEN, not recovered] Passed to add() as the face record, with a null mesh, for a flat quad lying
+// on the transform. Only the rebuilt renderer knows it; the pointer is never read.
+inline void* flatQuadFace()
+{
+    static int marker = 0;
+    return &marker;
+}
+
 // PCO ELF819AA9B (+20) / dedicated PE5976CD (+1C); renderer target101ACEB0.
 // The whole 32-bit ID is consumed; no pointer-sized ID or narrowing to a byte is imposed.
 inline void remove(void* object, unsigned int decalId)

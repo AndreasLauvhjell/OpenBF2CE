@@ -1492,6 +1492,17 @@ void ArmorGLComp::updateDestroy()
     bool ready=active_object_arithmetic::after(worldTime,t->m_timeToStayAsWreck,m_wreckTime);
 #else
     const float worldTime = static_cast<float>(WorldPref::getWorldTime());
+
+    // [CHOSEN, not recovered] A dead soldier hanging in a parachute does not age: its wreck time
+    // starts when the chute lets go. The parachute limits how long it can hang.
+    if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate &&
+        (static_cast<Soldier*>(m_object)->isHungInHarness() ||
+         static_cast<Soldier*>(m_object)->isDeadInParachute()))
+    {
+        m_wreckTime = worldTime;
+        return;
+    }
+
     ArmorGLCompTemplate* t = m_template;
     bool ready = worldTime > t->m_timeToStayAsWreck + m_wreckTime;
 #endif
