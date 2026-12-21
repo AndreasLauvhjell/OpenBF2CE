@@ -1,4 +1,5 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
+#include <mutex>
 #include "../Platform/NumericPolicyCheck.h"
 #endif
 
@@ -133,6 +134,9 @@ namespace {
 bool tempStaticMeshUnchanged(const void* mesh, const void* data, unsigned int words, int slot)
 {
     static std::unordered_map<const void*, unsigned long long> previous[2];
+    // drawVanilla runs on the job workers (openbf2.mt.passJobs): the maps are shared, so one lock covers every use.
+    static std::mutex previousLock;
+    std::lock_guard<std::mutex> hold(previousLock);
     unsigned long long hash = 1469598103934665603ULL ^ words;
     const unsigned char* const bytes = static_cast<const unsigned char*>(data);
     for (unsigned int i = 0; bytes && i < words * 4u; ++i)
