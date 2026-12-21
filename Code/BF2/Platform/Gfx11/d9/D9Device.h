@@ -303,6 +303,8 @@ private:
     std::vector<ConvertedElement> converted_[kStreams];
     uint32_t convertedStride_[kStreams] = {};
     void bindVertexStream(uint32_t stream);
+    bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
+    void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
 
     std::vector<uint8_t> recording_; // empty: no state block is being recorded

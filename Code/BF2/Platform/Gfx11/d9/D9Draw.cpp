@@ -3,7 +3,9 @@
 #include "../fx/Sm5Link.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <set>
 #include <string>
 #include <d3dcompiler.h>
@@ -513,9 +515,16 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             out.stream = element->Stream;
             out.offset = element->Offset;
             out.format = format;
-            const bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
+            // [CHOSEN, not recovered] UBYTE4 (the nametag BLENDINDICES) hangs the AMD GPU on D3D12 once it holds real
+            // values (device hung in the nametag draw, 2026-12-21); there it stays as before (integer bits, read as 0).
+            static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();
+            bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
                                  element->Type == D3DDECLTYPE_UBYTE4;
-            if (integer && element->Stream < kStreams && state.streamStride[element->Stream]) {
+            // [CHOSEN, not recovered] D3D12 only: with real SHORT/UBYTE4 values the AMD GPU hangs (TDR) in the first game frames
+            // (2026-12-21, cause not found). DX12 keeps the old, stable but wrong reading until it is found.
+            if (d3d12 && !std::getenv("BF2_DX12_CONVERT")) integer = false;
+            static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
+            if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
                 const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
                 out.offset = state.streamStride[element->Stream] + extra[element->Stream];
                 out.format = element->Type == D3DDECLTYPE_SHORT2 ? bf2rhi::Format::Float2 : bf2rhi::Format::Float4;
@@ -689,6 +698,70 @@ std::vector<uint32_t> fanIndices(UINT primitives)
 
 } // namespace
 
+void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<uint8_t>& out)
+{
+    const BufferData& data = state.streams[i]->data;
+    const uint32_t stride = state.streamStride[i];
+    const uint32_t target = convertedStride_[i];
+    out.assign(count * target, 0);
+    for (size_t v = 0; v < count; ++v) {
+        const uint8_t* from = data.memory.data() + (first + v) * stride;
+        uint8_t* to = out.data() + v * target;
+        std::memcpy(to, from, stride);
+        for (const ConvertedElement& c : converted_[i]) {
+            float* f = reinterpret_cast<float*>(to + c.target);
+            const uint8_t* src = from + c.source;
+            if (c.type == D3DDECLTYPE_UBYTE4) {
+                for (int k = 0; k < 4; ++k) f[k] = static_cast<float>(src[k]);
+            } else {
+                const int n = c.type == D3DDECLTYPE_SHORT2 ? 2 : 4;
+                for (int k = 0; k < n; ++k) {
+                    int16_t value;
+                    std::memcpy(&value, src + 2 * k, 2);
+                    f[k] = static_cast<float>(value);
+                }
+            }
+        }
+    }
+}
+
+// A dynamic vertex buffer that is rewritten all the time: only the vertices of this draw are converted, into the
+// scratch ring. Possible when it is the only stream. `shift` is the first vertex the draw no longer has to skip.
+bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift)
+{
+    bool any = false;
+    for (uint32_t i = 0; i < kStreams; ++i) any = any || (state.streams[i] && !converted_[i].empty());
+    if (!any || !vertexCount) return false;
+    // every bound stream is copied for the same vertex range, so one base vertex serves them all
+    for (uint32_t i = 0; i < kStreams; ++i) {
+        if (!state.streams[i]) continue;
+        const BufferData& data = state.streams[i]->data;
+        const uint32_t stride = state.streamStride[i];
+        if (!stride || data.memory.size() < stride) return false;
+        if (state.streamOffset[i] / stride + static_cast<size_t>(firstVertex) >= data.memory.size() / stride) return false;
+    }
+    for (uint32_t i = 0; i < kStreams; ++i) {
+        if (!state.streams[i]) continue;
+        const BufferData& data = state.streams[i]->data;
+        const uint32_t stride = state.streamStride[i];
+        const size_t begin = state.streamOffset[i] / stride + firstVertex;
+        const size_t count = std::min<size_t>(vertexCount, data.memory.size() / stride - begin);
+        std::vector<uint8_t> out;
+        uint32_t target = stride;
+        if (converted_[i].empty()) {
+            out.assign(data.memory.begin() + begin * stride, data.memory.begin() + (begin + count) * stride);
+        } else {
+            target = convertedStride_[i];
+            convertStream(i, begin, count, out);
+        }
+        uint32_t offset;
+        const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, out.data(), static_cast<uint32_t>(out.size()), offset);
+        list_.setVertexBuffer(i, buffer, offset, target);
+    }
+    shift = firstVertex;
+    return true;
+}
+
 void Device::bindVertexStream(uint32_t i)
 {
     VertexBuffer* vb = state.streams[i];
@@ -705,28 +778,23 @@ void Device::bindVertexStream(uint32_t i)
     BufferData::Converted& slot = data.converted[key];
     const uint32_t target = convertedStride_[i];
     if (!slot.buffer || slot.generation != data.generation) {
-        const size_t count = data.memory.size() / stride;
-        std::vector<uint8_t> out(count * target, 0);
-        for (size_t v = 0; v < count; ++v) {
-            const uint8_t* from = data.memory.data() + v * stride;
-            uint8_t* to = out.data() + v * target;
-            std::memcpy(to, from, stride);
-            for (const ConvertedElement& c : converted_[i]) {
-                float* f = reinterpret_cast<float*>(to + c.target);
-                const uint8_t* s = from + c.source;
-                if (c.type == D3DDECLTYPE_UBYTE4) {
-                    for (int k = 0; k < 4; ++k) f[k] = static_cast<float>(s[k]);
-                } else {
-                    const int count16 = c.type == D3DDECLTYPE_SHORT2 ? 2 : 4;
-                    for (int k = 0; k < count16; ++k) {
-                        int16_t value;
-                        std::memcpy(&value, s + 2 * k, 2);
-                        f[k] = static_cast<float>(value);
-                    }
-                }
+        {   // [TEMP dx conv] RETIRE-WHEN RW-undergrowth-dx11
+            static unsigned n = 0, total = 0;
+            ++total;
+            if (n < 40 || total % 500 == 0) {
+                ++n;
+                std::fprintf(stderr, "[TEMP dx conv] #%u dynamic %d size %zu stride %u elements %zu generation %u\n", total,
+                             (data.usage & D3DUSAGE_DYNAMIC) ? 1 : 0, data.memory.size(), stride, converted_[i].size(), data.generation);
             }
         }
-        slot.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, out.data());
+        std::vector<uint8_t> out;
+        convertStream(i, 0, data.memory.size() / stride, out);
+        // keep the replaced copy alive for a while: the GPU may still read it (a few frames in flight)
+        static std::deque<bf2rhi::BufferRef> retired;
+        if (slot.buffer) retired.push_back(slot.buffer);
+        while (retired.size() > 2048) retired.pop_front();
+        slot.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, nullptr);
+        if (slot.buffer) list_.updateBuffer(slot.buffer, 0, out.data(), static_cast<uint32_t>(out.size()), false);
         slot.generation = data.generation;
     }
     list_.setVertexBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
@@ -736,21 +804,23 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
 {
     if (!primitives) return D3DERR_INVALIDCALL;
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
-    for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
+    uint32_t shift = 0;
+    if (!bindRangedStream(start, vertexCount(type, primitives), shift))
+        for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
     if (type == D3DPT_TRIANGLEFAN) {
         const std::vector<uint32_t> indices = fanIndices(primitives);
         uint32_t offset;
         const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices.data(),
                                              static_cast<uint32_t>(indices.size() * 4), offset);
         list_.setIndexBuffer(ib, true, offset);
-        list_.drawIndexed(static_cast<uint32_t>(indices.size()), 0, static_cast<int32_t>(start));
+        list_.drawIndexed(static_cast<uint32_t>(indices.size()), 0, static_cast<int32_t>(start - shift));
     } else {
-        list_.draw(vertexCount(type, primitives), start);
+        list_.draw(vertexCount(type, primitives), start - shift);
     }
     return D3D_OK;
 }
 
-HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT, UINT, UINT startIndex, UINT primitives)
+HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVertex, UINT numVertices, UINT startIndex, UINT primitives)
 {
     if (!primitives || !state.indices) { ++perfStats().dropIndices; return D3DERR_INVALIDCALL; }
     if (type == D3DPT_TRIANGLEFAN) {
@@ -758,9 +828,24 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT, UINT
         return D3DERR_INVALIDCALL;
     }
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
-    for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
+    uint32_t shift = 0;
+    const bool ranged = base + static_cast<INT>(minVertex) >= 0 &&
+                        bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);
+    if (!ranged)
+        for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
     list_.setIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
-    list_.drawIndexed(vertexCount(type, primitives), startIndex, base);
+    list_.drawIndexed(vertexCount(type, primitives), startIndex, base - static_cast<INT>(shift));
+    {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11
+        static const bool each = std::getenv("BF2_DX_FLUSHEACH") != nullptr;
+        if (each) {
+            std::string conv;
+            for (uint32_t k = 0; k < kStreams; ++k)
+                if (state.streams[k]) conv += " s" + std::to_string(k) + ":stride" + std::to_string(state.streamStride[k]) + "/off" + std::to_string(state.streamOffset[k]) + "/mem" + std::to_string(state.streams[k]->data.memory.size()) + "/conv" + std::to_string(converted_[k].size());
+            std::fprintf(stderr, "[TEMP dx trace] draw indexed prims %u base %d min %u num %u start %u ranged %d |%s | ib %zu\n", primitives, base,
+                         minVertex, numVertices, startIndex, ranged ? 1 : 0, conv.c_str(), state.indices ? state.indices->data.memory.size() : 0);
+            flush();
+        }
+    }
     return D3D_OK;
 }
 

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -1258,7 +1259,9 @@ struct Replayer final : CommandSink {
                 if (!(b.constants & (1u << slot))) continue;
                 auto& k = constant[stage][slot];
                 // at least what the shader declares; the rest reads as zero, as a bound range does on D3D11
-                const uint32_t need = align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
+                // [TEMP dx pad] RETIRE-WHEN RW-undergrowth-dx11: test if an out of range array read in a vertex shader hangs the GPU
+                static const bool pad = std::getenv("BF2_DX12_PADCB") != nullptr;
+                const uint32_t need = (pad && stage == 0) ? 65536u : align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
                 if (!a.cpu) return false;
@@ -1466,6 +1469,15 @@ void D3D12Device::submit(const CommandList& list)
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
     frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
     if (draws_ >= DrawsPerExecute) execute();
+    {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
+        static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
+        if (sync) {
+            execute();
+            waitIdle();
+            const HRESULT r = device_ ? device_->GetDeviceRemovedReason() : S_OK;
+            if (FAILED(r)) std::fprintf(stderr, "[TEMP dx sync] device removed (0x%08lx) by the list just run\n", static_cast<unsigned long>(r));
+        }
+    }
 }
 
 QueryRef D3D12Device::createQuery(QueryKind kind)
