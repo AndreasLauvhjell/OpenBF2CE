@@ -1,5 +1,20 @@
 # OpenBF2
 
+## Branch: larger terrain and more ground textures (experimental)
+
+This branch is a personal-mod experiment on top of `kr4uzi-fork`. It is not retail-faithful. It is not built or tested yet.
+
+- **Larger terrain.** New editor levels can have 2048 or 4096 cells per side. A level can be up to 8192 m
+  (4096 cells at 2 m, or 4096 m at 1 m). Above 1024 cells the editor writes `terraindata.raw` version `0x101A`
+  (32-bit culler indices) and needs the x64 editor. Levels up to 1024 cells are written as before.
+- **Twelve ground textures.** A level can use up to 12 detail textures instead of 6, in up to four detail maps.
+  The editor panel and console accept layers 1-12. The 12-texture format is written only when texture 7 or higher is painted.
+- **Compatibility.** The retail client cannot load a level that uses either feature. Dedicated servers do not read `terraindata.raw`.
+- **Debug log.** `[TEMP]` `BF2_LOG_LARGEMAP=<file>` writes three lines per terrain load.
+- **Not done.** Less than 1 m per cell (the scale is truncated to a whole number in several places), terrain streaming, and sizes above 4096 cells.
+
+Details: [docs/large-terrain.md](docs/large-terrain.md).
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
