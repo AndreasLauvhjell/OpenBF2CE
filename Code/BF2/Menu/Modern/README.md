@@ -1,5 +1,7 @@
 # Modern menu (RmlUi)
 
+See also: [modding tutorial](../../../../docs/modern-menu-modding.md) (how to change the pages, step by step).
+
 A replacement for the Flash menus, drawn by [RmlUi](https://github.com/mikke89/RmlUi) with a
 Direct3D 9 renderer. Windows client only. Off by default.
 
@@ -26,6 +28,7 @@ more than 3 s. These switches change that:
 | Value | Default | Effect |
 |---|---|---|
 | `openbf2.menu.creditsPhotoSeconds` | 0.8 | seconds between two new photos in the credits |
+| `openbf2.menu.zipOnly` | 0 | 1 = read the pages only from a mounted zip, never from a loose folder |
 | `openbf2.menu.leaderboardScroll` | 1 | leaderboard: one list that grows while scrolled (0 = pages) |
 | `openbf2.menu.openDelay` | 0 | seconds between the menu key and the menu (retail 2) |
 | `openbf2.menu.closeDelay` | 0.5 | seconds before Escape can close the menu again (retail 3) |
@@ -58,10 +61,19 @@ A new value from the console is used the next time the menu is drawn. The enviro
 
 ## Pages
 
-The files are `mainmenu.rml`, `loading.rml`, `endofround.rml` and `menu.rcss`. The game takes them from
-`<mod>/ModernMenu/` when that folder has a `mainmenu.rml`, else from `ModernMenu/` beside
-`BF2.exe` (copied there by the build). A changed file is loaded again within one second.
-Extra fonts: `ModernMenu/fonts/*.ttf`. Images: png, jpg, tga, dds, from the page folder, or
+The files are `mainmenu.rml`, `loading.rml`, `endofround.rml` and `menu.rcss`. Each file is taken from the
+first of these places that has it:
+
+1. `<mod>/ModernMenu/` (loose folder of the active mod),
+2. `ModernMenu/` beside `BF2.exe` (copied there by the build),
+3. `ModernMenu/` in the game's file system, for example a client zip that `ClientArchives.con` mounts
+   with `fileManager.mountArchive modern_menu_client.zip ModernMenu`. The build writes this zip beside
+   `BF2.exe`; its files sit at the zip root.
+
+A changed loose file is loaded again within one second (live reload). Zip files are not watched.
+`openbf2.menu.zipOnly 1` ignores every loose folder; a mod owner sets it in
+`mods/<mod>/settings/openbf2-clientsettings.con`. The log says where each page came from.
+Extra fonts (`ModernMenu/fonts/*.ttf`) and `background.mp4/.wmv` are read from loose folders only. Images: png, jpg, tga, dds, from the page folder, or
 `game:<path>` for a file of the game and its archives (for example
 `game:Menu/External/FlashMenu/images/ranks/front/rank_3.png`).
 
@@ -135,4 +147,32 @@ Not supported by the renderer: clip masks (rounded clipping), layers, filters an
 
 - `ModernMenuPlay.cpp`: games on this computer (create game, instant battle), the command line's join
   or host request, disconnect reasons and the loading screen's texts.
-- `Code/Tests/ModernMenu/run-journeys.cmd`: [TEMP] user journeys through the pages, outside the game.
+- `Code/Tests/ModernMenu/`: user journeys through the pages, run outside the game with mock data.
+
+## Architecture
+
+- The game thread calls the menu through `ModernMenuBridge.cpp` in place of the Flash host. The bridge
+  owns the page files, the settings and the engine calls.
+- `ModernMenuUi.h` is the only border between the engine (C++14) and RmlUi (C++17). The engine side
+  implements `Backend`; `ModernMenuUi.cpp` holds the documents and the commands.
+- Drawing: `ModernMenuRenderer.*` is an `Rml::RenderInterface` for Direct3D 9 (fixed function). It uses
+  the game's own device, which `RendDX9.dll` exports (`ModernMenuDevice.cpp`).
+- Files: `PageFiles` in `ModernMenuUi.cpp` is the RmlUi file interface (order above). Pictures and
+  game text come from the game's own file system (`game:<path>`): the menu does not ship EA's files.
+  Fonts are made at run time from the outlines in the retail `mainMenu.swf`.
+- Libraries: RmlUi 6.3 (MIT) and FreeType 2.14.3 (FreeType License), both under `Code/BF2/External/`
+  with their licence files; see `Code/BF2/External/README.md`.
+
+## Known gaps
+
+From the comparison with the retail Flash menu (the full list is in the project's visual-parity notes):
+no Play Now button (Join and Disconnect are own buttons); PunkBuster is only a notice; the rent-server
+dialog only logs; no Forgot-password and Falcon pages; Compare shows the player that was clicked;
+awards only of the running mod; no jump to a typed rank; no briefing tab or round table at the end of a round.
+Status: built for x86 and x64 and tested with the journeys outside the game; not fully tested in
+a running game.
+
+## Later requirement
+
+The menu draws in a centred 4:3 area (letterbox). This is temporary. It must later fill any aspect
+ratio (4:3, 16:10, 16:9, 21:9, 32:9) and stay sharp at any resolution up to 4K.

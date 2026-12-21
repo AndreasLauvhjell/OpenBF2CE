@@ -1,14 +1,20 @@
 # OpenBF2
 
-## Branch: ce/feature/modern-menu-rmlui
+Modern menu docs: [modding tutorial](docs/modern-menu-modding.md) · [menu README](Code/BF2/Menu/Modern/README.md)
 
-This branch can draw the main menu, loading and end-of-round screens with RmlUi instead of Flash.
-The switch is `openbf2.menu.modern 0` (default, Flash menu) or `1` (new menu). Put it in
-`mods/<mod>/settings/openbf2-clientsettings.con`, or type it in the console. The new menu has profiles,
-a server list with search, filters, details and favourites, settings, key bindings, statistics with
-pictures, leaderboard, demos and mods. The engine has no friends list, so the new menu has none.
-The menu also opens without the retail 2 s and 3 s waits (`openbf2.menu.openDelay`, `closeDelay`). Requires: no other branch.
-See `Code/BF2/Menu/Modern/README.md`.
+## Branch: experimental/ce/feature/menu-rmlgui-rewrite
+
+This branch is an experiment. It is based on the kr4uzi fork and needs no other branch. It draws the
+main menu, loading and end-of-round screens with RmlUi (Direct3D 9) instead of Flash, and it looks as
+close to the retail menu as possible. The new menu has profiles, a server list with search, filters,
+details and favourites, settings, key bindings, statistics with pictures, leaderboard, demos and mods.
+Build the client as usual; the build copies the pages beside `BF2.exe` and packs `modern_menu_client.zip`.
+Turn it on with `openbf2.menu.modern 1` (default 0 = Flash menu) in
+`mods/<mod>/settings/openbf2-clientsettings.con` or in the console.
+Other switches: `openbf2.menu.zipOnly` (read the pages only from a mounted zip), `openbf2.menu.leaderboardScroll`,
+`openbf2.menu.openDelay`, `openbf2.menu.closeDelay` (the menu opens without the retail 2 s and 3 s waits)
+and `openbf2.menu.creditsPhotoSeconds`. Status: tested outside the game with scripted user journeys; not
+yet fully tested in a running game.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
