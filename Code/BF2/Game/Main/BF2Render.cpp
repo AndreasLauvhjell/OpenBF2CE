@@ -37,6 +37,9 @@
 #include "../../Physics/CollisionManager.h"
 
 #include "../../Physics/WaterTime.h"          // [CHOSEN, not recovered] shared-tick wind gusts
+#include "../../Physics/WaterWaves.h"         // [CHOSEN, not recovered] wave constants for the water shader
+#include "../../Physics/HeightmapCluster.h"
+#include "../../Core/ClassManager.h"
 #include "WaterRenderLink.h"                   // [CHOSEN, not recovered] water values to RendDX9
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
@@ -102,6 +105,46 @@ void publishWaterWindGust()
         return;
     water_link::writeFloat("water.windGustFactor", gust);
     g_waterGustPublished = gust;
+}
+
+// [CHOSEN, not recovered] openbf2.water.waves with openbf2.water.shader: hands the wave constants of the physics
+// wave set (shore fade taken at the camera, smoothed) to openbf2.water.shaderWaveData as one text line per frame.
+// One final all-zero line is sent when the waves are switched off.
+bool        g_waterWavesActive = false;
+float       g_waterFade = 1.0f;
+std::string g_waterWaveText;
+void publishWaterWaves(const float* cameraPosition)
+{
+    const bool on = world::water_waves::enabled();
+    if (!on && !g_waterWavesActive)
+        return;
+    world::water_waves::ShaderData data;
+    data.count = 0;
+    for (int i = 0; i < world::water_waves::kMaxWaves; ++i)
+    {
+        data.a[i][0] = data.a[i][1] = data.a[i][2] = data.a[i][3] = 0.0f;
+        data.b[i][0] = data.b[i][1] = 0.0f;
+    }
+    if (on)
+    {
+        world::IHeightmapCluster* const cluster =
+            static_cast<world::IHeightmapCluster*>(classManager->getSingleton(std::string("HeightmapCluster")));
+        world::water_waves::shaderData(cluster, cameraPosition[0], cameraPosition[2], data);
+        if (data.fade >= 0.0f)
+            g_waterFade += (data.fade - g_waterFade) * 0.05f;   // [CHOSEN] smooth: the camera crosses shores
+    }
+    char text[768];
+    int n = std::sprintf(text, "%d", data.count);
+    for (int i = 0; i < world::water_waves::kMaxWaves; ++i)
+    {
+        n += std::sprintf(text + n, " %.9g %.9g %.9g %.9g", data.a[i][0], data.a[i][1], data.a[i][2], data.a[i][3]);
+        n += std::sprintf(text + n, " %.9g %.9g", data.b[i][0] * g_waterFade, data.b[i][1] * g_waterFade);
+    }
+    g_waterWavesActive = on;
+    if (g_waterWaveText == text)
+        return;
+    g_waterWaveText = text;
+    water_link::writeText("water.shaderWaveData", text);
 }
 
 // Pauses or resumes VTune around repeated demo-frame rendering: ds:0x9A5C6C (profilerClient, set
@@ -355,6 +398,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     }
 
     publishWaterWindGust();
+    if (world::water_waves::enabled() || g_waterWavesActive)
+        publishWaterWaves(m_renderer->getRenderView()->getInverseViewMatrixPtr()->m + 12);   // camera position
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4

@@ -134,9 +134,9 @@ void  setEnabled(bool on)
     if (on && !g_enabled)
     {
         std::fprintf(stderr,
-            "[openbf2.water.waves] ON: physics now sees Gerstner waves, but the shipped water shader does not move the "
-            "visible surface. Physics and picture disagree until the water shader override exists "
-            "(real-water-plan.md, step 4).\n");
+            "[openbf2.water.waves] ON: physics now sees Gerstner waves. The visible surface moves only with "
+            "openbf2.water.shader 1 (and the openbf2_waterbase.fx file in the mod's shaders folder); with "
+            "openbf2.water.shader 0 physics and picture disagree.\n");
         std::fflush(stderr);
     }
     g_enabled = on;
@@ -242,6 +242,43 @@ double heightOffset(const WaveSet& set, double x, double z, double timeSeconds, 
                 * sinD(w.k * (w.dirX * x0 + w.dirZ * z0) - w.omega * timeSeconds + w.phase);
     }
     return height;
+}
+
+bool shaderData(const IHeightmapCluster* cluster, float x, float z, ShaderData& out)
+{
+    out.count = 0;
+    out.fade = -1.0f;
+    for (int i = 0; i < kMaxWaves; ++i)
+    {
+        out.a[i][0] = out.a[i][1] = out.a[i][2] = out.a[i][3] = 0.0f;
+        out.b[i][0] = out.b[i][1] = 0.0f;
+    }
+    if (!g_enabled)
+        return false;
+    if (cluster)
+    {
+        const float still = cluster->getWaterLevelInWorldCoords(x, z);
+        if (still > -9000.0f)
+            out.fade = fadeAt(cluster, x, z, still);
+    }
+    const Vec3 wind = physics_wind::globalWind();
+    WaveSet set;
+    buildWaveSet(set, wind.x, wind.z);
+    const double t = water_time::now();
+    out.count = set.count;
+    for (int i = 0; i < set.count; ++i)
+    {
+        const Wave& w = set.wave[i];
+        double phi = w.phase - w.omega * t;
+        phi -= kTwoPi * std::floor(phi * (1.0 / kTwoPi) + 0.5);
+        out.a[i][0] = static_cast<float>(w.dirX);
+        out.a[i][1] = static_cast<float>(w.dirZ);
+        out.a[i][2] = static_cast<float>(w.k);
+        out.a[i][3] = static_cast<float>(phi);
+        out.b[i][0] = static_cast<float>(w.amplitude);
+        out.b[i][1] = static_cast<float>(w.horizontal);
+    }
+    return true;
 }
 
 void invalidateCache()

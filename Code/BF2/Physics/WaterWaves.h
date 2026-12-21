@@ -78,6 +78,20 @@ double sinD(double radians);
 // when there is no water at the point, and in the cases the fade removes (land, shallow water, small lakes).
 float level(const IHeightmapCluster* cluster, float x, float z);
 
+// Wave constants for the water vertex shader (openbf2_waterbase.fx), from the SAME wave set, wind and shared
+// tick as level(). a[i] = (dirX, dirZ, k, phi) with phi = phase - omega*t reduced to -pi..pi in double precision;
+// b[i] = (amplitude, horizontal displacement) at full size. fade is the shore/open-water factor at the given
+// point (the camera), or -1 when there is no water there (then the caller keeps its last value).
+// Returns false and count 0 while waves are off.
+struct ShaderData
+{
+    int   count;
+    float fade;
+    float a[kMaxWaves][4];
+    float b[kMaxWaves][2];
+};
+bool shaderData(const IHeightmapCluster* cluster, float x, float z, ShaderData& out);
+
 // Forget cached open-water factors. Call after the water grid or the sea level changes.
 void invalidateCache();
 
