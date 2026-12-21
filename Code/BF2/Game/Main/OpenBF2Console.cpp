@@ -1691,8 +1691,6 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("debug.perfLog", bool, true, ::dice::hfe::perflog0
 // objects. Default 1.
 BF2_CONSOLE_PROPERTY_FN_NAMED("debug.perfData", bool, true, ::dice::hfe::perfdata003::get(),
                               ::dice::hfe::perfdata003::set, kOpenBf2ConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
-                              ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
 // openbf2.ragdoll.* 0/1 - [CHOSEN, not recovered] switches of the ragdoll changes
 // (Animation/BoneAnimation/RagDollSettings.h): fixes = all of them, step1 = calm start, step2 = anatomy,
 // then one per change. On an OpenBF2 server its openbf2.sv.ragdoll.* switches count instead
