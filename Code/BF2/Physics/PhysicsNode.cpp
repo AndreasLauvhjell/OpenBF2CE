@@ -12,6 +12,7 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/IObjectTemplate.h"          // getClassID / queryImplementation (updatePhysics)
 #include "../Math/LocalBoundingBox.h"                  // the lod-1 box (drag, gravity compensation)
+#include "RestContactSettings.h"                      // [CHOSEN] client gravity-compensation cap
 #include "BasicPhysicsSystem.h"                        // basicPhysicsSystem - getGravity / getWind
 #include "ICollisionMesh.h"                            // hasLod / getBoundingBox
 #include "../Core/Debug.h"                             // getInverseInertia's abort
@@ -1307,10 +1308,22 @@ bool PhysicsNode::getShouldGravityCompensateOnContact() const
     }
     return m_gravityCompensateOnContact>0;
 #else
+#if !DEDICATED
+    // [CHOSEN, not recovered] Client: the cache holds result | (generation << 1). Generation 0 is the
+    // retail encoding (plain 0 / 1); a setting change moves to another generation and recomputes.
+    const rest_contact_settings::State& rcs = rest_contact_settings::state();
+    const int generation = rcs.enabled ? rcs.generation : 0;
+    const float cap = rcs.enabled ? rcs.size : rest_contact_settings::kRetailGravityCompSize;
+    if (m_gravityCompensateOnContact >= 0 && (m_gravityCompensateOnContact >> 1) != generation)
+        const_cast<PhysicsNode*>(this)->m_gravityCompensateOnContact = -1;
+#else
+    const int generation = 0;
+    const float cap = *g_gravityCompSize;
+#endif
     if (m_gravityCompensateOnContact < 0)
     {
         PhysicsNode* self = const_cast<PhysicsNode*>(this);
-        self->m_gravityCompensateOnContact = 0;
+        self->m_gravityCompensateOnContact = generation << 1;
         IObject* object = self->getObject();                                         // +0x2C
         IObject* root = getRootParent(object);
         if (root == object && !root->queryInterface(IID_IPlayerControlObject))
@@ -1321,12 +1334,11 @@ bool PhysicsNode::getShouldGravityCompensateOnContact() const
                 static_cast<ICollisionMesh*>(L::collisionMesh(object))->getBoundingBox(1)));   // +0x40 -> slot 22
             if (box->m_derivedDataDirty)                                             // +0x20
                 box->calcRadius();
-            const float cap = *g_gravityCompSize;
             if (!(cap <= box->m_size.x) && !(cap <= box->m_size.y) && !(cap <= box->m_size.z))   // +0x24
-                self->m_gravityCompensateOnContact = 1;
+                self->m_gravityCompensateOnContact = (generation << 1) | 1;
         }
     }
-    return m_gravityCompensateOnContact > 0;
+    return (m_gravityCompensateOnContact & 1) != 0;
 #endif
 }
 

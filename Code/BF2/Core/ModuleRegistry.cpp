@@ -49,6 +49,7 @@ std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleG
 std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.con binding
 std::list<ConsoleObject*>& localProfileConsoleObjects();    // Game/Module.cpp, the Profile.con object
 std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/Module.cpp, the five profile-file objects
+std::list<ConsoleObject*>& openBf2RestContactConsoleObjects(); // Game/Main/OpenBF2RestContactConsole.cpp [CHOSEN, not recovered]
 #endif
 std::list<ConsoleObject*>& openBf2PortholeConsoleObjects(); // Game/Main/OpenBF2PortholeConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
@@ -1051,6 +1052,10 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(openBf2PhysicsConsoleObjects());
 #endif
     consoleObjects()->registerConsoleObjects(openBf2PortholeConsoleObjects());   // [CHOSEN, not recovered]
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.physics.restGravityComp* settings, client only.
+    consoleObjects()->registerConsoleObjects(openBf2RestContactConsoleObjects());
+#endif
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1080,6 +1085,9 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2PhysicsConsoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(openBf2PortholeConsoleObjects());
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2RestContactConsoleObjects());
+#endif
     return true;
 }
 
