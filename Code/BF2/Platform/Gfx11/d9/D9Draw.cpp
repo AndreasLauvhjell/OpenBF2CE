@@ -458,7 +458,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (!ps) ps = fixedPixel();
     if (!vs || !ps) { ++perf.dropShader; return false; }
 
-    {   // [TEMP dx alpha] one line per distinct alpha/blend/depth state combination, RETIRE-WHEN RW-undergrowth-dx11
+    static const bool traceStates = std::getenv("BF2_DX_TRACE") != nullptr; // the [TEMP dx alpha] logs cost a set lookup and a string per draw
+    if (traceStates) {   // [TEMP dx alpha] one line per distinct alpha/blend/depth state combination, RETIRE-WHEN RW-undergrowth-dx11
         static std::set<unsigned long long> seen;
         const unsigned long long key = (rs[D3DRS_ALPHATESTENABLE] ? 1ull : 0) | (unsigned long long(rs[D3DRS_ALPHAFUNC] & 15) << 1) |
                                        (unsigned long long(rs[D3DRS_ALPHAREF] & 255) << 5) | (rs[D3DRS_ALPHABLENDENABLE] ? 1ull << 13 : 0) |
@@ -524,7 +525,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             // (device hung, 2026-12-21, cause not found); there they keep the old reading (integer bits, read as 0). The
             // positions and texture coordinates of trees, grass and undergrowth are converted on D3D12 too.
             // BF2_DX12_CONVERT=all converts those as well (debugging).
-            const char* convertMode = std::getenv("BF2_DX12_CONVERT");
+            static const char* const convertMode = std::getenv("BF2_DX12_CONVERT");
             if (d3d12 && !(convertMode && convertMode[0] == 'a') &&
                 (element->Type == D3DDECLTYPE_UBYTE4 || element->Usage == D3DDECLUSAGE_BLENDINDICES)) integer = false;
             static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
@@ -540,7 +541,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         }
         d.elements.push_back(out);
     }
-    {   // [TEMP dx alpha] distinct vertex input layouts: semantic/index:format@stream+offset (stride), RETIRE-WHEN RW-undergrowth-dx11
+    if (traceStates) {   // [TEMP dx alpha] distinct vertex input layouts: semantic/index:format@stream+offset (stride), RETIRE-WHEN RW-undergrowth-dx11
         std::string text;
         for (const bf2rhi::VertexElement& e : d.elements) {
             char one[96];
