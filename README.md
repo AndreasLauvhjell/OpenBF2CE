@@ -1,8 +1,13 @@
 # OpenBF2
 
-> **Bipod deploy (this branch):** rest the bipod on a sill, ledge or the ground, with the stationary
-> machine gun body in third person. **[Tutorial and every switch, property and variable](docs/bipod-deploy.md)**
-> | [find a weapon's bipod foot from its model](tools/bipod-geometry/README.md)
+## Bipod deploy branch
+
+This branch adds a bipod deploy feature for machine guns and sniper rifles. Press aim at a sill, ledge, wall or the ground and the weapon deploys: the view zooms and stays inside a yaw and pitch arc, and the weapon snaps to the edge. Where the bipod cannot stand, the gun itself rests on the support. In third person the soldier uses the stationary machine gun animation, with the feet on the ground and the hands on the gun. Prone, pushing past the arc plays the turn animation, and other players see it. Crouched, you can release the crouch key and duck into cover. Every part has a live switch for the server console (`openbf2.sv.bipod.*`) and the client console (`openbf2.bipod.*`), and per-weapon properties (`ObjectTemplate.bipod.*`).
+
+- **[Bipod deploy: tutorial and every switch, property and variable](docs/bipod-deploy.md)**
+- [Find a weapon's bipod foot from its model](tools/bipod-geometry/README.md) (`tools/bipod-geometry/bipodgeo.py`)
+
+---
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
