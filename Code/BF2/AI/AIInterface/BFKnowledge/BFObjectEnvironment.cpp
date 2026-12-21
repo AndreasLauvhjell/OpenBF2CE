@@ -48,7 +48,10 @@
 #include "../../../Physics/IPhysicsNode.h"                             // isAsleep
 #include "../../../Physics/Material.h"
 #include "../../../Scene/Object/ObjectPredicator.h"
+#include "../../../Game/Objects/Game/PortholeSeat.h"       // [CHOSEN, not recovered] isInPortholeSightArc
+#include "../../../Game/Objects/Game/PortholeSettings.h"
 #include <cfloat>
+#include <algorithm>
 
 namespace dice {
 namespace hfe {
@@ -1575,6 +1578,36 @@ bool BFObjectEnvironment::hasOnlyInfantryCollMesh(world::IObject* object) const
     if (!collision || object->hasCollisionLod(1) || !object->hasCollisionLod(2))
         return false;
     return !collision->sameInstance(0, 2, 0, 3);
+}
+
+// [CHOSEN, not recovered] A porthole seat bot turns its view only inside the port's look limits, so
+// the sensing code's view frustum misses part of that sector. The sector is measured in the frame of
+// the seat's unused port camera, which is the frame the occupant is placed in.
+bool BFObjectEnvironment::isInPortholeSightArc(IAIObject* seat, IAIObject* target)
+{
+    world::IObject* const object = seat && target ? seat->getObject() : 0;
+    world::IPlayerControlObject* const pco = object
+        ? static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject))
+        : 0;
+    if (!pco || !pco->getPortholeCamera())
+        return false;
+    Vec3 low, high;
+    if (!world::getPortholeLookLimits(pco, low, high))
+        return false;
+
+    const Mat4& port = static_cast<world::IObject*>(
+        pco->getPortholeCamera()->queryInterface(world::IID_IObject))->getAbsoluteTransformation();
+    const Vec3& at = target->getPosition();
+    const float dx = at.x - port.m[12], dy = at.y - port.m[13], dz = at.z - port.m[14];
+    const float right = dx * port.m[0] + dy * port.m[1] + dz * port.m[2];
+    const float up = dx * port.m[4] + dy * port.m[5] + dz * port.m[6];
+    const float forward = dx * port.m[8] + dy * port.m[9] + dz * port.m[10];
+    const float yaw = std::atan2(right, forward) * 57.29578f;
+    const float pitch = std::atan2(up, std::sqrt(right * right + forward * forward)) * 57.29578f;
+    const bool inArc = forward > 0.0f
+        && std::fabs(yaw) <= std::max(std::fabs(low.x), std::fabs(high.x))
+        && std::fabs(pitch) <= std::max(std::fabs(low.y), std::fabs(high.y));
+    return porthole_settings::botSightArc() && inArc;
 }
 
 } // namespace ai

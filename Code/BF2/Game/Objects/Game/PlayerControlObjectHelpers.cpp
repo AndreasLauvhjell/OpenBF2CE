@@ -4,9 +4,14 @@
 #include "PlayerControlObject.h"
 #include "PlayerControlObjectUtils.h"
 #include "../../../Physics/SoldierContactArithmetic.h"
+#include "PortholeSeat.h"
 #include "../ICameraObject.h"
+#include "../Base/Camera.h"                             // porthole seats: changeSubGeometry
+#include "../RotationalBundleTemplate.h"            // the port camera's rotation limits
 
+#include <cctype>
 #include <list>
+#include <string>
 
 #include "../../../Core/Ids.h"
 #include "../ObjectLayoutAccess.h"                // the +0x2C sibling link and +0x14 template
@@ -346,6 +351,8 @@ void postInitCameras(IObject* root)
     for (std::map<int, IPlayerControlObject*>::iterator it = pcos.begin(); it != pcos.end(); ++it)
     {
         IPlayerControlObject* pcoInterface = it->second;
+        if (pcoInterface->getPortholeCamera())          // [CHOSEN, not recovered] no own cameras
+            continue;
         IObject* pcoObject = objectOf(pcoInterface);                      // ipco +0x0C qi(IID_IObject)
         std::map<int, ICameraObject*>* ownCameras = pcoInterface->getOwnCameras();   // +0x3C
         findCameras(pcoObject, pcoInterface->getPcoId(), *ownCameras);
@@ -652,6 +659,142 @@ IPlayerControlObject* BFfindEntryPoint(const Vec3& position, float radius, int t
     }
 
     return best ? best : alternate;
+}
+
+// [CHOSEN, not recovered] Porthole seats; the contracts are in PortholeSeat.h.
+namespace {
+
+std::string lowerCase(const std::string& text)
+{
+    std::string lower(text);
+    for (std::string::size_type i = 0; i < lower.size(); ++i)
+        lower[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(lower[i])));
+    return lower;
+}
+
+bool isFiringPortName(const std::string& name)
+{
+    return lowerCase(name).find("firingport") != std::string::npos;
+}
+
+// Caps on the port camera's rotation range, by the template name of the vehicle (lower case).
+// The LAV-25's port cameras allow 35 and 25 degrees, but its ports are as narrow as the BTR-90's,
+// so aim beyond 30 and 20 degrees points into the hull.
+struct PortholeLimitCap
+{
+    const char* vehicle;
+    float yaw;
+    float pitch;
+};
+const PortholeLimitCap kPortholeLimitCaps[] = { { "usapc_lav25", 30.0f, 20.0f } };
+
+// Walks a seat's parts, stopping at nested positions. Returns false at the first other weapon.
+bool scanPortholeParts(IObject* part, ICameraObject*& camera, int& portGuns)
+{
+    if (pcoOf(part))
+        return true;
+    if (part->queryInterface(IID_IWeaponObject))
+    {
+        if (!isFiringPortName(part->getTemplate()->getName()))
+            return false;
+        ++portGuns;
+        return true;
+    }
+    if (!camera && part->getTemplate()->getClassID() == CID_CameraTemplate)
+        camera = cameraOf(part);
+    for (IObject* child = childOf(part); child; child = siblingOf(child))
+    {
+        if (!scanPortholeParts(child, camera, portGuns))
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+
+ICameraObject* findPortholeCamera(IObject* seat)
+{
+    if (!seat || !seat->getParent() || !DefaultPortholeCompTemplate::isAnyLoaded())
+        return 0;
+    ICameraObject* camera = 0;
+    int portGuns = 0;
+    for (IObject* child = childOf(seat); child; child = siblingOf(child))
+    {
+        if (!scanPortholeParts(child, camera, portGuns))
+            return 0;
+    }
+    return portGuns > 0 ? camera : 0;
+}
+
+Mat4 getPortholeSoldierTransform(const IPlayerControlObject* seat, const Vec3& eye)
+{
+    const IObject* const seatObject =
+        static_cast<const IObject*>(seat->queryInterface(IID_IObject));
+    IObject* const camera = static_cast<IObject*>(
+        seat->getPortholeCamera()->queryInterface(IID_IObject));
+
+    // The camera relative to the seat, through any gun base between them.
+    Mat4 transform = camera->getRelativeTransformation();
+    for (IObject* part = camera->getParent(); part && part != seatObject; part = part->getParent())
+    {
+        Mat4 combined = Mat4::getIdentity();
+        combined.mult(transform, part->getRelativeTransformation());
+        transform = combined;
+    }
+
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        transform.m[12 + axis] -= eye.x * transform.m[axis] + eye.y * transform.m[4 + axis]
+                                + eye.z * transform.m[8 + axis];
+    }
+    return transform;
+}
+
+#if !DEDICATED
+void updatePortholeGeometry(const IPlayerControlObject* seat, bool inside)
+{
+    // One local player, so one remembered state. It is cleared whenever the soldier is in no
+    // porthole seat, so every new stay applies its view once.
+    static const IPlayerControlObject* shownSeat = 0;
+    static bool shownInside = true;
+    if (seat && (seat != shownSeat || inside != shownInside))
+        static_cast<Camera*>(seat->getPortholeCamera())->changeSubGeometry(0, inside ? 2 : 3);
+    shownSeat = seat;
+    shownInside = inside;
+}
+#endif
+
+bool getPortholeLookLimits(const IPlayerControlObject* seat, Vec3& minRotation, Vec3& maxRotation)
+{
+    IObject* const camera = static_cast<IObject*>(
+        seat->getPortholeCamera()->queryInterface(IID_IObject));
+    const IObjectTemplate* const cameraTemplate = camera->getTemplate();
+    if (!const_cast<IObjectTemplate*>(cameraTemplate)
+             ->queryImplementation(CID_RotationalBundleTemplate))
+        return false;
+
+    const RotationalBundleTemplate* const rotation =
+        static_cast<const RotationalBundleTemplate*>(cameraTemplate);
+    minRotation = rotation->m_minRotation;
+    maxRotation = rotation->m_maxRotation;
+
+    // [CHOSEN, not recovered] Per-vehicle caps, see kPortholeLimitCaps.
+    const IObject* const vehicle = getRootParent(camera);
+    if (vehicle && vehicle->getTemplate())
+    {
+        const std::string name = lowerCase(vehicle->getTemplate()->getName());
+        for (unsigned int i = 0; i < sizeof(kPortholeLimitCaps) / sizeof(kPortholeLimitCaps[0]); ++i)
+        {
+            const PortholeLimitCap& cap = kPortholeLimitCaps[i];
+            if (name != cap.vehicle)
+                continue;
+            if (minRotation.x < -cap.yaw)   minRotation.x = -cap.yaw;
+            if (maxRotation.x > cap.yaw)    maxRotation.x = cap.yaw;
+            if (minRotation.y < -cap.pitch) minRotation.y = -cap.pitch;
+            if (maxRotation.y > cap.pitch)  maxRotation.y = cap.pitch;
+        }
+    }
+    return true;
 }
 
 } // namespace world

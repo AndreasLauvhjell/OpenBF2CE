@@ -370,6 +370,9 @@ const unsigned int CID_LightSource                          = 50378;
 extern const unsigned int IID_IObjectTemplateComponent;
 const unsigned int CID_IkTemplateComponent                  = 50380;
 const unsigned int IID_IIkTemplateComponent                 = 50381;
+// [CHOSEN, not recovered] porthole seats: the weapon component DefaultPortholeComp
+const unsigned int CID_DefaultPortholeCompTemplate          = 38196;
+const unsigned int IID_IPortholeCompTemplate                = 50596;
 const unsigned int CID_SpriteParticleSystem                 = 50382;
 const unsigned int CID_MeshParticleSystem                   = 50383;
 const unsigned int CID_DestroyableObjectTemplate            = 50384;

@@ -91,6 +91,7 @@
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
+#include "PortholeSeat.h"                        // [CHOSEN, not recovered] porthole seats
 
 namespace dice {
 namespace hfe {
@@ -1591,6 +1592,81 @@ IObject* Soldier::getWeaponFromIndex(int index) const
     return 0;
 }
 
+// [CHOSEN, not recovered] Contract at the declaration.
+void Soldier::selectPortholeWeapon()
+{
+    // Taking over a bot's seat resolves the bot's cameras in onEnter, which stows the weapon as
+    // for a seat with its own camera. A porthole occupant is armed.
+    if (m_byte38D)
+    {
+        m_byte38D = false;
+        updateWeaponIsActiveState();
+    }
+
+    if (hasHandWeaponActive() && isPortholeWeapon(getWeaponFromIndex(m_activeItemIndex)))
+        return;
+
+    // the primary weapon, then the pistol, then whatever else carries the component
+    static const int preferred[] = { 3, 2, 1, 4, 5, 6, 7, 8, 9 };
+    for (unsigned int i = 0; i < sizeof(preferred) / sizeof(preferred[0]); ++i)
+    {
+        IObject* const weapon = getWeaponFromIndex(preferred[i]);
+        if (!isPortholeWeapon(weapon))
+            continue;
+        setActiveWeapon(weapon, 0);
+        if (m_activeItemIndex == preferred[i])
+            return;
+    }
+
+    m_byte38D = true;               // stowed, as in a seat with its own camera; onExit clears it
+    updateWeaponIsActiveState();
+}
+
+// [CHOSEN, not recovered] Contract at the declaration.
+void Soldier::placePortholeWeapon(IObject* weapon)
+{
+    if (!weapon || m_characterMode != 1 || !getPortholeSeatOf(this))
+        return;
+    const DefaultPortholeCompTemplate* const porthole = getPortholeComp(weapon);
+    if (!porthole)
+        return;
+
+    IObject* muzzle = 0;
+    for (IObject* child = const_cast<IObject*>(weapon->getChild()); child && !muzzle;
+         child = child->getSibling())
+    {
+        if (child->getTemplate()->getName().compare(0, 6, "e_muzz") == 0)
+            muzzle = child;
+    }
+    if (!muzzle)
+        return;
+
+    Mat4 pitch = Mat4::getIdentity();
+    setRotateXDeg(pitch, m_lookUpDownAngle);
+    Mat4 yaw = Mat4::getIdentity();
+    setRotateYDeg(yaw, m_lookLeftRightAngle);
+    Mat4 held = Mat4::getIdentity();
+    held.rotMult(pitch, yaw);                    // the aim, in the soldier's frame
+
+    // The muzzle stays on one point of the port: straight out from the pivot of
+    // updateCameraTransformation, whatever the aim. Only the direction of the weapon, and with it
+    // the cone of its muzzle effects, follows the aim.
+    // A seat may move this point (porthole.flashOffset on the seat template) without moving the
+    // eye: the soldier's frame here is the port camera's frame.
+    const Vec3& eye = getPoseCameraPosition(1);
+    const DefaultPortholeCompTemplate* const seat = getPortholeSeatComp(getPortholeSeatOf(this));
+    const Vec3 zero = { 0.0f, 0.0f, 0.0f };
+    const Vec3& shift = seat ? seat->getFlashOffset() : zero;
+    const Vec3 point = { eye.x + shift.x, eye.y + shift.y,
+                         eye.z + porthole->getPivotDistance() + porthole->getFlashDistance()
+                             + shift.z };
+    const Vec3& offset = muzzle->getRelativePosition();
+    held.m[12] = point.x - (offset.x * held.m[0] + offset.y * held.m[4] + offset.z * held.m[8]);
+    held.m[13] = point.y - (offset.x * held.m[1] + offset.y * held.m[5] + offset.z * held.m[9]);
+    held.m[14] = point.z - (offset.x * held.m[2] + offset.y * held.m[6] + offset.z * held.m[10]);
+    weapon->setRelativeTransformation(held);
+}
+
 // . "Previous" is a two-slot preference, not a history: weapon1 if it is still selectable,
 // weapon2 otherwise. Retail dispatches GenericFireArm::isSelectable through the object's primary
 // vtable, so keep that direct product-class call rather than reducing it to a template flag.
@@ -2383,6 +2459,22 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         }
     }
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] A porthole occupant is inside the hull: draw it only for the local
+    // player's own first-person view.
+    IPlayer* const viewer = playerManager->getLocalHumanPlayer();
+    const IPlayerControlObject* const portholeSeat = viewer ? getPortholeSeatOf(this) : 0;
+    const bool ownPortholeView = isLocalPlayersSoldier && viewer && viewer->hasFirstPersonView();
+    if (portholeSeat && !ownPortholeView)
+    {
+        updateFlags(0, 2);
+        poseHeld = true;
+    }
+    // The view key acts on the soldier's camera, which does not switch the vehicle's geometry.
+    if (isLocalPlayersSoldier && viewer)
+        updatePortholeGeometry(portholeSeat, ownPortholeView && !viewer->getFreeCameraEnabled());
+#endif
+
     if (!poseHeld)
         updateFlags(2, 0);
 
@@ -2653,6 +2745,12 @@ bool Soldier::enableItem(char index)
         return false;
     if (index == -1)
         return true;
+
+    // [CHOSEN, not recovered] A porthole occupant may hold only weapons with DefaultPortholeComp.
+    if (getPortholeSeatOf(this) && !isPortholeWeapon(getWeaponFromIndex(index)))
+    {
+        return false;
+    }
 
     const int previousActive = m_activeItemIndex;
     if (index == m_activeItemIndex)
@@ -4001,6 +4099,14 @@ void Soldier::updateTransformation()
     if (m_ragDoll)
         return;                                              // the ragdoll owns the transform
 
+    // [CHOSEN, not recovered] A porthole occupant is placed behind the port, not by facing.
+    if (const IPlayerControlObject* const porthole = getPortholeSeatOf(this))
+    {
+        setRelativeTransformation(
+            getPortholeSoldierTransform(porthole, getPoseCameraPosition(1)));
+        return;
+    }
+
     Mat4 yaw = Mat4::getIdentity();
     setRotateYDeg(yaw, m_facingDegrees);                     // +0x1F0 [FRONTIER]
 
@@ -4205,6 +4311,16 @@ void Soldier::updateCameraTransformation()
     if (m_lookUpDownAngle < -g_lookAngleLimits[1])         m_lookUpDownAngle = -g_lookAngleLimits[1];
     else if (m_lookUpDownAngle > g_lookAngleLimits[1])     m_lookUpDownAngle =  g_lookAngleLimits[1];
 
+    // [CHOSEN, not recovered] A porthole seat also limits both angles to the port camera's range.
+    Vec3 portMin, portMax;
+    const IPlayerControlObject* const porthole = getPortholeSeatOf(this);
+    const bool portLimited = porthole && getPortholeLookLimits(porthole, portMin, portMax);
+    if (portLimited)
+    {
+        m_lookLeftRightAngle = std::max(portMin.x, std::min(portMax.x, m_lookLeftRightAngle));
+        m_lookUpDownAngle = std::max(portMin.y, std::min(portMax.y, m_lookUpDownAngle));
+    }
+
     // the per-tick deltas ride on top of the stored angles
     float yaw   = m_cameraYaw + m_lookLeftRightAngle;                    // +0x210
 #if DEDICATED && !defined(_MSC_VER)
@@ -4218,8 +4334,14 @@ void Soldier::updateCameraTransformation()
     else if (pitch > g_lookAngleLimits[1]) pitch =  g_lookAngleLimits[1];
 #endif
 
+    if (portLimited)                    // [CHOSEN, not recovered] recoil stays inside it too
+    {
+        yaw = std::max(portMin.x, std::min(portMax.x, yaw));
+        pitch = std::max(portMin.y, std::min(portMax.y, pitch));
+    }
+
     // a ridden vehicle keeps the yaw inside its own limits
-    IObject* vehicle = getUsedVehicle();
+    IObject* vehicle = portLimited ? 0 : getUsedVehicle();
     if (vehicle)
     {
         IPlayerControlObjectTemplate* pcoTemplate =
@@ -4295,6 +4417,19 @@ void Soldier::updateCameraTransformation()
     out.m[13] = here.y + (target.y - here.y) * follow;
     out.m[14] = here.z + (target.z - here.z) * follow;
 #endif
+
+    // [CHOSEN, not recovered] A porthole occupant aims about a pivot in the port, ahead of the
+    // straight-ahead eye: the eye goes back from the pivot along the view direction. The weapon
+    // stays centred on the port and every shot passes through the pivot.
+    if (porthole)
+    {
+        const DefaultPortholeCompTemplate* const held =
+            getPortholeComp(getWeaponFromIndex(m_activeItemIndex));
+        const float pivot = held ? held->getPivotDistance() : 0.0f;
+        out.m[12] = target.x - pivot * out.m[8];
+        out.m[13] = target.y - pivot * out.m[9];
+        out.m[14] = target.z + pivot - pivot * out.m[10];
+    }
 
     cameraObject->setRelativeTransformation(out);            // slot 59
 }
@@ -4519,6 +4654,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 
     float appliedYaw = yawDelta;
     const float lookLimit = g_lookAngleLimits[0];
+    const float lookBefore = m_lookLeftRightAngle;           // [CHOSEN, not recovered] porthole
 
     // Moving drives the body immediately and transfers an existing stationary side-look into the
     // restoration accumulator. Stationary input moves only the camera until the side limit is met.
@@ -4605,6 +4741,15 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     if (m_facingDegrees < vehicleYawMin)      m_facingDegrees = vehicleYawMin;
     else if (m_facingDegrees > vehicleYawMax) m_facingDegrees = vehicleYawMax;
 #endif
+
+    // [CHOSEN, not recovered] In a porthole seat the body is fixed to the port and the camera
+    // takes all of the yaw; updateCameraTransformation limits it.
+    if (getPortholeSeatOf(this))
+    {
+        m_lookLeftRightAngle = lookBefore + yawDelta;
+        m_float214 = 0.0f;
+        m_facingDegrees = 0.0f;
+    }
 
     updateCameraTransformation();
 

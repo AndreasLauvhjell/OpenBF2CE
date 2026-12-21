@@ -360,6 +360,10 @@ void BotSenses::see(const double& slice)
             Information* const information = informationManager->getInformation(object->getInformation(m_bot->getSide()));
             const float radius = object->getBoundingRadius();
             bool take = m_frustum->inside(object->getPosition(), radius);
+            // [CHOSEN, not recovered] A porthole seat bot also sees the whole port sector.
+            if (!equipment->isOfType(ITSoldier)
+                && environment->isInPortholeSightArc(equipment->getAIObject(), object))
+                take = true;
             if (!take)
             {
                 if (!equipment->isOfType(ITSoldier)
@@ -1332,6 +1336,9 @@ void BotSenses::updateSeeing(const double& slice)
             const float dz = position.z - eye.z;
             const float distSq = dz * dz + dy * dy + dx * dx;
             bool inView = false;
+            // [CHOSEN, not recovered] A porthole seat bot also sees the whole port sector.
+            const bool portSight =
+                !ownSoldier && environment->isInPortholeSightArc(equipment->getAIObject(), target);
             if (primary || soldier)
             {
                 inView = true;
@@ -1340,7 +1347,7 @@ void BotSenses::updateSeeing(const double& slice)
                     const float close = radius + radius + ownRadius3;
                     if (!ownSoldier || close * close < distSq)
                     {
-                        if (!m_frustum->inside(target->getPosition(), radius)
+                        if ((!portSight && !m_frustum->inside(target->getPosition(), radius))
                             || (information->getUnit() && information->getUnit()->getCullDistanceSqr() < distSq))
                             inView = false;
                     }

@@ -191,6 +191,14 @@ public:
     void  setIsSkyDiving(bool);
     IObject* getPreviousWeapon() const;
     IObject* getWeaponFromIndex(int) const;
+    // [CHOSEN, not recovered] Porthole seats: keeps a held porthole weapon (DefaultPortholeComp),
+    // else draws one, the primary weapon first, then the pistol, then any other slot. With none
+    // usable the held item is stowed.
+    void  selectPortholeWeapon();
+    // [CHOSEN, not recovered] Porthole seats, third person only: moves the hidden soldier's held
+    // weapon so that its muzzle stays on a fixed point just beyond the port and points along the
+    // aim. The weapon keeps its own effects. Does nothing for any other soldier or in first person.
+    void  placePortholeWeapon(IObject* weapon);
     void  sendMessageToItem(int, TemplateMessage, IPlayer*, bool);
     void  setHitByVehicleSpeed(const Vec3&);
     void  applyExplosionForce(const Vec3&);                   // SoldierAnimation.cpp

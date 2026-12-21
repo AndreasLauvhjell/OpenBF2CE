@@ -330,6 +330,14 @@ void AIObject::resetArmament()
     m_plugIns[AIOFArmament] = 0;
 }
 
+// [CHOSEN, not recovered] Porthole seats. borrowArmament overwrites the slot without releasing it
+// and the destructor deletes whatever it holds, so a seat that borrows must start without its own.
+void AIObject::removeOwnArmament()
+{
+    delete m_plugIns[AIOFArmament];
+    m_plugIns[AIOFArmament] = 0;
+}
+
 // plain slot reads (ELF getCover precedes getControlInfo in the text).
 IAIObjectArmament* AIObject::getArmament() const
 {

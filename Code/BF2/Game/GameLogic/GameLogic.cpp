@@ -118,6 +118,7 @@
 #include "../Common/GameEvent.h"               // PostRemoteEvent - the death broadcast (id 10)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getLastHitPlayer / the abandoned-soldier arm
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
+#include "../Objects/Game/PortholeSeat.h"      // [CHOSEN, not recovered] porthole seats
 #include <cmath>
 
 #include <list>
@@ -2764,6 +2765,14 @@ bool itemIndexSort(world::IObject* a, world::IObject* b)
     return ka < itemObjectGetItemIndex(ib);                                    // unchecked
 }
 
+// [CHOSEN, not recovered] A porthole occupant may only draw weapons with DefaultPortholeComp.
+// Weapon selection and cycling pass over everything else, so cycling does not stop on it.
+bool isBlockedPortholeWeapon(world::IPlayer* player, world::IObject* weapon)
+{
+    return weapon && world::getPortholeSeatOf(player->getDefaultVehicle())
+        && !world::isPortholeWeapon(weapon);
+}
+
 } // anonymous namespace
 
 // Selects matching item indices across all three weapon slots. Underwater selection
@@ -2793,6 +2802,8 @@ bool GameLogic::switchToWeaponFromIndex(world::IPlayerControlObject* pco, world:
                 weaponObject = static_cast<IBase*>((*it)->queryInterface(world::IID_IWeaponObject));
 
             if (!itemObject || itemObjectGetItemIndex(itemObject) != itemIndex)    // +0x30
+                continue;
+            if (isBlockedPortholeWeapon(player, *it))          // [CHOSEN, not recovered]
                 continue;
             if (!weaponObject || !weaponObjectIsSelectable(weaponObject))          // +0x14C
                 continue;
@@ -3009,7 +3020,8 @@ void GameLogic::selectWeapon(world::IPlayer* player, world::IObject* vehicle,
                         (*it)->queryInterface(world::IID_IWeaponObject));
 
                 if (candidate &&
-                    (weaponObjectIsSelectable(candidate) || specialToggle))     // +0x14C
+                    (weaponObjectIsSelectable(candidate) || specialToggle) &&   // +0x14C
+                    !isBlockedPortholeWeapon(player, *it))     // [CHOSEN, not recovered]
                 {
                     // Weapon cycling skips the gas mask and goggles; their dedicated keys select them.
                     const world::GenericFireArmTemplate* t =

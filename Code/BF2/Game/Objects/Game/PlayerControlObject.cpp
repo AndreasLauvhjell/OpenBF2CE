@@ -70,6 +70,11 @@
 #include "../../../AI/AIInterface/AIInstance.h"     // g_aiInstance - the ECAI notify gate
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"   // init()'s lock bracket, the revive's init()
 #include "RotationalBundle.h"                       // restore the exiting soldier camera's rotation
+// [CHOSEN, not recovered] porthole seats
+#include "PortholeSeat.h"
+#include "../Base/Camera.h"                         // changeSubGeometry
+#include "../../../AI/AIInterface/BFKnowledge/AIObject.h"           // removeOwnArmament
+#include "../../../AI/AIInterface/BFKnowledge/IAIObjectPlugIn.h"    // the occupant's armament
 
 namespace dice {
 namespace hfe {
@@ -208,6 +213,7 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     _dword210 = 0;
     m_seatParentObject = 0;
     m_activeAnimationSystem = 0;                 // +0x218
+    m_portholeCamera = 0;                        // [CHOSEN, not recovered]
     for (int i = 0; i < 9; ++i) m_vehicleMods[i] = 0;
     m_driverDecalObject = 0;                     // ELF 0x8196597 / client 0x5FA414 / PE 0x5979C4
     m_specialTogglePressed = false;
@@ -316,6 +322,13 @@ void PlayerControlObject::init()
 
     Bundle::init();
 
+    // [CHOSEN, not recovered] Porthole seats (PortholeSeat.h), decided from the finished parts.
+    // Their camera, gun and gun base are left unused below, and bots must borrow the occupant's
+    // armament there, so the seat keeps no armament of its own.
+    m_portholeCamera = findPortholeCamera(this);
+    if (m_portholeCamera && aiObject)
+        static_cast<hfe::ai::AIObject*>(aiObject)->removeOwnArmament();
+
     if (!getParent())
     {
         postInitPcoId(this);
@@ -343,8 +356,11 @@ void PlayerControlObject::init()
         }
     }
 
-    collectWeapons(static_cast<IPlayerControlObject*>(this));
-    findPlayerInputObjects(this, m_playerInputObjects, true);
+    if (!m_portholeCamera)                                       // [CHOSEN, not recovered]
+    {
+        collectWeapons(static_cast<IPlayerControlObject*>(this));
+        findPlayerInputObjects(this, m_playerInputObjects, true);
+    }
     for (std::list<IObject*>::iterator it = m_playerInputObjects.begin();
          it != m_playerInputObjects.end(); ++it)
     {
@@ -521,6 +537,8 @@ void PlayerControlObject::enableCachedObject()
     aiObjectCreate();                                            // bots-gated inside
     hfe::ai::IAIObject* const aiObject =
         static_cast<hfe::ai::IAIObject*>(m_aiObject);            // +0x34 read before Bundle's
+    if (m_portholeCamera && aiObject)                            // [CHOSEN, not recovered]
+        static_cast<hfe::ai::AIObject*>(aiObject)->removeOwnArmament();
     Bundle::enableCachedObject();
     findDriveWheels(&m_driveWheelFirst, &m_driveWheelSecond, this);      // +0x298 +0x29C
     if (aiObject)
@@ -535,6 +553,16 @@ inline void weaponObjectSetPlayer(void* w, IPlayer* player) { static_cast<IWeapo
 inline void weaponObjectEnableWeapon(void* w)               { static_cast<IWeaponObject*>(w)->enableWeapon(); }
 inline void weaponObjectDisableWeapon(void* w)              { static_cast<IWeaponObject*>(w)->disableWeapon(); }
 inline int  itemObjectGetItemIndex(void* i)                 { return static_cast<IItemObject*>(i)->getItemIndex(); }
+
+// [CHOSEN, not recovered] Porthole seats: rebuilds the soldier's bot armament, which holds only
+// the allowed weapons while the soldier sits in such a seat.
+void refreshBotArmament(IObject* soldier)
+{
+    hfe::ai::IAIObject* const bot =
+        static_cast<hfe::ai::IAIObject*>(object_detail::LayoutAccess::aiObject(soldier));
+    if (bot && bot->getArmament())
+        bot->getArmament()->update();
+}
 
 } // anonymous namespace
 
@@ -592,6 +620,7 @@ int  PlayerControlObject::getPcoId() const           { return m_pcoId; }
 // overwritten by postInitPcoId's allocator. As shipped.
 void PlayerControlObject::setPcoId(int id)           { if (m_pcoId == -1) m_pcoId = id; }
 std::map<int, ICameraObject*>* PlayerControlObject::getOwnCameras() { return &m_ownCameras; }
+ICameraObject* PlayerControlObject::getPortholeCamera() const        { return m_portholeCamera; }
 
 // Returns this seat's cameras, or delegates to the occupying object when the local map is empty.
 // Delegation requires a player-control object in the occupying hierarchy.
@@ -808,6 +837,17 @@ void PlayerControlObject::handleMessage(TemplateMessage message, IPlayer* player
         occupant->handleMessage(message, player, remote);                        // slot 65
         forwarded = true;
     }
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] In a porthole seat the occupant's camera is the view and the port
+    // camera gets no messages, so switch the vehicle's inside geometry as that camera would.
+    const int messageId = static_cast<int>(message);
+    if (m_portholeCamera && (messageId == 2 || messageId == 3) && player
+        && player == playerManager->getLocalHumanPlayer())
+    {
+        static_cast<Camera*>(m_portholeCamera)->changeSubGeometry(0, messageId == 2 ? 2 : 3);
+    }
+#endif
 
     // 2. ducking swallows the whole rest of the function.
     if (m_isDucking && m_template->m_disableInputWhileDucking
@@ -2590,7 +2630,12 @@ bool PlayerControlObject::enter(IPlayer* player)
     else if (getOccupingObject())
     {
         addChild(getOccupingObject());                                   // IObject +0xF4, on this
-        getOccupingObject()->updateFlags(1, 0);                          // IObject +0x60
+        // [CHOSEN, not recovered] A porthole occupant stays enabled, behind the firing port.
+        if (!m_portholeCamera)
+            getOccupingObject()->updateFlags(1, 0);                      // IObject +0x60
+        else if (getOccupingObject()->getTemplate()->getClassID() == CID_SoldierTemplate)
+            getOccupingObject()->setRelativeTransformation(getPortholeSoldierTransform(
+                this, static_cast<Soldier*>(getOccupingObject())->getPoseCameraPosition(1)));
     }
 
     if (m_activeAnimationSystem)                                         // +0x218
@@ -2617,6 +2662,15 @@ bool PlayerControlObject::enter(IPlayer* player)
             m_weapons[i]->queryInterface(IID_IWeaponObject));
         if (weapon)
             weapon->setPlayer(player);                                   // IWeaponObject +0x68
+    }
+
+    // [CHOSEN, not recovered] Porthole: draw an allowed weapon before the bots borrow it.
+    if (m_portholeCamera && getOccupingObject()
+        && getOccupingObject()->getTemplate()->getClassID() == CID_SoldierTemplate)
+    {
+        Soldier* const soldier = static_cast<Soldier*>(getOccupingObject());
+        soldier->selectPortholeWeapon();
+        refreshBotArmament(soldier);
     }
 
     // 9. the ECAI notify - see the in the header block
@@ -2775,6 +2829,11 @@ void PlayerControlObject::internalExit(bool byPlayer)
         eventManager->postEvent(ECAI, 2, &note, 0.0f);
     }
 
+    // [CHOSEN, not recovered] A dead porthole occupant is disabled as a retail hidden seat's is,
+    // so the die-in-seat arm below leaves it attached and out of sight.
+    if (byPlayer && m_portholeCamera && occupyingObject)
+        occupyingObject->updateFlags(1, 0);
+
     if (byPlayer)
     {
         if (occupyingObject)
@@ -2837,6 +2896,9 @@ void PlayerControlObject::internalExit(bool byPlayer)
             removeChild(occupyingObject);
             occupyingObject->updateFlags(0, 1u);
         }
+
+        if (m_portholeCamera && occupyingObject)                 // [CHOSEN, not recovered]
+            refreshBotArmament(occupyingObject);
 
         Mat4 exitTransform;
         std::memset(&exitTransform, 0, sizeof(exitTransform));

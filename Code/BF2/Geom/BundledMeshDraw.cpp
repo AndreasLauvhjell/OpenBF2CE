@@ -250,6 +250,11 @@ void BundledMesh::draw(void*,void*,void*)
             if(staticMeshRootParent(vehicle)==root)
             {
                 cameraGate=player->getCamera();
+                // [CHOSEN, not recovered] Porthole seats keep the port camera's inside lighting
+                // in first person.
+                world::IPlayerControlObject* const seat=controlObject(vehicle);
+                if(seat && seat->getPortholeCamera() && player->hasFirstPersonView())
+                    cameraGate=seat->getPortholeCamera();
                 if(cameraGate)
                 {
                     acceptLights=cameraGate->getAllowDynamicLights();

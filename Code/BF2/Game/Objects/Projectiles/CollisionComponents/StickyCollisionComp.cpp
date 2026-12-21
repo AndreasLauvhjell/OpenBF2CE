@@ -14,6 +14,7 @@
 #include "../ProjectileFrame.h"
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
+#include "../../Game/PortholeSeat.h"   // [CHOSEN, not recovered] porthole seats
 #include "../../ObjectLayoutAccess.h"
 #include "../../Game/StickyProjectileManager.h"
 #include "../../../GameEvents/StickyProjectileEvent.h"
@@ -371,6 +372,10 @@ bool StickyCollisionComp::handleCollision(IObject* target, const Vec3& velocity,
 #else
     IObject* const projectile = m_initObject;
 #endif
+
+    // [CHOSEN, not recovered] The hull protects a porthole occupant, from its own shots too.
+    if (isPortholeOccupant(target))
+        return false;
 
     // The same one-second self-hit window DefaultCollisionComp uses.
     if (target)

@@ -17,6 +17,7 @@
 #include "../Game/Objects/Fx/SpriteParticle.h"
 #include "../Game/Objects/Game/KitTemplate.h"
 #include "../Game/Objects/MaskObjectTemplate.h"
+#include "../Game/Objects/Weapons/PortholeComponents/DefaultPortholeCompTemplate.h" // [CHOSEN, not recovered]
 #include "../Game/Objects/HudGLCompTemplates.h"
 #include "../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"   // ArmorGLCompTemplate
 #include "../Game/Objects/PlayerControlObjectTemplate.h"
@@ -64,6 +65,7 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::world::FixedTargetComp
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::GroundEffectBundleTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::HelpHudCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::HookLinkTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultPortholeCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::IkTemplateComponent>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::KitTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::KitPartTemplate>;

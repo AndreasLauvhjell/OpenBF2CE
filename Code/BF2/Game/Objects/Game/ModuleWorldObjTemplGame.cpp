@@ -2057,6 +2057,7 @@ namespace dice { namespace hfe { namespace world {
 #include "../Weapons/TargetComponents/MultiFireArmTargetComp.h"
 #include "../Weapons/TargetComponents/SimpleTargetComp.h"
 #include "../Weapons/ZoomComponents/DefaultZoomComp.h"
+#include "../Weapons/PortholeComponents/DefaultPortholeCompTemplate.h" // [CHOSEN, not recovered]
 #include "../Weapons/ZoomComponents/ToggleCameraComp.h"
 #include "../ICameraObject.h"
 #include "../../../Core/ConsoleObjectMacro.h"
@@ -2276,6 +2277,13 @@ ZoomCompTemplate* activeZoomCompTemplate()
 {
     return static_cast<ZoomCompTemplate*>(
         getActiveTemplateComponent(IID_IWeaponZoomCompTemplate, CID_ZoomCompTemplate));
+}
+
+// [CHOSEN, not recovered] porthole seats
+DefaultPortholeCompTemplate* activeDefaultPortholeCompTemplate()
+{
+    return static_cast<DefaultPortholeCompTemplate*>(
+        getActiveTemplateComponent(IID_IPortholeCompTemplate, CID_DefaultPortholeCompTemplate));
 }
 
 DefaultZoomCompTemplate* activeDefaultZoomCompTemplate()
@@ -3060,6 +3068,13 @@ BF2_CONSOLE_PROPERTY(zoom.mouseSpeedMod, float, activeDefaultZoomCompTemplate(),
                      setMouseSpeedMod, getMouseSpeedMod, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY(zoom.disableMuzzleWhenZoomed, bool, activeDefaultZoomCompTemplate(),
                      setDisableMuzzleWhenZoomed, getDisableMuzzleWhenZoomed, kWeaponConsoleTag)
+// [CHOSEN, not recovered] DefaultPortholeComp: marks a weapon as usable from a porthole seat.
+BF2_CONSOLE_PROPERTY(porthole.pivotDistance, float, activeDefaultPortholeCompTemplate(),
+                     setPivotDistance, getPivotDistance, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY(porthole.flashDistance, float, activeDefaultPortholeCompTemplate(),
+                     setFlashDistance, getFlashDistance, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY(porthole.flashOffset, Vec3, activeDefaultPortholeCompTemplate(),
+                     setFlashOffset, getFlashOffset, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY(zoom.changeCameraId, int, activeToggleCameraCompTemplate(),
                      setChangeCameraId, getChangeCameraId, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_RANGED(zoom.changeCameraViewMode, CameraViewMode, activeToggleCameraCompTemplate() != 0,

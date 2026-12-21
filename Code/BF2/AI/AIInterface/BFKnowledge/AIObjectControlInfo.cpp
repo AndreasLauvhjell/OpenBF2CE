@@ -16,6 +16,7 @@
 #include "../../AIDLL/AI/AIKnowledge/InformationFactory.h"   // IInformationFactory
 
 #include "../../../Core/Ids.h"
+#include "../../../Game/Objects/Game/PortholeSettings.h"  // [CHOSEN, not recovered]
 #include "../../../Game/Objects/ICameraObject.h"
 #include "../../../Game/Objects/IObject.h"
 #include "../../../Math/Mat4.h"                              // setRotateYDeg
@@ -111,6 +112,17 @@ void dofRotation(Mat4& rotation, float dofOffset)
 {
     rotation = Mat4::getIdentity();
     setRotateYDeg(rotation, static_cast<float>(static_cast<double>(kRadiansToDegrees) * dofOffset));
+}
+
+// [CHOSEN, not recovered] Porthole seats (docs/porthole-seats.md). The offset to turn a camera base
+// by: 0 for a porthole seat, else `dofOffset`. A porthole seat's camera base already holds the port
+// camera's yaw, so the turn would point its forward row away from the port. The checks that start
+// from the object transformation keep the offset. openbf2.sv.porthole.botAimFix 0 keeps it here too.
+float cameraBaseDofOffset(IAIObject* object, float dofOffset)
+{
+    world::IPlayerControlObject* const pco = static_cast<world::IPlayerControlObject*>(
+        object->getObject()->queryInterface(world::IID_IPlayerControlObject));
+    return porthole_settings::botAimFix() && pco && pco->getPortholeCamera() ? 0.0f : dofOffset;
 }
 
 } // anonymous namespace
@@ -386,7 +398,7 @@ std::asin
             return false;
     }
 
-    const float dofOffset = getCameraRelativeDofRotationOffset();
+    const float dofOffset = cameraBaseDofOffset(m_object, getCameraRelativeDofRotationOffset());
     if (dofOffset > 0.0f)
     {
         Mat4 rotation;
@@ -436,7 +448,7 @@ bool AIObjectControlInfo::validateCameraDirectionYaw(const Vec3& direction) cons
     getCameraBaseTransformation(base);
     float* const b = base.m;
 
-    const float dofOffset = getCameraRelativeDofRotationOffset();
+    const float dofOffset = cameraBaseDofOffset(m_object, getCameraRelativeDofRotationOffset());
     if (dofOffset > 0.0f)
     {
         Mat4 rotation;

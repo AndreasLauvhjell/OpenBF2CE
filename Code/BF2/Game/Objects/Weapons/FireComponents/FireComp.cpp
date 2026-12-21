@@ -42,6 +42,8 @@
 
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
+#include "../../Game/PortholeSeat.h"                 // [CHOSEN, not recovered] porthole seats
+#include "../../Game/Soldier.h"                      // placePortholeWeapon
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -1095,6 +1097,13 @@ bool FireComp::launchProjectile(int index)
         }
         launched = true;
     }
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] Seen from outside, a porthole occupant's muzzle effects start
+    // beyond the port even when no animation update has placed the weapon yet.
+    if (player && m_allowEffects && isPortholeOccupant(player->getDefaultVehicle()))
+        static_cast<Soldier*>(player->getDefaultVehicle())->placePortholeWeapon(firearm());
+#endif
 
     if (m_allowEffects)
     {

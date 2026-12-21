@@ -32,6 +32,7 @@ std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.
 std::list<ConsoleObject*>& localProfileConsoleObjects();    // Game/Module.cpp, the Profile.con object
 std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/Module.cpp, the five profile-file objects
 #endif
+std::list<ConsoleObject*>& openBf2PortholeConsoleObjects(); // Game/Main/OpenBF2PortholeConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace io {
@@ -231,6 +232,7 @@ class FloatingBundleTemplate; class ForceObjectTemplate; class FreeCameraTemplat
 class GenericFireArmTemplate; class GenericProjectileTemplate;
 class GrapplingHookRopeContainerTemplate; class GrapplingHookRopeTemplate;
 class GroundEffectBundleTemplate; class HelpHudCompTemplate; class HookLinkTemplate;
+class DefaultPortholeCompTemplate;              // [CHOSEN, not recovered] porthole seats
 class IkTemplateComponent; class ItemContainerTemplate; class ItemTemplate; class KitPartTemplate;
 class KitTemplate; class LPFireCompTemplate; class LPTargetCompTemplate;
 class LadderContainerTemplate; class LadderTemplate; class LandingGearTemplate;
@@ -804,6 +806,7 @@ void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
     //  19,381,293  -  four orders of magnitude outside every neighbouring id. Read from the
     // instruction stream. An id-range sanity check would reject it as corrupt; it is not.
     out.push_back(ClassRegInfo{CID_WindAffectorTemplate, "dice.hfe.world.TemplateComponent.WindAffector", &world::ClassFactory<world::WindAffectorTemplate>::create});
+    out.push_back(ClassRegInfo{CID_DefaultPortholeCompTemplate, "dice.hfe.world.TemplateComponent.DefaultPortholeComp", &world::ClassFactory<world::DefaultPortholeCompTemplate>::create}); // [CHOSEN, not recovered]
     out.push_back(ClassRegInfo{CID_IkTemplateComponent, "dice.hfe.world.TemplateComponent.Ik", &world::ClassFactory<world::IkTemplateComponent>::create}); // RW-6b retired: retail createComponent returns null
 }
 void GameLogicObjTemplBaseModule::getSingletonList(std::vector<SingletonRegInfo>&) {}
@@ -991,6 +994,7 @@ bool ModuleBF2::init()
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
 #endif
+    consoleObjects()->registerConsoleObjects(openBf2PortholeConsoleObjects());   // [CHOSEN, not recovered]
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1001,6 +1005,7 @@ bool ModuleBF2::close()
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
 #endif
+    consoleObjects()->unregisterConsoleObjects(openBf2PortholeConsoleObjects());
     return true;
 }
 

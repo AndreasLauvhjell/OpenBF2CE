@@ -836,6 +836,7 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
             const Mat4* const bone = (base < 0) ? &Mat4::getIdentity()
                                                 : &skeleton->m_transforms[base];
             item->setRelativeTransformation(*bone);                           // slot 59 +0xEC
+            placePortholeWeapon(item);          // [CHOSEN, not recovered] porthole muzzle effects
             item->getAbsoluteTransformation();                                // slot 33 forces the
                                                                               // recompute; discarded
             hackSetFov(item, m_characterMode ? -1.0f : *fov1p, true);

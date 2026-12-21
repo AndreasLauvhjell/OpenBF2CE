@@ -13,6 +13,7 @@
 #include "../GenericProjectile.h"
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
+#include "../../Game/PortholeSeat.h"   // [CHOSEN, not recovered] porthole seats
 #include "../../Game/Soldier.h"
 #include "../../../IGameLogic.h"
 #include "../../../../Core/Debug.h"
@@ -144,6 +145,10 @@ bool DefaultCollisionComp::handleCollision(IObject* target, const Vec3& velocity
                                            CollisionFaceInfo* face1, CollisionFaceInfo* face2)
 {
     IObject* const projectile = m_initObject;
+
+    // [CHOSEN, not recovered] The hull protects a porthole occupant, from its own shots too.
+    if (isPortholeOccupant(target))
+        return false;
 
     if (target)
     {

@@ -17,6 +17,7 @@
 #include "../Objects/ICameraObject.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/Game/Soldier.h"
+#include "../Objects/Game/PortholeSeat.h"      // [CHOSEN, not recovered] porthole seats
 #include "../Objects/Game/TriggerManager.h"
 #include "../Objects/Game/DestroyableWindowsBundle.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
@@ -904,7 +905,8 @@ bool GameLogicExplosion::serverHandleExplosion(
             {
                 IObject* const occupant = seat->second->getOccupingObject();
                 if (occupant && !(object_detail::LayoutAccess::flags(occupant) & 1u)
-                    && occupant->getTemplate()->getClassID() == CID_SoldierTemplate)
+                    && occupant->getTemplate()->getClassID() == CID_SoldierTemplate
+                    && !isPortholeOccupant(occupant))     // [CHOSEN, not recovered] hull cover
                 {
                     soldiers.push_back(occupant);
                 }
