@@ -2880,5 +2880,9 @@ cl %FLAGS0% "%~dp0..\BF2\Physics\WaterFlowAutoLoad.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\WaterShader.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Physics\WaterFlowTemplates.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Physics\WaterFlowTemplates.cpp"
+if errorlevel 1 set /a RC+=1
 if %RC%==0 (echo ALL OK) else (echo *** %RC% FILE^(S^) FAILED ***)
 exit /b %RC%

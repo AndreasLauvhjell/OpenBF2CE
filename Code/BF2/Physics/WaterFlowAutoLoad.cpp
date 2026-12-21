@@ -21,7 +21,7 @@ void autoLoadForLevel(const std::string& levelPath)
 {
     if (!g_autoLoad)
         return;
-    clear();   // a map change must not keep the volumes of the previous level
+    clear();   // (clear also drops the template rows) a map change must not keep the volumes of the previous level
     const std::string path = levelPath + "/openbf2-water-flow.con";
     if (!io::fileManager->fileExists(path))
         return;

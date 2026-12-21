@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] OpenBF2 water currents and waterfall push. See WaterFlow.h.
 
 #include "WaterFlow.h"
+#include "WaterFlowTemplates.h"
 
 #include <cmath>
 
@@ -100,11 +101,12 @@ bool addFall(float cx, float cz, float radius, float speed, float sink)
     return true;
 }
 
-void clear() { g_count = 0; }
+void clear() { g_count = 0; clearTemplates(); }
 int  count() { return g_count; }
 
 bool sampleAt(float x, float z, Sample& out)
 {
+    resolvePendingObjects();   // objects of openbf2.waterFlowTemplate rows become volumes here
     out.vx = out.vz = out.ay = 0.0f;
     if (g_count == 0)
         return false;

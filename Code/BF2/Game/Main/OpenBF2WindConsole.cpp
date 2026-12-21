@@ -6,6 +6,7 @@
 #include "../../Physics/WaterTime.h"
 #include "../../Physics/WaterWaves.h"
 #include "../../Physics/WaterFlow.h"
+#include "../../Physics/WaterFlowTemplates.h"
 #include "../../Physics/WaterFlowAutoLoad.h"
 
 namespace dice {
@@ -73,6 +74,10 @@ void  flowAddRiver(float cx, float cz, float halfLength, float halfWidth, float 
 void  flowAddFall(float cx, float cz, float radius, float speed, float sink)
 {
     world::water_flow::addFall(cx, cz, radius, speed, sink);
+}
+void  flowAddTemplate(std::string name, float radius, float speed, float sink)
+{
+    world::water_flow::addTemplate(name, radius, speed, sink);
 }
 void  flowClear() { world::water_flow::clear(); }
 bool  getFlowAutoLoad() { return world::water_flow::autoLoadEnabled(); }
@@ -203,6 +208,11 @@ BF2_CONSOLE_METHOD_5_6_ACTIVE(waterFlowAdd, flowAddRiver, true, float, float, fl
 // openbf2.waterFlowAddFall <cx> <cz> <radius> <speed> [sink]
 BF2_CONSOLE_METHOD_4_5_ACTIVE(waterFlowAddFall, flowAddFall, true, float, float, float, float, float, 4.0f,
                               kWindConsoleTag)
+// Gives every object of a template a waterfall plunge pool at its x/z position (no template change; same
+// rows on server and clients). Up to 16 templates; clear removes them too.
+// openbf2.waterFlowTemplate <templateName> <radius> <speed> <sink>
+BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(waterFlowTemplate, flowAddTemplate, true, std::string, float, float, float,
+                                   kWindConsoleTag)
 // Removes all flow volumes.
 // openbf2.waterFlowClear
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(waterFlowClear, flowClear, true, kWindConsoleTag)
