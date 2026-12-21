@@ -8,8 +8,6 @@
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
 #include "FireComponents/FireComp.h"
-#include "BipodComponents/DefaultBipodComp.h"   // [TEMP] bipod shot log
-#include "../../TempBipodLog.h"                 // [TEMP] bipod shot log
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
 #include "RecoilComponents/WeaponBasedRecoilComp.h"
@@ -1360,16 +1358,7 @@ void GenericFireArm::doFire(FireState requestedState, bool followup)
     {
         m_fireComp->setMaxShots(maxShots, magazines);
         m_fireComp->setAllowEffects(allowEffects);
-        const float tempBipodDeviation = getDeviation();    // [TEMP] bipod shot log
         fireCount = m_fireComp->fire(followup, -1);
-        // [TEMP] bipod shot log: bipod weapons held by humans. [RETIRE-WHEN: bipod-deploy-verified]
-        if (fireCount > 0)
-        {
-            IWeaponBipodComp* const bipod = findBipodComp(this);
-            if (bipod && getPlayer() && !getPlayer()->getIsAIPlayer())
-                tempbipod::shot(this, WorldPref::getTickCount(), bipod->isDeployed(), fireCount,
-                                tempBipodDeviation, getRecoilForceModifier());
-        }
         dummyShots = m_fireComp->getDummyShotsFired();
         firedProjectiles = m_fireComp->getFiredProjectiles();
         sequence = m_fireComp->getSequenceNr();

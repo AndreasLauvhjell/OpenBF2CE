@@ -277,7 +277,7 @@ private:
     // True when the last update is recent enough for the deploy state to still count.
     bool isFresh(int tick) const;
     // Looks for a place to rest the bipod; sets `rest` and its horizontal distance from the eye when
-    // there is one. `state.aimPitch` is degrees, positive down. `log` writes the [TEMP] refusal line.
+    // there is one. `state.aimPitch` is degrees, positive down. `log` is kept for callers; it has no effect.
     bool findSupport(const BipodSoldierState& state, Vec3& rest, float& distance, bool log) const;
     bool isSupportStillThere(IObject* soldier) const;
     void deploy(const BipodSoldierState& state, const Vec3& rest);
@@ -359,7 +359,6 @@ private:
     float m_releaseTime;
     float m_releaseLeft;
     float m_airTime;        // seconds the soldier has not been grounded
-    const char* m_tempBlocked;      // [TEMP] bipod log: why the last input tick could not deploy
     anim::AnimationSystem* m_poseSystem;    // owned instance of the deployed body animation
     Vec3 m_bodyOffset;      // soldier frame
     bool m_poseActive;      // m_poseSystem is to be applied
@@ -368,8 +367,6 @@ private:
     bool m_fitProne;        // the fitted gun is of a prone soldier
     float m_eyeBaseY;       // the pose's camera height, soldier frame, from the last body update
     bool m_eyeBaseValid;
-    int m_tempLimitTick;    // [TEMP] bipod limit log
-    bool m_tempPosed;       // [TEMP] bipod pose log
     bool m_sillRest;        // the gun itself rests on the support (no bipod under it)
     int m_sentTurn;         // server: the prone turn and sill rest the clients were last told
     bool m_sentSillRest;
@@ -384,8 +381,6 @@ private:
     int m_fitStartTick;     // the tick the current fit began (fade in)
     Vec3 m_fadeShift;       // the body move of the last fit, for the fade out
     Mat4 m_fitGun;          // the gun bone on the aim line, soldier frame
-    int m_tempFitTick;      // [TEMP] bipod fit log
-    int m_tempAnimTick;     // [TEMP] bipod animation log
 };
 
 class DefaultBipodCompTemplate : public IWeaponCompTemplate, public io::IConsoleSaveable

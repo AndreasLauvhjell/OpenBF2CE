@@ -16,8 +16,6 @@
 #include "../../IPlayer.h"
 #include "../../ISoldier.h"                             // SoldierPose
 #include "../../IWeaponObject.h"
-#include "../../../TempBipodLog.h"                      // [TEMP] bipod log
-#include "../../../TempBipodLimitLog.h"                 // [TEMP] bipod limit log (own file)
 #include "../../../IGame.h"                             // game->sendGameEventToAllPlaying
 #include "../../../GameEvents/PlayerTearGassedEvent.h"  // carries the body pose to clients
 #include "../../../../Animation/BoneAnimation/AnimationSystem.h"
@@ -401,7 +399,6 @@ void setRemoteBipodPose(int playerId, float x, float y, float z)
         packSettings(before);
         if (index >= 0 && index < kSettingCount && before[index] != y)
         {
-            tempbipod::serverSwitch(WorldPref::getTickCount(), index, before[index], y);
             unpackSetting(index, y);
         }
         return;
@@ -409,16 +406,12 @@ void setRemoteBipodPose(int playerId, float x, float y, float z)
 #endif
     if (!(x < kBipodNotPosed))
     {
-        tempbipod::remotePose(WorldPref::getTickCount(), playerId, false, 0.0f, 0.0f, 0.0f);
         remotePoses().erase(playerId);
         return;
     }
-    const bool fresh = remotePoses().find(playerId) == remotePoses().end();
     RemotePose& pose = remotePoses()[playerId];
     pose.shift = makeVec(x, y, z);
     pose.tick = WorldPref::getTickCount();
-    if (fresh)
-        tempbipod::remotePose(pose.tick, playerId, true, x, y, z);
 }
 
 IWeaponBipodComp* findBipodComp(IObject* weapon)
@@ -477,7 +470,6 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_releaseTime(0.0f)
     , m_releaseLeft(0.0f)
     , m_airTime(0.0f)
-    , m_tempBlocked(0)
     , m_poseSystem(0)
     , m_bodyOffset(makeVec(0.0f, 0.0f, 0.0f))
     , m_poseActive(false)
@@ -486,8 +478,6 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_fitProne(false)
     , m_eyeBaseY(0.0f)
     , m_eyeBaseValid(false)
-    , m_tempLimitTick(0)
-    , m_tempPosed(false)
     , m_sillRest(false)
     , m_sentTurn(0)
     , m_sentSillRest(false)
@@ -501,8 +491,6 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_fitStartTick(0)
     , m_fadeShift(makeVec(0.0f, 0.0f, 0.0f))
     , m_fitGun(Mat4::getIdentity())
-    , m_tempFitTick(0)
-    , m_tempAnimTick(0)
 {
     m_refCount = 1;
     m_object = 0;
@@ -650,26 +638,11 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
         m_poseSystem->setTriggerMovement(0.0f, makeVec(0.0f, 0.0f, 0.0f), 0.0f, look);
         m_poseSystem->update(soldier, dt);
         m_poseActive = true;
-        const int tick = WorldPref::getTickCount();        // [TEMP] bipod animation log
-        if (tick - m_tempAnimTick >= 60 || tick < m_tempAnimTick)
-        {
-            m_tempAnimTick = tick;
-            tempbipod::poseAnim(tick, pose, blend, turn, m_fitActive ? m_fitGun.m[13] : 0.0f,
-                                wrapDegrees(lookYaw - m_poseYaw));
-        }
         m_bodyOffset.y += settings.poseOffsetY;
         m_bodyOffset.z += settings.poseOffsetZ;
     }
     else if (m_poseSystem)
         m_poseSystem->reset();
-
-    if (posed != m_tempPosed)                               // [TEMP] bipod pose log
-    {
-        m_tempPosed = posed;
-        tempbipod::bodyPose(WorldPref::getTickCount(), player ? player->getId() : -1, posed,
-                            animate, animation && animation->getTriggerManager(), pose,
-                            m_bodyOffset.x, m_bodyOffset.y, m_bodyOffset.z);
-    }
 }
 
 void DefaultBipodComp::applyBodyPose(anim::Skeleton& skeleton)
@@ -873,12 +846,6 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
                             - std::atan2(gun.m[8], gun.m[10])) * degrees);
     }
     const int tick = WorldPref::getTickCount();
-    if (tick - m_tempFitTick >= 60 || tick < m_tempFitTick)    // [TEMP] bipod fit log
-    {
-        m_tempFitTick = tick;
-        tempbipod::fit(tick, length <= kMaxGunMove, moved.x, moved.y, moved.z, turn, gun,
-                       fit);
-    }
     if (!(length <= kMaxGunMove))
         return false;
 
@@ -926,11 +893,6 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
                                    g_bipodExperimental.fitLiftMax);
         clampedBy = (fit.m[13] - gun.m[13]) - rise;
         bodyY = gun.m[13] + rise;
-    }
-    if (clampedBy != 0.0f && (tick - m_tempLimitTick >= 60 || tick < m_tempLimitTick))
-    {
-        m_tempLimitTick = tick;                                 // [TEMP] bipod limit log
-        tempbipodlimit::bodyClamp(tick, fit.m[13] - gun.m[13], clampedBy);
     }
     body.m[13] = bodyY
         - (gun.m[12] * body.m[1] + gun.m[13] * body.m[5] + gun.m[14] * body.m[9]);
@@ -1022,8 +984,6 @@ const char* DefaultBipodComp::deployWindowRefusal(const BipodSoldierState& state
         verdict = "support too high for pose";
     else if (fit > high && settings.deployCheck >= 2)
         verdict = "support too low for pose";
-    tempbipodlimit::deployCheck(state.tick, state.pose, state.aimPitch, m_snap, fit, low, high,
-                                verdict ? verdict : "ok");     // [TEMP] bipod limit log
     return verdict;
 }
 
@@ -1164,7 +1124,6 @@ void DefaultBipodComp::startDeploying(int tick, bool noZoom, const char* by)
     m_readyTime = 0.0f;
     m_canDeploy = false;
     m_autoRedeploy = false;
-    tempbipod::started(getObject(), tick, by);
 }
 
 bool DefaultBipodComp::onAimPress(int tick, bool zoomed)
@@ -1183,7 +1142,6 @@ bool DefaultBipodComp::onAimPress(int tick, bool zoomed)
         // lifts the bipod.
         if (startAds && !staysDeployedAfterAds(*m_bipodTemplate) && zoomed)
         {
-            tempbipod::left("aim press", tick);
             leave(tick, true);
         }
         return false;
@@ -1192,10 +1150,6 @@ bool DefaultBipodComp::onAimPress(int tick, bool zoomed)
         return !startAds;               // startAds 1: the press zooms out, which cancels the deploy
     if (zoomed || m_undeployLeft > 0.0f || !m_stateValid || tick - m_lastTick > 1)
     {
-        if (!zoomed)                                        // [TEMP] bipod press log
-            tempbipod::pressIgnored(tick, m_undeployLeft > 0.0f ? "undeploying"
-                                          : !m_stateValid ? "state" : "old state",
-                                    m_tempBlocked, m_airTime <= 0.0f);
         return false;
     }
 
@@ -1286,12 +1240,6 @@ void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& 
         const float high = standHeight() + g_bipodExperimental.fitSlack;
         if ((fitNew > high && fitNew > fitNow) || (fitNew < low && fitNew < fitNow))
         {
-            static int lastLogTick = 0;                                 // [TEMP] bipod limit log
-            if (tick - lastLogTick >= 30 || tick < lastLogTick)
-            {
-                lastLogTick = tick;
-                tempbipodlimit::window(tick, aimPitch, pitchDelta, fitNow, fitNew, low, high);
-            }
             pitchDelta = 0.0f;
         }
     }
@@ -1420,8 +1368,6 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
             const float dz = point.z - eye.z;
             float scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - kEyeClearance) / length;
             scale = clampTo(scale, 0.0f, 1.0f);
-            if (scale < 1.0f)                           // [TEMP] bipod clip log
-                tempbipod::clipped(WorldPref::getTickCount(), scale);
             m_eyeShift = makeVec(m_eyeShift.x * scale, m_eyeShift.y * scale, m_eyeShift.z * scale);
         }
     }
@@ -1433,7 +1379,6 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
     {
         if (m_deployed)
         {
-            tempbipod::left("stale", state.tick);
             leave(m_lastTick + 1, false);
         }
         m_readyTime = 0.0f;
@@ -1451,9 +1396,6 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         m_releaseLeft -= dt;
     // A soldier lying still can read as not grounded for single ticks, differently on client and
     // server. Only a gap longer than the grace time counts as airborne.
-    if (state.grounded && m_airTime > 0.0f                  // [TEMP] bipod ground log
-        && m_airTime <= g_bipodExperimental.groundGrace)
-        tempbipod::groundGap(state.tick, m_airTime, m_deploying);
     m_airTime = state.grounded ? 0.0f : m_airTime + dt;
     const bool airborne = m_airTime > g_bipodExperimental.groundGrace;
     m_stateValid = false;
@@ -1503,7 +1445,6 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         while (holding && bipodhold::takeDuckPress())
         {
             m_ducked = !m_ducked;
-            tempbipodlimit::crouchHold(state.tick, m_ducked ? "duck" : "unduck");  // [TEMP]
         }
     }
 #endif
@@ -1535,7 +1476,6 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
             if (m_ducked && !ducked)
                 m_snapBlend = 0.0f;             // ease back into the snap
             if (ducked != m_ducked)
-                tempbipod::left(ducked ? "duck" : "unduck", state.tick);
             m_ducked = ducked;
             blocked = 0;
         }
@@ -1558,7 +1498,6 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         }
         if (blocked)
         {
-            tempbipod::left(blocked, state.tick);
             leave(state.tick, true);
             if (turned)
             {
@@ -1571,11 +1510,9 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         return;
     }
 
-    m_tempBlocked = blocked ? blocked : airborne ? "not grounded" : 0;      // [TEMP] bipod press log
     if (blocked || airborne)
     {
         if (m_deploying)
-            tempbipod::left(blocked ? blocked : "not grounded", state.tick);
         m_readyTime = 0.0f;
         m_deploying = false;
         m_canDeploy = false;
@@ -1613,11 +1550,8 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
     {
         Vec3 spot;
         float distance = 0.0f;
-        const bool could = m_canDeploy;                     // [TEMP] bipod hint log
         m_canDeploy = probeSupport(state, spot, distance, false);
         m_sillRest = false;
-        if (m_canDeploy && !could)                          // [TEMP] bipod hint log
-            tempbipod::hint(object, state.tick, state.pose, state.view, spot);
         m_hintTick = state.tick;
     }
 #endif
@@ -1632,7 +1566,6 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
     {
         if (!m_deployNoZoom && weapon->getZoom() < 1)
         {
-            tempbipod::left("aim released", state.tick);
             m_deploying = false;
             m_readyTime = 0.0f;
         }
@@ -1666,15 +1599,10 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
                 }
                 if (refusal)
                 {
-                    tempbipod::refused(refusal, state.tick, state.pose,
-                                       makeVec(state.view.m[12], state.view.m[13],
-                                               state.view.m[14]));
                 }
                 else if (found)
                 {
                     deploy(state, rest);
-                    tempbipod::deployed(object, state.tick, state.pose, state.view, rest,
-                                        m_baseYaw, m_basePitch, m_yawArc, distance);
                 }
             }
         }
@@ -1713,7 +1641,6 @@ bool DefaultBipodComp::findSupport(const BipodSoldierState& state, Vec3& rest, f
     if (refused)
     {
         if (log)
-            tempbipod::refused(refused, state.tick, state.pose, eye);
         return false;
     }
     const Vec3 forward = makeVec(state.view.m[8] / level, 0.0f, state.view.m[10] / level);
@@ -1728,7 +1655,6 @@ bool DefaultBipodComp::findSupport(const BipodSoldierState& state, Vec3& rest, f
                                                   kOpeningLength)))
     {
         if (log)
-            tempbipod::refused("no opening ahead", state.tick, state.pose, eye);
         return false;
     }
 
@@ -1794,7 +1720,6 @@ bool DefaultBipodComp::findSupport(const BipodSoldierState& state, Vec3& rest, f
         return true;
     }
     if (log)
-        tempbipod::refused(reason, state.tick, state.pose, eye);
     return false;
 }
 
@@ -1838,10 +1763,6 @@ void DefaultBipodComp::deploy(const BipodSoldierState& state, const Vec3& rest)
     m_autoRedeploy = false;
 
     computeSnap(state, rest);
-    tempbipod::snap(state.tick, m_snap);
-    tempbipod::switches(state.tick, g_bipodExperimental.sillSnap, snapTime(),
-                        g_bipodExperimental.groundGrace,
-                        staysDeployedAfterAds(*m_bipodTemplate), g_bipodExperimental.enabled);
 }
 
 // Sill snap: the bipod foot goes to the near edge of the support, or just onto its height when there
@@ -1853,8 +1774,6 @@ void DefaultBipodComp::computeSnap(const BipodSoldierState& state, const Vec3& r
     m_snapBlend = 0.0f;
     const bool sill = bipodExperimental().sillSnap;
     const bool heightOnly = bipodExperimentOn(&BipodExperimentalSettings::snap);
-    if (!sill && !heightOnly)                       // [TEMP] bipod log: a deploy with the snap off
-        tempbipod::sill(state.tick, false, false, 0.0f, 0.0f, rest, rest, rest);
     if (!(m_bipodTemplate->pivotDistance > 0.0f) || (!sill && !heightOnly))
         return;
 
@@ -1867,7 +1786,6 @@ void DefaultBipodComp::computeSnap(const BipodSoldierState& state, const Vec3& r
     {
         const float limit = clampTo(bipodExperimental().snapMax, 0.0f, 0.3f);
         m_snap = clampTo(rest.y - foot.y, -limit, limit);
-        tempbipod::sill(state.tick, false, false, 0.0f, m_snap, foot, rest, rest);   // [TEMP]
         return;
     }
 
@@ -1887,7 +1805,6 @@ void DefaultBipodComp::computeSnap(const BipodSoldierState& state, const Vec3& r
                                 -kSillForward, kSillForward);
     }
     m_snap = clampTo(target.y - foot.y, -kSillUp, kSillUp);
-    tempbipod::sill(state.tick, true, found, m_snapForward, m_snap, foot, rest, edge);   // [TEMP]
 }
 
 void DefaultBipodComp::leave(int tick, bool undeploy)
