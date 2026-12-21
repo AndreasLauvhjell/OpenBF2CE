@@ -537,6 +537,7 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/VoipClient/VoipMixer.cpp`
 
 #### Shadow edge smoothing grows with the shadow map size
+### Shadow edge smoothing grows with the shadow map size
 
 - **Retail behavior:** the receiver shaders smooth the shadow edge with four samples at a fixed UV offset of
   `0.5/1024` or `1/1024` (RaCommon.fx `getShadowFactorExactOther`, SkinnedMesh.fx, StaticMesh_dx9.dfx). The offset
@@ -547,6 +548,7 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** client-only; nothing is sent.
 
 ## Server logo URLs cannot leave the logo cache
+### Server logo URLs cannot leave the logo cache
 
 - **Retail:** `ServerLogoManager::parseUrl` (`BF2.exe` `0x4C3550`) splits a logo URL at `/` and
   takes every part as a cache path component; it does not test for `..` or backslashes.
@@ -673,6 +675,7 @@ Each entry is a heading that names the fix, followed by these fields:
   (RendDX9 `0x101626B0`, crop block after the trapezoid fit). The list changes every frame, so the crop
   jumps between about 0.04 and 2.0 of the map in a few seconds and the shadow sharpness comes and goes
   (client log `BF2_LOG_SHADOWFIT`, Daqing run of 2026-12-05). When all casters lie outside the fitted
+  (measured with a temporary client log, Daqing run of 2026-12-05). When all casters lie outside the fitted
   map, the clamped bounds are inverted and the crop matrix mirrors and scales the map (logged widths of -10).
 - **OpenBF2:** An empty or inverted crop is skipped. The crop grows at once and shrinks at 0.5 clip-space
   units per second, so every caster stays covered and the map no longer snaps. `[CHOSEN, not recovered]`
@@ -681,6 +684,10 @@ Each entry is a heading that names the fix, followed by these fields:
   in whole steps. 4 = a sun-aligned orthographic map centred on the camera, snapped to whole texels (default):
   the map no longer turns with the camera. `openbf2.shadows.mapSize` (default 4096, up to 16384) sets the map size;
   `.distance` sets the shadow distance and the half-width of the mode 4 map.
+  1 = this steady crop, 2 = no caster crop, 3 = crop of casters within 30 m, rounded outwards to a 0.25 grid and changed in whole steps,
+  4 = a sun-aligned orthographic map centred on the camera, snapped to whole texels
+  (default): the map no longer turns with the camera. `openbf2.shadows.mapSize` and `.distance` set the shadow map size
+  and the half-width of the mode 4 map.
 - **Applies to:** Client; all platforms. Render only, no network or file effect.
 - **Source:** `Code/BF2/Geom/XpLightManager.cpp` (`steadyShadowCrop`)
 
