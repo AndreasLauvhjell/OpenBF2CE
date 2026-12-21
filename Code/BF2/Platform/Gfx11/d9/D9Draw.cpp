@@ -520,11 +520,13 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();
             bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
                                  element->Type == D3DDECLTYPE_UBYTE4;
-            // [CHOSEN, not recovered] D3D12 only: with real SHORT/UBYTE4 values the AMD GPU hangs (TDR) in the first game frames
-            // (2026-12-21, cause not found). DX12 keeps the old, stable but wrong reading until it is found.
+            // [CHOSEN, not recovered] D3D12 only: BLENDINDICES/UBYTE4 with real values hang the AMD GPU in the nametag draw
+            // (device hung, 2026-12-21, cause not found); there they keep the old reading (integer bits, read as 0). The
+            // positions and texture coordinates of trees, grass and undergrowth are converted on D3D12 too.
+            // BF2_DX12_CONVERT=all converts those as well (debugging).
             const char* convertMode = std::getenv("BF2_DX12_CONVERT");
-            if (d3d12 && !convertMode) integer = false;
-            if (d3d12 && convertMode && convertMode[0] == 's' && element->Type == D3DDECLTYPE_UBYTE4) integer = false; // [TEMP dx sync]
+            if (d3d12 && !(convertMode && convertMode[0] == 'a') &&
+                (element->Type == D3DDECLTYPE_UBYTE4 || element->Usage == D3DDECLUSAGE_BLENDINDICES)) integer = false;
             static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
             if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
                 const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
