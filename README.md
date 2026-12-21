@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: HUD pointer
+
+The pointer on the spawn screen, map and radio menus moves every frame, in screen pixels. Client only.
+
+- [Feature page](docs/bf2ce/smooth-hud-pointer.md)
+- [Tutorial](docs/bf2ce/tutorial-hud-pointer.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
