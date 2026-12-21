@@ -1,0 +1,88 @@
+# BF2CE base (`bf2cebase`)
+
+`bf2cebase` is a clean starting point for OpenBF2: kr4uzi's rebuild at `f8cd6928e` plus a fixed set of
+client, server and network improvements. Every improvement can be switched off with a console command, so
+the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` holds only the OpenBF2 settings
+files and the retail English text; everything else falls back to `mods/bf2`.
+
+`[CHOSEN, not recovered]` means the behaviour is an OpenBF2 decision, not a recovered retail one. Statements
+marked **(unverified)** come from reading code or notes. Nobody has run them in a game.
+
+You need your own Battlefield 2 1.50. This project has no game file from it.
+
+## What is in it
+
+| Area | What it does | Where it works |
+| --- | --- | --- |
+| Tick rate | The server can simulate at 30 (retail), 60 or 120 ticks per second. Linux code paths that hard-coded 30 Hz were moved to the shared tick rate code. | Server; 60/120 need an OpenBF2 client |
+| Network profile | `openbf2` profile: bigger packets, more objects per packet, higher update rate. Default is `retail`. | Server; retail clients can join both |
+| Hit registration | The server can send confirmed hit details and the real shots of other players to OpenBF2 clients. Blood and flinch then follow the server. Latency compensation defaults tuned for the `openbf2` profile. | Needs an OpenBF2 server and client; otherwise as retail |
+| Finer mouse steps | Mouse, vehicle and aircraft axes use 1/2048 steps instead of 0.01. | Both ends must be OpenBF2 |
+| Raw Input mouse | Start option `+rawMouse 1` reads the mouse through `WM_INPUT` instead of the 128-event DirectInput buffer. | Client only, Windows |
+| HUD pointer | The pointer on the spawn screen, map and radio menus moves every frame, in screen pixels. | Client only; works on every server |
+| Prone get-up fix | Getting up from prone no longer flashes the new pose for 0.1 s. | Client only (server switch off by default) |
+| Crash and bug fixes | AI library guards (log in `<mod>/Logs/plsfix.log`), bots no longer spin, toggle fire mode, or re-enter a seat at once, grenade pull cancel, bit writer read. Entries with evidence: `docs/retail-fixes.md`. | Server and local bots |
+| OpenAL Soft and HRTF | OpenAL Soft as `BF2OpenAL.dll`, HRTF for headphones, direct channels for music and 2D sounds. | Client only |
+| Client settings file | `mods/<mod>/settings/openbf2-clientsettings.con` runs at start and after each level load. | Client only |
+| Multithreading | Render thread, frame packet, job workers on the client; AI thread and job pool on the server. Every part is a live switch `openbf2.mt.<name>`. | Both; no protocol change |
+
+Details for single features: [prone get-up](prone-get-up.md). Tutorials:
+[settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
+[multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).
+
+## What is NOT in it
+
+- No armoured test vehicles and no OpenBF2 localization changes (the mod uses the retail English text).
+- No console overlays or `openbf2.stats.*` commands, no test logging (`[TEMP]` lines).
+- No Linux or macOS support yet (see Known issues).
+- No bot skill switches (`openbf2.sv.bot.*`): they are not in this branch.
+- No picture-in-picture scopes, no ragdoll or other features from the test builds.
+
+## Build from source (Windows x64)
+
+Run the commands from the repository root in a Visual Studio x64 environment. The same steps run in
+`.github/workflows/release-bf2cebase.yml`.
+
+1. Build the embedded Python: `call Code\Build\python\build_python.cmd x64`.
+2. Configure: `cmake --preset msvc-x64 -B out\build\x64 -DBF2_GAME_DIR:PATH="<your Battlefield 2 folder>" -DBF2_DICE_PY_LIB:FILEPATH=<dice_py.lib> -DBF2_DICE_PY_DLL:FILEPATH=<dice_py.dll>`.
+   The workflow shows the exact Python paths. Use the build folder per role (client and server) if you want both at once.
+3. Build the server: `cmake --build out\build\x64 --target bf2_w64ded`. Build the client: `cmake --build out\build\x64 --target bf2_client`.
+4. The client needs D3DX (April 2005 DirectX SDK files). `Code\Build\dxsdk.cmd` and `docs/ci-releases.md` describe the sources.
+5. For HRTF, build OpenAL Soft: `python Code\Build\build_openal_soft.py --arch x64 ...` (see the workflow).
+
+Local builds compile the plugin DLLs (`RendDX9.dll`, `BF2Audio.dll`, `SwiffPlayer.dll`) without `/O2`.
+Set the environment variable `BF2_PLUGIN_OPT=/O2` to optimize them. The release workflow does that.
+The workflow `release-bf2cebase.yml` has never run on GitHub **(unverified)**.
+
+## Run
+
+Put the build output next to your Battlefield 2 installation. Start the client with
+`BF2.exe +modPath mods/bf2ce-base`, the server with `bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
+The release package contains `Play BF2CE.bat` and `Server BF2CE.bat` that do this; both are text files you can edit.
+See the [server tutorial](tutorial-running-a-server.md).
+
+## Retail compatibility
+
+| Part | Retail client on an OpenBF2 server | OpenBF2 client on a retail server |
+| --- | --- | --- |
+| `tickRate 30` | Works. | Works. |
+| `tickRate 60` or `120` | Cannot join. | Not applicable (retail servers run 30). |
+| `netProfile retail` or `openbf2` | Works with both. | Not applicable. |
+| Hit details, real shots | Not sent. Hits behave as retail. | `bloodSync 2` falls back to the local hit **(unverified in play)**. |
+| Fine mouse steps | 100 steps as retail. | 100 steps as retail. |
+| Raw mouse, HUD pointer, HRTF, prone fix | No effect on the server. | Work. |
+| Crash and bug fixes | Only the server's own bots decide differently. No packet changes. | Not applicable. |
+| Multithreading | No protocol change. | No protocol change. |
+
+Fine steps, hit details and real shots travel on an extension channel (message channel 7) that starts with a
+hello and welcome message. A peer that does not answer never gets these messages. The tick rate values in the
+server code are 30, 60 and 120. A higher value is refused.
+
+## Known issues
+
+- **Looping voice shouts with HRTF**: a grenade or radio shout can repeat without a pause (once seen with
+  Creative EAX, Ultra High, 2026-12-01). The cause is not found. Notes: `META\notes\audio\voice-loop-log-plan.md` (outside this repository).
+- **Linux and macOS**: the Linux code paths exist (kr4uzi), but nothing in bf2cebase was built or run on Linux **(unverified)**.
+- **x64 runtime**: the x64 client and server build; most play tests were made with x86 builds **(unverified)**.
+- **Multithreading on other CPUs**: only measured on one 12-core AMD CPU. Intel P/E cores and X3D are untested.
+- **Three test programs** (`Code/Tests/hud_projection_runtime.cpp`, `quad_drawer_states_runtime.cpp`, `ref2system_runtime.cpp`) do not compile in the quick check; they are not part of the game.
