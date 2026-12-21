@@ -1623,7 +1623,7 @@ void tempLogPortholeSight(world::IPlayerControlObject* pco, IAIObject* seat, IAI
         return;
     const float ahead = (direction.x * camera.m[8] + direction.y * camera.m[9]
                          + direction.z * camera.m[10]) / distance;
-    const float off = std::acos(std::max(-1.0f, std::min(1.0f, ahead))) * 57.29578f;
+    const float off = std::acos((std::max)(-1.0f, (std::min)(1.0f, ahead))) * 57.29578f;
 
     std::vector<IAIObject*> ignore;
     ignore.push_back(seat->getPrimaryObject());
@@ -1681,8 +1681,8 @@ bool BFObjectEnvironment::isInPortholeSightArc(IAIObject* seat, IAIObject* targe
     const float yaw = std::atan2(right, forward) * 57.29578f;
     const float pitch = std::atan2(up, std::sqrt(right * right + forward * forward)) * 57.29578f;
     const bool inArc = forward > 0.0f
-        && std::fabs(yaw) <= std::max(std::fabs(low.x), std::fabs(high.x))
-        && std::fabs(pitch) <= std::max(std::fabs(low.y), std::fabs(high.y));
+        && std::fabs(yaw) <= (std::max)(std::fabs(low.x), std::fabs(high.x))
+        && std::fabs(pitch) <= (std::max)(std::fabs(low.y), std::fabs(high.y));
 
     tempLogPortholeSight(pco, seat, target, yaw, pitch, inArc);   // [TEMP]
     return porthole_settings::botSightArc() && inArc;
