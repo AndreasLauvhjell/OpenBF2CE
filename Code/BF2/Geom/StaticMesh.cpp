@@ -2237,10 +2237,6 @@ void StaticMesh::updateDistanceAndLod()
     StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
     StaticMeshRenderer* const smr = staticMeshRenderer();
 
-    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
-    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
-    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
-
     // 2. the camera distance
     dx9rend::IRenderView* const mainView = dx9rend::rendererGetRenderView();    // +0x48
     const Mat4* const camera = mainView->getViewMatrixPtr();                    // +0x64
@@ -2498,6 +2494,10 @@ void StaticMesh::drawVanilla()
     if (!t->m_vertexStream)                                               // template +0x154
         return;
     StaticMeshRenderer* const smr = staticMeshRenderer();
+
+    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
+    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
+    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
     if (!smr->m_enabled && !t->m_isRoad)
         return;
     if (t->m_isRoad && !rendererByte(0x6A4))
@@ -2642,7 +2642,7 @@ void StaticMesh::drawVanilla()
                   (m_dword310->data() + m_dword310->size()) - materialsFirst)
             : 0u;
         if (tempObjMatch)   // [TEMP objlog]
-            tempObjLodNote(*this, tempObjKeyStr, distance, qualityMask, materialCount, transparent);
+            tempObjLodNote(*this, tempObjKeyStr, *reinterpret_cast<const float*>(&m_dword288), qualityMask, materialCount, transparent);   // the distance step 2 stored
 
         for (unsigned int i = 0; i < materialCount; ++i)
         {

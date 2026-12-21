@@ -873,6 +873,7 @@ void NameTagRenderer::drawIcons()
     if (items.size() == 0)
         return;
 
+    NtEffectPass effectPass(s_effect);
 
     for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
     {
