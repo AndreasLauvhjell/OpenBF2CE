@@ -15,6 +15,20 @@ This branch is a personal-mod experiment on top of `kr4uzi-fork`. It is not reta
 
 Details: [docs/large-terrain.md](docs/large-terrain.md).
 
+### How to use it
+
+1. Build the x64 editor and the x64 client (and the x86 server) from this branch. The game and the editor must come from the same build.
+2. Start the x64 editor. For a test of the twelve textures, start it with editable terrain (`+editableTerrain 1`).
+3. `File > New level`: choose size 4096 and scale 1 (4096 m) or scale 2 (8192 m), low resolution 256.
+4. Add at least one control point and two spawn points for it (Gameplay), then save.
+5. For more than six textures, set detail textures on layers 7-12 in the ground properties, paint them, merge, save.
+6. In the editor console run `EditorLevel.pack mods/bf2pack`, then close the editor.
+7. Copy the packed level to a mod's `Levels` folder, start the server and join with the x64 client.
+8. Optional: set the environment variable `BF2_LOG_LARGEMAP=<file>` to log each terrain load.
+
+Test plan and open risks (memory use of editable terrain at 4096 cells, bot navmesh, overgrowth, minimap):
+`docs/large-terrain.md`.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
