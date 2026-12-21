@@ -1,5 +1,17 @@
 # OpenBF2
 
+## This branch: server tick rate (optional)
+
+Start here: [feature page and tutorials](docs/bf2ce/tickrate.md).
+
+Retail runs the simulation at 30 ticks per second. This branch makes the rate a server start setting:
+`openbf2.sv.tickRate` accepts 30 (default), 60, 120, 240 or 480. 60 and 120 are recommended; 480 is
+allowed but not recommended. Everything that retail counts per tick is converted so that it takes the
+same time per second at every rate (movement, weapons, abilities, timers, bots, the vehicle camera, the
+mouse, ragdolls). A client and a server that are both OpenBF2 agree on the rate when they connect; a
+retail client can join only at 30 Hz. At 30 Hz every switch changes nothing.
+This branch is based on kr4uzi `f8cd6928e`.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
