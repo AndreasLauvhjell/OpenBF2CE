@@ -608,6 +608,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2Console.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2PoseCameraConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\DataBlockManager.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Common\StringManager.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1782,6 +1784,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2CrouchToggleConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2PoseCameraConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\PunkBuster\PbClient.cpp"
 if errorlevel 1 set /a RC+=1

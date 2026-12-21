@@ -19,6 +19,7 @@ class ConsoleObject;                                        // Core/ConsoleObjec
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2AnimConsole.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2PoseCameraConsoleObjects(); // Game/Main/OpenBF2PoseCameraConsole.cpp [CHOSEN, not recovered]
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #endif
@@ -990,6 +991,8 @@ bool ModuleBF2::init()
 {
     // [CHOSEN, not recovered] openbf2(.sv).anim.proneTransitionFix (Game/Main/OpenBF2AnimConsole.cpp).
     consoleObjects()->registerConsoleObjects(openBf2AnimConsoleObjects());
+    // [CHOSEN, not recovered] openbf2(.sv).camera.* (Game/Main/OpenBF2PoseCameraConsole.cpp).
+    consoleObjects()->registerConsoleObjects(openBf2PoseCameraConsoleObjects());
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
 #if DEDICATED
@@ -1007,6 +1010,7 @@ bool ModuleBF2::init()
 bool ModuleBF2::close()
 {
     consoleObjects()->unregisterConsoleObjects(openBf2AnimConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2PoseCameraConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED

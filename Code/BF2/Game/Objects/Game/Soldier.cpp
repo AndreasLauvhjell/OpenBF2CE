@@ -586,6 +586,7 @@ Soldier::Soldier(const SoldierTemplate* objectTemplate)
     , m_byte399(false)
     , m_fireDelayAfterJump(0.0f)
     , m_float3B4(0.0f)
+    , m_diveFireBlock(0.0f)
 {
     m_activeWeapons[0] = 0;
     m_activeWeapons[1] = 0;
@@ -1783,6 +1784,8 @@ void Soldier::resetInstance()
     m_isSwimming = false;
     m_poseChangeProgress = 0.0f;
     m_poseChangeDuration = 0.0f;
+    m_poseCamera.reset();                    // [CHOSEN, not recovered] PoseCameraTransition.h
+    m_diveFireBlock = 0.0f;
     m_soldierSpeed = 0.0f;
     m_timeToEnableWeapon = 0.0f;
     m_dword2D4 = -1;
@@ -2109,6 +2112,8 @@ void Soldier::handleFrameUpdate(float deltaTime)
         m_poseTimers[4] -= deltaTime;
     if (m_float3B4 > 0.0f)
         m_float3B4 -= deltaTime;
+    if (m_diveFireBlock > 0.0f)
+        m_diveFireBlock -= deltaTime;       // [CHOSEN, not recovered] dive fire block
 }
 
 // Updates soldier input, sprint, pose, kit, camera and sound for a simulation tick.
@@ -3960,10 +3965,21 @@ void Soldier::updateSoldierPose(bool prone, bool crouch)
         {
             m_poseTimers[1] = g_poseUpTimerA;
             m_poseTimers[3] = g_poseUpTimerB;
-            m_float3B4      = g_poseUpTimerC;
+            m_float3B4      = posecamera::getUpFireDelay(g_poseUpTimerC);   // [CHOSEN, not recovered]
         }
         if (pose == 0 && m_requestedPose == 2)               // going down: one timer
             m_poseTimers[2] = g_poseDownTimer;
+
+        // [CHOSEN, not recovered] Dive fire block: no firing until the body is down, from stand or crouch.
+        // Set from predicted input, so the client and the server block the same shots. Getting up again
+        // ends it; the retail get-up block takes over.
+        if (pose != 2 && m_requestedPose == 2 && posecamera::blockDiveFire())
+        {
+            m_diveFireBlock = posecamera::proneDownSeconds(m_poseCamera.moveSpeed, m_poseCamera.moveX,
+                                                           m_poseCamera.moveZ);
+        }
+        else if (m_requestedPose != 2)
+            m_diveFireBlock = 0.0f;
 
         m_poseInputLatch |= 2;                               // latch the press
         return;
@@ -3977,12 +3993,13 @@ void Soldier::updateSoldierPose(bool prone, bool crouch)
         {
             m_poseInputLatch = (m_poseInputLatch & ~3) | 1;
             m_requestedPose = 1;
+            m_diveFireBlock = 0.0f;         // [CHOSEN, not recovered] no longer going prone
         }
         if (m_pose == 2 && m_requestedPose == 1)             // prone -> crouch, same three timers
         {
             m_poseTimers[1] = g_poseUpTimerA;
             m_poseTimers[3] = g_poseUpTimerB;
-            m_float3B4      = g_poseUpTimerC;
+            m_float3B4      = posecamera::getUpFireDelay(g_poseUpTimerC);   // [CHOSEN, not recovered]
         }
     }
     else
@@ -4285,16 +4302,35 @@ void Soldier::updateCameraTransformation()
     // aborts on pose > 3. Using it rather than indexing the template directly keeps that guard.
     const Vec3& target = getPoseCameraPosition(pose);      // SoldierTemplate +424 + 12 * pose
 
-    // ease the camera towards this pose's eye position
+    // [CHOSEN, not recovered] Timed pose camera (PoseCameraTransition.h): on foot, a stand, crouch or
+    // prone change moves the eye over a fixed time. Otherwise, and between changes, the retail ease.
+    Vec3 eye;
+    bool timed = false;
+
+    if (posecamera::enabled() && !getParent() && pose >= 0 && pose <= 2)
+        timed = posecamera::update(m_poseCamera, pose, here, target, posecamera::now(), eye);
+    else
+        m_poseCamera.reset();
+
+    if (timed)
+    {
+        out.m[12] = eye.x;
+        out.m[13] = eye.y;
+        out.m[14] = eye.z;
+    }
+    else
+    {
+        // ease the camera towards this pose's eye position
 #if DEDICATED && !defined(_MSC_VER)
-    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
-    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
-    out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
+        out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
+        out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
+        out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
 #else
-    out.m[12] = here.x + (target.x - here.x) * follow;
-    out.m[13] = here.y + (target.y - here.y) * follow;
-    out.m[14] = here.z + (target.z - here.z) * follow;
+        out.m[12] = here.x + (target.x - here.x) * follow;
+        out.m[13] = here.y + (target.y - here.y) * follow;
+        out.m[14] = here.z + (target.z - here.z) * follow;
 #endif
+    }
 
     cameraObject->setRelativeTransformation(out);            // slot 59
 }
@@ -4773,7 +4809,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         {
             proneReady = true;
             m_poseTimers[1] = g_poseUpTimerA;
-            m_float3B4      = g_poseUpTimerC;
+            m_float3B4      = posecamera::getUpFireDelay(g_poseUpTimerC);   // [CHOSEN, not recovered]
         }
         const bool crouchHeld = (mappedInput(filtered, io::PICrouch) != 0.0f) || proneReady;
         // ELF 081A9772..081A97AA and PEs 005AF488..005AF4B1 /

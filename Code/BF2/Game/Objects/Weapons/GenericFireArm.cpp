@@ -1317,7 +1317,8 @@ void GenericFireArm::doFire(FireState requestedState, bool followup)
     }
 
     const int requestedStateValue = static_cast<int>(requestedState);
-    if (soldier && !soldier->getCanFireWeapon()
+    // [CHOSEN, not recovered] getIsDiveFireBlocked: no firing while going prone.
+    if (soldier && (!soldier->getCanFireWeapon() || soldier->getIsDiveFireBlocked())
         && requestedStateValue != 2 && requestedStateValue != 3)
     {
         if (m_soundComp)

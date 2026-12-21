@@ -1537,7 +1537,8 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
         // A soldier that cannot fire reports NOT firing, whatever the button says - and only a
         // soldier: any other vehicle falls through to the raw button.
         if (vehicle->getTemplate()->getClassID() == world::CID_SoldierTemplate &&
-            !static_cast<world::Soldier*>(vehicle)->getCanFireWeapon())
+            (!static_cast<world::Soldier*>(vehicle)->getCanFireWeapon()
+             || static_cast<world::Soldier*>(vehicle)->getIsDiveFireBlocked()))    // [CHOSEN, not recovered]
             firing = false;
         else
             firing = inputPressed(input, io::PIFire);

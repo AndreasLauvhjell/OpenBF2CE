@@ -15,6 +15,7 @@
 #include "../IItemContainerObject.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "PlayerControlObject.h"    // the real hfe::SprintState and hfe::FireButtonState
+#include "PoseCameraTransition.h"   // [CHOSEN, not recovered] m_poseCamera
 
 namespace dice {
 
@@ -181,6 +182,9 @@ public:
     void  resetHeadMovements();
     void  disableInverseKinematic(bool);
     void  updateCameraTransformation();
+    // [CHOSEN, not recovered] True while this soldier is going prone and the dive fire block is on.
+    // Not part of getCanFireWeapon: the animation reads that one to force a running pose.
+    bool  getIsDiveFireBlocked() const { return m_diveFireBlock > 0.0f; }
     void  updateWeaponIsActiveState();
     void  updateTransformation();
     void  setLookUpDownAngle(float);
@@ -453,6 +457,10 @@ private:
     // Positive timers are decremented without clamping at zero.
     /* +0x3A0 */ float  m_poseTimers[5];             // ctor 0, +0x3A0..+0x3B0
     /* +0x3B4 */ float  m_float3B4;                  // getCanFireWeapon's second test, ctor 0
+    // [CHOSEN, not recovered] Timed first-person pose camera (PoseCameraTransition.h). After the retail
+    // layout.
+    posecamera::State m_poseCamera;
+    float  m_diveFireBlock;      // [CHOSEN, not recovered] seconds left of the going-prone fire block
 };
 
 // Sets geometry FOV recursively; once excludes sibling traversal.

@@ -656,6 +656,10 @@ void Soldier::updateAnimationSystems(float dt)
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
     };
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
+    // [CHOSEN, not recovered] The same inputs pick how long going prone takes (PoseCameraTransition.h).
+    m_poseCamera.moveSpeed = horizontalSpeed;
+    m_poseCamera.moveX = movement.x;
+    m_poseCamera.moveZ = movement.z;
     activeSystem()->setTriggerPose(static_cast<unsigned int>(m_pose));                     // +0x2C
 
     IObject* const item = getItem(m_activeItemIndex);                        // +0x25C +0x1B8
