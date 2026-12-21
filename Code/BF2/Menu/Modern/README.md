@@ -2,6 +2,24 @@
 
 See also: [modding tutorial](../../../../docs/modern-menu-modding.md) (how to change the pages, step by step).
 
+## Where the files are
+
+| What | Where |
+|---|---|
+| The menu pages in the source (the files you edit and commit) | `Code/BF2/Menu/Modern/pages/` : `mainmenu.rml`, `loading.rml`, `endofround.rml`, `menu.rcss` |
+| Pages the game uses, loose, for one mod (**hot reload**) | `<game folder>/mods/<mod>/ModernMenu/` |
+| Pages the game uses, loose, for all mods (**hot reload**) | `ModernMenu/` beside `BF2.exe` (the build copies them there) |
+| Pages in a zip | `modern_menu_client.zip`, made by the build beside `BF2.exe`. Files sit at the zip root |
+| The line that mounts the zip | `fileManager.mountArchive modern_menu_client.zip ModernMenu` in the mod's `ClientArchives.con` |
+
+**Zip or open folder is your choice.** Both work. You do not need the zip. You can also use both:
+a loose file always wins over the same file in the zip. A mod owner who wants zip only sets
+`openbf2.menu.zipOnly 1`.
+
+**Hot reload.** Pages that lie open (loose) reload live. Save the file and the game shows the change
+within about one second. You do not restart and you do not build. Zip files do not reload: restart the game.
+
+
 A replacement for the Flash menus, drawn by [RmlUi](https://github.com/mikke89/RmlUi) with a
 Direct3D 9 renderer. Windows client only. Off by default.
 

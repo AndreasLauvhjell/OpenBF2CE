@@ -13,7 +13,10 @@ Turn it on with `openbf2.menu.modern 1` (default 0 = Flash menu) in
 `mods/<mod>/settings/openbf2-clientsettings.con` or in the console.
 Other switches: `openbf2.menu.zipOnly` (read the pages only from a mounted zip), `openbf2.menu.leaderboardScroll`,
 `openbf2.menu.openDelay`, `openbf2.menu.closeDelay` (the menu opens without the retail 2 s and 3 s waits)
-and `openbf2.menu.creditsPhotoSeconds`. Status: tested outside the game with scripted user journeys; not
+and `openbf2.menu.creditsPhotoSeconds`. **Where the pages are:** source `Code/BF2/Menu/Modern/pages/`; in the game loose in `mods/<mod>/ModernMenu/` or in
+`ModernMenu/` beside `BF2.exe`, or in `modern_menu_client.zip` (mounted in `ClientArchives.con`). Zip or open folder
+is your choice. **Loose files hot reload**: save the file and the menu changes within about a second.
+Status: tested outside the game with scripted user journeys; not
 yet fully tested in a running game.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
