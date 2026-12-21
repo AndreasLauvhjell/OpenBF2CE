@@ -873,6 +873,7 @@ void NameTagRenderer::drawIcons()
     if (items.size() == 0)
         return;
 
+    dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagVehicleIcons);   // as the base has it; arrows leave nametag_arrow set
     NtEffectPass effectPass(s_effect);
 
     for (const NtDrawItem *it = items.empty() ? 0 : &items[0], *const end = it + items.size(); it != end; ++it)
