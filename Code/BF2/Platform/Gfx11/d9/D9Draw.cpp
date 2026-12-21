@@ -362,9 +362,28 @@ bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
     return out;
 }
 
+PerfStats& perfStats()
+{
+    static PerfStats stats;
+    return stats;
+}
+
+unsigned long long perfNow()
+{
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return static_cast<unsigned long long>(t.QuadPart);
+}
+
 PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post)
 {
-    const std::string key = vertex.layout + "|" + std::to_string(post.alphaFunc) + "," + std::to_string(post.fog);
+    // one key per draw: build it in a reused buffer, not in fresh strings
+    static thread_local std::string key;
+    key.assign(vertex.layout);
+    key += '|';
+    key += static_cast<char>('0' + (post.alphaFunc & 15));
+    key += ',';
+    key += static_cast<char>('0' + (post.fog & 15));
     auto found = pixel.linked.find(key);
     if (found != pixel.linked.end()) return found->second.shader ? &found->second : nullptr;
     PixelShader::Linked& out = pixel.linked[key];
@@ -419,6 +438,13 @@ template<class T> void append(std::string& key, const T& v)
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
 bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf)
 {
+    PerfStats& perf = perfStats();
+    const unsigned long long started = perfNow();
+    ++perf.draws;
+    struct Done {
+        PerfStats& p; unsigned long long t;
+        ~Done() { p.prepare += perfNow() - t; }
+    } done{ perf, started };
     if (!declaration || !targets_[0].image) return false;
     const DWORD (&rs)[256] = state.render;
 
@@ -436,7 +462,9 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const DWORD table = rs[D3DRS_FOGTABLEMODE];
         post.fog = table == D3DFOG_LINEAR ? 2 : table == D3DFOG_EXP ? 3 : table == D3DFOG_EXP2 ? 4 : 1;
     }
+    const unsigned long long linkStart = perfNow();
     PixelShader::Linked* linked = linkPixel(*ps, *vs, post);
+    perf.link += perfNow() - linkStart;
     if (!linked) return false;
 
     // targets
@@ -520,7 +548,9 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     for (uint32_t i = 0; i < pass.colorCount; ++i)
         if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
     if (depth) d.depthFormat = depth->format;
+    const unsigned long long pipelineStart = perfNow();
     const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpu_, d);
+    perf.pipeline += perfNow() - pipelineStart;
     if (!pipeline) {
         log("pipeline: %s", gpu_->lastError().c_str());
         return false;

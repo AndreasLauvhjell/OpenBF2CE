@@ -260,8 +260,10 @@ Device::~Device()
 void Device::flush()
 {
     if (list_.empty()) return;
+    const unsigned long long started = perfNow();
     gpu_->submit(list_);
     list_.reset();
+    perfStats().flush += perfNow() - started;
 }
 
 ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage,
@@ -827,7 +829,27 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     scratchUsed_[0] = scratchUsed_[1] = 0;
     if (!swapTexture_) return D3D_OK;
     const UINT interval = parameters_.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1;
-    return gpu_->present(interval) ? D3D_OK : D3DERR_DEVICELOST;
+    const unsigned long long started = perfNow();
+    const bool presented = gpu_->present(interval);
+    PerfStats& perf = perfStats();
+    const unsigned long long now = perfNow();
+    perf.present += now - started;
+    if (++perf.frames >= PerfStats::PerfFrames) {
+        LARGE_INTEGER hz;
+        QueryPerformanceFrequency(&hz);
+        const double ms = 1000.0 / static_cast<double>(hz.QuadPart) / perf.frames;
+        if (perf.lastWall)
+            log("perf: %u frames, %.1f ms/frame (%.1f fps): draw setup %.2f (shader link %.2f, pipeline %.2f), "
+                "submit %.2f, present %.2f, effect begin/apply/end %.2f; %llu draws/frame, %llu effect begins/frame, "
+                "%zu pipelines, interval %u",
+                perf.frames, (now - perf.lastWall) * ms, 1000.0 / ((now - perf.lastWall) * ms), perf.prepare * ms,
+                perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms,
+                perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval);
+        perf.lastWall = now;
+        perf.frames = 0;
+        perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
+    }
+    return presented ? D3D_OK : D3DERR_DEVICELOST;
 }
 
 HRESULT Device::GetBackBuffer(UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9** out)

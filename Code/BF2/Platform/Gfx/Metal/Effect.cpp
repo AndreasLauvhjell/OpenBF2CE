@@ -1541,7 +1541,19 @@ public:
             c.first.first ? device->SetVertexShaderConstantB(c.first.second, &c.second, 1)
                           : device->SetPixelShaderConstantB(c.first.second, &c.second, 1);
     }
+#if defined(BF2_FX_FACADE_D3D11)
+    // Time inside the effect facade (state save and restore, parameter apply): see bf2d9::PerfStats.
+    struct EffectTime {
+        unsigned long long started = bf2d9::perfNow();
+        bool counted;
+        explicit EffectTime(bool count) : counted(count) {}
+        ~EffectTime() { bf2d9::perfStats().effect += bf2d9::perfNow() - started; if (counted) ++bf2d9::perfStats().effectBegins; }
+    };
+#endif
     HRESULT STDMETHODCALLTYPE Begin(UINT* passes, DWORD f) override {
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(true);
+#endif
         if (current < 0 || begun) return D3DERR_INVALIDCALL;
         if (!(f & D3DXFX_DONOTSAVESTATE)) {
             // [CHOSEN, not recovered] D3DX semantics: Begin saves the state the technique sets and
@@ -1556,6 +1568,9 @@ public:
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE BeginPass(UINT pass) override {
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(false);
+#endif
         ensureShaders();
         if (!begun || active >= 0 || pass >= runtime.description().techniques[std::size_t(current)].passes.size())
             return D3DERR_INVALIDCALL;
@@ -1568,6 +1583,9 @@ public:
         return apply(false);
     }
     HRESULT STDMETHODCALLTYPE CommitChanges() override {
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(false);
+#endif
         pullShared();
         if (active < 0) return D3D_OK; // No active pass: nothing to commit.
         return applied == generation ? D3D_OK : apply(true);
@@ -1580,6 +1598,9 @@ public:
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE End() override {
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(false);
+#endif
         begun = false; active = -1;
         if (saved) restore();
         return D3D_OK;

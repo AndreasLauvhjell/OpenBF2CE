@@ -18,6 +18,17 @@
 namespace bf2d9 {
 
 void log(const char* format, ...);
+
+// Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
+struct PerfStats {
+    static constexpr unsigned PerfFrames = 600;
+    unsigned frames = 0;
+    unsigned long long effect = 0, effectBegins = 0;
+    unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
+    unsigned long long lastWall = 0;
+};
+PerfStats& perfStats();
+unsigned long long perfNow();
 void stub(const char* method); // logs a missing method once
 // Called by the offline test to fail on any missing method.
 unsigned stubCount();
