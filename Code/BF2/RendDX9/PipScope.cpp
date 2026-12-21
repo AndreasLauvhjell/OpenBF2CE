@@ -264,6 +264,8 @@ const char kLensFilterShader[] =
     "dp2add r1.z, r1, r1, c5.x\n"
     "mul r2.xy, r0, r1.z\n"
     "mul r2.xy, r2, c2.w\n"
+    "mov r3, c5.x\n"
+    "mov r4, c5.x\n"
     "add r3.xy, t0, r2\n"
     "sub r4.xy, t0, r2\n"
     "texld r5, t0, s0\n"
