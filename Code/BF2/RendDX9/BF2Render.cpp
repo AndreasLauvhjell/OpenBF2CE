@@ -123,7 +123,6 @@ namespace hfe {
 // singleton) and the Font::Ported colour getter (font slot +0x34).
 namespace geom {
 extern IBase* g_DebugTextWriter;
-extern int g_overGrowthCellRebuilds;   // [TEMP] PiP scope, Geom/Overgrowth/OverGrowthCells.cpp
 unsigned fontPortedGetColour(IBase* font);
 int fontPortedGetHeight(IBase* font);
 void debugTextWriterSetColour(IBase* writer, unsigned colour);                      // slot +0x20
@@ -2664,7 +2663,6 @@ private:
 float g_pipScopePlayerCullScale = 1.0f;
 bool  g_pipScopeMainGrass = true;
 bool  g_pipScopeWorldHeld = false;
-int   g_pipScopeTreeMainRebuilds = 0;   // [TEMP] tree cells the main view rebuilt in this frame
 } // anonymous namespace
 
 
@@ -2991,9 +2989,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 else if (sw(1703) && g_OverGrowth)
                 {
                     IRenderView* const overGrowthView = rendererGetRenderView();
-                    const int treeRebuilds = geom::g_overGrowthCellRebuilds;            // [TEMP]
                     static_cast<geom::OverGrowth*>(g_OverGrowth)->render(overGrowthView, timeF);
-                    g_pipScopeTreeMainRebuilds = geom::g_overGrowthCellRebuilds - treeRebuilds;   // [TEMP]
                 }
 
                 if (shouldToggleTransparencyAA())
@@ -5881,7 +5877,6 @@ void Renderer::prepareLens(bool ready)
             return;
     }
     const ::dice::hfe::mt::TraceScope trace("lens: cull and objects");
-    const long long start = ::dice::hfe::mt::nowNs();          // [TEMP]
     lens.on = true;
     lens.side = side;
     lens.arena = renderRingNewestArena();
@@ -5938,16 +5933,6 @@ void Renderer::prepareLens(bool ready)
     setRenderView(primary);
     setRenderViewDup(secondary);
     drawer->m_renderView = lens.view;       // the draw must not read the live view
-
-    static long long s_sum = 0;             // [TEMP]
-    static unsigned int s_frames = 0;
-    s_sum += ::dice::hfe::mt::nowNs() - start;
-    if (++s_frames == 2000u)
-    {
-        ::renddx9abi::logf("[lens] cull and objects %.3f ms on the game thread", s_sum / 2000.0 / 1e6);
-        s_sum = 0;
-        s_frames = 0;
-    }
 }
 
 void Renderer::renderPipScope()
@@ -5992,9 +5977,6 @@ void Renderer::renderPipScope()
         pipScopeEndAndComposite();
         return;
     }
-    LARGE_INTEGER passStart;                                                // [TEMP] pass time
-    QueryPerformanceCounter(&passStart);
-
     IRenderView* const view = ready ? ready->view : g_pipScopeView;
     void* const savedDrawer = g_drawDrawerOverride;
     if (ready)
@@ -6068,10 +6050,7 @@ void Renderer::renderPipScope()
             const bool mainSplit = !pipScopeGetTreeDetail();
             if (mainSplit)
                 Rend::renderViewOverrideZoom(view, savedPrimary->getZoom());
-            const int treeRebuilds = geom::g_overGrowthCellRebuilds;                    // [TEMP]
             static_cast<geom::OverGrowth*>(g_OverGrowth)->render(view, 0.0f);
-            pipScopeReportTreeRebuilds(g_pipScopeTreeMainRebuilds,                      // [TEMP]
-                                       geom::g_overGrowthCellRebuilds - treeRebuilds);
             if (mainSplit)
                 Rend::renderViewOverrideZoom(view, lensZoom);
         }
@@ -6155,14 +6134,6 @@ void Renderer::renderPipScope()
     else
         renderQueuesRestoreFirstPerson();
     pipScopeEndAndComposite();
-
-    LARGE_INTEGER passEnd;                                                  // [TEMP] pass time
-    LARGE_INTEGER frequency;
-    QueryPerformanceCounter(&passEnd);
-    QueryPerformanceFrequency(&frequency);
-    if (frequency.QuadPart > 0)
-        pipScopeReportPassTime(1000.0 * static_cast<double>(passEnd.QuadPart - passStart.QuadPart)
-                               / static_cast<double>(frequency.QuadPart));
 }
 
 bool rendererRenderEnvMapFace(unsigned int size, EngineTexture* cube, int face, const Vec3& position)

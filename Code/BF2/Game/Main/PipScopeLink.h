@@ -1,8 +1,7 @@
 // [CHOSEN, not recovered] OpenBF2 picture-in-picture (PiP) sniper scope prototype, BF2.exe side.
 //
 // No retail image has this; the issue discussion of the approach is still pending, so it must not
-// go into an upstream pull request as it stands. Design: META/notes/graphics/pip-scope-prototype.md
-// (outside the repository). The renderer side is RendDX9/PipScope.h.
+// go into an upstream pull request as it stands. Guide: docs/pip-scope.md. The renderer side is RendDX9/PipScope.h.
 //
 // openbf2.renderer.pipScope 1 and a zoomed local first-person weapon listed in
 // openbf2.renderer.pipScopeWeapons (DefaultZoomComp::changeZoom / reset report every zoom change):

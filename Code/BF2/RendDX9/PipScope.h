@@ -2,8 +2,7 @@
 //
 // No retail image has this; it is an OpenBF2 design for own use, and the issue discussion of the
 // approach is still pending, so it must not go into an upstream pull request as it stands.
-// Design and evidence: META/notes/graphics/pip-scope-prototype.md and
-// META/notes/graphics/pip-scope-ghidra-verification.md (outside the repository).
+// Guide and switches: docs/pip-scope.md.
 //
 // While the local player is zoomed, BF2.exe keeps the main world view at the base FOV and
 // publishes the zoomed vertical FOV through openbf2.renderer.pipScopeZoomFov
@@ -118,13 +117,6 @@ void pipScopeCompositeOverWeapon();
 // True while the lens shows and openbf2.renderer.pipScopeCheapMain is on: `detail` scales the main
 // view's zoom for LOD and cull distances, `grass` tells whether the main view draws undergrowth.
 bool pipScopeGetCheapMain(float& detail, bool& grass);
-
-// [TEMP] the scope pass's CPU time in milliseconds, averaged into the RendDX9 log
-// (openbf2.renderer.pipScopeLog).
-void pipScopeReportPassTime(double milliseconds);
-
-// [TEMP] tree cells rebuilt this frame by the main view's and the lens's overgrowth draw.
-void pipScopeReportTreeRebuilds(int mainView, int lens);
 
 // RenderQueues.cpp: set the main pass's first-person queue entries aside around the scope pass,
 // and put them back (dropping the scope pass's own first-person entries).

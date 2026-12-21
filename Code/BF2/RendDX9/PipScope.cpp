@@ -58,8 +58,7 @@
 //                                       (default), 2 = every nametag and 3D icon follows the lens,
 //                                       3 = PiP leaves the tags alone: the nametag code draws its own
 //                                       lens copy from pipScopeGetLens (nothing happens without it)
-//   Lens filter: how a real scope changes the picture (META/notes/graphics/
-//   pip-scope-lens-filter-research.md). One small pixel shader on the lens picture, only while a
+//   Lens filter: how a real scope changes the picture. One small pixel shader on the lens picture, only while a
 //   value differs from "off"; applied before the scope shadow and suppression, which still add.
 //   openbf2.renderer.pipScopeTransmission 0.5..1 (1 = off): light through the glass, darker picture
 //   openbf2.renderer.pipScopeHaze       0..0.5 (0 = off): veiling glare, blacks turn grey
@@ -72,8 +71,6 @@
 //   openbf2.renderer.pipScopeLensPreset 0 off, 1 clean modern optic, 2 budget or old optic,
 //                                       3 hazy or dusk, 4 strong (for testing): sets all eight
 //                                       above; a single switch set afterwards overrides its value
-//   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
-//                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
 //                                       0 = no lens this frame
 //   openbf2.renderer.pipScopeLensRadius written by BF2.exe: the active weapon's lens radius,
@@ -182,7 +179,6 @@ struct PipScopeSettings
     float mainFovDeg;     // openbf2.renderer.pipScopeMainFov
     float radius;         // openbf2.renderer.pipScopeRadius
     int   maxSize;        // openbf2.renderer.pipScopeMaxSize
-    bool  log;            // openbf2.renderer.pipScopeLog [TEMP]
     bool  overWeapon;     // openbf2.renderer.pipScopeOverWeapon
     bool  shadow;         // openbf2.renderer.pipScopeShadow
     float shadowStrength; // openbf2.renderer.pipScopeShadowStrength: edge darkness 0..1
@@ -208,7 +204,7 @@ struct PipScopeSettings
     int   treeDetail;     // openbf2.renderer.pipScopeTreeDetail
 };
 
-PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
+PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, false, false, 1.0f, 0.15f, 0.5f,
                                0.5f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
                                0.1f, 2, 0.0f, 0.0f, 0 };
 
@@ -217,21 +213,6 @@ PipScopeSettings g_frameSettings[2];
 thread_local const PipScopeSettings* t_drawnSettings = 0;
 inline const PipScopeSettings& drawn() { return t_drawnSettings ? *t_drawnSettings : g_settings; }
 std::atomic<bool> g_pictureMissing(false);      // the draw was told to reuse a picture it does not have
-
-// [TEMP] BF2_PIP=1 turns the lens on and BF2_PIP_INTERVAL=<n> sets pipScopeInterval, for the numbered start bats.
-struct PipScopeEnvironment
-{
-    PipScopeEnvironment()
-    {
-        if (const char* const on = std::getenv("BF2_PIP"))
-            g_settings.enabled = std::atoi(on) != 0;
-        if (const char* const interval = std::getenv("BF2_PIP_INTERVAL"))
-        {
-            const int n = std::atoi(interval);
-            g_settings.interval = n < 1 ? 1 : (n > 4 ? 4 : n);
-        }
-    }
-} g_environment;
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
@@ -390,23 +371,19 @@ class PipScopePass : public DeviceLostResetListener
 {
 public:
     PipScopePass()
-        : m_registered(false), m_active(false), m_wasActive(false), m_size(0),
+        : m_registered(false), m_active(false), m_size(0),
           m_format(D3DFMT_UNKNOWN), m_target(0), m_targetSurface(0), m_depth(0),
           m_stateBlock(0), m_savedTarget(0), m_savedDepth(0), m_savedTempBackBuffer(0),
           m_depthWidth(0), m_depthHeight(0), m_screenWidth(0),
           m_screenHeight(0), m_lensRadius(0.18f), m_lensX(0.0f), m_lensY(0.0f), m_loggedCreateFailure(false), m_overlayPending(false),
-          m_timeSum(0.0), m_timeMax(0.0), m_logTreeMain(0),
-          m_logTreeLens(0), m_logTreeMax(0), m_timeCount(0), m_timeWindowStart(0),
           m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
-          m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
+          m_reuse(false), m_haveImage(false), m_imageAge(0),
           m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
-          m_logReused(0), m_logPlace(), m_logTurned(0),
           m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN),
-          m_filterShader(0), m_filterFailed(false), m_magnification(1.0f), m_logFiltered(0), m_blurFailed(false),
+          m_filterShader(0), m_filterFailed(false), m_magnification(1.0f), m_blurFailed(false),
           m_haveWorld(false), m_worldFailed(false), m_worldFormat(D3DFMT_UNKNOWN), m_worldAge(0),
-          m_worldProjX(1.0f), m_worldProjY(1.0f), m_logWorldDrawn(0), m_logWorldHeld(0),
-          m_logWorldTurned(0), m_logWorldMoved(0), m_logSuppression(0.0f)
+          m_worldProjX(1.0f), m_worldProjY(1.0f)
     {
         std::memset(&m_world, 0, sizeof(m_world));
         std::memset(m_worldView, 0, sizeof(m_worldView));
@@ -430,14 +407,6 @@ public:
     void skip();
     void endAndComposite();
     void compositeOverWeapon();
-    void reportPassTime(double milliseconds);
-    void reportTreeRebuilds(int mainView, int lens)
-    {
-        m_logTreeMain += static_cast<unsigned int>(mainView);
-        m_logTreeLens += static_cast<unsigned int>(lens);
-        if (static_cast<unsigned int>(mainView + lens) > m_logTreeMax)
-            m_logTreeMax = static_cast<unsigned int>(mainView + lens);
-    }
     bool holdsWorld(const float* viewMatrix, const float* projection);
     void worldPicture(bool held);
     IDirect3DSurface9* activeTarget() const { return m_active ? m_targetSurface : 0; }
@@ -454,8 +423,6 @@ private:
                       unsigned int depthWidth, unsigned int depthHeight);
     void releaseAll();
     void releaseSaved();
-    void logTransition(bool active, const PipScopeFrame* frame);
-    void flushTimeLog();
     void drawDisc(IDirect3DDevice9* dev);
     void updateShadow(const float* viewMatrix);
     void aimPicture(const float* viewMatrix);
@@ -472,7 +439,6 @@ private:
 
     bool  m_registered;
     bool  m_active;          // begin() bound the scope target this frame
-    bool  m_wasActive;       // for the enter / leave log lines
     unsigned int m_size;
     D3DFORMAT m_format;
     IDirect3DTexture9*    m_target;
@@ -491,14 +457,6 @@ private:
     float m_lensY;
     bool m_loggedCreateFailure;
     bool m_overlayPending;                 // the lens waits for compositeOverWeapon
-    // [TEMP] scope-pass CPU time, averaged over about two seconds while the lens is shown.
-    double m_timeSum;
-    double m_timeMax;
-    unsigned int m_logTreeMain;       // [TEMP] tree cells rebuilt in the main view this window
-    unsigned int m_logTreeLens;       // [TEMP] the same in the lens pass
-    unsigned int m_logTreeMax;        // [TEMP] most in one frame
-    unsigned int m_timeCount;
-    DWORD m_timeWindowStart;
     // Scope shadow: the camera forward axis of the last lens frame and the smoothed shadow shift
     // (lens radii, screen x right / y down).
     bool  m_haveLastView;
@@ -509,7 +467,6 @@ private:
     float m_lastPosition[3];   // camera position of the last lens frame
     float m_walkPhase;         // radians within the step cycle
     float m_walkSpeed;         // smoothed ground speed, m/s
-    float m_shadowLogMax;   // [TEMP] largest shadow shift in the current log window
     // The lens picture and the camera it was drawn with (openbf2.renderer.pipScopeInterval).
     bool  m_reuse;             // begin() kept the last picture this frame
     bool  m_haveImage;         // m_target holds a finished picture
@@ -520,9 +477,6 @@ private:
     float m_imageAxes[9];      // its camera's right, up and forward axes
     float m_lensTan;           // tangent of the lens's half FOV this frame
     float m_lensToImage[9];    // rotation from this frame's camera axes to the picture's
-    unsigned int m_logReused;  // [TEMP] frames that kept the picture in the current log window
-    PipScopePlace m_logPlace;    // [TEMP] the largest of each part of the lens placement in the log window
-    unsigned int m_logTurned;  // [TEMP] pictures redrawn early because the camera turned too far
     // Outer blur: the full-size copy (which also resolves multisampling), its halvings, and the
     // smoothed result one step larger than the smallest.
     BlurLevel m_blurDown[kBlurSteps + 1];
@@ -532,7 +486,6 @@ private:
     IDirect3DPixelShader9* m_filterShader;   // the lens filter, made on first use
     bool      m_filterFailed;  // assembling or creating it failed; no filter until the device is reset
     float     m_magnification; // the lens's magnification this frame (frame.lodZoom), for the dusk
-    unsigned int m_logFiltered; // [TEMP] lens frames drawn with the filter this window
     bool      m_blurFailed;    // creating or copying failed; off until the device is reset
     // The world outside the lens (openbf2.renderer.pipScopeMainInterval).
     void releaseWorld();
@@ -547,13 +500,6 @@ private:
     float     m_frameView[16]; // this frame's camera
     struct WorldCorner { float u, v, depth; };
     WorldCorner m_worldCorner[4];   // where this frame's screen corners are in the picture
-    // [TEMP] the same over the current log window: worlds drawn, shown again, and drawn early by a
-    // turn or a move; the largest suppression.
-    unsigned int m_logWorldDrawn;
-    unsigned int m_logWorldHeld;
-    unsigned int m_logWorldTurned;
-    unsigned int m_logWorldMoved;
-    float        m_logSuppression;
 };
 
 PipScopePass g_pass;
@@ -644,120 +590,6 @@ bool PipScopePass::ensureTarget(IDirect3DDevice9* dev, unsigned int size, D3DFOR
     return true;
 }
 
-// [TEMP] the enter/leave lines (openbf2.renderer.pipScopeLog).
-void PipScopePass::logTransition(bool active, const PipScopeFrame* frame)
-{
-    if (active == m_wasActive)
-        return;
-    m_wasActive = active;
-    if (!active)
-        flushTimeLog();
-    if (!drawn().log)
-        return;
-    if (active && frame)
-    {
-        ::renddx9abi::logf("[TEMP pipScope] enter - target %ux%u, screen %ux%u, lens radius %.3f, "
-                           "zoom FOV %.2f deg, scope FOV %.2f deg, LOD zoom %.2f",
-                           frame->targetSize, frame->targetSize, m_screenWidth, m_screenHeight,
-                           frame->lensRadius, frame->zoomFov * 180.0f / kPi,
-                           frame->scopeFov * 180.0f / kPi, frame->lodZoom);
-        const RendDX9Base* const base = static_cast<const RendDX9Base*>(g_rendererBase);
-        ::renddx9abi::logf("[TEMP pipScope] multisampling %s (forced on %u, forced off %u, alpha to "
-                           "coverage %u)", multiSampleListActive(base) ? "on" : "off",
-                           static_cast<unsigned int>(base->forceMultisample),
-                           static_cast<unsigned int>(base->disableMultisample),
-                           static_cast<unsigned int>(base->hasAlphaToCoverage));
-    }
-    else
-        ::renddx9abi::logf("[TEMP pipScope] leave");
-}
-
-// [TEMP] one line per window: frames, average and worst scope-pass CPU time.
-void PipScopePass::flushTimeLog()
-{
-    if (m_timeCount != 0 && drawn().log)
-        ::renddx9abi::logf("[TEMP pipScope] scope pass %u frames, avg %.3f ms, max %.3f ms",
-                           m_timeCount, m_timeSum / m_timeCount, m_timeMax);
-    // [TEMP] the scope shadow over the same window (openbf2.renderer.pipScopeShadow).
-    if (m_timeCount != 0 && drawn().log && drawn().shadow)
-        ::renddx9abi::logf("[TEMP pipScope] shadow strength %.2f, size %.2f, hardness %.2f, sway %.2f, "
-                           "walk %.2f, max shift %.3f lens radii, now %.3f / %.3f, ground speed %.2f m/s",
-                           drawn().shadowStrength, drawn().shadowSize,
-                           drawn().shadowHardness, drawn().shadowSway, drawn().shadowWalk,
-                           m_shadowLogMax, m_shadowX, m_shadowY, m_walkSpeed);
-    // [TEMP] the frame-rate switches over the same window.
-    if (m_timeCount != 0 && drawn().log)
-        ::renddx9abi::logf("[TEMP pipScope] interval %d: %u pictures drawn, %u frames reused one, %u "
-                           "drawn early by a turn; cheap main %u (detail %.2f, grass %u), outer blur "
-                           "%.2f size %d%s",
-                           drawn().interval, m_timeCount, m_logReused, m_logTurned,
-                           drawn().cheapMain ? 1u : 0u, drawn().cheapDetail,
-                           drawn().cheapGrass ? 1u : 0u, drawn().outerBlur,
-                           drawn().outerBlurSize, m_blurFailed ? " (failed)" : "");
-    // [TEMP] where the lens was over the same window (screen halves; 0, 0 is the middle).
-    if (m_timeCount != 0 && drawn().log)
-        ::renddx9abi::logf("[TEMP pipScope] place: follow aim %u, follow model %d (%.2f m), hold breath "
-                           "zoom %d; max off centre %.3f / %.3f, now %.3f / %.3f, max view scale %.3f, "
-                           "max scope size change %.3f, zoom FOV now %.2f deg",
-                           drawn().followAim ? 1u : 0u, drawn().followModel,
-                           drawn().followDistance, drawn().holdBreathZoom,
-                           m_logPlace.x, m_logPlace.y, m_lensX, m_lensY, m_logPlace.viewScale,
-                           m_logPlace.modelScale, drawn().zoomFov * 180.0f / kPi);
-    // [TEMP] the world outside the lens over the same window.
-    if (m_timeCount != 0 && drawn().log)
-        ::renddx9abi::logf("[TEMP pipScope] main interval %d: world drawn %u times, shown again %u "
-                           "times, drawn early %u by a turn and %u by a move%s; outer dark %.2f, "
-                           "suppression setting %.2f, highest level %.2f",
-                           drawn().mainInterval, m_logWorldDrawn, m_logWorldHeld,
-                           m_logWorldTurned, m_logWorldMoved, m_worldFailed ? " (failed)" : "",
-                           drawn().outerDark, drawn().suppression, m_logSuppression);
-    // [TEMP] tree cells rebuilt (openbf2.renderer.pipScopeTreeDetail), per lens frame.
-    if (m_timeCount != 0 && drawn().log)
-        ::renddx9abi::logf("[TEMP pipScope] trees: tree detail %d, cells rebuilt per frame %.2f in the "
-                           "main view, %.2f in the lens, most in one frame %u",
-                           drawn().treeDetail, static_cast<double>(m_logTreeMain) / m_timeCount,
-                           static_cast<double>(m_logTreeLens) / m_timeCount, m_logTreeMax);
-    // [TEMP] the lens filter over the same window.
-    if (m_timeCount != 0 && drawn().log)
-        ::renddx9abi::logf("[TEMP pipScope] lens filter preset %d: transmission %.2f, haze %.2f, "
-                           "saturation %.2f, contrast %.2f, tint %.2f %.2f %.2f, fringe %.2f, vignette "
-                           "%.2f, dusk %.2f; %u of %u frames filtered, magnification %.2f%s",
-                           g_filter.preset, g_filter.transmission, g_filter.haze,
-                           g_filter.saturation, g_filter.contrast, g_filter.tint[0],
-                           g_filter.tint[1], g_filter.tint[2], g_filter.fringe, g_filter.vignette,
-                           g_filter.dusk, m_logFiltered, m_timeCount, m_magnification,
-                           m_filterFailed ? " (shader failed)" : "");
-    m_logFiltered = 0;
-    m_logTreeMain = 0;
-    m_logTreeLens = 0;
-    m_logTreeMax = 0;
-    m_logWorldDrawn = 0;
-    m_logWorldHeld = 0;
-    m_logWorldTurned = 0;
-    m_logWorldMoved = 0;
-    m_logSuppression = 0.0f;
-    m_logPlace = PipScopePlace();
-    m_logReused = 0;
-    m_logTurned = 0;
-    m_shadowLogMax = 0.0f;
-    m_timeSum = 0.0;
-    m_timeMax = 0.0;
-    m_timeCount = 0;
-    m_timeWindowStart = GetTickCount();
-}
-
-void PipScopePass::reportPassTime(double milliseconds)
-{
-    if (m_timeCount == 0)
-        m_timeWindowStart = GetTickCount();
-    m_timeSum += milliseconds;
-    if (milliseconds > m_timeMax)
-        m_timeMax = milliseconds;
-    ++m_timeCount;
-    if (GetTickCount() - m_timeWindowStart >= 2000u)
-        flushTimeLog();
-}
-
 // The numbers of a lens picture for a screen of `height` pixels; `lensTan` is the tangent at the rim.
 void measureLens(const PipScopeSettings& settings, float referenceFov, float viewScale, unsigned int height,
                  PipScopeFrame& frame, float& lensTan)
@@ -830,7 +662,6 @@ void PipScopePass::skip()
     m_shadowX = 0.0f;
     m_shadowY = 0.0f;
     m_walkSpeed = 0.0f;
-    logTransition(false, 0);
 }
 
 bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
@@ -882,12 +713,6 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     m_lensRadius = radius * place.viewScale * place.modelScale;
     m_lensX = place.x;
     m_lensY = place.y;
-    // [TEMP] for the placement log line.
-    if (std::fabs(place.x) > m_logPlace.x) m_logPlace.x = std::fabs(place.x);
-    if (std::fabs(place.y) > m_logPlace.y) m_logPlace.y = std::fabs(place.y);
-    if (place.viewScale > m_logPlace.viewScale) m_logPlace.viewScale = place.viewScale;
-    if (std::fabs(place.modelScale - 1.0f) > m_logPlace.modelScale)
-        m_logPlace.modelScale = std::fabs(place.modelScale - 1.0f);
     const float margin = drawn().interval > 1 ? kReuseMargin : 1.0f;
     // The scope target has no multisampling; keep the main target's colour format. Its depth
     // surface is at least screen sized: inside the pass Terrain::drawMain (PE 0x100E0940) binds the
@@ -907,8 +732,6 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     m_magnification = frame.lodZoom > 1.0f ? frame.lodZoom : 1.0f;
 
     updateShadow(viewMatrix);
-    if (g_suppressionListener.shown > m_logSuppression)   // [TEMP]
-        m_logSuppression = g_suppressionListener.shown;
 
     // Keep the last picture when it is young enough, shows the same zoom and still covers the whole
     // lens after the camera's turn.
@@ -920,12 +743,10 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
         if (planned || pictureCoversLens())
         {
             ++m_imageAge;
-            ++m_logReused;   // [TEMP]
             m_reuse = true;
             frame.reuse = true;
             return true;
         }
-        ++m_logTurned;   // [TEMP]
     }
     else if (planned && planned->reuse)
     {
@@ -952,7 +773,6 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     stateManagerSetDepthStencilSurface(m_depth);
     stateManagerClear(D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
 
-    logTransition(true, &frame);
     m_active = true;
     return true;
 }
@@ -1009,7 +829,6 @@ bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
     const float moveZ = viewMatrix[14] - m_worldView[14];
     if (moveX * moveX + moveY * moveY + moveZ * moveZ > kWorldMove * kWorldMove)
     {
-        ++m_logWorldMoved;   // [TEMP]
         return false;
     }
 
@@ -1035,7 +854,6 @@ bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
         if (!(c.u >= -kWorldEdge && c.u <= 1.0f + kWorldEdge && c.v >= -kWorldEdge
               && c.v <= 1.0f + kWorldEdge))
         {
-            ++m_logWorldTurned;   // [TEMP]
             return false;
         }
     }
@@ -1055,7 +873,6 @@ void PipScopePass::worldPicture(bool held)
     if (held)
     {
         ++m_worldAge;
-        ++m_logWorldHeld;   // [TEMP]
         const float right = static_cast<float>(m_world.width) - 0.5f;
         const float bottom = static_cast<float>(m_world.height) - 0.5f;
         const float x[4] = { -0.5f, right, right, -0.5f };
@@ -1108,7 +925,6 @@ void PipScopePass::worldPicture(bool held)
     }
     std::memcpy(m_worldView, m_frameView, sizeof(m_worldView));
     m_worldAge = 0;
-    ++m_logWorldDrawn;   // [TEMP]
     m_haveWorld = true;
 }
 
@@ -1365,7 +1181,6 @@ bool PipScopePass::bindLensFilter(IDirect3DDevice9* dev, const DiscVertex* fan)
     };
     dev->SetPixelShader(m_filterShader);
     dev->SetPixelShaderConstantF(0, constants, 4);
-    ++m_logFiltered;   // [TEMP]
     return true;
 }
 
@@ -1432,10 +1247,6 @@ void PipScopePass::updateShadow(const float* viewMatrix)
     const float blend = dt > 0.0f ? 1.0f - std::exp(-dt / kShadowSmoothSeconds) : 1.0f;
     m_shadowX += (targetX - m_shadowX) * blend;
     m_shadowY += (targetY - m_shadowY) * blend;
-    // [TEMP] for the shadow log line.
-    const float shift = std::sqrt(m_shadowX * m_shadowX + m_shadowY * m_shadowY);
-    if (shift > m_shadowLogMax)
-        m_shadowLogMax = shift;
 
     m_lastForward[0] = forward[0];
     m_lastForward[1] = forward[1];
@@ -1634,8 +1445,6 @@ float getShadowWalk()           { return g_settings.shadowWalk; }
 void  setShadowWalk(float v)    { g_settings.shadowWalk = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 bool  getOverWeapon()           { return g_settings.overWeapon; }
 void  setOverWeapon(bool v)     { g_settings.overWeapon = v; }
-bool  getLog()                  { return g_settings.log; }
-void  setLog(bool v)            { g_settings.log = v; }
 int   getInterval()             { return g_settings.interval; }
 void  setInterval(int v)        { g_settings.interval = v < 1 ? 1 : (v > 4 ? 4 : v); }
 int   getMainInterval()         { return g_settings.mainInterval; }
@@ -1808,8 +1617,6 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTreeDetail", int, true, getTreeD
                               setTreeDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTags", int, true, getTags(), setTags,
                               kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
-                              kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeZoomFov", float, true, getZoomFov(), setZoomFov,
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLensRadius", float, true, getLensRadius(),
@@ -1956,16 +1763,6 @@ IDirect3DSurface9* pipScopeActiveTarget()
 void pipScopeCompositeOverWeapon()
 {
     g_pass.compositeOverWeapon();
-}
-
-void pipScopeReportPassTime(double milliseconds)
-{
-    g_pass.reportPassTime(milliseconds);
-}
-
-void pipScopeReportTreeRebuilds(int mainView, int lens)
-{
-    g_pass.reportTreeRebuilds(mainView, lens);
 }
 
 } // namespace dx9rend
