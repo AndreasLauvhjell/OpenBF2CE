@@ -1,0 +1,36 @@
+rem EXAMPLE FILE, added by the author of the branch only to show what a weapon tweak with the
+rem recoil based deviation component looks like. It is NOT retail game data: every number below is
+rem chosen for the example, not copied from a retail weapon. Copy only the marked blocks into your own weapon .tweak.
+
+rem --- (1) The weapon already has these in retail: a soldier deviation and a recoil ---
+ObjectTemplate.createComponent SoldierBasedRecoilComp
+ObjectTemplate.recoil.hasRecoilForce 1
+ObjectTemplate.recoil.recoilForceUp CRD_UNIFORM/0.4/0.6/0
+ObjectTemplate.recoil.recoilForceLeftRight CRD_UNIFORM/-0.45/0.45/0
+ObjectTemplate.recoil.zoomModifier 0.8
+
+ObjectTemplate.createComponent SoldierDeviationComp
+ObjectTemplate.deviation.setFireDev 2.0 0.2 0.05
+ObjectTemplate.deviation.minDev 0.4
+ObjectTemplate.deviation.devModStand 1.3
+ObjectTemplate.deviation.devModZoom 0.8
+
+ObjectTemplate.createComponent DefaultSoundComp
+
+rem --- (2) ADDED: the component, after the deviation and recoil blocks and before the next component. The line is all a weapon needs; without it the weapon stays retail. ---
+rem ---BeginComp:DefaultRecoilDeviationComp ---
+ObjectTemplate.createComponent DefaultRecoilDeviationComp
+rem ---EndComp ---
+
+ObjectTemplate.createComponent DefaultZoomComp
+
+rem --- (3) ADDED, all optional (defaults shown in the tutorial) ---
+rem Degrees of kick per unit of fire deviation, and a factor on this weapon only.
+ObjectTemplate.recoilDeviation.kickPerFireDeviation 0.99
+rem Spray pattern: the sideways recoil of a shot is |climb| x tan(sprayAngle), here about 25 degrees.
+ObjectTemplate.recoilDeviation.sprayAngle 25
+rem -1 = always left, 1 = always right, 0 = random each shot. 0.6 = mostly right.
+ObjectTemplate.recoilDeviation.sprayPreferredSide 0.6
+rem Used only when a sway component (another feature) is present:
+ObjectTemplate.recoilDeviation.swayPerDeviation 0.81
+ObjectTemplate.recoilDeviation.scale 1

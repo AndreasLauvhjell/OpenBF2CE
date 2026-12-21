@@ -1,0 +1,22 @@
+rem EXAMPLE FILE, added by the author only to show what the recoil based deviation client switches look like.
+rem Run it from the client console or a client .con file.
+rem The values below are the defaults, so this file changes nothing. The object name is always "openbf2".
+rem The server must hold the same values (see deviation-server-switches.con.example).
+
+rem Master switch: 0 = exactly the retail behaviour
+openbf2.deviation.visible 0
+rem Share of the hidden cone that becomes kick (and sway): 0.00 .. 1.00
+openbf2.deviation.toRecoilRatio 1
+rem Factor on the sideways kick of a shot, 0..10
+openbf2.deviation.kickScale 1
+rem Seconds a shot's kick is spread over, 0..0.5
+openbf2.deviation.kickSmooth 0
+rem Factor on the weapon's spray pattern, 0..10
+openbf2.deviation.sprayScale 1
+rem For a sway component, if one is present:
+openbf2.deviation.swayScale 1
+openbf2.deviation.maxSway 0
+openbf2.deviation.holdRemovesAll 0
+
+rem One command for a whole setup: still | truefreeaim | dream | default (see the tutorial)
+rem openbf2.weapon.preset dream
