@@ -1,0 +1,36 @@
+rem EXAMPLE FILE, added to show how ragdoll tuning looks. Not loaded by the game.
+rem These are the built-in defaults. Angles are degrees, speeds m/s, rates per second.
+
+rem death model
+ragDoll.openbf2DeathModel 1              rem 1 = death model, 0 = the older step 1-3 behaviour
+ragDoll.openbf2DeathMotion 0.9 1.6 9     rem seconds the dying body reacts, knee give speed, arm strength
+ragDoll.openbf2JointDamping 8 9          rem joint friction while falling, once the body lies
+ragDoll.openbf2LegKickDamping 20         rem brakes lower legs that rise over a lying trunk (0 = off)
+ragDoll.openbf2DeathKneeRate 720         rem fastest knee correction on the ground under the death model
+ragDoll.openbf2ArmTorso 0.07 0.10        rem half width and half depth of the trunk arms stay out of, metres (width 0 = off)
+ragDoll.openbf2KneeLie 60 1.0            rem largest bend of a lying body's raised leg, seconds to get there (140 = off)
+
+rem joints
+ragDoll.openbf2KneeLimits 140 0 20       rem largest bend, bend past straight, sideways play
+ragDoll.openbf2KneeMin 30 0.5            rem smallest bend of a dead body, seconds to get there
+ragDoll.openbf2KneeGroundRate 1440       rem knee correction speed on the ground (the death model caps it)
+ragDoll.openbf2ElbowLimit 145
+ragDoll.openbf2HipLimits 120 20 45 30    rem forward, backward, out, across
+ragDoll.openbf2HipStiffness 0.5
+ragDoll.openbf2LimitRates 360 360 1440   rem knee, elbow, hip
+ragDoll.openbf2LimitPasses 1
+ragDoll.openbf2HipTight 0.8 80 30 10     rem seconds, forward, out, across of the narrow hip ranges
+ragDoll.openbf2HipTightRate 360
+ragDoll.openbf2NeckLimits 50 40 0.5 720  rem forward, back, stiffness, rate
+ragDoll.openbf2ShoulderLimits 60 45 90   rem back, across, twist (only with the shoulderLimits switch)
+
+rem start, forces and rest
+ragDoll.openbf2KickSpeed 3
+ragDoll.openbf2Damping 2.74
+ragDoll.openbf2ContactFriction 0.5
+ragDoll.openbf2Muscle 0.35 12 0          rem seconds, strength, share for the legs
+ragDoll.openbf2SeatExit 0.2
+ragDoll.openbf2LegCalm 1.5
+ragDoll.openbf2LegFriction 6             rem only with the legFriction switch
+ragDoll.openbf2WorldGravity 14.73 0.2
+ragDoll.openbf2Settle 4

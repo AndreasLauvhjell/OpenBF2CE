@@ -1,0 +1,47 @@
+rem EXAMPLE FILE, added to show how a ragdoll switch setup looks. Not loaded by the game.
+rem Each line: ragDoll.openbf2Switch <name> <1 = on, 0 = off>. These are the defaults.
+rem A switch only works if the master "fixes" and its group ("step1", "step2", "step3") are on too.
+
+rem master and groups
+ragDoll.openbf2Switch fixes 1
+ragDoll.openbf2Switch step1 1
+ragDoll.openbf2Switch step2 1
+ragDoll.openbf2Switch step3 1
+
+rem step 1: calm start
+ragDoll.openbf2Switch legNudge 1
+ragDoll.openbf2Switch firstSnap 1
+ragDoll.openbf2Switch deathKick 1
+ragDoll.openbf2Switch damping 1
+
+rem step 2: anatomy
+ragDoll.openbf2Switch kneeHinge 1
+ragDoll.openbf2Switch elbowLimit 1
+ragDoll.openbf2Switch hipLimits 1
+ragDoll.openbf2Switch masses 1
+ragDoll.openbf2Switch contactFriction 1
+ragDoll.openbf2Switch sleepFix 1
+ragDoll.openbf2Switch stepRescale 1
+
+rem step 3: guided death
+ragDoll.openbf2Switch muscle 1
+ragDoll.openbf2Switch neck 1
+
+rem fixes outside the steps (master switch only)
+ragDoll.openbf2Switch blastOnce 1
+ragDoll.openbf2Switch seatExit 1
+ragDoll.openbf2Switch muscleHeadOnly 1
+ragDoll.openbf2Switch speedGuard 1
+ragDoll.openbf2Switch birthLift 1
+ragDoll.openbf2Switch legCalm 1
+ragDoll.openbf2Switch birthPose 1
+ragDoll.openbf2Switch hipTight 1
+ragDoll.openbf2Switch legRoll 1
+ragDoll.openbf2Switch worldGravity 1
+ragDoll.openbf2Switch settle 1
+ragDoll.openbf2Switch ownPose 1
+ragDoll.openbf2Switch poseFit 1
+
+rem off by default
+ragDoll.openbf2Switch legFriction 0
+ragDoll.openbf2Switch shoulderLimits 0

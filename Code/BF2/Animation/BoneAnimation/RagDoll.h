@@ -125,6 +125,8 @@ public:
     void readCurrentState(hfe::io::BitStream* stream);
     // The particle of bone 6 (the hip). aborts when the template has none.
     Particle& getCenter();
+    // [CHOSEN, not recovered] The place of the particle of a bone; false if the body has none. For tests.
+    bool getParticlePosition(int bone, hfe::Vec3& position) const;
     void applyOnSkeleton();
     // The lowest of the two feet (9, 4) and the head (47).
     hfe::Vec3 getLowestVisiblePosition();

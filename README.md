@@ -1,5 +1,14 @@
 # OpenBF2
 
+## Ragdoll overhaul branch
+
+This branch changes how killed soldiers fall, on top of kr4uzi's fork. Joints have anatomical limits (knees bend one way, elbows, hips, neck and shoulders have ranges), the trunk is heavier than the limbs, the body starts in the soldier's pose at death, and a lying body comes to rest instead of creeping or standing up. A death model lets the killing hit decide the fall: the struck part is pushed by a force sized by the weapon, a leg hit makes that knee give first, the hands go to the wound and then to the ground, arms stay out of the trunk, a runner tumbles forward, and a head shot is limp. Everything is on by default and every part has a switch (`ragDoll.openbf2Switch <name> <1/0>`) and a value command (`ragDoll.openbf2*`) for the client console and for `rcon exec`. This branch does not send the values from server to client, so set them on both. An offline test bench draws and counts random deaths without starting the game.
+
+- **[Ragdoll overhaul: tutorial and every switch and value](docs/ragdoll-overhaul.md)**
+- **Example files were added so you can see what a ragdoll setup should look like:** [examples/ragdoll/](examples/ragdoll/README.md) (all switches, all values with their defaults, and how to compare with the older behaviour). They are documentation only.
+
+---
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

@@ -820,6 +820,15 @@ void RagDoll::getCollidingObjects()
     }
 }
 
+bool RagDoll::getParticlePosition(int bone, Vec3& position) const
+{
+    const int index = m_template->findParticleIndex(bone);
+    if (index < 0)
+        return false;
+    position = m_particles[index].m_position;
+    return true;
+}
+
 void RagDoll::ignoreObjectFor(hfe::world::IObject* object, float seconds)
 {
     if (!object || seconds <= 0.0f)

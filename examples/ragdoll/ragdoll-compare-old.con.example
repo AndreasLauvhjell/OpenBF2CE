@@ -1,0 +1,7 @@
+rem EXAMPLE FILE, added to show how to compare the death model with the older behaviour.
+rem Run these on the client and, with rcon exec, on the server. Then kill a bot the same way twice.
+ragDoll.openbf2DeathModel 0
+rem Back to the death model:
+rem ragDoll.openbf2DeathModel 1
+rem Everything off (retail-like behaviour, as far as the branch allows):
+rem ragDoll.openbf2Switch fixes 0
