@@ -42,7 +42,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 - No armoured test vehicles and no OpenBF2 localization changes (the mod uses the retail English text).
 - No console overlays or `openbf2.stats.*` commands, no test logging (`[TEMP]` lines).
 - No Linux or macOS support yet (see Known issues).
-- No bot skill switches (`openbf2.sv.bot.*`): they are not in this branch.
+- Bot skill switches (`openbf2.sv.bot.*FollowsTickrate`) are in this branch; see [tickrate](tickrate.md).
 - No picture-in-picture scopes, no ragdoll or other features from the test builds.
 
 ## Build from source (Windows x64)
