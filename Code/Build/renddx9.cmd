@@ -327,6 +327,7 @@ set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\TerrainCullerConsole.cpp"
 rem Roads step 3 (2026-10-01): the native host's EventNode shape for the HeightmapEventNode
 rem RoadEditable::projectToTerrain posts.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\HeightmapEventNode.cpp"
+set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\WaterWind.cpp"
 rem [CHOSEN, not recovered] D3DX fallback: DXGetErrorDescription9A without the SDK's DxErr9.lib.
 if defined BF2_D3DX_FALLBACK set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%ABI%\DxErr9StandIn.cpp"
 

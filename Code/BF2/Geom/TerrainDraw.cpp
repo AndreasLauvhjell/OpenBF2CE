@@ -18,6 +18,7 @@
 #include <string>
 #include "Terrain.h"
 #include "TerrainArithmetic.h"
+#include "WaterWind.h"        // [CHOSEN, not recovered] openbf2.water.windScroll
 #include "QuadPatch.h"
 #include "XpLightManager.h"
 #include "StaticMesh.h"
@@ -304,8 +305,14 @@ void Terrain::updateWaterConstants()
     }
 
     Vec2 scroll;
-    constantF(392) = getWaterScroll(&scroll)->x;                          // vslot +0x88, called twice as shipped
-    constantF(396) = getWaterScroll(&scroll)->y;
+    float scrollX = getWaterScroll(&scroll)->x;                           // vslot +0x88, called twice as shipped
+    float scrollY = getWaterScroll(&scroll)->y;
+    // [CHOSEN, not recovered] openbf2.water.windScroll: 3D water only (the 2D shader ignores WaterScroll).
+    // Unchanged while the switch is 0.
+    if (m_water3D)
+        geom::waterWindScroll(scrollX, scrollY, constantF(412), dx9rend::g_waterClock);
+    constantF(392) = scrollX;
+    constantF(396) = scrollY;
     constantF(400) = kWaterScrollZ;
     constantF(404) = kWaterScrollW;
 
