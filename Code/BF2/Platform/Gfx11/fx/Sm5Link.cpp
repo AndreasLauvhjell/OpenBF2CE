@@ -51,6 +51,46 @@ std::string read(const std::vector<Varying>& varyings, const std::string& semant
     return "(float" + std::to_string(components) + ")0";
 }
 
+// The value of an array size written with literals and operators (the effects write MAX_INTERPS as sums of macros).
+bool constantInt(const bf2fx::src::Expr& e, long long& out)
+{
+    using bf2fx::src::Expr;
+    switch (e.kind) {
+    case Expr::Number: out = static_cast<long long>(e.number); return true;
+    case Expr::Bool: out = e.number != 0 ? 1 : 0; return true;
+    case Expr::Unary: {
+        long long a;
+        if (e.args.size() != 1 || !constantInt(*e.args[0], a)) return false;
+        if (e.text == "-") out = -a; else if (e.text == "+") out = a; else if (e.text == "!") out = !a;
+        else if (e.text == "~") out = ~a; else return false;
+        return true;
+    }
+    case Expr::Ternary: {
+        long long c, a, b;
+        if (e.args.size() != 3 || !constantInt(*e.args[0], c) || !constantInt(*e.args[1], a) ||
+            !constantInt(*e.args[2], b)) return false;
+        out = c ? a : b;
+        return true;
+    }
+    case Expr::Binary: {
+        long long a, b;
+        if (e.args.size() != 2 || !constantInt(*e.args[0], a) || !constantInt(*e.args[1], b)) return false;
+        const std::string& o = e.text;
+        if (o == "+") out = a + b; else if (o == "-") out = a - b; else if (o == "*") out = a * b;
+        else if (o == "/" && b) out = a / b; else if (o == "%" && b) out = a % b;
+        else if (o == "&&") out = a && b; else if (o == "||") out = a || b;
+        else if (o == "&") out = a & b; else if (o == "|") out = a | b; else if (o == "^") out = a ^ b;
+        else if (o == "<<") out = a << b; else if (o == ">>") out = a >> b;
+        else if (o == "==") out = a == b; else if (o == "!=") out = a != b;
+        else if (o == "<") out = a < b; else if (o == ">") out = a > b;
+        else if (o == "<=") out = a <= b; else if (o == ">=") out = a >= b;
+        else return false;
+        return true;
+    }
+    default: return false;
+    }
+}
+
 bool fill(const Effect& effect, const TypeSpec& type, const std::string& semantic, const std::string& target,
           const std::vector<Varying>& varyings, std::string& body, std::string& error, int depth)
 {
@@ -63,14 +103,15 @@ bool fill(const Effect& effect, const TypeSpec& type, const std::string& semanti
         for (const auto& m : def->members) {
             if (m.arraySize) {
                 // element k takes the semantic index + k
-                if (m.arraySize->kind != bf2fx::src::Expr::Number || m.type.base == Base::Struct) {
+                long long count = 0;
+                if (!constantInt(*m.arraySize, count) || count < 0 || count > 64 || m.type.base == Base::Struct) {
                     error = "link: array input " + target + "." + m.name;
                     return false;
                 }
                 std::string name;
                 uint32_t index;
                 splitSemantic(m.semantic, name, index);
-                for (int k = 0; k < static_cast<int>(m.arraySize->number); ++k) {
+                for (int k = 0; k < static_cast<int>(count); ++k) {
                     if (!fill(effect, m.type, name + std::to_string(index + k),
                               target + "." + m.name + "[" + std::to_string(k) + "]", varyings, body, error, depth + 1))
                         return false;
