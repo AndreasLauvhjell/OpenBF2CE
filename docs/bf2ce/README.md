@@ -63,13 +63,21 @@ Run the commands from the repository root in a Visual Studio x64 environment. Th
 
 Local builds compile the plugin DLLs (`RendDX9.dll`, `BF2Audio.dll`, `SwiffPlayer.dll`) without `/O2`.
 Set the environment variable `BF2_PLUGIN_OPT=/O2` to optimize them. The release workflow does that.
-The workflow `release-bf2cebase.yml` has never run on GitHub **(unverified)**.
+The workflow `release-bf2cebase.yml` ran on GitHub on 2026-12-21 and made the program ZIP (reported by the owner; the ZIP itself was not tested here).
 
-## Run
+## Run (with the GitHub release)
 
-Put the build output next to your Battlefield 2 installation. Start the client with
-`BF2.exe +modPath mods/bf2ce-base`, the server with `bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
-The GitHub release ZIP (`bf2cebase-<version>-windows-x64-programs.zip`) holds only the Windows x64 program files (client, server, OpenAL Soft, licenses). The data files (the mod folder `bf2ce-base`, HRTF settings, start files) are in the ModDB package, made locally with `tools/make-moddb-zip.ps1`.
+You do not build anything. Two downloads go into your Battlefield 2 folder:
+
+1. The program ZIP from the GitHub release (`bf2cebase-<version>-windows-x64-programs.zip`). It makes `openbf2\client` (BF2.exe, plugin DLLs, `BF2OpenAL.dll`) and `openbf2\server` (`bf2_w64ded.exe`). It has only program files.
+2. The ModDB package (the mod folder `mods\bf2ce-base`, `alsoft.ini` for HRTF, `README-BF2CE.txt`). It is made locally with `tools/make-moddb-zip.ps1`.
+
+The client needs the 64-bit `d3dx9_25.dll` in `openbf2\client` (not in the ZIP).
+
+Start the client from the Battlefield 2 folder: `openbf2\client\BF2.exe +modPath mods/bf2ce-base`.
+Start the server: `openbf2\server\bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
+Settings: `mods\bf2ce-base\Settings\openbf2-clientsettings.con` and `openbf2-serversettings.con` (every setting has a comment line).
+Other mods: start with `+modPath mods/<mod>`; the two settings files are optional (see the [ModDB tutorial](tutorial-moddb-package.md)).
 See the [server tutorial](tutorial-running-a-server.md).
 
 ## Retail compatibility
@@ -77,7 +85,7 @@ See the [server tutorial](tutorial-running-a-server.md).
 | Part | Retail client on an OpenBF2 server | OpenBF2 client on a retail server |
 | --- | --- | --- |
 | `tickRate 30` | Works. | Works. |
-| `tickRate 60` or `120` | Cannot join. | Not applicable (retail servers run 30). |
+| `tickRate 60`, `120`, `240` or `480` | Cannot join. | Not applicable (retail servers run 30). |
 | `netProfile retail` or `openbf2` | Works with both. | Not applicable. |
 | Hit details, real shots | Not sent. Hits behave as retail. | `bloodSync 2` falls back to the local hit **(unverified in play)**. |
 | Fine mouse steps | 100 steps as retail. | 100 steps as retail. |
@@ -87,7 +95,7 @@ See the [server tutorial](tutorial-running-a-server.md).
 
 Fine steps, hit details and real shots travel on an extension channel (message channel 7) that starts with a
 hello and welcome message. A peer that does not answer never gets these messages. The tick rate values in the
-server code are 30, 60 and 120. A higher value is refused.
+server code are 30, 60, 120, 240 and 480.
 
 ## Known issues
 
