@@ -12,6 +12,7 @@
 #include "../ProjectileCompTemplates.h"
 #include "../GenericProjectile.h"
 #include "../ProjectileFrame.h"
+#include "../RicochetSettings.h"          // [CHOSEN, not recovered] openbf2.sv.ricochet.*
 #include "../../../IGameLogic.h"          // gameLogic - which side's rule applies
 #include "../../IObject.h"
 #include "../../ObjectLayoutAccess.h"
@@ -98,7 +99,15 @@ void keepOutOfSurface(Vec3& direction, const Vec3& incomingVelocity, const Vec3&
     direction.x += out.x * (wanted - exitSine);
     direction.y += out.y * (wanted - exitSine);
     direction.z += out.z * (wanted - exitSine);
-    normaliseInPlace(direction);
+    // [CHOSEN, not recovered] Plain normalise: this correction is not a retail instruction sequence.
+    const float lengthAfterSq = direction.x * direction.x + direction.y * direction.y + direction.z * direction.z;
+    if (lengthAfterSq > 0.0f)
+    {
+        const float inverse = 1.0f / sqrtf(lengthAfterSq);
+        direction.x *= inverse;
+        direction.y *= inverse;
+        direction.z *= inverse;
+    }
 }
 
 } // namespace

@@ -2685,9 +2685,13 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setNoVehicles, gameServerSetNoVehicles, ::dic
 // openbf2.hud.chatWidth - [CHOSEN, not recovered] chat and kill line length on the widescreen
 // canvas, in HUD units: 0 (default) by screen shape, above 0 that width, below 0 retail wrapping.
 // It applies to lines written after the change. Access 1, so the typed console can set it.
+#if !DEDICATED
+namespace dice { namespace hfe {
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.chatWidth", int, true, hud::hudChatWidthSetting(),
                               hud::setHudChatWidthSetting, kBF2RenderConsoleTag)
+} }
+#endif
 
 // Static declarations retain the original list order in every image.
 namespace dice { namespace hfe {
