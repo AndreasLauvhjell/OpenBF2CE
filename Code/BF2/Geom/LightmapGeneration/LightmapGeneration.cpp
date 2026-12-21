@@ -2937,7 +2937,6 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
     batch.tileSize = tileSize;
     batch.tilesPerRow = tilesPerRow;
     const bool traceJobs = mt::editorJobs("trace");
-    const bool traceLog = mt::editorOption("traceLog", 0) != 0;
     unsigned int totalSamples = 0;
     const Vec3& cameraPosition = *reinterpret_cast<const Vec3*>(&savedView->getViewMatrixPtr()->m[12]);
     if (block != -1)
@@ -3221,9 +3220,6 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
         const unsigned int primitives = *reinterpret_cast<unsigned int*>(stats + 0x1C0);
         remainingInBlock -= count;
         remainingTotal -= count;
-        if (traceLog)
-            std::fprintf(stderr, "[TEMP trace] batch: %u samples, %u lights, %u draws, %u triangles\n", count,
-                         static_cast<unsigned int>(m_lights.size()), drawCalls, primitives);
         const unsigned int done = totalSamples - remainingTotal;
         const float doneSamples = static_cast<float>(done);
         const float percent = doneSamples / static_cast<float>(totalSamples) * 100.0f;

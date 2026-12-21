@@ -791,10 +791,6 @@ int EditorApp::runInteractive()
     // A long command (App/LongTask.h) shows this picture of the window while it runs.
     FrozenFrame whole;
     bool closeAfterTask = false;
-    // [TEMP] BF2_EDITOR_MT taskShot=N: picture N of a long command is saved as Logs/longTask.bmp.
-    const int taskShot = dice::hfe::mt::editorOption("taskShot", -1);
-    // [TEMP] taskCancel=N: Cancel is clicked after N ms.
-    const int taskCancel = dice::hfe::mt::editorOption("taskCancel", 0);
     int taskPicture = 0;
     const LongTask::Picture drawTask = [&]() {
         if (!m_window.pumpMessages())
@@ -807,8 +803,6 @@ int EditorApp::runInteractive()
         if (!deviceObjectsLive || m_window.isMinimized() || device->TestCooperativeLevel() != D3D_OK)
             return;
         const LongTask::Progress progress = longTask().progress();
-        if (taskCancel > 0 && progress.seconds * 1000.0 > taskCancel)
-            longTask().requestCancel();
         if (progress.seconds < 0.3)
             return;                             // a short command shows no box
         imgui.beginFrame();
@@ -824,8 +818,7 @@ int EditorApp::runInteractive()
         {
             imgui.renderDrawData();
             renderer->endScene();
-            if (taskPicture++ == taskShot)
-                saveBackBufferBmp(device, "Logs/longTask.bmp");
+            ++taskPicture;
             renderer->present(2);
         }
     };

@@ -84,7 +84,7 @@ private:
     Progress              m_progress;
     long long             m_started;        // performance counter
     long long             m_lastPicture;
-    int                   m_pictures;       // [TEMP] for the log line at the end
+    int                   m_pictures;       // for the log line at the end
     double                m_longestWait;
 };
 
