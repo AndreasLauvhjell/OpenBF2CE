@@ -2753,11 +2753,6 @@ int vtxSum=0;
 }
 #endif
 
-namespace {
-
-
-} // namespace
-
 bool GameServer::simulateFrame(float dt)
 {
     gameLogic->update(dt);                                      // +0x20

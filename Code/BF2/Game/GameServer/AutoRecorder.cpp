@@ -25,6 +25,7 @@
 
 #include <sstream>
 #include <string>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] demos only at 30 Hz
 
 namespace dice {
 namespace hfe {
@@ -231,7 +232,8 @@ void AutoRecorder::roundStarted()
 
     if (gameLogic->getBeginRoundState() == 3
         && !m_recording
-        && serverSettings->m_autoRecord)
+        && serverSettings->m_autoRecord
+        && tickrate::isRetailRate())   // [CHOSEN, not recovered] demos are recorded and played at 30 Hz only
     {
         m_demoFile = makeFilename();
         if (!m_demoFile.empty())

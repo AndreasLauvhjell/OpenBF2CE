@@ -308,8 +308,7 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
     return bf2x87::mul(bf2x87::wide(static_cast<GenericFireArm*>(m_initObject)->getDevMod()),
                        bf2x87::wide(graphedRecoil));
 #else
-    const float result = static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
-    return result;
+    return static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
 #endif
 }
 

@@ -14,6 +14,7 @@
 
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"   // [CHOSEN, not recovered] the AI time step
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
@@ -58,10 +59,12 @@ inline float speedSign(float v)
 
 // [CHOSEN, not recovered] The derivative term uses the change of the error since the previous call,
 // which retail makes once per 30 Hz tick. The AI is called every tick, so off 30 Hz the change per
-// call is smaller by 30 / rate; this factor (rate / 30, from the AI's own time step) turns it back
+// call is smaller by 30 / rate; this factor (rate / 30, from the AI's own time step; 1 when the AI runs 30 times a second, see BotSkillSettings.h) turns it back
 // into the change per 30 Hz step. Within 0.1 % of 30 Hz it is exactly 1, so 30 Hz is unchanged.
 inline float derivativeRetailStepFactor()
 {
+    if (bot_skill_settings::aimDerivativeFollows())
+        return 1.0f;   // openbf2.sv.bot.aimDerivativeFollowsTickrate 1: the unscaled derivative
     const double dt = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease();
     if (!(dt > 0.0))
         return 1.0f;
@@ -187,9 +190,11 @@ std::acos
 #endif
     }
 
+    // [CHOSEN, not recovered] 1 at 30 Hz; the Linux server arm and the portable arm both use it.
+    const float derivativeStep = derivativeRetailStepFactor();
 #if DEDICATED && !defined(_MSC_VER)
     Real vertical = add(mouse_arithmetic::response(pitchError, lastPitchError, proportional,
-        derivative, angleSpeed, targetPitchSpeed), mouse_arithmetic::pitchBias(pitchBias, tweak));
+        derivative, angleSpeed, targetPitchSpeed, derivativeStep), mouse_arithmetic::pitchBias(pitchBias, tweak));
     if (useAllowedDeviation && quietGreater(wide(allowedDeviation), bf2x87::abs(wide(pitchError))))
         vertical = wide(0);
     else vertical = mouse_arithmetic::saturate(vertical);
@@ -197,7 +202,7 @@ std::acos
     const float verticalInput = mouse_arithmetic::bounded(vertical, minInput, maxY);
     input->setInput(controlInfo->getLookVerticalControl(), verticalInput);
     Real horizontal = mouse_arithmetic::response(yawError, lastYawError, horizontalP,
-        derivative, angleSpeed, targetYawSpeed);
+        derivative, angleSpeed, targetYawSpeed, derivativeStep);
     if (useAllowedDeviation && quietGreater(wide(allowedDeviation), bf2x87::abs(wide(yawError))))
         horizontal = wide(0);
     else horizontal = mouse_arithmetic::saturate(horizontal);
@@ -216,7 +221,6 @@ std::acos
         if (t < 0.75f)
             bias = t;
     }
-    const float derivativeStep = derivativeRetailStepFactor();   // [CHOSEN, not recovered] 1 at 30 Hz
     float vertical = proportional * pitchError + (pitchError - lastPitchError) * derivativeStep * derivative
                    + feedForward + bias;
     if (!useAllowedDeviation || allowedDeviation <= std::fabs(pitchError))

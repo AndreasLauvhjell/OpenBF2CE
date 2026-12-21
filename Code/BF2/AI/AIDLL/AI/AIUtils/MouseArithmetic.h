@@ -16,11 +16,11 @@ inline float skillLimit(float limit, float skill)
 }
 // ELF 002CD178..002CD236 / 002CD3EE..002CD463: neither product nor derivative spills.
 inline Real response(float error, float previous, float gain, float derivative,
-                     float angularGain, float targetSpeed)
+                     float angularGain, float targetSpeed, float derivativeStep = 1.0f)
 {
     Real feed = mul(wide(angularGain), wide(targetSpeed));
     if (sign(wide(error)) == sign(wide(targetSpeed))) feed = mul(feed, wide(.5f));
-    return add(add(mul(sub(wide(error), wide(previous)), wide(derivative)),
+    return add(add(mul(mul(sub(wide(error), wide(previous)), wide(derivativeStep)), wide(derivative)),
                    mul(wide(gain), wide(error))), feed);
 }
 // ELF 002CD240..002CD273: the quotient is clamped live and added without a store.

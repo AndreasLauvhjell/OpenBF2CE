@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 #include "BotManager.h"
+#include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.decisionsFollowTickrate
 #include "../AIUtils/SquadTickArithmetic.h"
 
 
@@ -65,10 +66,19 @@ void BotManager::action(const double& budget)
         return;
 #endif
     IBFTimer* const timer = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer);
-    const double deadline = timer->getUpdateTime() + budget;
+    // [CHOSEN, not recovered] openbf2.sv.bot.decisionsFollowTickrate 0 above 30 Hz: the damage and
+    // com-agent steps still run every tick, the rest of the bot AI (plans, nav points, decisions,
+    // pathfinding, hearing, sensing) runs once per rate / 30 ticks with that many ticks of budget
+    // and time step, so a bot thinks as often per second as at 30 Hz. stride is 1 otherwise.
+    const int stride = bot_skill_settings::aiStride();
+    const double deadline = timer->getUpdateTime() + budget * stride;
 
     updateDamages();
     actionComAgent();
+    static unsigned int gateTick = 0;
+    if (stride > 1 && (gateTick++ % static_cast<unsigned int>(stride)) != 0)
+        return;
+    const bot_skill_settings::RunScope runScope(stride);
 
     // Measured after the two unbudgeted steps, so they shrink every share downstream.
 #if DEDICATED && !defined(_MSC_VER)

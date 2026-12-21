@@ -54,6 +54,7 @@
 #include "../../../Core/EventManager.h"          // eventManager - enter()'s AI event
 #include "../GameLogicComp/ArmorGLComp.h"        // handleMessage reads the armor status
 #include "../../../AI/AIInterface/AIInstance.h"  // the AI singleton, ds:0x8AC37F8
+#include "../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #if !DEDICATED
 #include "../Fx/EffectBundle.h"
 #include "../../../Math/Plane3.h"
@@ -4492,7 +4493,8 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         if (lookPlayer->getIsAIPlayer())
         {
-            if (!tickrate::isRetailRate())
+            // openbf2.sv.bot.lookTurnFollowsTickrate 1 leaves the look unscaled (a bot turns rate / 30 times as fast).
+            if (!tickrate::isRetailRate() && !bot_skill_settings::lookTurnFollows())
             {
                 const float botLookScale = tickrate::retailTickScale();
                 lookX *= botLookScale;

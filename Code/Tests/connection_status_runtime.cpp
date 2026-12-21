@@ -88,14 +88,14 @@ int main()
                 participant.Player::getActionBuffer()->m_entries.resize(i < 4 ? 1 : 2);
                 require(finishWindow(c), "local window succeeds with adjustment disabled");
             }
-            require(c.m_float168 == 12.0f && c.m_dword16C == 8, "disabled backlog accumulates");
-            require(c.m_dword114 == 0 && c.m_packetStatuses.empty(), "eighth window resets and retires status");
+            require(c.m_actionBufferSizeSum == 12.0f && c.m_actionBufferSamples == 8, "disabled backlog accumulates");
+            require(c.m_pingPassCount == 0 && c.m_packetStatuses.empty(), "eighth window resets and retires status");
             require(c.m_nbProcessedPackets == 7 && clock.reads == initialReads, "disabled clock and packet count untouched");
             require(network.getInterpolationTime() == 901 && network.getExtrapolationTime() == 902,
                     "disabled limits untouched");
 
             ClientConnection::m_useAutoPingAdjust = true;
-            c.m_dword114 = 7;
+            c.m_pingPassCount = 7;
             c.m_nbProcessedPackets = 8;
             c.m_lastUpdateTime = 10.0;
             clock.now = 10.25;
@@ -105,7 +105,7 @@ int main()
             require(network.getInterpolationTime() == 86 && network.getExtrapolationTime() == 86,
                     "both limits receive separately truncated packet and queue durations");
             require(c.m_lastUpdateTime == 10.25 && c.m_nbProcessedPackets == 0 &&
-                    c.m_float168 == 0.0f && c.m_dword16C == 0 && c.m_dword114 == 0,
+                    c.m_actionBufferSizeSum == 0.0f && c.m_actionBufferSamples == 0 && c.m_pingPassCount == 0,
                     "successful adjustment resets accounting");
             require(clock.reads == initialReads + 1 && participant.pingWrites == 0,
                     "one clock read and no local ping publication");
@@ -113,17 +113,17 @@ int main()
             participant.remote = true;
             participant.remoteReads = 0;
             const int queueReads = participant.queueReads;
-            c.m_dword114 = 7;
+            c.m_pingPassCount = 7;
             require(finishWindow(c), "remote window succeeds");
             require(participant.remoteReads == 3 && participant.queueReads == queueReads,
                     "remote checks retain their separate dispatches and skip queue access");
             require(participant.pingWrites == 1 && participant.lastPing == 100,
                     "remote ping still published");
-            require(clock.reads == initialReads + 1 && c.m_dword114 == 0,
+            require(clock.reads == initialReads + 1 && c.m_pingPassCount == 0,
                     "remote window resets without reading clock");
 
             participant.remote = false;
-            c.m_dword114 = 7;
+            c.m_pingPassCount = 7;
             c.m_nbProcessedPackets = 1;
             c.m_lastUpdateTime = 0.0;
             participant.Player::getActionBuffer()->m_entries.clear();
@@ -136,20 +136,20 @@ int main()
             network.setExtrapolationTime(86);
 
             c.m_player = nullptr;
-            c.m_dword114 = 7;
-            require(finishWindow(c) && c.m_dword114 == 0, "absent player still resets eighth window");
+            c.m_pingPassCount = 7;
+            require(finishWindow(c) && c.m_pingPassCount == 0, "absent player still resets eighth window");
 
             participant.remote = false;
             c.m_player = &participant;
-            c.m_dword114 = 7;
+            c.m_pingPassCount = 7;
             c.m_nbProcessedPackets = 4;
             c.m_pingValue = -0.1;
             c.m_lastUpdateTime = 10.25;
             clock.now = 10.5;
             require(!finishWindow(c), "negative smoothed ping refuses adjustment");
-            require(c.m_nbProcessedPackets == 0 && c.m_float168 == 0.0f && c.m_dword16C == 0 &&
+            require(c.m_nbProcessedPackets == 0 && c.m_actionBufferSizeSum == 0.0f && c.m_actionBufferSamples == 0 &&
                     c.m_lastUpdateTime == 10.5, "negative ping clears accounting before failure");
-            require(c.m_dword114 == 8 && c.m_packetStatuses.size() == 1,
+            require(c.m_pingPassCount == 8 && c.m_packetStatuses.size() == 1,
                     "negative ping preserves window counter and pending status");
             require(network.getInterpolationTime() == 86 && network.getExtrapolationTime() == 86,
                     "negative ping leaves latency limits untouched");

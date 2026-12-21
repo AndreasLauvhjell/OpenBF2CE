@@ -73,11 +73,6 @@ namespace world {
 // ELF 0x08254FA0: the firearm template performs no initialization here.
 void GenericFireArmTemplate::templateInitialize() {}
 
-namespace {
-
-} // namespace
-
-
 // ds:0x8ABAF24 (ELF) / dword_899500 (PE), published by Core/Globals.cpp.
 extern IBase* heightmapCluster;
 
