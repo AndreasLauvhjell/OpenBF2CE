@@ -196,6 +196,32 @@ public:
     void  applyExplosionForce(const Vec3&);                   // SoldierAnimation.cpp
     void  wakeUpRagdoll();                                    // SoldierAnimation.cpp
     void  dropHelmetFx();
+    // [CHOSEN, not recovered] Drops the held weapon of a soldier who dies on foot; dedicated images do nothing.
+    void  dropWeaponOnDeath();
+    // [CHOSEN, not recovered] The item whose collision mesh a falling weapon takes: the weapon, or a carried
+    // sibling item; null when neither has the layer physics needs.
+    IObject* fallingWeaponCollisionSource(IObject* weapon) const;
+    // [CHOSEN, not recovered] Starts the helmet-drop timer once per body; dedicated images do nothing.
+    void  armHelmetDrop();
+    // [CHOSEN, not recovered] A head kill on a gunner who shows above his seat: his headwear falls at once.
+    // crewKitIndex 7 (tank crew) drops "<army>_headwear_crew", -1 the kit's own headwear; other seats nothing.
+    void  dropHeadwearInVehicle(int crewKitIndex);
+    // [CHOSEN, not recovered] The body of the drop: creates, throws and holds one headwear object.
+    void  throwHeadwear(IObjectTemplate* headwearTemplate);
+    // [CHOSEN, not recovered] A dead body keeps the look of the kit it drops: a copy of the kit geometry, skinned
+    // to this soldier's bones, stays on the body until the kit is picked up or the body leaves.
+    void  leaveKitGhost(Kit* kit);
+    /// [CHOSEN, not recovered] Clears a stored dropped weapon or headwear id that was removed elsewhere.
+    void  forgetDroppedGear(int objectId)
+    {
+        if (m_dword2D0 == objectId)
+            m_dword2D0 = -1;
+        if (m_dword2D4 == objectId)
+            m_dword2D4 = -1;
+    }
+    // [CHOSEN, not recovered] Death under a parachute: the weapon falls and a head kill takes the headwear, both
+    // moving with the chute. Retail drops neither there. `chute` may be null.
+    void  dropGearUnderParachute(bool headKill, IObject* chute);
     void  stopDrowningSound();
     // Spawns a nearby third-person material effect; dedicated images do nothing.
     void  triggerFootStepEffect(int material, int footMaterial);

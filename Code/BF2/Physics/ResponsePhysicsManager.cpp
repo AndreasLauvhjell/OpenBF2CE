@@ -15,6 +15,7 @@
 #include "../Core/Ids.h"
 #include "../Core/Debug.h"                    // removeObject's "no physics node" warning
 #include "../Game/Objects/IObject.h"                    // getRootParent
+#include "../Game/Objects/Fx/DroppedGear.h"             // droppedGearNeedsCollision
 #include "../Game/Objects/Game/Soldier.h"               // the soldier-only pose calls
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include <math.h>                     // sqrtf - getCollisionObjects / checkMeshObjectVsObjects
@@ -94,6 +95,12 @@ struct CollisionTestCuller
 
         if (!m_enabled || object->isCreatedByLocalPlayer())          // IObject slot 84
             return false;
+#if !DEDICATED
+        // [CHOSEN, not recovered] Dropped gear moves on the client only: without collision it falls through
+        // the terrain and jitters on the terrain lift (openbf2.drop.fullCollision).
+        if (droppedGearNeedsCollision(object))
+            return false;
+#endif
 
 #if DEDICATED
         using namespace bf2x87;

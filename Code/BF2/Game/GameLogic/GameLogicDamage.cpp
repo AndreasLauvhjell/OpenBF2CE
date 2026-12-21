@@ -21,6 +21,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"                // +0x3C armor
 #include "../Objects/Game/TargetObject.h"                  // designated-target player id (+0x14C)
+#include "../Objects/Game/HelmetDrop.h"                    // [CHOSEN, not recovered] armHeadKillHelmetDrop
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/Projectiles/GenericProjectile.h"      // typed IProjectileObject -> only implementor
 #include "../Python/PythonHost.h"                         // buildArgs, pythonHost()->handleEvent
@@ -468,6 +469,9 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             KilledByEvent* event = new KilledByEvent(data);
             game->sendGameEventToAllConnected(event);                             // +0x94
             eventManager->postEvent(ECGameLogic, 3, &data, 0.0f);                 // raw 0x80E093A..
+            // [CHOSEN, not recovered] The notification above serves a hosting client; so does this
+            // helmet drop. It does nothing on a dedicated server.
+            armHeadKillHelmetDrop(victim, data.field04, data.lastHitDirection);
             for (std::map<IPlayer*, int>::iterator a = assists.begin(); a != assists.end(); ++a)
             {
                 IPlayer* player = a->first;

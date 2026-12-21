@@ -56,6 +56,10 @@
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Fx/FxTrace.h"                  // [TEMP] BF2_TRACE_FX - detonate's three trace lines
+#if !DEDICATED
+#include "../Fx/DroppedGear.h"              // [CHOSEN, not recovered] recordHeadImpact
+#include "../../Common/HeadMaterial.h"      // isHeadMaterial
+#endif
 
 namespace dice {
 namespace hfe {
@@ -1064,6 +1068,15 @@ bool GenericProjectile::handleCollision(IObject* other,
     m_vec1D8.y = absolutePosition.y + vecC.y;
     m_vec1D8.z = absolutePosition.z + vecC.z;
     assignObjectWeakBlock(m_targetObjectWeak, other);
+#if !DEDICATED
+    // [CHOSEN, not recovered] Where this client's copy of the bullet hit a head. The server never sends the hit
+    // point; the headwear drop reads this to spin the helmet from the side the bullet came in.
+    if (other && isHeadMaterial(static_cast<unsigned int>(materialId)))
+    {
+        IObject* const root = getRootParent(other);
+        recordHeadImpact(root ? root->getObjectId() : other->getObjectId(), m_vec1D8);
+    }
+#endif
 
     if (grenade_trace::selected(this))
     {

@@ -1584,6 +1584,10 @@ void Soldier::triggerDieAnimation()
     if (L::parent(this))                                                     // +0x28
         return;
 
+    // [CHOSEN, not recovered] The weapon falls from the hands. Before the ragdoll, so that it keeps the
+    // soldier's facing and speed.
+    dropWeaponOnDeath();
+
     const Mat4& abs = getAbsoluteTransformation();
     Vec3 forward;
     forward.x = abs.m[8];

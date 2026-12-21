@@ -92,6 +92,7 @@
 #include "../Objects/ObjectSpawnerTemplate.h"  // convertDynamicObjects' synthesised spawners
 #include "../Objects/DestroyableObjectTemplate.h"   // its respawnDelay / nrOfRespawns arm
 #include "../Objects/TemplateLeaves.h"         // DynamicBundleTemplate / DestroyableWindowsBundleTemplate
+#include "../Objects/Game/KitTemplate.h"       // [CHOSEN, not recovered] a kit's dropped headwear is precached
 #include "../../Physics/IPhysicsNode.h"        // getIsDynamicObject's getIsMobile
 #include "../../Core/Ids.h"                    // the five CIDs the conversion tests
 // the round-reset slice
@@ -1495,6 +1496,21 @@ bool GameLogic::preCacheSpawnedTemplates()
         {
             templates.insert(t);
             addPreStoredTemplate(t->getId(), 64, 64);
+#if !DEDICATED
+            // [CHOSEN, not recovered] Precache the headwear the kit drops. Nothing else loads its geometry,
+            // so a helmet dropped during the round had no model and no collision mesh.
+            if (!isDedicated() && t->getClassID() == world::CID_KitTemplate)
+            {
+                const std::string& headwear = static_cast<const world::KitTemplate*>(t)->getDropHeadwear();
+                if (!headwear.empty())
+                {
+                    const world::IObjectTemplate* const dropped =
+                        world::objectTemplateManager->getTemplate(headwear);
+                    if (dropped)
+                        templates.insert(dropped);
+                }
+            }
+#endif
         }
     }
     for (std::map<int, std::string>::const_iterator it = m_soldierSkins.begin();
@@ -1507,6 +1523,17 @@ bool GameLogic::preCacheSpawnedTemplates()
         {
             templates.insert(t);
             addPreStoredTemplate(t->getId(), 64, 64);
+#if !DEDICATED
+            // [CHOSEN, not recovered] The tank crew headwear of this skin's army ("us_light_soldier" ->
+            // "us_headwear_crew"), dropped by Soldier::dropHeadwearInVehicle. A mod without it has none.
+            if (!isDedicated())
+            {
+                const std::string crew = it->second.substr(0, it->second.find('_')) + "_headwear_crew";
+                const world::IObjectTemplate* const dropped = world::objectTemplateManager->getTemplate(crew);
+                if (dropped)
+                    templates.insert(dropped);
+            }
+#endif
         }
     }
 
