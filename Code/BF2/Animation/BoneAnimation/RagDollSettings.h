@@ -119,6 +119,7 @@ struct Tuning
     float hipTightIn;       // hipIn, if smaller
     float legFriction;      // 1/s, how fast a hip or knee loses its speed (SW_LEG_FRICTION)
     float hipTightRate;     // hipRate, if smaller (SW_HIP_TIGHT)
+    float groundFriction;   // Coulomb coefficient of the ground against a body part; 0 = off (all 32 switch bits are taken)
     float worldGravity;     // m/s^2 downward (SW_WORLD_GRAVITY)
     float gravityRamp;      // longest time from death to full gravity (SW_WORLD_GRAVITY)
     float settleRate;       // 1/s, how fast a slow lying body stops (SW_SETTLE)
@@ -177,6 +178,7 @@ inline Tuning makeDefaultTuning()
     t.hipTightIn = 10.0f;
     t.legFriction = 6.0f;
     t.hipTightRate = 360.0f;
+    t.groundFriction = 0.0f;          // off until it has been tried in the game
     t.worldGravity = 14.73f;          // BasicPhysicsSystem's default
     t.gravityRamp = 0.2f;
     t.settleRate = 4.0f;
@@ -370,6 +372,7 @@ inline void setWorldGravity(float gravity, float ramp)
     tuning().worldGravity = clamped(gravity, 1.0f, 100.0f);
     tuning().gravityRamp = clamped(ramp, 0.0f, 5.0f);
 }
+inline void setGroundFriction(float mu) { tuning().groundFriction = clamped(mu, 0.0f, 5.0f); }
 inline void setSettle(float rate) { tuning().settleRate = clamped(rate, 0.0f, 100.0f); }
 inline void setMass(int bone, float v)
 {

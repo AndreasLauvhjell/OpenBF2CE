@@ -438,6 +438,10 @@ void rdOpenBf2WorldGravity(float gravity, float ramp)
 {
     anim::ragdoll_settings::setWorldGravity(gravity, ramp);
 }
+void rdOpenBf2GroundFriction(float mu)
+{
+    anim::ragdoll_settings::setGroundFriction(mu);
+}
 void rdOpenBf2Settle(float rate)
 {
     anim::ragdoll_settings::setSettle(rate);
@@ -523,6 +527,7 @@ BF2_CONSOLE_METHOD_4(openbf2HipTight, rdOpenBf2HipTight, ragDollTemplate() != 0,
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LegFriction, rdOpenBf2LegFriction, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2HipTightRate, rdOpenBf2HipTightRate, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_2_ACTIVE(openbf2WorldGravity, rdOpenBf2WorldGravity, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2GroundFriction, rdOpenBf2GroundFriction, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2Settle, rdOpenBf2Settle, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_OBJECT("AnimationSystem", 2, 0)
 BF2_CONSOLE_METHOD_1_ACTIVE(create, animSysCreate, animSysMgrReady(), std::string, kBoneAnimConsoleTag)

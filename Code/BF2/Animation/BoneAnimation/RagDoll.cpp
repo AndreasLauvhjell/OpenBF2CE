@@ -1317,6 +1317,30 @@ void RagDoll::checkCollisionConstraints()
                     p.m_position.x = hitPos.x - radius * n.x;
                     p.m_position.y = hitPos.y - radius * n.y;
                     p.m_position.z = hitPos.z - radius * n.z;
+                    // [CHOSEN, not recovered] Static ground friction (ragDoll.openbf2GroundFriction, 0 = off).
+                    // The retail contact stops all speed but keeps the sideways part of the step, so a body
+                    // creeps down every slope (g * dt * sin of the angle). Coulomb: the contact may remove
+                    // the sideways step up to mu times the depth it was pushed out by (the normal part).
+                    // A slope with tan(angle) <= mu holds the part still; a steeper one creeps slower.
+                    const float mu = ragdoll_settings::tuning().groundFriction;
+                    if (mu > 0.0f)
+                    {
+                        const float stepNormal = (end.x - start.x) * normal.x + (end.y - start.y) * normal.y
+                                                 + (end.z - start.z) * normal.z;
+                        Vec3 tangent;
+                        tangent.x = (end.x - start.x) - normal.x * stepNormal;
+                        tangent.y = (end.y - start.y) - normal.y * stepNormal;
+                        tangent.z = (end.z - start.z) - normal.z * stepNormal;
+                        const float tangentLength = sqrtf(tangent.x * tangent.x + tangent.y * tangent.y
+                                                          + tangent.z * tangent.z);
+                        if (tangentLength > 1e-9f)
+                        {
+                            const float remove = fminf(tangentLength, mu * fraction) / tangentLength;
+                            p.m_position.x -= tangent.x * remove;
+                            p.m_position.y -= tangent.y * remove;
+                            p.m_position.z -= tangent.z * remove;
+                        }
+                    }
 #endif
                     p.m_oldPosition = p.m_position;
                     m_settled = true;
