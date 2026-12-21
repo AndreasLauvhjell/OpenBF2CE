@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: Prone get-up fix
+
+Getting up from prone no longer flashes the new pose for 0.1 s. Client only.
+
+- [Feature page](docs/bf2ce/prone-get-up.md)
+- [Tutorial](docs/bf2ce/tutorial-prone-get-up.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
