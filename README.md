@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: OpenAL Soft and HRTF
+
+OpenAL Soft as `BF2OpenAL.dll`, HRTF for headphones, direct channels for music and 2D sounds. Client only.
+
+- [Feature page](docs/bf2ce/openal-soft-hrtf.md)
+- [Tutorial](docs/bf2ce/tutorial-openal-soft-hrtf.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
