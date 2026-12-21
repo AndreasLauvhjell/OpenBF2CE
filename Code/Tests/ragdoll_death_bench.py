@@ -90,7 +90,25 @@ def joints(p):
     return knees, thighs, elbows, angle(sub(p[47], shoulders), up)
 
 
+def arm_in_trunk(p):
+    """An elbow, hand or forearm middle inside 80 % of the trunk ellipse (0.07 x 0.10 m) between hips and shoulders."""
+    hips, shoulders = mid(p[1], p[6]), mid(p[15], p[31])
+    right = unit(sub(p[1], p[6]))
+    up = sub(shoulders, hips)
+    up = unit(sub(up, tuple(right[i] * dot(up, right) for i in range(3))))
+    forward = cross(up, right)
+    height = dot(sub(shoulders, hips), up)
+    for e, h in ((16, 19), (32, 34)):
+        for point in (p[e], p[h], mid(p[e], p[h])):
+            rel = sub(point, hips)
+            if 0.0 < dot(rel, up) < height and (dot(rel, right) / 0.056) ** 2 + (dot(rel, forward) / 0.08) ** 2 < 1.0:
+                return True
+    return False
+
+
 NAMES = [
+    ("arm_in_any", "an arm inside the trunk while falling (t > 0.3 s)"),
+    ("arm_in", "an arm inside the trunk at rest"),
     ("knee_back", "knee bent backwards at rest (> 10 deg)"),
     ("knee_back_any", "knee bent backwards while falling (> 25 deg)"),
     ("thigh_range", "hip outside range at rest (flex > 135 or back > 45)"),
@@ -124,6 +142,8 @@ def measure(case, frames, server):
             moved = sub(mid(p[1], p[6]), mid(previous[1], previous[6]))
             if t > 0.15 and max(math.dist(sub(p[k], previous[k]), moved) for k in p) > 0.25:
                 out["jump"] = True
+        if t > 0.3 and arm_in_trunk(p):
+            out["arm_in_any"] = True
         if t > 0.3 and min(joints(p)[0]) < -25:
             out["knee_back_any"] = True
         height = high(shoulders)
@@ -137,6 +157,7 @@ def measure(case, frames, server):
     end = frames[-1][1]
     hips, shoulders, right = mid(end[1], end[6]), mid(end[15], end[31]), body(end)[2]
     knees, thighs, elbows, neck = joints(end)
+    out["arm_in"] = arm_in_trunk(end)
     out["knee_back"] = min(knees) < -10
     out["thigh_range"] = max(thighs) > 135 or min(thighs) < -45
     out["elbow_fold"] = max(elbows) > 155

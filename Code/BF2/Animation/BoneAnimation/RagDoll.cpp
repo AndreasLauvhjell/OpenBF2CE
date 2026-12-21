@@ -2407,6 +2407,81 @@ Vec3 twistClamped(const Vec3& t, const Vec3& neutral, const Vec3& d, float limit
 
 } // namespace
 
+// [CHOSEN, not recovered] arm-torso collision (armTorsoWidth > 0). Retail has no collision between an arm and the trunk (its capsule
+// constraint only separates the two thighs), so a falling arm goes through the chest. The trunk is an
+// ellipse (half width armTorsoWidth, half depth armTorsoDepth) about the line from the hips to the
+// shoulders, as far as the shoulders. A tested point inside it is moved out to the edge along the
+// shape, with its old position moved the same way so that no speed is added.
+void RagDoll::checkArmTorso()
+{
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    if (tune.armTorsoWidth <= 0.0f || !anatomyActive(ragdoll_settings::SW_FIXES))
+        return;
+    Vec3 right, up, forward, hips, shoulders;
+    if (!bodyFrame(right, up, forward, hips, shoulders))
+        return;
+    const float height = vecDot(vecSub(shoulders, hips), up);
+    const float a = tune.armTorsoWidth;
+    const float b = tune.armTorsoDepth;
+    static const int shoulderBones[2] = { 15, 31 };
+    for (int side = 0; side < 2; ++side)
+    {
+        const int bone = shoulderBones[side];
+        Particle& shoulder = m_particles[m_template->findParticleIndex(bone)];
+        Particle& elbow = m_particles[m_template->findParticleIndex(bone + 1)];
+        Particle& hand = m_particles[m_template->findParticleIndex(bone == 15 ? 19 : 34)];
+        // the tested points and how the move is shared: elbow, hand, forearm middle, upper arm middle
+        for (int test = 0; test < 4; ++test)
+        {
+            Vec3 point;
+            if (test == 0)
+                point = elbow.m_position;
+            else if (test == 1)
+                point = hand.m_position;
+            else if (test == 2)
+                point = vecScale(vecAdd(elbow.m_position, hand.m_position), 0.5f);
+            else
+                point = vecScale(vecAdd(shoulder.m_position, elbow.m_position), 0.5f);
+            const Vec3 rel = vecSub(point, hips);
+            const float along = vecDot(rel, up);
+            if (along < 0.0f || along > height)
+                continue;
+            float x = vecDot(rel, right);
+            float z = vecDot(rel, forward);
+            const float e = (x / a) * (x / a) + (z / b) * (z / b);
+            if (e >= 1.0f)
+                continue;
+            float nx, nz;
+            if (e < 1e-4f)
+            {
+                nx = (side == 0 ? 1.0f : -1.0f) * a;                // on the spine line: out to the arm's own side
+                nz = 0.0f;
+            }
+            else
+            {
+                const float k = 1.0f / sqrtf(e);
+                nx = x * k;
+                nz = z * k;
+            }
+            const Vec3 move = vecAdd(vecScale(right, nx - x), vecScale(forward, nz - z));
+            Particle* movers[2] = { 0, 0 };
+            float share = 1.0f;
+            if (test == 0)       { movers[0] = &elbow; }
+            else if (test == 1)  { movers[0] = &hand; }
+            else if (test == 2)  { movers[0] = &elbow; movers[1] = &hand; }
+            else                 { movers[0] = &elbow; share = 2.0f; }   // the shoulder is trunk and stays
+            for (int i = 0; i < 2; ++i)
+            {
+                if (!movers[i])
+                    continue;
+                const Vec3 m = vecScale(move, share);
+                movers[i]->m_position = vecAdd(movers[i]->m_position, m);
+                movers[i]->m_oldPosition = vecAdd(movers[i]->m_oldPosition, m);
+            }
+        }
+    }
+}
+
 // [CHOSEN, not recovered] SW_SHOULDER_LIMITS: how far the upper arm may go behind the trunk and across
 // the chest, and how far the elbow may turn about the upper arm (the shoulder's twist).
 void RagDoll::checkShoulderLimits()
@@ -3407,12 +3482,13 @@ void RagDoll::satisfyConstraints()
             checkDistanceLessThanConstraints();
             checkElbowLimits();                             // [CHOSEN, not recovered] step 2
             checkShoulderLimits();                          // [CHOSEN, not recovered]
+            checkArmTorso();                                // [CHOSEN, not recovered]
             checkDistanceConstraints();
             // [CHOSEN, not recovered] The limits and the distance constraints pull against each
             // other; extra passes without the (costly) collision let them agree.
             if (anatomyActive(ragdoll_settings::SW_HIP_LIMITS) || anatomyActive(ragdoll_settings::SW_KNEE_HINGE)
                 || anatomyActive(ragdoll_settings::SW_ELBOW_LIMIT) || anatomyActive(ragdoll_settings::SW_NECK)
-                || anatomyActive(ragdoll_settings::SW_SHOULDER_LIMITS))
+                || anatomyActive(ragdoll_settings::SW_SHOULDER_LIMITS) || ragdoll_settings::tuning().armTorsoWidth > 0.0f)
             {
                 for (int pass = 0; pass < ragdoll_settings::tuning().limitPasses; ++pass)
                 {
@@ -3421,6 +3497,7 @@ void RagDoll::satisfyConstraints()
                     checkKneeHinges();
                     checkElbowLimits();
                     checkShoulderLimits();
+                    checkArmTorso();
                     checkDistanceLessThanConstraints();
                     checkDistanceConstraints();
                 }

@@ -110,6 +110,8 @@ struct Tuning
     float legCalmSpeed;     // m/s a knee or ankle may rise faster than its hip (SW_LEG_CALM)
     float shoulderBack;     // upper arm behind the trunk (SW_SHOULDER_LIMITS)
     float shoulderAcross;   // upper arm across the chest (SW_SHOULDER_LIMITS)
+    float armTorsoWidth;    // half width of the trunk the arms stay out of, metres; 0 = off (all 32 switch bits are taken)
+    float armTorsoDepth;    // half depth of the same, metres
     float shoulderTwist;    // twist to each side of the middle position (SW_SHOULDER_LIMITS)
     float hipTightTime;     // seconds over which the three values below take over (SW_HIP_TIGHT)
     float hipTightFlex;     // hipFlex, if smaller
@@ -166,6 +168,8 @@ inline Tuning makeDefaultTuning()
     t.legCalmSpeed = 1.5f;
     t.shoulderBack = 60.0f;
     t.shoulderAcross = 45.0f;
+    t.armTorsoWidth = 0.07f;          // the shoulders sit 0.075 from the spine line, the hips 0.105
+    t.armTorsoDepth = 0.10f;
     t.shoulderTwist = 90.0f;          // 180 degrees from end to end, as a human shoulder
     t.hipTightTime = 0.8f;
     t.hipTightFlex = 80.0f;            // below 90: gravity brings a thigh at the stop back down
@@ -340,6 +344,12 @@ inline void setSeatExit(float seconds)
     tuning().seatExitTime = clamped(seconds, 0.0f, 2.0f);
 }
 inline void setLegCalm(float speed)     { tuning().legCalmSpeed = clamped(speed, 0.0f, 100.0f); }
+/// width 0 turns the arm-trunk collision off; it is not a switch because the 32-bit switch word on the wire is full.
+inline void setArmTorso(float width, float depth)
+{
+    tuning().armTorsoWidth = clamped(width, 0.0f, 0.3f);
+    tuning().armTorsoDepth = clamped(depth, 0.02f, 0.3f);
+}
 inline void setShoulderLimits(float back, float across, float twist)
 {
     tuning().shoulderBack = clamped(back, 0.0f, 90.0f);

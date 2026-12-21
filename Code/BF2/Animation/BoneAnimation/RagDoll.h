@@ -356,6 +356,7 @@ private:
     void checkHipLimits();
     void checkKneeHinges();
     void checkElbowLimits();
+    void checkArmTorso();                            // armTorsoWidth > 0
     void checkShoulderLimits();                      // SW_SHOULDER_LIMITS
     void applyContact(Particle& p, const hfe::Vec3& normal);
     void rescaleSpeeds(float factor);

@@ -243,7 +243,7 @@ int main(int argc, char** argv)
         anim::ragdoll_settings::Tuning& t = anim::ragdoll_settings::tuning();
         const struct { const char* name; float* value; } values[] = {
             { "deathModel", &t.deathModel }, { "deathTime", &t.deathTime }, { "buckleSpeed", &t.buckleSpeed },
-            { "buckleTime", &t.buckleTime }, { "armStrength", &t.armStrength },
+            { "buckleTime", &t.buckleTime }, { "armStrength", &t.armStrength }, { "armTorsoWidth", &t.armTorsoWidth }, { "armTorsoDepth", &t.armTorsoDepth },
             { "jointDamping", &t.jointDamping }, { "jointDampingDown", &t.jointDampingDown },
             { "legKickDamping", &t.legKickDamping }, { "kneeRate", &t.kneeRate },
             { "kneeGroundRate", &t.kneeGroundRate }, { "kneeMin", &t.kneeMin }, { "kneeSide", &t.kneeSide },

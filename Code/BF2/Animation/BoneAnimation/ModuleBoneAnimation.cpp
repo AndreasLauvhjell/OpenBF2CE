@@ -442,6 +442,7 @@ void rdOpenBf2Settle(float rate)
 {
     anim::ragdoll_settings::setSettle(rate);
 }
+void rdOpenBf2ArmTorso(float width, float depth) { anim::ragdoll_settings::setArmTorso(width, depth); }
 void rdOpenBf2ShoulderLimits(float back, float across, float twist)
 {
     anim::ragdoll_settings::setShoulderLimits(back, across, twist);
@@ -515,6 +516,7 @@ BF2_CONSOLE_METHOD_3(openbf2Muscle, rdOpenBf2Muscle, ragDollTemplate() != 0, flo
 BF2_CONSOLE_METHOD_4(openbf2NeckLimits, rdOpenBf2NeckLimits, ragDollTemplate() != 0, float, float, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_2_ACTIVE(openbf2Mass, rdOpenBf2Mass, ragDollTemplate() != 0, int, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2SeatExit, rdOpenBf2SeatExit, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2ArmTorso, rdOpenBf2ArmTorso, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_3(openbf2ShoulderLimits, rdOpenBf2ShoulderLimits, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LegCalm, rdOpenBf2LegCalm, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_4(openbf2HipTight, rdOpenBf2HipTight, ragDollTemplate() != 0, float, float, float, float, kBoneAnimConsoleTag)
