@@ -428,16 +428,34 @@ bool GameClient::update(int steps, float dt)
     }
     if (m_isRunning)
     {
+        // [CHOSEN, not recovered] Retail allows 3 steps (100 ms) per frame, grows the allowance by one step
+        // a frame after a hitch and drops to one step when more are due. Those are spans of time: off the
+        // retail rate the limit, the growth and the drop are the same time in ticks. Fixed at 3 steps, a
+        // client below the tick rate / 3 in fps (240 Hz at 80 fps, 480 Hz at 160 fps) simulated one tick
+        // per frame and the world ran in slow motion. Identical at 30 Hz.
+        // A frame's actions go out in one packet of at most kMaxActionsPerPacket (PlayerActionManager.h): never
+        // simulate more steps in a frame than the send window holds.
+        int maxCatchUp = tickrate::scaledRetailTicks(3);
+        if (maxCatchUp > kMaxActionsPerPacket)
+            maxCatchUp = kMaxActionsPerPacket;
+        const int oneRetailStep = tickrate::scaledRetailTicks(1) < maxCatchUp ? tickrate::scaledRetailTicks(1) : maxCatchUp;
         const int allowed = m_catchUpSteps;
         if (steps <= allowed)
         {
-            if (allowed < 3)
-                m_catchUpSteps = allowed + 1;
+            if (allowed < maxCatchUp)
+            {
+                m_catchUpSteps = allowed + oneRetailStep;
+                if (m_catchUpSteps > maxCatchUp)
+                    m_catchUpSteps = maxCatchUp;
+            }
         }
         else
         {
-            steps          = 1;
-            m_catchUpSteps = 1;
+            // min(): the allowance can still hold the value made at the retail rate (before the connect
+            // accept set the rate), below one retail step at a higher rate. Never more steps than are due.
+            if (steps > oneRetailStep)
+                steps = oneRetailStep;
+            m_catchUpSteps = oneRetailStep;
         }
         if (!connectionWatchdog(delta))
             return true;
@@ -854,7 +872,10 @@ bool GameClient::connectionWatchdog(double delta)
         local->getActionBuffer()->clear(0);                                     // +0x94, then 5BC3C0
     }
 
-    if (local->getActionBuffer()->size() <= 45)                        // +0x94, then 68E7B0
+    // [CHOSEN, not recovered] 45 unacknowledged actions are 1.5 s at 30 Hz: the connection-problem sign shows
+    // when the server has not answered for that long. The same time in ticks off the retail rate (at 480 Hz
+    // 45 actions were 94 ms, so any short lag showed the sign and the loading overlay). 45 at 30 Hz.
+    if (local->getActionBuffer()->size() <= tickrate::scaledRetailTicks(45))   // +0x94, then 68E7B0
     {
         if (hudManager)
         {
