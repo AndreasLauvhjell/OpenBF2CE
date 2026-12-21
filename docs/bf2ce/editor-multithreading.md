@@ -29,12 +29,14 @@ One environment variable, `BF2_EDITOR_MT`, with `name=value` pairs, comma separa
 | `traceGroups` | 1 | The silhouettes of a batch are drawn in two passes (solid, then alpha-tested). |
 | `traceUv` | 1 | Meshes with one texture layer (bushes, vines) keep their own leaf coordinates in that pass. |
 | `traceOverlap` | 1 | The graphics card paints one batch while the one before it is counted. |
-| `traceBlocks`, `traceBox`, `traceFlush` | 1 | Only the visible terrain blocks are traced; earlier flush of a batch. |
+| `traceBlocks` | 1 | The terrain trace draws only the blocks in view. |
+| `traceBox` | 1 | The trace reports after every batch: progress box, time left and Cancel. |
+| `traceFlush` | 1 | A batch's draws are handed to the graphics card light by light. |
 | `pack` | 1 | Packing a level uses the job pool. |
 | `terrain` | 1 | The terrain compile (and its textures and staging copies) uses the job pool. |
 | `task` | 1 | Long commands keep the window alive. 0 = the window stands still as before. |
 | `taskScripts` | 0 | 1 = script lines get the live window too. |
-| `taskFps` | 23 | Pictures per second of the progress box. |
+| `taskFps` | 30 | Pictures per second of the progress box (at most). |
 | `aside` | 1 | Work without the device runs on `bf2-editor-task`. |
 | `splash` | 1 | The loading window while a level opens. |
 | `fullSpeed` | 1 | Asks Windows 11 not to slow the editor while it is behind another window (a trace took a fifth longer). |
