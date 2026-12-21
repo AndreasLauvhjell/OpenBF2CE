@@ -8,6 +8,8 @@
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
 #include "FireComponents/FireComp.h"
+#include "BipodComponents/DefaultBipodComp.h"   // [TEMP] bipod shot log
+#include "../../TempBipodLog.h"                 // [TEMP] bipod shot log
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
 #include "RecoilComponents/WeaponBasedRecoilComp.h"
@@ -1159,7 +1161,11 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
         if (m_zoomComp && m_zoomComp->canZoom()
             && m_zoomComp->getInput() == firingButton)
         {
-            toggleCamera(message);
+            // [CHOSEN, not recovered] bipod deploy: the bipod may take the aim press (deploy
+            // without zoom, or lift the bipod); only the press (7), not the held button (8).
+            IWeaponBipodComp* const bipod = messageValue == 7 ? findBipodComp(this) : 0;
+            if (!bipod || !bipod->onAimPress(WorldPref::getTickCount(), getZoom() >= 1))
+                toggleCamera(message);
         }
         updateAcceptStateSyncAtTick(false);
         break;
@@ -1242,6 +1248,14 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
         accepted = false;
     else if (m_animationComp && !m_animationComp->requestFire(continuing, alternate))
         accepted = false;
+
+    // [CHOSEN, not recovered] bipod deploy: no fire while the bipod goes down or comes up.
+    if (accepted)
+    {
+        IWeaponBipodComp* const bipod = findBipodComp(this);
+        if (bipod && bipod->blocksFire())
+            accepted = false;
+    }
 
     Soldier* soldier = 0;
     if (m_parent->getTemplate()->getClassID() == CID_SoldierTemplate)
@@ -1346,7 +1360,16 @@ void GenericFireArm::doFire(FireState requestedState, bool followup)
     {
         m_fireComp->setMaxShots(maxShots, magazines);
         m_fireComp->setAllowEffects(allowEffects);
+        const float tempBipodDeviation = getDeviation();    // [TEMP] bipod shot log
         fireCount = m_fireComp->fire(followup, -1);
+        // [TEMP] bipod shot log: bipod weapons held by humans. [RETIRE-WHEN: bipod-deploy-verified]
+        if (fireCount > 0)
+        {
+            IWeaponBipodComp* const bipod = findBipodComp(this);
+            if (bipod && getPlayer() && !getPlayer()->getIsAIPlayer())
+                tempbipod::shot(this, WorldPref::getTickCount(), bipod->isDeployed(), fireCount,
+                                tempBipodDeviation, getRecoilForceModifier());
+        }
         dummyShots = m_fireComp->getDummyShotsFired();
         firedProjectiles = m_fireComp->getFiredProjectiles();
         sequence = m_fireComp->getSequenceNr();

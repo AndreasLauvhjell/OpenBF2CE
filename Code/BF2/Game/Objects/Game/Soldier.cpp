@@ -26,6 +26,7 @@
 #include "../GenericFireArmTemplate.h"     // isSelectable / the gas-mask + NVG device flags
 #include "../Weapons/GenericFireArm.h"     // primary-vtable firearm calls
 #include <typeinfo>
+#include "../Weapons/BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../IItemTemplate.h"              // addWeapon's default-weapon match
 #include "../../../Core/Debug.h"           // the four attested Soldier.cpp Debug lines
 #include "../../../Scene/Object/ObjectUtil.h"   // world::updateFlagsRecursive
@@ -1198,6 +1199,12 @@ void Soldier::increaseSoldierCameraTransformation(float dx, float dy)
     m_cameraYaw   += dx * mod * g_lookFactorX;
     m_cameraPitch += mod * dy * g_lookFactorY;
 #endif
+    // [CHOSEN, not recovered] bipod deploy: the between-tick view stays inside the arc too.
+    if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+    {
+        bipod->limitLook(WorldPref::getTickCount(), m_facingDegrees + m_lookLeftRightAngle,
+                         m_lookUpDownAngle, m_cameraYaw, m_cameraPitch);
+    }
     updateCameraTransformation();
 }
 
@@ -4270,7 +4277,11 @@ void Soldier::updateCameraTransformation()
     // a parented soldier is treated as pose 1 whatever his real pose is
     const int pose = getParent() ? 1 : m_pose;
 
-    const Vec3 here = cameraObject->getRelativePosition();               // slot 56
+    Vec3 here = cameraObject->getRelativePosition();                     // slot 56
+    // [CHOSEN, not recovered] bipod deploy: ease from the camera position without the pivot shift.
+    IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0));
+    if (bipod)
+        bipod->removeEyeShift(here);
 
     Mat4 pitchM = Mat4::getIdentity();  setRotateXDeg(pitchM, pitch);
     Mat4 yawM   = Mat4::getIdentity();  setRotateYDeg(yawM,   yaw);
@@ -4295,6 +4306,10 @@ void Soldier::updateCameraTransformation()
     out.m[13] = here.y + (target.y - here.y) * follow;
     out.m[14] = here.z + (target.z - here.z) * follow;
 #endif
+
+    // [CHOSEN, not recovered] bipod deploy: a deployed weapon turns the eye about a pivot ahead.
+    if (bipod)
+        bipod->applyEyeShift(m_facingDegrees, this, out);
 
     cameraObject->setRelativeTransformation(out);            // slot 59
 }
@@ -4442,6 +4457,16 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         forwardAxis = 0.0f;
         jumpAxis = 0.0f;
     }
+    // [CHOSEN, not recovered] bipod deploy, experimental lock: a deployed weapon holds the soldier
+    // in place; jump, prone, crouch or the aim press still lift it.
+    else if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+    {
+        if (bipod->locksMovement(WorldPref::getTickCount()))
+        {
+            strafeAxis = 0.0f;
+            forwardAxis = 0.0f;
+        }
+    }
 
     // 10. mouse scaling, then recoil
     // Mouse axes do not use conditionAxis: no clamp and no sign-preserving square. The ELF
@@ -4468,14 +4493,24 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x081A8F81..0x081A8FD0: yaw spills across pitch query;
     // pitch's FSTS copy does not narrow the following angle addition.
-    const float yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
+    float yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
     const auto pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
-    const float pitchDelta=bf2x87::store(pitchDeltaRegister);
+    float pitchDelta=bf2x87::store(pitchDeltaRegister);
 #else
-    const float yawDelta   = getYawRecoil()   + lookX;
+    float yawDelta   = getYawRecoil()   + lookX;
     const float pitchRecoil = getPitchRecoil();
-    const float pitchDelta = pitchRecoil + lookY;
+    float pitchDelta = pitchRecoil + lookY;
 #endif
+    // [CHOSEN, not recovered] bipod deploy: a deployed weapon keeps the aim inside its arc. Also
+    // applies to replayed ticks, which fall inside the stored deploy interval.
+    if (!parented)
+    {
+        if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+        {
+            bipod->limitLook(WorldPref::getTickCount(), m_facingDegrees + m_lookLeftRightAngle,
+                             m_lookUpDownAngle, yawDelta, pitchDelta);
+        }
+    }
     // BF2.exe 0x5AE335..0x5AE72B (ledger N2 17b) feeds the Falcon's "Recoil" force here; it needs a
     // device (archived, Code/Archive/NovintFalcon).
     m_pitchDeltaThisTick = pitchDelta;                                // +0x298
@@ -4790,6 +4825,30 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         IObject* weapon = getActiveWeapon(0);
         if (weapon)
         {
+            // [CHOSEN, not recovered] bipod deploy: run its state machine before the deviation
+            // update reads it.
+            if (IWeaponBipodComp* const bipod = findBipodComp(weapon))
+            {
+                SoldierResponsePhysics* const response = soldierResponsePhysics(this);
+                BipodSoldierState state;
+                state.soldier = this;
+                state.tick = WorldPref::getTickCount();
+                state.pose = m_pose;
+                state.onFoot = !parented && !m_isSwimming && !m_isSkyDiving;
+                state.grounded = response && response->m_byteFA;
+                state.sprinting = getIsSprinting();
+                state.disturbed = wantsJump || wantsProne || forwardAxis != 0.0f
+                                  || strafeAxis != 0.0f;
+                state.poseSettled = m_pose == m_requestedPose;
+                state.prone = m_pose == SoldierPose_Prone;
+                state.position = getAbsolutePosition();
+                state.view = static_cast<IObject*>(camera->queryInterface(IID_IObject))
+                                 ->getAbsoluteTransformation();
+                state.aimYaw = m_facingDegrees + m_lookLeftRightAngle;
+                state.aimPitch = m_lookUpDownAngle;
+                bipod->updateBipod(state, dt);
+            }
+
             IWeaponObject* iw = static_cast<IWeaponObject*>(
                 weapon->queryInterface(IID_IWeaponObject));
             if (iw)

@@ -62,6 +62,7 @@
 #include "../DemoAvailableInfo.h"
 #include "../../Core/SystemInfo.h"
 #include "../DemoRecorder/DemoLibrary.h"
+#include "BipodCrouchHold.h"                  // [CHOSEN, not recovered] sampleLocalInput: crouch hold of a crouched bipod
 #include "../LocalProfileManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Scene/Object/ObjectManager.h"
@@ -590,6 +591,12 @@ bool GameClient::sampleLocalInput(float dt)
             static_cast<world::IPlayerControlObject*>(pco)->preHandlePlayerInput(input, dt);  // +0x15C
         }
     }
+
+    // [CHOSEN, not recovered] Not in retail: a bipod deployed crouched keeps "crouch held" on, so
+    // the crouch key can be released (BipodCrouchHold.h). Last, after any crouch toggle.
+#if !DEDICATED
+    bipodhold::apply(input, !noQueuedInput);
+#endif
 
     // the round trip - see the note above.
     PlayerAction action;

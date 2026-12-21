@@ -10,6 +10,7 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../../IObject.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/RandomSample.h"
@@ -334,7 +335,11 @@ bool SoldierBasedRecoilComp::getHasRandomRecoilForce() const
 
 float SoldierBasedRecoilComp::getRecoilForceModifier() const
 {
-    return m_zoomed ? m_soldierTemplate->getZoomModifier() : 1.0f;
+    const float modifier = m_zoomed ? m_soldierTemplate->getZoomModifier() : 1.0f;
+    // [CHOSEN, not recovered] bipod deploy: a deployed weapon kicks less.
+    if (IWeaponBipodComp* const bipod = findDeployedBipodComp(m_initObject))
+        return modifier * bipod->getRecoilModifier();
+    return modifier;
 }
 
 SoldierBasedRecoilCompTemplate::SoldierBasedRecoilCompTemplate()

@@ -16,6 +16,7 @@
 
 #include "../../SingleFireCompTemplate.h"
 #include "../GenericFireArm.h"
+#include "../BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../../Game/Soldier.h"
 #include "../../IObjectTemplate.h"
 #include "../../IPlayer.h"
@@ -343,7 +344,9 @@ bool SingleFireComp::requestFire(bool first, bool second)
             IObject* const vehicle = player->getVehicle();
             if (vehicle
                 && vehicle->getTemplate()->getClassID() == CID_SoldierTemplate
-                && static_cast<Soldier*>(vehicle)->getPose() != SoldierPose_Prone)
+                && static_cast<Soldier*>(vehicle)->getPose() != SoldierPose_Prone
+                // [CHOSEN, not recovered] bipod deploy: a deployed weapon may fire in any pose.
+                && !findDeployedBipodComp(m_initObject))
             {
                 accepted = false;
             }

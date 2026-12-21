@@ -13,6 +13,7 @@
 #include "ThrownFireCompTemplate.h"
 #include "ToggleCameraCompTemplate.h"
 #include "Weapons/AmmoComponents/ReplenishingAmmoComp.h"
+#include "Weapons/BipodComponents/DefaultBipodComp.h"
 #include "Weapons/DeviationComponents/DeviationCompTemplate.h"
 #include "Weapons/DeviationComponents/SimpleDeviationComp.h"
 #include "Weapons/DeviationComponents/SoldierDeviationComp.h"

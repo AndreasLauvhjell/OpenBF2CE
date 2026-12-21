@@ -411,6 +411,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\SoldierDeviatio
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\TargetDeviationComp.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\BipodComponents\DefaultBipodComp.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\TargetComponents\TargetComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\TargetComponents\SimpleTargetComp.cpp"

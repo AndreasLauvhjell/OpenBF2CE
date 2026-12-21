@@ -254,6 +254,7 @@ const unsigned int CID_SimpleTargetCompTemplate             = 38124;
 const unsigned int CID_ReplenishingAmmoCompTemplate         = 38125;
 const unsigned int CID_TargetDeviationCompTemplate          = 38126;
 const unsigned int CID_SpawnObjectFireCompTemplate          = 38127;
+const unsigned int CID_DefaultBipodCompTemplate             = 38135;   // [CHOSEN, not recovered] bipod deploy
 const unsigned int CID_NonScreenAlignedParticleSystemTemplate = 38199;
 const unsigned int IID_IGenericProjectileObject             = 38200;
 const unsigned int CID_GenericProjectileTemplate            = 38201;
@@ -467,6 +468,9 @@ const unsigned int CID_WeaponTargetComp                     = 50441;
 const unsigned int IID_IWeaponTargetComp                    = 50442;
 const unsigned int CID_WeaponTargetCompTemplate             = 50443;
 const unsigned int IID_IWeaponTargetCompTemplate            = 50444;
+// [CHOSEN, not recovered] Bipod deploy. Not used by BF2 1.50.
+const unsigned int IID_IWeaponBipodComp                     = 50537;
+const unsigned int IID_IWeaponBipodCompTemplate             = 50539;
 const unsigned int CID_ProjectileComp                       = 50500;   // == hfe::IID_IPythonComp
 const unsigned int IID_IProjectileComp                      = 50501;   // == hfe::CID_PythonComp
 const unsigned int CID_ProjectileCompTemplate               = 50502;
