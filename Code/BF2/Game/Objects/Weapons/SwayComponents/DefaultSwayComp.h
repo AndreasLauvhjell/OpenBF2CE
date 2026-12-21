@@ -80,6 +80,11 @@ float suppressionSwayScale();
 void setSuppressionSwayScale(float scale);
 float suppressionSwayFactor();
 
+// Optional partner: a suppression meter. The suppression branch (or any code) hands over a function that
+// returns the local meter, 0..1. Without a source the factor is 1 and the switches do nothing.
+typedef float (*SwaySuppressionSource)();
+void setSwaySuppressionSource(SwaySuppressionSource source);
+
 // openbf2.sway.mouseOverrides (default 0): 0 adds the sway on top of the player's mouse movement; 1 drops
 // it on a tick and axis where the mouse moved more than the sway, as BF2142 does.
 bool swayMouseOverrides();

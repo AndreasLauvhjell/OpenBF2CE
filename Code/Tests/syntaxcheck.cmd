@@ -413,6 +413,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\TargetDeviation
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\SwayComponents\DefaultSwayComp.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\SwayComponents\SwayConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\TargetComponents\TargetComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\TargetComponents\SimpleTargetComp.cpp"

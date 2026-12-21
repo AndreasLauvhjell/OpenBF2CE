@@ -10,8 +10,11 @@
 #include <string>
 
 #include "SwayHoldZoom.h"
-#include "../../../Common/Suppression.h"                 // [CHOSEN, not recovered] suppression sway
-#include "../BipodComponents/DefaultBipodComp.h"           // [CHOSEN, not recovered] bipod deploy
+// [CHOSEN, not recovered] Optional partner: the bipod branch. Without its header there is no deployed check.
+#if __has_include("../BipodComponents/DefaultBipodComp.h")
+#include "../BipodComponents/DefaultBipodComp.h"
+#define BF2_SWAY_HAS_BIPOD 1
+#endif
 #include "../DeviationComponents/DeviationCompTemplate.h"   // SoldierDeviationCompTemplate
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
@@ -533,12 +536,20 @@ void setSuppressionSwayScale(float scale)
     g_suppressionSwayScale = scale > 10.0f ? 10.0f : (scale > 0.0f ? scale : 0.0f);
 }
 
+namespace {
+SwaySuppressionSource g_suppressionSource = 0;
+}
+
+void setSwaySuppressionSource(SwaySuppressionSource source) { g_suppressionSource = source; }
+
 float suppressionSwayFactor()
 {
-#if !DEDICATED
-    if (g_suppressionSway)
-        return 1.0f + suppression::clientLevelFraction() * g_suppressionSwayScale;
-#endif
+    if (g_suppressionSway && g_suppressionSource)
+    {
+        float level = g_suppressionSource();
+        level = level > 1.0f ? 1.0f : (level > 0.0f ? level : 0.0f);
+        return 1.0f + level * g_suppressionSwayScale;
+    }
     return 1.0f;
 }
 
@@ -597,7 +608,11 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
 
     // [CHOSEN, not recovered] A weapon deployed on its bipod sways less; the change eases in and out
     // over half a second so the view does not jump.
+#ifdef BF2_SWAY_HAS_BIPOD
     const float bipodTarget = findDeployedBipodComp(object) ? t.deployedBipodScale : 1.0f;
+#else
+    const float bipodTarget = 1.0f;
+#endif
     const float bipodStep = dt / 0.5f;
     if (m_bipodScale < bipodTarget)
         m_bipodScale = m_bipodScale + bipodStep > bipodTarget ? bipodTarget : m_bipodScale + bipodStep;
