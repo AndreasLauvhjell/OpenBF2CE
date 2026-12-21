@@ -111,7 +111,20 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `sillRest` | 1 | Where the bipod cannot stand, the gun rests on the support. |
 | `sillRestHeight` | -0.08 | Metres: the gun's underside below the aim line when it rests. |
 | `netTurn` | 1 | The server tells other players about the prone turn and the rest without bipod. |
+| `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
+| `coverBlend` | -2 | Look x of the cover animation: -2 follows the aim pitch, -1..1 fixed. |
+| `coverOffsetY` | 0 | Metres up for the body in cover. |
+| `turnAnimStand` | 0 | Deployed standing: 1 lets the legs of the stationary gun animation turn with the view yaw (the sideways shuffle). 0 keeps them still. |
+| `turnAnimCrouch` | 0 | The same, deployed crouched. Prone has its own: `proneTurnAnim`. |
 | `crouchHold` | 1 | Client only, not sent: a bipod deployed crouched stays crouched while the crouch key is released. A new crouch press ducks behind the support. Works for hold and toggle crouch players (it reads the physical key before any crouch toggle). Only moving or the prone key ends the deploy; crouch never does. |
+
+### Quick answers
+| I want | Full command (admin: `rcon login admin`, then `rcon exec ...`) |
+| --- | --- |
+| Stay deployed after leaving the sights, all weapons, all stances | `rcon exec openbf2.sv.bipod.stayDeployedAfterAds 1` (0 lifts as before, -1 the weapon's own). The server sends it to every client. Per weapon: `ObjectTemplate.bipod.stayDeployedAfterAds 1`. |
+| Cover animation off | `rcon exec openbf2.sv.bipod.coverAnim 0` |
+| Legs shuffle when I look sideways, standing or crouched | `rcon exec openbf2.sv.bipod.turnAnimStand 0` and `rcon exec openbf2.sv.bipod.turnAnimCrouch 0` (they are 0 by default). The prone crawl: `rcon exec openbf2.sv.bipod.proneTurnAnim 0` |
+| Crouch release must not lift the bipod | `openbf2.bipod.crouchHold 1` (client, default 1) |
 
 ## 5. HUD variables
 Registered in `HudInformationLayer`, used by `BipodIcons.con`: `BipodCanDeployShow` (blinks while

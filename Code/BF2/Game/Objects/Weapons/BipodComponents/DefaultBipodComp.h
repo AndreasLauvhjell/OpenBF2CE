@@ -163,6 +163,14 @@ struct BipodExperimentalSettings
     float sillRestHeight;   // openbf2.bipod.sillRestHeight (-0.08): the gun's underside from the
                             // aim line, m
     bool netTurn;           // openbf2.sv.bipod.netTurn (1): others see the prone leg crawl
+    bool coverAnim;         // openbf2.sv.bipod.coverAnim (1): a deployed soldier who ducks (crouch
+                            // press) plays the stationary gun's cover (duck) animation; 0: plain pose
+    float coverBlend;       // openbf2.sv.bipod.coverBlend (-2): look x of the cover animation; -2
+                            // follows the aim pitch, -1..1 fixed
+    float coverOffsetY;     // openbf2.sv.bipod.coverOffsetY (0): metres up for the body in cover
+    bool turnAnimStand;     // openbf2.sv.bipod.turnAnimStand (0): deployed standing, the legs of the
+                            // stationary gun animation turn with the view yaw (the sideways shuffle)
+    bool turnAnimCrouch;    // openbf2.sv.bipod.turnAnimCrouch (0): the same, deployed crouched
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
