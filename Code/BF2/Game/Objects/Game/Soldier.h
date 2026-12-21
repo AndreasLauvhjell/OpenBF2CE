@@ -254,6 +254,9 @@ public:
     void  enableRagDoll();                                    // SoldierAnimation.cpp
     bool  hasRagdollLanded() const;
     void  triggerDieAnimation();                              // SoldierAnimation.cpp
+    /// [CHOSEN, not recovered] Keeps the local soldier's pose for the ragdoll. Call it every update
+    /// before the man-down branch, which forces prone.
+    void  rememberOwnPose(bool manDown);                      // SoldierAnimation.cpp
     void  playDamageAnimations();
     void  reviveAnimations();
     void  updateThirdPersonAnimations(float, bool);           // SoldierAnimation.cpp

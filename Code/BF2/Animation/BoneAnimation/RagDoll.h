@@ -23,6 +23,15 @@ namespace anim {
 class RagDollTemplate;
 class Skeleton;
 
+// [CHOSEN, not recovered] What the death model knows about weapons (RagDollDeath.cpp).
+namespace ragdoll_death {
+// Strength of a killing hit from the weapon's template name: 1 = an assault rifle.
+float weaponPower(const char* weaponName);
+// A client learns the weapon from the kill event, before the body is made: kept until then.
+void noteKill(const void* victim, float power);
+float takeKill(const void* victim);                  // 0 = nothing noted
+}
+
 class RagDoll
 {
 public:
@@ -67,6 +76,14 @@ public:
     // (1, 2, 4, 6, 7, 9) taking it backwards along the ragdoll's forward axis instead. one-shot:
     // the first force after construction latches +0x18 and later ones are ignored.
     void addForce(int bone, const hfe::Vec3& force);
+    // [CHOSEN, not recovered] The killing hit as a speed change: the bone's particle gains `speed`
+    // (m/s), its neighbours half of it. Shares addForce's one-shot latch and ragdoll_enableForce.
+    void addDeathKick(int bone, const hfe::Vec3& speed);
+
+    // [CHOSEN, not recovered] The death model (RagDollDeath.cpp): true when it runs, and the killing
+    // hit with the way the bullet travels, the soldier's speed and the weapon's strength (1 = rifle).
+    bool deathModelOn() const;
+    void startDeath(int bone, const hfe::Vec3& direction, float power);
     // The verlet velocity (position - old position) of a bone's particle, or the shared zero.
     // Returned through a function-local static, as in the ELF.
     const hfe::Vec3& getParticleSpeed(int bone);
@@ -142,6 +159,90 @@ public:
     /* +0x5D */ bool  m_isClient;
     /* +0x5E */ bool  m_firstNetState;          // ctor 1; the first readCurrentState snaps positions
     /* +0x5F */ bool  m_settled;                // set the first time a particle hits anything
+
+    // [CHOSEN, not recovered] SW_SEAT_EXIT: a crew member who dies in a seat without an exit animation
+    // is taken out of the vehicle where he sat, inside its collision mesh. For m_ignoreTime seconds
+    // of the body's steps the vehicle (any part of m_ignoreObject's root) is left out of the collision.
+    hfe::world::IObject* m_ignoreObject;          // only compared, never used after the object is gone
+    float m_ignoreTime;
+    void ignoreObjectFor(hfe::world::IObject* object, float seconds);
+
+    // [CHOSEN, not recovered] SW_BIRTH_LIFT: how far the body has to move up to be out of the terrain
+    // and out of floors that cut through it (0 = it is clear). Call before the first step.
+    float depthUnderSurface();
+    // Moves the whole body up, position and history, so that no speed appears.
+    void liftBy(float height);
+
+    // [CHOSEN, not recovered] The length of the step being solved, and of the last one integrated
+    // (0 = none yet). Used by the anatomical limits and the step rescale.
+    float m_solveStep;
+    float m_lastStep;
+    float m_age;                                 // simulated seconds since reset
+    unsigned int m_touching;                     // particles with a contact this step, as bits
+
+    // [CHOSEN, not recovered] Step 3: every particle's place in the body frame at death (hips for
+    // the legs, shoulders for arms and head), the age of the muscle fade, and false once the death
+    // has no muscle (head hit, blast, hung body).
+    std::vector<hfe::Vec3> m_startShape;
+    float m_muscleAge;
+    bool m_muscleOn;
+    // SW_MUSCLE_HEAD_ONLY: false when a force on the head is only a placeholder (no hit direction or
+    // an unknown hit bone). The soldier sets it before the death force; true otherwise.
+    bool m_headHit;
+
+    // [CHOSEN, not recovered] The death model's memory of the hit.
+    enum DeathKind { DEATH_NONE, DEATH_TRUNK, DEATH_HEAD, DEATH_ARM, DEATH_LEG, DEATH_LYING };
+    DeathKind m_deathKind;
+    int m_deathBone;
+    float m_deathAge;
+    bool m_deathRunning;
+    bool m_deathCrouched;
+    hfe::Vec3 m_deathDir;                        // horizontal, the way the hit pushes
+    hfe::Vec3 m_deathRun;                        // horizontal, the way the soldier moved
+
+private:
+    void applyDeathMotion(float step);
+    void applyJointDamping(float rate, float step);
+    void buckleLeg(int hipBone, const hfe::Vec3& forward, float speed, float step);
+    void reachFor(int handBone, const hfe::Vec3& place, float rate, float step);
+    void addSpeed(Particle& p, const hfe::Vec3& speed, float step);
+    // [CHOSEN, not recovered] SW_POSE_FIT, before the first step (see the .cpp).
+    void fitStartPose();
+    // [CHOSEN, not recovered] SW_LEG_CALM, after the step is solved.
+    void applyLegCalm(float step);
+    // [CHOSEN, not recovered] Takes away part of every particle's speed relative to the body's mean.
+    void dampRelativeMotion(float step);
+    void applyLegFriction(float step);
+    void applySettle(float step);
+    bool useWorldGravity() const;
+
+    // [CHOSEN, not recovered] Step 2: directional joint limits (see the .cpp). anatomyActive is
+    // true when the switch is on and a limit may replace the retail constraints.
+    bool anatomyActive(int ragdollSwitch) const;
+    bool replacesAngle(int a, int b, int c) const;
+    float invMass(const Particle& p) const;
+    void limitSegment(Particle& tip, Particle& pivot, Particle& base, const hfe::Vec3& error, float ratio,
+                      float rate);
+    // A particle outside the trunk is moved by `error`; the trunk, as one rigid body, takes the
+    // opposite impulse at the same point. `lever` is the length the rate cap turns about.
+    void limitAgainstTrunk(Particle& limb, float lever, const hfe::Vec3& error, float stiffness, float rate);
+    void checkHipLimits();
+    void checkKneeHinges();
+    void checkElbowLimits();
+    void checkArmTorso();                            // armTorsoWidth > 0
+    void checkShoulderLimits();                      // SW_SHOULDER_LIMITS
+    void applyContact(Particle& p, const hfe::Vec3& normal);
+    void rescaleSpeeds(float factor);
+
+    // [CHOSEN, not recovered] Step 3.
+    bool bodyFrame(hfe::Vec3& right, hfe::Vec3& up, hfe::Vec3& forward, hfe::Vec3& hips,
+                   hfe::Vec3& shoulders) const;
+    void captureStartShape();
+    void applyMuscle(float step);
+    void endMuscle(const char* reason);
+    bool countsAsHeadHit() const;
+    bool replacesDistance(int a, int b) const;
+    void checkNeckLimit();
 };
 
 } // namespace anim

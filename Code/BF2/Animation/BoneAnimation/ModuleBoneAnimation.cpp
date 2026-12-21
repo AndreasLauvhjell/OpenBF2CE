@@ -4,6 +4,7 @@
 // Ragdoll constraint serialization still stops at its named boundary.
 
 #include "AnimationManager.h"
+#include "RagDollSettings.h"            // [CHOSEN, not recovered] ragDoll.openbf2*
 #include "RagDollTemplate.h"            // the RagDoll console object
 #include "AnimationSystem.h"
 #include "BoneAnimation.h"
@@ -383,6 +384,75 @@ void rdAddJointConstraint(int a, int b) { ragDollTemplate()->addJointConstraint(
 void rdAddDistanceLessThanConstraint(int a, int b, float d)
                                       { ragDollTemplate()->addDistanceLessThanConstraint(a, b, d); }    // cc117
 
+// [CHOSEN, not recovered] Tuning values of the OpenBF2 ragdoll changes (RagDollSettings.h), meant for a
+// .con run next to ragDollInit.con. The switches are set one by one with ragDoll.openbf2Switch.
+void rdOpenBf2Switch(const std::string& name, int on) { anim::ragdoll_settings::setLocalByName(name.c_str(), on != 0); }
+void rdOpenBf2KickSpeed(float v)       { anim::ragdoll_settings::setKickSpeed(v); }
+void rdOpenBf2Damping(float v)         { anim::ragdoll_settings::setDamping(v); }
+void rdOpenBf2KneeLimits(float flex, float hyper, float side)
+                                       { anim::ragdoll_settings::setKneeLimits(flex, hyper, side); }
+void rdOpenBf2ElbowLimit(float v)      { anim::ragdoll_settings::setElbowLimit(v); }
+void rdOpenBf2HipLimits(float flex, float extension, float out, float in)
+                                       { anim::ragdoll_settings::setHipLimits(flex, extension, out, in); }
+void rdOpenBf2HipStiffness(float v)    { anim::ragdoll_settings::setHipStiffness(v); }
+void rdOpenBf2LimitRates(float knee, float elbow, float hip)
+                                       { anim::ragdoll_settings::setLimitRates(knee, elbow, hip); }
+void rdOpenBf2KneeMin(float bend, float time) { anim::ragdoll_settings::setKneeMin(bend, time); }
+void rdOpenBf2DeathModel(float v) { anim::ragdoll_settings::setDeathModel(v); }
+void rdOpenBf2DeathMotion(float time, float buckle, float arms)
+{
+    anim::ragdoll_settings::setDeathMotion(time, buckle, arms);
+}
+void rdOpenBf2JointDamping(float falling, float down) { anim::ragdoll_settings::setJointDamping(falling, down); }
+void rdOpenBf2LegKickDamping(float rate) { anim::ragdoll_settings::setLegKickDamping(rate); }
+void rdOpenBf2DeathKneeRate(float rate) { anim::ragdoll_settings::setDeathKneeRate(rate); }
+void rdOpenBf2KneeLie(float bend, float time) { anim::ragdoll_settings::setKneeLie(bend, time); }
+void rdOpenBf2KneeGroundRate(float v) { anim::ragdoll_settings::setKneeGroundRate(v); }
+void rdOpenBf2LimitPasses(int n)       { anim::ragdoll_settings::setLimitPasses(n); }
+void rdOpenBf2ContactFriction(float v) { anim::ragdoll_settings::setContactFriction(v); }
+void rdOpenBf2Mass(int bone, float v)  { anim::ragdoll_settings::setMass(bone, v); }
+void rdOpenBf2Muscle(float time, float rate, float legShare)
+{
+    anim::ragdoll_settings::setMuscle(time, rate, legShare);
+}
+void rdOpenBf2NeckLimits(float forward, float back, float stiffness, float rate)
+{
+    anim::ragdoll_settings::setNeckLimits(forward, back, stiffness, rate);
+}
+void rdOpenBf2SeatExit(float seconds)
+{
+    anim::ragdoll_settings::setSeatExit(seconds);
+}
+void rdOpenBf2HipTight(float time, float flex, float out, float in)
+{
+    anim::ragdoll_settings::setHipTight(time, flex, out, in);
+}
+void rdOpenBf2LegFriction(float rate)
+{
+    anim::ragdoll_settings::setLegFriction(rate);
+}
+void rdOpenBf2HipTightRate(float rate)
+{
+    anim::ragdoll_settings::setHipTightRate(rate);
+}
+void rdOpenBf2WorldGravity(float gravity, float ramp)
+{
+    anim::ragdoll_settings::setWorldGravity(gravity, ramp);
+}
+void rdOpenBf2Settle(float rate)
+{
+    anim::ragdoll_settings::setSettle(rate);
+}
+void rdOpenBf2ArmTorso(float width, float depth) { anim::ragdoll_settings::setArmTorso(width, depth); }
+void rdOpenBf2ShoulderLimits(float back, float across, float twist)
+{
+    anim::ragdoll_settings::setShoulderLimits(back, across, twist);
+}
+void rdOpenBf2LegCalm(float speed)
+{
+    anim::ragdoll_settings::setLegCalm(speed);
+}
+
 } // namespace
 
 BF2_CONSOLE_OBJECT("RagDoll", 2, 0)
@@ -424,6 +494,36 @@ BF2_CONSOLE_METHOD_2_ACTIVE(addForce, rdAddForce, ragDollTemplate() != 0, int, V
 BF2_CONSOLE_METHOD_2_ACTIVE(setParticleCollisionCriteria, rdSetParticleCollisionCriteria, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_2_ACTIVE(addJointConstraint, rdAddJointConstraint, ragDollTemplate() != 0, int, int, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_3(addDistanceLessThanConstraint, rdAddDistanceLessThanConstraint, ragDollTemplate() != 0, int, int, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2Switch, rdOpenBf2Switch, ragDollTemplate() != 0, std::string, int, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2KickSpeed, rdOpenBf2KickSpeed, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2Damping, rdOpenBf2Damping, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_3(openbf2KneeLimits, rdOpenBf2KneeLimits, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2ElbowLimit, rdOpenBf2ElbowLimit, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_4(openbf2HipLimits, rdOpenBf2HipLimits, ragDollTemplate() != 0, float, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2HipStiffness, rdOpenBf2HipStiffness, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_3(openbf2LimitRates, rdOpenBf2LimitRates, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2KneeMin, rdOpenBf2KneeMin, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2DeathModel, rdOpenBf2DeathModel, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_3(openbf2DeathMotion, rdOpenBf2DeathMotion, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2JointDamping, rdOpenBf2JointDamping, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LegKickDamping, rdOpenBf2LegKickDamping, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2DeathKneeRate, rdOpenBf2DeathKneeRate, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2KneeLie, rdOpenBf2KneeLie, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2KneeGroundRate, rdOpenBf2KneeGroundRate, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LimitPasses, rdOpenBf2LimitPasses, ragDollTemplate() != 0, int, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2ContactFriction, rdOpenBf2ContactFriction, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_3(openbf2Muscle, rdOpenBf2Muscle, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_4(openbf2NeckLimits, rdOpenBf2NeckLimits, ragDollTemplate() != 0, float, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2Mass, rdOpenBf2Mass, ragDollTemplate() != 0, int, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2SeatExit, rdOpenBf2SeatExit, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2ArmTorso, rdOpenBf2ArmTorso, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_3(openbf2ShoulderLimits, rdOpenBf2ShoulderLimits, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LegCalm, rdOpenBf2LegCalm, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_4(openbf2HipTight, rdOpenBf2HipTight, ragDollTemplate() != 0, float, float, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LegFriction, rdOpenBf2LegFriction, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2HipTightRate, rdOpenBf2HipTightRate, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2WorldGravity, rdOpenBf2WorldGravity, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2Settle, rdOpenBf2Settle, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_OBJECT("AnimationSystem", 2, 0)
 BF2_CONSOLE_METHOD_1_ACTIVE(create, animSysCreate, animSysMgrReady(), std::string, kBoneAnimConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(active, std::string, animSysMgrReady(),

@@ -70,6 +70,7 @@
 #include "../../../AI/AIInterface/AIInstance.h"     // g_aiInstance - the ECAI notify gate
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"   // init()'s lock bracket, the revive's init()
 #include "RotationalBundle.h"                       // restore the exiting soldier camera's rotation
+#include "RagdollDeath.h"                           // [CHOSEN, not recovered] SW_SEAT_EXIT
 
 namespace dice {
 namespace hfe {
@@ -2795,6 +2796,8 @@ void PlayerControlObject::internalExit(bool byPlayer)
                     removeChildVehicle(occupyingObject);                  // virtual s174
                     reenablePhysicsOnSoldier(occupyingObject);
                     static_cast<Soldier*>(occupyingObject)->m_byte27F[0] = true;
+                    // [CHOSEN, not recovered] the body that follows starts inside this vehicle
+                    ragdoll_death::noteSeatExit(static_cast<Soldier*>(occupyingObject), this);
                 }
                 else
                 {

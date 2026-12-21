@@ -1,6 +1,7 @@
 // Ragdoll simulation, collision response and network state.
 
 #include "RagDoll.h"
+#include "RagDollSettings.h"     // [CHOSEN, not recovered] openbf2.ragdoll.* switches
 #include "RagDollTemplate.h"
 #include "Skeleton.h"
 #include "RagDollConstraintArithmetic.h"
@@ -12,6 +13,7 @@
 #include <cmath>        // sqrtf / fabsf
 #include <cstdio>
 #include <cstdlib>      // abort
+#include <cstring>
 #include <list>
 #include <string>
 #include <vector>
@@ -107,6 +109,13 @@ float* const rd_legForwardAngle      = Vars::getFloat("ragdoll_legForwardAngle",
 float* const rd_legForwardFactor     = Vars::getFloat("ragdoll_legForwardFactor", 0.0f);
 float* const rd_legPointForwardAngle = Vars::getFloat("ragdoll_legPointForwardAngle", 0.5f);
 float* const rd_legPointForwardFactor= Vars::getFloat("ragdoll_legPointForwardFactor", 0.01f);
+// [CHOSEN, not recovered] This base has no simulation tick-rate option: the ragdoll takes the retail
+// fixed step, and the step ratio is 1.
+inline float ragdollBaseStep()
+{
+    return *rd_dT;
+}
+
 // Leaves unit vectors unchanged, normalizes others, and zeroes vectors with squared length below FLT_EPSILON.
 inline void normalizeShipped(Vec3& v)
 {
@@ -130,6 +139,46 @@ inline void normalizeShipped(Vec3& v)
 }
 
 inline void setVec(Vec3& v, float x, float y, float z) { v.x = x; v.y = y; v.z = z; }
+
+// [CHOSEN, not recovered] Vector helpers of the anatomical limits.
+inline Vec3 vecAdd(const Vec3& a, const Vec3& b) { Vec3 r; setVec(r, a.x + b.x, a.y + b.y, a.z + b.z); return r; }
+inline Vec3 vecSub(const Vec3& a, const Vec3& b) { Vec3 r; setVec(r, a.x - b.x, a.y - b.y, a.z - b.z); return r; }
+inline Vec3 vecScale(const Vec3& a, float s)     { Vec3 r; setVec(r, a.x * s, a.y * s, a.z * s); return r; }
+inline float vecDot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline float vecLength(const Vec3& a)            { return sqrtf(vecDot(a, a)); }
+inline Vec3 vecCross(const Vec3& a, const Vec3& b)
+{
+    Vec3 r;
+    setVec(r, a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+    return r;
+}
+inline float clampf(float v, float low, float high) { return v < low ? low : (v > high ? high : v); }
+const float kDegToRad = 0.017453292f;
+
+// A 3x3 matrix as three columns, with the two operations the hip limit needs.
+struct Mat3
+{
+    Vec3 c0, c1, c2;
+    Vec3 times(const Vec3& v) const
+    {
+        return vecAdd(vecAdd(vecScale(c0, v.x), vecScale(c1, v.y)), vecScale(c2, v.z));
+    }
+    bool invert(Mat3& out) const
+    {
+        const Vec3 r0 = vecCross(c1, c2);
+        const Vec3 r1 = vecCross(c2, c0);
+        const Vec3 r2 = vecCross(c0, c1);
+        const float det = vecDot(c0, r0);
+        if (!(fabsf(det) > 1e-12f))
+            return false;
+        const float inv = 1.0f / det;
+        // r0, r1, r2 are the rows of the inverse.
+        setVec(out.c0, r0.x * inv, r1.x * inv, r2.x * inv);
+        setVec(out.c1, r0.y * inv, r1.y * inv, r2.y * inv);
+        setVec(out.c2, r0.z * inv, r1.z * inv, r2.z * inv);
+        return true;
+    }
+};
 
 // The kinematic radius used by the two Particle constructors and RagDollTemplate::addParticle.
 inline float defaultBoneSize() { return *rd_boneSize; }
@@ -200,6 +249,10 @@ RagDoll::RagDoll(RagDollTemplate& templ)
     m_collisionTimer = 2.0f * templ.m_particleCollisionCriteria2;
     m_stepAccumulator = 0.0f;
     m_gravityOverTime = *rd_gravityOverTime;
+    // [CHOSEN, not recovered] SW_WORLD_GRAVITY: weaker gravity with a long ramp looks like floating.
+    if (ragdoll_settings::enabled(ragdoll_settings::SW_WORLD_GRAVITY)
+        && ragdoll_settings::tuning().gravityRamp < m_gravityOverTime)
+        m_gravityOverTime = ragdoll_settings::tuning().gravityRamp;
     m_gravityTime = 0.0f;
     m_updateMode = 0;
     m_clientTimer = 0.0f;
@@ -207,6 +260,22 @@ RagDoll::RagDoll(RagDollTemplate& templ)
     m_isClient = false;
     m_firstNetState = true;
     m_settled = false;
+    m_solveStep = ragdollBaseStep();
+    m_lastStep = 0.0f;
+    m_muscleAge = 0.0f;
+    m_muscleOn = false;
+    m_headHit = true;
+    m_deathKind = DEATH_NONE;
+    m_deathBone = -1;
+    m_deathAge = 0.0f;
+    m_deathRunning = false;
+    m_deathCrouched = false;
+    setVec(m_deathDir, 0.0f, 0.0f, 0.0f);
+    setVec(m_deathRun, 0.0f, 0.0f, 0.0f);
+    m_age = 0.0f;
+    m_touching = 0;
+    m_ignoreObject = 0;
+    m_ignoreTime = 0.0f;
     wakeUp();
 }
 
@@ -214,6 +283,11 @@ RagDoll::RagDoll(RagDollTemplate& templ)
 RagDoll::~RagDoll()
 {
     m_template->removeInstance(this);
+}
+
+bool RagDoll::countsAsHeadHit() const
+{
+    return m_headHit || !ragdoll_settings::enabled(ragdoll_settings::SW_MUSCLE_HEAD_ONLY);
 }
 
 void RagDoll::wakeUp()
@@ -239,27 +313,40 @@ void RagDoll::addForce(int bone, const Vec3& force)
     // ELF 08341B7C..08341B91 snapshots the supplied force before any particle writes.
     const Vec3 supplied=force;
 #endif
+    // [CHOSEN, not recovered] a blast or a head hit leaves no muscle
+    if (bone < 0)
+        endMuscle("blast");
+    else if (bone == 47 && countsAsHeadHit())
+        endMuscle("head");
 
     if (bone < 0)
     {
+        // [CHOSEN, not recovered] SW_WORLD_GRAVITY: a throw carries as far as speed^2 / gravity, so the
+        // blast is scaled to keep the distance it has with the ragdoll's own gravity.
+        float blastScale = 1.0f;
+        if (useWorldGravity() && m_template->m_gravity < 0.0f)
+            blastScale = sqrtf(ragdoll_settings::tuning().worldGravity / -m_template->m_gravity);
         Vec3 forward = getForward();
-        const float scale = *rd_expRotateForce;
+        const float scale = *rd_expRotateForce * blastScale;
         const float bx = forward.x * scale;
         const float by = forward.y * scale;
         const float bz = forward.z * scale;
         for (size_t i = 0; i < m_particles.size(); ++i)
         {
             Particle& p = m_particles[i];
+            // [CHOSEN, not recovered] 1 unless the masses are remapped: the force follows the mass, so
+            // every particle keeps the acceleration the retail masses give it.
+            const float massShare = p.m_mass / m_template->m_particles[i].m_mass;
             const int b = p.m_bone;
             if (b == 4 || b == 9 || b == 2 || b == 7 || b == 1 || b == 6)
             {
-                p.m_force.x -= bx;
-                p.m_force.y -= by;
-                p.m_force.z -= bz;
+                p.m_force.x -= bx * massShare;
+                p.m_force.y -= by * massShare;
+                p.m_force.z -= bz * massShare;
             }
             else
             {
-                const float s = *rd_expRotateForce;
+                const float s = scale * massShare;
 #if DEDICATED && !defined(_MSC_VER)
                 // 08341C80..08341CBB: only the X product stays live through addition.
                 using namespace bf2x87;
@@ -283,9 +370,191 @@ void RagDoll::addForce(int bone, const Vec3& force)
     if (index >= 0)
     {
         Particle& p = m_particles[index];
-        p.m_force.x += force.x;
-        p.m_force.y += force.y;
-        p.m_force.z += force.z;
+        const float massShare = p.m_mass / m_template->m_particles[index].m_mass;   // [CHOSEN] as above
+        p.m_force.x += force.x * massShare;
+        p.m_force.y += force.y * massShare;
+        p.m_force.z += force.z * massShare;
+    }
+}
+
+// [CHOSEN, not recovered] Retail applies rd_hitForce (9000) to the one hit particle for one step,
+// which throws that limb at tens of m/s and the whole body at a few m/s. This gives the hit particle a
+// set speed change instead, and its neighbours half of it. In the averaged integrator a speed change
+// goes into both the history position and m_lastMove.
+void RagDoll::addDeathKick(int bone, const Vec3& speed)
+{
+    if (!*rd_enableForce)
+        return;
+    if (m_forceApplied)
+        return;
+    m_forceApplied = true;
+    wakeUp();
+    if (bone == 47 && countsAsHeadHit())
+        endMuscle("head");
+
+    // The bones triggerDieAnimation can name, each with the particles next to it.
+    static const struct { int bone; int next[3]; } kNeighbours[] = {
+        { 47, { 15, 31, -1 } }, { 15, { 47, 31, 16 } }, { 31, { 47, 15, 32 } },
+        { 1, { 6, 2, -1 } },    { 6, { 1, 7, -1 } },    { 2, { 1, 4, -1 } },
+        { 7, { 6, 9, -1 } },    { 16, { 15, 19, -1 } }, { 32, { 31, 34, -1 } }
+    };
+    int targets[4] = { bone, -1, -1, -1 };
+    for (size_t n = 0; n < sizeof(kNeighbours) / sizeof(kNeighbours[0]); ++n)
+        if (kNeighbours[n].bone == bone)
+            for (int j = 0; j < 3; ++j)
+                targets[j + 1] = kNeighbours[n].next[j];
+
+    const float step = ragdollBaseStep();
+    for (int j = 0; j < 4; ++j)
+    {
+        if (targets[j] < 0)
+            continue;
+        const int index = m_template->findParticleIndex(targets[j]);
+        if (index < 0)
+            continue;
+        const float scale = (j == 0 ? 1.0f : 0.5f) * step;
+        Particle& p = m_particles[index];
+        p.m_oldPosition.x -= speed.x * scale;
+        p.m_oldPosition.y -= speed.y * scale;
+        p.m_oldPosition.z -= speed.z * scale;
+        p.m_lastMove.x += speed.x * scale;
+        p.m_lastMove.y += speed.y * scale;
+        p.m_lastMove.z += speed.z * scale;
+    }
+}
+
+// [CHOSEN, not recovered] Retail has no damping, so limbs keep swinging until they hit something.
+// This removes the share k of each particle's step displacement relative to the mass-weighted mean,
+// from both the history position and m_lastMove; the body's mean speed, and so its fall, is untouched.
+// k = 1 - exp(-rate x step) gives the same loss per second at any step length. Particles a client
+// takes from the network are left alone.
+void RagDoll::dampRelativeMotion(float step)
+{
+    const float rate = ragdoll_settings::enabled(ragdoll_settings::SW_DAMPING)
+                           ? ragdoll_settings::tuning().damping : 0.0f;
+    if (rate <= 0.0f)
+        return;
+
+    Vec3 mean;
+    setVec(mean, 0.0f, 0.0f, 0.0f);
+    float mass = 0.0f;
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        const Particle& p = m_particles[i];
+        mean.x += (p.m_position.x - p.m_oldPosition.x) * p.m_mass;
+        mean.y += (p.m_position.y - p.m_oldPosition.y) * p.m_mass;
+        mean.z += (p.m_position.z - p.m_oldPosition.z) * p.m_mass;
+        mass += p.m_mass;
+    }
+    if (mass <= 0.0f)
+        return;
+    mean.x /= mass;
+    mean.y /= mass;
+    mean.z /= mass;
+
+    const float k = 1.0f - expf(-rate * step);
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        if (m_isClient && p.m_netControlled)
+            continue;
+        const float dx = (p.m_position.x - p.m_oldPosition.x - mean.x) * k;
+        const float dy = (p.m_position.y - p.m_oldPosition.y - mean.y) * k;
+        const float dz = (p.m_position.z - p.m_oldPosition.z - mean.z) * k;
+        p.m_oldPosition.x += dx;
+        p.m_oldPosition.y += dy;
+        p.m_oldPosition.z += dz;
+        p.m_lastMove.x -= dx;
+        p.m_lastMove.y -= dy;
+        p.m_lastMove.z -= dz;
+    }
+}
+
+namespace {
+// Axes of a joint's parent, from two directions: first along a, second the part of b across it.
+struct JointFrame
+{
+    Vec3 x, y, z;
+    bool set(const Vec3& a, const Vec3& b)
+    {
+        const float la = vecLength(a);
+        if (la <= 1e-4f)
+            return false;
+        x = vecScale(a, 1.0f / la);
+        const Vec3 across = vecSub(b, vecScale(x, vecDot(b, x)));
+        const float lb = vecLength(across);
+        if (lb <= 0.2f * vecLength(b) || lb <= 1e-4f)
+            return false;
+        y = vecScale(across, 1.0f / lb);
+        z = vecCross(x, y);
+        return true;
+    }
+    Vec3 local(const Vec3& v) const
+    {
+        Vec3 r;
+        setVec(r, vecDot(v, x), vecDot(v, y), vecDot(v, z));
+        return r;
+    }
+    Vec3 world(const Vec3& v) const
+    {
+        return vecAdd(vecAdd(vecScale(x, v.x), vecScale(y, v.y)), vecScale(z, v.z));
+    }
+};
+} // namespace
+
+// [CHOSEN, not recovered] SW_LEG_FRICTION. The particles have no joints, so a leg swings freely until
+// a limit stops it. The thigh is measured in the trunk's axes and the shin in the thigh's, now and one
+// step ago; a share of the difference is taken out of the stored speed. A turn or fall of the whole
+// body changes neither and is not damped.
+void RagDoll::applyLegFriction(float step)
+{
+    const float rate = ragdoll_settings::tuning().legFriction;
+    if (rate <= 0.0f || !anatomyActive(ragdoll_settings::SW_LEG_FRICTION))
+        return;
+    const float k = 1.0f - expf(-rate * step);
+
+    const Particle& h1 = m_particles[m_template->findParticleIndex(1)];
+    const Particle& h6 = m_particles[m_template->findParticleIndex(6)];
+    const Particle& s15 = m_particles[m_template->findParticleIndex(15)];
+    const Particle& s31 = m_particles[m_template->findParticleIndex(31)];
+    const Vec3 rightNow = vecSub(h1.m_position, h6.m_position);
+    const Vec3 rightOld = vecSub(h1.m_oldPosition, h6.m_oldPosition);
+    const Vec3 upNow = vecSub(vecAdd(s15.m_position, s31.m_position), vecAdd(h1.m_position, h6.m_position));
+    const Vec3 upOld = vecSub(vecAdd(s15.m_oldPosition, s31.m_oldPosition),
+                              vecAdd(h1.m_oldPosition, h6.m_oldPosition));
+    JointFrame trunkNow, trunkOld;
+    if (!trunkNow.set(rightNow, upNow) || !trunkOld.set(rightOld, upOld))
+        return;
+
+    static const int legs[2][3] = { { 1, 2, 4 }, { 6, 7, 9 } };
+    for (int side = 0; side < 2; ++side)
+    {
+        const Particle& hip = m_particles[m_template->findParticleIndex(legs[side][0])];
+        Particle& knee = m_particles[m_template->findParticleIndex(legs[side][1])];
+        Particle& ankle = m_particles[m_template->findParticleIndex(legs[side][2])];
+        if (m_isClient && (knee.m_netControlled || ankle.m_netControlled))
+            continue;
+
+        // Hip: the knee and the ankle below it move together.
+        Vec3 now = trunkNow.local(vecSub(knee.m_position, hip.m_position));
+        Vec3 old = trunkOld.local(vecSub(knee.m_oldPosition, hip.m_oldPosition));
+        Vec3 wanted = vecAdd(old, vecScale(vecSub(now, old), k));
+        const Vec3 kneeChange = vecSub(vecAdd(hip.m_oldPosition, trunkOld.world(wanted)), knee.m_oldPosition);
+        knee.m_oldPosition = vecAdd(knee.m_oldPosition, kneeChange);
+        knee.m_lastMove = vecSub(knee.m_lastMove, kneeChange);
+        ankle.m_oldPosition = vecAdd(ankle.m_oldPosition, kneeChange);
+        ankle.m_lastMove = vecSub(ankle.m_lastMove, kneeChange);
+
+        JointFrame thighNow, thighOld;
+        if (!thighNow.set(vecSub(knee.m_position, hip.m_position), rightNow)
+            || !thighOld.set(vecSub(knee.m_oldPosition, hip.m_oldPosition), rightOld))
+            continue;
+        now = thighNow.local(vecSub(ankle.m_position, knee.m_position));
+        old = thighOld.local(vecSub(ankle.m_oldPosition, knee.m_oldPosition));
+        wanted = vecAdd(old, vecScale(vecSub(now, old), k));
+        const Vec3 ankleChange = vecSub(vecAdd(knee.m_oldPosition, thighOld.world(wanted)), ankle.m_oldPosition);
+        ankle.m_oldPosition = vecAdd(ankle.m_oldPosition, ankleChange);
+        ankle.m_lastMove = vecSub(ankle.m_lastMove, ankleChange);
     }
 }
 
@@ -371,6 +640,12 @@ void RagDoll::verlet(float dt)
     }
 }
 
+// A hung body keeps the ragdoll's own gravity: the parachute code is tuned with it.
+bool RagDoll::useWorldGravity() const
+{
+    return ragdoll_settings::enabled(ragdoll_settings::SW_WORLD_GRAVITY);
+}
+
 // acc += force / mass, plus gravity ramped by m_gravityTime / m_gravityOverTime
 // (a full 1.0 when the ramp length is not positive).
 void RagDoll::accumulateForces()
@@ -383,6 +658,9 @@ void RagDoll::accumulateForces()
         p.m_acceleration=simulation_arithmetic::acceleration(p.m_acceleration,p.m_force,p.m_mass,
             mul(wide(m_template->m_gravity),fraction));
 #else
+    // [CHOSEN, not recovered] SW_WORLD_GRAVITY.
+    const float gravity = useWorldGravity() ? -ragdoll_settings::tuning().worldGravity
+                                            : m_template->m_gravity;
     float gravityFraction = 1.0f;
     if (m_gravityOverTime > 0.0f)
         gravityFraction = m_gravityTime / m_gravityOverTime;
@@ -394,7 +672,7 @@ void RagDoll::accumulateForces()
         p.m_acceleration.x += p.m_force.x * invMass;
         p.m_acceleration.y += p.m_force.y * invMass;
         p.m_acceleration.z += p.m_force.z * invMass;
-        p.m_acceleration.y += m_template->m_gravity * gravityFraction;
+        p.m_acceleration.y += gravity * gravityFraction;
     }
 #endif
 }
@@ -525,6 +803,110 @@ void RagDoll::getCollidingObjects()
 #endif
         if (!box->intersectSphere(local, *rd_completeCollRadius))
             m_objects[i] = 0;
+    }
+
+    // [CHOSEN, not recovered] A crew
+    // body does not collide with its own vehicle at first (SW_SEAT_EXIT, ignoreObjectFor).
+    hfe::world::IObject* const ignored = m_ignoreTime > 0.0f ? m_ignoreObject : 0;
+    for (size_t i = 0; i < m_objects.size(); ++i)
+    {
+        if (!m_objects[i])
+            continue;
+        if (ignored && hfe::world::getRootParent(m_objects[i]) == ignored)
+        {
+            m_objects[i] = 0;
+            continue;
+        }
+    }
+}
+
+void RagDoll::ignoreObjectFor(hfe::world::IObject* object, float seconds)
+{
+    if (!object || seconds <= 0.0f)
+        return;
+    m_ignoreObject = hfe::world::getRootParent(object);
+    m_ignoreTime = seconds;
+}
+
+// [CHOSEN, not recovered] A body can be made below the surface (seen on a client's own corpse), and
+// the first collision step then throws it up at tens of m/s. Terrain is checked from 2 m above each
+// particle. Objects are only checked from just above the highest particle, so that a ceiling over a
+// standing soldier is not taken for a floor.
+float RagDoll::depthUnderSurface()
+{
+    typedef hfe::world::object_detail::LayoutAccess L;
+
+    const float kClear = 0.15f;       // a particle this far under a surface starts inside it
+    if (m_particles.empty())
+        return 0.0f;
+
+    float highest = m_particles[0].m_position.y;
+    for (size_t i = 1; i < m_particles.size(); ++i)
+        if (m_particles[i].m_position.y > highest)
+            highest = m_particles[i].m_position.y;
+
+    float lift = 0.0f;
+    hfe::world::IHeightmapCluster* const cluster =
+        reinterpret_cast<hfe::world::IHeightmapCluster*>(hfe::world::heightmapCluster);
+    getCollidingObjects();
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        const Particle& p = m_particles[i];
+        const Vec3 at = p.m_position;
+        if (cluster)
+        {
+            Vec3 above = at;
+            above.y += 2.0f;
+            Vec3 hitPoint, normal;
+            float fraction = 0.0f;
+            unsigned char material = 0;
+            if (cluster->intersectRayInWorldCoords(above, at, hitPoint, fraction, normal, material, true)
+                && material != 1 && normal.y > 0.0f && hitPoint.y - at.y > kClear
+                && hitPoint.y + p.m_size - at.y > lift)
+                lift = hitPoint.y + p.m_size - at.y;
+        }
+        Vec3 start = at;
+        start.y = highest + 0.3f;
+        Vec3 sweep;
+        sweep.x = 0.0f;
+        sweep.y = at.y - start.y;
+        sweep.z = 0.0f;
+        for (size_t o = 0; o < m_objects.size(); ++o)
+        {
+            hfe::world::IObject* const object = m_objects[o];
+            if (!object || !object->hasCollisionLod(2))
+                continue;
+            hfe::world::IPhysicsNode* const node =
+                static_cast<hfe::world::IPhysicsNode*>(L::physicsNode(object));
+            if (node && node->getIsMobile())      // a vehicle over the legs is not a floor
+                continue;
+            hfe::world::ICollisionMesh* const mesh =
+                static_cast<hfe::world::ICollisionMesh*>(L::collisionMesh(object));
+            Vec3 normal, point;
+            float planeDist = 0.0f;
+            float along = 0.0f;
+            int material = 0;
+            if (!mesh->getDistance(2, false, object->getAbsoluteTransformation(),
+                                   object->getInvAbsoluteTransformation(), start, sweep, normal, point,
+                                   planeDist, along, &material, 0, true, true))
+                continue;
+            if (normal.y < 0.7f)      // only floors
+                continue;
+            const float surface = point.y;
+            if (surface - at.y > kClear && surface <= start.y && surface + p.m_size - at.y > lift)
+                lift = surface + p.m_size - at.y;
+        }
+    }
+    restoreCollidingObjects();
+    return lift;
+}
+
+void RagDoll::liftBy(float height)
+{
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        m_particles[i].m_position.y += height;
+        m_particles[i].m_oldPosition.y += height;
     }
 }
 
@@ -722,6 +1104,7 @@ void RagDoll::checkCollisionConstraints()
                     p.m_oldPosition = p.m_position;
                     m_settled = true;
                     addHitImpact(p, normal, material);
+                    applyContact(p, normal);                        // [CHOSEN, not recovered]
                     break;                                          // next particle
                 }
                 if (!m_awake)
@@ -803,6 +1186,7 @@ void RagDoll::checkCollisionConstraints()
                     p.m_oldPosition = p.m_position;
                     m_settled = true;
                     addHitImpact(p, normal, material);
+                    applyContact(p, normal);                        // [CHOSEN, not recovered]
                     continue;
                 }
             }
@@ -856,6 +1240,8 @@ void RagDoll::checkDistanceConstraints()
         Particle& a = m_particles[it->m_a];
         Particle& b = m_particles[it->m_b];
         if (m_isClient && a.m_netControlled && b.m_netControlled)
+            continue;
+        if (replacesDistance(it->m_a, it->m_b))              // [CHOSEN, not recovered] step 3: the neck
             continue;
 
         const float dx = b.m_position.x - a.m_position.x;
@@ -1052,7 +1438,7 @@ void RagDoll::drawConstraints()
 
 void RagDoll::checkAngularConstraints()
 {
-    if (!*rd_useAngularConstraints)
+    if (!*rd_useAngularConstraints || deathModelOn())     // [CHOSEN] the anatomical limits replace them
         return;
 
 #if DEDICATED && !defined(_MSC_VER)
@@ -1093,6 +1479,8 @@ void RagDoll::checkAngularConstraints()
     std::list<RagDollTemplate::AngleConstraint>& constraints = m_template->m_angularConstraints;
     for (std::list<RagDollTemplate::AngleConstraint>::iterator it = constraints.begin(); it != constraints.end(); ++it)
     {
+        if (replacesAngle(it->m_a, it->m_b, it->m_c))    // [CHOSEN, not recovered] a step 2 limit does it
+            continue;
         Particle& a = m_particles[it->m_a];
         Particle& c = m_particles[it->m_c];
         Particle& b = m_particles[it->m_b];
@@ -1255,7 +1643,11 @@ void RagDoll::checkLegAngularConstraints()
         normalizeShipped(legN);
 
         const float d = forward.z * legN.z + forward.y * legN.y + forward.x * legN.x;
-        const float factor = *rd_legForwardFactor;
+        // [CHOSEN, not recovered] Both leg corrections move particles once per constraint round, which
+        // adds up like an acceleration: off retail they are scaled by the step ratio squared.
+        const float nudgeScale = 1.0f;     // SW_LEG_NUDGE scales it off the retail rate; this base has none
+        // [CHOSEN, not recovered] The hip limits replace the thigh clamp, the knee hinge the nudge.
+        const float factor = anatomyActive(ragdoll_settings::SW_HIP_LIMITS) ? 0.0f : *rd_legForwardFactor * nudgeScale;
         float correction = 0.0f;
         if (factor != 0.0f)
         {
@@ -1273,7 +1665,8 @@ void RagDoll::checkLegAngularConstraints()
             b.m_position.x += px; b.m_position.y += py; b.m_position.z += pz;
         }
 
-        const float factor2 = *rd_legPointForwardFactor;
+        const float factor2 = anatomyActive(ragdoll_settings::SW_KNEE_HINGE) ? 0.0f
+                                                                             : *rd_legPointForwardFactor * nudgeScale;
         if (factor2 != 0.0f)
         {
             Vec3 shin;
@@ -1302,6 +1695,8 @@ void RagDoll::checkLegAngularConstraints()
 
 void RagDoll::checkDihedralAngleConstraints()
 {
+    if (deathModelOn())                             // [CHOSEN] they throw a lying body up
+        return;
     if (!*rd_useAngularConstraints)
         return;
 
@@ -1349,6 +1744,13 @@ void RagDoll::checkDihedralAngleConstraints()
     for (std::list<RagDollTemplate::DihedralAngleConstraint>::iterator it = constraints.begin();
          it != constraints.end(); ++it)
     {
+        // [CHOSEN, not recovered] The two dihedrals that end in an ankle belong to the retail knee rule.
+        if (anatomyActive(ragdoll_settings::SW_KNEE_HINGE))
+        {
+            const int last = m_template->findBoneIndex(it->m_d);
+            if (last == 4 || last == 9)
+                continue;
+        }
         Particle& a = m_particles[it->m_a];
         Particle& b = m_particles[it->m_b];
         Particle& c = m_particles[it->m_c];
@@ -1449,6 +1851,944 @@ void RagDoll::checkDihedralAngleConstraints()
 }
 
 
+// [CHOSEN, not recovered] Step 2: anatomical joint limits. Retail keeps the joints with distance
+// constraints that have no direction: a knee can fold either way unless the "point forward" nudge
+// holds it bent, a later maximum line overwrites the minimum of knees and elbows, and the hips are held
+// almost straight. These limits have a direction and a range. A correction moves the position and the
+// history alike, so it adds no speed, and then removes the speed that runs further into the limit.
+// Momentum is shared by mass. Values: ragdoll_settings::Tuning (ragDoll.openbf2* commands).
+
+// False for a switch that is off, a hanging body (the parachute code tunes that swing) and a template
+// without the thirteen particles these limits are written for.
+bool RagDoll::anatomyActive(int ragdollSwitch) const
+{
+    if (!*rd_useAngularConstraints
+        || !ragdoll_settings::enabled(static_cast<ragdoll_settings::Switch>(ragdollSwitch)))
+        return false;
+    static const int bones[13] = { 1, 2, 4, 6, 7, 9, 15, 16, 19, 31, 32, 34, 47 };
+    for (int i = 0; i < 13; ++i)
+        if (m_template->findParticleIndex(bones[i]) < 0)
+            return false;
+    return true;
+}
+
+// The retail angle constraints (a, b, c as particle indices) that an active limit replaces.
+bool RagDoll::replacesAngle(int a, int b, int c) const
+{
+    const int ba = m_template->findBoneIndex(a);
+    const int bb = m_template->findBoneIndex(b);
+    const int bc = m_template->findBoneIndex(c);
+    if ((ba == 1 && bb == 2 && bc == 4) || (ba == 6 && bb == 7 && bc == 9))
+        return anatomyActive(ragdoll_settings::SW_KNEE_HINGE);
+    if ((ba == 15 && bb == 16 && bc == 19) || (ba == 31 && bb == 32 && bc == 34))
+        return anatomyActive(ragdoll_settings::SW_ELBOW_LIMIT);
+    if ((ba == 31 && bb == 6 && bc == 7) || (ba == 15 && bb == 1 && bc == 2)
+        || (ba == 1 && bb == 6 && bc == 7) || (ba == 6 && bb == 1 && bc == 2))
+        return anatomyActive(ragdoll_settings::SW_HIP_LIMITS);
+    return false;
+}
+
+// 0 for a particle a client takes from the network.
+float RagDoll::invMass(const Particle& p) const
+{
+    return (m_isClient && p.m_netControlled) ? 0.0f : 1.0f / p.m_mass;
+}
+
+// Moves the tip by `error` relative to a two-bone joint: pivot is the joint, base the other end of the
+// upper bone, ratio = lower length / upper length. The weights 1, -(1 + ratio) and ratio give no net
+// force and no net turning moment. `rate` (degrees per second) caps the correction of one call.
+void RagDoll::limitSegment(Particle& tip, Particle& pivot, Particle& base, const Vec3& error, float ratio,
+                           float rate)
+{
+    const float wTip = invMass(tip);
+    const float wPivot = invMass(pivot);
+    const float wBase = invMass(base);
+    const float gPivot = -(1.0f + ratio);
+    const float den = wTip + gPivot * gPivot * wPivot + ratio * ratio * wBase;
+    const float size = vecLength(error);
+    if (den <= 0.0f || size <= 1e-6f)
+        return;
+
+    float share = 1.0f;
+    const float cap = rate * kDegToRad * m_solveStep * vecLength(vecSub(tip.m_position, pivot.m_position));
+    if (size > cap && cap > 0.0f)
+        share = cap / size;
+
+    Particle* const part[3] = { &tip, &pivot, &base };
+    const float weight[3] = { wTip, gPivot * wPivot, ratio * wBase };
+    const float gradient[3] = { 1.0f, gPivot, ratio };
+    for (int i = 0; i < 3; ++i)
+    {
+        const Vec3 move = vecScale(error, share * weight[i] / den);
+        part[i]->m_position = vecAdd(part[i]->m_position, move);
+        part[i]->m_oldPosition = vecAdd(part[i]->m_oldPosition, move);
+    }
+
+    const Vec3 normal = vecScale(error, 1.0f / size);
+    float speed = 0.0f;                                  // displacement per step along the correction
+    for (int i = 0; i < 3; ++i)
+        speed += gradient[i] * vecDot(vecSub(part[i]->m_position, part[i]->m_oldPosition), normal);
+    if (speed >= 0.0f)
+        return;
+    for (int i = 0; i < 3; ++i)
+    {
+        const Vec3 change = vecScale(normal, -speed * weight[i] / den);
+        part[i]->m_oldPosition = vecSub(part[i]->m_oldPosition, change);
+        part[i]->m_lastMove = vecAdd(part[i]->m_lastMove, change);
+    }
+}
+
+// Moves a limb particle (a knee, the head) by `error` against the trunk (hips 1, 6 and shoulders 15, 31)
+// taken as one rigid body: the same impulse turns and shifts the trunk the other way at that point, so
+// linear and angular momentum stay. On a client the trunk comes from the network and only the limb moves.
+void RagDoll::limitAgainstTrunk(Particle& knee, float lever_, const Vec3& error, float stiffness, float rate)
+{
+    static const int trunkBones[4] = { 1, 6, 15, 31 };
+    Particle* trunk[4];
+    bool trunkFree = true;
+    float mass = 0.0f;
+    Vec3 centre;
+    setVec(centre, 0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < 4; ++i)
+    {
+        trunk[i] = &m_particles[m_template->findParticleIndex(trunkBones[i])];
+        if (m_isClient && trunk[i]->m_netControlled)
+            trunkFree = false;
+        mass += trunk[i]->m_mass;
+        centre = vecAdd(centre, vecScale(trunk[i]->m_position, trunk[i]->m_mass));
+    }
+    if (mass <= 0.0f)
+        return;
+    centre = vecScale(centre, 1.0f / mass);
+
+    Vec3 arm[4];
+    Mat3 inertia;
+    setVec(inertia.c0, 0.0f, 0.0f, 0.0f);
+    setVec(inertia.c1, 0.0f, 0.0f, 0.0f);
+    setVec(inertia.c2, 0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < 4; ++i)
+    {
+        arm[i] = vecSub(trunk[i]->m_position, centre);
+        const Vec3& r = arm[i];
+        const float m = trunk[i]->m_mass;
+        const float rr = vecDot(r, r);
+        Vec3 column;
+        setVec(column, m * (rr - r.x * r.x), -m * r.y * r.x, -m * r.z * r.x);
+        inertia.c0 = vecAdd(inertia.c0, column);
+        setVec(column, -m * r.x * r.y, m * (rr - r.y * r.y), -m * r.z * r.y);
+        inertia.c1 = vecAdd(inertia.c1, column);
+        setVec(column, -m * r.x * r.z, -m * r.y * r.z, m * (rr - r.z * r.z));
+        inertia.c2 = vecAdd(inertia.c2, column);
+    }
+    Mat3 invInertia;
+    if (!inertia.invert(invInertia))
+        return;
+
+    const float wKnee = invMass(knee);
+    const Vec3 lever = vecSub(knee.m_position, centre);
+    // How the knee moves against the trunk's knee point for a unit impulse along each axis.
+    Mat3 response;
+    Vec3* const column[3] = { &response.c0, &response.c1, &response.c2 };
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        Vec3 unit;
+        setVec(unit, axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f);
+        Vec3 d = vecScale(unit, wKnee + (trunkFree ? 1.0f / mass : 0.0f));
+        if (trunkFree)
+            d = vecAdd(d, vecCross(invInertia.times(vecCross(lever, unit)), lever));
+        *column[axis] = d;
+    }
+    Mat3 invResponse;
+    if (!response.invert(invResponse))
+        return;
+
+    const float size = vecLength(error);
+    if (size <= 1e-6f)
+        return;
+    float share = 1.0f;
+    if (stiffness < 1.0f)
+        share = 1.0f - powf(1.0f - stiffness, m_solveStep / *rd_dT);
+    const float cap = rate * kDegToRad * m_solveStep * lever_;
+    if (size * share > cap && cap > 0.0f)
+        share = cap / size;
+
+    // A correction: positions and history move alike.
+    const Vec3 impulse = invResponse.times(vecScale(error, share));
+    const Vec3 kneeMove = vecScale(impulse, wKnee);
+    knee.m_position = vecAdd(knee.m_position, kneeMove);
+    knee.m_oldPosition = vecAdd(knee.m_oldPosition, kneeMove);
+    if (trunkFree)
+    {
+        const Vec3 turn = invInertia.times(vecCross(lever, impulse));
+        for (int i = 0; i < 4; ++i)
+        {
+            const Vec3 move = vecScale(vecAdd(vecScale(impulse, 1.0f / mass), vecCross(turn, arm[i])), -1.0f);
+            trunk[i]->m_position = vecAdd(trunk[i]->m_position, move);
+            trunk[i]->m_oldPosition = vecAdd(trunk[i]->m_oldPosition, move);
+        }
+    }
+
+    // Remove the speed of the knee, against the trunk, that runs further into the limit.
+    const Vec3 normal = vecScale(error, 1.0f / size);
+    Vec3 trunkSpeed;                                     // the trunk's step displacement at the knee
+    if (trunkFree)
+    {
+        Vec3 mean;
+        setVec(mean, 0.0f, 0.0f, 0.0f);
+        for (int i = 0; i < 4; ++i)
+            mean = vecAdd(mean, vecScale(vecSub(trunk[i]->m_position, trunk[i]->m_oldPosition), trunk[i]->m_mass / mass));
+        Vec3 momentum;
+        setVec(momentum, 0.0f, 0.0f, 0.0f);
+        for (int i = 0; i < 4; ++i)
+        {
+            const Vec3 relative = vecSub(vecSub(trunk[i]->m_position, trunk[i]->m_oldPosition), mean);
+            momentum = vecAdd(momentum, vecScale(vecCross(arm[i], relative), trunk[i]->m_mass));
+        }
+        trunkSpeed = vecAdd(mean, vecCross(invInertia.times(momentum), lever));
+    }
+    else
+    {
+        trunkSpeed = vecScale(vecAdd(vecSub(trunk[0]->m_position, trunk[0]->m_oldPosition),
+                                     vecSub(trunk[1]->m_position, trunk[1]->m_oldPosition)), 0.5f);
+    }
+    const float speed = vecDot(vecSub(vecSub(knee.m_position, knee.m_oldPosition), trunkSpeed), normal);
+    const float along = vecDot(normal, response.times(normal));
+    if (speed >= 0.0f || along <= 0.0f)
+        return;
+    const Vec3 stop = vecScale(normal, -speed / along);
+    const Vec3 kneeChange = vecScale(stop, wKnee);
+    knee.m_oldPosition = vecSub(knee.m_oldPosition, kneeChange);
+    knee.m_lastMove = vecAdd(knee.m_lastMove, kneeChange);
+    if (trunkFree)
+    {
+        const Vec3 turn = invInertia.times(vecCross(lever, stop));
+        for (int i = 0; i < 4; ++i)
+        {
+            const Vec3 change = vecScale(vecAdd(vecScale(stop, 1.0f / mass), vecCross(turn, arm[i])), -1.0f);
+            trunk[i]->m_oldPosition = vecSub(trunk[i]->m_oldPosition, change);
+            trunk[i]->m_lastMove = vecAdd(trunk[i]->m_lastMove, change);
+        }
+    }
+}
+
+// Thigh range in the pelvis frame: right = hip 1 - hip 6, up = hips to shoulders, forward = up x right.
+void RagDoll::checkHipLimits()
+{
+    if (!anatomyActive(ragdoll_settings::SW_HIP_LIMITS))
+        return;
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    float hipFlex = tune.hipFlex, hipIn = tune.hipIn, hipOut = tune.hipOut;
+    // [CHOSEN, not recovered] SW_HIP_TIGHT. The narrow ranges take over gradually: a body that dies
+    // crouched or prone starts outside them, and an immediate correction would kick the legs.
+    if (ragdoll_settings::enabled(ragdoll_settings::SW_HIP_TIGHT))
+    {
+        const float share = tune.hipTightTime > 0.0f ? clampf(m_age / tune.hipTightTime, 0.0f, 1.0f) : 1.0f;
+        if (tune.hipTightFlex < hipFlex)
+            hipFlex += (tune.hipTightFlex - hipFlex) * share;
+        if (tune.hipTightIn < hipIn)
+            hipIn += (tune.hipTightIn - hipIn) * share;
+        if (tune.hipTightOut < hipOut)
+            hipOut += (tune.hipTightOut - hipOut) * share;
+    }
+    static const int hips[2] = { 1, 6 };
+    for (int side = 0; side < 2; ++side)
+    {
+        const Vec3 right = getRight();
+        const Particle& h1 = m_particles[m_template->findParticleIndex(1)];
+        const Particle& h6 = m_particles[m_template->findParticleIndex(6)];
+        const Particle& s15 = m_particles[m_template->findParticleIndex(15)];
+        const Particle& s31 = m_particles[m_template->findParticleIndex(31)];
+        Vec3 up = vecScale(vecSub(vecAdd(s15.m_position, s31.m_position), vecAdd(h1.m_position, h6.m_position)), 0.5f);
+        up = vecSub(up, vecScale(right, vecDot(up, right)));
+        normalizeShipped(up);
+        const Vec3 forward = vecCross(up, right);
+        const Vec3 down = vecScale(up, -1.0f);
+        const Vec3 outward = vecScale(right, side == 0 ? 1.0f : -1.0f);
+
+        const Particle& hip = m_particles[m_template->findParticleIndex(hips[side])];
+        Particle& knee = m_particles[m_template->findParticleIndex(hips[side] + 1)];
+        const Vec3 thigh = vecSub(knee.m_position, hip.m_position);
+        const float length = vecLength(thigh);
+        if (length <= 1e-4f)
+            continue;
+        const Vec3 t = vecScale(thigh, 1.0f / length);
+
+        const float alongDown = vecDot(t, down);
+        const float alongForward = vecDot(t, forward);
+        const float sagittal = sqrtf(alongDown * alongDown + alongForward * alongForward);
+        const float spread = asinf(clampf(vecDot(t, outward), -1.0f, 1.0f)) / kDegToRad;
+        const float spreadWanted = clampf(spread, -hipIn, hipOut);
+        const float flex = atan2f(alongForward, alongDown) / kDegToRad;
+        float flexWanted = flex;
+        if (sagittal > 0.3f)                             // near the side axis the flexion has no meaning
+            flexWanted = flex < -130.0f ? hipFlex : clampf(flex, -tune.hipExtension, hipFlex);
+        if (flexWanted == flex && spreadWanted == spread)
+            continue;
+
+        Vec3 plane = down;
+        if (sagittal > 1e-4f)
+            plane = vecAdd(vecScale(down, cosf(flexWanted * kDegToRad)), vecScale(forward, sinf(flexWanted * kDegToRad)));
+        const Vec3 wanted = vecAdd(vecScale(plane, cosf(spreadWanted * kDegToRad)),
+                                   vecScale(outward, sinf(spreadWanted * kDegToRad)));
+        // [CHOSEN, not recovered] SW_HIP_TIGHT: a slower correction, so a leg is not seen to jump.
+        float hipRate = tune.hipRate;
+        if (ragdoll_settings::enabled(ragdoll_settings::SW_HIP_TIGHT) && tune.hipTightRate < hipRate)
+            hipRate = tune.hipTightRate;
+        limitAgainstTrunk(knee, vecLength(vecSub(knee.m_position, hip.m_position)), vecSub(vecScale(wanted, length), thigh),
+                          ragdoll_settings::tuning().hipStiffness, hipRate);
+    }
+}
+
+// The knee bends one way: seen along right x thigh (forward for a hanging leg), the ankle goes back.
+void RagDoll::checkKneeHinges()
+{
+    if (!anatomyActive(ragdoll_settings::SW_KNEE_HINGE))
+        return;
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    const float kneeSide = tune.kneeSide;
+    const float kneeFlex = tune.kneeFlex;
+    // [CHOSEN, not recovered] A body that lies can come to rest with its knees or feet in the air: the
+    // feet stay where friction holds them and the narrow hip spread does not let the leg fall sideways.
+    // The raised leg's largest bend comes down slowly, so the leg opens and sinks.
+    bool lying = false;
+    float lieFlex = kneeFlex;
+    if (tune.kneeLie < kneeFlex && m_age > 0.3f)
+    {
+        Vec3 right, up, forward, hipCentre, shoulders;
+        int touching = 0;
+        for (unsigned int bits = m_touching; bits; bits &= bits - 1)
+            ++touching;
+        lying = touching >= 2 && bodyFrame(right, up, forward, hipCentre, shoulders) && fabsf(up.y) < 0.5f;
+        const float share = clampf((m_age - 0.3f) / tune.kneeLieTime, 0.0f, 1.0f);
+        lieFlex = kneeFlex - (kneeFlex - tune.kneeLie) * share;
+    }
+    static const int hips[2] = { 1, 6 };
+    for (int i = 0; i < 2; ++i)
+    {
+        Particle& hip = m_particles[m_template->findParticleIndex(hips[i])];
+        Particle& knee = m_particles[m_template->findParticleIndex(hips[i] + 1)];
+        Particle& ankle = m_particles[m_template->findParticleIndex(hips[i] + 3)];
+        const Vec3 thigh = vecSub(knee.m_position, hip.m_position);
+        const Vec3 shin = vecSub(ankle.m_position, knee.m_position);
+        const float thighLength = vecLength(thigh);
+        const float shinLength = vecLength(shin);
+        if (thighLength <= 1e-4f || shinLength <= 1e-4f)
+            continue;
+        const Vec3 t = vecScale(thigh, 1.0f / thighLength);
+        Vec3 side = vecCross(getRight(), t);
+        if (vecLength(side) < 0.2f)                      // thigh along the side axis: no bend plane
+            continue;
+        normalizeShipped(side);
+        Vec3 axis = vecCross(side, t);
+        normalizeShipped(axis);
+        const Vec3 s = vecScale(shin, 1.0f / shinLength);
+
+        const float lateral = asinf(clampf(vecDot(s, axis), -1.0f, 1.0f)) / kDegToRad;
+        const float lateralWanted = clampf(lateral, -kneeSide, kneeSide);
+        const float flex = atan2f(-vecDot(s, side), vecDot(s, t)) / kDegToRad;
+        // [CHOSEN, not recovered] a smallest bend, as retail has (about 30 degrees): a straight leg is drawn
+        // bent back. It takes over gradually, so that a body that dies running is not kicked.
+        const bool raised = lying && (knee.m_position.y - hip.m_position.y > 0.2f
+                                      || ankle.m_position.y - hip.m_position.y > 0.2f);
+        const float maxBend = raised ? lieFlex : kneeFlex;
+        float minBend = tune.kneeMin < maxBend ? tune.kneeMin : maxBend;
+        if (tune.kneeMinTime > 0.0f && m_age < tune.kneeMinTime)
+            minBend *= m_age / tune.kneeMinTime;
+        float flexWanted;
+        if (flex < -150.0f)                              // far past straight means folded shut
+            flexWanted = maxBend;
+        else if (minBend > 0.0f && flex < minBend)
+            flexWanted = minBend;
+        else if (flex < -tune.kneeHyper)
+            flexWanted = -tune.kneeHyper;
+        else
+            flexWanted = flex < maxBend ? flex : maxBend;
+        if (flexWanted == flex && lateralWanted == lateral)
+            continue;
+
+        const Vec3 inPlane = vecSub(vecScale(t, cosf(flexWanted * kDegToRad)), vecScale(side, sinf(flexWanted * kDegToRad)));
+        const Vec3 wanted = vecAdd(vecScale(inPlane, cosf(lateralWanted * kDegToRad)),
+                                   vecScale(axis, sinf(lateralWanted * kDegToRad)));
+        const float ratio = shinLength < 2.0f * thighLength ? shinLength / thighLength : 2.0f;
+        // [CHOSEN, not recovered] a body on the ground corrects its knee faster, so that the ground and the
+        // distance limits do not leave it past straight.
+        float rate = m_touching != 0 && tune.kneeGroundRate > tune.kneeRate ? tune.kneeGroundRate : tune.kneeRate;
+        // [CHOSEN, not recovered] At 1440 degrees per second a shin is seen to whip (testbed); the death
+        // model holds the ground rate down.
+        if (deathModelOn() && rate > tune.deathKneeRate)
+            rate = tune.deathKneeRate;
+        limitSegment(ankle, knee, hip, vecSub(vecScale(wanted, shinLength), shin), ratio, rate);
+    }
+}
+
+namespace {
+
+// [CHOSEN, not recovered] v turned by the shortest rotation that takes the unit vector a to b.
+Vec3 turnedWith(const Vec3& a, const Vec3& b, const Vec3& v)
+{
+    const float c = vecDot(a, b);
+    if (c < -0.999f)
+        return v;
+    const Vec3 k = vecCross(a, b);
+    return vecAdd(vecAdd(vecScale(v, c), vecCross(k, v)), vecScale(k, vecDot(k, v) / (1.0f + c)));
+}
+
+// [CHOSEN, not recovered] SW_SHOULDER_LIMITS. The particles hold no twist, so the middle position of a
+// shoulder is defined by where the elbow would bend: forward for an arm that hangs, carried along as
+// the upper arm (unit vector t) swings. It is measured from an arm that points forward, out and down,
+// so that the one direction without an answer is behind and above, where an arm cannot go.
+bool armNeutralBend(const Vec3& t, const Vec3& outward, const Vec3& up, const Vec3& forward, Vec3& bend)
+{
+    Vec3 middle = vecAdd(vecScale(vecAdd(outward, forward), 0.5f), vecScale(up, -0.7f));
+    normalizeShipped(middle);
+    const Vec3 down = vecScale(up, -1.0f);
+    bend = turnedWith(middle, t, turnedWith(down, middle, forward));
+    bend = vecSub(bend, vecScale(t, vecDot(bend, t)));
+    const float length = vecLength(bend);
+    if (length <= 0.1f)
+        return false;
+    bend = vecScale(bend, 1.0f / length);
+    return true;
+}
+
+// The bend direction d (unit, square to t), no further than limit degrees from the middle position.
+Vec3 twistClamped(const Vec3& t, const Vec3& neutral, const Vec3& d, float limit, bool& clamped)
+{
+    const Vec3 side = vecCross(t, neutral);
+    const float angle = atan2f(vecDot(d, side), vecDot(d, neutral)) / kDegToRad;
+    const float wanted = clampf(angle, -limit, limit);
+    clamped = wanted != angle;
+    if (!clamped)
+        return d;
+    return vecAdd(vecScale(neutral, cosf(wanted * kDegToRad)), vecScale(side, sinf(wanted * kDegToRad)));
+}
+
+} // namespace
+
+// [CHOSEN, not recovered] arm-torso collision (armTorsoWidth > 0). Retail has no collision between an arm and the trunk (its capsule
+// constraint only separates the two thighs), so a falling arm goes through the chest. The trunk is an
+// ellipse (half width armTorsoWidth, half depth armTorsoDepth) about the line from the hips to the
+// shoulders, as far as the shoulders. A tested point inside it is moved out to the edge along the
+// shape, with its old position moved the same way so that no speed is added.
+void RagDoll::checkArmTorso()
+{
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    if (tune.armTorsoWidth <= 0.0f || !anatomyActive(ragdoll_settings::SW_FIXES))
+        return;
+    Vec3 right, up, forward, hips, shoulders;
+    if (!bodyFrame(right, up, forward, hips, shoulders))
+        return;
+    const float height = vecDot(vecSub(shoulders, hips), up);
+    const float a = tune.armTorsoWidth;
+    const float b = tune.armTorsoDepth;
+    static const int shoulderBones[2] = { 15, 31 };
+    for (int side = 0; side < 2; ++side)
+    {
+        const int bone = shoulderBones[side];
+        Particle& shoulder = m_particles[m_template->findParticleIndex(bone)];
+        Particle& elbow = m_particles[m_template->findParticleIndex(bone + 1)];
+        Particle& hand = m_particles[m_template->findParticleIndex(bone == 15 ? 19 : 34)];
+        // the tested points and how the move is shared: elbow, hand, forearm middle, upper arm middle
+        for (int test = 0; test < 4; ++test)
+        {
+            Vec3 point;
+            if (test == 0)
+                point = elbow.m_position;
+            else if (test == 1)
+                point = hand.m_position;
+            else if (test == 2)
+                point = vecScale(vecAdd(elbow.m_position, hand.m_position), 0.5f);
+            else
+                point = vecScale(vecAdd(shoulder.m_position, elbow.m_position), 0.5f);
+            const Vec3 rel = vecSub(point, hips);
+            const float along = vecDot(rel, up);
+            if (along < 0.0f || along > height)
+                continue;
+            float x = vecDot(rel, right);
+            float z = vecDot(rel, forward);
+            const float e = (x / a) * (x / a) + (z / b) * (z / b);
+            if (e >= 1.0f)
+                continue;
+            float nx, nz;
+            if (e < 1e-4f)
+            {
+                nx = (side == 0 ? 1.0f : -1.0f) * a;                // on the spine line: out to the arm's own side
+                nz = 0.0f;
+            }
+            else
+            {
+                const float k = 1.0f / sqrtf(e);
+                nx = x * k;
+                nz = z * k;
+            }
+            const Vec3 move = vecAdd(vecScale(right, nx - x), vecScale(forward, nz - z));
+            Particle* movers[2] = { 0, 0 };
+            float share = 1.0f;
+            if (test == 0)       { movers[0] = &elbow; }
+            else if (test == 1)  { movers[0] = &hand; }
+            else if (test == 2)  { movers[0] = &elbow; movers[1] = &hand; }
+            else                 { movers[0] = &elbow; share = 2.0f; }   // the shoulder is trunk and stays
+            for (int i = 0; i < 2; ++i)
+            {
+                if (!movers[i])
+                    continue;
+                const Vec3 m = vecScale(move, share);
+                movers[i]->m_position = vecAdd(movers[i]->m_position, m);
+                movers[i]->m_oldPosition = vecAdd(movers[i]->m_oldPosition, m);
+            }
+        }
+    }
+}
+
+// [CHOSEN, not recovered] SW_SHOULDER_LIMITS: how far the upper arm may go behind the trunk and across
+// the chest, and how far the elbow may turn about the upper arm (the shoulder's twist).
+void RagDoll::checkShoulderLimits()
+{
+    if (!anatomyActive(ragdoll_settings::SW_SHOULDER_LIMITS))
+        return;
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    static const int shoulders[2] = { 15, 31 };
+    for (int side = 0; side < 2; ++side)
+    {
+        Vec3 right, up, forward, hipCentre, shoulderCentre;
+        if (!bodyFrame(right, up, forward, hipCentre, shoulderCentre))
+            return;
+        const Vec3 outward = vecScale(right, side == 0 ? 1.0f : -1.0f);
+        const int bone = shoulders[side];
+        Particle& shoulder = m_particles[m_template->findParticleIndex(bone)];
+        Particle& elbow = m_particles[m_template->findParticleIndex(bone + 1)];
+        Particle& hand = m_particles[m_template->findParticleIndex(bone == 15 ? 19 : 34)];
+
+        const Vec3 upper = vecSub(elbow.m_position, shoulder.m_position);
+        const float upperLength = vecLength(upper);
+        if (upperLength <= 1e-4f)
+            continue;
+        Vec3 t = vecScale(upper, 1.0f / upperLength);
+
+        // swing
+        const float ahead = vecDot(t, forward);
+        const float away = vecDot(t, outward);
+        const float aheadWanted = ahead > -sinf(tune.shoulderBack * kDegToRad) ? ahead
+                                      : -sinf(tune.shoulderBack * kDegToRad);
+        // behind the back the arm may hardly cross the trunk
+        const float across = aheadWanted < 0.0f ? 10.0f : tune.shoulderAcross;
+        const float awayWanted = away > -sinf(across * kDegToRad) ? away : -sinf(across * kDegToRad);
+        if (aheadWanted != ahead || awayWanted != away)
+        {
+            const float rest = 1.0f - aheadWanted * aheadWanted - awayWanted * awayWanted;
+            const float along = vecDot(t, up) < 0.0f ? -1.0f : 1.0f;
+            Vec3 wanted = vecAdd(vecAdd(vecScale(forward, aheadWanted), vecScale(outward, awayWanted)),
+                                 vecScale(up, along * sqrtf(rest > 0.0f ? rest : 0.0f)));
+            normalizeShipped(wanted);
+            limitAgainstTrunk(elbow, upperLength, vecSub(vecScale(wanted, upperLength), upper),
+                              tune.hipStiffness, tune.hipTightRate);
+            t = vecSub(elbow.m_position, shoulder.m_position);
+            normalizeShipped(t);
+        }
+
+        // twist: only a bent elbow shows it
+        const Vec3 lower = vecSub(hand.m_position, elbow.m_position);
+        const float lowerLength = vecLength(lower);
+        const float along = vecDot(lower, t);
+        const Vec3 square = vecSub(lower, vecScale(t, along));
+        const float bent = vecLength(square);
+        if (lowerLength <= 1e-4f || bent <= 0.35f * lowerLength)
+            continue;
+        Vec3 neutral;
+        if (!armNeutralBend(t, outward, up, forward, neutral))
+            continue;
+        bool clamped = false;
+        const Vec3 bend = twistClamped(t, neutral, vecScale(square, 1.0f / bent), tune.shoulderTwist, clamped);
+        if (!clamped)
+            continue;
+        const Vec3 wanted = vecAdd(vecScale(t, along), vecScale(bend, bent));
+        const float ratio = lowerLength < 2.0f * upperLength ? lowerLength / upperLength : 2.0f;
+        limitSegment(hand, elbow, shoulder, vecSub(wanted, lower), ratio, tune.elbowRate);
+    }
+}
+
+// Elbows get a range only: which way an arm may bend depends on its twist, which particles do not hold.
+// The bend limit is a smallest shoulder-hand distance.
+void RagDoll::checkElbowLimits()
+{
+    if (!anatomyActive(ragdoll_settings::SW_ELBOW_LIMIT))
+        return;
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    static const int shoulders[2] = { 15, 31 };
+    for (int i = 0; i < 2; ++i)
+    {
+        const int shoulderBone = shoulders[i];
+        const int elbowBone = shoulderBone + 1;
+        const int handBone = shoulderBone == 15 ? 19 : 34;
+        Particle& shoulder = m_particles[m_template->findParticleIndex(shoulderBone)];
+        Particle& hand = m_particles[m_template->findParticleIndex(handBone)];
+        const float upper = m_template->getBoneDistance(shoulderBone, elbowBone);
+        const float lower = m_template->getBoneDistance(elbowBone, handBone);
+        const float smallest = sqrtf(upper * upper + lower * lower
+                                     - 2.0f * upper * lower * cosf((180.0f - tune.elbowFlex) * kDegToRad));
+        const Vec3 span = vecSub(hand.m_position, shoulder.m_position);
+        const float length = vecLength(span);
+        if (length <= 1e-4f || length >= smallest)
+            continue;
+        const float wShoulder = invMass(shoulder);
+        const float wHand = invMass(hand);
+        const float den = wShoulder + wHand;
+        if (den <= 0.0f)
+            continue;
+        const Vec3 normal = vecScale(span, 1.0f / length);
+        float size = smallest - length;
+        const float cap = tune.elbowRate * kDegToRad * m_solveStep * lower;
+        if (size > cap && cap > 0.0f)
+            size = cap;
+        const Vec3 handMove = vecScale(normal, size * wHand / den);
+        const Vec3 shoulderMove = vecScale(normal, -size * wShoulder / den);
+        hand.m_position = vecAdd(hand.m_position, handMove);
+        hand.m_oldPosition = vecAdd(hand.m_oldPosition, handMove);
+        shoulder.m_position = vecAdd(shoulder.m_position, shoulderMove);
+        shoulder.m_oldPosition = vecAdd(shoulder.m_oldPosition, shoulderMove);
+
+        const float speed = vecDot(vecSub(vecSub(hand.m_position, hand.m_oldPosition),
+                                          vecSub(shoulder.m_position, shoulder.m_oldPosition)), normal);
+        if (speed >= 0.0f)
+            continue;
+        const Vec3 handChange = vecScale(normal, -speed * wHand / den);
+        const Vec3 shoulderChange = vecScale(normal, speed * wShoulder / den);
+        hand.m_oldPosition = vecSub(hand.m_oldPosition, handChange);
+        hand.m_lastMove = vecAdd(hand.m_lastMove, handChange);
+        shoulder.m_oldPosition = vecSub(shoulder.m_oldPosition, shoulderChange);
+        shoulder.m_lastMove = vecAdd(shoulder.m_lastMove, shoulderChange);
+    }
+}
+
+// A collision stops the particle (old = position) but the averaged integrator still holds half of the
+// last move, also its part into the surface. Remove that part, and a share of the part along it.
+// [CHOSEN, not recovered] The body axes of step 3: right = hip 6 to hip 1, up = hips to shoulders
+// (square to right), forward = up x right. False without the 13 retail particles.
+bool RagDoll::bodyFrame(Vec3& right, Vec3& up, Vec3& forward, Vec3& hips, Vec3& shoulders) const
+{
+    static const int bones[13] = { 1, 6, 15, 31, 2, 4, 7, 9, 16, 19, 32, 34, 47 };
+    int index[13];
+    for (int i = 0; i < 13; ++i)
+    {
+        index[i] = m_template->findParticleIndex(bones[i]);
+        if (index[i] < 0 || index[i] >= static_cast<int>(m_particles.size()))
+            return false;
+    }
+    hips = vecScale(vecAdd(m_particles[index[0]].m_position, m_particles[index[1]].m_position), 0.5f);
+    shoulders = vecScale(vecAdd(m_particles[index[2]].m_position, m_particles[index[3]].m_position), 0.5f);
+    right = vecSub(m_particles[index[0]].m_position, m_particles[index[1]].m_position);
+    const float width = vecLength(right);
+    if (width <= 1e-4f)
+        return false;
+    right = vecScale(right, 1.0f / width);
+    up = vecSub(shoulders, hips);
+    up = vecSub(up, vecScale(right, vecDot(up, right)));
+    const float height = vecLength(up);
+    if (height <= 1e-4f)
+        return false;
+    up = vecScale(up, 1.0f / height);
+    forward = vecCross(up, right);
+    return true;
+}
+
+namespace {
+
+inline bool isLegBone(int bone) { return bone == 2 || bone == 4 || bone == 7 || bone == 9; }
+inline bool isHeldBone(int bone)
+{
+    return isLegBone(bone) || bone == 16 || bone == 19 || bone == 32 || bone == 34 || bone == 47;
+}
+
+} // namespace
+
+// [CHOSEN, not recovered] The shape of the body as the animation left it at death. Both server and client
+// take it from their own skeleton; nothing is sent.
+void RagDoll::captureStartShape()
+{
+    Vec3 zero;
+    setVec(zero, 0.0f, 0.0f, 0.0f);
+    m_startShape.assign(m_particles.size(), zero);
+    m_muscleAge = 0.0f;
+    Vec3 right, up, forward, hips, shoulders;
+    m_muscleOn = bodyFrame(right, up, forward, hips, shoulders);
+    if (!m_muscleOn)
+        return;
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        const int bone = m_template->m_particles[i].m_bone;
+        if (!isHeldBone(bone))
+            continue;
+        const Vec3 d = vecSub(m_particles[i].m_position, isLegBone(bone) ? hips : shoulders);
+        setVec(m_startShape[i], vecDot(d, right), vecDot(d, up), vecDot(d, forward));
+    }
+}
+
+void RagDoll::endMuscle(const char* reason)
+{
+    if (!m_muscleOn)
+        return;
+    m_muscleOn = false;
+}
+
+// [CHOSEN, not recovered] A dying body does not go slack in one step: arms, head and (muscleLegShare)
+// legs are pulled toward the shape they had at death, with a strength that falls to nothing over
+// muscleTime. Only the shape is held, relative to the body, so the fall and the turn stay free. The
+// limbs' speed relative to the body is taken away in the same share. Without a network trunk the whole
+// body takes the opposite mean, so the centre of mass is not moved.
+void RagDoll::applyMuscle(float step)
+{
+    if (!m_muscleOn || !ragdoll_settings::enabled(ragdoll_settings::SW_MUSCLE))
+        return;
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    if (m_muscleAge >= tune.muscleTime || m_startShape.size() != m_particles.size())
+    {
+        endMuscle("done");
+        return;
+    }
+    const float strength = 1.0f - m_muscleAge / tune.muscleTime;
+    m_muscleAge += step;
+    Vec3 right, up, forward, hips, shoulders;
+    if (!bodyFrame(right, up, forward, hips, shoulders))
+        return;
+
+    Vec3 zero, meanSpeed;
+    setVec(zero, 0.0f, 0.0f, 0.0f);
+    meanSpeed = zero;
+    float mass = 0.0f;
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        const Particle& p = m_particles[i];
+        meanSpeed = vecAdd(meanSpeed, vecScale(vecSub(p.m_position, p.m_oldPosition), p.m_mass));
+        mass += p.m_mass;
+    }
+    if (mass <= 0.0f)
+        return;
+    meanSpeed = vecScale(meanSpeed, 1.0f / mass);
+
+    const float pull = (1.0f - expf(-tune.muscleRate * step)) * strength;
+    std::vector<Vec3> move(m_particles.size(), zero);
+    std::vector<Vec3> change(m_particles.size(), zero);
+    Vec3 meanMove = zero;
+    Vec3 meanChange = zero;
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        const Particle& p = m_particles[i];
+        const int bone = m_template->m_particles[i].m_bone;
+        if (!isHeldBone(bone))
+            continue;
+        const float share = isLegBone(bone) ? pull * tune.muscleLegShare : pull;
+        const Vec3& local = m_startShape[i];
+        const Vec3 target = vecAdd(isLegBone(bone) ? hips : shoulders,
+                                   vecAdd(vecScale(right, local.x),
+                                          vecAdd(vecScale(up, local.y), vecScale(forward, local.z))));
+        move[i] = vecScale(vecSub(target, p.m_position), share);
+        change[i] = vecScale(vecSub(meanSpeed, vecSub(p.m_position, p.m_oldPosition)), share);
+        meanMove = vecAdd(meanMove, vecScale(move[i], p.m_mass));
+        meanChange = vecAdd(meanChange, vecScale(change[i], p.m_mass));
+    }
+    meanMove = vecScale(meanMove, 1.0f / mass);
+    meanChange = vecScale(meanChange, 1.0f / mass);
+
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        if (m_isClient && p.m_netControlled)
+            continue;
+        const Vec3 shift = m_isClient ? move[i] : vecSub(move[i], meanMove);
+        const Vec3 speed = m_isClient ? change[i] : vecSub(change[i], meanChange);
+        p.m_position = vecAdd(p.m_position, shift);
+        p.m_oldPosition = vecAdd(p.m_oldPosition, vecSub(shift, speed));
+        p.m_lastMove = vecAdd(p.m_lastMove, speed);
+    }
+}
+
+// [CHOSEN, not recovered] The head-to-hip distances that the neck limit replaces. Without them the head
+// keeps its two shoulder distances and can only nod about the shoulder line.
+bool RagDoll::replacesDistance(int a, int b) const
+{
+    const int ba = m_template->findBoneIndex(a);
+    const int bb = m_template->findBoneIndex(b);
+    const bool headToHip = (ba == 47 && (bb == 1 || bb == 6)) || (bb == 47 && (ba == 1 || ba == 6));
+    return headToHip && anatomyActive(ragdoll_settings::SW_NECK);
+}
+
+// [CHOSEN, not recovered] Range of the nod: neckForward toward the chest, neckBack the other way, from
+// head in line with the body. Sideways tilt and turning do not exist in these particles.
+void RagDoll::checkNeckLimit()
+{
+    if (!anatomyActive(ragdoll_settings::SW_NECK))
+        return;
+    Vec3 right, up, forward, hips, shoulders;
+    if (!bodyFrame(right, up, forward, hips, shoulders))
+        return;
+    Particle& head = m_particles[m_template->findParticleIndex(47)];
+    const Particle& shoulderA = m_particles[m_template->findParticleIndex(15)];
+    const Particle& shoulderB = m_particles[m_template->findParticleIndex(31)];
+    Vec3 axis = vecSub(shoulderA.m_position, shoulderB.m_position);
+    const float width = vecLength(axis);
+    if (width <= 1e-4f)
+        return;
+    axis = vecScale(axis, 1.0f / width);
+    Vec3 straight = vecSub(shoulders, hips);
+    straight = vecSub(straight, vecScale(axis, vecDot(straight, axis)));
+    const float height = vecLength(straight);
+    if (height <= 1e-4f)
+        return;
+    straight = vecScale(straight, 1.0f / height);
+    const Vec3 ahead = vecCross(straight, axis);
+
+    const Vec3 neck = vecSub(head.m_position, shoulders);
+    const float along = vecDot(neck, straight);
+    const float front = vecDot(neck, ahead);
+    const float radius = sqrtf(along * along + front * front);
+    if (radius <= 1e-4f)
+        return;
+    const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
+    const float pitch = atan2f(front, along) / kDegToRad;
+    float allowed = pitch;
+    if (allowed > tune.neckForward)
+        allowed = tune.neckForward;
+    else if (allowed < -tune.neckBack)
+        allowed = -tune.neckBack;
+    if (fabsf(allowed - pitch) < 1e-3f)
+        return;
+    const Vec3 target = vecAdd(vecScale(axis, vecDot(neck, axis)),
+                               vecAdd(vecScale(straight, radius * cosf(allowed * kDegToRad)),
+                                      vecScale(ahead, radius * sinf(allowed * kDegToRad))));
+    limitAgainstTrunk(head, vecLength(vecSub(head.m_position, shoulderA.m_position)), vecSub(target, neck),
+                      tune.neckStiffness, tune.neckRate);
+}
+
+void RagDoll::applyContact(Particle& p, const Vec3& normal)
+{
+    const size_t index = static_cast<size_t>(&p - &m_particles[0]);
+    if (index < 32)
+        m_touching |= 1u << index;
+    if (!ragdoll_settings::enabled(ragdoll_settings::SW_CONTACT_FRICTION))
+        return;
+    const float into = vecDot(p.m_lastMove, normal);
+    const Vec3 along = vecSub(p.m_lastMove, vecScale(normal, into));
+    p.m_lastMove = vecAdd(vecScale(along, 1.0f - ragdoll_settings::tuning().contactFriction),
+                          vecScale(normal, into > 0.0f ? into : 0.0f));
+}
+
+// [CHOSEN, not recovered] SW_SETTLE. Limits and the ground keep correcting a lying body, which can
+// show as shaking. After a second, a body that lies on at least three points and moves slowly loses
+// its speed.
+void RagDoll::applySettle(float step)
+{
+    const float rate = ragdoll_settings::tuning().settleRate;
+    if (rate <= 0.0f || !ragdoll_settings::enabled(ragdoll_settings::SW_SETTLE)
+        || m_age < 1.0f || step <= 0.0f)
+        return;
+    int touching = 0;
+    for (unsigned int bits = m_touching; bits; bits &= bits - 1)
+        ++touching;
+    if (touching < 3)
+        return;
+    const float limit = 1.5f * step;                         // 1.5 m/s as a displacement per step
+    for (size_t i = 0; i < m_particles.size(); ++i)
+        if (vecLength(vecSub(m_particles[i].m_position, m_particles[i].m_oldPosition)) > limit)
+            return;
+    const float k = 1.0f - expf(-rate * step);
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        if (m_isClient && p.m_netControlled)
+            continue;
+        p.m_oldPosition = vecAdd(p.m_oldPosition, vecScale(vecSub(p.m_position, p.m_oldPosition), k));
+        p.m_lastMove = vecScale(p.m_lastMove, 1.0f - k);
+    }
+}
+
+// [CHOSEN, not recovered] SW_LEG_CALM. Hip limits and the ground correct a lying leg from both sides,
+// and the leg can leave with the sum: it "pops up". While the trunk lies and the body touches the
+// ground, a knee or ankle may rise only a little faster than its hip. A body in the air is not touched,
+// so blasts and falls move the legs as before.
+void RagDoll::applyLegCalm(float step)
+{
+    if (!ragdoll_settings::enabled(ragdoll_settings::SW_LEG_CALM) || step <= 0.0f)
+        return;
+    int touching = 0;
+    for (unsigned int bits = m_touching; bits; bits &= bits - 1)
+        ++touching;
+    Vec3 right, up, forward, hipCentre, shoulders;
+    if (touching < 2 || !bodyFrame(right, up, forward, hipCentre, shoulders) || fabsf(up.y) > 0.7f)
+        return;
+    const float limit = ragdoll_settings::tuning().legCalmSpeed * step;
+    static const int hips[2] = { 1, 6 };
+    for (int side = 0; side < 2; ++side)
+    {
+        const Particle& hip = m_particles[m_template->findParticleIndex(hips[side])];
+        const float hipRise = hip.m_position.y - hip.m_oldPosition.y;
+        static const int legBone[2] = { 1, 3 };          // knee and ankle: hip + 1 and hip + 3
+        for (int j = 0; j < 2; ++j)
+        {
+            Particle& p = m_particles[m_template->findParticleIndex(hips[side] + legBone[j])];
+            const float excess = p.m_position.y - p.m_oldPosition.y - hipRise - limit;
+            if (excess <= 0.0f)
+                continue;
+            p.m_oldPosition.y += excess;
+            p.m_lastMove.y -= excess;
+        }
+    }
+}
+
+// Multiplies every stored per-step displacement.
+void RagDoll::rescaleSpeeds(float factor)
+{
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        p.m_oldPosition = vecSub(p.m_position, vecScale(vecSub(p.m_position, p.m_oldPosition), factor));
+        p.m_lastMove = vecScale(p.m_lastMove, factor);
+    }
+}
+
+
+// [CHOSEN, not recovered] SW_POSE_FIT. The death animation does not obey the ragdoll's joint lengths
+// and limits, and a lying pose is partly inside the ground. Solved in the first step, those errors
+// become speed: the ground takes the downward part and keeps the rest, so a lying body was thrown up
+// as if it stood up. Here the pose is solved first and every particle keeps the speed it had before.
+void RagDoll::fitStartPose()
+{
+    if (m_particles.empty())
+        return;
+    std::vector<Vec3> speed(m_particles.size());
+    std::vector<Vec3> lastMove(m_particles.size());
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        speed[i] = vecSub(p.m_position, p.m_oldPosition);
+        lastMove[i] = p.m_lastMove;
+    }
+    const bool settled = m_settled;
+    const bool hadCollision = m_hasCollision;
+    const ParticleCollision collision = m_particleCollision;
+    for (int pass = 0; pass < 8; ++pass)           // the limits are rate capped, so several passes
+    {
+        for (size_t i = 0; i < m_particles.size(); ++i)
+        {
+            m_particles[i].m_oldPosition = m_particles[i].m_position;
+            setVec(m_particles[i].m_lastMove, 0.0f, 0.0f, 0.0f);
+        }
+        satisfyConstraints();
+    }
+    for (size_t i = 0; i < m_particles.size(); ++i)
+    {
+        Particle& p = m_particles[i];
+        p.m_oldPosition = vecSub(p.m_position, speed[i]);
+        p.m_lastMove = lastMove[i];
+    }
+    m_settled = settled;
+    m_hasCollision = hadCollision;
+    m_particleCollision = collision;
+    // The muscle holds the fitted shape, not the animation's. A head hit or blast has ended it already.
+    const bool muscleOn = m_muscleOn;
+    captureStartShape();
+    m_muscleOn = m_muscleOn && muscleOn;
+}
+
 // Runs constraint and collision iterations, restoring client-controlled particle positions after each round.
 // Collects colliding objects once and releases them after the solve.
 
@@ -1471,9 +2811,33 @@ void RagDoll::satisfyConstraints()
         {
             checkAngularConstraints();
             checkDihedralAngleConstraints();
+            checkHipLimits();                               // [CHOSEN, not recovered] step 2
+            checkNeckLimit();                               // [CHOSEN, not recovered] step 3
+            checkKneeHinges();                              // [CHOSEN, not recovered] step 2
             checkLegAngularConstraints();
             checkDistanceLessThanConstraints();
+            checkElbowLimits();                             // [CHOSEN, not recovered] step 2
+            checkShoulderLimits();                          // [CHOSEN, not recovered]
+            checkArmTorso();                                // [CHOSEN, not recovered]
             checkDistanceConstraints();
+            // [CHOSEN, not recovered] The limits and the distance constraints pull against each
+            // other; extra passes without the (costly) collision let them agree.
+            if (anatomyActive(ragdoll_settings::SW_HIP_LIMITS) || anatomyActive(ragdoll_settings::SW_KNEE_HINGE)
+                || anatomyActive(ragdoll_settings::SW_ELBOW_LIMIT) || anatomyActive(ragdoll_settings::SW_NECK)
+                || anatomyActive(ragdoll_settings::SW_SHOULDER_LIMITS) || ragdoll_settings::tuning().armTorsoWidth > 0.0f)
+            {
+                for (int pass = 0; pass < ragdoll_settings::tuning().limitPasses; ++pass)
+                {
+                    checkHipLimits();
+                    checkNeckLimit();
+                    checkKneeHinges();
+                    checkElbowLimits();
+                    checkShoulderLimits();
+                    checkArmTorso();
+                    checkDistanceLessThanConstraints();
+                    checkDistanceConstraints();
+                }
+            }
         }
         checkCollisionConstraints();
 
@@ -1587,6 +2951,15 @@ void RagDoll::reset(const Mat4& transform, const Vec3& velocity)
 {
     m_template->m_active = false;
     m_particles.clear();
+    m_solveStep = ragdollBaseStep();
+    m_lastStep = 0.0f;
+    m_muscleAge = 0.0f;
+    m_muscleOn = false;
+    m_headHit = true;
+    m_deathKind = DEATH_NONE;
+    m_deathAge = 0.0f;
+    m_age = 0.0f;
+    m_touching = 0;
 
     Vec3 inherit;
     inherit.x = velocity.x * 0.015f;
@@ -1614,6 +2987,10 @@ void RagDoll::reset(const Mat4& transform, const Vec3& velocity)
 #endif
 
         Particle p = source[k];
+        // [CHOSEN, not recovered] The remapped masses (ragDoll.openbf2Mass), taken when the body starts.
+        if (ragdoll_settings::enabled(ragdoll_settings::SW_MASSES) && bone >= 0 && bone < 64
+            && ragdoll_settings::tuning().mass[bone] > 0.0f)
+            p.m_mass = ragdoll_settings::tuning().mass[bone];
         p.m_position = world;
 #if DEDICATED && !defined(_MSC_VER)
         p.m_oldPosition={bf2x87::store(bf2x87::sub(live.x,bf2x87::wide(inherit.x))),
@@ -1629,6 +3006,7 @@ void RagDoll::reset(const Mat4& transform, const Vec3& velocity)
             p.m_netControlled = true;
         m_particles.push_back(p);
     }
+    captureStartShape();                            // [CHOSEN, not recovered] step 3
 }
 
 
@@ -1712,6 +3090,8 @@ const Vec3& RagDoll::update(float dt)
 #endif
             for (; n > 0; --n)
             {
+                if (m_ignoreTime > 0.0f)            // [CHOSEN, not recovered] SW_SEAT_EXIT
+                    m_ignoreTime -= step;
                 if (m_gravityOverTime > 0.0f)
                 {
 #if DEDICATED && !defined(_MSC_VER)
@@ -1724,9 +3104,28 @@ const Vec3& RagDoll::update(float dt)
 #endif
                         m_gravityTime = m_gravityOverTime;
                 }
+                // [CHOSEN, not recovered] Positions hold speed as a displacement per step; a new
+                // step length (update mode, tick rate) would otherwise change every speed.
+                if (ragdoll_settings::enabled(ragdoll_settings::SW_STEP_RESCALE) && m_lastStep > 0.0f
+                    && fabsf(step - m_lastStep) > 1e-6f)
+                    rescaleSpeeds(step / m_lastStep);
+                m_lastStep = step;
+                m_solveStep = step;
+                if (m_age <= 0.0f && ragdoll_settings::enabled(ragdoll_settings::SW_POSE_FIT))
+                    fitStartPose();                 // [CHOSEN, not recovered]
+                m_age += step;
                 accumulateForces();
                 verlet(step);
+                dampRelativeMotion(step);
+                applyLegFriction(step);             // [CHOSEN, not recovered] SW_LEG_FRICTION
+                if (deathModelOn())
+                    applyDeathMotion(step);         // [CHOSEN, not recovered] RagDollDeath.cpp
+                else
+                    applyMuscle(step);              // [CHOSEN, not recovered] step 3
+                m_touching = 0;
                 satisfyConstraints();
+                applyLegCalm(step);                 // [CHOSEN, not recovered] SW_LEG_CALM
+                applySettle(step);                  // [CHOSEN, not recovered] SW_SETTLE
             }
         }
 
@@ -1750,7 +3149,7 @@ const Vec3& RagDoll::update(float dt)
             const float mx = centre.x - m_position.x;
             const float my = centre.y - m_position.y;
             const float mz = centre.z - m_position.z;
-            const float delta = *rd_sleepDelta;
+            float delta = *rd_sleepDelta;
             if (mz * mz + my * my + mx * mx > delta * delta)
 #endif
             {
@@ -1769,7 +3168,9 @@ const Vec3& RagDoll::update(float dt)
                 {
                     m_sleepTimer = 0.0f;
                     if (m_awake)
+                    {
                         m_awake = false;
+                    }
                 }
             }
         }
@@ -1794,7 +3195,9 @@ const Vec3& RagDoll::update(float dt)
                 if (!object)
                     continue;
                 if (object->getTemplate()->getClassID() == hfe::world::CID_TriggerableTargetTemplate)
+                {
                     wakeUp();
+                }
                 hfe::world::IPhysicsNode* const node =
                     static_cast<hfe::world::IPhysicsNode*>(L::physicsNode(object));      // +0x44
                 if (!node)
@@ -1915,6 +3318,9 @@ void RagDoll::readCurrentState(hfe::io::BitStream* stream)
     unsigned int payloadBits = 0;
     stream->readBits(&payloadBits, 9);
 
+    Vec3 offset;                    // [CHOSEN, not recovered] sum of the first state's position errors
+    setVec(offset, 0.0f, 0.0f, 0.0f);
+    int controlled = 0;
     const Vec3* reference = 0;
     for (size_t i = 0; i < m_particles.size(); ++i)
     {
@@ -1936,7 +3342,42 @@ void RagDoll::readCurrentState(hfe::io::BitStream* stream)
             reference = &p.m_netPosition;
         }
         if (m_firstNetState)
+        {
+            const float dx = p.m_netPosition.x - p.m_position.x;
+            const float dy = p.m_netPosition.y - p.m_position.y;
+            const float dz = p.m_netPosition.z - p.m_position.z;
+            offset.x += dx;
+            offset.y += dy;
+            offset.z += dz;
+            ++controlled;
             p.m_position = p.m_netPosition;
+        }
+    }
+    // [CHOSEN, not recovered] Retail moves only the networked particles (hips and shoulders) to the
+    // first state, and the constraints then drag the nine others after them. Move the whole body by
+    // the mean offset instead; the history positions move too, so no speed comes from the jump.
+    if (m_firstNetState && controlled > 0)
+    {
+        const float share = 1.0f / static_cast<float>(controlled);
+        offset.x *= share;
+        offset.y *= share;
+        offset.z *= share;
+        if (ragdoll_settings::enabled(ragdoll_settings::SW_FIRST_SNAP))
+        {
+            for (size_t i = 0; i < m_particles.size(); ++i)
+            {
+                Particle& p = m_particles[i];
+                if (!p.m_netControlled)
+                {
+                    p.m_position.x += offset.x;
+                    p.m_position.y += offset.y;
+                    p.m_position.z += offset.z;
+                }
+                p.m_oldPosition.x += offset.x;
+                p.m_oldPosition.y += offset.y;
+                p.m_oldPosition.z += offset.z;
+            }
+        }
     }
     m_firstNetState = false;
 }
@@ -1980,6 +3421,50 @@ void RagDoll::applyOnSkeleton()
     setVec(upHint, 1.0f, 0.0f, 0.0f);
 
     Skeleton* const sk = m_skeleton;
+    // [CHOSEN, not recovered] The drawn arm's roll, always on (not behind SW_SHOULDER_LIMITS, which only
+    // limits the simulated arm). The cross product of a nearly straight arm has no stable direction,
+    // which turned the shoulder inside out from one frame to the next. Lean on the middle position
+    // then, and keep the roll inside the twist range.
+    Vec3 armNormal[2];
+    bool armNormalSet[2] = { false, false };
+    Vec3 bodyRight, bodyUp, bodyForward, bodyHips, bodyShoulders;
+    if (bodyFrame(bodyRight, bodyUp, bodyForward, bodyHips, bodyShoulders))
+    {
+        for (int side = 0; side < 2; ++side)
+        {
+            const int bone = side == 0 ? 15 : 31;
+            const int iShoulder = t->findParticleIndex(bone);
+            const int iElbow = t->findParticleIndex(bone + 1);
+            const int iHand = t->findParticleIndex(side == 0 ? 19 : 34);
+            Vec3 axis = vecSub(localSpaceCoords[iElbow], localSpaceCoords[iShoulder]);
+            const Vec3 lower = vecSub(localSpaceCoords[iHand], localSpaceCoords[iElbow]);
+            const float upperLength = vecLength(axis);
+            const float lowerLength = vecLength(lower);
+            if (upperLength <= 1e-4f || lowerLength <= 1e-4f)
+                continue;
+            axis = vecScale(axis, 1.0f / upperLength);
+            Vec3 bend;
+            if (!armNeutralBend(axis, vecScale(bodyRight, side == 0 ? 1.0f : -1.0f), bodyUp, bodyForward, bend))
+                continue;
+            const Vec3 square = vecSub(lower, vecScale(axis, vecDot(lower, axis)));
+            const float bent = vecLength(square);
+            const float share = clampf((bent / lowerLength - 0.1f) / 0.3f, 0.0f, 1.0f);
+            if (share > 0.0f)
+            {
+                bool clamped = false;
+                const Vec3 measured = twistClamped(axis, bend, vecScale(square, 1.0f / bent),
+                                                   ragdoll_settings::tuning().shoulderTwist, clamped);
+                const Vec3 mixed = vecAdd(vecScale(bend, 1.0f - share), vecScale(measured, share));
+                if (vecLength(mixed) > 0.1f)
+                    bend = mixed;
+            }
+            normalizeShipped(bend);
+            armNormal[side] = vecCross(bend, axis);
+            normalizeShipped(armNormal[side]);
+            armNormalSet[side] = true;
+        }
+    }
+
     const std::vector<RagDollTemplate::BoneMapping>& mappings = t->m_boneMappings;
     for (size_t k = 0; k < mappings.size(); ++k)
     {
@@ -2065,7 +3550,33 @@ void RagDoll::applyOnSkeleton()
                 legPlaneNormal.x = by * az - ay * bz;
                 legPlaneNormal.y = bz * ax - az * bx;
                 legPlaneNormal.z = bx * ay - ax * by;
+                // [CHOSEN, not recovered] SW_LEG_ROLL. The cross product of a nearly straight leg has no
+                // stable direction, and past straight it turns over: the drawn leg twisted at the hip.
+                // Lean on the pelvis' side axis, which is this normal for a knee that bends forward.
+                const float normalLength = vecLength(legPlaneNormal);
                 normalizeShipped(legPlaneNormal);
+                Vec3 thighRay, footRay;
+                setVec(thighRay, ax, ay, az);
+                setVec(footRay, bx, by, bz);
+                const float lengths = vecLength(thighRay) * vecLength(footRay);
+                if (ragdoll_settings::enabled(ragdoll_settings::SW_LEG_ROLL) && lengths > 1e-6f)
+                {
+                    const Vec3 axis = vecScale(footRay, 1.0f / vecLength(footRay));
+                    Vec3 side = vecSub(right, vecScale(axis, vecDot(right, axis)));
+                    const float sideLength = vecLength(side);
+                    if (sideLength > 0.2f)
+                    {
+                        side = vecScale(side, 1.0f / sideLength);
+                        float measured = 0.0f;       // share of the measured normal, 0..1
+                        if (normalLength > 1e-6f)
+                            measured = clampf((normalLength / lengths - 0.08f) / 0.27f, 0.0f, 1.0f)
+                                       * clampf(2.0f * vecDot(legPlaneNormal, side), 0.0f, 1.0f);
+                        legPlaneNormal = measured > 0.0f
+                            ? vecAdd(vecScale(side, 1.0f - measured), vecScale(legPlaneNormal, measured))
+                            : side;
+                        normalizeShipped(legPlaneNormal);
+                    }
+                }
 #endif
             }
         }
@@ -2098,6 +3609,8 @@ void RagDoll::applyOnSkeleton()
             n.y = bz * ax - az * bx;
             n.z = ay * bx - ax * by;
             normalizeShipped(n);
+            if (armNormalSet[1])                  // [CHOSEN, not recovered] the drawn arm roll
+                n = armNormal[1];
             upHint.x = n.y * dir.z - n.z * dir.y;
             upHint.y = n.z * dir.x - dir.z * n.x;
             upHint.z = dir.y * n.x - dir.x * n.y;
@@ -2123,6 +3636,8 @@ void RagDoll::applyOnSkeleton()
             n.y = bz * ax - az * bx;
             n.z = ay * bx - ax * by;
             normalizeShipped(n);
+            if (armNormalSet[0])                  // [CHOSEN, not recovered] the drawn arm roll
+                n = armNormal[0];
             upHint.x = n.y * dir.z - n.z * dir.y;
             upHint.y = n.z * dir.x - dir.z * n.x;
             upHint.z = dir.y * n.x - dir.x * n.y;

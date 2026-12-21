@@ -30,6 +30,7 @@
 #include "../../../Physics/PhysicsUtil.h"                      // resetPhysics - enableRagDoll
 #include "../../../Physics/IResponsePhysics.h"                 // setEnabled(false) on death
 #include "../../../Animation/BoneAnimation/RagDoll.h"          // THE death path
+#include "../../../Animation/BoneAnimation/RagDollSettings.h"  // [CHOSEN, not recovered] openbf2.ragdoll.kickSpeed
 #include "../../../Animation/BoneAnimation/RagDollTemplate.h"  // g_ragDollTemplate->makeInstance
 #include "../IItemObject.h"                                    // disableItem on death
 #include "../GameLogicComp/IArmorGLComp.h"                     // getLastHitDirection / getLastHitBoneIndex
@@ -42,6 +43,7 @@
 #include "../ICameraObject.h"
 #include "../IWeaponObject.h"
 #include "../IPlayer.h"
+#include "../../../Scene/Object/PlayerManager.h"           // the local player (SW_BIRTH_POSE)
 #include "../IObjectTemplate.h"
 #include "../ObjectLayoutAccess.h"
 #include "../GeometryPartAccess.h"
@@ -51,6 +53,8 @@
 #include "RotationalBundle.h"                                  // getCurrentRotation
 #include "Kit.h"                                               // reviveAnimations' geometry gate
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "RagdollDeath.h"                        // [CHOSEN, not recovered] SW_BLAST_ONCE / SW_SEAT_EXIT
+#include <map>
 
 namespace dice {
 namespace hfe {
@@ -1422,6 +1426,45 @@ inline void normalizeHitDirection(Vec3& v)
 
 } // namespace
 
+// [CHOSEN, not recovered] Per soldier: the velocity just before the last stored blast (SW_BLAST_ONCE)
+// and the vehicle of a seat exit (SW_SEAT_EXIT). Erased when used and when the soldier is destroyed.
+namespace {
+
+struct RagdollDeathMemory
+{
+    RagdollDeathMemory() : hasBlast(false)
+    {
+        velocityBeforeBlast.x = velocityBeforeBlast.y = velocityBeforeBlast.z = 0.0f;
+    }
+    bool hasBlast;
+    Vec3 velocityBeforeBlast;
+    WeakPtr<IObject> seatVehicle;
+};
+std::map<const Soldier*, RagdollDeathMemory>& ragdollDeathMemory()
+{
+    static std::map<const Soldier*, RagdollDeathMemory> memory;
+    return memory;
+}
+} // namespace
+
+namespace {
+inline float lengthOf(const Vec3& v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z); }
+} // namespace
+
+namespace ragdoll_death {
+void noteSeatExit(Soldier* soldier, IObject* vehicle)
+{
+    if (!soldier || !vehicle)
+        return;
+    RagdollDeathMemory& m = ragdollDeathMemory()[soldier];
+    m.seatVehicle = getRootParent(vehicle)->getWeakPtr();
+}
+void forget(const Soldier* soldier)
+{
+    ragdollDeathMemory().erase(soldier);
+}
+} // namespace ragdoll_death
+
 // Death transitions transfer stored impulses to a ragdoll owned by the soldier.
 
 // applyExplosionForce - 0x81B6E80, 105 B. Stored, not applied: enableRagDoll hands m_explosionForce
@@ -1431,6 +1474,15 @@ void Soldier::applyExplosionForce(const Vec3& force)
 {
     if (m_ragDoll && !m_ragDoll->m_awake)
         return;
+    // [CHOSEN, not recovered] SW_BLAST_ONCE: the soldier's velocity before this blast. The explosion
+    // code calls this before it pushes the soldier's physics node with the same blast.
+    if (!m_ragDoll)
+    {
+        RagdollDeathMemory& memory = ragdollDeathMemory()[this];
+        memory.hasBlast = true;
+        memory.velocityBeforeBlast =
+            static_cast<SoldierPhysicsNode*>(L::physicsNode(this))->getAbsolutePositionalSpeed();   // +0x44
+    }
     const float k = *rd_expForceMod;
     m_explosionForce.x = force.x * k;
     m_explosionForce.y = force.y * k;
@@ -1467,11 +1519,73 @@ void Soldier::enableRagDoll()
             velocity = local;
     }
     // ELF 0x081B67CF: an unsigned comparison (cmp, jae).
+    const bool runOver = static_cast<unsigned int>(WorldPref::getTickCount()) < m_hitByVehicleSpeedTicks;
     if (static_cast<unsigned int>(WorldPref::getTickCount()) < m_hitByVehicleSpeedTicks)
     {
         velocity = m_hitByVehicleSpeed;
         m_hitByVehicleSpeedTicks = 0;
     }
+    std::map<const Soldier*, RagdollDeathMemory>::iterator memory = ragdollDeathMemory().find(this);
+
+    // [CHOSEN, not recovered] SW_SPEED_GUARD. A client can move a crew soldier from the seat to the
+    // body's place in one step, and the node reads the jump as speed (up to 46000 m/s). A crew body is
+    // checked against its vehicle's speed, others against the node's local speed. There is no plain
+    // limit, because jet crews really move near 300 m/s.
+    if (anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_SPEED_GUARD) && !runOver)
+    {
+        IObject* const seat = memory != ragdollDeathMemory().end() ? memory->second.seatVehicle.get() : 0;
+        IPhysicsNode* const seatNode = seat ? static_cast<IPhysicsNode*>(L::physicsNode(seat)) : 0;
+        if (seatNode)
+        {
+            const Vec3 vehicleSpeed = seatNode->getAbsolutePositionalSpeed();
+            Vec3 apart;
+            apart.x = velocity.x - vehicleSpeed.x;
+            apart.y = velocity.y - vehicleSpeed.y;
+            apart.z = velocity.z - vehicleSpeed.z;
+            if (lengthOf(apart) > 50.0f)
+            {
+                velocity = vehicleSpeed;
+            }
+        }
+        else
+        {
+            const Vec3& local = node->getPositionalSpeed();
+            if (lengthOf(velocity) > 100.0f && lengthOf(local) < 50.0f)
+            {
+                velocity = local;
+            }
+        }
+    }
+
+    // [CHOSEN, not recovered] SW_BLAST_ONCE. A blast pushes the living soldier's physics node and is also
+    // stored for the ragdoll (m_explosionForce, 0.5 s). A server kills in the blast's tick, so the node
+    // has not moved yet. A client learns of the kill 0.07-0.12 s later: by then the node carries the
+    // push, and the body would get it twice (artillery bodies flew about twice as far as on the server).
+    // Take away the speed gained along the blast since the blast; a death with no stored blast is
+    // unchanged.
+    const float blastLength2 = m_explosionForce.x * m_explosionForce.x + m_explosionForce.y * m_explosionForce.y
+                             + m_explosionForce.z * m_explosionForce.z;
+    float blastOnceRemoved = 0.0f;
+    if (anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_BLAST_ONCE) && !runOver && blastLength2 > 0.0f
+        && memory != ragdollDeathMemory().end() && memory->second.hasBlast)
+    {
+        const float inverse = 1.0f / sqrtf(blastLength2);
+        Vec3 direction;
+        direction.x = m_explosionForce.x * inverse;
+        direction.y = m_explosionForce.y * inverse;
+        direction.z = m_explosionForce.z * inverse;
+        const Vec3& before = memory->second.velocityBeforeBlast;
+        const float gained = (velocity.x - before.x) * direction.x + (velocity.y - before.y) * direction.y
+                           + (velocity.z - before.z) * direction.z;
+        if (gained > 0.0f)
+        {
+            velocity.x -= direction.x * gained;
+            velocity.y -= direction.y * gained;
+            velocity.z -= direction.z * gained;
+            blastOnceRemoved = gained;
+        }
+    }
+    static_cast<void>(blastOnceRemoved);
 
     node->setEnabled(false);
     static_cast<IResponsePhysics*>(L::responsePhysics(this))->setEnabled(false);            // +0x48
@@ -1489,6 +1603,30 @@ void Soldier::enableRagDoll()
     IPlayer* const player = getOccupingPlayer();
     if (!gameLogic->isServer() && player)
         m_ragDoll->setIsClient(true);
+
+    // [CHOSEN, not recovered] SW_SEAT_EXIT: a crew body made inside its vehicle leaves the vehicle mesh
+    // out of its collision for a moment, instead of being thrown out of it (bodies left at up to
+    // 190 m/s with no force at all, some below the ground).
+    float seatExitTime = 0.0f;
+    if (memory != ragdollDeathMemory().end())
+    {
+        IObject* const vehicle = memory->second.seatVehicle.get();
+        if (vehicle && m_byte27F[0] && anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_SEAT_EXIT))
+        {
+            seatExitTime = anim::ragdoll_settings::tuning().seatExitTime;
+            m_ragDoll->ignoreObjectFor(vehicle, seatExitTime);
+        }
+        ragdollDeathMemory().erase(memory);
+    }
+    static_cast<void>(seatExitTime);
+
+    // [CHOSEN, not recovered] SW_BIRTH_LIFT. A larger depth than 2 m is not the known fault; leave it.
+    const bool birthLift = anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_BIRTH_LIFT) && !runOver;
+    const float depth = birthLift ? m_ragDoll->depthUnderSurface() : 0.0f;
+    if (birthLift && depth > 0.0f && depth < 2.0f)
+    {
+        m_ragDoll->liftBy(depth);
+    }
 
 #if DEDICATED && !defined(_MSC_VER)
     if (bf2x87::greater(soldier_contact_arithmetic::squaredXYZ(soldier_contact_arithmetic::load(m_explosionForce)),bf2x87::wide(0)))
@@ -1567,6 +1705,20 @@ void Soldier::enableRagDoll()
     L::interpolationTransformation(this) = 0;                                // Object +0x08
 }
 
+namespace {
+// [CHOSEN, not recovered] SW_OWN_POSE. There is one local soldier, so one record is enough.
+const Soldier* ownPoseSoldier = 0;
+int ownPose = 0;
+} // namespace
+
+void Soldier::rememberOwnPose(bool manDown)
+{
+    if (manDown && m_pose == SoldierPose_Prone)      // forced, or already recorded while alive
+        return;
+    ownPoseSoldier = this;
+    ownPose = m_pose;
+}
+
 // Starts the death animation and, for an unparented soldier, applies the killing force to a ragdoll.
 void Soldier::triggerDieAnimation()
 {
@@ -1576,6 +1728,54 @@ void Soldier::triggerDieAnimation()
 
     m_float2C8 = -1.0e9f;
     resetHeadMovements();
+
+    // [CHOSEN, not recovered] SW_BIRTH_POSE. The face trigger below stops every animation, so the
+    // ragdoll starts from whatever the collision skeleton last held. A client writes it only for drawn
+    // soldiers, so bodies started standing although they died prone or crouched. Write it first. The
+    // local player's third person animations also stand still in first person: run them up to date.
+    // The client has forced the local soldier prone by now, so they run to the pose remembered from
+    // before (SW_OWN_POSE). Without that pose they are left alone.
+    // A death without man-down gives the body up: exitPlayer destroys the armor, which sends the die
+    // message, and releases the player before this runs. The pose record then tells whose body it was.
+    if (!L::parent(this) && anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_BIRTH_POSE))
+    {
+        IPlayer* const occupant = getOccupingPlayer();
+        const int forcedPose = m_pose;
+        const bool ownBody = ownPoseSoldier == this && playerManager
+            && (!occupant || occupant == playerManager->getLocalHumanPlayer());
+        if (ownBody && anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_OWN_POSE))
+        {
+            m_pose = ownPose;                           // until the skeleton is written below
+            // A null object advances the animations without their sound and effect events.
+            IObject* const item = getItem(m_activeItemIndex);
+            IAnimatedBundle* const bundle = item && !(L::flags(item) & 1u)
+                ? static_cast<IAnimatedBundle*>(item->queryInterface(IID_IAnimatedBundle)) : 0;
+            anim::IAnimationSystem* itemSystem = 0;
+            if (bundle)
+            {
+                bundle->setActiveAnimationSystem(m_characterMode);
+                itemSystem = static_cast<anim::IAnimationSystem*>(bundle->getActiveAnimationSystem());
+            }
+            // One second. With zero movement a change to prone is the 0.7 s still variant; with real
+            // movement it would be a longer dive.
+            for (int step = 0; step < 20; ++step)
+            {
+                m_animationSystem3P->setTriggerMovement(0.05f, Vec3::getZero(), 0.0f, Vec3::getZero());
+                m_animationSystem3P->setTriggerPose(static_cast<unsigned int>(m_pose));
+                if (itemSystem)
+                {
+                    m_animationSystem3P->copyStateToSystem(itemSystem, true);
+                    itemSystem->syncMovementAnimations(m_animationSystem3P);
+                    itemSystem->update(0, 0.05f);
+                }
+                m_animationSystem3P->update(0, 0.05f);
+            }
+        }
+        applyAnimationsOnSkeleton(0.0f, false);
+        m_pose = forcedPose;
+        if (ownBody)
+            ownPoseSoldier = 0;                         // used once; a later soldier may reuse the address
+    }
     {
         // (&m_animationSystem1P)[2 * m_characterMode]: +0x258 for mode 0, +0x260 for mode 1
         anim::IAnimationSystem* const system = m_characterMode ? m_animationSystem3P : m_animationSystem1P;
@@ -1594,6 +1794,14 @@ void Soldier::triggerDieAnimation()
     anim::RagDoll* const ragDoll = m_ragDoll;
     if (!ragDoll)
         return;
+
+    // [CHOSEN, not recovered] SW_MUSCLE_HEAD_ONLY: bone 47 below is also the stand-in for "no
+    // direction" and "unknown bone", so tell the ragdoll whether the head was really hit.
+    if (IArmorGLComp* const hitArmor = static_cast<IArmorGLComp*>(getArmorComponent()))
+    {
+        const int lastHit = hitArmor->getLastHitBoneIndex();
+        ragDoll->m_headHit = lastHit == 11 || lastHit == 12 || lastHit == 47;
+    }
 
     if (m_byte27F[0])
     {
@@ -1615,6 +1823,35 @@ void Soldier::triggerDieAnimation()
         return;
 
     IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent());     // +0x3C
+
+    // [CHOSEN, not recovered] The death model takes the hit itself: the bone, the way the bullet
+    // travelled and the weapon's strength.
+    if (ragDoll->deathModelOn())
+    {
+        float power = anim::ragdoll_death::takeKill(static_cast<IObject*>(this));   // a client
+        if (power <= 0.0f)
+        {
+            IObject* const used = armor->getLastHitWeapon();                        // the server
+            power = used && used->getTemplate()
+                        ? anim::ragdoll_death::weaponPower(used->getTemplate()->getName().c_str()) : 1.0f;
+        }
+        int struck = -1;
+        switch (armor->getLastHitBoneIndex())
+        {
+        case 1:                   struck = 1;  break;
+        case 2:  case 3:          struck = 2;  break;
+        case 6:                   struck = 6;  break;
+        case 7:  case 8:          struck = 7;  break;
+        case 11: case 12: case 47: struck = 47; break;
+        case 15:                  struck = 15; break;
+        case 17:                  struck = 16; break;
+        case 31:                  struck = 31; break;
+        case 33:                  struck = 32; break;
+        default:                               break;
+        }
+        ragDoll->startDeath(struck, armor->getLastHitDirection(), power);
+        return;
+    }
     armor->getLastHitDirection();
     Vec3 direction = armor->getLastHitDirection();
 
@@ -1665,6 +1902,20 @@ void Soldier::triggerDieAnimation()
         default:                           break;
         }
         force = &scaled;
+        // [CHOSEN, not recovered] openbf2.ragdoll.kickSpeed: a hit that kills gives a small local
+        // speed change instead of rd_hitForce on one particle; rd_hitForce still scales it.
+        const float kick = anim::ragdoll_settings::enabled(anim::ragdoll_settings::SW_DEATH_KICK)
+                                   ? anim::ragdoll_settings::tuning().kickSpeed : 0.0f;
+        if (kick > 0.0f)
+        {
+            const float perForce = kick / 9000.0f;
+            Vec3 speed;
+            speed.x = scaled.x * perForce;
+            speed.y = scaled.y * perForce;
+            speed.z = scaled.z * perForce;
+            m_ragDoll->addDeathKick(bone, speed);
+            return;
+        }
     }
     m_ragDoll->addForce(bone, *force);
 }

@@ -91,6 +91,7 @@
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
+#include "RagdollDeath.h"                        // [CHOSEN, not recovered] ragdoll_death::forget
 
 namespace dice {
 namespace hfe {
@@ -1902,6 +1903,7 @@ void SoldierTemplate::releaseAnimation()
 // Drops the kit and releases animation, sound and weak occupant references.
 Soldier::~Soldier()
 {
+    ragdoll_death::forget(this);                 // [CHOSEN, not recovered] SW_BLAST_ONCE / SW_SEAT_EXIT
     dropKit();
     releaseAnimation();
     m_soldierSound->stopDrowningSound();
@@ -2285,6 +2287,10 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
             updateFlags(0, 2);
         }
     }
+
+    // [CHOSEN, not recovered] SW_OWN_POSE: the man-down branch below forces prone.
+    if (getOccupingPlayer() && getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+        rememberOwnPose(objectArmorComp(this)->getStatus() == 1 && getOccupingPlayer()->getIsManDown());
 
     if (!getOccupingPlayer()
         || getOccupingPlayer() != playerManager->getLocalHumanPlayer())
