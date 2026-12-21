@@ -176,6 +176,8 @@ public:
 
     void reset();
     bool empty() const { return data_.empty(); }
+    // Hands the recorded commands to another list in O(1) (the d9 layer's submit thread takes a frame this way).
+    void swap(CommandList& other) { data_.swap(other.data_); objects_.swap(other.objects_); std::swap(inPass_, other.inPass_); }
 
     // A pass binds its targets and ends an open pass. It clears the texture bindings; pipeline, buffers, samplers and
     // constants survive it.

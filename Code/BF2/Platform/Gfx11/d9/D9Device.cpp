@@ -63,6 +63,7 @@ std::vector<std::string> debugMessages(IDirect3DDevice9* device)
 {
     Device* d = static_cast<Device*>(device);
     d->flush();
+    d->syncGpu();
     return d->gpu().debugMessages();
 }
 
@@ -345,10 +346,18 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
 {
     startSampler();
     parent_->AddRef();
+    async_ = std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
+    if (async_) submitThread_ = std::thread([this] { submitMain(); });
 }
 
 Device::~Device()
 {
+    if (submitThread_.joinable()) {
+        syncGpu();
+        { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }
+        queueCv_.notify_all();
+        submitThread_.join();
+    }
     holdAll(state, false);
     state = State();
     list_.reset();
@@ -362,13 +371,70 @@ Device::~Device()
     parent_->Release();
 }
 
+void Device::submitMain()
+{
+    for (;;) {
+        std::unique_ptr<Job> job;
+        {
+            std::unique_lock<std::mutex> lock(queueMutex_);
+            queueCv_.wait(lock, [this] { return submitStop_ || !queue_.empty(); });
+            if (queue_.empty()) return;
+            job = std::move(queue_.front());
+            queue_.pop_front();
+            submitBusy_ = true;
+        }
+        {
+            std::lock_guard<std::mutex> gpu(gpuMutex_);
+            if (!job->list.empty()) gpu_->submit(job->list);
+            job->list.reset();
+            if (job->present) gpu_->present(job->interval);
+        }
+        job->present = false;
+        {
+            std::lock_guard<std::mutex> lock(queueMutex_);
+            free_.push_back(std::move(job));
+            submitBusy_ = false;
+        }
+        queueCv_.notify_all();
+    }
+}
+
+void Device::syncGpu()
+{
+    if (!async_) return;
+    std::unique_lock<std::mutex> lock(queueMutex_);
+    queueCv_.wait(lock, [this] { return queue_.empty() && !submitBusy_; });
+}
+
+// Moves the recorded list to the submit thread; at most two frames wait there.
+void Device::enqueue(bool present, uint32_t interval)
+{
+    std::unique_ptr<Job> job;
+    {
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        queueCv_.wait(lock, [this] { return queue_.size() < 2; });
+        if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
+    }
+    if (!job) job.reset(new Job);
+    job->list.swap(list_);
+    list_.reset();
+    job->present = present;
+    job->interval = interval;
+    { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
+    queueCv_.notify_all();
+}
+
 void Device::flush()
 {
     D9_DEVICE_LOCK();
     if (list_.empty()) return;
     const unsigned long long started = perfNow();
-    gpu_->submit(list_);
-    list_.reset();
+    if (async_) {
+        enqueue(false, 0);
+    } else {
+        gpu_->submit(list_);
+        list_.reset();
+    }
     perfStats().flush += perfNow() - started;
 }
 
@@ -901,6 +967,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     D9_DEVICE_LOCK();
     if (!p) return D3DERR_INVALIDCALL;
     flush();
+    syncGpu();
     for (Target& t : targets_) setTarget(t, nullptr);
     setTarget(depth_, nullptr);
     if (backBuffer_) backBuffer_->Release();
@@ -959,12 +1026,18 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         bf2rhi::Region all;
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
     }
-    flush();
-    scratchUsed_[0] = scratchUsed_[1] = 0;
-    if (!swapTexture_) return D3D_OK;
     const UINT interval = parameters_.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1;
     const unsigned long long started = perfNow();
-    const bool presented = gpu_->present(interval);
+    bool presented = true;
+    if (async_ && swapTexture_) {
+        enqueue(true, interval);   // submit and present run on the submit thread
+        scratchUsed_[0] = scratchUsed_[1] = 0;
+    } else {
+        flush();
+        scratchUsed_[0] = scratchUsed_[1] = 0;
+        if (!swapTexture_) return D3D_OK;
+        presented = gpu_->present(interval);
+    }
     PerfStats& perf = perfStats();
     const unsigned long long now = perfNow();
     perf.present += now - started;
@@ -1437,7 +1510,10 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
         return S_OK;
     }
     uint64_t data[2] = {};
-    if (!device->gpu().queryData(query, data, sizeof data, flush)) return S_FALSE;
+    {
+        std::lock_guard<std::mutex> gpu(device->gpuMutex());   // the submit thread may be replaying the list that holds the query
+        if (!device->gpu().queryData(query, data, sizeof data, flush)) return S_FALSE;
+    }
     if (out && size) {
         if (type == D3DQUERYTYPE_TIMESTAMPDISJOINT) {
             const BOOL disjoint = static_cast<BOOL>(data[1] & 0xFFFFFFFF);

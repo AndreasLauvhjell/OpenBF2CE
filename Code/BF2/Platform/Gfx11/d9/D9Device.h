@@ -4,6 +4,10 @@
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/RhiPipelineCache.h"
 #include <array>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 
 namespace bf2d9 {
 
@@ -159,6 +163,11 @@ public:
     bool init(HWND window, D3DPRESENT_PARAMETERS& parameters);
 
     bf2rhi::Device& gpu() { return *gpu_; }
+    // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
+    // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
+    // (wait until the queue is empty) or gpuMutex() (one list at a time).
+    void syncGpu();
+    std::mutex& gpuMutex() { return gpuMutex_; }
     bf2rhi::CommandList& commands() { return list_; }
     void flush(); // sends the recorded commands to the GPU
 
@@ -312,6 +321,16 @@ private:
     Direct3D* parent_;
     std::unique_ptr<bf2rhi::Device> gpu_;
     bf2rhi::CommandList list_;
+    struct Job { bf2rhi::CommandList list; bool present = false; uint32_t interval = 0; };
+    void enqueue(bool present, uint32_t interval);
+    void submitMain();
+    std::mutex gpuMutex_;                 // held by whoever uses the device context
+    std::mutex queueMutex_;
+    std::condition_variable queueCv_;
+    std::deque<std::unique_ptr<Job>> queue_;
+    std::vector<std::unique_ptr<Job>> free_;
+    std::thread submitThread_;
+    bool submitStop_ = false, submitBusy_ = false, async_ = false;
     HWND window_ = nullptr;
     D3DPRESENT_PARAMETERS parameters_ = {};
     Surface* backBuffer_ = nullptr;

@@ -163,6 +163,7 @@ bool Image::download(uint32_t sub)
 {
     if (!texture || format->convert != Convert::None || data[sub].depth > 1) return false;
     device->flush();
+    device->syncGpu();
     std::vector<uint8_t> pixels;
     if (!device->gpu().readTexture(texture, sub % levels, sub / levels, pixels)) return false;
     memoryFor(sub);
