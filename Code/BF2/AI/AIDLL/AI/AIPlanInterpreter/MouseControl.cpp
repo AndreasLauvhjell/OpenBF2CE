@@ -222,7 +222,6 @@ std::acos
         if (t < 0.75f)
             bias = t;
     }
-    const float derivativeStep = derivativeRetailStepFactor();   // [CHOSEN, not recovered] 1 at 30 Hz
     float vertical = proportional * pitchError + (pitchError - lastPitchError) * derivativeStep * derivative
                    + feedForward + bias;
     if (!useAllowedDeviation || allowedDeviation <= std::fabs(pitchError))

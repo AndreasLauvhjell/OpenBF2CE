@@ -81,9 +81,6 @@ struct State
     Setting<bool>   hitDetailsToOthers;
     Setting<bool>   realShots;
     float           realShotsRange;            // m, 0 = any distance
-    float           latencyCompExtraBase;      // auto latencyCompExtra: fixed part (s)
-    float           latencyCompExtraPerTick;   // auto latencyCompExtra: part at 30 Hz (s), x 30/rate
-    float           limiterSpinMs;             // the limiter's spin margin before a tick deadline (ms)
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;

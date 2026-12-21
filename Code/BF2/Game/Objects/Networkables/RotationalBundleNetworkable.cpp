@@ -58,11 +58,6 @@ inline const world::RotationalBundleTemplate* bundleTemplateOf(const world::IObj
     return static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
 }
 
-inline const world::RotationalBundleTemplate* bundleTemplateOf(const world::IObject* object)
-{
-    return static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
-}
-
 } // namespace
 
 // Marks exact changes in three rotation axes, three speed axes and excess input.

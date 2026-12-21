@@ -15,7 +15,8 @@
 #include "../../../Common/Suppression.h"                 // [CHOSEN, not recovered] suppression sway
 #include "../BipodComponents/DefaultBipodComp.h"           // [CHOSEN, not recovered] bipod deploy
 #include "../DeviationComponents/DeviationCompTemplate.h"   // SoldierDeviationCompTemplate
-#include "../../../Common/PlayerAction.h"                    // kPlayerActionAxisStepsPerUnit
+#include "../../../Common/PlayerAction.h"                    // kFineAxisStepsPerUnit, kRetailAxisStepsPerUnit
+#include "../../../Common/OpenBF2Channel.h"                   // hostFineAxis
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
@@ -494,6 +495,7 @@ float DefaultSwayComp::computePoseScale(IObject* weaponObject) const
 void DefaultSwayComp::deliver(io::PlayerInput& input, int look, float units, float& carry,
                               bool alwaysAdd) const
 {
+    const float kPlayerActionAxisStepsPerUnit = hostFineAxis() ? kFineAxisStepsPerUnit : kRetailAxisStepsPerUnit;   // [INFERRED] the base picks the step size per connection
     const float total = units + carry;
     float scaled = total * kPlayerActionAxisStepsPerUnit;
     if (scaled > 32767.0f)
