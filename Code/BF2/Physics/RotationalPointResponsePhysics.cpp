@@ -12,6 +12,7 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"       // the object's +0x44 node
 #include "BasicPhysicsSystem.h"                       // basicPhysicsSystem / getGravity
 #include "CollisionStats.h"                           // the per-frame counters at +0x20 / +0x24
+#include "WaterWaves.h"   // [CHOSEN] water_waves::level
 #include "HeightmapCluster.h"                         // getHeightAndNormalInWorldCoords / water level
 #include "ICollisionMesh.h"                           // the other object's LOD-0 ray query
 #include "IPhysicsNode.h"
@@ -522,7 +523,7 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
     float depth=store(terrainDepth);
     if (greater(terrainDepth,wide(0)) && node->getUnderWater()<=0)
     {
-        const Real waterDepth=sub(wide(lowest),wide(cluster->getWaterLevelInWorldCoords(position)));
+        const Real waterDepth=sub(wide(lowest),wide(water_waves::level(cluster, position.x, position.z)));
         if (lessEqual(waterDepth,wide(0))) {
             depth=store(waterDepth); normal={0,1,0}; material=1;
         }
@@ -532,7 +533,7 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
         - cluster->getHeightAndNormalInWorldCoords(position.x, position.z, normal, material);   // slot 33
     if (depth > 0.0f && node->getUnderWater() <= 0.0f)                    // +0x10C
     {
-        const float waterDepth = lowest - cluster->getWaterLevelInWorldCoords(position);   // slot 39
+        const float waterDepth = lowest - water_waves::level(cluster, position.x, position.z);   // [CHOSEN] waves
         if (waterDepth <= 0.0f)
         {
             depth = waterDepth;
@@ -596,10 +597,10 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
 
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 083751C0..0837520D: unordered depth chooses zero, not a NaN negation.
-    const Real below=sub(wide(m_contactPoint.y),wide(cluster->getWaterLevelInWorldCoords(m_contactPoint)));
+    const Real below=sub(wide(m_contactPoint.y),wide(water_waves::level(cluster, m_contactPoint.x, m_contactPoint.z)));
     m_underWaterDepth=less(below,wide(0)) ? store(-below) : 0;
 #else
-    const float below = m_contactPoint.y - cluster->getWaterLevelInWorldCoords(m_contactPoint);
+    const float below = m_contactPoint.y - water_waves::level(cluster, m_contactPoint.x, m_contactPoint.z);   // [CHOSEN] waves
     if (below >= 0.0f)
         m_underWaterDepth = 0.0f;
     else

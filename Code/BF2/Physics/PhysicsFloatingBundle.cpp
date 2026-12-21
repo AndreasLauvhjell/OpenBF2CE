@@ -4,6 +4,7 @@
 
 #include "../Core/Ids.h"
 #include "BasicPhysicsSystem.h"                                  // basicPhysicsSystem->getGravity
+#include "WaterWaves.h"   // [CHOSEN] water_waves::level
 #include "HeightmapCluster.h"                                    // getWaterLevelInWorldCoords (+0x98)
 #include "ICollisionMesh.h"                                      // hasLod / getBoundingBox
 #include "../Game/Objects/IObject.h"
@@ -80,8 +81,8 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
 #else
     const Vec3& here = getAbsolutePosition();                                        // +0x48
 #endif
-    const float water = static_cast<IHeightmapCluster*>(heightmapCluster)
-                            ->getWaterLevelInWorldCoords(here.x, here.z);            // +0x98
+    const float water = water_waves::level(static_cast<IHeightmapCluster*>(heightmapCluster),
+                                           here.x, here.z);                          // [CHOSEN] still level + waves when openbf2.water.waves is on
     const float hull = m_template->m_hullHeight;                                     // template +0x218
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 082A9793..082A9833: live fraction builds blend; dry/depth tests reload its float copy.

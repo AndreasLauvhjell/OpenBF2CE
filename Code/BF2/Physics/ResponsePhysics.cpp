@@ -34,6 +34,7 @@
 #include "BasicPhysicsSystem.h"                       // gravity - the buoyancy arm
 #include "CollisionManager.h"                        // optional checkObjectVsObject ray debug
 #include "CollisionStats.h"
+#include "WaterWaves.h"   // [CHOSEN] water_waves::level
 #include "HeightmapCluster.h"
 #include "ICollisionMesh.h"
 #include "IPhysicsNode.h"
@@ -815,7 +816,7 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
     }
 
     // 7. the water
-    const float water = cluster->getWaterLevelInWorldCoords(position.x, position.z);
+    const float water = water_waves::level(cluster, position.x, position.z);   // [CHOSEN] waves
     const float lowestAboveWater = lowestY - water;
     const float floaterMod = rootNode->getFloaterMod();                   // +0x168
     if (lowestAboveWater >= 0.0f || material == 7000)
