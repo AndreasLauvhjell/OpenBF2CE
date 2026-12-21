@@ -1,0 +1,6 @@
+rem Example file added by the delta/ce/feature/serverwindow-expanded branch. Not part of the original game.
+rem Copy to mods/<your mod>/openbf2.con. The dedicated server runs this file at start.
+rem Each switch takes 1 (on, the default) or 0 (off).
+openbf2.sv.statusWindow.expanded 1
+openbf2.sv.statusWindow.fitBuffer 1
+openbf2.sv.statusWindow.changedRowsOnly 1

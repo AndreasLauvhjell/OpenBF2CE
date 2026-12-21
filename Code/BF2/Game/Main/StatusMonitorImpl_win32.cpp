@@ -9,8 +9,10 @@
 
 #include <windows.h>
 #include <conio.h>
+#include <algorithm>
 #include <vector>
 
+#include "StatusWindowSettings.h"      // [CHOSEN, not recovered] openbf2.sv.statusWindow.*
 #include "../../IO/Console/Console.h"    // OldConsole::updateAsciiKey, and the mainConsole singleton
 
 namespace dice {
@@ -56,6 +58,12 @@ private:
     int               m_width;
     int               m_height;
     std::vector<char> m_cells;          // the back buffer: m_width * m_height characters
+    std::vector<char> m_shown;          // what the screen holds now, to write only changed rows
+    bool              m_repaintAll;     // the window moved or resized: clear and write every row
+    void              fitBufferToWindow();
+    void              applySwitches();
+    unsigned          m_generation;     // status_window::generation() last applied
+    bool              m_fitted;         // the buffer was shrunk to the window
     CONSOLE_SCREEN_BUFFER_INFO m_saved;
     bool              m_restoreSize;
 };
@@ -69,6 +77,9 @@ StatusMonitorImpl_win32::StatusMonitorImpl_win32()
     , m_width(-1)
     , m_height(-1)
     , m_restoreSize(false)
+    , m_repaintAll(true)
+    , m_generation(status_window::generation())
+    , m_fitted(false)
 {
     m_out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (m_out == INVALID_HANDLE_VALUE || !GetConsoleScreenBufferInfo(m_out, &m_saved))
@@ -77,7 +88,11 @@ StatusMonitorImpl_win32::StatusMonitorImpl_win32()
         return;
     }
 
-    setPreferredSize(80, 25);
+    // [CHOSEN, not recovered] Room for the expanded status screen (StatusMonitor.cpp): player tables,
+    // kill feed and chat need at least 120 x 30; ask for 160 x 48, capped to what fits on the screen.
+    setPreferredSize(160, 48);
+    if (status_window::getFitBuffer())
+        fitBufferToWindow();
     readDimensions();
 
     CONSOLE_CURSOR_INFO cursor;
@@ -111,6 +126,65 @@ StatusMonitorImpl_win32::~StatusMonitorImpl_win32()
     }
 }
 
+// [CHOSEN, not recovered] Makes the console buffer exactly as large as its window. A taller buffer
+// keeps a scrollback: any line written to the console (a log line, a loading message) scrolls the
+// buffer, and the status screen painted just before stays behind in it as an old picture.
+void StatusMonitorImpl_win32::fitBufferToWindow()
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (!GetConsoleScreenBufferInfo(m_out, &info))
+        return;
+    const SHORT w = (SHORT)(info.srWindow.Right - info.srWindow.Left + 1);
+    const SHORT h = (SHORT)(info.srWindow.Bottom - info.srWindow.Top + 1);
+    if (info.dwSize.X == w && info.dwSize.Y == h)
+    {
+        m_fitted = true;
+        return;
+    }
+    SMALL_RECT window;
+    window.Left = 0;
+    window.Top = 0;
+    window.Right = (SHORT)(w - 1);
+    window.Bottom = (SHORT)(h - 1);
+    // The window can only move to the buffer's top when it fits inside the current buffer, which
+    // it does: it is no larger than the buffer already.
+    SetConsoleWindowInfo(m_out, TRUE, &window);
+    COORD size;
+    size.X = w;
+    size.Y = h;
+    if (SetConsoleScreenBufferSize(m_out, size))
+    {
+        m_restoreSize = true;
+        m_fitted = true;
+    }
+    m_repaintAll = true;
+}
+
+// [CHOSEN, not recovered] Follows a change of the openbf2.sv.statusWindow.* switches: the buffer is
+// fitted to the window or given back its saved height, and the next flush clears and paints every row.
+void StatusMonitorImpl_win32::applySwitches()
+{
+    m_generation = status_window::generation();
+    if (status_window::getFitBuffer())
+    {
+        fitBufferToWindow();
+    }
+    else if (m_fitted)
+    {
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if (GetConsoleScreenBufferInfo(m_out, &info))
+        {
+            COORD size;
+            size.X = info.dwSize.X;
+            size.Y = m_saved.dwSize.Y > info.dwSize.Y ? m_saved.dwSize.Y : info.dwSize.Y;
+            SetConsoleScreenBufferSize(m_out, size);
+        }
+        m_fitted = false;
+    }
+    readDimensions();
+    m_repaintAll = true;
+}
+
 // [CHOSEN]. No posix counterpart - see the header block.
 void StatusMonitorImpl_win32::setPreferredSize(int width, int height)
 {
@@ -122,6 +196,16 @@ void StatusMonitorImpl_win32::setPreferredSize(int width, int height)
     const int haveH = info.srWindow.Bottom - info.srWindow.Top + 1;
     if (haveW >= width && haveH >= height)
         return;                         // already big enough; leave the user's console alone
+
+    // [CHOSEN, not recovered] Never ask for a window larger than the screen can show; Windows then
+    // refuses the whole resize.
+    const COORD largest = GetLargestConsoleWindowSize(m_out);
+    if (largest.X > 0 && width > largest.X)
+        width = largest.X;
+    if (largest.Y > 0 && height > largest.Y)
+        height = largest.Y;
+    if (haveW >= width && haveH >= height)
+        return;
 
     const SHORT wantW = (SHORT)(haveW > width  ? haveW : width);
     const SHORT wantH = (SHORT)(haveH > height ? haveH : height);
@@ -148,14 +232,20 @@ void StatusMonitorImpl_win32::readDimensions()
     if (!GetConsoleScreenBufferInfo(m_out, &info))
         return;
 
-    m_width  = info.srWindow.Right  - info.srWindow.Left + 1;
-    m_height = info.srWindow.Bottom - info.srWindow.Top  + 1;
+    const int width  = info.srWindow.Right  - info.srWindow.Left + 1;
+    const int height = info.srWindow.Bottom - info.srWindow.Top  + 1;
+    if (width != m_width || height != m_height || info.srWindow.Top != m_originY)
+        m_repaintAll = true;            // old pictures stay in the buffer at the old size/position
+    m_width  = width;
+    m_height = height;
     m_originY = info.srWindow.Top;      // see flushToScreen - this is what makes (0,0) mean the
                                         // top-left of the visible window rather than of the buffer
 
     const size_t cells = (size_t)m_width * (size_t)m_height;
     if (m_cells.size() != cells)
         m_cells.assign(cells, ' ');
+    if (m_shown.size() != cells)
+        m_shown.assign(cells, '\0');   // nothing known to be on screen
 }
 
 // Mirrors StatusMonitorImpl_posix::shouldUpdate exactly, including the inverted-looking parameter
@@ -174,12 +264,31 @@ bool StatusMonitorImpl_win32::shouldUpdate(bool duringLoad)
     {
         if (_kbhit())
         {
-            int c = _getch();
+            // [CHOSEN, not recovered] Read the key as UTF-16 and hand the console its Windows-1252
+            // (Latin-1) byte, the encoding the engine's text uses, so æøå/ÆØÅ/ü/ä typed in the server
+            // window reach the console as they would from the game. _getch would give the console
+            // window's OEM code page byte instead.
+            const wint_t wide = _getwch();
+            int c = (int)wide;
+            // 0xE0 is both the extended-key prefix and U+00E0 (à); only the prefix has its scan
+            // code already queued behind it.
+            const bool extended = wide == 0x00 || (wide == 0xE0 && _kbhit());
+            if (extended)
+                c = 0xE0;
+            else if (wide >= 0x80)
+            {
+                const wchar_t ch = (wchar_t)wide;
+                char narrow = '?';
+                BOOL lossy = FALSE;
+                if (WideCharToMultiByte(1252, 0, &ch, 1, &narrow, 1, 0, &lossy) != 1 || lossy)
+                    narrow = '?';
+                c = (unsigned char)narrow;
+            }
             int key = c;
 
-            if (c == 0x00 || c == 0xE0)             // extended key: a second byte follows
+            if (extended)                           // extended key: a second code follows
             {
-                switch (_getch())
+                switch (_getwch())
                 {
                 case 72: key = 16; break;           // Up       -> ^P
                 case 80: key = 14; break;           // Down     -> ^N
@@ -257,6 +366,9 @@ void StatusMonitorImpl_win32::flushToScreen()
     if (m_out == INVALID_HANDLE_VALUE || m_cells.empty())
         return;
 
+    if (m_generation != status_window::generation())
+        applySwitches();
+
     // The posix backend does nine cheap refreshes then one that repaints everything. Win32 has no
     // damage tracking to skip, so every flush writes every cell; the counter is kept so the two
     // backends stay behaviourally identical if damage tracking is ever added.
@@ -265,14 +377,48 @@ void StatusMonitorImpl_win32::flushToScreen()
 
     // Address the visible window's origin within the console buffer so drawing
     // continues to target the screen after the buffer scrolls.
+    // [CHOSEN, not recovered] The engine's text is Windows-1252 (Latin-1): player and bot names, chat
+    // and flag names can hold æøå/ÆØÅ/ü/ä. Convert each row to UTF-16 and write it with the wide API,
+    // so the console shows those letters whatever its OEM code page is.
+    std::vector<wchar_t> wideRow((size_t)m_width);
     COORD at;
     at.X = 0;
+    if (m_repaintAll)
+    {
+        // [CHOSEN, not recovered] A resized or moved window leaves old pictures in other widths
+        // and positions in the buffer. Clear the whole buffer once, then write every row.
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if (GetConsoleScreenBufferInfo(m_out, &info))
+        {
+            COORD origin;
+            origin.X = 0;
+            origin.Y = 0;
+            DWORD cleared = 0;
+            FillConsoleOutputCharacterW(m_out, L' ', (DWORD)info.dwSize.X * (DWORD)info.dwSize.Y,
+                                        origin, &cleared);
+        }
+        m_shown.assign(m_cells.size(), '\0');
+        m_repaintAll = false;
+    }
     for (int y = 0; y < m_height; ++y)
     {
+        // [CHOSEN, not recovered] Only rows that differ from what is already on screen are written.
+        const size_t rowStart = (size_t)y * (size_t)m_width;
+        if (status_window::getChangedRowsOnly()
+            && std::equal(m_cells.begin() + rowStart, m_cells.begin() + rowStart + (size_t)m_width,
+                          m_shown.begin() + rowStart))
+            continue;
+        std::copy(m_cells.begin() + rowStart, m_cells.begin() + rowStart + (size_t)m_width,
+                  m_shown.begin() + rowStart);
         at.Y = (SHORT)(m_originY + y);
         DWORD written = 0;
-        WriteConsoleOutputCharacterA(m_out, &m_cells[(size_t)y * (size_t)m_width],
-                                     (DWORD)m_width, at, &written);
+        const int converted = MultiByteToWideChar(1252, 0, &m_cells[(size_t)y * (size_t)m_width],
+                                                  m_width, &wideRow[0], m_width);
+        if (converted == m_width)
+            WriteConsoleOutputCharacterW(m_out, &wideRow[0], (DWORD)m_width, at, &written);
+        else
+            WriteConsoleOutputCharacterA(m_out, &m_cells[(size_t)y * (size_t)m_width],
+                                         (DWORD)m_width, at, &written);
     }
 }
 

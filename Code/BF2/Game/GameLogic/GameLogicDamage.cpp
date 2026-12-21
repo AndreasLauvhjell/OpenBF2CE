@@ -32,6 +32,11 @@
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
+#if DEDICATED
+#include "../Main/ServerStatusFeed.h"                     // [CHOSEN, not recovered] status screen kill feed
+#include "../../Physics/MaterialManager.h"                // [CHOSEN, not recovered] status screen headshots
+namespace dice { namespace hfe { namespace world { extern IBase* materialManager; } } }   // Core/Globals.cpp
+#endif
 
 namespace dice {
 namespace hfe {
@@ -65,6 +70,52 @@ IPlayerControlObject* findPco(IObject* start)
             return static_cast<IPlayerControlObject*>(p);
     return 0;
 }
+
+#if DEDICATED
+// [CHOSEN, not recovered] Adds the kill the clients are about to be told about to the dedicated
+// server's status screen (Game/Main/ServerStatusFeed.h). credited is the weapon, or the vehicle on a
+// vehicle kill, whose template name the line shows. metres is the shot distance (negative: none);
+// material is the killing hit's surface material, a headshot when it is Human_head (the same test the
+// client kill feed makes, Menu/BF2HudManagerGameLogicEvents.cpp isHeadMaterial).
+void reportKillToStatusFeed(IPlayer* attacker, IPlayer* victim, IObject* credited, bool teamKill,
+                            float metres, int material)
+{
+    bool headshot = false;
+    MaterialManager* const materials = static_cast<MaterialManager*>(materialManager);
+    if (materials && material >= 0 && material != 0xFFFF)
+    {
+        const unsigned int head = materials->getMaterialId(std::string("Human_head"));
+        headshot = head != 0 && head == static_cast<unsigned int>(material);
+    }
+    const IObjectTemplate* const creditedTemplate = credited ? credited->getTemplate() : 0;
+    status_feed::addKill(attacker ? attacker->getName() : std::string(),
+                         attacker ? attacker->getTeam() : 0,
+                         victim->getName(), victim->getTeam(),
+                         creditedTemplate ? creditedTemplate->getName() : std::string(),
+                         teamKill, metres, headshot);
+}
+
+// [CHOSEN, not recovered] The shot distance of a kill: the damaging projectile's start position
+// (muzzle, throw or launch point) to the victim's root object. Negative when the damage did not
+// come from a projectile (a crash, a fall or a scripted kill). Retail hands serverGiveDamage the
+// projectile itself as the source object.
+float projectileKillDistance(IObject* sourceObject, IObject* victimRoot)
+{
+    if (!sourceObject || !victimRoot)
+        return -1.0f;
+    IObject* const sourceRoot = getRootParent(sourceObject);
+    void* const face = sourceRoot ? sourceRoot->queryInterface(IID_IProjectileObject) : 0;
+    if (!face)
+        return -1.0f;
+    GenericProjectile* const projectile = static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face));
+    const Vec3 start = projectile->getStartPos();
+    const Vec3& at = victimRoot->getAbsolutePosition();
+    const float dx = at.x - start.x;
+    const float dy = at.y - start.y;
+    const float dz = at.z - start.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+#endif
 
 // Typed laser-assist access without a partial projectile-interface vtable.
 // Reads the designated target and its replicated designating-player ID.
@@ -465,6 +516,10 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             KilledByData data;
             std::memset(&data, 0, sizeof(data));
             fillKilledByData(data, attacker, victim, weapon, vehicle, armor, material, vehicleKill);
+#if DEDICATED
+            reportKillToStatusFeed(attacker, victim, (vehicle && vehicleKill) ? vehicle : weapon, teamKill,
+                                   attacker ? projectileKillDistance(sourceObject, root) : -1.0f, material);
+#endif
             KilledByEvent* event = new KilledByEvent(data);
             game->sendGameEventToAllConnected(event);                             // +0x94
             eventManager->postEvent(ECGameLogic, 3, &data, 0.0f);                 // raw 0x80E093A..

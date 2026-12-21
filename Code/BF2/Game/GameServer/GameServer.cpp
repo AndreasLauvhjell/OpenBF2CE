@@ -133,6 +133,9 @@
 #include <sstream>
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#if DEDICATED
+#include "../Main/ServerStatusFeed.h"   // [CHOSEN, not recovered] status screen chat history
+#endif
 
 namespace dice {
 namespace hfe {
@@ -4175,6 +4178,16 @@ void GameServer::handleStringReceivedEvent(StringReceivedEvent* event, void*)
     }
 
     const std::string message(reinterpret_cast<const char*>(event->m_message), event->m_messageLength);   // +0x34 / +0x30
+#if DEDICATED
+    // [CHOSEN, not recovered] Show the message on the dedicated server's status screen
+    // (Game/Main/ServerStatusFeed.h). A server message (-1) or an unknown sender has no name.
+    {
+        world::IPlayer* const chatSender = event->m_senderId == -1
+            ? 0 : world::playerManager->getPlayerFromId(event->m_senderId);
+        status_feed::addChat(chatSender ? chatSender->getName() : std::string(),
+                             chatSender ? chatSender->getTeam() : 0, channelName, message);
+    }
+#endif
     python::PyRef args = python::buildArgs(event->m_senderId, message, channelName, event->m_flags);   // <int,string,string,int>
     python::pythonHost()->handleEvent(static_cast<ScriptEvent>(39), args.get());
 }

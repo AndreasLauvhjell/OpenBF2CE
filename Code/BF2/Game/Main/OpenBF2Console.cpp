@@ -37,6 +37,7 @@
 
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
+#include "StatusWindowSettings.h"           // [CHOSEN, not recovered] openbf2.sv.statusWindow.*
 
 #include <string>
 #include <vector>
@@ -277,6 +278,14 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] Live switches of the expanded status window (Game/Main/StatusWindowSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.statusWindow.expanded", int, true,
+    status_window::getExpanded(), status_window::setExpanded, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.statusWindow.fitBuffer", int, true,
+    status_window::getFitBuffer(), status_window::setFitBuffer, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.statusWindow.changedRowsOnly", int, true,
+    status_window::getChangedRowsOnly(), status_window::setChangedRowsOnly, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

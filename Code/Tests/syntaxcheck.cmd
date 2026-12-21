@@ -775,6 +775,9 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\StatusMonitorImpl_win32.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\StatusMonitorImpl\posix.cpp"
 if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] The expanded status screen's kill feed and chat history.
+cl %FLAGS% "%~dp0..\BF2\Game\Main\ServerStatusFeed.cpp"
+if errorlevel 1 set /a RC+=1
 @rem initMath/closeMath - MathModule::init's callees, recovered 2026-07-30 by walking the boot
 @rem harness forward from ModuleGameLogic::init.
 cl %FLAGS% "%~dp0..\BF2\Math\Math.cpp"
