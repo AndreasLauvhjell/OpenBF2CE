@@ -442,6 +442,14 @@ template<class T> void append(std::string& key, const T& v)
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
 bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf)
 {
+    {   // [TEMP dx thread] which threads draw on this device (BF2_DX_THREADLOG), RETIRE-WHEN the overlapped draw is safe
+        static const bool threadLog = std::getenv("BF2_DX_THREADLOG") != nullptr;
+        if (threadLog) {
+            static std::set<unsigned long> threads;
+            const unsigned long id = GetCurrentThreadId();
+            if (threads.insert(id).second) std::fprintf(stderr, "[TEMP dx thread] draw from thread %lu (frame %u)\n", id, perfStats().frames);
+        }
+    }
     PerfStats& perf = perfStats();
     const unsigned long long started = perfNow();
     ++perf.draws;
@@ -737,6 +745,14 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
     bool any = false;
     for (uint32_t i = 0; i < kStreams; ++i) any = any || (state.streams[i] && !converted_[i].empty());
     if (!any || !vertexCount) return false;
+    {   // A converted stream that is not dynamic is converted once per buffer (bindVertexStream); only a buffer that is
+        // rewritten all the time is converted per draw. [CHOSEN, not recovered] BF2_DX_RANGEDALL=1 forces the per-draw path.
+        static const bool rangedAll = std::getenv("BF2_DX_RANGEDALL") != nullptr;
+        bool dynamic = rangedAll;
+        for (uint32_t i = 0; i < kStreams && !dynamic; ++i)
+            if (state.streams[i] && !converted_[i].empty() && (state.streams[i]->data.usage & D3DUSAGE_DYNAMIC)) dynamic = true;
+        if (!dynamic) return false;
+    }
     // every bound stream is copied for the same vertex range, so one base vertex serves them all
     for (uint32_t i = 0; i < kStreams; ++i) {
         if (!state.streams[i]) continue;

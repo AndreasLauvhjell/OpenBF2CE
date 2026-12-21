@@ -111,7 +111,9 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include <map>
 #include <cstring>                          // memcpy - updateInput's sample copy
 #include <cstdio>                           // std::fprintf - the [FRONTIER] stop in startGame's client branch
-#include <cstdlib>                          // std::abort   - the same stop
+#include <cstdlib>
+#include <algorithm>
+#include <vector>                          // std::abort   - the same stop
 #if !DEDICATED
 #include "BF2ClientSeams.h"                 // [FRONTIER] client collaborators without recovered classes
 #include "../VideoSettings.h"                // [CHOSEN, not recovered] the display refresh rate for the frame cap
@@ -1570,7 +1572,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         char env[8] = {};
         const bool dx = (GetEnvironmentVariableA("BF2_GFX_DX11", env, sizeof env) && env[0] == '1') ||
                         (GetEnvironmentVariableA("BF2_GFX_DX12", env, sizeof env) && env[0] == '1');
-        if (dx && ::dice::hfe::mt::get<::dice::hfe::mt::Render>() > 2) {
+        if (dx && !std::getenv("BF2_DX_KEEPMT") && ::dice::hfe::mt::get<::dice::hfe::mt::Render>() > 2) {
             std::fprintf(stderr, "bf2dx11: openbf2.mt.render %d lowered to 2 (the DX11/DX12 draw is not thread safe when overlapped)\n",
                          ::dice::hfe::mt::get<::dice::hfe::mt::Render>());
             ::dice::hfe::mt::set<::dice::hfe::mt::Render>(2);
@@ -2437,6 +2439,28 @@ bool BF2Engine::mainLoop()
         if (refresh > cap)
             cap = refresh;
         lockFPS = cap;
+    }
+    {   // [TEMP dx fps] BF2_DX_FRAMELOG: average fps and 1% low every 600 frames, the same for every renderer. RETIRE-WHEN the DX frame rate work is done.
+        static const bool log = std::getenv("BF2_DX_FRAMELOG") != nullptr;
+        if (log && !isDedicated()) {
+            static LARGE_INTEGER last = {}, hz = {};
+            static std::vector<double> times;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            if (!hz.QuadPart) QueryPerformanceFrequency(&hz);
+            if (last.QuadPart) times.push_back(double(now.QuadPart - last.QuadPart) * 1000.0 / double(hz.QuadPart));
+            last = now;
+            if (times.size() >= 600) {
+                double sum = 0;
+                for (double t : times) sum += t;
+                std::vector<double> sorted(times);
+                std::sort(sorted.begin(), sorted.end());
+                const double p99 = sorted[sorted.size() * 99 / 100];
+                std::fprintf(stderr, "[TEMP dx fps] %zu frames: avg %.1f fps (%.2f ms), 1%% low %.1f fps (%.2f ms)\n", times.size(),
+                             1000.0 * times.size() / sum, sum / times.size(), 1000.0 / p99, p99);
+                times.clear();
+            }
+        }
     }
     // [TEMP dx fps] BF2_DX_LOCKFPS=<n> sets the client cap for the DX11/DX12 selftest runs only (no file, no profile).
     // RETIRE-WHEN the DX frame rate work is done.

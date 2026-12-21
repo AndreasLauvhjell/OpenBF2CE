@@ -91,6 +91,7 @@ private:
     // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
     mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
     const std::vector<Handle>& handlesOf(const Shader&) const;
+    mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;

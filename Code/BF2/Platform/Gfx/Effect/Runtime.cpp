@@ -380,8 +380,15 @@ Bytes Runtime::packConstants(const Shader& shader,const Registers& regs) const {
 std::vector<float> Runtime::evaluate(const Program& program,std::vector<float> output) const {
     if(program.inputs>65536 || program.temps>65536)refuse("Runtime::evaluate","Preshader register limit");
     Registers inputs;inputs.f.resize(program.inputs*4);
-    for(const auto& b:program.bindings) {
-        auto h=getParameterByName(b.type.name);if(!h)refuse("Runtime::evaluate","Unknown preshader input: "+b.type.name);
+    auto cached=programHandles_.find(&program);
+    if(cached==programHandles_.end()) {
+        std::vector<Handle> handles;handles.reserve(program.bindings.size());
+        for(const auto& b:program.bindings) handles.push_back(getParameterByName(b.type.name));
+        cached=programHandles_.emplace(&program,std::move(handles)).first;
+    }
+    for(size_t bi=0;bi<program.bindings.size();++bi) {
+        const auto& b=program.bindings[bi];const Handle h=cached->second[bi];
+        if(!h)refuse("Runtime::evaluate","Unknown preshader input: "+b.type.name);
         putBinding(b,*value(h),values_[h.parameter],inputs);
     }
     std::vector<double> temps(program.temps);
@@ -436,11 +443,17 @@ Value Runtime::evaluate(const Value& value) const {
     if(value.expression.empty()) return value;
     if(value.expressionType==1) {
         auto h=getParameterByName(value.reference);if(!h)refuse("Runtime::evaluate","Unknown state reference: "+value.reference);
-        Value v=*this->value(h);v.words=values_[h.parameter];return v;
+        const Value& source=*this->value(h);
+        Value v;v.type=source.type;v.semantic=source.semantic;v.text=source.text;v.reference=source.reference;v.expressionType=source.expressionType;
+        v.expression=source.expression;v.stateIds=source.stateIds;v.states=source.states; // not the program: it is large and never read from a result
+        v.words=values_[h.parameter];return v;
     }
     if(value.expressionType!=0)refuse("Runtime::evaluate","Unsupported state expression type");
     if(value.program.instructions.empty())refuse("Runtime::evaluate","Missing state expression IR");
-    auto output=evaluate(value.program);Value v=value;v.expression.clear();v.program={};v.words.assign(std::max<size_t>(4,output.size()),0);
+    auto output=evaluate(value.program);
+    Value v;v.type=value.type;v.semantic=value.semantic;v.text=value.text;v.reference=value.reference;v.expressionType=value.expressionType;
+    v.stateIds=value.stateIds;v.states=value.states; // the copy without the expression and the program, as before
+    v.words.assign(std::max<size_t>(4,output.size()),0);
     for(size_t i=0;i<output.size();++i)v.words[i]=word(output[i],value.type.type);return v;
 }
 const Shader* Runtime::resolveShader(uint32_t object,uint32_t depth) const {

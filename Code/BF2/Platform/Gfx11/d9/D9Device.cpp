@@ -7,6 +7,14 @@
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <map>
+#include <thread>
+#include <atomic>
+#include <mutex>
+#include <vector>
+#include <windows.h>
+#include <tlhelp32.h>
+#include <psapi.h>
 
 namespace bf2d9 {
 
@@ -237,8 +245,103 @@ public:
     { device->AddRef(); *out = device; return D3D_OK; }
 };
 
+// [TEMP dx sample] BF2_DX_SAMPLE=1: a poor man's profiler. Every millisecond it stops each other thread of the process, reads its
+// instruction pointer and counts (module, rva) per thread; every 30 s the top entries go to the log. Resolve them offline with
+// sym.exe <module> <rva...>. RETIRE-WHEN the DX frame rate work is done.
+namespace {
+void samplerMain()
+{
+    std::map<std::pair<std::string, unsigned long long>, unsigned long long> counts; // (thread:module, rva)
+    std::map<unsigned long, unsigned long long> perThread;
+    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    unsigned long long total = 0;
+    ULONGLONG nextDump = GetTickCount64() + 30000;
+    std::vector<DWORD> threads;
+    ULONGLONG nextScan = 0;
+    for (;;) {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= nextScan) {
+            threads.clear();
+            HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            THREADENTRY32 e = { sizeof e };
+            if (snap != INVALID_HANDLE_VALUE) {
+                for (BOOL ok = Thread32First(snap, &e); ok; ok = Thread32Next(snap, &e))
+                    if (e.th32OwnerProcessID == pid && e.th32ThreadID != self) threads.push_back(e.th32ThreadID);
+                CloseHandle(snap);
+            }
+            nextScan = now + 2000;
+        }
+        for (DWORD id : threads) {
+            HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, id);
+            if (!h) continue;
+            if (SuspendThread(h) != static_cast<DWORD>(-1)) {
+                CONTEXT c = {};
+                c.ContextFlags = CONTEXT_CONTROL;
+                if (GetThreadContext(h, &c)) {
+#if defined(_WIN64)
+                    const void* ip = reinterpret_cast<void*>(c.Rip);
+#else
+                    const void* ip = reinterpret_cast<void*>(c.Eip);
+#endif
+                    HMODULE module = nullptr;
+                    char name[MAX_PATH] = "?";
+                    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                           static_cast<LPCSTR>(ip), &module)) {
+                        GetModuleFileNameA(module, name, sizeof name);
+                        const char* base = std::strrchr(name, '\\');
+                        std::string key = std::to_string(id) + ":" + (base ? base + 1 : name);
+                        ++counts[{ key, (reinterpret_cast<unsigned long long>(ip) - reinterpret_cast<unsigned long long>(module)) & ~15ull }];
+                    }
+                    {   // inclusive profile: every stack word that points into RendDX9.dll is a return address candidate
+                        static MODULEINFO info = [] { MODULEINFO m = {}; if (HMODULE h = GetModuleHandleA("RendDX9.dll")) GetModuleInformation(GetCurrentProcess(), h, &m, sizeof m); return m; }();
+                        unsigned long long stack[192];
+                        SIZE_T got = 0;
+#if defined(_WIN64)
+                        const void* sp = reinterpret_cast<void*>(c.Rsp);
+#else
+                        const void* sp = reinterpret_cast<void*>(c.Esp);
+#endif
+                        if (info.lpBaseOfDll && ReadProcessMemory(GetCurrentProcess(), sp, stack, sizeof stack, &got)) {
+                            const unsigned long long lo = reinterpret_cast<unsigned long long>(info.lpBaseOfDll), hi = lo + info.SizeOfImage;
+                            std::set<unsigned long long> seen;
+                            for (SIZE_T k = 0; k < got / 8; ++k)
+                                if (stack[k] >= lo && stack[k] < hi && seen.insert((stack[k] - lo) & ~15ull).second)
+                                    ++counts[{ "0:RendDX9I", (stack[k] - lo) & ~15ull }];
+                        }
+                    }
+                    ++perThread[id];
+                    ++total;
+                }
+                ResumeThread(h);
+            }
+            CloseHandle(h);
+        }
+        Sleep(1);
+        if (GetTickCount64() >= nextDump) {
+            nextDump += 30000;
+            std::fprintf(stderr, "[TEMP dx sample] %llu samples; per thread:", total);
+            for (const auto& t : perThread) std::fprintf(stderr, " %lu=%llu", t.first, t.second);
+            std::fprintf(stderr, "\n");
+            std::vector<std::pair<unsigned long long, std::pair<std::string, unsigned long long>>> top;
+            for (const auto& c : counts) {
+                const std::string& k = c.first.first;   // waits in system DLLs hide the real work: leave them out
+                if (k.find(":ntdll") != std::string::npos || k.find(":win32u") != std::string::npos ||
+                    k.find(":KERNELBASE") != std::string::npos || k.find(":kernel32") != std::string::npos) continue;
+                top.push_back({ c.second, c.first });
+            }
+            std::sort(top.begin(), top.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+            for (size_t i = 0; i < top.size() && i < 400; ++i)
+                std::fprintf(stderr, "[TEMP dx sample] %llu %s 0x%llx\n", top[i].first, top[i].second.first.c_str(), top[i].second.second);
+            std::fflush(stderr);
+        }
+    }
+}
+void startSampler() { static std::once_flag once; std::call_once(once, [] { if (std::getenv("BF2_DX_SAMPLE")) std::thread(samplerMain).detach(); }); }
+} // namespace
+
 Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
 {
+    startSampler();
     parent_->AddRef();
 }
 
