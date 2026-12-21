@@ -1403,7 +1403,15 @@ public:
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE SetTechnique(D3DXHANDLE h) override {
-        const int t = technique(h); if (t < 0) return D3DERR_INVALIDCALL; current = t; return D3D_OK;
+        const int t = technique(h);
+        if (t < 0) {
+#if defined(BF2_FX_FACADE_D3D11)
+            ++bf2d9::perfStats().effectFailed;
+            ++bf2d9::perfStats().techniques["<SetTechnique failed>"];
+#endif
+            return D3DERR_INVALIDCALL;
+        }
+        current = t; return D3D_OK;
     }
     D3DXHANDLE STDMETHODCALLTYPE GetCurrentTechnique() override { return current < 0 ? nullptr : handle(techniqueBase[std::size_t(current)]); }
     HRESULT STDMETHODCALLTYPE ValidateTechnique(D3DXHANDLE h) override {
