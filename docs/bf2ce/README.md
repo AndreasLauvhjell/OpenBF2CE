@@ -2,7 +2,7 @@
 
 `bf2cebase` is a clean starting point for OpenBF2: kr4uzi's rebuild at `f8cd6928e` plus a fixed set of
 client, server and network improvements. Every improvement can be switched off with a console command, so
-the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` holds only the OpenBF2 settings
+the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` (not in the repository; it ships only inside the ModDB zip made by `tools/make-moddb-zip.ps1`) holds only the OpenBF2 settings
 files and the retail English text; everything else falls back to `mods/bf2`.
 
 `[CHOSEN, not recovered]` means the behaviour is an OpenBF2 decision, not a recovered retail one. Statements
