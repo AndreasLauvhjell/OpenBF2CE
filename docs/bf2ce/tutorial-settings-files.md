@@ -51,10 +51,10 @@ openbf2.sv.tickRate 120
 | `openbf2.sv.netViewDistanceMargin <percent>` | 0 / 0 | Extra send range. |
 | `openbf2.sv.highResTimer 0\|1` | 0 / 1 | Precise Windows timer. |
 | `openbf2.sv.explosionLatencyCompSoldiers 0\|1` | 0 / 1 | Lag compensation for explosions. |
-| `openbf2.sv.botInputIndex 0\|1` | 0 / 1 | Bot input timing. |
+| `openbf2.sv.botInputIndex 0\|1` | 0 / 1 | Spread seed of bot shots. 1 = tick * 37 + player id (each bot its own value, the client can reproduce it). 0 = retail: every bot uses the last human player's old input index. Fixes client/server disagreement on bot bullets. |
 | `openbf2.sv.hitConfirmDetails 0\|1` | 0 / 1 | Hit details to the shooter. |
 | `openbf2.sv.hitDetailsToOthers 0\|1` | 0 / 1 | Hit details to the other OpenBF2 clients. |
-| `openbf2.sv.realShots 0\|1` | 0 / 1 | Send other players' real shots. |
+| `openbf2.sv.realShots 0\|1` | 0 / 1 | Send the server's final shot position and velocity (after spread) for ALL other shooters, players and bots, to nearby OpenBF2 clients. Fixes ghost hits from bot shots. |
 | `openbf2.sv.realShotsRange <m>` | 1000 | 0 = any distance. |
 | `openbf2.sv.interpMin <n>` | 0 | Floor for the client interpolation time the server rewinds to. 0 = retail. |
 | `openbf2.sv.latencyCompMax <s>` | 0.3 | Longest rewind. |
