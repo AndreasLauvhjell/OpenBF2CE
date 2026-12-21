@@ -522,7 +522,9 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                                  element->Type == D3DDECLTYPE_UBYTE4;
             // [CHOSEN, not recovered] D3D12 only: with real SHORT/UBYTE4 values the AMD GPU hangs (TDR) in the first game frames
             // (2026-12-21, cause not found). DX12 keeps the old, stable but wrong reading until it is found.
-            if (d3d12 && !std::getenv("BF2_DX12_CONVERT")) integer = false;
+            const char* convertMode = std::getenv("BF2_DX12_CONVERT");
+            if (d3d12 && !convertMode) integer = false;
+            if (d3d12 && convertMode && convertMode[0] == 's' && element->Type == D3DDECLTYPE_UBYTE4) integer = false; // [TEMP dx sync]
             static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
             if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
                 const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
