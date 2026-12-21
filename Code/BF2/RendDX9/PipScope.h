@@ -47,6 +47,13 @@ bool pipScopeGetFollowAim();
 // zoom; false (default) = the main view's zoom, so the two views keep one near/far split.
 bool pipScopeGetTreeDetail();
 
+// openbf2.renderer.pipScopeTags: a nametag whose screen place (x, y: -1..1, y up, as
+// NametagManager::projectToScreen gives it) lies on the lens disc moves to where the lens shows its
+// world point `world` (3 floats). False = the lens covers the tag and does not show its point: hide
+// it. Outside the disc, without a lens or with the switch off it returns true and changes nothing.
+// `soldier`: a player nametag (switch 1 moves only those).
+bool pipScopeMapTag(bool soldier, const float* world, float& x, float& y);
+
 // Decides whether a scope pass runs this frame. When it does, the current render target 0 and
 // depth-stencil surface are saved, the scope target and its own depth surface are bound and
 // cleared, and `frame` is filled. `aimMatrix` is the camera matrix of the aim (16 floats; the main

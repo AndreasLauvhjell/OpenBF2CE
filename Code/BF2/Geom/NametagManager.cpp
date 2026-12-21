@@ -13,6 +13,7 @@
 #endif
 #include "NametagManager.h"
 #include "../RendDX9/QueueProfiler.h"
+#include "../RendDX9/PipScope.h"          // [CHOSEN, not recovered] pipScopeMapTag
 #include "NameTagRenderer.h"                  // nt_renderer - the per-TagType batch renderer
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
 #include "LcgRandom.h"                        // lcgrandStep - sub_1009EF30
