@@ -698,6 +698,12 @@ bool GameClient::sampleLocalInput(float dt)
 
     local->getAutoInput(input, false);                                 // PE +0x40 = ELF +0x44
 
+    // [CHOSEN, not recovered] Not in retail: reads the physical crouch, prone, jump and sprint keys
+    // for the bipod crouch hold, before any crouch toggle rewrites PICrouch (BipodCrouchHold.h).
+#if !DEDICATED
+    bipodhold::sampleKeys(input, !noQueuedInput);
+#endif
+
     // [CHOSEN, not recovered] Not in retail: the optional crouch toggle forces PICrouch here, so
     // prediction below and the action sent to the server both carry "crouch held" (CrouchToggle.h).
     crouch_toggle::apply(local, input, !noQueuedInput);
@@ -725,7 +731,7 @@ bool GameClient::sampleLocalInput(float dt)
     // [CHOSEN, not recovered] Not in retail: a bipod deployed crouched keeps "crouch held" on, so
     // the crouch key can be released (BipodCrouchHold.h). Last, after any crouch toggle.
 #if !DEDICATED
-    bipodhold::apply(input, !noQueuedInput);
+    bipodhold::apply(input);
 #endif
 
     // the round trip - see the note above.

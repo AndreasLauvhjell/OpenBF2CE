@@ -203,7 +203,7 @@ BipodExperimentalSettings g_bipodExperimental = { false, true, kSnapMax, true, t
                                                    1, -1.0f, -1.0f, true,
                                                    kPoseSitHeight, kPoseStandHeight, false,
                                                    2, 0.10f, 0.10f, 0.05f, kStdSoldierHeight, 1.0f,
-                                                   1, kTurnPushTicks, kStillTime, false,
+                                                   1, kTurnPushTicks, kStillTime, true,
                                                    1, 1.0f, false,
                                                    0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
