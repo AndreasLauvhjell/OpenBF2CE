@@ -43,6 +43,72 @@ the new form are asked for. Fixes to the current tree remain welcome.
 - [Documentation index](docs/README.md): public engineering guides and contribution workflow.
 - [Reconstruction progress](docs/progress.md): generated function inventories and client review coverage.
 
+## Kill feed handling (branch `core/rt/feature/killfeed-handling`)
+
+> The file `docs/killfeed-handling/example-localization/English.utxt.example` was **ADDED by this branch only to show how the
+> kill feed lexicon lines should look**. The game does not load it. Copy the lines into your own `English.utxt`.
+
+This branch adds a richer kill feed to the client and server. A kill line can show a headshot mark, the shot distance,
+a mark for a kill through a wall (wallbang) or after a ricochet, the destroyed vehicle with a per-type icon, and a mark for
+a kill by the explosion of a destroyed vehicle. Kills by one killer with the same weapon and detail in one frame are grouped
+into one line with several victim names. The server sends the extra detail over the OpenBF2 channel, and an admin limits it
+with `openbf2.sv.killfeed.*` switches; every client chooses what it shows with `openbf2.hud.killfeed.*`. The lines are text
+from the lexicon (`English.utxt`), so a mod decides the look with tokens such as `#HEADSHOT#` and `#DISTANCE#`. Colour
+escapes (`§C`) now work in chat and kill lines, also on wrapped lines, and the list box grows its text buffer instead of
+overrunning it. Statistics scripts get the same facts through the `OpenBF2PlayerKilled` and `OpenBF2VehicleDestroyed` events.
+Start with the [tutorial](docs/killfeed-handling-tutorial.md).
+
+### Console commands (client)
+
+All commands start with `openbf2.hud.killfeed.`. Switches take `0` or `1` unless noted.
+
+| Full command | Meaning |
+| --- | --- |
+| `openbf2.hud.killfeed.headshot.show` | `#HEADSHOT#` in kill lines (works on every server) |
+| `openbf2.hud.killfeed.distance.show` | shot distance, when the server sends it |
+| `openbf2.hud.killfeed.distance.minrange.headshot` / `.vehicle` / `.longkill` | smallest distance (metres) that shows, per kill kind |
+| `openbf2.hud.killfeed.distance.maxrange.headshot` / `.vehicle` / `.longkill` | largest distance (metres) that shows, 0 = no limit |
+| `openbf2.hud.killfeed.wallbang.show`, `openbf2.hud.killfeed.ricochet.show` | `#WALLBANG#`, `#RICOCHET#` |
+| `openbf2.hud.killfeed.destroyedvehicle.show` | `#VEHICLE#` (vehicle destroyed by the kill) |
+| `openbf2.hud.killfeed.vehicleexplosion.show` | `#VEHICLEEXPLOSION#` (kill by a vehicle explosion) |
+| `openbf2.hud.killfeed.youdestroyedvehicle.show` | personal "You destroyed ..." line |
+| `openbf2.hud.killfeed.groupkills`, `openbf2.hud.killfeed.groupkills.maxnames` (1-64) | grouped lines |
+| `openbf2.hud.killfeed.enemycommandercolor` | enemy commander name yellow (default 0: red) |
+| `openbf2.hud.killfeed.artillerydistance` | distance on commander (artillery) kills (default 0) |
+| `openbf2.hud.killfeed.headshot.soundvolume` (0-100) | 2D cue for your own headshot, 0 = off |
+| `openbf2.hud.killfeed.icon.headshot`, `.destroyedvehicle`, `.wallbang`, `.ricochet`, `.vehicleexplosion` | icon texture, relative to `Menu/HUD/Texture/` |
+| `openbf2.hud.killfeed.testlines [1-4]` | sample lines on your own HUD (nothing is sent) |
+| `openbf2.hud.killfeed.reloadlexicon` | read the lexicon files again |
+
+### Lexicon tokens
+
+`#WALLBANG#`, `#RICOCHET#`, `#HEADSHOT#`, `#VEHICLEEXPLOSION#`, `#VEHICLE#`, `#DISTANCE#`, `#VEHICLEICON#`,
+`#VEHICLETYPE#`, `#WEAPON#`, `#PLAYERNAME1#`, `#PLAYERNAME2#`, `#PLAYERCOLOR1#`, `#PLAYERCOLOR2#`, `#PLAYERNAME#`,
+`#PLAYERCOLOR#`. An empty token also removes the one space in front of it. `#VEHICLEICON#` works only in the lines
+`HUD_TEXT_KILLFEED_VEHICLE_DESTROYED`, `HUD_TEXT_KILLFEED_VEHICLE_EXPLOSION` and `HUD_CHAT_YOUDESTROYEDAVEHICLE`.
+
+### Icons
+
+Icons are textures that the mod supplies; this branch ships none. Put them under `Menu/HUD/Texture/Ingame/Killfeed/` in the
+mod. Use 48x48 or 64x64 `.dds` files with mipmaps. Point a setting at a file in `Menu/HUD/HudSetup/OpenBF2/Killfeed.con`,
+for example `openbf2.hud.killfeed.icon.wallbang Ingame/Killfeed/icon_wallbang.dds`.
+
+### Client and server files
+
+Lexicon, `Killfeed.con` and icons are client files: every player needs them. The server only needs the build of this branch
+and its `openbf2.sv.killfeed.*` settings. Do not put an asset in both a client and a server archive.
+
+### Server switches (`openbf2.sv.killfeed.*`)
+
+`headshot.show`, `distance.show`, `distance.minrange.headshot|vehicle|longkill`, `distance.maxrange.headshot|vehicle|longkill`,
+`wallbang.show`, `ricochet.show`, `destroyedvehicle.show`, `vehicleexplosion.show` and `allowpersonalkillfeed`. Set them
+as an admin, for example:
+
+```
+rcon login admin
+rcon exec openbf2.sv.killfeed.wallbang.show 0
+```
+
 ## Contributing
 
 Make sure to name precisely which retail gap your PR fills. If this is an extension on top
