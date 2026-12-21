@@ -987,6 +987,8 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
         patch->indexBuffer, patch->indexCount, m_patchIndexCount - patch->indexCount, 0));
     if (!vertexWrite || !indexWrite)
     {
+        std::fprintf(stderr, "[TEMP undergrowth] buildPatch: lock failed (vertex %p, index %p)\n",
+                     static_cast<void*>(vertexWrite), static_cast<void*>(indexWrite));
         dx9rend::vertexBufferUnlock(patch->vertexBuffer);
         dx9rend::indexBufferUnlock(patch->indexBuffer);
         return;
@@ -1483,6 +1485,20 @@ void UndergrowthSystem::render(float time)
     }
 
     const unsigned int drawCount = static_cast<unsigned int>(m_drawOrder.size());
+    {   // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: RW-undergrowth-dx11] why undergrowth does not show on DX11/DX12
+        static unsigned int s_calls = 0;
+        if ((s_calls++ % 600u) == 0)
+        {
+            unsigned int withCell = 0, withPrims = 0;
+            for (unsigned int i = 0; i < m_patchCount; ++i)
+            {
+                withCell += m_patches[i].cell ? 1u : 0u;
+                withPrims += m_patches[i].primitiveCount ? 1u : 0u;
+            }
+            std::fprintf(stderr, "[TEMP undergrowth] render #%u: viewDistance %.1f, patches %u (with cell %u, with primitives %u), "
+                         "visible+built %u\n", s_calls, viewDistance, m_patchCount, withCell, withPrims, drawCount);
+        }
+    }
     if (drawCount == 0)
         return;
     {
