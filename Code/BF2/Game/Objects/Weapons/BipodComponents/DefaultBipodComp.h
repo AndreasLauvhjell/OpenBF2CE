@@ -119,8 +119,8 @@ struct BipodExperimentalSettings
     int turnPushTicks;  // openbf2.bipod.turnPushTicks (8): prone turn redeploy, ticks pushing
                         // past the arc before the bipod lifts
     float turnStillTime;    // openbf2.bipod.turnStillTime (0.3): seconds still before it goes down
-    bool crouchHold;    // openbf2.bipod.crouchHold (client only, not sent; default 0): a bipod
-                        // deployed crouched stays so with the crouch key released
+    bool crouchHold;    // openbf2.bipod.crouchHold (client only, not sent; default 1): a bipod
+                        // deployed crouched stays so with the crouch key released; a new press ducks
     // Round 8: prone, the view pushing at the yaw arc edge (the body stays put, the legs crawl).
     int proneTurnAnim;  // openbf2.bipod.proneTurnAnim: 0 off, 1 (default) the soldier's own prone
                         // turn animation (strafe left/right), 2 trigger messages 1024 (left) and

@@ -9,8 +9,9 @@
 // of the crouch key then ducks behind the support (the bipod component reads it through
 // takeDuckPress). A prone, jump or sprint press ends the latch for that deploy.
 //
-// Independent of the crouch toggle setting. With a crouch toggle that already forces PICrouch the
-// press edge is not visible; use one of the two.
+// Independent of the crouch toggle setting: sampleKeys reads the PHYSICAL keys straight after
+// getAutoInput, before any crouch toggle rewrites PICrouch, so a press is seen for hold and toggle
+// players alike. Only prone (and moving, which the bipod itself sees) ends the deploy; crouch never does.
 //
 // Header only, so no source list changes. Included by GameClient.cpp and DefaultBipodComp.cpp.
 
@@ -91,30 +92,37 @@ inline bool pressed(const io::PlayerInput& input, io::PlayerInputMap index)
     return mapped && input.inputs[index] > kPressedThreshold;
 }
 
-// Called once per sampled tick from GameClient::sampleLocalInput, before the input is packed.
-// hasSample is false when no input sample was queued: no key edge is read then.
-inline void apply(io::PlayerInput& input, bool hasSample)
+// Called once per sampled tick from GameClient::sampleLocalInput, right after getAutoInput and
+// BEFORE any crouch toggle: reads the physical key edges. hasSample is false when no input sample
+// was queued: no key edge is read then.
+inline void sampleKeys(const io::PlayerInput& input, bool hasSample)
 {
     State& s = state();
-    if (hasSample)
+    if (!hasSample)
+        return;
+    const bool crouch = pressed(input, io::PICrouch);
+    const bool lie = pressed(input, io::PILie);
+    const bool jump = pressed(input, io::PIAction);
+    const bool sprint = pressed(input, io::PISprint) || pressed(input, io::PIAltSprint);
+    if (s.enabled && s.reportLeft > 0)
     {
-        const bool crouch = pressed(input, io::PICrouch);
-        const bool lie = pressed(input, io::PILie);
-        const bool jump = pressed(input, io::PIAction);
-        const bool sprint = pressed(input, io::PISprint) || pressed(input, io::PIAltSprint);
-        if (s.enabled && s.reportLeft > 0)
-        {
-            if (crouch && !s.previousCrouch)
-                ++s.duckPresses;
-            if ((lie && !s.previousLie) || (jump && !s.previousJump)
-                || (sprint && !s.previousSprint))
-                s.released = true;
-        }
-        s.previousCrouch = crouch;
-        s.previousLie = lie;
-        s.previousJump = jump;
-        s.previousSprint = sprint;
+        if (crouch && !s.previousCrouch)
+            ++s.duckPresses;
+        if ((lie && !s.previousLie) || (jump && !s.previousJump)
+            || (sprint && !s.previousSprint))
+            s.released = true;
     }
+    s.previousCrouch = crouch;
+    s.previousLie = lie;
+    s.previousJump = jump;
+    s.previousSprint = sprint;
+}
+
+// Called once per sampled tick from GameClient::sampleLocalInput, before the input is packed and
+// after any crouch toggle: keeps crouch held while the bipod is deployed crouched.
+inline void apply(io::PlayerInput& input)
+{
+    State& s = state();
     if (!s.enabled || s.reportLeft <= 0)
         return;
     --s.reportLeft;

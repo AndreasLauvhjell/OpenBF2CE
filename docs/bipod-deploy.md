@@ -111,7 +111,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `sillRest` | 1 | Where the bipod cannot stand, the gun rests on the support. |
 | `sillRestHeight` | -0.08 | Metres: the gun's underside below the aim line when it rests. |
 | `netTurn` | 1 | The server tells other players about the prone turn and the rest without bipod. |
-| `crouchHold` | 0 | Client only, not sent: a bipod deployed crouched stays crouched with the key released. |
+| `crouchHold` | 1 | Client only, not sent: a bipod deployed crouched stays crouched while the crouch key is released. A new crouch press ducks behind the support. Works for hold and toggle crouch players (it reads the physical key before any crouch toggle). Only moving or the prone key ends the deploy; crouch never does. |
 
 ## 5. HUD variables
 Registered in `HudInformationLayer`, used by `BipodIcons.con`: `BipodCanDeployShow` (blinks while
@@ -147,3 +147,5 @@ a limit log. `openbf2.debug.log 0` silences them. The clean branch has no logger
 | Type 95 LMG | 0.43 | 0.26 |
 | Type 88 | 0.30 | 0.25 |
 | M24 | 0.25 | 0.25 |
+
+In the lauvhjells test mod these values are already in the weapon tweaks (`ObjectTemplate.bipod.gunFootForward` / `gunFootDown`), in `openbf2_zoom_server.zip` and `openbf2_weapons_server.zip` (both hold the same weapon tweaks, so both were changed; backups `*.bak-20261221-bipodfeet`).
