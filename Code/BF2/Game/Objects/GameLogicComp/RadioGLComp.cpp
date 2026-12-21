@@ -2,10 +2,14 @@
 
 #include "RadioGLComp.h"
 
+#include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 
 #include "../RadioGLCompTemplate.h"
+#include "../CalloutSettings.h"                   // [CHOSEN, not recovered] openbf2.callout.*
+#include "../../GameServer/CovertReloadPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.ai.bot.reloadShoutMinInterval
 #include "../IObject.h"
 #include "../IPlayer.h"
 #include "../Weapons/GenericFireArm.h"
@@ -13,10 +17,28 @@
 #include "../../IGameLogic.h"                  // gameLogic->isServer()
 #include "../../../Scene/Object/PlayerManager.h"   // playerManager->getLocalHumanPlayer()
 #include "../../../Core/Ids.h"
+#include "../../../Core/System.h"                  // WorldPref::getTickCount
 
 namespace dice {
 namespace hfe {
 namespace world {
+
+namespace {
+// [CHOSEN, not recovered] openbf2(.sv).callout.recharging and .packOnlyWhenEmpty. Only the send is
+// held back; the component still disarms as shipped. A pack weapon counts the empty pack it holds,
+// so more than one magazine means the ability bar still allows another throw.
+bool failCalloutSwitchedOff(IObject* object, const std::string& message)
+{
+    const callout_settings::Settings& settings = callout_settings::settings();
+    const int mags = static_cast<GenericFireArm*>(object)->getCurrentNrOfMags();
+    const char* reason = nullptr;
+    if (message == "recharging" && !settings.recharging)
+        reason = "recharging-off";
+    else if ((message == "out_of_ammo" || message == "out_of_heal") && settings.packOnlyWhenEmpty && mags > 1)
+        reason = "pack-left";
+    return reason != nullptr;
+}
+} // namespace
 
 // The shipped call is deliberately blind: primary-object vslot +0x1C0, which is
 // GenericFireArm::getPlayer for the only dynamic type allowed to own this component. The real
@@ -37,6 +59,7 @@ RadioGLComp::RadioGLComp(RadioGLCompTemplate* objectTemplate)
     , m_useMessageEnabled(true)
     , m_playRepairedLatch(false)
     , m_playDestroyedLatch(true)
+    , m_lastReloadCalloutTick(-1)
 {
 }
 
@@ -129,8 +152,9 @@ void RadioGLComp::playFailMessage(bool warn)
                 IPlayer* player = radioCompOwnerPlayer(object);          // +0x1C0
                 if (player)
                 {
-                    if ((gameLogic->isServer() && player->getIsAIPlayer())
-                        || playerManager->getLocalHumanPlayer() == player)
+                    if (((gameLogic->isServer() && player->getIsAIPlayer())
+                         || playerManager->getLocalHumanPlayer() == player)
+                        && !failCalloutSwitchedOff(object, message))  // [CHOSEN, not recovered]
                     {
                         game->radioMessage(TCLocalTeam, message, player, player->getId(), true, false);
                     }
@@ -171,6 +195,61 @@ void RadioGLComp::playUseMessage(bool warn)
             setUseMessageEnabled(false);                                 // virtual +0x44 on self
         }
     }
+}
+
+// [CHOSEN, not recovered] The reload callout. No enable latch: each starting reload may speak. The
+// minimum interval covers a reload that is interrupted and started again (weapon switch, shell
+// reload broken off by a shot) and a client replaying the same tick; AUTO_ messages are outside the
+// spam filter, so nothing else limits them. The distance is absolute because replays and a new round
+// move the tick count backwards.
+void RadioGLComp::playReloadMessage()
+{
+    // openbf2.callout.reloadMinInterval seconds (default 3), counted in ticks of the running tick rate.
+    const callout_settings::Settings& settings = callout_settings::settings();
+    const double tickTime = WorldPref::getTickTime();
+    const int ticksPerSecond = tickTime > 0.0 ? static_cast<int>(1.0 / tickTime + 0.5) : 30;
+    const int kReloadCalloutMinTicks = settings.reloadMinSeconds * ticksPerSecond;
+
+    if (!is1P())
+        return;
+
+    const std::string message = m_template->getReloadMessage();
+    if (message.empty())
+        return;
+
+    IPlayer* player = radioCompOwnerPlayer(m_object);
+    if (!player
+        || !((gameLogic->isServer() && player->getIsAIPlayer())
+             || playerManager->getLocalHumanPlayer() == player))
+        return;
+
+    const bool launcher = callout_settings::isLauncherName(m_object->getTemplate()->getName());
+    if (!settings.reload || (launcher && !settings.reloadLaunchers))
+        return;
+
+    const int now = static_cast<int>(WorldPref::getTickCount());
+    if (m_lastReloadCalloutTick >= 0
+        && std::abs(now - m_lastReloadCalloutTick) < kReloadCalloutMinTicks)
+        return;
+    m_lastReloadCalloutTick = now;
+
+    // [CHOSEN, not recovered] openbf2.sv.ai.bot.reloadShoutMinInterval: one bot shouts "reloading" at
+    // most once per interval, whatever weapon it reloads (single-shot launchers reload after every
+    // round). Per player, not per weapon; the server is the only place a bot shouts.
+    if (player->getIsAIPlayer())
+    {
+        static std::map<int, int> lastBotShoutTick;
+        const int minTicks = covert_reload::covertReloadPolicy().botMinInterval * ticksPerSecond;
+        const int id = static_cast<int>(player->getId());
+        std::map<int, int>::iterator last = lastBotShoutTick.find(id);
+        if (minTicks > 0 && last != lastBotShoutTick.end() && std::abs(now - last->second) < minTicks)
+            return;
+        lastBotShoutTick[id] = now;
+    }
+
+    const bool bypassSpamCheck =
+        message.find("AUTO_", 0, std::strlen("AUTO_")) != std::string::npos;
+    game->radioMessage(TCLocalTeam, message, player, player->getId(), true, bypassSpamCheck);
 }
 
 // The destroyed/repaired latch pair - 0x8223AD0 / 0x8223B50, 126 B each. Each fires only while

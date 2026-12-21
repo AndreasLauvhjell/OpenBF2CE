@@ -4,10 +4,12 @@
 
 #include "VoiceMessages.h"
 #include "../../Core/StringUtil.h"      // getLowerCase - addHelpMessage's key
+#include "../Objects/CalloutSettings.h"     // [CHOSEN, not recovered] openbf2.audio.ownSpotCleanVoice
 #include "../../Sound/BfSound.h"        // g_bfSound - engine() (+0x28) for the quality test
 #include "../../Sound/NullSound.h"      // ISoundEngine / ISoundTemplate / ISound
 #include "../../Math/Vec3.h"            // the listener position - playSoldierVO, getFreeVOSoundIndex
 #include "../Objects/Game/Soldier.h"    // Soldier::getTeam (+0x1F0) / say - the local soldier VO
+#include <cctype>
 #include <cmath>                        // sqrt - playSoldierVO's range test
 #include <cstdlib>                      // rand - getSpeechId
 #include <cstring>                      // memset - the speech table
@@ -44,6 +46,8 @@ VoiceMessages::VoiceMessages(const std::string& team1RadioPath, const std::strin
 {
     m_radioSound[0] = 0;                                     // dwords 2082, 2083
     m_radioSound[1] = 0;
+    m_ownSpotSound[0] = 0;                                   // [CHOSEN, not recovered]
+    m_ownSpotSound[1] = 0;
     for (int team = 0; team < 2; ++team)                     // dwords 2091..2094
         for (int k = 0; k < 2; ++k)
             m_localVOSound[team][k] = 0;
@@ -67,6 +71,8 @@ VoiceMessages::~VoiceMessages()
     {
         if (m_radioSound[team])
             m_radioSound[team]->release();                   // slot +0x04
+        if (m_ownSpotSound[team])                            // [CHOSEN, not recovered]
+            m_ownSpotSound[team]->release();
         for (int k = 0; k < 2; ++k)
             if (m_localVOSound[team][k])
                 m_localVOSound[team][k]->release();
@@ -270,6 +276,49 @@ bool VoiceMessages::finalize(ISoundEngine* engine)
         }
     }
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] The clean voice files of the commo rose messages once more, without
+    // position, for your own playback: the spot callouts, and every request, order and confirm
+    // that has a clean file in the data. The automatic callouts keep their own paths. Entries
+    // without a clean file stay empty so that the speech ids match the other sounds.
+    if (g_bfSound->engine()->getQualityLevel() != 2)
+    {
+        std::vector<bool> spot(m_localVO[0].size(), false);
+        for (std::map<std::string, int>::const_iterator it = m_messages.begin();
+             it != m_messages.end(); ++it)
+        {
+            if (!isOwnSpotMessage(it->second) && !isOwnRequestMessage(it->second))
+                continue;
+            for (int voice = 0; voice < 8; ++voice)
+            {
+                const SpeechRange& cell = m_speech[messageVoiceIndex(it->second, voice)];
+                for (int k = 0; cell.first >= 0 && k < cell.count; ++k)
+                    if (static_cast<unsigned int>(cell.first + k) < spot.size())
+                        spot[cell.first + k] = true;
+            }
+        }
+        for (int team = 0; team < 2; ++team)
+        {
+            names.clear();
+            for (unsigned int i = 0; i < m_localVO[team].size(); ++i)
+            {
+                const std::string& s = m_localVO[team][i].first;
+                names.push_back(i < spot.size() && spot[i] && !s.empty() ? s.c_str() : 0);
+            }
+            ISoundTemplate* t = engine->createTemplate();
+            t->setLoopCount(1);
+            t->setIs3dSound(false);
+            t->setFilenames(names.empty() ? 0 : &names[0], static_cast<int>(names.size()));
+            t->setReverbLevel(0.0f);
+            t->setIsUsed();
+            t->setGlobalEffectLevel(1.0f);
+            m_ownSpotSound[team] = t->createSound();
+            m_ownSpotSound[team]->setVolumeEvaluator(&m_volumeEvaluator, &m_voVolume);
+            t->release();
+        }
+    }
+#endif
+
     // 4. the help voice-overs
     names.clear();
     for (unsigned int i = 0; i < m_helpSamples.size(); ++i)
@@ -340,6 +389,27 @@ int VoiceMessages::getDefaultFilter() const
     return m_radioFilters.empty() ? -2 : 0;
 }
 
+// [CHOSEN, not recovered] A spot callout: "spotted" or "incominggrenade" in the message name.
+bool VoiceMessages::isOwnSpotMessage(int messageId) const
+{
+    std::string name = getMessageName(messageId);
+    for (std::string::size_type i = 0; i < name.size(); ++i)
+        name[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[i])));
+    return name.find("spotted") != std::string::npos
+        || name.find("incominggrenade") != std::string::npos;
+}
+
+// [CHOSEN, not recovered] A request, order or confirm said by the player: not a spot, and not one of the
+// automatic callouts (isAutomaticCallout, plus the two automatic messages without an AUTO_ prefix). Whether
+// a clean file exists is decided by the data, in the template built from m_localVO.
+bool VoiceMessages::isOwnRequestMessage(int messageId) const
+{
+    if (isOwnSpotMessage(messageId) || isAutomaticCallout(messageId))
+        return false;
+    const std::string name = getMessageName(messageId);
+    return name != "out_of_heal" && name != "get_up";
+}
+
 // [CHOSEN, not recovered] Reverse lookup in the message registry.
 std::string VoiceMessages::getMessageName(int messageId) const
 {
@@ -387,6 +457,34 @@ int VoiceMessages::playRadioMessage(int team, int message, int voice, int filter
         m_filterSound->playSample(filter, loopCount);
     }
     return speechId;
+}
+
+// [CHOSEN, not recovered] See the declaration. Also covers requests, orders and confirms.
+int VoiceMessages::playOwnSpotVoice(int team, int message, int voice)
+{
+    const int teamIndex = teamToIndex(team);
+    if (teamIndex < 0 || !m_ownSpotSound[teamIndex])
+        return -1;
+    if (isOwnSpotMessage(message))
+    {
+        if (!callout_settings::settings().ownSpotCleanVoice)
+            return -1;
+    }
+    else if (!isOwnRequestMessage(message) || !callout_settings::settings().ownRequestCleanVoice)
+    {
+        return -1;
+    }
+
+    const int speechId = getSpeechId(message, voice);
+    if (speechId < 0)
+        return -1;
+
+    int fileCount = 0;
+    const char** const files = m_ownSpotSound[teamIndex]->getTemplate()->getFilenames(&fileCount);
+    if (!files || speechId >= fileCount || !files[speechId])
+        return -1;
+
+    return m_ownSpotSound[teamIndex]->playSample(speechId, 1) ? speechId : -1;
 }
 
 int VoiceMessages::playRadioMessage(int team, const std::string& message,

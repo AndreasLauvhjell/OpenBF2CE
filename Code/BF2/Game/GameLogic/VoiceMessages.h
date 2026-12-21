@@ -57,6 +57,9 @@ public:
     // [CHOSEN, not recovered] True for a callout that does not use its sender's radio allowance: a
     // name with the stock "AUTO_" prefix, or "revive", "recharging" or "out_of_ammo".
     bool isAutomaticCallout(int messageId) const;
+    // [CHOSEN, not recovered] Own-voice message kinds: a spot callout, or a request, order or confirm.
+    bool isOwnSpotMessage(int messageId) const;
+    bool isOwnRequestMessage(int messageId) const;
     std::string getSpeech(int speechId);
     int  getSpeechId(int message, int voice);
     int  messageVoiceIndex(int message, int voice);
@@ -70,6 +73,10 @@ public:
                           const std::string&);
     int  playSoldierVO(int, int, int, const Vec3&, world::Soldier*);
     int  playHelpMessage(const std::string&); // BF2.exe 0x4F8110; shared with both dedicated images.
+    // [CHOSEN, not recovered] Plays the clean voice file of a spot callout without position, for the
+    // player who spotted. Returns the speech id, or negative when there is none (another message, no
+    // file, or the lowest sound quality) and the caller should play the radio sample.
+    int  playOwnSpotVoice(int team, int message, int voice);
     bool isHelpVOPlaying() const;
     int  getFreeVOSoundIndex(const Vec3&, world::Soldier*);
 
@@ -106,6 +113,7 @@ private:
     ISound*     m_localVOSound[2][2];                       // +0x20AC .. +0x20B8
     WeakPtr<world::IObject> m_voSpeaker[2];                 // +0x20BC, +0x20C0
     float       m_voRange;                                  // +0x20C4
+    ISound*     m_ownSpotSound[2];                          // [CHOSEN, not recovered] appended
 };
 
 } // namespace hfe

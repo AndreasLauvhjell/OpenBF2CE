@@ -1,0 +1,8 @@
+rem EXAMPLE FILE added by the audio-logic-improvements branch. It is not part of the retail game.
+rem It shows how a component file for this feature looks. Copy it into your mod's weapons archive
+rem (openbf2_weapons_server.zip or your own server archive), same relative path.
+rem ---BeginComp:Radio ---
+ObjectTemplate.createComponent Radio
+ObjectTemplate.Radio.failMessage out_of_ammo
+ObjectTemplate.Radio.useMessage AUTO_MOODGP_ammohere
+rem ---EndComp ---

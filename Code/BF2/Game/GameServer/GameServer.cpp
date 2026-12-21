@@ -43,6 +43,7 @@
 #include "../GameEvents/VoipOnOffEvent.h"       // updatePlayersVoipStatusOnAllClients' broadcast
 #include "../GameEvents/VoipSessionEvent.h"    // createPlayer's unicast
 #include "../GameEvents/RadioMessageEvent.h"   // radio trio -> RadioMessageReceivedEvent seam
+#include "CovertReloadPolicy.h"           // [CHOSEN, not recovered] openbf2.sv.covertreloadshout*
 #include "../GameEvents/EnterVehicleEvent.h"   // enterVehicle replication
 #include "../Objects/Game/Soldier.h"           // setLookUpDownAngle - the wired hook
 #include "../Objects/Game/KitTemplate.h"       // the two CreateKitEvent operands
@@ -4086,8 +4087,59 @@ void GameServer::closeClientConnection(int connectionId, unsigned int reason, co
 
 // Relays using the authenticated connection ID. Channels 12 and 13 temporarily use sender 0xFF,
 // then restore the original ID after creating server and AI copies.
+namespace {
+// [CHOSEN, not recovered] openbf2.sv.covertreloadshout (Game/GameServer/CovertReloadPolicy.h): true when
+// this is a reload shout that the policy drops because too few living team mates stand close to the
+// sender. Other messages, a disabled policy, a sender without a body and minfriendlies 0 never drop.
+bool dropCovertReloadShout(const RadioMessageReceivedEvent* event)
+{
+    const covert_reload::CovertReloadPolicy& policy = covert_reload::covertReloadPolicy();
+    if (!policy.enabled || policy.minFriendlies <= 0)
+        return false;
+    int reloadingId = -1;
+    const std::string reloadingName("AUTO_MOODGP_reloading");
+    const std::string emptyVoice;
+    const std::string emptyFilter;
+    if (!static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->namesToIds(
+            &reloadingId, 0, 0, reloadingName, emptyVoice, emptyFilter)
+        || event->m_messageId != reloadingId)
+        return false;
+    world::IPlayer* const sender = world::playerManager->getPlayerFromId(event->m_senderId);
+    if (!sender)
+        return false;
+    world::IObject* const senderBody = sender->getVehicle();
+    if (!senderBody)
+        return false;
+    const Vec3 origin = senderBody->getAbsolutePosition();
+    const float radius = static_cast<float>(policy.friendlyRadius);
+    const float limitSq = radius * radius;
+    int friendlies = 0;
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IPlayer* const other = *it;
+        if (!other || other == sender || !other->getIsAlive() || other->getTeam() != sender->getTeam())
+            continue;
+        world::IObject* const body = other->getVehicle();
+        if (!body)
+            continue;
+        const Vec3& position = body->getAbsolutePosition();
+        const float dx = position.x - origin.x;
+        const float dy = position.y - origin.y;
+        const float dz = position.z - origin.z;
+        if (dx * dx + dy * dy + dz * dz <= limitSq && ++friendlies >= policy.minFriendlies)
+            return false;
+    }
+    return true;
+}
+} // namespace
+
 void GameServer::handleRadioMessageReceivedEvent(RadioMessageReceivedEvent* event, void*)
 {
+    // [CHOSEN, not recovered] A covert reload shout without enough friendlies close by is not relayed
+    // (openbf2.sv.covertreloadshout*). The sender's own client has already played it locally.
+    if (dropCovertReloadShout(event))
+        return;
     RadioMessageEW wrapper(event);
     const unsigned char connectionId = event->m_connectionId;
     if (static_cast<unsigned int>(event->m_channel - 12) <= 1u)   // TCServerMessage / TCServerTeamMessage

@@ -1,0 +1,7 @@
+EXAMPLE added by the audio-logic-improvements branch. Not a complete file.
+Add these lines to your Localization\English\English.utxt. Each line is: key, a TAB, the text.
+(Spaces are shown here as <TAB>.) The text shows in the chat line when the grenade callout is spoken.
+
+AUTO_MOODGP_TM_incominggrenade<TAB>incoming grenade!
+AUTO_MOODGP_SL_incominggrenade<TAB>incoming grenade!
+AUTO_MOODGP_C_incominggrenade<TAB>Watch out! Grenade!

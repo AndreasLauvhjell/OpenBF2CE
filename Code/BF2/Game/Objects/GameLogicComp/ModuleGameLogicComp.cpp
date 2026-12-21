@@ -177,5 +177,7 @@ BF2_CONSOLE_PROPERTY(radio.useMessage,                   std::string, activeRadi
 BF2_CONSOLE_PROPERTY(radio.destroyedMessage,             std::string, activeRadio(),   setDestroyedMessage,    getDestroyedMessage,    kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY(radio.repairedMessage,              std::string, activeRadio(),   setRepairedMessage,     getRepairedMessage,     kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY(radio.spottedMessage,               std::string, activeRadio(),   setSpottedMessage,      getSpottedMessage,      kGameLogicCompConsoleTag)
+// [CHOSEN, not recovered] Not a retail property: the callout for a starting reload.
+BF2_CONSOLE_PROPERTY(radio.reloadMessage,                std::string, activeRadio(),   setReloadMessage,       getReloadMessage,       kGameLogicCompConsoleTag)
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 } } } // namespace dice::hfe::world

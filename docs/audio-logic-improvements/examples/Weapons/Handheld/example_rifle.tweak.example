@@ -1,0 +1,7 @@
+rem EXAMPLE FILE added by the audio-logic-improvements branch. It is not part of the retail game.
+rem It shows how a component file for this feature looks. Copy it into your mod's weapons archive
+rem (openbf2_weapons_server.zip or your own server archive), same relative path.
+rem Where a weapon uses the component: one include line in the weapon's own .tweak file,
+rem next to its other component includes. The path is relative to the weapon's folder.
+rem A weapon without this line has no reload callout.
+include ../../common/radio/reload.tweak

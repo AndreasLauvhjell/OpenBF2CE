@@ -92,6 +92,13 @@ void BF2HudManager::sendSpottedMessage(bool announce, world::VehicleType type)
             }
         }
     }
+    // [CHOSEN, not recovered] A live grenade found at the crosshair turns "Spotted" into the
+    // local grenade callout; the normal spot is skipped.
+    if (announce && sendIncomingGrenade()) {
+        enableVOHelpMessage(50);
+        cacheMouseInput(true);
+        return;
+    }
     if ((m_field1e4 || !invalidSpottedPosition(m_field1e8)) && !local->getIsThisASpam(false))
         game->sendSpottedMessage(local, m_field1e4, Vec2{m_field1e8.x, m_field1e8.z}, type);
     if (announce) {

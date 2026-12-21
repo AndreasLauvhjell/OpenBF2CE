@@ -1,0 +1,18 @@
+rem EXAMPLE SNIPPETS added by the audio-logic-improvements branch. Not a complete file.
+rem Retail Common_server.zip already has Sound/VoiceMessages_AutomaticallyTriggered.con. The two blocks
+rem below show the two fields that this branch uses. Copy the changed lines into a copy of the retail file
+rem and ship that copy in a server archive that is mounted after the retail one.
+rem
+rem addRadioVoice <voice> <own-voice file> <text key> <radio file> <count>
+rem   <own-voice file>  played for YOUR OWN shout (clean, unfiltered). Retail has "" here for reloading.
+rem   <text key>        chat text; looked up in Localization (see English.utxt.example.txt).
+
+gamelogic.messages.addMessage "AUTO_MOODGP_reloading"
+gamelogic.messages.addRadioVoice "grunt" "grunt/no_filter/AUTO_MOODGP_TM_reloading.ogg" "" "grunt/no_filter/AUTO_MOODGP_TM_reloading.ogg" 3
+gamelogic.messages.addRadioVoice "squadleader" "squadleader/no_filter/AUTO_MOODGP_SL_reloading.ogg" "" "squadleader/no_filter/AUTO_MOODGP_SL_reloading.ogg" 3
+gamelogic.messages.addRadioVoice "commander"  "commander/no_filter/AUTO_MOODGP_C_reloading.ogg" "" "commander/no_filter/AUTO_MOODGP_C_reloading.ogg" 3
+
+gamelogic.messages.addMessage "AUTO_MOODGP_incominggrenade"
+gamelogic.messages.addRadioVoice "grunt" "" AUTO_MOODGP_TM_incominggrenade "grunt/no_filter/AUTO_MOODGP_TM_incominggrenade.ogg" 3
+gamelogic.messages.addRadioVoice "squadleader" "" AUTO_MOODGP_SL_incominggrenade "squadleader/no_filter/AUTO_MOODGP_SL_incominggrenade.ogg" 3
+gamelogic.messages.addRadioVoice "commander"  "" "" "commander/no_filter/AUTO_MOODGP_C_incominggrenade.ogg" 3

@@ -1,0 +1,15 @@
+EXAMPLE added by the audio-logic-improvements branch.
+Type these lines in the in-game console, one at a time. Typing a name with no value prints the current value.
+These are client-local: they change only what you hear and see.
+
+openbf2.callout.reload 1
+openbf2.callout.reloadLaunchers 0
+openbf2.callout.reloadMinInterval 3
+openbf2.callout.packOnlyWhenEmpty 1
+openbf2.callout.recharging 0
+openbf2.audio.ownSpotCleanVoice 1
+openbf2.audio.ownRequestCleanVoice 1
+openbf2.spot.grenade 1
+openbf2.spot.ownGrenade 0   (default is 1 so you can test alone; 0 is the normal play value)
+openbf2.spot.grenadeLaunchers 0
+openbf2.spot.grenadeRange 20

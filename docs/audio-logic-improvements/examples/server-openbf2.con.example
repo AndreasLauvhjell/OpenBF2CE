@@ -1,0 +1,12 @@
+rem EXAMPLE added by the audio-logic-improvements branch.
+rem A dedicated server runs the active mod's openbf2.con before Python starts (mods/<mod>/openbf2.con).
+rem Every line is optional; the values shown are the defaults except where noted.
+openbf2.sv.callout.reload 1
+openbf2.sv.callout.reloadLaunchers 0
+openbf2.sv.callout.packOnlyWhenEmpty 1
+openbf2.sv.callout.recharging 0
+openbf2.sv.ai.bot.reloadShoutMinInterval 10
+rem Covert reload shout: off by default. Turn it on to drop a reload shout when no friend is near.
+openbf2.sv.covertreloadshout 0
+openbf2.sv.covertreloadshoutfriendlyradius 15
+openbf2.sv.covertreloadshoutminfriendlies 1

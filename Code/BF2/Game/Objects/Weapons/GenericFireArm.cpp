@@ -20,6 +20,7 @@
 #include "../Game/Soldier.h"
 #include "../TemplateLeaves.h"
 #include "../GameLogicComp/IRadioGLComp.h"
+#include "../GameLogicComp/RadioGLComp.h"      // playReloadMessage, the only IRadioGLComp class
 #include "../IItemContainerObject.h"
 #include "../IObject.h"
 #include "../IWeaponHudComp.h"                 // disableWeapon's +0x40 setLockState on the HUD comp
@@ -1120,8 +1121,12 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
                 fireStop(firingButton);
         }
 
+        // [CHOSEN, not recovered] Retail tests only the two unlimited-ammunition cases, so a press
+        // while an empty magazine or pack reloads is silent. An empty magazine also plays the fail
+        // callout here: "out_of_heal", "out_of_ammo", "AUTO_MOODGP_reloading".
         if (m_ammoComp && messageValue == 7
             && (m_ammoComp->getMag0Size() == -1
+                || m_ammoComp->getMag0Size() == 0
                 || m_ammoComp->getMaxNrOfMags() == -1)
             && !g_damageDebugLocalPlayer
             && m_radioGLComponent)
@@ -1723,6 +1728,15 @@ void GenericFireArm::doReload()
     if (m_soundComp)     m_soundComp->reload(state);
     if (m_animationComp) m_animationComp->reload(state);
     if (m_targetComp)    m_targetComp->reload(state);
+
+    // [CHOSEN, not recovered] Optional "Radio.reloadMessage": one callout when a reload really
+    // starts (a magazine, or the first shell). Covers automatic reload, the reload key and a press
+    // on an empty magazine, which all come through here.
+    if (m_radioGLComponent
+        && (static_cast<int>(state) == 3 || static_cast<int>(state) == 4))
+    {
+        static_cast<RadioGLComp*>(static_cast<IRadioGLComp*>(m_radioGLComponent))->playReloadMessage();
+    }
 }
 
 // . Draws the weapon: re-arms the 10.0f timer, stamps the deploy-done tick from

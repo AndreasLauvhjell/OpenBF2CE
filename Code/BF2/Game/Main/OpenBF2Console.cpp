@@ -37,6 +37,8 @@
 
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
+#include "../GameServer/CovertReloadPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.covertreloadshout*
+#include "../Objects/CalloutSettings.h"         // [CHOSEN, not recovered] openbf2.sv.callout.*
 
 #include <string>
 #include <vector>
@@ -277,6 +279,30 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// openbf2.sv.covertreloadshout* - [CHOSEN, not recovered] the reload shout policy (Game/GameServer/CovertReloadPolicy.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.covertreloadshout", bool, true, covert_reload::covertReloadPolicy().enabled,
+                              covert_reload::setCovertReloadShout, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.covertreloadshoutfriendlyradius", int, true,
+                              covert_reload::covertReloadPolicy().friendlyRadius,
+                              covert_reload::setCovertReloadRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.covertreloadshoutminfriendlies", int, true,
+                              covert_reload::covertReloadPolicy().minFriendlies,
+                              covert_reload::setCovertReloadMinFriendlies, kOpenBf2ConsoleTag)
+// openbf2.sv.ai.bot.reloadShoutMinInterval <s> - [CHOSEN, not recovered] bots only: seconds between two
+// reload shouts of one bot, default 10, 0 = no extra limit (Game/GameServer/CovertReloadPolicy.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.reloadShoutMinInterval", int, true,
+                              covert_reload::covertReloadPolicy().botMinInterval,
+                              covert_reload::setBotReloadShoutMinInterval, kOpenBf2ConsoleTag)
+// openbf2.sv.callout.* - [CHOSEN, not recovered] bot callout switches (Game/Objects/CalloutSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.reload", bool, true, callout_settings::settings().reload,
+                              callout_settings::setReload, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.reloadLaunchers", bool, true, callout_settings::settings().reloadLaunchers,
+                              callout_settings::setReloadLaunchers, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.packOnlyWhenEmpty", bool, true,
+                              callout_settings::settings().packOnlyWhenEmpty,
+                              callout_settings::setPackOnlyWhenEmpty, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.recharging", bool, true, callout_settings::settings().recharging,
+                              callout_settings::setRecharging, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

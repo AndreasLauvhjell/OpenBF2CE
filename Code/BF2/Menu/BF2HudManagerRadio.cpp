@@ -60,6 +60,7 @@ void BF2HudManager::openRadio(bool alternate)
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
     world::IPlayer* occupant = nullptr;
     m_field1e4 = 0;
+    rememberIncomingGrenade();
     if (local) {
         world::IObject* target;
         if (findSpottedTarget(target, m_field1e8, local->getViewDistance(), true) && target) {

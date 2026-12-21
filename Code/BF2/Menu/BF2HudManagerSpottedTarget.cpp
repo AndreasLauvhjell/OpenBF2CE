@@ -5,6 +5,8 @@
 // [INFERRED] split in the attested BF2HudManager.cpp family. Complete PE755870
 // and every local helper read.
 #include "BF2HudManager.h"
+#include "GrenadeSpotSettings.h"   // [CHOSEN, not recovered] openbf2.spot.grenadeRange
+#include "../Game/Objects/CalloutSettings.h"   // [CHOSEN, not recovered] isLauncherName
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
@@ -18,6 +20,13 @@
 #include "../Game/Utility/Vars.h"
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/ObjectTemplate.h"
+#include "../Game/Objects/Projectiles/IProjectileObject.h"
+#include "../Game/Objects/Projectiles/GenericProjectile.h"
+#include "../Core/System.h" // WorldPref::getTickCount
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <string>
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/ICameraObject.h"
 #include "../Scene/Object/ObjectManager.h"
@@ -341,6 +350,85 @@ bool BF2HudManager::findSpottedTarget(world::IObject*& object, Vec3& position,
         found=true;
     }
     return found;
+}
+// [CHOSEN, not recovered] Grenade spotting. Retail has no such callout; the unused
+// AUTO_MOODGP_incominggrenade voice files give it a use. The comm rose looks for a live grenade near the
+// crosshair when it opens. "Spotted" then shouts the callout to the local team (channel 10: team
+// mates within the message distance hear it, as chat and as 3D voice) and sends no spot event and
+// no team radio message. Projectiles are not in the object grid, so the registry is walked once
+// per rose opening (a few hundred entries).
+namespace {
+bool g_incomingGrenadeFound = false;   // one local human player, one HUD manager
+int  g_incomingGrenadeCallTick = 0;
+bool g_incomingGrenadeCalled = false;
+
+// Hand grenades and launcher rounds by template name; smoke and stun are no threat.
+bool isThreatGrenadeName(std::string name)
+{
+    for (std::string::size_type i = 0; i < name.size(); ++i)
+        name[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[i])));
+    if (name.find("gr_") == std::string::npos && !callout_settings::isLauncherName(name)) return false;
+    return name.find("smoke") == std::string::npos && name.find("flash") == std::string::npos
+        && name.find("stun") == std::string::npos;
+}
+}
+
+void BF2HudManager::rememberIncomingGrenade()
+{
+    const float kRange = static_cast<float>(grenade_spot_settings::grenadeRange());   // openbf2.spot.grenadeRange
+    const float kAimCosine = 0.93f;    // about 21 degrees; a grenade is small and moves fast
+    g_incomingGrenadeFound = false;
+    if (!grenade_spot_settings::grenade()) return;          // openbf2.spot.grenade
+    world::IPlayer* local = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!local || !local->getCamera() || !world::objectManager) return;
+    const Mat4& camera = local->getCamera()->getTransformation(0.0f);
+    const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
+    const std::map<unsigned int, world::IObject*>& objects = world::objectManager->getAllRegisteredObjects();
+    for (std::map<unsigned int, world::IObject*>::const_iterator it = objects.begin(); it != objects.end(); ++it) {
+        world::IObject* object = it->second;
+        if (!object) continue;
+        const world::IObjectTemplate* objectTemplate = object->getTemplate();
+        if (!objectTemplate || objectTemplate->getClassID() != world::CID_GenericProjectileTemplate) continue;
+        const Vec3 position = object->getAbsolutePosition();
+        const float dx = position.x - eye.x, dy = position.y - eye.y, dz = position.z - eye.z;
+        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (object->isObjectDestroyed()) continue;
+        if (!isThreatGrenadeName(objectTemplate->getName())) continue;
+        if (distance > kRange) continue;
+        void* face = object->queryInterface(world::IID_IProjectileObject);
+        bool own = false;
+        if (face) {
+            world::GenericProjectile* projectile = static_cast<world::GenericProjectile*>(
+                static_cast<world::IProjectileObject*>(face));
+            own = projectile->getPlayer() == local;
+        }
+        // openbf2.spot.ownGrenade and openbf2.spot.grenadeLaunchers.
+        if (!grenade_spot_settings::grenadeLaunchers() && callout_settings::isLauncherName(objectTemplate->getName()))
+            continue;
+        if (own && !grenade_spot_settings::ownGrenade()) continue;
+        if (!face) continue;
+        if (!isWithinAimThreshold(object, kAimCosine)) continue;
+        g_incomingGrenadeFound = true;
+        return;
+    }
+}
+
+// True when the grenade callout replaced the normal spot message (also while it waits out the
+// cooldown, so a repeated press does not turn into a normal spot).
+bool BF2HudManager::sendIncomingGrenade()
+{
+    if (!g_incomingGrenadeFound) return false;
+    g_incomingGrenadeFound = false;
+    world::IPlayer* local = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!local) return true;
+    const int kMinTicks = 90;          // 3 s at 30 ticks/s; the distance is absolute (replays)
+    const int now = static_cast<int>(WorldPref::getTickCount());
+    if (g_incomingGrenadeCalled && std::abs(now - g_incomingGrenadeCallTick) < kMinTicks) return true;
+    g_incomingGrenadeCalled = true;
+    g_incomingGrenadeCallTick = now;
+    // AUTO_ messages are outside the radio spam filter.
+    game->radioMessage(TCLocalTeam, "AUTO_MOODGP_incominggrenade", local, local->getId(), true, true);
+    return true;
 }
 } } }
 #endif

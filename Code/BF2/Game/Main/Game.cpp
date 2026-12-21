@@ -714,6 +714,13 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
         }
     }
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] Your own spot callout is shouted in your clean voice, not heard as the
+    // filtered radio file. Only your own playback changes; what others hear stays as it was.
+    if (speechId < 0 && sender && senderIsLocal)
+        speechId = messages->playOwnSpotVoice(team, messageId, voiceId);
+#endif
+
     if (speechId < 0)
     {
         if (useDefaultFilter)
