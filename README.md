@@ -2,6 +2,49 @@
 
 Modern menu docs: [modding tutorial](docs/modern-menu-modding.md) · [menu README](Code/BF2/Menu/Modern/README.md)
 
+## Key facts / Quick start
+
+### HOT RELOAD: save the file, see the change
+
+- **Loose page files reload live.** Save a `.rml` or `.rcss` file and the menu shows it in about 1 second.
+- No restart. No build. Only for loose files (not for a zip).
+- Zip files need a game restart. `openbf2.menu.zipOnly 1` turns hot reload off.
+
+Try it in 3 steps:
+1. Start the game with `openbf2.menu.modern 1` and open `<game folder>/mods/<mod>/ModernMenu/menu.rcss`
+   (copy it from `ModernMenu/` beside `BF2.exe` first) in a text editor.
+2. Change a colour, for example `#fcc425` to `#ff0000`, and save.
+3. Look at the game: the colour has changed. Nothing else to do.
+
+### Where the files are
+
+| What | Where |
+|---|---|
+| Source in the repo (edit and commit these) | `Code/BF2/Menu/Modern/pages/` |
+| Made by the build, loose | `bin_client/ModernMenu/` beside `BF2.exe` |
+| Made by the build, zip | `bin_client/modern_menu_client.zip` (files at the zip root) |
+| Your own loose files (per mod) | `mods/<mod>/ModernMenu/` |
+| Your own zip (per mod) | `mods/<mod>/modern_menu_client.zip` and this line in the mod's `ClientArchives.con`: `fileManager.mountArchive modern_menu_client.zip ModernMenu` |
+
+```
+<game folder>/
+  BF2.exe                       (bin_client/)
+  ModernMenu/                   default pages, loose, hot reload
+  modern_menu_client.zip        the same pages, zipped
+  mods/<mod>/
+    ModernMenu/                 your loose pages, hot reload (wins over everything)
+      mainmenu.rml  loading.rml  endofround.rml  menu.rcss
+    modern_menu_client.zip      or your zipped pages (mounted in ClientArchives.con)
+    ClientArchives.con
+    settings/openbf2-clientsettings.con
+```
+
+### Zip or loose folder: your choice
+
+- Both work. Use one or both.
+- A loose file wins over the same file in the zip, file by file.
+- A mod owner who wants zip only sets `openbf2.menu.zipOnly 1`.
+
 ## Branch: experimental/ce/feature/menu-rmlgui-rewrite
 
 This branch is an experiment. It is based on the kr4uzi fork and needs no other branch. It draws the
@@ -13,10 +56,7 @@ Turn it on with `openbf2.menu.modern 1` (default 0 = Flash menu) in
 `mods/<mod>/settings/openbf2-clientsettings.con` or in the console.
 Other switches: `openbf2.menu.zipOnly` (read the pages only from a mounted zip), `openbf2.menu.leaderboardScroll`,
 `openbf2.menu.openDelay`, `openbf2.menu.closeDelay` (the menu opens without the retail 2 s and 3 s waits)
-and `openbf2.menu.creditsPhotoSeconds`. **Where the pages are:** source `Code/BF2/Menu/Modern/pages/`; in the game loose in `mods/<mod>/ModernMenu/` or in
-`ModernMenu/` beside `BF2.exe`, or in `modern_menu_client.zip` (mounted in `ClientArchives.con`). Zip or open folder
-is your choice. **Loose files hot reload**: save the file and the menu changes within about a second.
-Status: tested outside the game with scripted user journeys; not
+and `openbf2.menu.creditsPhotoSeconds`. Status: tested outside the game with scripted user journeys; not
 yet fully tested in a running game.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

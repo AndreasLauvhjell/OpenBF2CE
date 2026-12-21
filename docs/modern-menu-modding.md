@@ -1,26 +1,53 @@
 # Modding the modern menu
 
+## Key facts / Quick start
+
+### HOT RELOAD: save the file, see the change
+
+- **Loose page files reload live.** Save a `.rml` or `.rcss` file and the menu shows it in about 1 second.
+- No restart. No build. Only for loose files (not for a zip).
+- Zip files need a game restart. `openbf2.menu.zipOnly 1` turns hot reload off.
+
+Try it in 3 steps:
+1. Start the game with `openbf2.menu.modern 1` and open `<game folder>/mods/<mod>/ModernMenu/menu.rcss`
+   (copy it from `ModernMenu/` beside `BF2.exe` first) in a text editor.
+2. Change a colour, for example `#fcc425` to `#ff0000`, and save.
+3. Look at the game: the colour has changed. Nothing else to do.
+
+### Where the files are
+
+| What | Where |
+|---|---|
+| Source in the repo (edit and commit these) | `Code/BF2/Menu/Modern/pages/` |
+| Made by the build, loose | `bin_client/ModernMenu/` beside `BF2.exe` |
+| Made by the build, zip | `bin_client/modern_menu_client.zip` (files at the zip root) |
+| Your own loose files (per mod) | `mods/<mod>/ModernMenu/` |
+| Your own zip (per mod) | `mods/<mod>/modern_menu_client.zip` and this line in the mod's `ClientArchives.con`: `fileManager.mountArchive modern_menu_client.zip ModernMenu` |
+
+```
+<game folder>/
+  BF2.exe                       (bin_client/)
+  ModernMenu/                   default pages, loose, hot reload
+  modern_menu_client.zip        the same pages, zipped
+  mods/<mod>/
+    ModernMenu/                 your loose pages, hot reload (wins over everything)
+      mainmenu.rml  loading.rml  endofround.rml  menu.rcss
+    modern_menu_client.zip      or your zipped pages (mounted in ClientArchives.con)
+    ClientArchives.con
+    settings/openbf2-clientsettings.con
+```
+
+### Zip or loose folder: your choice
+
+- Both work. Use one or both.
+- A loose file wins over the same file in the zip, file by file.
+- A mod owner who wants zip only sets `openbf2.menu.zipOnly 1`.
+
+
 This guide is for mod makers. You need a text editor. You do not need a compiler.
 
 Status: the modern menu is new. It was tested outside the game, with an offscreen test program. It was
 not yet verified in a running game.
-
-## Where the files are (read this first)
-
-| What | Where |
-|---|---|
-| The menu pages in the source (the files you edit and commit) | `Code/BF2/Menu/Modern/pages/` : `mainmenu.rml`, `loading.rml`, `endofround.rml`, `menu.rcss` |
-| Pages the game uses, loose, for one mod (**hot reload**) | `<game folder>/mods/<mod>/ModernMenu/` |
-| Pages the game uses, loose, for all mods (**hot reload**) | `ModernMenu/` beside `BF2.exe` (the build copies them there) |
-| Pages in a zip | `modern_menu_client.zip`, made by the build beside `BF2.exe`. Files sit at the zip root |
-| The line that mounts the zip | `fileManager.mountArchive modern_menu_client.zip ModernMenu` in the mod's `ClientArchives.con` |
-
-**Zip or open folder is your choice.** Both work. You do not need the zip. You can also use both:
-a loose file always wins over the same file in the zip. A mod owner who wants zip only sets
-`openbf2.menu.zipOnly 1`.
-
-**Hot reload.** Pages that lie open (loose) reload live. Save the file and the game shows the change
-within about one second. You do not restart and you do not build. Zip files do not reload: restart the game.
 
 ## 1. What it is, and how to switch it on
 
