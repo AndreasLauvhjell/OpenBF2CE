@@ -82,6 +82,7 @@ public:
     Value evaluate(const Value&) const;
     std::vector<float> evaluate(const Program&,std::vector<float> output={}) const;
     Registers mapConstants(const Shader&) const;
+    void mapConstantsInto(const Shader&,Registers&) const; // reuses the vectors of `regs` (the draw path keeps one scratch per thread)
     // Packs MojoShader's dense MSL buffer(0) float4/int4/bool arrays, in reflection order.
     Bytes packConstants(const Shader&,const Registers&) const;
 private:

@@ -144,6 +144,7 @@ struct VertexDraw { float halfPixel[2]; float pad[2]; float clip[6][4]; };
 
 VertexShader* Device::createVertex(const bf2fx::Bytes& code)
 {
+    D9_DEVICE_LOCK();
     VertexShader* v = new VertexShader;
     v->code = code;
     v->shader = gpu_->createShader(bf2rhi::Stage::Vertex, code.data(), code.size());
@@ -173,6 +174,7 @@ VertexShader* Device::createVertex(const bf2fx::Bytes& code)
 
 PixelShader* Device::createPixel(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source)
 {
+    D9_DEVICE_LOCK();
     PixelShader* p = new PixelShader;
     p->code = code;
     p->source = std::move(source);
@@ -183,6 +185,7 @@ PixelShader* Device::createPixel(const bf2fx::Bytes& code, std::shared_ptr<const
 // kept for pixel shaders, registered in compiledSources().
 HRESULT Device::CreateVertexShader(const DWORD* function, IDirect3DVertexShader9** out)
 {
+    D9_DEVICE_LOCK();
     if (!function || !out) return D3DERR_INVALIDCALL;
     bf2fx::Bytes code;
     std::shared_ptr<const bf2gfx11::PixelSource> source;
@@ -196,6 +199,7 @@ HRESULT Device::CreateVertexShader(const DWORD* function, IDirect3DVertexShader9
 
 HRESULT Device::CreatePixelShader(const DWORD* function, IDirect3DPixelShader9** out)
 {
+    D9_DEVICE_LOCK();
     if (!function || !out) return D3DERR_INVALIDCALL;
     bf2fx::Bytes code;
     std::shared_ptr<const bf2gfx11::PixelSource> source;
@@ -209,6 +213,7 @@ HRESULT Device::CreatePixelShader(const DWORD* function, IDirect3DPixelShader9**
 
 HRESULT Device::SetVertexShader(IDirect3DVertexShader9* shader)
 {
+    D9_DEVICE_LOCK();
     touch(state.vertexShader);
     bindHeld(state.vertexShader, static_cast<VertexShader*>(shader));
     return D3D_OK;
@@ -216,6 +221,7 @@ HRESULT Device::SetVertexShader(IDirect3DVertexShader9* shader)
 
 HRESULT Device::GetVertexShader(IDirect3DVertexShader9** out)
 {
+    D9_DEVICE_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
     *out = state.vertexShader;
     if (*out) (*out)->AddRef();
@@ -224,6 +230,7 @@ HRESULT Device::GetVertexShader(IDirect3DVertexShader9** out)
 
 HRESULT Device::SetPixelShader(IDirect3DPixelShader9* shader)
 {
+    D9_DEVICE_LOCK();
     touch(state.pixelShader);
     bindHeld(state.pixelShader, static_cast<PixelShader*>(shader));
     return D3D_OK;
@@ -231,6 +238,7 @@ HRESULT Device::SetPixelShader(IDirect3DPixelShader9* shader)
 
 HRESULT Device::GetPixelShader(IDirect3DPixelShader9** out)
 {
+    D9_DEVICE_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
     *out = state.pixelShader;
     if (*out) (*out)->AddRef();
@@ -259,6 +267,7 @@ HRESULT VertexDeclaration::GetDevice(IDirect3DDevice9** out)
 
 HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDirect3DVertexDeclaration9** out)
 {
+    D9_DEVICE_LOCK();
     if (!elements || !out) return D3DERR_INVALIDCALL;
     VertexDeclaration* d = new VertexDeclaration;
     d->device = this;
@@ -269,6 +278,7 @@ HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDire
 
 HRESULT Device::SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration)
 {
+    D9_DEVICE_LOCK();
     touch(state.declaration);
     touch(state.fvf);
     bindHeld(state.declaration, static_cast<VertexDeclaration*>(declaration));
@@ -278,6 +288,7 @@ HRESULT Device::SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration)
 
 HRESULT Device::GetVertexDeclaration(IDirect3DVertexDeclaration9** out)
 {
+    D9_DEVICE_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
     *out = state.declaration;
     if (*out) (*out)->AddRef();
@@ -286,6 +297,7 @@ HRESULT Device::GetVertexDeclaration(IDirect3DVertexDeclaration9** out)
 
 VertexDeclaration* Device::declarationForFvf(DWORD fvf)
 {
+    D9_DEVICE_LOCK();
     auto& d = fvfDeclarations_[std::to_string(fvf)];
     if (!d) {
         d.reset(new VertexDeclaration);
@@ -297,6 +309,7 @@ VertexDeclaration* Device::declarationForFvf(DWORD fvf)
 
 HRESULT Device::SetFVF(DWORD fvf)
 {
+    D9_DEVICE_LOCK();
     if (!fvf) return D3D_OK;
     touch(state.declaration);
     touch(state.fvf);
@@ -307,6 +320,7 @@ HRESULT Device::SetFVF(DWORD fvf)
 
 bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset)
 {
+    D9_DEVICE_LOCK();
     const int i = kind == bf2rhi::BufferKind::Vertex ? 0 : 1;
     uint32_t at = (scratchUsed_[i] + 15) & ~15u;
     bool discard = false;
@@ -330,6 +344,7 @@ bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uin
 
 bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
 {
+    D9_DEVICE_LOCK();
     std::string key(reinterpret_cast<const char*>(s), sizeof s);
     auto& out = samplers_[key];
     if (out) return out;
@@ -381,6 +396,7 @@ unsigned long long perfNow()
 
 PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post)
 {
+    D9_DEVICE_LOCK();
     // one key per draw: build it in a reused buffer, not in fresh strings
     static thread_local std::string key;
     key.assign(vertex.layout);
@@ -442,6 +458,7 @@ template<class T> void append(std::string& key, const T& v)
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
 bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf)
 {
+    D9_DEVICE_LOCK();
     {   // [TEMP dx thread] which threads draw on this device (BF2_DX_THREADLOG), RETIRE-WHEN the overlapped draw is safe
         static const bool threadLog = std::getenv("BF2_DX_THREADLOG") != nullptr;
         if (threadLog) {
@@ -713,6 +730,7 @@ std::vector<uint32_t> fanIndices(UINT primitives)
 
 void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<uint8_t>& out)
 {
+    D9_DEVICE_LOCK();
     const BufferData& data = state.streams[i]->data;
     const uint32_t stride = state.streamStride[i];
     const uint32_t target = convertedStride_[i];
@@ -742,6 +760,7 @@ void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<u
 // scratch ring. Possible when it is the only stream. `shift` is the first vertex the draw no longer has to skip.
 bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift)
 {
+    D9_DEVICE_LOCK();
     bool any = false;
     for (uint32_t i = 0; i < kStreams; ++i) any = any || (state.streams[i] && !converted_[i].empty());
     if (!any || !vertexCount) return false;
@@ -785,6 +804,7 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
 
 void Device::bindVertexStream(uint32_t i)
 {
+    D9_DEVICE_LOCK();
     VertexBuffer* vb = state.streams[i];
     if (!vb) return;
     const uint32_t stride = state.streamStride[i];
@@ -823,6 +843,7 @@ void Device::bindVertexStream(uint32_t i)
 
 HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
 {
+    D9_DEVICE_LOCK();
     if (!primitives) return D3DERR_INVALIDCALL;
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
     uint32_t shift = 0;
@@ -843,6 +864,7 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
 
 HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVertex, UINT numVertices, UINT startIndex, UINT primitives)
 {
+    D9_DEVICE_LOCK();
     if (!primitives || !state.indices) { ++perfStats().dropIndices; return D3DERR_INVALIDCALL; }
     if (type == D3DPT_TRIANGLEFAN) {
         stub("IDirect3DDevice9::DrawIndexedPrimitive (triangle fan)");
@@ -872,6 +894,7 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
 
 HRESULT Device::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitives, const void* data, UINT stride)
 {
+    D9_DEVICE_LOCK();
     if (!primitives || !data || !stride) return D3DERR_INVALIDCALL;
     const uint32_t count = vertexCount(type, primitives);
     // D3D9 unbinds stream 0 after a user pointer draw
@@ -897,6 +920,7 @@ HRESULT Device::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitives, const vo
 HRESULT Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT minVertex, UINT vertices, UINT primitives,
                                        const void* indices, D3DFORMAT format, const void* data, UINT stride)
 {
+    D9_DEVICE_LOCK();
     if (!primitives || !data || !indices || !stride || type == D3DPT_TRIANGLEFAN) return D3DERR_INVALIDCALL;
     const uint32_t count = vertexCount(type, primitives);
     const bool wide = format == D3DFMT_INDEX32;

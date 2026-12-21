@@ -24,6 +24,8 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
 // the buffer, count = bytes, constant = first register in Registers::f.
 std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers);
+// Same, into `out` (its capacity is reused; the draw path packs once per draw).
+void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers, std::vector<uint8_t>& out);
 
 // Everything needed to compile a pixel shader again for another vertex shader or post process.
 struct PixelSource {

@@ -347,9 +347,16 @@ bool Sm5Backend::reflect(bf2fx::Shader& shader, const std::vector<bf2fx::Sampler
 
 std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers)
 {
+    std::vector<uint8_t> out;
+    packConstantBuffer(shader, registers, out);
+    return out;
+}
+
+void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers, std::vector<uint8_t>& out)
+{
     uint32_t size = 0;
     for (const bf2fx::Uniform& u : shader.uniforms) size = std::max(size, u.index + u.count);
-    std::vector<uint8_t> out((size + 15) & ~15u);
+    out.assign((size + 15) & ~15u, 0);
     for (const bf2fx::Uniform& u : shader.uniforms) {
         for (uint32_t at = 0; at + 4 <= u.count; at += 4) {
             const size_t source = static_cast<size_t>(u.constant) * 4 + at / 4;
@@ -365,7 +372,6 @@ std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::
             std::memcpy(out.data() + u.index + at, &bits, 4);
         }
     }
-    return out;
 }
 
 } // namespace bf2gfx11

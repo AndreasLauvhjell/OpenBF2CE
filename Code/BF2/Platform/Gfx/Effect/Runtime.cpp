@@ -341,7 +341,10 @@ const std::vector<Handle>& Runtime::handlesOf(const Shader& shader) const {
     return bindingHandles_.emplace(&shader,std::move(handles)).first->second;
 }
 Registers Runtime::mapConstants(const Shader& shader) const {
-    Registers regs;
+    Registers regs;mapConstantsInto(shader,regs);return regs;
+}
+void Runtime::mapConstantsInto(const Shader& shader,Registers& regs) const {
+    regs.f.clear();regs.i.clear();regs.b.clear();regs.knownF.clear();regs.knownI.clear();regs.knownB.clear();
     const auto& handles=handlesOf(shader);
     for(size_t bi=0;bi<shader.bindings.size();++bi) if(shader.bindings[bi].set!=3) {
         const auto& b=shader.bindings[bi];
@@ -360,7 +363,7 @@ Registers Runtime::mapConstants(const Shader& shader) const {
         if(kind==Float) {regs.f.resize(std::max(regs.f.size(),index+4));regs.knownF.resize(regs.f.size());for(size_t i=0;i<4;++i){regs.f[index+i]=bits<float>(c.value.words.at(i));regs.knownF[index+i]=1;}}
         else if(kind==Int) {regs.i.resize(std::max(regs.i.size(),index+4));regs.knownI.resize(regs.i.size());for(size_t i=0;i<4;++i){regs.i[index+i]=bits<int32_t>(c.value.words.at(i));regs.knownI[index+i]=1;}}
         else {regs.b.resize(std::max(regs.b.size(),index+1));regs.knownB.resize(regs.b.size());regs.b[index]=c.value.words.at(0)!=0;regs.knownB[index]=1;}
-    } return regs;
+    }
 }
 Bytes Runtime::packConstants(const Shader& shader,const Registers& regs) const {
     Bytes packed;size_t alignment=1;
@@ -517,7 +520,9 @@ bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks) c
         else callbacks.state(state.id,state.index,v);
     }
     for(auto* shader:shaders) {
-        callbacks.constants(*shader,mapConstants(*shader));
+        static thread_local Registers scratch; // the register vectors keep their capacity from draw to draw
+        mapConstantsInto(*shader,scratch);
+        callbacks.constants(*shader,scratch);
         const auto& handles=handlesOf(*shader);
         for(size_t bi=0;bi<shader->bindings.size();++bi) if(shader->bindings[bi].set==3) {
             const auto& b=shader->bindings[bi];

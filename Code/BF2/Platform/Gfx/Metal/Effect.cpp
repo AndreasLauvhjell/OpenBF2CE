@@ -1327,15 +1327,16 @@ public:
         // SM5 constants live in a constant buffer per shader, not in the device registers.
         const auto object = shaders.find(shader.object);
         if (recording || object == shaders.end() || !object->second) return;
-        std::vector<std::uint8_t> packed = bf2gfx11::packConstantBuffer(shader, r.f);
+        static thread_local std::vector<std::uint8_t> packed; // swapped with the shader's buffer: no allocation per draw
+        bf2gfx11::packConstantBuffer(shader, r.f, packed);
         if (packed.empty()) return; // an asm block reads the device registers
         if (vertex) {
             auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
-            target->constants = std::move(packed);
+            target->constants.swap(packed);
             target->effectConstants = true;
         } else {
             auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
-            target->constants = std::move(packed);
+            target->constants.swap(packed);
             target->effectConstants = true;
         }
         return;

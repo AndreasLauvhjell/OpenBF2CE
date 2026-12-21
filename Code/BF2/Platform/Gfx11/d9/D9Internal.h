@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #include <map>
+#include <mutex>
 #include <string>
 #include <d3d9.h>
 #include "../../../../RendDX9Abi/D3dx9Fallback.h"
@@ -20,6 +21,11 @@
 namespace bf2d9 {
 
 void log(const char* format, ...);
+
+// D3DCREATE_MULTITHREADED semantics: one lock per process for every device and resource call. With openbf2.mt.render above 2 the draw
+// runs on the render thread while the game thread creates and locks resources, and the layer's command list is not thread safe.
+std::recursive_mutex& deviceMutex();
+#define D9_DEVICE_LOCK() std::lock_guard<std::recursive_mutex> d9DeviceLock_(::bf2d9::deviceMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
 struct PerfStats {

@@ -176,6 +176,7 @@ bool Image::download(uint32_t sub)
 
 HRESULT Image::lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags)
 {
+    D9_DEVICE_LOCK();
     if (!out || face >= faces || level >= levels || locked) return D3DERR_INVALIDCALL;
     const uint32_t sub = face * levels + level;
     Level& l = data[sub];
@@ -198,6 +199,7 @@ HRESULT Image::lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RE
 
 HRESULT Image::unlock(uint32_t face, uint32_t level)
 {
+    D9_DEVICE_LOCK();
     if (!locked || lockSub != face * levels + level) return D3DERR_INVALIDCALL;
     locked = false;
     if (!(lockFlags & D3DLOCK_READONLY)) upload(lockSub, &lockRect);
@@ -305,6 +307,7 @@ HRESULT VolumeTexture::GetLevelDesc(UINT level, D3DVOLUME_DESC* out)
 
 HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box, DWORD flags)
 {
+    D9_DEVICE_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
     D3DLOCKED_RECT rect;
     const HRESULT hr = base.image->lock(0, level, &rect, nullptr, flags);
@@ -326,6 +329,7 @@ HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box
 
 HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 {
+    D9_DEVICE_LOCK();
     if (!out || offset > memory.size()) return D3DERR_INVALIDCALL;
     if (!size) size = static_cast<UINT>(memory.size()) - offset;
     if (static_cast<size_t>(offset) + size > memory.size()) return D3DERR_INVALIDCALL;
@@ -346,6 +350,7 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 
 HRESULT BufferData::unlock()
 {
+    D9_DEVICE_LOCK();
     if (!locks) return D3DERR_INVALIDCALL;
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
