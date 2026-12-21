@@ -17,4 +17,4 @@ Retail plays blood and flinch for your own hits at once, tested against the sold
 - The default of `openbf2.sv.latencyCompPingFactor` (0.5 retail, 0 openbf2 profile) comes from the net tuning note and was not checked in code here **(unverified)**.
 - Not run against a retail client or a retail server.
 
-**Merge notes.** This branch adds `Game/Common/OpenBF2Channel.*` (the channel 7 handshake). `rf/improvement/finer-mouse-steps` and `rf/improvement/tickrate` add the same files; merge `rf/improvement/tickrate` first (it owns the handshake) and solve the overlap by hand. `bf2cebase` and `bf2cebase-test` have that merge. The standalone branch carries `rf/improvement/client-console-object` as its first commit.
+**Merge notes.** This branch adds `Game/Common/OpenBF2Channel.*` (the channel 7 handshake). `base/rf/improvement/finer-mouse-steps` and `rf/improvement/tickrate` add the same files; merge `rf/improvement/tickrate` first (it owns the handshake) and solve the overlap by hand. `bf2cebase` and `bf2cebase-test` have that merge. The standalone branch carries `base/rf/improvement/client-console-object` as its first commit.
