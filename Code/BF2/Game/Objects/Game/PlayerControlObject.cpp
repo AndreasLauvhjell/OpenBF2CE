@@ -1667,9 +1667,7 @@ void PlayerControlObject::regulateInput(io::PlayerInput& playerInput, float delt
             // weights it with regulate*.y, tuned at 30 Hz (the term is speed x 30 there). Off 30 Hz the
             // factor is held at its 30 Hz value (1 / deltaTime x 30 / rate), as RotationalBundle::updateRegulate
             // does; unscaled it grew by rate / 30 and the vehicle regulation (DPV camera shake) with it.
-            float inverseDeltaTime = 1.0f / deltaTime;
-            if (!tickrate::isRetailRate())
-                inverseDeltaTime *= tickrate::retailTickScale();
+            const float inverseDeltaTime = tickrate::retailInverseDeltaTime(deltaTime);
             const Vec3 rotationalSpeedPerDelta = {
                 rotationalSpeed.x * inverseDeltaTime,
                 rotationalSpeed.y * inverseDeltaTime,
@@ -1766,12 +1764,12 @@ void PlayerControlObject::regulateInput(io::PlayerInput& playerInput, float delt
                 // (RotationalBundle, EngineBase) read it as a level times rate / 30 (MouseTickScale.h). The
                 // regulation is a level: it is compared as one and written back divided by that scale, so
                 // the part reads exactly the regulated level. 1.0f at 30 Hz and for every other input.
-                const float levelScale = io::mousetick::mouseLookScale(static_cast<io::PlayerInputMap>(inputIds[axis]), false);
-                const float currentLevel = current[axis] * levelScale;
+                const io::PlayerInputMap inputId = static_cast<io::PlayerInputMap>(inputIds[axis]);
+                const float currentLevel = io::mousetick::axisToLevel(inputId, current[axis]);
                 if ((currentLevel > regulated[axis] && currentLevel <= 0.0f) ||
                     (regulated[axis] > currentLevel && currentLevel >= 0.0f))
                 {
-                    current[axis] = regulated[axis] / levelScale;
+                    current[axis] = io::mousetick::levelToAxis(inputId, regulated[axis]);
                 }
                 playerInput.setInput(static_cast<io::PlayerInputMap>(inputIds[axis]), current[axis]);
             }

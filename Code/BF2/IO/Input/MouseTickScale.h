@@ -52,6 +52,14 @@ inline float mouseLookScale(PlayerInputMap map, bool aiPlayer)
     return tickrate::retailTickAmountScale();
 }
 
+// [CHOSEN, not recovered] A LEVEL (a regulation, an auto input) that code writes into a PlayerInput axis. A
+// mouse-look axis holds one tick's counts and the readers multiply it by mouseLookScale, so the level is
+// written divided by that scale and the reader sees exactly the level. The two helpers are the pair to
+// use for every non-mouse value that goes into a mouse axis (RotationalBundle::preHandlePlayerInput,
+// PlayerControlObject::regulateInput); 1.0f at 30 Hz and for every other input.
+inline float axisToLevel(PlayerInputMap map, float axisValue)  { return axisValue * mouseLookScale(map, false); }
+inline float levelToAxis(PlayerInputMap map, float level)      { return level / mouseLookScale(map, false); }
+
 
 // [CHOSEN, not recovered] Spreading one frame's mouse movement over its ticks.
 //

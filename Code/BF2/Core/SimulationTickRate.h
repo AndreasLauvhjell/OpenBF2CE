@@ -116,6 +116,17 @@ inline float retailTickAmountScale()
     return isRetailRate() ? 1.0f : state().ticksPerSecondF / kRetailTicksPerSecondF;
 }
 
+/// [CHOSEN, not recovered] 1 / deltaTime as retail code uses it to turn a per-tick change into a
+/// rate (rotational speed -> acceleration), weighted by data tuned at 30 Hz (regulate*.y). Held at its
+/// 30 Hz value off retail rate (1 / deltaTime x 30 / rate): that is what the term is per second at 30 Hz.
+/// Exactly 1.0f / deltaTime at 30 Hz. Used by RotationalBundle::updateRegulate and
+/// PlayerControlObject::regulateInput (the Windows/generic code; the x87 code multiplies by retailTickScale()).
+inline float retailInverseDeltaTime(float deltaTime)
+{
+    const float inverse = 1.0f / deltaTime;
+    return isRetailRate() ? inverse : inverse * retailTickScale();
+}
+
 /// A tick count that retail code or data counts at 30 Hz, converted to the same time at the
 /// current rate (truncating). Identity at 30 Hz. Only for counts that mean a span of time.
 inline int scaledRetailTicks(int retailTicks)
