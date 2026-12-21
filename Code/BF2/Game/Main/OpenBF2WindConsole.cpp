@@ -5,6 +5,7 @@
 #include "../../Physics/PhysicsWind.h"
 #include "../../Physics/WaterTime.h"
 #include "../../Physics/WaterWaves.h"
+#include "../../Physics/WaterFlow.h"
 
 namespace dice {
 namespace hfe {
@@ -46,6 +47,33 @@ float getWaveMinWind() { return world::water_waves::minWind(); }
 void  setWaveMinWind(float v) { world::water_waves::setMinWind(v); }
 float getWaveShoreDepth() { return world::water_waves::shoreDepth(); }
 void  setWaveShoreDepth(float v) { world::water_waves::setShoreDepth(v); }
+bool  getFlow() { return world::water_flow::enabled(); }
+void  setFlow(bool v) { world::water_flow::setEnabled(v); }
+float getFlowMax() { return world::water_flow::flowMax(); }
+void  setFlowMax(float v) { world::water_flow::setFlowMax(v); }
+float getFlowScaleVehicle() { return world::water_flow::scale(world::water_flow::ConsumerVehicle); }
+void  setFlowScaleVehicle(float v) { world::water_flow::setScale(world::water_flow::ConsumerVehicle, v); }
+float getFlowScaleSoldier() { return world::water_flow::scale(world::water_flow::ConsumerSoldier); }
+void  setFlowScaleSoldier(float v) { world::water_flow::setScale(world::water_flow::ConsumerSoldier, v); }
+float getFlowScaleOther() { return world::water_flow::scale(world::water_flow::ConsumerOther); }
+void  setFlowScaleOther(float v) { world::water_flow::setScale(world::water_flow::ConsumerOther, v); }
+float getFlowRelax() { return world::water_flow::relax(); }
+void  setFlowRelax(float v) { world::water_flow::setRelax(v); }
+float getFlowMaxAccel() { return world::water_flow::maxAcceleration(); }
+void  setFlowMaxAccel(float v) { world::water_flow::setMaxAcceleration(v); }
+float getFlowWake() { return world::water_flow::wakeSpeed(); }
+void  setFlowWake(float v) { world::water_flow::setWakeSpeed(v); }
+float getFlowPulse() { return world::water_flow::pulse(); }
+void  setFlowPulse(float v) { world::water_flow::setPulse(v); }
+void  flowAddRiver(float cx, float cz, float halfLength, float halfWidth, float yaw, float speed)
+{
+    world::water_flow::addRiver(cx, cz, halfLength, halfWidth, yaw, speed);
+}
+void  flowAddFall(float cx, float cz, float radius, float speed, float sink)
+{
+    world::water_flow::addFall(cx, cz, radius, speed, sink);
+}
+void  flowClear() { world::water_flow::clear(); }
 float getOtherScale() { return world::physics_wind::consumerScale(world::physics_wind::ConsumerOther); }
 void  setOtherScale(float v) { world::physics_wind::setConsumerScale(world::physics_wind::ConsumerOther, v); }
 } // namespace
@@ -123,6 +151,53 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.wavesMinWind", float, true, getWaveMinWind(
 // openbf2.water.wavesShoreDepth <m>
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.wavesShoreDepth", float, true, getWaveShoreDepth(), setWaveShoreDepth,
                               kWindConsoleTag)
+
+// Water currents and waterfall push in physics (boats, floaters, wading soldiers). 0 = no current (retail, default).
+// The flow comes only from the volumes added below; with no volume nothing happens. Same values and the same
+// volumes (same order) must be set on the server and on every client.
+// openbf2.water.flow <0|1>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flow", bool, true, getFlow(), setFlow, kWindConsoleTag)
+// Cap of the flow speed in m/s, 0..10. Default 3.
+// openbf2.water.flowMax <m/s>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowMax", float, true, getFlowMax(), setFlowMax, kWindConsoleTag)
+// Factor on the push per kind of body, 0..4. Boats and floaters 1, soldiers 0.3, other 1.
+// openbf2.water.flowScaleVehicle <factor>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowScaleVehicle", float, true, getFlowScaleVehicle(), setFlowScaleVehicle,
+                              kWindConsoleTag)
+// openbf2.water.flowScaleSoldier <factor>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowScaleSoldier", float, true, getFlowScaleSoldier(), setFlowScaleSoldier,
+                              kWindConsoleTag)
+// openbf2.water.flowScaleOther <factor>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowScaleOther", float, true, getFlowScaleOther(), setFlowScaleOther,
+                              kWindConsoleTag)
+// Strength of the pull toward the water velocity, per second, 0..4. Default 0.8 (a body reaches 63 % of the
+// current speed in about 1.25 s).
+// openbf2.water.flowRelax <1/s>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowRelax", float, true, getFlowRelax(), setFlowRelax, kWindConsoleTag)
+// Upper bound of the push in m/s^2, 0..10. Default 3.
+// openbf2.water.flowMaxAccel <m/s^2>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowMaxAccel", float, true, getFlowMaxAccel(), setFlowMaxAccel, kWindConsoleTag)
+// Flow speed in m/s that wakes a sleeping floater sitting in the current, 0..5. Default 0.3.
+// openbf2.water.flowWakeSpeed <m/s>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowWakeSpeed", float, true, getFlowWake(), setFlowWake, kWindConsoleTag)
+// Relative breathing of the current around its mean (15 s period, phase from the shared tick), 0..0.5. Default 0.1.
+// openbf2.water.flowPulse <0..0.5>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowPulse", float, true, getFlowPulse(), setFlowPulse, kWindConsoleTag)
+
+// Adds a river segment: centre x z, half length along the flow, half width, yaw in degrees (0 = +x, 90 = +z), speed
+// in m/s at mid-stream (default 2). At most 32 volumes. Not stored in the level: put the lines in a .con that
+// the server and every client run.
+// openbf2.waterFlowAdd <cx> <cz> <halfLength> <halfWidth> <yawDegrees> [speed]
+BF2_CONSOLE_METHOD_5_6_ACTIVE(waterFlowAdd, flowAddRiver, true, float, float, float, float, float, float, 2.0f,
+                              kWindConsoleTag)
+// Adds a waterfall plunge pool: centre x z, radius, outflow speed in m/s at the centre, optional sink in m/s^2
+// (downward pull inside 0.4 radius, default 4).
+// openbf2.waterFlowAddFall <cx> <cz> <radius> <speed> [sink]
+BF2_CONSOLE_METHOD_4_5_ACTIVE(waterFlowAddFall, flowAddFall, true, float, float, float, float, float, 4.0f,
+                              kWindConsoleTag)
+// Removes all flow volumes.
+// openbf2.waterFlowClear
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(waterFlowClear, flowClear, true, kWindConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2WindConsoleObjects()

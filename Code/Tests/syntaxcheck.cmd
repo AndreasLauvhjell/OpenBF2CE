@@ -2870,5 +2870,9 @@ cl %FLAGS% "%~dp0..\BF2\Physics\WaterWaves.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Physics\WaterWaves.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Physics\WaterFlow.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Physics\WaterFlow.cpp"
+if errorlevel 1 set /a RC+=1
 if %RC%==0 (echo ALL OK) else (echo *** %RC% FILE^(S^) FAILED ***)
 exit /b %RC%

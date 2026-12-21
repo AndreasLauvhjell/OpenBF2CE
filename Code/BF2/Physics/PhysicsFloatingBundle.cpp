@@ -5,6 +5,7 @@
 #include "../Core/Ids.h"
 #include "BasicPhysicsSystem.h"                                  // basicPhysicsSystem->getGravity
 #include "WaterWaves.h"   // [CHOSEN] water_waves::level
+#include "WaterFlow.h"    // [CHOSEN] openbf2.water.flow
 #include "HeightmapCluster.h"                                    // getWaterLevelInWorldCoords (+0x98)
 #include "ICollisionMesh.h"                                      // hasLod / getBoundingBox
 #include "../Game/Objects/IObject.h"
@@ -74,7 +75,20 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
         return;
     setSleepiness(getRootNode()->getSleepiness());                                    // +0x124 <- +0x128
     if (getIsSleeping())                                                             // +0x11C
+    {
+        // [CHOSEN] openbf2.water.flow: a current wakes a sleeping floater that sits in it (the drag block
+        // of retail physics is skipped for sleeping bodies, so nothing else would). Off = retail.
+        if (water_flow::enabled())
+        {
+            const Vec3& sleeper = getAbsolutePosition();
+            const float level = water_waves::level(static_cast<IHeightmapCluster*>(heightmapCluster), sleeper.x, sleeper.z);
+            const float hullHeight = m_template->m_hullHeight;
+            const float below = -((sleeper.y - hullHeight - level + m_float238) / hullHeight);
+            if (water_flow::wakes(sleeper.x, sleeper.z, below < 0.0f ? 0.0f : (below > 1.0f ? 1.0f : below)))
+                getParent()->setIsAwake();
+        }
         return;
+    }
 
 #if DEDICATED && !defined(_MSC_VER)
     const Vec3 here=getAbsolutePosition(); // ELF 082A976A..082A977D saves all lanes across water query.
@@ -164,6 +178,18 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
     force.z = 0.0f;
     rootNode->addAccelerationAtAbsolutePosition(at, force);                          // +0x90
 #endif
+
+    // [CHOSEN] openbf2.water.flow: current and waterfall push, relative-velocity form, bounded. Off = nothing added.
+    // Written outside the two arms above so both run it; they only differ in how the retail force is computed.
+    if (water_flow::enabled())
+    {
+        const Vec3 tangentSpeed = rootNode->getTangentSpeed(at);
+        const float flowDepth = fraction < -1.0f ? -1.0f : fraction;
+        Vec3 flow;
+        if (water_flow::acceleration(water_flow::ConsumerVehicle, at.x, at.z, tangentSpeed.x, tangentSpeed.z,
+                                     -flowDepth, flow))
+            rootNode->addAccelerationAtRelativePosition(Vec3::getZero(), flow);          // no torque: applied at the node origin
+    }
 }
 
 } // namespace world
