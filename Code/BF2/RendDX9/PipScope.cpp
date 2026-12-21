@@ -128,36 +128,47 @@ namespace {
 int g_tags = 1;
 
 // The lens as the last composite drew it, for the nametags (PipScopeLens). The nametags may be
-// updated on the game thread (openbf2.mt.nametagUpdate), so the lens is handed over in two copies
-// and an index.
+// updated on the game thread (openbf2.mt.nametagUpdate): the one writer (the composite) makes the
+// sequence odd while it writes, and a reader copies until it saw the same even sequence before and
+// after its copy, so it never gets half of one frame and half of the next.
 typedef PipScopeLens TagLens;
-TagLens g_tagLens[2];
-std::atomic<unsigned int> g_tagLensIndex(0);
+TagLens g_tagLens = TagLens();
+std::atomic<unsigned int> g_tagLensSequence(0);
 float g_tagPendingAxes[12];   // the camera pipScopeBegin was given this frame
 
 void publishTagLens(const TagLens& lens)
 {
-    const unsigned int next = (g_tagLensIndex.load(std::memory_order_relaxed) + 1u) & 1u;
-    g_tagLens[next] = lens;
-    g_tagLensIndex.store(next, std::memory_order_release);
+    const unsigned int sequence = g_tagLensSequence.load(std::memory_order_relaxed);
+    g_tagLensSequence.store(sequence + 1u, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    g_tagLens = lens;
+    g_tagLensSequence.store(sequence + 2u, std::memory_order_release);
 }
 
 void publishNoTagLens()
 {
-    if (!g_tagLens[g_tagLensIndex.load(std::memory_order_relaxed)].shown)
+    if (!g_tagLens.shown)          // only the writer's own thread gets here
         return;
     TagLens lens = TagLens();
     lens.shown = false;
     publishTagLens(lens);
 }
 
-// A copy of the last published lens; false when none is shown now (a lens not drawn for a quarter
-// second is gone: a frame without a scope pass publishes nothing).
+// A consistent copy of the last published lens; false when none is shown now (a lens not drawn for
+// a quarter second is gone: a frame without a scope pass publishes nothing).
 bool readTagLens(TagLens& lens)
 {
-    lens = g_tagLens[g_tagLensIndex.load(std::memory_order_acquire)];
-    return lens.shown && GetTickCount() - lens.tick <= 250u && lens.radius > 0.0f && lens.tan > 0.0f;
-}
+    for (int attempt = 0; attempt < 64; ++attempt)
+    {
+        const unsigned int before = g_tagLensSequence.load(std::memory_order_acquire);
+        if (before & 1u)
+            continue;
+        lens = g_tagLens;
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (g_tagLensSequence.load(std::memory_order_relaxed) == before)
+            return lens.shown && GetTickCount() - lens.tick <= 250u
+                && lens.radius > 0.0f && lens.tan > 0.0f;
+    }
     return false;
 }
 
