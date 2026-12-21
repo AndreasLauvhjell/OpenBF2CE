@@ -445,7 +445,9 @@ Value Runtime::evaluate(const Value& value) const {
 }
 const Shader* Runtime::resolveShader(uint32_t object,uint32_t depth) const {
     if(depth>16)refuse("Runtime::resolveShader","Selector recursion");
-    auto it=std::find_if(data_.shaders.begin(),data_.shaders.end(),[&](const Shader& s){return s.object==object;});
+    if(shaderIndex_.empty()) for(size_t i=0;i<data_.shaders.size();++i) shaderIndex_.emplace(data_.shaders[i].object,i); // first record wins, as find_if did
+    const auto found=shaderIndex_.find(object);
+    const auto it=found==shaderIndex_.end()?data_.shaders.end():data_.shaders.begin()+std::ptrdiff_t(found->second);
     if(it==data_.shaders.end())refuse("Runtime::resolveShader","Missing shader object "+std::to_string(object));
     if(!it->selectorKind)return it->bytecode.empty() && it->msl.empty()?nullptr:&*it;
     if(it->selectorParameter>=values_.size())refuse("Runtime::resolveShader","Bad selector parameter");
@@ -458,10 +460,16 @@ const Shader* Runtime::resolveShader(uint32_t object,uint32_t depth) const {
     return resolveShader(values_[it->selectorParameter][element],depth+1);
 }
 void Runtime::applySampler(const Value& original,uint32_t stage,uint32_t slot,Callbacks& callbacks) const {
-    Value sampler=evaluate(original);if(sampler.type.type<Sampler || sampler.type.type>14)refuse("Runtime::applySampler","Non-sampler reference");
+    // Most samplers have no expression anywhere: use them in place instead of copying the value and its states per draw.
+    bool plain=original.expression.empty();
+    for(size_t i=0;plain && i<original.states.size();++i) plain=original.states[i].expression.empty();
+    Value copy;
+    if(!plain) copy=evaluate(original);
+    const Value& sampler=plain?original:copy;
+    if(sampler.type.type<Sampler || sampler.type.type>14)refuse("Runtime::applySampler","Non-sampler reference");
     std::shared_ptr<void> ptr;
     for(size_t i=0;i<sampler.states.size();++i) {
-        sampler.states[i]=evaluate(sampler.states[i]);
+        if(!plain) copy.states[i]=evaluate(copy.states[i]);
         if(sampler.stateIds.at(i)==4) {
             const auto& v=sampler.states[i];Handle h;
             if(!v.reference.empty())h=getParameterByName(v.reference);
