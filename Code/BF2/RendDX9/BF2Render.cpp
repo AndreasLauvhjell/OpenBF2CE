@@ -88,6 +88,7 @@
 #include "Texture.h"
 #include "MemLog.h"                   // [TEMP] [MEMLOG] process memory at level boundaries
 #include "QueueProfiler.h"
+#include "PerfData003Passes.h"             // [TEMP] 003 performance data log: passes
 #include "ResourceTracker.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "PostProductionFrameWork.h"
@@ -1483,6 +1484,7 @@ void rendererDrawOverlayTexture(Renderer* renderer)
 void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
 {
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
+    BF2_PERFDATA_RELEASE();   // [TEMP]
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
     releaseRendererPathResources(renderer);
 }
@@ -2867,6 +2869,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
         if (sceneBegun)
         {
+            BF2_PERFDATA_BEGIN(static_cast<RendDX9Base*>(g_rendererBase)->device);   // [TEMP] on the thread that draws
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
             if (!objectsExtractedEarly())
@@ -2886,6 +2889,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
+            BF2_PERFDATA_MARK(PassShadow);   // [TEMP]
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
@@ -2977,6 +2981,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (!objectsExtractedEarly())
                 renderPacketExtractQueues();                 // packet copy of the queued objects (openbf2.mt.packet)
             objectsExtractedEarly() = false;
+            BF2_PERFDATA_MARK(PassSetup);   // [TEMP]
             // [CHOSEN, not recovered] PiP scope: nothing down to the post-production step may reach
             // the back buffer while the world is held. The body keeps its indentation.
             if (g_pipScopeWorldHeld)
@@ -2987,6 +2992,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             else
             {
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
+            BF2_PERFDATA_MARK(PassZOnly);   // [TEMP]
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
@@ -3000,6 +3006,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
                 terrain = geom::g_Terrain;
             }
+            BF2_PERFDATA_MARK(PassTerrain);   // [TEMP]
 
             // The world pass publishes the renderer-owned accumulation
             // target and its lazily initialized projection vectors, then the current base Hemi map
@@ -3036,6 +3043,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                         geom::g_HemiMapManager->getHemiMapInfo(hemiMap);
                     raShaderConstantsSetHemiMapInfo(&info.positionX);
                 }
+                BF2_PERFDATA_MARK(PassSetup);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
@@ -3053,6 +3061,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     static_cast<geom::OverGrowth*>(g_OverGrowth)->render(overGrowthView, timeF);
                     g_pipScopeTreeMainRebuilds = geom::g_overGrowthCellRebuilds - treeRebuilds;   // [TEMP]
                 }
+                BF2_PERFDATA_MARK(PassOvergrowth);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(false);
@@ -3070,6 +3079,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                         renderQueuesFlushWorldPass();
                     }
                 }
+                BF2_PERFDATA_MARK(PassWorld);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
@@ -3081,6 +3091,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // [CHOSEN, not recovered] PiP scope: openbf2.renderer.pipScopeCheapMainGrass 0 skips it.
                 else if (sw(1702) && geom::g_UndergrowthSystem && g_pipScopeDrawGrass)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
+                BF2_PERFDATA_MARK(PassUndergrowth);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(false);
@@ -3093,6 +3104,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrainLists[1].play();
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
+            BF2_PERFDATA_MARK(PassTerrain);   // [TEMP]
 
             waitList(kListsDone);
             if (sw(1700))
@@ -3134,6 +3146,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
             }
+            BF2_PERFDATA_MARK(PassRoadsSky);   // [TEMP]
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
@@ -3199,11 +3212,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             }   // !g_pipScopeWorldHeld
             pipScopeWorldPicture(g_pipScopeWorldHeld);       // [CHOSEN, not recovered] PiP scope
+            BF2_PERFDATA_MARK(PassTransparent);   // [TEMP]
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
                 postProductionPass();
             }
+            BF2_PERFDATA_MARK(PassPost);   // [TEMP]
 
             // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h): not in
             // retail (PE 0x100305FE goes straight to the first-person z clear). Off unless BF2.exe
@@ -3213,6 +3228,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // object lists, so it does not run on an overlapped draw (openbf2.mt.render 4 and above).
             if (!::dice::hfe::mt::onOverlappedDrawThread())
                 renderPipScope();
+            BF2_PERFDATA_MARK(PassLens);   // [TEMP] stays 0 on an overlapped draw: the scope does not run there
 
             if (m_clearDepthBeforeFirstPerson)
             {
@@ -3244,6 +3260,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // openbf2.renderer.pipScopeOverWeapon 1 the lens is drawn here, over the first-person
             // layer, for scope models whose glass is opaque. Not in retail; issue still pending.
             pipScopeCompositeOverWeapon();
+            BF2_PERFDATA_MARK(PassFirstPerson);   // [TEMP]
 
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
@@ -3274,6 +3291,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     stateManagerSetRenderStatePersistent(161, 0);    // D3DRS_MULTISAMPLEANTIALIAS
                 QueueProfiler::end();
             }
+            BF2_PERFDATA_MARK(PassPost);   // [TEMP] the composite (post-production finish)
 
             // render 6 / I2: the world is drawn. The particle end-of-frame step moves here (it only resets the sprite and NSA frame state),
             // and the game thread may now update the particles and cull the terrain while this thread paints the nametags and the HUD.
@@ -3295,6 +3313,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (nametags)
                     static_cast<geom::NametagManager*>(nametags)->draw();
             }
+            BF2_PERFDATA_MARK(PassNametags);   // [TEMP]
 
             // PE 0x100307EA..0x10030806: sky pass 2 follows the nametags. The shipped call does
             // not null-test the SkyDome global; this function guards it like its other sky calls.
@@ -3312,6 +3331,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     hostCalls::hudPaint(m_hudManager);                                 // +0x1C
             }
             }
+            BF2_PERFDATA_MARK(PassHud);   // [TEMP]
 
             if (m_byte6DD)                                                             // +0x6DD
                 rendererDrawOverlayTexture(this);                                      // sub_10028FD0
@@ -3459,6 +3479,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 renderRingResetPool();                       // the pool of the side this thread draws (render 6; side 0 otherwise)
 
             endScene();
+            BF2_PERFDATA_END();   // [TEMP]
 
             // PE 0x10030B29..0x10030B30: the movie frame is captured only after a scene that
             // began; a failed beginScene jumps past it to the present test (0x1002FE46).
@@ -8406,6 +8427,7 @@ void Renderer::shutdown()
         static_cast<IBase*>(m_consoleFont)->release();
     if (m_consoleOverlay)                                                         // +0x5C8
         static_cast<IBase*>(m_consoleOverlay)->release();
+    BF2_PERFDATA_RELEASE();   // [TEMP]
     for (unsigned int i = 0; i < 5; ++i)                                          // +0x5A4
     {
         if (m_frameFences[i])
