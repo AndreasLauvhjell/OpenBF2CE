@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace bf2d9 {
@@ -43,13 +44,23 @@ template<class T> void bindHeld(T*& slot, T* value)
     slot = value;
 }
 
+// An object also answers for the D3D9 base interfaces its own interface is derived from (the engine asks a texture
+// for IDirect3DBaseTexture9).
+template<class Base, class Interface> bool answersAs(REFIID id, std::true_type) { return id == __uuidof(Base); }
+template<class Base, class Interface> bool answersAs(REFIID, std::false_type) { return false; }
+template<class Base, class Interface> bool answersAs(REFIID id)
+{
+    return answersAs<Base, Interface>(id, std::is_base_of<Base, Interface>());
+}
+
 template<class Stub, class Interface> class Com : public Stub, public Held {
 public:
     virtual ~Com() = default;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
     {
         if (!out) return E_POINTER;
-        if (id == __uuidof(IUnknown) || id == __uuidof(Interface)) {
+        if (id == __uuidof(IUnknown) || id == __uuidof(Interface) || answersAs<IDirect3DBaseTexture9, Interface>(id) ||
+            answersAs<IDirect3DResource9, Interface>(id)) {
             this->AddRef();
             *out = static_cast<Interface*>(this);
             return S_OK;

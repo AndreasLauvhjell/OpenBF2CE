@@ -965,6 +965,31 @@ void windowCase(HWND window)
     d3d->Release();
 }
 
+// The engine asks a texture for its base interfaces.
+void interfaceCase(Backend& b)
+{
+    IDirect3DTexture9* t = nullptr;
+    IDirect3DCubeTexture9* c = nullptr;
+    IDirect3DVertexBuffer9* v = nullptr;
+    bool ok = SUCCEEDED(b.device->CreateTexture(16, 16, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, nullptr)) &&
+              SUCCEEDED(b.device->CreateCubeTexture(16, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &c, nullptr)) &&
+              SUCCEEDED(b.device->CreateVertexBuffer(64, 0, 0, D3DPOOL_MANAGED, &v, nullptr));
+    IDirect3DBaseTexture9* base = nullptr;
+    IDirect3DBaseTexture9* cubeBase = nullptr;
+    IDirect3DResource9* resource = nullptr;
+    IDirect3DResource9* bufferResource = nullptr;
+    ok = ok && SUCCEEDED(t->QueryInterface(__uuidof(IDirect3DBaseTexture9), reinterpret_cast<void**>(&base))) &&
+         SUCCEEDED(c->QueryInterface(__uuidof(IDirect3DBaseTexture9), reinterpret_cast<void**>(&cubeBase))) &&
+         SUCCEEDED(t->QueryInterface(__uuidof(IDirect3DResource9), reinterpret_cast<void**>(&resource))) &&
+         SUCCEEDED(v->QueryInterface(__uuidof(IDirect3DResource9), reinterpret_cast<void**>(&bufferResource)));
+    std::printf("%s query-interface-base\n", ok ? "PASS" : "FAIL");
+    if (!ok) ++g_failures;
+    for (IUnknown* u : { static_cast<IUnknown*>(t), static_cast<IUnknown*>(c), static_cast<IUnknown*>(v),
+                         static_cast<IUnknown*>(base), static_cast<IUnknown*>(cubeBase),
+                         static_cast<IUnknown*>(resource), static_cast<IUnknown*>(bufferResource) })
+        if (u) u->Release();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -989,6 +1014,7 @@ int main(int argc, char** argv)
     asmCases(real, ours, realState, ourState);
     // a window of its own: the Direct3D 9 reference device still presents to the first one, and a flip model swap
     // chain (D3D12) cannot share a window with it
+    interfaceCase(ours);
     HWND second = CreateWindowA("STATIC", "d9test2", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr,
                                 GetModuleHandleA(nullptr), nullptr);
     windowCase(second);
