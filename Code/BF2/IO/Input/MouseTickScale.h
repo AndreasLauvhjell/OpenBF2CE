@@ -103,10 +103,11 @@ inline long takeShare(long& waiting, int passes)
 // as the stick level. A mouse reports whole counts, so at 480 Hz a slow movement is 0, 1, 0, 0, 2 counts a
 // tick, which the readers see as 0, 16, 0, 0, 32: spikes that the per-tick acceleration and speed limits
 // clip, so the turn comes out too slow and uneven ("sluggish" jet and APC turret above 120 Hz). Above
-// 120 Hz the X/Y counts of each tick are therefore averaged over the last rate / 30 ticks (one retail
-// tick, 33 ms): the readers then see the counts of a retail tick, as at 30 Hz. The sum over time is
-// unchanged (the soldier look sums the counts), the delay is half a retail tick (about 16 ms). 30, 60
-// and 120 Hz stay as they are.
+// 120 Hz the X/Y counts of each tick are therefore averaged over the last rate / 120 ticks (one 120 Hz
+// tick, 8.3 ms: 2 ticks at 240 Hz, 4 at 480 Hz): the readers then see what they see at 120 Hz, which is
+// confirmed in play, and the +-16 fine-axis clamp bites as rarely as there. The sum over time is
+// unchanged (the soldier look sums the counts), the added delay is half a 120 Hz tick (about 4 ms).
+// 30, 60 and 120 Hz stay as they are.
 inline bool& smoothSwitch()
 {
     static bool on = true;
@@ -120,7 +121,7 @@ inline int smoothWindowTicks()
 {
     if (!smoothSwitch() || tickrate::ticksPerSecond() <= 120)
         return 1;
-    const int n = tickrate::ticksPerSecond() / tickrate::kRetailTicksPerSecond;
+    const int n = tickrate::ticksPerSecond() / 120;
     return n < 1 ? 1 : (n > 16 ? 16 : n);
 }
 
