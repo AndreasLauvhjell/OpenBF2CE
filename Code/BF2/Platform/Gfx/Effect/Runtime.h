@@ -3,6 +3,8 @@
 #include "Cache.h"
 #include <array>
 #include <stdexcept>
+#include <string>
+#include <unordered_map>
 
 namespace bf2fx {
 // A parameter, one of its elements, or one member of a struct parameter/element (D3DX9_25
@@ -83,6 +85,10 @@ public:
     // Packs MojoShader's dense MSL buffer(0) float4/int4/bool arrays, in reflection order.
     Bytes packConstants(const Shader&,const Registers&) const;
 private:
+    // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
+    // draw path asks for each shader binding on every apply). The description never changes after construction.
+    mutable std::unordered_map<std::string, Handle> nameCache_;
+    Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;
     Description data_;
     std::vector<Words> values_;

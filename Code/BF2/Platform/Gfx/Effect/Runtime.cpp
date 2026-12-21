@@ -69,6 +69,13 @@ Type Runtime::viewType(Handle h) const {
     Type t=v->type; if(h.element!=UINT32_MAX) t.elements=0; return t;
 }
 Handle Runtime::getParameterByName(const std::string& name) const {
+    const auto found=nameCache_.find(name);
+    if(found!=nameCache_.end()) return found->second;
+    const Handle h=resolveParameterName(name);
+    nameCache_.emplace(name,h);
+    return h;
+}
+Handle Runtime::resolveParameterName(const std::string& name) const {
     // name[index] and name[index].member / name.member, as D3DX9_25 resolves them.
     auto dot=name.find('.'); std::string head=name.substr(0,dot);
     auto bracket=head.find('['); auto base=head.substr(0,bracket);
@@ -460,7 +467,10 @@ bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks) c
     const auto& p=data_.techniques[technique].passes[pass];
     std::vector<const Shader*> shaders;
     for(const auto& state:p.states) {
-        auto v=evaluate(state.value);
+        // a state without an expression is its own value: no copy of the whole record
+        Value computed;
+        if(!state.value.expression.empty()) computed=evaluate(state.value);
+        const Value& v=state.value.expression.empty()?state.value:computed;
         if(state.id==146 || state.id==147) {
             const Shader* shader=nullptr;
             if(v.type.cls==4 && !v.words.empty())shader=resolveShader(v.words[0]);
