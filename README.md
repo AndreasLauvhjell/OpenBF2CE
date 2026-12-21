@@ -54,6 +54,11 @@ on (default 1), and 0 gives the retail formula back. **The files under `examples
 tutorial [docs/zoom-spring-guard.md](docs/zoom-spring-guard.md) were added by this branch to show how the data
 should look; they are not retail data.** This branch has not been compiled yet.
 
+**Better together.** The guard works alone, but it is meant to be combined with the other weapon-handling branches:
+with the sway branch the hold-breath zoom steadies the view and adds a small zoom (BF2CE only, not in this tree), with the PiP
+scope branch the lens uses the correct 1/N zoom, and with free aim and recoil deviation the aimed view, crosshair and
+deviation follow the same zoom value. Those parts exist only in the combined BF2CE build.
+
 ## Contributing
 
 Make sure to name precisely which retail gap your PR fills. If this is an extension on top

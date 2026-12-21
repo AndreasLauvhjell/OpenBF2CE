@@ -90,3 +90,19 @@ component, so these lines would be ignored here.
 Not compiled or tested in game yet. To check after a build: aim with an iron sight at 1.1 and with
 `openbf2.zoom.safeSpring 1`; the weapon must stay in place and move like any aimed weapon. With
 `openbf2.zoom.safeSpring 0` an iron sight at 1.1 has no zoomed spring.
+
+## Better together
+
+Each weapon-handling branch works alone, and they are meant to be combined. What improves when they are:
+
+- **Sway (hold breath).** `sway.holdZoomFactor` and `holdZoomTime` give the hold-breath zoom: the view steadies and zooms a
+  little (iron sights 1.1 to 1.0, scopes aim / 1.1). This exists only in the BF2CE build, not in this tree. The guard is what
+  keeps the weapon on screen when that zoom takes the FOV below the aim factor.
+- **PiP scope.** The scope lens reads the zoom FOV and the hold factor. With `addZoomFactor = 1.0 / N` the lens shows the
+  correct magnification. Only in the combined BF2CE build.
+- **Free aim.** Free aim is off while the aim factor is below `freeAimAdsMinFov` (0.5), so with the 1/N values it works with irons,
+  red dots and up to 2x scopes. Only in the combined BF2CE build.
+- **Recoil and deviation.** The crosshair and the deviation use the zoom state, so the aimed values follow the same zoom value.
+  Only in the combined BF2CE build.
+
+Used alone, this branch gives the guard, the console switch and the example data only.
