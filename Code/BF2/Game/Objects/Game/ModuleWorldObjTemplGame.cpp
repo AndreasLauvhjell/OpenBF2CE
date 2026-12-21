@@ -4415,6 +4415,11 @@ void setArmIk(bool value) { bipodSettings().armIk = value; }
 void setSillRest(bool value) { bipodSettings().sillRest = value; }
 void setSillRestHeight(float value) { bipodSettings().sillRestHeight = value; }
 void setNetTurn(bool value) { bipodSettings().netTurn = value; }
+void setCoverAnim(bool value) { bipodSettings().coverAnim = value; }
+void setCoverBlend(float value) { bipodSettings().coverBlend = value; }
+void setCoverOffsetY(float value) { bipodSettings().coverOffsetY = value; }
+void setTurnAnimStand(bool value) { bipodSettings().turnAnimStand = value; }
+void setTurnAnimCrouch(bool value) { bipodSettings().turnAnimCrouch = value; }
 #if !DEDICATED
 void setCrouchHold(bool value) { bipodSettings().crouchHold = value; }
 #endif
@@ -4482,6 +4487,11 @@ BF2_BIPOD_SWITCH("armIk", bool, armIk, setArmIk)
 BF2_BIPOD_SWITCH("sillRest", bool, sillRest, setSillRest)
 BF2_BIPOD_SWITCH("sillRestHeight", float, sillRestHeight, setSillRestHeight)
 BF2_BIPOD_SWITCH("netTurn", bool, netTurn, setNetTurn)
+BF2_BIPOD_SWITCH("coverAnim", bool, coverAnim, setCoverAnim)
+BF2_BIPOD_SWITCH("coverBlend", float, coverBlend, setCoverBlend)
+BF2_BIPOD_SWITCH("coverOffsetY", float, coverOffsetY, setCoverOffsetY)
+BF2_BIPOD_SWITCH("turnAnimStand", bool, turnAnimStand, setTurnAnimStand)
+BF2_BIPOD_SWITCH("turnAnimCrouch", bool, turnAnimCrouch, setTurnAnimCrouch)
 // Client only (the input latch lives on the client): openbf2.bipod.crouchHold.
 #if !DEDICATED
 BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)

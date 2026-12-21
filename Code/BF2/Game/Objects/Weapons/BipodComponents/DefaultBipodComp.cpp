@@ -207,7 +207,8 @@ BipodExperimentalSettings g_bipodExperimental = { false, true, kSnapMax, true, t
                                                    1, 1.0f, false,
                                                    0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
-                                                   0.30f, 12, true, true, -0.08f, true };
+                                                   0.30f, 12, true, true, -0.08f, true,
+                                                   true, -2.0f, 0.0f, false, false };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -220,7 +221,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 54;
+const int kSettingCount = 59;
 
 void packSettings(std::vector<float>& out)
 {
@@ -239,7 +240,9 @@ void packSettings(std::vector<float>& out)
         s.yawLimit, float(s.startLevel), s.pivotDistanceAdd, s.pivotHeightAdd,
         s.gunHeightStand, s.gunHeightCrouch, s.deployMargin, s.proneMoveMax,
         float(s.fitEase), float(s.armIk),
-        float(s.sillRest), s.sillRestHeight, float(s.netTurn) };
+        float(s.sillRest), s.sillRestHeight, float(s.netTurn),
+        float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
+        float(s.turnAnimCrouch) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -305,6 +308,11 @@ void unpackSetting(int index, float value)
     case 51: s.sillRest = on; break;
     case 52: s.sillRestHeight = value; break;
     case 53: s.netTurn = on; break;
+    case 54: s.coverAnim = on; break;
+    case 55: s.coverBlend = value; break;
+    case 56: s.coverOffsetY = value; break;
+    case 57: s.turnAnimStand = on; break;
+    case 58: s.turnAnimCrouch = on; break;
     default: break;
     }
 }
@@ -532,8 +540,10 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
         const int now = WorldPref::getTickCount();
         if (m_deployed && isFresh(now))
         {
-            posed = !m_ducked;
-            if (posed)
+            // Ducked behind the support: the stationary gun's cover animation, no eye shift and
+            // no gun fit (the animation carries the gun). coverAnim 0: the plain pose.
+            posed = !m_ducked || g_bipodExperimental.coverAnim;
+            if (posed && !m_ducked)
                 shift = m_eyeShift;
         }
 #if !DEDICATED
@@ -570,7 +580,7 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
 
     // The gun on the aim line: the foot keeps its place ahead of and below the (shifted) eye, and
     // the gun's origin lies behind and above the foot.
-    if (posed && settings.gunFit > 0 && m_bipodTemplate->pivotDistance > 0.0f)
+    if (posed && !m_ducked && settings.gunFit > 0 && m_bipodTemplate->pivotDistance > 0.0f)
     {
         Mat4 pitchM = Mat4::getIdentity();
         setRotateXDeg(pitchM, lookPitch);
@@ -602,12 +612,21 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
     {
         if (!m_poseSystem)
             m_poseSystem = animation->makeInstance();
-        // Always the stand trigger: its two animations cover standing to kneeling. The stationary
-        // gun's duck animation hides behind cover, which a crouched bipod user does not.
-        m_poseSystem->setTriggerPose(static_cast<unsigned int>(SoldierPose_Stand));
+        // The stand trigger: its two animations cover standing to kneeling. Ducked: the crouch
+        // trigger, the stationary gun's cover animation that hides behind the support.
+        const bool cover = m_ducked && m_deployed;
+        m_poseSystem->setTriggerPose(static_cast<unsigned int>(cover ? SoldierPose_Crouch
+                                                                     : SoldierPose_Stand));
         // The stationary gun's triggers read the "look": x blends sit to stand, y is the turn.
         float blend = settings.poseBlend;
-        if (blend < -2.5f)
+        if (cover)
+        {
+            blend = settings.coverBlend < -1.5f
+                ? clampTo(lookPitch / (settings.poseBlendPitchRange > 1.0f
+                                           ? settings.poseBlendPitchRange : 30.0f), -1.0f, 1.0f)
+                : clampTo(settings.coverBlend, -1.0f, 1.0f);
+        }
+        else if (blend < -2.5f)
         {
             // The stationary MG's own rule: its animation's look x is the gun pitch over the
             // pitch limits (+1 at the lowest, stand; -1 at the highest, sit). The height of the
@@ -644,7 +663,13 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
                 blend = pose == SoldierPose_Stand ? 1.0f : -1.0f;
         }
         float turn = settings.poseTurn;
-        if (turn < -1.0f)
+        // The sideways shuffle of the legs follows the view yaw only where the switch allows it.
+        const bool turnAllowed = cover ? false
+            : pose == SoldierPose_Stand ? settings.turnAnimStand
+            : pose == SoldierPose_Crouch ? settings.turnAnimCrouch : true;
+        if (!turnAllowed)
+            turn = 0.0f;
+        else if (turn < -1.0f)
             turn = clampTo(wrapDegrees(lookYaw - m_poseYaw) / kPoseTurnRange, -1.0f, 1.0f);
         const Vec3 look = makeVec(blend, turn, 0.0f);
         m_poseSystem->setTriggerMovement(0.0f, makeVec(0.0f, 0.0f, 0.0f), 0.0f, look);
@@ -657,7 +682,7 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
             tempbipod::poseAnim(tick, pose, blend, turn, m_fitActive ? m_fitGun.m[13] : 0.0f,
                                 wrapDegrees(lookYaw - m_poseYaw));
         }
-        m_bodyOffset.y += settings.poseOffsetY;
+        m_bodyOffset.y += settings.poseOffsetY + (cover ? settings.coverOffsetY : 0.0f);
         m_bodyOffset.z += settings.poseOffsetZ;
     }
     else if (m_poseSystem)
