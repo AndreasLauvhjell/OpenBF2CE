@@ -22,13 +22,16 @@ bool preprocess(const char* source, std::size_t size, const D3DXMACRO* macros, I
     // D3DXMACRO and D3D_SHADER_MACRO are the same pair of strings.
     static_assert(sizeof(D3DXMACRO) == sizeof(D3D_SHADER_MACRO), "macro layout");
     IncludeForPreprocess includes(include);
+    // The engine passes the length with the terminating NUL of the text; a NUL inside the text would reach the
+    // parser as a stray token ("Expected identifier near ''" at the last line of the .mfx metadata files).
+    size = static_cast<std::size_t>(static_cast<const char*>(std::memchr(source, 0, size)) ? static_cast<const char*>(std::memchr(source, 0, size)) - source : size);
     Microsoft::WRL::ComPtr<ID3DBlob> out, errors;
     const HRESULT hr = D3DPreprocess(source, size, "effect", reinterpret_cast<const D3D_SHADER_MACRO*>(macros),
                                      &includes, out.GetAddressOf(), errors.GetAddressOf());
     if (errors) log.assign(static_cast<const char*>(errors->GetBufferPointer()), errors->GetBufferSize());
     if (FAILED(hr) || !out) return false;
     text.assign(static_cast<const char*>(out->GetBufferPointer()), out->GetBufferSize());
-    while (!text.empty() && text.back() == '\0') text.pop_back();
+    text.erase(std::remove(text.begin(), text.end(), '\0'), text.end());
     return true;
 }
 
@@ -83,6 +86,20 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
         bf2gfx11::Sm5Backend backend;
         std::string error;
         ok = bf2fx::build(text, backend, entry.description, error, nullptr);
+        if (!ok && error == "There were no techniques") {
+            // The .mfx metadata files (RaShaderBM/SM/STM): D3DXCreateEffectCompiler parses them for reflection
+            // and CompileEffect fails. The engine reads its shader bit names from this record; without it the
+            // first mesh aborts with "Couldn't find shader bits".
+            bf2fx::BuildReport reflection;
+            reflection.allowNoTechniques = true;
+            entry.description = bf2fx::Description();
+            if (bf2fx::build(text, backend, entry.description, error, &reflection)) {
+                entry.kind = bf2fx::ReflectionOnlyEntry;
+                entry.compileResult = static_cast<std::uint32_t>(kCompileFailure);
+                entry.log = "There were no techniques\n";
+                return failAsD3dx(entry, compiler, errors);
+            }
+        }
         if (ok) {
             for (const bf2fx::Shader& shader : entry.description.shaders)
                 if (!shader.selectorKind && !shader.bytecode.empty())

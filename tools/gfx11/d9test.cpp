@@ -966,6 +966,25 @@ void windowCase(HWND window)
 }
 
 // The engine asks a texture for its base interfaces.
+// The .mfx metadata files: no technique, the length handed over with the terminating NUL. The engine reads its
+// shader bit names from the compiler object, so creating it must succeed while CompileEffect fails.
+void metadataCase(Backend& b)
+{
+    static const char kMetadata[] = "string GenerateStructs[] =\n{\n\t\"reqVertexElement\"\n};\n"
+                                    "string Permutations[][] =\n{\n\t{ \"hasnormalmap\", \"\" },\n};\n";
+    ID3DXEffectCompiler* compiler = nullptr;
+    ID3DXBuffer* blob = nullptr;
+    const HRESULT created = b.ours ? bf2d9_D3DXCreateEffectCompiler(kMetadata, sizeof kMetadata, nullptr, nullptr, 0,
+                                                                    &compiler, nullptr)
+                                   : E_FAIL;
+    const bool refuses = compiler && FAILED(compiler->CompileEffect(0, &blob, nullptr));
+    const bool ok = b.ours && SUCCEEDED(created) && refuses;
+    std::printf("%s effect-compiler-metadata\n", ok ? "PASS" : "FAIL");
+    if (!ok) ++g_failures;
+    if (blob) blob->Release();
+    if (compiler) compiler->Release();
+}
+
 void interfaceCase(Backend& b)
 {
     IDirect3DTexture9* t = nullptr;
@@ -1015,6 +1034,7 @@ int main(int argc, char** argv)
     // a window of its own: the Direct3D 9 reference device still presents to the first one, and a flip model swap
     // chain (D3D12) cannot share a window with it
     interfaceCase(ours);
+    metadataCase(ours);
     HWND second = CreateWindowA("STATIC", "d9test2", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr,
                                 GetModuleHandleA(nullptr), nullptr);
     windowCase(second);
