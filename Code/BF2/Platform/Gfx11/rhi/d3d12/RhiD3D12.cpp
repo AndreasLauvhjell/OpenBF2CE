@@ -1294,8 +1294,15 @@ struct Replayer final : CommandSink {
                     b->retired.erase(b->retired.begin() + i);
                     break;
                 }
-                if (!next.map) next = device.uploadBuffer(b->size);
+                if (!next.map) {
+                    next = device.uploadBuffer(b->size);
+                    // fresh upload memory counts like an allocation, so submit() waits and recycles in time
+                    device.frames_[device.frameNumber_ % FramesInFlight].uploaded += b->size;
+                }
                 if (!next.map) return;
+                // [CHOSEN, not recovered] keep a few spare buffers; finished surplus ones are released
+                for (size_t i = 0; i < b->retired.size() && b->retired.size() > 4;)
+                    if (b->retired[i].fence <= done) b->retired.erase(b->retired.begin() + i); else ++i;
                 b->current.fence = device.signalled_ + 1; // the open list may still read it
                 b->retired.push_back(b->current);
                 b->current = next;
