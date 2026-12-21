@@ -1561,6 +1561,22 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         }
     }
 
+#if defined(_WIN32) && !DEDICATED
+    // [CHOSEN, not recovered] The d9 layer of the DX11/DX12 renderers is not thread safe: with the draw overlapped
+    // (render 3..6) the game thread fills the command list while the render thread replays it, and the client crashes
+    // in the replay. With DX11/DX12 the draw therefore runs at most on the render thread with the caller waiting (2).
+    // RETIRE-WHEN the d9 layer owns a command list per frame.
+    {
+        char env[8] = {};
+        const bool dx = (GetEnvironmentVariableA("BF2_GFX_DX11", env, sizeof env) && env[0] == '1') ||
+                        (GetEnvironmentVariableA("BF2_GFX_DX12", env, sizeof env) && env[0] == '1');
+        if (dx && ::dice::hfe::mt::get<::dice::hfe::mt::Render>() > 2) {
+            std::fprintf(stderr, "bf2dx11: openbf2.mt.render %d lowered to 2 (the DX11/DX12 draw is not thread safe when overlapped)\n",
+                         ::dice::hfe::mt::get<::dice::hfe::mt::Render>());
+            ::dice::hfe::mt::set<::dice::hfe::mt::Render>(2);
+        }
+    }
+#endif
     // [CHOSEN, not recovered] Not in retail: give the GameSpy SDK the redirects of the
     // +onlineProviderConfig file before any service starts. Dedicated startup stays silent,
     // as in retail; the client keeps its provider diagnostic.
