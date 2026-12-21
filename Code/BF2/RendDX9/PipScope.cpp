@@ -55,7 +55,9 @@
 //                                       lens, but both views rebuild the tree lists every frame
 //   openbf2.renderer.pipScopeTags       nametags over the lens: 0 = as without a lens (drawn where the
 //                                       main view has them), 1 = soldier nametags follow the lens
-//                                       (default), 2 = every nametag and 3D icon follows the lens
+//                                       (default), 2 = every nametag and 3D icon follows the lens,
+//                                       3 = PiP leaves the tags alone: the nametag code draws its own
+//                                       lens copy from pipScopeGetLens (nothing happens without it)
 //   Lens filter: how a real scope changes the picture (META/notes/graphics/
 //   pip-scope-lens-filter-research.md). One small pixel shader on the lens picture, only while a
 //   value differs from "off"; applied before the scope shadow and suppression, which still add.
@@ -122,23 +124,13 @@ extern void* g_rendererBase;                      // RendDX9Init.cpp - dword_102
 namespace {
 
 // [CHOSEN, not recovered] openbf2.renderer.pipScopeTags (pipScopeMapTag): 0 off, 1 soldier nametags,
-// 2 every nametag and 3D icon.
+// 2 every nametag and 3D icon, 3 the nametag code's own lens pass (pipScopeGetLens).
 int g_tags = 1;
 
-// The lens as the last composite drew it, for the nametags. The nametags may be updated on the game
-// thread (openbf2.mt.nametagUpdate), so the lens is handed over in two copies and an index.
-struct TagLens
-{
-    bool  shown;
-    float axes[12];     // the lens camera: right, up, forward, position (rows of the camera matrix)
-    float tan;          // tangent at the lens rim
-    float centreX;      // lens centre, pixels from the left
-    float centreY;      // lens centre, pixels from the bottom
-    float radius;       // lens radius, pixels
-    float width;        // screen, pixels
-    float height;
-    DWORD tick;         // GetTickCount when it was drawn
-};
+// The lens as the last composite drew it, for the nametags (PipScopeLens). The nametags may be
+// updated on the game thread (openbf2.mt.nametagUpdate), so the lens is handed over in two copies
+// and an index.
+typedef PipScopeLens TagLens;
 TagLens g_tagLens[2];
 std::atomic<unsigned int> g_tagLensIndex(0);
 float g_tagPendingAxes[12];   // the camera pipScopeBegin was given this frame
@@ -157,6 +149,16 @@ void publishNoTagLens()
     TagLens lens = TagLens();
     lens.shown = false;
     publishTagLens(lens);
+}
+
+// A copy of the last published lens; false when none is shown now (a lens not drawn for a quarter
+// second is gone: a frame without a scope pass publishes nothing).
+bool readTagLens(TagLens& lens)
+{
+    lens = g_tagLens[g_tagLensIndex.load(std::memory_order_acquire)];
+    return lens.shown && GetTickCount() - lens.tick <= 250u && lens.radius > 0.0f && lens.tan > 0.0f;
+}
+    return false;
 }
 
 const char kRendererConsoleTag[] = "dx9rend.renderer";
@@ -1679,7 +1681,7 @@ void  setLensPreset(int v)
 }
 int   getTreeDetail()           { return g_settings.treeDetail; }
 int   getTags()                 { return g_tags; }
-void  setTags(int v)            { g_tags = v < 0 ? 0 : (v > 2 ? 2 : v); }
+void  setTags(int v)            { g_tags = v < 0 ? 0 : (v > 3 ? 3 : v); }
 void  setTreeDetail(int v)      { g_settings.treeDetail = v != 0 ? 1 : 0; }
 float getLensRadius()           { return g_settings.lensRadius; }
 void  setLensRadius(float v)    { g_settings.lensRadius = v > 0.0f ? v : 0.0f; }
@@ -1786,13 +1788,22 @@ bool pipScopeGetTreeDetail()
     return g_settings.treeDetail != 0;
 }
 
+int pipScopeGetTagsMode()
+{
+    return g_tags;
+}
+
+bool pipScopeGetLens(PipScopeLens& lens)
+{
+    return readTagLens(lens);
+}
+
 bool pipScopeMapTag(bool soldier, const float* world, float& x, float& y)
 {
-    if (g_tags == 0 || (g_tags == 1 && !soldier))
+    if (g_tags == 0 || g_tags == 3 || (g_tags == 1 && !soldier))
         return true;
-    const TagLens lens = g_tagLens[g_tagLensIndex.load(std::memory_order_acquire)];
-    // A lens not drawn for a quarter second is gone (a frame without a scope pass publishes nothing).
-    if (!lens.shown || GetTickCount() - lens.tick > 250u || !(lens.radius > 0.0f) || !(lens.tan > 0.0f))
+    TagLens lens;
+    if (!readTagLens(lens))
         return true;
 
     // Outside the disc the main view shows the tag's place: nothing changes.
