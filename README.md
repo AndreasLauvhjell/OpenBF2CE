@@ -2,6 +2,8 @@
 
 ## This branch: finer mouse steps (optional)
 
+Start here: [feature page](docs/bf2ce/finer-mouse-steps.md) and [guide and test list](docs/finer-mouse-steps.md).
+
 Battlefield 2 sends every player input axis in steps of 0.01 and drops the rest, so slow mouse
 movements are lost. This branch uses steps of 1/2048 instead. It switches on by itself, and only
 when the client and the server both run this code. A retail client or a
