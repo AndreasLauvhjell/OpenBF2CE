@@ -180,7 +180,7 @@ inline Tuning makeDefaultTuning()
     t.hipTightRate = 360.0f;
     t.groundFriction = 0.0f;          // off until it has been tried in the game
     t.worldGravity = 14.73f;          // BasicPhysicsSystem's default
-    t.gravityRamp = 0.2f;
+    t.gravityRamp = 0.0f;
     t.settleRate = 4.0f;
     // Trunk heavy, limbs light, no pair further apart than 4:1 (retail has the hips and shoulders
     // at half the mass of the hands).
