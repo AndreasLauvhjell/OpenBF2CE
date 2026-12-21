@@ -26,13 +26,12 @@ You need your own Battlefield 2 1.50. This project has no game file from it.
 | Client settings file | `mods/<mod>/settings/openbf2-clientsettings.con` runs at start and after each level load. | Client only |
 | Multithreading | Render thread, frame packet, job workers on the client; AI thread and job pool on the server. Every part is a live switch `openbf2.mt.<name>`. | Both; no protocol change |
 
-Per feature, each with a README and a tutorial: [hit registration](hit-registration.md) ([tutorial](tutorial-hit-registration.md)),
-[crash and bug fixes](crash-and-bug-fixes.md) ([tutorial](tutorial-crash-and-bug-fixes.md)),
+Per feature, each with a README and a tutorial: [crash and bug fixes](crash-and-bug-fixes.md) ([tutorial](tutorial-crash-and-bug-fixes.md)),
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
 [client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
 [ModDB package tool](moddb-package.md) ([tutorial](tutorial-moddb-package.md)).
-Mouse, tickrate and multithreading have their own pages from their owner threads. General tutorials:
+Hit registration, mouse, tickrate and multithreading have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
 [multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).
 
