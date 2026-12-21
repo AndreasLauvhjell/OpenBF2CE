@@ -2438,6 +2438,14 @@ bool BF2Engine::mainLoop()
             cap = refresh;
         lockFPS = cap;
     }
+    // [TEMP dx fps] BF2_DX_LOCKFPS=<n> sets the client cap for the DX11/DX12 selftest runs only (no file, no profile).
+    // RETIRE-WHEN the DX frame rate work is done.
+    if (!isDedicated())
+    {
+        static const int forced = std::getenv("BF2_DX_LOCKFPS") ? std::atoi(std::getenv("BF2_DX_LOCKFPS")) : -1;
+        if (forced >= 0)
+            lockFPS = forced;
+    }
     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
     int   ticks       = tickCalculator->compute(g_system->getExactTime());
     int   renderTicks = ticks;                                      // var_170 - input/render count

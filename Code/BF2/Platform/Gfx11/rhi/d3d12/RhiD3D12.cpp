@@ -345,6 +345,26 @@ bool D3D12Device::check(HRESULT hr, const char* what)
     if (SUCCEEDED(hr)) return true;
     char text[200];
     const HRESULT removed = device_ ? device_->GetDeviceRemovedReason() : S_OK;
+    if (FAILED(removed) && std::getenv("BF2_GFX_DX12_DRED")) {
+        static bool reported = false;
+        ComPtr<ID3D12DeviceRemovedExtendedData> data;
+        if (!reported && SUCCEEDED(device_.As(&data))) {
+            reported = true;
+            D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs = {};
+            if (SUCCEEDED(data->GetAutoBreadcrumbsOutput(&crumbs))) {
+                for (const D3D12_AUTO_BREADCRUMB_NODE* n = crumbs.pHeadAutoBreadcrumbNode; n; n = n->pNext) {
+                    const UINT done = n->pLastBreadcrumbValue ? *n->pLastBreadcrumbValue : 0;
+                    if (done < n->BreadcrumbCount)
+                        std::fprintf(stderr, "[TEMP dx dred] list stopped at command %u of %u (op %d), last done op %d\n", done,
+                                     n->BreadcrumbCount, done < n->BreadcrumbCount ? int(n->pCommandHistory[done]) : -1,
+                                     done ? int(n->pCommandHistory[done - 1]) : -1);
+                }
+            }
+            D3D12_DRED_PAGE_FAULT_OUTPUT fault = {};
+            if (SUCCEEDED(data->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA)
+                std::fprintf(stderr, "[TEMP dx dred] page fault at GPU address 0x%llx\n", static_cast<unsigned long long>(fault.PageFaultVA));
+        }
+    }
     std::snprintf(text, sizeof text, "%s failed (0x%08lx, device removed reason 0x%08lx)", what,
                   static_cast<unsigned long>(hr), static_cast<unsigned long>(removed));
     std::lock_guard<std::mutex> lock(errorLock_);
@@ -378,6 +398,17 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         return false;
     }
     validate_ = desc.debugLayer;
+    if (std::getenv("BF2_GFX_DX12_DRED")) {
+        // [TEMP dx dred] Device Removed Extended Data: a GPU hang names the last command it ran (breadcrumbs) and the page
+        // fault address. RETIRE-WHEN the DX12 hang on real vertex data is fixed.
+        auto debugInterface = reinterpret_cast<PFN_D3D12_GET_DEBUG_INTERFACE>(GetProcAddress(d3d12, "D3D12GetDebugInterface"));
+        ComPtr<ID3D12DeviceRemovedExtendedDataSettings> dred;
+        if (debugInterface && SUCCEEDED(debugInterface(IID_PPV_ARGS(&dred)))) {
+            dred->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+            dred->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+            std::fprintf(stderr, "[TEMP dx dred] DRED breadcrumbs and page fault data on\n");
+        } else std::fprintf(stderr, "[TEMP dx dred] DRED not available (needs the Windows 10 1809 runtime)\n");
+    }
     if (desc.debugLayer) {
         auto debugInterface = reinterpret_cast<PFN_D3D12_GET_DEBUG_INTERFACE>(GetProcAddress(d3d12, "D3D12GetDebugInterface"));
         ComPtr<ID3D12Debug> debug;
