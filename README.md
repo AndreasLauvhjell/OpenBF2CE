@@ -6,6 +6,7 @@ This branch adds a bipod deploy feature for machine guns and sniper rifles. Pres
 
 - **[Bipod deploy: tutorial and every switch, property and variable](docs/bipod-deploy.md)**
 - [Find a weapon's bipod foot from its model](tools/bipod-geometry/README.md) (`tools/bipod-geometry/bipodgeo.py`)
+- **Example files were added so you can see what a bipod setup should look like:** [examples/bipod/](examples/bipod/README.md) (a weapon `.tweak` block and the server switches). They are documentation only.
 
 ---
 

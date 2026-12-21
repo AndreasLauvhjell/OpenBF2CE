@@ -1,0 +1,41 @@
+rem EXAMPLE FILE, added to the repository only to show what a bipod weapon looks like.
+rem It is documentation: do not ship it as it is. The real file is
+rem Objects_server (or a mod server archive): Weapons/Handheld/USLMG_M249SAW/USLMG_M249SAW.tweak
+rem Put these lines in the weapon's .tweak (server archive: text files belong in the server zip).
+rem
+rem ---BeginComp:DefaultBipodComp ---
+ObjectTemplate.createComponent DefaultBipodComp
+
+rem Where the bipod foot is, seen from the eye (metres). The view pivots around it.
+ObjectTemplate.bipod.pivotDistance 0.5
+ObjectTemplate.bipod.pivotHeight -0.2
+ObjectTemplate.bipod.footRadius 0.25
+ObjectTemplate.bipod.maxPitchUp 40
+
+rem Where the foot is on the third-person model, seen from the gun's origin.
+rem Measured with tools/bipod-geometry/bipodgeo.py (M249: 0.29 / 0.21).
+ObjectTemplate.bipod.gunFootForward 0.29
+ObjectTemplate.bipod.gunFootDown 0.21
+
+rem Arcs, degrees. Standing and crouched use yawArc, lying uses yawArcProne.
+ObjectTemplate.bipod.yawArc 45
+ObjectTemplate.bipod.yawArcProne 30
+ObjectTemplate.bipod.pitchArc 20
+
+rem Accuracy while deployed. In the sights (ADS) and deployed but not zoomed (hip).
+rem Lower is steadier.
+ObjectTemplate.bipod.deviationModifier 0.8
+ObjectTemplate.bipod.recoilModifier 0.4
+ObjectTemplate.bipod.deviationModifierHip 0.9
+ObjectTemplate.bipod.recoilModifierHip 0.6
+
+rem Timing, seconds.
+ObjectTemplate.bipod.deployTime 0.4
+ObjectTemplate.bipod.undeployTime 0.3
+ObjectTemplate.bipod.snapTime 0.3
+
+rem Behaviour: 1 = deploy from the aim press and zoom; 0 = no zoom.
+ObjectTemplate.bipod.startAds 1
+rem 1 = stay deployed after leaving the sights (also settable for all weapons by a server switch).
+ObjectTemplate.bipod.stayDeployedAfterAds 0
+rem ---EndComp---

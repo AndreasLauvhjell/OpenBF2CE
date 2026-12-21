@@ -143,9 +143,11 @@ No new message id. The server sends the body pose and the switches in the existi
 `PlayerTearGassedEvent`, in the range of its first float: below 1000 the eye shift, 1000 "not posed",
 2000 and above switch `n-2000`, 3000 prone turn (second float -1, 0, 1) and rest without bipod (third).
 
-## 7. Logs
-Test builds (the `-test` branch) write `openbf2-bipod-client.log` and `openbf2-bipod-server.log`, and
-a limit log. `openbf2.debug.log 0` silences them. The clean branch has no loggers.
+## 7. Example files
+**Example files were added so you can see what it should look like**, in [examples/bipod/](../examples/bipod/README.md):
+- [USLMG_M249SAW.tweak.example](../examples/bipod/USLMG_M249SAW.tweak.example): a weapon with a full `ObjectTemplate.bipod.*` block (foot values, arcs, `deviationModifierHip`, `recoilModifierHip`, `stayDeployedAfterAds`).
+- [bipod-server-switches.con.example](../examples/bipod/bipod-server-switches.con.example): the `openbf2.sv.bipod.*` server switches with their defaults.
+They are documentation only (the `.example` ending stops the engine from loading them).
 
 ## 8. Recipes
 - Weapon feels too far forward on the sill: `gunFootForward`, `gunFootDown` (read them with the
