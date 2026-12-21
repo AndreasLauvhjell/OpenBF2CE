@@ -3,6 +3,10 @@ rem Retail BF2 does not read it. It is a loose file, so the server content check
 rem Each line is a console command. The file wins over values typed in the console.
 rem Remove "rem " in front of a line to use it. The value shown is the default.
 rem
+rem Raw Input mouse (WM_INPUT) instead of DirectInput. Helps high polling-rate mice. 0 = DirectInput (default).
+rem Takes effect at the next focus change or level load. The +rawMouse 1 launch option does the same.
+rem openbf2.rawMouse 0
+rem
 rem Finer mouse steps (1/2048 instead of 0.01). Needs a server that offers them. 0 = retail steps.
 rem openbf2.fineMouse 1
 rem
