@@ -36,6 +36,7 @@
 #include <cfloat>
 #include <cmath>
 #include <new>
+#include <cstdio>     // [TEMP] large-terrain log
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -846,6 +847,39 @@ void Terrain::init()
 }
 
 
+namespace
+{
+// [TEMP] [CHOSEN, not recovered] Large-terrain test log, appended to the file BF2_LOG_LARGEMAP names: one line per
+// stage of Terrain::load with the time and, on Windows, the free address space (a 32-bit process runs out of it
+// first). One-shot load lines only, so no run-time switch. [RETIRE-WHEN: large-terrain-verified]
+void largeTerrainLog(const char* stage, const std::string& path, unsigned version, int patchCount, int nodeCount)
+{
+    const char* const file = std::getenv("BF2_LOG_LARGEMAP");
+    if (!file || !*file)
+        return;
+    std::FILE* const out = std::fopen(file, "a");
+    if (!out)
+        return;
+    unsigned long milliseconds = 0, freeVirtualMb = 0, freePhysicalMb = 0;
+#if defined(_WIN32)
+    milliseconds = GetTickCount();
+    MEMORYSTATUSEX memory;
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory))
+    {
+        freeVirtualMb = static_cast<unsigned long>(memory.ullAvailVirtual >> 20);
+        freePhysicalMb = static_cast<unsigned long>(memory.ullAvailPhys >> 20);
+    }
+#endif
+    std::fprintf(out, "[LARGEMAP] %s: t=%lu ms, %s, version 0x%X, %d x %d patches, %d culler nodes, "
+                      "%u-bit, free address space %lu MB, free RAM %lu MB
+",
+                 stage, milliseconds, path.c_str(), version, patchCount, patchCount, nodeCount,
+                 static_cast<unsigned>(sizeof(void*) * 8), freeVirtualMb, freePhysicalMb);
+    std::fclose(out);
+}
+} // anonymous namespace
+
 // load - 0x100DE070, 1,332 B. Console `terrain.load <path>`.
 
 void Terrain::load(const std::string& path)
@@ -949,12 +983,15 @@ void Terrain::load(const std::string& path)
 
     m_culler->init(this, 32, 64);
     m_fileOffsetPatches = reader.tell();
+    largeTerrainLog("patches begin", path, m_rawVersion, m_patchCount, 0);       // [TEMP]
     loadPatches(reader);
+    largeTerrainLog("patches loaded", path, m_rawVersion, m_patchCount, 0);      // [TEMP]
     loadSurroundingPatches(reader);
     if (m_rawHasVersion && m_rawVersion >= 0x18u)
         m_culler->load(reader);
     else
         m_culler->buildLegacyTree();                                            // PE 0x100E68B0
+    largeTerrainLog("culler loaded", path, m_rawVersion, m_patchCount, m_culler->nodeCount);   // [TEMP]
 
     if (!m_rawHasVersion || m_rawVersion < 0x18u)
     {

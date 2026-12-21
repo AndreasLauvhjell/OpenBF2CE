@@ -7,13 +7,13 @@
 namespace bf2editor
 {
 
-DdsImage buildLowDetailMap(const DdsImage* const detail[2], const int types[6], int size)
+DdsImage buildLowDetailMap(const DdsImage* const detail[], const int types[], int size, int layers)
 {
     DdsImage out;
     out.width = size > 0 ? size : 0;
     out.height = out.width;
     out.pixels.assign(static_cast<size_t>(out.width) * out.width, 0u);
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < layers; ++layer)
     {
         const DdsImage* const map = detail[layer / 3];
         if ((types[layer] != 1 && types[layer] != 2) || !map || map->width != out.width || map->height != out.height

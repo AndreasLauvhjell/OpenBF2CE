@@ -5,6 +5,7 @@
 #define BF2EDITOR_FRAMEWORK_GROUNDPROPERTIESFILE_H
 
 #include "Framework/EditorConfig.h"
+#include "Framework/TerrainRawFile.h"
 
 #include <map>
 #include <string>

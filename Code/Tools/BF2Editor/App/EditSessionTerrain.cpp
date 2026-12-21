@@ -12,6 +12,7 @@
 #include "Framework/EditorLog.h"
 #include "Framework/ObjectLibrary.h"
 #include "Framework/SourceControl.h"
+#include "Framework/TerrainRawFile.h"
 
 #include <windows.h>
 
@@ -79,9 +80,9 @@ bool EditSession::beginTerrainStroke(std::string& error)
             error = "painting needs the editable terrain (start with +editableTerrain 1)";
             return false;
         }
-        if (m_terrainBrush.layer < 0 || m_terrainBrush.layer > 5)
+        if (m_terrainBrush.layer < 0 || m_terrainBrush.layer >= kTerrainDetailLayersMax)
         {
-            error = "no layer selected (the Terrain panel's layer, or EditorTerrain.brush layer 0..5)";
+            error = "no layer selected (the Terrain panel's layer, or EditorTerrain.brush layer 0..11)";
             return false;
         }
         m_paintStroke = true;
@@ -428,9 +429,9 @@ bool EditSession::terrainSetBrush(const std::string& key, const std::string& val
     }
     else if (key == "layer")
     {
-        if (!parseInt(value, -1, 5, n))
+        if (!parseInt(value, -1, kTerrainDetailLayersMax - 1, n))
         {
-            result = "layer is 0..5 (-1: none)";
+            result = "layer is 0..11 (-1: none)";
             return false;
         }
         b.layer = n;
@@ -556,9 +557,9 @@ bool EditSession::groundSet(int layer, const std::string& name, const std::strin
         result = "ground properties need the editable terrain (start with +editableTerrain 1)";
         return false;
     }
-    if (layer < -1 || layer > 5)
+    if (layer < -1 || layer >= kTerrainDetailLayersMax)
     {
-        result = "a ground layer is 0..5 (-1: the terrain's own settings)";
+        result = "a ground layer is 0..11 (-1: the terrain's own settings)";
         return false;
     }
     // The value as it stands, for the undo: a layer not in the file yet is taken out again.

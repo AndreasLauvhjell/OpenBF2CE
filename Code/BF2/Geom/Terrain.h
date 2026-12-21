@@ -87,6 +87,14 @@ static_assert(offsetof(TerrainLodRecord, children) == 0x180, "child links at +0x
 typedef std::multimap<float, QuadPatchEditable*> TerrainPatchQueue;
 
 
+// terraindata.raw culler variants. Shipped content is version 0x1A: a culler node names its eight
+// neighbours with u16 (0xFFFF none) and its patch with u8 (0xFF none), which ends at 1024 cells per
+// side with 128-cell patches. [CHOSEN, not recovered] Version 0x101A is 0x1A with u32 for both, for
+// larger maps (docs/large-terrain.md). It compares above 0x1A, so every other block reads as 0x1A.
+// Retail images cannot load it.
+const unsigned short kTerrainRawVersionWideCuller = 0x101A;
+const unsigned int kTerrainCullerIndexNone = 0xFFFFFFFFu;
+
 // The terraindata.raw reader: a host stream plus the typed reads the shipped loader family
 // (sub_10075DE0..sub_100763A0) performs on it. Every read is "stream->read(dst, n) == n"; the
 // results are discarded by every shipped caller, as they are here.

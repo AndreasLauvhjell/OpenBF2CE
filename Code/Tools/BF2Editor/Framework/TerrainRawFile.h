@@ -1,4 +1,5 @@
-// The compiled terrain file, terraindata.raw, as the 1.50 game's Terrain::load reads it (version 0x1A):
+// The compiled terrain file, terraindata.raw, as the 1.50 game's Terrain::load reads it (version 0x1A) and its
+// wide-culler variant (version 0x101A, large maps, OpenBF2 only):
 // parsed into its blocks in file order and written back byte for byte. Fields whose meaning is not
 // established keep their file names; floats are copied, never recomputed. Engine-independent.
 #ifndef BF2EDITOR_FRAMEWORK_TERRAINRAWFILE_H
@@ -6,11 +7,34 @@
 
 #include "Framework/EditorConfig.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace bf2editor
 {
+
+// The retail version, and [CHOSEN, not recovered] the variant whose culler records hold u32 neighbour and patch
+// indices (the engine's kTerrainRawVersionWideCuller, Geom/Terrain.h; docs/large-terrain.md).
+const unsigned short kTerrainRawVersion = 0x1A;
+const unsigned short kTerrainRawVersionWideCuller = 0x101A;
+// A culler node's "no neighbour" / "no patch". Version 0x1A files hold it as 0xFFFF / 0xFF.
+const unsigned kTerrainCullerNone = 0xFFFFFFFFu;
+
+// Terrain detail (ground) layers. Retail content has six; [CHOSEN, not recovered] this tree takes up to twelve (the
+// engine's kTerrainDetailLayersMax, Geom/QuadPatch.h; docs/large-terrain.md). A patch's water record carries the
+// index one past the last, so a compiled file lists six or twelve detail textures. Layer 3k + c's weight is byte c
+// of detail map k.
+const int kTerrainDetailLayersRetail = 6;
+const int kTerrainDetailLayersMax = 12;
+const int kTerrainDetailMapsMax = kTerrainDetailLayersMax / 3;
+
+// True when a grid does not fit the retail culler record: its patch indices must stay below 0xFF and its node
+// indices below 0xFFFF.
+inline bool terrainNeedsWideCuller(size_t patchTotal, size_t nodeTotal)
+{
+    return patchTotal > 0xFFu || nodeTotal > 0xFFFFu;
+}
 
 // One detail texture record of the header (the ground properties' layer as the game draws it).
 struct TerrainRawDetailTexture
@@ -65,19 +89,19 @@ struct TerrainRawRingPatch
 // One node of the culler's quadtree (children of node k are 4k+1..4k+4).
 struct TerrainRawCullerNode
 {
-    unsigned short neighbour[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };   // 0xFFFF: none
+    unsigned       neighbour[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };   // kTerrainCullerNone: none
     float          minimum[3] = { 0.0f, 0.0f, 0.0f };
     float          maximum[3] = { 0.0f, 0.0f, 0.0f };
     unsigned char  byteEC = 0;
     unsigned char  hasPatchList = 0;
     unsigned char  byteEE = 0;
-    unsigned char  patchIndex = 0;      // 0xFF: none
+    unsigned       patchIndex = 0;      // kTerrainCullerNone: none
 };
 
 class TerrainRawFile
 {
 public:
-    // False with `error` when the bytes are not a complete version-0x1A file: a block ends early, a count
+    // False with `error` when the bytes are not a complete version-0x1A or 0x101A file: a block ends early, a count
     // is implausible, or bytes follow the culler.
     bool parse(const std::string& bytes, std::string& error);
     // The file as parse() read it, or as the fields now describe it.
@@ -86,7 +110,7 @@ public:
     // The vertex count of a ring sector in slot `slot` for this file's patch grid and world scales.
     unsigned ringVertexCount(int slot) const;
 
-    unsigned short version = 0x1A;
+    unsigned short version = kTerrainRawVersion;
     unsigned short hasVersion = 1;
     float          primaryScale[3] = { 0.0f, 0.0f, 0.0f };
     float          secondaryScale[3] = { 0.0f, 0.0f, 0.0f };

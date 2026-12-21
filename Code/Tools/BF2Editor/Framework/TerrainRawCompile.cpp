@@ -189,12 +189,23 @@ void sectorPlacement(int slot, int span, float step, int& originX, int& originZ,
     }
 }
 
+// Six layers, or all twelve once a patch has a weight map past the sixth.
+int detailLayerCount(const TerrainRawFile& templ, const TerrainCompileSource& source)
+{
+    const int patches = static_cast<int>(templ.patches.size());
+    for (int patch = 0; patch < patches && source.weights; ++patch)
+        for (int layer = kTerrainDetailLayersRetail; layer < kTerrainDetailLayersMax; ++layer)
+            if (source.weights(patch, layer))
+                return kTerrainDetailLayersMax;
+    return kTerrainDetailLayersRetail;
+}
+
 class Compiler
 {
 public:
     Compiler(const TerrainRawFile& templ, const TerrainCompileSource& source)
         : m_t(templ), m_s(source), m_n(static_cast<int>(templ.patchSize)), m_count(static_cast<int>(templ.patchCount)),
-          m_scale(templ.primaryScale[0]), m_scaleY(templ.primaryScale[1])
+          m_scale(templ.primaryScale[0]), m_scaleY(templ.primaryScale[1]), m_layerCount(detailLayerCount(templ, source))
     {
     }
 
@@ -217,6 +228,7 @@ private:
     int                         m_count;
     float                       m_scale;
     float                       m_scaleY;
+    int                         m_layerCount;
 };
 
 // Patch `index` (file order) at (gx, gz): the header from its (n + 1)^2 heights (QuadPatchEditable::computeBounds),
@@ -368,7 +380,8 @@ void Compiler::vertices(TerrainRawPatch& out, int gx, int gz, const std::vector<
     }
 }
 
-// The detail layers (writeDetailCharts): six from the weight maps, then the water record.
+// The detail layers (writeDetailCharts): one record per layer with weight (six in retail, up to twelve), then the water
+// record, numbered one past the last layer.
 void Compiler::layers(TerrainRawPatch& out, int patch, int gx, int gz)
 {
     const int n = m_n;
@@ -387,7 +400,7 @@ void Compiler::layers(TerrainRawPatch& out, int patch, int gx, int gz)
             wet[row * side + col] = h < sea;
         }
     }
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < m_layerCount; ++layer)
     {
         const unsigned char* const weights = m_s.weights ? m_s.weights(patch, layer) : 0;
         if (!weights)
@@ -458,7 +471,7 @@ void Compiler::layers(TerrainRawPatch& out, int patch, int gx, int gz)
         }
     }
     if (!water.empty())
-        addLayer(out, 6, water);
+        addLayer(out, static_cast<unsigned>(m_layerCount), water);
 }
 
 void Compiler::addLayer(TerrainRawPatch& out, unsigned index, std::vector<unsigned short>& indices)
@@ -719,7 +732,7 @@ void Compiler::culler(std::vector<TerrainRawCullerNode>& out)
                 const int nx = ix + dx;
                 const int nz = iz + dz;
                 node.neighbour[slot++] = (nx < 0 || nz < 0 || nx >= count || nz >= count)
-                                             ? 0xFFFF : static_cast<unsigned short>(nodeIndex(s.level, nx, nz));
+                                             ? kTerrainCullerNone : static_cast<unsigned>(nodeIndex(s.level, nx, nz));
             }
         }
         node.minimum[0] = static_cast<float>(s.x - half) * m_scale;
@@ -732,7 +745,7 @@ void Compiler::culler(std::vector<TerrainRawCullerNode>& out)
         node.hasPatchList = s.level == patchLevel ? 1 : 0;
         node.byteEE = s.level == patchLevel + 2 ? 1 : 0;
         node.patchIndex = s.level >= patchLevel
-                              ? static_cast<unsigned char>((s.z / m_n) * m_count + s.x / m_n) : static_cast<unsigned char>(0xFF);
+                              ? static_cast<unsigned>((s.z / m_n) * m_count + s.x / m_n) : kTerrainCullerNone;
     }
 }
 
@@ -792,6 +805,10 @@ bool compileTerrainRaw(const TerrainRawFile& templ, const TerrainCompileSource& 
     out = templ;
     if (source.replaceDetailTextures)
         out.detailTextures = source.detailTextures;
+    // The game numbers the water record by the length of this list: six, or twelve when a layer past the sixth is used.
+    const size_t layerCount = static_cast<size_t>(detailLayerCount(templ, source));
+    if (layerCount == kTerrainDetailLayersMax || out.detailTextures.size() > layerCount)
+        out.detailTextures.resize(layerCount);
     if (source.replaceFar)
     {
         out.farSideTiling[0] = source.farSideTiling[0];
@@ -822,6 +839,9 @@ bool compileTerrainRaw(const TerrainRawFile& templ, const TerrainCompileSource& 
         out.ring.push_back(sector);
     }
     compiler.culler(out.culler);
+    // The file version follows the grid: retail-loadable while the culler indices fit, else the wide variant.
+    out.version = terrainNeedsWideCuller(out.patches.size(), out.culler.size()) ? kTerrainRawVersionWideCuller
+                                                                               : kTerrainRawVersion;
     return true;
 }
 

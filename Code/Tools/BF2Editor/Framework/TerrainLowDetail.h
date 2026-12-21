@@ -16,8 +16,9 @@ namespace bf2editor
 {
 
 // `detail[k]` is the patch's detail map k (layers 3k..3k+2), null when it has none; a map that is not `size` square adds
-// nothing. `types[l]` is layer l's low-detail type: 1 red, 2 blue, any other value neither.
-DdsImage buildLowDetailMap(const DdsImage* const detail[2], const int types[6], int size);
+// nothing. `types[l]` is layer l's low-detail type: 1 red, 2 blue, any other value neither. `layers` layers are summed:
+// `types` holds that many, `detail` a third as many.
+DdsImage buildLowDetailMap(const DdsImage* const detail[], const int types[], int size, int layers = 6);
 
 // One patch of a level's compiled textures.
 struct LowDetailSample
@@ -27,7 +28,7 @@ struct LowDetailSample
 };
 
 // The types (0, 1 or 2 per layer) whose low-detail maps come closest to the samples', compared at each low-detail map's
-// size (detail maps of another size scaled to it) on a grid of at most 64 x 64 texels per patch. Of equally close
+// size (detail maps of another size scaled to it; the retail six layers only) on a grid of at most 64 x 64 texels per patch. Of equally close
 // choices the one with fewer typed layers wins, so a layer without weight stays 0. `error` gets the mean absolute
 // difference of red and blue, 0..255. False when no sample has both a low-detail map and a detail map.
 bool inferLowDetailTypes(const std::vector<LowDetailSample>& samples, int types[6], float& error);

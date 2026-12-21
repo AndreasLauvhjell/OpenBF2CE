@@ -22,8 +22,9 @@ const unsigned kTerrainLodWords = kLinkedLodRecords * kLinkedLodWords + kPlainLo
 const unsigned kLayerLodWords = 6;
 // TerrainRawReader::readLine's buffer.
 const size_t kMaxLine = 0x1000;
-// A culler node in the file: eight neighbour words, two corners, four bytes.
-const size_t kCullerNodeBytes = 16 + 24 + 4;
+// A culler node in the file: eight neighbour indices, two corners, three bytes and the patch index.
+const size_t kCullerNodeBytes = 8 * 2 + 24 + 3 + 1;
+const size_t kWideCullerNodeBytes = 8 * 4 + 24 + 3 + 4;
 
 class Reader
 {
@@ -136,10 +137,10 @@ bool TerrainRawFile::parse(const std::string& bytes, std::string& error)
         error = "the file has no header";
         return false;
     }
-    if (version != 0x1A || hasVersion != 1)
+    if ((version != kTerrainRawVersion && version != kTerrainRawVersionWideCuller) || hasVersion != 1)
     {
         char text[96];
-        std::snprintf(text, sizeof(text), "version 0x%X (flag %u): only version 0x1A files are read", version, hasVersion);
+        std::snprintf(text, sizeof(text), "version 0x%X (flag %u): only version 0x1A and 0x101A files are read", version, hasVersion);
         error = text;
         return false;
     }
@@ -251,8 +252,9 @@ bool TerrainRawFile::parse(const std::string& bytes, std::string& error)
         ring.push_back(sector);
     }
 
+    const bool wide = version == kTerrainRawVersionWideCuller;
     unsigned nodeCount = 0;
-    if (!r.value(nodeCount) || nodeCount > r.remaining() / kCullerNodeBytes)
+    if (!r.value(nodeCount) || nodeCount > r.remaining() / (wide ? kWideCullerNodeBytes : kCullerNodeBytes))
     {
         error = at("the culler ends early", r.at());
         return false;
@@ -261,9 +263,27 @@ bool TerrainRawFile::parse(const std::string& bytes, std::string& error)
     for (size_t n = 0; n < culler.size(); ++n)
     {
         TerrainRawCullerNode& node = culler[n];
-        if (!r.raw(node.neighbour, sizeof(node.neighbour)) || !r.raw(node.minimum, sizeof(node.minimum))
-            || !r.raw(node.maximum, sizeof(node.maximum)) || !r.value(node.byteEC) || !r.value(node.hasPatchList)
-            || !r.value(node.byteEE) || !r.value(node.patchIndex))
+        bool ok = true;
+        if (wide)
+            ok = r.raw(node.neighbour, sizeof(node.neighbour));
+        else
+        {
+            unsigned short narrow[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+            ok = r.raw(narrow, sizeof(narrow));
+            for (int i = 0; i < 8; ++i)
+                node.neighbour[i] = narrow[i] == 0xFFFFu ? kTerrainCullerNone : narrow[i];
+        }
+        ok = ok && r.raw(node.minimum, sizeof(node.minimum)) && r.raw(node.maximum, sizeof(node.maximum))
+             && r.value(node.byteEC) && r.value(node.hasPatchList) && r.value(node.byteEE);
+        if (ok && wide)
+            ok = r.value(node.patchIndex);
+        else if (ok)
+        {
+            unsigned char narrow = 0;
+            ok = r.value(narrow);
+            node.patchIndex = narrow == 0xFFu ? kTerrainCullerNone : narrow;
+        }
+        if (!ok)
         {
             error = at("a culler node ends early", r.at());
             return false;
@@ -362,13 +382,22 @@ std::string TerrainRawFile::render() const
     for (size_t n = 0; n < culler.size(); ++n)
     {
         const TerrainRawCullerNode& node = culler[n];
-        w.raw(node.neighbour, sizeof(node.neighbour));
+        // A version 0x1A file holds the low bits, which turns kTerrainCullerNone into its 0xFFFF / 0xFF.
+        const bool wide = version == kTerrainRawVersionWideCuller;
+        if (wide)
+            w.raw(node.neighbour, sizeof(node.neighbour));
+        else
+            for (int i = 0; i < 8; ++i)
+                w.value(static_cast<unsigned short>(node.neighbour[i]));
         w.raw(node.minimum, sizeof(node.minimum));
         w.raw(node.maximum, sizeof(node.maximum));
         w.value(node.byteEC);
         w.value(node.hasPatchList);
         w.value(node.byteEE);
-        w.value(node.patchIndex);
+        if (wide)
+            w.value(node.patchIndex);
+        else
+            w.value(static_cast<unsigned char>(node.patchIndex));
     }
     return w.out();
 }

@@ -174,6 +174,12 @@ bool EditSession::createLevel(const std::string& name, const std::string& terrai
         result = error;
         return false;
     }
+    // [CHOSEN, not recovered] A large level's compiled terrain alone passes what a 32-bit process holds comfortably.
+    if (settings.size > 1024 && sizeof(void*) < 8)
+    {
+        result = "a size above 1024 needs the 64-bit editor";
+        return false;
+    }
     if (!m_document || !m_document->isOpen())
     {
         result = "no level document: a new level is made beside the open one";

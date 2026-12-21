@@ -149,9 +149,9 @@ const std::vector<std::string>& GroundProperties::miscSettings()
 
 bool GroundProperties::setLayer(int layer, const std::string& name, const std::string& value, std::string& error)
 {
-    if (layer < 0 || layer > 5)
+    if (layer < 0 || layer >= kTerrainDetailLayersMax)
     {
-        error = "a ground layer is 0..5";
+        error = "a ground layer is 0..11";
         return false;
     }
     GroundLayer l = layers.count(layer) ? layers[layer] : GroundLayer();
@@ -303,7 +303,7 @@ bool GroundProperties::parse(const std::string& text, std::string& error)
             const std::string setting = command.substr(std::string(kLayerPrefix).size());
             const size_t gap = rest.find_first_of(" \t");
             int layer = -1;
-            if (setting.compare(0, 3, "set") == 0 && gap != std::string::npos && parseInt(rest.substr(0, gap), 0, 5, layer))
+            if (setting.compare(0, 3, "set") == 0 && gap != std::string::npos && parseInt(rest.substr(0, gap), 0, kTerrainDetailLayersMax - 1, layer))
             {
                 std::string value = trimmed(rest.substr(gap + 1));
                 if (setting == "setcolor")

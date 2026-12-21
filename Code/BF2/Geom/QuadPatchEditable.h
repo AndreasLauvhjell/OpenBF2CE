@@ -68,9 +68,10 @@ struct PatchDetailLayer
 };
 
 
-// PatchDetailLayers - the six detail layers of a patch (the editable terrain draws six). No
+// PatchDetailLayers - the detail layers of a patch. Retail has six; [CHOSEN, not recovered] this tree holds
+// kTerrainDetailLayersMax (the editable terrain only runs in the editor, docs/large-terrain.md). No
 // destructor slot in the table: the class has the implicit non-virtual destructor, and the owners'
-// destructors run the six record destructors in reverse (0x1019C190 inlines them, 0x101A24E0 calls
+// destructors run the record destructors in reverse (0x1019C190 inlines them, 0x101A24E0 calls
 // 0x1019B000). Slot names [INFERRED] from the bodies.
 
 class PatchDetailLayers
@@ -80,9 +81,9 @@ public:
 
     virtual void          init(QuadPatchEditable* owner, int width);           // +0x00
     virtual bool          isLayerSet(int layer, int x, int z);                  // +0x04
-    virtual unsigned char layerMask3(int x, int z);                             // +0x08 at most three layers, 5..3 then 0..2
+    virtual unsigned int  layerMask3(int x, int z);                             // +0x08 at most three layers, last..3 then 0..2
     virtual unsigned char dominantLayer(int x, int z);                          // +0x0C
-    virtual unsigned char layerMask(int x, int z);                              // +0x10
+    virtual unsigned int  layerMask(int x, int z);                              // +0x10
     virtual bool          hasLayer(int layer, int x, int z);                    // +0x14
     virtual void          clearLayerQuad(int layer, int x, int z);              // +0x18
     virtual void          freeAll();                                            // +0x1C
@@ -91,7 +92,7 @@ public:
     virtual void          copyFrom(const PatchDetailLayers* other);             // +0x28
     virtual bool          areAllCreated();                                      // +0x2C
 
-    // non-virtual. The guard (`layer < 0 || layer > 6`, signed - as in hasLayer and
+    // non-virtual. The guard (shipped: `layer < 0 || layer > 6`, signed - as in hasLayer and
     // clearLayerQuad) accepts layer 6, one past the six records, and only logs: the address is
     // answered for any layer.
     PatchDetailLayer* getLayer(int layer);
@@ -99,7 +100,7 @@ public:
     // name [INFERRED].
     PatchDetailLayer* layerRecord(int layer);
 
-    PatchDetailLayer records[6];                                                // +0x04
+    PatchDetailLayer records[kTerrainDetailLayersMax];                          // +0x04 (retail: six)
 };
 
 
@@ -113,9 +114,9 @@ public:
 
     virtual void          init(QuadPatchEditable* owner, int width);           // +0x00 refuses (logs QuadPatchEditable.h:107)
     virtual bool          isLayerSet(int layer, int x, int z);                  // +0x04
-    virtual unsigned char layerMask3(int x, int z);                             // +0x08
+    virtual unsigned int  layerMask3(int x, int z);                             // +0x08
     virtual unsigned char dominantLayer(int x, int z);                          // +0x0C
-    virtual unsigned char layerMask(int x, int z);                              // +0x10
+    virtual unsigned int  layerMask(int x, int z);                              // +0x10
     virtual bool          hasLayer(int layer, int x, int z);                    // +0x14
     virtual void          clearLayerQuad(int layer, int x, int z);              // +0x18
 
@@ -225,15 +226,15 @@ public:
     PatchDetailLayers       m_detailLayers;          // +0x164  the imported weight maps
     PatchDetailLayers       m_detailLayersEdit;      // +0x1E0  the edited working copy (R2) [INFERRED]
     MergedPatchDetailLayers m_mergedLayers;          // +0x25C  source = +0x164 until its own maps exist
-    dx9rend::EngineTexture* m_compDetailMap[2];      // +0x2DC  the compressed detail maps (R3's 0x101A0310 / 0x1019F120; never released here)
+    dx9rend::EngineTexture* m_compDetailMap[kTerrainDetailMapsMax]; // +0x2DC  the compressed detail maps (R3's 0x101A0310 / 0x1019F120; never released here)
     dx9rend::EngineTexture* m_undergrowthOverlay;    // +0x2E4  technique 4
     dx9rend::EngineTexture* m_overgrowthOverlay;     // +0x2E8  technique 5
     dx9rend::EngineTexture* m_overgrowthShadowOverlay; // +0x2EC technique 6
     dx9rend::EngineTexture* m_materialOverlay;       // +0x2F0  technique 8
     // Downsampled orthographic road mask, consumed and released by material/undergrowth updates.
     dx9rend::EngineTexture* m_roadMask;              // +0x2F4
-    void*                   m_layerIndexBuffer[6];   // +0x2F8  6 * patchSize^2 u16 each, the layer's triangles
-    int                     m_layerTriangleCount[6]; // +0x310
+    void*                   m_layerIndexBuffer[kTerrainDetailLayersMax];   // +0x2F8  6 * patchSize^2 u16 each, the layer's triangles
+    int                     m_layerTriangleCount[kTerrainDetailLayersMax]; // +0x310
     unsigned char           m_detailMapsFromFile;    // +0x328  a "<base>_1/_2" detail map was loaded (NOT set by the ctor)
     unsigned char           m_importPending;         // +0x329  update() imports the layers while set
     unsigned char           m_colormapEdited;        // +0x32A  the colormap came from the editor path or is a fresh checkerboard
@@ -259,10 +260,10 @@ int ceilChop(float value);
 static_assert(sizeof(PatchDetailLayer) == 0x14, "a weight map record is 20 bytes - see 0x1019B1A0");
 static_assert(offsetof(PatchDetailLayer, data) == 0x08, "record data at +0x08");
 static_assert(offsetof(PatchDetailLayer, byteSize) == 0x0C, "record size at +0x0C");
-static_assert(sizeof(PatchDetailLayers) == 0x7C, "six records behind a vptr");
+static_assert(sizeof(PatchDetailLayers) == 0xF4, "twelve records behind a vptr (retail 0x7C)");
 static_assert(offsetof(PatchDetailLayers, records) == 0x04, "records at +0x04");
-static_assert(sizeof(MergedPatchDetailLayers) == 0x80, "the merged set's source at +0x7C");
-static_assert(offsetof(MergedPatchDetailLayers, source) == 0x7C, "source at +0x7C - QuadPatchEditable::init (0x1019F530) stores +0x2D8");
+static_assert(sizeof(MergedPatchDetailLayers) == 0xF8, "the merged set's source behind the records (retail 0x80)");
+static_assert(offsetof(MergedPatchDetailLayers, source) == 0xF4, "retail +0x7C - QuadPatchEditable::init (0x1019F530)");
 #endif
 
 } // namespace geom

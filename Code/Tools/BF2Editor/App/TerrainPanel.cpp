@@ -5,6 +5,7 @@
 
 #include "App/EditSession.h"
 #include "App/TexturePalette.h"
+#include "Framework/TerrainRawFile.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -110,13 +111,14 @@ void groundPair(EditSession& session, int layer, const char* name, const char* l
         setGround(session, layer, name, GroundProperties::number(v[0]) + "/" + GroundProperties::number(v[1]));
 }
 
-// The ground properties (Editor/GroundProperties.con, the retail TerrainEditor plugin's file): the six detail layers
+// The ground properties (Editor/GroundProperties.con, the retail TerrainEditor plugin's file): the detail layers
 // and the terrain's far settings. Every change is one undoable edit, saved with the level.
 void drawGroundProperties(EditSession& session, const EditableTerrain& editable)
 {
     const GroundProperties& ground = editable.ground();
     ImGui::TextWrapped("From %s%s.", editable.groundSource().c_str(), editable.groundChanged() ? " (changed)" : "");
-    for (int layer = 0; layer < 6; ++layer)
+    // Twelve layers; retail has six. A level that uses a layer past the sixth only loads in OpenBF2.
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
     {
         ImGui::PushID(layer);
         const std::map<int, GroundLayer>::const_iterator it = ground.layers.find(layer);
@@ -351,10 +353,11 @@ void TerrainPanel::draw(EditSession& session, bool* open)
         ImGui::SameLine();
         if (ImGui::RadioButton("Both", brush.paintMode == TerrainPaintMode::Both))
             brush.paintMode = TerrainPaintMode::Both;
-        static const char* const kLayers[] = { "(none)", "Layer 1", "Layer 2", "Layer 3", "Layer 4", "Layer 5", "Layer 6" };
+        static const char* const kLayers[] = { "(none)", "Layer 1", "Layer 2", "Layer 3", "Layer 4", "Layer 5", "Layer 6",
+                                               "Layer 7", "Layer 8", "Layer 9", "Layer 10", "Layer 11", "Layer 12" };
         int layerItem = brush.layer + 1;
         ImGui::SetNextItemWidth(fieldWidth);
-        if (ImGui::Combo("Layer", &layerItem, kLayers, 7))
+        if (ImGui::Combo("Layer", &layerItem, kLayers, kTerrainDetailLayersMax + 1))
             brush.layer = layerItem - 1;
         ImGui::SetItemTooltip("The detail layer painted, and the one whose colour texture the colour comes from.");
         if (brush.paintMode != TerrainPaintMode::Detail)

@@ -705,9 +705,9 @@ bool EditableTerrain::paint(const TerrainBrushSettings& brush, float x, float z,
         error = "painting needs the editable terrain (start with +editableTerrain 1)";
         return false;
     }
-    if (brush.layer < 0 || brush.layer > 5)
+    if (brush.layer < 0 || brush.layer >= kTerrainDetailLayersMax)
     {
-        error = "no layer selected (the Terrain panel's layer, or EditorTerrain.brush layer 0..5)";
+        error = "no layer selected (the Terrain panel's layer, or EditorTerrain.brush layer 0..11)";
         return false;
     }
     const int amount = static_cast<int>(static_cast<float>(brush.strength) * 2.55f);
@@ -765,7 +765,7 @@ void EditableTerrain::markCompiled()
     m_detailPainted.clear();
     m_colorPainted.clear();
     if (m_lowDetailTypesKnown)
-        for (int layer = 0; layer < 6; ++layer)
+        for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
             m_compiledLowDetailTypes[layer] = lowDetailType(layer);
 }
 
@@ -979,11 +979,11 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
         return false;
     }
     const int half = static_cast<int>(templ.patchCount) / 2;
-    std::vector<std::vector<unsigned char> > weights(templ.patches.size() * 6);
+    std::vector<std::vector<unsigned char> > weights(templ.patches.size() * kTerrainDetailLayersMax);
     int maps = 0;
     for (size_t p = 0; p < templ.patches.size(); ++p)
     {
-        for (int k = 0; k < 2; ++k)
+        for (int k = 0; k < kTerrainDetailMapsMax; ++k)
         {
             char name[32];
             std::snprintf(name, sizeof(name), "%02ix%02i_%i.dds", templ.patches[p].gridX + half, templ.patches[p].gridZ + half,
@@ -1001,7 +1001,7 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             ++maps;
             for (int c = 0; c < 3; ++c)
             {
-                std::vector<unsigned char>& layer = weights[p * 6 + 3 * k + c];
+                std::vector<unsigned char>& layer = weights[p * kTerrainDetailLayersMax + 3 * k + c];
                 layer.resize(image.pixels.size());
                 bool any = false;
                 for (size_t t = 0; t < layer.size(); ++t)
@@ -1023,7 +1023,7 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
     source.heightmapSize = sizeX;
     source.weightSize = kEditorDetailmapSize;
     source.weights = [&weights](int patch, int layer) -> const unsigned char* {
-        const std::vector<unsigned char>& w = weights[static_cast<size_t>(patch) * 6 + layer];
+        const std::vector<unsigned char>& w = weights[static_cast<size_t>(patch) * kTerrainDetailLayersMax + layer];
         return w.empty() ? 0 : &w[0];
     };
     // The ring: the surrounding sectors whose heightmap is marked modified, by ring slot (sector x, z). The retail save
@@ -1036,10 +1036,10 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
     // The ground properties' layers (the name as the compiled file holds it: no extension) and far terrain.
     source.replaceDetailTextures = true;
     source.detailTextures = templ.detailTextures;
-    source.detailTextures.resize(6);
+    source.detailTextures.resize(kTerrainDetailLayersMax);                // the compile keeps six unless more are used
     for (std::map<int, GroundLayer>::const_iterator it = m_ground.layers.begin(); it != m_ground.layers.end(); ++it)
     {
-        if (it->first < 0 || it->first > 5)
+        if (it->first < 0 || it->first >= kTerrainDetailLayersMax)
             continue;
         TerrainRawDetailTexture& texture = source.detailTextures[it->first];
         std::string name = it->second.detailTexture;
@@ -1094,9 +1094,9 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
     // to the renderer's default -prescale 256 256 and written as DXT1 with the mip chain (the retail writer's nvdxt
     // settings). Every patch's when a layer's low-detail type changed since the level's maps were built, else those of
     // the detail-painted patches; none while the types are unknown, so the level's stay.
-    int types[6];
+    int types[kTerrainDetailLayersMax];
     bool typesChanged = false;
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
     {
         types[layer] = lowDetailType(layer);
         typesChanged = typesChanged || types[layer] != m_compiledLowDetailTypes[layer];
@@ -1122,16 +1122,16 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
         if (m_detailPainted.count(place))
         {
             int highest = -1;
-            bool needed[2] = { false, false };
+            bool needed[kTerrainDetailMapsMax] = {};
             for (size_t l = 0; l < compiled.patches[p].layers.size(); ++l)
             {
                 const unsigned index = compiled.patches[p].layers[l].detailIndex;
-                if (index > 5)
-                    continue;
+                if (index >= compiled.detailTextures.size() || index >= static_cast<unsigned>(kTerrainDetailLayersMax))
+                    continue;                                   // the water record
                 highest = static_cast<int>(index) > highest ? static_cast<int>(index) : highest;
                 needed[index / 3] = true;
             }
-            for (int k = 0; k < 2; ++k)
+            for (int k = 0; k < kTerrainDetailMapsMax; ++k)
             {
                 if (!needed[k])
                     continue;
@@ -1178,9 +1178,9 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
         }
         if (lowDetail && (lowDetailAll || m_detailPainted.count(place)))
         {
-            DdsImage editor[2];
-            const DdsImage* maps[2] = { 0, 0 };
-            for (int k = 0; k < 2; ++k)
+            DdsImage editor[kTerrainDetailMapsMax];
+            const DdsImage* maps[kTerrainDetailMapsMax] = {};
+            for (int k = 0; k < kTerrainDetailMapsMax; ++k)
             {
                 const std::string suffix = std::string(name) + "_" + std::to_string(k + 1) + ".dds";
                 std::string data;
@@ -1194,7 +1194,7 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
                 }
                 maps[k] = &editor[k];
             }
-            DdsImage low = buildLowDetailMap(maps, types, kEditorDetailmapSize);
+            DdsImage low = buildLowDetailMap(maps, types, kEditorDetailmapSize, kTerrainDetailLayersMax);
             while (low.width > kLowDetailmapSize)
                 low = halveBox(low);
             const std::string target = m_staging + "/" + lowDetailBase + name + ".dds";
@@ -1551,7 +1551,7 @@ void EditableTerrain::loadGround(const std::string& levelPath, const std::vector
         m_ground.misc.lodSwitchDistance = m_editable->getLodSwitchDistance();
         if (haveCompiled)
         {
-            for (size_t i = 0; i < compiled.layers.size() && i < 6; ++i)
+            for (size_t i = 0; i < compiled.layers.size() && i < static_cast<size_t>(kTerrainDetailLayersMax); ++i)
             {
                 const TerrainRawLayer& c = compiled.layers[i];
                 GroundLayer layer;
@@ -1575,9 +1575,10 @@ void EditableTerrain::loadGround(const std::string& levelPath, const std::vector
     bool anyType = false;
     for (std::map<int, GroundLayer>::const_iterator it = m_ground.layers.begin(); it != m_ground.layers.end(); ++it)
         anyType = anyType || it->second.lowDetailType != 0;
-    if (!anyType && haveCompiled && recoverLowDetailTypes(compiled.patchCount))
+    if (!anyType && haveCompiled && compiled.layers.size() <= static_cast<size_t>(kTerrainDetailLayersRetail)
+        && recoverLowDetailTypes(compiled.patchCount))
         m_lowDetailTypesKnown = true;
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
         m_compiledLowDetailTypes[layer] = lowDetailType(layer);
     m_groundSaved = m_ground;
     std::string notApplied;

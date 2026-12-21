@@ -386,9 +386,9 @@ void* TerrainEditable::deletingDestructor(int flags)
 
 void TerrainEditable::init()
 {
-    // Six editable detail records (retail 0x78 bytes each) into +0x338 (the push_back's fast path
-    // and _Insert_n 0x100E1940 both append).
-    for (int count = 6; count != 0; --count)
+    // The editable detail records (retail: six, 0x78 bytes each) into +0x338 (the push_back's fast path
+    // and _Insert_n 0x100E1940 both append). [CHOSEN, not recovered] kTerrainDetailLayersMax of them here.
+    for (int count = kTerrainDetailLayersMax; count != 0; --count)
     {
         void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainDetailTextureEditable));
         TerrainDetailTexture* const record =
@@ -1178,12 +1178,12 @@ void TerrainEditable::setLowDetailTexture(const TerrainEditableString& path)
 void TerrainEditable::setLowDetailmapSize(int size) { m_lowDetailmapSize = size; }
 int  TerrainEditable::getLowDetailmapSize() const { return m_lowDetailmapSize; }
 
-// Accepts layer 6 (`<= 6`), one past the six records - the shipped bound. Anything
-// larger logs and answers the first record.
+// Shipped: accepts layer 6 (`<= 6`), one past its six records. [CHOSEN, not recovered] the bound is the record
+// count here. Anything larger logs and answers the first record.
 // PE 0x1010ACB0
 TerrainDetailTextureBase* TerrainEditable::getDetailTexture(unsigned int layer)
 {
-    if (layer <= 6)
+    if (layer < m_detailTextures.size())
         return m_detailTextures.data()[layer];
     ::renddx9abi::logf("[TerrainEditable.cpp:2041] TBM: layer index out of range!");
     return m_detailTextures.data()[0];
@@ -2100,8 +2100,19 @@ void TerrainEditable::writeTerrainData(const std::string& folder, int flags)
         raw.writeVec3(&gi);
     }
     raw.writeVec3(&m_terrainWaterColor);                                      // +0xC4
-    raw.writeU32(6u);
-    for (int i = 0; i < 6; ++i)
+    // [CHOSEN, not recovered] six records, or all of them once a patch paints a layer past the sixth.
+    int detailCount = kTerrainDetailLayersRetail;
+    for (int i = 0; i < m_patchCount * m_patchCount && detailCount == kTerrainDetailLayersRetail; ++i)
+        for (int layer = kTerrainDetailLayersRetail; layer < kTerrainDetailLayersMax; ++layer)
+            for (int z = 0; z < m_patchSize && detailCount == kTerrainDetailLayersRetail; ++z)
+                for (int x = 0; x < m_patchSize; ++x)
+                    if (m_editablePatches[i]->m_mergedLayers.getLayer(layer)->anyWeight(x, z))
+                    {
+                        detailCount = kTerrainDetailLayersMax;
+                        break;
+                    }
+    raw.writeU32(static_cast<unsigned int>(detailCount));
+    for (int i = 0; i < detailCount; ++i)
     {
         const TerrainDetailTextureEditable* const record = static_cast<const TerrainDetailTextureEditable*>(
             m_detailTextures.data()[i]);
@@ -2126,7 +2137,7 @@ void TerrainEditable::writeTerrainData(const std::string& folder, int flags)
         raw.writeF32(patch->sphereRadius);                                    // +0xAC
         writePatchHeights(raw, patch);
         writeVertexBufferBytes(raw, patch->normalVertexBuffer);               // +0x5C
-        writePatchLayersAndCompile(raw, patch);
+        writePatchLayersAndCompile(raw, patch, detailCount);
         if ((flags & 0x10) || !flags)
             patch->burnColormap(getColormapDirectory());                      // P+0xEC, 0x1019C630
     }
@@ -2361,13 +2372,13 @@ void TerrainEditable::writePatchBasisFrames(TerrainRawReader& raw, QuadPatchEdit
 // Writes patch layer indices and compiles detail/low-detail textures.
 // Import/update layers first: empty layers delete compiled maps without replacing them.
 // Missing nvdxt is not detected by this compatibility path.
-void TerrainEditable::writePatchLayersAndCompile(TerrainRawReader& raw, QuadPatchEditable* patch)
+void TerrainEditable::writePatchLayersAndCompile(TerrainRawReader& raw, QuadPatchEditable* patch, int detailCount)
 {
     ::dice::hfe::world::IHeightmapCluster* const cluster = heightmapClusterByName();
     const float seaLevel = cluster->getSeaWaterLevel();                       // +0x60
     const float scaleX = getPrimaryWorldScale().x;                            // E+0x34
-    int layerIndexCount[6];
-    for (int layer = 0; layer < 6; ++layer)
+    int layerIndexCount[kTerrainDetailLayersMax] = {};
+    for (int layer = 0; layer < detailCount; ++layer)
     {
         std::vector<unsigned short> indices;
         for (int z = 0; z < m_patchSize; ++z)
@@ -2446,7 +2457,7 @@ void TerrainEditable::writePatchLayersAndCompile(TerrainRawReader& raw, QuadPatc
         if (count)
         {
             raw.writeU32(0xEEEEEEEEu);
-            raw.writeU32(6u);
+            raw.writeU32(static_cast<unsigned int>(detailCount));              // the water layer
             const Vec3 zero = { 0.0f, 0.0f, 0.0f };
             raw.writeVec3(&zero);
             raw.writeF32(0.0f);
@@ -2462,7 +2473,7 @@ void TerrainEditable::writePatchLayersAndCompile(TerrainRawReader& raw, QuadPatc
     const int fileX = patch->gridX + half;
     const int fileZ = patch->gridZ + half;
     unsigned char hasNoDetail = 1;
-    for (int map = 0; map < 2; ++map)
+    for (int map = 0; map < kTerrainDetailMapsMax; ++map)
     {
         std::string name;
         name = formatString("%02ix%02i_%i", fileX, fileZ, map + 1);

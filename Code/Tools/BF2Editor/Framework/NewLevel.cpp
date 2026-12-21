@@ -420,14 +420,20 @@ bool checkNewLevelSettings(const NewLevelSettings& s, std::string& error)
         error = "'" + s.name + "' is not a level name (letters, digits and underscores)";
         return false;
     }
-    if (s.size != 256 && s.size != 512 && s.size != 1024)
+    if (s.size != 256 && s.size != 512 && s.size != 1024 && s.size != 2048 && s.size != 4096)
     {
-        error = "the size is 256, 512 or 1024";
+        error = "the size is 256, 512, 1024, 2048 or 4096";
         return false;
     }
     if (s.scale != 1 && s.scale != 2 && s.scale != 4)
     {
         error = "the scale is 1, 2 or 4";
+        return false;
+    }
+    // [CHOSEN, not recovered] The sizes above retail's 1024 cells stop at an 8192 m level (docs/large-terrain.md).
+    if (s.size > 1024 && s.worldSize() > 8192)
+    {
+        error = "a size above 1024 makes at most an 8192 m level (2048 at any scale, 4096 at scale 1 or 2)";
         return false;
     }
     if (s.defaultHeight < 0 || s.defaultHeight > 100)
@@ -571,7 +577,10 @@ bool buildNewLevel(const NewLevelSettings& s, const NewLevelContent& content, co
     const auto colormap = shared(content.colormap);
     const auto detail1 = shared(content.detailmap1);
     const auto detail2 = shared(content.detailmap2);
-    const auto lightmap = shared(flatTexture(512, 512, 0xFFFFFFFFu));
+    // [CHOSEN, not recovered] Above retail's sizes the flat white lightmap is 64-square: one 512-square uncompressed
+    // file per patch is about 1 GB for a 4096-cell level.
+    const int lightmapSide = s.size > 1024 ? 64 : 512;
+    const auto lightmap = shared(flatTexture(lightmapSide, lightmapSide, 0xFFFFFFFFu));
     DdsImage black;
     black.width = black.height = 256;
     black.pixels.assign(256 * 256, 0u);

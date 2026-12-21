@@ -378,28 +378,28 @@ bool PatchDetailLayer::anyWeight(int x, int z)
 // PE 0x1019B1A0
 void PatchDetailLayers::init(QuadPatchEditable* owner, int width)
 {
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         records[i].init(owner, width);
 }
 
 // PE 0x1019B370
 bool PatchDetailLayers::isLayerSet(int layer, int x, int z)
 {
-    return (layerMask3(x, z) & static_cast<unsigned char>(1 << layer)) != 0;
+    return (layerMask3(x, z) & (1u << layer)) != 0;
 }
 
-// at most three layers: 5, 4, 3 first, then 0, 1, 2, stopping at the third found.
+// at most three layers: the last down to 3 first (shipped: 5, 4, 3), then 0, 1, 2, stopping at the third found.
 // PE 0x1019BE00
-unsigned char PatchDetailLayers::layerMask3(int x, int z)
+unsigned int PatchDetailLayers::layerMask3(int x, int z)
 {
-    unsigned char mask = 0;
+    unsigned int mask = 0;
     int found = 0;
-    for (int layer = 5; layer > 2; --layer)
+    for (int layer = kTerrainDetailLayersMax - 1; layer > 2; --layer)
     {
         if (records[layer].anyWeight(x, z))
         {
             ++found;
-            mask |= static_cast<unsigned char>(1 << layer);
+            mask |= 1u << layer;
             if (found == 3)
                 return mask;
         }
@@ -409,7 +409,7 @@ unsigned char PatchDetailLayers::layerMask3(int x, int z)
         if (records[layer].anyWeight(x, z))
         {
             ++found;
-            mask |= static_cast<unsigned char>(1 << layer);
+            mask |= 1u << layer;
             if (found == 3)
                 break;
         }
@@ -423,7 +423,7 @@ unsigned char PatchDetailLayers::dominantLayer(int x, int z)
 {
     float best = 0.0f;
     unsigned char layer = 0;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
     {
         const float weight = records[i].averageWeight(x, z);
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -440,20 +440,20 @@ unsigned char PatchDetailLayers::dominantLayer(int x, int z)
 }
 
 // PE 0x1019B290
-unsigned char PatchDetailLayers::layerMask(int x, int z)
+unsigned int PatchDetailLayers::layerMask(int x, int z)
 {
-    unsigned char mask = 0;
-    for (int i = 0; i < 6; ++i)
+    unsigned int mask = 0;
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         if (hasLayer(i, x, z))                                                // virtual (+0x14)
-            mask |= static_cast<unsigned char>(1 << i);
+            mask |= 1u << i;
     return mask;
 }
 
-// Reports an Error outside [0, 6]; the shipped guard lets index 6 pass.
+// Reports an Error outside [0, kTerrainDetailLayersMax]; the shipped guard (<= 6) lets the index one past pass.
 // PE 0x1019BD60
 bool PatchDetailLayers::hasLayer(int layer, int x, int z)
 {
-    if (layer < 0 || layer > 6)
+    if (layer < 0 || layer > kTerrainDetailLayersMax)
         ::renddx9abi::Debug(DebugTypeError, std::string("C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Geom\\QuadPatchEditable.cpp"), 282, std::string())
             << "TBM: layer out of range";
     return records[layer].anyWeight(x, z);
@@ -463,7 +463,7 @@ bool PatchDetailLayers::hasLayer(int layer, int x, int z)
 // PE 0x1019B2D0
 void PatchDetailLayers::clearLayerQuad(int layer, int x, int z)
 {
-    if (layer < 0 || layer > 6)
+    if (layer < 0 || layer > kTerrainDetailLayersMax)
         ::renddx9abi::Debug(DebugTypeError, std::string("C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Geom\\QuadPatchEditable.cpp"), 292, std::string())
             << "TBM: layer out of range";
     records[layer].clearQuad(x, z);
@@ -471,7 +471,7 @@ void PatchDetailLayers::clearLayerQuad(int layer, int x, int z)
 
 void PatchDetailLayers::freeAll()
 {
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
     {
         if (records[i].created && records[i].data)
         {
@@ -484,7 +484,7 @@ void PatchDetailLayers::freeAll()
 
 void PatchDetailLayers::createAll()
 {
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         records[i].create();
 }
 
@@ -492,7 +492,7 @@ void PatchDetailLayers::createAll()
 // PE 0x1019BF00
 void PatchDetailLayers::clearAll()
 {
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
     {
         records[i].assertCreated();
         std::memset(records[i].data, 0, static_cast<unsigned int>(records[i].byteSize));
@@ -503,16 +503,16 @@ void PatchDetailLayers::clearAll()
 // PE 0x1019B420
 void PatchDetailLayers::copyFrom(const PatchDetailLayers* other)
 {
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         std::memcpy(records[i].data, other->records[i].data, static_cast<unsigned int>(records[i].byteSize));
 }
 
-// true once all six maps are created (it stops at the first that is not).
+// true once all the maps are created (it stops at the first that is not).
 bool PatchDetailLayers::areAllCreated()
 {
     int count = 0;
     for (const PatchDetailLayer* record = records; record->created; ++record)
-        if (++count >= 6)
+        if (++count >= kTerrainDetailLayersMax)
             return true;
     return false;
 }
@@ -527,7 +527,7 @@ PatchDetailLayer* PatchDetailLayers::layerRecord(int layer)
 // PE 0x1019B1F0
 PatchDetailLayer* PatchDetailLayers::getLayer(int layer)
 {
-    if (layer < 0 || layer > 6)
+    if (layer < 0 || layer > kTerrainDetailLayersMax)
         ::renddx9abi::Debug(DebugTypeError, std::string("C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Geom\\QuadPatchEditable.cpp"), 256, std::string())
             << "TBM: layer out of range";
     return records + layer;
@@ -550,7 +550,7 @@ void MergedPatchDetailLayers::init(QuadPatchEditable*, int)
 void MergedPatchDetailLayers::initWithSource(QuadPatchEditable* owner, int width, PatchDetailLayers* sourceSet)
 {
     source = sourceSet;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         records[i].init(owner, width);
 }
 
@@ -558,12 +558,12 @@ void MergedPatchDetailLayers::initWithSource(QuadPatchEditable* owner, int width
 bool MergedPatchDetailLayers::isLayerSet(int layer, int x, int z)
 {
     if (areAllCreated())
-        return (layerMask3(x, z) & static_cast<unsigned char>(1 << layer)) != 0;   // virtual (+0x08)
+        return (layerMask3(x, z) & (1u << layer)) != 0;                      // virtual (+0x08)
     return source->isLayerSet(layer, x, z);
 }
 
 // PE 0x1019BF80
-unsigned char MergedPatchDetailLayers::layerMask3(int x, int z)
+unsigned int MergedPatchDetailLayers::layerMask3(int x, int z)
 {
     if (areAllCreated())
         return PatchDetailLayers::layerMask3(x, z);
@@ -579,7 +579,7 @@ unsigned char MergedPatchDetailLayers::dominantLayer(int x, int z)
 }
 
 // PE 0x1019B510
-unsigned char MergedPatchDetailLayers::layerMask(int x, int z)
+unsigned int MergedPatchDetailLayers::layerMask(int x, int z)
 {
     if (areAllCreated())
         return PatchDetailLayers::layerMask(x, z);
@@ -634,18 +634,19 @@ QuadPatchEditable::QuadPatchEditable(TerrainEditable* owner)
 {
     m_importPending = 0;
     m_colormapEdited = 0;
-    m_compDetailMap[0] = 0;
-    m_compDetailMap[1] = 0;
-    detailMap[0] = 0;
-    detailMap[1] = 0;
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
+    {
+        m_compDetailMap[i] = 0;
+        detailMap[i] = 0;
+    }
     m_undergrowthOverlay = 0;
     m_overgrowthOverlay = 0;
     m_overgrowthShadowOverlay = 0;
     m_materialOverlay = 0;
     m_roadMask = 0;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         m_layerIndexBuffer[i] = 0;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         m_layerTriangleCount[i] = 0;
 }
 
@@ -662,7 +663,7 @@ QuadPatchEditable::~QuadPatchEditable()
     terrainReleaseTexture(m_materialOverlay);                                 // +0x2F0
     terrainReleaseTexture(m_colormapEdit);                                    // +0x120
     terrainReleaseTexture(m_roadMask);                                        // +0x2F4
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         if (m_layerIndexBuffer[i])
             dx9rend::indexBufferRelease(m_layerIndexBuffer[i]);               // +0x2F8..
 }
@@ -785,7 +786,7 @@ void QuadPatchEditable::init(int x, int z)
         fillTexture(engineTexture(lightmap), 0xFFFFFFFFu);
     }
 
-    // "<save path><editor detail base><name>_1" / "_2" - the editor base name (P+0xF4) first.
+    // "<save path><editor detail base><name>_1".."_4" (retail: two) - the editor base name (P+0xF4) first.
     m_detailMapsFromFile = 0;
     std::string detailBase;
     {
@@ -794,7 +795,7 @@ void QuadPatchEditable::init(int x, int z)
         detailBase += editorBase;
         detailBase += m_fileName;
     }
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         std::string path;
         path = formatString("%s_%i", detailBase.c_str(), i + 1);
@@ -821,7 +822,8 @@ void QuadPatchEditable::init(int x, int z)
     fillTexture(engineTexture(lowDetailmap), 0x00FF0000u);
     dx9rend::textureManagerSwapManaged(savedManaged);
 
-    for (int i = 0; i < 6; ++i)
+    // [CHOSEN, not recovered] The layers past the retail six get their buffer when first used (rebuildLayerIndexBuffer).
+    for (int i = 0; i < kTerrainDetailLayersRetail; ++i)
         m_layerIndexBuffer[i] = dx9rend::bufferManagerCreateIndexBuffer(
             static_cast<unsigned int>(6 * te->m_patchSize * te->m_patchSize), 8u, 101u);
 
@@ -991,7 +993,7 @@ void QuadPatchEditable::draw(int)
             param(editableTerrain->m_hTexLayer[3])->setValue(editableTerrain->m_lowDetailTexture, 0);
             param(editableTerrain->m_hTexLayer[0])->setValue(m_colormapEdit ? static_cast<void*>(m_colormapEdit) : colormap, 0);
             param(editableTerrain->m_hTexLayer[5])->setValue(lowDetailmap, 0);
-            for (int layer = 0; layer < 6; ++layer)
+            for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
             {
                 if (!m_layerTriangleCount[layer])
                     continue;
@@ -1051,11 +1053,11 @@ void QuadPatchEditable::draw(int)
         static_cast<unsigned int>(editableTerrain->m_primitiveType), 0, 0, 16641u, 0);
 }
 
-// all six layers, then the pending flag cleared.
+// all layers, then the pending flag cleared.
 // PE 0x1019FF20
 void QuadPatchEditable::importAllLayers()
 {
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
         importLayer(layer);
     m_importPending = 0;
 }
@@ -1103,7 +1105,7 @@ void QuadPatchEditable::importLayer(int layer)
 // exception: out-of-bounds write omitted), which cannot be observed as nothing calls it.
 void QuadPatchEditable::clearLayerTriangleCount(int layer)
 {
-    if (layer >= 0 && layer < 6)
+    if (layer >= 0 && layer < kTerrainDetailLayersMax)
         m_layerTriangleCount[layer] = 0;
 }
 
@@ -1113,6 +1115,21 @@ void QuadPatchEditable::clearLayerTriangleCount(int layer)
 void QuadPatchEditable::rebuildLayerIndexBuffer(int layer)
 {
     const int n = editableTerrain->getPatchSize();                            // E+0x4C
+    if (!m_layerIndexBuffer[layer])
+    {
+        // [CHOSEN, not recovered] a layer past the retail six without a quad here needs no buffer.
+        bool used = false;
+        for (int z = 0; z < n && !used; ++z)
+            for (int x = 0; x < n && !used; ++x)
+                used = m_mergedLayers.hasLayer(layer, x, z);
+        if (!used)
+        {
+            m_layerTriangleCount[layer] = 0;
+            return;
+        }
+        m_layerIndexBuffer[layer] = dx9rend::bufferManagerCreateIndexBuffer(
+            static_cast<unsigned int>(6 * editableTerrain->m_patchSize * editableTerrain->m_patchSize), 8u, 101u);
+    }
     int count = 0;
     unsigned short* const indices = static_cast<unsigned short*>(
         dx9rend::indexBufferLock(m_layerIndexBuffer[layer], 0, 0, 0));
@@ -1144,7 +1161,8 @@ void QuadPatchEditable::rebuildLayerIndexBuffer(int layer)
 
 // the low-detail map rebuilt from the detail maps: cleared, then every layer whose record
 // says low-detail type 1 (into red, bits 16..23) or 2 (into blue, bits 0..7) adds its channel's
-// weights, saturating at 255. Three surfaces locked (flags 0), unlocked and released in lock order.
+// weights, saturating at 255. The low map and the detail maps (retail: two) locked (flags 0), unlocked and
+// released in lock order.
 // PE 0x101A0D60
 void QuadPatchEditable::rebuildLowDetailMap()
 {
@@ -1162,18 +1180,17 @@ void QuadPatchEditable::rebuildLowDetailMap()
     D3DLOCKED_RECT lowRect;
     lowSurface->LockRect(&lowRect, 0, 0);
     unsigned int* const target = static_cast<unsigned int*>(lowRect.pBits);
-    IDirect3DSurface9* const surface0 =
-        dx9rend::textureGetLevelSurface(engineTexture(detailMap[0]), 0, 0x7FFFFFFF);
-    D3DLOCKED_RECT rect0;
-    surface0->LockRect(&rect0, 0, 0);
-    IDirect3DSurface9* const surface1 =
-        dx9rend::textureGetLevelSurface(engineTexture(detailMap[1]), 0, 0x7FFFFFFF);
-    D3DLOCKED_RECT rect1;
-    surface1->LockRect(&rect1, 0, 0);
-    const unsigned int* const sources[2] = {
-        static_cast<const unsigned int*>(rect0.pBits), static_cast<const unsigned int*>(rect1.pBits) };
+    IDirect3DSurface9* detailSurfaces[kTerrainDetailMapsMax];
+    const unsigned int* sources[kTerrainDetailMapsMax];
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
+    {
+        detailSurfaces[i] = dx9rend::textureGetLevelSurface(engineTexture(detailMap[i]), 0, 0x7FFFFFFF);
+        D3DLOCKED_RECT rect;
+        detailSurfaces[i]->LockRect(&rect, 0, 0);
+        sources[i] = static_cast<const unsigned int*>(rect.pBits);
+    }
 
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
     {
         TerrainDetailTexture* const record =
             editableTerrain->m_detailTextures.data()[layer];
@@ -1196,11 +1213,11 @@ void QuadPatchEditable::rebuildLowDetailMap()
     }
 
     lowSurface->UnlockRect();
-    surface0->UnlockRect();
-    surface1->UnlockRect();
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
+        detailSurfaces[i]->UnlockRect();
     lowSurface->Release();
-    surface0->Release();
-    surface1->Release();
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
+        detailSurfaces[i]->Release();
 }
 
 // (nullsub_12, `retn 4`) - empty in 1.50.
@@ -1473,7 +1490,7 @@ void QuadPatchEditable::clearColormapEdits()
 }
 
 // the detail layers
-// the layer's channel cleared in its detail map, then ALL SIX imported weight maps
+// the layer's channel cleared in its detail map, then ALL imported weight maps
 // zeroed (+0x164 clearAll), the edit and merged sets freed, and the layer's triangle count reset
 // (its index buffer is not rebuilt). Lock (0, 0, w, w), flags 0; the rows advance by `w` texels -
 // the surface pitch is ignored.
@@ -1509,7 +1526,7 @@ void QuadPatchEditable::clearDetailLayer(int layer)
 // PE 0x1019B8F0
 void QuadPatchEditable::clearAllDetailLayers()
 {
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
         clearDetailLayer(layer);
 }
 
@@ -1552,7 +1569,7 @@ void QuadPatchEditable::revertLayer(int layer)
 // PE 0x1019F100
 void QuadPatchEditable::revertAllLayers()
 {
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
         revertLayer(layer);
 }
 
@@ -1580,11 +1597,11 @@ void QuadPatchEditable::commitLayer(int)
 // PE 0x101A1AB0
 void QuadPatchEditable::commitAllLayers()
 {
-    for (int layer = 0; layer < 6; ++layer)
+    for (int layer = 0; layer < kTerrainDetailLayersMax; ++layer)
         commitLayer(layer);
 }
 
-// the merged weights of [x0, x1) x [z0, z1) written into both detail maps: map i gets
+// the merged weights of [x0, x1) x [z0, z1) written into the detail maps: map i gets
 // (w(3i + 2) << 16) + (w(3i + 1) << 8) + w(3i) - alpha 0 - at texel (x, z), the pitch honoured; the
 // weight index is x + z * w (x outer, z inner). Both maps locked over (0, 0, w, w) with flags 0 first,
 // unlocked and released in map order last. The layer argument is not read.
@@ -1593,9 +1610,9 @@ void QuadPatchEditable::writeLayersBack(int x0, int x1, int z0, int z1, int)
 {
     const int width = editableTerrain->m_patchDetailmapSize;
     RECT rect = { 0, 0, width, width };
-    IDirect3DSurface9* surfaces[2];
-    D3DLOCKED_RECT locked[2];
-    for (int i = 0; i < 2; ++i)
+    IDirect3DSurface9* surfaces[kTerrainDetailMapsMax];
+    D3DLOCKED_RECT locked[kTerrainDetailMapsMax];
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         surfaces[i] = dx9rend::textureGetLevelSurface(engineTexture(detailMap[i]), 0, 0x7FFFFFFF);
         surfaces[i]->LockRect(&locked[i], &rect, 0);
@@ -1605,7 +1622,7 @@ void QuadPatchEditable::writeLayersBack(int x0, int x1, int z0, int z1, int)
         int position = x + z0 * width;
         for (int z = z0; z < z1; ++z, position += width)
         {
-            for (int i = 0; i < 2; ++i)
+            for (int i = 0; i < kTerrainDetailMapsMax; ++i)
             {
                 unsigned int* const texel =
                     static_cast<unsigned int*>(locked[i].pBits) + x + z * texelPitch(locked[i]);
@@ -1616,7 +1633,7 @@ void QuadPatchEditable::writeLayersBack(int x0, int x1, int z0, int z1, int)
             }
         }
     }
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         surfaces[i]->UnlockRect();
         surfaces[i]->Release();
@@ -1639,7 +1656,7 @@ void QuadPatchEditable::addLayerWeight(int layer, int position, int amount)
     }
     else
     {
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         {
             unsigned char* const cell = m_detailLayersEdit.getLayer(i)->at(position);
             const int raw = amount + *m_detailLayersEdit.getLayer(i)->at(position);
@@ -1654,7 +1671,7 @@ void QuadPatchEditable::addLayerWeight(int layer, int position, int amount)
     {
         if (sum == 255)
         {
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < kTerrainDetailLayersMax; ++i)
                 if (i != layer)
                     *m_detailLayersEdit.getLayer(i)->at(position) = 0;
             full = true;
@@ -1662,13 +1679,13 @@ void QuadPatchEditable::addLayerWeight(int layer, int position, int amount)
         else
         {
             int others = 0;
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < kTerrainDetailLayersMax; ++i)
                 if (i != layer)
                     others += *m_detailLayersEdit.getLayer(i)->at(position);
             if (others && others + sum > 255)
             {
                 const int remaining = 255 - sum;
-                for (int i = 0; i < 6; ++i)
+                for (int i = 0; i < kTerrainDetailLayersMax; ++i)
                 {
                     if (i == layer)
                         continue;
@@ -1685,14 +1702,14 @@ void QuadPatchEditable::addLayerWeight(int layer, int position, int amount)
     if (full || sum == 255)
     {
         *m_mergedLayers.getLayer(layer)->at(position) = 255;
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < kTerrainDetailLayersMax; ++i)
             if (i != layer)
                 *m_mergedLayers.getLayer(i)->at(position) = 0;
         return;
     }
 
     int mergedSum = 0;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
     {
         unsigned char* const cell = m_mergedLayers.getLayer(i)->at(position);
         const unsigned char value = *m_detailLayersEdit.getLayer(i)->at(position);
@@ -1701,7 +1718,7 @@ void QuadPatchEditable::addLayerWeight(int layer, int position, int amount)
     }
     if (!mergedSum)
     {
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         {
             PatchDetailLayer* const imported = m_detailLayers.getLayer(i);
             unsigned char* const cell = m_mergedLayers.getLayer(i)->at(position);
@@ -1713,10 +1730,10 @@ void QuadPatchEditable::addLayerWeight(int layer, int position, int amount)
         return;
     const int remaining = 255 - mergedSum;
     int importedSum = 0;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         importedSum += *m_detailLayers.getLayer(i)->at(position);
     const float importedSumF = static_cast<float>(importedSum);
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
     {
         unsigned char* const cell = m_mergedLayers.getLayer(i)->at(position);
         const int product = *m_detailLayers.getLayer(i)->at(position) * remaining;
@@ -1825,7 +1842,7 @@ void QuadPatchEditable::paintDetail(float x, float z, float radius, int strength
         }
     }
     writeLayersBack(x0, xEnd, z0, zEnd, layer);
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTerrainDetailLayersMax; ++i)
         rebuildLayerIndexBuffer(i);
 }
 
@@ -2356,7 +2373,7 @@ void QuadPatchEditable::importLayerTile(int layer, const std::string& directory)
         surface->UnlockRect();
         surface->Release();
         writeLayersBack(0, width, 0, width, layer);
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < kTerrainDetailLayersMax; ++i)
             rebuildLayerIndexBuffer(i);
     }
     std::string tga(tile);
@@ -2801,7 +2818,7 @@ void QuadPatchEditable::saveDetailMaps(const std::string& suffix)
         base += editorBase;
         base += m_fileName;
     }
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         std::string number;
         number = formatString("_%i", i + 1);
@@ -2846,7 +2863,7 @@ void QuadPatchEditable::saveEditedColormap()
 void QuadPatchEditable::removeCompDetailMaps()
 {
     TerrainEditable* const te = editableTerrain;
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         if (!m_compDetailMap[i])
             continue;
@@ -2883,7 +2900,7 @@ void QuadPatchEditable::makeCompDetailMaps()
         const std::string suffix("_tmp");
         saveDetailMaps(suffix);
     }
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         std::string temp;
         {

@@ -92,16 +92,16 @@ private:
 };
 
 #if defined(_M_IX86)
-static_assert(sizeof(SurroundingPatchEditable) == 0x2FC, "createSurroundingPatch allocates 0x2FC - see 0x101084F0");
+static_assert(sizeof(SurroundingPatchEditable) == 0x464, "retail 0x2FC (0x101084F0); three sets of twelve layers here");
 static_assert(offsetof(SurroundingPatchEditable, m_colormapEdit) == 0x168, "+0x168");
 static_assert(offsetof(SurroundingPatchEditable, m_colormap) == 0x16C, "+0x16C - init 0x101A4710");
 static_assert(offsetof(SurroundingPatchEditable, m_lightmap) == 0x170, "+0x170");
 static_assert(offsetof(SurroundingPatchEditable, editableTerrain) == 0x174, "owner at +0x174 - see 0x101A2413");
 static_assert(offsetof(SurroundingPatchEditable, m_detailLayers) == 0x180, "+0x180 - see 0x101A2431");
-static_assert(offsetof(SurroundingPatchEditable, m_detailLayersEdit) == 0x1FC, "+0x1FC - see 0x101A2455");
-static_assert(offsetof(SurroundingPatchEditable, m_mergedLayers) == 0x278, "+0x278 - see 0x101A24A3");
-static_assert(offsetof(SurroundingPatchEditable, m_colormapReady) == 0x2FA, "+0x2FA - see 0x101A24C8");
-static_assert(offsetof(SurroundingPatchEditable, m_burnPass) == 0x2FB, "+0x2FB - see 0x101A21DF");
+static_assert(offsetof(SurroundingPatchEditable, m_detailLayersEdit) == 0x274, "retail +0x1FC - see 0x101A2455");
+static_assert(offsetof(SurroundingPatchEditable, m_mergedLayers) == 0x368, "retail +0x278 - see 0x101A24A3");
+static_assert(offsetof(SurroundingPatchEditable, m_colormapReady) == 0x462, "retail +0x2FA - see 0x101A24C8");
+static_assert(offsetof(SurroundingPatchEditable, m_burnPass) == 0x463, "retail +0x2FB - see 0x101A21DF");
 #endif
 
 } // namespace geom

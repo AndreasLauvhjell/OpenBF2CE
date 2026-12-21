@@ -48,7 +48,7 @@ struct TerrainBrushSettings
     // Paint.
     TerrainPaintMode paintMode        = TerrainPaintMode::Detail;
     bool             colorFromTexture = true;           // the colour source: the layer's colour texture, else `color`
-    int              layer            = -1;             // the detail layer 0..5; -1 none (retail: "No layer selected!")
+    int              layer            = -1;             // the detail layer 0..11; -1 none (retail: "No layer selected!")
     unsigned         color            = 0xFF808080u;    // 0xAABBGGRR; [CHOSEN] a picker - retail took the layer's
                                                         // ground-property colour, with no alpha
     // Overgrowth.

@@ -400,7 +400,8 @@ QuadPatch::QuadPatch(Terrain* owner)
     hasNoDetailLayers = 0;
     unresolved110 = 0;
     unresolved114 = -1;
-    detailMap[0] = 0; detailMap[1] = 0;
+    for (int k = 0; k < kTerrainDetailMapsMax; ++k)
+        detailMap[k] = 0;
 }
 
 // Releases detail layers, textures, vertex buffers, adapter state, then the layer vector.
@@ -421,8 +422,8 @@ QuadPatch::~QuadPatch()
 
     terrainReleaseTexture(colormap);                                              // +0x4C
     terrainReleaseTexture(lightmap);                                              // +0x50
-    for (int k = 0; k < 2; ++k)
-        terrainReleaseTexture(detailMap[k]);                                      // +0x40, +0x44
+    for (int k = 0; k < kTerrainDetailMapsMax; ++k)
+        terrainReleaseTexture(detailMap[k]);                                      // +0x40..
     terrainReleaseTexture(lowDetailmap);                                          // +0x48
 
     if (heightVertexBuffer) dx9rend::vertexBufferRelease(heightVertexBuffer);     // +0x54
@@ -632,7 +633,7 @@ void QuadPatch::reloadDetailLayers(TerrainRawReader& reader)
         }
     }
     detailLayers.clear();
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kTerrainDetailMapsMax; ++i)
     {
         terrainReleaseTexture(detailMap[i]);
         dx9rend::textureManagerEvictFromCache(detailMap[i]);
@@ -683,13 +684,13 @@ void QuadPatch::loadDetailLayers(TerrainRawReader& reader)
 }
 
 // PE 0x10188CA0
-// the two packed detail maps "<detailmapBase>%02ix%02i_1" / "_2", under mip class 6,
-// each only when a layer index reaches its three-channel block.
+// the packed detail maps "<detailmapBase>%02ix%02i_1".. (two in retail content; [CHOSEN, not recovered] up to four),
+// under mip class 6, each only when a layer index reaches its three-channel block.
 void QuadPatch::loadDetailMaps()
 {
     const int savedClass = dx9rend::textureManagerSwapDefaultMipClass(6);
     int threshold = 0;
-    for (int k = 0; k < 2; ++k)
+    for (int k = 0; k < kTerrainDetailMapsMax; ++k)
     {
         Terrain* const t = terrain;
         const int half = t->m_patchCount / 2;
@@ -1071,27 +1072,45 @@ void TerrainCuller::deleteNodeTree(TerrainCullerNode* node)
     ::renddx9abi::engineFree(node);
 }
 
-// one node's file record: eight u16 neighbour indices, the bounds, three bytes and
-// the patch index. Written in the shipped read order.
+// one node's file record: eight neighbour indices, the bounds, three bytes and the patch index.
+// Written in the shipped read order. Shipped files hold u16 neighbours and a u8 patch index;
+// [CHOSEN, not recovered] version kTerrainRawVersionWideCuller holds u32 for both.
 // PE 0x100E2FF0
 void TerrainCuller::loadNode(TerrainRawReader& reader, TerrainCullerNode* node)
 {
     float minMax[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-    unsigned short neighbourIndex[8];
+    const bool wide = terrain->m_rawHasVersion && terrain->m_rawVersion == kTerrainRawVersionWideCuller;
+    unsigned int neighbourIndex[8];
     for (int i = 0; i < 8; ++i)
-        reader.readU16(&neighbourIndex[i]);
+    {
+        if (wide)
+            reader.readU32(&neighbourIndex[i]);
+        else
+        {
+            unsigned short narrow;
+            reader.readU16(&narrow);
+            neighbourIndex[i] = narrow == 0xFFFFu ? kTerrainCullerIndexNone : narrow;
+        }
+    }
     reader.readVec3(minMax);
     reader.readVec3(minMax + 3);
     reader.readByte(&node->fileByteEC);
     reader.readByte(&node->hasPatchList);
     reader.readByte(&node->fileByteEE);
-    unsigned char patchIndex;
-    reader.readByte(&patchIndex);
+    unsigned int patchIndex;
+    if (wide)
+        reader.readU32(&patchIndex);
+    else
+    {
+        unsigned char narrow;
+        reader.readByte(&narrow);
+        patchIndex = narrow == 0xFFu ? kTerrainCullerIndexNone : narrow;
+    }
 
     node->allNeighbours = 1;
     for (int i = 0; i < 8; ++i)
     {
-        if (neighbourIndex[i] == 0xFFFFu)
+        if (neighbourIndex[i] == kTerrainCullerIndexNone)
         {
             node->neighbour[i] = 0;
             node->allNeighbours = 0;
@@ -1103,7 +1122,7 @@ void TerrainCuller::loadNode(TerrainRawReader& reader, TerrainCullerNode* node)
     node->bounds.max.x = minMax[3]; node->bounds.max.y = minMax[4]; node->bounds.max.z = minMax[5];
     node->bounds.dirty = 1;
     aabbCorners(node->corners, &node->bounds.min.x);                                // lea ecx, [esi+8Ch]
-    if (patchIndex == 0xFFu)
+    if (patchIndex == kTerrainCullerIndexNone)
         node->patch = 0;
     else
         node->patch = terrain->m_patches[patchIndex];
@@ -3189,7 +3208,8 @@ void QuadPatch::drawDynamicLightMap()
 
 // the diffuse passes. "TerrainDiffusePassLod0": per detail layer (the cached layer
 // first, then the rest, one hidden by +0x3C0), this patch's LOD-0 nodes through the layer's index
-// buffer and pass 4 / 5 (side) / 11 (envmap) / 14 (layer 6). "TerrainDiffusePassLodLower": the
+// buffer and pass 4 / 5 (side) / 11 (envmap) / 14 (the water layer: index 6
+// in retail content, [CHOSEN, not recovered] the detail texture count here). "TerrainDiffusePassLodLower": the
 // nodes above LOD 0 (every node at low quality) through the LOD index buffer and pass 3 (14 for a
 // patch without layers when dword_10262644 is set - which nothing writes).
 void QuadPatch::drawFinal(TerrainCullerNode**& it)
@@ -3212,7 +3232,8 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
     int previous = -2;
     if (!t->m_lowQualityB)
     {
-        for (int layerIter = -1; layerIter < 7; ++layerIter)
+        const int waterLayer = t->m_detailTextureCount;                          // retail: the constant 6
+        for (int layerIter = -1; layerIter <= waterLayer; ++layerIter)
         {
             int layer = layerIter;
             if (layerIter == previous)
@@ -3227,6 +3248,8 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
             }
             if (t->m_hiddenDetailLayer != -1 && t->m_hiddenDetailLayer == layer)
                 continue;
+            if (layer != waterLayer && layer >= kTerrainDetailLayersMax)
+                continue;                                                         // no detail map holds it
             QuadPatchDetailLayer* const detailLayer = detailLayers.data()[layer];   // unchecked, as shipped
             if (!detailLayer)
                 continue;
@@ -3250,7 +3273,7 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                         t->setMorphConstants(0);
                     dx9rend::indexBufferBind(detailLayer->indexBuffer);
                     int pass;
-                    if (layer == 6)
+                    if (layer == waterLayer)
                         pass = 14;
                     else
                     {

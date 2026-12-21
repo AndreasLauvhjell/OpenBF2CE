@@ -1198,10 +1198,10 @@ void EditorShell::drawNewLevelPopup()
     }
     if (!ImGui::BeginPopupModal("New level", 0, ImGuiWindowFlags_AlwaysAutoResize))
         return;
-    static const int kSizes[] = { 256, 512, 1024 };
+    static const int kSizes[] = { 256, 512, 1024, 2048, 4096 };
     static const int kScales[] = { 1, 2, 4 };
     static const int kLowRes[] = { 128, 256, 512, 1024 };
-    static const char* const kSizeNames = "256\0" "512\0" "1024\0";
+    static const char* const kSizeNames = "256\0" "512\0" "1024\0" "2048\0" "4096\0";
     static const char* const kScaleNames = "1\0" "2\0" "4\0";
     static const char* const kLowResNames = "128\0" "256\0" "512\0" "1024\0";
     ImGui::TextWrapped("Makes a level beside the open one, as the retail editor's Create new terrain did: flat "
@@ -1217,6 +1217,9 @@ void EditorShell::drawNewLevelPopup()
     ImGui::Combo("Scale (metres per cell)", &m_newLevelScale, kScaleNames);
     const int size = kSizes[m_newLevelSize], scale = kScales[m_newLevelScale];
     ImGui::Text("Level size: %d m", size * scale);
+    if (size > 1024)
+        ImGui::TextWrapped("Above 1024 cells: only OpenBF2 loads the terrain, the level takes the 64-bit editor, "
+                           "and it makes at most an 8192 m level.");
     ImGui::SetNextItemWidth(320.0f);
     ImGui::SliderInt("Default height (m)", &m_newLevelHeight, 0, 100);
     ImGui::SetNextItemWidth(120.0f);

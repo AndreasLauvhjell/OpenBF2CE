@@ -2777,7 +2777,7 @@ void checkGroundProperties()
     CHECK(ground.setLayer(1, "detailTexture", "common\\terrain\\textures\\detail\\detail_grass05.dds", error)
           && ground.setLayer(1, "topTiling", "64", error) && ground.setLayer(1, "sideTiling", "2/2.5", error)
           && ground.setLayer(1, "color", "10/20/30", error) && ground.setLayer(1, "envMap", "1", error));
-    CHECK(!ground.setLayer(6, "topTiling", "1", error) && !ground.setLayer(1, "color", "10/20", error)
+    CHECK(!ground.setLayer(12, "topTiling", "1", error) && !ground.setLayer(1, "color", "10/20", error)
           && !ground.setLayer(1, "sideTiling", "2", error) && !ground.setLayer(1, "envMap", "2", error)
           && !ground.setLayer(1, "nothing", "1", error) && !ground.setMisc("farYOffset", "x", error));
     const std::string text = ground.render();
@@ -2788,7 +2788,7 @@ void checkGroundProperties()
     CHECK(back.parse(text, error) && back.layers == ground.layers && back.misc == ground.misc && back.render() == text);
     std::string value;
     CHECK(back.getLayer(1, "color", value) && value == "10/20/30" && back.getMisc("farSideTiling", value) && value == "5/5");
-    CHECK(!back.parse("GroundProperties.SetTopTiling 9 1\r\n", error));
+    CHECK(!back.parse("GroundProperties.SetTopTiling 12 1\r\n", error));
 }
 
 // The compiled terrain's detail layers (TerrainRawLayers.h), read from the staged Karkand when it is there: six layers,
@@ -2971,7 +2971,42 @@ void checkTerrainRawCompile()
     CHECK(out.culler.size() == 85 && out.culler[0].hasPatchList == 1 && out.culler[0].patchIndex == 0
           && out.culler[1].byteEC == 1 && out.culler[5].byteEE == 1 && out.culler[21].byteEE == 0
           && out.culler[1].neighbour[4] == 2 && out.culler[1].neighbour[6] == 3 && out.culler[1].neighbour[7] == 4
-          && out.culler[1].neighbour[0] == 0xFFFF && out.culler[0].minimum[1] == 100.0f);
+          && out.culler[1].neighbour[0] == kTerrainCullerNone && out.culler[0].minimum[1] == 100.0f);
+    CHECK(out.version == kTerrainRawVersion);
+    // A weight map past the sixth layer: twelve detail textures, and the water record numbered after them.
+    {
+        TerrainCompileSource more = source;
+        more.seaWaterLevel = 200.0f;
+        more.height = [](float, float) { return 199.0f; };             // shallow: every cell has water, none is deep
+        TerrainRawFile six, twelve;
+        CHECK(compileTerrainRaw(templ, more, six, error));
+        CHECK(six.patches.size() == 1 && six.patches[0].layers.size() == 2 && six.patches[0].layers[1].detailIndex == 6);
+        more.weights = [&weights](int, int layer) -> const unsigned char* { return layer == 7 ? &weights[0] : nullptr; };
+        CHECK(compileTerrainRaw(templ, more, twelve, error));
+        CHECK(twelve.detailTextures.size() == 12 && twelve.patches.size() == 1 && twelve.patches[0].layers.size() == 2
+              && twelve.patches[0].layers[0].detailIndex == 7 && twelve.patches[0].layers[1].detailIndex == 12);
+    }
+    // The version choice: 1024 cells (64 patches, 5461 nodes) fits the retail culler record, 2048 does not.
+    CHECK(!terrainNeedsWideCuller(64, 5461) && terrainNeedsWideCuller(256, 21845)
+          && terrainNeedsWideCuller(1024, 87381));
+    // The wide culler record holds indices past u16 and u8 and reads back.
+    {
+        TerrainRawFile whole = out;
+        whole.lodWords.assign(21 * 38 + 64 * 6, 0u);                   // the LOD block the template leaves out
+        TerrainRawFile wide = whole;
+        wide.version = kTerrainRawVersionWideCuller;
+        wide.culler[1].neighbour[4] = 87380u;
+        wide.culler[1].patchIndex = 1023u;
+        const std::string written = wide.render();
+        TerrainRawFile back;
+        CHECK(written.size() == whole.render().size() + wide.culler.size() * 19u);
+        CHECK(back.parse(written, error) && back.version == kTerrainRawVersionWideCuller
+              && back.culler[1].neighbour[4] == 87380u && back.culler[1].neighbour[0] == kTerrainCullerNone
+              && back.culler[1].patchIndex == 1023u && back.culler[0].patchIndex == 0 && back.render() == written);
+        TerrainRawFile narrow;
+        CHECK(narrow.parse(whole.render(), error) && narrow.culler[1].neighbour[0] == kTerrainCullerNone
+              && narrow.render() == whole.render());
+    }
     CHECK(out.ring.size() == 1 && out.ring[0].slot == 1 && out.ring[0].maxY == 100.0f && out.ring[0].minY == 100.0f
           && out.ring[0].heights.size() == 4 * out.ringVertexCount(1) && out.ring[0].normals.size() == 12 * out.ringVertexCount(1));
 
@@ -3220,8 +3255,23 @@ void checkNewLevel()
     bad.name = "Two words";
     CHECK(refused(bad));
     bad = settings;
-    bad.size = 2048;
+    bad.size = 8192;
     CHECK(refused(bad));
+    bad = settings;
+    bad.size = 4096;
+    bad.scale = 4;
+    CHECK(refused(bad));
+    {
+        NewLevelSettings large = settings;
+        large.size = 4096;
+        large.scale = 1;
+        large.lowResSize = 256;
+        std::string why;
+        CHECK(checkNewLevelSettings(large, why) && large.worldSize() == 4096 && large.patchCount() == 32
+              && large.lowResScale() == 16);
+        large.scale = 2;
+        CHECK(checkNewLevelSettings(large, why) && large.worldSize() == 8192 && large.lowResScale() == 32);
+    }
     bad = settings;
     bad.scale = 3;
     CHECK(refused(bad));

@@ -94,6 +94,13 @@ struct QuadPatchDetailLayer
 
 // QuadPatch - 0x120 bytes, vtable off_1022062C (one slot). sub_1018A0E0 / sub_1018A5B0.
 
+// Terrain detail layers. Retail content has six, each one channel of a patch's packed detail maps; a patch's water
+// layer carries the index one past them. [CHOSEN, not recovered] This tree takes up to twelve, in four maps
+// (docs/large-terrain.md). Retail images cannot load more than six.
+const int kTerrainDetailLayersRetail = 6;
+const int kTerrainDetailLayersMax = 12;
+const int kTerrainDetailMapsMax = kTerrainDetailLayersMax / 3;
+
 class QuadPatch
 {
 public:
@@ -156,7 +163,7 @@ public:
     unsigned int          cachedDistanceFrame;  // +0x034  the frame ordinal that cache was computed in; not touched by the constructor; [INFERRED] name
     unsigned int          lastDrawnFrame;       // +0x038  0; drawFinal stamps the renderer's frame ordinal
     unsigned int          lastPreloadedFrame;   // +0x03C  0; preloadResources stamps the renderer frame
-    void*                 detailMap[2];         // +0x040  "<detailmapBase>%02ix%02i_1" / "_2"
+    void*                 detailMap[kTerrainDetailMapsMax]; // +0x040  "<detailmapBase>%02ix%02i_1".."_4" (retail: two)
     void*                 lowDetailmap;         // +0x048  "<lowDetailmapBase>%02ix%02i" (when the .dds exists; mip class 4)
     void*                 colormap;             // +0x04C  "<colormapBase>%02ix%02i" (mip class 2)
     void*                 lightmap;             // +0x050  "<lightmapBase>%02ix%02i" (mip class 7)

@@ -251,7 +251,7 @@ public:
     void writeTerrainData(const std::string& folder, int flags);          // 0x1010C790  flag 4: terraindata.raw (+ 0x10 burns)
     void writePatchHeights(TerrainRawReader& raw, QuadPatchEditable* patch);           // 0x10108DB0  heights + morph deltas
     void writePatchBasisFrames(TerrainRawReader& raw, QuadPatchEditable* patch);       // 0x101091A0  per-vertex tangent frames [INFERRED]; no callers in 1.50
-    void writePatchLayersAndCompile(TerrainRawReader& raw, QuadPatchEditable* patch);  // 0x1010B4C0  index lists, DDS compiles
+    void writePatchLayersAndCompile(TerrainRawReader& raw, QuadPatchEditable* patch, int detailCount);  // 0x1010B4C0  index lists, DDS compiles
 
     // data, in shipped order (the four interface vptrs precede, +0x768..+0x774)
     dx9rend::EngineTexture*   m_gridTexture;              // +0x778  "BF2Editor/Content/Terrain/Grid" (technique 1's TEXLAYER1)

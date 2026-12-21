@@ -16,7 +16,7 @@ namespace bf2editor
 std::string applyGroundLayer(dice::hfe::geom::ITerrainEditable* editable, int layer, const GroundLayer& settings)
 {
     using namespace dice::hfe;
-    if (!editable || layer < 0 || layer > 5)
+    if (!editable || layer < 0 || layer >= kTerrainDetailLayersMax)
         return "the layer";
     if (!settings.detailTexture.empty())
         editable->setDetailTextureName(layer, settings.detailTexture);

@@ -20,7 +20,7 @@ namespace bf2editor
 
 struct GroundLayer;
 
-// Applies `settings` to `layer` (0..5). Answers the settings it could not apply (empty when all were): the colour
+// Applies `settings` to `layer` (0..11). Answers the settings it could not apply (empty when all were): the colour
 // texture and the material are not applied yet - the first goes through a record slot that takes the renderer's
 // VC7.1-layout string, the second needs the material name turned into the engine's index.
 std::string applyGroundLayer(dice::hfe::geom::ITerrainEditable* editable, int layer, const GroundLayer& settings);

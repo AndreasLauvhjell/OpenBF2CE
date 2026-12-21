@@ -175,7 +175,8 @@ EditorLevel.saveAs <name> <open 0|1>               (the saved level copied as Le
 EditorLevel.create <name> <size/scale/height/lowResSize|default> <open 0|1>
              (a new level as Levels/<name>: flat heightmaps at the default height, the retail default textures
              from bf2editor/Content/Terrain on every patch, the level's scripts and terraindata.raw; default is
-             the retail dialog's 1024/2/25/256. Built differently: Sky.con keeps the casing Init.con runs it by,
+             the retail dialog's 1024/2/25/256. Sizes 2048 and 4096 go past retail's 1024: a level of at most
+             8192 m, the 64-bit editor, a terraindata.raw only OpenBF2 loads (large-terrain.md). Built differently: Sky.con keeps the casing Init.con runs it by,
              the map description and the lightmap atlas index carry placeholder text, the patch textures keep
              lowercase names, every patch gets a black low-detail map, the editor maps wait for the first
              terrain save, and the terrain LOD block comes from the open level's terraindata.raw. Added: an
@@ -327,7 +328,7 @@ EditorTerrain.compile   (writes the painted maps into the staging folder, then c
               patch's colormap is its editor colormap - the retail editor rendered the patch with its
               roads into it. Saving changed heights needs +editableTerrain 1)
 
-EditorTerrain.brush mode paint | brush paints <detail|color|both> | brush layer <0..5> |
+EditorTerrain.brush mode paint | brush paints <detail|color|both> | brush layer <0..11> |
               brush colorSource <texture|color> | brush color <r/g/b>   (the paint brush; a stroke
               paints the renderer's edit maps) | merge <detail|color|both|-> |
               clearEdits <detail|color|both|->   (keep or drop the strokes made since the last merge;

@@ -120,7 +120,7 @@ public:
     const std::string& groundSource() const { return m_groundSource; }
     bool groundChanged() const { return !(m_ground.layers == m_groundSaved.layers && m_ground.misc == m_groundSaved.misc); }
     void markGroundSaved() { m_groundSaved = m_ground; }
-    // One setting of a layer (0..5) or of the terrain (`layer` -1), applied to the renderer; `result` says what was not.
+    // One setting of a layer (0..11) or of the terrain (`layer` -1), applied to the renderer; `result` says what was not.
     bool setGround(int layer, const std::string& name, const std::string& value, std::string& result);
     // A layer taken out of the file (undoing its creation); the renderer's record keeps its settings.
     bool removeGroundLayer(int layer, std::string& result);
@@ -151,7 +151,7 @@ private:
     GroundProperties                   m_groundSaved;
     std::string                        m_groundSource;
     bool                               m_lowDetailTypesKnown = false;   // read from the file, recovered, or set
-    int                                m_compiledLowDetailTypes[6] = {}; // the types the level's low-detail maps hold
+    int                                m_compiledLowDetailTypes[kTerrainDetailLayersMax] = {}; // the types the level's low-detail maps hold
 };
 
 } // namespace bf2editor

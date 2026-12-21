@@ -1,9 +1,10 @@
 // Compiles the edited terrain into terraindata.raw (version 0x1A) the way the retail editor's terrain save writes it.
+// Grids too large for the retail culler record are written as version 0x101A (TerrainRawFile.h).
 // Per patch: the header (grid place, the height range of its (patchSize + 1)^2 vertices, the bounding sphere of
 // those points), the vertices (base-grid code, height in heightmap units, two geomorph deltas, packed normal) and the
 // detail layers - a cell's two triangles where the layer's weight map is non-zero within two texels of the cell, a
-// triangle dropped when all its corners lie more than 3 m under the sea level, and a seventh record with the triangles
-// that touch the sea; each record's triangles in quadtree order with its LOD records. Then the surrounding sectors
+// triangle dropped when all its corners lie more than 3 m under the sea level, and a water record with the triangles
+// that touch the sea (the seventh index in retail, the thirteenth when a layer past the sixth is used); each record's triangles in quadtree order with its LOD records. Then the surrounding sectors
 // (heights and normals over the stepped side or corner grid as the game places them, the height range and bounding
 // sphere of the full grid) and the culler (a quadtree over the map: squares, neighbours, height ranges, flags). The
 // rest of the header, the terrain LOD block and the vertex format come from a template: the level's current file.
@@ -32,7 +33,7 @@ struct TerrainCompileSource
     float seaWaterLevel = 0.0f;
     // The primary heightmap's columns (patchCount * patchSize + 1); 0 takes that from the template.
     int heightmapSize = 0;
-    // Patch p's (file order) weight map for layer 0..5: weightSize^2 bytes, texel (x, z) at x + weightSize * z;
+    // Patch p's (file order) weight map for layer 0..11 (retail: 0..5): weightSize^2 bytes, texel (x, z) at x + weightSize * z;
     // null when the patch has no such map (no weight anywhere).
     std::function<const unsigned char*(int patch, int layer)> weights;
     int weightSize = 512;
