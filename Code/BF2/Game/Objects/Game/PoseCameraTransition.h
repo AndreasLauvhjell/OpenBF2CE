@@ -160,13 +160,56 @@ struct State
     double tempDiveAt;      // [TEMP] last "dive block" line
     int    tempSettings;    // [TEMP] switch values of the last "settings" line
 
-    State() : switchedAt(0.0), hasCurrent(false), hasPrevious(false), moveSpeed(0.0f), moveX(0.0f), moveZ(0.0f), tempCalls(0), tempRunning(false), tempStartedAt(0.0), tempDiveAt(0.0), tempSettings(-1) {}
-    void reset() { hasCurrent = false; hasPrevious = false; }
+    // One running get-up from prone. It lasts for the whole way to standing, however the pose changes
+    // while it runs (prone to crouch to stand, and prediction replay flipping the pose back and forth).
+    bool   getUp;
+    double getUpStart;
+    float  getUpDuration;
+    Vec3   getUpFrom;
+    Vec3   getUpTarget;     // the eye position of the pose the soldier has now
+    Vec3   getUpEye;        // the eye position given last, so that a new target does not make it jump
+
+    State() : switchedAt(0.0), hasCurrent(false), hasPrevious(false), moveSpeed(0.0f), moveX(0.0f), moveZ(0.0f), tempCalls(0), tempRunning(false), tempStartedAt(0.0), tempDiveAt(0.0), tempSettings(-1), getUp(false), getUpStart(0.0), getUpDuration(0.0f) {}
+    void reset() { hasCurrent = false; hasPrevious = false; getUp = false; }
 };
 
 inline double now()
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The share of the way that a curve table gives at `part` (0 to 1), by linear steps between its values.
+inline float curveAt(const HeadClip& clip, float part)
+{
+    const float frame = part * static_cast<float>(clip.count - 1);
+    int index = static_cast<int>(frame);
+    if (index > clip.count - 2)
+        index = clip.count - 2;
+    return clip.part[index] + (clip.part[index + 1] - clip.part[index]) * (frame - static_cast<float>(index));
+}
+
+// The running get-up: the eye goes on along the same curve to the pose the soldier has now. A new target
+// (crouch, then stand) moves `from` so that the eye stays where it was, and only the way left changes.
+inline bool getUpEye(State& state, const Vec3& target, double time, Vec3& eye)
+{
+    float part = static_cast<float>(time - state.getUpStart) / state.getUpDuration;
+    if (part > 1.0f)
+        part = 1.0f;
+    const float curve = curveAt(getUpClip(), part);
+    const Vec3 old = state.getUpTarget;
+    if ((target.x != old.x || target.y != old.y || target.z != old.z) && curve < 0.9f)
+    {
+        const float keep = 1.0f - curve;
+        state.getUpFrom.x = (state.getUpEye.x - target.x * curve) / keep;
+        state.getUpFrom.y = (state.getUpEye.y - target.y * curve) / keep;
+        state.getUpFrom.z = (state.getUpEye.z - target.z * curve) / keep;
+    }
+    state.getUpTarget = target;
+    eye.x = state.getUpFrom.x + (target.x - state.getUpFrom.x) * curve;
+    eye.y = state.getUpFrom.y + (target.y - state.getUpFrom.y) * curve;
+    eye.z = state.getUpFrom.z + (target.z - state.getUpFrom.z) * curve;
+    state.getUpEye = eye;
+    return true;
 }
 
 // Returns true and fills `eye` while a timed change is running. False: the caller uses the retail ease.
@@ -175,6 +218,7 @@ inline double now()
 inline bool update(State& state, int pose, const Vec3& here, const Vec3& target, double time, Vec3& eye)
 {
     const double kReplayWindow = 0.02;
+    const double kGetUpReplayWindow = 0.05;
 
     if (!state.hasCurrent)
     {
@@ -186,6 +230,26 @@ inline bool update(State& state, int pose, const Vec3& here, const Vec3& target,
         state.current.head.count = 0;
         state.hasCurrent = true;
         return false;
+    }
+
+    if (state.getUp)
+    {
+        const double age = time - state.getUpStart;
+        if (pose != 2 && age < state.getUpDuration)
+        {
+            state.current.pose = pose;
+            return getUpEye(state, target, time, eye);
+        }
+        if (pose == 2 && age < kGetUpReplayWindow)      // the old pose, set again by prediction replay
+            return getUpEye(state, state.getUpTarget, time, eye);
+        state.getUp = false;
+        if (pose != 2)                                  // the get-up is done
+        {
+            state.current.pose = pose;
+            state.current.duration = 0.0f;
+            state.hasPrevious = false;
+            return false;
+        }
     }
 
     if (pose != state.current.pose)
@@ -214,7 +278,15 @@ inline bool update(State& state, int pose, const Vec3& here, const Vec3& target,
             if (pose == 2 && headCurve())
                 state.current.head = headClip(state.moveSpeed, state.moveX, state.moveZ);
             else if (state.previous.pose == 2 && getUpFollowsHead())
+            {
                 state.current.head = getUpClip();
+                state.getUp = true;
+                state.getUpStart = time;
+                state.getUpDuration = seconds;
+                state.getUpFrom = here;
+                state.getUpTarget = target;
+                state.getUpEye = here;
+            }
         }
         state.switchedAt = time;
     }
@@ -231,12 +303,7 @@ inline bool update(State& state, int pose, const Vec3& here, const Vec3& target,
     float curve = part * part * (3.0f - 2.0f * part);                // smooth start and stop
     if (state.current.head.count > 1)
     {
-        const float frame = part * static_cast<float>(state.current.head.count - 1);
-        int index = static_cast<int>(frame);
-        if (index > state.current.head.count - 2)
-            index = state.current.head.count - 2;
-        const float* const table = state.current.head.part;
-        curve = table[index] + (table[index + 1] - table[index]) * (frame - static_cast<float>(index));
+        curve = curveAt(state.current.head, part);
     }
     eye.x = state.current.from.x + (target.x - state.current.from.x) * curve;
     eye.y = state.current.from.y + (target.y - state.current.from.y) * curve;
