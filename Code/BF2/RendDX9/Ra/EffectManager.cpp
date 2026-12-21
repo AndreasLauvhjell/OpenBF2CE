@@ -26,6 +26,7 @@
 // by offset and no private member is touched.
 #include "RaShaderPermutator.h"
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
+#include "../../Geom/WaterShader.h"   // [CHOSEN, not recovered] openbf2.water.shader include redirect
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
 #include "../../IO/File/FileChangeManager.h"
@@ -2256,6 +2257,7 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
     {
         std::string defines(owner->shaderDefines());
         defines += owner->debugDefines();
+        defines += ::dice::hfe::geom::waterShaderDefines();   // [CHOSEN] openbf2.water.shaderPhases / shaderFoam
 
         const unsigned int size = static_cast<unsigned int>(defines.size());   // a few KB of text
         *outBytes = size;
@@ -2267,6 +2269,19 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
     else
     {
         std::string path(fileName);
+        // [CHOSEN, not recovered] openbf2.water.shader: the water base include is replaced by our file (the shipped
+        // one stays reachable as shaders/openbf2_orig_waterbase.fx). A missing replacement keeps the shipped file.
+        if (const char* const replacement = ::dice::hfe::geom::waterShaderInclude(fileName))
+        {
+            std::string candidate(replacement);
+            if (g_Renderer)
+                applyModPrefix(candidate);
+            RaFileInfo probe;
+            if (raGetFileInfo(candidate, probe))
+                path = replacement;
+            else
+                ::dice::hfe::geom::waterShaderMissing(replacement);
+        }
         if (g_Renderer)
             applyModPrefix(path);
 

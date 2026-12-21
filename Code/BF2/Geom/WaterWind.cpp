@@ -81,6 +81,27 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.windScrollLog", bool, true, getLog(), setLo
 
 } // anonymous namespace
 
+void waterWindVector(float& windX, float& windZ)
+{
+    windX = windZ = 0.0f;
+    world::WindManager* const wind = static_cast<world::WindManager*>(static_cast<void*>(
+        classManager->getSingleton(renddx9abi::HostString("WindManager"))));
+    if (!wind)
+        return;
+    const Vec3& global = wind->getGlobalWind();
+    float wx = global.x * g_state.gust;
+    float wz = global.z * g_state.gust;
+    const float speed = std::sqrt(wx * wx + wz * wz);
+    if (speed > g_state.maxSpeed && speed > 0.0f)
+    {
+        const float k = g_state.maxSpeed / speed;
+        wx *= k;
+        wz *= k;
+    }
+    windX = wx;
+    windZ = wz;
+}
+
 void waterWindScroll(float& scrollX, float& scrollY, float cycleTime, double clock)
 {
     State& s = g_state;

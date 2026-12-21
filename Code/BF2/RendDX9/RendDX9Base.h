@@ -587,6 +587,9 @@ void*         effectGetShaderParameter(Effect* effect, const std::string& name);
 ShaderParameter* effectGetShaderParameterTyped(Effect* effect, const std::string& name);
 ShaderParameter* effectGetShaderParameterBorrowedTyped(Effect* effect,
                                                        const std::string& name);
+// [CHOSEN, not recovered] Sets a float array variable by its HLSL name on a raw ID3DXEffect (RaShader::m_effect).
+// False when the effect is null or has no such variable; nothing is changed then (Effect.cpp).
+bool          effectSetFloatsByName(void* d3dxEffect, const char* name, const float* values, unsigned int count);
 void          effectAddRef(Effect* effect);
 int           effectRelease(Effect* effect);
 // sub_1001EE90 - recompile `path` with the current defines and rebind the effect in place.

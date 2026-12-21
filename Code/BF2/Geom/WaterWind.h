@@ -21,6 +21,10 @@ namespace dice {
 namespace hfe {
 namespace geom {
 
+// The global wind in the xz plane (m/s) as the water scroll sees it: gust factor applied, limited by
+// openbf2.water.windScrollMax. 0, 0 when no WindManager exists. Used by the water shader layer.
+void waterWindVector(float& windX, float& windZ);
+
 // Adjusts the scroll that updateWaterConstants is about to write.
 // scrollX/scrollY: in = the level's scroll, out = scroll including the wind drift.
 // cycleTime: the WaterCycleTime value written this frame (3D arm).
