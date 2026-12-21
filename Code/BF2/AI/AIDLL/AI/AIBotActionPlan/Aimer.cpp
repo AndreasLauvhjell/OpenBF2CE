@@ -222,6 +222,18 @@ void Aimer::getPredictedImpactPosition(Vec3 velocity, float time, Vec3& out) con
     if (speed == 0.0f)
         return;
     float dt = timeStep();
+    // [CHOSEN, not recovered] With a time step that is zero or negative the loop below never ends,
+    // and a NaN step gives a NaN position. Answer the drag-free displacement instead.
+    if (!(dt > 0.0f))
+    {
+        if (time > 0.0f)
+        {
+            out.x = velocity.x * time;
+            out.y = (velocity.y + m_gravity * time * 0.5f) * time;
+            out.z = velocity.z * time;
+        }
+        return;
+    }
     for (; time > 0.0f; time -= dt)
     {
         if (time < dt)

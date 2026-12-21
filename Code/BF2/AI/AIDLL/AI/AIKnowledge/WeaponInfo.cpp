@@ -7,6 +7,14 @@
 
 namespace dice { namespace hfe { namespace ai {
 
+namespace {
+
+// [CHOSEN, not recovered] Above this speed the Aimer lets drag grow with the square of the speed
+// (Aimer::getImpactTime).
+const float kSquaredDragSpeed = 200.0f;
+
+} // namespace
+
 WeaponInfo::WeaponInfo(IWeapon* weapon)
     : m_weapon(weapon), m_rearmAmount(0.0f)
 {
@@ -35,7 +43,22 @@ bool WeaponInfo::getBurst() const { return m_weapon->getBurst(); }
 bool WeaponInfo::getIndirect() const { return m_weapon->getIndirect(); }
 int WeaponInfo::getProjectileMaterial() const { return m_weapon->getProjectileMaterial(); }
 int WeaponInfo::getMaxAmmoInMag() const { return m_weapon->getMaxAmmoInMag(); }
-float WeaponInfo::getDrag() const { return m_weapon->getDrag(); }
+// [CHOSEN, not recovered] Retail answers the weapon's drag for every weapon (ELF 0x2ECF80). The
+// engine slows a point projectile in proportion to its speed
+// (PointPhysicsNode::updatePositionalDragSimple), but the Aimer uses the square of the speed above
+// 200 m/s. A fast projectile with drag then looks unable to reach its target, and the bot does not
+// fire. For those weapons the bot aims without drag, as Project Reality's AI module does for every
+// weapon. Slower weapons keep retail's value.
+float WeaponInfo::getDrag() const
+{
+    const float drag = m_weapon->getDrag();
+    const float speed = m_weapon->getExitVelocity();
+    if (drag != 0.0f && speed > kSquaredDragSpeed)
+    {
+        return 0.0f;
+    }
+    return drag;
+}
 float WeaponInfo::getGravityModifier() const { return m_weapon->getGravityModifier(); }
 float WeaponInfo::getExitVelocity() const { return m_weapon->getExitVelocity(); }
 float WeaponInfo::getMinRange() const { return m_weapon->getMinRange(); }
