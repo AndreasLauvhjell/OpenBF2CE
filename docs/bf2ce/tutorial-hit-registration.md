@@ -33,7 +33,29 @@ Server (`openbf2-serversettings.con`; value shown is retail profile / openbf2 pr
 | `openbf2.sv.realShotsRange <m>` | 1000 | 0 = any distance. |
 | `openbf2.sv.interpMin <n>` | 0 | Floor for the client interpolation time the server rewinds to. 0 = retail. |
 | `openbf2.sv.latencyCompMax <s>` | 0.3 | Longest rewind. |
-| `openbf2.sv.latencyCompExtra <s>` | 0 / automatic | Seconds added to the rewind. -1 = automatic. |
+| `openbf2.sv.latencyCompExtra <s>` | 0 / 0.022 | Seconds added to a remote player's rewind, range 0 to 0.1. Fixed 22 ms is right at 30 Hz only. On `rf/improvement/tickrate` the openbf2 profile uses the automatic value `0.006 + 0.016 * 30 / rate` by default; -1 selects it explicitly. Here: fixed value. |
+| `openbf2.sv.latencyCompPingFactor <f>` | 0.5 / 0 | Part of the measured ping added to the rewind. |
+| `openbf2.sv.netUpdateRate <n>` | table / 30 | Packets per second to each client, at most 30. 0 = the retail connection table. |
+
+## Change a value while the server runs
+
+Over rcon, `rcon login admin` first, then for example:
+
+```
+rcon exec openbf2.sv.realShots 0
+rcon exec openbf2.sv.latencyCompExtra 0.022
+rcon exec openbf2.sv.realShots
+```
+
+A live change applies at once to every connected client. A command without a value prints the current value.
+
+## Compare retail and openbf2 profile
+
+1. Start the server with `openbf2.sv.netProfile retail` (or no settings file). Join with an OpenBF2 client and shoot a moving bot at 100 ms or more ping. Note when blood appears and whether missed shots show blood.
+2. Run `rcon exec openbf2.sv.netProfile openbf2`, shoot the same bot again. Blood now waits for the server and sits on the model you see.
+3. Set `openbf2.effects.bloodSync 0` in the client console to see the retail placement again with the same server.
+
+This is a visual comparison. The branch has no measuring log, and no numbers are claimed here.
 
 ## Turn it off
 
@@ -49,5 +71,6 @@ Server (`openbf2-serversettings.con`; value shown is retail profile / openbf2 pr
 ## Known issues
 
 - Not run against a retail client or server (unverified).
+- Tuned for 30 Hz: the fixed 22 ms rewind and the 30 packets per second cap do not follow a higher tick rate. See the README section Limits.
 - Needs the extension channel (message channel 7): both ends must announce the capability. A peer that does not answer gets nothing.
 - The server profile changes network values for everybody, including retail clients.
