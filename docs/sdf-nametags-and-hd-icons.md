@@ -1,6 +1,6 @@
 # SDF name tags and HD 3D icons: tutorial
 
-This branch (`delta/ce/feature/SDF-nametags-and-hd-icons`) is a mod feature, not a recovered retail behaviour.
+This branch (`delta/ce/feature/sdf-font-adoption`) is a mod feature, not a recovered retail behaviour.
 Everything it adds is marked `[CHOSEN, not recovered]` in the source. It is a client feature; the dedicated server is
 only involved through one `.con` file (see "Server file" below).
 
