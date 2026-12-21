@@ -53,6 +53,9 @@
 //                                       view's distance, so neither view rebuilds them (default),
 //                                       1 = at the lens's own LOD zoom: more detail far away in the
 //                                       lens, but both views rebuild the tree lists every frame
+//   openbf2.renderer.pipScopeTags       nametags over the lens: 0 = as without a lens (drawn where the
+//                                       main view has them), 1 = soldier nametags follow the lens
+//                                       (default), 2 = every nametag and 3D icon follows the lens
 //   Lens filter: how a real scope changes the picture (META/notes/graphics/
 //   pip-scope-lens-filter-research.md). One small pixel shader on the lens picture, only while a
 //   value differs from "off"; applied before the scope shadow and suppression, which still add.
@@ -107,6 +110,7 @@
 #include <cstring>
 #include <string>
 #include <cstdio>
+#include <atomic>
 #include "../../RendDX9Abi/D3dx9Sdk.h"   // D3DXAssembleShader - the lens filter
 
 namespace dice {
@@ -116,6 +120,44 @@ namespace dx9rend {
 extern void* g_rendererBase;                      // RendDX9Init.cpp - dword_1023B970
 
 namespace {
+
+// [CHOSEN, not recovered] openbf2.renderer.pipScopeTags (pipScopeMapTag): 0 off, 1 soldier nametags,
+// 2 every nametag and 3D icon.
+int g_tags = 1;
+
+// The lens as the last composite drew it, for the nametags. The nametags may be updated on the game
+// thread (openbf2.mt.nametagUpdate), so the lens is handed over in two copies and an index.
+struct TagLens
+{
+    bool  shown;
+    float axes[12];     // the lens camera: right, up, forward, position (rows of the camera matrix)
+    float tan;          // tangent at the lens rim
+    float centreX;      // lens centre, pixels from the left
+    float centreY;      // lens centre, pixels from the bottom
+    float radius;       // lens radius, pixels
+    float width;        // screen, pixels
+    float height;
+    DWORD tick;         // GetTickCount when it was drawn
+};
+TagLens g_tagLens[2];
+std::atomic<unsigned int> g_tagLensIndex(0);
+float g_tagPendingAxes[12];   // the camera pipScopeBegin was given this frame
+
+void publishTagLens(const TagLens& lens)
+{
+    const unsigned int next = (g_tagLensIndex.load(std::memory_order_relaxed) + 1u) & 1u;
+    g_tagLens[next] = lens;
+    g_tagLensIndex.store(next, std::memory_order_release);
+}
+
+void publishNoTagLens()
+{
+    if (!g_tagLens[g_tagLensIndex.load(std::memory_order_relaxed)].shown)
+        return;
+    TagLens lens = TagLens();
+    lens.shown = false;
+    publishTagLens(lens);
+}
 
 const char kRendererConsoleTag[] = "dx9rend.renderer";
 
@@ -716,6 +758,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
         m_shadowY = 0.0f;
         m_walkSpeed = 0.0f;
         logTransition(false, 0);
+        publishNoTagLens();
         return false;
     }
 
@@ -777,6 +820,9 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     frame.zoomFov = zoomFov;
     frame.lensRadius = radius;
     m_lensTan = std::tan(0.5f * zoomFov) * 2.0f * radius * place.viewScale;
+    for (int row = 0; row < 4; ++row)
+        for (int i = 0; i < 3; ++i)
+            g_tagPendingAxes[row * 3 + i] = viewMatrix[row * 4 + i];
     frame.scopeFov = 2.0f * std::atan(m_lensTan * margin);
     // The zoom RenderView::setFov would give the vanilla zoomed view: cot(zoom/2) / cot(ref/2).
     const float zoomTan = std::tan(0.5f * zoomFov);
@@ -1472,6 +1518,21 @@ void PipScopePass::endAndComposite()
         drawOuterBlur(dev);
         drawOuterDark(dev);
     }
+    {
+        // [CHOSEN, not recovered] the lens for the nametags (pipScopeMapTag).
+        TagLens lens;
+        lens.shown = true;
+        for (int i = 0; i < 12; ++i)
+            lens.axes[i] = g_tagPendingAxes[i];
+        lens.tan = m_lensTan;
+        lens.width = static_cast<float>(m_screenWidth);
+        lens.height = static_cast<float>(m_screenHeight);
+        lens.centreX = 0.5f * (1.0f + m_lensX) * lens.width;
+        lens.centreY = 0.5f * (1.0f + m_lensY) * lens.height;
+        lens.radius = m_lensRadius * lens.height;
+        lens.tick = GetTickCount();
+        publishTagLens(lens);
+    }
     if (g_settings.overWeapon)
         m_overlayPending = true;
     else if (dev)
@@ -1605,6 +1666,8 @@ void  setLensPreset(int v)
     g_filter.preset = preset;
 }
 int   getTreeDetail()           { return g_settings.treeDetail; }
+int   getTags()                 { return g_tags; }
+void  setTags(int v)            { g_tags = v < 0 ? 0 : (v > 2 ? 2 : v); }
 void  setTreeDetail(int v)      { g_settings.treeDetail = v != 0 ? 1 : 0; }
 float getLensRadius()           { return g_settings.lensRadius; }
 void  setLensRadius(float v)    { g_settings.lensRadius = v > 0.0f ? v : 0.0f; }
@@ -1684,6 +1747,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLensPreset", int, true, getLensP
                               setLensPreset, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTreeDetail", int, true, getTreeDetail(),
                               setTreeDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTags", int, true, getTags(), setTags,
+                              kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeZoomFov", float, true, getZoomFov(), setZoomFov,
@@ -1707,6 +1772,44 @@ bool pipScopeGetFollowAim()
 bool pipScopeGetTreeDetail()
 {
     return g_settings.treeDetail != 0;
+}
+
+bool pipScopeMapTag(bool soldier, const float* world, float& x, float& y)
+{
+    if (g_tags == 0 || (g_tags == 1 && !soldier))
+        return true;
+    const TagLens lens = g_tagLens[g_tagLensIndex.load(std::memory_order_acquire)];
+    // A lens not drawn for a quarter second is gone (a frame without a scope pass publishes nothing).
+    if (!lens.shown || GetTickCount() - lens.tick > 250u || !(lens.radius > 0.0f) || !(lens.tan > 0.0f))
+        return true;
+
+    // Outside the disc the main view shows the tag's place: nothing changes.
+    const float px = 0.5f * (x + 1.0f) * lens.width;
+    const float py = 0.5f * (y + 1.0f) * lens.height;
+    const float dx = px - lens.centreX;
+    const float dy = py - lens.centreY;
+    if (dx * dx + dy * dy > lens.radius * lens.radius)
+        return true;
+
+    // Over the disc the lens covers the main view: the tag goes where the lens shows its point, or
+    // is hidden when that point is outside the lens.
+    const float* const a = lens.axes;
+    const float ox = world[0] - a[9];
+    const float oy = world[1] - a[10];
+    const float oz = world[2] - a[11];
+    const float depth = ox * a[6] + oy * a[7] + oz * a[8];
+    if (!(depth > 0.01f))
+        return false;
+    const float lx = (ox * a[0] + oy * a[1] + oz * a[2]) / (depth * lens.tan);
+    const float ly = (ox * a[3] + oy * a[4] + oz * a[5]) / (depth * lens.tan);
+    if (lx * lx + ly * ly > 1.0f)
+        return false;
+    // To the pixel grid as NametagManager::projectOntoView does.
+    const float qx = static_cast<float>(std::floor(lens.centreX + lx * lens.radius)) - 0.5f;
+    const float qy = static_cast<float>(std::floor(lens.centreY + ly * lens.radius)) - 0.5f;
+    x = 2.0f * qx / lens.width - 1.0f;
+    y = 2.0f * qy / lens.height - 1.0f;
+    return true;
 }
 
 bool pipScopeHoldsWorld(const float* viewMatrix, const float* projection)

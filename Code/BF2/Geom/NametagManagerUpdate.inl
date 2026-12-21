@@ -262,12 +262,21 @@ void NametagManager::update()
         const bool arrowModeBefore = item->m_arrowMode;                      // [ebp-1]
         if (fade > 0.01 && (item->m_flags & NIF_Visible))                    // dbl_1021D000
         {
-            const Vec4 screen = projectToScreen(item->m_worldPosition, item);   // by value
+            Vec4 screen = projectToScreen(item->m_worldPosition, item);      // by value
+            // [CHOSEN, not recovered] PiP scope (openbf2.renderer.pipScopeTags): a tag on the lens
+            // disc goes where the lens shows it, or is hidden there. Not in retail.
+            if (!item->m_arrowMode
+                && !dx9rend::pipScopeMapTag(item->m_type == TTPlayer, &item->m_worldPosition.x,
+                                            screen.x, screen.y))
+                parkTransformation(m_transformations[item->m_type], item->m_slot);
+            else
+            {
             float* const transformation = m_transformations[item->m_type] + item->m_slot * 4;
             transformation[0] = screen.x;                                    // stored y, x, z, w
             transformation[1] = screen.y;
             transformation[2] = screen.z;
             transformation[3] = screen.w;
+            }
         }
         else
         {
