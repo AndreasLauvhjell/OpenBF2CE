@@ -1,68 +1,71 @@
-# Tutorial: multithreading switches
+# Tutorial: multithreading
 
-bf2cebase spreads work over several threads. Nothing is sent over the network for it, so it works with every
-client and server. Each part is a live switch `openbf2.mt.<name>`. A value of 0 is the old single-thread path.
-A change takes effect at the next frame; the code reads a switch once per frame.
+What the feature is and every switch: [multithreading](multithreading.md). This page shows how to use it.
 
-## Defaults
+Nothing of it goes over the network, so it works with every client and server. Each part is a live switch
+`openbf2.mt.<name>`. The value 0 is the old single-thread path. A change takes effect at the next frame.
 
-**Client** (render thread on):
+## 1. Check that it is on
 
-- `packet 1`: the frame is drawn from a frame packet.
-- `render 6`: the draw runs on its own thread, overlapped with the next tick.
-- `workers -1`: automatic job workers (see below).
-- Most smaller switches (`ringObjects`, `ringUpdate`, `cullJobs`, `passJobs`, `interpJobs`, `animJobs`,
-  `objectJobs`, `tailJobs`, `shadowList`, `listJob`, `hudJob`, `directParams`, `fenceLimit` and about 50 more) are 1.
-- Off by default: `phaseEarly`, `listAhead` (no gain measured), `targetTicks`.
+Threading is on by default on the client. You do not need to do anything.
 
-**Server** (`workers` stays 0, so jobs run serially unless you change it):
+1. Start the game and open the console (the key left of `1`).
+2. Type `openbf2.mt.render` and press Enter. The answer `6` means the draw runs on its own thread.
+3. Type `openbf2.mt.workers`. The answer `-1` means the job pool picks its size from your CPU.
+4. On the dedicated server, type `openbf2.mt.aiThread` in the server console. The answer `1` means the AI runs beside the send.
 
-- `aiThread 1`: the AI of the next tick runs on its own thread while this tick's packets are sent.
-- `maskJobs`, `terrainPrefill`, `lazyScope`, `masksBeside`, `groupMasksAside`, `tickAlign` are 1.
-- `abilityTicks`, `spawnGroupTicks`, `triggerTicks` are 1: these run at the retail rate of 30 per second
-  even when the server ticks faster.
+In the test build with logs, the game also writes start lines such as `[mt] job pool: 3 worker(s) ...` and
+`[mt] core group 1 of 2: 6 cores, 32 MB shared cache ...`. With `openbf2.mt.log 1` it writes one `[mt]` line every 10 s
+to the file that the environment variable `BF2_MT_LOG` names.
 
-The authoritative list with one line per switch is the comment block in `Code/BF2/Core/Mt/MtSwitches.h`.
+## 2. Turn it off and on
 
-## How to change a switch
+In the console (client):
 
-- In the console: `openbf2.mt.render 0` (one switch, one integer).
-- At start: environment variable `BF2_MT`, comma separated, for example `BF2_MT=workers=2,render=0`.
-  `BF2_MT` overrides the default for that switch.
-- `render 0` and `packet 0` give the old single-thread draw. Use them to see whether a problem comes from threading.
+1. `openbf2.mt.render 0` - the draw runs on the game thread again.
+2. `openbf2.mt.packet 0` - no frame packet: the old draw path.
+3. `openbf2.mt.workers 0` - every job runs one after another.
 
-## Core count behaviour (Windows only)
+Set the same switches back to `6`, `1` and `-1` to turn it on again.
 
-Read from code and tested on one 12-core AMD (7900X, 2026-12-19/20). Not tested on Intel hybrid or X3D CPUs.
+On the server: `openbf2.mt.aiThread 0` and `openbf2.mt.workers 0`.
 
-| Switch | Rule |
-| --- | --- |
-| `workers -1` (automatic) | physical cores minus 2, at most 3, none below 4 cores. SMT siblings count once. Capped by the allowed logical processors minus 2. |
-| `fewCores 1` | With 1 physical core the spare thread (lists, HUD, extract, tail overlap, shadow list) is off. |
-| `domain 1` | Asks Windows (CPU Sets) to keep the threads on one group of cores with a shared L3 cache. The client takes the group with the largest cache, the server another one. Only when no CPU affinity was set at start, there are at least 2 L3 groups and at least 4 cores in the group. |
-| Render thread, rings, packet, HUD job | Do not adapt to the CPU. On or off by switch. |
+To set values at start, use the environment variable `BF2_MT` in your start file, comma separated:
 
-A hard affinity in a start file (`/affinity` or setting `ProcessorAffinity`) makes `domain` stand down. This
-breaks nothing. Linux: none of this adapts.
+```
+set BF2_MT=render=0,packet=0,workers=0
+BF2.exe +modPath mods/bf2ce-base
+```
 
-Measured on the 7900X, 2026-12-19, x86 builds, frames per second with threads on and off:
+`BF2_MT` overrides the default of each switch it names.
 
-| Cores for the client | on | off |
-| --- | --- | --- |
-| 1 | 242 | 230 |
-| 2 | 398 | 257 |
-| 4 | 719 | 278 |
-| 6 | 818 | 283 |
+## 3. Compare on and off
 
-One run per cell. Your numbers will differ. No core count was slower with threads on.
+1. Pick one map and one place (for example a fixed spectator view) so both runs see the same picture.
+2. Turn on the frame counter: `renderer.drawFps 1`.
+3. Play or watch for at least one minute with the defaults. Note the fps.
+4. Set `openbf2.mt.render 0`, `openbf2.mt.packet 0` and `openbf2.mt.workers 0`. Wait 10 s. Note the fps again.
+5. Set them back. One run each is noisy: repeat each run twice if the difference is small.
 
-## If something goes wrong
+## 4. Tune workers and cores
+
+- `openbf2.mt.workers -1` (default) chooses physical cores minus 2, at most 3. You can set a number, for example
+  `openbf2.mt.workers 2`. More than 3 rarely helps.
+- On the dedicated server `workers` is 0 by default. With many bots or a high tick rate, try `openbf2.mt.workers 2`.
+- Client and server on one PC: on a CPU with two core groups (for example AMD 7900X or 9900X), `domain 1` puts the client
+  on one group and the server on the other. Do not set an affinity then; an affinity makes `domain` stand down.
+- If you set an affinity yourself (`start "" /affinity FFC BF2.exe ...`), give the client and the server different cores.
+
+## 5. If something goes wrong
 
 1. Set `openbf2.mt.render 0` and `openbf2.mt.packet 0`. If the problem goes away, it is in the draw threading.
-2. Set `openbf2.mt.workers 0`. Jobs then run serially.
-3. Report the switch values and the CPU model.
+2. Set `openbf2.mt.workers 0`. If the problem goes away, it is in a job.
+3. On the server set `openbf2.mt.aiThread 0`.
+4. To find the part, set the switches back to their defaults one at a time. The list is in [multithreading](multithreading.md).
+5. Report: the CPU model, the switch values that make the problem come and go, the map, and the log of the run
+   (`<mod>/Logs`, and the `[mt]` lines if you use the test build).
 
-## Unverified
+## Not verified
 
-- The x64 client and server: all measurements above come from x86 builds.
+- x64 builds: all numbers come from x86 builds.
 - Intel P/E cores, single-CCD AMD, X3D and SMT off follow the same code path but were not measured.
