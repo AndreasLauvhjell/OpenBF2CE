@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: Tracers
+
+The visible tracer keeps the full bullet speed and follows its round after a ricochet or penetration. Client only.
+
+- [Feature page](docs/bf2ce/tracer-speed.md)
+- [Tutorial](docs/bf2ce/tutorial-tracer-speed.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
