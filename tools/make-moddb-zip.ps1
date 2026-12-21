@@ -15,7 +15,9 @@ param(
     [string]$Out    = 'D:\OpenBF2\out\bf2cebase-builder\moddb',
     [string]$Name   = ('bf2ce-base-' + (Get-Date -Format 'yyyy-MM-dd')),
     # The build bat is obsolete (the programs come from the GitHub release). Off by default.
-    [switch]$IncludeBuildBat
+    [switch]$IncludeBuildBat,
+    # The play and server bats are optional extras. Off by default.
+    [switch]$IncludeBats
 )
 $ErrorActionPreference = 'Stop'
 foreach ($p in @("$Mod\Mod.desc", "$OpenAL\bin\Win32\soft_oal.dll", "$OpenAL\COPYING")) {
@@ -127,6 +129,7 @@ Write-Text (Join-Path $stage '1 Build BF2CE (edit me).bat') @(
 )
 }
 
+if ($IncludeBats) {
 Write-Text (Join-Path $stage '2 Play BF2CE (edit me).bat') @(
     '@echo off',
     'rem ===== Change the values after the "=" sign. Empty = not used. =====',
@@ -192,6 +195,7 @@ Write-Text (Join-Path $stage '3 Server BF2CE (edit me).bat') @(
     '"%OPENBF2%" %ARGS% %EXTRA% %*',
     'pause'
 )
+}
 
 Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     'BF2CE base',
@@ -199,6 +203,23 @@ Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     'The BF2CE base mod for Battlefield 2 1.50 and the HRTF settings (3D sound for headphones).',
     'This ZIP has no game program. The programs come from the GitHub release (see step 2).',
     'You need your own Battlefield 2 1.50. This project is not made or approved by EA or DICE.',
+    '',
+    'Use BF2CE in another mod',
+    '- Start the programs with +modPath mods/<your mod>. They work with any mod folder.',
+    '- Optional: copy these two loose files from mods\\bf2ce-base\\Settings (they have a comment above every setting)',
+    '  into mods\\<your mod>\\Settings:',
+    '    openbf2-clientsettings.con   the client reads it at start and after each level load',
+    '    openbf2-serversettings.con   the server reads it at start (tick rate, network profile, hit registration, bots)',
+    '  Without them the defaults apply: the server runs at 30 Hz with the retail network profile. On the client the',
+    '  OpenBF2 features are on (multithreading, finer mouse steps, HUD pointer, blood sync). Raw mouse is off:',
+    '  start the client with +rawMouse 1 to turn it on.',
+    '- Tick rate above 30 Hz: set openbf2.sv.tickRate in the server file and keep openbf2.sv.netProfile openbf2.',
+    '  Only OpenBF2 clients of the same build can join. Retail clients need 30 Hz.',
+    '- HRTF (3D sound) is not part of a mod: alsoft.ini in the Battlefield 2 folder, BF2OpenAL.dll in openbf2\\client',
+    '  (it comes with the release).',
+    '- Nothing else in the mod is needed for these features. The rest is normal Battlefield 2 mod content.',
+    '  Not checked: that the HUD and font changes of bf2ce-base need nothing from its mod folder.',
+    '- Do not change anything in mods\\bf2 if you want to join normal servers.',
     '',
     '1. Install the mod',
     '   - Drag everything in this ZIP into your Battlefield 2 folder. No original file is replaced.',
@@ -214,11 +235,10 @@ Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     '3. Play',
     '   - Start openbf2\client\BF2.exe with the Battlefield 2 folder as working folder:',
     '       BF2.exe +modPath mods/bf2ce-base +fullscreen 0 +szx 1600 +szy 900',
-    '   - The bat files in this ZIP are an optional convenience: you can start the programs directly as shown here.',
-    '   - "2 Play BF2CE (edit me).bat" (window size, server to join, player name and more) starts openbf2\client\BF2.exe.',
+    '   - Make a shortcut to BF2.exe with these options if you like.',
     '',
     '4. Host a server',
-    '   - Start openbf2\server\bf2_w64ded.exe (or "3 Server BF2CE (edit me).bat") with:',
+    '   - Start openbf2\server\bf2_w64ded.exe with:',
     '       +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con',
     '       +mapList mods/bf2ce-base/Settings/maplist.con +port 16568',
     '   - Join your own server: client option +joinServer 127.0.0.1 +port 16568 +multi 1.',
@@ -252,14 +272,10 @@ Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     '  a server with content check kicks you. Features that need a BF2CE server are off there.',
     '- Not tested: PunkBuster servers.',
     '',
-    'Other mods',
-    '- Any mod folder works: start with +modPath mods/<mod>. Put openbf2-clientsettings.con and',
-    '  openbf2-serversettings.con in mods\<mod>\Settings if you want to change a setting. Without them the defaults apply.',
-    '',
     'Known issues',
     '- A voice or radio line can loop without end with Creative X-Fi / EAX. Restart the game to stop it.',
     '- Single player and "Create local" are not tested.',
-    '- There is no build bat. The programs come from the release and nothing is built on your PC.'
+    '- Nothing is built on your PC: the programs come from the release.'
 )
 
 New-Item -ItemType Directory -Force $Out | Out-Null

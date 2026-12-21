@@ -77,7 +77,7 @@ The client needs the 64-bit `d3dx9_25.dll` in `openbf2\client` (not in the ZIP).
 Start the client from the Battlefield 2 folder: `openbf2\client\BF2.exe +modPath mods/bf2ce-base`.
 Start the server: `openbf2\server\bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
 Settings: `mods\bf2ce-base\Settings\openbf2-clientsettings.con` and `openbf2-serversettings.con` (every setting has a comment line).
-Other mods: start with `+modPath mods/<mod>`; the two settings files are optional (see the [ModDB tutorial](tutorial-moddb-package.md)).
+Other mods: see [Use BF2CE in another mod](tutorial-moddb-package.md#use-bf2ce-in-another-mod).
 See the [server tutorial](tutorial-running-a-server.md).
 
 ## Retail compatibility
