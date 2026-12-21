@@ -25,6 +25,13 @@ with `/O2`.
 - Every switch, the threads and measured gains: [multithreading](docs/bf2ce/multithreading.md).
   Step by step: [tutorial](docs/bf2ce/tutorial-multithreading.md).
 
+## Level editor multithreading (this branch)
+
+`[CHOSEN, not recovered]` The level editor traces lightmaps, packs levels and compiles the terrain on worker threads,
+with the same output bytes. Long commands keep the window alive with progress and Cancel. On by default; the
+environment variable `BF2_EDITOR_MT` sets it (`workers=0` = one thread). Frame cap: Tools > Options > Running.
+Details: [editor multithreading](docs/bf2ce/editor-multithreading.md), [tutorial](docs/bf2ce/tutorial-editor-multithreading.md).
+
 ## Change of approach (December 2026)
 
 The reconstruction is changing its method.
