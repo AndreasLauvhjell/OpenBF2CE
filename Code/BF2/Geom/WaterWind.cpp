@@ -113,8 +113,10 @@ void waterWindScroll(float& scrollX, float& scrollY, float cycleTime, double clo
     s.offsetY -= std::floor(s.offsetY);
 
     // The shader adds scroll * cycleTime. Writing offset / cycleTime makes the added part equal the
-    // offset at any cycleTime. Near cycleTime 0 (a wrap) the wind part is dropped for that frame.
-    if (cycleTime > 0.001f)
+    // offset at any cycleTime. The product stays exact in float to about 1e-7 even at the smallest cycleTime
+    // after a wrap, so the pattern stays continuous across the wrap. Only an exactly zero cycleTime
+    // (the first frame of a level, offset 0 then) writes nothing.
+    if (cycleTime > 1.0e-6f)
     {
         scrollX += static_cast<float>(s.offsetX / cycleTime);
         scrollY += static_cast<float>(s.offsetY / cycleTime);
