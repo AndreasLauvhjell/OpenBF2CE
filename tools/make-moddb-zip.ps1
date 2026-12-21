@@ -4,7 +4,8 @@
 # Layout in the ZIP:
 #   OpenAL32.dll, alsoft.ini         OpenAL Soft and its settings (HRTF)
 #   mods\bf2ce-base\                 the mod
-#   1 Build / 2 Play / 3 Server .bat  (1 Build is obsolete since the GitHub release) start client, start server
+#   2 Play / 3 Server .bat           optional: start client, start server (x64 programs from the GitHub release)
+#   1 Build .bat                      only with -IncludeBuildBat (obsolete since the GitHub release)
 #   bf2ce-licenses\, README-BF2CE.txt
 # No retail file is overwritten. The script deletes and rebuilds only its own "stage" folder.
 # It builds nothing, downloads nothing, uploads nothing and never pushes.
@@ -12,7 +13,9 @@ param(
     [string]$Mod    = 'D:\OpenBF2\Battlefield 2 - NoMd5 - ExpandedCoopMaps\mods\bf2ce-base',
     [string]$OpenAL = 'D:\OpenBF2\META\resources\audio\openal-soft\openal-soft-1.25.2-bin',
     [string]$Out    = 'D:\OpenBF2\out\bf2cebase-builder\moddb',
-    [string]$Name   = ('bf2ce-base-' + (Get-Date -Format 'yyyy-MM-dd'))
+    [string]$Name   = ('bf2ce-base-' + (Get-Date -Format 'yyyy-MM-dd')),
+    # The build bat is obsolete (the programs come from the GitHub release). Off by default.
+    [switch]$IncludeBuildBat
 )
 $ErrorActionPreference = 'Stop'
 foreach ($p in @("$Mod\Mod.desc", "$OpenAL\bin\Win32\soft_oal.dll", "$OpenAL\COPYING")) {
@@ -50,6 +53,7 @@ Write-Text (Join-Path $stage 'alsoft.ini') @(
     'stereo-encoding = hrtf'
 )
 
+if ($IncludeBuildBat) {
 Write-Text (Join-Path $stage '1 Build BF2CE (edit me).bat') @(
     '@echo off',
     'rem Builds the OpenBF2 client and server (x86) from the source code. Downloads nothing.',
@@ -121,11 +125,12 @@ Write-Text (Join-Path $stage '1 Build BF2CE (edit me).bat') @(
     'pause',
     'exit /b 1'
 )
+}
 
 Write-Text (Join-Path $stage '2 Play BF2CE (edit me).bat') @(
     '@echo off',
     'rem ===== Change the values after the "=" sign. Empty = not used. =====',
-    'rem Path to the BF2.exe that you built:',
+    'rem Path to BF2.exe from the GitHub release (openbf2\client):',
     'set "OPENBF2=%~dp0openbf2\client\BF2.exe"',
     'rem Mod to start: bf2ce-base, or bf2 to join normal (retail) servers:',
     'set "MOD=bf2ce-base"',
@@ -163,8 +168,8 @@ Write-Text (Join-Path $stage '3 Server BF2CE (edit me).bat') @(
     '@echo off',
     'rem Starts the OpenBF2 dedicated server.',
     'rem ===== Change the values after the "=" sign. Empty = not used. =====',
-    'rem Path to the bf2_w32ded.exe that you built:',
-    'set "OPENBF2=%~dp0openbf2\server\bf2_w32ded.exe"',
+    'rem Path to bf2_w64ded.exe from the GitHub release (openbf2\server):',
+    'set "OPENBF2=%~dp0openbf2\server\bf2_w64ded.exe"',
     'set "MOD=bf2ce-base"',
     'rem Network port (UDP):',
     'set "PORT=16568"',
@@ -209,11 +214,11 @@ Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     '3. Play',
     '   - Start openbf2\client\BF2.exe with the Battlefield 2 folder as working folder:',
     '       BF2.exe +modPath mods/bf2ce-base +fullscreen 0 +szx 1600 +szy 900',
-    '   - Or use "2 Play BF2CE (edit me).bat": window size, server to join, player name and more.',
-    '   - The bat looks for openbf2\client\BF2.exe, the same place as the release.',
+    '   - The bat files in this ZIP are an optional convenience: you can start the programs directly as shown here.',
+    '   - "2 Play BF2CE (edit me).bat" (window size, server to join, player name and more) starts openbf2\client\BF2.exe.',
     '',
     '4. Host a server',
-    '   - Start openbf2\server\bf2_w64ded.exe with:',
+    '   - Start openbf2\server\bf2_w64ded.exe (or "3 Server BF2CE (edit me).bat") with:',
     '       +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con',
     '       +mapList mods/bf2ce-base/Settings/maplist.con +port 16568',
     '   - Join your own server: client option +joinServer 127.0.0.1 +port 16568 +multi 1.',
@@ -254,8 +259,7 @@ Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     'Known issues',
     '- A voice or radio line can loop without end with Creative X-Fi / EAX. Restart the game to stop it.',
     '- Single player and "Create local" are not tested.',
-    '- "1 Build BF2CE (edit me).bat" is not needed any more: the programs come from the release. Do not use it.',
-    '- "3 Server BF2CE (edit me).bat" starts bf2_w32ded.exe (32-bit). The release has bf2_w64ded.exe: use the command in step 4.'
+    '- There is no build bat. The programs come from the release and nothing is built on your PC.'
 )
 
 New-Item -ItemType Directory -Force $Out | Out-Null
