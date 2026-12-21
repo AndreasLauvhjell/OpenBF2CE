@@ -28,6 +28,7 @@
 #include "../RotationalBundleTemplate.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the PCO walk
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Core/ReplayBundleSettings.h"   // [CHOSEN, not recovered] openbf2.replay.skipUnnetworked
 
 namespace dice {
 namespace hfe {
@@ -757,6 +758,12 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     SimpleObject::handleUpdate(deltaTime, flags);
 
     if (m_autoRotating && (flags & 4u) != 0)                        // +0x195
+        return;
+
+    // [CHOSEN, not recovered] Flag 4 is the client's prediction replay. A bundle without a network
+    // component is not set back by the server, so its replay step is not a correction, only extra turning
+    // (and rate-squared cost). Above 120 Hz it is stepped once per real tick (ReplayBundleSettings.h).
+    if ((flags & 4u) != 0 && !getNetworkable() && replay_bundle_settings::skipReplayStep())
         return;
 
     const RotationalBundleTemplate* const t =
