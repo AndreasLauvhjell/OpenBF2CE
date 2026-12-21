@@ -291,6 +291,23 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
     }
 }
 
+// [CHOSEN, not recovered] Visible deviation.
+float SoldierDeviationComp::getSteadyDeviation() const
+{
+    return (m_soldierTemplate->getMinDev() + m_speedDeviation + m_turnDeviation + m_miscDeviation)
+         * m_poseModifier * m_zoomModifier;
+}
+
+float SoldierDeviationComp::getBaseDeviation() const
+{
+    return m_soldierTemplate->getMinDev() * m_poseModifier * m_zoomModifier;
+}
+
+float SoldierDeviationComp::getFirePartDeviation() const
+{
+    return m_fireDeviation * m_poseModifier * m_zoomModifier;
+}
+
 void SoldierDeviationComp::setZoom(int zoom)
 {
     m_zoomed = zoom > 0;

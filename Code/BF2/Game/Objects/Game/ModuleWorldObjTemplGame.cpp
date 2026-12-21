@@ -2053,6 +2053,7 @@ namespace dice { namespace hfe { namespace world {
 #include "../Weapons/RecoilComponents/SoldierBasedRecoilComp.h"
 #include "../Weapons/RecoilComponents/WeaponBasedRecoilComp.h"
 #include "../Weapons/SoundComponents/DefaultSoundComp.h"
+#include "../Weapons/RecoilDeviationComponents/DefaultRecoilDeviationComp.h"
 #include "../Weapons/TargetComponents/LPTargetComp.h"
 #include "../Weapons/TargetComponents/MultiFireArmTargetComp.h"
 #include "../Weapons/TargetComponents/SimpleTargetComp.h"
@@ -2289,6 +2290,13 @@ ToggleCameraCompTemplate* activeToggleCameraCompTemplate()
     return static_cast<ToggleCameraCompTemplate*>(
         getActiveTemplateComponent(IID_IWeaponZoomCompTemplate,
                                    CID_ToggleCameraCompTemplate));
+}
+
+DefaultRecoilDeviationCompTemplate* activeDefaultRecoilDeviationCompTemplate()
+{
+    return static_cast<DefaultRecoilDeviationCompTemplate*>(
+        getActiveTemplateComponent(IID_IWeaponRecoilDeviationCompTemplate,
+                                   CID_DefaultRecoilDeviationCompTemplate));
 }
 
 DefaultSoundCompTemplate* activeDefaultSoundCompTemplate()
@@ -3190,6 +3198,21 @@ BF2_CONSOLE_PROPERTY(sound.noisy, bool, activeDefaultSoundCompTemplate(),
                      setNoisy, getNoisy, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY(sound.maxSoundsPerBurst, int, activeDefaultSoundCompTemplate(),
                      setMaxSoundsPerBurst, getMaxSoundsPerBurst, kWeaponConsoleTag)
+
+// [CHOSEN, not recovered] Visible deviation: the `ObjectTemplate.recoilDeviation.*` properties of
+// DefaultRecoilDeviationComp.
+#define BF2_RECOILDEVIATION_PROPERTY(fnName, member)                                               \
+    BF2_CONSOLE_FIELD(fnName, float, activeDefaultRecoilDeviationCompTemplate(), member,           \
+                      kWeaponConsoleTag)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.swayPerDeviation,     swayPerDeviation)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.kickPerFireDeviation, kickPerFireDeviation)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.swayRampTime,         swayRampTime)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.scale,                scale)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.maxSway,              maxSway)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.sprayAngle,           sprayAngle)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.sprayPreferredSide,   sprayPreferredSide)
+#undef BF2_RECOILDEVIATION_PROPERTY
+
 BF2_CONSOLE_OBJECT("objectTemplate", 2, 20)
 BF2_CONSOLE_FIELD(hasOnTimeEffect, bool, activeGenericProjectile(), m_hasOnTimeEffect, kProjectileCompConsoleTag)
 // The remaining stock TOW lifetime/direct-impact surface. timeToLive is a full five-word

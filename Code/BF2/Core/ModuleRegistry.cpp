@@ -18,6 +18,7 @@ namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
+std::list<ConsoleObject*>& openBf2DeviationConsoleObjects();  // Game/Main/OpenBF2DeviationConsole.cpp [CHOSEN, not recovered]
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #endif
@@ -222,6 +223,7 @@ class ICollisionManager;
 class DefaultAnimationCompTemplate; class DefaultCollisionCompTemplate;
 class DefaultDetonationCompTemplate; class DefaultFollowCompTemplate;
 class DefaultPenetrateCompTemplate; class DefaultProjectileSoundCompTemplate;
+class DefaultRecoilDeviationCompTemplate;
 class DefaultRicochetCompTemplate; class DefaultSoundCompTemplate; class DefaultZoomCompTemplate;
 class DestroyableObjectTemplate; class DestroyableWindowTemplate;
 class DestroyableWindowsBundleTemplate; class DropVehicleTemplate; class DynamicBundleTemplate;
@@ -900,6 +902,8 @@ void GameLogicObjTemplBFModule::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{CID_ReplenishingAmmoCompTemplate, "dice.hfe.world.TemplateComponent.ReplenishingAmmoComp", &world::ClassFactory<world::ReplenishingAmmoCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_DefaultZoomCompTemplate, "dice.hfe.world.TemplateComponent.DefaultZoomComp", &world::ClassFactory<world::DefaultZoomCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_ToggleCameraCompTemplate, "dice.hfe.world.TemplateComponent.ToggleCameraComp", &world::ClassFactory<world::ToggleCameraCompTemplate>::create});
+    // [CHOSEN, not recovered] visible deviation (recoil based deviation).
+    out.push_back(ClassRegInfo{CID_DefaultRecoilDeviationCompTemplate, "dice.hfe.world.TemplateComponent.DefaultRecoilDeviationComp", &world::ClassFactory<world::DefaultRecoilDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_DefaultSoundCompTemplate, "dice.hfe.world.TemplateComponent.DefaultSoundComp", &world::ClassFactory<world::DefaultSoundCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SoldierBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.SoldierBasedRecoilComp", &world::ClassFactory<world::SoldierBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_WeaponBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.WeaponBasedRecoilComp", &world::ClassFactory<world::WeaponBasedRecoilCompTemplate>::create});
@@ -986,6 +990,8 @@ bool ModuleBF2::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
+    // [CHOSEN, not recovered] openbf2(.sv).deviation.* and openbf2(.sv).weapon.preset (recoil based deviation).
+    consoleObjects()->registerConsoleObjects(openBf2DeviationConsoleObjects());
 #if DEDICATED
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp,
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
@@ -998,6 +1004,7 @@ bool ModuleBF2::close()
 {
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2DeviationConsoleObjects());
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
 #endif

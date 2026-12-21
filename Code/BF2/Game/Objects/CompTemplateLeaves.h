@@ -21,6 +21,7 @@
 #include "Weapons/FireComponents/MultiFireComp.h"
 #include "Weapons/RecoilComponents/SoldierBasedRecoilComp.h"
 #include "Weapons/RecoilComponents/WeaponBasedRecoilComp.h"
+#include "Weapons/RecoilDeviationComponents/DefaultRecoilDeviationComp.h"
 #include "Weapons/SoundComponents/DefaultSoundComp.h"
 #include "Weapons/TargetComponents/LPTargetComp.h"
 #include "Weapons/TargetComponents/MultiFireArmTargetComp.h"
