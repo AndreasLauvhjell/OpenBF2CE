@@ -1080,7 +1080,7 @@ void GameClient::setConnectionType(int type)
     m_connection->setConnectionType(static_cast<ConnectionType>(type));
     if (m_connection)
         m_connection->m_dword14 = static_cast<int>(static_cast<float>(row[0]));   // ..55, via the FPU
-    // [CHOSEN, not recovered] Away from 30 Hz the client sends one packet per tick (60, 120 or 240 per second),
+    // [CHOSEN, not recovered] Away from 30 Hz the client sends one packet per tick (60, 120, 240 or 480 per second),
     // so each packet carries one new action and the 3-action send window (a fixed wire field) keeps 3
     // packets of redundancy.
     if (m_connection && !tickrate::isRetailRate())

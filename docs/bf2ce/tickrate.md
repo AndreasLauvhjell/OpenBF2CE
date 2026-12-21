@@ -1,16 +1,17 @@
-# Server tick rate (30, 60, 120, 240 Hz)
+# Server tick rate (30, 60, 120, 240, 480 Hz)
 
 Branch: `rf/improvement/tickrate`. Built on kr4uzi `f8cd6928e`.
 
-Retail runs the simulation at 30 ticks per second. This branch makes the rate a server start setting: `openbf2.sv.tickRate` accepts 30 (default), 60, 120 or 240. Everything that retail counts per tick is converted so that it takes the same time per second at every rate: physics integration, soldier and vehicle movement, weapon recoil and deviation, ability and heal amounts, tick-count timers and windows, projectile and latency-compensation windows, and the bot AI (see below). Fire rate is rounded to whole ticks, so the rounding error shrinks as the rate rises. A client and a server that are both OpenBF2 agree on the rate in the connect handshake: the client lists the rates it supports (one bit per rate) and the server appends its rate to the connect accept. A retail client can join only at 30 Hz. At 30 Hz every switch below makes no difference. Nothing on this branch has been run in a game yet; it is reviewed against the code only.
+Retail runs the simulation at 30 ticks per second. This branch makes the rate a server start setting: `openbf2.sv.tickRate` accepts 30 (default), 60, 120, 240 or 480. 60 and 120 are enough. 240 needs a fast server CPU. 480 needs a very powerful PC and an optimized (/O2) server build, and is not recommended. Everything that retail counts per tick is converted so that it takes the same time per second at every rate: physics integration, soldier and vehicle movement, weapon recoil and deviation, ability and heal amounts, tick-count timers and windows, projectile and latency-compensation windows, and the bot AI (see below). Fire rate is rounded to whole ticks, so the rounding error shrinks as the rate rises. A client and a server that are both OpenBF2 agree on the rate in the connect handshake: the client lists the rates it supports (one bit per rate) and the server appends its rate to the connect accept. A retail client can join only at 30 Hz. At 30 Hz every switch below makes no difference. Nothing on this branch has been run in a game yet; it is reviewed against the code only.
 
-**What you must do.** Put `openbf2.sv.tickRate 120` in `mods/<mod>/settings/openbf2-serversettings.con` and start the server. The rate is read once at start. A later `openbf2.sv.tickRate` command is refused with a message; restart the server to change the rate. Any other value is refused and the server stays at 30 Hz.
+**What you must do.** Put `openbf2.sv.tickRate 120` in `mods/<mod>/settings/openbf2-serversettings.con` and start the server. The rate is read once at start. A later `openbf2.sv.tickRate` command is refused with a message; restart the server to change the rate. Any other value is refused and the server stays at 30 Hz. The server log repeats the recommendation when you pick 240 or 480.
 
 ## Limits
 
 - Demos are recorded and played at 30 Hz only. At any other rate `recordDemo` and the automatic recorder refuse to record.
+- 480 Hz leaves 2.08 ms for one tick. In a perf test the optimized (/O2) server used 1.2 to 1.4 ms on average in a big fight, with the slowest 0.1 percent of ticks at 2 to 3 ms. An unoptimized (/Od) server does not hold 480 Hz. The client simulates at the same rate, so a high rate also costs client FPS. Network load at 480 Hz was not measured: the server sends up to one packet per tick to each client. At 480 Hz keep the client frame rate at or above 160. Everything else at 480 Hz is untested.
 - 240 Hz leaves about 3.5 ms for one tick. If the server cannot finish a tick in time, it catches up with at most ten retail ticks' worth of ticks per frame and then drops the backlog; the game runs in slow motion until the load falls. The server limiter wakes early and spins for `openbf2.sv.limiterSpinMs` (default 1.0) before each deadline.
-- The client sends one packet per tick above 30 Hz and holds at most three actions per packet. Keep the client frame rate at or above one third of the tick rate (80 at 240 Hz). The client frame cap defaults to the larger of 120 and the tick rate unless `game.lockFps` is set.
+- The client sends one packet per tick above 30 Hz and holds at most three actions per packet. Keep the client frame rate at or above one third of the tick rate (80 at 240 Hz, 160 at 480 Hz). The client frame cap defaults to the larger of 120 and the tick rate unless `game.lockFps` is set.
 - The Linux server code paths were checked against the Linux binary at 30 Hz only. Above 30 Hz the portable per-tick code runs on Linux too. Not run.
 - Some client-side effects and animations were not reviewed for the tick rate.
 
@@ -18,7 +19,7 @@ Retail runs the simulation at 30 ticks per second. This branch makes the rate a 
 
 | Switch | Default | Meaning |
 | --- | --- | --- |
-| `tickRate` | 30 | Simulation rate. Start setting, 30, 60, 120 or 240. |
+| `tickRate` | 30 | Simulation rate. Start setting, 30, 60, 120, 240 or 480. 60 and 120 are enough. 480 needs a very powerful PC and an optimized (/O2) server build; not recommended. |
 | `tickrate.fixes` | 1 | 1: barbed wire damage and tick-count windows keep the same amount and time at every rate. 0: retail numbers (kept for comparison). |
 | `vehicleAbility.tickScale` | 1 | 1: in-vehicle medic heal, engineer repair and ammo amounts per second equal 30 Hz. 0: full strength every tick (4x at 120 Hz). |
 | `recoil.firstFrameKickRestored` | 0 | 0: the first sample of a shot's recoil graph is not applied (the shot's kick starts one tick later). 1: it is applied with the first read. Same amount at every rate. |
@@ -47,6 +48,10 @@ The default keeps the better decisions of a high rate and the raw weapon skill o
 5. Bots: `rcon exec openbf2.sv.bot.decisionsFollowTickrate 0` gives vanilla-paced decisions. `rcon exec openbf2.sv.bot.lookTurnFollowsTickrate 1` shows faster bot turns at 120 Hz. Set it back to 0 afterwards.
 6. Slow motion: the server cannot finish the ticks in time. Lower the rate, reduce the bot count, or free server CPU. Client low fps: see the limit above.
 7. The test branch `rf/improvement/tickrate-test` also prints a `[TEMP tick]` line once per minute (achieved tick rate and time per tick) when `openbf2.sv.debug.log 1` is set. The main branch has no such line.
+
+## Rates and wire format
+
+The connect request lists the supported rates in an 8-bit mask (one bit per rate, bit 4 is 480 Hz). The connect accept carries the rate in a 16-bit field from handshake version 2, because 480 does not fit in 8 bits. Both ends must be this build; an older OpenBF2 build is treated like a retail peer.
 
 ## Merge notes
 
