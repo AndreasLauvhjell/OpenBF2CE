@@ -1,3 +1,21 @@
+**Branch:** [experimental/ce/feature/toggled-crouch-and-stanceswitch-timings](https://github.com/AndreasLauvhjell/OpenBF2CE/tree/experimental/ce/feature/toggled-crouch-and-stanceswitch-timings)
+
+This experimental branch is based on kr4uzi's fork at `f8cd6928e` and changes how a soldier goes to
+and from crouch and prone. It adds an optional crouch toggle (one press crouches, the next stands up;
+client only). It moves the first-person eye over a fixed time instead of an easing step per frame, so
+the view and the body arrive together. Going prone follows the height of the head in the third-person
+animation (about 0.33 s standing still, up to about 0.6 s on the move). Getting up follows the same
+curve backwards as one change to standing (0.67 s). Firing is blocked while going prone and until the
+view is up after getting up, so a dive no longer works as a fire trick; client and server use the same
+inputs. It also removes the one-frame flash of the new pose when getting up from prone. Every part has
+a switch (`openbf2.controls.crouchToggle`, `openbf2.camera.poseTransitionTime`,
+`openbf2.camera.proneHeadCurve`, `openbf2.camera.proneGetUpHeadCurve`,
+`openbf2.pose.blockFireWhileGoingProne`, `openbf2.anim.proneTransitionFix`; the server uses
+`openbf2.sv.…`). The branch is not built or played on this base yet.
+Guide and test steps: [docs/toggled-crouch-and-stanceswitch-timings.md](docs/toggled-crouch-and-stanceswitch-timings.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
