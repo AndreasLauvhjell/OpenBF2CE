@@ -618,10 +618,10 @@ void NameTagRenderer::drawNamesSdf()
         dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("ColorArray"))
             ->setValue(g_ntDrawFrame->colors[m_type], static_cast<unsigned int>(m_colorCount));
         dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TransformationArray"))
-            ->setValue(g_ntDrawFrame->transformations[m_type] + m_slotBase * 4,
+            ->setValue(ntTransformationArray(m_type) + m_slotBase * 4,
                        static_cast<unsigned int>(m_slotCount));
         dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("AlphaArray"))
-            ->setValue(g_ntDrawFrame->alpha[m_type] + m_slotBase,
+            ->setValue(ntAlphaArray(m_type) + m_slotBase,
                        static_cast<unsigned int>(m_slotCount));
         // Per-slot size of the name (the lanes shrink names). An older effect file has no such array.
         if (dx9rend::ShaderParameter* const scales =

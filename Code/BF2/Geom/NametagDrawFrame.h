@@ -54,6 +54,12 @@ struct NtDrawFrame
     // [CHOSEN, not recovered] max players: the player tags (type 0) have kNtFrameSlots slots, the others 64.
     float transformations[3][kNtFrameSlots * 4];
     float alpha[3][kNtFrameSlots];
+    // [CHOSEN, not recovered] openbf2.renderer.pipScopeTags 3 (NametagLens.h): the second copy of every tag in the PiP lens.
+    // Parked and alpha 0 for a slot the lens does not show. lensActive is false without a fresh lens: no second pass.
+    bool  lensActive;
+    int   lensScissor[4];       // left, top, right, bottom in render target pixels (top left origin)
+    float lensTransformations[3][kNtFrameSlots * 4];
+    float lensAlpha[3][kNtFrameSlots];
     unsigned long long     textEnd;      // the text jobs up to this number belong to this frame
     std::vector<NtDrawItem> items;
     std::vector<int>       seatKits;
@@ -78,6 +84,9 @@ struct NtTextJob
 void ntBuildDrawFrame(NtDrawFrame& frame);
 /// The frame the nametag draw reads. Set by NametagManager::draw.
 extern const NtDrawFrame* g_ntDrawFrame;
+/// [CHOSEN, not recovered] True while the draw runs its lens pass: the transformation and alpha arrays then come from the
+/// lens copy. Draw thread only.
+extern bool g_ntLensPass;
 /// Runs the queued text jobs up to number `end`; draw thread.
 void ntRunTextJobs(unsigned long long end);
 /// The number of the newest queued text job.

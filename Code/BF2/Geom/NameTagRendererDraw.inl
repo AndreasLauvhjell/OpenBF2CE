@@ -11,6 +11,7 @@
 
 #include "NameTagRenderer.h"
 #include "NametagSdfLog.h"                    // [TEMP] BF2_LOG_NAMETAGSDF
+#include "NametagLens.h"                         // [CHOSEN, not recovered] PiP scope tag mode 3
 
 #include "StaticMesh.h"                  // staticMeshRootParent - sub_10103CE0, RendDX9's getRootParent
 #include "../Core/Ids.h"
@@ -169,7 +170,19 @@ world::IPlayer* ntViewingPlayer()
 // it). The tree's INametagManager spells the return void* [UNRESOLVED]; the cast lives here only.
 inline const Vec4* ntTransformations(int type)
 {
-    return static_cast<const Vec4*>(static_cast<const void*>(g_ntDrawFrame->transformations[type]));
+    return static_cast<const Vec4*>(static_cast<const void*>(
+        g_ntLensPass ? g_ntDrawFrame->lensTransformations[type] : g_ntDrawFrame->transformations[type]));
+}
+
+// [CHOSEN, not recovered] The arrays the shaders get: the main view's, or the lens copy's during the lens pass.
+inline const float* ntTransformationArray(int type)
+{
+    return g_ntLensPass ? g_ntDrawFrame->lensTransformations[type] : g_ntDrawFrame->transformations[type];
+}
+
+inline const float* ntAlphaArray(int type)
+{
+    return g_ntLensPass ? g_ntDrawFrame->lensAlpha[type] : g_ntDrawFrame->alpha[type];
 }
 
 // getItems() - +0x54 - the manager's item map by reference (`call [edx+54h]` then [eax+4]/[eax+8]:
@@ -343,6 +356,7 @@ void ntIconMipFilter(int texelScale)
 // [CHOSEN, not recovered] openbf2.mt.nametagFrame. The tests below are those the five draws made per item, in the same order;
 // only their place moved. A value of 1.0 means "no bar".
 const NtDrawFrame* g_ntDrawFrame = 0;
+bool g_ntLensPass = false;
 
 static world::IAbilityGLComp* ntViewerAbility(world::IPlayer* viewer)
 {
@@ -388,6 +402,78 @@ static void ntCollectSeats(NtDrawFrame& frame, const NametagItem& item, world::I
     }
 }
 
+// [CHOSEN, not recovered] openbf2.renderer.pipScopeTags 3: parks every slot of the lens copy and places its scissor box (the
+// disc's bounding square) in render target pixels.
+static void ntPrepareLens(NtDrawFrame& frame, const NametagLensView& lens)
+{
+    for (int type = 0; type < 3; ++type)
+    {
+        const int slots = type == 0 ? kNtFrameSlots : 64;
+        for (int slot = 0; slot < slots; ++slot)
+        {
+            float* const place = frame.lensTransformations[type] + slot * 4;
+            place[0] = 0.0f;                // the parked value, see parkTransformation: clipped by every nametag shader
+            place[1] = 0.0f;
+            place[2] = -1.0f;
+            place[3] = 0.0f;
+            frame.lensAlpha[type][slot] = 0.0f;
+        }
+    }
+    const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
+    const float scaleX = viewport[2] / lens.width;
+    const float scaleY = viewport[3] / lens.height;
+    int left   = static_cast<int>(std::floor(viewport[0] + (lens.centreX - lens.radius) * scaleX));
+    int right  = static_cast<int>(std::ceil(viewport[0] + (lens.centreX + lens.radius) * scaleX));
+    int top    = static_cast<int>(std::floor(viewport[1] + (lens.height - lens.centreY - lens.radius) * scaleY));
+    int bottom = static_cast<int>(std::ceil(viewport[1] + (lens.height - lens.centreY + lens.radius) * scaleY));
+    const int maxRight  = static_cast<int>(viewport[0] + viewport[2]);
+    const int maxBottom = static_cast<int>(viewport[1] + viewport[3]);
+    left   = left < 0 ? 0 : left;
+    top    = top < 0 ? 0 : top;
+    right  = right > maxRight ? maxRight : right;
+    bottom = bottom > maxBottom ? maxBottom : bottom;
+    frame.lensScissor[0] = left;
+    frame.lensScissor[1] = top;
+    frame.lensScissor[2] = right;
+    frame.lensScissor[3] = bottom;
+    frame.lensActive = right > left && bottom > top;
+}
+
+// [CHOSEN, not recovered] One item's lens copy. A tag whose main place lies on the lens disc is hidden in the main picture; its
+// copy shows where the lens sees the item's world point, when that point is on the disc too. Arrow tags and parked slots
+// are left alone. The lane layout is not applied to the copy: it stands at the tag's own anchor.
+static void ntLensItem(NtDrawFrame& frame, const NametagLensView& lens, const NametagItem& item)
+{
+    const int type = item.m_type;
+    const int slot = item.m_slot;
+    if (type < 0 || type > 2 || slot < 0 || slot >= (type == 0 ? kNtFrameSlots : 64) || item.m_arrowMode)
+        return;
+    float* const mainPlace = frame.transformations[type] + slot * 4;
+    if (!(mainPlace[2] > 0.0f))
+        return;
+    const bool covered = nametagLensCovers(lens, mainPlace[0], mainPlace[1]);
+    const float world[3] = { item.m_worldPosition.x, item.m_worldPosition.y, item.m_worldPosition.z };
+    float lensX, lensY;
+    const bool inLens = nametagLensProject(lens, world, lensX, lensY);
+    if (inLens)
+    {
+        float* const place = frame.lensTransformations[type] + slot * 4;
+        place[0] = lensX;
+        place[1] = lensY;
+        place[2] = 1.0f;
+        place[3] = mainPlace[3];
+        frame.lensAlpha[type][slot] = frame.alpha[type][slot];
+    }
+    if (covered)
+    {
+        mainPlace[0] = 0.0f;
+        mainPlace[1] = 0.0f;
+        mainPlace[2] = -1.0f;
+        mainPlace[3] = 0.0f;
+        frame.alpha[type][slot] = 0.0f;
+    }
+}
+
 void ntBuildDrawFrame(NtDrawFrame& frame)
 {
     INametagManager* const manager = ntManager();
@@ -397,6 +483,7 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
     frame.mapOn = manager->get3dMapOn();
     frame.pulse = NametagManager::s_pulse;
     frame.textEnd = ntTextJobEnd();
+    frame.lensActive = false;
     frame.healthBars = frame.ammoBars = frame.armourBars = false;
     frame.items.clear();
     frame.seatKits.clear();
@@ -420,6 +507,13 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
     frame.armourBars = viewer->getKit() == kKitEngineer;
     const int viewerTeam = viewer->getTeam();
 
+    // [CHOSEN, not recovered] openbf2.renderer.pipScopeTags 3 with a fresh lens (NametagLens.h)
+    NametagLensView lens;
+    const bool lensWanted = nametagLensMode() == 3 && nametagLensGet(lens);
+    if (lensWanted)
+        ntPrepareLens(frame, lens);
+    const bool lensOn = frame.lensActive;
+
     const bool skipParked = ::dice::hfe::mt::value(::dice::hfe::mt::TagParked) != 0;     // [CHOSEN, not recovered]
     const NtItemMap& items = ntItems();
     for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
@@ -433,6 +527,8 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
             if (place.z == -1.0f && place.w == 0.0f && place.x == 0.0f && place.y == 0.0f)
                 continue;
         }
+        if (lensOn)
+            ntLensItem(frame, lens, item);
         NtDrawItem draw;
         draw.m_slot = item.m_slot;
         draw.m_type = item.m_type;
@@ -508,20 +604,45 @@ void NameTagRenderer::draw()
         rescaleIcons();
     }
     uploadSlots();
-    if (nametagSdfActive())
+    // [CHOSEN, not recovered] pass 0 is the main picture (retail). Pass 1 runs only with a fresh PiP lens and
+    // openbf2.renderer.pipScopeTags 3 (NtDrawFrame::lensActive): the same draws with the lens copy's places, clipped to
+    // the disc's bounding square. Arrow tags (the screen edge markers) stay in pass 0.
+    const int passCount = g_ntDrawFrame->lensActive ? 2 : 1;
+    for (int pass = 0; pass < passCount; ++pass)
     {
-        drawNamesSdf();
-        uploadRetailParameters();     // the arrow, bar and icon passes read them from the retail effect
-    }
-    else
-        drawNames();
-    if (!g_ntDrawFrame->demoPlayback)                              // +0x68, `test al,al`
-    {
-        drawArrows();
-        drawArmorBarsAndVehicleIcons();
-        drawHealthBars();
-        drawAmmoBars();
-        drawIcons();
+        if (pass == 1)
+        {
+            g_ntLensPass = true;
+            dx9rend::RendDX9Base* const base = static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase);
+            RECT scissor;
+            scissor.left   = g_ntDrawFrame->lensScissor[0];
+            scissor.top    = g_ntDrawFrame->lensScissor[1];
+            scissor.right  = g_ntDrawFrame->lensScissor[2];
+            scissor.bottom = g_ntDrawFrame->lensScissor[3];
+            base->device->SetScissorRect(&scissor);
+            dx9rend::stateManagerSetRenderState(D3DRS_SCISSORTESTENABLE, 1);
+        }
+        if (nametagSdfActive())
+        {
+            drawNamesSdf();
+            uploadRetailParameters();     // the arrow, bar and icon passes read them from the retail effect
+        }
+        else
+            drawNames();
+        if (!g_ntDrawFrame->demoPlayback)                              // +0x68, `test al,al`
+        {
+            if (pass == 0)
+                drawArrows();
+            drawArmorBarsAndVehicleIcons();
+            drawHealthBars();
+            drawAmmoBars();
+            drawIcons();
+        }
+        if (pass == 1)
+        {
+            dx9rend::stateManagerSetRenderState(D3DRS_SCISSORTESTENABLE, 0);
+            g_ntLensPass = false;
+        }
     }
     dx9rend::stateManagerPop();
 }
@@ -579,10 +700,10 @@ void NameTagRenderer::drawNames()
                            static_cast<unsigned int>(m_colorCount));             // +0x34
     // [CHOSEN, not recovered] max players: this renderer's 64-slot window of the frame's
     // transformation and alpha arrays (m_slotBase is 0 for every retail renderer).
-    s_transformationArray->setValue(g_ntDrawFrame->transformations[m_type] + m_slotBase * 4,
+    s_transformationArray->setValue(ntTransformationArray(m_type) + m_slotBase * 4,
                                     static_cast<unsigned int>(m_slotCount));     // +0x38
     s_texLayer0->setValue(m_nameTexture, 0);
-    s_alphaArray->setValue(g_ntDrawFrame->alpha[m_type] + m_slotBase,
+    s_alphaArray->setValue(ntAlphaArray(m_type) + m_slotBase,
                            static_cast<unsigned int>(m_slotCount));              // +0x3C
 
     dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
@@ -619,9 +740,9 @@ void NameTagRenderer::uploadRetailParameters()
     ntParameter(s_effect, "CrossFadeValue")
         ->setValue(&g_ntDrawFrame->pulse, 0);
     s_colorArray->setValue(g_ntDrawFrame->colors[m_type], static_cast<unsigned int>(m_colorCount));
-    s_transformationArray->setValue(g_ntDrawFrame->transformations[m_type] + m_slotBase * 4,
+    s_transformationArray->setValue(ntTransformationArray(m_type) + m_slotBase * 4,
                                     static_cast<unsigned int>(m_slotCount));
-    s_alphaArray->setValue(g_ntDrawFrame->alpha[m_type] + m_slotBase,
+    s_alphaArray->setValue(ntAlphaArray(m_type) + m_slotBase,
                            static_cast<unsigned int>(m_slotCount));
 
     dx9rend::effectEnd(s_effect);
