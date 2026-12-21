@@ -28,6 +28,10 @@ You need your own Battlefield 2 1.50. This project has no game file from it.
 
 Per feature, each with a README and a tutorial: [hit registration](hit-registration.md) ([tutorial](tutorial-hit-registration.md)),
 [tracers](tracer-speed.md) ([tutorial](tutorial-tracer-speed.md)),
+[HUD pointer](tutorial-hud-pointer.md) (tutorial only; the mouse thread owns it),
+[client console object `openbf2`](client-console-object.md) ([tutorial](tutorial-client-console-object.md)),
+[tickrate](tickrate.md) (the tutorial steps are inside this page),
+[finer mouse steps](../finer-mouse-steps.md) and [raw mouse input](../raw-mouse-input.md) (guide and test list in one page each),
 [crash and bug fixes](crash-and-bug-fixes.md) ([tutorial](tutorial-crash-and-bug-fixes.md)),
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
