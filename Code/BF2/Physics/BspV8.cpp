@@ -13,6 +13,7 @@
 #include "CollisionGeometry.h"
 #include "GeomUtil.h"
 #include "../Platform/X87Compat.h"
+#include "../Core/Mt/MtSwitches.h"          // openbf2.mt.bspLoop
 
 namespace dice {
 namespace hfe {
@@ -248,7 +249,14 @@ bool BspV8::getCollidingFaces(std::vector<const BspNode::Face*>& out, const Vec3
 #endif
             float tMin, tMax;
             if (rayRadiusIntersectsAABB(p0, ctx.dir, radius, m_min, m_max, tMin, tMax))
+            {
+#if defined(_MSC_VER)
+                if (::dice::hfe::mt::value(::dice::hfe::mt::BspLoop) != 0)
+                    getCollidingFacesLoop(tMin, tMax, &ctx);
+                else
+#endif
                 getCollidingFaces(m_nodes[0], tMin, tMax, &ctx);
+            }
         }
     }
     return !out.empty();
@@ -377,6 +385,116 @@ bool BspV8::getCollidingFaces(const Node& node, float tMin, float tMax, SearchCo
     return result;
 }
 
+#if defined(_MSC_VER)
+// [CHOSEN, not recovered] openbf2.mt.bspLoop (Windows, SSE2 floats): getCollidingFaces(node, tMin, tMax) as one loop
+// with a list of waiting steps. Each node puts its far step under its near step, so the near side, then the far side
+// run in the same order as the recursion; the window, the split and the far-side tests are the same float sums in
+// the same order. A finished first-hit search ends the walk, as the recursion returns at once then. When the list
+// is full, the recursive walk takes that node and all below it.
+void BspV8::getCollidingFacesLoop(float tMin0, float tMax0, SearchContext* ctx) const
+{
+    struct Step
+    {
+        const Node*  node;
+        float        tMin;
+        float        tMax;
+        unsigned int leafSide;      // 0 or 1: the faces of that side of node; 2: walk node
+    };
+    const int kSteps = 128;
+    Step steps[kSteps];
+    int count = 0;
+    const Node* const nodes = &m_nodes[0];
+    const float* const dir = &ctx->dir.x;
+    const float* const org = &ctx->origin.x;
+    const float epsilon = ctx->epsilon;
+    const float radius = ctx->radius;
+    Step first = { nodes, tMin0, tMax0, 2u };
+    steps[count++] = first;
+    while (count > 0)
+    {
+        if (ctx->done)
+            return;
+        const Step step = steps[--count];
+        const Node& node = *step.node;
+        if (step.leafSide != 2u)
+        {
+            const unsigned int side = step.leafSide;
+            const unsigned int faces = (node.flags >> (8 * side + 16)) & 0xFF;
+            if (ctx->collectAll)
+                copyCollidingFaces(ctx, node.child[side], faces);
+            else
+                findClosestFace(node, side, ctx, node.child[side], faces);
+            continue;
+        }
+        if (count + 2 > kSteps)
+        {
+            getCollidingFaces(node, step.tMin, step.tMax, ctx);
+            continue;
+        }
+        const float tMin = step.tMin;
+        const float tMax = step.tMax;
+        const unsigned int flags = node.flags;
+        const int axis = static_cast<int>(flags & 3);
+        float t0 = tMin - epsilon;  if (t0 <= 0.0f) t0 = 0.0f;
+        float t1 = epsilon + tMax;  if (t1 >  1.0f) t1 = 1.0f;
+        if (!(t0 < t1))
+            continue;
+        const float pAxis   = dir[axis] * t0 + org[axis];
+        const float segAxis = dir[axis] * (t1 - t0);
+        const float split = node.split;
+        const unsigned int near = (pAxis >= split) ? 1u : 0u;
+
+        // the far side first onto the list, so that it runs after the whole near side
+        bool far = true;
+        float tSplit = tMin;
+        if (near == 0)
+        {
+            const float plane = split - radius;
+            if (plane > pAxis)
+            {
+                if (dir[axis] <= 0.0f)  far = false;
+                else if (plane - pAxis > segAxis) far = false;
+                else tSplit = (plane - org[axis]) / dir[axis];
+            }
+        }
+        else
+        {
+            const float plane = radius + split;
+            if (!(pAxis < plane))
+            {
+                if (!(dir[axis] < 0.0f)) far = false;
+                else if (!(segAxis < plane - pAxis)) far = false;
+                else tSplit = (plane - org[axis]) / dir[axis];
+            }
+        }
+        if (far)
+        {
+            const unsigned int farSide = 1u - near;
+            Step farStep;
+            if (flags & (4u << farSide))
+            {
+                farStep.node = &node; farStep.tMin = 0.0f; farStep.tMax = 0.0f; farStep.leafSide = farSide;
+            }
+            else
+            {
+                farStep.node = &nodes[node.child[farSide]]; farStep.tMin = tSplit; farStep.tMax = tMax; farStep.leafSide = 2u;
+            }
+            steps[count++] = farStep;
+        }
+        Step nearStep;
+        if (flags & (4u << near))
+        {
+            nearStep.node = &node; nearStep.tMin = 0.0f; nearStep.tMax = 0.0f; nearStep.leafSide = near;
+        }
+        else
+        {
+            nearStep.node = &nodes[node.child[near]]; nearStep.tMin = tMin; nearStep.tMax = tMax; nearStep.leafSide = 2u;
+        }
+        steps[count++] = nearStep;
+    }
+}
+#endif
+
 // getSphereCollidingFaces - 0x8395860, 348 B. Both children whose slab the sphere overlaps.
 bool BspV8::getSphereCollidingFaces(const Node& node, SearchContext* ctx) const
 {
@@ -498,6 +616,11 @@ const BspNode::Face* BspV8::getClosestFace(Vec3* outPoint, float* outT, float* o
 #endif
         float b = tMax;
         if (tMax < 0.0f) b = 0.0f; else if (b > 1.0f) b = 1.0f;
+#if defined(_MSC_VER)
+        if (::dice::hfe::mt::value(::dice::hfe::mt::BspLoop) != 0)
+            getCollidingFacesLoop(a, b, &ctx);
+        else
+#endif
         getCollidingFaces(m_nodes[0], a, b, &ctx);
     }
 
