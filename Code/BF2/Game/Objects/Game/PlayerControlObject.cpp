@@ -71,6 +71,7 @@
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"   // init()'s lock bracket, the revive's init()
 #include "RotationalBundle.h"                       // restore the exiting soldier camera's rotation
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../IO/Input/MouseTickScale.h"    // [CHOSEN, not recovered] regulateInput: mouse-look levels
 
 namespace dice {
 namespace hfe {
@@ -1656,13 +1657,19 @@ void PlayerControlObject::regulateInput(io::PlayerInput& playerInput, float delt
             const Vec3& rotationalSpeedRef = physicsNode->getRotationalSpeed();
             const Vec3 rotationalSpeed = rotationalSpeedRef;
 #if DEDICATED && !defined(_MSC_VER)
-            const auto inverseDeltaTime=bf2x87::div(bf2x87::wide(1),bf2x87::wide(deltaTime));
+            const auto inverseDeltaTime=bf2x87::mul(bf2x87::div(bf2x87::wide(1),bf2x87::wide(deltaTime)),bf2x87::wide(tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale()));
             const Vec3 rotationalSpeedPerDelta={
                 bf2x87::store(bf2x87::mul(bf2x87::wide(rotationalSpeed.x),inverseDeltaTime)),
                 bf2x87::store(bf2x87::mul(bf2x87::wide(rotationalSpeed.y),inverseDeltaTime)),
                 bf2x87::store(bf2x87::mul(bf2x87::wide(rotationalSpeed.z),inverseDeltaTime))};
 #else
-            const float inverseDeltaTime = 1.0f / deltaTime;
+            // [CHOSEN, not recovered] Retail multiplies the root's rotational speed by 1 / deltaTime and
+            // weights it with regulate*.y, tuned at 30 Hz (the term is speed x 30 there). Off 30 Hz the
+            // factor is held at its 30 Hz value (1 / deltaTime x 30 / rate), as RotationalBundle::updateRegulate
+            // does; unscaled it grew by rate / 30 and the vehicle regulation (DPV camera shake) with it.
+            float inverseDeltaTime = 1.0f / deltaTime;
+            if (!tickrate::isRetailRate())
+                inverseDeltaTime *= tickrate::retailTickScale();
             const Vec3 rotationalSpeedPerDelta = {
                 rotationalSpeed.x * inverseDeltaTime,
                 rotationalSpeed.y * inverseDeltaTime,
@@ -1755,10 +1762,16 @@ void PlayerControlObject::regulateInput(io::PlayerInput& playerInput, float delt
 #endif
                 }
 
-                if ((current[axis] > regulated[axis] && current[axis] <= 0.0f) ||
-                    (regulated[axis] > current[axis] && current[axis] >= 0.0f))
+                // [CHOSEN, not recovered] A mouse-look axis holds one tick's counts, and the vehicle parts
+                // (RotationalBundle, EngineBase) read it as a level times rate / 30 (MouseTickScale.h). The
+                // regulation is a level: it is compared as one and written back divided by that scale, so
+                // the part reads exactly the regulated level. 1.0f at 30 Hz and for every other input.
+                const float levelScale = io::mousetick::mouseLookScale(static_cast<io::PlayerInputMap>(inputIds[axis]), false);
+                const float currentLevel = current[axis] * levelScale;
+                if ((currentLevel > regulated[axis] && currentLevel <= 0.0f) ||
+                    (regulated[axis] > currentLevel && currentLevel >= 0.0f))
                 {
-                    current[axis] = regulated[axis];
+                    current[axis] = regulated[axis] / levelScale;
                 }
                 playerInput.setInput(static_cast<io::PlayerInputMap>(inputIds[axis]), current[axis]);
             }
