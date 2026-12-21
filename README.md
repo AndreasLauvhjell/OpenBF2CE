@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: Client settings file
+
+`mods/<mod>/settings/openbf2-clientsettings.con` runs at start and after each level load. Client only.
+
+- [Feature page](docs/bf2ce/client-settings-file.md)
+- [Tutorial](docs/bf2ce/tutorial-client-settings-file.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
