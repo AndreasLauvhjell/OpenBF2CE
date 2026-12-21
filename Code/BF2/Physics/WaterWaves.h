@@ -87,6 +87,8 @@ struct ShaderData
 {
     int   count;
     float fade;
+    float open;         // open-water share of the fade at the point (fade / shore factor), 1 when unknown
+    float shoreInv;     // 1 / shoreDepth (1/m), for the per-vertex shore rule of the xpack water shader
     float a[kMaxWaves][4];
     float b[kMaxWaves][2];
 };

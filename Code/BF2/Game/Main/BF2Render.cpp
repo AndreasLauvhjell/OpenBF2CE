@@ -138,8 +138,10 @@ void publishWaterWaves(const float* cameraPosition)
     for (int i = 0; i < world::water_waves::kMaxWaves; ++i)
     {
         n += std::sprintf(text + n, " %.9g %.9g %.9g %.9g", data.a[i][0], data.a[i][1], data.a[i][2], data.a[i][3]);
-        n += std::sprintf(text + n, " %.9g %.9g", data.b[i][0] * g_waterFade, data.b[i][1] * g_waterFade);
+        n += std::sprintf(text + n, " %.9g %.9g", data.b[i][0], data.b[i][1]);
     }
+    // After the four waves: the fade (camera point, smoothed), the open-water share of it and 1/shoreDepth.
+    n += std::sprintf(text + n, " %.9g %.9g %.9g", g_waterFade, data.open, data.shoreInv);
     g_waterWavesActive = on;
     if (g_waterWaveText == text)
         return;

@@ -49,6 +49,7 @@ struct State
     int   count;                       // waves from the last wave data line
     float a[kMaxWaves][4];
     float b[kMaxWaves][4];
+    float fade[4];                     // x camera fade, y open-water share, z 1/shoreDepth
     int   gridCells;
     bool  warnedNoShader, warnedNoWaves, warnedMissing;
     std::string lastData;
@@ -58,6 +59,7 @@ struct State
     {
         std::memset(a, 0, sizeof(a));
         std::memset(b, 0, sizeof(b));
+        fade[0] = 1.0f; fade[1] = 1.0f; fade[2] = 1.0f / 6.0f; fade[3] = 0.0f;
     }
 };
 State g_state;
@@ -114,6 +116,15 @@ void setWaveData(std::string text)
         s.a[i][0] = v[0]; s.a[i][1] = v[1]; s.a[i][2] = v[2]; s.a[i][3] = v[3];
         s.b[i][0] = v[4]; s.b[i][1] = v[5]; s.b[i][2] = 0.0f; s.b[i][3] = 0.0f;
     }
+    // Trailing numbers: camera fade, open-water share, 1/shoreDepth. A line without them keeps the last values.
+    for (int j = 0; j < 3; ++j)
+    {
+        const double v = std::strtod(p, &end);
+        if (end == p)
+            break;
+        s.fade[j] = static_cast<float>(v);
+        p = end;
+    }
     if (s.count > 0 && !s.shader && !s.warnedNoShader)
     {
         s.warnedNoShader = true;
@@ -164,8 +175,16 @@ const char* waterShaderInclude(const char* fileName)
         return 0;
     if (sameName(fileName, "shaders/openbf2_orig_waterbase.fx"))
         return "shaders/RaShaderWaterBase.fx";
-    if (g_state.shader && sameName(fileName, "shaders/RaShaderWaterBase.fx"))
+    if (sameName(fileName, "mods/xpack/shaders/openbf2_orig_waterbase.fx"))
+        return "mods/xpack/shaders/RaShaderWaterBase.fx";
+    if (!g_state.shader)
+        return 0;
+    // The expansion-pack water files include the base by its full mods/xpack/ path and use a different base
+    // (per-vertex depth input, depth transparency): they get their own file.
+    if (sameName(fileName, "shaders/RaShaderWaterBase.fx"))
         return "shaders/openbf2_waterbase.fx";
+    if (sameName(fileName, "mods/xpack/shaders/RaShaderWaterBase.fx"))
+        return "mods/xpack/shaders/openbf2_waterbase_xpack.fx";
     return 0;
 }
 
@@ -220,6 +239,12 @@ void waterShaderUpdate(dx9rend::Ra::RaShader* const* shaders, int count, double 
     phase[2] = static_cast<float>(static_cast<double>(wx) * s.phaseScale / kTileX * period);
     phase[3] = static_cast<float>(static_cast<double>(wz) * s.phaseScale / kTileZ * period);
 
+    float bFaded[16];
+    for (int i = 0; i < kMaxWaves; ++i)
+    {
+        bFaded[i * 4 + 0] = s.b[i][0] * s.fade[0]; bFaded[i * 4 + 1] = s.b[i][1] * s.fade[0];
+        bFaded[i * 4 + 2] = 0.0f;                  bFaded[i * 4 + 3] = 0.0f;
+    }
     const float psCtl[4] = { s.count > 0 ? s.waveNormal : 0.0f, s.foamThreshold, s.foamGain, 0.0f };
     const float foamColor[4] = { 0.95f, 0.97f, 1.0f, 1.0f };
 
@@ -232,7 +257,9 @@ void waterShaderUpdate(dx9rend::Ra::RaShader* const* shaders, int count, double 
             continue;
         void* const fx = shaders[i]->m_effect;
         dx9rend::effectSetFloatsByName(fx, "OpenBF2WaveA", &s.a[0][0], 16);
-        dx9rend::effectSetFloatsByName(fx, "OpenBF2WaveB", &s.b[0][0], 16);
+        dx9rend::effectSetFloatsByName(fx, "OpenBF2WaveB", bFaded, 16);   // camera fade applied (terrain water file)
+        dx9rend::effectSetFloatsByName(fx, "OpenBF2WaveU", &s.b[0][0], 16);   // unfaded (per-vertex shore file)
+        dx9rend::effectSetFloatsByName(fx, "OpenBF2Fade", s.fade, 4);
         dx9rend::effectSetFloatsByName(fx, "OpenBF2PsCtl", psCtl, 4);
         dx9rend::effectSetFloatsByName(fx, "OpenBF2Phase", phase, 4);
         dx9rend::effectSetFloatsByName(fx, "OpenBF2FoamColor", foamColor, 4);

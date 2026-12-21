@@ -248,6 +248,8 @@ bool shaderData(const IHeightmapCluster* cluster, float x, float z, ShaderData& 
 {
     out.count = 0;
     out.fade = -1.0f;
+    out.open = 1.0f;
+    out.shoreInv = 1.0f / g_shoreDepth;
     for (int i = 0; i < kMaxWaves; ++i)
     {
         out.a[i][0] = out.a[i][1] = out.a[i][2] = out.a[i][3] = 0.0f;
@@ -259,7 +261,11 @@ bool shaderData(const IHeightmapCluster* cluster, float x, float z, ShaderData& 
     {
         const float still = cluster->getWaterLevelInWorldCoords(x, z);
         if (still > -9000.0f)
+        {
             out.fade = fadeAt(cluster, x, z, still);
+            const float shore = smooth01((still - cluster->getHeightInWorldCoords(x, z)) / g_shoreDepth);
+            out.open = shore > 0.0001f ? out.fade / shore : 1.0f;   // [CHOSEN] the 8 m corner mask at the camera point
+        }
     }
     const Vec3 wind = physics_wind::globalWind();
     WaveSet set;
