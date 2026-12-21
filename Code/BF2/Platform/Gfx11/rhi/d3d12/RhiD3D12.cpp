@@ -1074,7 +1074,17 @@ struct Replayer final : CommandSink {
             targets[i] = {};
             D3D12Texture* t = i < p.colorCount ? native(p.color[i].texture) : nullptr;
             if (!t) continue;
-            targets[i] = t->targets[subresource(*t, p.color[i].face, p.color[i].level)];
+            const size_t at = subresource(*t, p.color[i].face, p.color[i].level);
+            if (at >= t->targets.size()) {
+                static bool logged = false;
+                if (!logged) {
+                    logged = true;
+                    std::fprintf(stderr, "bf2rhi: D3D12 pass color target %u refused: view %zu of %zu (the texture was not created as a target)\n",
+                                 i, at, t->targets.size());
+                }
+                continue;
+            }
+            targets[i] = t->targets[at];
             count = i + 1;
         }
         D3D12Texture* d = native(p.depth);
@@ -1173,7 +1183,8 @@ struct Replayer final : CommandSink {
     {
         D3D12Buffer* b = static_cast<D3D12Buffer*>(buffer);
         if (!b) return 0;
-        if (b->dynamic) return b->current.resource->GetGPUVirtualAddress();
+        if (b->dynamic) return b->current.resource ? b->current.resource->GetGPUVirtualAddress() : 0;
+        if (!b->resource) return 0; // creation failed earlier (logged there): the draw reads nothing
         // always an explicit state: a later copy in the same list needs a barrier from a known one
         auto found = device.bufferStates_.emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first;
         if (found->second != kVertexRead) {
