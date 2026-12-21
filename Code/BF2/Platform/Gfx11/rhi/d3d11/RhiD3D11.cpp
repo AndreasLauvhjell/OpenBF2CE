@@ -487,7 +487,7 @@ struct Replayer final : CommandSink {
 
     // A pass names a texture the layer made without render target views: the draws of this pass go nowhere. Logged
     // (once per kind), never silent.
-    static void refusedTarget(const char* kind, uint32_t slot, size_t index, size_t views)
+    static void refusedTarget(const char* kind, uint32_t slot, size_t index, size_t views, const Texture* t = nullptr)
     {
         static bool logged[2] = {};
         bool& once = logged[kind[0] == 'd'];
@@ -495,6 +495,8 @@ struct Replayer final : CommandSink {
         once = true;
         std::fprintf(stderr, "bf2rhi: D3D11 pass %s target %u refused: view %zu of %zu (the texture was not created as a target)\n",
                      kind, slot, index, views);
+        if (t) std::fprintf(stderr, "bf2rhi:   texture %ux%u levels %u format %d usage 0x%x\n", t->width, t->height, t->levels,
+                            static_cast<int>(t->format), t->usage);
     }
 
     void beginPass(const PassTargets& pass) override
@@ -506,12 +508,12 @@ struct Replayer final : CommandSink {
             if (!t) continue;
             const size_t at = static_cast<size_t>(pass.color[i].face) * t->levels + pass.color[i].level;
             if (at < t->targets.size()) targets[i] = t->targets[at].Get();
-            else refusedTarget("color", i, at, t->targets.size());
+            else refusedTarget("color", i, at, t->targets.size(), t);
         }
         D3D11Texture* d = static_cast<D3D11Texture*>(pass.depth);
         depth = nullptr;
         if (d && !d->depths.empty()) depth = d->depths[0].Get();
-        else if (d) refusedTarget("depth", 0, 0, d->depths.size());
+        else if (d) refusedTarget("depth", 0, 0, d->depths.size(), d);
         // a resource must not stay bound for reading while it is a target
         ID3D11ShaderResourceView* none[MaxTextures] = {};
         c->PSSetShaderResources(0, MaxTextures, none);
