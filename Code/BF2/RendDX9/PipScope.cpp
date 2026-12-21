@@ -1273,9 +1273,21 @@ bool PipScopePass::bindLensFilter(IDirect3DDevice9* dev, const DiscVertex* fan)
         ID3DXBuffer* errors = 0;
         const HRESULT assembled = D3DXAssembleShader(kLensFilterShader,
             static_cast<UINT>(std::strlen(kLensFilterShader)), 0, 0, 0, &code, &errors);
+        HRESULT created = E_FAIL;
         if (SUCCEEDED(assembled) && code)
-            dev->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()),
-                                   &m_filterShader);
+            created = dev->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()),
+                                             &m_filterShader);
+        if (!m_filterShader)
+        {
+            // [TEMP] why the lens filter is off: the assembler's message and both results, once
+            // per device (m_filterFailed holds until the device is reset).
+            const char* const message = errors && errors->GetBufferSize() > 0
+                ? static_cast<const char*>(errors->GetBufferPointer()) : "(no message)";
+            ::renddx9abi::logf("[TEMP pipScope] lens filter shader failed: assemble hr=0x%08lX, "
+                               "create hr=0x%08lX, %s; the lens is drawn without the filter",
+                               static_cast<unsigned long>(assembled),
+                               static_cast<unsigned long>(created), message);
+        }
         safeRelease(code);
         safeRelease(errors);
         if (!m_filterShader)
