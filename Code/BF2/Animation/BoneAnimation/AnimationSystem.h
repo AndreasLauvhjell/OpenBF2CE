@@ -246,6 +246,13 @@ public:
     // Copies the other system's two message masks into this one, then pushes this one's pose
     // (when asked) and movement into the other - the 1P/3P hand-over.
     virtual void copyStateToSystem(IAnimationSystem* other, bool copyPose);
+    // [CHOSEN, not recovered] Takes the source's trigger messages without writing anything back,
+    // for the own-shadow stand-in (SoldierShadowProxy.cpp). Non-virtual: no ABI change.
+    void mirrorTriggerMessages(const AnimationSystem& source)
+    {
+        m_triggerMessages = source.m_triggerMessages;
+        m_triggerOnceMessages = source.m_triggerOnceMessages;
+    }
     // The pose transitions: entering prone picks one of five "...ToProne" triggers by the
     // current movement, leaving prone plays "fromProne"; either stops everything first.
     virtual void setTriggerPose(unsigned int pose);

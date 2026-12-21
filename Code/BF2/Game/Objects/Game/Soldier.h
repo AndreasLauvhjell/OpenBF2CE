@@ -260,6 +260,13 @@ public:
     void  updateFirstPersonAnimations(float);                 // / client PE 0x61D8A0, SoldierAnimation.cpp
     void  updateAnimationSystems(float);                      // SoldierAnimation.cpp
     void  applyAnimationsOnSkeleton(float, bool);             // SoldierAnimation.cpp
+#if !DEDICATED
+    // [CHOSEN, not recovered] First-person own-shadow stand-in (SoldierShadowProxy.cpp).
+    void  captureShadowProxyMotion(const Vec3& movement, float speed, const Vec3& rotation,
+                                   bool syncItemMovement);
+    void  updateShadowProxy(float dt);
+    void  releaseShadowProxy();
+#endif
     void  getPlayingAnimationInfo(float&, float&);
     // Finds and caches the ridden vehicle's IK attachment, returning its template component or null.
     // Requires a live used vehicle. The Kinamatic spelling is part of the original symbol name.
