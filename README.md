@@ -35,6 +35,21 @@ The current tree stays buildable, and releases keep coming from it until matched
 it part by part. The workflow will be described in the development guide before contributions in
 the new form are asked for. Fixes to the current tree remain welcome.
 
+## SDF name tags and HD icons (this branch)
+
+This branch adds a mod feature: name tags, the chat list and the chat input are drawn with a distance-field font, so the
+text stays sharp at every resolution. Names that would cover each other move to three lanes, and the font comes in the
+sizes 8, 12 and 16 with a matching rank icon. The 3D icons (soldier, vehicle, squad leader, flags, kit icons) and the rank
+icons can use 64 pixel art instead of 16 pixel art, all 3D icons can be scaled live, and more than 64 players can have a
+name tag. The flag icon stands over the highest point of the flag and the distance under it can be centred and resized.
+Settings are live console commands under `openbf2.hud.3d.*` and `openbf2.hud.chatFontSize`, for example
+`openbf2.hud.3d.nametag.sdf 1`, `openbf2.hud.3d.nametag.fontSize 16`, `openbf2.hud.3d.nametag.lanes 1` and
+`openbf2.hud.3d.iconScale 1.25`. The art needs client zips for the shader, the fonts and the optional HD strips.
+**The folder [`examples/sdf-nametags-and-hd-icons/`](examples/sdf-nametags-and-hd-icons/README.md) was added to this branch
+only as an example, so you can see how the art should look; nothing loads it automatically.** The font files are not in
+it. See the [tutorial](docs/sdf-nametags-and-hd-icons.md) for every command, the zips and mount lines, and how to make
+your own fonts and icons.
+
 ## Start here
 
 - [Getting started](docs/getting-started.md): toolchains, build targets, and runtime setup.
