@@ -19,14 +19,20 @@ You need your own Battlefield 2 1.50. This project has no game file from it.
 | Hit registration | The server can send confirmed hit details and the real shots of other players to OpenBF2 clients. Blood and flinch then follow the server. Latency compensation defaults tuned for the `openbf2` profile. | Needs an OpenBF2 server and client; otherwise as retail |
 | Finer mouse steps | Mouse, vehicle and aircraft axes use 1/2048 steps instead of 0.01. | Both ends must be OpenBF2 |
 | Raw Input mouse | Start option `+rawMouse 1` reads the mouse through `WM_INPUT` instead of the 128-event DirectInput buffer. | Client only, Windows |
-| HUD pointer | The pointer on the spawn screen, map and radio menus moves every frame, in screen pixels. | Client only; works on every server |
+| HUD pointer | The pointer on the spawn screen, map and radio menus moves every frame, in screen pixels. On by default in bf2cebase; off by default on the standalone feature branch. Turn it off with `openbf2.hud.pointer.perFrame 0` or `OPENBF2_HUD_POINTER=0`. | Client only; works on every server |
 | Prone get-up fix | Getting up from prone no longer flashes the new pose for 0.1 s. | Client only (server switch off by default) |
 | Crash and bug fixes | AI library guards (log in `<mod>/Logs/plsfix.log`), bots no longer spin, toggle fire mode, or re-enter a seat at once, grenade pull cancel, bit writer read. Entries with evidence: `docs/retail-fixes.md`. | Server and local bots |
 | OpenAL Soft and HRTF | OpenAL Soft as `BF2OpenAL.dll`, HRTF for headphones, direct channels for music and 2D sounds. | Client only |
 | Client settings file | `mods/<mod>/settings/openbf2-clientsettings.con` runs at start and after each level load. | Client only |
 | Multithreading | Render thread, frame packet, job workers on the client; AI thread and job pool on the server. Every part is a live switch `openbf2.mt.<name>`. | Both; no protocol change |
 
-Details for single features: [prone get-up](prone-get-up.md). Tutorials:
+Per feature, each with a README and a tutorial: [hit registration](hit-registration.md) ([tutorial](tutorial-hit-registration.md)),
+[crash and bug fixes](crash-and-bug-fixes.md) ([tutorial](tutorial-crash-and-bug-fixes.md)),
+[OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
+[prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
+[client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
+[ModDB package tool](moddb-package.md) ([tutorial](tutorial-moddb-package.md)).
+Mouse, tickrate and multithreading have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
 [multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).
 

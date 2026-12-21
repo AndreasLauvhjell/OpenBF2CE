@@ -1,15 +1,11 @@
-# Tutorial: HRTF sound (OpenAL Soft)
+# Tutorial: OpenAL Soft and HRTF
 
-HRTF makes 3D sounds sound positioned around your head on headphones. bf2cebase uses OpenAL Soft for it.
-The full technical description is in [`docs/openal-soft-hrtf.md`](../openal-soft-hrtf.md). This page is the short path.
-HRTF is a client-side choice. It does not change what a server sends.
+HRTF makes 3D sounds sound positioned around your head on headphones. It is a client-side choice and changes nothing on the server. The longer technical guide is [`docs/openal-soft-hrtf.md`](../openal-soft-hrtf.md).
 
-## Set it up (Windows x64 client)
+## Steps (Windows x64 client)
 
-1. Get the 64-bit `soft_oal.dll` of OpenAL Soft 1.25.2, from the official binary package (`bin\Win64`) or from
-   the release package of bf2cebase. Copy it next to the x64 `BF2.exe` **twice**: as `BF2OpenAL.dll` and as `OpenAL32.dll`.
-   A 32-bit DLL cannot load into the 64-bit client.
-2. Put a file `alsoft.ini` next to `BF2.exe`:
+1. Take the 64-bit `soft_oal.dll` of OpenAL Soft 1.25.2 (official binary package, `bin\Win64`). Copy it next to `BF2.exe` twice: as `BF2OpenAL.dll` and as `OpenAL32.dll`. A 32-bit DLL cannot load into the 64-bit client.
+2. Create `alsoft.ini` next to `BF2.exe`:
 
    ```ini
    [general]
@@ -18,31 +14,28 @@ HRTF is a client-side choice. It does not change what a server sends.
    stereo-encoding = hrtf
    ```
 
-   The release package already has this file. Delete it if you listen on loudspeakers.
-3. Start the client. In the audio options pick **Creative X-Fi with EAX** and the quality **Ultra High**.
-   Only this entry accepts `OpenAL32.dll` and allows Ultra High. "Software Audio" and "Hardware Audio" also run
-   on OpenAL Soft through `BF2OpenAL.dll`, but stop at High quality.
-4. Restart the client after changing the audio options.
+3. Start the client, open the audio options and choose **Creative X-Fi with EAX** and quality **Ultra High**. Restart the client.
 
-## Music and 2D sounds
+## Settings and defaults
 
-`openbf2.audio.directChannels 1` (default) sends music and stereo 2D sounds straight to your two channels,
-so they are not filtered like 3D sounds. Set it to 0 to compare. It has no effect without OpenAL Soft.
-Put the line in `openbf2-clientsettings.con` to keep the choice
-(see the [settings tutorial](tutorial-settings-files.md)).
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `openbf2.audio.directChannels 0\|1` | 1 | Music and stereo 2D sounds play straight to your two channels, so HRTF does not filter them. Only with OpenAL Soft. |
+| `ALSOFT_CONF=<path>` (environment) | none | Use another OpenAL Soft settings file. |
+| `OPENBF2_DIRECT_CHANNELS=0` (environment) | unset | Same as the command, at start. |
 
-## Check that HRTF is on
+## Turn it off
 
-Set `ALSOFT_LOGLEVEL=3` and `ALSOFT_LOGFILE=<path>` before you start the client. The log should contain
-`Full HRTF rendering enabled`. No log file means OpenAL Soft was not loaded: the game folder's retail
-`BF2OpenAL.dll` was used, or `OpenAL32.dll` is missing while Creative X-Fi is selected.
+- HRTF only: delete `alsoft.ini` (or set `stereo-encoding = basic`).
+- Direct channels only: `openbf2.audio.directChannels 0`.
+- OpenAL Soft entirely: remove the two DLLs (the game falls back to its own DLL, which works with the retail 32-bit setup only).
 
-## Wrong output device
+## Verify that it works
 
-OpenAL Soft plays on the Windows default playback device. Set your headphones as the default device, or give
-`BF2.exe` the headphones in the Windows volume mixer.
+Set `ALSOFT_LOGLEVEL=3` and `ALSOFT_LOGFILE=<path>` and start the client. The log must contain `Full HRTF rendering enabled`. No log file means OpenAL Soft was not loaded. Then listen for the position of footsteps around you.
 
-## Known issue
+## Known issues
 
-A grenade or radio shout may repeat without a pause (seen once, with Creative EAX, Ultra High). The cause is
-not found. If you see it, write down the sound and the time.
+- OpenAL Soft plays on the Windows default output device. Set your headphones as the default.
+- A grenade or radio shout may repeat without a pause (once seen with Creative EAX and Ultra High). Cause not found.
+- Only the x64 steps are described here; the x86 client needs the 32-bit DLL **(unverified in this build)**.

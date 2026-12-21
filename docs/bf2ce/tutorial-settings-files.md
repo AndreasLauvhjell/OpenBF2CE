@@ -78,7 +78,7 @@ Commands typed in the console are not saved; put them in the file.
 | Name | Where | Effect |
 | --- | --- | --- |
 | `OPENBF2_FINE_MOUSE=0` | client, server | Turns finer mouse steps off at start. |
-| `OPENBF2_HUD_POINTER=1` | client | Turns the per-frame HUD pointer on at start (read by the pointer code; the default in this branch is already on). |
+| `OPENBF2_HUD_POINTER=0` | client | Starts the client with the per-frame HUD pointer off (the default in bf2cebase is on; any other value keeps it on). |
 | `OPENBF2_DIRECT_CHANNELS=0` | client | Turns direct channels off for the audio DLL. The console command sets it for you. |
 | `BF2_MT=name=value,...` | client, server | Start values of `openbf2.mt.*`. See the [multithreading tutorial](tutorial-multithreading.md). |
 | `ALSOFT_CONF=<path>` | client | OpenAL Soft settings file. See the [HRTF tutorial](tutorial-hrtf.md). |
