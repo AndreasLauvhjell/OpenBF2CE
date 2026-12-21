@@ -32,6 +32,7 @@
 #include <vector>
 #include <cstdio>                // the [TEMP] [KILL] probe
 #include <cstdlib>               // [TEMP] fire-mode toggle tracer
+#include "../../Physics/WaterFlowAutoLoad.h"   // [CHOSEN] openbf2.water.flowAutoLoad
 #include "CombatAreaManager.h"   // the ctor builds one - see the bottom of this file
 #include "../Objects/Game/AmbientEffectAreaManager.h"
 #include "../Objects/Game/TriggerManager.h"
@@ -529,6 +530,7 @@ bool GameLogic::load(const std::string& levelPath)
                                        none, none, none, none, none, none, none, none, out);
     }
     io::fileManager->permitMountArchives(false);
+    world::water_flow::autoLoadForLevel(m_levelPath);   // [CHOSEN] openbf2.water.flowAutoLoad, default off
 
     // the map-size search (0x80CE7AE-0x80CEB90): probe GameModes/<mode>/<size>/ for
     //      GamePlayObjects.con at each of the four supported sizes

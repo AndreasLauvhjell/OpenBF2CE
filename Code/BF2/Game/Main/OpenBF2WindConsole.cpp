@@ -6,6 +6,7 @@
 #include "../../Physics/WaterTime.h"
 #include "../../Physics/WaterWaves.h"
 #include "../../Physics/WaterFlow.h"
+#include "../../Physics/WaterFlowAutoLoad.h"
 
 namespace dice {
 namespace hfe {
@@ -74,6 +75,8 @@ void  flowAddFall(float cx, float cz, float radius, float speed, float sink)
     world::water_flow::addFall(cx, cz, radius, speed, sink);
 }
 void  flowClear() { world::water_flow::clear(); }
+bool  getFlowAutoLoad() { return world::water_flow::autoLoadEnabled(); }
+void  setFlowAutoLoad(bool v) { world::water_flow::setAutoLoadEnabled(v); }
 float getOtherScale() { return world::physics_wind::consumerScale(world::physics_wind::ConsumerOther); }
 void  setOtherScale(float v) { world::physics_wind::setConsumerScale(world::physics_wind::ConsumerOther, v); }
 } // namespace
@@ -183,6 +186,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowWakeSpeed", float, true, getFlowWake(),
 // Relative breathing of the current around its mean (15 s period, phase from the shared tick), 0..0.5. Default 0.1.
 // openbf2.water.flowPulse <0..0.5>
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowPulse", float, true, getFlowPulse(), setFlowPulse, kWindConsoleTag)
+
+// 1 = when a level loads (server and clients) clear the flow volumes and run <level>/openbf2-water-flow.con if it
+// exists (silent if not). Must be set before the level loads, same value on server and clients. Default 0.
+// openbf2.water.flowAutoLoad <0|1>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowAutoLoad", bool, true, getFlowAutoLoad(), setFlowAutoLoad, kWindConsoleTag)
 
 // Adds a river segment: centre x z, half length along the flow, half width, yaw in degrees (0 = +x, 90 = +z), speed
 // in m/s at mid-stream (default 2). At most 32 volumes. Not stored in the level: put the lines in a .con that
