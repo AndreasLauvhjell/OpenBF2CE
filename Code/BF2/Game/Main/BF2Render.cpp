@@ -36,6 +36,8 @@
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
 
+#include "../../Physics/WaterTime.h"          // [CHOSEN, not recovered] shared-tick wind gusts
+#include "WaterRenderLink.h"                   // [CHOSEN, not recovered] water values to RendDX9
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
 #include <cstdio>
@@ -88,6 +90,19 @@ BF2Render* g_bf2Render               = 0; // ds:0x9A5580
 IBase*     g_geometryTemplateManager = 0; // ds:0x9A5578
 
 namespace {
+
+float g_waterGustPublished = 1.0f;    // [CHOSEN, not recovered] last gust factor handed to RendDX9
+
+// [CHOSEN, not recovered] Hands the shared-tick wind gust factor (water_time::gustFactor, 1 when
+// openbf2.wind.gusts is off) to openbf2.water.windGustFactor. Only changes are published.
+void publishWaterWindGust()
+{
+    const float gust = world::water_time::gustFactor();
+    if (gust == g_waterGustPublished)
+        return;
+    water_link::writeFloat("water.windGustFactor", gust);
+    g_waterGustPublished = gust;
+}
 
 // Pauses or resumes VTune around repeated demo-frame rendering: ds:0x9A5C6C (profilerClient, set
 // from the "Profiler" singleton by Core Module::init, PE 0x68CC5F) +0x2C, dereferenced unguarded as
@@ -338,6 +353,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }
     }
+
+    publishWaterWindGust();
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4

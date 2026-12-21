@@ -7,6 +7,7 @@
 #include "BasicPhysicsSystem.h"                      // IPhysicsSystem::getWind, basicPhysicsSystem
 #include "HeightmapCluster.h"                        // IHeightmapCluster::getWaterLevelInWorldCoords
 #include "../Scene/Object/WindManager.h"             // WindManager::getGlobalWind, windManager
+#include "WaterTime.h"                               // water_time::gustFactor
 
 namespace dice {
 namespace hfe {
@@ -88,6 +89,8 @@ Vec3 sample(const Vec3& position, Consumer consumer)
     }
 
     Vec3 global = static_cast<WindManager*>(windManager)->getGlobalWind();
+    const float gust = water_time::gustFactor();     // 1 unless openbf2.wind.gusts is on; shared tick, same on server and clients
+    global.x *= gust; global.y *= gust; global.z *= gust;
     const float speed2 = global.x * global.x + global.y * global.y + global.z * global.z;
     if (speed2 > g_maxSpeed * g_maxSpeed)            // limit the speed, keep the direction
     {

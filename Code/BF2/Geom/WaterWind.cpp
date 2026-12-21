@@ -4,6 +4,7 @@
 //   openbf2.water.windScroll          0/1 (0 = vanilla): water pattern drifts with the global wind
 //   openbf2.water.windScrollScale     surface drift as a fraction of the wind speed (0.03)
 //   openbf2.water.windScrollMax       limit of the wind speed in m/s used here (15)
+//   openbf2.water.windGustFactor      gust factor, set by the game from the shared tick (1 = steady)
 //   openbf2.water.windScrollLog       1 = write water_wind.log (own log, [TEMP])
 
 #ifdef BF2_IMAGE_RENDDX9
@@ -37,11 +38,12 @@ struct State
     float  scale;
     float  maxSpeed;
     bool   log;
+    float  gust;         // set by the engine each frame from the shared tick (openbf2.wind.gusts), 1 = steady
     double lastClock;
     double offsetX;      // accumulated wind drift in texture repeats, kept in 0..1
     double offsetY;
     unsigned int logCount;
-    State() : enabled(false), scale(0.03f), maxSpeed(15.0f), log(false),
+    State() : enabled(false), scale(0.03f), maxSpeed(15.0f), log(false), gust(1.0f),
               lastClock(-1.0), offsetX(0.0), offsetY(0.0), logCount(0) {}
 };
 State g_state;
@@ -52,6 +54,8 @@ float getScale()              { return g_state.scale; }
 void  setScale(float v)       { g_state.scale = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 float getMaxSpeed()           { return g_state.maxSpeed; }
 void  setMaxSpeed(float v)    { g_state.maxSpeed = v < 0.0f ? 0.0f : (v > 100.0f ? 100.0f : v); }
+float getGust()               { return g_state.gust; }
+void  setGust(float v)        { g_state.gust = v < 0.0f ? 0.0f : (v > 4.0f ? 4.0f : v); }
 bool  getLog()                { return g_state.log; }
 void  setLog(bool v)          { g_state.log = v; }
 
@@ -68,6 +72,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.windScrollScale", float, true, getScale(), 
 // Wind speed limit in m/s for this effect, 0..100.
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.windScrollMax", float, true, getMaxSpeed(), setMaxSpeed,
                               kRendererConsoleTag)
+// Gust factor on the wind speed, 0..4. Written by the game each frame from the shared world tick
+// (openbf2.wind.gusts); do not set it by hand. 1 = steady wind.
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.windGustFactor", float, true, getGust(), setGust, kRendererConsoleTag)
 // 1 = write water_wind.log in the working directory (own log file for this feature).
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.windScrollLog", bool, true, getLog(), setLog,
                               kRendererConsoleTag)
@@ -98,6 +105,8 @@ void waterWindScroll(float& scrollX, float& scrollY, float cycleTime, double clo
     const Vec3& global = wind->getGlobalWind();
     float wx = global.x;
     float wz = global.z;
+    wx *= s.gust;
+    wz *= s.gust;
     const float speed = std::sqrt(wx * wx + wz * wz);
     if (speed > s.maxSpeed && speed > 0.0f)
     {
@@ -127,8 +136,8 @@ void waterWindScroll(float& scrollX, float& scrollY, float cycleTime, double clo
         std::FILE* f = std::fopen("water_wind.log", "a");
         if (f)
         {
-            std::fprintf(f, "[TEMP] wind=(%.2f,%.2f) offset=(%.4f,%.4f) cycle=%.4f scroll=(%.4f,%.4f)\n",
-                         wx, wz, s.offsetX, s.offsetY, cycleTime, scrollX, scrollY);
+            std::fprintf(f, "[TEMP] gust=%.2f wind=(%.2f,%.2f) offset=(%.4f,%.4f) cycle=%.4f scroll=(%.4f,%.4f)\n",
+                         s.gust, wx, wz, s.offsetX, s.offsetY, cycleTime, scrollX, scrollY);
             std::fclose(f);
         }
     }

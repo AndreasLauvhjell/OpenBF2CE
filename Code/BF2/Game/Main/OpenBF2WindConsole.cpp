@@ -3,6 +3,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Physics/PhysicsWind.h"
+#include "../../Physics/WaterTime.h"
 
 namespace dice {
 namespace hfe {
@@ -22,6 +23,12 @@ float getVehicleScale() { return world::physics_wind::consumerScale(world::physi
 void  setVehicleScale(float v) { world::physics_wind::setConsumerScale(world::physics_wind::ConsumerVehicle, v); }
 float getWingScale() { return world::physics_wind::consumerScale(world::physics_wind::ConsumerWing); }
 void  setWingScale(float v) { world::physics_wind::setConsumerScale(world::physics_wind::ConsumerWing, v); }
+bool  getGusts() { return world::water_time::gustsEnabled(); }
+void  setGusts(bool v) { world::water_time::setGustsEnabled(v); }
+float getGustAmplitude() { return world::water_time::gustAmplitude(); }
+void  setGustAmplitude(float v) { world::water_time::setGustAmplitude(v); }
+float getGustPeriod() { return world::water_time::gustPeriod(); }
+void  setGustPeriod(float v) { world::water_time::setGustPeriod(v); }
 float getOtherScale() { return world::physics_wind::consumerScale(world::physics_wind::ConsumerOther); }
 void  setOtherScale(float v) { world::physics_wind::setConsumerScale(world::physics_wind::ConsumerOther, v); }
 } // namespace
@@ -55,6 +62,19 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("physics.windScaleWing", float, true, getWingScale
 // openbf2.physics.windScaleOther <factor>
 BF2_CONSOLE_PROPERTY_FN_NAMED("physics.windScaleOther", float, true, getOtherScale(), setOtherScale,
                               kWindConsoleTag)
+
+// Wind gusts: the wind speed that physics (and the water scroll) see is multiplied by a smooth noise factor
+// that depends only on the shared world tick, so server and clients agree without any new network message.
+// 0 = steady wind (default). Set the same value on the server and on every client.
+// openbf2.wind.gusts <0|1>
+BF2_CONSOLE_PROPERTY_FN_NAMED("wind.gusts", bool, true, getGusts(), setGusts, kWindConsoleTag)
+// Relative swing of the wind speed with gusts on, 0..1. 0.5 = speed varies between 0.5x and 1.5x. Default 0.5.
+// openbf2.wind.gustAmplitude <0..1>
+BF2_CONSOLE_PROPERTY_FN_NAMED("wind.gustAmplitude", float, true, getGustAmplitude(), setGustAmplitude,
+                              kWindConsoleTag)
+// Length in seconds of the slowest gust, 1..120. Default 8.
+// openbf2.wind.gustPeriod <seconds>
+BF2_CONSOLE_PROPERTY_FN_NAMED("wind.gustPeriod", float, true, getGustPeriod(), setGustPeriod, kWindConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2WindConsoleObjects()
