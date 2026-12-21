@@ -13,7 +13,7 @@
 
 - `OpenAL32.dll` and `alsoft.ini` (OpenAL Soft with HRTF).
 - `mods\bf2ce-base\` (the mod).
-- Three bat files: play (client) and server (start the release programs), and an old build bat. **The build bat is obsolete** since the release exists. The server bat still starts `bf2_w32ded.exe`; the release has `bf2_w64ded.exe`.
+- Two optional bat files that start the release programs: `2 Play BF2CE (edit me).bat` (client, `openbf2\client\BF2.exe`) and `3 Server BF2CE (edit me).bat` (`openbf2\server\bf2_w64ded.exe`). You can start the programs directly with `+modPath mods/bf2ce-base`. The old build bat is left out unless you pass `-IncludeBuildBat`.
 - `bf2ce-licenses\` and `README-BF2CE.txt`.
 
 ## Turn it off
