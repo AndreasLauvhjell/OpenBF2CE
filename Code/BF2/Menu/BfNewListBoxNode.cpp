@@ -408,7 +408,7 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                                  const Rect* clip, RenderContext* context)
 {
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
-                               const Color& color, int texture) {
+                               const Color& color, TextureHandle texture) {
         const Rect rectangle = {x, y, width, height, z};
         Quad quad(&rectangle, clip, &color);
         drawContextTexture(context, system, texture, &quad);
