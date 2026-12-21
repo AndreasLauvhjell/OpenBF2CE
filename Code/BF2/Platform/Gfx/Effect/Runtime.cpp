@@ -18,9 +18,9 @@ namespace bf2fx {
     throw Refused(method+": "+detail);
 }
 template<class A,class B> static A bits(B b) { static_assert(sizeof(A)==sizeof(B),"bit width"); A a;std::memcpy(&a,&b,sizeof(a));return a; }
-static bool numeric(const Type& t) {return t.type>=Bool && t.type<=Float && t.cls<=3;}
+template<class T> static bool numeric(const T& t) {return t.type>=Bool && t.type<=Float && t.cls<=3;}
 static bool texture(const Type& t) {return t.type>=Texture && t.type<Sampler;}
-static uint32_t elements(const Type& t) {return std::max(1u,t.elements);}
+template<class T> static uint32_t elements(const T& t) {return std::max(1u,t.elements);}
 static double number(uint32_t word,uint32_t type) {return type==Float?double(bits<float>(word)):type==Bool?double(word!=0):double(bits<int32_t>(word));}
 static int32_t integer(double v) {
     // [CHOSEN, not recovered] D3DX numeric setters use x86 truncation for nonfinite/out-of-range inputs.
@@ -62,6 +62,13 @@ const Value* Runtime::value(Handle h) const {
         if(h.memberElement!=UINT32_MAX && h.memberElement>=v.type.members[h.member].elements) return nullptr;
     } else if(h.memberElement!=UINT32_MAX) return nullptr;
     return &v;
+}
+Runtime::Shape Runtime::viewShape(Handle h) const {
+    auto* v=value(h); if(!v) return {};
+    const Type& src=h.member!=UINT32_MAX?v->type.members[h.member]:v->type;
+    Shape s{src.type,src.cls,src.rows,src.columns,src.elements};
+    if(h.member!=UINT32_MAX?h.memberElement!=UINT32_MAX:h.element!=UINT32_MAX) s.elements=0;
+    return s;
 }
 Type Runtime::viewType(Handle h) const {
     auto* v=value(h); if(!v) return {};
@@ -184,13 +191,13 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
 // Typed scalar/array/vector/matrix access. D3DX9_25 refuses it on a whole struct or struct
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
-    if(!numeric(viewType(h))) return false;
+    if(!numeric(viewShape(h))) return false;
     auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
     auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];
     for(size_t i=0;i<n;++i) {uint32_t w;std::memcpy(&w,p+i*4,4);dst[indices[i].word]=word(number(w,type),indices[i].type);}return true;
 }
 bool Runtime::getNumeric(Handle h,uint32_t type,void* data,size_t n) const {
-    if(!numeric(viewType(h))) return false;
+    if(!numeric(viewShape(h))) return false;
     auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
     auto* p=static_cast<uint8_t*>(data);const auto& src=values_[h.parameter];
     for(size_t i=0;i<n;++i) {auto w=word(number(src[indices[i].word],indices[i].type),type);std::memcpy(p+i*4,&w,4);}return true;
@@ -208,32 +215,32 @@ bool Runtime::getIntArray(Handle h,int32_t* p,size_t n) const {return getNumeric
 bool Runtime::setBoolArray(Handle h,const int32_t* p,size_t n) {return setNumeric(h,Bool,p,n);}
 bool Runtime::getBoolArray(Handle h,int32_t* p,size_t n) const {return getNumeric(h,Bool,p,n);}
 bool Runtime::setVector(Handle h,const std::array<float,4>& v) {
-    auto t=viewType(h);return value(h) && t.rows==1 && t.columns<=4 && setNumeric(h,Float,v.data(),t.columns);
+    auto t=viewShape(h);return value(h) && t.rows==1 && t.columns<=4 && setNumeric(h,Float,v.data(),t.columns);
 }
 bool Runtime::getVector(Handle h,std::array<float,4>& v) const {
-    auto t=viewType(h);if(!value(h) || t.rows!=1 || t.columns>4) return false;v={};return getNumeric(h,Float,v.data(),t.columns);
+    auto t=viewShape(h);if(!value(h) || t.rows!=1 || t.columns>4) return false;v={};return getNumeric(h,Float,v.data(),t.columns);
 }
 bool Runtime::setVectorArray(Handle h,const float* p,size_t n) {
-    auto t=viewType(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
+    auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
     std::vector<float> packed;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.push_back(p[i*4+c]);
     return setNumeric(h,Float,packed.data(),packed.size());
 }
 bool Runtime::getVectorArray(Handle h,float* p,size_t n) const {
-    auto t=viewType(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
+    auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
     std::vector<float> packed(n*t.columns);if(!getNumeric(h,Float,packed.data(),packed.size()))return false;
     std::fill(p,p+n*4,0);for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)p[i*4+c]=packed[i*t.columns+c];return true;
 }
 bool Runtime::setMatrix(Handle h,const float* m,bool transpose) {return setMatrixArray(h,m,1,transpose);}
 bool Runtime::getMatrix(Handle h,float* m,bool transpose) const {return getMatrixArray(h,m,1,transpose);}
 bool Runtime::setMatrixArray(Handle h,const float* m,size_t n,bool transpose) {
-    auto t=viewType(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
+    auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
     std::vector<float> packed;for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
         packed.push_back(m[e*16+(transpose?c*4+r:r*4+c)]);
     return setNumeric(h,Float,packed.data(),packed.size());
 }
 bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
-    auto t=viewType(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
+    auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
     std::vector<float> packed(n*t.rows*t.columns);if(!getNumeric(h,Float,packed.data(),packed.size()))return false;
     std::fill(m,m+n*16,0);size_t i=0;

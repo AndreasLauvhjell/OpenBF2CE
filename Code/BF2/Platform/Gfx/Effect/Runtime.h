@@ -102,6 +102,9 @@ private:
     struct Component { size_t word; uint32_t type; };
     std::vector<Component> components(Handle) const;
     Type viewType(Handle) const;
+    // The numeric shape of viewType(h) without copying the name and the member list (setters call it for every parameter write).
+    struct Shape { uint32_t type=0,cls=0,rows=0,columns=0,elements=0; };
+    Shape viewShape(Handle) const;
     bool setNumeric(Handle,uint32_t,const void*,size_t);
     bool getNumeric(Handle,uint32_t,void*,size_t) const;
     const Shader* resolveShader(uint32_t object,uint32_t depth=0) const;

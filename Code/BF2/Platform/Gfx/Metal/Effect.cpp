@@ -662,9 +662,11 @@ public:
         touch();
     }
     // Writes the shared parameters this effect changed through to the pool.
-    void pushShared() {
+    // `only` limits the check to the parameter just written (every write calls parameter(h) first); UINT32_MAX checks all.
+    void pushShared(std::uint32_t only = UINT32_MAX) {
         if (!pool) return;
         for (auto i : sharedParameters) {
+            if (only != UINT32_MAX && i != only) continue; // the other shared parameters did not change
             if (textureType(runtime.description().parameters[i].value.type)) continue;
             PoolStore::Shared now;
             if (!readShared(i, now)) continue;
@@ -679,8 +681,11 @@ public:
     // and write resolves its handle here, so a pooled effect first takes the pool's values.
     bf2fx::Handle parameter(D3DXHANDLE h) const {
         const_cast<EffectBase*>(this)->pullShared();
-        if (const auto* i = info(h)) return i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
-        return h ? runtime.getParameterByName(h) : bf2fx::Handle{};
+        bf2fx::Handle found;
+        if (const auto* i = info(h)) found = i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
+        else found = h ? runtime.getParameterByName(h) : bf2fx::Handle{};
+        lastParameter = found ? found.parameter : UINT32_MAX;
+        return found;
     }
     int technique(D3DXHANDLE h) const {
         if (const auto* i = info(h)) return i->kind == HandleInfo::Technique ? int(i->a) : -1;
@@ -697,6 +702,7 @@ public:
         const int t = runtime.getTechniqueByName(h);
         return t >= 0 ? techniqueBase[std::size_t(t)] : UINT32_MAX;
     }
+    mutable std::uint32_t lastParameter = UINT32_MAX; // the parameter the latest parameter(h) resolved
     void touch() { ++generation; }
     const std::string& parameterName(std::uint32_t i) const { return runtime.description().parameters[i].value.type.name; }
 
@@ -868,7 +874,7 @@ public:
         return true;
     }
     HRESULT result(bool ok, bool write) {
-        if (ok && write) { touch(); pushShared(); }
+        if (ok && write) { touch(); pushShared(lastParameter); }
         return ok ? D3D_OK : D3DERR_INVALIDCALL;
     }
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
