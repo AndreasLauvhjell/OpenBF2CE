@@ -332,6 +332,7 @@ ConsoleObjectList& openBf2ConsoleObjects()
 #if !DEDICATED
 
 #include "../../IO/Input/MouseTickScale.h"   // [CHOSEN, not recovered] openbf2.input.spreadMouseTicks
+#include "../../Core/SettingsRepostitory.h"   // openbf2.rawMouse (setting GSRawMouse)
 
 namespace dice {
 namespace hfe {
@@ -357,9 +358,25 @@ void setDirectChannelsEnabled(bool on)
 #endif
 }
 
+// openbf2.rawMouse [CHOSEN, not recovered]: the same switch as the +rawMouse 1 launch option (setting
+// GSRawMouse). IO/Input/MouseDevice.cpp reads it when the mouse starts and each time the mouse is
+// activated again, so a change applies after the next focus change or level load, not instantly.
+bool rawMouseWanted()
+{
+    return settings && settings->boolGet("GSRawMouse", false);
+}
+
+void setRawMouseWanted(bool on)
+{
+    if (settings)
+        settings->boolSet("GSRawMouse", on);
+}
+
 } // anonymous namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+// openbf2.rawMouse <0|1> - 1: Raw Input mouse backend. 0 (default): DirectInput as retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("rawMouse", bool, true, rawMouseWanted(), setRawMouseWanted, kOpenBf2ConsoleTag)
 // openbf2.audio.directChannels <0|1> - 1 (default): music and 2D sounds skip HRTF (OpenAL Soft only).
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.directChannels", bool, true, directChannels(),
                               setDirectChannelsEnabled, kOpenBf2ConsoleTag)

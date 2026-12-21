@@ -69,7 +69,7 @@ const char mouseSource[] = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\B
 // Messages are pumped on the thread that calls MouseDevice::update, so no locking is needed.
 struct RawMouseState
 {
-    bool enabled;                                   // read once in MouseDevice::init
+    bool enabled;                                   // read in MouseDevice::init and when the device activates
     bool handlerInstalled;
     bool registered;                                // RegisterRawInputDevices is in effect
     bool exclusive;                                 // registered with NOLEGACY | CAPTUREMOUSE
@@ -318,6 +318,10 @@ bool MouseDevice::activate()
 {
     if (!m_device)
         return false;
+    // [CHOSEN, not recovered] The openbf2.rawMouse console command and the client settings file run
+    // after the mouse started, so the choice is read again while the device is not active.
+    if (!m_active)
+        rawMouse.enabled = settings && settings->boolGet("GSRawMouse", false);
     if (rawMouse.enabled) {
         // [CHOSEN, not recovered] Raw mode registers for WM_INPUT instead of acquiring.
         if (!m_active) {
