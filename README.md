@@ -1,5 +1,13 @@
 # OpenBF2
 
+## This branch: weapon sway
+
+Based on kr4uzi's OpenBF2 fork. Adds an optional `DefaultSwayComp` weapon component: while zoomed, the local player's aim drifts in a pattern (figure eights, random and more), a hold-breath meter calms it, and the picture zooms a little while holding. It is added to the mouse look on the client, so the server, the protocol and bots are unchanged. A weapon without the component behaves as before. Live switches: `openbf2.sway.scale`, `openbf2.sway.mouseOverrides`, `openbf2.sway.suppression`, `openbf2.sway.suppressionScale`. Rules, tweak lines and test steps: [docs/weapon-sway.md](docs/weapon-sway.md).
+
+**Added example file:** `docs/examples/weapon-sway/Weapons/Handheld/usrif_m4/usrif_m4.sway-example.tweak` is the sway block of one weapon. Retail does not have it; a mod copies the lines into a weapon's `.tweak` (server archive). Without such lines nothing sways.
+
+**Better together:** each weapon handling branch works alone, and they are made to be merged. Sway + bipod: a deployed weapon sways less. Sway + suppression: under fire the sway grows. Sway + free aim: the weapon sways while the camera stays still. Sway + PiP scope: holding breath zooms the lens. Sway + recoil based deviation: the spread cone becomes a visible sway. See the table in the tutorial.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

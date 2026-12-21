@@ -1,0 +1,27 @@
+rem ======================================================================
+rem ADDED EXAMPLE FILE (not part of retail, not read by the game as it is).
+rem These are the sway lines of the M4 from the author's mod. Copy the block
+rem into your weapon's .tweak (server archive), inside the weapon's component
+rem list, and change the numbers. A weapon without these lines has no sway.
+rem Needs: the weapon already has a DefaultZoomComp (sway.onlyWhenZoomed 1)
+rem and the server and the client both run a build with this branch.
+rem ======================================================================
+rem ---BeginComp:DefaultSwayComp ---
+ObjectTemplate.createComponent DefaultSwayComp
+ObjectTemplate.sway.pattern random8
+ObjectTemplate.sway.amplitudeX 0.6
+ObjectTemplate.sway.amplitudeY 0.6
+ObjectTemplate.sway.period 5
+ObjectTemplate.sway.amplitudeXMin 0.2
+ObjectTemplate.sway.amplitudeYMin 0.2
+ObjectTemplate.sway.periodRandom 0.2
+ObjectTemplate.sway.onlyWhenZoomed 1
+ObjectTemplate.sway.fadeIn 0.5
+ObjectTemplate.sway.holdTime 5
+ObjectTemplate.sway.holdCooldown 5
+ObjectTemplate.sway.holdMinMeter 0.25
+ObjectTemplate.sway.holdStrength 0.5
+ObjectTemplate.sway.holdFadeTime 0.6
+ObjectTemplate.sway.holdZoomFactor 0.65
+ObjectTemplate.sway.holdZoomTime 0.1
+rem ---EndComp ---
