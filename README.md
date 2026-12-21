@@ -1,5 +1,17 @@
 # OpenBF2
 
+## PiP sniper scope branch (experimental)
+
+This branch adds a picture-in-picture (PiP) sniper scope to `bf2ce-base`. When you aim down a listed scope, only the lens zooms: the world outside it stays at your normal field of view and the weapon stays in your hands. The engine draws the world a second time with a narrow camera and puts that picture on a disc at the eyepiece, with an optional scope shadow, lens filter presets, and nametags that follow the lens. Weapons get a lens through one console list, `openbf2.renderer.pipScopeWeapons` (default `sasrif_fn2000=0.3`); every other weapon zooms as in retail. It is client only and off by default: type `openbf2.renderer.pipScope 1` in the console to try it.
+
+**Multithreading is required.** The lens is a second world picture in every zoomed frame, so it is only playable with the `bf2ce-base` multithreading on (`openbf2.mt.lensRing 1`, the default): about 0.4 ms extra per frame there, against about three times the frame time without it. This branch has not been built or played in this exact form yet.
+
+- **[PiP scope: every switch, the multithreading part and measured cost](docs/pip-scope.md)**
+- **[Tutorial: turn it on, add a weapon, shadow, filter, nametags](docs/tutorial-pip-scope.md)**
+- **Example files were added so you can see what a PiP setup should look like:** [examples/pip-scope/](examples/pip-scope/README.md) (client settings lines and the F2000 zoom block). They are documentation only.
+
+---
+
 ## BF2CE features
 
 This branch is the BF2CE base: kr4uzi's rebuild plus a fixed set of client, server and network improvements.

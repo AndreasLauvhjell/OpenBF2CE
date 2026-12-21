@@ -1,0 +1,27 @@
+rem Example: PiP scope settings for the client settings file.
+rem Copy these lines into mods/<mod>/settings/openbf2-clientsettings.con (client only; not in any zip).
+rem Every line is a console command. Remove a line to keep its default.
+
+rem Turn the lens on, and give the F2000 a lens with radius 0.3 of the screen height.
+openbf2.renderer.pipScope 1
+openbf2.renderer.pipScopeWeapons sasrif_fn2000=0.3
+
+rem Scope shadow at the rim.
+openbf2.renderer.pipScopeShadow 1
+openbf2.renderer.pipScopeShadowStrength 1
+openbf2.renderer.pipScopeShadowHardness 0.5
+openbf2.renderer.pipScopeShadowWalk 0.2
+openbf2.renderer.pipScopeShadowSway 0.15
+
+rem Lens filter: 1 = clean modern optic (0 = off).
+openbf2.renderer.pipScopeLensPreset 1
+
+rem Soldier nametags follow the lens.
+openbf2.renderer.pipScopeTags 1
+
+rem Trees in the lens use the main view's split (keep 0 on maps with many trees).
+openbf2.renderer.pipScopeTreeDetail 0
+
+rem Keep the multithreading lens path on (these are the defaults).
+openbf2.mt.lensRing 1
+openbf2.mt.lensSerial 1
