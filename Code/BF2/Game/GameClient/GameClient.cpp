@@ -1114,7 +1114,11 @@ bool GameClient::radioMessage(TargetChannel channel, const std::string& message,
             &messageId, 0, 0, message, emptyVoice, emptyFilter))
         return false;
 
-    if (!bypassSpamCheck && player->getIsThisASpam(true))             // PE +0x308 = ELF +0x30C
+    // [CHOSEN, not recovered] Retail fix "Automatic radio callouts do not use the sender's radio
+    // allowance" (docs/retail-fixes.md).
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(true))                              // PE +0x308 = ELF +0x30C
     {
         if (localPlayback && !player->getIsAIPlayer())                // PE +0x60 = ELF +0x64
         {
@@ -1176,7 +1180,9 @@ bool GameClient::radioMessageFromPlayer(TargetChannel channel, const std::string
             &messageId, 0, 0, message, emptyVoice, emptyFilter))
         return false;
 
-    if (!bypassSpamCheck && player->getIsThisASpam(true))
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(true))
     {
         // The extra guard this overload has and radioMessage does not: 440510.
         if (!isDedicated() && localPlayback && !player->getIsAIPlayer())

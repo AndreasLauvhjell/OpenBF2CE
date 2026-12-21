@@ -591,7 +591,7 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
             if (m_animationComp) m_animationComp->postReload();
             if (m_soundComp)     m_soundComp->postReload();
             if (m_radioGLComponent)
-                static_cast<IRadioGLComp*>(m_radioGLComponent)->setUseMessageEnabled(true);
+                static_cast<IRadioGLComp*>(m_radioGLComponent)->setFailMessageEnabled(true);
         }
 
         if (m_ammoComp->getSignalReload()
@@ -1219,6 +1219,7 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
 bool GenericFireArm::requestFire(bool continuing, bool alternate)
 {
     bool accepted = true;
+    bool refusedForAmmo = false;
     if (m_ammoComp && !m_ammoComp->requestFire(continuing, alternate))
     {
         if (m_fireComp && m_fireComp->launchesProjectiles(alternate ? 1 : 0))
@@ -1231,6 +1232,7 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
                 static_cast<IRadioGLComp*>(m_radioGLComponent)->playFailMessage(!continuing);
             }
             accepted = false;
+            refusedForAmmo = true;
         }
     }
 
@@ -1250,7 +1252,10 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
     bool canFire = true;
     if (soldier)
         canFire = soldier->getCanFireWeapon();
-    if (m_radioGLComponent && canFire)
+    // [CHOSEN, not recovered] A request refused for ammunition is not a use of the weapon. Retail
+    // sends the use callout for it too. docs/retail-fixes.md, "An empty weapon does not send its
+    // use callout".
+    if (m_radioGLComponent && canFire && !refusedForAmmo)
     {
         static_cast<IRadioGLComp*>(m_radioGLComponent)->playUseMessage(!continuing);
     }

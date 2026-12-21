@@ -340,6 +340,24 @@ int VoiceMessages::getDefaultFilter() const
     return m_radioFilters.empty() ? -2 : 0;
 }
 
+// [CHOSEN, not recovered] Reverse lookup in the message registry.
+std::string VoiceMessages::getMessageName(int messageId) const
+{
+    for (std::map<std::string, int>::const_iterator it = m_messages.begin(); it != m_messages.end(); ++it)
+        if (it->second == messageId)
+            return it->first;
+    return std::string();
+}
+
+// [CHOSEN, not recovered] The "AUTO_" test RadioGLComp::playUseMessage applies to a weapon callout,
+// plus the stock callouts of the same kind that lack the prefix.
+bool VoiceMessages::isAutomaticCallout(int messageId) const
+{
+    const std::string name = getMessageName(messageId);
+    return name.find("AUTO_") != std::string::npos
+        || name == "revive" || name == "recharging" || name == "out_of_ammo";
+}
+
 // Selects and plays a speech sample, looping any requested filter to cover it.
 // Preserve the truncation-plus-one loop count. The name overload returns -1
 // without playing if any name is unknown.

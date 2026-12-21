@@ -52,6 +52,11 @@ public:
                     const std::string& message, const std::string& voice,
                     const std::string& filter);
     int  getDefaultFilter() const;
+    // [CHOSEN, not recovered] The name a message ID was registered with, empty for an unknown ID.
+    std::string getMessageName(int messageId) const;
+    // [CHOSEN, not recovered] True for a callout that does not use its sender's radio allowance: a
+    // name with the stock "AUTO_" prefix, or "revive", "recharging" or "out_of_ammo".
+    bool isAutomaticCallout(int messageId) const;
     std::string getSpeech(int speechId);
     int  getSpeechId(int message, int voice);
     int  messageVoiceIndex(int message, int voice);

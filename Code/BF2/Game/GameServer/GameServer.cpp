@@ -1548,15 +1548,22 @@ bool GameServer::radioMessage(TargetChannel channel, const std::string& message,
             &messageId, 0, 0, message, empty1, empty2))
         return true;
 
-    if (!bypassSpamCheck && player->getIsThisASpam(true))              // PE +0x308 = ELF +0x30C
+    // [CHOSEN, not recovered] Retail fix "AI weapon radio callouts keep their sender"
+    // (docs/retail-fixes.md). An AI sender is relayed, and charged, under its own ID.
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(!player->getIsAIPlayer()))           // PE +0x308 = ELF +0x30C
     {
         if (!isDedicated() && localPlayback && !player->getIsAIPlayer())   // 0x440510, PE +0x60
             showRadioSpamNotice(this, player);
         return true;
     }
 
+    const int connectionId = player->getIsAIPlayer()
+                               ? static_cast<unsigned char>(player->getId())
+                               : -1;
     EventNode* node = createRadioMessageReceivedEvent(
-        -1,
+        connectionId,
         static_cast<unsigned char>(messageId),
         static_cast<unsigned char>(player->getId()),
         static_cast<unsigned char>(player->getTeam()),
@@ -1593,7 +1600,9 @@ bool GameServer::radioMessageFromPlayer(TargetChannel channel, const std::string
 
     // [CHOSEN, not recovered] Retail fix "AI radio messages consume one allowance"
     // (docs/retail-fixes.md). An AI sender is charged by the relay under its own ID.
-    if (!bypassSpamCheck && player->getIsThisASpam(!player->getIsAIPlayer()))
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(!player->getIsAIPlayer()))
     {
         if (!isDedicated() && localPlayback && !player->getIsAIPlayer())
             showRadioSpamNotice(this, player);
@@ -4084,10 +4093,12 @@ void GameServer::handleRadioMessageReceivedEvent(RadioMessageReceivedEvent* even
     if (static_cast<unsigned int>(event->m_channel - 12) <= 1u)   // TCServerMessage / TCServerTeamMessage
         event->m_connectionId = static_cast<unsigned char>(-1);
 
-    playerMessageEvent(wrapper);
+    const bool automaticCallout = static_cast<GameLogic*>(gameLogic)->getVoiceMessages()
+        ->isAutomaticCallout(event->m_messageId);
+    playerMessageEvent(wrapper, automaticCallout);
 
     ServerRadioMessageEW serverWrapper(event);
-    serverPlayerMessageEvent(serverWrapper);
+    serverPlayerMessageEvent(serverWrapper, automaticCallout);
 
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
         sendRadioMessageToAI(wrapper, event->m_messageId);
@@ -4230,8 +4241,9 @@ inline bool chatSenderIsDownNoRevive(world::IPlayer* sender)
 
 // Routes non-spam messages to started connections. Server channels bypass sender
 // requirements; other channels require a sender and restrict dead senders to dead
-// receivers before filterMessage decides delivery.
-void GameServer::playerMessageEvent(IEventWrapper& wrapper)
+// receivers before filterMessage decides delivery. An automatic callout is neither
+// counted against nor refused by its sender's spam filter.
+void GameServer::playerMessageEvent(IEventWrapper& wrapper, bool automaticCallout)
 {
     world::IPlayer* const sender = wrapper.getSenderId() == -1
         ? world::playerManager->getLocalHumanPlayer()                        // +0x30
@@ -4246,7 +4258,9 @@ void GameServer::playerMessageEvent(IEventWrapper& wrapper)
         // ELF 0x080AEBCB..0x080AEBE4 compare the low byte with 0xFF.
         // The hosted human has ID 255 and was already counted at submission.
         const bool count = static_cast<unsigned char>(sender->getId()) != 0xFF;
-        if (sender->getIsThisASpam(count))
+        // [CHOSEN, not recovered] Retail fix "Automatic radio callouts do not use the sender's
+        // radio allowance" (docs/retail-fixes.md).
+        if (!automaticCallout && sender->getIsThisASpam(count))
             return;
     }
 
@@ -4276,14 +4290,15 @@ void GameServer::playerMessageEvent(IEventWrapper& wrapper)
 // NOT counted), and the receiver is the local human player - null on a dedicated server, which
 // ends it. With one: the dead-to-dead rule, filterMessage, then sendMessage(0).
 // BF2.exe 0x004C6C30; bf2_w32ded.exe 0x00444700.
-void GameServer::serverPlayerMessageEvent(IEventWrapper& wrapper)
+void GameServer::serverPlayerMessageEvent(IEventWrapper& wrapper, bool automaticCallout)
 {
     world::IPlayer* const sender = wrapper.getSenderId() == -1
         ? world::playerManager->getLocalHumanPlayer()
         : world::playerManager->getPlayerFromId(wrapper.getSenderId());
     if (!sender)
         return;
-    if (wrapper.getChannel() != 12 && wrapper.getChannel() != 13 && sender->getIsThisASpam(false))
+    if (wrapper.getChannel() != 12 && wrapper.getChannel() != 13 && !automaticCallout
+        && sender->getIsThisASpam(false))
         return;
 
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // +0x30

@@ -168,8 +168,9 @@ public:
     // Dispatches chat through the applicable channel and per-recipient filter before sending.
     void handleStringReceivedEvent(StringReceivedEvent*, void*);
     void adminToPlayerEvent(IEventWrapper& wrapper);
-    void playerMessageEvent(IEventWrapper& wrapper);
-    void serverPlayerMessageEvent(IEventWrapper& wrapper);
+    // [CHOSEN, not recovered] `automaticCallout` leaves the sender's spam filter out.
+    void playerMessageEvent(IEventWrapper& wrapper, bool automaticCallout = false);
+    void serverPlayerMessageEvent(IEventWrapper& wrapper, bool automaticCallout = false);
     bool filterMessage(IEventWrapper& wrapper, world::IPlayer* sender,
                        world::IPlayer* receiver);
     // filterMessage's two shared tails (the jump table's LABEL_112 / LABEL_86 blocks), split out

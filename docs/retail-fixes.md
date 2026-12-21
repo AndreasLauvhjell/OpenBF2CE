@@ -606,6 +606,54 @@ Each entry is a heading that names the fix, followed by these fields:
   bots reach the configured allowance after the configured number of messages.
 - **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`.
 
+### AI weapon radio callouts keep their sender
+
+- **Retail:** A weapon callout of a bot reaches `GameServer::radioMessage` (called from
+  `RadioGLComp::playUseMessage`, Linux ia-32 `0x08223960`), which posts the received event with
+  connection ID `0xFF` (Linux ia-32 `0x080AD3E0`, Windows dedicated `0x4432F0`). The relay copies
+  that ID into the sent event as its sender (`0x080B9660`) and judges delivery and the spam filter
+  by player 255. When a bot holds ID 255, every bot's grenade shout is heard from that bot; with
+  many throwing bots it sounds like one voice line repeating without a pause.
+- **OpenBF2:** An AI sender is relayed under its own player ID. The submission checks its blocked
+  state without counting; the relay charges an accepted message once, as for the from-player path.
+- **Applies to:** server-side AI radio submission, on every platform.
+- **Retail clients:** Radio event IDs, channels, payloads and wire formats are unchanged. The sender
+  field names the bot that spoke, a player the client already knows.
+- **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`.
+
+### Automatic radio callouts do not use the sender's radio allowance
+
+- **Retail:** A callout the game sends by itself (a message name containing `AUTO_`, for example a
+  grenade throw or a dropped medical pack) bypasses the sender's spam check at submission
+  (`RadioGLComp::playUseMessage`, Linux ia-32 `0x08223960`). The received event carries no such
+  flag, so `playerMessageEvent` counts it against the sender and refuses it when the sender is
+  blocked (Windows dedicated `0x445EC0`, Linux ia-32 `0x080AEBE4`). Ordinary use of grenades and
+  packs thereby uses up the allowance for spoken radio messages. The callouts `out_of_ammo`,
+  `recharging` and `revive` lack the prefix and are counted at submission as well.
+- **OpenBF2:** A message with `AUTO_` in its name, and `out_of_ammo`, `recharging` and `revive`,
+  are neither counted nor refused, at submission or at the relay. This includes a `revive` call a
+  player makes by hand. The server therefore no longer limits how often a client sends such a
+  message.
+- **Applies to:** radio submission on server and client, and the server relay, on every platform.
+- **Retail clients:** Nothing on the wire changes. An unmodified client receives the same events and
+  keeps its own submission checks, which still count the three callouts without `AUTO_`.
+- **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`,
+  `Code/BF2/Game/GameClient/GameClient.cpp`, `Code/BF2/Game/GameLogic/VoiceMessages.cpp`.
+
+### An empty weapon does not send its use callout
+
+- **Retail:** `GenericFireArm::requestFire` handles a request refused for ammunition with
+  `fireStop`, which re-arms the weapon's use callout, and then sends that callout in the same call
+  (Linux ia-32 `0x08250e80`, Linux amd64 `0x005e4370`, `BF2.exe` `0x005e10e0`, `bf2_w32ded.exe`
+  `0x00582b70`). Each press on an empty weapon therefore announces a use that does not happen: a
+  medic with discharged shock paddles shouts "clear" as often as the button is pressed.
+- **OpenBF2:** A request refused for ammunition for a projectile-launching fire component sends no
+  use callout. The fail callout is unchanged.
+- **Applies to:** client and server (bot callouts), on every platform.
+- **Retail clients:** Nothing on the wire changes. The server sends fewer radio events for bots. An
+  unmodified client keeps its own behaviour for its own player.
+- **Source:** `Code/BF2/Game/Objects/Weapons/GenericFireArm.cpp`.
+
 ### The dedicated server rejects ghost updates sent by a client
 
 - **Retail:** `GhostManager::processReceivedPacket` is the same on the dedicated server as on the
