@@ -254,7 +254,7 @@ void PhysicsWing::updatePhysics(float)                                          
     {
         underWater = false;
         const Vec3& tangent = getTangentSpeed(at);                                   // +0xA4
-        const Vec3 wind = physics_wind::sample(at);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+        const Vec3 wind = physics_wind::sample(at, physics_wind::ConsumerWing);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
         airflow.x = tangent.x - wind.x;
         airflow.y = tangent.y - wind.y;
         airflow.z = tangent.z - wind.z;

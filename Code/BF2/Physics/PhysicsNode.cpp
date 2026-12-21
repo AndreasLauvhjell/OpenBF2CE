@@ -71,6 +71,14 @@ static inline float clipDragComponent(float speed, float drag)
     return speed;
 }
 
+// [CHOSEN] Positional drag clip. Retail clip while physics wind is off; the wind-aware form when it is on
+// (openbf2.physics.windScale > 0): see physics_wind::clipDragStepForWind.
+static inline float clipPositionalDrag(float speed, float drag)
+{
+    return physics_wind::active() ? physics_wind::clipDragStepForWind(speed, drag)
+                                  : clipDragComponent(speed, drag);
+}
+
 static inline Vec3 rotateVector(const Mat4& transformation, const Vec3& value)
 {
     Vec3 result = {
@@ -1253,7 +1261,7 @@ void PhysicsNode::updatePositionalDragSimple(float radius, float factor)
     const Vec3 scaled = {store(mul(wide(m_positionalSpeed.x), wide(factor))),
         store(mul(wide(m_positionalSpeed.y), wide(factor))),
         store(mul(wide(m_positionalSpeed.z), wide(factor)))};
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition());   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerOther);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Real inv = div(wide(1), wide(m_mass));
     const auto drag = [&](float v, float w) {
         return mul(mul(mul(mul(mul(sub(wide(v), wide(w)), wide(3.1415927f)),
@@ -1265,7 +1273,7 @@ void PhysicsNode::updatePositionalDragSimple(float radius, float factor)
 #else
     if (!m_enabled || m_isPlatformPhysics)
         return;
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition());   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerOther);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const float rx = m_positionalSpeed.x * factor - wind.x;
     const float ry = m_positionalSpeed.y * factor - wind.y;
     const float rz = factor * m_positionalSpeed.z - wind.z;
@@ -1407,7 +1415,7 @@ void PhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float a
     const Vec3 scaled{store(mul(wide(m_positionalSpeed.x),wide(velocityFactor))),
         store(mul(wide(m_positionalSpeed.y),wide(velocityFactor))),
         store(mul(wide(velocityFactor),wide(m_positionalSpeed.z)))};
-    const Vec3 wind=physics_wind::sample(getAbsolutePosition());   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind=physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerVehicle);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Vector live{sub(wide(scaled.x),wide(wind.x)),sub(wide(scaled.y),wide(wind.y)),
         sub(wide(scaled.z),wide(wind.z))};
     const Vec3 relative{store(live.x),store(live.y),store(live.z)};
@@ -1436,7 +1444,7 @@ void PhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float a
         return;
 
     const Mat4& transformation = getAbsoluteTransformation();
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition());   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerVehicle);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Vec3 relativeVelocity = {
         m_positionalSpeed.x * velocityFactor - wind.x,
         m_positionalSpeed.y * velocityFactor - wind.y,
@@ -1468,9 +1476,9 @@ void PhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float a
     drag.x *= 0.033333335f;
     drag.y *= 0.033333335f;
     drag.z *= 0.033333335f;
-    drag.x = clipDragComponent(m_positionalSpeed.x, drag.x) * 30.0f;
-    drag.y = clipDragComponent(m_positionalSpeed.y, drag.y) * 30.0f;
-    drag.z = clipDragComponent(m_positionalSpeed.z, drag.z) * 30.0f;
+    drag.x = clipPositionalDrag(m_positionalSpeed.x, drag.x) * 30.0f;
+    drag.y = clipPositionalDrag(m_positionalSpeed.y, drag.y) * 30.0f;
+    drag.z = clipPositionalDrag(m_positionalSpeed.z, drag.z) * 30.0f;
 
     Vec3 applicationPosition = Vec3::getZero();
     if (m_object->hasCollisionLod(1))
