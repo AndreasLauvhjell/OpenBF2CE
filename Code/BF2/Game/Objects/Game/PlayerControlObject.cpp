@@ -74,6 +74,14 @@
 #include "../../../IO/Input/MouseTickScale.h"    // [CHOSEN, not recovered] regulateInput: mouse-look levels
 #include "../../../Physics/IResponsePhysics.h"   // seated occupant: setDirtyNextToCheck on the vehicle root
 #include "../../GameServer/GunnerSeatChainFix.h"   // [CHOSEN, not recovered] openbf2.sv.gunner.seatchainfix
+#include "../../../Core/TempGunnerHitLog.h"         // [TEMP] gunner hitbox log: seat attach chain
+// [CHOSEN, not recovered] porthole seats
+#include "PortholeSeat.h"
+#include "../Base/Camera.h"                         // changeSubGeometry
+#include "../../../AI/AIInterface/BFKnowledge/AIObject.h"           // removeOwnArmament
+#include "../../../AI/AIInterface/BFKnowledge/IAIObjectPlugIn.h"    // the occupant's armament
+#include "../../../Core/TempPortholeLog.h"          // [TEMP] porthole-seats-tested
+#include "RagdollDeath.h"                           // [CHOSEN, not recovered] SW_SEAT_EXIT
 
 namespace dice {
 namespace hfe {
@@ -212,6 +220,7 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     _dword210 = 0;
     m_seatParentObject = 0;
     m_activeAnimationSystem = 0;                 // +0x218
+    m_portholeCamera = 0;                        // [CHOSEN, not recovered]
     for (int i = 0; i < 9; ++i) m_vehicleMods[i] = 0;
     m_driverDecalObject = 0;                     // ELF 0x8196597 / client 0x5FA414 / PE 0x5979C4
     m_specialTogglePressed = false;
@@ -320,6 +329,16 @@ void PlayerControlObject::init()
 
     Bundle::init();
 
+    // [CHOSEN, not recovered] Porthole seats (PortholeSeat.h), decided from the finished parts.
+    // Their camera, gun and gun base are left unused below, and bots must borrow the occupant's
+    // armament there, so the seat keeps no armament of its own.
+    m_portholeCamera = findPortholeCamera(this);
+    if (m_portholeCamera && aiObject)
+        static_cast<hfe::ai::AIObject*>(aiObject)->removeOwnArmament();
+    if (m_portholeCamera)                                        // [TEMP] porthole log
+        tempporthole::line("porthole seat spawned %s botArmamentRemoved=%d",
+                           m_template->getName().c_str(), aiObject ? 1 : 0);
+
     if (!getParent())
     {
         postInitPcoId(this);
@@ -347,8 +366,11 @@ void PlayerControlObject::init()
         }
     }
 
-    collectWeapons(static_cast<IPlayerControlObject*>(this));
-    findPlayerInputObjects(this, m_playerInputObjects, true);
+    if (!m_portholeCamera)                                       // [CHOSEN, not recovered]
+    {
+        collectWeapons(static_cast<IPlayerControlObject*>(this));
+        findPlayerInputObjects(this, m_playerInputObjects, true);
+    }
     for (std::list<IObject*>::iterator it = m_playerInputObjects.begin();
          it != m_playerInputObjects.end(); ++it)
     {
@@ -546,6 +568,8 @@ void PlayerControlObject::enableCachedObject()
     aiObjectCreate();                                            // bots-gated inside
     hfe::ai::IAIObject* const aiObject =
         static_cast<hfe::ai::IAIObject*>(m_aiObject);            // +0x34 read before Bundle's
+    if (m_portholeCamera && aiObject)                            // [CHOSEN, not recovered]
+        static_cast<hfe::ai::AIObject*>(aiObject)->removeOwnArmament();
     Bundle::enableCachedObject();
     findDriveWheels(&m_driveWheelFirst, &m_driveWheelSecond, this);      // +0x298 +0x29C
     if (aiObject)
@@ -560,6 +584,55 @@ inline void weaponObjectSetPlayer(void* w, IPlayer* player) { static_cast<IWeapo
 inline void weaponObjectEnableWeapon(void* w)               { static_cast<IWeaponObject*>(w)->enableWeapon(); }
 inline void weaponObjectDisableWeapon(void* w)              { static_cast<IWeaponObject*>(w)->disableWeapon(); }
 inline int  itemObjectGetItemIndex(void* i)                 { return static_cast<IItemObject*>(i)->getItemIndex(); }
+
+// [CHOSEN, not recovered] Porthole seats: rebuilds the soldier's bot armament, which holds only
+// the allowed weapons while the soldier sits in such a seat.
+void refreshBotArmament(IObject* soldier)
+{
+    hfe::ai::IAIObject* const bot =
+        static_cast<hfe::ai::IAIObject*>(object_detail::LayoutAccess::aiObject(soldier));
+    if (bot && bot->getArmament())
+        bot->getArmament()->update();
+}
+
+// [TEMP] Porthole log: the occupant's state after entering. [RETIRE-WHEN: porthole-seats-tested]
+void tempLogPortholeEnter(const IPlayerControlObject* seat, const char* seatName, IPlayer* player,
+                          Soldier* soldier, int itemBefore)
+{
+    if (!tempporthole::enabled())
+        return;
+    Vec3 low = { 0.0f, 0.0f, 0.0f };
+    Vec3 high = { 0.0f, 0.0f, 0.0f };
+    getPortholeLookLimits(seat, low, high);
+    const Vec3& at = soldier->getRelativePosition();
+
+    // Bit i set: the bot armament offers item slot i + 1.
+    unsigned int botSlots = 0;
+    hfe::ai::IAIObject* const bot =
+        static_cast<hfe::ai::IAIObject*>(object_detail::LayoutAccess::aiObject(soldier));
+    if (bot && bot->getArmament())
+    {
+        for (unsigned int i = 0; i < bot->getArmament()->getWeapons().size() && i < 32; ++i)
+        {
+            if (bot->getArmament()->getWeapons()[i])
+                botSlots |= 1u << i;
+        }
+    }
+
+    const DefaultPortholeCompTemplate* const held =
+        getPortholeComp(soldier->getWeaponFromIndex(soldier->getActiveItemIndex()));
+
+    tempporthole::line("%s enter p%d isBot=%d seat=%s item %d->%d armed=%d "
+                       "pos=(%.3f %.3f %.3f) yaw=[%.1f %.1f] pitch=[%.1f %.1f] botSlots=0x%x "
+                       "pivot=%.2f",
+                       gameLogic->isServer() ? "server" : "client", player->getId(),
+                       player->getIsAIPlayer() ? 1 : 0, seatName, itemBefore,
+                       soldier->getActiveItemIndex(), soldier->hasHandWeaponActive() ? 1 : 0,
+                       at.x, at.y, at.z, low.x, high.x, low.y, high.y, botSlots,
+                       held ? held->getPivotDistance() : 0.0f);
+    tempporthole::stayStarted(gameLogic->isServer(), player->getId(), player->getIsAIPlayer(),
+                              seatName);
+}
 
 } // anonymous namespace
 
@@ -617,6 +690,7 @@ int  PlayerControlObject::getPcoId() const           { return m_pcoId; }
 // overwritten by postInitPcoId's allocator. As shipped.
 void PlayerControlObject::setPcoId(int id)           { if (m_pcoId == -1) m_pcoId = id; }
 std::map<int, ICameraObject*>* PlayerControlObject::getOwnCameras() { return &m_ownCameras; }
+ICameraObject* PlayerControlObject::getPortholeCamera() const        { return m_portholeCamera; }
 
 // Returns this seat's cameras, or delegates to the occupying object when the local map is empty.
 // Delegation requires a player-control object in the occupying hierarchy.
@@ -833,6 +907,17 @@ void PlayerControlObject::handleMessage(TemplateMessage message, IPlayer* player
         occupant->handleMessage(message, player, remote);                        // slot 65
         forwarded = true;
     }
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] In a porthole seat the occupant's camera is the view and the port
+    // camera gets no messages, so switch the vehicle's inside geometry as that camera would.
+    const int messageId = static_cast<int>(message);
+    if (m_portholeCamera && (messageId == 2 || messageId == 3) && player
+        && player == playerManager->getLocalHumanPlayer())
+    {
+        static_cast<Camera*>(m_portholeCamera)->changeSubGeometry(0, messageId == 2 ? 2 : 3);
+    }
+#endif
 
     // 2. ducking swallows the whole rest of the function.
     if (m_isDucking && m_template->m_disableInputWhileDucking
@@ -1568,6 +1653,8 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
                 float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 
                 float obstruction = std::fabs(speed) - 0.1f;
+                // [CHOSEN, not recovered] Retail scales the speed by the 30 Hz tick (speed / 30 -> 0..1). It is a
+                // speed-to-obstruction mapping, not a time step, so it keeps the retail constant at every tick rate.
                 if (!(obstruction > 0.0f)) obstruction = 0.0f;  // fcmovbe also selects zero for NaN
                 obstruction /= 30.0f;
 #endif
@@ -2560,6 +2647,29 @@ void markSeatChainDirty(IObject* seatObject, IObject* occupant)
     IResponsePhysics* const rootResponse =
         root ? static_cast<IResponsePhysics*>(L::responsePhysics(root)) : 0;
 
+    // [TEMP] gunner hitbox log: the chain as it stands, before it is marked dirty.
+    // [RETIRE-WHEN: gunner-hitbox-diagnosed]
+    if (tempgunnerhit::on())
+    {
+        IResponsePhysics* const occupantResponse =
+            static_cast<IResponsePhysics*>(L::responsePhysics(occupant));
+        unsigned int length = 0;
+        int occupantInChain = 0;
+        for (IResponsePhysics* r = rootResponse; r && length < 512; r = r->getSimpleNextToCheck())
+        {
+            ++length;
+            if (r == occupantResponse)
+                occupantInChain = 1;
+        }
+        const bool fix = gunner_seat_chain_fix::enabled();
+        tempgunnerhit::write("%s seatChain vehicle=%s vehicleId=%u seat=%s soldier=%u fix=%d chainBefore=%u "
+                             "occupantInChainBefore=%d rootResponse=%d markedDirty=%d",
+                             tempgunnerhit::side(gameLogic && gameLogic->isServer()),
+                             tempgunnerhit::name(root), root ? root->getObjectId() : 0u,
+                             tempgunnerhit::name(seatObject), occupant->getObjectId(), fix ? 1 : 0, length,
+                             occupantInChain, rootResponse ? 1 : 0, rootResponse && fix ? 1 : 0);
+    }
+
     if (rootResponse && gunner_seat_chain_fix::enabled())
         rootResponse->setDirtyNextToCheck();
 }
@@ -2652,7 +2762,12 @@ bool PlayerControlObject::enter(IPlayer* player)
     {
         addChild(getOccupingObject());                                   // IObject +0xF4, on this
         markSeatChainDirty(this, getOccupingObject());                   // [CHOSEN, not recovered] retail fix
-        getOccupingObject()->updateFlags(1, 0);                          // IObject +0x60
+        // [CHOSEN, not recovered] A porthole occupant stays enabled, behind the firing port.
+        if (!m_portholeCamera)
+            getOccupingObject()->updateFlags(1, 0);                      // IObject +0x60
+        else if (getOccupingObject()->getTemplate()->getClassID() == CID_SoldierTemplate)
+            getOccupingObject()->setRelativeTransformation(getPortholeSoldierTransform(
+                this, static_cast<Soldier*>(getOccupingObject())->getPoseCameraPosition(1)));
     }
 
     if (m_activeAnimationSystem)                                         // +0x218
@@ -2679,6 +2794,18 @@ bool PlayerControlObject::enter(IPlayer* player)
             m_weapons[i]->queryInterface(IID_IWeaponObject));
         if (weapon)
             weapon->setPlayer(player);                                   // IWeaponObject +0x68
+    }
+
+    // [CHOSEN, not recovered] Porthole: draw an allowed weapon before the bots borrow it.
+    if (m_portholeCamera && getOccupingObject()
+        && getOccupingObject()->getTemplate()->getClassID() == CID_SoldierTemplate)
+    {
+        Soldier* const soldier = static_cast<Soldier*>(getOccupingObject());
+        const int itemBefore = soldier->getActiveItemIndex();    // [TEMP] porthole log
+        soldier->selectPortholeWeapon();
+        refreshBotArmament(soldier);
+        tempLogPortholeEnter(this, m_template->getName().c_str(), player, soldier,
+                             itemBefore);                        // [TEMP]
     }
 
     // 9. the ECAI notify - see the in the header block
@@ -2837,6 +2964,21 @@ void PlayerControlObject::internalExit(bool byPlayer)
         eventManager->postEvent(ECAI, 2, &note, 0.0f);
     }
 
+    // [CHOSEN, not recovered] A dead porthole occupant is disabled as a retail hidden seat's is,
+    // so the die-in-seat arm below leaves it attached and out of sight.
+    if (byPlayer && m_portholeCamera && occupyingObject)
+        occupyingObject->updateFlags(1, 0);
+    if (m_portholeCamera)                                        // [TEMP] porthole log
+    {
+        IPlayer* const leaving = pcoWeakTarget<IPlayer>(m_occupyingPlayer);
+        tempporthole::line("%s exit p%d seat=%s dead=%d",
+                           gameLogic->isServer() ? "server" : "client",
+                           leaving ? leaving->getId() : -1, m_template->getName().c_str(),
+                           byPlayer ? 1 : 0);
+        if (leaving)
+            tempporthole::stayEnded(gameLogic->isServer(), leaving->getId());
+    }
+
     if (byPlayer)
     {
         if (occupyingObject)
@@ -2857,6 +2999,8 @@ void PlayerControlObject::internalExit(bool byPlayer)
                     removeChildVehicle(occupyingObject);                  // virtual s174
                     reenablePhysicsOnSoldier(occupyingObject);
                     static_cast<Soldier*>(occupyingObject)->m_byte27F[0] = true;
+                    // [CHOSEN, not recovered] the body that follows starts inside this vehicle
+                    ragdoll_death::noteSeatExit(static_cast<Soldier*>(occupyingObject), this);
                 }
                 else
                 {
@@ -2899,6 +3043,9 @@ void PlayerControlObject::internalExit(bool byPlayer)
             removeChild(occupyingObject);
             occupyingObject->updateFlags(0, 1u);
         }
+
+        if (m_portholeCamera && occupyingObject)                 // [CHOSEN, not recovered]
+            refreshBotArmament(occupyingObject);
 
         Mat4 exitTransform;
         std::memset(&exitTransform, 0, sizeof(exitTransform));

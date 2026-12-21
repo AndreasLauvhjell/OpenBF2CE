@@ -46,6 +46,7 @@
 #include "../Game/Objects/GenericFireArmTemplate.h"   // the four crosshair fields (PE +0x2F0..+0x2FC)
 #include "../Game/Objects/WarningHudCompTemplate.h"   // IWarningHudComp +0x38..+0x44, WarningHudInfo
 #include "../Game/IGame.h"                     // world::MissileLockMessage
+#include "TempAltimeterLog.h"                  // [TEMP] altimeter log (BF2_LOG_ALTIMETER)
 #include <cstdio>
 #include <cstdlib>
 
@@ -587,6 +588,24 @@ void HudVehicleInformation::updateVehicleAngles(world::IObject* vehicle)
             + static_cast<double>(m_vehicleElevationSpeedAngle));
         m_vehicleElevationSpeedAngle = needle;                          // +0x1D8, fst
         m_unknown1dc = needle;                                          // +0x1DC, fstp
+    }
+
+    // [TEMP] [CHOSEN, not recovered] altimeter log: one line per second of real time, only when
+    // BF2_LOG_ALTIMETER is set. Reads values only; see Menu/TempAltimeterLog.h. [RETIRE-WHEN: altimeter-checked]
+    {
+        world::IObject* const probeRoot = world::getRootParent(vehicle);
+        world::IPhysicsNode* const probeNode =
+            vehicle->m_physicsNode ? static_cast<world::IPhysicsNode*>(vehicle->m_physicsNode) : 0;
+        tempalt::probe(vehicle->getTemplate()->getName().c_str(),
+                       probeRoot ? probeRoot->getTemplate()->getName().c_str() : "-",
+                       probeRoot == vehicle, m.m[13], seaLevel,
+                       static_cast<int>(std::ceil(static_cast<double>(m.m[13]) - static_cast<double>(seaLevel))),
+                       m_altitudeString, m_speedString, m_vehicleElevationSpeedAngle,
+                       probeRoot ? probeRoot->getAbsoluteTransformation().m[13] : 0.0f,
+                       probeNode != 0,
+                       probeNode ? probeNode->getAbsolutePosition().y : 0.0f,
+                       probeNode ? probeNode->getAbsoluteTransformation().m[13] : 0.0f,
+                       probeNode ? probeNode->getPositionalSpeed().y : 0.0f);
     }
 }
 

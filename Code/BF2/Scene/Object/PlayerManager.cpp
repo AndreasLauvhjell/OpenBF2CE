@@ -220,7 +220,9 @@ const std::list<IPlayer*>& PlayerManager::getInvitedPlayers(int team, int squad)
 int PlayerManager::getNrOfActiveSquads(int team)
 {
     int count = 0;
-    for (int squad = 1; squad <= 9; ++squad)
+    // [CHOSEN, not recovered] max players: squads up to openbf2.sv.squadCount's maximum (retail 9).
+    // Squads a server does not use are empty, so the count is unchanged there.
+    for (int squad = 1; squad <= player_limits::MaxSquadCount; ++squad)
     {
         if (getNrOfPlayersInSquad(team, squad) >= 1)
             ++count;

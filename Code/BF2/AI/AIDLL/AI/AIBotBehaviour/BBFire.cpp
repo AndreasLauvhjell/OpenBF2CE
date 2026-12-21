@@ -5,6 +5,7 @@
 #include <iostream>
 
 #include "BBFire.h"
+#include "../../../../Core/TempPortholeAiLog.h"   // [TEMP] porthole log
 
 #include "../AIUtils/CustomCurve.h"
 #include "../AIBot/BotMain.h"
@@ -40,6 +41,8 @@
 #include "../../../AIInterface/BFKnowledge/IWeapon.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
+#include "../AIBotActionPlan/BAPConTvLineOfFire.h"              // [CHOSEN] personal mod: bot TV missiles
+#include "../../../AIInterface/BFKnowledge/WeaponTemplate.h"    // WGSTVGuided
 
 #include <algorithm>
 #include <cmath>
@@ -161,11 +164,17 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     const int side = bot->getSide();
     Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
     const Vec3& position = equipment->getPosition();
+    tempporthole::FireProbe* const probe =                   // [TEMP] porthole log
+        tempporthole::fireProbe(bot->getBotId(), equipment->getName());
+    if (probe)
+        ++probe->evals;
     if (!equipment->isOfType(ITNaval) && !equipment->isOfType(ITAir) && equipment->isOfType(ITSoldier))
     {
         // 0x209FE0: a passenger seat whose soldier pose is 4 does not fire.
         if (equipment->isPrimary() && equipment->getSoldierPose() == 4)
         {
+            if (probe)
+                ++probe->poseBlocked;                        // [TEMP]
             m_targetChanged[bot->getBotId()] = true;
             pattern->unInit(bot);
             return m_urgency[bot->getBotId()] = 0.0f;
@@ -179,12 +188,19 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     IPIControlInfo* const controlInfo = equipment->getControlInfo();
     if (!unit || !physical || !armament || !controlInfo)
     {
+        if (probe)
+            ++probe->noPlugIn;                               // [TEMP]
         m_targetChanged[bot->getBotId()] = true;
         pattern->unInit(bot);
         return m_urgency[bot->getBotId()] = 0.0f;
     }
 
     IPIMobile* const mobile = equipment->getMobile();
+    if (probe)                                               // [TEMP]
+    {
+        probe->mobileSeat += mobile ? 1 : 0;
+        probe->weapons = static_cast<int>(armament->getWeapons().size());
+    }
     const bool exposedSoldier = unit->hasExposedSoldier();
     const int strengthType = physical->getStrengthType();
     int soldierStrengthType = 0;
@@ -224,6 +240,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
     {
         SensedObject* const object = it->second;
+        if (probe)
+            ++probe->sensed;                                 // [TEMP]
         if (!(object->m_flags & SensedObject::SENSE_SEEN) || !(object->m_flags & SensedObject::SENSE_SIDED))
             continue;
         Information* const info = informationManager->getInformation(object->m_handle);
@@ -241,6 +259,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             continue;
         if ((object->m_flags & 0x20) && object->m_fireRating < 0)
             continue;
+        if (probe)
+            ++probe->enemies;                                // [TEMP]
 
         // 0x208B63: recent fire feedback on this object needs some movement to engage again.
         BBPFeedback* const feedback = getBBPFeedback(object->m_handle);
@@ -253,7 +273,11 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 // ELF 00209F59 reloads the float spill across this second callback.
                 speed = bf2x87::store(speed) + info->getMobile()->getSpeedMagnitude();
             if (speed < 2.0f)
+            {
+                if (probe)
+                    ++probe->feedback;                       // [TEMP]
                 continue;
+            }
             static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(now);
         }
 
@@ -307,6 +331,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 
         if (object->m_flags & SensedObject::SENSE_INDIRECT)
         {
+            if (probe)
+                ++probe->indirect;                           // [TEMP]
             // 0x208D65: an object not seen directly must stand on ground the bot's vehicle can use.
             if (!mobile)
                 continue;
@@ -350,7 +376,18 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             if (!equipment->isOfType(ITAir) || equipment->isOfType(ITHelicopter))
             {
                 if (!controlInfo->validateCameraDirectionByPos(seen))
+                {
+                    if (probe)                               // [TEMP]
+                    {
+                        ++probe->camRejected;
+                        tempporthole::rejected(*probe, equipment->getTransformation().m, seen.x,
+                                               seen.y, seen.z,
+                                               controlInfo->getCameraRelativeDofRotationOffset());
+                    }
                     continue;
+                }
+                if (probe)
+                    ++probe->camPassed;                      // [TEMP]
             }
         }
 
@@ -372,6 +409,13 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
             const int weaponType = weapon->getWeaponType();
             if (weaponType != 0 && weaponType != 4 && weaponType != 3)
+            {
+                weaponScores[i] = 0.0f;
+                continue;
+            }
+            // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): a side with the switch
+            // 0 never sees a code-made TV weapon (vanilla target scores).
+            if (tvmissile::hiddenFromSide(weapon, bot->getSide()))
             {
                 weaponScores[i] = 0.0f;
                 continue;
@@ -403,7 +447,11 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 maxRange = weapon->getMaxRange();
         }
         if (bestWeaponScore == 0.0f)
+        {
+            if (probe)
+                ++probe->noWeapon;                           // [TEMP]
             continue;
+        }
         for (; i < 8; ++i)
             weaponScores[i] = 0.0f;
 
@@ -504,6 +552,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             }
         }
 
+        if (probe && distance > maxRange)
+            ++probe->outOfRange;                             // [TEMP]
         if (distance > maxRange)
         {
             // 0x209325: out of range; the bot must be able to drive to the target in 5 seconds.
@@ -526,7 +576,11 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 
         // 0x209461: the strength of the object and its secondary objects (seats).
         if (!info->getUnit() || !vehicleOccupied(object->m_handle, side))
+        {
+            if (probe)
+                ++probe->unoccupied;                         // [TEMP]
             continue;
+        }
         float strengthSum = 0.0f;   // -0x278
         float score = 0.0f;         // -0x194
         unsigned int partHandle = object->m_handle;
@@ -596,6 +650,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 #else
         score = m_curve->calculate(AIRandom::m_instance->nextFloat(), true) * score * rangeQuality;
 #endif
+        if (probe)
+            ++probe->scored;                                 // [TEMP]
         if (strengthSum <= static_cast<float>(static_cast<BotMain*>(bot)->getHarmlessThrsh()))
             score = score * 0.33f;
         if (!info->getUnit())
@@ -650,6 +706,11 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         scale = scale * modifier;
         m_urgency[bot->getBotId()] = DecleiningSlopeCurve::calculate(bestScore + bestScore) * scale;
         bot->addToFireInclination(m_urgency[bot->getBotId()]);
+        if (probe)                                           // [TEMP]
+        {
+            ++probe->chosen;
+            probe->urgency = m_urgency[bot->getBotId()];
+        }
         return m_urgency[bot->getBotId()];
     }
 
@@ -796,6 +857,17 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         const int weaponType = weapon->getWeaponType();
         if (weaponType != 0 && weaponType != 4 && weaponType != 3)
             continue;
+        // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): a side with the switch 0
+        // never sees a code-made TV weapon; with tvMissile.lineOfFire a TV-guided weapon without a clear
+        // line to the target is skipped, so the bot takes another weapon (the gun).
+        if (tvmissile::hiddenFromSide(weapon, bot->getSide()))
+            continue;
+        if (weapon->getWeaponGuidanceType() == WGSTVGuided && tvmissile::lineOfFireGate(bot->getSide())
+            && !tvmissile::clearLine(bot, weapon, equipment, targetInfo))
+        {
+            tvmissile::logGun(bot, targetInfo, distance);
+            continue;
+        }
 
         bool closeQuarters = false;     // -0x1B1
         bool meleeAttack = false;       // -0x1B2

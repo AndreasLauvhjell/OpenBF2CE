@@ -254,6 +254,10 @@ const unsigned int CID_SimpleTargetCompTemplate             = 38124;
 const unsigned int CID_ReplenishingAmmoCompTemplate         = 38125;
 const unsigned int CID_TargetDeviationCompTemplate          = 38126;
 const unsigned int CID_SpawnObjectFireCompTemplate          = 38127;
+const unsigned int CID_DefaultSwayCompTemplate           = 38134;   // [CHOSEN] sway port (BF2142 gun sway used the same number)
+const unsigned int CID_DefaultBipodCompTemplate             = 38135;   // [CHOSEN, not recovered] bipod deploy
+const unsigned int CID_FreeAimCompTemplate                  = 38140;   // [CHOSEN] free aim
+const unsigned int CID_DefaultRecoilDeviationCompTemplate   = 38141;   // [CHOSEN] visible deviation
 const unsigned int CID_NonScreenAlignedParticleSystemTemplate = 38199;
 const unsigned int IID_IGenericProjectileObject             = 38200;
 const unsigned int CID_GenericProjectileTemplate            = 38201;
@@ -370,6 +374,9 @@ const unsigned int CID_LightSource                          = 50378;
 extern const unsigned int IID_IObjectTemplateComponent;
 const unsigned int CID_IkTemplateComponent                  = 50380;
 const unsigned int IID_IIkTemplateComponent                 = 50381;
+// [CHOSEN, not recovered] porthole seats: the weapon component DefaultPortholeComp
+const unsigned int CID_DefaultPortholeCompTemplate          = 38196;
+const unsigned int IID_IPortholeCompTemplate                = 50596;
 // [CHOSEN, not recovered] suppression template components
 const unsigned int CID_ProjectileSuppressionCompTemplate    = 61301;
 const unsigned int IID_IProjectileSuppressionCompTemplate   = 61302;
@@ -472,6 +479,12 @@ const unsigned int CID_WeaponTargetComp                     = 50441;
 const unsigned int IID_IWeaponTargetComp                    = 50442;
 const unsigned int CID_WeaponTargetCompTemplate             = 50443;
 const unsigned int IID_IWeaponTargetCompTemplate            = 50444;
+// [CHOSEN, not recovered] Sway port. Not used by BF2 1.50; the BF2142 gun sway used the same numbers.
+const unsigned int IID_IWeaponSwayComp                   = 50533;
+const unsigned int IID_IWeaponSwayCompTemplate           = 50535;
+// [CHOSEN, not recovered] Bipod deploy. Not used by BF2 1.50.
+const unsigned int IID_IWeaponBipodComp                     = 50537;
+const unsigned int IID_IWeaponBipodCompTemplate             = 50539;
 const unsigned int CID_ProjectileComp                       = 50500;   // == hfe::IID_IPythonComp
 const unsigned int IID_IProjectileComp                      = 50501;   // == hfe::CID_PythonComp
 const unsigned int CID_ProjectileCompTemplate               = 50502;
@@ -504,6 +517,10 @@ const unsigned int CID_ProjectilePenetrateComp              = 50528;
 const unsigned int IID_IProjectilePenetrateComp             = 50529;
 const unsigned int CID_ProjectilePenetrateCompTemplate      = 50530;
 const unsigned int IID_IProjectilePenetrateCompTemplate     = 50531;
+// [CHOSEN, not recovered] Free aim component. Not used by BF2 1.50.
+const unsigned int IID_IWeaponFreeAimCompTemplate           = 50545;
+const unsigned int IID_IWeaponRecoilDeviationComp         = 50547;   // [CHOSEN] visible deviation
+const unsigned int IID_IWeaponRecoilDeviationCompTemplate = 50549;   // [CHOSEN] visible deviation
 const unsigned int CID_ParachuteTemplate                    = 50600;
 const unsigned int IID_IHeightmapCluster                    = 820000;
 const unsigned int IID_IHeightmap                           = 820001;

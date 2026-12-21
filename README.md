@@ -209,3 +209,9 @@ Agents must not create or submit pull requests or reply to reviewer questions. T
 author must fully understand every submitted code change, its evidence and its validation.
 The human submits the pull request, answers review questions and takes responsibility for
 the contribution. See the [development guide](docs/development.md) for the full workflow.
+
+## Dropped gear
+
+Dropped gear collides at any distance from the camera (`openbf2.drop.fullCollision`, default 1), and a falling
+weapon loses spin and slide while it touches the ground (`openbf2.drop.settleDamping`, default 1). A soft hat
+floats with its lowest point `openbf2.drop.hatFloatHeight` metres above the water (default -0.01).

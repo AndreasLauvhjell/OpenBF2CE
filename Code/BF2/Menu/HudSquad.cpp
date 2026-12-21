@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include "../Game/GameServer/ServerSettings.h"   // player_limits::MaxSquadCount - [CHOSEN] squads 10..15
 namespace dice { namespace hfe {
 extern IBase* squadManager;
 extern IBase* spawnManager;
@@ -141,7 +142,7 @@ int HudSquad::toggleSelectedSquad(int squad)
 void HudSquad::selectSquad(int squad)
 {
     m_field08c = squad;
-    if (squad > 0 && squad < 10
+    if (squad > 0 && squad <= player_limits::MaxSquadCount   // [CHOSEN] retail < 10
         && world::playerManager->getNrOfPlayersInSquad(m_team, squad) > 0) {
         selectPlayer(-1);
         return;
@@ -161,7 +162,7 @@ void HudSquad::toggleSquadSelection(int squad)
 // BF2.exe 0x0078FA60
 void HudSquad::setSquadExpanded(int squad, bool expanded)
 {
-    m_expanded.set(std::max(0, std::min(9, squad)), expanded);
+    m_expanded.set(std::max(0, std::min(static_cast<int>(player_limits::MaxSquadCount), squad)), expanded);   // [CHOSEN] retail 9
 }
 // BF2.exe 0x0078FAD0
 void HudSquad::selectPlayer(int playerId)
@@ -191,7 +192,7 @@ HudSquad::HudSquad(meme::System* system)
     m_columns[2] = 22; m_columns[3] = 45; m_columns[4] = 85;
     m_columns[6] = 116; m_columns[7] = 133; m_columns[5] = 196;
     m_columns[10] = 7; m_columns[11] = 181;
-    for (int i = 0; i < 10; ++i) m_expanded.reset(i);
+    for (int i = 0; i <= player_limits::MaxSquadCount; ++i) m_expanded.reset(i);   // [CHOSEN] retail < 10
     m_selectedPlayers.clear();
     m_excludedPlayers.clear();
     m_invitePlayers.clear();
@@ -307,7 +308,7 @@ void HudSquad::setVisible(bool visible)
             m_playerId = player->getId();
             m_isInSquad = m_squadId > 0;
             if (visible != m_visible) {
-                const int squad = m_squadId < 0 ? 0 : (m_squadId > 9 ? 9 : m_squadId);
+                const int squad = m_squadId < 0 ? 0 : (m_squadId > player_limits::MaxSquadCount ? player_limits::MaxSquadCount : m_squadId);
                 m_expanded.set(squad);
                 scrollToSquad();
             }
@@ -431,7 +432,7 @@ void HudSquad::refreshRows(int team)
         fillCommanderRows(team);
     if (m_squadId <= 0 && !m_isCommander)                                       // +94 / +9D
         paintCreateRow(team);
-    for (int squad = 1; squad < 10; ++squad)
+    for (int squad = 1; squad <= player_limits::MaxSquadCount; ++squad)
         fillSquadRows(m_sortByScore                                             // +88
                 ? world::playerManager->getPlayersInSquadSortedByScore(team, squad)   // PE +0x58
                 : world::playerManager->getPlayersInSquadSortedByRank(team, squad),   // PE +0x5C
@@ -608,7 +609,7 @@ void HudSquad::paintSquadRow(int team, int squad, int memberCount)
         buttonText = hudManager->getLocalizedString(
             std::string("HUD_TEXT_MENU_SPAWN_SQUAD_LEAVE"));                   // 78FDDF, copy-assigned
     meme::TextureHandle arrow = m_textures[0];                                  // +14 button_upp
-    const int bit = squad < 0 ? 0 : (squad > 9 ? 9 : squad);
+    const int bit = squad < 0 ? 0 : (squad > player_limits::MaxSquadCount ? player_limits::MaxSquadCount : squad);
     if (!m_expanded.test(static_cast<std::size_t>(bit)))                       // _Xran 78FE1F unreachable
         arrow = m_textures[1];                                                  // +18 button_down
     m_memberList->appendImageCell0x7c8300(0, m_textures[7], 15.0f, 15.0f,     // iconframe
@@ -661,7 +662,9 @@ void HudSquad::paintPlayerRow(world::IPlayer* player, int)
     if (!vehicleIcon)
         vehicleIcon = m_textures[2];                                            // empty.tga
     meme::TextureHandle leaderIcon;
-    if (player->getIsSquadLeader()) {                                           // PE +0x138
+    if (player->getIsSquadLeader() && player->getSquadId() >= 10) {             // [CHOSEN, not recovered]
+        leaderIcon = m_textures[2];             // squads 10..15: no retail icon or cache slot (empty.tga)
+    } else if (player->getIsSquadLeader()) {                                    // PE +0x138
         const int squad = player->getSquadId();                                 // read once
         if (!m_squadIcons[squad])                                               // unbounded
             m_squadIcons[squad] = m_system->loadTexture(
@@ -871,7 +874,7 @@ void HudSquad::fillSquadRows(const std::list<world::IPlayer*>& members, int team
     if (count == 0)
         return;
     paintSquadRow(team, squad, static_cast<int>(count));
-    const int bit = squad < 0 ? 0 : (squad > 9 ? 9 : squad);
+    const int bit = squad < 0 ? 0 : (squad > player_limits::MaxSquadCount ? player_limits::MaxSquadCount : squad);
     if (!m_expanded.test(static_cast<std::size_t>(bit)))                       // +A4
         return;
     paintPlayerRow(world::playerManager->getPlayerFromId(
@@ -935,7 +938,7 @@ void HudSquad::refreshCreateTag(bool resetLocked)
 // BF2.exe 0x0078F0E0
 std::string HudSquad::getAvailableSquadName(int team, unsigned int index)
 {
-    for (int squad = 0; squad < 10; ++squad) {
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
         if (world::playerManager->getNrOfPlayersInSquad(team, squad) > 0) {
             ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(team, squad);
             if (info && defaultSquadNames[index] == info->getSquadName()) {
@@ -1053,7 +1056,7 @@ void HudSquad::toggleSquadPrivate()
 // BF2.exe 0x00790EF0
 void HudSquad::toggleSquadExpanded(int squad)
 {
-    const int bit = squad < 0 ? 0 : (squad > 9 ? 9 : squad);
+    const int bit = squad < 0 ? 0 : (squad > player_limits::MaxSquadCount ? player_limits::MaxSquadCount : squad);
     setSquadExpanded(squad, !m_expanded.test(static_cast<std::size_t>(bit)));  // +A4, 78FA60
 }
 

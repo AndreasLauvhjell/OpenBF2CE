@@ -5,6 +5,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Animation/BoneAnimation/ProneTransitionFix.h"
+#include "../../Animation/BoneAnimation/ZoomSpringGuard.h"
 
 namespace dice {
 namespace hfe {
@@ -27,6 +28,14 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.anim.proneTransitionFix", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("anim.proneTransitionFix", bool, true,
                               ::dice::anim::prone_transition::enabled(),
                               ::dice::anim::prone_transition::setEnabled, kAnimConsoleTag)
+#endif
+
+// 0/1: the zoomed weapon spring's weight stays within range (1, default) or is the retail formula (0).
+// Client only: the weight is a view effect of the local player.
+#if !DEDICATED
+BF2_CONSOLE_PROPERTY_FN_NAMED("zoom.safeSpring", bool, true,
+                              ::dice::anim::zoom_spring::enabled(),
+                              ::dice::anim::zoom_spring::setEnabled, kAnimConsoleTag)
 #endif
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

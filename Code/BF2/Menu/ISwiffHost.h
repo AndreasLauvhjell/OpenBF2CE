@@ -604,6 +604,10 @@ struct ISwiffHost : public IBase
     virtual float getServerInfoCoopBotDifficulty() = 0;                             // 235 +0x3AC  0x489380  read as float [UNRESOLVED] width
     virtual bool checkGameConnected() = 0;                                          // 236 +0x3B0  0x4870F0  game->queryInterface(120002)
     virtual bool loadRanks() = 0;                                                   // 237 +0x3B4  0x487820  ranks.con, once
+    // [CHOSEN, not recovered] Appended after the shipped slots: the menu's openbf2.* settings.
+    // The names and the file they are stored in: Game/Main/ClientSettingsFile.h.
+    virtual std::string getOpenBF2Setting(const std::string& name) = 0;
+    virtual bool setOpenBF2Setting(const std::string& name, const std::string& value) = 0;
 };
 
 } // namespace ui

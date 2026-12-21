@@ -36,6 +36,7 @@
 #include "AIPathfinding.h"                          // step 21, and clear
 #include "AIRandom.h"                               // step 22, and clear
 #include "AISettings.h"                              // step 9
+#include "BotProfileManager.h"                       // [CHOSEN] init and clear
 #include "BFPathfindingCourier.h"                    // step 5
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"                        // step 14
 #include "StrategyManager.h"                         // step 19, and clear
@@ -241,6 +242,13 @@ bool BF2AI::init()
     (void)communicationHub;
 
 
+    // [CHOSEN, not recovered] Bot profiles (BotProfileManager.h). It publishes itself in m_instance;
+    // the bot commander finds its wishes in the class manager.
+    BotProfileManager* botProfiles = new BotProfileManager();
+    checkPointer(botProfiles);
+    classManager->registerSimpleSingleton(std::string(kOpenBf2BotCommanderWishName),
+                                          static_cast<IOpenBf2BotCommanderWish*>(botProfiles));
+
     // Refresh cached pointers after all subsystems have registered.
     AISingletonServer::updateStaticMethods();
 
@@ -359,6 +367,11 @@ bool BF2AI::clear()
     // Deletes the weapon-info pool and clears the matching manager singleton.
     if (WeaponInfoManager::m_instance)
         delete WeaponInfoManager::m_instance;
+
+    // [CHOSEN, not recovered] Bot profiles end with the AI settings they read.
+    if (BotProfileManager::m_instance)
+        classManager->unregisterSimpleSingleton(std::string(kOpenBf2BotCommanderWishName));
+    delete BotProfileManager::m_instance;
 
     // Settings is destroyed after the pools and before the engine-side singleton teardown.
     if (CommonSingletonServer::m_iaiSettings)

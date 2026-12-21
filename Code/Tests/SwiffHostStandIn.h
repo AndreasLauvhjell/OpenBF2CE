@@ -251,5 +251,7 @@ struct SwiffHostStandIn : dice::hfe::ui::ISwiffHost
     float getServerInfoCoopBotDifficulty() override { std::abort(); }
     bool checkGameConnected() override { std::abort(); }
     bool loadRanks() override { std::abort(); }
+    std::string getOpenBF2Setting(const std::string&) override { std::abort(); }
+    bool setOpenBF2Setting(const std::string&, const std::string&) override { std::abort(); }
 };
 #endif

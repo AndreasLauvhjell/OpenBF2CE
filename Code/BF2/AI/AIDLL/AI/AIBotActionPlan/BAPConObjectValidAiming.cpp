@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "BAPConObjectValidAiming.h"
+#include "../../../../Core/TempPortholeAiLog.h"   // [TEMP] porthole log
 
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
@@ -63,6 +64,11 @@ bool BAPConObjectValidAiming::evaluate(Bot* bot)
     if (aimed) {
         const unsigned int handle = m_shooter == 0xFFFFFFFFu ? bot->getCurrentEquipment() : m_shooter;
         valid = bapinline::info(handle)->getControlInfo()->validateCameraDirection(dir);
+    }
+    if (Information* const own = bapinline::info(bot->getCurrentEquipment())) {   // [TEMP] porthole log
+        tempporthole::aimAnswer(bot->getBotId(), own->getName(), 0, valid);
+        tempporthole::aimSample(bot->getBotId(), own->getName(), own->getTransformation().m, dir.x, dir.y,
+                                dir.z, aimed, valid);
     }
     if (m_trackStaticAttack) {
         BotMain* main = static_cast<BotMain*>(bot);
@@ -138,7 +144,9 @@ bool BAPConObjectValidAiming::internalAiming(Bot* bot, Vec3& dir)
     Vec3 solution = bapinline::vec3(0.0f, 0.0f, 0.0f);
     Vec3 solutionTarget = bapinline::vec3(0.0f, 0.0f, 0.0f);
     const bool indirect = weapon->getIndirect();
-    return m_aimer.getFiringDirection(bapinline::gameTime() + 0.1, 0.5f, indirect, solution, solutionTarget, 0);
+    const bool solved =
+        m_aimer.getFiringDirection(bapinline::gameTime() + 0.1, 0.5f, indirect, solution, solutionTarget, 0);
+    return solved;
 }
 
 // ELF 0x1F0D60

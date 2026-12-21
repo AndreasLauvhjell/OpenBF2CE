@@ -19,6 +19,7 @@
 
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AIMain.h"
+#include "../Main/BotLadderTest.h"          // [CHOSEN] openbf2.sv.ai.bot.ladderTest
 #include "../AIStrategic/SAI.h"
 #include "BotMemory.h"
 #include "BotNavigation.h"
@@ -31,6 +32,9 @@
 #include "BotSubObjects.h"
 #include "../AIBotBehaviour/BotBehaviour.h"
 #include "UrgencyMerger.h"
+#include "BotSpinLog.h"                 // [TEMP] openbf2.sv.ai.bot.spinLog
+#include "BotLookLog.h"                 // [TEMP] openbf2.sv.ai.bot.lookLog
+#include "BotNavLog.h"                 // [TEMP] openbf2.sv.ai.bot.navLog
 #include "../AIUtils/checkPointer.h"
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/Information.h"      // updatePlayerAction: the equipment's mobile plug-in
@@ -623,6 +627,8 @@ void BotMain::planExecution(const double& slice)
         {
             behaviour->getPattern()->forceInitiated(this);
             m_activePlan = behaviour->generatePlan(this);
+            navlog::planGenerated(this, behaviour->getIndex(), m_activePlan != 0,
+                                  m_activePlan != 0 || behaviour->getPattern()->isInitiated(this), false);   // [TEMP] navigation log
             if (m_activePlan)
             {
                 m_activePlan->mpOwner = this;
@@ -669,6 +675,9 @@ void BotMain::planExecution(const double& slice)
             m_playerInput->setInput(io::PIWeaponSelect9, 1.0f);
     }
     pollRequestedSoldierPose();
+    spinlog::update(this);   // [TEMP] spin log: read only
+    looklog::update(this);   // [TEMP] look log: read only
+    navlog::update(this);    // [TEMP] navigation log: read only
     (void)slice;
 }
 
@@ -745,6 +754,20 @@ int BotMain::decisionMaking(const double& slice)
             IAIMain::m_instance->getSAI(m_side)->setBotHasChangedEquipment(m_botId);
         }
         m_checkVehicle = false;
+    }
+
+    // [CHOSEN, not recovered] A bot held by the ladder test (BotLadderTest.cpp) makes no plan; the
+    // vehicle bookkeeping above still runs.
+    if (laddertest::isDriving(m_botId))
+    {
+        if (m_activePlan)
+        {
+            delete m_activePlan;
+            m_activePlan = 0;
+            m_planInvalid = true;
+            m_sensingAgent->setOverride(false);
+        }
+        return 0;
     }
 
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
@@ -871,6 +894,7 @@ int BotMain::decisionMaking(const double& slice)
     BotBehaviour* const chosen = static_cast<BotBehaviour*>(merger->getChosenGenerator());
     // Shipped defect: the selected behaviour is used without a null check.
     m_memory->m_int0 = chosen->getIndex();
+    spinlog::decided(this, static_cast<unsigned int>(m_memory->m_int0));   // [TEMP] spin log: read only
     m_memory->m_double16 = timer->getGameTime();
     if (m_activePlan)
     {
@@ -888,6 +912,8 @@ int BotMain::decisionMaking(const double& slice)
     if (lastBehaviour != static_cast<int>(chosen->getIndex()))
         m_sensingAgent->clearPlanTargetInformation();
     BotScript* const plan = chosen->generatePlan(this);
+    navlog::planGenerated(this, chosen->getIndex(), plan != 0,
+                          plan != 0 || chosen->getPattern()->isInitiated(this), true);   // [TEMP] navigation log
     if (m_activePlan != plan)
     {
         if (m_activePlan)

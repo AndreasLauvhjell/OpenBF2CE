@@ -16,13 +16,95 @@
 #include <cstdio>
 #include <cstdlib>
 #include <new>
-#include <algorithm>                    // HUD cost probe
-#include <map>                          // HUD cost probe
-#include <vector>                       // HUD cost probe
-#include <string>                       // HUD cost probe
+#include <algorithm>                    // [TEMP] HUD cost probe
+#include <map>                          // [TEMP] HUD cost probe
+#include <vector>                       // [TEMP] HUD cost probe
+#include <string>                       // [TEMP] HUD cost probe
 #include <unordered_map>                // Q2 double-paint detector
 #include <chrono>                       // Q2 double-paint detector
+#include "../../Core/FrameTiming.h"     // [TEMP] HUD cost probe (last include: windows.h)
 namespace dice { namespace meme {
+#if BF2_FRAME_TIMING_ENABLED
+namespace {
+// [TEMP] [CHOSEN, not recovered] HUD cost probe per node: quads submitted and time spent in each
+// node's own paintSelf (children excluded), summed per report interval and written to the frame
+// timing log under openbf2.debug.log. [RETIRE-WHEN: hud-perf-measured] test tree only.
+struct HudNodeProbe
+{
+    const char* type;
+    long long   quads;
+    long long   ticks;
+    long long   paints;
+};
+std::map<const void*, HudNodeProbe>& hudNodeProbes()
+{
+    static std::map<const void*, HudNodeProbe> probes;
+    return probes;
+}
+unsigned g_hudProbeSeq = 0;
+unsigned g_hudProbeFrames = 0;       // System::paint passes since the last dump
+
+void hudProbeDump(::dice::hfe::frametiming::Table* t)
+{
+    std::map<const void*, HudNodeProbe>& probes = hudNodeProbes();
+    if (t->log && g_hudProbeFrames && ::dice::hfe::templog::enabled())
+    {
+        const double perFrame = 1.0 / g_hudProbeFrames;
+        const double toMs = 1000.0 / static_cast<double>(t->frequency) * perFrame;
+        // Per type: instances painted, quads and ms per frame.
+        std::map<std::string, HudNodeProbe> byType;
+        std::vector<std::pair<long long, const void*> > byQuads;
+        for (std::map<const void*, HudNodeProbe>::const_iterator it = probes.begin(); it != probes.end(); ++it)
+        {
+            HudNodeProbe& sum = byType[it->second.type ? it->second.type : "?"];
+            sum.quads  += it->second.quads;
+            sum.ticks  += it->second.ticks;
+            sum.paints += 1;
+            byQuads.push_back(std::make_pair(it->second.quads, it->first));
+        }
+        std::fprintf(t->log, "[TEMP hudnode] frames %u nodes %u\n", g_hudProbeFrames,
+                     static_cast<unsigned>(probes.size()));
+        for (std::map<std::string, HudNodeProbe>::const_iterator it = byType.begin(); it != byType.end(); ++it)
+        {
+            if (it->second.quads == 0 && it->second.ticks * toMs < 0.005)
+                continue;
+            std::fprintf(t->log, "[TEMP hudnode] type %-40s nodes %4lld quads %8.1f ms %.3f\n",
+                         it->first.c_str(), it->second.paints, it->second.quads * perFrame,
+                         it->second.ticks * toMs);
+        }
+        std::sort(byQuads.begin(), byQuads.end());
+        int shown = 0;
+        for (std::vector<std::pair<long long, const void*> >::reverse_iterator it = byQuads.rbegin();
+             it != byQuads.rend() && shown < 12 && it->first > 0; ++it, ++shown)
+        {
+            const HudNodeProbe& p = probes[it->second];
+            std::fprintf(t->log, "[TEMP hudnode] top %p %-40s quads %8.1f ms %.3f paints %.2f\n",
+                         it->second, p.type ? p.type : "?", p.quads * perFrame, p.ticks * toMs,
+                         p.paints * perFrame);
+        }
+        std::fflush(t->log);
+    }
+    probes.clear();
+    g_hudProbeFrames = 0;
+}
+}
+#endif
+// [TEMP] HUD cost probe: called by System::paint once per paint pass; dumps the per-node table
+// after each frame-timing report.
+void hudProbeFrame()
+{
+#if BF2_FRAME_TIMING_ENABLED
+    ::dice::hfe::frametiming::Table* const t = ::dice::hfe::frametiming::activeTable();
+    if (!t || !::dice::hfe::templog::enabled())
+        return;
+    if (t->reportSeq != g_hudProbeSeq)
+    {
+        g_hudProbeSeq = t->reportSeq;
+        hudProbeDump(t);
+    }
+    ++g_hudProbeFrames;
+#endif
+}
 namespace {
 // PE descriptor table94A0CC, static counterA39768, storageA3976C. Metadata
 // publication does not add the unknown Node+84/+88 virtual declarations.
@@ -110,6 +192,26 @@ void Node::visitChildren(System* system, NodeState* state, const Rect* rect, Nod
 void Node::paint(System* system, const NodeState* state, const Rect* rect,
                  const Rect* clip, RenderContext* context)
 {
+#if BF2_FRAME_TIMING_ENABLED
+    // [TEMP] HUD cost probe: charge this node's own paintSelf (quads and time) to it.
+    ::dice::hfe::frametiming::Table* const t = ::dice::hfe::frametiming::activeTable();
+    if (t && ::dice::hfe::templog::enabled())
+    {
+        const long long quads0 = t->probe[::dice::hfe::frametiming::PrQdSubmit];
+        const long long start  = ::dice::hfe::frametiming::now();
+        paintSelf(system, state, rect, clip, context);
+        HudNodeProbe& p = hudNodeProbes()[this];
+        if (!p.type)
+        {
+            TypeDescriptor* const type = getType();
+            p.type = type ? type->getShortName() : "?";
+        }
+        p.ticks  += ::dice::hfe::frametiming::now() - start;
+        p.quads  += t->probe[::dice::hfe::frametiming::PrQdSubmit] - quads0;
+        p.paints += 1;
+    }
+    else
+#endif
     paintSelf(system, state, rect, clip, context);
     if (m_next) m_next->paint(system, state, rect, clip, context);
 }

@@ -62,6 +62,7 @@
 #include "../AIPlanInterpreter/BotScriptDebugger.h"
 #include "../AIUtils/checkPointer.h"
 #include "../Main/AISettingsInterfaces.h"
+#include "../Main/BotProfileManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
 #include "WeaponChoice.h"
@@ -421,7 +422,7 @@ BAPStatement* BBPHeliFire3d::createMobileLessAttackPlan(Bot* bot, BBPHeliFire3d:
     }
     if (shots != 0)
     {
-        const float skill = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill();
+        const float skill = BotProfileManager::botSkill(bot);   // [CHOSEN] profile skill, else global
         shots = static_cast<int>(shots * (1.0f - (1.0f - skill) * 0.8f));
         ready->addCondition(checkPointer(new BAPConTime(60.0f / shots, false, false, true)));
     }

@@ -25,6 +25,7 @@
 #include "../../../Game/Objects/Projectiles/GenericProjectile.h"   // IProjectileObject's implementor
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../AIDLL/AI/AIKnowledge/AIMineManager.h"                 // minePlaced +0x18 / mineRemoved +0x14
+#include "../../../Game/Objects/Weapons/BotTvMissile.h"                // [CHOSEN] personal mod: bot TV missiles
 #include <string>
 
 namespace dice {
@@ -317,9 +318,13 @@ void BFCollisionHandler::handleProjectileFire(world::IProjectileObject* projecti
 // The handler goes through checkPointer (a null one is logged, then called, as shipped).
 // `amount` and `at` are not read.
 // BF2.exe 0x00820680; ELF 0x083FE410. All refusal paths and strength/weapon-index arguments agree.
-void BFCollisionHandler::handleProjectileDamage(world::IObject* target, float /*amount*/, int type,
+void BFCollisionHandler::handleProjectileDamage(world::IObject* target, float amount, int type,
                                                 unsigned int id, Vec3 /*at*/)
 {
+    // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): damage dealt by a bot's TV
+    // missile, for the [tvbot] impact line. No effect on the retail body below.
+    if (world::bottv::settingsBlock())
+        world::bottv::noteDamage(target, amount, type, id);
     if (id == static_cast<unsigned int>(-1))
         return;
     world::IObjectTemplate* const objectTemplate = world::objectTemplateManager->getTemplate(id);   // +0x60

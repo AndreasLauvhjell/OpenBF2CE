@@ -261,6 +261,8 @@ public:
     float getServerInfoCoopBotDifficulty() override;
     bool checkGameConnected() override;
     bool loadRanks() override;
+    std::string getOpenBF2Setting(const std::string& name) override;              // [CHOSEN, not recovered]
+    bool setOpenBF2Setting(const std::string& name, const std::string& value) override;
 
 private:
     // a stats key that is a time, as a date through formatDate, or "-" when zero.

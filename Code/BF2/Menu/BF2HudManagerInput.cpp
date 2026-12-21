@@ -6,6 +6,7 @@
 // PE752B00 and its helpers read. Filters stay separate.
 #include "BF2HudManager.h"
 #include "HudWidescreen.h"
+#include "HudFreeAimRose.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
@@ -257,12 +258,16 @@ void BF2HudManager::movePointer(float x, float y)
         bounds.height = m_field204;
         bounds.x = centeredInputOrigin(m_field208, ref2System->getWidth());
         bounds.y = centeredInputOrigin(m_field20c, ref2System->getHeight());
+        bounds.x += freeaimrose::shiftX();    // [CHOSEN, not recovered] free aim comm rose
+        bounds.y += freeaimrose::shiftY();
         sensitivity = m_field17c;
     } else if (getMode() == 6) {
         bounds.width = m_field218;
         bounds.height = m_field21c;
         bounds.x = centeredInputOrigin(m_field220, ref2System->getWidth());
         bounds.y = centeredInputOrigin(m_field224, ref2System->getHeight());
+        bounds.x += freeaimrose::shiftX();    // [CHOSEN, not recovered] free aim comm rose
+        bounds.y += freeaimrose::shiftY();
         sensitivity = m_field17c;
     }
     float* position = ref2System->getPointerPosition();

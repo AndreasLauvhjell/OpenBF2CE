@@ -18,6 +18,8 @@
 #include <cstdio>                            // sprintf - autoCompletion pastes the argument match
 #include <cctype>                            // tolower - autoCompletion's common-prefix loop
 #include <cstdlib>
+#include <set>                               // autoCompletion's group list
+#include "../../Core/TempConsoleTabLog.h"    // [TEMP] console Tab log
 
 
 // run() executes scripts in a nested scope; include() executes in the caller's scope and access level.
@@ -96,6 +98,8 @@ namespace {
 unsigned char g_outputTag = kNoOutputTag;
 bool (*g_outputLineHidden)(unsigned char) = 0;
 std::map<const OldConsole*, std::deque<unsigned char> > g_outputLineTags;
+// Lines trimmed from the front so far: keeps a stored line in the same row colour when history is full.
+std::map<const OldConsole*, unsigned int> g_outputLinesEvicted;
 
 bool outputLineHidden(const OldConsole* console, std::size_t index)
 {
@@ -142,13 +146,112 @@ bool isConsoleErrorResult(const std::string& result)
         "Unknown object or method!", "Unauthorised method!", "Method is not active!",
         "Property is only readable!", "Property is only setable!",
         "Properties only takes one argument!", "Too few arguments", "Too many arguments",
-        "Unknown variable ", "Unknown constant ", "no closing '\"'!", "Error:" };
+        "Unknown variable ", "Unknown constant ", "no closing '\"'!", "Error:",
+        "unknown command: " };
     for (std::size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i)
         if (result.compare(0, std::strlen(prefixes[i]), prefixes[i]) == 0)
             return true;
     return false;
 }
 void setOutputLineFilter(bool (*hidden)(unsigned char)) { g_outputLineHidden = hidden; }
+
+namespace {
+bool g_tabFirstStructOnly = false;   // openbf2.console.TABfirststructonly
+} // anonymous namespace
+void setTabFirstStructOnly(bool on)
+{
+    g_tabFirstStructOnly = on;
+    if (tempconsoletab::on())                                                   // [TEMP]
+        tempconsoletab::write("set TABfirststructonly=%d", on ? 1 : 0);
+}
+bool tabFirstStructOnly() { return g_tabFirstStructOnly; }
+
+namespace {
+bool g_didYouMean = true;            // openbf2.console.didYouMean
+bool g_blueHelp   = true;            // openbf2.console.blueHelp
+} // anonymous namespace
+void setDidYouMean(bool on)
+{
+    g_didYouMean = on;
+    if (tempconsoletab::on())                                                   // [TEMP]
+        tempconsoletab::write("set didYouMean=%d", on ? 1 : 0);
+}
+bool didYouMean() { return g_didYouMean; }
+void setBlueHelp(bool on)
+{
+    g_blueHelp = on;
+    if (tempconsoletab::on())                                                   // [TEMP]
+        tempconsoletab::write("set blueHelp=%d", on ? 1 : 0);
+}
+bool blueHelp() { return g_blueHelp; }
+unsigned char helpOutputTag() { return g_blueHelp ? kHelpOutputTag : kNoOutputTag; }
+
+namespace {
+bool g_rowColours = true;            // openbf2.console.rowColours
+// 0xRRGGBB per ConsoleColourId; kFontColour = the font's own.
+const unsigned int kFontColour = 0xFF000000u;
+unsigned int g_consoleColours[kConsoleColourCount] = {
+    kFontColour,        // text1
+    0x7A3E00u,          // text2: brown
+    0x2878DCu,          // help1: info blue
+    0x0A3C78u,          // help2: dark blue
+    0xFF5050u,          // error: light red
+    0x00A08Cu,          // suggestion: teal
+    0x2878DCu           // value: info blue
+};
+} // anonymous namespace
+void setRowColours(bool on)
+{
+    g_rowColours = on;
+    if (tempconsoletab::on())                                                   // [TEMP]
+        tempconsoletab::write("set rowColours=%d", on ? 1 : 0);
+}
+bool rowColours() { return g_rowColours; }
+
+void setConsoleColour(ConsoleColourId id, const std::string& value)
+{
+    if (tempconsoletab::on())                                                   // [TEMP]
+    {
+        static const char* const names[kConsoleColourCount] = { "textColour1", "textColour2",
+            "helpColour1", "helpColour2", "errorColour", "suggestionColour", "valueColour" };
+        tempconsoletab::write("set colour name=%s value='%s'", names[id], value.c_str());
+    }
+    if (compareIgnoreCase(value.c_str(), "default") == 0)
+    {
+        g_consoleColours[id] = kFontColour;
+        return;
+    }
+    if (value.size() != 6 || value.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+        return;
+    g_consoleColours[id] = static_cast<unsigned int>(std::strtoul(value.c_str(), 0, 16));
+}
+
+std::string consoleColourText(ConsoleColourId id)
+{
+    if (g_consoleColours[id] == kFontColour)
+        return "default";
+    char text[8];
+    std::sprintf(text, "%06X", g_consoleColours[id]);
+    return text;
+}
+
+#if !DEDICATED
+namespace {
+// The line with its colour in front, or unchanged when it uses the font's own colour.
+std::string colouredLine(const std::string& line, unsigned char tag, bool secondRow)
+{
+    const ConsoleColourId id = tag == kErrorOutputTag      ? kConsoleColourError
+                             : tag == kSuggestionOutputTag ? kConsoleColourSuggestion
+                             : tag == kValueOutputTag      ? kConsoleColourValue
+                             : tag == kHelpOutputTag
+                                   ? (secondRow ? kConsoleColourHelp2 : kConsoleColourHelp1)
+                                   : (secondRow ? kConsoleColourText2 : kConsoleColourText1);
+    if (g_consoleColours[id] == kFontColour)
+        return line;
+    return std::string(1, kConsoleColourMarker) + consoleColourText(id) + line;
+}
+} // anonymous namespace
+#endif
 
 namespace {
 std::FILE* g_outputLogFile = 0;   // openbf2.console.log sink, owned by its caller
@@ -532,6 +635,79 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
 
 // executeLine - Structure recovered.
 
+#if !DEDICATED
+namespace {
+std::string lowered(const std::string& text)
+{
+    std::string result(text);
+    for (std::string::size_type i = 0; i < result.size(); ++i)
+        result[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(result[i])));
+    return result;
+}
+
+// Every "object.method" the typed console may run whose name contains term, ignoring case.
+std::set<std::string, NoCaseStringCompare> commandsContaining(const OldConsole* console,
+                                                              const std::string& term)
+{
+    std::set<std::string, NoCaseStringCompare> hits;
+    if (!mainConsoleObjects || term.size() < 3)
+        return hits;
+    const std::string wanted = lowered(term);
+    const ConsoleObjects::ConsoleObjectList& objects = mainConsoleObjects->getConsoleObjects();
+    for (ConsoleObjects::ConsoleObjectList::const_iterator it = objects.begin(); it != objects.end(); ++it)
+    {
+        const ConsoleObject* const obj = *it;
+        if (!obj->isActive())
+            continue;
+        if (!isUnlockedInteractiveConsole(console) && (obj->getAccess() & 1) == 0)
+            continue;
+        const std::string name = std::string(obj->getObjectName()) + "." + obj->getFunctionName();
+        if (lowered(name).find(wanted) != std::string::npos)
+            hits.insert(name);
+    }
+    return hits;
+}
+
+// [CHOSEN, not recovered] openbf2.console.didYouMean: after a typed line that named no command, list
+// the commands that contain what was typed. A leading "openbf2." is not part of the search; when the
+// whole text finds nothing, the part after its last dot is tried.
+void suggestCommands(OldConsole* console, const std::string& line)
+{
+    if (!didYouMean())
+        return;
+    std::istringstream in(line);
+    std::string term;
+    in >> term;
+    if (lowered(term).compare(0, 8, "openbf2.") == 0)
+        term.erase(0, 8);
+    std::set<std::string, NoCaseStringCompare> hits = commandsContaining(console, term);
+    if (hits.empty() && term.rfind('.') != std::string::npos)
+        hits = commandsContaining(console, term.substr(term.rfind('.') + 1));
+    if (tempconsoletab::on())                                                   // [TEMP]
+        tempconsoletab::write("search term='%s' hits=%d blueHelp=%d line='%s'", term.c_str(),
+                              static_cast<int>(hits.size()), blueHelp() ? 1 : 0, line.c_str());
+    if (hits.empty())
+        return;
+
+    const std::size_t kMaxListed = 40;
+    const unsigned char savedTag = currentOutputTag();
+    setOutputTag(helpOutputTag());
+    console->output("Did you mean any of these commands?");
+    std::size_t listed = 0;
+    for (std::set<std::string, NoCaseStringCompare>::const_iterator it = hits.begin();
+         it != hits.end() && listed < kMaxListed; ++it, ++listed)
+        console->output("  " + *it);
+    if (hits.size() > listed)
+    {
+        char more[64];
+        std::sprintf(more, "  ... and %d more. Type more letters.", static_cast<int>(hits.size() - listed));
+        console->output(more);
+    }
+    setOutputTag(savedTag);
+}
+} // anonymous namespace
+#endif
+
 // Takes a whole buffer, not one line: it splits on '\n' internally, so a single call can carry an
 // entire file. Per-line buffer is 1023 bytes.
 // BF2VoipServer.dll 0x1001A200; identity only, this voice copy differs from the current implementation
@@ -601,6 +777,13 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
                     setOutputTag(isConsoleErrorResult(result) ? kErrorOutputTag : kValueOutputTag);
                     output(result);
                     setOutputTag(savedTag);
+#if !DEDICATED
+                    // Only for a line the player typed (echoed and kept in the history).
+                    if (addToHistory && outputToConsole
+                        && (result.compare(0, 25, "Unknown object or method!") == 0
+                            || result.compare(0, 17, "unknown command: ") == 0))
+                        suggestCommands(this, line);
+#endif
                 }
             }
             else
@@ -1327,6 +1510,7 @@ void OldConsole::pushOutputLine(const std::string& line)
     if (static_cast<int>(m_lines.size()) >= m_maxHistorySize)
     {
         m_lines.pop_front();                  // evict the oldest, then push - never drops the new
+        ++g_outputLinesEvicted[this];         // [CHOSEN, not recovered] row colours
         if (!tags.empty()) tags.pop_front();
     }
 
@@ -1582,6 +1766,22 @@ void OldConsole::autoCompletion()
     else
         m_autoComplPresses = 0;
 
+    // [TEMP] console Tab log: the press on entry, the result on every return.
+    struct TempTabLog
+    {
+        const char* line;
+        int listed;
+        int matches;
+        ~TempTabLog()
+        {
+            if (tempconsoletab::on())
+                tempconsoletab::write("done matches=%d listed=%d line='%s'", matches, listed, line);
+        }
+    } tempTab = { line, 0, 0 };
+    if (tempconsoletab::on())
+        tempconsoletab::write("tab press=%d TABfirststructonly=%d line='%s'", m_autoComplPresses + 1,
+                              tabFirstStructOnly() ? 1 : 0, line);
+
     // reads the previous call's m_autoComplNoDot - this call has not written it yet.
     if (m_autoComplPresses == 1 || (!m_autoComplNoDot && m_autoComplPresses == 2))
     {
@@ -1732,6 +1932,14 @@ void OldConsole::autoCompletion()
         // a method on one named object. No de-duplication: the names are already distinct. --
         const int n = static_cast<int>(command.length());
 
+#if !DEDICATED
+        // [CHOSEN, not recovered] openbf2.console.TABfirststructonly: the list shows one line per
+        // next level below the last typed dot. Matching and line completion are unchanged.
+        const bool groupList = tabFirstStructOnly() && compareIgnoreCase(object.c_str(), "openbf2") == 0;
+        const std::string::size_type levelStart = command.rfind('.') + 1;
+        std::set<std::string, NoCaseStringCompare> listedGroups;
+#endif
+
         for (ConsoleObjects::ConsoleObjectList::const_iterator it = objects.begin();
              it != objects.end(); ++it)
         {
@@ -1756,6 +1964,34 @@ void OldConsole::autoCompletion()
                 shortest = static_cast<int>(completion.length());
 
             matched.push_back(obj);
+
+#if !DEDICATED
+            if (groupList && (m_autoComplPresses == 1 || m_autoComplPresses == 2))
+            {
+                const std::string::size_type levelEnd = completion.find('.', levelStart);
+                if (levelEnd != std::string::npos)
+                {
+                    const std::string group = completion.substr(0, levelEnd + 1);
+                    if (listedGroups.insert(group).second)
+                    {
+                        output(group);
+                        ++tempTab.listed;                                       // [TEMP]
+                        if (tempconsoletab::on())
+                            tempconsoletab::write("group %s", group.c_str());
+                    }
+                    ++tempTab.matches;                                          // [TEMP]
+                    continue;                   // no signature for a group
+                }
+            }
+#endif
+
+            ++tempTab.matches;                                                  // [TEMP]
+            if (m_autoComplPresses == 1 || m_autoComplPresses == 2)             // [TEMP]
+            {
+                ++tempTab.listed;
+                if (tempconsoletab::on())
+                    tempconsoletab::write("name %s", completion.c_str());
+            }
 
             if (m_autoComplPresses == 1)
                 output(completion);
@@ -1976,7 +2212,10 @@ void OldConsole::setMaxHistorySize(int size)
     m_maxHistorySize = size;
 
     while (static_cast<int>(m_lines.size()) > m_maxHistorySize)
+    {
         m_lines.pop_front();
+        ++g_outputLinesEvicted[this];                     // [CHOSEN, not recovered] row colours
+    }
 
     // [CHOSEN, not recovered] Keep the openbf2.console.* line tags in step (drop the oldest).
     std::deque<unsigned char>& tags = g_outputLineTags[this];
@@ -2028,18 +2267,11 @@ void OldConsole::getLines(int rows, std::vector<std::string>& out) const
     {
         const std::size_t index = visible[scrollOffset + i];
 #if !DEDICATED
-        // [CHOSEN, not recovered] Error, suggestion and value lines go to the client console draw
-        // with their colour marker.
-        const unsigned char tag = outputLineTag(this, index);
-        const char marker = tag == kErrorOutputTag      ? kConsoleErrorMarker
-                          : tag == kSuggestionOutputTag ? kConsoleSuggestionMarker
-                          : tag == kValueOutputTag      ? kConsoleValueMarker
-                          : '\0';
-        if (marker != '\0')
-        {
-            out.push_back(std::string(1, marker) + m_lines[index]);
-            continue;
-        }
+        // [CHOSEN, not recovered] Coloured lines go to the client console draw with their colour.
+        const unsigned int row = g_outputLinesEvicted[this] + static_cast<unsigned int>(scrollOffset + i);
+        out.push_back(colouredLine(m_lines[index], outputLineTag(this, index),
+                                   g_rowColours && (row & 1u) != 0));
+        continue;
 #endif
         out.push_back(m_lines[index]);
     }
@@ -2091,6 +2323,33 @@ void OldConsole::editKey(unsigned char code)
             --position;
         while (position > 0 && isWordChar(line[position - 1]))
             --position;
+    }
+    else if (code == ConsoleEditDeleteLine || code == ConsoleEditDeleteSegment)
+    {
+        // [CHOSEN, not recovered] Segment: skip the dots and spaces left of the cursor, then delete
+        // back to the previous one, which stays. Line: everything, also right of the cursor.
+        int from = 0, to = length;
+        if (code == ConsoleEditDeleteSegment)
+        {
+            to = position;
+            from = position;
+            while (from > 0 && (line[from - 1] == '.' || line[from - 1] == ' '))
+                --from;
+            while (from > 0 && line[from - 1] != '.' && line[from - 1] != ' ')
+                --from;
+        }
+        const std::string before(line, static_cast<std::size_t>(length));         // [TEMP]
+        std::memmove(m_currentLineBuffer + from, m_currentLineBuffer + to,
+                     static_cast<std::size_t>(length - to + 1));
+        if (tempconsoletab::on())                                                   // [TEMP]
+            tempconsoletab::write("edit del=%s cursor=%d before='%s' after='%s'",
+                                  code == ConsoleEditDeleteSegment ? "segment" : "line", position,
+                                  before.c_str(), m_currentLineBuffer);
+        m_currentLineLength = length - (to - from);
+        setEditCursor(this, from, m_currentLineLength);
+        m_historyCursor = 0;
+        m_scrollPage    = 0;
+        return;
     }
     else if (code == ConsoleEditWordRight)
     {

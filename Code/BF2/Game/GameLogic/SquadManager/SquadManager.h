@@ -29,6 +29,14 @@ public:
     SquadManager();
     virtual ~SquadManager();
 
+protected:
+    // [CHOSEN, not recovered] max players: creates squads 0..squadCount on each team (retail 9).
+    // The server uses openbf2.sv.squadCount; ClientSquadManager always builds the maximum so the
+    // client can show any squad a server announces.
+    explicit SquadManager(int squadCount);
+
+public:
+
     // IBase, +0x00..+0x0C. All four
     virtual void  addRef();
     virtual int   getRef();

@@ -22,6 +22,8 @@
 #include "../../../Physics/HeightmapCluster.h"
 #include "../../../Physics/IPhysicsNode.h"
 #include "../IPlayer.h"
+#include "../IPlayerControlObjectTemplate.h"  // getVehicleType (stationary MG view)
+#include "../Weapons/BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] its switch
 #include "../../../Scene/Object/ObjectManager.h"      // updateCloseVehicleShake's grid query
 #include "../../../Scene/Object/ObjectPredicator.h"   // its two heavy-engine filters
 #include <cmath>
@@ -913,6 +915,24 @@ void Camera::init()
 // validation switch checks CameraTemplate support, applies the server's external/nose policy,
 // seeds Chase/Trace state as required, changes client geometry, resets FOV, and sends the local
 // vehicle notification/event tail. Unknown or disallowed modes return false rather than clamping.
+namespace {
+
+// [CHOSEN, not recovered] True for the camera of a stationary MG while the bipod switch is on.
+bool stationaryThirdPerson(IObject* camera)
+{
+    const int kStationaryMg = 9;                    // VTStationaryMG
+    if (!bipodExperimental().stationaryThirdPerson)
+        return false;
+    IObject* const root = getRootParent(camera);
+    IPlayerControlObjectTemplate* const pco = root && root->getTemplate()
+        ? static_cast<IPlayerControlObjectTemplate*>(
+              root->getTemplate()->queryInterface(IID_IPlayerControlObjectTemplate))
+        : 0;
+    return pco && pco->getVehicleType() == kStationaryMg;
+}
+
+} // anonymous namespace
+
 bool Camera::setViewMode(CameraViewMode mode, IObject* object, bool force)
 {
     int m = static_cast<int>(mode);
@@ -941,7 +961,10 @@ bool Camera::setViewMode(CameraViewMode mode, IObject* object, bool force)
         break;
 
     case 3:                                    // CVMChase
-        if (!t->getCVMChase() || !serverInfo->m_block.allowExternalViews)
+        // [CHOSEN, not recovered] openbf2.bipod.stationaryThirdPerson: a stationary MG gets
+        // the chase view its camera data turns off.
+        if ((!t->getCVMChase() && !stationaryThirdPerson(this))
+            || !serverInfo->m_block.allowExternalViews)
             return false;
         resetChaseCamera();
         break;

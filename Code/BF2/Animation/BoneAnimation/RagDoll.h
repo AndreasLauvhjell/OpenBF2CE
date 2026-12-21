@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "../../Core/WeakPtr.h"      // the parachute pin's anchor
 #include "../../Math/Vec3.h"
 #include "../../Math/Mat4.h"
 
@@ -67,6 +68,9 @@ public:
     // (1, 2, 4, 6, 7, 9) taking it backwards along the ragdoll's forward axis instead. one-shot:
     // the first force after construction latches +0x18 and later ones are ignored.
     void addForce(int bone, const hfe::Vec3& force);
+    // [CHOSEN, not recovered] The killing hit as a speed change: the bone's particle gains `speed`
+    // (m/s), its neighbours half of it. Shares addForce's one-shot latch and ragdoll_enableForce.
+    void addDeathKick(int bone, const hfe::Vec3& speed);
     // The verlet velocity (position - old position) of a bone's particle, or the shared zero.
     // Returned through a function-local static, as in the ELF.
     const hfe::Vec3& getParticleSpeed(int bone);
@@ -112,6 +116,34 @@ public:
     // The lowest of the two feet (9, 4) and the head (47).
     hfe::Vec3 getLowestVisiblePosition();
 
+    // [CHOSEN, not recovered] Holds the particle of a bone at its current place in the frame of an
+    // object, so that it follows the object while the rest of the body hangs from it. Used for a dead
+    // soldier in a parachute harness. A pin whose object is gone is dropped, and a ragdoll with pins
+    // never goes to sleep. The body never collides with the anchor's root object, also after release.
+    // releasePins scales every particle's speed by velocityKeep (1 = unchanged), for a soft landing.
+    void pinParticleToObject(int bone, hfe::world::IObject* anchor);
+    // The same with the held point given in the anchor's frame. strength 1 holds the particle on the
+    // point; less pulls it that share of the way each constraint round, which stiffens the body.
+    // slack > 0 (with strength 1) is a joint: the particle moves freely within that distance of the point.
+    void pinParticleAt(int bone, hfe::world::IObject* anchor, const hfe::Vec3& local, float strength,
+                       float slack = 0.0f);
+    // False when the ragdoll has no particle for the bone.
+    bool getParticlePosition(int bone, hfe::Vec3& position) const;
+    // Moves every particle by offset without changing its speed.
+    void moveBy(const hfe::Vec3& offset);
+    // Turns the head forward by degrees from in line with the trunk and keeps it there: the two head-to-hip
+    // distances change to the bent pose, eased in over about half a second. 0 restores them.
+    void bendNeck(float degrees);
+    // [CHOSEN, not recovered] While pins hold the body, the retail knee rule (at least 30 degrees of bend)
+    // stays off, so the leg pins alone shape the legs.
+    void holdLegs(bool held) { m_legsHeld = held; }
+    // horizontalKeep scales every particle's speed across the ground (the fall speed stays); push is
+    // added to the speed of the head and shoulders so that a body standing on its feet folds.
+    void releasePins(float horizontalKeep = 1.0f, const hfe::Vec3* push = 0);
+    // Drops only the pulls (strength below 1), with the same speed change; the holding pins stay.
+    void releasePulls(float horizontalKeep = 1.0f, const hfe::Vec3* push = 0);
+    bool hasPins() const;
+
     // Shared collision candidates for one constraint solve; cleared by restoreCollidingObjects.
     static std::vector<hfe::world::IObject*> m_objects;
 
@@ -142,6 +174,172 @@ public:
     /* +0x5D */ bool  m_isClient;
     /* +0x5E */ bool  m_firstNetState;          // ctor 1; the first readCurrentState snaps positions
     /* +0x5F */ bool  m_settled;                // set the first time a particle hits anything
+
+    // [CHOSEN, not recovered] Not part of the retail layout.
+    struct Pin
+    {
+        int m_particle;                              // index into m_particles
+        hfe::WeakPtr<hfe::world::IObject> m_anchor;
+        hfe::Vec3 m_local;                           // the held point in the anchor's frame
+        bool m_active;                               // false after release; the anchor is still ignored
+        float m_strength;                            // 1 holds, below 1 pulls
+        float m_slack;                               // free distance around the point (0 = held)
+    };
+    std::vector<Pin> m_pins;
+    float m_neckLength[2];                           // bendNeck: head to hip 1 and hip 6 when bent
+    float m_neckEase;                                // 0 = template lengths, 1 = bent lengths
+    bool m_neckBent;
+    bool m_legsHeld;
+    float constraintLength(int a, int b, float length) const;   // particle indices
+    void changeSpeed(float horizontalKeep, const hfe::Vec3* push);
+
+    // [CHOSEN, not recovered] SW_SEAT_EXIT: a crew member who dies in a seat without an exit animation
+    // is taken out of the vehicle where he sat, inside its collision mesh. For m_ignoreTime seconds
+    // of the body's steps the vehicle (any part of m_ignoreObject's root) is left out of the collision.
+    hfe::WeakPtr<hfe::world::IObject> m_ignoreObject;
+    float m_ignoreTime;
+    void ignoreObjectFor(hfe::world::IObject* object, float seconds);
+
+    // [CHOSEN, not recovered] SW_BIRTH_LIFT: how far the body has to move up to be out of the terrain
+    // and out of floors that cut through it (0 = it is clear). Call before the first step.
+    float depthUnderSurface();
+    // Moves the whole body up, position and history, so that no speed appears.
+    void liftBy(float height);
+
+    // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified] How often the shoulder limits and legCalm acted.
+    int   m_tempArmSwing, m_tempArmTwist, m_tempLegCalm;
+    float m_tempArmTwistMax, m_tempLegCalmMax;       // largest twist wanted (degrees), rise removed (m/s)
+    // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified] Knee past straight, per leg: the largest (degrees) and when.
+    float m_tempHyperMax[2], m_tempHyperAt[2], m_tempKnee2[2];
+    int   m_tempHyper5[2];                           // samples with more than 5 degrees past straight
+    float signedKneeFlex(int side);                  // [TEMP] degrees, negative = past straight
+
+    // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified] Simulated age and next speed sample of the ragdoll log.
+    float m_tempLogAge;
+    float m_tempLogNext;
+
+    // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified] What one body did, written as one "corpse" log line.
+    // Speeds in m/s over windows of 1/30 s, lengths in m, times in s after death.
+    struct TempCorpse
+    {
+        unsigned int id;
+        bool  started, done;
+        char  cause[12], weapon[48], muscle[10];
+        int   hitBone, maxMode;
+        float hitDir[3], blast, death[3];            // death velocity of the soldier
+        float start[3], lastAt, nextAt;
+        float launch, launchSide, rise, travel, travelMax;
+        float limbPeakEarly, limbPeakLate, still, low, contact, sleep;
+        int   samples, kneeWrong, kneeFold, hipOut, elbowFold, neckOut, groundChecks, underGround, tooFast, notANumber;
+        float depth, firstOffset, firstWorst;
+        int   pinned;
+        bool  fromNet;                               // took a network state: a joined client's body
+        // round 2: the "corpsex" line
+        float firstAge;                              // age at the first network state (-1 = none)
+        int   stale;                                 // first state over 3 m away: started at an old place
+        int   netStates;
+        float lastNetAt, netGapMax, netGapSum, netErrMax;   // gaps between states, later state errors
+        float handover;                              // age when the body left client mode (-1 = never)
+        int   wakeMove, wakeObject;
+        float lastWakeAt;
+        char  lastWake[8];
+        char  forceKind[6];                          // "force" (addForce) or "kick" (addDeathKick)
+        int   forceBone, forceSteps, steps;
+        float forceLen, forceAge;
+        float stepV[10], stepVy[10], stepLast[3];    // mass centre speed of the first 10 steps
+        const void* soldier;
+        int   attacker, damageType, hitMaterial, groundMaterial;
+        char  vehicle[40];
+        float hitPlace, collisionHeight, hitPoints, water;
+        // round 3: the blastOnce and seatExit fixes
+        int   blastOnce;                             // 1 = the blastOnce check ran for this death
+        float blastRemoved;                          // speed taken away along the blast (m/s)
+        float seatExit;                              // seconds the own vehicle is left out of collision
+        int   seatSkips;                             // collision objects dropped for that
+        float seatSkipLastAt;                        // body age at the last drop (-1 = none)
+    };
+    // What the soldier's armor and physics hold at death, besides the hit (round 2).
+    struct TempDeathExtra
+    {
+        const void* soldier;
+        int   attacker;                              // 0 none, 1 another player, 2 the soldier's own player
+        int   damageType, hitMaterial, groundMaterial;
+        const char* vehicle;
+        float hitPlace, collisionHeight, hitPoints, water;
+        int   blastOnce;
+        float blastRemoved, seatExit;
+    };
+    TempCorpse m_tempCorpse;
+    std::vector<hfe::Vec3> m_tempLast;               // particle positions at the last window
+    // Called by the soldier with what is known about the death; the cause is named from it.
+    void tempLogDeath(const char* weapon, int hitBone, const hfe::Vec3& hitDirection, const hfe::Vec3& blast,
+                      bool runOver, bool inVehicle, const hfe::Vec3& velocity, const TempDeathExtra& extra);
+
+    // [CHOSEN, not recovered] The length of the step being solved, and of the last one integrated
+    // (0 = none yet). Used by the anatomical limits and the step rescale.
+    float m_solveStep;
+    float m_lastStep;
+    float m_age;                                 // simulated seconds since reset
+    unsigned int m_touching;                     // particles with a contact this step, as bits
+
+    // [CHOSEN, not recovered] Step 3: every particle's place in the body frame at death (hips for
+    // the legs, shoulders for arms and head), the age of the muscle fade, and false once the death
+    // has no muscle (head hit, blast, hung body).
+    std::vector<hfe::Vec3> m_startShape;
+    float m_muscleAge;
+    bool m_muscleOn;
+    // SW_MUSCLE_HEAD_ONLY: false when a force on the head is only a placeholder (no hit direction or
+    // an unknown hit bone). The soldier sets it before the death force; true otherwise.
+    bool m_headHit;
+
+private:
+    void applyPins();
+    // [CHOSEN, not recovered] SW_POSE_FIT, before the first step (see the .cpp).
+    void fitStartPose();
+    // [CHOSEN, not recovered] SW_LEG_CALM, after the step is solved.
+    void applyLegCalm(float step);
+    // [CHOSEN, not recovered] Takes away part of every particle's speed relative to the body's mean.
+    void dampRelativeMotion(float step);
+    void applyLegFriction(float step);
+    void applySettle(float step);
+    bool useWorldGravity() const;
+    void tempLogMotion(float step);                // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempCorpseReset();                        // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempCorpseSample();                       // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempLogPose();                            // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempCorpseEnd(const char* end);           // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    hfe::Vec3 tempMassCentre() const;              // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempCorpseRestart();                      // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempStepSample(float step);               // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempNetState(float error, bool first);    // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+    void tempWake(const char* reason);             // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+
+    // [CHOSEN, not recovered] Step 2: directional joint limits (see the .cpp). anatomyActive is
+    // true when the switch is on and a limit may replace the retail constraints.
+    bool anatomyActive(int ragdollSwitch) const;
+    bool replacesAngle(int a, int b, int c) const;
+    float invMass(const Particle& p) const;
+    void limitSegment(Particle& tip, Particle& pivot, Particle& base, const hfe::Vec3& error, float ratio,
+                      float rate);
+    // A particle outside the trunk is moved by `error`; the trunk, as one rigid body, takes the
+    // opposite impulse at the same point. `lever` is the length the rate cap turns about.
+    void limitAgainstTrunk(Particle& limb, float lever, const hfe::Vec3& error, float stiffness, float rate);
+    void checkHipLimits();
+    void checkKneeHinges();
+    void checkElbowLimits();
+    void checkShoulderLimits();                      // SW_SHOULDER_LIMITS
+    void applyContact(Particle& p, const hfe::Vec3& normal);
+    void rescaleSpeeds(float factor);
+
+    // [CHOSEN, not recovered] Step 3.
+    bool bodyFrame(hfe::Vec3& right, hfe::Vec3& up, hfe::Vec3& forward, hfe::Vec3& hips,
+                   hfe::Vec3& shoulders) const;
+    void captureStartShape();
+    void applyMuscle(float step);
+    void endMuscle(const char* reason);
+    bool countsAsHeadHit() const;
+    bool replacesDistance(int a, int b) const;
+    void checkNeckLimit();
 };
 
 } // namespace anim

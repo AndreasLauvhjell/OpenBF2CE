@@ -105,6 +105,10 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const = 0;
     virtual void damageSeverelyDamagedVehicles() = 0;
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
+    // [CHOSEN, not recovered] Not a slot of the shipped interface; appended last so the shipped
+    // slots keep their places. True when `seat` is a porthole seat, openbf2.sv.porthole.botSightArc
+    // is on and `target` is inside the port's look limits.
+    virtual bool isInPortholeSightArc(IAIObject* seat, IAIObject* target) = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -148,6 +152,7 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const;
     virtual void damageSeverelyDamagedVehicles();
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit);
+    virtual bool isInPortholeSightArc(IAIObject* seat, IAIObject* target);   // [CHOSEN, not recovered]
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;

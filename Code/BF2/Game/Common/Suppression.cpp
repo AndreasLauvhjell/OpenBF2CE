@@ -511,6 +511,8 @@ void clientReset()
     forward(meter);
 }
 
+float clientLevelFraction() { return clientMeter().shown; }
+
 float effectScale() { return effectScaleSetting(); }
 void setEffectScale(float scale) { effectScaleSetting() = scale < 0.0f ? 0.0f : (scale > 2.0f ? 2.0f : scale); }
 

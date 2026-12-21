@@ -2,6 +2,7 @@
 // (ia-32); ELF addresses on every body.
 
 #include "BAPConObjectValidYawAiming.h"
+#include "../../../../Core/TempPortholeAiLog.h"   // [TEMP] porthole log
 
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
@@ -44,7 +45,10 @@ bool BAPConObjectValidYawAiming::evaluate(Bot* bot)
     if (!internalAiming(bot, dir))
         return false;
     const unsigned int handle = m_shooter == 0xFFFFFFFFu ? bot->getCurrentEquipment() : m_shooter;
-    return bapinline::info(handle)->getControlInfo()->validateCameraDirectionYaw(dir);
+    const bool valid = bapinline::info(handle)->getControlInfo()->validateCameraDirectionYaw(dir);
+    if (Information* const own = bapinline::info(bot->getCurrentEquipment()))   // [TEMP] porthole log
+        tempporthole::aimAnswer(bot->getBotId(), own->getName(), 2, valid);
+    return valid;
 }
 
 // ELF 0x1F1820

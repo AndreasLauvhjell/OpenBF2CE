@@ -536,7 +536,17 @@ Each entry is a heading that names the fix, followed by these fields:
   has no mixer, so the allocation is not reached there.
 - **Source:** `Code/BF2/Game/VoipClient/VoipMixer.cpp`
 
-### Server logo URLs cannot leave the logo cache
+#### Shadow edge smoothing grows with the shadow map size
+
+- **Retail behavior:** the receiver shaders smooth the shadow edge with four samples at a fixed UV offset of
+  `0.5/1024` or `1/1024` (RaCommon.fx `getShadowFactorExactOther`, SkinnedMesh.fx, StaticMesh_dx9.dfx). The offset
+  does not depend on the map size. Retail never exceeds 2048, where the offset is 1 texel.
+- **Corrected behavior:** the receiver `ShadowTrapMat` x, y and w columns are scaled by `mapSize / (2048 * softness)`.
+  The projected UV is unchanged and the fixed offset shrinks by the same factor, so the smoothing stays `softness`
+  texels at any size (`openbf2.shadows.softness`, default 1). At 2048 and softness 1 the matrices are identical to retail.
+- **Retail clients:** client-only; nothing is sent.
+
+## Server logo URLs cannot leave the logo cache
 
 - **Retail:** `ServerLogoManager::parseUrl` (`BF2.exe` `0x4C3550`) splits a logo URL at `/` and
   takes every part as a cache path component; it does not test for `..` or backslashes.
@@ -585,6 +595,39 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Menu/BF2HudManager.cpp`
 
+### Rotated nametag icons keep their shape on viewports that are not 4:3
+
+- **Retail:** `NameTagRenderer::drawIcons` (`RendDX9.dll` `0x101B1BB0`) sends the rotation of a
+  nametag icon (the player's soldier or vehicle icon, flag bit 9) as `IconRotation`. The quad is in
+  clip space, and `vsNametag_vehicleIcons` in the shipped `Nametag.fx` removes and re-applies the
+  aspect ratio around the rotation with its variable `fAspectComp = 4.0/3.0`. RendDX9 never sets
+  it: the image has no `fAspectComp` string, and its parameter registry only knows parameters with
+  a semantic (`0x1001E440` skips the others, `0x1001DD50` binds by `GetParameterBySemantic`), which
+  `fAspectComp` lacks. On any other viewport, including the 5:4 and 16:10 modes retail offers, a
+  rotated icon is stretched: at 16:9 and 90 degrees it is 1.33 times too wide and 0.75 times too
+  high. Reproduce with a 16:9 window and the 3D map icon of a soldier facing left or right.
+- **OpenBF2:** before the `nametag_vehicleIcons` technique begins, `drawIcons` sets `fAspectComp`
+  to the viewport's width / height through a new by-name setter, so the shipped shader rotates in
+  true pixels. At 4:3 the value equals the shader's own, so the result is the retail one. An effect
+  without the variable (another mod's shader) is left unchanged.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/NameTagRendererDraw.inl`, `Code/BF2/RendDX9/Effect.cpp`,
+  `Code/BF2/RendDX9/RendDX9Base.h`
+
+### Client ricochets keep the same fraction as the server's
+
+- **Retail:** `calculateCollisionType` writes a value `v`. The server passes `1 - v` to
+  `GenericProjectile::ricochet` as the retained fraction (`bf2_w32ded.exe` `0x56A530`, Linux ia-32
+  server `0x80DCD00`). The client passes `v` itself (`BF2.exe` `0x4E2140`), although the same function
+  passes `1 - v` to `penetrate`. The retained fraction scales damage and remaining lifetime, and the
+  bounce is refused below 10 % of base damage. With stock materials `v` is at most 0.15 for rifle
+  rounds, so on the client a round ends at rock or concrete, and on metal it expires far too early,
+  while the server's round bounces on and can still hit. Found by static analysis; a retail game
+  reproduction has not been run.
+- **OpenBF2:** The client passes `1 - v`.
+- **Applies to:** Client; all platforms. No ABI, protocol or file-format changes. The client's
+  projectile is not networked; the server still decides all damage.
+- **Source:** `Code/BF2/Game/GameLogic/ClientGameLogic.cpp`
 ### A mod restart refuses a mod path that carries a command-line option
 
 - **Retail:** A mod switch and a join of a server that runs another mod restart the client with a
@@ -624,20 +667,34 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms. Visual only.
 - **Source:** `Code/BF2/Game/Main/BF2FrameInterpolator.cpp`
 
-### Client ricochets keep the same fraction as the server's
+### Directional shadow crop pumps and can invert
 
-- **Retail:** `calculateCollisionType` writes a value `v`. The server passes `1 - v` to
-  `GenericProjectile::ricochet` as the retained fraction (`bf2_w32ded.exe` `0x56A530`, Linux ia-32
-  server `0x80DCD00`). The client passes `v` itself (`BF2.exe` `0x4E2140`), although the same function
-  passes `1 - v` to `penetrate`. The retained fraction scales damage and remaining lifetime, and the
-  bounce is refused below 10 % of base damage. With stock materials `v` is at most 0.15 for rifle
-  rounds, so on the client a round ends at rock or concrete, and on metal it expires far too early,
-  while the server's round bounces on and can still hit. Found by static analysis; a retail game
-  reproduction has not been run.
-- **OpenBF2:** The client passes `1 - v`.
-- **Applies to:** Client; all platforms. No ABI, protocol or file-format changes. The client's
-  projectile is not networked; the server still decides all damage.
-- **Source:** `Code/BF2/Game/GameLogic/ClientGameLogic.cpp`
+- **Retail:** The directional shadow fit crops the shadow map to the bounds of the current caster list
+  (RendDX9 `0x101626B0`, crop block after the trapezoid fit). The list changes every frame, so the crop
+  jumps between about 0.04 and 2.0 of the map in a few seconds and the shadow sharpness comes and goes
+  (client log `BF2_LOG_SHADOWFIT`, Daqing run of 2026-12-05). When all casters lie outside the fitted
+  map, the clamped bounds are inverted and the crop matrix mirrors and scales the map (logged widths of -10).
+- **OpenBF2:** An empty or inverted crop is skipped. The crop grows at once and shrinks at 0.5 clip-space
+  units per second, so every caster stays covered and the map no longer snaps. `[CHOSEN, not recovered]`
+  The shrink rate is a chosen policy. Console `openbf2.shadows.cropMode` selects 0 = retail crop,
+  1 = this steady crop, 2 = no caster crop, 3 = crop of casters within 30 m, rounded outwards to a 0.25 grid and changed
+  in whole steps. 4 = a sun-aligned orthographic map centred on the camera, snapped to whole texels (default):
+  the map no longer turns with the camera. `openbf2.shadows.mapSize` (default 4096, up to 16384) sets the map size;
+  `.distance` sets the shadow distance and the half-width of the mode 4 map.
+- **Applies to:** Client; all platforms. Render only, no network or file effect.
+- **Source:** `Code/BF2/Geom/XpLightManager.cpp` (`steadyShadowCrop`)
+
+### Driver sees the vehicle's shadow
+
+- **Retail:** The directional shadow pass flags the vehicle that the local player drives in first person
+  (RendDX9 `0x10165B5B..0x10165B99`, record byte `+0x448`). A flagged record is not drawn into the shadow
+  map (`0x10166190..0x10166265`) and the terrain skips it (`0x1018AC21`), so the driver sees no shadow of
+  the own vehicle in cockpit view, while passengers and bystanders do. In third person the shadow shows.
+- **OpenBF2:** For a BundledMesh vehicle with three subgeometries (cockpit, exterior, wreck) the flag is not set.
+  The shadow pass draws such a mesh as its exterior (`0x101066B0..0x101066C3`), so the cockpit does not shade
+  itself. `[CHOSEN, not recovered]` Console `openbf2.shadows.ownVehicle 0` restores the retail rule.
+- **Applies to:** Client; all platforms. Render only.
+- **Source:** `Code/BF2/Geom/XpLightManager.cpp` (`buildDirectionalRecord`)
 
 ## Server
 
@@ -655,6 +712,54 @@ Each entry is a heading that names the fix, followed by these fields:
   wire formats are unchanged. An unmodified client receives the same radio messages;
   bots reach the configured allowance after the configured number of messages.
 - **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`.
+
+### AI weapon radio callouts keep their sender
+
+- **Retail:** A weapon callout of a bot reaches `GameServer::radioMessage` (called from
+  `RadioGLComp::playUseMessage`, Linux ia-32 `0x08223960`), which posts the received event with
+  connection ID `0xFF` (Linux ia-32 `0x080AD3E0`, Windows dedicated `0x4432F0`). The relay copies
+  that ID into the sent event as its sender (`0x080B9660`) and judges delivery and the spam filter
+  by player 255. When a bot holds ID 255, every bot's grenade shout is heard from that bot; with
+  many throwing bots it sounds like one voice line repeating without a pause.
+- **OpenBF2:** An AI sender is relayed under its own player ID. The submission checks its blocked
+  state without counting; the relay charges an accepted message once, as for the from-player path.
+- **Applies to:** server-side AI radio submission, on every platform.
+- **Retail clients:** Radio event IDs, channels, payloads and wire formats are unchanged. The sender
+  field names the bot that spoke, a player the client already knows.
+- **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`.
+
+### Automatic radio callouts do not use the sender's radio allowance
+
+- **Retail:** A callout the game sends by itself (a message name containing `AUTO_`, for example a
+  grenade throw or a dropped medical pack) bypasses the sender's spam check at submission
+  (`RadioGLComp::playUseMessage`, Linux ia-32 `0x08223960`). The received event carries no such
+  flag, so `playerMessageEvent` counts it against the sender and refuses it when the sender is
+  blocked (Windows dedicated `0x445EC0`, Linux ia-32 `0x080AEBE4`). Ordinary use of grenades and
+  packs thereby uses up the allowance for spoken radio messages. The callouts `out_of_ammo`,
+  `recharging` and `revive` lack the prefix and are counted at submission as well.
+- **OpenBF2:** A message with `AUTO_` in its name, and `out_of_ammo`, `recharging` and `revive`,
+  are neither counted nor refused, at submission or at the relay. This includes a `revive` call a
+  player makes by hand. The server therefore no longer limits how often a client sends such a
+  message.
+- **Applies to:** radio submission on server and client, and the server relay, on every platform.
+- **Retail clients:** Nothing on the wire changes. An unmodified client receives the same events and
+  keeps its own submission checks, which still count the three callouts without `AUTO_`.
+- **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`,
+  `Code/BF2/Game/GameClient/GameClient.cpp`, `Code/BF2/Game/GameLogic/VoiceMessages.cpp`.
+
+### An empty weapon does not send its use callout
+
+- **Retail:** `GenericFireArm::requestFire` handles a request refused for ammunition with
+  `fireStop`, which re-arms the weapon's use callout, and then sends that callout in the same call
+  (Linux ia-32 `0x08250e80`, Linux amd64 `0x005e4370`, `BF2.exe` `0x005e10e0`, `bf2_w32ded.exe`
+  `0x00582b70`). Each press on an empty weapon therefore announces a use that does not happen: a
+  medic with discharged shock paddles shouts "clear" as often as the button is pressed.
+- **OpenBF2:** A request refused for ammunition for a projectile-launching fire component sends no
+  use callout. The fail callout is unchanged.
+- **Applies to:** client and server (bot callouts), on every platform.
+- **Retail clients:** Nothing on the wire changes. The server sends fewer radio events for bots. An
+  unmodified client keeps its own behaviour for its own player.
+- **Source:** `Code/BF2/Game/Objects/Weapons/GenericFireArm.cpp`.
 
 ### The dedicated server rejects ghost updates sent by a client
 
@@ -707,8 +812,43 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### Zoomed weapon spring weight stays within range
+
+- **Retail:** `Soldier::updateFirstPersonAnimations` weighs the zoomed weapon spring against the hip spring
+  with `1 - (fov - zoomFov) / (cameraFov - zoomFov)` (`BF2.exe` `0x61D8A0`: player `getFov`, camera
+  `getActiveFOV`, weapon `getZoomFactor(1)`; Linux ia-32 `0x081B3D40`, read in the same shape). `zoomFov`
+  is the weapon's `addZoomFactor`. There is no range test and no zero test. The weight is meant to run 0
+  to 1, but a hold-breath zoom (`sway.holdZoomFactor`) takes the FOV below `zoomFov`, and an
+  `addZoomFactor` next to the hip FOV makes the divisor nearly 0. Aim 1.099, hold 1.0 and hip 1.1 give a
+  weight of 100: the weapon moves about 100 times too far, vanishes and slides back. `addZoomFactor`
+  equal to the hip FOV divides by zero. Stock content does not reach this (its aim factors are 0.2 to
+  0.85 and it has no hold zoom); mod data can.
+- **OpenBF2:** an aim factor within 0.05 rad of the hip FOV is no view change: the weight is 1 while the
+  weapon is aimed. Every other weight is clamped to 0..2, so ordinary data (aim 0.9, hold 0.85 gives 1.25)
+  is unchanged. `openbf2.zoom.safeSpring 0` gives the retail formula back.
+- **Applies to:** Client; all platforms (a local view effect of the player's own weapon).
+- **Source:** `Code/BF2/Animation/BoneAnimation/ZoomSpringGuard.h`,
+  `Code/BF2/Game/Objects/Game/SoldierAnimation.cpp`, `Code/BF2/Game/Main/OpenBF2AnimConsole.cpp`
+
 ## Client and server
 
+### Getting up from prone no longer flashes the new pose
+
+- **Retail:** `AnimationSystem::setTriggerPose` leaving prone stops every bundle player and runs the
+  `fromProne` trigger (`BF2.exe` `0x007F6C90`; `bf2_w32ded.exe` `0x007199E0`; Linux ia-32 server
+  `0x08337200`). Its `proneToStill` bundle has `fadeInTime 0.1` in the soldier and weapon
+  `AnimationSystem3p.inc` files, and `BundlePlayer::resetTime` starts such a player at weight zero
+  (Linux ia-32 `0x0833D2C0`). For the first 0.1 s the destination pose, stand or crouch, shows
+  through: in third person the upper body jumps up, drops back and then plays the get-up animation.
+- **OpenBF2:** the players of the `fromProne` trigger start at full weight.
+  `openbf2.anim.proneTransitionFix 0` (dedicated server: `openbf2.sv.anim.proneTransitionFix 0`)
+  restores retail behavior.
+- **Applies to:** Client and server (the server evaluates the same skeleton for hit tests); all
+  platforms.
+- **Retail clients:** No networked state, message or timing changes. Only the pose the server uses
+  for hit tests differs, during the first 0.1 s of a get-up.
+- **Source:** `Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp`, `BundlePlayer.cpp`,
+  `ProneTransitionFix.h`, `Code/BF2/Game/Main/OpenBF2AnimConsole.cpp`
 ### Unset rope awake time is zero
 
 - **Retail:** `GrapplingHookRopeTemplate` leaves `awakeTime` unwritten at ELF `+0x1D0`
@@ -1856,6 +1996,41 @@ Each entry is a heading that names the fix, followed by these fields:
   stuck weapon until the right fire button is pressed and released again. Not run against a
   retail client.
 - **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp`
+
+### A bot with a plan lock and no plan gets a new plan
+
+- **Retail:** `BotBehaviour::generatePlan` returns the current plan while the bot's plan lock is set.
+  The lock is cleared only when a running plan ends invalid or when the bot gets new equipment. Several
+  places delete the plan without clearing it (`planExecution`'s invalid branch, `decisionMaking`,
+  death, deactivation). The bot then has no plan and cannot get one: it keeps its last inputs (runs in
+  circles) or stands still, for minutes. Evidence: Linux ia-32 `libaidll.so` `generatePlan`
+  (Ghidra `0x235c30`), `planExecution` (`0x198b90`); Windows `AIDLL_w32ded.dll` `0x101988e0`. That this
+  is what happens in the observed episodes (soldiers who just left a seat, helicopter or parachute) is
+  inferred from their logs, not yet confirmed by the lock value.
+- **OpenBF2:** a set lock with no plan is released and the behaviour makes a plan as usual. A lock with
+  a plan works as before. `openbf2.sv.ai.bot.planLockRelease` (default 1; 0 restores retail); the switch
+  is registered in the dedicated server, a local game with bots uses the default.
+- **Applies to:** Client (local bots) and server; all platforms.
+- **Retail clients:** Only the server's own bots behave differently. No packet, event or file format
+  changes. Not run against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviour/BotBehaviour.cpp`, `BotPlanLockRelease.h`,
+  `AI/AIInterface/OpenBF2AiPlanLockRelease.h`, `Game/Main/OpenBF2BotPlanLockConsole.cpp`
+
+### A bot stops steering a wire-guided rocket that has passed its target
+
+- **Retail:** while a bot's wire-guided rocket flies, `BAPWrapperLookAt::execute` takes the aim vector
+  from the rocket to the target and applies it from the bot's eye. Once the rocket has passed the
+  target the vector points back, and the bot turns round and follows the rocket until it is gone.
+  Evidence: Linux ia-32 `libaidll.so` `0x20a550` (origin = `getProjectilePosition`). That the observed
+  "one turn per rocket" comes from this is inferred from the code, not confirmed by a log.
+- **OpenBF2:** when the rocket no longer approaches the target (its velocity does not point towards
+  it), the bot aims as before the shot. `openbf2.sv.ai.bot.rocketSteerStop` (default 1; 0 restores
+  retail); the switch is registered in the dedicated server, a local game with bots uses the default.
+- **Applies to:** Client (local bots) and server; all platforms.
+- **Retail clients:** Only the server's own bots behave differently. No packet, event or file format
+  changes. Not run against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPWrapperLookAt.cpp`, `BotRocketSteerStop.h`,
+  `AI/AIInterface/OpenBF2AiRocketSteerStop.h`, `Game/Main/OpenBF2BotRocketSteerConsole.cpp`
 
 ### A bot does not climb straight back into the seat it left
 

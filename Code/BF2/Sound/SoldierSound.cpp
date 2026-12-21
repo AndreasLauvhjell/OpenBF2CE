@@ -24,6 +24,9 @@
 #include "../Game/Objects/IPlayerControlObjectTemplate.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/Base/SimpleObjectTemplate.h"
+#include "../Core/System.h"                           // [TEMP] death sound log: tick count
+#include "../Core/TempVoiceLog.h"                     // [TEMP] death sound log
+#include "../Scene/Object/PlayerManager.h"            // [TEMP] death sound log: local player
 
 namespace dice {
 namespace hfe {
@@ -173,16 +176,42 @@ bool SoldierSound::allowMovementSounds() const
 
 // BF2.exe 0x7E2CB0 / ELF 0x083F35E0: always query the occupant; damage type 1 requires
 // first-person view, while other damage types play without that gate.
+// [TEMP] [CHOSEN, not recovered] One line per death or revive sound request of the local player's
+// soldier, or of a soldier without a player. Read-only. [RETIRE-WHEN: voice-loop-diagnosed]
+namespace {
+void tempSoldierSound(const char* what, world::Soldier* soldier, ISound* sound, bool skipped,
+                      bool firstPersonOnly)
+{
+    if (!tempvoice::on())
+        return;
+    world::IPlayer* const player = soldier->getOccupingPlayer();
+    const bool local = player && world::playerManager->getLocalHumanPlayer() == player;
+    if (player && !local)
+        return;
+    tempvoice::write(tempvoice::Game, tempvoice::text(
+        "[soldier-sound] what=%s soldier=%u local=%d player=%d fpOnly=%d skipped=%d sound=%d playing=%d "
+        "tick=%d", what,
+        static_cast<unsigned int>(world::object_detail::LayoutAccess::objectId(soldier)),
+        local ? 1 : 0, player ? static_cast<int>(player->getId()) : -1, firstPersonOnly ? 1 : 0,
+        skipped ? 1 : 0, sound ? 1 : 0, sound && !skipped && sound->isPlaying() ? 1 : 0,
+        static_cast<int>(WorldPref::getTickCount())));
+}
+} // namespace
+
 void SoldierSound::die(bool firstPersonOnly)
 {
     world::IPlayer* player = m_soldier->getOccupingPlayer();
     if (firstPersonOnly)
     {
         if (!player || !player->hasFirstPersonView())
+        {
+            tempSoldierSound("die", m_soldier, m_sounds[4], true, firstPersonOnly);   // [TEMP]
             return;
+        }
     }
     if (m_sounds[4])
         m_sounds[4]->play();
+    tempSoldierSound("die", m_soldier, m_sounds[4], false, firstPersonOnly);          // [TEMP]
 }
 
 // . No gate at all - a revive is heard by everyone.
@@ -190,6 +219,7 @@ void SoldierSound::revive()
 {
     if (m_sounds[5])
         m_sounds[5]->play();
+    tempSoldierSound("revive", m_soldier, m_sounds[5], false, false);                 // [TEMP]
 }
 
 

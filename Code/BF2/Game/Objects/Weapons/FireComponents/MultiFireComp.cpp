@@ -14,6 +14,8 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../../../TempFireRateLog.h"   // [TEMP]
+#include "FireRateOverrides.h"                     // [CHOSEN, not recovered] openbf2.stats.fireRate
 #include "../../ICameraObject.h"
 #include "../../IObject.h"
 #include "../../IObjectComponent.h"
@@ -208,8 +210,15 @@ int MultiFireComp::fire(bool, int)
 
     int result = 0;
     m_fireAtTick = static_cast<unsigned int>(WorldPref::getTickCount());
-    m_fireCompleteAtTick =
-        m_fireAtTick + static_cast<unsigned int>(m_multiTemplate->getTimePerRound());
+    // Retail: m_fireCompleteAtTick = m_fireAtTick + getTimePerRound() (whole ticks).
+    // [CHOSEN, not recovered] Exact rate with a carried sub-tick remainder (ExactFireRate.h).
+    m_fireCompleteAtTick = m_exactFireRate.schedule(
+        m_fireAtTick, currentRoundsPerMinute(), m_multiTemplate->getTimePerRound());
+    // [TEMP] [RETIRE-WHEN: fire-rate-exact-verified] Check log (TempFireRateLog.h).
+    tempfirerate::shot(this, firearm(), currentRoundsPerMinute(),
+                       m_fireAtTick, m_fireCompleteAtTick);
+    // [CHOSEN, not recovered] openbf2.stats.fireRate (FireRateOverrides.h).
+    firerateoverrides::noteShot(*this, m_fireAtTick, m_fireCompleteAtTick);
     setFireState(static_cast<FireState>(2));
     m_firedProjectiles.clear();
 

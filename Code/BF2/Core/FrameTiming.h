@@ -4,11 +4,13 @@
 // like this.
 //
 // Measurement runs only while a user has asked for it: the openbf2.stats.perf overlay
-// (UserPerfGraph) or openbf2.stats.frame (UserFrameTiming, overlay plus log file). The environment
-// variable BF2_FRAME_TIMING=1 turns openbf2.stats.frame on at startup. BF2_FRAME_TIMING_LOG names
-// the log file (default: frame-timing.log in the working directory); it is opened the first time
-// openbf2.stats.frame is switched on. While nobody uses it every hook is one pointer test and one
-// flag test. The dedicated image and non-Windows builds compile every hook to nothing.
+// (UserPerfGraph), openbf2.stats.frame (UserFrameTiming, the overlay only), openbf2.stats.frame.log
+// (UserFrameLog, the log file only) or the debug breakdown openbf2.debug.stats.frame.sevent
+// (overlay plus log file). The environment variable BF2_FRAME_TIMING=1 turns the log on at startup,
+// without the overlay. BF2_FRAME_TIMING_LOG names the log file (default: frame-timing.log in the
+// working directory); it is opened the first time a log user is switched on. While nobody uses it
+// every hook is one pointer test and one flag test. The dedicated image and non-Windows builds
+// compile every hook to nothing.
 //
 // BF2.exe and RendDX9.dll are separate images, so each has its own copy of the inline statics
 // below. The first image that calls table() allocates the shared table and publishes its address
@@ -32,6 +34,7 @@
 #  include <cstdio>
 #  include <cstdlib>
 #  include <cstring>
+#  include "TempLog.h"     // [TEMP] HUD cost probe line obeys openbf2.debug.log
 #endif
 
 namespace dice {
@@ -89,15 +92,43 @@ enum Section
     SecSLocalPred,      // stepLocalPrediction + physics/response post-frame
     SecSSound,          // the sound update on the last step
     SecSSend,           // channel state, jitter summary, votes, transmit, net graph
+
+    // Nested inside SecSEvents: the start of GameClient::stepWorld, each part measured with a
+    // Scope. SecERemote is the whole remote-player loop and includes SecEFire.
+    SecEventsFirst,
+    SecEEvents = SecEventsFirst,   // eventManager->processEvents
+    SecETriggers,       // updateTriggerManager
+    SecEGameLogic,      // gameLogic->update
+    SecERemote,         // the remote-player loop: reload, sprint and fire state onto their vehicles
+    SecEFire,           // sendFireMessages inside that loop
+    SecESort,           // getPlayersSortedByScore, the list the loop walks (inside SecERemote)
+    SecEReload,         // the reload messages (10) inside the loop
+    SecESprint,         // the sprint messages (41/42) inside the loop
     SecCount
+};
+
+// Per-frame counts that go with the debug breakdowns.
+enum Counter
+{
+    CntVehiclePlayers = 0,  // players in a ghosted vehicle visited by the remote-player loop
+    CntFireMessages,        // sendFireMessages calls from that loop
+    CntReloadMessages,      // reload messages (10) from that loop
+    CntSprintMessages,      // sprint messages (41/42) from that loop
+    CntCount
 };
 
 // Who asked for measurement. Measurement runs while at least one bit is set.
 enum User
 {
     UserPerfGraph   = 1,    // openbf2.stats.perf
-    UserFrameTiming = 2     // openbf2.stats.frame (also writes the log)
+    UserFrameTiming = 2,    // openbf2.stats.frame (the overlay; writes no log)
+    UserDebugEvents = 8,    // openbf2.debug.stats.frame.sevent (also writes the log)
+    UserFrameLog    = 16,   // openbf2.stats.frame.log, or BF2_FRAME_TIMING=1 at start (the log file)
+    UserPerfLog     = 32    // openbf2.stats.perf.log (keeps the measurement running for its log)
 };
+
+// The users that write the frame-timing log.
+const unsigned kLogUsers = UserFrameLog | UserDebugEvents;
 
 // Averages of the last finished report interval (about two seconds), for on-screen display.
 struct Snapshot
@@ -113,14 +144,99 @@ struct Snapshot
     double   fenceMs;       // GPU-throttle fence wait
     double   engRenderMs;   // the part of the render lap outside Renderer::renderFrame
     double   sectionMs[SecCount];   // every section, ms per frame
+    double   perFrame[CntCount];    // every counter, per frame
     unsigned drawCalls;
     unsigned long long primitives;
+};
+
+// [TEMP] [CHOSEN, not recovered] HUD cost probe (thread "HUD render cost"): extra timers and
+// counters inside hudpnt and hudrst, written as a second "[TEMP hud]" line per report interval
+// while openbf2.debug.log is on. [RETIRE-WHEN: hud-perf-measured] test tree only, never committed.
+enum Probe
+{
+    // timers (ticks, reported as ms per frame)
+    PrQdFlushTime = 0,  // QuadDrawer::flush with a non-empty batch: lock, copy, effect, draw
+    PrMemePaint,        // Ref2System::paint as a whole (the Meme HUD tree, flushes included)
+    PrOverlayQueue,     // BF2.exe drawDiagnosticOverlays: building and queueing the openbf2.stats text
+    PrDebugTextDraw,    // DebugTextWriterManager::draw before EndScene (all queued debug text)
+    PrDebugRenderer,    // AI debug-draw event + DebugRenderer::flush
+    PrParticleEnd,      // ParticleSystemManager end-frame
+    PrDeviceEndScene,   // IDirect3DDevice9::EndScene itself
+    PrStatOverlays,     // the renderer's own statistics/frame-time/culling/state overlays
+    PrTimerCount,
+    // counters (reported per frame)
+    PrQdSubmit = PrTimerCount,  // quads submitted to the QuadDrawer
+    PrQdVerts,          // vertices drawn by QuadDrawer flushes
+    PrQdDraws,          // QuadDrawer flushes that drew
+    PrQdFlushTex,       // ... caused by a texture change in submit
+    PrQdFlushTex2,      // ... caused by a second-layer texture change
+    PrQdFlushState,     // ... caused by a blend/alpha/depth key change
+    PrQdFlushFull,      // ... caused by a full batch
+    PrQdFlushOther,     // ... called from outside submit (endPaint and other owners)
+    PrQdClipped,        // submits that took the clipping path
+    PrFontLines,        // Font::Ported text draws (one discard lock + effect each)
+    PrDebugTextLines,   // lines queued in DebugTextWriters when their manager draws
+    // [TEMP] render probe (phase 2+3): timers
+    PrOdQueryGrid,      // ObjectDrawer grid/frustum queries (updateVisible + draw)
+    PrOdSort,           // ObjectDrawer set sorts
+    PrOdOccluders,      // ObjectDrawer occluder build + occlusion cull
+    PrOdDistance,       // ObjectDrawer visual distance updates
+    PrOdDrawObjects,    // ObjectDrawer per-object draw submission (into the render queues)
+    PrRaBegin,          // RaShader::begin: technique, Begin, global parameters
+    PrRaBeginPass,      // RaShader::beginPass (D3DX pass state + shaders)
+    PrRaApplyTemplate,  // RaShader::applyTemplateParameters
+    PrRaApplyInstance,  // RaShader::applyInstanceParameters
+    PrRaPreDraw,        // state manager pre-draw apply in RaShader::draw
+    PrRaDip,            // the device DrawIndexedPrimitive in RaShader::draw
+    PrRaEnd,            // RaShader::endPass + end
+    PrMatStreams,       // material stream binding (materialApplyStreams)
+    PrOtherDraw,        // renderer DrawPrimitive/DrawIndexedPrimitive wrappers (non-Ra draws)
+    // [TEMP] render probe: counters
+    PrOdQueried,        // objects returned by the grid queries
+    PrOdDrawn,          // objects submitted by the draw loops
+    PrRaBegins,         // shader switches
+    PrRaPasses,         // passes begun
+    PrRaDraws,          // Ra draws issued
+    PrRaParams,         // effect parameters applied (D3DX Set* calls)
+    PrMatStreamsCount,  // material stream binds
+    // [TEMP] section split probe (sub-laps inside update/shadows/objects/opaque)
+    PrUpSky, PrUpWeather, PrUpUndergrowth, PrUpLights, PrUpParticles, PrUpDecals, PrUpHudPrep,
+    PrUpEnvPost,
+    PrShPrepare, PrShSelector, PrShMaps,
+    PrObClear, PrObParticles, PrObConstants, PrObDeferred,
+    PrOpZOnly, PrOpTerrainBegin, PrOpHemi, PrOpOvergrowth, PrOpWorldQueues, PrOpUndergrowth,
+    PrOpTerrainEnd, PrOpRoads, PrOpSky,
+    PrVoipUpdate,       // [TEMP] BF2VoipClient::updateClient per frame (main loop)
+    PrPunkBuster,       // [TEMP] PunkBuster client/server event pump per frame (main loop)
+    // [TEMP] mesh draw probe (static-mesh cache plan, stage 1)
+    PrMeshStatic, PrMeshBundled, PrMeshSkinned,          // ticks in each mesh type's draw slot
+    PrSmLod, PrSmParams, PrSmLights, PrSmMaterials,       // ticks inside StaticMesh::drawVanilla
+    PrMeshStaticCount, PrMeshBundledCount, PrMeshSkinnedCount,
+    PrSmStill, PrSmSameLights, PrSmStillSameLights,       // counts: unchanged transform / light list
+    // [TEMP] split probe 2: shadow maps, particle update, HUD prep, nametags
+    PrShDirCandidates, PrShDirRecords, PrShDirFollowers, PrShDirMap, PrShPoint, PrShSpot,
+    PrShFinalize,
+    PrShCandidateCount, PrShRecordCount,                  // counts: directional candidates / records
+    PrPsHousekeep, PrPsPrepare, PrPsNsa, PrPsParticles, PrPsMesh, PrPsTrail,
+    PrPsInstanceCount,                                    // count: instances in the ten buckets
+    PrHpLayout, PrHpMap, PrHpAmmo, PrHpVehicle, PrHpRef2, PrHpChat, PrHpModes, PrHpNotify,
+    PrNtUpdate, PrNtPlayers, PrNtOrders, PrNtObjects,
+    PrNtItemCount,                                        // count: nametag items in the manager
+    // [TEMP] split probe 3: directional shadow sub-steps, NametagManager::update per step
+    PrShSetup, PrShRecordLoop, PrShChildren, PrShSubmit, PrShAttach, PrShOvergrowth,
+    PrShChildCount, PrShFollowerCount, PrShOccluderDraws,  // counts
+    PrNtPre, PrNtPosition, PrNtView, PrNtFade, PrNtProject, PrNtSeats, PrNtText,
+    PrNtShownCount, PrNtRebuildCount,                     // counts
+    PrProbeCount
 };
 
 #if BF2_FRAME_TIMING_ENABLED
 
 struct Table
 {
+    long long   probe[PrProbeCount];    // [TEMP] HUD cost probe, see enum Probe
+    unsigned    reportSeq;              // [TEMP] HUD cost probe: report intervals finished
+    long long   subLast;                // [TEMP] section split probe: last sub-lap mark
     long long   frequency;
     long long   lastLap;
     long long   lastReport;
@@ -129,6 +245,7 @@ struct Table
     long long   simLast;        // GameClient::update stopwatch
     long long   simCarry;       // time simAdd charged inside the running simLap
     long long   accum[SecCount];
+    unsigned long long counts[CntCount];
     long long   maxFrame;
     unsigned    frames;
     unsigned    drawCalls;
@@ -151,6 +268,10 @@ inline void restartInterval(Table* t)
 {
     for (int i = 0; i < SecCount; ++i)
         t->accum[i] = 0;
+    for (int i = 0; i < CntCount; ++i)
+        t->counts[i] = 0;
+    for (int i = 0; i < PrProbeCount; ++i)   // [TEMP] HUD cost probe
+        t->probe[i] = 0;
     t->maxFrame   = 0;
     t->frames     = 0;
     t->drawCalls  = 0;
@@ -186,12 +307,16 @@ inline void openLog(Table* t)
             "# BF2 frame timing. Each line averages one report interval; times are ms per frame.\n"
             "# The lap columns (outside..end) add up to the frame time. The second block splits\n"
             "# render: eng (engine-side BF2Render) + update..fence add up to render. The third block\n"
-            "# splits the client sim (game->update): splayr..ssend add up to sim.\n"
+            "# splits the client sim (game->update): splayr..ssend add up to sim. The fourth block\n"
+            "# splits sevent: eevent..eremote (eremote includes efire, esort, ereload, esprint);\n"
+            "# vplayr, firemsg, reload and sprint are counts per frame.\n"
             "# draws/prims are per frame.\n"
             "#  secs frames    fps  frame    max | outside  setup lockfps  input   menu sndhud"
             "    sim python  world render console    end |    eng update   cull shadow objdrw"
             " opaque transp 1stpers  ntags hudpnt frmevt hudrst present  fence |"
-            " splayr  srecv sreplay sevent  sobj  sphys sremote scoll slpred ssound  ssend |  draws    prims\n");
+            " splayr  srecv sreplay sevent  sobj  sphys sremote scoll slpred ssound  ssend |"
+            " eevent etrigr egamel eremote  efire  esort ereload esprint vplayr firemsg reload sprint |"
+            "  draws    prims\n");
         std::fflush(t->log);
     }
 }
@@ -229,7 +354,7 @@ inline Table* table()
     n = GetEnvironmentVariableA("BF2_FRAME_TIMING", value, sizeof(value));
     if (n > 0 && n < sizeof(value) && value[0] != '0')
     {
-        t->users = UserFrameTiming;
+        t->users = UserFrameLog;      // the log only; the overlay stays off until openbf2.stats.frame 1
         openLog(t);
     }
 
@@ -260,7 +385,7 @@ inline void setUser(User user, bool on)
         restartInterval(t);
         t->snapshot.valid = false;
     }
-    if (on && user == UserFrameTiming)
+    if (on && (user & kLogUsers))
         openLog(t);
 }
 
@@ -335,7 +460,17 @@ inline void simAdd(Section section, long long start)
     t->simCarry       += d;
 }
 
-// now() while measurement runs, else 0 (pair with simAdd).
+// Charges an inner measurement (start = simStart() before it) to section without taking it out of
+// the running sim lap: for sections nested inside another measured one.
+inline void addNested(Section section, long long start)
+{
+    Table* t = activeTable();
+    if (!t || !start)
+        return;
+    t->accum[section] += now() - start;
+}
+
+// now() while measurement runs, else 0 (pair with simAdd or addNested).
 inline long long simStart()
 {
     return activeTable() ? now() : 0;
@@ -378,12 +513,14 @@ inline void endFrame()
         snap.engRenderMs = (static_cast<double>(t->accum[SecRender]) - nested) * toMs;
         for (int i = 0; i < SecCount; ++i)
             snap.sectionMs[i] = static_cast<double>(t->accum[i]) * toMs;
+        for (int i = 0; i < CntCount; ++i)
+            snap.perFrame[i] = static_cast<double>(t->counts[i]) / t->frames;
         snap.drawCalls   = t->drawCalls / t->frames;
         snap.primitives  = t->primitives / t->frames;
         snap.valid       = true;
     }
 
-    if (t->log && (t->users & UserFrameTiming))
+    if (t->log && (t->users & kLogUsers))
     {
         double lapSum = 0.0;
         for (int i = 0; i < SecLapCount; ++i)
@@ -397,16 +534,126 @@ inline void endFrame()
         for (int i = SecLapCount; i < SecSimFirst; ++i)
             std::fprintf(t->log, " %6.3f", static_cast<double>(t->accum[i]) * toMs);
         std::fprintf(t->log, " |");
-        for (int i = SecSimFirst; i < SecCount; ++i)
+        for (int i = SecSimFirst; i < SecEventsFirst; ++i)
             std::fprintf(t->log, " %6.3f", static_cast<double>(t->accum[i]) * toMs);
+        std::fprintf(t->log, " |");
+        for (int i = SecEventsFirst; i < SecCount; ++i)
+            std::fprintf(t->log, " %6.3f", static_cast<double>(t->accum[i]) * toMs);
+        for (int i = 0; i < CntCount; ++i)
+            std::fprintf(t->log, " %6.1f", static_cast<double>(t->counts[i]) / t->frames);
         std::fprintf(t->log, " | %6u %8llu\n",
                      t->drawCalls / t->frames,
                      t->primitives / t->frames);
         std::fflush(t->log);
     }
 
+    // [TEMP] HUD cost probe line, under openbf2.debug.log (the BF2.exe copy of the switch).
+    if (t->log && (t->users & UserFrameLog) && templog::enabled())
+    {
+        const double perFrame = 1.0 / t->frames;
+        std::fprintf(t->log,
+            "[TEMP hud] qdFlushMs %.3f memeMs %.3f overlayQMs %.3f dbgTextMs %.3f dbgRendMs %.3f"
+            " partEndMs %.3f endSceneMs %.3f statOvlMs %.3f | quads %.1f verts %.1f qdDraws %.2f"
+            " (tex %.2f tex2 %.2f state %.2f full %.2f other %.2f) clipped %.1f fontLines %.1f"
+            " dbgLines %.1f\n",
+            t->probe[PrQdFlushTime] * toMs, t->probe[PrMemePaint] * toMs,
+            t->probe[PrOverlayQueue] * toMs, t->probe[PrDebugTextDraw] * toMs,
+            t->probe[PrDebugRenderer] * toMs, t->probe[PrParticleEnd] * toMs,
+            t->probe[PrDeviceEndScene] * toMs, t->probe[PrStatOverlays] * toMs,
+            t->probe[PrQdSubmit] * perFrame, t->probe[PrQdVerts] * perFrame,
+            t->probe[PrQdDraws] * perFrame, t->probe[PrQdFlushTex] * perFrame,
+            t->probe[PrQdFlushTex2] * perFrame, t->probe[PrQdFlushState] * perFrame,
+            t->probe[PrQdFlushFull] * perFrame, t->probe[PrQdFlushOther] * perFrame,
+            t->probe[PrQdClipped] * perFrame, t->probe[PrFontLines] * perFrame,
+            t->probe[PrDebugTextLines] * perFrame);
+        std::fprintf(t->log,
+            "[TEMP rend] odQueryMs %.3f odSortMs %.3f odOccluderMs %.3f odDistanceMs %.3f"
+            " odDrawObjMs %.3f | raBeginMs %.3f raPassMs %.3f raTemplMs %.3f raInstMs %.3f"
+            " raPreDrawMs %.3f raDipMs %.3f raEndMs %.3f streamsMs %.3f otherDrawMs %.3f |"
+            " queried %.1f drawnObjs %.1f begins %.1f passes %.1f raDraws %.1f params %.1f"
+            " streams %.1f\n",
+            t->probe[PrOdQueryGrid] * toMs, t->probe[PrOdSort] * toMs,
+            t->probe[PrOdOccluders] * toMs, t->probe[PrOdDistance] * toMs,
+            t->probe[PrOdDrawObjects] * toMs, t->probe[PrRaBegin] * toMs,
+            t->probe[PrRaBeginPass] * toMs, t->probe[PrRaApplyTemplate] * toMs,
+            t->probe[PrRaApplyInstance] * toMs, t->probe[PrRaPreDraw] * toMs,
+            t->probe[PrRaDip] * toMs, t->probe[PrRaEnd] * toMs,
+            t->probe[PrMatStreams] * toMs, t->probe[PrOtherDraw] * toMs,
+            t->probe[PrOdQueried] * perFrame, t->probe[PrOdDrawn] * perFrame,
+            t->probe[PrRaBegins] * perFrame, t->probe[PrRaPasses] * perFrame,
+            t->probe[PrRaDraws] * perFrame, t->probe[PrRaParams] * perFrame,
+            t->probe[PrMatStreamsCount] * perFrame);
+        std::fprintf(t->log,
+            "[TEMP split] up: sky %.3f weather %.3f ugUpd %.3f lights %.3f particles %.3f decals %.3f"
+            " hudPrep %.3f envPost %.3f | sh: prepare %.3f selector %.3f maps %.3f |"
+            " ob: clear %.3f partBegin %.3f consts %.3f deferred %.3f | op: zonly %.3f terrBegin %.3f"
+            " hemi %.3f overgrowth %.3f worldQueues %.3f undergrowth %.3f terrEnd %.3f roads %.3f"
+            " sky %.3f | main: voip %.3f punkbuster %.3f\n",
+            t->probe[PrUpSky] * toMs, t->probe[PrUpWeather] * toMs,
+            t->probe[PrUpUndergrowth] * toMs, t->probe[PrUpLights] * toMs,
+            t->probe[PrUpParticles] * toMs, t->probe[PrUpDecals] * toMs,
+            t->probe[PrUpHudPrep] * toMs, t->probe[PrUpEnvPost] * toMs,
+            t->probe[PrShPrepare] * toMs, t->probe[PrShSelector] * toMs, t->probe[PrShMaps] * toMs,
+            t->probe[PrObClear] * toMs, t->probe[PrObParticles] * toMs,
+            t->probe[PrObConstants] * toMs, t->probe[PrObDeferred] * toMs,
+            t->probe[PrOpZOnly] * toMs, t->probe[PrOpTerrainBegin] * toMs,
+            t->probe[PrOpHemi] * toMs, t->probe[PrOpOvergrowth] * toMs,
+            t->probe[PrOpWorldQueues] * toMs, t->probe[PrOpUndergrowth] * toMs,
+            t->probe[PrOpTerrainEnd] * toMs, t->probe[PrOpRoads] * toMs, t->probe[PrOpSky] * toMs,
+            t->probe[PrVoipUpdate] * toMs, t->probe[PrPunkBuster] * toMs);
+        std::fprintf(t->log,
+            "[TEMP mesh] staticMs %.3f bundledMs %.3f skinnedMs %.3f | sm: lodMs %.3f paramsMs %.3f"
+            " lightsMs %.3f materialsMs %.3f | static %.1f bundled %.1f skinned %.1f | still %.1f"
+            " sameLights %.1f stillSameLights %.1f\n",
+            t->probe[PrMeshStatic] * toMs, t->probe[PrMeshBundled] * toMs,
+            t->probe[PrMeshSkinned] * toMs, t->probe[PrSmLod] * toMs, t->probe[PrSmParams] * toMs,
+            t->probe[PrSmLights] * toMs, t->probe[PrSmMaterials] * toMs,
+            t->probe[PrMeshStaticCount] * perFrame, t->probe[PrMeshBundledCount] * perFrame,
+            t->probe[PrMeshSkinnedCount] * perFrame, t->probe[PrSmStill] * perFrame,
+            t->probe[PrSmSameLights] * perFrame, t->probe[PrSmStillSameLights] * perFrame);
+        std::fprintf(t->log,
+            "[TEMP split2] sh: dirCand %.3f dirRecords %.3f dirFollowers %.3f dirMap %.3f point %.3f"
+            " spot %.3f finalize %.3f | cand %.1f records %.1f | ps: housekeep %.3f prepare %.3f"
+            " nsa %.3f particles %.3f mesh %.3f trail %.3f | instances %.1f | hp: layout %.3f"
+            " map %.3f ammo %.3f vehicle %.3f ref2 %.3f chat %.3f modes %.3f notify %.3f |"
+            " nt: update %.3f players %.3f orders %.3f objects %.3f | items %.1f\n",
+            t->probe[PrShDirCandidates] * toMs, t->probe[PrShDirRecords] * toMs,
+            t->probe[PrShDirFollowers] * toMs, t->probe[PrShDirMap] * toMs,
+            t->probe[PrShPoint] * toMs, t->probe[PrShSpot] * toMs, t->probe[PrShFinalize] * toMs,
+            t->probe[PrShCandidateCount] * perFrame, t->probe[PrShRecordCount] * perFrame,
+            t->probe[PrPsHousekeep] * toMs, t->probe[PrPsPrepare] * toMs,
+            t->probe[PrPsNsa] * toMs, t->probe[PrPsParticles] * toMs, t->probe[PrPsMesh] * toMs,
+            t->probe[PrPsTrail] * toMs, t->probe[PrPsInstanceCount] * perFrame,
+            t->probe[PrHpLayout] * toMs, t->probe[PrHpMap] * toMs, t->probe[PrHpAmmo] * toMs,
+            t->probe[PrHpVehicle] * toMs, t->probe[PrHpRef2] * toMs, t->probe[PrHpChat] * toMs,
+            t->probe[PrHpModes] * toMs, t->probe[PrHpNotify] * toMs,
+            t->probe[PrNtUpdate] * toMs, t->probe[PrNtPlayers] * toMs,
+            t->probe[PrNtOrders] * toMs, t->probe[PrNtObjects] * toMs,
+            t->probe[PrNtItemCount] * perFrame);
+        std::fprintf(t->log,
+            "[TEMP split3] sh: setup %.3f recordLoop %.3f children %.3f submit %.3f attach %.3f"
+            " overgrowth %.3f | childObjs %.1f followers %.1f occluderDraws %.1f | nt: pre %.3f"
+            " position %.3f view %.3f fade %.3f project %.3f seats %.3f text %.3f | shown %.1f"
+            " rebuilds %.1f\n",
+            t->probe[PrShSetup] * toMs, t->probe[PrShRecordLoop] * toMs,
+            t->probe[PrShChildren] * toMs, t->probe[PrShSubmit] * toMs,
+            t->probe[PrShAttach] * toMs, t->probe[PrShOvergrowth] * toMs,
+            t->probe[PrShChildCount] * perFrame, t->probe[PrShFollowerCount] * perFrame,
+            t->probe[PrShOccluderDraws] * perFrame,
+            t->probe[PrNtPre] * toMs, t->probe[PrNtPosition] * toMs, t->probe[PrNtView] * toMs,
+            t->probe[PrNtFade] * toMs, t->probe[PrNtProject] * toMs, t->probe[PrNtSeats] * toMs,
+            t->probe[PrNtText] * toMs, t->probe[PrNtShownCount] * perFrame,
+            t->probe[PrNtRebuildCount] * perFrame);
+        std::fflush(t->log);
+    }
+    ++t->reportSeq;   // [TEMP] HUD cost probe: tells Meme Node::paint to dump its per-node table
+    for (int i = 0; i < PrProbeCount; ++i)
+        t->probe[i] = 0;
+
     for (int i = 0; i < SecCount; ++i)
         t->accum[i] = 0;
+    for (int i = 0; i < CntCount; ++i)
+        t->counts[i] = 0;
     t->maxFrame   = 0;
     t->frames     = 0;
     t->drawCalls  = 0;
@@ -432,8 +679,14 @@ public:
     }
     ~Scope()
     {
+        stop();
+    }
+    // Ends the measurement early; the destructor then adds nothing.
+    void stop()
+    {
         if (m_table)
             m_table->accum[m_section] += now() - m_start;
+        m_table = 0;
     }
 private:
     Scope(const Scope&);
@@ -442,6 +695,14 @@ private:
     Section   m_section;
     long long m_start;
 };
+
+// Adds n to a per-frame counter.
+inline void count(Counter counter, unsigned int n)
+{
+    Table* t = activeTable();
+    if (t)
+        t->counts[counter] += n;
+}
 
 // Counts one draw call of the given primitive count.
 inline void countDraw(unsigned int primitives)
@@ -453,7 +714,84 @@ inline void countDraw(unsigned int primitives)
     t->primitives += primitives;
 }
 
+// [TEMP] HUD cost probe: adds n to a counter probe.
+inline void probeCount(Probe probe, long long n = 1)
+{
+    Table* t = activeTable();
+    if (t)
+        t->probe[probe] += n;
+}
+
+// [TEMP] Mesh draw probe: now() while measuring, else 0.
+inline long long probeStart()
+{
+    return activeTable() ? now() : 0;
+}
+
+// [TEMP] Mesh draw probe: charges the time since start to a probe and returns now (0 when off).
+inline long long probeSince(Probe probe, long long start)
+{
+    Table* t = activeTable();
+    if (!t || !start)
+        return 0;
+    const long long n = now();
+    t->probe[probe] += n - start;
+    return n;
+}
+
+// [TEMP] Section split probe: starts a run of sub-laps.
+inline void probeMark()
+{
+    Table* t = activeTable();
+    if (t)
+        t->subLast = now();
+}
+
+// [TEMP] Section split probe: charges the time since the previous mark or sub-lap to a probe.
+inline void probeLap(Probe probe)
+{
+    Table* t = activeTable();
+    if (!t)
+        return;
+    const long long n = now();
+    t->probe[probe] += n - t->subLast;
+    t->subLast = n;
+}
+
+// [TEMP] HUD cost probe: charges the object's lifetime to a timer probe.
+class ProbeScope
+{
+public:
+    explicit ProbeScope(Probe probe) : m_table(activeTable()), m_probe(probe), m_start(0)
+    {
+        if (m_table)
+            m_start = now();
+    }
+    ~ProbeScope()
+    {
+        if (m_table)
+            m_table->probe[m_probe] += now() - m_start;
+    }
+private:
+    ProbeScope(const ProbeScope&);
+    ProbeScope& operator=(const ProbeScope&);
+    Table*    m_table;
+    Probe     m_probe;
+    long long m_start;
+};
+
 #else   // BF2_FRAME_TIMING_ENABLED
+
+inline void probeCount(Probe, long long = 1) {}
+inline long long probeStart() { return 0; }
+inline long long probeSince(Probe, long long) { return 0; }
+inline void probeMark() {}
+inline void probeLap(Probe) {}
+class ProbeScope
+{
+public:
+    explicit ProbeScope(Probe) {}
+};
 
 inline void setUser(User, bool)       {}
 inline bool hasUser(User)             { return false; }
@@ -462,11 +800,18 @@ inline void renderBegin()             {}
 inline void renderLap(Section)        {}
 inline void endFrame()                {}
 inline void countDraw(unsigned int)   {}
+inline void count(Counter, unsigned int) {}
+inline void simBegin()                {}
+inline void simLap(Section)           {}
+inline void simAdd(Section, long long) {}
+inline long long simStart()           { return 0; }
+inline void addNested(Section, long long) {}
 inline const Snapshot* snapshot()     { return 0; }
 class Scope
 {
 public:
     explicit Scope(Section) {}
+    void stop() {}
 };
 
 #endif  // BF2_FRAME_TIMING_ENABLED

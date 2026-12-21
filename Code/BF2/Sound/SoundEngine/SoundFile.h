@@ -80,6 +80,12 @@ public:
     ALuint       m_bufferOutro;     // +0x84
     unsigned int m_qualityMask;     // +0x88 bit q: quality level q wants this file
     unsigned char m_flags2;         // +0x8A bit 0: never below 22 kHz (the template had flags)
+
+    // [CHOSEN, not recovered] A loop-length variant made by SoundTemplate::setLoopSeconds: the file
+    // it reads (empty: m_name) and the length of its loop block in seconds (0: the file's own loop).
+    std::string  m_sourceName;
+    float        m_loopSeconds;
+    const std::string& sourceName() const { return m_sourceName.empty() ? m_name : m_sourceName; }
 };
 
 // libvorbis' OV_* codes by name, "unknown" otherwise.

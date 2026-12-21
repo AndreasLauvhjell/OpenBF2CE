@@ -24,6 +24,7 @@
 #include "../../../Common/Suppression.h"
 #include "../../../Utility/Vars.h"
 #include "../../../Common/OpenBF2Channel.h"       // [CHOSEN, not recovered] openbf2.sv.realShots
+#include "FireRateOverrides.h"                     // [CHOSEN, not recovered] fire-rate list entries
 
 #include "../../../../Core/EventManager.h"
 #include "../../../../Core/RandomSample.h"
@@ -35,7 +36,9 @@
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 
 #include <cfloat>
+#include <algorithm>                                 // [TEMP] porthole log
 #include <cmath>
+#include <string>
 #include <cstdio>                // [TEMP] fire-mode toggle tracer
 #include <cstdlib>               // [TEMP] fire-mode toggle tracer
 #include <cstring>
@@ -44,6 +47,9 @@
 
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
+#include "../../../../Core/TempPortholeLog.h"        // [TEMP] porthole-seats-tested
+#include "../../Game/PortholeSeat.h"                 // [CHOSEN, not recovered] porthole seats
+#include "../../Game/Soldier.h"                      // placePortholeWeapon
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
@@ -111,6 +117,44 @@ FireCompTemplate::FireCompTemplate()
 // BF2.exe 0x006033E0; nondeleting body.
 FireCompTemplate::~FireCompTemplate()
 {
+}
+
+// [CHOSEN, not recovered] Per-entry rates of the fire-rate list (see FireCompTemplate.h).
+void FireCompTemplate::setLastFireRateRoundsPerMinute(int roundsPerMinute)
+{
+    if (!m_fireRates.empty())
+        setFireRateRoundsPerMinuteAt(static_cast<int>(m_fireRates.size()) - 1, roundsPerMinute);
+}
+
+void FireCompTemplate::setFireRateRoundsPerMinuteAt(int index, int roundsPerMinute)
+{
+    if (index < 0 || index >= static_cast<int>(m_fireRates.size()))
+        return;
+    if (m_fireRateRoundsPerMinute.size() < m_fireRates.size())
+        m_fireRateRoundsPerMinute.resize(m_fireRates.size(), 0);
+    m_fireRateRoundsPerMinute[index] = roundsPerMinute > 0 ? roundsPerMinute : 0;
+}
+
+int FireCompTemplate::getFireRateRoundsPerMinuteAt(int index) const
+{
+    if (index < 0 || index >= static_cast<int>(m_fireRateRoundsPerMinute.size()))
+        return 0;
+    return m_fireRateRoundsPerMinute[index];
+}
+
+int FireCompTemplate::getEffectiveRoundsPerMinute(int index) const
+{
+    const int own = getFireRateRoundsPerMinuteAt(index);
+    return own > 0 ? own : m_roundsPerMinute;
+}
+
+bool FireCompTemplate::hasDuplicateFireRates() const
+{
+    for (std::size_t i = 0; i < m_fireRates.size(); ++i)
+        for (std::size_t j = i + 1; j < m_fireRates.size(); ++j)
+            if (m_fireRates[i] == m_fireRates[j])
+                return true;
+    return false;
 }
 
 // PE 0x5BF9C0.  There is intentionally no zero guard: RPM==0 takes the shipped
@@ -351,6 +395,7 @@ FireComp::FireComp(FireCompTemplate* objectTemplate)
     , m_allowEffects(true)
     , m_currentProjectile(0)
     , m_fireState(static_cast<FireState>(0))
+    , m_fireRateIndex(0)
 {
     // WeaponComp has no emitted constructor of its own.  FireComp performs its one observed base
     // store and intentionally leaves the two object pointers untouched until setObject/init.
@@ -414,7 +459,41 @@ bool FireComp::getSignalComplete()
 
 unsigned int FireComp::getSignalCompleteAtTick() { return m_signalCompleteAtTick; }
 FireRate FireComp::getFireRate() const { return m_fireRate; }
-void FireComp::setFireRate(FireRate rate) { m_fireRate = rate; }
+
+// Retail stores the value only. [CHOSEN, not recovered] The selected list entry follows: it stays
+// when it already has this mode (two entries of one mode), else the first entry of the mode.
+void FireComp::setFireRate(FireRate rate)
+{
+    m_fireRate = rate;
+    const std::vector<FireRate>& rates = m_template->getFireRates();
+    if (m_fireRateIndex >= 0 && m_fireRateIndex < static_cast<int>(rates.size())
+        && rates[m_fireRateIndex] == rate)
+        return;
+    for (std::size_t i = 0; i < rates.size(); ++i)
+    {
+        if (rates[i] == rate)
+        {
+            m_fireRateIndex = static_cast<int>(i);
+            return;
+        }
+    }
+}
+
+// [CHOSEN, not recovered] See FireComp.h.
+void FireComp::setFireRateIndex(int index)
+{
+    const std::vector<FireRate>& rates = m_template->getFireRates();
+    if (index < 0 || index >= static_cast<int>(rates.size()))
+        return;
+    m_fireRateIndex = index;
+    m_fireRate = rates[index];
+}
+
+int FireComp::currentRoundsPerMinute() const
+{
+    firerateoverrides::refresh(*this);   // openbf2.sv.fireRate on a template loaded after the change
+    return m_template->getEffectiveRoundsPerMinute(m_fireRateIndex);
+}
 
 // ELF 0x82626D0, client 0x6F3C00 and PE 0x5A2800 (secondary receiver): two signed counts.
 void FireComp::setMaxShots(int maximum, int magazineCount)
@@ -437,7 +516,9 @@ FireState FireComp::getFireState() const { return m_fireState; }
 unsigned int FireComp::getSequenceNr() { return m_sequenceNumber; }
 io::PlayerInputMap FireComp::getFireInput() const { return m_template->getFireInput(); }
 io::PlayerInputMap FireComp::getAltFireInput() const { return m_template->getAltFireInput(); }
-int FireComp::getRoundsPerMinute() const { return m_template->getRoundsPerMinute(); }
+// Retail returns the template's roundsPerMinute. [CHOSEN, not recovered] The selected list entry's
+// own rate when it has one; identical to retail for every template without per-entry rates.
+int FireComp::getRoundsPerMinute() const { return currentRoundsPerMinute(); }
 int FireComp::getBurstSize() const { return m_template->getBurstSize(); }
 
 void FireComp::setFireState(FireState state) { m_fireState = state; }
@@ -630,17 +711,35 @@ void FireComp::switchFireRate()
         return;
     }
 
-    // Retail deliberately does not break after finding the current entry.  Duplicated rates can
-    // therefore advance more than once; preserve its index mutation and continuing scan.
-    for (unsigned int i = 0; i < rates.size(); ++i)
+    if (m_template->hasDuplicateFireRates())
     {
-        if (rates[i] == m_fireRate)
+        // [CHOSEN, not recovered] A list with the same mode twice (two automatic rates): step by
+        // list position, so each entry (and its own rate) is reachable. Retail's value loop below
+        // cannot reach the second entry.
+        int next = m_fireRateIndex + 1;
+        if (next < 0 || next >= static_cast<int>(rates.size()))
+            next = 0;
+        m_fireRateIndex = next;
+        m_fireRate = rates[next];
+        firerateoverrides::noteLocalSwitch(*this);
+    }
+    else
+    {
+        // Retail deliberately does not break after finding the current entry.  Duplicated rates can
+        // therefore advance more than once; preserve its index mutation and continuing scan.
+        for (unsigned int i = 0; i < rates.size(); ++i)
         {
-            ++i;
-            if (i >= rates.size())
-                i = 0;
-            m_fireRate = rates[i];
+            if (rates[i] == m_fireRate)
+            {
+                ++i;
+                if (i >= rates.size())
+                    i = 0;
+                m_fireRate = rates[i];
+            }
         }
+        // [CHOSEN, not recovered] Keep the list position in step (no duplicates: first match).
+        FireComp::setFireRate(m_fireRate);
+        firerateoverrides::noteLocalSwitch(*this);
     }
 
     if (fireRateTraceArmed())
@@ -1113,10 +1212,44 @@ bool FireComp::launchProjectile(int index)
         launched = true;
     }
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] Seen from outside, a porthole occupant's muzzle effects start
+    // beyond the port even when no animation update has placed the weapon yet.
+    if (player && m_allowEffects && isPortholeOccupant(player->getDefaultVehicle()))
+        static_cast<Soldier*>(player->getDefaultVehicle())->placePortholeWeapon(firearm());
+#endif
+
     if (m_allowEffects)
     {
         for (IObject* child = firearm()->getChild(); child; child = child->getSibling())
             child->handleMessage(static_cast<TemplateMessage>(0), player, false);
+    }
+
+    // [TEMP] Porthole log: once per stay, where the weapon's muzzle effects are relative to the
+    // eye: metres ahead along the aim and metres off that line. [RETIRE-WHEN: porthole-seats-tested]
+    if (tempporthole::enabled() && player && isPortholeOccupant(player->getDefaultVehicle()))
+    {
+        tempporthole::Stay* const stay = tempporthole::stay(gameLogic->isServer(), player->getId());
+        if (stay && !stay->muzzleLogged)
+        {
+            stay->muzzleLogged = true;
+            for (IObject* child = firearm()->getChild(); child; child = child->getSibling())
+            {
+                const std::string& name = child->getTemplate()->getName();
+                if (name.compare(0, 6, "e_muzz") != 0)
+                    continue;
+                const Vec3& at = child->getAbsolutePosition();
+                const Vec3 from = { at.x - origin.m[12], at.y - origin.m[13], at.z - origin.m[14] };
+                const float ahead = from.x * origin.m[8] + from.y * origin.m[9] + from.z * origin.m[10];
+                const float length = from.x * from.x + from.y * from.y + from.z * from.z;
+                tempporthole::line("%s muzzle p%d isBot=%d weapon=%s effect=%s allowed=%d "
+                                   "ahead=%.2f off=%.2f",
+                                   gameLogic->isServer() ? "server" : "client", player->getId(),
+                                   stay->isBot ? 1 : 0, firearm()->getTemplate()->getName().c_str(),
+                                   name.c_str(), m_allowEffects ? 1 : 0, ahead,
+                                   std::sqrt(std::max(0.0f, length - ahead * ahead)));
+            }
+        }
     }
 
     if (launched && m_template->getBatchSize() > 0)
@@ -1267,6 +1400,22 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
         }
         projectile->initOnLaunch();
 
+        // [TEMP] Porthole log: count the server's shots from porthole seats.
+        // [RETIRE-WHEN: porthole-seats-tested]
+        if (tempporthole::enabled() && player && gameLogic->isServer()
+            && isPortholeOccupant(player->getDefaultVehicle()))
+        {
+            if (tempporthole::Stay* const stay = tempporthole::stay(true, player->getId()))
+            {
+                if (stay->targetState == 1)
+                    ++stay->shotsInArc;
+                if (stay->shots++ == 0)
+                    tempporthole::line("server first shot p%d isBot=%d seat=%s at=(%.1f %.1f %.1f)",
+                                       player->getId(), stay->isBot ? 1 : 0, stay->seat.c_str(),
+                                       transform.m[12], transform.m[13], transform.m[14]);
+            }
+        }
+
         IPlayerControlObject* const rootPco = findPlayerControlObject(rootParent);
         if (rootPco)
         {
@@ -1336,6 +1485,22 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                     projectileNode->setPositionalSpeed(velocity);
                 }
                 tracer->initOnLaunch();
+
+                // [TEMP] Porthole log: tracers from porthole seats, as created on this side.
+                // [RETIRE-WHEN: porthole-seats-tested]
+                if (tempporthole::enabled() && player
+                    && isPortholeOccupant(player->getDefaultVehicle()))
+                {
+                    if (tempporthole::Stay* const stay =
+                            tempporthole::stay(gameLogic->isServer(), player->getId()))
+                    {
+                        if (stay->tracers++ == 0)
+                            tempporthole::line("%s first tracer p%d isBot=%d weapon=%s",
+                                               gameLogic->isServer() ? "server" : "client",
+                                               player->getId(), stay->isBot ? 1 : 0,
+                                               firearm()->getTemplate()->getName().c_str());
+                    }
+                }
             }
         }
     }

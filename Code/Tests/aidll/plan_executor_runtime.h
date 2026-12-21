@@ -5,6 +5,7 @@
 #include <vector>
 #include "../../BF2/Core/Debug.h"
 #include "../../BF2/AI/AIDLL/AI/Main/BotManager.h"
+#include "../../BF2/AI/AIDLL/AI/Main/BotLadderTest.h"
 #include "../../BF2/AI/AIDLL/AI/Main/AIDllFrontier.h"
 #include "../../BF2/AI/AIDLL/AI/Main/IAIPathfinding.h"
 #include "../../BF2/AI/AIDLL/AI/Main/AIPathfinding.h"

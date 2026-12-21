@@ -2,10 +2,12 @@
 
 #include "RadioGLComp.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
 #include "../RadioGLCompTemplate.h"
+#include "../CalloutSettings.h"                   // [CHOSEN, not recovered] openbf2.callout.*
 #include "../IObject.h"
 #include "../IPlayer.h"
 #include "../Weapons/GenericFireArm.h"
@@ -13,10 +15,68 @@
 #include "../../IGameLogic.h"                  // gameLogic->isServer()
 #include "../../../Scene/Object/PlayerManager.h"   // playerManager->getLocalHumanPlayer()
 #include "../../../Core/Ids.h"
+#include "../IObjectTemplate.h"                   // [TEMP] voice loop log: weapon name
+#include "../../../Core/System.h"                 // [TEMP] voice loop log: tick count
+#include "../../../Core/TempVoiceLog.h"           // [TEMP] voice loop log
+#include "../../GameServer/CovertReloadPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.ai.bot.reloadShoutMinInterval
+#include "../../../Core/SimulationTickRate.h"     // [CHOSEN, not recovered] reload callout limits in seconds
+#include <map>
 
 namespace dice {
 namespace hfe {
 namespace world {
+
+// [TEMP] [CHOSEN, not recovered] One line per weapon callout request that has a message: who, which
+// weapon, whether the callout is armed, and the ammunition. Read-only. Only for the local player
+// and, on a server, AI players: the owners for which a callout can be sent.
+// [RETIRE-WHEN: voice-loop-diagnosed]
+namespace {
+void tempVoiceCallout(const char* kind, IObject* object, const std::string& message, bool armed)
+{
+    if (message.empty() || !object)
+        return;
+    GenericFireArm* const weapon = static_cast<GenericFireArm*>(object);
+    IPlayer* const player = weapon->getPlayer();
+    if (!player)
+        return;
+    const bool sends = (gameLogic->isServer() && player->getIsAIPlayer())
+        || playerManager->getLocalHumanPlayer() == player;
+    if (!sends)
+        return;
+    tempvoice::write(tempvoice::Game, tempvoice::text(
+        "[callout] kind=%s armed=%d player=%d name=%s bot=%d weapon=%s message=%s rounds=%d mags=%d tick=%d",
+        kind, armed ? 1 : 0, player->getId(), player->getName().c_str(), player->getIsAIPlayer() ? 1 : 0,
+        object->getTemplate()->getName().c_str(), message.c_str(), weapon->getAmmoInMag(0),
+        weapon->getCurrentNrOfMags(), static_cast<int>(WorldPref::getTickCount())));
+    if (!armed)
+        return;
+    const int count = tempvoice::occurrences(
+        tempvoice::text("callout:%d:", player->getId()) + message, 20);
+    if (count >= 3)
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[REPEAT-CALLOUT] player=%d name=%s message=%s sends=%d in 20 s", player->getId(),
+            player->getName().c_str(), message.c_str(), count));
+}
+// [CHOSEN, not recovered] openbf2(.sv).callout.recharging and .packOnlyWhenEmpty. Only the send is
+// held back; the component still disarms as shipped. A pack weapon counts the empty pack it holds,
+// so more than one magazine means the ability bar still allows another throw.
+bool failCalloutSwitchedOff(IObject* object, const std::string& message)
+{
+    const callout_settings::Settings& settings = callout_settings::settings();
+    const int mags = static_cast<GenericFireArm*>(object)->getCurrentNrOfMags();
+    const char* reason = nullptr;
+    if (message == "recharging" && !settings.recharging)
+        reason = "recharging-off";
+    else if ((message == "out_of_ammo" || message == "out_of_heal") && settings.packOnlyWhenEmpty && mags > 1)
+        reason = "pack-left";
+    if (reason && tempvoice::on())                                       // [TEMP] voice log
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[callout-off] reason=%s weapon=%s message=%s mags=%d tick=%d", reason,
+            object->getTemplate()->getName().c_str(), message.c_str(), mags,
+            static_cast<int>(WorldPref::getTickCount())));
+    return reason != nullptr;
+}
+} // namespace
 
 // The shipped call is deliberately blind: primary-object vslot +0x1C0, which is
 // GenericFireArm::getPlayer for the only dynamic type allowed to own this component. The real
@@ -37,6 +97,7 @@ RadioGLComp::RadioGLComp(RadioGLCompTemplate* objectTemplate)
     , m_useMessageEnabled(true)
     , m_playRepairedLatch(false)
     , m_playDestroyedLatch(true)
+    , m_lastReloadCalloutTick(-1)
 {
 }
 
@@ -118,6 +179,8 @@ bool RadioGLComp::is1P()
 // bypassSpamCheck false) - the same six-argument radioMessage GameServer implements.
 void RadioGLComp::playFailMessage(bool warn)
 {
+    if (warn && tempvoice::on() && is1P())                               // [TEMP] voice loop log
+        tempVoiceCallout("fail", m_object, m_template->getFailMessage(), getFailMessageEnabled());
     if (is1P() && warn && getFailMessageEnabled())                       // virtual +0x60 on self
     {
         std::string message = m_template->getFailMessage();              // template +0x30, by value
@@ -129,8 +192,9 @@ void RadioGLComp::playFailMessage(bool warn)
                 IPlayer* player = radioCompOwnerPlayer(object);          // +0x1C0
                 if (player)
                 {
-                    if ((gameLogic->isServer() && player->getIsAIPlayer())
-                        || playerManager->getLocalHumanPlayer() == player)
+                    if (((gameLogic->isServer() && player->getIsAIPlayer())
+                         || playerManager->getLocalHumanPlayer() == player)
+                        && !failCalloutSwitchedOff(object, message))  // [CHOSEN, not recovered]
                     {
                         game->radioMessage(TCLocalTeam, message, player, player->getId(), true, false);
                     }
@@ -147,6 +211,8 @@ void RadioGLComp::playFailMessage(bool warn)
 // spelled out in the shipped code rather than folded).
 void RadioGLComp::playUseMessage(bool warn)
 {
+    if (warn && tempvoice::on() && is1P())                               // [TEMP] voice loop log
+        tempVoiceCallout("use", m_object, m_template->getUseMessage(), getUseMessageEnabled());
     if (is1P() && warn && getUseMessageEnabled())                        // virtual +0x64 on self
     {
         std::string message = m_template->getUseMessage();               // template +0x38, by value
@@ -171,6 +237,74 @@ void RadioGLComp::playUseMessage(bool warn)
             setUseMessageEnabled(false);                                 // virtual +0x44 on self
         }
     }
+}
+
+// [CHOSEN, not recovered] The reload callout. No enable latch: each starting reload may speak. The
+// minimum interval covers a reload that is interrupted and started again (weapon switch, shell
+// reload broken off by a shot) and a client replaying the same tick; AUTO_ messages are outside the
+// spam filter, so nothing else limits them. The distance is absolute because replays and a new round
+// move the tick count backwards.
+void RadioGLComp::playReloadMessage()
+{
+    // openbf2.callout.reloadMinInterval seconds (default 3) at the running tick rate.
+    const callout_settings::Settings& settings = callout_settings::settings();
+    const int kReloadCalloutMinTicks = settings.reloadMinSeconds * tickrate::ticksPerSecond();
+
+    if (!is1P())
+        return;
+
+    const std::string message = m_template->getReloadMessage();
+    if (message.empty())
+        return;
+
+    IPlayer* player = radioCompOwnerPlayer(m_object);
+    if (!player
+        || !((gameLogic->isServer() && player->getIsAIPlayer())
+             || playerManager->getLocalHumanPlayer() == player))
+        return;
+
+    const bool launcher = callout_settings::isLauncherName(m_object->getTemplate()->getName());
+    if (!settings.reload || (launcher && !settings.reloadLaunchers))
+    {
+        if (tempvoice::on())                                             // [TEMP] voice log
+            tempvoice::write(tempvoice::Game, tempvoice::text(
+                "[callout-off] reason=%s weapon=%s player=%d bot=%d tick=%d",
+                settings.reload ? "launcher-reload-off" : "reload-off",
+                m_object->getTemplate()->getName().c_str(), player->getId(), player->getIsAIPlayer() ? 1 : 0,
+                static_cast<int>(WorldPref::getTickCount())));
+        return;
+    }
+
+    const int now = static_cast<int>(WorldPref::getTickCount());
+    if (m_lastReloadCalloutTick >= 0
+        && std::abs(now - m_lastReloadCalloutTick) < kReloadCalloutMinTicks)
+        return;
+    m_lastReloadCalloutTick = now;
+
+    // [CHOSEN, not recovered] openbf2.sv.ai.bot.reloadShoutMinInterval: one bot shouts "reloading" at
+    // most once per interval, whatever weapon it reloads (single-shot launchers reload after every
+    // round). Per player, not per weapon; the server is the only place a bot shouts.
+    if (player->getIsAIPlayer())
+    {
+        static std::map<int, int> lastBotShoutTick;
+        const int minTicks = covert_reload::covertReloadPolicy().botMinInterval
+                             * tickrate::ticksPerSecond();
+        const int id = static_cast<int>(player->getId());
+        std::map<int, int>::iterator last = lastBotShoutTick.find(id);
+        if (minTicks > 0 && last != lastBotShoutTick.end() && std::abs(now - last->second) < minTicks)
+        {
+            covert_reload::tempLog("[covert-reload] bot interval skip player=%d since=%.1fs min=%ds tps=%d",
+                                   id, std::abs(now - last->second) / tickrate::ticksPerSecondF(),
+                                   covert_reload::covertReloadPolicy().botMinInterval,
+                                   tickrate::ticksPerSecond());                            // [TEMP]
+            return;
+        }
+        lastBotShoutTick[id] = now;
+    }
+
+    const bool bypassSpamCheck =
+        message.find("AUTO_", 0, std::strlen("AUTO_")) != std::string::npos;
+    game->radioMessage(TCLocalTeam, message, player, player->getId(), true, bypassSpamCheck);
 }
 
 // The destroyed/repaired latch pair - 0x8223AD0 / 0x8223B50, 126 B each. Each fires only while
@@ -210,6 +344,12 @@ void RadioGLComp::setFailMessageEnabled(bool enabled)
 
 void RadioGLComp::setUseMessageEnabled(bool enabled)
 {
+    // [TEMP] voice loop log: a disarmed use callout is armed again.
+    if (enabled && !m_useMessageEnabled && tempvoice::on() && is1P() && m_object)
+        tempvoice::write(tempvoice::Game, tempvoice::text("[rearm] weapon=%s player=%d tick=%d",
+            m_object->getTemplate()->getName().c_str(),
+            radioCompOwnerPlayer(m_object) ? radioCompOwnerPlayer(m_object)->getId() : -1,
+            static_cast<int>(WorldPref::getTickCount())));
     if (is1P())
         m_useMessageEnabled = enabled;
 }

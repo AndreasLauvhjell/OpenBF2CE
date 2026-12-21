@@ -19,6 +19,7 @@
 #include "SoundTrace.h"
 #include "Win32System.h"
 #include "SoundEngineMath.h"
+#include "TempVoiceEngineLog.h"   // [TEMP] voice loop log
 #include "../../Platform/MsvcRand.h"   // [CHOSEN, not recovered] MSVCR71 rand range (RAND_MAX 0x7FFF)
 #include "../../Platform/X87Compat.h"
 
@@ -877,6 +878,15 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
         delete sample;
         return 0;
     }
+    if (tempvoice::on() && tempvoice::watched(sample->getSoundFile()))    // [TEMP] voice loop log
+    {
+        const SoundTemplate* const impl = sound->getTemplateImpl();
+        tempvoice::write(tempvoice::Engine, tempvoice::text(
+            "[new] sample=%p sound=%p file=%s index=%d override=%d tmplLoops=%d stopType=%d 3d=%d frame=%d",
+            (const void*) sample, (const void*) sound, sample->getSoundFile()->m_name.c_str(), index,
+            sound->getLoopOverride(), (int) impl->getLoopCount(), impl->getStopType(),
+            impl->getIs3dSound() ? 1 : 0, m_frame));
+    }
     m_newSamples.push_back(sample);
     sample->m_pending = false;
     return m_newSamples.back();
@@ -1537,6 +1547,10 @@ bool BfSoundEngine::startWaiting()
     {
         if (m_frame - s->m_startFrame > 60 && loops)
         {
+            if (tempvoice::on() && tempvoice::watched(file))               // [TEMP] voice loop log
+                tempvoice::write(tempvoice::Engine, tempvoice::text("[drop] sample=%p file=%s reason=stale "
+                    "waited=%d loops=%u frame=%d", (const void*) s, file->m_name.c_str(),
+                    m_frame - s->m_startFrame, loops, m_frame));
             delete s;
             return true;
         }
@@ -1580,10 +1594,19 @@ bool BfSoundEngine::startWaiting()
         start = file->m_loopStart;
     if (start == file->m_numSamples)
     {
+        if (tempvoice::on() && tempvoice::watched(file))                   // [TEMP] voice loop log
+            tempvoice::write(tempvoice::Engine, tempvoice::text("[drop] sample=%p file=%s reason=at-end "
+                "elapsed=%u length=%u again=%d frame=%d", (const void*) s, file->m_name.c_str(), elapsed,
+                length, s->m_started ? 1 : 0, m_frame));
         delete s;
         return true;
     }
     const int result = s->start(start, (int) loops);
+    if (result != 1 && tempvoice::on() && tempvoice::watched(file))        // [TEMP] voice loop log
+        tempvoice::write(tempvoice::Engine, tempvoice::text("[sched] sample=%p file=%s start=%d loops=%u "
+            "elapsed=%u length=%u again=%d stopped=%d result=%d frame=%d", (const void*) s,
+            file->m_name.c_str(), start, loops, elapsed, length, s->m_started ? 1 : 0,
+            s->isStopped() ? 1 : 0, result, m_frame));
     if (result == 0)
     {
         m_playing.push_front(s);
@@ -1606,6 +1629,11 @@ void BfSoundEngine::stealVoice()
 {
     Sample* victim = m_playing.back();
     m_playing.pop_back();
+    if (tempvoice::on() && victim->m_sound                                 // [TEMP] voice loop log
+        && tempvoice::watched(victim->getSoundFile()))
+        tempvoice::write(tempvoice::Engine, tempvoice::text("[steal] sample=%p file=%s age=%d length=%d "
+            "frame=%d", (const void*) victim, victim->getSoundFile()->m_name.c_str(),
+            m_frame - victim->m_startFrame, victim->getLengthFrames(), m_frame));
     victim->releaseSource();
     const int age = m_frame - victim->m_startFrame;
     if (age + 15 >= victim->getLengthFrames())

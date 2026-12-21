@@ -46,6 +46,7 @@
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"   // the borrowed environment texture
 
 #include <cfloat>
+#include <chrono>
 #include <cmath>
 #include <new>
 #include <cstdio>
@@ -3521,6 +3522,91 @@ float shadowRangeMax(float a, float b) { return shadowRangeLess(a, b) ? b : a; }
 
 } // anonymous namespace
 
+// [TEMP] [CHOSEN, not recovered] Terrain dynamic-shadow gather log for the "heli shadow cut at invisible squares" report.
+// BF2_LOG_TERRAINSHADOW=<file> (client): about every 0.5 s one frame is logged: per shadow record the footprint
+// (the record's frustum, far distance raw and stretched by the extrusion scale, XZ bounds), how many patches
+// overlapped it, how many culler nodes and triangle indices were gathered, and whether the index buffer filled up.
+// Unset = a cached getenv per frame.
+// [RETIRE-WHEN: tag] the cause of the cut shadows is confirmed and fixed; remove then.
+namespace {
+struct TerrainShadowLogRecord
+{
+    const void* record; unsigned int index; bool flagged; float rawFar, extFar;
+    float minX, maxX, minZ, maxZ; unsigned int patchesOverlapped, nodes, indices; bool capacityHit;
+};
+struct TerrainShadowLog
+{
+    bool initialised = false; std::FILE* file = nullptr; bool active = false; unsigned int frame = 0;
+    std::chrono::steady_clock::time_point start, last; std::vector<TerrainShadowLogRecord> records;
+};
+TerrainShadowLog g_terrainShadowLog;
+
+TerrainShadowLogRecord* terrainShadowLogRecord(const LightShadowRecord* shadow, unsigned int index)
+{
+    TerrainShadowLog& l = g_terrainShadowLog;
+    if (!l.active)
+        return nullptr;
+    for (TerrainShadowLogRecord& r : l.records)
+        if (r.record == shadow)
+            return &r;
+    TerrainShadowLogRecord r = TerrainShadowLogRecord();
+    r.record = shadow; r.index = index;
+    l.records.push_back(r);
+    return &l.records.back();
+}
+} // anonymous namespace
+
+void terrainShadowLogBeginFrame()
+{
+    TerrainShadowLog& l = g_terrainShadowLog;
+    if (!l.initialised)
+    {
+        l.initialised = true;
+        const char* const path = std::getenv("BF2_LOG_TERRAINSHADOW");
+        if (path && *path)
+        {
+            l.file = std::fopen(path, "w");
+            l.start = l.last = std::chrono::steady_clock::now();
+        }
+    }
+    l.active = false;
+    if (!l.file)
+        return;
+    ++l.frame;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (now - l.last < std::chrono::milliseconds(500))
+        return;
+    l.last = now;
+    l.active = true;
+    l.records.clear();
+    l.records.reserve(16);
+}
+
+void terrainShadowLogEndFrame(Terrain* terrain)
+{
+    TerrainShadowLog& l = g_terrainShadowLog;
+    if (!l.active)
+        return;
+    l.active = false;
+    const Mat4* const camera = dx9rend::rendererGetRenderViewDup()->getViewMatrixPtr();
+    const Vec3 sun = g_LightManager->getSunDirection();
+    std::fprintf(l.file,
+        "[TEMP terrainshadow] t=%.1f frame=%u records=%u cam=[%.1f %.1f] sun=[%.3f %.3f %.3f] extrusion=%.3f "
+        "dist=%.1f map=%d ranges=%u indexCapacity=%u\n",
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - l.start).count(), l.frame,
+        static_cast<unsigned int>(l.records.size()), camera->m[12], camera->m[14], sun.x, sun.y, sun.z,
+        terrain->m_shadowExtrusionScale, static_cast<double>(g_LightManager->getShadowDistance()),
+        g_LightManager->getShadowMapSize(), static_cast<unsigned int>(terrain->m_shadowRanges.size()),
+        terrain->m_indexBufferCount);
+    for (const TerrainShadowLogRecord& r : l.records)
+        std::fprintf(l.file,
+            "[TEMP terrainshadow]   rec=%u flagged=%d far=%.1f ext_far=%.1f xz=[%.1f %.1f]..[%.1f %.1f] "
+            "patches=%u nodes=%u indices=%u capacityHit=%d\n",
+            r.index, r.flagged ? 1 : 0, r.rawFar, r.extFar, r.minX, r.minZ, r.maxX, r.maxZ,
+            r.patchesOverlapped, r.nodes, r.indices, r.capacityHit ? 1 : 0);
+    std::fflush(l.file);
+}
+
 // PE 0x1018AC00.
 void QuadPatch::gatherShadowRecord(unsigned short* indices, int* cursor, LightShadowRecord* shadow,
                                    std::vector<TerrainShadowRange>& ranges, float extrusionScale,
@@ -3529,10 +3615,23 @@ void QuadPatch::gatherShadowRecord(unsigned short* indices, int* cursor, LightSh
     const unsigned int capacity = terrain->m_indexBufferCount;
     const float scaleX = terrain->m_primaryWorldScale.x;
     const float scaleZ = terrain->m_primaryWorldScale.z;
-    if (shadow->flags448[0])
+    unsigned int logIndex = 0;
+    {
+        const std::vector<LightShadowRecord>& all = terrainShadowRecords();
+        if (!all.empty() && shadow >= all.data() && shadow < all.data() + all.size())
+            logIndex = static_cast<unsigned int>(shadow - all.data());
+    }
+    TerrainShadowLogRecord* const logRecord = terrainShadowLogRecord(shadow, logIndex);   // [TEMP]
+    if (logRecord)
+        logRecord->flagged = shadow->flags448[0] != 0;
+    // PE 0x1018AC21: the terrain skips the first-person record. [CHOSEN, not recovered] It is kept
+    // when it holds own-shadow stand-ins (flags448[1], buildDirectionalRecord).
+    if (shadow->flags448[0] && !shadow->flags448[1])
         return;
 
     Frustum frustum(shadow->frustum);
+    if (logRecord)
+        logRecord->rawFar = frustum.getFarDist();   // [TEMP]
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
     // [CHOSEN, not recovered] The argument is explicitly stored before setFarDist.
     rendmath::frustumSetFarDist(frustum, bf2x87::store(bf2x87::mul(
@@ -3549,9 +3648,16 @@ void QuadPatch::gatherShadowRecord(unsigned short* indices, int* cursor, LightSh
         if (shadowRangeLess(corner.z, minZ)) minZ = corner.z;
         if (!shadowRangeLess(corner.z, maxZ)) maxZ = corner.z;
     }
+    if (logRecord)   // [TEMP]
+    {
+        logRecord->extFar = frustum.getFarDist();
+        logRecord->minX = minX; logRecord->maxX = maxX; logRecord->minZ = minZ; logRecord->maxZ = maxZ;
+    }
     if (!shadowRangeLess(minX, scaledXEnd) || !shadowRangeLess(scaledX, maxX) ||
         !shadowRangeLess(minZ, scaledZEnd) || !shadowRangeLess(scaledZ, maxZ))
         return;
+    if (logRecord)
+        ++logRecord->patchesOverlapped;   // [TEMP]
 
     for (int lod = 0; lod < 3; ++lod)
     {
@@ -3620,7 +3726,11 @@ void QuadPatch::gatherShadowRecord(unsigned short* indices, int* cursor, LightSh
                 for (int x = x0; x < x1; x += step)
                 {
                     if (capacity < static_cast<unsigned int>(*cursor) + (cracked ? 12u : 6u))
+                    {
+                        if (logRecord)
+                            logRecord->capacityHit = true;   // [TEMP]
                         goto rangeComplete;
+                    }
                     const int crackMask = node->crackMask;
                     const unsigned short a = vertex(x, z);
                     const unsigned short b = vertex(x + step, z);
@@ -3677,6 +3787,11 @@ void QuadPatch::gatherShadowRecord(unsigned short* indices, int* cursor, LightSh
                 }
             }
 rangeComplete:
+            if (logRecord)   // [TEMP]
+            {
+                ++logRecord->nodes;
+                logRecord->indices += static_cast<unsigned int>(*cursor - start);
+            }
             TerrainShadowRange range;
             range.start = static_cast<unsigned int>(start);
             range.count = static_cast<unsigned int>(*cursor - start);

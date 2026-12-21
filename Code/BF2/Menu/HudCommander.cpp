@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include "../Game/GameServer/ServerSettings.h"   // player_limits::MaxSquadCount - [CHOSEN] squads 10..15
 namespace dice { namespace hfe {
 extern IBase* squadManager;                             // ds:99EF84
 namespace hud {
@@ -260,7 +261,7 @@ void HudCommander::rebuildSquadRows(int team)
     m_data->clearRows();                                                          // 7C89B0, no null test
     m_rowCount = 0;                                                               // +94
     m_talkingLeaders = 0;                                                         // +90
-    for (int squad = 1; squad < 10; ++squad)
+    for (int squad = 1; squad <= player_limits::MaxSquadCount; ++squad)
         appendSquadRow(m_sortByScore                                              // +A0
                 ? world::playerManager->getPlayersInSquadSortedByScore(team, squad)   // PE +0x58
                 : world::playerManager->getPlayersInSquadSortedByRank(team, squad),   // PE +0x5C
@@ -714,7 +715,7 @@ void HudCommander::sendRadioMessage(std::string message, TargetChannel channel)
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
     if (!local) return;
     bool first = true;
-    for (int squad = 0; squad < 10; ++squad) {
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
         if (isSquadSelected(squad)) {
             game->radioMessage(channel, message, local, squad, first, false);
             first = false;
@@ -749,7 +750,7 @@ void HudCommander::selectAllSquads(bool selected)
 // BF2.exe 0x00793DC0
 void HudCommander::setSquadSelected(int squad, bool selected)
 {
-    squad = squad < 0 ? 0 : squad > 9 ? 9 : squad;
+    squad = squad < 0 ? 0 : squad > player_limits::MaxSquadCount ? player_limits::MaxSquadCount : squad;
     if (selected && world::playerManager->getNrOfPlayersInSquad(m_team, squad) > 0) {
         m_selectedSquads.set(squad);
     } else {
@@ -777,7 +778,7 @@ void HudCommander::selectSquadRange(int first, int last)
 bool HudCommander::isSquadSelected(int squad)
 {
     if (squad == 0) return false;
-    squad = squad < 0 ? 0 : squad > 9 ? 9 : squad;
+    squad = squad < 0 ? 0 : squad > player_limits::MaxSquadCount ? player_limits::MaxSquadCount : squad;
     return m_selectedSquads.test(squad);
 }
 int HudCommander::getLastSelectedSquad() { return m_lastSelectedSquad; }

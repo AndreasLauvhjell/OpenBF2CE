@@ -106,6 +106,8 @@ float roadCompiledRendererViewDistanceScale();
 void* roadCompiledRendererListener();
 /// [CHOSEN, not recovered] Draws the queued roads, as the listener does. Needs the renderer singleton. Also used to record the pass.
 void roadCompiledRendererDraw();
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype: that listener's +0x0C draw as a typed call.
+void roadCompiledRendererDrawFrame();
 
 } // namespace geom
 } // namespace hfe

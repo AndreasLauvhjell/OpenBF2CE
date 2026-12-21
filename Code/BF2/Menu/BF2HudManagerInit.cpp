@@ -204,6 +204,10 @@ bool BF2HudManager::init()
         // openbf2.hud.killfeed.headshot.nohelmet <kit> per line (the headshot cue's "_nohelmet" sounds).
         runHudScript("Common/Material/OpenBf2_Helmets.con");
         runHudScript("Menu/Nametag/nametags.con");
+        // [CHOSEN, not recovered] bipod deploy icons; only a mod that has the file shows them.
+        runHudScript("Menu/HUD/HudSetup/OpenBF2/BipodIcons.con");
+        // [CHOSEN, not recovered] a mod's optional drop settings, openbf2.drop.*. A mod without the file runs nothing.
+        runHudScript("Common/Material/OpenBf2_Drops.con");
         const meme::TextureHandle texture=ref2System->loadTexture("Ingame/GeneralIcons/full.tga",true);
         ref2System->setDefaultTexture(texture);
         hudMap=m_field0fc->m_field008;

@@ -16,6 +16,8 @@
 
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
+#include "../../../Core/TempBotDragLog.h"                     // [TEMP]
+#include "../../../Core/TempLog.h"                            // [TEMP]
 #include "../../../Game/IGameLogic.h"                         // gameLogic->getTargetObject
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
 #include "../../../Game/Objects/CompTemplateBases.h"          // world::TargetSystem
@@ -99,8 +101,44 @@ void WeaponObject::init(world::IObject* object)
 {
     m_weaponObject = checkPointer(static_cast<world::IWeaponObject*>(
         object->queryInterface(world::IID_IWeaponObject)));
+
+    // [TEMP] [CHOSEN, not recovered] openbf2.bot-drag.log: why the AI template has this drag.
+    // [RETIRE-WHEN: bot-drag-verified]
+    const auto logInit = [this, object](const char* outcome)
+    {
+        if (!botdraglog::file() || !templog::enabled())
+            return;
+        world::IObjectTemplate* const firearm =
+            const_cast<world::IObjectTemplate*>(object->getTemplate());
+        const world::SimpleObjectTemplate* const firearmSimple =
+            static_cast<const world::SimpleObjectTemplate*>(
+                firearm->queryImplementation(world::CID_SimpleObjectTemplate));
+        world::IObjectTemplate* const projectile = m_weaponObject->getProjectileTemplate();
+        const world::SimpleObjectTemplate* const projectileSimple = projectile
+            ? static_cast<const world::SimpleObjectTemplate*>(
+                  projectile->queryImplementation(world::CID_SimpleObjectTemplate))
+            : 0;
+        botdraglog::Init seen;
+        seen.outcome = outcome;
+        seen.weapon = firearm->getName().c_str();
+        seen.aiTemplate = firearmSimple ? firearmSimple->m_aiTemplate.c_str() : "none";
+        seen.weaponTemplate = m_template;
+        seen.projectile = projectile ? projectile->getName().c_str() : "none";
+        seen.physicsType = projectileSimple ? static_cast<int>(projectileSimple->m_physicsType) : -1;
+        seen.mass = projectileSimple ? projectileSimple->m_mass : 0.0f;
+        seen.drag = projectileSimple ? projectileSimple->m_drag : 0.0f;
+        seen.exitVelocity = m_weaponObject->getVelocity();
+        seen.initialized = m_template->m_initialized;
+        seen.aiDrag = m_template->m_drag;
+        seen.aiSpeed = m_template->m_exitVelocity;
+        botdraglog::initSeen(seen);
+    };
+
     if (m_template->m_initialized || game()->getIsPrecaching())                     // +0x68
+    {
+        logInit(m_template->m_initialized ? "skip-initialized" : "skip-precaching");   // [TEMP]
         return;
+    }
 
     const world::SimpleObjectTemplate* projectileSimpleTemplate = 0;
     if (world::IObjectTemplate* const projectileTemplate = m_weaponObject->getProjectileTemplate())
@@ -195,6 +233,7 @@ void WeaponObject::init(world::IObject* object)
     m_template->init(drag, gravityModifier, exitVelocity, projectileMaterial, maxAmmoInMag, maxAmmo,
                      fireInput, zoomInput, altFireInput, itemIndex,
                      static_cast<WeaponType>(weaponType), replenishRadius, guidingSystem);
+    logInit("measured");   // [TEMP]
 }
 
 // TSHeatSeeking..TSTVGuided map one for one; TSParabellic and anything
@@ -321,7 +360,13 @@ int WeaponObject::getWeaponZoom() const              { return m_template->m_weap
 int WeaponObject::getWeaponAltFire() const           { return m_template->m_altFire; }
 bool WeaponObject::isZoomed() const                  { return m_weaponObject->getZoom() != 0; }
 int WeaponObject::getWeaponState() const             { return m_weaponObject->getWeaponState(); }
-float WeaponObject::getDrag() const                  { return m_template->m_drag; }
+float WeaponObject::getDrag() const
+{
+    if (templog::enabled())   // [TEMP]
+        botdraglog::read(m_template, m_template->m_drag, m_template->m_exitVelocity,
+                         m_template->m_initialized);
+    return m_template->m_drag;
+}
 float WeaponObject::getGravityModifier() const       { return m_template->m_gravityModifier; }
 float WeaponObject::getExitVelocity() const          { return m_template->m_exitVelocity; }
 float WeaponObject::getMinRange() const              { return m_template->m_minRange; }

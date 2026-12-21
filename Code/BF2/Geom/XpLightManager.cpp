@@ -21,6 +21,8 @@
 #include "XpLightManager.h"
 #include "../Math/PortableX87.h"
 #include <cstdint>
+#include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include "LightMerger.h"
 #include "Terrain.h"
@@ -44,6 +46,7 @@
 #include "../GeomMisc/DebugRenderer.h"
 #include "../GeomMisc/Debug.h"
 #include "../Core/PerfCache.h"
+#include "../Core/FrameTiming.h"              // [TEMP] split probe 2
 #include "../Platform/X87Compat.h"
 #include "../RendMisc/IRenderView.h"
 #include "../Game/Main/IVideoOptions.h"
@@ -59,6 +62,7 @@
 // order is the contract we need, while STL-bearing arguments are bridged explicitly at the few
 // cross-compiler call sites.
 #include "../Game/Objects/ObjectLayoutAccess.h"
+#include "../Game/Objects/GeometryPartAccess.h"   // geometry_part::getSubgeomCount
 #include "../Game/Objects/IPlayer.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Game/Objects/Visual/LightSource.h"
@@ -71,6 +75,7 @@
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Core/SettingsRepostitory.h"
+#include "../Game/Objects/Game/SoldierShadowProxy.h"   // [CHOSEN] own-shadow service
 
 #include <algorithm>
 #include <mutex>
@@ -903,7 +908,10 @@ bool createShadowResourcesBody(void* self)
     const int requested = lm(self).shadowMapSize;
     // PE uses signed `jl`: negative configured sizes survive this clamp and are passed onward as
     // their raw dword bit pattern. Do not turn them into the unsigned minimum's 2048.
-    const int clampedSize = requested < 2048 ? requested : 2048;
+    // [CHOSEN, not recovered] Retail clamps the size to 2048 here (signed `jl`). OpenBF2 allows up to 16384 (the player console tops out there; 8192 is about 640 MB and 16384 about 2.5 GB for the maps alone, plus the depth surface). A failed creation releases the resources and the caller restores the previous size
+    // (about 160 MB with the two maps and the depth surface). Entry: docs/retail-fixes.md is not needed:
+    // this is an improvement under the owner's shadow-quality goal, not a defect fix.
+    const int clampedSize = requested < 16384 ? requested : 16384;
     const unsigned int primarySize = static_cast<unsigned int>(clampedSize);
     const unsigned int secondarySize = static_cast<unsigned int>(clampedSize);
     lm(self).shadowMap =
@@ -4666,6 +4674,239 @@ struct ShadowReceiverFrustum
     }
 };
 
+// [TEMP] [CHOSEN, not recovered] Shadow-fit diagnostics for the "shadow quality comes and goes in
+// waves" report. Writes one line per 0.25 s to the file named by BF2_LOG_SHADOWFIT (client only;
+// unset = no cost beyond one cached getenv).
+// [RETIRE-WHEN: tag] the wave cause is found and fixed; remove with the fix commit.
+struct ShadowFitTempLog
+{
+    float receiverMin[3]; float receiverMax[3];
+    float casterMin[3];   float casterMax[3];
+    unsigned int casterCount;
+    float width; float q; float cropWidth; float cropHeight;
+    float sun[3];
+    int mapSize;
+};
+
+void shadowFitTempLog(const ShadowFitTempLog& v)
+{
+    static std::FILE* file = nullptr;
+    static bool initialised = false;
+    static std::chrono::steady_clock::time_point start;
+    static std::chrono::steady_clock::time_point last;
+    static unsigned long calls = 0;
+    if (!initialised)
+    {
+        initialised = true;
+        const char* const path = std::getenv("BF2_LOG_SHADOWFIT");
+        if (path && *path)
+            file = std::fopen(path, "w");
+        start = last = std::chrono::steady_clock::now();
+    }
+    ++calls;
+    if (!file)
+        return;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(250))
+        return;
+    last = now;
+    std::fprintf(file,
+        "[TEMP shadowfit] t=%.2f call=%lu mode=%d map=%d casters=%u width=%.4f q=%.4f crop=%.4fx%.4f "
+        "rcv=[%.1f %.1f %.1f]..[%.1f %.1f %.1f] cst=[%.1f %.1f %.1f]..[%.1f %.1f %.1f] "
+        "sun=[%.3f %.3f %.3f]\n",
+        std::chrono::duration<double>(now - start).count(), calls, shadowCropModeGet(), v.mapSize, v.casterCount,
+        v.width, v.q, v.cropWidth, v.cropHeight,
+        v.receiverMin[0], v.receiverMin[1], v.receiverMin[2],
+        v.receiverMax[0], v.receiverMax[1], v.receiverMax[2],
+        v.casterMin[0], v.casterMin[1], v.casterMin[2],
+        v.casterMax[0], v.casterMax[1], v.casterMax[2],
+        v.sun[0], v.sun[1], v.sun[2]);
+    std::fflush(file);
+}
+
+bool g_shadowOwnVehicle = true;   // [CHOSEN, not recovered] openbf2.shadows.ownVehicle
+int g_shadowCropMode = 4;   // [CHOSEN, not recovered] default: stable orthographic map (mode 4)
+float g_shadowNearCropRadius = 30.0f;   // metres; casters farther than this do not shape the crop (mode 3)
+// [CHOSEN, not recovered] Edge softness of receiver shadows in shadow-map texels. The retail receiver
+// shaders smooth the edge with four samples at a fixed UV offset of 0.5/1024 or 1/1024, so the blur width
+// in texels grows with the map size. Scaling the x, y and w columns of the receiver ShadowTrapMat by
+// mapSize / (2048 * softness) leaves the projected UV unchanged and divides that offset by the same factor.
+// 1.0 gives the retail look at 2048 and a constant 1 texel (0.5 texel variants: 0.5) at any size.
+float g_shadowSoftness = 1.0f;
+float g_shadowMinCropSize = 0.25f;      // smallest crop edge in clip units (2.0 = whole map); caps the zoom at 2 / this; also the grid step of mode 3
+
+// Distance from the camera (the origin of the view-space caster boxes) to the box, 0 inside it.
+float shadowAabbDistanceFromOrigin(const ShadowAabb& box)
+{
+    const float dx = (std::max)((std::max)(box.minimum.x, -box.maximum.x), 0.0f);
+    const float dy = (std::max)((std::max)(box.minimum.y, -box.maximum.y), 0.0f);
+    const float dz = (std::max)((std::max)(box.minimum.z, -box.maximum.z), 0.0f);
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// Mode 3: the crop edges are rounded outwards to a grid of minCropSize clip units and change in whole
+// grid steps only: they grow at once and shrink after the smaller crop has held for 1 s. The crop edges
+// therefore stay fixed while the camera moves, which removes the vibrating shadow edges.
+bool gridShadowCrop(ShadowAabb& crop)
+{
+    const float step = g_shadowMinCropSize;
+    const float snapped[4] = {
+        (std::max)(-1.0f, std::floor(crop.minimum.x / step) * step),
+        (std::min)(1.0f, std::ceil(crop.maximum.x / step) * step),
+        (std::max)(-1.0f, std::floor(crop.minimum.y / step) * step),
+        (std::min)(1.0f, std::ceil(crop.maximum.y / step) * step) };
+    static bool valid = false;
+    static float held[4];
+    static bool shrinking = false;
+    static std::chrono::steady_clock::time_point shrinkSince, last;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const bool stale = !valid || now - last > std::chrono::milliseconds(500);
+    last = now;
+    if (stale)
+    {
+        valid = true;
+        shrinking = false;
+        for (int i = 0; i < 4; ++i) held[i] = snapped[i];
+    }
+    else
+    {
+        bool grows = false;
+        bool differs = false;
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool lower = (i % 2) == 0;
+            if (lower ? snapped[i] < held[i] : snapped[i] > held[i]) grows = true;
+            if (snapped[i] != held[i]) differs = true;
+        }
+        if (grows)
+        {
+            for (int i = 0; i < 4; ++i)
+                held[i] = ((i % 2) == 0) ? (std::min)(held[i], snapped[i]) : (std::max)(held[i], snapped[i]);
+            shrinking = false;
+        }
+        else if (differs)
+        {
+            if (!shrinking) { shrinking = true; shrinkSince = now; }
+            else if (now - shrinkSince > std::chrono::seconds(1))
+            {
+                for (int i = 0; i < 4; ++i) held[i] = snapped[i];
+                shrinking = false;
+            }
+        }
+        else
+            shrinking = false;
+    }
+    crop.minimum.x = held[0]; crop.maximum.x = held[1];
+    crop.minimum.y = held[2]; crop.maximum.y = held[3];
+    return true;
+}
+
+// [CHOSEN, not recovered] Steadies the caster crop of the directional shadow fit.
+// Retail rebuilds the crop from the caster list every frame, so the shadow map zooms in and out
+// whenever a caster enters or leaves the list (shadow sharpness "waves"). The crop now grows at
+// once, so every caster stays covered, and shrinks at a limited rate. An empty or inverted crop
+// (all casters outside the fitted map) is dropped instead of producing a mirrored map.
+// Entry: docs/retail-fixes.md, "Directional shadow crop pumps and can invert".
+// Console openbf2.shadows.cropMode: 0 restores the retail crop, 1 = this steady crop, 2 = no caster crop, 3 (default) = steady crop of the near casters with a size floor.
+// [RETIRE-WHEN: tag] the owner accepts the result and the env switch is removed.
+// Returns false when the crop must be skipped.
+bool steadyShadowCrop(ShadowAabb& crop)
+{
+    const int enabled = shadowCropModeGet();
+    if (!(crop.maximum.x > crop.minimum.x) || !(crop.maximum.y > crop.minimum.y))
+        return false;
+    if (enabled == 2)
+        return false;   // no caster crop: the fit depends on the camera only
+    if (!enabled)
+        return true;
+    if (enabled == 3)
+        return gridShadowCrop(crop);
+
+    static bool valid = false;
+    static float held[4];   // min x, max x, min y, max y
+    static std::chrono::steady_clock::time_point last;
+    const float kShrinkPerSecond = 0.5f;    // clip-space units per second, per edge
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - last).count();
+    last = now;
+    if (!valid || dt > 0.5f || dt < 0.0f)
+    {
+        valid = true;
+        held[0] = crop.minimum.x; held[1] = crop.maximum.x;
+        held[2] = crop.minimum.y; held[3] = crop.maximum.y;
+        return true;
+    }
+    const float step = kShrinkPerSecond * dt;
+    // Lower edges: follow the target down at once, up only by `step`.
+    held[0] = crop.minimum.x <= held[0] ? crop.minimum.x : (std::min)(held[0] + step, crop.minimum.x);
+    held[2] = crop.minimum.y <= held[2] ? crop.minimum.y : (std::min)(held[2] + step, crop.minimum.y);
+    // Upper edges: follow the target up at once, down only by `step`.
+    held[1] = crop.maximum.x >= held[1] ? crop.maximum.x : (std::max)(held[1] - step, crop.maximum.x);
+    held[3] = crop.maximum.y >= held[3] ? crop.maximum.y : (std::max)(held[3] - step, crop.maximum.y);
+    crop.minimum.x = held[0]; crop.maximum.x = held[1];
+    crop.minimum.y = held[2]; crop.maximum.y = held[3];
+    return true;
+}
+
+// [CHOSEN, not recovered] Mode 4 of openbf2.shadows.cropMode: a sun-aligned orthographic shadow map centred
+// on the camera. Retail fits a trapezoidal map to the camera frustum every frame in view space, so the map
+// turns with the camera and its texels slide over the ground (shimmering). Here the light axes are fixed
+// in world space, the half-width is the shadow distance, and the centre is snapped to whole texels, so a
+// texel keeps its place on the ground while the camera moves. The receiver shaders multiply by
+// ShadowTrapMat and divide by w (tex2Dproj; RaCommon.fx calcShadowProjection), and the depth comes from the
+// separate caster matrix, so an orthographic matrix (w = 1) is valid there.
+// Returns the matrix that takes world positions to shadow-map clip space (the trapezoid path returns
+// inverseView * shadow with the same meaning).
+Mat4 calculateStableOrthoShadowMatrix(void* manager, const Vec3& sunWorld, const Mat4& worldToView)
+{
+    Vec3 light = sunWorld;
+    const float lightLength = std::sqrt(dot3(light, light));
+    if (lightLength > 0.0f)
+    {
+        light.x /= lightLength; light.y /= lightLength; light.z /= lightLength;
+    }
+    // Horizontal axis across the light (world up is the reference; a vertical sun uses world x).
+    Vec3 reference = { 0.0f, 1.0f, 0.0f };
+    if (std::fabs(light.y) > 0.99f)
+    {
+        reference.x = 1.0f;
+        reference.y = 0.0f;
+    }
+    Vec3 axis = { light.y * reference.z - light.z * reference.y,
+                  light.z * reference.x - light.x * reference.z,
+                  light.x * reference.y - light.y * reference.x };
+    const float axisLength = std::sqrt(dot3(axis, axis));
+    axis.x /= axisLength; axis.y /= axisLength; axis.z /= axisLength;
+
+    Mat4 basis = Mat4::getZero();
+    basis.m[0] = axis.x;
+    basis.m[1] = axis.z * light.y - light.z * axis.y;
+    basis.m[2] = -light.x;
+    basis.m[4] = axis.y;
+    basis.m[5] = light.z * axis.x - axis.z * light.x;
+    basis.m[6] = -light.y;
+    basis.m[8] = axis.z;
+    basis.m[9] = axis.y * light.x - light.y * axis.x;
+    basis.m[10] = -light.z;
+    basis.m[15] = 1.0f;
+
+    Mat4 viewToWorld;
+    viewToWorld.setInverse(worldToView);
+    const Vec3 origin = { 0.0f, 0.0f, 0.0f };
+    const Vec3 cameraWorld = transformShadowCoord(origin, viewToWorld);
+    const Vec3 cameraLight = transformShadowCoord(cameraWorld, basis);
+
+    float radius = lm(manager).shadowDistance;
+    radius = radius < 2.0f ? 2.0f : (radius > 300.0f ? 300.0f : radius);
+    const int mapSize = lm(manager).shadowMapSize > 0 ? lm(manager).shadowMapSize : 1024;
+    const float texel = 2.0f * radius / static_cast<float>(mapSize);
+    const float centreX = std::floor(cameraLight.x / texel + 0.5f) * texel;
+    const float centreY = std::floor(cameraLight.y / texel + 0.5f) * texel;
+    const Mat4 ortho = makeShadowOrthoOffCenter(centreX - radius, centreX + radius,
+        centreY - radius, centreY + radius, cameraLight.z - 1000.0f, cameraLight.z + 1000.0f);
+    return multiplyShadowMatrices(basis, ortho);
+}
+
 // Fits the directional shadow matrix using the sun direction; requires a live sun.
 // PE 0x101626B0.
 Mat4 calculateDirectionalShadowMatrix(void* manager)
@@ -4675,9 +4916,20 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
     dx9rend::IRenderView* const view = lm(manager).renderView;
     const Mat4 inverseView = *view->getInverseViewMatrixPtr();
 
+    if (shadowCropModeGet() == 4)
+    {
+        ShadowFitTempLog stableLog = ShadowFitTempLog();
+        stableLog.mapSize = lm(manager).shadowMapSize;
+        stableLog.width = lm(manager).shadowDistance;   // half-width of the map in metres
+        stableLog.sun[0] = sunWorld.x; stableLog.sun[1] = sunWorld.y; stableLog.sun[2] = sunWorld.z;
+        shadowFitTempLog(stableLog);
+        return calculateStableOrthoShadowMatrix(manager, sunWorld, inverseView);
+    }
+
     std::vector<ShadowAabb> casterBoxes;
     collectDirectionalCasterBounds(manager, inverseView, casterBoxes);
 
+    ShadowFitTempLog tempLog = ShadowFitTempLog();
     const Frustum& camera = lm(manager).cameraFrustum;
     Mat4 projection;
     makeFrustumPerspectiveMatrix(camera, projection);
@@ -4728,6 +4980,18 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
             expandShadowAabb(casterBounds, transformShadowCoord(
                 shadowAabbCorner(*it, 7u - corner), lightBasis));
     }
+
+    tempLog.casterCount = static_cast<unsigned int>(casterBoxes.size());
+    tempLog.mapSize = lm(manager).shadowMapSize;
+    tempLog.sun[0] = sunWorld.x; tempLog.sun[1] = sunWorld.y; tempLog.sun[2] = sunWorld.z;
+    tempLog.receiverMin[0] = receiverBounds.minimum.x; tempLog.receiverMin[1] = receiverBounds.minimum.y;
+    tempLog.receiverMin[2] = receiverBounds.minimum.z;
+    tempLog.receiverMax[0] = receiverBounds.maximum.x; tempLog.receiverMax[1] = receiverBounds.maximum.y;
+    tempLog.receiverMax[2] = receiverBounds.maximum.z;
+    tempLog.casterMin[0] = casterBounds.minimum.x; tempLog.casterMin[1] = casterBounds.minimum.y;
+    tempLog.casterMin[2] = casterBounds.minimum.z;
+    tempLog.casterMax[0] = casterBounds.maximum.x; tempLog.casterMax[1] = casterBounds.maximum.y;
+    tempLog.casterMax[2] = casterBounds.maximum.z;
 
     float nearDistance = casterBounds.minimum.z < receiverBounds.minimum.z
         ? casterBounds.minimum.z : receiverBounds.minimum.z;
@@ -4892,6 +5156,8 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
     shear.m[1] = shearValue;
     fitted = multiplyShadowMatrices(fitted, shear);
 
+    tempLog.width = width;
+    tempLog.q = q;
     const float p = q + width;
     // The trapezoid-to-square step: x' = (p x - p q) / ((p - q) x), so the -pq/(p-q) term is the
     // x translation +0x30 (m[12]); PE 0x101639A3..0x101639AD stores it to [ebp-0x180], the base
@@ -4927,9 +5193,13 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
 
     // Stock byte 0x1023A0B0 crops the fitted projection to the transformed caster bounds.
     ShadowAabb crop = emptyShadowAabb(1.0e33f);
+    const bool nearOnly = shadowCropModeGet() == 3;
     for (std::vector<ShadowAabb>::const_iterator it = casterBoxes.begin();
          it != casterBoxes.end(); ++it)
     {
+        // Mode 3: only casters near the camera shape the crop; far casters fall outside it.
+        if (nearOnly && shadowAabbDistanceFromOrigin(*it) > g_shadowNearCropRadius)
+            continue;
         for (unsigned int corner = 0; corner < 8; ++corner)
             expandShadowAabb(crop, transformShadowCoord(
                 shadowAabbCorner(*it, 7u - corner), shadow));
@@ -4938,9 +5208,10 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
     if (crop.minimum.x <= -1.0f) crop.minimum.x = -1.0f;
     if (crop.maximum.y > 1.0f) crop.maximum.y = 1.0f;
     if (crop.minimum.y <= -1.0f) crop.minimum.y = -1.0f;
+    const bool cropUsable = steadyShadowCrop(crop);
     const float cropWidth = crop.maximum.x - crop.minimum.x;
     const float cropHeight = crop.maximum.y - crop.minimum.y;
-    if (shadowFloatHasExponent(cropWidth) && shadowFloatHasExponent(cropHeight))
+    if (cropUsable && shadowFloatHasExponent(cropWidth) && shadowFloatHasExponent(cropHeight))
     {
         Mat4 cropMatrix = Mat4::getIdentity();
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -4963,6 +5234,9 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
 #endif
         shadow = multiplyShadowMatrices(shadow, cropMatrix);
     }
+    tempLog.cropWidth = cropWidth;
+    tempLog.cropHeight = cropHeight;
+    shadowFitTempLog(tempLog);
     return multiplyShadowMatrices(inverseView, shadow);
 }
 
@@ -5348,6 +5622,19 @@ void directionalCasterViewProjection(const Frustum& casterFrustum, Mat4& output)
     output.fullMult(view, projection);
 }
 
+// [CHOSEN, not recovered] openbf2.shadows.ownSoldier. The retail path below leaves the local
+// first-person caster out of the draw list; the game may offer third-person stand-in geometry.
+// The service is absent until the console property is first set.
+unsigned int collectOwnSoldierShadowCasters(world::IObject* object, void** casters,
+                                            unsigned int capacity)
+{
+    const openbf2::SoldierShadowService* const service =
+        static_cast<const openbf2::SoldierShadowService*>(
+            classManager->getSimpleSingleton(
+                renddx9abi::HostString(openbf2::soldierShadowServiceName)));
+    return service ? service->collect(object, casters, capacity) : 0;
+}
+
 // Appends a directional-shadow record for an object with geometry and gathers its children.
 // First-person records can remain partially initialized when their draw flag is disabled.
 // Fits the light frustum to grown bounds and excludes seated first-person geometry from drawing.
@@ -5364,14 +5651,36 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
     record->geometry = rootGeometry;
     record->source = lm(manager).skyLight;
     record->flags448[0] = 0;
+    record->flags448[1] = 0;                 // [CHOSEN] set before the early return below
     void* const player = localHumanPlayerRaw();                            // [ebp-8], per candidate
     if (player)
         record->flags448[0] = (playerHasFirstPersonViewRaw(player)
                                && playerVehicleRaw(player) == object) ? 1 : 0;
+    // [CHOSEN, not recovered] openbf2.shadows.ownVehicle: the driver in first person does not lose the
+    // vehicle's own shadow. Retail flags the vehicle the local player drives, so the vehicle neither casts
+    // (drawn = !flags448[0]) nor projects on the terrain. A BundledMesh with three subgeometries
+    // (cockpit, exterior, wreck) is drawn into the shadow map as its exterior (BundledMesh::drawShadowMap,
+    // PE 0x101066B0..0x101066C3), so the cockpit does not shade itself. The player's soldier is a
+    // SkinnedMesh and stays excluded. Entry: docs/retail-fixes.md, "Driver sees the vehicle's shadow".
+    if (record->flags448[0] && shadowOwnVehicleGet()
+        && geometryReflectionType(rootGeometry) == kBundledMeshReflectionType
+        && world::geometry_part::getSubgeomCount(rootGeometry) == 3)
+        record->flags448[0] = 0;
     if (record->flags448[0] && !lm(manager).firstPersonShadows)
         return;
 
-    geometryPrepareShadow(rootGeometry, rendererShadowToken());            // +0xAC
+    // [CHOSEN, not recovered] Own-shadow stand-ins. With them in the record, the terrain receives
+    // it (flags448[1], QuadPatch::gatherShadowRecord) and the first-person geometry does not: the
+    // root keeps a stale shadow frame and nothing is attached, so the arms and weapon cannot be
+    // darkened by the third-person body, which does not sit where they are drawn.
+    void* ownCasters[openbf2::kSoldierShadowMaxCasters];
+    const unsigned int ownCasterCount = record->flags448[0]
+        ? collectOwnSoldierShadowCasters(object, ownCasters, openbf2::kSoldierShadowMaxCasters)
+        : 0;
+    record->flags448[1] = ownCasterCount ? 1 : 0;
+
+    if (!ownCasterCount)
+        geometryPrepareShadow(rootGeometry, rendererShadowToken());        // +0xAC
 
     BoxCorners box;                                                        // [ebp-0x18C], zeroed
     void* const collision = objectCollisionMesh(object);                   // [ebp-0xC]
@@ -5413,7 +5722,11 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
     rendmath::frustumSetOrtho(record->frustum, 0.1f, 0.1f, 0.01f, 0.1f, lightBasis);
     fitShadowFrustumToAabb(record->frustum, bounds);
     finalizeShadowBounds(bounds);                                          // 0x101C5EB0, again
+    const long long tempChildren = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
     collectDirectionalChildren(manager, object, bounds);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShChildren, tempChildren);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShChildCount,
+        static_cast<long long>(lm(manager).directionalChildren.size()));   // [TEMP]
     fitShadowFrustumNearPlaneToAabb(record->frustum, bounds);
     record->matrices[1] = casterViewProjection;                            // +0x238
     record->matrices[2] = shadowMatrix;                                    // +0x278
@@ -5442,9 +5755,16 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
                 && controlOccupyingObject(control) == owner)               // PCO +0x14
                 drawn = false;
         }
-        geometryAttachShadowRecord(geometry, record);                      // +0x24
+        if (!ownCasterCount)
+            geometryAttachShadowRecord(geometry, record);                  // +0x24
         if (drawn)
             appendDirectionalGeometry(manager, geometry);
+    }
+
+    for (unsigned int i = 0; i < ownCasterCount; ++i)
+    {
+        geometryAttachShadowRecord(ownCasters[i], record);
+        appendDirectionalGeometry(manager, ownCasters[i]);
     }
 }
 
@@ -5612,6 +5932,7 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
                 continue;
             if (geometryReflectionType(geometry) != kStaticMeshReflectionType)   // ds:1021AF04
                 continue;
+            ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShOccluderDraws);   // [TEMP]
             geometryDrawOccluderShadow(geometry, record, &view, &projection);
         }
     }
@@ -5635,10 +5956,11 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
 // Builds directional-shadow candidates, transforms, records, and TSM draws, then attaches
 // followers and renders the quality-three static map. Resets viewport/scissor afterward.
 
-void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
+void renderDirectionalShadowMapsBody(void* manager, const ShadowGather* gather)
 {
     // renderer +0x74, then VideoOptions +0x04 with 4 - asked once, kept in
     // [ebp-0xAC] for the four quality-three tests. Every test is unsigned (`jb`).
+    long long tempProbe = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 2
     const unsigned int shadowQuality =
         static_cast<unsigned int>(dx9rend::rendererGetVideoOptions()->getQuality(4));
 
@@ -5667,9 +5989,14 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
     // candidate, no pass - the classifier's two vectors are released on the way out.
     clearShadowRecordVector(directionalRecords(manager));
     std::vector<world::IObject*>& candidates = lm(manager).shadowCandidates;
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShDirCandidates, tempProbe);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShCandidateCount,
+        static_cast<long long>(candidates.size()));   // [TEMP]
     if (candidates.size() == 0)
         return;
 
+    long long tempSub = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
     bindDirectionalShadowTarget(manager);
 
     Frustum casterFrustum;                                                 // [ebp-0x4A0], 0x10030F30
@@ -5685,13 +6012,22 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
     }
     applyDirectionalCasterFrustumMode(manager, casterFrustum);             // dead, see above
     directionalCasterViewProjection(casterFrustum, casterViewProjection);
+    tempSub = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShSetup, tempSub);   // [TEMP] split probe 3
 
     // a record per candidate with a geometry; the end is re-read.
     for (world::IObject** it = candidates.data();
          it != candidates.data() + candidates.size(); ++it)
         buildDirectionalRecord(manager, *it, lightBasis, casterViewProjection, shadowMatrix);
+    tempSub = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShRecordLoop, tempSub);   // [TEMP] split probe 3
 
     submitDirectionalGeometry(manager);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShSubmit, tempSub);   // [TEMP]
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShDirRecords, tempProbe);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShRecordCount,
+        static_cast<long long>(lm(manager).directionalRecords.size()));   // [TEMP]
 
     // only with records - a null or empty vector resumes at 0x10166621.
     // So without records (every candidate lacked a geometry) the followers and the OverGrowth
@@ -5700,9 +6036,15 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
     if (records.size() != 0)
     {
         Frustum shifted(lm(manager).shadowFrustum);                 // [ebp-0x688], 0x100F58A0
+        long long tempFollow = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
         attachDirectionalFollowers(manager, shifted, casterFrustum, classifier,
                                    gather ? &gather->followers : 0);
+        tempFollow = ::dice::hfe::frametiming::probeSince(
+            ::dice::hfe::frametiming::PrShAttach, tempFollow);   // [TEMP]
+        ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShFollowerCount,
+            static_cast<long long>(lm(manager).staticShadowCasters.size()));   // [TEMP]
         collectHighQualityShadowCasters(manager, shifted, casterFrustum, shadowQuality);
+        ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShOvergrowth, tempFollow);   // [TEMP]
     }
 
     // PE 0x1016662A: the grown caster frustum, in red.
@@ -5711,8 +6053,190 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
         static_cast<IDebugRenderer*>(g_DebugRenderer)->queueFrustum(casterFrustum, 0xFF0000u, 0);
     }
 
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShDirFollowers, tempProbe);   // [TEMP]
     setShadowViewportAndScissor(manager);
     renderHighQualityShadowMap(manager, casterFrustum, casterViewProjection, shadowQuality);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShDirMap, tempProbe);   // [TEMP]
+}
+
+// [TEMP] [CHOSEN, not recovered] Cost of the directional shadow pass for the shadow-quality test.
+// BF2_LOG_SHADOWCOST=<file> (client): once per second the CPU time of the pass (mean/max, ms), the
+// GPU time from D3D9 timestamp queries (mean/max, ms; Windows D3D9 only, read back three frames
+// late), the map size and the draw counts. Unset = a cached getenv per frame.
+// [RETIRE-WHEN: tag] the shadow-quality levels are chosen from these numbers; remove then.
+#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT) || defined(RENDDX9ABI_D3DX9FALLBACK_H)
+#define BF2_SHADOWCOST_GPU 0
+#else
+#define BF2_SHADOWCOST_GPU 1
+#endif
+
+struct ShadowCostLog
+{
+    std::FILE* file;
+    bool initialised;
+    std::chrono::steady_clock::time_point start, windowStart;
+    unsigned int frames;
+    double cpuSum, cpuMax;
+    unsigned int gpuFrames;
+    unsigned int gpuNotReady, gpuDisjoint, gpuSkipped;   // [TEMP] why gpu_ms stays empty
+    double gpuSum, gpuMax;
+    unsigned int geometry, records, candidates;
+#if BF2_SHADOWCOST_GPU
+    static const unsigned int kRing = 4;
+    IDirect3DQuery9* disjoint[kRing];
+    IDirect3DQuery9* begin[kRing];
+    IDirect3DQuery9* end[kRing];
+    bool pending[kRing];
+    IDirect3DQuery9* frequency;
+    unsigned long long frequencyValue;
+    unsigned int slot;
+    IDirect3DDevice9* device;
+#endif
+};
+
+ShadowCostLog g_shadowCost = ShadowCostLog();
+
+void shadowCostInit(void* manager)
+{
+    ShadowCostLog& c = g_shadowCost;
+    c.initialised = true;
+    const char* const path = std::getenv("BF2_LOG_SHADOWCOST");
+    if (!path || !*path)
+        return;
+    c.file = std::fopen(path, "w");
+    c.start = c.windowStart = std::chrono::steady_clock::now();
+#if BF2_SHADOWCOST_GPU
+    c.device = lm(manager).device;
+    bool ok = c.device != nullptr;
+    for (unsigned int i = 0; ok && i < ShadowCostLog::kRing; ++i)
+    {
+        ok = SUCCEEDED(c.device->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &c.disjoint[i]))
+          && SUCCEEDED(c.device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &c.begin[i]))
+          && SUCCEEDED(c.device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &c.end[i]));
+    }
+    if (ok && SUCCEEDED(c.device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &c.frequency)))
+    {
+        // The answer is read later, in shadowCostCollectGpu: a spin right after Issue never completed on the
+        // first frame (flett 22: gpu_freq stayed 0 and no GPU time was logged).
+        c.frequency->Issue(D3DISSUE_END);
+    }
+    else
+        c.device = nullptr;
+    if (c.file && !c.device)
+        std::fprintf(c.file, "[TEMP shadowcost] GPU timestamp queries unavailable; CPU time only\n");
+#endif
+}
+
+// Reads back finished GPU timings of earlier frames without stalling.
+void shadowCostCollectGpu()
+{
+#if BF2_SHADOWCOST_GPU
+    ShadowCostLog& c = g_shadowCost;
+    if (!c.device)
+    {
+        ++c.gpuSkipped;
+        return;
+    }
+    if (!c.frequencyValue)
+    {
+        unsigned long long value = 0;
+        if (!c.frequency || c.frequency->GetData(&value, sizeof(value), D3DGETDATA_FLUSH) != S_OK || !value)
+        {
+            ++c.gpuSkipped;   // the timestamp frequency query has not answered yet
+            return;
+        }
+        c.frequencyValue = value;
+    }
+    for (unsigned int i = 0; i < ShadowCostLog::kRing; ++i)
+    {
+        if (!c.pending[i])
+            continue;
+        BOOL isDisjoint = FALSE;
+        unsigned long long t0 = 0, t1 = 0;
+        if (c.disjoint[i]->GetData(&isDisjoint, sizeof(isDisjoint), 0) != S_OK
+            || c.begin[i]->GetData(&t0, sizeof(t0), 0) != S_OK
+            || c.end[i]->GetData(&t1, sizeof(t1), 0) != S_OK)
+        {
+            ++c.gpuNotReady;
+            continue;
+        }
+        c.pending[i] = false;
+        if (isDisjoint || t1 < t0)
+        {
+            ++c.gpuDisjoint;
+            continue;
+        }
+        const double ms = 1000.0 * static_cast<double>(t1 - t0) / static_cast<double>(c.frequencyValue);
+        c.gpuSum += ms;
+        if (ms > c.gpuMax) c.gpuMax = ms;
+        ++c.gpuFrames;
+    }
+#endif
+}
+
+void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
+{
+    ShadowCostLog& c = g_shadowCost;
+    if (!c.initialised)
+        shadowCostInit(manager);
+    if (!c.file)
+    {
+        renderDirectionalShadowMapsBody(manager, gather);
+        return;
+    }
+#if BF2_SHADOWCOST_GPU
+    unsigned int slot = 0;
+    const bool gpu = c.device != nullptr && !c.pending[c.slot];
+    if (gpu)
+    {
+        slot = c.slot;
+        c.disjoint[slot]->Issue(D3DISSUE_BEGIN);
+        c.begin[slot]->Issue(D3DISSUE_END);
+    }
+#endif
+    const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+    renderDirectionalShadowMapsBody(manager, gather);
+    const std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
+#if BF2_SHADOWCOST_GPU
+    if (gpu)
+    {
+        c.end[slot]->Issue(D3DISSUE_END);
+        c.disjoint[slot]->Issue(D3DISSUE_END);
+        c.pending[slot] = true;
+        c.slot = (slot + 1) % ShadowCostLog::kRing;
+    }
+    shadowCostCollectGpu();
+#endif
+    const double cpu = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    c.cpuSum += cpu;
+    if (cpu > c.cpuMax) c.cpuMax = cpu;
+    ++c.frames;
+    c.geometry = static_cast<unsigned int>(lm(manager).directionalGeometry.size());
+    c.records = static_cast<unsigned int>(lm(manager).directionalRecords.size());
+    c.candidates = static_cast<unsigned int>(lm(manager).shadowCandidates.size());
+    if (t1 - c.windowStart >= std::chrono::seconds(1))
+    {
+        std::fprintf(c.file,
+            "[TEMP shadowcost] t=%.1f map=%d dist=%.1f frames=%u cpu_ms mean=%.3f max=%.3f gpu_ms mean=%.3f max=%.3f (n=%u) "
+            "candidates=%u records=%u geometry=%u gpu_freq=%llu gpu_skipped=%u gpu_notready=%u gpu_disjoint=%u\n",
+            std::chrono::duration<double>(t1 - c.start).count(), lm(manager).shadowMapSize,
+            static_cast<double>(lm(manager).shadowDistance), c.frames,
+            c.cpuSum / c.frames, c.cpuMax,
+            c.gpuFrames ? c.gpuSum / c.gpuFrames : -1.0, c.gpuMax, c.gpuFrames,
+            c.candidates, c.records, c.geometry,
+#if BF2_SHADOWCOST_GPU
+            c.frequencyValue,
+#else
+            0ull,
+#endif
+            c.gpuSkipped, c.gpuNotReady, c.gpuDisjoint);
+        std::fflush(c.file);
+        c.windowStart = t1;
+        c.frames = 0; c.cpuSum = c.cpuMax = 0.0;
+        c.gpuFrames = 0; c.gpuSum = c.gpuMax = 0.0;
+        c.gpuSkipped = c.gpuNotReady = c.gpuDisjoint = 0;
+    }
 }
 
 Mat4 shadowClipBias()
@@ -5753,6 +6277,18 @@ void finalizeShadowRecords(void* manager)
         record.matrices[3] = multiplyShadowMatrices(
             objectAbsoluteTransformation(firstObject), record.matrices[4]);
         record.matrices[7] = multiplyShadowMatrices(record.matrices[2], bias);
+        // [CHOSEN, not recovered] keep the receivers' fixed-UV PCF offset a constant number of texels at any
+        // map size: scale the x, y and w columns (row-vector convention). The projected UV does not change.
+        {
+            const float scale = static_cast<float>(lm(manager).shadowMapSize) / (2048.0f * g_shadowSoftness);
+            if (scale != 1.0f && scale > 0.0f)
+                for (int row = 0; row < 4; ++row)
+                {
+                    record.matrices[7].m[row * 4 + 0] *= scale;
+                    record.matrices[7].m[row * 4 + 1] *= scale;
+                    record.matrices[7].m[row * 4 + 3] *= scale;
+                }
+        }
         world::IObject* const secondObject = geometryFinalizerObject(record.geometry);
         record.matrices[6] = multiplyShadowMatrices(
             objectAbsoluteTransformation(secondObject), record.matrices[7]);
@@ -6949,18 +7485,24 @@ void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
         renderDirectionalShadowMaps(self, gathered ? &gather : 0);
     g_shadowRecordOrdinal = 0;
 
+    long long tempProbe = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 2
     // [CHOSEN, not recovered] "pointatlas": with no point or spot light in the frame nothing is drawn into
     // the atlas and nothing samples it, so it is not bound and cleared. The next frame with a light clears it first.
     if (!::dice::hfe::perfcache::on(::dice::hfe::perfcache::PointAtlas) || !g_xpCoordinator.dynamicFrame.empty()
         || !g_xpCoordinator.staticFrame.empty())
         bindAndClearShadowTarget(self);
     renderPointShadowMaps(self);
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShPoint, tempProbe);   // [TEMP]
     renderSpotShadowMaps(self);
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShSpot, tempProbe);   // [TEMP]
 
     setLightManagerDepthStencil(0);
     restoreRendererTarget0();
     dx9rend::stateManagerPop();
     finalizeShadowRecords(self);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShFinalize, tempProbe);   // [TEMP]
 }
 
 // The stock Sky.con color surface.  Each setter is the same three-dword copy and each getter
@@ -7796,6 +8338,26 @@ float LightManager::getAlphaShadowThreshold() const
 {
     return lm(this).alphaShadowThreshold;
 }
+
+bool shadowOwnVehicleGet() { return g_shadowOwnVehicle; }
+void shadowOwnVehicleSet(bool on) { g_shadowOwnVehicle = on; }
+
+int shadowCropModeGet()
+{
+    return g_shadowCropMode;
+}
+
+void shadowCropModeSet(int mode)
+{
+    g_shadowCropMode = mode < 0 ? 0 : (mode > 4 ? 4 : mode);
+}
+
+float shadowNearCropRadiusGet() { return g_shadowNearCropRadius; }
+void shadowNearCropRadiusSet(float metres) { g_shadowNearCropRadius = metres < 1.0f ? 1.0f : metres; }
+float shadowMinCropSizeGet() { return g_shadowMinCropSize; }
+float shadowSoftnessGet() { return g_shadowSoftness; }
+void shadowSoftnessSet(float softness) { g_shadowSoftness = softness < 0.1f ? 0.1f : (softness > 32.0f ? 32.0f : softness); }
+void shadowMinCropSizeSet(float size) { g_shadowMinCropSize = size < 0.05f ? 0.05f : (size > 2.0f ? 2.0f : size); }
 
 // PE 0x1015BFC0. Resource failure restores the size but does not recreate the old resources.
 void LightManager::setShadowMapSize(int size)
@@ -9158,7 +9720,8 @@ void constructLightManager(void* self)
     // +0x1E0 and the +0x1F0 tree - are constructed as members.
     d.lightMapAmbientAlphaCutoffRange.x = 0.1f;
     d.lightMapAmbientAlphaCutoffRange.y = 0.5f;
-    d.shadowMapSize = 1024;
+    // [CHOSEN, not recovered] 4096 instead of retail 1024; the video-quality tiers stay as they are.
+    d.shadowMapSize = 4096;
     d.shadowTileSize = 256;
     d.shadowDistance = 40.0f;
     d.unresolved218 = 40.0f;

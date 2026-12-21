@@ -4,6 +4,7 @@
 
 #include "GameLogic.h"
 #include "../../Platform/X87Compat.h"
+#include "../../Core/TempObjectLog.h"   // [TEMP objlog]
 #include "BotWeaponKeyOnce.h"   // [CHOSEN, not recovered] openbf2.sv.ai.bot.weaponKeyOnce
 #include "../Main/Game.h"        // isDedicated - loadCallback's client/server split
 #if !DEDICATED
@@ -41,6 +42,7 @@
 #include "../Objects/Game/ArtilleryHandler.h"    // ArtilleryManager lifecycle / RCO refresh
 #include "../Objects/Game/UAVVehicleManager.h"   // UAVVehicleManager lifecycle
 #include "../Objects/Game/DropVehicle.h"         // ECGameLogic/22 controller attachment
+#include "../../Core/TempParachuteLog.h"         // [TEMP] BF2_LOG_PARACHUTE
 #include "../Common/ClientVoteManager.h"   // ~GameLogic's getInstance / release
 #include "../../AI/AIInterface/AIInstance.h"   // cross-port IAI vtable view
 #include "../../IO/Input/PlayerInput.h"   // getIsSprintRequested takes one BY value
@@ -68,6 +70,7 @@
 #include "../../Sound/NullSound.h"              // ISound::stop - stopPlayingVoMessages
 #include "../../Core/Debug.h"
 #include "../../Core/SettingsRepostitory.h"    // settings - intSet / stringSet
+#include "../../Core/OpenBF2BotSettings.h"     // [CHOSEN] bot setting keys
 #include "../../Core/EventManager.h"           // eventManager - postEvent(cat, id, void*, float)
 #include "../../Core/StringUtil.h"             // getLowerCase, compareIgnoreCase, formatString
 #include "../../Core/Mt/MtSwitches.h"          // waitForDraw
@@ -94,6 +97,8 @@
 #include "../Objects/ObjectSpawnerTemplate.h"  // convertDynamicObjects' synthesised spawners
 #include "../Objects/DestroyableObjectTemplate.h"   // its respawnDelay / nrOfRespawns arm
 #include "../Objects/TemplateLeaves.h"         // DynamicBundleTemplate / DestroyableWindowsBundleTemplate
+#include "../Objects/Game/KitTemplate.h"       // [CHOSEN, not recovered] a kit's dropped headwear is precached
+#include "../../Core/TempHelmetLog.h"          // [TEMP] helmet drop log
 #include "../../Physics/IPhysicsNode.h"        // getIsDynamicObject's getIsMobile
 #include "../../Core/Ids.h"                    // the five CIDs the conversion tests
 // the round-reset slice
@@ -122,10 +127,13 @@
 #include "../Common/Suppression.h"             // [CHOSEN, not recovered]
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getLastHitPlayer / the abandoned-soldier arm
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
+#include "../Objects/Game/PortholeSeat.h"      // [CHOSEN, not recovered] porthole seats
+#include "../Objects/Weapons/BotTvMissile.h"     // [CHOSEN] personal mod: bot TV missiles
 #include <cmath>
 
 #include <list>
 #include <map>
+#include "../../Core/MaxPlayersTestLog.h"   // [TEMP] max-players stage 1 test log
 #include <string>
 #include <sstream>
 #include <vector>
@@ -576,6 +584,8 @@ bool GameLogic::load(const std::string& levelPath)
         }
     }
     game->setCurrentMapSize(chosenSize);                       // +0x104
+    maxplayers_log::line("level layer: map max players %d, layer sizes found %u, chosen layer %d",   // [TEMP]
+                         maxPlayers, static_cast<unsigned>(found.size()), chosenSize);
     settings->stringSet(std::string("GLGameLevelPath"), levelPath);
 
     // stats, sun, and the first scripted phase (0x80CEC4A-0x80CEE12)
@@ -591,6 +601,16 @@ bool GameLogic::load(const std::string& levelPath)
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
     {
         runScript(std::string("AI/AIDefault.ai"));
+        // [CHOSEN, not recovered] Personal mod: with openbf2.sv.ai.allowNsfwBots 0, every name that
+        // AI/BotNamesNsfw.ai lists (in the BotNames.ai format) leaves the bot name roster.
+        const bool nsfwByDefault = true;
+        if (!settings->boolGet(std::string(kAllowNsfwBotsSetting), nsfwByDefault)
+            && io::fileManager->fileExists(std::string("AI/BotNamesNsfw.ai")))
+        {
+            settings->boolSet(std::string(kFilterBotNamesSetting), true);
+            runScript(std::string("AI/BotNamesNsfw.ai"));
+            settings->boolSet(std::string(kFilterBotNamesSetting), false);
+        }
         ai::aiInstance()->setFlag14(true);                     // settings-from-menu, literal true
         runScript(std::string("AI/AIBehaviours.ai"));
     }
@@ -634,7 +654,11 @@ bool GameLogic::load(const std::string& levelPath)
     // the object scripts (0x80CF2E0-0x80CFA92): tear down the old world at the fork point,
     //      then StaticObjects -> convert -> GamePlayObjects -> score
     world::objectManager->destroyObjects();                    // +0x98
+    if (tempobjlog::enabled())   // [TEMP objlog]
+        tempobjlog::levelEvent("static objects begin", levelPath);
     runScript(levelPath + "StaticObjects.con");
+    if (tempobjlog::enabled())   // [TEMP objlog]
+        tempobjlog::levelEvent("static objects end", levelPath);
     if (m_byte1B0 || !convertDynamicObjects())
         return false;
 
@@ -1500,6 +1524,24 @@ bool GameLogic::preCacheSpawnedTemplates()
         {
             templates.insert(t);
             addPreStoredTemplate(t->getId(), 64, 64);
+#if !DEDICATED
+            // [CHOSEN, not recovered] Precache the headwear the kit drops. Nothing else loads its geometry,
+            // so a helmet dropped during the round had no model and no collision mesh.
+            if (!isDedicated() && t->getClassID() == world::CID_KitTemplate)
+            {
+                const std::string& headwear = static_cast<const world::KitTemplate*>(t)->getDropHeadwear();
+                if (!headwear.empty())
+                {
+                    const world::IObjectTemplate* const dropped =
+                        world::objectTemplateManager->getTemplate(headwear);
+                    if (temphelmet::on())          // [TEMP] [RETIRE-WHEN: helmet-drop-verified]
+                        temphelmet::write("precache kit=%s headwear=%s template=%p", it->second.c_str(),
+                                          headwear.c_str(), static_cast<const void*>(dropped));
+                    if (dropped)
+                        templates.insert(dropped);
+                }
+            }
+#endif
         }
     }
     for (std::map<int, std::string>::const_iterator it = m_soldierSkins.begin();
@@ -1512,6 +1554,20 @@ bool GameLogic::preCacheSpawnedTemplates()
         {
             templates.insert(t);
             addPreStoredTemplate(t->getId(), 64, 64);
+#if !DEDICATED
+            // [CHOSEN, not recovered] The tank crew headwear of this skin's army ("us_light_soldier" ->
+            // "us_headwear_crew"), dropped by Soldier::dropHeadwearInVehicle. A mod without it has none.
+            if (!isDedicated())
+            {
+                const std::string crew = it->second.substr(0, it->second.find('_')) + "_headwear_crew";
+                const world::IObjectTemplate* const dropped = world::objectTemplateManager->getTemplate(crew);
+                if (temphelmet::on())              // [TEMP] [RETIRE-WHEN: helmet-drop-verified]
+                    temphelmet::write("precache skin=%s crew=%s template=%p", it->second.c_str(), crew.c_str(),
+                                      static_cast<const void*>(dropped));
+                if (dropped)
+                    templates.insert(dropped);
+            }
+#endif
         }
     }
 
@@ -2444,18 +2500,25 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
                 // A supply drop has landed: destroy its parachute children BY template name.
                 world::IObject* object =
                     io::networkManager->getObject(*static_cast<unsigned short*>(data));
+                if (!object)                                                    // [TEMP]
+                    tempparachute::line("vdrop-remove-chute vehicle=<not found>");   // [TEMP]
                 if (object)
                 {
                     std::vector<world::IObject*> childs;
                     world::getChilds(object, childs, 0, 0);
+                    int removed = 0;                                            // [TEMP]
                     for (unsigned int i = 0; i < childs.size(); ++i)
                     {
                         world::IObject* child = childs[i];
                         if (!child)
                             continue;
                         if (child->getTemplate()->getName() == "supply_parachute")
+                        {
                             world::objectManager->destroyObject(child);
+                            ++removed;                                          // [TEMP]
+                        }
                     }
+                    tempparachute::line("vdrop-remove-chute vehicle=%s removed=%d", object->getTemplate()->getName().c_str(), removed);   // [TEMP]
                 }
             }
             break;
@@ -2529,6 +2592,9 @@ void GameLogic::setTeamName(int team, const std::string& name)
 {
     m_teamNameMap[name] = team;
     m_teamNames[team] = name;
+    // [CHOSEN, not recovered] Personal mod: the AI module reads the level's factions here.
+    if (settings && (team == 1 || team == 2))
+        settings->stringSet(std::string(team == 1 ? kTeam1NameSetting : kTeam2NameSetting), name);
 }
 
 const std::string& GameLogic::getTeamName(int team)
@@ -2784,6 +2850,14 @@ bool itemIndexSort(world::IObject* a, world::IObject* b)
     return ka < itemObjectGetItemIndex(ib);                                    // unchecked
 }
 
+// [CHOSEN, not recovered] A porthole occupant may only draw weapons with DefaultPortholeComp.
+// Weapon selection and cycling pass over everything else, so cycling does not stop on it.
+bool isBlockedPortholeWeapon(world::IPlayer* player, world::IObject* weapon)
+{
+    return weapon && world::getPortholeSeatOf(player->getDefaultVehicle())
+        && !world::isPortholeWeapon(weapon);
+}
+
 // [CHOSEN, not recovered] True when every weapon with this item index is already the active one of
 // its slot, so selecting it again could only send message 11 (switch fire mode). False when no
 // weapon has the index.
@@ -2853,7 +2927,15 @@ bool GameLogic::switchToWeaponFromIndex(world::IPlayerControlObject* pco, world:
 
             if (!itemObject || itemObjectGetItemIndex(itemObject) != itemIndex)    // +0x30
                 continue;
-            if (!weaponObject || !weaponObjectIsSelectable(weaponObject))          // +0x14C
+            if (isBlockedPortholeWeapon(player, *it))          // [CHOSEN, not recovered]
+                continue;
+            // [CHOSEN, not recovered] Personal mod: an AI player in a vehicle seat may pick an
+            // isSelectable 0 weapon by item index (the AI selects by PIWeaponSelectN, while such
+            // seats cycle with specialToggleWeaponInput). openbf2.sv.ai.bot.tvMissile; retail skips it.
+            const bool aiAny = weaponObject && !weaponObjectIsSelectable(weaponObject)
+                && world::bottv::aiSelectsUnselectable(player, vehicle)
+                && pco != controlObjectAtOrAbove(player->getDefaultVehicle());
+            if (!weaponObject || (!weaponObjectIsSelectable(weaponObject) && !aiAny))  // +0x14C
                 continue;
             if (pco->getIsUnderwater() &&                                          // +0x110
                 !weaponObjectGetWorksInWater(weaponObject) &&                      // +0x154
@@ -3075,7 +3157,8 @@ void GameLogic::selectWeapon(world::IPlayer* player, world::IObject* vehicle,
                         (*it)->queryInterface(world::IID_IWeaponObject));
 
                 if (candidate &&
-                    (weaponObjectIsSelectable(candidate) || specialToggle))     // +0x14C
+                    (weaponObjectIsSelectable(candidate) || specialToggle) &&   // +0x14C
+                    !isBlockedPortholeWeapon(player, *it))     // [CHOSEN, not recovered]
                 {
                     // Weapon cycling skips the gas mask and goggles; their dedicated keys select them.
                     const world::GenericFireArmTemplate* t =

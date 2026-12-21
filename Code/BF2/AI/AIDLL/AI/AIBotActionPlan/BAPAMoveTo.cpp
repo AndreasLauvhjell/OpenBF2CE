@@ -13,6 +13,7 @@
 #include "../AIBot/BotNavigation.h"
 #include "../AIBot/SensingAgent.h"
 #include "../AIUtils/MoveDirectionArithmetic.h"
+#include "../Main/TempSpinFixLog.h"   // [TEMP] spin fix log
 
 #include <cmath>
 
@@ -448,6 +449,15 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
             } else {
                 dir.x = 0.0f;
                 dir.y = 0.0f;
+            }
+            static unsigned int tempHits = 0;   // [TEMP] spin fix log
+            if (tempspinfix::file() && tempspinfix::count(tempHits)) {
+                const Vec3& p = bapinline::info(bot->getCurrentEquipment())->getPosition();
+                tempspinfix::write("rule=keepDir bot=%s team=%d pos=%.2f/%.2f/%.2f target=%.2f/%.2f xz=%.3f "
+                                   "goal=%.2f/%.2f/%.2f dir=%.3f/%.3f sprint=%d hit=%u",
+                                   static_cast<BotMain*>(bot)->getName().c_str(), bot->getSide(), p.x, p.y, p.z,
+                                   target.x, target.y, dist, m_coordinate.x, m_coordinate.y, m_coordinate.z,
+                                   dir.x, dir.y, getIsSprinting() ? 1 : 0, tempHits);
             }
         } else {
 #if DEDICATED && !defined(_MSC_VER)

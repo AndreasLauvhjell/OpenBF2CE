@@ -49,7 +49,11 @@
 #include "../../../Physics/IPhysicsNode.h"                             // isAsleep
 #include "../../../Physics/Material.h"
 #include "../../../Scene/Object/ObjectPredicator.h"
+#include "../../../Game/Objects/Game/PortholeSeat.h"       // [CHOSEN, not recovered] isInPortholeSightArc
+#include "../../../Game/Objects/Game/PortholeSettings.h"
+#include "../../../Core/TempPortholeAiLog.h"               // [TEMP] porthole log
 #include <cfloat>
+#include <algorithm>
 
 namespace dice {
 namespace hfe {
@@ -1577,6 +1581,111 @@ bool BFObjectEnvironment::hasOnlyInfantryCollMesh(world::IObject* object) const
     if (!collision || object->hasCollisionLod(1) || !object->hasCollisionLod(2))
         return false;
     return !collision->sameInstance(0, 2, 0, 3);
+}
+
+namespace {
+
+// [TEMP] Porthole log: what a porthole seat bot has between its eye and an enemy. One line per seat
+// and enemy at most every 2 s. The probe ray goes to 1 m above the enemy's position; it is not the
+// ray the sensing code casts. `off` is the angle from the view axis (the view frustum ends near 50).
+// [RETIRE-WHEN: porthole-seats-tested]
+void tempLogPortholeSight(world::IPlayerControlObject* pco, IAIObject* seat, IAIObject* target,
+                          float yaw, float pitch, bool inArc)
+{
+    if (!tempporthole::enabled())
+        return;
+    world::IPlayer* const player = pco->getOccupingPlayer();
+    world::ICameraObject* const view = player ? player->getCamera() : 0;
+    if (!view)
+        return;
+    static std::map<std::pair<const void*, const void*>, long long> last;
+    const long long now = tempporthole::nowMs();
+    long long& at = last[std::make_pair(static_cast<const void*>(seat), static_cast<const void*>(target))];
+    if (at && now - at < 2000)
+        return;
+    at = now;
+
+    const Mat4& camera = static_cast<world::IObject*>(view->queryInterface(world::IID_IObject))
+                             ->getAbsoluteTransformation();
+    Vec3 from;
+    from.x = camera.m[12];
+    from.y = camera.m[13] - 0.1f;
+    from.z = camera.m[14];
+    Vec3 to = target->getPosition();
+    to.y += 1.0f;
+    Vec3 direction;
+    direction.x = to.x - from.x;
+    direction.y = to.y - from.y;
+    direction.z = to.z - from.z;
+    const float distance = std::sqrt(direction.x * direction.x + direction.y * direction.y
+                                     + direction.z * direction.z);
+    if (distance <= 0.001f)
+        return;
+    const float ahead = (direction.x * camera.m[8] + direction.y * camera.m[9]
+                         + direction.z * camera.m[10]) / distance;
+    const float off = std::acos(std::max(-1.0f, std::min(1.0f, ahead))) * 57.29578f;
+
+    std::vector<IAIObject*> ignore;
+    ignore.push_back(seat->getPrimaryObject());
+    ignore.push_back(target);
+    Vec3 point = { 0.0f, 0.0f, 0.0f };
+    Vec3 normal = { 0.0f, 0.0f, 0.0f };
+    float terrainDistance;
+    std::string ray = "clear";
+    if (static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)
+            ->intersectTerrain(from, to, point, terrainDistance, normal))
+    {
+        ray = "terrain";
+    }
+    else
+    {
+        RayCastStopPredicate stop(ignore, true, from);
+        world::IObject* hit = 0;
+        int part = 0;
+        if (world::objectManager->intersectLine(hit, point, normal, part, from, direction, &stop,
+                                                true, false, false, true, 0)
+            && hit && hit->getTemplate())
+            ray = hit->getTemplate()->getName();
+    }
+    tempporthole::line("ai sight seat=%s p%d arc=%d yaw=%.0f pitch=%.0f off=%.0f dist=%.0f switch=%d "
+                       "ray=%s",
+                       seat->getObject()->getTemplate()->getName().c_str(), player->getId(),
+                       inArc ? 1 : 0, yaw, pitch, off, distance,
+                       porthole_settings::botSightArc() ? 1 : 0, ray.c_str());
+}
+
+} // namespace
+
+// [CHOSEN, not recovered] A porthole seat bot turns its view only inside the port's look limits, so
+// the sensing code's view frustum misses part of that sector. The sector is measured in the frame of
+// the seat's unused port camera, which is the frame the occupant is placed in.
+bool BFObjectEnvironment::isInPortholeSightArc(IAIObject* seat, IAIObject* target)
+{
+    world::IObject* const object = seat && target ? seat->getObject() : 0;
+    world::IPlayerControlObject* const pco = object
+        ? static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject))
+        : 0;
+    if (!pco || !pco->getPortholeCamera())
+        return false;
+    Vec3 low, high;
+    if (!world::getPortholeLookLimits(pco, low, high))
+        return false;
+
+    const Mat4& port = static_cast<world::IObject*>(
+        pco->getPortholeCamera()->queryInterface(world::IID_IObject))->getAbsoluteTransformation();
+    const Vec3& at = target->getPosition();
+    const float dx = at.x - port.m[12], dy = at.y - port.m[13], dz = at.z - port.m[14];
+    const float right = dx * port.m[0] + dy * port.m[1] + dz * port.m[2];
+    const float up = dx * port.m[4] + dy * port.m[5] + dz * port.m[6];
+    const float forward = dx * port.m[8] + dy * port.m[9] + dz * port.m[10];
+    const float yaw = std::atan2(right, forward) * 57.29578f;
+    const float pitch = std::atan2(up, std::sqrt(right * right + forward * forward)) * 57.29578f;
+    const bool inArc = forward > 0.0f
+        && std::fabs(yaw) <= std::max(std::fabs(low.x), std::fabs(high.x))
+        && std::fabs(pitch) <= std::max(std::fabs(low.y), std::fabs(high.y));
+
+    tempLogPortholeSight(pco, seat, target, yaw, pitch, inArc);   // [TEMP]
+    return porthole_settings::botSightArc() && inArc;
 }
 
 } // namespace ai

@@ -8,12 +8,20 @@
 // Keep the retail event order and unchecked assumptions at each call site.
 
 #include "ServerGameLogic.h"
+#if DEDICATED
+#include "WaterEscapeHook.h"                      // [CHOSEN] bot water rescue
+#include "BotSpinLog.h"                // [TEMP] spinLog
+#include "BotLookLog.h"                // [TEMP] lookLog
+#include "BotNavLog.h"                 // [TEMP] navLog
+#endif
 #include "AdminThirdPerson.h"                     // [CHOSEN, not recovered] on-foot camera keys
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
 
 #include <list>
+#include <chrono>     // [openbf2.sv] round length
+#include <ctime>      // [openbf2.sv] round clock stamp
 #include <map>
 #include <vector>
 #include <cstring>
@@ -80,6 +88,7 @@
 #include "../GameEvents/MedalEvent.h"              // sgl_sendMedalEvent
 #include "../GameEvents/RankEvent.h"               // sgl_sendRankEvent
 #include "../GameEvents/UnlockEvent.h"             // setUnlocks
+#include "OpenBF2BotUnlocks.h"                     // [CHOSEN, not recovered]
 #include "../GameEvents/RadioMessageEvent.h"       // resurrect's AI get-up notification
 #include "../Python/PythonHost.h"                 // buildArgs<int> + handleEvent(ScriptEvent 0)
 #include "../Python/PyRef.h"
@@ -457,6 +466,66 @@ void ServerGameLogic::reset()
     reinterpret_cast<world::ScoreManager*>(world::scoreManager)->reset();
 }
 
+#if DEDICATED
+namespace {
+// [CHOSEN, not recovered] One "[openbf2.sv] round" stderr line per change of map, game status or
+// begin-round state, so the server log of an unattended bot server shows its round flow (start
+// gate, round start, round end, map cycle). Reads only; nothing is printed between changes.
+void logRoundFlow(int gameStatus, int roundState, unsigned int tickets1, unsigned int tickets2)
+{
+    static std::string lastMap;
+    static int lastStatus = -1;
+    static int lastState = -1;
+    const std::string map = game ? game->getCurrentMapName() : std::string();
+    if (map == lastMap && gameStatus == lastStatus && roundState == lastState)
+        return;
+
+    // Wall-clock stamp, and the round length once a live round (status 1, state 3) ends.
+    static std::chrono::steady_clock::time_point roundStart;
+    static bool roundLive = false;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const bool live = gameStatus == 1 && roundState == 3;
+    long long roundSeconds = -1;
+    if (live && !roundLive)
+        roundStart = now;
+    else if (!live && roundLive)
+        roundSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - roundStart).count();
+    roundLive = live;
+    char clock[16] = "";
+    const std::time_t wall = std::time(0);
+    if (const std::tm* local = std::localtime(&wall))
+        std::strftime(clock, sizeof(clock), "%H:%M:%S", local);
+
+    lastMap = map;
+    lastStatus = gameStatus;
+    lastState = roundState;
+
+    int alive = 0;
+    int humans = 0;
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        if (!(*it)->getIsAIPlayer())
+            ++humans;
+        if ((*it)->getIsAlive())
+            ++alive;
+    }
+    const std::string mode = game ? game->getCurrentMapGameMode() : std::string();
+    char length[32] = "";
+    if (roundSeconds >= 0)
+        std::sprintf(length, " roundLength %lldm%02llds",                 // fits: < 32 chars
+                      roundSeconds / 60, roundSeconds % 60);
+    std::fprintf(stderr,
+                 "[openbf2.sv] round %s map %s %s status %d state %d tickets %u/%u players %d humans %d "
+                 "alive %d needed %d%s\n",
+                 clock, map.c_str(), mode.c_str(), gameStatus, roundState, tickets1, tickets2,
+                 static_cast<int>(players.size()), humans, alive,
+                 serverSettings->getNumPlayersNeededToStart(), length);
+    std::fflush(stderr);
+}
+} // namespace
+#endif
+
 // update - 0x80FE520, 216 B. THE game-state machine (the read map at the top of this file).
 // SupplyDropManager::update() is called on ds:0x8AADAAC without a null check in the ELF
 // (0x80FE58D..0x80FE595). Its TU static initializer publishes the singleton before game startup.
@@ -489,6 +558,11 @@ void ServerGameLogic::update(float deltaTime)
     if (status == GameStatus_PreGame)                                          // 3 - re-read after the handler
         uPreGame(deltaTime);
     ServerVoteManager::getInstance()->updateKickPlayers();                     // always
+
+#if DEDICATED
+    logRoundFlow(m_gameStatus, static_cast<int>(getBeginRoundState()),
+                 getNumberOfTickets(1), getNumberOfTickets(2));
+#endif
 }
 
 
@@ -591,6 +665,12 @@ void ServerGameLogic::uPlaying(float deltaTime)
             m_startDelay = 0.0f;
             m_roundGoing = true;
             m_roundStartTick = WorldPref::getTickCount();                            // +0x1F4
+#if DEDICATED
+            waterescapehook::roundStarted();                            // [CHOSEN] water rescue
+            botspinlog::roundStarted();                                // [TEMP] spinLog
+            botlooklog::roundStarted();                                // [TEMP] lookLog
+            botnavlog::roundStarted();                                 // [TEMP] navLog
+#endif
             setBeginRoundState(static_cast<BeginRoundState>(3));
 
             if (serverSettings->m_timeLimit <= 0)
@@ -1560,7 +1640,8 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
         // A soldier that cannot fire reports NOT firing, whatever the button says - and only a
         // soldier: any other vehicle falls through to the raw button.
         if (vehicle->getTemplate()->getClassID() == world::CID_SoldierTemplate &&
-            !static_cast<world::Soldier*>(vehicle)->getCanFireWeapon())
+            (!static_cast<world::Soldier*>(vehicle)->getCanFireWeapon()
+             || static_cast<world::Soldier*>(vehicle)->getIsDiveFireBlocked()))    // [CHOSEN, not recovered]
             firing = false;
         else
             firing = inputPressed(input, io::PIFire);
@@ -2158,6 +2239,10 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
         if (refuseBecauseAI && std::getenv("BF2_AI_SPAWN_WITHOUT_HUMAN"))
             refuseBecauseAI = false;
 #endif
+        // [CHOSEN, not recovered] openbf2.sv.aiSpawnWithoutHuman (Game/GameServer/ServerSettings.h):
+        // lets bots take the first spawn wave on a server with nobody connected.
+        if (refuseBecauseAI && start_gate::aiSpawnWithoutHuman())
+            refuseBecauseAI = false;
     }
     if (refuseBecauseAI)
         return;
@@ -2309,6 +2394,11 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
             << "TBM: Unable to create the requested kit! " << ki->second;
         return;
     }
+
+    // [CHOSEN, not recovered] Personal mod: a bot picks its weapon unlock for this life. The kit
+    // created next takes the level before its create event is built.
+    const OpenBf2PendingKitUnlock botUnlock(
+        player->getIsAIPlayer() ? openBf2ChooseBotUnlock(*player, *this) : -1);
 
     world::IObject* kitObject = game->createObjectOnAllClients(
         static_cast<const world::IObjectTemplate*>(kitTemplate), position, rotation, true, 0, 0);

@@ -118,6 +118,7 @@ AI/AIDLL/AI/AIBotActionPlan/BAPConObjectInFront.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectInLandingZone.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectInsideFrustum.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectLineOfFire.cpp
+AI/AIDLL/AI/AIBotActionPlan/BAPConTvLineOfFire.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectMoved.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectOccupied.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectSpeed.cpp
@@ -370,6 +371,9 @@ AI/AIDLL/AI/AIStrategicEntity/CoverPosition/CoverPosition.cpp
 AI/AIDLL/AI/AIStrategicEntity/CoverPosition/CoverPositionManager.cpp
 AI/AIDLL/AI/AIStrategicEntity/CoverPosition/CPNode.cpp
 AI/AIDLL/AI/AIStrategicEntity/CoverPosition/CPNodeManager.cpp
+AI/AIDLL/AI/AIBot/BotSpinLog.cpp
+AI/AIDLL/AI/AIBot/BotLookLog.cpp
+AI/AIDLL/AI/AIBot/BotNavLog.cpp
 AI/AIDLL/AI/AIStrategicMap/BotSpawner.cpp
 AI/AIDLL/AI/AIStrategicMap/SAIMap.cpp
 AI/AIDLL/AI/AIStrategicMap/SAIMapRenderUtil.cpp
@@ -423,8 +427,10 @@ AI/AIDLL/AI/AIUtils/DebugRendering/DPGraph.cpp
 AI/AIDLL/AI/Main/AISettings.cpp
 AI/AIDLL/AI/Main/AIStreamOperators.cpp
 AI/AIDLL/AI/Main/BotBehaviourManager.cpp
+AI/AIDLL/AI/Main/BotLadderTest.cpp
 AI/AIDLL/AI/Main/BotManager.cpp
 AI/AIDLL/AI/Main/BotPlacementManager.cpp
+AI/AIDLL/AI/Main/BotProfileManager.cpp
 AI/AIDLL/AI/Main/CommunicationHub.cpp
 AI/AIDLL/AI/Main/IAIPathfinding.cpp
 AI/AIDLL/AI/Main/IAIPathfindingSetup.cpp

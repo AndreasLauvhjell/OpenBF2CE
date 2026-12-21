@@ -11,6 +11,7 @@
 #include "InfanteryControl.h"
 #include "../AIUtils/DecisionArithmetic.h"
 #include "../Main/AISettingsInterfaces.h"
+#include "../Main/BotProfileManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
 #include "../AIBot/BotMain.h"
@@ -146,7 +147,7 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
             }
 
             Information* target = lookup(bot->getFiringTarget());
-            float skill = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill();
+            float skill = BotProfileManager::botSkill(bot);   // [CHOSEN] profile skill, else global
             bool humanVehicle = false;
             if (target != 0 && target->getAIObject() != 0
                 && IBotManager::instance->getBot(target->getAIObject()) == 0

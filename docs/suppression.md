@@ -121,3 +121,4 @@ The sound is silent while the retail tinnitus plays, so the two do not overlap.
 seconds, reduction per second. Sent when the level rises, at most every 0.1 s per player; a held
 back value follows after the interval. The client runs the lock and the linear decay itself. A
 listen server hands its own player's message over locally. Vanilla peers never see the message.
+

@@ -24,6 +24,8 @@
 #include "../Core/Ids.h"                      // IID_IGeometry / IRenderable / ILightSampleable
 #include "../Game/Main/IVideoOptions.h"
 #include "../Game/Objects/IObject.h"          // the owner's getIsOvergrowth
+#include "../Game/Objects/IObjectTemplate.h"  // [TEMP objlog] owner template name
+#include "../Core/TempObjectLog.h"             // [TEMP objlog]
 #include "../Game/Objects/ObjectLayoutAccess.h"   // staticMeshRootParent's IObject prefix fields
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Math/Frustum.h"
@@ -67,6 +69,7 @@
 #include "../Core/Mt/JobPool.h"       // openbf2.mt.passJobs
 #include "../RendDX9/ObjectPassJobs.h"   // openbf2.mt.objectJobs
 #include "../Core/Mt/MtThread.h"
+#include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 
 namespace dice {
 namespace hfe {
@@ -120,8 +123,33 @@ namespace geom {
 extern LightManager* g_LightManager;      // XpLightManager.cpp, dword_1024B914
 extern IBase*        g_StaticMeshRenderer; // StaticMeshRenderer.cpp, dword_1024B8F8
 extern IBase*        g_Terrain;            // ModuleGeom.cpp, dword_1024B930
+extern int           g_forceLodStatics;    // StaticMeshRendererConsole.cpp, [CHOSEN, not recovered]
 
 namespace {
+
+// [TEMP] [CHOSEN, not recovered] Mesh draw probe (static-mesh cache plan, stage 1): true when the
+// given words hash to the same value as for this mesh on its previous call (slot 0: transform,
+// slot 1: gathered light list). [RETIRE-WHEN: static-mesh-cache-measured]
+bool tempStaticMeshUnchanged(const void* mesh, const void* data, unsigned int words, int slot)
+{
+    static std::unordered_map<const void*, unsigned long long> previous[2];
+    unsigned long long hash = 1469598103934665603ULL ^ words;
+    const unsigned char* const bytes = static_cast<const unsigned char*>(data);
+    for (unsigned int i = 0; bytes && i < words * 4u; ++i)
+    {
+        hash ^= bytes[i];
+        hash *= 1099511628211ULL;
+    }
+    std::unordered_map<const void*, unsigned long long>::iterator it = previous[slot].find(mesh);
+    if (it == previous[slot].end())
+    {
+        previous[slot][mesh] = hash;
+        return false;
+    }
+    const bool same = it->second == hash;
+    it->second = hash;
+    return same;
+}
 
 
 
@@ -1505,11 +1533,95 @@ void StaticMesh::setLod(int lod)
 // Initializes instance state once its template is loaded, guarded against repeated calls.
 // Lightmap loading requires a transform, which is normally assigned after construction.
 
+// [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: RW-missing-rails-verdict] object lifecycle log helpers.
+namespace {
+std::string tempObjKey(StaticMesh& mesh)
+{
+    world::IObject* const owner = static_cast<world::IObject*>(mesh.m_dword330);
+    if (owner && owner->getTemplate())
+        return owner->getTemplate()->getName();
+    return mesh.m_name;
+}
+
+// [TEMP objlog] LOD choice and material count, once per draw, first 3 printed per template.
+void tempObjLodNote(StaticMesh& mesh, const std::string& key, float distance, unsigned int qualityMask,
+                    unsigned int materialCount, bool transparent)
+{
+    const unsigned int geom = mesh.m_dword314;
+    const unsigned int lod = mesh.m_dword318;
+    StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(mesh.m_template);
+    const StaticMeshLod* const lodRec = mesh.m_dword30C;
+    const unsigned int lodCount = (t && geom < t->m_geoms.size())
+        ? static_cast<unsigned int>(t->m_geoms[geom].lods.size()) : 0u;
+    const float geomRadius = (geom < mesh.m_geomRadii.size()) ? mesh.m_geomRadii[geom] : -1.0f;
+    const Mat4* const tr = mesh.m_transform;
+    tempobjlog::note(key, "LOD",
+        "geom=%u lod=%u lodCount=%u dist=%.1f geomRadius=%.1f boundsRadius=%.1f verts=%u prims=%u materials=%u "
+        "qualityMask=%08X transparent=%d lodOverride=%d pos=%.1f %.1f %.1f",
+        geom, lod, lodCount, distance, geomRadius, lodRec ? lodRec->bounds.radius : -1.0f,
+        lodRec ? lodRec->vertexCount : 0u, lodRec ? lodRec->primitiveCount : 0u, materialCount, qualityMask,
+        transparent ? 1 : 0, static_cast<int>(mesh.m_byte357),
+        tr ? tr->m[12] : 0.0f, tr ? tr->m[13] : 0.0f, tr ? tr->m[14] : 0.0f);
+}
+
+// [TEMP objlog] one material about to be queued: shader (null = nothing can be drawn), bits, alpha mode.
+void tempObjMaterialNote(const std::string& key, unsigned int index, const StaticMeshMaterial* material,
+                         unsigned int bits, dx9rend::Ra::RaShader* shader, bool transparent, const char* path)
+{
+    if (!shader)
+    {
+        tempobjlog::note(key, "QUEUE-NULLSHADER", "material=%u alphaMode=%u bits=%08X transparent=%d path=%s",
+                         index, material ? material->m_alphaMode : 0u, bits, transparent ? 1 : 0, path);
+        return;
+    }
+    tempobjlog::note(key, transparent ? "QUEUE-transparent" : "QUEUE-normal",
+                     "material=%u alphaMode=%u bits=%08X shader=%s path=%s",
+                     index, material ? material->m_alphaMode : 0u, bits, shader->name().c_str(), path);
+}
+
+int tempObjDrawReason(StaticMesh& mesh)
+{
+    StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(mesh.m_template);
+    if (!t || !t->m_vertexStream)
+        return tempobjlog::kRejectNoVertexStream;
+    if (!dx9rend::rendererIsExpansionPack() && mesh.objectParameters().transparency.value < 0.0000099999997f)
+        return tempobjlog::kRejectTransparent;
+    if (!staticMeshRenderer()->m_enabled && !t->m_isRoad)
+        return tempobjlog::kRejectRendererDisabled;
+    if (t->m_isRoad && !rendererByte(0x6A4))
+        return tempobjlog::kRejectRoadOff;
+    if (!rendererByte(0x6A7))
+    {
+        world::IObject* const owner = static_cast<world::IObject*>(mesh.m_dword330);
+        if (owner && owner->getIsOvergrowth())
+            return tempobjlog::kRejectOvergrowth;
+    }
+    return tempobjlog::kDrawOk;
+}
+} // namespace
+
 void StaticMesh::postLoad()
 {
     if (m_byte359)
         return;
     m_byte359 = 1;
+
+    if (tempobjlog::enabled())   // [TEMP objlog]
+    {
+        StaticMeshTemplate* const tt = static_cast<StaticMeshTemplate*>(m_template);
+        const bool ok = tt && !tt->m_geoms.empty() && tt->m_materials.data();
+        world::IObject* const owner = static_cast<world::IObject*>(m_dword330);
+        float pos[3] = { 0.0f, 0.0f, 0.0f };
+        if (owner)
+        {
+            const Vec3& p = owner->getAbsolutePosition();
+            pos[0] = p.x; pos[1] = p.y; pos[2] = p.z;
+        }
+        tempobjlog::meshLoaded(tempObjKey(*this), m_name, ok,
+            ok ? static_cast<unsigned int>(tt->m_geoms.size()) : 0u,
+            ok ? static_cast<unsigned int>(tt->m_geoms[0].lods.size()) : 0u,
+            tt && tt->m_vertexStream, tt && tt->m_isRoad, owner != 0, owner ? pos : 0);
+    }
 
     StaticMeshTemplate* const objectTemplate = static_cast<StaticMeshTemplate*>(m_template);
     if (!objectTemplate)
@@ -2101,6 +2213,15 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
     (void)renderView;
     (void)occluder;
     (void)flag;
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMeshStatic);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMeshStaticCount);       // [TEMP]
+    if (tempobjlog::enabled())   // [TEMP objlog]
+    {
+        const std::string tempKey = tempObjKey(*this);
+        if (tempobjlog::matches(tempKey))
+            tempobjlog::meshDraw(tempKey, tempObjDrawReason(*this));
+        tempobjlog::tick("5s");
+    }
     if (dx9rend::rendererIsExpansionPack())                                   // +0xAC
         staticMeshDrawExpansion(this);
     else
@@ -2115,6 +2236,10 @@ void StaticMesh::updateDistanceAndLod()
     dx9rend::Ra::RaObjectParameters& op = objectParameters();
     StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
     StaticMeshRenderer* const smr = staticMeshRenderer();
+
+    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
+    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
+    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
 
     // 2. the camera distance
     dx9rend::IRenderView* const mainView = dx9rend::rendererGetRenderView();    // +0x48
@@ -2155,6 +2280,13 @@ void StaticMesh::updateDistanceAndLod()
                 if (--i < 0)
                     break;
             }
+        }
+        // [CHOSEN, not recovered] openbf2.renderer.forceLodStatics: one LOD for every static mesh,
+        // clamped to the mesh's last (its switch-distance count).
+        if (g_forceLodStatics >= 0)
+        {
+            const int worst = static_cast<int>(m_geomLodDistanceCounts.data()[m_dword314]);
+            selected = g_forceLodStatics < worst ? g_forceLodStatics : worst;
         }
 
         m_dword320 = 0;
@@ -2385,6 +2517,8 @@ void StaticMesh::drawVanilla()
         updateDistanceAndLod();
 
 
+    tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLod, tempProbeT);   // [TEMP]
+
     // 4. the lightmap, the view, the parameters
     if (!m_dword26C && !m_byte35A)
         loadLightmap();
@@ -2393,6 +2527,7 @@ void StaticMesh::drawVanilla()
         prepareView();
         updateObjectParameters();
     }
+    tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmParams, tempProbeT);   // [TEMP]
 
     const bool transparent = op.transparency.value < 1.0f;
 
@@ -2447,6 +2582,24 @@ void StaticMesh::drawVanilla()
         }
     }
 
+    // [TEMP] mesh draw probe: light time and whether the gathered light list is unchanged.
+    if (tempProbeT)
+    {
+        tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLights, tempProbeT);
+        const bool sameLights = tempStaticMeshUnchanged(this, m_vector2D0.data(),
+            static_cast<unsigned int>(m_vector2D0.size() * sizeof(void*) / sizeof(float)), 1);
+        using namespace ::dice::hfe::frametiming;
+        if (tempStill) probeCount(PrSmStill);
+        if (sameLights) probeCount(PrSmSameLights);
+        if (tempStill && sameLights) probeCount(PrSmStillSameLights);
+    }
+    // [TEMP] mesh draw probe: everything after the light gather (sun, materials, queue adds).
+    struct TempMaterialsLap
+    {
+        long long& start;
+        ~TempMaterialsLap() { ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmMaterials, start); }
+    } tempMaterialsLap = { tempProbeT };
+
     // 6. the sun direction in object space
     float sunDirection[3] = { 0.0f, 0.0f, 0.0f };
     {
@@ -2462,6 +2615,11 @@ void StaticMesh::drawVanilla()
     }
 
     // 7. the materials
+    const bool tempObjOn = tempobjlog::enabled();   // [TEMP objlog]
+    const std::string tempObjKeyStr = tempObjOn ? tempObjKey(*this) : std::string();
+    const bool tempObjMatch = tempObjOn && tempobjlog::matches(tempObjKeyStr);
+    if (tempObjMatch && m_byte356)
+        tempobjlog::note(tempObjKeyStr, "SKIP-materialsDisabled", "m_byte356 set, no material is queued");
     if (!m_byte356)
     {
         unsigned int maskIndex = rendererDword(0x6CC);
@@ -2483,6 +2641,8 @@ void StaticMesh::drawVanilla()
             ? static_cast<unsigned int>(
                   (m_dword310->data() + m_dword310->size()) - materialsFirst)
             : 0u;
+        if (tempObjMatch)   // [TEMP objlog]
+            tempObjLodNote(*this, tempObjKeyStr, distance, qualityMask, materialCount, transparent);
 
         for (unsigned int i = 0; i < materialCount; ++i)
         {
@@ -2513,6 +2673,8 @@ void StaticMesh::drawVanilla()
                 if (outside)
                 {
                     dx9rend::passjobs::addWord(&smr->m_culledMaterials, 1u);
+                    if (tempObjMatch)   // [TEMP objlog]
+                        tempobjlog::note(tempObjKeyStr, "SKIP-materialFrustum", "material=%u outside the frustum", i);
                     continue;
                 }
             }
@@ -2672,6 +2834,8 @@ void StaticMesh::drawVanilla()
 
                 staticMeshStoreMaterialShader(material, shader);
                 entry->shader = shader;
+                if (tempObjMatch)   // [TEMP objlog]
+                    tempObjMaterialNote(tempObjKeyStr, i, material, bits, entry->shader, transparent, "vanilla");
                 dx9rend::renderQueueEnqueue(entry, transparent, false, false);
 
                 if (m_byte354)
@@ -3007,6 +3171,12 @@ void staticMeshDrawExpansion(void* self)
                     break;
             }
         }
+        // [CHOSEN, not recovered] openbf2.renderer.forceLodStatics, as in drawVanilla.
+        if (g_forceLodStatics >= 0)
+        {
+            const int worst = static_cast<int>(mesh.m_geomLodDistanceCounts.data()[mesh.m_dword314]);
+            selected = g_forceLodStatics < worst ? g_forceLodStatics : worst;
+        }
 
         mesh.m_dword320 = 0;
         if (rendererByte(0x708))
@@ -3110,6 +3280,11 @@ void staticMeshDrawExpansion(void* self)
     }
 
     // 7. the materials
+    const bool tempObjOn = tempobjlog::enabled();   // [TEMP objlog]
+    const std::string tempObjKeyStr = tempObjOn ? tempObjKey(mesh) : std::string();
+    const bool tempObjMatch = tempObjOn && tempobjlog::matches(tempObjKeyStr);
+    if (tempObjMatch && mesh.m_byte356)
+        tempobjlog::note(tempObjKeyStr, "SKIP-materialsDisabled", "m_byte356 set, no material is queued");
     if (!mesh.m_byte356)
     {
         unsigned int maskIndex = rendererDword(0x6CC);
@@ -3131,6 +3306,8 @@ void staticMeshDrawExpansion(void* self)
             ? static_cast<unsigned int>(
                   (mesh.m_dword310->data() + mesh.m_dword310->size()) - materialsFirst)
             : 0u;
+        if (tempObjMatch)   // [TEMP objlog]
+            tempObjLodNote(mesh, tempObjKeyStr, distance, qualityMask, materialCount, transparent);
 
         for (unsigned int i = 0; i < materialCount; ++i)
         {
@@ -3146,6 +3323,8 @@ void staticMeshDrawExpansion(void* self)
                 if (corners.outside(*frustum))
                 {
                     ++smr->m_culledMaterials;
+                    if (tempObjMatch)   // [TEMP objlog]
+                        tempobjlog::note(tempObjKeyStr, "SKIP-materialFrustum", "material=%u outside the frustum", i);
                     continue;
                 }
             }
@@ -3480,6 +3659,8 @@ void staticMeshDrawExpansion(void* self)
                     expansionLightmap(mesh, entry);
                 entry->shader = staticMeshMaterialShader(material);
                 entry->techniqueKey = 0;
+                if (tempObjMatch)   // [TEMP objlog]
+                    tempObjMaterialNote(tempObjKeyStr, i, material, bits, entry->shader, enqueueTransparent, "expansion");
                 dx9rend::renderQueueEnqueue(entry, enqueueTransparent, false, false);
                 if (!lights.empty())
                 {
@@ -3606,8 +3787,12 @@ bool StaticMesh::materialVisible(void* material, const Frustum* frustum)
     const Frustum* const test =
         frustum ? frustum : dx9rend::rendererGetRenderViewDup()->getFrustumPtr();   // +0x50, +0x74
     if (!staticMeshCornersOutside(material, *m_transform, *test))
+    {
+        if (tempobjlog::enabled()) { const std::string k = tempObjKey(*this); if (tempobjlog::matches(k)) tempobjlog::materialTest(k, true); }   // [TEMP objlog]
         return true;
+    }
     ++smr->m_culledMaterials;
+    if (tempobjlog::enabled()) { const std::string k = tempObjKey(*this); if (tempobjlog::matches(k)) tempobjlog::materialTest(k, false); }   // [TEMP objlog]
     return false;
 }
 
@@ -3620,6 +3805,14 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
                                unsigned int, unsigned int)
 {
     StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
+    if (tempobjlog::enabled())   // [TEMP objlog]
+    {
+        const std::string shadowKey = tempObjKey(*this);
+        if (tempobjlog::matches(shadowKey))
+            tempobjlog::note(shadowKey, "SHADOWDRAW", "vertexStream=%d transform=%d indexBuffer=%d alphaMaterial=%d",
+                             t->m_vertexStream ? 1 : 0, m_transform ? 1 : 0, t->m_indexBuffer ? 1 : 0,
+                             m_dword30C ? static_cast<int>(m_dword30C->hasAlphaMaterial) : -1);
+    }
     if (!t->m_vertexStream)                                               // +0x154
         return;
     if (!m_transform)

@@ -14,6 +14,7 @@
 #include "../AIUtils/CustomCurve.h"                 // SCurve / JCurve / DecleiningSlopeCurve
 #include "../../../AIInterface/Module/BFConsole.h"         // IBFModuleCourier::aiMainInit
 #include "BotManager.h"                                           // getNumberOfActiveBots
+#include "BotProfileManager.h"                                    // [CHOSEN] spawnBots' names
 #include "CommonSingletonServer.h"                                 // m_iaiGame / Settings / Effector
 #include "AISettingsInterfaces.h"                                  // IAISettings
 #include "../../../AIInterface/BFKnowledge/BFGame.h"              // IAIGame
@@ -114,13 +115,28 @@ void AIMain::spawnBots()
     IAIGameEffector* const effector =
         static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
 
-    for (int missing = wanted - m_botManager->getNumberOfActiveBots(); missing > 0; --missing)
+    const int active = m_botManager->getNumberOfActiveBots();
+
+    // [CHOSEN, not recovered] Bot profiles (BotProfileManager.h): an empty population redraws
+    // which profiled bots join.
+    BotProfileManager* const profiles = BotProfileManager::m_instance;
+    if (profiles)
+        profiles->beginSpawn(active);
+
+    for (int missing = wanted - active; missing > 0; --missing)
     {
         int a;
         int b;
         std::string name;
 
+        // [CHOSEN, not recovered] Left empty without a join rule; addBot then draws the name.
+        if (profiles)
+            profiles->chooseBotName(name);
+
         effector->addBot(a, b, name);
+        // [CHOSEN, not recovered] A bot profile may replace the side addBot chose.
+        if (profiles)
+            profiles->chooseTeam(name, b);
         activateBot(a, b, name);
     }
 }
@@ -433,6 +449,9 @@ void AIMain::switchSides(int side)
         IAIPlayer* const player = *it;
         if (!player || !player->getIsAIPlayer() || player->getSide() != side)
             continue;
+        // [CHOSEN, not recovered] A bot that a profile's team rule holds on its side is not moved.
+        if (BotProfileManager::m_instance && BotProfileManager::m_instance->isTeamLocked(player->getName()))
+            continue;
         if (selected)
         {
             const int score = player->getScore();
@@ -526,6 +545,9 @@ bool AIMain::action()
     SquadManager* const squads = SquadManager::m_instance;
 #endif
     squads->update(gameTime);
+    // [CHOSEN, not recovered] Bot profiles: squad leader rules.
+    if (BotProfileManager::m_instance)
+        BotProfileManager::m_instance->updateSquadLeaders(gameTime);
     static_cast<IBFCollisionHandler*>(CommonSingletonServer::m_iBFCollisionHandler)
         ->updateBotProjectiles();
 

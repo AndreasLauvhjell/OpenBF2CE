@@ -156,6 +156,7 @@ public:
                 m_scaleX(1.0f), m_scaleY(1.0f), m_fontRenderer(0), m_deviceDetached(false)
     {
         m_projVp[0] = m_projVp[1] = m_projVp[2] = m_projVp[3] = 0.0f;
+        m_fitAspectW = m_fitAspectH = 0;
         for (int i = 0; i < 16; ++i) m_projection[i] = (i % 5 == 0) ? 1.0f : 0.0f;
         m_directory = directory;
         m_key = key;
@@ -190,6 +191,13 @@ public:
     // never receives it reports and renders at the atlas's own authored size.
     // It also selects the FontRenderer's technique for every font: RegularScaled above unit scale.
     void         setScale(float x, float y);
+
+    // [CHOSEN, not recovered] openbf2.menuFitMovie (Menu/MenuViewport.h): a font loaded before the
+    // menu published its movie aspect keeps the 4:3 projection and scale it was loaded with. Before
+    // each draw, when the published aspect differs from the one this font was fitted to, rebuild the
+    // projection and the resolution scale for the current menu rectangle (the window size, as
+    // FontSystem::getFont uses). The atlas and the HiDPI upgrade are left as loaded.
+    void         refitToMenu();
 
     void*        atlas()      const { return m_atlas; }
     unsigned int atlasW()     const { return m_atlasW; }
@@ -239,6 +247,8 @@ private:
     float        m_scaleY;
     float        m_projection[16];
     float        m_projVp[4];        // [TEMP] RW-89: the viewport the projection was built from
+    unsigned int m_fitAspectW;       // [CHOSEN] published movie aspect at the last fit (0 = 4:3)
+    unsigned int m_fitAspectH;
     void*        m_fontRenderer;
     bool         m_deviceDetached;  // [CHOSEN] detachDevice has run
     // [CHOSEN, not recovered] HiDPI menu text state. A replaced atlas
@@ -605,6 +615,9 @@ bool DifFont::load(const ui::MenuViewport& viewport)
         m_projVp[0] = float(viewport.x); m_projVp[1] = float(viewport.y);
         m_projVp[2] = float(viewport.width); m_projVp[3] = float(viewport.height);
     }
+    // [CHOSEN, not recovered] Remember which published menu aspect this fit belongs to.
+    if (!ui::MenuViewport::movieAspect(m_fitAspectW, m_fitAspectH))
+        m_fitAspectW = m_fitAspectH = 0;
 
     // Register only after loading succeeds; requires the renderer's listener registry.
     dx9rend::registerDeviceLostResetListener(static_cast<dx9rend::DeviceLostResetListener*>(this), 2);
@@ -1703,6 +1716,33 @@ void DifFont::setScale(float x, float y)
             m_scaleX > 1.0f ? std::string("RegularScaled") : std::string("Regular"));
 }
 
+void DifFont::refitToMenu()
+{
+    unsigned int aw = 0, ah = 0;
+    if (!ui::MenuViewport::movieAspect(aw, ah))
+        aw = ah = 0;
+    if (aw == m_fitAspectW && ah == m_fitAspectH)
+        return;
+    m_fitAspectW = aw;
+    m_fitAspectH = ah;
+    const int width = dx9rend::readIntSetting("GSWindowSizeX", 800);
+    const int height = dx9rend::readIntSetting("GSWindowSizeY", 600);
+    if (width <= 0 || height <= 0)
+        return;
+    const auto viewport = ui::MenuViewport::fit(unsigned(width), unsigned(height));
+    if (!viewport.width || !viewport.height)
+        return;
+    m_projection[0]  =  2.0f / viewport.width;
+    m_projection[5]  = -2.0f / viewport.height;
+    m_projVp[0] = float(viewport.x); m_projVp[1] = float(viewport.y);
+    m_projVp[2] = float(viewport.width); m_projVp[3] = float(viewport.height);
+    // The resolution scale FontSystem::loadFont gives a font for this width (the 800 folder's
+    // distinct atlas is not swapped; only its scale follows).
+    const float reference = viewport.width >= 1024 ? 1024.0f : 800.0f;
+    const float scale = float(viewport.width) / reference;
+    setScale(scale, scale);
+}
+
 // RefFactory for dice.hfe.geom.FontRenderer. SwiffRender::init runs init() (0x10152560).
 IBase* __fastcall createFontRenderer(unsigned int iid, IBase* outer)
 {
@@ -1966,6 +2006,7 @@ void SwiffFontObject::recomputeWindow()
 {
     if (!m_font)
         return;
+    m_font->refitToMenu();                              // [CHOSEN, not recovered] openbf2.menuFitMovie
     const unsigned int len = m_textLen;
     m_visibleCount = 0;
     if (!len)
@@ -2182,6 +2223,7 @@ bool SwiffFontObject::measure(unsigned int index, float* outW, float* outH) cons
     if (outH) *outH = 0.0f;
     if (!m_font || !m_textLen)
         return false;
+    m_font->refitToMenu();                          // [CHOSEN, not recovered] openbf2.menuFitMovie
 
     GlyphCell cells[kTextCap];
     m_font->layout(m_textBuf, m_textLen, cells);
@@ -2208,6 +2250,7 @@ void SwiffFontObject::drawRun(const float* m)
 {
     if (!m_font || !m_textLen)
         return;
+    m_font->refitToMenu();                          // [CHOSEN, not recovered] openbf2.menuFitMovie
     if (m_font->scaleX() == 0.0f || m_font->scaleY() == 0.0f)    // sub_100A3DE0's first tests
         return;
     FontRenderer* fr = static_cast<FontRenderer*>(m_font->fontRenderer());

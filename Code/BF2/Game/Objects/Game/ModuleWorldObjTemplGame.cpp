@@ -2046,6 +2046,11 @@ namespace dice { namespace hfe { namespace world {
 #include "../Weapons/FireComponents/LPFireComp.h"
 #include "../Weapons/FireComponents/MultiFireComp.h"
 #include "../Weapons/AmmoComponents/ReplenishingAmmoComp.h"
+#include "../Weapons/FreeAimComponents/FreeAimCompTemplate.h"
+#include "../Weapons/BipodComponents/DefaultBipodComp.h"
+#include "../Weapons/RecoilDeviationComponents/DefaultRecoilDeviationComp.h"
+#include "../Weapons/SwayComponents/DefaultSwayComp.h"
+#include "../Weapons/PortholeComponents/DefaultPortholeCompTemplate.h" // [CHOSEN, not recovered]
 #include "../Weapons/AnimationComponents/DefaultAnimationComp.h"
 #include "../Weapons/DeviationComponents/TargetDeviationComp.h"
 #include "../Weapons/DeviationComponents/SimpleDeviationComp.h"
@@ -2278,6 +2283,13 @@ ZoomCompTemplate* activeZoomCompTemplate()
         getActiveTemplateComponent(IID_IWeaponZoomCompTemplate, CID_ZoomCompTemplate));
 }
 
+// [CHOSEN, not recovered] porthole seats
+DefaultPortholeCompTemplate* activeDefaultPortholeCompTemplate()
+{
+    return static_cast<DefaultPortholeCompTemplate*>(
+        getActiveTemplateComponent(IID_IPortholeCompTemplate, CID_DefaultPortholeCompTemplate));
+}
+
 DefaultZoomCompTemplate* activeDefaultZoomCompTemplate()
 {
     return static_cast<DefaultZoomCompTemplate*>(
@@ -2354,6 +2366,33 @@ SoldierDeviationCompTemplate* activeSoldierDeviationCompTemplate()
                                    CID_SoldierDeviationCompTemplate));
 }
 
+DefaultSwayCompTemplate* activeDefaultSwayCompTemplate()
+{
+    return static_cast<DefaultSwayCompTemplate*>(
+        getActiveTemplateComponent(IID_IWeaponSwayCompTemplate,
+                                   CID_DefaultSwayCompTemplate));
+}
+
+DefaultRecoilDeviationCompTemplate* activeDefaultRecoilDeviationCompTemplate()
+{
+    return static_cast<DefaultRecoilDeviationCompTemplate*>(
+        getActiveTemplateComponent(IID_IWeaponRecoilDeviationCompTemplate,
+                                   CID_DefaultRecoilDeviationCompTemplate));
+}
+
+DefaultBipodCompTemplate* activeDefaultBipodCompTemplate()
+{
+    return static_cast<DefaultBipodCompTemplate*>(
+        getActiveTemplateComponent(IID_IWeaponBipodCompTemplate,
+                                   CID_DefaultBipodCompTemplate));
+}
+
+FreeAimCompTemplate* activeFreeAimCompTemplate()
+{
+    return static_cast<FreeAimCompTemplate*>(
+        getActiveTemplateComponent(IID_IWeaponFreeAimCompTemplate, CID_FreeAimCompTemplate));
+}
+
 TargetCompTemplate* activeTargetCompTemplate()
 {
     return static_cast<TargetCompTemplate*>(
@@ -2390,6 +2429,12 @@ void objTemplDeviationSetFireDev(float maximum, float add, float subtract)
 void objTemplFireAddFireRate(int fireRate)
 {
     activeFireCompTemplate()->addFireRate(fireRate);
+}
+
+// [CHOSEN, not recovered] Own rate of the fire-rate list entry added last (FireCompTemplate.h).
+void objTemplFireFireRateRoundsPerMinute(int roundsPerMinute)
+{
+    activeFireCompTemplate()->setLastFireRateRoundsPerMinute(roundsPerMinute);
 }
 
 void objTemplFireAddTimeEvent(WeaponTrigger trigger, WeaponAction action, float seconds)
@@ -2676,6 +2721,23 @@ BF2_CONSOLE_PROPERTY_FN(unlockLevel, int, getActiveTemplate(CID_ItemContainerTem
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(replaceItem, GameTemplateConsoleAccess::replaceItem,
                                    getActiveTemplate(CID_ItemContainerTemplate) != 0,
                                    std::string, kObjTemplGameConsoleTag)
+// [CHOSEN, not recovered] openbf2.sway.scale 0..10 (default 1): the client's live sway strength. The
+// console splits at the first dot, so the object is "openbf2". Access 1 for the typed console.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sway.scale", float, true, ::dice::hfe::world::swayScale(),
+                              ::dice::hfe::world::setSwayScale, kWeaponConsoleTag)
+// [CHOSEN, not recovered] suppression makes the sway stronger: on/off (default on) and the scale
+// (0..10, default 1 = double sway at a full meter).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sway.suppression", bool, true, ::dice::hfe::world::suppressionSway(),
+                              ::dice::hfe::world::setSuppressionSway, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sway.suppressionScale", float, true,
+                              ::dice::hfe::world::suppressionSwayScale(),
+                              ::dice::hfe::world::setSuppressionSwayScale, kWeaponConsoleTag)
+// [CHOSEN, not recovered] 0 (default): the sway is always added to the mouse movement. 1: BF2142, a
+// larger mouse movement drops it.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sway.mouseOverrides", bool, true, ::dice::hfe::world::swayMouseOverrides(),
+                              ::dice::hfe::world::setSwayMouseOverrides, kWeaponConsoleTag)
+
 BF2_CONSOLE_OBJECT("objectTemplate", 2, 16)
 // ELF 0x085C3900/0x085C3E80 snapshot the string before selecting the firearm.
 // BF2.exe 0x0050D814/0x0050D98A and dedicated PE 0x00489100/0x00489320 agree.
@@ -2777,6 +2839,10 @@ BF2_CONSOLE_PROPERTY(fire.batchSize, int, activeFireCompTemplate(),
 BF2_CONSOLE_PROPERTY(fire.burstSize, int, activeFireCompTemplate(),
                      setBurstSize, getBurstSize, kWeaponConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(fire.addFireRate, objTemplFireAddFireRate,
+                            activeFireCompTemplate() != 0, int, kWeaponConsoleTag)
+// [CHOSEN, not recovered] ObjectTemplate.fire.fireRateRoundsPerMinute <rpm>: after an addFireRate
+// line, that entry's own rate (two automatic modes with different rates, or a faster burst).
+BF2_CONSOLE_METHOD_1_ACTIVE(fire.fireRateRoundsPerMinute, objTemplFireFireRateRoundsPerMinute,
                             activeFireCompTemplate() != 0, int, kWeaponConsoleTag)
 #if !DEDICATED
 namespace {
@@ -3060,6 +3126,14 @@ BF2_CONSOLE_PROPERTY(zoom.mouseSpeedMod, float, activeDefaultZoomCompTemplate(),
                      setMouseSpeedMod, getMouseSpeedMod, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY(zoom.disableMuzzleWhenZoomed, bool, activeDefaultZoomCompTemplate(),
                      setDisableMuzzleWhenZoomed, getDisableMuzzleWhenZoomed, kWeaponConsoleTag)
+// [CHOSEN, not recovered] DefaultPortholeComp: marks a weapon as usable from a porthole seat.
+BF2_CONSOLE_PROPERTY(porthole.pivotDistance, float, activeDefaultPortholeCompTemplate(),
+                     setPivotDistance, getPivotDistance, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY(porthole.flashDistance, float, activeDefaultPortholeCompTemplate(),
+                     setFlashDistance, getFlashDistance, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY(porthole.flashOffset, Vec3, activeDefaultPortholeCompTemplate(),
+                     setFlashOffset, getFlashOffset, kWeaponConsoleTag)
+
 BF2_CONSOLE_PROPERTY(zoom.changeCameraId, int, activeToggleCameraCompTemplate(),
                      setChangeCameraId, getChangeCameraId, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_RANGED(zoom.changeCameraViewMode, CameraViewMode, activeToggleCameraCompTemplate() != 0,
@@ -3190,6 +3264,295 @@ BF2_CONSOLE_PROPERTY(sound.noisy, bool, activeDefaultSoundCompTemplate(),
                      setNoisy, getNoisy, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY(sound.maxSoundsPerBurst, int, activeDefaultSoundCompTemplate(),
                      setMaxSoundsPerBurst, getMaxSoundsPerBurst, kWeaponConsoleTag)
+// [CHOSEN, not recovered] Sway port: the `ObjectTemplate.sway.*` properties of DefaultSwayComp.
+#define BF2_SWAY_PROPERTY(fnName, T, member)                                                       \
+    BF2_CONSOLE_FIELD(fnName, T, activeDefaultSwayCompTemplate(), member, kWeaponConsoleTag)
+BF2_SWAY_PROPERTY(sway.pattern,                  SwayPattern, pattern)
+BF2_SWAY_PROPERTY(sway.amplitudeX,               float,       amplitudeX)
+BF2_SWAY_PROPERTY(sway.amplitudeY,               float,       amplitudeY)
+BF2_SWAY_PROPERTY(sway.period,                   float,       period)
+BF2_SWAY_PROPERTY(sway.amplitudeXMin,            float,       amplitudeXMin)
+BF2_SWAY_PROPERTY(sway.amplitudeYMin,            float,       amplitudeYMin)
+BF2_SWAY_PROPERTY(sway.periodRandom,             float,       periodRandom)
+BF2_SWAY_PROPERTY(sway.angleMin,                 float,       angleMin)
+BF2_SWAY_PROPERTY(sway.angleMax,                 float,       angleMax)
+BF2_SWAY_PROPERTY(sway.angleEachLobe,            bool,        angleEachLobe)
+BF2_SWAY_PROPERTY(sway.onlyWhenZoomed,           bool,        onlyWhenZoomed)
+BF2_SWAY_PROPERTY(sway.fadeIn,                   float,       fadeIn)
+BF2_SWAY_PROPERTY(sway.holdTime,                 float,       holdTime)
+BF2_SWAY_PROPERTY(sway.holdCooldown,             float,       holdCooldown)
+BF2_SWAY_PROPERTY(sway.holdMinMeter,             float,       holdMinMeter)
+BF2_SWAY_PROPERTY(sway.holdStrength,             float,       holdStrength)
+BF2_SWAY_PROPERTY(sway.holdFadeTime,             float,       holdFadeTime)
+BF2_SWAY_PROPERTY(sway.holdZoomFactor,           float,       holdZoomFactor)
+BF2_SWAY_PROPERTY(sway.holdZoomTime,             float,       holdZoomTime)
+BF2_SWAY_PROPERTY(sway.poseScaleCrouchOverwrite, float,       poseScaleCrouchOverwrite)
+BF2_SWAY_PROPERTY(sway.poseScaleProneOverwrite,  float,       poseScaleProneOverwrite)
+BF2_SWAY_PROPERTY(sway.deployedBipodScale,       float,       deployedBipodScale)
+#undef BF2_SWAY_PROPERTY
+
+// [CHOSEN, not recovered] Visible deviation: the `ObjectTemplate.recoilDeviation.*` properties of
+// DefaultRecoilDeviationComp.
+#define BF2_RECOILDEVIATION_PROPERTY(fnName, member)                                               \
+    BF2_CONSOLE_FIELD(fnName, float, activeDefaultRecoilDeviationCompTemplate(), member,           \
+                      kWeaponConsoleTag)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.swayPerDeviation,     swayPerDeviation)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.kickPerFireDeviation, kickPerFireDeviation)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.swayRampTime,         swayRampTime)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.scale,                scale)
+BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.maxSway,              maxSway)
+#undef BF2_RECOILDEVIATION_PROPERTY
+
+// [CHOSEN, not recovered] Bipod deploy: the `ObjectTemplate.bipod.*` properties of DefaultBipodComp.
+#define BF2_BIPOD_PROPERTY(fnName, member)                                                         \
+    BF2_CONSOLE_FIELD(fnName, float, activeDefaultBipodCompTemplate(), member, kWeaponConsoleTag)
+BF2_BIPOD_PROPERTY(bipod.deviationModifier, deviationModifier)
+BF2_BIPOD_PROPERTY(bipod.recoilModifier,    recoilModifier)
+BF2_BIPOD_PROPERTY(bipod.yawArc,            yawArc)
+BF2_BIPOD_PROPERTY(bipod.yawArcProne,       yawArcProne)
+BF2_BIPOD_PROPERTY(bipod.pitchArc,          pitchArc)
+BF2_BIPOD_PROPERTY(bipod.deployTime,        deployTime)
+BF2_BIPOD_PROPERTY(bipod.pivotDistance,     pivotDistance)
+BF2_BIPOD_PROPERTY(bipod.pivotHeight,       pivotHeight)
+BF2_BIPOD_PROPERTY(bipod.footRadius,        footRadius)
+BF2_BIPOD_PROPERTY(bipod.maxPitchUp,        maxPitchUp)
+BF2_BIPOD_PROPERTY(bipod.undeployTime,      undeployTime)
+BF2_BIPOD_PROPERTY(bipod.snapTime,          snapTime)
+BF2_BIPOD_PROPERTY(bipod.gunFootForward,    gunFootForward)
+BF2_BIPOD_PROPERTY(bipod.gunFootDown,       gunFootDown)
+#undef BF2_BIPOD_PROPERTY
+BF2_CONSOLE_FIELD(bipod.startAds, bool, activeDefaultBipodCompTemplate(), startAds,
+                  kWeaponConsoleTag)
+BF2_CONSOLE_FIELD(bipod.stayDeployedAfterAds, bool, activeDefaultBipodCompTemplate(),
+                  stayDeployedAfterAds, kWeaponConsoleTag)
+// [CHOSEN, not recovered] Experimental bipod features, global (not per weapon).
+namespace {
+void setBipodExperimental(bool value) { bipodExperimental().enabled = value; }
+void setBipodSnap(bool value) { bipodExperimental().snap = value; }
+void setBipodSnapMax(float value) { bipodExperimental().snapMax = value; }
+void setBipodLock(bool value) { bipodExperimental().lock = value; }
+void setBipodDuck(bool value) { bipodExperimental().duck = value; }
+void setBipodTurnRedeploy(bool value) { bipodExperimental().turnRedeploy = value; }
+void setBipodSillSnap(bool value) { bipodExperimental().sillSnap = value; }
+}
+BF2_CONSOLE_PROPERTY_FN(bipodExperimental, bool, true, bipodExperimental().enabled,
+                        setBipodExperimental, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(bipodSnap, bool, true, bipodExperimental().snap, setBipodSnap,
+                        kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(bipodSnapMax, float, true, bipodExperimental().snapMax, setBipodSnapMax,
+                        kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(bipodLock, bool, true, bipodExperimental().lock, setBipodLock,
+                        kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(bipodDuck, bool, true, bipodExperimental().duck, setBipodDuck,
+                        kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(bipodTurnRedeploy, bool, true, bipodExperimental().turnRedeploy,
+                        setBipodTurnRedeploy, kWeaponConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(bipodSillSnap, bool, true, bipodExperimental().sillSnap, setBipodSillSnap,
+                        kWeaponConsoleTag)
+BF2_CONSOLE_FIELD(bipod.readyIcon, std::string, activeDefaultBipodCompTemplate(), readyIcon,
+                  kWeaponConsoleTag)
+BF2_CONSOLE_FIELD(bipod.deployedIcon, std::string, activeDefaultBipodCompTemplate(), deployedIcon,
+                  kWeaponConsoleTag)
+BF2_CONSOLE_FIELD(bipod.iconPosX, int, activeDefaultBipodCompTemplate(), iconPosX,
+                  kWeaponConsoleTag)
+BF2_CONSOLE_FIELD(bipod.iconPosY, int, activeDefaultBipodCompTemplate(), iconPosY,
+                  kWeaponConsoleTag)
+
+// [CHOSEN, not recovered] the `ObjectTemplate.freeAim.*` properties of FreeAimComp.
+#define BF2_FREEAIM_PROPERTY(fnName, T, member)                                                    \
+    BF2_CONSOLE_FIELD(fnName, T, activeFreeAimCompTemplate(), member, kWeaponConsoleTag)
+BF2_FREEAIM_PROPERTY(freeAim.shape,       FreeAimShape, shape)
+BF2_FREEAIM_PROPERTY(freeAim.yawLimit,    float,        yawLimit)
+BF2_FREEAIM_PROPERTY(freeAim.pitchLimit,  float,        pitchLimit)
+BF2_FREEAIM_PROPERTY(freeAim.zoomTime,    float,        zoomTime)
+BF2_FREEAIM_PROPERTY(freeAim.cameraShare, float,        cameraShare)
+BF2_FREEAIM_PROPERTY(freeAim.sprintTime,  float,        sprintTime)
+BF2_FREEAIM_PROPERTY(freeAim.ads, int,         ads)
+BF2_FREEAIM_PROPERTY(freeAim.adsYawLimit, float,       adsYawLimit)
+BF2_FREEAIM_PROPERTY(freeAim.adsPitchLimit, float,       adsPitchLimit)
+BF2_FREEAIM_PROPERTY(freeAim.adsCameraShare, float,       adsCameraShare)
+BF2_FREEAIM_PROPERTY(freeAim.adsZoomTime, float,       adsZoomTime)
+BF2_FREEAIM_PROPERTY(freeAim.adsRecoilLimit, float,    adsRecoilLimit)
+BF2_FREEAIM_PROPERTY(freeAim.sprintCenter, int,         sprintCenter)
+BF2_FREEAIM_PROPERTY(freeAim.crosshair, int,         crosshair)
+BF2_FREEAIM_PROPERTY(freeAim.rose, int,         rose)
+BF2_FREEAIM_PROPERTY(freeAim.hitIndicator, int,         hitIndicator)
+BF2_FREEAIM_PROPERTY(freeAim.hideSights, int,         hideSights)
+BF2_FREEAIM_PROPERTY(freeAim.swayOnWeapon, float,        swayOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.recoilOnWeapon, float,        recoilOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.adsSwayOnWeapon, float,        adsSwayOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.adsRecoilOnWeapon, float,        adsRecoilOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.recoilCounter, float,        recoilCounter)
+BF2_FREEAIM_PROPERTY(freeAim.bipod, int,          bipod)
+#undef BF2_FREEAIM_PROPERTY
+
+// [CHOSEN, not recovered] Live switches of the bipod deploy: openbf2.bipod.* on the client,
+// openbf2.sv.bipod.* on the dedicated server (rcon exec). Client and server both run the deploy;
+// the server sends its values to the client, so set the server ones only. Not recovered
+// Battlefield 2 1.50 commands. The object is plain
+// "openbf2" (the console splits at the first dot) and must stay last in this file.
+namespace {
+
+BipodExperimentalSettings& bipodSettings()
+{
+    return bipodExperimental();
+}
+
+float limited(float value, float high)
+{
+    return value > 0.0f ? (value < high ? value : high) : 0.0f;
+}
+
+void setSillSnap(bool value) { bipodSettings().sillSnap = value; }
+float ownOr(float value, float high) { return value < 0.0f ? -1.0f : limited(value, high); }
+void setSnapTime(float value) { bipodSettings().snapTime = ownOr(value, 2.0f); }
+void setGunFit(int value) { bipodSettings().gunFit = value != 0; }
+void setGunFootForward(float value) { bipodSettings().gunFootForward = ownOr(value, 1.0f); }
+void setGunFootDown(float value) { bipodSettings().gunFootDown = ownOr(value, 1.0f); }
+void setStationaryThirdPerson(bool value) { bipodSettings().stationaryThirdPerson = value; }
+void setGroundGrace(float value) { bipodSettings().groundGrace = limited(value, 1.0f); }
+void setStay(int value) { bipodSettings().stayDeployedAfterAds = value < 0 ? -1 : value != 0; }
+void setExperimental(bool value) { bipodSettings().enabled = value; }
+void setSnap(bool value) { bipodSettings().snap = value; }
+void setLock(bool value) { bipodSettings().lock = value; }
+void setDuck(bool value) { bipodSettings().duck = value; }
+void setTurnRedeploy(bool value) { bipodSettings().turnRedeploy = value; }
+
+float within(float value, float low, float high)
+{
+    return value > low ? (value < high ? value : high) : low;
+}
+
+int zeroToTwo(int value)
+{
+    return value < 0 ? 0 : value > 2 ? 2 : value;
+}
+
+void setPose(int value) { bipodSettings().pose = zeroToTwo(value); }
+void setBodyFollow(int value) { bipodSettings().bodyFollow = zeroToTwo(value); }
+// Below -1: the value follows the aim.
+float fixedOrAuto(float value)
+{
+    return value <= -2.5f ? -3.0f : value < -1.0f ? -2.0f : within(value, -1.0f, 1.0f);
+}
+void setPoseBlend(float value) { bipodSettings().poseBlend = fixedOrAuto(value); }
+void setPoseTurn(float value) { bipodSettings().poseTurn = fixedOrAuto(value); }
+void setProneDrop(bool value) { bipodSettings().proneDrop = value; }
+void setPoseSitHeight(float value) { bipodSettings().poseSitHeight = within(value, -1.5f, 1.5f); }
+void setPoseStandHeight(float value)
+{
+    bipodSettings().poseStandHeight = within(value, -1.5f, 1.5f);
+}
+void setPoseOffsetY(float value) { bipodSettings().poseOffsetY = within(value, -1.0f, 1.0f); }
+void setPoseOffsetZ(float value) { bipodSettings().poseOffsetZ = within(value, -1.0f, 1.0f); }
+// Round 7: body and look limits, deploy check, edge hardness, crouch hold.
+void setFitLimit(int value) { bipodSettings().fitLimit = zeroToTwo(value); }
+void setFitLiftMax(float value) { bipodSettings().fitLiftMax = limited(value, 0.5f); }
+void setFitDropMax(float value) { bipodSettings().fitDropMax = limited(value, 0.5f); }
+void setFitSlack(float value) { bipodSettings().fitSlack = limited(value, 0.5f); }
+void setSoldierHeight(float value) { bipodSettings().soldierHeight = within(value, 1.0f, 2.5f); }
+void setPoseBlendCurve(float value) { bipodSettings().poseBlendCurve = within(value, 1.0f, 8.0f); }
+void setDeployCheck(int value) { bipodSettings().deployCheck = zeroToTwo(value); }
+void setTurnPushTicks(int value)
+{
+    bipodSettings().turnPushTicks = value < 1 ? 1 : value > 60 ? 60 : value;
+}
+void setTurnStillTime(float value) { bipodSettings().turnStillTime = limited(value, 3.0f); }
+void setProneTurnAnim(int value) { bipodSettings().proneTurnAnim = zeroToTwo(value); }
+void setProneTurnAnimSpeed(float value) { bipodSettings().proneTurnAnimSpeed = within(value, 0.05f, 10.0f); }
+void setProneTurnAnimFlip(bool value) { bipodSettings().proneTurnAnimFlip = value; }
+// Round 9: blend weights, aim limits, fit offsets.
+void setPoseBlendPitchWeight(float value) { bipodSettings().poseBlendPitchWeight = within(value, 0.0f, 2.0f); }
+void setPoseBlendHeightWeight(float value) { bipodSettings().poseBlendHeightWeight = within(value, 0.0f, 2.0f); }
+void setPoseBlendPitchRange(float value) { bipodSettings().poseBlendPitchRange = within(value, 5.0f, 90.0f); }
+void setPoseBlendHeightRange(float value) { bipodSettings().poseBlendHeightRange = within(value, 0.25f, 4.0f); }
+float limitOrOwn(float value) { return value < 0.0f ? -1.0f : within(value, 0.0f, 90.0f); }
+void setPitchUpLimit(float value) { bipodSettings().pitchUpLimit = limitOrOwn(value); }
+void setPitchDownLimit(float value) { bipodSettings().pitchDownLimit = limitOrOwn(value); }
+void setYawLimit(float value) { bipodSettings().yawLimit = limitOrOwn(value); }
+void setStartLevel(bool value) { bipodSettings().startLevel = value; }
+void setPivotDistanceAdd(float value) { bipodSettings().pivotDistanceAdd = within(value, -1.0f, 1.0f); }
+void setPivotHeightAdd(float value) { bipodSettings().pivotHeightAdd = within(value, -0.6f, 0.6f); }
+void setGunHeightStand(float value) { bipodSettings().gunHeightStand = within(value, -0.5f, 0.5f); }
+void setGunHeightCrouch(float value) { bipodSettings().gunHeightCrouch = within(value, -0.5f, 0.5f); }
+void setDeployMargin(float value) { bipodSettings().deployMargin = within(value, 0.0f, 1.0f); }
+void setProneMoveMax(float value) { bipodSettings().proneMoveMax = value < 0.0f ? -1.0f : within(value, 0.0f, 1.0f); }
+void setFitEase(int value) { bipodSettings().fitEase = value < 0 ? 0 : value > 120 ? 120 : value; }
+#if !DEDICATED
+void setCrouchHold(bool value) { bipodSettings().crouchHold = value; }
+#endif
+
+} // anonymous namespace
+
+// Access 1, so the typed in-game console can use it.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+#if DEDICATED
+#define BF2_BIPOD_NAME(name) "sv.bipod." name
+#else
+#define BF2_BIPOD_NAME(name) "bipod." name
+#endif
+#define BF2_BIPOD_SWITCH(name, T, member, setter)                                                  \
+    BF2_CONSOLE_PROPERTY_FN_NAMED(BF2_BIPOD_NAME(name), T, true, bipodSettings().member, setter,   \
+                                  kWeaponConsoleTag)
+
+BF2_BIPOD_SWITCH("sillSnap", bool, sillSnap, setSillSnap)
+BF2_BIPOD_SWITCH("snapTime", float, snapTime, setSnapTime)
+BF2_BIPOD_SWITCH("groundGrace", float, groundGrace, setGroundGrace)
+BF2_BIPOD_SWITCH("stayDeployedAfterAds", int, stayDeployedAfterAds, setStay)
+BF2_BIPOD_SWITCH("experimental", bool, enabled, setExperimental)
+BF2_BIPOD_SWITCH("snap", bool, snap, setSnap)
+BF2_BIPOD_SWITCH("lock", bool, lock, setLock)
+BF2_BIPOD_SWITCH("duck", bool, duck, setDuck)
+BF2_BIPOD_SWITCH("turnRedeploy", bool, turnRedeploy, setTurnRedeploy)
+BF2_BIPOD_SWITCH("pose", int, pose, setPose)
+BF2_BIPOD_SWITCH("bodyFollow", int, bodyFollow, setBodyFollow)
+BF2_BIPOD_SWITCH("poseBlend", float, poseBlend, setPoseBlend)
+BF2_BIPOD_SWITCH("poseTurn", float, poseTurn, setPoseTurn)
+BF2_BIPOD_SWITCH("poseOffsetY", float, poseOffsetY, setPoseOffsetY)
+BF2_BIPOD_SWITCH("poseOffsetZ", float, poseOffsetZ, setPoseOffsetZ)
+BF2_BIPOD_SWITCH("poseSitHeight", float, poseSitHeight, setPoseSitHeight)
+BF2_BIPOD_SWITCH("poseStandHeight", float, poseStandHeight, setPoseStandHeight)
+BF2_BIPOD_SWITCH("proneDrop", bool, proneDrop, setProneDrop)
+BF2_BIPOD_SWITCH("fitLimit", int, fitLimit, setFitLimit)
+BF2_BIPOD_SWITCH("fitLiftMax", float, fitLiftMax, setFitLiftMax)
+BF2_BIPOD_SWITCH("fitDropMax", float, fitDropMax, setFitDropMax)
+BF2_BIPOD_SWITCH("fitSlack", float, fitSlack, setFitSlack)
+BF2_BIPOD_SWITCH("soldierHeight", float, soldierHeight, setSoldierHeight)
+BF2_BIPOD_SWITCH("poseBlendCurve", float, poseBlendCurve, setPoseBlendCurve)
+BF2_BIPOD_SWITCH("deployCheck", int, deployCheck, setDeployCheck)
+BF2_BIPOD_SWITCH("turnPushTicks", int, turnPushTicks, setTurnPushTicks)
+BF2_BIPOD_SWITCH("turnStillTime", float, turnStillTime, setTurnStillTime)
+BF2_BIPOD_SWITCH("proneTurnAnim", int, proneTurnAnim, setProneTurnAnim)
+BF2_BIPOD_SWITCH("proneTurnAnimSpeed", float, proneTurnAnimSpeed, setProneTurnAnimSpeed)
+BF2_BIPOD_SWITCH("proneTurnAnimFlip", bool, proneTurnAnimFlip, setProneTurnAnimFlip)
+BF2_BIPOD_SWITCH("poseBlendPitchWeight", float, poseBlendPitchWeight, setPoseBlendPitchWeight)
+BF2_BIPOD_SWITCH("poseBlendHeightWeight", float, poseBlendHeightWeight, setPoseBlendHeightWeight)
+BF2_BIPOD_SWITCH("poseBlendPitchRange", float, poseBlendPitchRange, setPoseBlendPitchRange)
+BF2_BIPOD_SWITCH("poseBlendHeightRange", float, poseBlendHeightRange, setPoseBlendHeightRange)
+BF2_BIPOD_SWITCH("pitchUpLimit", float, pitchUpLimit, setPitchUpLimit)
+BF2_BIPOD_SWITCH("pitchDownLimit", float, pitchDownLimit, setPitchDownLimit)
+BF2_BIPOD_SWITCH("yawLimit", float, yawLimit, setYawLimit)
+BF2_BIPOD_SWITCH("startLevel", bool, startLevel, setStartLevel)
+BF2_BIPOD_SWITCH("pivotDistanceAdd", float, pivotDistanceAdd, setPivotDistanceAdd)
+BF2_BIPOD_SWITCH("pivotHeightAdd", float, pivotHeightAdd, setPivotHeightAdd)
+BF2_BIPOD_SWITCH("gunHeightStand", float, gunHeightStand, setGunHeightStand)
+BF2_BIPOD_SWITCH("gunHeightCrouch", float, gunHeightCrouch, setGunHeightCrouch)
+BF2_BIPOD_SWITCH("deployMargin", float, deployMargin, setDeployMargin)
+BF2_BIPOD_SWITCH("proneMoveMax", float, proneMoveMax, setProneMoveMax)
+BF2_BIPOD_SWITCH("fitEase", int, fitEase, setFitEase)
+// Client only (the input latch lives on the client): openbf2.bipod.crouchHold.
+#if !DEDICATED
+BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)
+#endif
+BF2_BIPOD_SWITCH("gunFit", int, gunFit, setGunFit)
+BF2_BIPOD_SWITCH("gunFootForward", float, gunFootForward, setGunFootForward)
+BF2_BIPOD_SWITCH("gunFootDown", float, gunFootDown, setGunFootDown)
+BF2_BIPOD_SWITCH("stationaryThirdPerson", bool, stationaryThirdPerson, setStationaryThirdPerson)
+
+#undef BF2_BIPOD_SWITCH
+#undef BF2_BIPOD_NAME
+
 BF2_CONSOLE_OBJECT("objectTemplate", 2, 20)
 BF2_CONSOLE_FIELD(hasOnTimeEffect, bool, activeGenericProjectile(), m_hasOnTimeEffect, kProjectileCompConsoleTag)
 // The remaining stock TOW lifetime/direct-impact surface. timeToLive is a full five-word

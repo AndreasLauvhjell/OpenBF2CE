@@ -5,9 +5,12 @@
 
 #include "GenericFireArm.h"
 #include "../../../Platform/X87Compat.h"
+#include "../../../Core/TempBotReactLog.h"       // [TEMP] BF2_LOG_BOTREACT
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
 #include "FireComponents/FireComp.h"
+#include "BipodComponents/DefaultBipodComp.h"   // [TEMP] bipod shot log
+#include "../../TempBipodLog.h"                 // [TEMP] bipod shot log
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
 #include "RecoilComponents/WeaponBasedRecoilComp.h"
@@ -18,8 +21,10 @@
 #include "../../../AI/AIInterface/AIInstance.h"
 #include "../GenericFireArmTemplate.h"
 #include "../Game/Soldier.h"
+#include "../../../Core/TempFpPoseCamLog.h"   // [TEMP] BF2_LOG_FPPOSECAM
 #include "../TemplateLeaves.h"
 #include "../GameLogicComp/IRadioGLComp.h"
+#include "../GameLogicComp/RadioGLComp.h"      // playReloadMessage, the only IRadioGLComp class
 #include "../IItemContainerObject.h"
 #include "../IObject.h"
 #include "../IWeaponHudComp.h"                 // disableWeapon's +0x40 setLockState on the HUD comp
@@ -40,8 +45,10 @@
 #include "../../../AI/AIInterface/BFKnowledge/WeaponTemplateManager.h"  // the AI weapon lookup
 #include "../../../AI/AIInterface/BFKnowledge/WeaponTemplate.h"         // createWeapon
 #include "../../../AI/AIInterface/BFKnowledge/IWeapon.h"                // the component it builds
+#include "BotTvMissile.h"                                             // [CHOSEN] personal mod: bot TV missiles
 #include "../../../Core/StringUtil.h"
 #include "../../../Core/System.h"                                     // WorldPref::getTickCount
+#include "../../../Core/TempVoiceLog.h"                               // [TEMP] voice loop log
 #include "../../../IO/Console/IConsoleSaveable.h"
 #include "../../../IO/Input/PlayerInput.h"
 #include "../../../Math/Mat4.h"
@@ -69,6 +76,69 @@ namespace dice {
 namespace hfe {
 
 namespace world {
+
+namespace {
+
+// [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: one real round of a bot on foot, with the angle from the
+// nearest enemy to the weapon direction and to the projectile direction. Read only.
+// [RETIRE-WHEN: bot-aim-tickrate-verified]
+float tempDegreesTo(const Mat4& from, const Vec3& point)
+{
+    const float dx = point.x - from.m[12];
+    const float dy = point.y - from.m[13];
+    const float dz = point.z - from.m[14];
+    const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float forward = std::sqrt(from.m[8] * from.m[8] + from.m[9] * from.m[9] + from.m[10] * from.m[10]);
+    if (length < 0.001f || forward < 0.001f)
+        return -1.0f;
+    float cosine = (dx * from.m[8] + dy * from.m[9] + dz * from.m[10]) / (length * forward);
+    cosine = cosine > 1.0f ? 1.0f : (cosine < -1.0f ? -1.0f : cosine);
+    return std::acos(cosine) * 57.29578f;
+}
+
+void tempLogBotRound(IObject* weapon, IPlayer* shooter, IObject* projectile)
+{
+    if (!shooter || !shooter->getIsAIPlayer() || shooter->getVehicle() != shooter->getDefaultVehicle()
+        || !playerManager)
+        return;
+    const Mat4& aim = weapon->getAbsoluteTransformation();
+    int target = -1;
+    float best = 45.0f;                      // further off than this is not aimed at anyone
+    Vec3 at = { 0.0f, 0.0f, 0.0f };
+    const std::list<IPlayer*>& players = playerManager->getPlayers();
+    for (std::list<IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        IPlayer* const other = *it;
+        if (!other || other == shooter || !other->getIsAlive() || other->getTeam() == shooter->getTeam())
+            continue;
+        IObject* const body = other->getVehicle();
+        if (!body)
+            continue;
+        const Vec3 position = body->getAbsolutePosition();
+        const float angle = tempDegreesTo(aim, position);
+        if (angle >= 0.0f && angle < best)
+        {
+            best = angle;
+            target = other->getId();
+            at = position;
+        }
+    }
+    float dist = -1.0f;
+    float shotError = -1.0f;
+    if (target >= 0)
+    {
+        const float dx = at.x - aim.m[12];
+        const float dy = at.y - aim.m[13];
+        const float dz = at.z - aim.m[14];
+        dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (projectile)
+            shotError = tempDegreesTo(projectile->getAbsoluteTransformation(), at);
+    }
+    tempbotreact::round(shooter->getId(), WorldPref::getTickCount(), tickrate::ticksPerSecond(), target, dist,
+                        target >= 0 ? best : -1.0f, shotError, at.x, at.y, at.z);
+}
+
+} // namespace
 
 // ELF 0x08254FA0: the firearm template performs no initialization here.
 void GenericFireArmTemplate::templateInitialize() {}
@@ -248,9 +318,13 @@ void GenericFireArm::init()
                     ->queryImplementation(CID_SimpleObjectTemplate));   // +0x50
         // The component map takes its own reference; release the creation reference after attaching.
         // [CHOSEN, not recovered] The template is held const, requiring a cast for queryImplementation.
-        if (ai::WeaponTemplate* const weaponTemplate =
-                ai::WeaponTemplateManager::m_instance->getTemplate(
-                    std::string(simpleTemplate->m_aiTemplate)))
+        ai::WeaponTemplate* weaponTemplate =
+            ai::WeaponTemplateManager::m_instance->getTemplate(std::string(simpleTemplate->m_aiTemplate));
+        // [CHOSEN, not recovered] Personal mod: a TV-guided launcher without aiTemplate gets a
+        // code-made AI template so bot gunners can use it (openbf2.sv.ai.bot.tvMissile).
+        if (!weaponTemplate)
+            weaponTemplate = bottv::fallbackWeaponTemplate(this, "init");
+        if (weaponTemplate)
         {
             ai::IWeapon* const weapon = weaponTemplate->createWeapon(this);
             setComponent(ai::IID_IWeapon, weapon);
@@ -360,9 +434,12 @@ void GenericFireArm::enableCachedObject()
                 const_cast<GenericFireArmTemplate*>(m_template)
                     ->queryImplementation(CID_SimpleObjectTemplate));   // +0x50
 
-        if (ai::WeaponTemplate* const weaponTemplate =
-                ai::WeaponTemplateManager::m_instance->getTemplate(
-                    std::string(simpleTemplate->m_aiTemplate)))
+        ai::WeaponTemplate* weaponTemplate =
+            ai::WeaponTemplateManager::m_instance->getTemplate(std::string(simpleTemplate->m_aiTemplate));
+        // [CHOSEN, not recovered] Personal mod: see init (openbf2.sv.ai.bot.tvMissile).
+        if (!weaponTemplate)
+            weaponTemplate = bottv::fallbackWeaponTemplate(this, "enableCachedObject");
+        if (weaponTemplate)
         {
             ai::IWeapon* const weapon = weaponTemplate->createWeapon(this);
             setComponent(ai::IID_IWeapon, weapon);
@@ -595,7 +672,7 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
             if (m_animationComp) m_animationComp->postReload();
             if (m_soundComp)     m_soundComp->postReload();
             if (m_radioGLComponent)
-                static_cast<IRadioGLComp*>(m_radioGLComponent)->setUseMessageEnabled(true);
+                static_cast<IRadioGLComp*>(m_radioGLComponent)->setFailMessageEnabled(true);
         }
 
         if (m_ammoComp->getSignalReload()
@@ -610,23 +687,40 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
 
     if (m_fireComp)
     {
-        m_fireComp->updateComponent(deltaTime, flags);
-
-        if (m_fireComp->getSignalComplete())
+        // [CHOSEN, not recovered] Several rounds in one tick (exact fire rate, phase 2a). Retail runs
+        // this block once per tick, so a weapon fires at most one round per tick and the ticks per
+        // minute are its rate ceiling. The exact schedule (ExactFireRate.h) completes a round on the
+        // tick it was fired when the interval is shorter than one tick. The block then runs again
+        // while a round follows, up to kMaxRoundsPerTick. A round whose interval is one tick or more
+        // never starts a second pass, so those weapons behave as before. The rounds of one tick share
+        // the muzzle position; a sub-tick projectile offset is a separate step.
+        static const int kMaxRoundsPerTick = 32;
+        for (int round = 0; round < kMaxRoundsPerTick; ++round)
         {
-            const unsigned int completedAt = m_fireComp->getSignalCompleteAtTick();
-            if (m_ammoComp)      m_ammoComp->fireComplete(completedAt);
-            if (m_zoomComp)      m_zoomComp->fireComplete(completedAt);
-            if (m_animationComp) m_animationComp->fireComplete(completedAt);
-        }
+            m_fireComp->updateComponent(deltaTime, flags);
 
-        if (m_fireComp->getSignalFire() && !busy(false))
-        {
-            if (m_ammoComp && m_ammoComp->requestFire(false, false))
-                doFire(fireState, true);
-            else
-                m_fireComp->outOfAmmo(true);
-            updateAcceptStateSyncAtTick(false);
+            if (m_fireComp->getSignalComplete())
+            {
+                const unsigned int completedAt = m_fireComp->getSignalCompleteAtTick();
+                if (m_ammoComp)      m_ammoComp->fireComplete(completedAt);
+                if (m_zoomComp)      m_zoomComp->fireComplete(completedAt);
+                if (m_animationComp) m_animationComp->fireComplete(completedAt);
+            }
+
+            bool firedAgain = false;
+            if (m_fireComp->getSignalFire() && !busy(false))
+            {
+                if (m_ammoComp && m_ammoComp->requestFire(false, false))
+                {
+                    doFire(fireState, true);
+                    firedAgain = true;
+                }
+                else
+                    m_fireComp->outOfAmmo(true);
+                updateAcceptStateSyncAtTick(false);
+            }
+            if (!firedAgain)
+                break;
         }
     }
 
@@ -1124,8 +1218,12 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
                 fireStop(firingButton);
         }
 
+        // [CHOSEN, not recovered] Retail tests only the two unlimited-ammunition cases, so a press
+        // while an empty magazine or pack reloads is silent. An empty magazine also plays the fail
+        // callout here: "out_of_heal", "out_of_ammo", "AUTO_MOODGP_reloading".
         if (m_ammoComp && messageValue == 7
             && (m_ammoComp->getMag0Size() == -1
+                || m_ammoComp->getMag0Size() == 0
                 || m_ammoComp->getMaxNrOfMags() == -1)
             && !g_damageDebugLocalPlayer
             && m_radioGLComponent)
@@ -1163,7 +1261,11 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
         if (m_zoomComp && m_zoomComp->canZoom()
             && m_zoomComp->getInput() == firingButton)
         {
-            toggleCamera(message);
+            // [CHOSEN, not recovered] bipod deploy: the bipod may take the aim press (deploy
+            // without zoom, or lift the bipod); only the press (7), not the held button (8).
+            IWeaponBipodComp* const bipod = messageValue == 7 ? findBipodComp(this) : 0;
+            if (!bipod || !bipod->onAimPress(WorldPref::getTickCount(), getZoom() >= 1))
+                toggleCamera(message);
         }
         updateAcceptStateSyncAtTick(false);
         break;
@@ -1223,10 +1325,17 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
 bool GenericFireArm::requestFire(bool continuing, bool alternate)
 {
     bool accepted = true;
+    bool refusedForAmmo = false;
     if (m_ammoComp && !m_ammoComp->requestFire(continuing, alternate))
     {
         if (m_fireComp && m_fireComp->launchesProjectiles(alternate ? 1 : 0))
         {
+            // [TEMP] voice loop log: a new press refused for ammunition, which re-arms the callout.
+            if (!continuing && m_radioGLComponent && getPlayer() && tempvoice::on())
+                tempvoice::write(tempvoice::Game, tempvoice::text(
+                    "[fire-no-ammo] player=%d weapon=%s alternate=%d tick=%d", getPlayer()->getId(),
+                    m_template->getName().c_str(), alternate ? 1 : 0,
+                    static_cast<int>(WorldPref::getTickCount())));
             fireStop(alternate ? m_fireComp->getAltFireInput() : m_fireComp->getFireInput());
             if (m_soundComp)
                 m_soundComp->outOfAmmo(!continuing);
@@ -1235,6 +1344,7 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
                 static_cast<IRadioGLComp*>(m_radioGLComponent)->playFailMessage(!continuing);
             }
             accepted = false;
+            refusedForAmmo = true;
         }
     }
 
@@ -1247,6 +1357,14 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
     else if (m_animationComp && !m_animationComp->requestFire(continuing, alternate))
         accepted = false;
 
+    // [CHOSEN, not recovered] bipod deploy: no fire while the bipod goes down or comes up.
+    if (accepted)
+    {
+        IWeaponBipodComp* const bipod = findBipodComp(this);
+        if (bipod && bipod->blocksFire())
+            accepted = false;
+    }
+
     Soldier* soldier = 0;
     if (m_parent->getTemplate()->getClassID() == CID_SoldierTemplate)
         soldier = static_cast<Soldier*>(m_parent);
@@ -1254,7 +1372,10 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
     bool canFire = true;
     if (soldier)
         canFire = soldier->getCanFireWeapon();
-    if (m_radioGLComponent && canFire)
+    // [CHOSEN, not recovered] A request refused for ammunition is not a use of the weapon. Retail
+    // sends the use callout for it too. docs/retail-fixes.md, "An empty weapon does not send its
+    // use callout".
+    if (m_radioGLComponent && canFire && !refusedForAmmo)
     {
         static_cast<IRadioGLComp*>(m_radioGLComponent)->playUseMessage(!continuing);
     }
@@ -1321,9 +1442,18 @@ void GenericFireArm::doFire(FireState requestedState, bool followup)
     }
 
     const int requestedStateValue = static_cast<int>(requestedState);
-    if (soldier && !soldier->getCanFireWeapon()
+    // [CHOSEN, not recovered] getIsDiveFireBlocked: no firing while going prone.
+    if (soldier && (!soldier->getCanFireWeapon() || soldier->getIsDiveFireBlocked())
         && requestedStateValue != 2 && requestedStateValue != 3)
     {
+        // [TEMP] one line per dive: the first shot the dive block stopped.
+        if (soldier->getIsDiveFireBlocked() && !soldier->m_tempDiveShotLogged && tempfpposecam::on()
+            && soldier->getOccupingPlayer() && !soldier->getOccupingPlayer()->getIsAIPlayer())
+        {
+            soldier->m_tempDiveShotLogged = true;
+            tempfpposecam::write("blocked shot weapon=%s state=%d ammoInMag=%d",
+                                 getTemplate()->getName().c_str(), requestedStateValue, getAmmoInMag(0));
+        }
         if (m_soundComp)
             m_soundComp->fireStop(false);
         return;
@@ -1350,7 +1480,16 @@ void GenericFireArm::doFire(FireState requestedState, bool followup)
     {
         m_fireComp->setMaxShots(maxShots, magazines);
         m_fireComp->setAllowEffects(allowEffects);
+        const float tempBipodDeviation = getDeviation();    // [TEMP] bipod shot log
         fireCount = m_fireComp->fire(followup, -1);
+        // [TEMP] bipod shot log: bipod weapons held by humans. [RETIRE-WHEN: bipod-deploy-verified]
+        if (fireCount > 0)
+        {
+            IWeaponBipodComp* const bipod = findBipodComp(this);
+            if (bipod && getPlayer() && !getPlayer()->getIsAIPlayer())
+                tempbipod::shot(this, WorldPref::getTickCount(), bipod->isDeployed(), fireCount,
+                                tempBipodDeviation, getRecoilForceModifier());
+        }
         dummyShots = m_fireComp->getDummyShotsFired();
         firedProjectiles = m_fireComp->getFiredProjectiles();
         sequence = m_fireComp->getSequenceNr();
@@ -1607,6 +1746,8 @@ void GenericFireArm::postFire(FireState requestedState,
                             static_cast<IProjectileObject*>(
                                 projectileObject->queryInterface(IID_IProjectileObject)),
                             projectileObject);
+                    if (tempbotreact::enabled())                       // [TEMP]
+                        tempLogBotRound(this, getPlayer(), projectileObject);
                 }
             }
 
@@ -1767,6 +1908,15 @@ void GenericFireArm::doReload()
     if (m_soundComp)     m_soundComp->reload(state);
     if (m_animationComp) m_animationComp->reload(state);
     if (m_targetComp)    m_targetComp->reload(state);
+
+    // [CHOSEN, not recovered] Optional "Radio.reloadMessage": one callout when a reload really
+    // starts (a magazine, or the first shell). Covers automatic reload, the reload key and a press
+    // on an empty magazine, which all come through here.
+    if (m_radioGLComponent
+        && (static_cast<int>(state) == 3 || static_cast<int>(state) == 4))
+    {
+        static_cast<RadioGLComp*>(static_cast<IRadioGLComp*>(m_radioGLComponent))->playReloadMessage();
+    }
 }
 
 // . Draws the weapon: re-arms the 10.0f timer, stamps the deploy-done tick from

@@ -9,6 +9,8 @@
 #include "../../../Core/Ids.h"
 #include "../../../Core/EventManager.h"
 #include "../../../Core/System.h"
+#include "../../../Core/TempParachuteLog.h"   // [TEMP] BF2_LOG_PARACHUTE
+#include "../../../IO/Network/INetworkable.h" // [TEMP] networkable ids
 #include "../../../Math/Vec3.h"
 #include "../../../Physics/HeightmapCluster.h"
 #include "../../../Scene/Object/ObjectManager.h"
@@ -128,6 +130,7 @@ bool SupplyDropManager::spawnSupplyDrop(unsigned char team, const Vec3& where)
 
     IObject* const crate =
         game->createObjectOnAllClients(objectTemplate, where, rotation, true, 0, 0);
+    tempparachute::line("supply-spawn team=%d pos=%.1f/%.1f/%.1f created=%d crate=%u", static_cast<int>(team), where.x, where.y, where.z, crate ? 1 : 0, crate && crate->getNetworkable() ? static_cast<unsigned int>(crate->getNetworkable()->m_networkableId) : 0u);   // [TEMP]
     if (!crate)
         return false;
 
@@ -205,6 +208,7 @@ bool SupplyDropManager::handleSuppliesLanding(IObject* supplyObject, IObject* co
 
     if (collidedWithSpawningObject(collidedWith))
     {
+        tempparachute::line("supply-landing result=hit-spawning-object");        // [TEMP]
         destroyCrate(supplyObject);
         return true;
     }
@@ -227,10 +231,17 @@ bool SupplyDropManager::handleSuppliesLanding(IObject* supplyObject, IObject* co
         }
     }
     if (!chute || !chuteTemplate)
+    {
+        if (tempparachute::due(reinterpret_cast<const char*>(supplyObject) + 1))   // [TEMP]
+            tempparachute::line("supply-landing result=no-chute crate=%u children=%u", supplyObject->getNetworkable() ? static_cast<unsigned int>(supplyObject->getNetworkable()->m_networkableId) : 0u, static_cast<unsigned int>(children.size()));   // [TEMP]
         return false;
+    }
 
     addCrate(static_cast<int>(supplyObject->getObjectId()));
-    return disableChute(supplyObject, chute);
+    const bool disabled = disableChute(supplyObject, chute);
+    if (tempparachute::due(chute))                                              // [TEMP]
+        tempparachute::line("supply-landing result=chute-disabled crate=%u chuteFlags=%08x", supplyObject->getNetworkable() ? static_cast<unsigned int>(supplyObject->getNetworkable()->m_networkableId) : 0u, static_cast<unsigned int>(chute->getFlags()));   // [TEMP]
+    return disabled;
 }
 
 bool SupplyDropManager::destroyCrate(IObject* crate)

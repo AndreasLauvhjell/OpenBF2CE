@@ -4,6 +4,8 @@
 
 #include "NetTuning.h"
 #include "../../Core/RecoilSettings.h"   // [CHOSEN, not recovered] openbf2.sv.recoil.firstFrameKickRestored
+#include "../Common/OpenBF2Channel.h"    // serverRecoilSettingsChanged
+#include "../../Core/DeviationVisibleSettings.h" // [CHOSEN, not recovered] openbf2.sv.deviation.*
 
 #include "GameServer.h"
 #include "../Common/ClientConnection.h"
@@ -79,6 +81,9 @@ struct State
     Setting<bool>   hitDetailsToOthers;
     Setting<bool>   realShots;
     float           realShotsRange;            // m, 0 = any distance
+    float           latencyCompExtraBase;      // auto latencyCompExtra: fixed part (s)
+    float           latencyCompExtraPerTick;   // auto latencyCompExtra: part at 30 Hz (s), x 30/rate
+    float           limiterSpinMs;             // the limiter's spin margin before a tick deadline (ms)
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
@@ -111,6 +116,9 @@ struct State
         hitDetailsToOthers.value = false;   hitDetailsToOthers.explicitSet = false;
         realShots.value = false;         realShots.explicitSet = false;
         realShotsRange = 1000.0f;
+        latencyCompExtraBase = 0.006f;
+        latencyCompExtraPerTick = 0.016f;
+        limiterSpinMs = 1.0f;
     }
 };
 
@@ -635,7 +643,80 @@ float ghostRangeFactor(int connectionId, const GhostManager* ghosts)
 namespace {
 const char* const kNetTuningConsoleTag = "openbf2.console";
 
-void setFirstFrameKickRestored(bool on) { recoil_settings::serverValue() = on; }
+void setFirstFrameKickRestored(bool on)
+{
+    recoil_settings::serverValue() = on;
+    openbf2_channel::serverRecoilSettingsChanged();   // connected OpenBF2 clients follow at once
+}
+
+// [CHOSEN, not recovered] openbf2.sv.deviation.* (Core/DeviationVisibleSettings.h).
+void setDeviationVisible(bool on)
+{
+    deviation_visible::serverValue().visible = on;
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+void setDeviationHoldRemovesAll(bool on)
+{
+    deviation_visible::serverValue().holdRemovesAll = on;
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+void setDeviationMaxSway(float degrees)
+{
+    deviation_visible::serverValue().maxSway =
+        deviation_visible::clampValue(degrees, deviation_visible::kLargestSway);
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+void setDeviationSwayScale(float scale)
+{
+    deviation_visible::serverValue().swayScale =
+        deviation_visible::clampValue(scale, deviation_visible::kLargestScale);
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+void setDeviationKickSmooth(float seconds)
+{
+    deviation_visible::serverValue().kickSmooth =
+        deviation_visible::clampValue(seconds, deviation_visible::kLargestSmooth);
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+void setDeviationRatio(float ratio)
+{
+    // Whole hundredths: the value goes to the clients as one byte, and both sides must draw the same spread.
+    const float clamped = deviation_visible::clampValue(ratio, 1.0f);
+    deviation_visible::serverValue().ratio = static_cast<float>(static_cast<int>(clamped * 100.0f + 0.5f)) * 0.01f;
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+void setDeviationKickScale(float scale)
+{
+    deviation_visible::serverValue().kickScale =
+        deviation_visible::clampValue(scale, deviation_visible::kLargestScale);
+    openbf2_channel::serverDeviationSettingsChanged();
+}
+
+// [CHOSEN, not recovered] openbf2.sv.weapon.preset still|truefreeaim|default: the server part of the two
+// weapon handling presets. It writes the values above and the first-frame kick; a single command typed
+// afterwards changes one of them. It does not touch the clients' view (openbf2.weapon.preset).
+std::string& weaponPresetName()
+{
+    static std::string name = "default";
+    return name;
+}
+std::string weaponPresetGet() { return weaponPresetName(); }
+void weaponPresetSet(const std::string& name)
+{
+    deviation_visible::Values values = deviation_visible::defaults();
+    if (name == "still" || name == "truefreeaim")
+        values.visible = true;          // no random cone: bullets go where the weapon points
+    else if (name != "default")
+    {
+        if (io::mainConsole)
+            io::mainConsole->output("openbf2.sv.weapon.preset: still, truefreeaim or default");
+        return;
+    }
+    weaponPresetName() = name;
+    deviation_visible::serverValue() = values;
+    openbf2_channel::serverDeviationSettingsChanged();
+    setFirstFrameKickRestored(false);
+}
 
 std::string netProfileGet() { return net_tuning::profileName(); }
 void netProfileSet(const std::string& name)
@@ -699,6 +780,27 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickRate", int, true, net_tuning::tickRate(),
 // openbf2.sv.recoil.firstFrameKickRestored <0|1> - [CHOSEN, not recovered] Core/RecoilSettings.h.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.recoil.firstFrameKickRestored", bool, true, recoil_settings::serverValue(),
                               setFirstFrameKickRestored, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.visible", bool, true, deviation_visible::serverValue().visible,
+                              setDeviationVisible, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.maxSway", float, true, deviation_visible::serverValue().maxSway,
+                              setDeviationMaxSway, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.holdRemovesAll", bool, true,
+                              deviation_visible::serverValue().holdRemovesAll,
+                              setDeviationHoldRemovesAll, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.swayScale", float, true,
+                              deviation_visible::serverValue().swayScale,
+                              setDeviationSwayScale, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.kickScale", float, true,
+                              deviation_visible::serverValue().kickScale,
+                              setDeviationKickScale, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.kickSmooth", float, true,
+                              deviation_visible::serverValue().kickSmooth,
+                              setDeviationKickSmooth, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.deviation.toRecoilRatio", float, true,
+                              deviation_visible::serverValue().ratio,
+                              setDeviationRatio, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.weapon.preset", std::string, true, weaponPresetGet(),
+                              weaponPresetSet, kNetTuningConsoleTag)
 
 #endif // DEDICATED
 

@@ -24,6 +24,7 @@
 #include "GenericProjectileTemplate.h"
 #include "ProjectileFrame.h"
 #include "GrenadeTrace.h"
+#include "../../GameServer/TempPhysBatchLog.h"      // [TEMP] projectile flight samples
 #include "RicochetSettings.h"                       // [CHOSEN, not recovered] extraDrag
 #include "../../GameEvents/MissileInitEvent.h"
 #include "../../IGame.h"
@@ -34,6 +35,7 @@
 #include "../ICameraObject.h"
 #include "../IPlayer.h"                              // getPlayer / the projectileOwner seam
 #include "../IWeaponObject.h"
+#include "../Weapons/BotTvMissile.h"               // [CHOSEN] personal mod: bot TV missiles
 #include "../Networkables/Networkables.h"
 #include "../../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
@@ -59,6 +61,10 @@
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Fx/FxTrace.h"                  // [TEMP] BF2_TRACE_FX - detonate's three trace lines
+#if !DEDICATED
+#include "../Fx/DroppedGear.h"              // [CHOSEN, not recovered] recordHeadImpact
+#include "../../Common/HeadMaterial.h"      // isHeadMaterial
+#endif
 
 namespace dice {
 namespace hfe {
@@ -633,6 +639,9 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     if ((flags & 4u) || m_byte181)
         return;
 
+    if (gameLogic->isServer())
+        tempphys::projectile(*this);   // [TEMP]
+
     float timeUntilCanDetonate = 0.0f;
     if (m_detonationComp)
         timeUntilCanDetonate = m_detonationComp->getTimeUntilCanDetonate();
@@ -1093,6 +1102,15 @@ bool GenericProjectile::handleCollision(IObject* other,
     m_vec1D8.y = absolutePosition.y + vecC.y;
     m_vec1D8.z = absolutePosition.z + vecC.z;
     assignObjectWeakBlock(m_targetObjectWeak, other);
+#if !DEDICATED
+    // [CHOSEN, not recovered] Where this client's copy of the bullet hit a head. The server never sends the hit
+    // point; the headwear drop reads this to spin the helmet from the side the bullet came in.
+    if (other && isHeadMaterial(static_cast<unsigned int>(materialId)))
+    {
+        IObject* const root = getRootParent(other);
+        recordHeadImpact(root ? root->getObjectId() : other->getObjectId(), m_vec1D8);
+    }
+#endif
 
     if (grenade_trace::selected(this))
     {
@@ -1207,6 +1225,15 @@ void GenericProjectile::detonate(bool forced)
         grenade_trace::log(this, "detonate", "forced=%d cached_position=(%.9g,%.9g,%.9g)",
             forced ? 1 : 0, m_absoluteTransformation.m[12],
             m_absoluteTransformation.m[13], m_absoluteTransformation.m[14]);
+    }
+    // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): closes a bot TV-missile shot
+    // for its [tvbot] impact line; the hit object is the last object this projectile collided with.
+    if (gameLogic->isServer() && bottv::settingsBlock())
+    {
+        IObject* const collided = m_targetObjectWeak
+            ? static_cast<WeakPtr<IObject>::Ctrl*>(m_targetObjectWeak)->target
+            : 0;
+        bottv::noteDetonate(this, collided, getAbsolutePosition());
     }
     hideProjectile();
     const float destroyDelay = getNetworkable() && gameLogic->isServer() ? 0.5f : 0.0f;
@@ -1637,8 +1664,14 @@ void GenericProjectile::sendMissileInitEvent()
 // . Camera and touch registration are independent conditions.
 void GenericProjectile::postInit()
 {
+    // [CHOSEN, not recovered] Personal mod: AI shooters keep the seat camera, which their look input
+    // steers and the camera-ray fallback of the bot TV-missile steering reads
+    // (openbf2.sv.ai.bot.tvMissile). Retail switches bots too.
     if (getPlayer() && m_template->m_useProjectileCamera)
-        useProjectileCamera();
+    {
+        if (!bottv::skipProjectileCamera(getPlayer()))
+            useProjectileCamera();
+    }
 
     if (m_template->m_byte1FA && SingletonServer::m_iNametagManager)
         SingletonServer::m_iNametagManager->addTouchItem(static_cast<IObject*>(this));

@@ -74,6 +74,7 @@ void  IPlayerControlObject::setAmmoStatus(int)                      {}
 void  IPlayerControlObject::onFirstGhost()                          {}
 void  IPlayerControlObject::setGiveUnmannedInput(bool)              {}
 void  IPlayerControlObject::preHandlePlayerInput(io::PlayerInput&, float) const {}
+ICameraObject* IPlayerControlObject::getPortholeCamera() const      { return 0; }
 
 } // namespace world
 } // namespace hfe

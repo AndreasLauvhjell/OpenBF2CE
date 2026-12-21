@@ -49,6 +49,10 @@ public:
 
     bool is1P();                                                    // non-virtual; see .cpp
 
+    // [CHOSEN, not recovered] Sends the template's reloadMessage, if it has one. Same owner gate as
+    // the use callout; at most once per kReloadCalloutMinTicks for this weapon. Not virtual.
+    void playReloadMessage();
+
 private:
     int                  m_refCount;                                // +0x04
     RadioGLCompTemplate* m_template;                                // +0x08
@@ -57,6 +61,7 @@ private:
     bool                 m_useMessageEnabled;                       // +0x11
     bool                 m_playRepairedLatch;                       // +0x12
     bool                 m_playDestroyedLatch;                      // +0x13
+    int                  m_lastReloadCalloutTick;                   // [CHOSEN, not recovered] -1 never
 };
 
 } // namespace world

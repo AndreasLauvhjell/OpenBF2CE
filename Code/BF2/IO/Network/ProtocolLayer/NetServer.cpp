@@ -14,7 +14,9 @@
 #include <cstring>                           // getServerAddress - memset / strlen
 #include "OpenBF2Connect.h"                  // [CHOSEN, not recovered] connect marker + tick rate
 #include "../../../Core/SimulationTickRate.h" // [CHOSEN, not recovered] the server's tick rate
-#include <cstdio>
+#include "../../../Core/MaxPlayersTestLog.h"  // [TEMP] max-players stage 1 test log
+#include <algorithm>                         // std::find - reserveConnectionId / releaseConnectionId
+#include <cstdio>                            // the mod's pool-size line on stderr
 #include <set>
 
 namespace {
@@ -84,6 +86,7 @@ NetServer::NetServer()
     , m_bDebugNetwork(false)                            // +0x4E0  - init() reads "GSDebugNetwork"
     , m_swConnections(0)                                // +0x4E8  restored - see the note below
     , m_stopRequested(false)                            // +0x4EC  receive-thread stop
+    , m_swConnectionCapacity(0)                         // [CHOSEN, not recovered] set by init
 {
     // Initialize cleanup-owned pointers explicitly; the remaining packet fields are initialized later.
     m_dataPacket.pvoid14 = 0;                           // +0x45C
@@ -254,7 +257,7 @@ int NetServer::getTime() const
 }
 
 // Initializes the listener. Returns zero on success, six for socket setup, seven for allocation, or nine for thread failure.
-// Registers packet filtering before opening the socket. The pool has 64 entries regardless of the free-ID limit.
+// Registers packet filtering before opening the socket. Retail allocates a 64-entry pool regardless of the free-ID limit; the mod grows it to that limit.
 int NetServer::init(const std::string& address, unsigned int port, bool /* [UNRESOLVED] - the
                                         mangled name carries it, the body never reads it */)
 {
@@ -319,9 +322,18 @@ int NetServer::init(const std::string& address, unsigned int port, bool /* [UNRE
 
     // 8. sixty-four connection objects, hard-coded - see the hazard note above.
     m_dataPacket.size = 0;
-    m_swConnections = new SWConnection*[64];                     // operator new[](256)
-    for (int i = 0; i <= 63; ++i)
+    // [CHOSEN, not recovered] Retail allocates exactly 64 slots (operator new[](256)). The mod keeps
+    // 64 as the minimum and grows the pool to the connection limit set before init.
+    m_swConnectionCapacity = (m_maxNumberOfConnections > 64) ? m_maxNumberOfConnections : 64;
+    m_swConnections = new SWConnection*[m_swConnectionCapacity];
+    for (int i = 0; i < (int)m_swConnectionCapacity; ++i)
         m_swConnections[i] = new SWConnection();                 // operator new(0x108)
+    if (m_swConnectionCapacity > 64)
+    {
+        std::fprintf(stderr, "[openbf2] NetServer connection pool %u (retail 64)\n",
+                     m_swConnectionCapacity);
+        std::fflush(stderr);
+    }
     // Each connection owns receive and send packet rings.
 
     // 9. the receive thread starts here, inside init - so the server is concurrently receiving while
@@ -862,12 +874,18 @@ unsigned int NetServer::handleConnectRequest()
             c->m_hasReservedSlot = true;                    // _closeConnection gives it back
 
         if (openbf2Client) s_openbf2Connections.insert(connectionId); else s_openbf2Connections.erase(connectionId);
+        maxplayers_log::line("connection %d accepted: %u connections, limit %u, %u free ids, pool %u",   // [TEMP]
+                             connectionId, static_cast<unsigned>(m_connections.size()),
+                             m_maxNumberOfConnections, static_cast<unsigned>(m_freeConnectionIds.size()),
+                             m_swConnectionCapacity);
         sendConnectAccept(connectionId);
         return 0;
     }
 
     m_listenSocket2->setPeerAddress(peerAddress);
     sendConnectDenied(2);
+    maxplayers_log::line("connection denied (2, full): %u connections, limit %u",   // [TEMP]
+                         static_cast<unsigned>(m_connections.size()), m_maxNumberOfConnections);
     return 0;                                               // 0, not 2 - the send succeeded
 }
 
@@ -1227,7 +1245,7 @@ SWConnection* NetServer::allocConnection()
 {
     m_mutex4E4.lock();                                  // +0x4E4
 
-    for (int i = 0; i <= 63; ++i)
+    for (int i = 0; i < (int)m_swConnectionCapacity; ++i)       // retail: 0..63
     {
         SWConnection* const c = m_swConnections[i];     // +0x4E8
         if (c)
@@ -1489,11 +1507,11 @@ unsigned int NetServer::sendPingResponse(int connectionId, unsigned int echoTime
     return m_listenSocket2->send(m_packetOutBuffer, bytes) ? 0u : 6u;   // m_packetOutBuffer == the stream's buffer
 }
 
-// Returns a connection to the 64-slot pool under its mutex. A full pool triggers a fatal diagnostic.
+// Returns a connection to the pool (64 slots in retail) under its mutex. A full pool triggers a fatal diagnostic.
 void NetServer::freeConnection(SWConnection* connection)
 {
     m_mutex4E4.lock();
-    for (int i = 0; i <= 63; ++i)
+    for (int i = 0; i < (int)m_swConnectionCapacity; ++i)       // retail: 0..63
     {
         if (!m_swConnections[i])
         {
@@ -1505,6 +1523,39 @@ void NetServer::freeConnection(SWConnection* connection)
     Debug(DEBUGTYPE_6, std::string("IO/Network/ProtocolLayer/NetServer.cpp"), 236, std::string())
         << "broken connection pool behaviour, this can't really happen";
     m_mutex4E4.unlock();                                 // dead after the abort, as shipped
+}
+
+// [CHOSEN, not recovered] Takes a bot's player id out of the free connection-id pool. Only needed
+// above 127 players, where the bots' downward id search can reach the humans' connection ids.
+// Returns false when a live connection already holds the id, so the caller picks another.
+bool NetServer::reserveConnectionId(int id)
+{
+    m_mutex.lock();
+    const bool held = m_connections.find(id) != m_connections.end();
+    if (!held)
+    {
+        std::deque<int>::iterator it =
+            std::find(m_freeConnectionIds.begin(), m_freeConnectionIds.end(), id);
+        if (it != m_freeConnectionIds.end())
+            m_freeConnectionIds.erase(it);
+    }
+    m_mutex.unlock();
+    return !held;
+}
+
+// [CHOSEN, not recovered] Returns an id taken by reserveConnectionId to the free pool. Ids outside
+// the connection limit, ids already free and ids with a live connection are left alone.
+void NetServer::releaseConnectionId(int id)
+{
+    m_mutex.lock();
+    if (id >= 0 && id < (int)m_maxNumberOfConnections
+        && m_connections.find(id) == m_connections.end()
+        && std::find(m_freeConnectionIds.begin(), m_freeConnectionIds.end(), id)
+               == m_freeConnectionIds.end())
+    {
+        m_freeConnectionIds.push_front(id);   // the front is handed out last
+    }
+    m_mutex.unlock();
 }
 
 // update - The virtual pump (+0x2C): housekeeping then one receive drain.
@@ -1714,7 +1765,7 @@ void NetServer::shutDown()
     }
     if (m_swConnections)                                              // +0x4E8
     {
-        for (int i = 0; i <= 63; ++i)
+        for (int i = 0; i < (int)m_swConnectionCapacity; ++i)   // retail: 0..63
         {
             SWConnection* const c = m_swConnections[i];
             if (c)

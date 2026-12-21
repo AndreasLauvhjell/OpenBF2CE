@@ -34,6 +34,7 @@
 #include <cstring>
 #include <new>
 #include <stdexcept>
+#include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 
 namespace dice { namespace hfe {
 extern IBase* playerManager;
@@ -218,6 +219,8 @@ JobDraw bundledMeshJobDraw(const void* geometry)
 // PE 0x10104F70: the draw. Its three stack arguments are unused (`retn 0xC`).
 void BundledMesh::draw(void*,void*,void*)
 {
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMeshBundled);   // [TEMP] mesh draw probe
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMeshBundledCount);       // [TEMP]
     if(!g_bundledMeshStateManager->getEnabled())return;
     if(!m_template->m_loaded)return;
     if(!m_partTransforms)return;
@@ -290,6 +293,11 @@ void BundledMesh::draw(void*,void*,void*)
             if(staticMeshRootParent(vehicle)==root)
             {
                 cameraGate=player->getCamera();
+                // [CHOSEN, not recovered] Porthole seats keep the port camera's inside lighting
+                // in first person.
+                world::IPlayerControlObject* const seat=controlObject(vehicle);
+                if(seat && seat->getPortholeCamera() && player->hasFirstPersonView())
+                    cameraGate=seat->getPortholeCamera();
                 if(cameraGate)
                 {
                     acceptLights=cameraGate->getAllowDynamicLights();

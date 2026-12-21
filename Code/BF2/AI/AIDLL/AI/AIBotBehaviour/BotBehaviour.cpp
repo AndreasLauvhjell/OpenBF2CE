@@ -5,8 +5,10 @@
 #include <iostream>
 
 #include "BotBehaviour.h"
+#include "BotPlanLockRelease.h"
 
 #include "../AIBot/BotMain.h"
+#include "../AIBot/BotNavLog.h"          // [TEMP] navigation log
 #include "../AIBot/SensingAgent.h"
 #include "../AIBotBehaviourPattern/PlanGenerator.h"
 #include "../AIBotActionPlan/BotScript.h"
@@ -131,7 +133,14 @@ void BotBehaviour::reset(Bot* bot)
 BotScript* BotBehaviour::generatePlan(Bot* bot)
 {
     if (bot->getPlanLock())
-        return bot->getPlan();
+    {
+        // [CHOSEN, not recovered] A lock with no plan protects nothing: the plan was deleted without
+        // the lock being cleared, and retail then returns no plan until the bot changes equipment.
+        if (bot->getPlan() != 0 || !planLockReleaseOn())
+            return bot->getPlan();
+        bot->setPlanLock(false);
+        navlog::event(static_cast<BotMain*>(bot), "planUnlock", 0.0);   // [TEMP] navigation log
+    }
 
     if (!m_pattern->isInitiated(bot))
     {

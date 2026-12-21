@@ -2,6 +2,9 @@
 #include "BF2HudManager.h"
 #if !DEDICATED
 #include "HudRadio.h"
+#include "../Game/Main/BF2FreeAim.h"                     // [TEMP] free aim log
+#include "../Game/TempFreeAimLog.h"                      // [TEMP] free aim log
+#include "../Game/Objects/ICameraObject.h"               // [TEMP] free aim log
 #include "Bf2MenuMapNode.h"
 #include "../Core/Ids.h"
 #include "../Game/IGameLogic.h"
@@ -60,6 +63,7 @@ void BF2HudManager::openRadio(bool alternate)
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
     world::IPlayer* occupant = nullptr;
     m_field1e4 = 0;
+    rememberIncomingGrenade();
     if (local) {
         world::IObject* target;
         if (findSpottedTarget(target, m_field1e8, local->getViewDistance(), true) && target) {
@@ -84,6 +88,13 @@ void BF2HudManager::openRadio(bool alternate)
                 }
             }
         }
+    }
+    if (local && freeaim::getEnabled()) {                        // [TEMP] free aim log
+        float screenX = 0.0f, screenY = 0.0f;
+        freeaim::aimOnScreen(screenX, screenY);
+        const Mat4 aim(local->getCamera()->getTransformation(0.0f));
+        tempfreeaim::spot("radio", aim, m_field1e8.x, m_field1e8.y, m_field1e8.z, static_cast<int>(m_field1e4),
+                          screenX, screenY);
     }
     if (alternate) {
         setMode(31, true);
@@ -136,6 +147,13 @@ void BF2HudManager::openSquadRadio(bool alternate)
         }
     }
     m_order.points[0] = m_field1e8;
+    if (local && freeaim::getEnabled()) {                        // [TEMP] free aim log
+        float screenX = 0.0f, screenY = 0.0f;
+        freeaim::aimOnScreen(screenX, screenY);
+        const Mat4 aim(local->getCamera()->getTransformation(0.0f));
+        tempfreeaim::spot("squad", aim, m_field1e8.x, m_field1e8.y, m_field1e8.z,
+                          static_cast<int>(m_order.targetNetId), screenX, screenY);
+    }
     Vec2 coordinates{0.0f, 0.0f};
     meme::worldCoordinatesToMap(m_field1e8, coordinates);
     hudMap->m_commanderPosition = coordinates;

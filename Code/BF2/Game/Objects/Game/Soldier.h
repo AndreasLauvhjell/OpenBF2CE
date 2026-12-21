@@ -15,6 +15,7 @@
 #include "../IItemContainerObject.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "PlayerControlObject.h"    // the real hfe::SprintState and hfe::FireButtonState
+#include "PoseCameraTransition.h"   // [CHOSEN, not recovered] m_poseCamera
 
 namespace dice {
 
@@ -181,6 +182,9 @@ public:
     void  resetHeadMovements();
     void  disableInverseKinematic(bool);
     void  updateCameraTransformation();
+    // [CHOSEN, not recovered] True while this soldier is going prone and the dive fire block is on.
+    // Not part of getCanFireWeapon: the animation reads that one to force a running pose.
+    bool  getIsDiveFireBlocked() const { return m_diveFireBlock > 0.0f; }
     void  updateWeaponIsActiveState();
     void  updateTransformation();
     void  setLookUpDownAngle(float);
@@ -191,11 +195,45 @@ public:
     void  setIsSkyDiving(bool);
     IObject* getPreviousWeapon() const;
     IObject* getWeaponFromIndex(int) const;
+    // [CHOSEN, not recovered] Porthole seats: keeps a held porthole weapon (DefaultPortholeComp),
+    // else draws one, the primary weapon first, then the pistol, then any other slot. With none
+    // usable the held item is stowed.
+    void  selectPortholeWeapon();
+    // [CHOSEN, not recovered] Porthole seats, third person only: moves the hidden soldier's held
+    // weapon so that its muzzle stays on a fixed point just beyond the port and points along the
+    // aim. The weapon keeps its own effects. Does nothing for any other soldier or in first person.
+    void  placePortholeWeapon(IObject* weapon);
     void  sendMessageToItem(int, TemplateMessage, IPlayer*, bool);
     void  setHitByVehicleSpeed(const Vec3&);
     void  applyExplosionForce(const Vec3&);                   // SoldierAnimation.cpp
     void  wakeUpRagdoll();                                    // SoldierAnimation.cpp
     void  dropHelmetFx();
+    // [CHOSEN, not recovered] Starts the helmet-drop timer once per body; dedicated images do nothing.
+    void  armHelmetDrop();
+    // [CHOSEN, not recovered] Drops the held weapon of a soldier who dies on foot; dedicated images do nothing.
+    void  dropWeaponOnDeath();
+    // [CHOSEN, not recovered] The item whose collision mesh a falling weapon takes: the weapon, or a carried
+    // sibling item; null when neither has the layer physics needs.
+    IObject* fallingWeaponCollisionSource(IObject* weapon) const;
+    // [CHOSEN, not recovered] A head kill on a gunner who shows above his seat: his headwear falls at once.
+    // crewKitIndex 7 (tank crew) drops "<army>_headwear_crew", -1 the kit's own headwear; other seats nothing.
+    void  dropHeadwearInVehicle(int crewKitIndex);
+    // [CHOSEN, not recovered] The body of the drop: creates, throws and holds one headwear object.
+    void  throwHeadwear(IObjectTemplate* headwearTemplate);
+    // [CHOSEN, not recovered] A dead body keeps the look of the kit it drops: a copy of the kit geometry, skinned
+    // to this soldier's bones, stays on the body until the kit is picked up or the body leaves.
+    void  leaveKitGhost(Kit* kit);
+    /// [CHOSEN, not recovered] Clears a stored dropped weapon or headwear id that was removed elsewhere.
+    void  forgetDroppedGear(int objectId)
+    {
+        if (m_dword2D0 == objectId)
+            m_dword2D0 = -1;
+        if (m_dword2D4 == objectId)
+            m_dword2D4 = -1;
+    }
+    // [CHOSEN, not recovered] Death under a parachute: the weapon falls and a head kill takes the headwear, both
+    // moving with the chute. Retail drops neither there. `chute` may be null.
+    void  dropGearUnderParachute(bool headKill, IObject* chute);
     void  stopDrowningSound();
     // Spawns a nearby third-person material effect; dedicated images do nothing.
     void  triggerFootStepEffect(int material, int footMaterial);
@@ -253,7 +291,14 @@ public:
     Vec3 getSkeletonRayTestPoint(SkeletonRayTestPoint);
     void  enableRagDoll();                                    // SoldierAnimation.cpp
     bool  hasRagdollLanded() const;
+    // [CHOSEN, not recovered] True while the ragdoll hangs from a pin, i.e. a dead soldier in a parachute.
+    bool  isHungInHarness() const;
+    // [CHOSEN, not recovered] True for a destroyed soldier that is still a child of a parachute.
+    bool  isDeadInParachute() const;
     void  triggerDieAnimation();                              // SoldierAnimation.cpp
+    /// [CHOSEN, not recovered] Keeps the local soldier's pose for the ragdoll. Call it every update
+    /// before the man-down branch, which forces prone.
+    void  rememberOwnPose(bool manDown);                      // SoldierAnimation.cpp
     void  playDamageAnimations();
     void  reviveAnimations();
     void  updateThirdPersonAnimations(float, bool);           // SoldierAnimation.cpp
@@ -264,6 +309,13 @@ public:
     // function of its own so that openbf2.mt.animJobs can run it after the skeleton solves.
     void  applyPoseToItem(bool updateGeometry);
     static void finishVisualPose(IObject* soldier);
+#if !DEDICATED
+    // [CHOSEN, not recovered] First-person own-shadow stand-in (SoldierShadowProxy.cpp).
+    void  captureShadowProxyMotion(const Vec3& movement, float speed, const Vec3& rotation,
+                                   bool syncItemMovement);
+    void  updateShadowProxy(float dt);
+    void  releaseShadowProxy();
+#endif
     void  getPlayingAnimationInfo(float&, float&);
     // Finds and caches the ridden vehicle's IK attachment, returning its template component or null.
     // Requires a live used vehicle. The Kinamatic spelling is part of the original symbol name.
@@ -459,6 +511,13 @@ private:
     /* +0x3B4 */ float  m_float3B4;                  // getCanFireWeapon's second test, ctor 0
     // [CHOSEN, not recovered] openbf2.mt.animJobs: set while this visual update has handed its skeleton solve over.
     bool   m_poseDeferred = false;
+    // [CHOSEN, not recovered] Timed first-person pose camera (PoseCameraTransition.h). After the retail
+    // layout.
+    posecamera::State m_poseCamera;
+    float  m_diveFireBlock;      // [CHOSEN, not recovered] seconds left of the going-prone fire block
+public:
+    bool   m_tempDiveShotLogged; // [TEMP] one "blocked shot" line per dive
+private:
 };
 
 // Sets geometry FOV recursively; once excludes sibling traversal.

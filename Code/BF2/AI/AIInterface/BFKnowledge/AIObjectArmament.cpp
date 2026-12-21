@@ -16,6 +16,7 @@
 
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
+#include "../../../Game/Objects/Game/PortholeSeat.h"  // [CHOSEN, not recovered] porthole seats
 #include "../../../Game/Objects/Game/Soldier.h"
 #include "../../../Game/Objects/IItemObject.h"
 #include "../../../Game/Objects/IObject.h"
@@ -273,8 +274,12 @@ void AIObjectArmament::traverseObject(world::IObject* object)
     const std::vector<world::IObject*>& firstSlotWeapons =
         *static_cast<const std::vector<world::IObject*>*>(pco->getWeapons(0));
     const std::vector<world::IObject*>& weapons = allWeapons.size() ? allWeapons : firstSlotWeapons;
+    // [CHOSEN, not recovered] A bot in a porthole seat is offered only the weapons it may hold.
+    const bool porthole = world::isPortholeOccupant(object);
     for (std::vector<world::IObject*>::const_iterator it = weapons.begin(); it != weapons.end(); ++it)
     {
+        if (porthole && !world::isPortholeWeapon(*it))
+            continue;
         IWeapon* const weapon = static_cast<IWeapon*>((*it)->queryComponent(IID_IWeapon, IID_IWeapon));
         if (weapon)
             m_weapons[getWeaponIdFromActivationId(weapon->getWeaponActivate(), weapon->getWeaponFire())] =

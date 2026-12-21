@@ -132,6 +132,10 @@ public:
     virtual void setGiveUnmannedInput(bool);                                     // +0x158 (default) 0x81B1750: empty
     virtual void preHandlePlayerInput(io::PlayerInput& input, float dt) const;   // +0x15C (default) 0x81B1760: empty
 
+    // [CHOSEN, not recovered] Appended after the retail slots. The firing port camera of a porthole
+    // seat (see Game/Objects/Game/PortholeSeat.h), or null for every other control object.
+    virtual ICameraObject* getPortholeCamera() const;
+
 protected:
     ~IPlayerControlObject() {}                       // no virtual dtor in the table (IBase's rule)
 };

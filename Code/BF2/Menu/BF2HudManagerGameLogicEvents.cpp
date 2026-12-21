@@ -2,6 +2,7 @@
 // BF2.exe 753DE0, all 5845 bytes read.
 #include "BF2HudManager.h"
 #if !DEDICATED
+#include "HudChat.h"                                // fitsOnOneRow, grouped kill lines
 #include "HudColors.h"
 #include "HudKitSelection.h"
 #include "HudQuestionManager.h"
@@ -10,6 +11,7 @@
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
 #include "../Core/StringUtil.h"
+#include "../Core/TempLog.h"                      // [TEMP killfeed] openbf2.debug.log
 #include "../Game/Common/HeadMaterial.h"            // [CHOSEN, not recovered] isHeadMaterial
 #include "../Game/Common/OpenBF2Channel.h"          // [CHOSEN, not recovered] kill distance
 #include "../Game/HudInformationLayer.h"
@@ -38,6 +40,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <map>
 #include <sstream>
 #include <string>
@@ -99,6 +102,14 @@ std::string commanderColorDigits(world::IPlayer* local, int playerTeam, int team
 // Mirrors the tint rule in HudChat::selectPlayerColors for one player.
 std::string playerColorDigits(world::IPlayer* local, world::IPlayer* player, int team)
 {
+    // [TEMP killfeed] the colour a commander's name gets in a kill line; removed after the in-game test.
+    if (player && player->getIsCommander() && ::dice::hfe::templog::enabled()) {
+        std::fprintf(stderr, "[TEMP killfeed] commandercolour player=%d team=%d localteam=%d colour=%s\n",
+                     static_cast<int>(player->getId()), static_cast<int>(player->getTeam()),
+                     local ? static_cast<int>(local->getTeam()) : -1,
+                     commanderColorDigits(local, player->getTeam(), team).c_str());
+        std::fflush(stderr);
+    }
     if (player && player->getIsCommander())
         return commanderColorDigits(local, player->getTeam(), team);
     if (local && player && player->getSquadId() != 0 && local->getTeam() == player->getTeam()
@@ -176,6 +187,12 @@ KillDetail readKillDetail(const void* data)
     const bool commanderKill = shooter && shooter->getIsCommander();
     detail.hasDistance = sent && (!commanderKill || killfeed_settings::killfeedArtilleryDistance())
         && killfeed_settings::killfeedDistance();
+    // [TEMP killfeed] an artillery kill with its distance from the server; removed after the in-game test.
+    if (sent && commanderKill && ::dice::hfe::templog::enabled()) {
+        std::fprintf(stderr, "[TEMP killfeed] artillery killer=%u victim=%u metres=%.1f shown=%d\n", killerId, victimId,
+                     static_cast<double>(detail.metres), detail.hasDistance ? 1 : 0);
+        std::fflush(stderr);
+    }
     unsigned int vehicleTemplateId = 0;
     const bool destroyed = openbf2_channel::clientTakeKillVehicle(victimId, killerId, vehicleTemplateId);
     detail.vehicleDestroyed = destroyed && killfeed_settings::killfeedVehicle();
@@ -185,6 +202,13 @@ KillDetail readKillDetail(const void* data)
     detail.vehicleExplosion = openbf2_channel::clientTakeKillExplosion(victimId, killerId, explosionTemplateId)
         && killfeed_settings::killfeedVehicleExplosion();
     detail.explosionTemplateId = explosionTemplateId;
+    if (explosionTemplateId) {
+        // [TEMP killfeed] the vehicle explosion kill and its icon type; removed after the in-game test.
+        std::fprintf(stderr, "[TEMP killfeed] vehicleexplosion killer=%u victim=%u template=%u type=%s shown=%d\n",
+                     killerId, victimId, explosionTemplateId, vehicleTypeIconSuffix(explosionTemplateId).c_str(),
+                     detail.vehicleExplosion ? 1 : 0);
+        std::fflush(stderr);
+    }
     return detail;
 }
 
@@ -721,6 +745,18 @@ static std::string firstTemplateHudName(const char* const* names, unsigned int c
     return std::string();
 }
 
+// [TEMP killfeed] a test line as built (public lines before the victim name is filled in); the escape sign is
+// printed as '~', other non-ASCII as '?'.
+static void logTestLine(int page, const std::wstring& text, const std::string& names)
+{
+    if (!::dice::hfe::templog::enabled()) return;
+    std::string shownText;
+    for (wchar_t c : text) shownText += c == 0xA7 ? '~' : (c >= 32 && c < 127 ? static_cast<char>(c) : '?');
+    std::fprintf(stderr, "[TEMP killfeed] testlines page=%d victims=%s text=%s\n", page, names.c_str(),
+                 shownText.c_str());
+    std::fflush(stderr);
+}
+
 std::string BF2HudManager::showKillfeedTestLines(int page)
 {
     world::IPlayer* const local = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
@@ -776,6 +812,9 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
         text = replaceWideToken(std::move(text), "#WEAPON#", std::wstring(shownWeapon));
         text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR1#", std::string(killerColor));
         --queued;                       // a killer id no player has
+        std::string names;              // [TEMP killfeed]
+        for (const auto& victim : victims) names += victim.first + ":" + victim.second + ";";
+        logTestLine(page, text, names);
         if (killfeed_settings::killfeedGroupKills()) {
             for (const auto& victim : victims)
                 queueKillLine(text, queued, killerTeam, victim.first, victim.second);
@@ -794,6 +833,7 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
                                             buildKillTexts(this, detail, ref2System, limits, true, victimLine));
         text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME#", std::string(name));
         text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR#", std::string(color));
+        logTestLine(page, text, "personal");   // [TEMP killfeed]
         addServerChat(replaceWideInputKeys(std::move(text)), own);
     };
     const std::string ownColor = teamColorDigits(local, own);
@@ -838,8 +878,11 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
                      "Killer", enemyColor);
         const KillDetail destroyed = {false, false, killfeed_settings::killfeedDistance(), 187.0f, false, true,
                                       vehicleId};
-        if (killfeed_settings::killfeedYouDestroyedVehicle())
-            addServerChat(youDestroyedVehicleText(this, destroyed, ref2System, limits, vehicleId), own);
+        if (killfeed_settings::killfeedYouDestroyedVehicle()) {
+            std::wstring text = youDestroyedVehicleText(this, destroyed, ref2System, limits, vehicleId);
+            logTestLine(page, text, "youdestroyed");   // [TEMP killfeed]
+            addServerChat(std::move(text), own);
+        }
     }
     flushGroupedKillLines();
     return "testlines: page " + std::to_string(page) + " of 4 shown"
@@ -849,6 +892,55 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
 std::string showKillfeedTestPage(int page)
 {
     return hudManager ? hudManager->showKillfeedTestLines(page) : std::string("testlines: no HUD");
+}
+
+// [TEMP killfeed] [CHOSEN, not recovered] which icon a vehicle gets: none, the generic path or its per-type file.
+static const char* loggedVehicleIcon(const std::string& genericPath, unsigned int templateId)
+{
+    if (!templateId || killfeed_settings::killfeedIcons() == 0 || genericPath.empty()) return "none";
+    const std::string suffix = vehicleTypeIconSuffix(templateId);
+    if (suffix.empty()) return "generic";
+    const std::string::size_type dot = genericPath.find_last_of("./\\");
+    const std::string::size_type at = dot != std::string::npos && genericPath[dot] == '.' ? dot : genericPath.size();
+    return menuTextureExists(genericPath.substr(0, at) + "_" + suffix + genericPath.substr(at)) ? "per-type"
+                                                                                               : "generic";
+}
+
+// [TEMP killfeed] [CHOSEN, not recovered] one line per kill event: who, the distance and whether it shows, the
+// display switches, the kill marks and the vehicles. Obeys openbf2.debug.log.
+static void logKillEvent(const KillDetail& detail, world::IPlayer* killer, world::IPlayer* victim)
+{
+    if (!::dice::hfe::templog::enabled()) return;
+    char clock[16] = "-";
+    const std::time_t now = std::time(nullptr);
+    if (const std::tm* const local = std::localtime(&now))
+        std::strftime(clock, sizeof(clock), "%H:%M:%S", local);
+    auto templateName = [](unsigned int templateId) {
+        world::IObjectTemplate* const entry =
+            templateId ? world::objectTemplateManager->getTemplate(templateId) : nullptr;
+        return entry ? std::string(entry->getName()) : std::string("-");
+    };
+    const unsigned int destroyedId = detail.vehicleHit ? detail.vehicleTemplateId : 0u;
+    const unsigned int explosionId = detail.explosionTemplateId;
+    const std::string destroyedType = destroyedId ? vehicleTypeIconSuffix(destroyedId) : std::string();
+    const std::string explosionType = explosionId ? vehicleTypeIconSuffix(explosionId) : std::string();
+    std::fprintf(stderr,
+        "[TEMP killfeed] killevent time=%s killer=\"%s\" victim=\"%s\" commander=%d metres=%.1f shown=%d"
+        " distance=%d artillerydistance=%d enemycommandercolor=%d icons=%d wallbangshow=%d ricochetshow=%d"
+        " explosionshow=%d headshot=%d wallbang=%d ricochet=%d explosionkill=%d"
+        " destroyed=%s destroyedtype=%s destroyedicon=%s explosion=%s explosiontype=%s explosionicon=%s\n",
+        clock, killer ? killer->getName().c_str() : "-", victim ? victim->getName().c_str() : "-",
+        killer && killer->getIsCommander() ? 1 : 0, static_cast<double>(detail.metres), detail.hasDistance ? 1 : 0,
+        killfeed_settings::killfeedDistance() ? 1 : 0, killfeed_settings::killfeedArtilleryDistance() ? 1 : 0,
+        killfeed_settings::killfeedEnemyCommanderColor() ? 1 : 0, killfeed_settings::killfeedIcons(),
+        killfeed_settings::killfeedWallbang() ? 1 : 0, killfeed_settings::killfeedRicochet() ? 1 : 0,
+        killfeed_settings::killfeedVehicleExplosion() ? 1 : 0, detail.headHit ? 1 : 0, detail.wallbang ? 1 : 0,
+        detail.ricochet ? 1 : 0, detail.vehicleExplosion ? 1 : 0,
+        templateName(destroyedId).c_str(), destroyedType.empty() ? "-" : destroyedType.c_str(),
+        loggedVehicleIcon(killfeed_settings::killfeedVehicleIcon(), destroyedId),
+        templateName(explosionId).c_str(), explosionType.empty() ? "-" : explosionType.c_str(),
+        loggedVehicleIcon(killfeed_settings::killfeedVehicleExplosionIcon(), explosionId));
+    std::fflush(stderr);
 }
 
 // BF2.exe 0x00753DE0
@@ -915,6 +1007,7 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
         IPlayer* victim = playerManager->getPlayerFromId(eventValue<unsigned char>(data, 1));
         IPlayer* killer = eventValue<unsigned char>(data, 2)
             ? playerManager->getPlayerFromId(eventValue<unsigned char>(data)) : nullptr;
+        if (id == 3) logKillEvent(detail, killer, victim);   // [TEMP killfeed]
         bool localKill = false;
         if (local && victim && !local->getIsCommander()) {
             const int localId = local->getId();

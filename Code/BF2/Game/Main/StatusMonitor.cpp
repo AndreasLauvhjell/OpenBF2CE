@@ -8,6 +8,7 @@
 #include "../../IO/Network/ProtocolLayer/NetServer.h"
 #include "../../IO/Network/NetworkStats.h"   // actual aggregate layout, including native STL members
 
+#include <list>
 #include <string>
 #include <vector>
 #include <sstream>
@@ -20,6 +21,30 @@
 #include "../GameLogic/ServerGameLogic.h"   // getCurrentLevel / getGameStatus / m_roundsPlayed
 #include "../IGameServer.h"                 // THE interface, NOT GameServer - see update()
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../Objects/IPlayer.h"                         // [CHOSEN, not recovered] expanded screen
+#include "../../Scene/Object/PlayerManager.h"           //   - the per-team player tables
+#include "../../Scene/Object/PlayerScoreData.h"         //   - score, kills, deaths
+#include "../GameLogic/ScoreSystem/ScoreManager.h"      //   - team tickets
+#include "ServerStatusFeed.h"                           //   - kill feed and chat history
+#include "StatusWindowSettings.h"                       //   - openbf2.sv.statusWindow.* switches
+#include "../Objects/Game/ControlPoint.h"                //   - flag owners
+#include "../Objects/ControlPointTemplate.h"            //   - flag names, bases left out
+#include <map>
+#include <chrono>                                         //   - uptime and the slowest frame
+#include <cstdio>
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>                                    //   - process memory (GetProcessMemoryInfo)
+#  include <psapi.h>
+#  pragma comment(lib, "psapi.lib")
+#else
+#  include <unistd.h>                                     //   - process memory (/proc/self/statm)
+#endif
 
 // These declarations have global scope; the PunkBuster query uses C linkage.
 std::string getTimeString(unsigned int seconds);
@@ -105,10 +130,351 @@ StatusMonitor::~StatusMonitor()
     delete m_impl;
 }
 
+namespace world { extern IBase* scoreManager; }   // Core/Globals.cpp's shared storage
+
+// [CHOSEN, not recovered] The expanded status screen, an OpenBF2 mod feature. Below the retail header
+// it adds a team line (tickets, players and bots per team, and the ticket leader), a flag line
+// (owner counts and ticket bleed), the round's longest kill and headshot, a server line (uptime, rounds, memory,
+// slowest frame), and on a console
+// of at least kExpandedMinWidth x kExpandedMinHeight it splits the space under the separator into
+// per-team player tables on the left, the kill feed and chat (Game/Main/ServerStatusFeed.h) on the
+// right, and the newest console lines at the bottom. A smaller console keeps the retail layout plus
+// the team line. Net-graph mode (GSShowNetGraph) is left as it was.
+namespace {
+
+const int kExpandedMinWidth   = 120;
+const int kExpandedMinHeight  = 30;
+const int kExpandedConsoleRows = 10;   // console lines kept under the expanded panels
+
+int teamTickets(int team)
+{
+    if (!world::scoreManager)
+        return 0;
+    world::TeamScore* const score =
+        static_cast<world::IScoreManager*>(world::scoreManager)->getTeamScore(team);
+    return score ? score->m_tickets : 0;
+}
+
+std::string teamName(ServerGameLogic* logic, int team)
+{
+    const std::string& name = logic->getTeamName(team);
+    return name.empty() ? formatString("Team %d", team) : name;
+}
+
+// Cuts text to width columns, or pads it with spaces to exactly width columns.
+std::string fitColumn(const std::string& text, int width)
+{
+    if (width <= 0)
+        return std::string();
+    std::string out = text.substr(0, (std::string::size_type)width);
+    out.resize((std::string::size_type)width, ' ');
+    return out;
+}
+
+// "US: 412 tickets, 12 players (10 bots)   MEC: 380 tickets, 11 players (11 bots)   Leader: US +32"
+std::string teamSummaryLine(ServerGameLogic* logic)
+{
+    std::ostringstream o;
+    for (int team = 1; team <= 2; ++team)
+    {
+        int players = 0, bots = 0;
+        if (world::playerManager)
+        {
+            const std::list<world::IPlayer*> list = world::playerManager->getPlayers(team);
+            for (std::list<world::IPlayer*>::const_iterator it = list.begin(); it != list.end(); ++it)
+            {
+                ++players;
+                if ((*it)->getIsAIPlayer())
+                    ++bots;
+            }
+        }
+        o << teamName(logic, team) << ": " << teamTickets(team) << " tickets, "
+          << players << " players (" << bots << " bots)   ";
+    }
+    const int lead = teamTickets(1) - teamTickets(2);
+    if (lead == 0)
+        o << "Leader: tied";
+    else
+        o << "Leader: " << teamName(logic, lead > 0 ? 1 : 2) << " +" << (lead > 0 ? lead : -lead);
+    return o.str();
+}
+
+// "Flags: US=3 Neutral=2 CH=5   Bleed: CH 0.50/s (30/min)"
+// Capturable flags only (a control point that can change team); bases are left out. Bleed is the
+// rate the game mode script set (ServerGameLogic::getTicketChangePerSecond); a negative rate drains.
+std::string flagLine(ServerGameLogic* logic)
+{
+    int count[3] = { 0, 0, 0 };   // [0] neutral, [1] team 1, [2] team 2
+    typedef std::map<unsigned int, world::IObject*> ControlPointMap;
+    ControlPointMap* const points = logic->getControlPointMap();
+    if (points)
+    {
+        for (ControlPointMap::iterator it = points->begin(); it != points->end(); ++it)
+        {
+            world::IObject* const object = it->second;
+            if (!object)
+                continue;
+            const world::ControlPointTemplate* const cpTemplate =
+                static_cast<const world::ControlPointTemplate*>(object->getTemplate());
+            if (!cpTemplate || cpTemplate->getUnableToChangeTeam())
+                continue;
+            const int team = static_cast<world::ControlPoint*>(object)->getTeam();
+            ++count[team == 1 ? 1 : team == 2 ? 2 : 0];
+        }
+    }
+
+    std::ostringstream o;
+    o << "Flags: " << teamName(logic, 1) << '=' << count[1] << " Neutral=" << count[0] << ' '
+      << teamName(logic, 2) << '=' << count[2];
+
+    o << "   Bleed: ";
+    bool any = false;
+    for (int team = 1; team <= 2; ++team)
+    {
+        const float rate = logic->getTicketChangePerSecond(team);
+        if (rate < 0.0f)
+        {
+            o << (any ? ", " : "") << teamName(logic, team)
+              << formatString(" %.2f/s (%.0f/min)", -rate, -rate * 60.0f);
+            any = true;
+        }
+    }
+    if (!any)
+        o << "none";
+    return o.str();
+}
+
+typedef std::chrono::steady_clock StatusClock;
+
+// Server-wide figures for the "Server:" line. Each costs one clock read per frame (the slowest frame)
+// or one counter step per round; the memory figure is read at most every five seconds.
+struct ServerVitals
+{
+    StatusClock::time_point started;
+    StatusClock::time_point lastFrame;
+    bool   haveFrame;
+    double windowMax;          // slowest frame interval in the running ten-second window, seconds
+    double shownMax;           // the last finished window's slowest frame
+    StatusClock::time_point windowStart;
+    int    roundsStarted;      // rounds that reached [playing] since the server started
+    int    lastStatus;
+    double memoryMb;
+    StatusClock::time_point memoryRead;
+    bool   haveMemory;
+};
+
+ServerVitals& vitals()
+{
+    static ServerVitals v;
+    static bool init = false;
+    if (!init)
+    {
+        init = true;
+        v.started = v.lastFrame = v.windowStart = v.memoryRead = StatusClock::now();
+        v.haveFrame = false;
+        v.windowMax = v.shownMax = 0.0;
+        v.roundsStarted = 0;
+        v.lastStatus = -1;
+        v.memoryMb = 0.0;
+        v.haveMemory = false;
+    }
+    return v;
+}
+
+double secondsBetween(StatusClock::time_point from, StatusClock::time_point to)
+{
+    return std::chrono::duration<double>(to - from).count();
+}
+
+// Called once per frame, before the redraw throttle: one clock read.
+void noteFrame()
+{
+    ServerVitals& v = vitals();
+    const StatusClock::time_point now = StatusClock::now();
+    if (v.haveFrame)
+    {
+        const double interval = secondsBetween(v.lastFrame, now);
+        if (interval > v.windowMax)
+            v.windowMax = interval;
+    }
+    v.lastFrame = now;
+    v.haveFrame = true;
+    if (secondsBetween(v.windowStart, now) >= 10.0)
+    {
+        v.shownMax = v.windowMax;
+        v.windowMax = 0.0;
+        v.windowStart = now;
+    }
+}
+
+// Resident memory of the server process in MB, re-read at most every five seconds.
+double processMemoryMb()
+{
+    ServerVitals& v = vitals();
+    const StatusClock::time_point now = StatusClock::now();
+    if (v.haveMemory && secondsBetween(v.memoryRead, now) < 5.0)
+        return v.memoryMb;
+    v.memoryRead = now;
+    v.haveMemory = true;
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS counters;
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+        v.memoryMb = static_cast<double>(counters.WorkingSetSize) / (1024.0 * 1024.0);
+#else
+    if (std::FILE* statm = std::fopen("/proc/self/statm", "r"))
+    {
+        unsigned long size = 0, resident = 0;
+        if (std::fscanf(statm, "%lu %lu", &size, &resident) == 2)
+            v.memoryMb = static_cast<double>(resident) * static_cast<double>(sysconf(_SC_PAGESIZE))
+                       / (1024.0 * 1024.0);
+        std::fclose(statm);
+    }
+#endif
+    return v.memoryMb;
+}
+
+// Counts round starts and clears the round records (Game/Main/ServerStatusFeed.h) when a round
+// reaches [playing] from anything but a pause.
+void noteGameStatus(int status)
+{
+    ServerVitals& v = vitals();
+    if (status == 1 && v.lastStatus != 1 && v.lastStatus != 4)
+    {
+        ++v.roundsStarted;
+        status_feed::resetRound();
+    }
+    v.lastStatus = status;
+}
+
+// "Server: up 02:13:45  rounds 7  memory 812 MB  slowest frame 9.4 ms (10 s)"
+std::string serverLine()
+{
+    ServerVitals& v = vitals();
+    const unsigned int up = static_cast<unsigned int>(secondsBetween(v.started, StatusClock::now()));
+    std::ostringstream o;
+    o << "Server: up " << formatString("%02u:%02u:%02u", up / 3600u, (up / 60u) % 60u, up % 60u)
+      << "  rounds " << v.roundsStarted
+      << formatString("  memory %.0f MB  slowest frame %.1f ms (10 s)", processMemoryMb(),
+                      v.shownMax * 1000.0);
+    return o.str();
+}
+
+std::string describeLongest(ServerGameLogic* logic, const char* title, const status_feed::LongestKill& k)
+{
+    std::ostringstream o;
+    o << title << ": ";
+    if (k.metres < 0.0f)
+        o << "none yet";
+    else
+        o << teamName(logic, k.killerTeam) << ' ' << k.killer << formatString(" %.0f m", k.metres)
+          << " [" << k.weapon << "] " << k.victim;
+    return o.str();
+}
+
+// "Longest kill: US Lauvhjell 412 m [usrif_m24] Bot12   Longest headshot: MEC Bot3 187 m [...] Bot7"
+std::string roundRecordLine(ServerGameLogic* logic)
+{
+    return describeLongest(logic, "Longest kill", status_feed::longestKill()) + "   "
+         + describeLongest(logic, "Longest headshot", status_feed::longestHeadshot());
+}
+
+// One team's player table, sorted by score, in rows [top, bottom) and columns [x, x + width).
+// Humans are marked with '*' because coop servers are mostly bots; dead players with 'x'.
+void drawTeamTable(StatusMonitorImpl* impl, ServerGameLogic* logic, int team,
+                   int x, int width, int top, int bottom)
+{
+    if (bottom <= top || width < 24)
+        return;
+
+    // Columns: marker(2) name(...) score(6) kills(5) deaths(5) ping(5).
+    const int nameWidth = width - 2 - 6 - 5 - 5 - 5 - 1;
+    impl->outputString(x, top, fitColumn(formatString("%s (%d)", teamName(logic, team).c_str(),
+                                                      teamTickets(team)), 2 + nameWidth)
+                               + formatString("%6s%5s%5s%5s", "Score", "K", "D", "Ping"));
+
+    if (!world::playerManager)
+        return;
+    const std::list<world::IPlayer*> players = world::playerManager->getPlayersSortedByScore(team);
+    const int rows = bottom - top - 1;
+    int row = 0;
+    int shown = 0;
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin();
+         it != players.end(); ++it, ++shown)
+    {
+        if (row == rows - 1 && (int)players.size() - shown > 1)
+        {
+            impl->outputString(x, top + 1 + row,
+                               formatString("  ... %d more", (int)players.size() - shown));
+            return;
+        }
+        if (row >= rows)
+            return;
+
+        world::IPlayer* const player = *it;
+        const world::PlayerScoreData* const sd = player->getScoreData();
+        std::string marker = player->getIsAIPlayer() ? " " : "*";
+        marker += player->getIsAlive() ? ' ' : 'x';
+        // Kills and deaths are the scoreboard's +0x14 / +0x10 (Menu/ISwiffHost.h).
+        impl->outputString(x, top + 1 + row,
+                           marker + fitColumn(player->getName(), nameWidth)
+                           + formatString("%6d%5d%5d%5u", sd ? sd->m_score : 0, sd ? sd->m_field14 : 0,
+                                          sd ? sd->m_field10 : 0,
+                                          player->getIsAIPlayer() ? 0u : player->getPing()));
+        ++row;
+    }
+}
+
+// A titled list of the newest lines in rows [top, bottom) and columns [x, x + width).
+void drawLinePanel(StatusMonitorImpl* impl, const char* title, const std::vector<std::string>& lines,
+                   int x, int width, int top)
+{
+    impl->outputString(x, top, fitColumn(title, width));
+    for (std::vector<std::string>::size_type i = 0; i < lines.size(); ++i)
+        impl->outputString(x, top + 1 + (int)i, fitColumn(lines[i], width));
+}
+
+// [CHOSEN, not recovered] Word-wraps each entry to width columns (continuation rows indented two
+// spaces) and keeps the newest `rows` rows, so a long chat line stays readable instead of being cut.
+void wrapNewest(const std::vector<std::string>& entries, int width, std::size_t rows,
+                std::vector<std::string>& out)
+{
+    out.clear();
+    if (width < 8 || rows == 0)
+        return;
+    const std::string indent("  ");
+    for (std::vector<std::string>::size_type i = 0; i < entries.size(); ++i)
+    {
+        std::string rest = entries[i];
+        bool first = true;
+        while (!rest.empty())
+        {
+            const std::string::size_type room = (std::string::size_type)width - (first ? 0 : indent.size());
+            if (rest.size() <= room)
+            {
+                out.push_back((first ? "" : indent) + rest);
+                break;
+            }
+            std::string::size_type cut = rest.rfind(' ', room);
+            if (cut == std::string::npos || cut < room / 2)
+                cut = room;                                  // no sensible space: hard break
+            out.push_back((first ? "" : indent) + rest.substr(0, cut));
+            const std::string::size_type next = rest.find_first_not_of(' ', cut);
+            rest = next == std::string::npos ? std::string() : rest.substr(next);
+            first = false;
+        }
+    }
+    if (out.size() > rows)
+        out.erase(out.begin(), out.begin() + (out.size() - rows));
+}
+
+} // anonymous namespace
+
 void StatusMonitor::update(bool duringLoad)
 {
     // vtable +0x08. Returns false on the 0.5 s throttle, true on a keypress or on the timer expiring.
     // Everything below is skipped when it says no.
+    noteFrame();   // [CHOSEN, not recovered] expanded screen: the slowest frame, one clock read
+
     if (!m_impl->shouldUpdate(duringLoad))
         return;
 
@@ -142,8 +508,9 @@ void StatusMonitor::update(bool duringLoad)
         modDir.erase(0, n);
     }
 
-    // vtable +0x10. width is fetched and then never read - every column below is a literal. On a
-    // terminal narrower than ~84 columns the right-hand fields run off the edge. Faithful.
+    // vtable +0x10. Retail fetches width and never reads it - every retail column below is a literal.
+    // On a terminal narrower than ~84 columns the right-hand fields run off the edge. Faithful. Only
+    // the [CHOSEN] expanded panels read width.
     int width = 0, height = 0;
     m_impl->getDimensions(width, height);
 
@@ -299,13 +666,57 @@ void StatusMonitor::update(bool duringLoad)
         }
         o.str(""); o << "Status: " << status;
         m_impl->outputString(61, 4, o.str());
+
+        // [CHOSEN, not recovered] Expanded status screen: the team and flag lines.
+        if (svGameLogic && status_window::getExpanded())
+        {
+            m_impl->outputString(0, 5, teamSummaryLine(svGameLogic));
+            m_impl->outputString(0, 6, flagLine(svGameLogic));
+            noteGameStatus(svGameLogic->getGameStatus());
+            m_impl->outputString(0, 7, roundRecordLine(svGameLogic));
+            std::string server = serverLine();
+            if (width < kExpandedMinWidth || height < kExpandedMinHeight)   // the panels need room
+                server += formatString("  [window %dx%d, panels need %dx%d]", width, height,
+                                       kExpandedMinWidth, kExpandedMinHeight);
+            m_impl->outputString(0, 8, server);
+            nextRow = 8;
+        }
     }
 
     // The separator, then the console filling everything below it.
     const int separatorRow = nextRow + 1;
     m_impl->outputString(0, separatorRow, g_separator);
 
-    const int firstConsoleRow = separatorRow + 1;
+    int firstConsoleRow = separatorRow + 1;
+
+    // [CHOSEN, not recovered] Expanded status screen: player tables, kill feed and chat between the
+    // separator and the newest console lines, when the console is big enough and a game is running.
+    if (svGameLogic && status_window::getExpanded() && !settings->boolGet("GSShowNetGraph", false)
+        && width >= kExpandedMinWidth && height >= kExpandedMinHeight)
+    {
+        const int panelTop    = separatorRow + 1;
+        const int panelBottom = height - kExpandedConsoleRows - 1;     // the lower separator's row
+        const int leftWidth   = width / 2;
+        const int tableWidth  = leftWidth / 2 - 1;
+        drawTeamTable(m_impl, svGameLogic, 1, 0, tableWidth, panelTop, panelBottom);
+        drawTeamTable(m_impl, svGameLogic, 2, tableWidth + 1, tableWidth, panelTop, panelBottom);
+
+        const int rightX      = leftWidth + 1;
+        const int rightWidth  = width - rightX - 1;
+        const int panelRows   = panelBottom - panelTop;
+        const int killRows    = panelRows / 2 - 1;
+        const int chatRows    = panelRows - panelRows / 2 - 1;
+        std::vector<std::string> feed;
+        status_feed::getKillLines(feed, killRows > 0 ? (std::size_t)killRows : 0u);
+        drawLinePanel(m_impl, "Kill feed", feed, rightX, rightWidth, panelTop);
+        status_feed::getChatLines(feed, chatRows > 0 ? (std::size_t)chatRows : 0u);
+        std::vector<std::string> wrapped;
+        wrapNewest(feed, rightWidth, chatRows > 0 ? (std::size_t)chatRows : 0u, wrapped);
+        drawLinePanel(m_impl, "Chat", wrapped, rightX, rightWidth, panelTop + panelRows / 2);
+
+        m_impl->outputString(0, panelBottom, std::string((std::string::size_type)(width - 1), '-'));
+        firstConsoleRow = panelBottom + 1;
+    }
     const int available       = height - firstConsoleRow;
 
     std::vector<std::string> lines;

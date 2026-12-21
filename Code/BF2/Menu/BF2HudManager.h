@@ -165,6 +165,11 @@ public:
     virtual void setSpottedPosition(Vec3 position);   // +148 751F50; caller77B98F copies three floats
     virtual bool findSpottedTarget(world::IObject*& object, Vec3& position, float distance, bool vehiclePosition); // +14C 755870
     virtual bool isWithinAimThreshold(world::IObject*, float threshold);
+    // [CHOSEN, not recovered] Grenade spotting: no virtual slot, no data member (layout is retail).
+    // rememberIncomingGrenade runs when the comm rose opens; sendIncomingGrenade replaces the
+    // normal "Spotted" when it found one. State lives in BF2HudManagerSpottedTarget.cpp.
+    void rememberIncomingGrenade();
+    bool sendIncomingGrenade();
     virtual void setAimThreshold(float threshold);   // +154 751980, console75DD4A
     virtual void callForMedic();
     virtual void callForRevive();                    // +15C 7AFE00

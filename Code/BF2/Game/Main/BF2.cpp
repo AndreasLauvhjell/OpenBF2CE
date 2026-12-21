@@ -837,9 +837,22 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         // character on Swedish layouts; on other layouts (Norwegian '|', US '`') the character
         // leaks into the freshly opened console. Keep every character that key produces out of
         // the console ring, whatever the layout. The menu key ring below is unchanged.
-        if (((lParam >> 16) & 0xFF) != 0x29
-            && !io::isConsoleEditCode(static_cast<unsigned char>(wParam)))   // [CHOSEN] reserved
-            pushConsoleChar(static_cast<char>(wParam)); // every character, console open or not
+        {
+            // [CHOSEN, not recovered] In the open console, Ctrl+Backspace (WM_CHAR 127, which retail
+            // takes as "clear the line") deletes back to the previous '.', and Shift+Backspace clears
+            // the line. Plain Backspace (8) is unchanged.
+            unsigned char typed = static_cast<unsigned char>(wParam);
+            const bool reserved = io::isConsoleEditCode(typed);     // never taken from a WM_CHAR
+            if (menuLogic && menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive())
+            {
+                if (typed == 127)
+                    typed = io::ConsoleEditDeleteSegment;
+                else if (typed == 8 && (GetKeyState(VK_SHIFT) & 0x8000) != 0)
+                    typed = io::ConsoleEditDeleteLine;
+            }
+            if (((lParam >> 16) & 0xFF) != 0x29 && !reserved)
+                pushConsoleChar(static_cast<char>(typed)); // every character, console open or not
+        }
         if (!menuLogic || (menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive()))
             return 0;                               // an open console owns the keys
         if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))

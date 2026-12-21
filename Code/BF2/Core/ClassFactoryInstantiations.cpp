@@ -17,6 +17,7 @@
 #include "../Game/Objects/Fx/SpriteParticle.h"
 #include "../Game/Objects/Game/KitTemplate.h"
 #include "../Game/Objects/MaskObjectTemplate.h"
+#include "../Game/Objects/Weapons/PortholeComponents/DefaultPortholeCompTemplate.h" // [CHOSEN, not recovered]
 #include "../Game/Objects/HudGLCompTemplates.h"
 #include "../Game/Objects/SuppressionCompTemplates.h" // [CHOSEN, not recovered]
 #include "../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"   // ArmorGLCompTemplate
@@ -65,6 +66,7 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::world::FixedTargetComp
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::GroundEffectBundleTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::HelpHudCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::HookLinkTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultPortholeCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::IkTemplateComponent>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ProjectileSuppressionCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::SuppressionMeterCompTemplate>;
@@ -117,10 +119,14 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::world::ZiplineTemplate
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::AnimatedBundleTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::AntennaObjectTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultDetonationCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultSwayCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultRecoilDeviationCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultBipodCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultSoundCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DestroyableObjectTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ExplosivesFireCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ForceObjectTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::FreeAimCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::FreeCameraTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::GenericFireArmTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::GrapplingHookRopeTemplate>;

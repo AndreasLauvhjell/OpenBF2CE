@@ -13,6 +13,7 @@
 #include <cmath>
 
 #include "../Main/AISettingsInterfaces.h"
+#include "../Main/BotProfileManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"   // [CHOSEN, not recovered] the AI time step
@@ -154,7 +155,7 @@ std::acos
     float maxY = 4.0f;
     float maxX;
     Information* info = informationManager->getInformation(bot->getCurrentEquipment());
-    const float skill = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill();
+    const float skill = BotProfileManager::botSkill(bot);   // [CHOSEN] profile skill, else global
     if (info == 0 || !info->isOfType(ITSoldier))
     {
         static float maxXInputNew = 1.0f;        // ELF 0x4BDD10
@@ -221,6 +222,7 @@ std::acos
         if (t < 0.75f)
             bias = t;
     }
+    const float derivativeStep = derivativeRetailStepFactor();   // [CHOSEN, not recovered] 1 at 30 Hz
     float vertical = proportional * pitchError + (pitchError - lastPitchError) * derivativeStep * derivative
                    + feedForward + bias;
     if (!useAllowedDeviation || allowedDeviation <= std::fabs(pitchError))

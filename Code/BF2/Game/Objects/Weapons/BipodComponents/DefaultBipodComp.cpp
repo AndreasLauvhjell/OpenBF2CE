@@ -1,0 +1,1768 @@
+// Path:     [INFERRED] beside DefaultBipodComp.h.
+// Contents: [CHOSEN, not recovered] the bipod deploy state machine, its support probe and its tweak
+// template.
+
+#include "DefaultBipodComp.h"
+
+#include <cmath>
+#include <map>
+#include <vector>
+#include <sstream>
+#include <string>
+
+#include "../../IObject.h"
+#include "../../IAnimatedBundle.h"
+#include "../../IObjectTemplate.h"
+#include "../../IPlayer.h"
+#include "../../ISoldier.h"                             // SoldierPose
+#include "../../IWeaponObject.h"
+#include "../../../TempBipodLog.h"                      // [TEMP] bipod log
+#include "../../../TempBipodLimitLog.h"                 // [TEMP] bipod limit log (own file)
+#include "../../../IGame.h"                             // game->sendGameEventToAllPlaying
+#include "../../../GameEvents/PlayerTearGassedEvent.h"  // carries the body pose to clients
+#include "../../../../Animation/BoneAnimation/AnimationSystem.h"
+#include "../../../../Animation/BoneAnimation/Skeleton.h"
+#include "../../../../Core/Ids.h"
+#include "../../../../Core/System.h"                    // WorldPref::getTickCount
+#include "../../../../IO/Stream/IStream.h"
+#include "../../../../Scene/Object/ObjectManager.h"     // intersectLine
+#include "../../../../Scene/Object/ObjectPredicator.h"
+#if !DEDICATED
+#include "../../../../Scene/Object/PlayerManager.h"     // the local player, for the HUD hint
+#include "../../../GameClient/BipodCrouchHold.h"        // crouch hold of a crouched bipod
+#endif
+
+namespace dice {
+namespace hfe {
+namespace world {
+
+namespace {
+
+// An update gap longer than this many ticks (half a second) drops the deploy state: the weapon was
+// put away, or the soldier stopped taking input.
+const int kStaleTicks = 15;
+
+// The support probe, in metres. "Eye" is the soldier camera.
+const float kMinViewLevel   = 0.3f;   // horizontal part of the view needed to probe
+const float kOpeningLength  = 1.0f;   // clear space needed ahead of the eye
+const int   kDistanceCount  = 4;
+const float kDistances[kDistanceCount] = { 0.25f, 0.43f, 0.62f, 0.8f };   // without a foot
+const int   kBallCount      = 3;
+const float kBall[kBallCount] = { 0.0f, -0.1f, 0.1f };  // samples ahead of the foot, best first
+const float kMinRadius      = 0.05f;  // limits of bipod.footRadius
+const float kMaxRadius      = 0.5f;
+const float kMaxHeight      = 0.6f;   // largest bipod.pivotHeight, up or down
+const float kWidth          = 0.1f;   // side samples left and right
+const float kCastDown       = 0.62f;  // how far under the eye a support may be
+const float kMinBelowEye    = 0.1f;   // and how far under it must be at least
+const float kMinNormalUp    = 0.8f;   // the surface must be roughly flat
+const float kMuzzleLift     = 0.1f;
+const float kMuzzleLength   = 0.5f;   // clear space needed ahead of the support
+const float kStayLift       = 0.15f;
+const float kStayCast       = 0.3f;
+const float kMaxMove        = 0.2f;   // soldier movement that ends a deploy
+const float kMaxPivot       = 1.0f;   // largest bipod.pivotDistance used
+const float kPivotDistance  = 0.5f;   // template defaults
+const float kPivotHeight    = -0.2f;
+const float kFootRadius     = 0.25f;
+const float kMaxPitchUp     = 30.0f;
+const float kUndeployTime   = 0.3f;
+const float kEyeClearance   = 0.1f;   // the shifted eye keeps this far from collision geometry
+const unsigned int kMessageDeploying   = 64;    // animation messages; retail weapons use 1..32
+const unsigned int kMessageDeployed    = 128;
+const unsigned int kMessageUndeploying = 256;
+const unsigned int kMessageDucked      = 512;
+// Messages on the SOLDIER's animation system (round 8): prone, pushing at the arc edge. The soldier
+// itself uses 1 and 4. A modder's MessageTrigger in AnimationSystem3p.inc reacts to them.
+const unsigned int kMessageProneTurnLeft  = 1024;
+const unsigned int kMessageProneTurnRight = 2048;
+const float kDuckYawArc     = 45.0f;  // duck: aim limits while behind the support
+const float kDuckPitchArc   = 5.0f;
+const int   kTurnPushTicks  = 8;      // turn: ticks pushing past the arc before the bipod lifts
+const int   kTurnGapTicks   = 3;      // a pause longer than this restarts the push
+const float kStillDegrees   = 0.5f;   // turn: yaw change per tick that counts as still
+const float kStillTime      = 0.3f;   // turn: still this long, then redeploy
+const float kAutoWindow     = 3.0f;   // turn: give up the redeploy after this long
+const float kSnapMax        = 0.15f;
+const float kEdgeStep       = 0.04f;  // sill snap: steps back from the support to find its near edge
+const int   kEdgeSteps      = 15;     // so an edge is found at most 0.6 m back
+const float kEdgeLift       = 0.06f;  // the surface may rise or fall this much per step
+const float kEdgeInset      = 0.03f;  // the foot rests this far past the last step on the surface
+const float kSillForward    = 0.35f;  // largest sill snap ahead or back
+const float kSillUp         = 0.3f;   // largest sill snap up or down
+const float kSnapBlendTime  = 0.3f;   // default bipod.snapTime
+const float kGunFootForward = 0.40f;  // default bipod.gunFootForward (M249 bipod legs)
+const float kGunFootDown    = 0.12f;  // default bipod.gunFootDown
+// The stationary MG's "look around" bundle. A bundle stores its animations last-added first, so
+// blend -1 is the sit animation and 1 the stand animation; the frames sweep the gunner around the
+// gun as it turns.
+const float kPoseAuto        = -2.0f;   // poseBlend, poseTurn: follow the aim
+const float kPoseRetail      = -3.0f;   // poseBlend: the stationary MG's rule, pitch (+ height)
+const float kPoseSitHeight   = -0.10f;  // default poseSitHeight (round 7; was -0.04)
+const float kPoseStandHeight = 0.25f;   // default poseStandHeight (round 7; was 0.42)
+const float kStdSoldierHeight = 1.80f;  // the soldier height the two heights above are for
+const float kPoseTurnRange   = 50.0f;   // degrees of yaw for a whole side (us_bipod's yaw limit)
+const float kMaxGunMove     = 0.9f;   // gun fit: a longer body move is not made
+const int   kGunParts       = 8;      // weapon bones, the same cap the soldier draws
+const int   kSettingsResend = 300;    // ticks between the server's repeats of the switches
+const float kGroundGrace    = 0.25f;  // default openbf2.bipod.groundGrace
+// The retail stationary MG's third-person animation system, played on a deployed soldier.
+const char* const kPoseAnimation = "Objects/Weapons/Stationary/us_bipod/3p_us_bipod_animSys.inc";
+const int   kFirstUpperBone = 11;     // 3p_setup.ske: 0..10 are the root and the legs
+const int   kPoseResend     = 30;     // ticks between the server's repeats while deployed
+const int   kPoseSendGap    = 6;      // soonest repeat for a moved eye
+const int   kPoseExpire     = 75;     // ticks a client keeps an unrepeated pose
+const float kPoseShiftStep  = 0.05f;  // eye movement worth an early repeat
+const char* const kReadyIcon    = "Ingame/Bipod/bipod_ready.tga";
+const char* const kDeployedIcon = "Ingame/Bipod/bipod_deployed.tga";
+const int   kIconPosX       = 384;
+const int   kIconPosY       = 380;
+#if !DEDICATED
+const int kHintTicks        = 6;      // ticks between the probes for the HUD hint
+#endif
+
+Vec3 makeVec(float x, float y, float z)
+{
+    Vec3 value;
+    value.x = x;
+    value.y = y;
+    value.z = z;
+    return value;
+}
+
+Vec3 offsetBy(const Vec3& at, const Vec3& direction, float length)
+{
+    return makeVec(at.x + direction.x * length, at.y + direction.y * length,
+                   at.z + direction.z * length);
+}
+
+float wrapDegrees(float angle)
+{
+    angle = std::fmod(angle, 360.0f);
+    if (angle > 180.0f)
+        angle -= 360.0f;
+    else if (angle < -180.0f)
+        angle += 360.0f;
+    return angle;
+}
+
+float clampTo(float value, float low, float high)
+{
+    return value < low ? low : value > high ? high : value;
+}
+
+// The bipod foot as seen from the eye: `distance` along the view and `height` along its up axis.
+Vec3 footOffset(const Mat4& view, float distance, float height)
+{
+    return makeVec(view.m[8] * distance + view.m[4] * height,
+                   view.m[9] * distance + view.m[5] * height,
+                   view.m[10] * distance + view.m[6] * height);
+}
+
+// Keeps `offset + delta` between -below and +above. An aim already outside is not pulled back, only
+// stopped from going further out.
+void limitAxis(float offset, float below, float above, float& delta)
+{
+    const float low = offset < -below ? offset : -below;
+    const float high = offset > above ? offset : above;
+    // Only a clamped delta is written: (offset + delta) - offset would differ from delta by a
+    // rounding error, and the turn feature reads any difference as a push past the arc.
+    const float target = offset + delta;
+    if (target < low)
+        delta = low - offset;
+    else if (target > high)
+        delta = high - offset;
+}
+
+// One ray against the world: statics, vehicles and terrain, but no soldiers and not the owner.
+bool castRay(IObject* soldier, const Vec3& from, const Vec3& direction, Vec3& point, Vec3& normal)
+{
+    RootObjectIgnorePredicator predicator(0x100u, soldier);
+    IObject* hitObject = 0;
+    point = makeVec(0.0f, 0.0f, 0.0f);
+    normal = makeVec(0.0f, 0.0f, 0.0f);
+    int hitPart = 0;
+    return objectManager->intersectLine(hitObject, point, normal, hitPart, from, direction,
+                                        &predicator, true, false, true, false,
+                                        CID_SoldierTemplate);
+}
+
+bool isRayClear(IObject* soldier, const Vec3& from, const Vec3& direction)
+{
+    Vec3 point;
+    Vec3 normal;
+    return !castRay(soldier, from, direction, point, normal);
+}
+
+BipodExperimentalSettings g_bipodExperimental = { false, true, kSnapMax, true, true, true, true,
+                                                   -1.0f, kGroundGrace, -1,
+                                                   2, 1, kPoseRetail, kPoseAuto, 0.0f, 0.0f,
+                                                   1, -1.0f, -1.0f, true,
+                                                   kPoseSitHeight, kPoseStandHeight, false,
+                                                   2, 0.10f, 0.10f, 0.05f, kStdSoldierHeight, 1.0f,
+                                                   1, kTurnPushTicks, kStillTime, false,
+                                                   1, 1.0f, false,
+                                                   0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
+                                                   false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
+                                                   0.30f, 12 };
+
+// The sit and stand gun heights for the configured soldier height.
+float heightScale()
+{
+    const float height = g_bipodExperimental.soldierHeight;
+    return height > 0.5f ? height / kStdSoldierHeight : 1.0f;
+}
+
+float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
+float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
+
+// The switches as numbers, in the order the server sends them. crouchHold is the client's own.
+const int kSettingCount = 50;
+
+void packSettings(std::vector<float>& out)
+{
+    const BipodExperimentalSettings& s = g_bipodExperimental;
+    const float values[kSettingCount] = {
+        float(s.enabled), float(s.snap), s.snapMax, float(s.lock), float(s.duck),
+        float(s.turnRedeploy), float(s.sillSnap), s.snapTime, s.groundGrace,
+        float(s.stayDeployedAfterAds), float(s.pose), float(s.bodyFollow), s.poseBlend,
+        s.poseTurn, s.poseOffsetY, s.poseOffsetZ, float(s.gunFit), s.gunFootForward,
+        s.gunFootDown, float(s.stationaryThirdPerson), s.poseSitHeight, s.poseStandHeight,
+        float(s.proneDrop), float(s.fitLimit), s.fitLiftMax, s.fitDropMax, s.fitSlack,
+        s.soldierHeight, s.poseBlendCurve, float(s.deployCheck), float(s.turnPushTicks),
+        s.turnStillTime, float(s.proneTurnAnim), s.proneTurnAnimSpeed,
+        float(s.proneTurnAnimFlip), s.poseBlendPitchWeight, s.poseBlendHeightWeight,
+        s.poseBlendPitchRange, s.poseBlendHeightRange, s.pitchUpLimit, s.pitchDownLimit,
+        s.yawLimit, float(s.startLevel), s.pivotDistanceAdd, s.pivotHeightAdd,
+        s.gunHeightStand, s.gunHeightCrouch, s.deployMargin, s.proneMoveMax,
+        float(s.fitEase) };
+    out.assign(values, values + kSettingCount);
+}
+
+#if !DEDICATED
+void unpackSetting(int index, float value)
+{
+    BipodExperimentalSettings& s = g_bipodExperimental;
+    const bool on = value != 0.0f;
+    const int number = static_cast<int>(value);
+    switch (index)
+    {
+    case 0:  s.enabled = on; break;
+    case 1:  s.snap = on; break;
+    case 2:  s.snapMax = value; break;
+    case 3:  s.lock = on; break;
+    case 4:  s.duck = on; break;
+    case 5:  s.turnRedeploy = on; break;
+    case 6:  s.sillSnap = on; break;
+    case 7:  s.snapTime = value; break;
+    case 8:  s.groundGrace = value; break;
+    case 9:  s.stayDeployedAfterAds = number; break;
+    case 10: s.pose = number; break;
+    case 11: s.bodyFollow = number; break;
+    case 12: s.poseBlend = value; break;
+    case 13: s.poseTurn = value; break;
+    case 14: s.poseOffsetY = value; break;
+    case 15: s.poseOffsetZ = value; break;
+    case 16: s.gunFit = number; break;
+    case 17: s.gunFootForward = value; break;
+    case 18: s.gunFootDown = value; break;
+    case 19: s.stationaryThirdPerson = on; break;
+    case 20: s.poseSitHeight = value; break;
+    case 21: s.poseStandHeight = value; break;
+    case 22: s.proneDrop = on; break;
+    case 23: s.fitLimit = number; break;
+    case 24: s.fitLiftMax = value; break;
+    case 25: s.fitDropMax = value; break;
+    case 26: s.fitSlack = value; break;
+    case 27: s.soldierHeight = value; break;
+    case 28: s.poseBlendCurve = value; break;
+    case 29: s.deployCheck = number; break;
+    case 30: s.turnPushTicks = number; break;
+    case 31: s.turnStillTime = value; break;
+    case 32: s.proneTurnAnim = number; break;
+    case 33: s.proneTurnAnimSpeed = value; break;
+    case 34: s.proneTurnAnimFlip = on; break;
+    case 35: s.poseBlendPitchWeight = value; break;
+    case 36: s.poseBlendHeightWeight = value; break;
+    case 37: s.poseBlendPitchRange = value; break;
+    case 38: s.poseBlendHeightRange = value; break;
+    case 39: s.pitchUpLimit = value; break;
+    case 40: s.pitchDownLimit = value; break;
+    case 41: s.yawLimit = value; break;
+    case 42: s.startLevel = on; break;
+    case 43: s.pivotDistanceAdd = value; break;
+    case 44: s.pivotHeightAdd = value; break;
+    case 45: s.gunHeightStand = value; break;
+    case 46: s.gunHeightCrouch = value; break;
+    case 47: s.deployMargin = value; break;
+    case 48: s.proneMoveMax = value; break;
+    case 49: s.fitEase = number; break;
+    default: break;
+    }
+}
+#endif
+
+// Walks back from `rest` toward the eye along `forward` (level, unit length) until the surface ends.
+// `edge` is the last point still on it. False when it goes on (open ground, a wide table).
+bool findNearEdge(IObject* soldier, const Vec3& rest, const Vec3& forward, Vec3& edge)
+{
+    Vec3 last = rest;
+    for (int i = 1; i <= kEdgeSteps; ++i)
+    {
+        const Vec3 at = offsetBy(rest, forward, -kEdgeStep * static_cast<float>(i));
+        Vec3 point;
+        Vec3 normal;
+        if (!castRay(soldier, makeVec(at.x, last.y + kEdgeLift, at.z),
+                     makeVec(0.0f, -2.0f * kEdgeLift, 0.0f), point, normal)
+            || normal.y < kMinNormalUp)
+        {
+            edge = last;
+            return true;
+        }
+        last = makeVec(at.x, point.y, at.z);
+    }
+    return false;
+}
+
+// A point in the soldier frame placed in the world by the soldier's absolute transform.
+Vec3 toWorld(const Mat4& frame, const Vec3& local)
+{
+    return makeVec(local.x * frame.m[0] + local.y * frame.m[4] + local.z * frame.m[8] + frame.m[12],
+                   local.x * frame.m[1] + local.y * frame.m[5] + local.z * frame.m[9] + frame.m[13],
+                   local.x * frame.m[2] + local.y * frame.m[6] + local.z * frame.m[10] + frame.m[14]);
+}
+
+template <typename T>
+void writeSetting(std::ostringstream& script, const char* name, const T& value,
+                  const T& defaultValue)
+{
+    if (value != defaultValue)
+        script << "ObjectTemplate.bipod." << name << ' ' << value << std::endl;
+}
+
+// openbf2.bipod.stayDeployedAfterAds overrides every weapon's own value when it is 0 or 1.
+bool staysDeployedAfterAds(const DefaultBipodCompTemplate& bipod)
+{
+    const int all = g_bipodExperimental.stayDeployedAfterAds;
+    return all < 0 ? bipod.stayDeployedAfterAds : all != 0;
+}
+
+struct RemotePose
+{
+    Vec3 shift;
+    int tick;
+};
+
+// By player id; filled on the client only.
+std::map<int, RemotePose>& remotePoses()
+{
+    static std::map<int, RemotePose> poses;
+    return poses;
+}
+
+} // anonymous namespace
+
+void setRemoteBipodPose(int playerId, float x, float y, float z)
+{
+#if !DEDICATED
+    if (x >= kBipodSetting)
+    {
+        const int index = static_cast<int>(x - kBipodSetting);
+        std::vector<float> before;
+        packSettings(before);
+        if (index >= 0 && index < kSettingCount && before[index] != y)
+        {
+            tempbipod::serverSwitch(WorldPref::getTickCount(), index, before[index], y);
+            unpackSetting(index, y);
+        }
+        return;
+    }
+#endif
+    if (!(x < kBipodNotPosed))
+    {
+        tempbipod::remotePose(WorldPref::getTickCount(), playerId, false, 0.0f, 0.0f, 0.0f);
+        remotePoses().erase(playerId);
+        return;
+    }
+    const bool fresh = remotePoses().find(playerId) == remotePoses().end();
+    RemotePose& pose = remotePoses()[playerId];
+    pose.shift = makeVec(x, y, z);
+    pose.tick = WorldPref::getTickCount();
+    if (fresh)
+        tempbipod::remotePose(pose.tick, playerId, true, x, y, z);
+}
+
+IWeaponBipodComp* findBipodComp(IObject* weapon)
+{
+    if (!weapon)
+        return 0;
+    return static_cast<IWeaponBipodComp*>(
+        weapon->queryComponent(IID_IWeaponBipodComp, IID_IWeaponBipodComp));
+}
+
+IWeaponBipodComp* findDeployedBipodComp(IObject* weapon)
+{
+    IWeaponBipodComp* const bipod = findBipodComp(weapon);
+    return bipod && bipod->isDeployed() ? bipod : 0;
+}
+
+DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplate)
+    : m_bipodTemplate(objectTemplate)
+    , m_seen(false)
+    , m_lastTick(0)
+    , m_lastPose(0)
+    , m_readyTime(0.0f)
+    , m_deploying(false)
+    , m_undeployLeft(0.0f)
+    , m_animationMessage(0)
+    , m_stateValid(false)
+    , m_lastPressTick(0)
+    , m_deployNoZoom(false)
+    , m_ducked(false)
+    , m_deployPose(0)
+    , m_snap(0.0f)
+    , m_snapForward(0.0f)
+    , m_snapBlend(0.0f)
+    , m_pushFirstTick(0)
+    , m_pushLastTick(-1000)
+    , m_pushSign(1.0f)
+    , m_autoRedeploy(false)
+    , m_autoTime(0.0f)
+    , m_stillTime(0.0f)
+    , m_lastAimYaw(0.0f)
+    , m_deployed(false)
+    , m_everDeployed(false)
+    , m_canDeploy(false)
+    , m_hintTick(0)
+    , m_deployTick(0)
+    , m_leaveTick(0)
+    , m_baseYaw(0.0f)
+    , m_basePitch(0.0f)
+    , m_yawArc(0.0f)
+    , m_pitchArc(0.0f)
+    , m_pitchUp(0.0f)
+    , m_soldierAt(makeVec(0.0f, 0.0f, 0.0f))
+    , m_rest(makeVec(0.0f, 0.0f, 0.0f))
+    , m_eyeShift(makeVec(0.0f, 0.0f, 0.0f))
+    , m_releaseShift(makeVec(0.0f, 0.0f, 0.0f))
+    , m_releaseTime(0.0f)
+    , m_releaseLeft(0.0f)
+    , m_airTime(0.0f)
+    , m_tempBlocked(0)
+    , m_poseSystem(0)
+    , m_bodyOffset(makeVec(0.0f, 0.0f, 0.0f))
+    , m_poseActive(false)
+    , m_wasPosed(false)
+    , m_poseYaw(0.0f)
+    , m_fitProne(false)
+    , m_eyeBaseY(0.0f)
+    , m_eyeBaseValid(false)
+    , m_tempLimitTick(0)
+    , m_tempPosed(false)
+    , m_sentPosed(false)
+    , m_sentTick(0)
+    , m_sentShift(makeVec(0.0f, 0.0f, 0.0f))
+    , m_settingsTick(0)
+    , m_fitActive(false)
+    , m_fitLastApplyTick(-1000)
+    , m_fitStartTick(0)
+    , m_fadeShift(makeVec(0.0f, 0.0f, 0.0f))
+    , m_fitGun(Mat4::getIdentity())
+    , m_tempFitTick(0)
+    , m_tempAnimTick(0)
+{
+    m_refCount = 1;
+    m_object = 0;
+    m_initObject = 0;
+    m_lastState = BipodSoldierState();
+}
+
+DefaultBipodComp::~DefaultBipodComp()
+{
+    delete m_poseSystem;
+}
+
+void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool active, int pose,
+                                      const Vec3& eye, float lookYaw, float lookPitch, float dt)
+{
+    m_poseActive = false;
+    m_fitActive = false;
+    m_bodyOffset = makeVec(0.0f, 0.0f, 0.0f);
+    // The pose's camera height, for the look limit and the deploy check (also first person).
+    m_eyeBaseY = eye.y;
+    m_eyeBaseValid = true;
+
+    bool posed = false;
+    Vec3 shift = makeVec(0.0f, 0.0f, 0.0f);
+    if (active && player)
+    {
+        const int now = WorldPref::getTickCount();
+        if (m_deployed && isFresh(now))
+        {
+            posed = !m_ducked;
+            if (posed)
+                shift = m_eyeShift;
+        }
+#if !DEDICATED
+        else if (player != playerManager->getLocalHumanPlayer())
+        {
+            const std::map<int, RemotePose>::const_iterator it = remotePoses().find(player->getId());
+            if (it != remotePoses().end() && now - it->second.tick >= 0
+                && now - it->second.tick <= kPoseExpire)
+            {
+                posed = true;
+                shift = it->second.shift;
+            }
+        }
+#endif
+    }
+
+    if (posed && !m_wasPosed)
+        m_poseYaw = lookYaw;
+    m_wasPosed = posed;
+
+    const BipodExperimentalSettings& settings = g_bipodExperimental;
+    if (posed && settings.bodyFollow > 0)
+        m_bodyOffset = makeVec(shift.x, settings.bodyFollow > 1 ? shift.y : 0.0f, shift.z);
+
+    // The gun on the aim line: the foot keeps its place ahead of and below the (shifted) eye, and
+    // the gun's origin lies behind and above the foot.
+    if (posed && settings.gunFit > 0 && m_bipodTemplate->pivotDistance > 0.0f)
+    {
+        Mat4 pitchM = Mat4::getIdentity();
+        setRotateXDeg(pitchM, lookPitch);
+        Mat4 yawM = Mat4::getIdentity();
+        setRotateYDeg(yawM, lookYaw);
+        m_fitGun = Mat4::getIdentity();
+        m_fitGun.rotMult(pitchM, yawM);
+        const Vec3 foot = footOffset(
+            m_fitGun, clampTo(pivotDistanceNow(), 0.0f, kMaxPivot),
+            clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight));
+        const float ahead = settings.gunFootForward >= 0.0f ? settings.gunFootForward
+                                                           : m_bipodTemplate->gunFootForward;
+        const float down = settings.gunFootDown >= 0.0f ? settings.gunFootDown
+                                                        : m_bipodTemplate->gunFootDown;
+        const Vec3 back = footOffset(m_fitGun, -ahead, down);
+        m_fitGun.m[12] = eye.x + shift.x + foot.x + back.x;
+        m_fitGun.m[13] = eye.y + shift.y + foot.y + back.y + gunHeightAdd(pose);
+        m_fitGun.m[14] = eye.z + shift.z + foot.z + back.z;
+        m_fitActive = true;
+        m_fitProne = pose == SoldierPose_Prone;
+    }
+
+    anim::AnimationSystemTemplate* const animation = m_bipodTemplate->getPoseAnimation();
+    // The trigger manager exists once the level load has read the script.
+    const bool animate = posed && settings.pose > 0
+        && (pose == SoldierPose_Stand || pose == SoldierPose_Crouch)
+        && animation && animation->getTriggerManager();
+    if (animate)
+    {
+        if (!m_poseSystem)
+            m_poseSystem = animation->makeInstance();
+        // Always the stand trigger: its two animations cover standing to kneeling. The stationary
+        // gun's duck animation hides behind cover, which a crouched bipod user does not.
+        m_poseSystem->setTriggerPose(static_cast<unsigned int>(SoldierPose_Stand));
+        // The stationary gun's triggers read the "look": x blends sit to stand, y is the turn.
+        float blend = settings.poseBlend;
+        if (blend < -2.5f)
+        {
+            // The stationary MG's own rule: its animation's look x is the gun pitch over the
+            // pitch limits (+1 at the lowest, stand; -1 at the highest, sit). The height of the
+            // support on top lets a low wall sit the soldier down at a level view.
+            const float pitchTerm = clampTo(lookPitch / (settings.poseBlendPitchRange > 1.0f
+                                                             ? settings.poseBlendPitchRange : 30.0f),
+                                            -1.0f, 1.0f);
+            float heightTerm = pose == SoldierPose_Stand ? 1.0f : -1.0f;
+            const float halfRange = (standHeight() - sitHeight()) * 0.5f
+                                    * (settings.poseBlendHeightRange > 0.1f
+                                           ? settings.poseBlendHeightRange : 1.0f);
+            if (m_fitActive && halfRange > 0.005f)
+                heightTerm = clampTo((m_fitGun.m[13] - (standHeight() + sitHeight()) * 0.5f)
+                                         / halfRange, -1.0f, 1.0f);
+            blend = clampTo(settings.poseBlendPitchWeight * pitchTerm
+                                + settings.poseBlendHeightWeight * heightTerm, -1.0f, 1.0f);
+        }
+        else if (blend < -1.0f)
+        {
+            // The animation whose gun height is the support's keeps the feet on the ground.
+            const float range = standHeight() - sitHeight();
+            if (m_fitActive && range > 0.01f)
+            {
+                blend = clampTo((m_fitGun.m[13] - sitHeight()) / range * 2.0f - 1.0f,
+                                -1.0f, 1.0f);
+                // A curve above 1 pushes the follow toward the two ends.
+                if (settings.poseBlendCurve > 1.001f)
+                {
+                    const float magnitude = std::pow(std::fabs(blend), 1.0f / settings.poseBlendCurve);
+                    blend = blend < 0.0f ? -magnitude : magnitude;
+                }
+            }
+            else
+                blend = pose == SoldierPose_Stand ? 1.0f : -1.0f;
+        }
+        float turn = settings.poseTurn;
+        if (turn < -1.0f)
+            turn = clampTo(wrapDegrees(lookYaw - m_poseYaw) / kPoseTurnRange, -1.0f, 1.0f);
+        const Vec3 look = makeVec(blend, turn, 0.0f);
+        m_poseSystem->setTriggerMovement(0.0f, makeVec(0.0f, 0.0f, 0.0f), 0.0f, look);
+        m_poseSystem->update(soldier, dt);
+        m_poseActive = true;
+        const int tick = WorldPref::getTickCount();        // [TEMP] bipod animation log
+        if (tick - m_tempAnimTick >= 60 || tick < m_tempAnimTick)
+        {
+            m_tempAnimTick = tick;
+            tempbipod::poseAnim(tick, pose, blend, turn, m_fitActive ? m_fitGun.m[13] : 0.0f,
+                                wrapDegrees(lookYaw - m_poseYaw));
+        }
+        m_bodyOffset.y += settings.poseOffsetY;
+        m_bodyOffset.z += settings.poseOffsetZ;
+    }
+    else if (m_poseSystem)
+        m_poseSystem->reset();
+
+    if (posed != m_tempPosed)                               // [TEMP] bipod pose log
+    {
+        m_tempPosed = posed;
+        tempbipod::bodyPose(WorldPref::getTickCount(), player ? player->getId() : -1, posed,
+                            animate, animation && animation->getTriggerManager(), pose,
+                            m_bodyOffset.x, m_bodyOffset.y, m_bodyOffset.z);
+    }
+}
+
+void DefaultBipodComp::applyBodyPose(anim::Skeleton& skeleton)
+{
+    if (!m_poseActive || !m_poseSystem)
+        return;
+    if (g_bipodExperimental.pose != 1 || skeleton.m_boneCount <= kFirstUpperBone)
+    {
+        m_poseSystem->applyOnSkeleton(&skeleton, false);
+        return;
+    }
+    // Hips and legs only: settle the soldier's own animations, remember the upper body, put the
+    // gun animation on, then give the upper body back. The weapon hangs on the right arm.
+    skeleton.executeAnimations();
+    std::vector<Mat4> upper;
+    upper.reserve(skeleton.m_boneCount - kFirstUpperBone);
+    for (int i = kFirstUpperBone; i < skeleton.m_boneCount; ++i)
+        upper.push_back(skeleton.m_bones[i].m_transform);
+    m_poseSystem->applyOnSkeleton(&skeleton, false);
+    skeleton.executeAnimations();
+    for (int i = kFirstUpperBone; i < skeleton.m_boneCount; ++i)
+        skeleton.m_bones[i].m_transform = upper[i - kFirstUpperBone];
+}
+
+bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
+{
+    if (gunBone < 0 || skeleton.m_boneCount <= gunBone)
+        return false;
+    const int easeTicks = g_bipodExperimental.fitEase;
+    if (!m_fitActive)
+    {
+        // The fit went away (bipod lifted, left): the body eases back instead of snapping.
+        const int since = WorldPref::getTickCount() - m_fitLastApplyTick;
+        if (easeTicks <= 0 || since < 0 || since >= easeTicks)
+            return false;
+        const float keep = 1.0f - static_cast<float>(since) / static_cast<float>(easeTicks);
+        for (int i = 0; i < skeleton.m_boneCount; ++i)
+        {
+            skeleton.m_transforms[i].m[12] += m_fadeShift.x * keep;
+            skeleton.m_transforms[i].m[13] += m_fadeShift.y * keep;
+            skeleton.m_transforms[i].m[14] += m_fadeShift.z * keep;
+        }
+        return true;
+    }
+    const Mat4 gun = skeleton.m_transforms[gunBone];
+    Mat4 fit = m_fitGun;
+    // Lying down the body never goes below where its own animation puts it: the gun stays on the
+    // body's side of the aim line rather than the body sinking into the ground.
+    if (m_fitProne && !g_bipodExperimental.proneDrop && fit.m[13] < gun.m[13])
+        fit.m[13] = gun.m[13];
+    Vec3 moved = makeVec(fit.m[12] - gun.m[12], fit.m[13] - gun.m[13],
+                         fit.m[14] - gun.m[14]);
+    const float length = std::sqrt(moved.x * moved.x + moved.y * moved.y + moved.z * moved.z);
+    // Ease in: a new fit (the bipod just went down, or came back) starts at nothing.
+    const int nowTick = WorldPref::getTickCount();
+    if (nowTick - m_fitLastApplyTick > 2 || nowTick < m_fitLastApplyTick)
+        m_fitStartTick = nowTick;
+    m_fitLastApplyTick = nowTick;
+    float weight = 1.0f;
+    if (easeTicks > 0)
+        weight = clampTo(static_cast<float>(nowTick - m_fitStartTick) / static_cast<float>(easeTicks),
+                         0.0f, 1.0f);
+
+    // The body turns with the gun's heading, about the gun; only the gun takes its pitch.
+    float turn = 0.0f;
+    if (gun.m[8] * gun.m[8] + gun.m[10] * gun.m[10] > 0.04f)
+    {
+        const float degrees = 57.2957795f;
+        turn = wrapDegrees((std::atan2(fit.m[8], fit.m[10])
+                            - std::atan2(gun.m[8], gun.m[10])) * degrees);
+    }
+    const int tick = WorldPref::getTickCount();
+    if (tick - m_tempFitTick >= 60 || tick < m_tempFitTick)    // [TEMP] bipod fit log
+    {
+        m_tempFitTick = tick;
+        tempbipod::fit(tick, length <= kMaxGunMove, moved.x, moved.y, moved.z, turn, gun,
+                       fit);
+    }
+    if (!(length <= kMaxGunMove))
+        return false;
+
+    // The gun parts go the whole way; the body's own level move is cut for a lying soldier (it
+    // slid the whole body back along the ground and the legs into it), and everything is eased.
+    float bodyX = fit.m[12];
+    float bodyZ = fit.m[14];
+    if (m_fitProne && g_bipodExperimental.proneMoveMax >= 0.0f)
+    {
+        const float level = std::sqrt(moved.x * moved.x + moved.z * moved.z);
+        if (level > g_bipodExperimental.proneMoveMax && level > 0.0001f)
+        {
+            const float scale = g_bipodExperimental.proneMoveMax / level;
+            bodyX = gun.m[12] + moved.x * scale;
+            bodyZ = gun.m[14] + moved.z * scale;
+            turn *= scale;
+        }
+    }
+    bodyX = gun.m[12] + (bodyX - gun.m[12]) * weight;
+    bodyZ = gun.m[14] + (bodyZ - gun.m[14]) * weight;
+    turn *= weight;
+    fit.m[12] = gun.m[12] + (fit.m[12] - gun.m[12]) * weight;
+    fit.m[13] = gun.m[13] + (fit.m[13] - gun.m[13]) * weight;
+    fit.m[14] = gun.m[14] + (fit.m[14] - gun.m[14]) * weight;
+
+    Mat4 body = Mat4::getIdentity();
+    setRotateYDeg(body, turn);
+    body.m[12] = bodyX
+        - (gun.m[12] * body.m[0] + gun.m[13] * body.m[4] + gun.m[14] * body.m[8]);
+    // Standing and crouched: the body moves only a little in height, so the feet stay on the
+    // ground when the aim goes beyond the animation's range. The gun parts still go to the aim
+    // line in full (`weapon` below). Lying keeps its own rule above.
+    float bodyY = fit.m[13];
+    float clampedBy = 0.0f;
+    if (!m_fitProne && g_bipodExperimental.fitLimit >= 1)
+    {
+        const float rise = clampTo(fit.m[13] - gun.m[13], -g_bipodExperimental.fitDropMax,
+                                   g_bipodExperimental.fitLiftMax);
+        clampedBy = (fit.m[13] - gun.m[13]) - rise;
+        bodyY = gun.m[13] + rise;
+    }
+    if (clampedBy != 0.0f && (tick - m_tempLimitTick >= 60 || tick < m_tempLimitTick))
+    {
+        m_tempLimitTick = tick;                                 // [TEMP] bipod limit log
+        tempbipodlimit::bodyClamp(tick, fit.m[13] - gun.m[13], clampedBy);
+    }
+    body.m[13] = bodyY
+        - (gun.m[12] * body.m[1] + gun.m[13] * body.m[5] + gun.m[14] * body.m[9]);
+    body.m[14] = bodyZ
+        - (gun.m[12] * body.m[2] + gun.m[13] * body.m[6] + gun.m[14] * body.m[10]);
+    // What the fade out needs: the body's move at this point.
+    m_fadeShift = makeVec(bodyX - gun.m[12], bodyY - gun.m[13], bodyZ - gun.m[14]);
+    Mat4 inverse = Mat4::getIdentity();
+    inverse.setInverse(gun);
+    Mat4 weapon = Mat4::getIdentity();
+    weapon.mult(inverse, fit);
+    for (int i = 0; i < skeleton.m_boneCount; ++i)
+    {
+        const Mat4 before = skeleton.m_transforms[i];
+        const bool part = i >= gunBone && i < gunBone + kGunParts;
+        skeleton.m_transforms[i].mult(before, part ? weapon : body);
+    }
+    return true;
+}
+
+// The same placement as updateBodyPose makes, for the height only: with the yaw about the vertical
+// axis the up and forward axes' heights depend on the pitch alone.
+float DefaultBipodComp::pivotDistanceNow() const
+{
+    return m_bipodTemplate->pivotDistance + g_bipodExperimental.pivotDistanceAdd;
+}
+
+float DefaultBipodComp::pivotHeightNow() const
+{
+    return m_bipodTemplate->pivotHeight + g_bipodExperimental.pivotHeightAdd;
+}
+
+float DefaultBipodComp::gunHeightAdd(int pose) const
+{
+    return pose == SoldierPose_Stand ? g_bipodExperimental.gunHeightStand
+         : pose == SoldierPose_Crouch ? g_bipodExperimental.gunHeightCrouch : 0.0f;
+}
+
+float DefaultBipodComp::fitHeightAt(float eyeY, float referencePitch, float pitchDegrees,
+                                    int pose) const
+{
+    const BipodExperimentalSettings& settings = g_bipodExperimental;
+    // The eye follows the foot, which stays on the support: the foot's place is the one the eye
+    // and the view at `referencePitch` give. Only the gun's offset from the foot turns with the pitch.
+    Mat4 refPitchM = Mat4::getIdentity();
+    setRotateXDeg(refPitchM, referencePitch);
+    Mat4 yawM = Mat4::getIdentity();
+    Mat4 refView = Mat4::getIdentity();
+    refView.rotMult(refPitchM, yawM);
+    const Vec3 foot = footOffset(
+        refView, clampTo(pivotDistanceNow(), 0.0f, kMaxPivot),
+        clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight));
+    Mat4 pitchM = Mat4::getIdentity();
+    setRotateXDeg(pitchM, pitchDegrees);
+    Mat4 view = Mat4::getIdentity();
+    view.rotMult(pitchM, yawM);
+    const float ahead = settings.gunFootForward >= 0.0f ? settings.gunFootForward
+                                                       : m_bipodTemplate->gunFootForward;
+    const float down = settings.gunFootDown >= 0.0f ? settings.gunFootDown
+                                                    : m_bipodTemplate->gunFootDown;
+    const Vec3 back = footOffset(view, -ahead, down);
+    return eyeY + foot.y + back.y + gunHeightAdd(pose);
+}
+
+const char* DefaultBipodComp::deployWindowRefusal(const BipodSoldierState& state, const Vec3& rest)
+{
+    const BipodExperimentalSettings& settings = g_bipodExperimental;
+    if (settings.deployCheck <= 0 || !m_eyeBaseValid || state.prone
+        || !(m_bipodTemplate->pivotDistance > 0.0f))
+        return 0;
+    // The snap of this deploy moves the eye; the body then has to follow the aim line from there.
+    computeSnap(state, rest);
+    const float fit = fitHeightAt(m_eyeBaseY + m_snap, state.aimPitch, state.aimPitch, state.pose);
+    const float low = sitHeight() - settings.fitSlack - settings.deployMargin;
+    const float high = standHeight() + settings.fitSlack;
+    const char* verdict = 0;
+    if (fit < low)
+        verdict = "support too high for pose";
+    else if (fit > high && settings.deployCheck >= 2)
+        verdict = "support too low for pose";
+    tempbipodlimit::deployCheck(state.tick, state.pose, state.aimPitch, m_snap, fit, low, high,
+                                verdict ? verdict : "ok");     // [TEMP] bipod limit log
+    return verdict;
+}
+
+float DefaultBipodComp::snapTime() const
+{
+    const float all = g_bipodExperimental.snapTime;
+    return clampTo(all >= 0.0f ? all : m_bipodTemplate->snapTime, 0.0f, 2.0f);
+}
+
+void DefaultBipodComp::publishSettings(int tick, IPlayer& player)
+{
+    std::vector<float> now;
+    packSettings(now);
+    if (now == m_sentSettings && tick - m_settingsTick < kSettingsResend
+        && tick >= m_settingsTick)
+        return;
+    m_sentSettings = now;
+    m_settingsTick = tick;
+    for (int i = 0; i < kSettingCount; ++i)
+    {
+        game->sendGameEventIfPlaying(
+            static_cast<unsigned int>(player.getId()),
+            new PlayerTearGassedEvent(player.getId(), kBipodSetting + static_cast<float>(i),
+                                      now[i], 0.0f));
+    }
+}
+
+bool DefaultBipodComp::getBodyOffset(Vec3& offset) const
+{
+    offset = m_bodyOffset;
+    return offset.x != 0.0f || offset.y != 0.0f || offset.z != 0.0f;
+}
+
+void DefaultBipodComp::publishBodyPose(int tick, IPlayer& player)
+{
+    const bool posed = m_deployed && !m_ducked;
+    const Vec3 shift = posed ? m_eyeShift : makeVec(0.0f, 0.0f, 0.0f);
+    if (posed)
+    {
+        const float dx = shift.x - m_sentShift.x;
+        const float dy = shift.y - m_sentShift.y;
+        const float dz = shift.z - m_sentShift.z;
+        const bool moved = dx * dx + dy * dy + dz * dz > kPoseShiftStep * kPoseShiftStep;
+        if (m_sentPosed && tick - m_sentTick < (moved ? kPoseSendGap : kPoseResend))
+            return;
+    }
+    else if (!m_sentPosed)
+        return;
+    m_sentPosed = posed;
+    m_sentTick = tick;
+    m_sentShift = shift;
+    game->sendGameEventToAllPlaying(new PlayerTearGassedEvent(
+        player.getId(), posed ? shift.x : kBipodNotPosed, shift.y, shift.z));
+}
+
+BipodExperimentalSettings& bipodExperimental()
+{
+    return g_bipodExperimental;
+}
+
+bool bipodExperimentOn(bool BipodExperimentalSettings::*flag)
+{
+    return g_bipodExperimental.enabled && g_bipodExperimental.*flag;
+}
+
+void DefaultBipodComp::addRef() { WeaponComp::addRef(); }
+int DefaultBipodComp::getRef() { return WeaponComp::getRef(); }
+int DefaultBipodComp::release() { return WeaponComp::release(); }
+
+// The component does not answer IID_IWeaponComp: GenericFireArm drives no part of it.
+void* DefaultBipodComp::queryInterface(unsigned int iid) const
+{
+    DefaultBipodComp* const self = const_cast<DefaultBipodComp*>(this);
+    if (iid == IID_IBase || iid == IID_IObjectComponent)
+        return static_cast<IObjectComponent*>(self);
+    if (iid == IID_IWeaponBipodComp)
+        return static_cast<IWeaponBipodComp*>(self);
+    return 0;
+}
+
+unsigned int DefaultBipodComp::getInterfaceID() const
+{
+    return IID_IWeaponBipodComp;
+}
+
+bool DefaultBipodComp::isFresh(int tick) const
+{
+    // A replayed tick lies before m_lastTick and counts as fresh.
+    return m_seen && tick - m_lastTick <= kStaleTicks;
+}
+
+bool DefaultBipodComp::isDeployed() const
+{
+    // Ducked behind the support the weapon is not resting on it.
+    return m_deployed && !m_ducked && isFresh(WorldPref::getTickCount());
+}
+
+bool DefaultBipodComp::blocksFire() const
+{
+    const int now = WorldPref::getTickCount();
+    return (m_deploying || m_undeployLeft > 0.0f || (m_deployed && m_ducked)) && isFresh(now);
+}
+
+bool DefaultBipodComp::deployedAt(int tick) const
+{
+    if (!m_everDeployed || tick < m_deployTick)
+        return false;
+    return m_deployed ? isFresh(tick) : tick < m_leaveTick;
+}
+
+bool DefaultBipodComp::locksMovement(int tick) const
+{
+    return bipodExperimentOn(&BipodExperimentalSettings::lock) && deployedAt(tick);
+}
+
+void DefaultBipodComp::startDeploying(int tick, bool noZoom, const char* by)
+{
+    m_deploying = true;
+    m_deployNoZoom = noZoom;
+    m_readyTime = 0.0f;
+    m_canDeploy = false;
+    m_autoRedeploy = false;
+    tempbipod::started(getObject(), tick, by);
+}
+
+bool DefaultBipodComp::onAimPress(int tick, bool zoomed)
+{
+    if (!m_seen || !isFresh(tick) || tick <= m_lastPressTick)
+        return false;
+    m_lastPressTick = tick;
+    const bool startAds = m_bipodTemplate->startAds;    // 1: deploy into the sights, 0: no zoom
+
+    if (m_deployed && m_ducked)
+        return true;                    // ducked behind the support: no zoom
+    if (m_deployed)
+    {
+        // startAds 1: leaving the sights lifts the bipod (as in RO2), unless
+        // stayDeployedAfterAds. startAds 0 or that switch: the press only zooms in and out; moving
+        // lifts the bipod.
+        if (startAds && !staysDeployedAfterAds(*m_bipodTemplate) && zoomed)
+        {
+            tempbipod::left("aim press", tick);
+            leave(tick, true);
+        }
+        return false;
+    }
+    if (m_deploying)
+        return !startAds;               // startAds 1: the press zooms out, which cancels the deploy
+    if (zoomed || m_undeployLeft > 0.0f || !m_stateValid || tick - m_lastTick > 1)
+    {
+        if (!zoomed)                                        // [TEMP] bipod press log
+            tempbipod::pressIgnored(tick, m_undeployLeft > 0.0f ? "undeploying"
+                                          : !m_stateValid ? "state" : "old state",
+                                    m_tempBlocked, m_airTime <= 0.0f);
+        return false;
+    }
+
+    Vec3 rest;
+    float distance = 0.0f;
+    if (!findSupport(m_lastState, rest, distance, true))
+        return false;                   // nothing to rest on: an ordinary zoom
+    startDeploying(tick, !startAds, "press");
+    return !startAds;                   // startAds 1: the weapon zooms as usual
+}
+
+void DefaultBipodComp::updateAnimationMessage()
+{
+    unsigned int message = 0;
+    if (m_deploying)
+        message = kMessageDeploying;
+    else if (m_deployed)
+        message = m_ducked ? kMessageDucked : kMessageDeployed;
+    else if (m_undeployLeft > 0.0f)
+        message = kMessageUndeploying;
+    if (message == m_animationMessage)
+        return;
+    IObject* const object = getObject();
+    IAnimatedBundle* const animated = object
+        ? static_cast<IAnimatedBundle*>(object->queryInterface(IID_IAnimatedBundle))
+        : 0;
+    if (!animated)
+        return;
+    if (m_animationMessage)
+        animated->clearTriggerMessage(static_cast<int>(m_animationMessage));
+    if (message)
+        animated->setTriggerMessage(static_cast<int>(message));
+    m_animationMessage = message;
+}
+
+bool DefaultBipodComp::canDeploy() const
+{
+    return m_canDeploy && !m_deployed && isFresh(WorldPref::getTickCount());
+}
+
+void DefaultBipodComp::getHudIcons(const char*& readyIcon, const char*& deployedIcon, int& x,
+                                   int& y) const
+{
+    readyIcon = m_bipodTemplate->readyIcon.c_str();
+    deployedIcon = m_bipodTemplate->deployedIcon.c_str();
+    x = m_bipodTemplate->iconPosX;
+    y = m_bipodTemplate->iconPosY;
+}
+
+float DefaultBipodComp::getDeviationModifier() const
+{
+    return isDeployed() ? m_bipodTemplate->deviationModifier : 1.0f;
+}
+
+float DefaultBipodComp::getRecoilModifier() const
+{
+    return isDeployed() ? m_bipodTemplate->recoilModifier : 1.0f;
+}
+
+void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& yawDelta,
+                                 float& pitchDelta) const
+{
+    if (!deployedAt(tick))
+        return;
+    if (m_deployed && m_ducked)
+    {
+        const float yawArc = m_yawArc < kDuckYawArc ? m_yawArc : kDuckYawArc;
+        limitAxis(wrapDegrees(aimYaw - m_baseYaw), yawArc, yawArc, yawDelta);
+        limitAxis(wrapDegrees(aimPitch - m_basePitch), kDuckPitchArc, kDuckPitchArc, pitchDelta);
+        return;
+    }
+    const float yawWanted = yawDelta;
+    limitAxis(wrapDegrees(aimYaw - m_baseYaw), m_yawArc, m_yawArc, yawDelta);
+    // Positive pitch is down.
+    limitAxis(wrapDegrees(aimPitch - m_basePitch), m_pitchUp, m_pitchArc, pitchDelta);
+
+    // fitLimit 2, standing and crouched: a look that would take the gun out of the height window
+    // is cut, so the soldier is never asked to stretch or sink further than the body limit
+    // allows. A look back toward the window is always allowed.
+    if (m_deployed && g_bipodExperimental.fitLimit >= 2 && m_eyeBaseValid
+        && m_deployPose != SoldierPose_Prone && pitchDelta != 0.0f
+        && m_bipodTemplate->pivotDistance > 0.0f)
+    {
+        const float eyeY = m_eyeBaseY + m_eyeShift.y;
+        const float fitNow = fitHeightAt(eyeY, aimPitch, aimPitch, m_deployPose);
+        const float fitNew = fitHeightAt(eyeY, aimPitch, aimPitch + pitchDelta, m_deployPose);
+        const float low = sitHeight() - g_bipodExperimental.fitSlack;
+        const float high = standHeight() + g_bipodExperimental.fitSlack;
+        if ((fitNew > high && fitNew > fitNow) || (fitNew < low && fitNew < fitNow))
+        {
+            static int lastLogTick = 0;                                 // [TEMP] bipod limit log
+            if (tick - lastLogTick >= 30 || tick < lastLogTick)
+            {
+                lastLogTick = tick;
+                tempbipodlimit::window(tick, aimPitch, pitchDelta, fitNow, fitNew, low, high);
+            }
+            pitchDelta = 0.0f;
+        }
+    }
+
+    // Experimental turn: remember the ticks the view pushes past the yaw arc.
+    if (m_deployed && yawWanted != 0.0f && yawDelta != yawWanted)
+    {
+        if (tick - m_pushLastTick > kTurnGapTicks)
+            m_pushFirstTick = tick;
+        m_pushLastTick = tick;
+        m_pushSign = yawWanted > 0.0f ? 1.0f : -1.0f;
+    }
+}
+
+// Prone, pushing the view past the yaw arc: the soldier's own prone turn animation (mode 1: a
+// turn value for its TurnTrigger, the strafe left and right of 3p_proneStrafe*.baf) or a trigger
+// message a modder's MessageTrigger reacts to (mode 2).
+bool DefaultBipodComp::getProneTurn(float& look, unsigned int& message) const
+{
+    look = 0.0f;
+    message = 0;
+    const BipodExperimentalSettings& settings = g_bipodExperimental;
+    if (settings.proneTurnAnim <= 0 || !m_deployed || m_deployPose != SoldierPose_Prone
+        || !isFresh(WorldPref::getTickCount()))
+        return false;
+    if (WorldPref::getTickCount() - m_pushLastTick > kTurnGapTicks)
+        return false;
+    const float direction = settings.proneTurnAnimFlip ? -m_pushSign : m_pushSign;
+    if (settings.proneTurnAnim == 1)
+        look = direction * settings.proneTurnAnimSpeed;
+    else
+        message = direction > 0.0f ? kMessageProneTurnRight : kMessageProneTurnLeft;
+    return true;
+}
+
+void DefaultBipodComp::removeEyeShift(Vec3& cameraPosition) const
+{
+    // m_eyeShift is what applyEyeShift last put into the camera, zero when nothing.
+    if (m_ducked || !isFresh(WorldPref::getTickCount()))
+        return;
+    cameraPosition.x -= m_eyeShift.x;
+    cameraPosition.y -= m_eyeShift.y;
+    cameraPosition.z -= m_eyeShift.z;
+}
+
+// The pivot is the bipod foot as aimed at the deploy moment, so deploying does not move the view.
+// From there the eye keeps its place relative to the foot as the view turns.
+void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4& camera)
+{
+    m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
+    if (isDeployed() && m_bipodTemplate->pivotDistance > 0.0f)
+        m_eyeShift = deployedEyeShift(facingDegrees, camera);
+    else if (!m_deployed && m_releaseLeft > 0.0f && isFresh(WorldPref::getTickCount()))
+    {
+        // Lifted: ease the last shift out over the same time as the snap eases in.
+        const float part = clampTo(m_releaseLeft / m_releaseTime, 0.0f, 1.0f);
+        m_eyeShift = makeVec(m_releaseShift.x * part, m_releaseShift.y * part,
+                             m_releaseShift.z * part);
+    }
+    else
+        return;
+    keepEyeClear(soldier, camera);
+    camera.m[12] += m_eyeShift.x;
+    camera.m[13] += m_eyeShift.y;
+    camera.m[14] += m_eyeShift.z;
+}
+
+Vec3 DefaultBipodComp::deployedEyeShift(float facingDegrees, const Mat4& camera) const
+{
+    Mat4 pitch = Mat4::getIdentity();
+    setRotateXDeg(pitch, m_basePitch);
+    Mat4 yaw = Mat4::getIdentity();
+    setRotateYDeg(yaw, m_baseYaw - facingDegrees);
+    Mat4 base = Mat4::getIdentity();
+    base.rotMult(pitch, yaw);
+
+    const float distance = clampTo(pivotDistanceNow(), 0.0f, kMaxPivot);
+    const float height = clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight);
+    const Vec3 from = footOffset(base, distance, height);
+    const Vec3 to = footOffset(camera, distance, height);
+    // The snap moves the foot, and the eye with it, along the level aim of the deploy and up.
+    const float level = std::sqrt(base.m[8] * base.m[8] + base.m[10] * base.m[10]);
+    const float ahead = level > 0.001f ? m_snapForward * m_snapBlend / level : 0.0f;
+    return makeVec(from.x - to.x + base.m[8] * ahead,
+                   from.y - to.y + m_snap * m_snapBlend,
+                   from.z - to.z + base.m[10] * ahead);
+}
+
+void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
+{
+    // Do not push the eye into a wall: cast from the eye to the shifted eye (plus a margin) against
+    // collision meshes and terrain, and shorten the shift to what is clear.
+    const float length = std::sqrt(m_eyeShift.x * m_eyeShift.x + m_eyeShift.y * m_eyeShift.y
+                                   + m_eyeShift.z * m_eyeShift.z);
+    if (soldier && length > 0.001f)
+    {
+        const Mat4& frame = soldier->getAbsoluteTransformation();
+        const Vec3 eye = toWorld(frame, makeVec(camera.m[12], camera.m[13], camera.m[14]));
+        const Vec3 shifted = toWorld(frame, makeVec(camera.m[12] + m_eyeShift.x,
+                                                    camera.m[13] + m_eyeShift.y,
+                                                    camera.m[14] + m_eyeShift.z));
+        const float reach = (length + kEyeClearance) / length;
+        const Vec3 direction = makeVec((shifted.x - eye.x) * reach, (shifted.y - eye.y) * reach,
+                                       (shifted.z - eye.z) * reach);
+        Vec3 point;
+        Vec3 normal;
+        if (castRay(soldier, eye, direction, point, normal))
+        {
+            const float dx = point.x - eye.x;
+            const float dy = point.y - eye.y;
+            const float dz = point.z - eye.z;
+            float scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - kEyeClearance) / length;
+            scale = clampTo(scale, 0.0f, 1.0f);
+            if (scale < 1.0f)                           // [TEMP] bipod clip log
+                tempbipod::clipped(WorldPref::getTickCount(), scale);
+            m_eyeShift = makeVec(m_eyeShift.x * scale, m_eyeShift.y * scale, m_eyeShift.z * scale);
+        }
+    }
+}
+
+void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
+{
+    if (m_seen && !isFresh(state.tick))
+    {
+        if (m_deployed)
+        {
+            tempbipod::left("stale", state.tick);
+            leave(m_lastTick + 1, false);
+        }
+        m_readyTime = 0.0f;
+        m_deploying = false;
+        m_undeployLeft = 0.0f;
+        m_canDeploy = false;
+        m_releaseLeft = 0.0f;
+        m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);     // the camera no longer holds it
+        m_airTime = 0.0f;
+        m_seen = false;
+    }
+    if (m_undeployLeft > 0.0f)
+        m_undeployLeft -= dt;
+    if (m_releaseLeft > 0.0f)
+        m_releaseLeft -= dt;
+    // A soldier lying still can read as not grounded for single ticks, differently on client and
+    // server. Only a gap longer than the grace time counts as airborne.
+    if (state.grounded && m_airTime > 0.0f                  // [TEMP] bipod ground log
+        && m_airTime <= g_bipodExperimental.groundGrace)
+        tempbipod::groundGap(state.tick, m_airTime, m_deploying);
+    m_airTime = state.grounded ? 0.0f : m_airTime + dt;
+    const bool airborne = m_airTime > g_bipodExperimental.groundGrace;
+    m_stateValid = false;
+    const float aimTurn = m_seen ? std::fabs(wrapDegrees(state.aimYaw - m_lastAimYaw)) : 0.0f;
+    m_lastAimYaw = state.aimYaw;
+    const bool poseChanged = m_seen && state.pose != m_lastPose;
+    m_seen = true;
+    m_lastTick = state.tick;
+    m_lastPose = state.pose;
+
+    IObject* const object = getObject();
+    IWeaponObject* const weapon = object
+        ? static_cast<IWeaponObject*>(object->queryInterface(IID_IWeaponObject))
+        : 0;
+    IPlayer* const player = weapon ? weapon->getPlayer() : 0;
+#if DEDICATED
+    // The state of the last tick; the other clients cannot compute it.
+    if (player && !player->getIsAIPlayer())
+    {
+        publishSettings(state.tick, *player);
+        publishBodyPose(state.tick, *player);
+    }
+#endif
+    // Bots do not deploy: their aiming does not know about the arc.
+    if (!player || player->getIsAIPlayer() || !state.soldier)
+    {
+        if (m_deployed)
+            leave(state.tick, false);
+        m_autoRedeploy = false;
+        m_deploying = false;
+        m_undeployLeft = 0.0f;
+        m_canDeploy = false;
+        updateAnimationMessage();
+        return;
+    }
+
+#if !DEDICATED
+    // Crouch hold: a bipod deployed crouched tells the client's input latch, which keeps "crouch
+    // held" on so the key can be released; a new crouch press ducks behind the support.
+    if (player == playerManager->getLocalHumanPlayer())
+    {
+        const bool holding = g_bipodExperimental.crouchHold && m_deployed
+            && m_deployPose == SoldierPose_Crouch;
+        bipodhold::setEnabled(g_bipodExperimental.crouchHold);
+        bipodhold::report(holding);
+        while (holding && bipodhold::takeDuckPress())
+        {
+            m_ducked = !m_ducked;
+            tempbipodlimit::crouchHold(state.tick, m_ducked ? "duck" : "unduck");  // [TEMP]
+        }
+    }
+#endif
+
+    const char* blocked = 0;
+    if (!state.onFoot)
+        blocked = "not on foot";
+    else if (state.sprinting)
+        blocked = "sprint";
+    else if (state.disturbed)
+        blocked = "move input";
+    else if (poseChanged || !state.poseSettled)
+        blocked = "pose change";
+    else if (state.pose != SoldierPose_Stand && state.pose != SoldierPose_Crouch
+             && state.pose != SoldierPose_Prone)
+        blocked = "pose";
+
+    if (m_deployed)
+    {
+        const float ease = snapTime();
+        m_snapBlend = ease > 0.0f ? clampTo(m_snapBlend + dt / ease, 0.0f, 1.0f) : 1.0f;
+        // Experimental duck: deployed standing, a crouch ducks behind the support and standing up
+        // again rests the weapon where it was.
+        if (bipodExperimentOn(&BipodExperimentalSettings::duck) && m_deployPose == SoldierPose_Stand
+            && state.onFoot && !state.sprinting && !state.disturbed
+            && (state.pose == SoldierPose_Stand || state.pose == SoldierPose_Crouch))
+        {
+            const bool ducked = state.pose != SoldierPose_Stand || !state.poseSettled || poseChanged;
+            if (m_ducked && !ducked)
+                m_snapBlend = 0.0f;             // ease back into the snap
+            if (ducked != m_ducked)
+                tempbipod::left(ducked ? "duck" : "unduck", state.tick);
+            m_ducked = ducked;
+            blocked = 0;
+        }
+        // Experimental turn: prone, pushing past the arc lifts the bipod.
+        const bool turned = !blocked && state.prone
+            && bipodExperimentOn(&BipodExperimentalSettings::turnRedeploy)
+            && state.tick - m_pushLastTick <= kTurnGapTicks
+            && m_pushLastTick - m_pushFirstTick >= g_bipodExperimental.turnPushTicks;
+        if (turned)
+            blocked = "turn";
+        if (!blocked)
+        {
+            const Vec3 moved = makeVec(state.position.x - m_soldierAt.x,
+                                       state.position.y - m_soldierAt.y,
+                                       state.position.z - m_soldierAt.z);
+            if (moved.x * moved.x + moved.y * moved.y + moved.z * moved.z > kMaxMove * kMaxMove)
+                blocked = "moved";
+            else if (!isSupportStillThere(state.soldier))
+                blocked = "support lost";
+        }
+        if (blocked)
+        {
+            tempbipod::left(blocked, state.tick);
+            leave(state.tick, true);
+            if (turned)
+            {
+                m_autoRedeploy = true;
+                m_autoTime = 0.0f;
+                m_stillTime = 0.0f;
+            }
+        }
+        updateAnimationMessage();
+        return;
+    }
+
+    m_tempBlocked = blocked ? blocked : airborne ? "not grounded" : 0;      // [TEMP] bipod press log
+    if (blocked || airborne)
+    {
+        if (m_deploying)
+            tempbipod::left(blocked ? blocked : "not grounded", state.tick);
+        m_readyTime = 0.0f;
+        m_deploying = false;
+        m_canDeploy = false;
+        m_autoRedeploy = false;
+        updateAnimationMessage();
+        return;
+    }
+    m_stateValid = true;
+    m_lastState = state;
+
+    // Experimental turn: once the view stops, deploy again where it looks now.
+    if (m_autoRedeploy && !m_deploying && m_undeployLeft <= 0.0f)
+    {
+        m_autoTime += dt;
+        m_stillTime = aimTurn < kStillDegrees ? m_stillTime + dt : 0.0f;
+        if (m_autoTime > kAutoWindow || !state.prone)
+        {
+            m_autoRedeploy = false;
+        }
+        else if (m_stillTime >= g_bipodExperimental.turnStillTime)
+        {
+            Vec3 rest;
+            float distance = 0.0f;
+            if (findSupport(state, rest, distance, true))
+                startDeploying(state.tick, true, "turn");
+            else
+                m_stillTime = 0.0f;
+        }
+    }
+
+#if !DEDICATED
+    // The HUD hint: probe now and then whether aiming here would deploy.
+    if (!m_deploying && m_undeployLeft <= 0.0f && player == playerManager->getLocalHumanPlayer()
+        && (state.tick - m_hintTick >= kHintTicks || state.tick < m_hintTick))
+    {
+        Vec3 spot;
+        float distance = 0.0f;
+        const bool could = m_canDeploy;                     // [TEMP] bipod hint log
+        m_canDeploy = findSupport(state, spot, distance, false);
+        if (m_canDeploy && !could)                          // [TEMP] bipod hint log
+            tempbipod::hint(object, state.tick, state.pose, state.view, spot);
+        m_hintTick = state.tick;
+    }
+#endif
+
+    // A deploy starts in onAimPress (or the turn redeploy above); here it only runs its time.
+    if (m_undeployLeft > 0.0f)
+    {
+        m_deploying = false;
+        m_readyTime = 0.0f;
+    }
+    else if (m_deploying)
+    {
+        if (!m_deployNoZoom && weapon->getZoom() < 1)
+        {
+            tempbipod::left("aim released", state.tick);
+            m_deploying = false;
+            m_readyTime = 0.0f;
+        }
+        else
+        {
+            m_readyTime += dt;
+            if (m_readyTime >= m_bipodTemplate->deployTime)
+            {
+                // Probe again: the aim may have moved during deployTime.
+                m_deploying = false;
+                m_readyTime = 0.0f;
+                Vec3 rest;
+                float distance = 0.0f;
+                const bool found = findSupport(state, rest, distance, true);
+                const char* const refusal = found ? deployWindowRefusal(state, rest) : 0;
+                if (refusal)
+                {
+                    tempbipod::refused(refusal, state.tick, state.pose,
+                                       makeVec(state.view.m[12], state.view.m[13],
+                                               state.view.m[14]));
+                }
+                else if (found)
+                {
+                    deploy(state, rest);
+                    tempbipod::deployed(object, state.tick, state.pose, state.view, rest,
+                                        m_baseYaw, m_basePitch, m_yawArc, distance);
+                }
+            }
+        }
+    }
+    updateAnimationMessage();
+}
+
+bool DefaultBipodComp::findSupport(const BipodSoldierState& state, Vec3& rest, float& distance,
+                                   bool log) const
+{
+    const Vec3 eye = makeVec(state.view.m[12], state.view.m[13], state.view.m[14]);
+    const float level = std::sqrt(state.view.m[8] * state.view.m[8]
+                                  + state.view.m[10] * state.view.m[10]);
+    const char* refused = 0;
+    if (-state.aimPitch > m_bipodTemplate->maxPitchUp)
+        refused = "aim too high";
+    else if (!(level > kMinViewLevel))
+        refused = "view too steep";
+    if (refused)
+    {
+        if (log)
+            tempbipod::refused(refused, state.tick, state.pose, eye);
+        return false;
+    }
+    const Vec3 forward = makeVec(state.view.m[8] / level, 0.0f, state.view.m[10] / level);
+    const Vec3 side = makeVec(forward.z, 0.0f, -forward.x);
+    // The clear space is checked along the aim when it points up (over a high ledge), else level:
+    // an aim down from the ground would run into it.
+    const Vec3 clear = state.view.m[9] > 0.0f
+        ? makeVec(state.view.m[8], state.view.m[9], state.view.m[10])
+        : forward;
+
+    if (!isRayClear(state.soldier, eye, offsetBy(makeVec(0.0f, 0.0f, 0.0f), clear,
+                                                  kOpeningLength)))
+    {
+        if (log)
+            tempbipod::refused("no opening ahead", state.tick, state.pose, eye);
+        return false;
+    }
+
+    // With a foot, the support must lie inside a ball around it. Without one, anywhere under the
+    // eye line.
+    const bool footed = m_bipodTemplate->pivotDistance > 0.0f;
+    const Vec3 offset = footOffset(
+        state.view, clampTo(pivotDistanceNow(), 0.0f, kMaxPivot),
+        clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight));
+    const Vec3 foot = makeVec(eye.x + offset.x, eye.y + offset.y, eye.z + offset.z);
+    const float radius = clampTo(m_bipodTemplate->footRadius, kMinRadius, kMaxRadius);
+    const int count = footed ? kBallCount : kDistanceCount;
+
+    const char* reason = "no surface";
+    for (int i = 0; i < count; ++i)
+    {
+        Vec3 above;                     // where the downward casts start
+        float castLength = kCastDown;
+        if (footed)
+        {
+            if (std::fabs(kBall[i]) >= radius)
+                continue;
+            const float half = std::sqrt(radius * radius - kBall[i] * kBall[i]);
+            above = offsetBy(foot, forward, kBall[i]);
+            above.y += half;
+            castLength = 2.0f * half;
+        }
+        else
+        {
+            above = offsetBy(eye, forward, kDistances[i]);
+        }
+        int found = 0;
+        float height = 0.0f;
+        for (int s = -1; s <= 1; ++s)
+        {
+            const Vec3 from = offsetBy(above, side, kWidth * static_cast<float>(s));
+            const Vec3 reach = makeVec(from.x - eye.x, from.y - eye.y, from.z - eye.z);
+            if (!isRayClear(state.soldier, eye, reach))
+                continue;
+            Vec3 point;
+            Vec3 normal;
+            if (!castRay(state.soldier, from, makeVec(0.0f, -castLength, 0.0f), point, normal))
+                continue;
+            if (normal.y < kMinNormalUp || (!footed && eye.y - point.y < kMinBelowEye))
+                continue;
+            ++found;
+            height += point.y;
+        }
+        if (found < 2)
+            continue;
+        const Vec3 candidate = makeVec(above.x, height / static_cast<float>(found), above.z);
+        const Vec3 muzzle = makeVec(candidate.x, candidate.y + kMuzzleLift, candidate.z);
+        if (!isRayClear(state.soldier, muzzle, offsetBy(makeVec(0.0f, 0.0f, 0.0f), clear,
+                                                         kMuzzleLength)))
+        {
+            reason = "muzzle blocked";
+            continue;
+        }
+        rest = candidate;
+        const float dx = candidate.x - eye.x;
+        const float dz = candidate.z - eye.z;
+        distance = std::sqrt(dx * dx + dz * dz);
+        return true;
+    }
+    if (log)
+        tempbipod::refused(reason, state.tick, state.pose, eye);
+    return false;
+}
+
+bool DefaultBipodComp::isSupportStillThere(IObject* soldier) const
+{
+    const Vec3 from = makeVec(m_rest.x, m_rest.y + kStayLift, m_rest.z);
+    Vec3 point;
+    Vec3 normal;
+    return castRay(soldier, from, makeVec(0.0f, -kStayCast, 0.0f), point, normal);
+}
+
+void DefaultBipodComp::deploy(const BipodSoldierState& state, const Vec3& rest)
+{
+    m_deployed = true;
+    m_deploying = false;
+    m_everDeployed = true;
+    m_deployTick = state.tick;
+    m_baseYaw = state.aimYaw;
+    m_basePitch = g_bipodExperimental.startLevel ? 0.0f : state.aimPitch;
+    m_yawArc = state.prone ? m_bipodTemplate->yawArcProne : m_bipodTemplate->yawArc;
+    m_pitchArc = m_bipodTemplate->pitchArc;
+    // The deploy was no higher than maxPitchUp, so the room upwards is never negative.
+    m_pitchUp = clampTo(m_bipodTemplate->maxPitchUp + state.aimPitch, 0.0f, m_pitchArc);
+    // The switches' limits: degrees from the base view (the level view with startLevel).
+    if (g_bipodExperimental.yawLimit >= 0.0f)
+        m_yawArc = g_bipodExperimental.yawLimit;
+    if (g_bipodExperimental.pitchDownLimit >= 0.0f)
+        m_pitchArc = g_bipodExperimental.pitchDownLimit;
+    if (g_bipodExperimental.pitchUpLimit >= 0.0f)
+        m_pitchUp = g_bipodExperimental.pitchUpLimit;
+    else if (g_bipodExperimental.startLevel)
+        m_pitchUp = clampTo(m_bipodTemplate->maxPitchUp, 0.0f, m_pitchArc);
+    m_soldierAt = state.position;
+    m_rest = rest;
+    m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
+    m_releaseLeft = 0.0f;
+    m_ducked = false;
+    m_deployPose = state.pose;
+    m_pushFirstTick = 0;
+    m_pushLastTick = -1000;
+    m_autoRedeploy = false;
+
+    computeSnap(state, rest);
+    tempbipod::snap(state.tick, m_snap);
+    tempbipod::switches(state.tick, g_bipodExperimental.sillSnap, snapTime(),
+                        g_bipodExperimental.groundGrace,
+                        staysDeployedAfterAds(*m_bipodTemplate), g_bipodExperimental.enabled);
+}
+
+// Sill snap: the bipod foot goes to the near edge of the support, or just onto its height when there
+// is no edge. Without it the experimental snap only raises or lowers the eye.
+void DefaultBipodComp::computeSnap(const BipodSoldierState& state, const Vec3& rest)
+{
+    m_snap = 0.0f;
+    m_snapForward = 0.0f;
+    m_snapBlend = 0.0f;
+    const bool sill = bipodExperimental().sillSnap;
+    const bool heightOnly = bipodExperimentOn(&BipodExperimentalSettings::snap);
+    if (!sill && !heightOnly)                       // [TEMP] bipod log: a deploy with the snap off
+        tempbipod::sill(state.tick, false, false, 0.0f, 0.0f, rest, rest, rest);
+    if (!(m_bipodTemplate->pivotDistance > 0.0f) || (!sill && !heightOnly))
+        return;
+
+    const float distance = clampTo(pivotDistanceNow(), 0.0f, kMaxPivot);
+    const float height = clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight);
+    const Vec3 offset = footOffset(state.view, distance, height);
+    const Vec3 foot = makeVec(state.view.m[12] + offset.x, state.view.m[13] + offset.y,
+                              state.view.m[14] + offset.z);
+    if (!sill)
+    {
+        const float limit = clampTo(bipodExperimental().snapMax, 0.0f, 0.3f);
+        m_snap = clampTo(rest.y - foot.y, -limit, limit);
+        tempbipod::sill(state.tick, false, false, 0.0f, m_snap, foot, rest, rest);   // [TEMP]
+        return;
+    }
+
+    // findSupport refused a view too steep to have a level direction.
+    const float level = std::sqrt(state.view.m[8] * state.view.m[8]
+                                  + state.view.m[10] * state.view.m[10]);
+    if (!(level > kMinViewLevel))
+        return;
+    const Vec3 forward = makeVec(state.view.m[8] / level, 0.0f, state.view.m[10] / level);
+    Vec3 target = rest;
+    Vec3 edge = rest;
+    const bool found = findNearEdge(state.soldier, rest, forward, edge);
+    if (found)
+    {
+        target = offsetBy(edge, forward, kEdgeInset);
+        m_snapForward = clampTo((target.x - foot.x) * forward.x + (target.z - foot.z) * forward.z,
+                                -kSillForward, kSillForward);
+    }
+    m_snap = clampTo(target.y - foot.y, -kSillUp, kSillUp);
+    tempbipod::sill(state.tick, true, found, m_snapForward, m_snap, foot, rest, edge);   // [TEMP]
+}
+
+void DefaultBipodComp::leave(int tick, bool undeploy)
+{
+    m_deployed = false;
+    m_deploying = false;
+    m_leaveTick = tick;
+    m_readyTime = 0.0f;
+    m_undeployLeft = undeploy ? clampTo(m_bipodTemplate->undeployTime, 0.0f, 5.0f) : 0.0f;
+    m_canDeploy = false;
+    m_ducked = false;
+    m_snap = 0.0f;
+    m_snapForward = 0.0f;
+    const float ease = snapTime();
+    if (undeploy && ease > 0.0f)
+    {
+        m_releaseShift = m_eyeShift;
+        m_releaseTime = ease;
+        m_releaseLeft = ease;
+    }
+    else
+    {
+        m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);     // what is left in the camera eases out
+        m_releaseLeft = 0.0f;
+    }
+}
+
+DefaultBipodCompTemplate::DefaultBipodCompTemplate()
+    : deviationModifier(0.8f)
+    , recoilModifier(0.4f)
+    , yawArc(45.0f)
+    , yawArcProne(30.0f)
+    , pitchArc(20.0f)
+    , deployTime(0.4f)
+    , pivotDistance(kPivotDistance)
+    , pivotHeight(kPivotHeight)
+    , footRadius(kFootRadius)
+    , maxPitchUp(kMaxPitchUp)
+    , startAds(true)
+    , stayDeployedAfterAds(false)
+    , undeployTime(kUndeployTime)
+    , snapTime(kSnapBlendTime)
+    , gunFootForward(kGunFootForward)
+    , gunFootDown(kGunFootDown)
+    , readyIcon(kReadyIcon)
+    , deployedIcon(kDeployedIcon)
+    , iconPosX(kIconPosX)
+    , iconPosY(kIconPosY)
+    , m_poseTemplate(0)
+    , m_refCount(1)
+{
+    if (anim::animationSystemTemplateManager)
+        m_poseTemplate = anim::animationSystemTemplateManager->load(kPoseAnimation);
+}
+
+DefaultBipodCompTemplate::~DefaultBipodCompTemplate()
+{
+    if (m_poseTemplate && anim::animationSystemTemplateManager)
+        anim::animationSystemTemplateManager->release(m_poseTemplate);
+}
+
+void DefaultBipodCompTemplate::addRef() { ++m_refCount; }
+int DefaultBipodCompTemplate::getRef() { return m_refCount; }
+
+int DefaultBipodCompTemplate::release()
+{
+    const int remaining = --m_refCount;
+    if (remaining == 0)
+        delete this;
+    return remaining;
+}
+
+void* DefaultBipodCompTemplate::queryInterface(unsigned int iid) const
+{
+    DefaultBipodCompTemplate* const self = const_cast<DefaultBipodCompTemplate*>(this);
+    if (iid == IID_IBase || iid == IID_IObjectTemplateComponent || iid == IID_IWeaponCompTemplate)
+        return static_cast<IWeaponCompTemplate*>(self);
+    if (iid == io::IID_IConsoleSaveable)
+        return static_cast<io::IConsoleSaveable*>(self);
+    return 0;
+}
+
+unsigned int DefaultBipodCompTemplate::getClassID() const
+{
+    return CID_DefaultBipodCompTemplate;
+}
+
+unsigned int DefaultBipodCompTemplate::getInterfaceID()
+{
+    return IID_IWeaponBipodCompTemplate;
+}
+
+IObjectComponent* DefaultBipodCompTemplate::createComponent()
+{
+    return new DefaultBipodComp(this);
+}
+
+void DefaultBipodCompTemplate::objectCreated(IObject*) {}
+void DefaultBipodCompTemplate::objectDestroyed(IObject*) {}
+void DefaultBipodCompTemplate::setTemplate(IObjectTemplate*) {}
+
+void* DefaultBipodCompTemplate::queryImplementation(unsigned int classId)
+{
+    return classId == CID_DefaultBipodCompTemplate ? this : 0;
+}
+
+// Writes the authored values back as console script.
+bool DefaultBipodCompTemplate::makeScript(io::IStream* stream)
+{
+    std::ostringstream script;
+    writeSetting(script, "deviationModifier", deviationModifier, 0.8f);
+    writeSetting(script, "recoilModifier", recoilModifier, 0.4f);
+    writeSetting(script, "yawArc", yawArc, 45.0f);
+    writeSetting(script, "yawArcProne", yawArcProne, 30.0f);
+    writeSetting(script, "pitchArc", pitchArc, 20.0f);
+    writeSetting(script, "deployTime", deployTime, 0.4f);
+    writeSetting(script, "pivotDistance", pivotDistance, kPivotDistance);
+    writeSetting(script, "pivotHeight", pivotHeight, kPivotHeight);
+    writeSetting(script, "footRadius", footRadius, kFootRadius);
+    writeSetting(script, "maxPitchUp", maxPitchUp, kMaxPitchUp);
+    writeSetting(script, "startAds", startAds, true);
+    writeSetting(script, "stayDeployedAfterAds", stayDeployedAfterAds, false);
+    writeSetting(script, "undeployTime", undeployTime, kUndeployTime);
+    writeSetting(script, "snapTime", snapTime, kSnapBlendTime);
+    writeSetting(script, "gunFootForward", gunFootForward, kGunFootForward);
+    writeSetting(script, "gunFootDown", gunFootDown, kGunFootDown);
+    writeSetting(script, "readyIcon", readyIcon, std::string(kReadyIcon));
+    writeSetting(script, "deployedIcon", deployedIcon, std::string(kDeployedIcon));
+    writeSetting(script, "iconPosX", iconPosX, kIconPosX);
+    writeSetting(script, "iconPosY", iconPosY, kIconPosY);
+
+    const std::string text = script.str();
+    return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();
+}
+
+} // namespace world
+} // namespace hfe
+} // namespace dice

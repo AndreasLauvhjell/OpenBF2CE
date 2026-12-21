@@ -1,6 +1,5 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details, real shots and finer axis steps). See
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and kill feed messages). See
-// OpenBF2Channel.h.
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details, real shots, finer axis steps,
+// kill feed, fly-by, suppression and the test-build settings messages). See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
 
@@ -10,6 +9,8 @@
 #include "../Main/PendingHitEffects.h"                 // the client's use of MSG_HIT_DETAILS
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../GameServer/KillfeedPolicy.h"              // [CHOSEN, not recovered] openbf2.sv.killfeed.*
+#include "../GameServer/ParachuteSettings.h"           // [CHOSEN, not recovered] openbf2.sv.parachute.*
+#include "../Objects/Game/Parachute.h"                 // clientSetParachuteCanopy
 #include "../../Core/EventManager.h"
 #include "../../Core/SimulationTickRate.h"             // the lead of the finer axis steps
 #include "../../Core/System.h"                         // the welcome timeout clock
@@ -19,6 +20,13 @@
 #include "../../Scene/Object/PlayerManager.h"
 #include "../Objects/Projectiles/RicochetSettings.h"   // [CHOSEN, not recovered] openbf2.sv.ricochet.*
 #include "../../Physics/FlyBySettings.h"               // [CHOSEN, not recovered] openbf2.sv.flyBy.radius
+#include "../../Animation/BoneAnimation/RagDollSettings.h"   // [CHOSEN, not recovered] openbf2.sv.ragdoll.*
+#include "../../Core/TempRagdollLog.h"                 // [TEMP] BF2_LOG_RAGDOLL
+#include "../GameServer/CovertReloadPolicy.h"          // [CHOSEN, not recovered] openbf2.sv.covertreloadshout*
+#include "../../Core/RecoilSettings.h"                  // [CHOSEN, not recovered] openbf2.sv.recoil.*
+#include "../../Core/DeviationVisibleSettings.h"        // [CHOSEN, not recovered] openbf2.sv.deviation.*
+#include "../../Core/TempDeviationLog.h"                // [TEMP] BF2_LOG_DEVIATION
+#include "../Objects/Weapons/FireComponents/FireRateOverrides.h"   // [CHOSEN, not recovered] openbf2.sv.fireRate
 
 #include <climits>
 #include <cstdio>
@@ -42,10 +50,20 @@ static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload")
 static_assert(sizeof(KillExplosion) == 8, "KillExplosion is an 8-byte wire payload");
 static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
 static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wire payload");
-static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
+static_assert(sizeof(ParachuteCanopy) == 4, "ParachuteCanopy is a 4-byte wire payload");
 static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
+static_assert(sizeof(ParachuteSettingsMessage) == 8, "ParachuteSettingsMessage is an 8-byte wire payload");
 static_assert(sizeof(RicochetSettingsMessage) == 8, "RicochetSettingsMessage is an 8-byte wire payload");
+static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
 static_assert(sizeof(RicochetSurfacesMessage) == 52, "RicochetSurfacesMessage is a 52-byte wire payload");
+static_assert(sizeof(RagdollSettingsMessage) == 8, "RagdollSettingsMessage is an 8-byte wire payload");
+static_assert(sizeof(CovertReloadSettingsMessage) == 8, "CovertReloadSettingsMessage is an 8-byte wire payload");
+static_assert(sizeof(RecoilSettingsMessage) == 4, "RecoilSettingsMessage is a 4-byte wire payload");
+static_assert(sizeof(DeviationVisibleSettingsMessage) == 20,
+              "DeviationVisibleSettingsMessage is a 20-byte wire payload");
+static_assert(sizeof(FireRateSetMessage) == 52, "FireRateSetMessage is a 52-byte wire payload");
+static_assert(sizeof(FireRateModeMessage) == 8, "FireRateModeMessage is an 8-byte wire payload");
+static_assert(anim::ragdoll_settings::SW_COUNT <= 32, "the ragdoll switches are 32 bits on the wire");
 
 namespace {
 
@@ -134,9 +152,14 @@ std::vector<VehicleDestroyed>& queuedVehicleDestroyed()
 }
 
 void sendKillfeedPolicy(int connectionId);
+void sendParachuteSettings(int connectionId);
 void sendRicochetSettings(int connectionId);
 void sendFlyBySettings(int connectionId);
 void sendRicochetSurfaces(int connectionId);
+void sendRagdollSettings(int connectionId);
+void sendCovertReloadSettings(int connectionId);
+void sendRecoilSettings(int connectionId);
+void sendDeviationSettings(int connectionId);
 
 void serverHandleHello(int connectionId, const void* payload)
 {
@@ -151,22 +174,104 @@ void serverHandleHello(int connectionId, const void* payload)
     peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     sendKillfeedPolicy(connectionId);   // [CHOSEN, not recovered] right after the welcome
+    sendParachuteSettings(connectionId);
     sendRicochetSettings(connectionId);
     sendFlyBySettings(connectionId);
     sendRicochetSurfaces(connectionId);
+    sendRagdollSettings(connectionId);
+    sendCovertReloadSettings(connectionId);
+    sendRecoilSettings(connectionId);
+    sendDeviationSettings(connectionId);
+    firerateoverrides::serverSendAll(connectionId);
 }
 
-// Sends the server's fly-by radius to one connection that announced CAP_FLYBY_SETTINGS.
-void sendFlyBySettings(int connectionId)
+void sendRagdollSettings(int connectionId)
 {
-    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_FLYBY_SETTINGS))
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_RAGDOLL_SETTINGS))
         return;
-    FlyBySettingsMessage message;
-    message.version  = kFlyBySettingsVersion;
-    message.radius   = static_cast<unsigned char>(flyby::serverRadius());
-    message.reserved = 0;
-    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_FLYBY_SETTINGS, false, &message,
-                                                       sizeof(FlyBySettingsMessage), 0.0f);
+    RagdollSettingsMessage message;
+    message.version  = kRagdollSettingsVersion;
+    std::memset(message.reserved, 0, sizeof(message.reserved));
+    message.switches = anim::ragdoll_settings::localMask();
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_RAGDOLL_SETTINGS, false, &message,
+                                                       sizeof(message), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// [CHOSEN, not recovered] Sends the visible deviation values to one CAP_DEVIATION_VISIBLE connection.
+void sendDeviationSettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_DEVIATION_VISIBLE))
+        return;
+    const deviation_visible::Values& values = deviation_visible::serverValue();
+    DeviationVisibleSettingsMessage message;
+    message.version        = kDeviationVisibleSettingsVersion;
+    message.visible        = values.visible ? 1 : 0;
+    message.holdRemovesAll = values.holdRemovesAll ? 1 : 0;
+    message.ratioPercent   = static_cast<unsigned char>(values.ratio * 100.0f + 0.5f);
+    message.maxSway        = values.maxSway;
+    message.swayScale      = values.swayScale;
+    message.kickScale      = values.kickScale;
+    message.kickSmooth     = values.kickSmooth;
+    tempdeviation::line("server sends conn=%d visible=%d maxSway=%.2f swayScale=%.2f kickScale=%.2f holdRemovesAll=%d toRecoilRatio=%.2f kickSmooth=%.3f", // [TEMP]
+                        connectionId, values.visible ? 1 : 0, values.maxSway, values.swayScale,
+                        values.kickScale, values.holdRemovesAll ? 1 : 0, values.ratio, values.kickSmooth);
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_DEVIATION_VISIBLE_SETTINGS, false,
+                                                       &message, sizeof(message), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// [CHOSEN, not recovered] Sends the recoil switch to one CAP_RECOIL_SETTINGS connection.
+void sendRecoilSettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_RECOIL_SETTINGS))
+        return;
+    RecoilSettingsMessage message;
+    message.version                = kRecoilSettingsVersion;
+    message.firstFrameKickRestored = recoil_settings::serverValue() ? 1 : 0;
+    message.reserved[0]            = 0;
+    message.reserved[1]            = 0;
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_RECOIL_SETTINGS, false, &message,
+                                                       sizeof(message), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// [CHOSEN, not recovered] Sends the covert reload shout values to one CAP_COVERT_RELOAD_SETTINGS connection.
+void sendCovertReloadSettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_COVERT_RELOAD_SETTINGS))
+        return;
+    const covert_reload::CovertReloadPolicy& policy = covert_reload::covertReloadPolicy();
+    CovertReloadSettingsMessage message;
+    message.version        = kCovertReloadSettingsVersion;
+    message.enabled        = policy.enabled ? 1 : 0;
+    message.minFriendlies  = static_cast<unsigned char>(policy.minFriendlies);
+    message.reserved       = 0;
+    message.friendlyRadius = static_cast<unsigned short>(policy.friendlyRadius);
+    message.reserved2      = 0;
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_COVERT_RELOAD_SETTINGS, false, &message,
+                                                       sizeof(message), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+    covert_reload::tempLog("[covert-reload] settings sent connection=%d enabled=%d radius=%d need=%d",
+                           connectionId, policy.enabled ? 1 : 0, policy.friendlyRadius,
+                           policy.minFriendlies);                                    // [TEMP]
+}
+
+void sendParachuteSettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_PARACHUTE_SETTINGS))
+        return;
+    ParachuteSettingsMessage message;
+    message.version        = kParachuteSettingsVersion;
+    message.deathAnimation = static_cast<unsigned char>(parachute_settings::deathAnimation());
+    message.stiffness      = static_cast<unsigned char>(parachute_settings::stiffness());
+    message.joint          = static_cast<unsigned char>(parachute_settings::joint());
+    message.headHang       = static_cast<unsigned char>(parachute_settings::headHang());
+    message.armStiffness   = static_cast<unsigned char>(parachute_settings::armStiffness());
+    message.legStiffness   = static_cast<unsigned char>(parachute_settings::legStiffness());
+    message.reach          = static_cast<unsigned char>(parachute_settings::reach());
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_PARACHUTE_SETTINGS, false, &message,
+                                                       sizeof(message), 0.0f);
     game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
 }
 
@@ -216,6 +321,20 @@ void sendRicochetSettings(int connectionId)
     message.reserved           = 0;
     PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_RICOCHET_SETTINGS, false, &message,
                                                        sizeof(RicochetSettingsMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// Sends the server's fly-by radius to one connection that announced CAP_FLYBY_SETTINGS.
+void sendFlyBySettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_FLYBY_SETTINGS))
+        return;
+    FlyBySettingsMessage message;
+    message.version  = kFlyBySettingsVersion;
+    message.radius   = static_cast<unsigned char>(flyby::serverRadius());
+    message.reserved = 0;
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_FLYBY_SETTINGS, false, &message,
+                                                       sizeof(FlyBySettingsMessage), 0.0f);
     game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
 }
 
@@ -342,14 +461,30 @@ public:
             clientHandleKillfeedPolicy(userData);
         else if (id == MSG_VEHICLE_DESTROYED)
             clientHandleVehicleDestroyed(userData);
-        else if (id == MSG_FLYBY_SETTINGS)
-            clientHandleFlyBySettings(userData);
+        else if (id == MSG_PARACHUTE_CANOPY)
+            clientHandleParachuteCanopy(userData);
         else if (id == MSG_SUPPRESSION)
             clientHandleSuppression(userData);
+        else if (id == MSG_PARACHUTE_SETTINGS)
+            clientHandleParachuteSettings(userData);
         else if (id == MSG_RICOCHET_SETTINGS)
             clientHandleRicochetSettings(userData);
+        else if (id == MSG_FLYBY_SETTINGS)
+            clientHandleFlyBySettings(userData);
         else if (id == MSG_RICOCHET_SURFACES)
             clientHandleRicochetSurfaces(userData);
+        else if (id == MSG_RAGDOLL_SETTINGS)
+            clientHandleRagdollSettings(userData);
+        else if (id == MSG_COVERT_RELOAD_SETTINGS)
+            clientHandleCovertReloadSettings(userData);
+        else if (id == MSG_RECOIL_SETTINGS)
+            clientHandleRecoilSettings(userData);
+        else if (id == MSG_DEVIATION_VISIBLE_SETTINGS)
+            clientHandleDeviationSettings(userData);
+        else if (id == MSG_FIRERATE_SET)
+            firerateoverrides::clientHandleSet(userData);
+        else if (id == MSG_FIRERATE_MODE)
+            firerateoverrides::clientHandleMode(userData);
     }
 };
 
@@ -425,8 +560,9 @@ unsigned int serverCapabilities()
     }
     if (net_tuning::realShots())
         caps |= CAP_REAL_SHOTS;
-    caps |= CAP_FLYBY_SETTINGS;
+    caps |= CAP_PARACHUTE_CANOPY;
     caps |= CAP_SUPPRESSION;
+    caps |= CAP_PARACHUTE_SETTINGS;
     caps |= CAP_RICOCHET_SETTINGS;
     if (g_fineAxisServer)
         caps |= CAP_FINE_AXIS;
@@ -437,7 +573,13 @@ unsigned int serverCapabilities()
     if (killfeed_policy::killfeedPolicy().vehicleExplosionShow)
         caps |= CAP_KILL_EXPLOSION;
     caps |= CAP_KILLFEED_POLICY;
+    caps |= CAP_FLYBY_SETTINGS;
     caps |= CAP_RICOCHET_SURFACES;
+    caps |= CAP_RAGDOLL_SETTINGS;
+    caps |= CAP_FIRERATE_SET | CAP_FIRERATE_MODE;
+    caps |= CAP_COVERT_RELOAD_SETTINGS;
+    caps |= CAP_RECOIL_SETTINGS;
+    caps |= CAP_DEVIATION_VISIBLE;
     return caps;
 }
 
@@ -560,12 +702,6 @@ void serverKillfeedPolicyChanged()
         sendKillfeedPolicy(it->first);
 }
 
-void serverFlyBySettingsChanged()
-{
-    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
-        sendFlyBySettings(it->first);
-}
-
 void sendSuppression(int connectionId, const SuppressionMessage& message)
 {
     if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_SUPPRESSION))
@@ -580,6 +716,29 @@ void serverRicochetSettingsChanged()
 {
     for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
         sendRicochetSettings(it->first);
+}
+
+void serverSendExtension(int connectionId, unsigned int capability, MessageType type, const void* payload,
+                         unsigned int size, int skipConnectionId)
+{
+    if (!game || !payload || size > 0x34)
+        return;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (connectionId >= 0 && it->first != connectionId)
+            continue;
+        if (it->first == skipConnectionId || !(it->second.capabilities & capability))
+            continue;
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, type, false, const_cast<void*>(payload),
+                                                           size, 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+    }
+}
+
+void serverFlyBySettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendFlyBySettings(it->first);
 }
 
 void serverRicochetSurfacesChanged()
@@ -683,7 +842,139 @@ void serverSendQueuedVehicleDestroyed()
     queue.clear();
 }
 
+void sendParachuteCanopy(int connectionId, unsigned short chuteNetworkId, float damageFraction)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_PARACHUTE_CANOPY))
+        return;
+    ParachuteCanopy message;
+    message.version        = kParachuteCanopyVersion;
+    const float clamped    = damageFraction < 0.0f ? 0.0f : (damageFraction > 1.0f ? 1.0f : damageFraction);
+    message.damage         = static_cast<unsigned char>(clamped * 255.0f);
+    message.chuteNetworkId = chuteNetworkId;
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_PARACHUTE_CANOPY, false, &message,
+                                                       sizeof(message), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+void serverParachuteSettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendParachuteSettings(it->first);
+}
+
+void serverRagdollSettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendRagdollSettings(it->first);
+}
+
+void serverRecoilSettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendRecoilSettings(it->first);
+}
+
+void serverDeviationSettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendDeviationSettings(it->first);
+}
+
+void serverCovertReloadSettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendCovertReloadSettings(it->first);
+}
+
 // ---- Client ----
+
+void clientHandleRagdollSettings(const void* payload)
+{
+    RagdollSettingsMessage message;
+    if (!payload)
+        return;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kRagdollSettingsVersion)
+        return;
+    anim::ragdoll_settings::setServerMask(message.switches);
+    tempragdoll::line("server switches=%05x", static_cast<unsigned int>(message.switches));   // [TEMP]
+}
+
+void clientHandleRecoilSettings(const void* payload)
+{
+    RecoilSettingsMessage message;
+    if (!payload)
+        return;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kRecoilSettingsVersion)
+        return;
+    recoil_settings::receiveServerValue(message.firstFrameKickRestored != 0);
+}
+
+void clientHandleDeviationSettings(const void* payload)
+{
+    DeviationVisibleSettingsMessage message;
+    if (!payload)
+        return;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kDeviationVisibleSettingsVersion)
+        return;
+    deviation_visible::Values values;
+    values.visible        = message.visible != 0;
+    values.holdRemovesAll = message.holdRemovesAll != 0;
+    values.maxSway        = message.maxSway;
+    values.swayScale      = message.swayScale;
+    values.kickScale      = message.kickScale;
+    values.kickSmooth     = message.kickSmooth;
+    values.ratio          = static_cast<float>(message.ratioPercent) * 0.01f;
+    deviation_visible::receiveServerValue(values);
+    tempdeviation::line("server visible=%d maxSway=%.2f swayScale=%.2f kickScale=%.2f holdRemovesAll=%d", // [TEMP]
+                        values.visible ? 1 : 0, values.maxSway, values.swayScale, values.kickScale,
+                        values.holdRemovesAll ? 1 : 0);
+}
+
+void clientHandleCovertReloadSettings(const void* payload)
+{
+    CovertReloadSettingsMessage message;
+    if (!payload)
+        return;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kCovertReloadSettingsVersion)
+        return;
+    covert_reload::receiveServerPolicy(message.enabled != 0, message.friendlyRadius, message.minFriendlies);
+    covert_reload::tempLog("[covert-reload-client] settings received enabled=%d radius=%d need=%d",
+                           static_cast<int>(message.enabled), static_cast<int>(message.friendlyRadius),
+                           static_cast<int>(message.minFriendlies));                 // [TEMP]
+}
+
+// The values are written directly, not through the setters: those are the server's console side.
+void clientHandleParachuteSettings(const void* payload)
+{
+    ParachuteSettingsMessage message;
+    if (!payload)
+        return;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kParachuteSettingsVersion)
+        return;
+    parachute_settings::deathAnimation() = message.deathAnimation != 0 ? 1 : 0;
+    parachute_settings::stiffness() = message.stiffness > 200 ? 200 : message.stiffness;
+    parachute_settings::joint() = message.joint != 0 ? 1 : 0;
+    parachute_settings::headHang() = message.headHang > 90 ? 90 : message.headHang;
+    parachute_settings::armStiffness() = message.armStiffness > 200 ? 200 : message.armStiffness;
+    parachute_settings::legStiffness() = message.legStiffness > 200 ? 200 : message.legStiffness;
+    parachute_settings::reach() = message.reach != 0 ? 1 : 0;
+}
+
+void clientHandleParachuteCanopy(const void* payload)
+{
+    ParachuteCanopy message;
+    if (!payload)
+        return;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kParachuteCanopyVersion)
+        return;
+    world::clientSetParachuteCanopy(message.chuteNetworkId, static_cast<float>(message.damage) / 255.0f);
+}
 
 void clientRegisterListener()
 {
@@ -707,14 +998,16 @@ void clientSendHello()
     c.serverCaps     = 0;
     c.fineRule       = kRetailRule;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS
-                                          | CAP_REAL_SHOTS | CAP_FINE_AXIS | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE
-                                          | CAP_KILLFEED_POLICY | CAP_VEHICLE_DESTROYED
-                                          | CAP_FLYBY_SETTINGS
-                                          | CAP_SUPPRESSION
-                                          | CAP_RICOCHET_SETTINGS
-                                          | CAP_RICOCHET_SURFACES
-                                          | CAP_KILL_EXPLOSION, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO,
+                  CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS | CAP_REAL_SHOTS
+                      | CAP_FINE_AXIS
+                      | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY
+                      | CAP_VEHICLE_DESTROYED | CAP_SUPPRESSION | CAP_PARACHUTE_CANOPY
+                      | CAP_PARACHUTE_SETTINGS | CAP_RICOCHET_SETTINGS
+                      | CAP_FLYBY_SETTINGS | CAP_RICOCHET_SURFACES | CAP_RAGDOLL_SETTINGS
+                      | CAP_FIRERATE_SET | CAP_FIRERATE_MODE | CAP_KILL_EXPLOSION
+                      | CAP_COVERT_RELOAD_SETTINGS | CAP_RECOIL_SETTINGS
+                      | CAP_DEVIATION_VISIBLE, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -981,17 +1274,6 @@ bool clientKillfeedPolicy(KillfeedPolicyMessage& out)
     return true;
 }
 
-void clientHandleFlyBySettings(const void* payload)
-{
-    if (!payload)
-        return;
-    FlyBySettingsMessage message;
-    std::memcpy(&message, payload, sizeof(message));
-    if (message.version != kFlyBySettingsVersion)
-        return;                                       // unknown layout: ignored
-    flyby::receiveServerRadius(message.radius);       // clamped there
-}
-
 namespace {
 // The latest suppression meter not yet taken; only the newest one matters.
 struct StoredSuppression
@@ -1042,6 +1324,17 @@ void clientHandleRicochetSettings(const void* payload)
                                          message.speedLossPerDegree * 0.01f, message.extraDrag);
 }
 
+void clientHandleFlyBySettings(const void* payload)
+{
+    if (!payload)
+        return;
+    FlyBySettingsMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kFlyBySettingsVersion)
+        return;                                       // unknown layout: ignored
+    flyby::receiveServerRadius(message.radius);       // clamped there
+}
+
 void clientHandleRicochetSurfaces(const void* payload)
 {
     if (!payload)
@@ -1076,9 +1369,14 @@ void clientReset()
     storedKillExplosions().clear();
     storedVehicleDestroyed().clear();
     storedKillfeedPolicy().present = false;
-    flyby::forgetServerRadius();
     storedSuppression().fresh = false;
     ricochet_settings::forgetServerRule();
+    anim::ragdoll_settings::forgetServerMask();
+    covert_reload::forgetServerPolicy();
+    recoil_settings::forgetServerValue();
+    deviation_visible::forgetServerValue();
+    flyby::forgetServerRadius();
+    firerateoverrides::clientReset();
 }
 
 ClientHandshakeState clientState()

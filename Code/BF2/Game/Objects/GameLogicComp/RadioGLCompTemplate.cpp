@@ -102,6 +102,10 @@ std::string RadioGLCompTemplate::getRepairedMessage()                { return m_
 void        RadioGLCompTemplate::setSpottedMessage(std::string v)    { m_spottedMessage = v; }
 std::string RadioGLCompTemplate::getSpottedMessage()                 { return m_spottedMessage; }
 
+// [CHOSEN, not recovered] "ObjectTemplate.Radio.reloadMessage".
+void        RadioGLCompTemplate::setReloadMessage(std::string v)      { m_reloadMessage = v; }
+std::string RadioGLCompTemplate::getReloadMessage() const             { return m_reloadMessage; }
+
 // no quotes or escaping; empty messages are omitted.
 bool RadioGLCompTemplate::makeScript(io::IStream* stream)
 {
@@ -111,6 +115,7 @@ bool RadioGLCompTemplate::makeScript(io::IStream* stream)
     if (!m_destroyedMessage.empty()) out << "ObjectTemplate.Radio.destroyedMessage " << m_destroyedMessage << std::endl;
     if (!m_repairedMessage.empty()) out << "ObjectTemplate.Radio.repairedMessage " << m_repairedMessage << std::endl;
     if (!m_spottedMessage.empty()) out << "ObjectTemplate.Radio.spottedMessage " << m_spottedMessage << std::endl;
+    if (!m_reloadMessage.empty()) out << "ObjectTemplate.Radio.reloadMessage " << m_reloadMessage << std::endl;
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }

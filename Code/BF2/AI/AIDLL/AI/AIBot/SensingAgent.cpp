@@ -4,6 +4,7 @@
 #include "../../../../Platform/X87Compat.h"
 #include "../AIUtils/LibraryArgumentArithmetic.h"
 #include "../AIUtils/EventArithmetic.h"
+#include "BotLookLog.h"   // [TEMP] openbf2.sv.ai.bot.lookLog
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x1BF770, __tcf_0 0x1BF7D0, _GLOBAL__I 0x1BF800).
@@ -502,6 +503,7 @@ void SensingAgent::update()
         direction.y = current->getTransformation().m[9];
         direction.z = m_moveDirection.y;
         createDirPlan(direction, pattern);
+        looklog::decidedDirection(m_bot);   // [TEMP] look log: read only
         return;
     }
 
@@ -528,6 +530,7 @@ void SensingAgent::update()
     checkForPlanInvalidation(quadrant, turnedAway);
     if (m_flag140 == true)
         createPlan(pattern, quadrant);
+    looklog::decided(m_bot, this, quadrant.quadrant);   // [TEMP] look log: read only
     clearInformation();
 }
 
@@ -1152,6 +1155,79 @@ void SensingAgent::drawSensingAgentDebugStuff()
         const Vec3 end = { position.x + direction.x, position.y + direction.y, position.z + direction.z };
         static_cast<IDPStaticCreator*>(CommonSingletonServer::m_iDPStaticCreator)
             ->createStaticLine(0.1f, 0x550000, position, end, 0.1f);
+    }
+}
+
+// [TEMP] [CHOSEN, not recovered] the sums of evaluateSensedObjects, evaluateFireObjects and
+// getQuadrantWeights again, kept apart by source. Writes nothing in the agent and draws no random
+// number (evaluateFireObjects' re-plan flags are left alone). [RETIRE-WHEN: bot-look-cause-found]
+void SensingAgent::lookLogBreakdown(float (&parts)[8][6], int& enemiesSeen) const
+{
+    enemiesSeen = 0;
+    for (int q = 0; q < 8; ++q)
+    {
+        for (int c = 0; c < 6; ++c)
+            parts[q][c] = 0.0f;
+        if (q < static_cast<int>(m_quadrantWeights.size()))
+            parts[q][0] = m_quadrantWeights[q];
+    }
+    if (!m_senses)
+        return;
+    const int side = m_bot->getSide();
+    const std::map<unsigned int, SensedObject*>& sensed = m_senses->getSensedObjects();
+    for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
+    {
+        SensedObject* const object = it->second;
+        Information* const info = informationManager->getInformation(object->m_handle);
+        if (!info)
+            continue;
+        IPIPhysical* const physical = info->getPhysical();
+        if (physical && !(0.0f < physical->getHealth()))
+            continue;
+        float weight = 0.0f;
+        const unsigned int flags = object->m_flags;
+        if ((flags & SensedObject::SENSE_SEEN) == 0)
+        {
+            if (flags & SensedObject::SENSE_HEARD)
+                weight = 0.3f;
+            if (flags & 0x20)
+                weight = weight + 0.25f;
+        }
+        else if (flags & SensedObject::SENSE_INDIRECT)
+        {
+            if ((flags & 0x20) || (flags & SensedObject::SENSE_HEARD))
+                weight = weight + 0.25f;
+        }
+        else
+        {
+            weight = 0.5f;
+        }
+        const int component = info->getSide() == side ? 2 : info->getSide() == 0 ? 3 : 1;
+        if (component == 1 && (flags & SensedObject::SENSE_SEEN) && !(flags & SensedObject::SENSE_INDIRECT))
+            ++enemiesSeen;
+        int quadrants[2];
+        if (!computeQuadrantsFromPosition(info->getPosition(), quadrants))
+            continue;
+        weight *= info->getSecurity();
+        for (int k = 0; k < 2; ++k)
+            parts[quadrants[k]][component] += weight;
+    }
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    std::list<BotSenses::FireEntry>* const fire = m_senses->getIncommingFire();
+    for (std::list<BotSenses::FireEntry>::iterator it = fire->begin(); it != fire->end(); ++it)
+    {
+        Information* const info = informationManager->getInformation(it->second);
+        if (!info)
+            continue;
+        FireObject* const shot = it->first;
+        const bool own = info->getSide() == side;
+        const float weight = own ? 0.5f : now - shot->getTime() < 5.0 ? 0.7f : 0.5f;
+        const Vec3 position = own ? Vec3(shot->getTarget()) : Vec3(info->getPosition());
+        int quadrants[2];
+        if (!computeQuadrantsFromPosition(position, quadrants))
+            continue;
+        for (int k = 0; k < 2; ++k)
+            parts[quadrants[k]][own ? 4 : 5] += weight * info->getSecurity();
     }
 }
 

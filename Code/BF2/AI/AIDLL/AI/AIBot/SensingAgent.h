@@ -105,6 +105,19 @@ public:
     // [INFERRED] inline accessors for the fields the BAP actions read and write in place
     // (ai-w1-c-actions request; ELF 0x1D3F00, 0x1D5660).
     const Vec2& getMoveDirection() const { return m_moveDirection; }
+    // [TEMP] [CHOSEN, not recovered] read-only views for the spin log (BotSpinLog.cpp).
+    // [RETIRE-WHEN: bot-spin-cause-found]
+    int spinLogFocusQuadrant() const { return m_int24; }
+    unsigned int spinLogPlanTarget() const { return m_planTarget60; }
+    float spinLogPlanWeight() const { return m_planWeight; }
+    bool spinLogQuadrantPlan() const { return m_flag148; }
+    float spinLogCurrentPeriod() const { return m_currentPeriod; }
+    // [TEMP] [CHOSEN, not recovered] read only, for the look-weight log (BotLookLog.cpp).
+    // [RETIRE-WHEN: bot-look-cause-found]. `parts` gets, per quadrant, what getQuadrantWeights would add up:
+    // 0 time urgency, 1 sensed enemy, 2 sensed friend, 3 sensed neutral, 4 own side's shots (where they
+    // land), 5 enemy shooters. `enemiesSeen` counts enemy objects in direct sight.
+    void lookLogBreakdown(float (&parts)[8][6], int& enemiesSeen) const;
+    bool lookLogOverride() const { return m_flag122; }
     void setMoveDirection(const Vec2& direction) { m_moveDirection = direction; }
     const Vec3& getSprintFocus() const { return m_sprintFocus; }
     void setSprintFocus(const Vec3& point) { m_sprintFocus = point; }

@@ -29,6 +29,8 @@
 #include "../IO/File/FileManager.h"
 #include "../IO/Console/Console.h"
 #include "../IO/Input/Input.h"
+#include "../Core/ConsoleObjectMacro.h"     // [CHOSEN, not recovered] openbf2.menuFitMovie
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 
@@ -406,9 +408,11 @@ BF2Console* MainMenuLogic::getConsole() const { return m_console; }
 // viewport, the scales cached, and the host's +0x2C8 flag raised.
 void MainMenuLogic::scaleMovie(unsigned int width, unsigned int height)
 {
-    const auto viewport = ui::MenuViewport::fit(width, height);
     const int movieWidth = m_player->getMovieWidth();
     const int movieHeight = m_player->getMovieHeight();
+    // [CHOSEN, not recovered] openbf2.menuFitMovie: fit this movie's own aspect (MenuViewport.h).
+    ui::publishMenuMovie(movieWidth, movieHeight, width, height);
+    const auto viewport = ui::MenuViewport::fit(width, height);
     if (!viewport.width || !viewport.height || movieWidth <= 0 || movieHeight <= 0)
         return;
     m_player->setScale(float(viewport.width) / movieWidth, float(viewport.height) / movieHeight);
@@ -478,6 +482,43 @@ void MainMenuLogic::onMouseDoubleClick()
     m_mouseButtonState = 2;
 }
 void MainMenuLogic::nullsub60() {}                                            // nullsub_2
+
+// [CHOSEN, not recovered] openbf2.menuFitMovie <0|1>: the per-mod menu viewport switch
+// (MenuViewport.h). A mod enables it in its Init.con, which runs before the first menu opens;
+// off keeps the centered 4:3 rectangle for every movie.
+namespace {
+bool s_menuFitMovie = false;
+const char* const kMenuViewportConsoleTag = "openbf2.menuViewport";
+void setMenuFitMovie(int enabled)
+{
+    s_menuFitMovie = enabled != 0;
+    std::fprintf(stderr, "[menu] openbf2.menuFitMovie %d\n", s_menuFitMovie ? 1 : 0);
+    std::fflush(stderr);
+}
+} // namespace
+
+namespace ui {
+bool menuFitMovie() { return s_menuFitMovie; }
+
+void publishMenuMovie(int movieWidth, int movieHeight, unsigned, unsigned)
+{
+    // Fonts loaded before this publish are refitted by DifFont itself when they next draw
+    // (GeomMisc/FontSystem/SwiffFont.cpp, DifFont::refitToMenu); nothing is posted from here.
+    if (s_menuFitMovie && movieWidth > 0 && movieHeight > 0)
+        MenuViewport::setMovieAspect(unsigned(movieWidth), unsigned(movieHeight));
+    else
+        MenuViewport::setMovieAspect(0, 0);
+}
+}
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_METHOD_1(menuFitMovie, setMenuFitMovie, int, kMenuViewportConsoleTag)
+
+// Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp), client images only.
+ConsoleObjectList& menuViewportConsoleObjects()
+{
+    return consoleBindingList(kMenuViewportConsoleTag);
+}
 
 } }
 #endif

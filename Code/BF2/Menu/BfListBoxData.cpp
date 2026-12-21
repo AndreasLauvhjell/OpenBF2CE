@@ -10,6 +10,9 @@
 #include "BfNewListBoxNode.h"
 #if !DEDICATED
 #include "HudCanvasAnchor.h"     // [CHOSEN, not recovered] widescreen chat width
+#if __has_include("../Core/TempLog.h")
+#include "../Core/TempLog.h"  // [TEMP] openbf2.debug.log switch
+#endif
 #include "../External/BFMeme/TypeDescriptor.h"
 #include "../External/BFMeme/Stream.h"
 #include "../External/BFMeme/Action.h"
@@ -751,7 +754,27 @@ int BfListBoxData::getAvailableWidth(int index, int alignment)
 {
     // [CHOSEN, not recovered] widescreen chat width (HudCanvasAnchor.h): column 1 is the chat text
     if (const int wide = hfe::hud::hudChatTextWidth(this))
-        if (index == 1) return wide;
+        if (index == 1) {
+            // [TEMP] [CHOSEN, not recovered] chat width: the list node's own width at wrap time,
+            // logged when it changes. [RETIRE-WHEN: chat-width-verified] never committed upstream.
+            static float lastWidth = -1.0f;
+            static int lines = 0;
+#if __has_include("../Core/TempLog.h")
+            const bool enabled = hfe::templog::enabled();
+#else
+            const bool enabled = true;
+#endif
+            if (enabled && lines < 30 && m_node->m_width != lastWidth) {
+                lastWidth = m_node->m_width;
+                ++lines;
+                const int textStart = m_columns.size() > 1 && m_columns[1] ? m_columns[1]->width : -1;
+                const int nextStart = m_columns.size() > 2 && m_columns[2] ? m_columns[2]->width : -1;
+                std::fprintf(stderr, "[TEMP chatwidth] node width %.1f, columns %d / %d, own limit "
+                             "replaced by %d\n", m_node->m_width, textStart, nextStart, wide);
+                std::fflush(stderr);
+            }
+            return wide;
+        }
     const int left = m_node->m_border ? m_node->m_left : 0;
     const int right = m_node->m_border ? m_node->m_right : 0;
     const int total = truncateListWidth(std::floor(m_node->m_width) - right);

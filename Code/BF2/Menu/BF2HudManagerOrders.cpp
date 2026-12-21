@@ -197,7 +197,7 @@ void BF2HudManager::respondToRequest(bool accepted, int /*squad*/, int orderType
     }
     // The passed squad is unused. Retail reloads the map's selected squad and
     // request fields while iterating every squad, including squad zero.
-    for (int squad = 0; squad < 10; ++squad) {
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
         if (squad != hudMap->m_selectedRequestSquad) {
             if (executed && accepted) {
                 ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(player->getTeam(), squad);
@@ -288,7 +288,7 @@ void BF2HudManager::sendOrder(int type, bool useMap)
         // The event payload reuses the comparison vector's stack storage. Its
         // middle word starts as -4000's bits and survives synchronous callbacks.
         std::uint32_t notification[3] = {0xC57A0000u, 0xC57A0000u, 0xC57A0000u};
-        for (int squad = 1; squad < 10; ++squad) {
+        for (int squad = 1; squad <= player_limits::MaxSquadCount; ++squad) {
             if (m_field13c->isSquadSelected(squad)
                 && world::playerManager->getNrOfPlayersInSquad(player->getTeam(), squad) > 0) {
                 m_order.flag2C = false;

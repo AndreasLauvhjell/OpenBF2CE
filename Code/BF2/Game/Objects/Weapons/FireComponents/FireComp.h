@@ -298,6 +298,18 @@ public:
     virtual void setFireAtTick(unsigned int);
     virtual unsigned int getFireAtTick() const;
     virtual void setFireStartDelay(bool);
+
+    // [CHOSEN, not recovered] The selected entry of the template's fire-rate list. Retail keeps only
+    // the mode value, so a list with the same mode twice cannot tell the entries apart.
+    int  getFireRateIndex() const { return m_fireRateIndex; }
+    // Selects list entry `index` (and its mode). Out of range: ignored.
+    void setFireRateIndex(int index);
+    // The rate of the selected entry: its own rate, else the template's roundsPerMinute.
+    int  currentRoundsPerMinute() const;
+    // [CHOSEN, not recovered] The firearm that owns this component (firearm() below), for the
+    // fire-rate overrides and openbf2.stats.fireRate (FireRateOverrides.h).
+    GenericFireArm* ownerFireArm() const { return firearm(); }
+    const FireCompTemplate* fireCompTemplate() const { return m_template; }
     virtual bool getFireStartDelay() const;
     virtual bool ownsProjectile(IObject*) const;
     virtual bool releaseProjectile(IObject*);
@@ -365,6 +377,9 @@ protected:
     // WorldPref tick stamp.  The setter ignores its pointer argument and clears the stamp.
     unsigned int m_currentProjectile;
     FireState m_fireState;
+
+    // [CHOSEN, not recovered] Appended after the retail members: the selected fire-rate list entry.
+    int m_fireRateIndex;
 
     // WeaponComp::m_initObject is the firearm pointer at runtime; this named helper avoids
     // hard-coded offsets in derived source while preserving the two-pointer WeaponComp contract.

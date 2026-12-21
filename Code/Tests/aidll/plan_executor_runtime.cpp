@@ -225,6 +225,13 @@ IBFTimer::~IBFTimer() {}
 IAIGameEffector::IAIGameEffector() {}
 IAIGameEffector::~IAIGameEffector() {}
 IAIPlayer::~IAIPlayer() {}
+// [TEMP] The ladder test (BotLadderTest.cpp) stays off in this fixture.
+namespace laddertest {
+bool drive(Bot*) { return false; }
+bool isDriving(unsigned int) { return false; }
+void noteInactive(Bot*) {}
+void noteStuckRespawn(Bot*) {}
+}
 IPIMobile::~IPIMobile() {}
 int IPIMobile::getType() { unexpected("IPIMobile::getType"); }
 void IPIMobile::setTime() { unexpected("IPIMobile::setTime"); }

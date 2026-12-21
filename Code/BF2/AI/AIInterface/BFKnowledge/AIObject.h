@@ -39,6 +39,9 @@ public:
     virtual IAIObjectPlugIn* getPlugIn(IAIObjectFlags which) const;   // +0x78
     virtual void borrowArmament(IAIObject* from);               // +0x7C
     virtual void resetArmament();                               // +0x80
+    // [CHOSEN, not recovered] Deletes the object's own armament plug-in. For porthole seats,
+    // before any information is created from it: they borrow the occupant's armament instead.
+    void removeOwnArmament();
     virtual IAIObjectArmament* getArmament() const;             // +0x84
     virtual IAIObjectControlInfo* getControlInfo() const;       // +0x88
     virtual IAIObjectCover* getCover() const;                   // +0x8C

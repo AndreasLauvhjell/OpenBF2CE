@@ -56,6 +56,10 @@ extern void*  g_renderQueues;   // RenderQueues.cpp - dword_1023E408, the Ra sha
 
 namespace dice { namespace hfe { namespace geom {
 
+// [TEMP] [CHOSEN, not recovered] PiP scope: cells whose far-tree stream updateCell rebuilt, read and
+// reset by RendDX9/BF2Render.cpp for the [TEMP pipScope] tree line.
+int g_overGrowthCellRebuilds = 0;
+
 
 // The vegetation records (OverGrowth.h / OverGrowthCell.h): instance 0x60, patch 0x98 and cell 0x2AC
 // bytes in the PE. Instance transforms, spacing and generation flags feed patch coverage and cell
@@ -906,6 +910,8 @@ unsigned int OverGrowth::sampleDensity(float x, float z)
     return m_densityMap[width * iz + ix];
 }
 
+extern int g_forceLodOvergrowth;   // OverGrowthConsole.cpp, [CHOSEN, not recovered]
+
 // +0x1C, PE 0x100C9450, 350 B, read in full. Unloaded (empty path, size +0x9C) does nothing. Otherwise the
 // base grid pass (1015EEB0), then - enabled and with patches - the near pass: the close distance
 // +0xC4 = ((view zoom * +0xF4) * +0xC8) * +0x24 (zoom x quality x closeDistPercentage x view distance), and
@@ -924,6 +930,12 @@ void OverGrowth::updateCells(IRenderView* view)
         return;
     m_closeDistance = view->getZoom() * m_qualityScale * m_closeDistPercentage
                       * m_viewDistance;                                           // vslot +0x28
+    // [CHOSEN, not recovered] openbf2.renderer.forceLodOvergrowth: 0 = the full model out to the far
+    // plane, 1 = the LOD model everywhere (only inside a tree's own cull radius is it still full).
+    if (g_forceLodOvergrowth == 0)
+        m_closeDistance = view->getFarPlane();                                    // vslot +0x3C
+    else if (g_forceLodOvergrowth > 0)
+        m_closeDistance = 0.0f;
     for (int z = 0; z < m_gridSize; ++z)
     {
         for (int x = 0; x < m_gridSize; ++x)
@@ -1063,6 +1075,7 @@ void OverGrowth::updateCell(OverGrowthCell* cell, OverGrowthInstanceVector* inst
     cell->empty = nowEmpty;
     if (!changed && (!modified || (nowEmpty && wasEmpty)))
         return;
+    ++g_overGrowthCellRebuilds;                                                   // [TEMP] PiP scope
 
     // the cell's patch, re-derived; its bounds copied member-wise (the inlined 100AE1F0).
     const int patchCountX = m_patchCountX;

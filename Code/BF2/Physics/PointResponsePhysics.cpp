@@ -2,6 +2,7 @@
 
 #include "PointResponsePhysics.h"
 #include "MomentArithmetic.h"
+#include "CanopyPassHook.h"                           // [CHOSEN] parachute canopy hits
 
 #include <math.h>
 #include <float.h>
@@ -22,10 +23,15 @@
 #include "../Scene/Object/ObjectUtil.h"
 #include "HeightmapCluster.h"                         // intersectRayInWorldCoords / getWaterLevelInWorldCoords
 #include "IPhysicsNode.h"
+#include "../Core/TempGunnerHitLog.h"                  // [TEMP] gunner hitbox log
+#include "../Core/System.h"                            // [TEMP] gunner hitbox log: WorldPref::getTickCount
+#include "../Game/IGameLogic.h"                        // [TEMP] gunner hitbox log: server or client
 
 namespace dice {
 namespace hfe {
 namespace world {
+
+CanopyPassHook g_canopyPassHook = 0;                 // [CHOSEN, not recovered] see CanopyPassHook.h
 
 extern IBase* heightmapCluster;                       // ds:0x8ABAF24 - Core/Globals.cpp
 IPlayer* projectileOwner(void* projectile);            // typed IProjectileObject seam in GenericProjectile.cpp
@@ -125,6 +131,8 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
     ++collisionStatsData->unknown08;
 
     bool hit;
+    bool tempRewound = false;                        // [TEMP] gunner hitbox log
+    Vec3 tempTested = {0.0f, 0.0f, 0.0f};            // [TEMP] gunner hitbox log: tested position
     IPhysicsNode* const otherNode = static_cast<IPhysicsNode*>(L::physicsNode(other));
     if (LatencyCompensation::m_isEnabled && otherNode && otherNode->hasLatencyCompensation())
     {
@@ -133,6 +141,8 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
         if (projectile)
             latency = LatencyCompensation::getLatency(projectileOwner(projectile));
         const Mat4& transform = otherNode->getLatencyCompensatedTransformation(latency, 0);
+        tempRewound = true;                          // [TEMP] gunner hitbox log
+        tempTested.x = transform.m[12]; tempTested.y = transform.m[13]; tempTested.z = transform.m[14];
         Mat4 inverse = Mat4::getIdentity();
         inverse.setInverse(transform);
         hit = mesh->getDistance(0, false, transform, inverse, start, sweep, normal, position,
@@ -142,8 +152,39 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
     {
         const Mat4& inverse = other->getInvAbsoluteTransformation();
         const Mat4& transform = other->getAbsoluteTransformation();
+        tempTested.x = transform.m[12]; tempTested.y = transform.m[13]; tempTested.z = transform.m[14];
         hit = mesh->getDistance(0, false, transform, inverse, start, sweep, normal, position,
                                 planeDistance, along, &material, faceInfo, true, false);
+    }
+
+    // [TEMP] [CHOSEN, not recovered] gunner hitbox log: every mesh part of a vehicle with a seated
+    // soldier near this projectile segment. [RETIRE-WHEN: gunner-hitbox-diagnosed]
+    if (tempgunnerhit::on() && object->queryInterface(IID_IProjectileObject))
+    {
+        IObject* const seated = tempgunnerhit::seatedSoldierOnVehicleNear(other, start, end);
+        if (seated)
+        {
+            void* const projectile = object->queryInterface(IID_IProjectileObject);
+            IPlayer* const owner = projectileOwner(projectile);
+            const Vec3& live = other->getAbsolutePosition();
+            const float length = sqrtf(sweep.x * sweep.x + sweep.y * sweep.y + sweep.z * sweep.z);
+            const float dx = position.x - start.x, dy = position.y - start.y, dz = position.z - start.z;
+            tempgunnerhit::write(
+                "%s part tick=%d proj=%u projName=%s owner=%d latency=%.3f part=%s partId=%u "
+                "groups=%u rewound=%d hit=%d fromStart=%.3f segLength=%.3f along=%.3f plane=%.3f "
+                "material=%d pos=%.3f,%.3f,%.3f partLive=%.3f,%.3f,%.3f partTested=%.3f,%.3f,%.3f "
+                "segStart=%.3f,%.3f,%.3f segEnd=%.3f,%.3f,%.3f seated=%u",
+                tempgunnerhit::side(gameLogic && gameLogic->isServer()), WorldPref::getTickCount(),
+                object->getObjectId(), tempgunnerhit::name(object), owner ? owner->getId() : -1,
+                LatencyCompensation::m_isEnabled && owner ? LatencyCompensation::getLatency(owner) : 0.0f,
+                tempgunnerhit::name(other), other->getObjectId(),
+                static_cast<IResponsePhysics*>(L::responsePhysics(other))->getCollisionGroups(),
+                tempRewound ? 1 : 0, hit ? 1 : 0,
+                hit ? sqrtf(dx * dx + dy * dy + dz * dz) : -1.0f, length, along, planeDistance,
+                material, position.x, position.y, position.z, live.x, live.y, live.z,
+                tempTested.x, tempTested.y, tempTested.z, start.x, start.y, start.z,
+                end.x, end.y, end.z, seated->getObjectId());
+        }
     }
 
     if (s_debugLineDistance > 0.0f)
@@ -357,6 +398,27 @@ void PointResponsePhysics::solveImpulse(IPhysicsNode* node)
     penetration.z = m_contactPoint.z - m_contactPosition.z;
 
     IObject* const object = getObject();                                  // +0x40
+    // [TEMP] [CHOSEN, not recovered] gunner hitbox log: the contact a projectile keeps this tick,
+    // when it is a seated soldier or a part of a vehicle with a seated soldier within 6 m of the
+    // contact. [RETIRE-WHEN: gunner-hitbox-diagnosed]
+    if (tempgunnerhit::on() && m_contactObject && object->queryInterface(IID_IProjectileObject))
+    {
+        IObject* const seated =
+            tempgunnerhit::seatedSoldierOnVehicleNear(m_contactObject, m_contactPoint, m_contactPoint);
+        if (seated)
+        {
+            IPlayer* const owner = projectileOwner(object->queryInterface(IID_IProjectileObject));
+            tempgunnerhit::write(
+                "%s contact tick=%d proj=%u projName=%s owner=%d object=%s objectId=%u isSeatedSoldier=%d "
+                "material=%d point=%.3f,%.3f,%.3f projectileAt=%.3f,%.3f,%.3f seated=%u",
+                tempgunnerhit::side(gameLogic && gameLogic->isServer()), WorldPref::getTickCount(),
+                object->getObjectId(), tempgunnerhit::name(object), owner ? owner->getId() : -1,
+                tempgunnerhit::name(m_contactObject), m_contactObject->getObjectId(),
+                tempgunnerhit::isSeatedSoldier(m_contactObject) ? 1 : 0, m_contactMaterial,
+                m_contactPoint.x, m_contactPoint.y, m_contactPoint.z,
+                m_contactPosition.x, m_contactPosition.y, m_contactPosition.z, seated->getObjectId());
+        }
+    }
     CollisionFaceInfo* const faceInfo =
         m_hasFaceInfo == true ? reinterpret_cast<CollisionFaceInfo*>(&m_faceInfo) : 0;
     object->handleCollision(m_contactObject, m_contactSpeed, m_contactNormal, penetration,

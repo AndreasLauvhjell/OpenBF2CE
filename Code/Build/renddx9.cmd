@@ -31,8 +31,17 @@ rem but the generated forwarding TUs still need the SDK's d3d9.h/d3dx9.h and dxg
 rem [CHOSEN, not recovered] Without the SDK, dxsdk.cmd's fallback (BF2_D3DX, docs\building.md "D3DX
 rem without the DirectX SDK") sets BF2_D3DX_FALLBACK: d3dx9_25.lib is generated from
 rem RendDX9Abi\D3dx9_25.def and <d3dx9.h> resolves to RendDX9Abi\D3dxFallbackInclude.
+rem [CHOSEN, not recovered] OpenBF2 mod: RendDX9.dll binds d3dx9_43.dll (June 2010 D3DX, newer HLSL
+rem compiler) instead of retail's d3dx9_25.dll. No installed SDK provides that pairing with these
+rem headers, so the fallback is always used: d3dx9_43.lib from RendDX9Abi\D3dx9_43.def and the
+rem subset declarations. Effects the new compiler rejects (ps_1_x) are retried through d3dx9_31.dll
+rem (RendDX9\D3dxCompile.h).
+set "BF2_D3DX=def"
+set "D3DX_DLL=d3dx9_43.dll"
+set "D3DX_DEF=D3dx9_43.def"
 call "%~dp0dxsdk.cmd" %ARCH% fallback
 if errorlevel 1 exit /b 1
+echo   RendDX9 D3DX: %D3DX_DLL% from Code\RendDX9Abi\%D3DX_DEF% (OpenBF2 mod; the line above names the shared fallback)
 if defined BF2_D3DX_FALLBACK if /i "%BF2_GFX_SEAM%"=="ON" (
     echo renddx9.cmd: BF2_GFX_SEAM=ON needs the April 2005 SDK's headers; the D3DX fallback cannot build it.
     exit /b 1
@@ -55,7 +64,7 @@ if /i "%BF2_GFX_SEAM%"=="ON" if not defined BF2_RENDDX9_OUT set OUT=%OUT%_seam
 if /i "%BF2_GFX_SEAM%"=="ON" if not defined BF2_RENDDX9_BIN set BIN=%BIN%_seam
 
 set "D3DX25_LIB=%BF2_DXSDK_LIB%\d3dx9.lib"
-if defined BF2_D3DX_FALLBACK set "D3DX25_LIB=%OUT%\d3dx9_25.lib"
+if defined BF2_D3DX_FALLBACK set "D3DX25_LIB=%OUT%\d3dx9_43.lib"
 rem [CHOSEN, not recovered] Seam build: the forwarding objects define Direct3DCreate9 and the D3DX functions
 rem themselves and bind d3d9.dll / d3dx9_25.dll at run time, so neither import library is linked;
 rem only the April 2005 SDK's dxguid.lib (the IID_ constants QueryInterface forwarding compares against).
@@ -64,7 +73,7 @@ set GFX_LIBS_TAIL=d3d9.lib
 rem [CHOSEN, not recovered] d3dx9_25.dll is delay-loaded, so a missing (or, for x64, 32-bit only) D3DX
 rem runtime reaches BF2Render::init's message box instead of failing RendDX9.dll's load. The host
 rem loads the DLL before this one (Game\Main\BF2Render.cpp); retail imports it directly.
-set "D3DX_DELAY=/DELAYLOAD:d3dx9_25.dll delayimp.lib"
+set "D3DX_DELAY=/DELAYLOAD:%D3DX_DLL% delayimp.lib"
 if /i "%BF2_GFX_SEAM%"=="ON" set GFX_LIBS="%BF2_DXSDK_LIB%\dxguid.lib"
 if /i "%BF2_GFX_SEAM%"=="ON" set GFX_LIBS_TAIL=
 if /i "%BF2_GFX_SEAM%"=="ON" set "D3DX_DELAY="
@@ -115,8 +124,8 @@ rem ---------------------------------------------------------------------------
 set LIB_BAD=0
 >"%OUT%\lib.log" echo [D3DX] DirectX SDK import library: "%D3DX25_LIB%"
 if defined BF2_D3DX_FALLBACK (
-    >"%OUT%\lib.log" echo [D3DX] no SDK: generating "%D3DX25_LIB%" from D3dx9_25.def
-    lib /nologo /def:"%ABI%\D3dx9_25.def" /machine:%ARCH% /out:"%D3DX25_LIB%" >>"%OUT%\lib.log" 2>&1
+    >"%OUT%\lib.log" echo [D3DX] no SDK: generating "%D3DX25_LIB%" from %D3DX_DEF%
+    lib /nologo /def:"%ABI%\%D3DX_DEF%" /machine:%ARCH% /out:"%D3DX25_LIB%" >>"%OUT%\lib.log" 2>&1
     if errorlevel 1 set LIB_BAD=1
 )
 echo [1/4] import libraries - native ABI, no Memory.dll
@@ -247,6 +256,7 @@ set SOURCES2=^
  "%BF2%\Geom\LightmapGeneration\MeshLightSampling.cpp" ^
  "%BF2%\Geom\ObjectDrawer.cpp" ^
  "%BF2%\Geom\XpLightManager.cpp" ^
+ "%BF2%\Menu\DifFontMetadata.cpp" ^
  "%BF2%\Geom\LightMerger.cpp" ^
  "%BF2%\Geom\LightGeometry.cpp" ^
  "%BF2%\Geom\MeshOptimizer.cpp" ^
@@ -327,6 +337,8 @@ set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\StaticMeshRendererConsole.cpp"
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\TerrainCullerConsole.cpp"
 rem [CHOSEN, not recovered] The rainManager console rows - native console ABI.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\RainManagerConsole.cpp"
+rem [CHOSEN, not recovered] OpenBF2 PiP scope prototype and its openbf2.renderer.pipScope* rows - native console ABI.
+set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\RendDX9\PipScope.cpp"
 rem Roads step 3 (2026-10-01): the native host's EventNode shape for the HeightmapEventNode
 rem RoadEditable::projectToTerrain posts.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\HeightmapEventNode.cpp"
@@ -494,34 +506,34 @@ if errorlevel 1 (
     echo   imports:      native shared CRT heap MISSING
     set /a ABI_BAD+=1
 )
-rem Retail RendDX9 imports d3dx9_25.dll. A different D3DX DLL here means the link took another
-rem SDK's d3dx9.lib, with a different effect compiler behind it.
-findstr /i /c:"d3dx9_25.dll" "%OUT%\dependents.txt" >nul
+rem Retail RendDX9 imports d3dx9_25.dll; this mod build imports %D3DX_DLL% (set above). A different D3DX DLL
+rem here means the link took the wrong import library, with a different effect compiler behind it.
+findstr /i /c:"%D3DX_DLL%" "%OUT%\dependents.txt" >nul
 if /i "%BF2_GFX_SEAM%"=="ON" (
-    echo   imports:      d3dx9_25.dll bound at run time by the forwarding backend ^(not a static import^)
+    echo   imports:      %D3DX_DLL% bound at run time by the forwarding backend ^(not a static import^)
 ) else if errorlevel 1 (
-    echo   imports:      d3dx9_25.dll MISSING - D3DX must come from the April 2005 SDK
+    echo   imports:      %D3DX_DLL% MISSING - check the D3DX import library
     set /a ABI_BAD+=1
 )
 if defined D3DX_DELAY (
     findstr /i /c:"delay load dependencies" "%OUT%\dependents.txt" >nul
     if errorlevel 1 (
-        echo   imports:      d3dx9_25.dll NOT delay-loaded
+        echo   imports:      %D3DX_DLL% NOT delay-loaded
         set /a ABI_BAD+=1
     ) else (
-        echo   imports:      d3dx9_25.dll delay-loaded
+        echo   imports:      %D3DX_DLL% delay-loaded
     )
 )
-rem [CHOSEN, not recovered] The D3DX fallback's import names must be d3dx9_25.dll's plain export names.
+rem [CHOSEN, not recovered] The D3DX fallback's import names must be %D3DX_DLL%'s plain export names.
 rem A decorated name (Name@bytes) links cleanly and then fails to load with ERROR_PROC_NOT_FOUND.
 if defined BF2_D3DX_FALLBACK (
-    dumpbin /nologo /imports:d3dx9_25.dll "%BIN%\RendDX9.dll" > "%OUT%\imports_d3dx.txt"
+    dumpbin /nologo /imports:%D3DX_DLL% "%BIN%\RendDX9.dll" > "%OUT%\imports_d3dx.txt"
     findstr /r /c:"D3DX[A-Za-z0-9_]*@" "%OUT%\imports_d3dx.txt" >nul
     if not errorlevel 1 (
-        echo   imports:      d3dx9_25.dll import names DECORATED - see "%OUT%\imports_d3dx.txt"
+        echo   imports:      %D3DX_DLL% import names DECORATED - see "%OUT%\imports_d3dx.txt"
         set /a ABI_BAD+=1
     ) else (
-        echo   imports:      d3dx9_25.dll by plain name ^(D3DX fallback^)
+        echo   imports:      %D3DX_DLL% by plain name ^(D3DX fallback^)
     )
 )
 if not "!ABI_BAD!"=="0" (

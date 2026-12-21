@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "../../../Core/FreeAimSources.h"          // free aim: where the turn came from
 #include "SoldierTemplate.h"
 #include "Kit.h"
 #include "KitTemplate.h"                   // addWeapon's m_defaultWeaponIndex match
@@ -26,6 +27,7 @@
 #include "../GenericFireArmTemplate.h"     // isSelectable / the gas-mask + NVG device flags
 #include "../Weapons/GenericFireArm.h"     // primary-vtable firearm calls
 #include <typeinfo>
+#include "../Weapons/BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../IItemTemplate.h"              // addWeapon's default-weapon match
 #include "../../../Core/Debug.h"           // the four attested Soldier.cpp Debug lines
 #include "../../../Scene/Object/ObjectUtil.h"   // world::updateFlagsRecursive
@@ -40,15 +42,20 @@
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"   // the manager at ds:0x8AB0F88
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // "fallingWeapon"
 #include "../ICameraObject.h"
+#include "../../../Core/TempFpPoseCamLog.h"   // [TEMP] BF2_LOG_FPPOSECAM
 #include "../IObject.h"
 #include "../IAnimatedBundle.h"         // getCollisionSkeleton restores the active item's rig
 #include "../IWeaponObject.h"
 #include "../IObjectTemplate.h"
 #include "../IPlayerControlObjectTemplate.h"
 #include "../IPlayer.h"
+#include "TempBotAimLog.h"                       // [TEMP] BF2_LOG_BOTAIM
 #include "../Base/SimpleObjectTemplate.h"
 #include "../ObjectLayoutAccess.h"
 #include <string>                                             // playDamageAnimations' trigger names
+#include <map>                                                // [CHOSEN, not recovered] the kit ghosts
+#include <set>                                                // [CHOSEN, not recovered] dropped weapons
+#include <cctype>                                             // [CHOSEN, not recovered] sibling item names
 #include "../GameLogicComp/IArmorGLComp.h"                     // getLastHitDirection / getLastHitBoneIndex
 #include "../../IGameLogic.h"                    // gameLogic - addPco (+0x194)
 #include "../../../Core/EventManager.h"          // eventManager - enter()'s AI event
@@ -84,6 +91,7 @@
 #include "../../IGame.h"                         // game->queryInterface(IID_IGameServer)
 #include "../ISpawnPoint.h"     // setProneOnSpawn - updateSoldierSpawnPoint
 #include "../../../Core/System.h"                // WorldPref::getTickCount
+#include "../../../Core/TempVoiceLog.h"          // [TEMP] voice loop log
 #include "../../../Math/Mat4.h"
 #include "../../../Scene/Object/ObjectManager.h"     // intersectLine / postMessage - dropKit, exitPlayer
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h" // handleFrameUpdate's active-weapon reconciliation
@@ -96,6 +104,17 @@
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 #include "../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
+#include "../../Common/HeadMaterial.h"           // [CHOSEN, not recovered] the helmet drop's head test
+#include "HelmetDrop.h"                          // armHeadKillHelmetDrop
+#include "../Fx/DroppedGear.h"                   // holdDroppedHeadwear
+#include "../../../Core/TempHelmetLog.h"         // [TEMP] helmet drop log
+#include "PortholeSeat.h"                        // [CHOSEN, not recovered] porthole seats
+#include "../../../Core/TempPortholeLog.h"       // [TEMP] porthole-seats-tested
+#include "../../../Geom/GeometryInstanceData.h"  // [TEMP] helmet log: the two opacity factors
+#include <chrono>                                // [TEMP] helmet log: sample times
+#include "../../../Core/TempFallWeaponLog.h"     // [TEMP] falling weapon log
+#include "../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
+#include "RagdollDeath.h"                        // [CHOSEN, not recovered] ragdoll_death::forget
 
 namespace dice {
 namespace hfe {
@@ -131,10 +150,14 @@ float* const g_footstepOffsetStand = Vars::getFloat("soldier-footstep-offset-dof
 float* const g_footstepOffsetProne = Vars::getFloat("soldier-footstep-offset-dof-prone", 0.0f);
 // BF2.exe 0x85B0D0..0x85B184; client effect tuning, absent from the dedicated bodies.
 float* const g_throwHelmetVar = Vars::getFloat("soldier_throwHelmet", 0.025f);
+// [CHOSEN, not recovered] The helmet's extra throw in metres per second: along the killing shot, and
+// straight up. Retail has neither; its throw is the 0.001 m/s of soldier_throwHelmet.
+float* const g_throwHelmetKickVar = Vars::getFloat("soldier_throwHelmetKick", 8.0f);
+float* const g_throwHelmetLiftVar = Vars::getFloat("soldier_throwHelmetLift", 3.0f);
 float* const g_throwGunVar = Vars::getFloat("soldier_throwGun", 0.025f);
 float* const g_throwGunForwardVar = Vars::getFloat("soldier_throwGunForward", 1.0f);
 float* const g_dropMinVar = Vars::getFloat("soldier-drop-min", 0.5f);
-float* const g_dropMaxVar = Vars::getFloat("soldier-drop-max", 1.5f);
+float* const g_dropMaxVar = Vars::getFloat("soldier-drop-max", 1.5f);   // BF2.exe 0x85B150 registers min 0.5
 
 // BF2.exe 0x440030, inlined at 0x61D04B/0x61D089/0x61D0C7.
 // [INFERRED] Helper name. Keep the shared Rand state and the signed shift before scaling.
@@ -161,6 +184,95 @@ Vec3 fallingFxSpin()
         static_cast<float>(z + (z > 0.0 ? *g_dropMinVar : -*g_dropMinVar))
     };
     return spin;
+}
+
+// [CHOSEN, not recovered] Bodies that have already dropped their weapon in this life, by object id. The
+// parachute drop happens at death; a later die animation or kit drop must not drop a second one.
+std::set<unsigned int> s_weaponGone;
+
+#if !DEDICATED
+// The parachute this object hangs under, or null.
+IObject* parachuteAbove(IObject* object)
+{
+    for (IObject* parent = object->getParent(); parent; parent = parent->getParent())
+        if (parent->getTemplate()->getClassID() == CID_ParachuteTemplate)
+            return parent;
+    return 0;
+}
+#endif
+
+// [CHOSEN, not recovered] Head-kill shot directions by soldier object id, from KilledByData. A gunner in a
+// seat gets no lastHitDirection on his armor, so the drop reads it from here.
+std::map<unsigned int, Vec3> s_headShotDirection;
+
+// The same cross product PhysicsNode::getTangentSpeed uses for w x r.
+Vec3 crossVec(const Vec3& a, const Vec3& b)
+{
+    const Vec3 c = { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+    return c;
+}
+
+float dotVec(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// [CHOSEN, not recovered] Spin of headwear knocked off by a bullet travelling along `direction` (world
+// space, any length). Rotational speed is a world-space vector here.
+//   Pitch: up x d. The front edge (the side the bullet comes from) moves up, so a shot from the front lifts the
+//   forehead and turns the helmet over backwards.
+//   Yaw: r x d / 0.12 m, with r the impact point minus the head centre, minus its parts along d and up. The hit
+//   side moves away from the shooter: a hit left of centre spins the helmet to the left. Without an impact this
+//   client saw, a small random yaw.
+// Returns false when the shot is too steep to give a pitch axis.
+bool headwearShotSpin(const Vec3& direction, bool hasImpact, const Vec3& impact, const Vec3& headCentre,
+                      Vec3& spin)
+{
+    const float length = sqrtf(dotVec(direction, direction));
+    if (length < 0.001f)
+        return false;
+    const Vec3 d = { direction.x / length, direction.y / length, direction.z / length };
+    const Vec3 up = { 0.0f, 1.0f, 0.0f };
+    Vec3 pitchAxis = crossVec(up, d);
+    const float pitchLength = sqrtf(dotVec(pitchAxis, pitchAxis));
+    if (pitchLength < 0.2f)                         // within about 12 degrees of straight up or down
+        return false;
+    const float pitch = droppedHeadwearSpin() / pitchLength;
+    spin.x = pitchAxis.x * pitch;
+    spin.y = pitchAxis.y * pitch;
+    spin.z = pitchAxis.z * pitch;
+
+    const float yawSpin = droppedHeadwearSpinYaw();
+    if (hasImpact)
+    {
+        Vec3 r = { impact.x - headCentre.x, impact.y - headCentre.y, impact.z - headCentre.z };
+        const float alongD = dotVec(r, d);
+        r.x -= d.x * alongD; r.y -= d.y * alongD; r.z -= d.z * alongD;
+        const float alongUp = dotVec(r, up);
+        r.x -= up.x * alongUp; r.y -= up.y * alongUp; r.z -= up.z * alongUp;
+        const float side = sqrtf(dotVec(r, r));
+        const float kHeadRadius = 0.12f;
+        const float clampedSide = side > 0.15f ? 0.15f : side;
+        if (side > 0.001f)
+        {
+            const Vec3 yaw = crossVec(r, d);        // |r x d| = side; tangent at r points along d
+            const float scale = yawSpin * clampedSide / (side * kHeadRadius);
+            spin.x += yaw.x * scale;
+            spin.y += yaw.y * scale;
+            spin.z += yaw.z * scale;
+        }
+    }
+    else
+    {
+        spin.y += static_cast<float>(fallingFxRandom(-0.3f * yawSpin, 0.3f * yawSpin));
+    }
+
+    const float total = sqrtf(dotVec(spin, spin));
+    const float cap = droppedHeadwearSpinMax();
+    if (total > cap)
+    {
+        spin.x *= cap / total;
+        spin.y *= cap / total;
+        spin.z *= cap / total;
+    }
+    return true;
 }
 #endif
 
@@ -591,6 +703,8 @@ Soldier::Soldier(const SoldierTemplate* objectTemplate)
     , m_byte399(false)
     , m_fireDelayAfterJump(0.0f)
     , m_float3B4(0.0f)
+    , m_diveFireBlock(0.0f)
+    , m_tempDiveShotLogged(false)
 {
     m_activeWeapons[0] = 0;
     m_activeWeapons[1] = 0;
@@ -797,6 +911,7 @@ void Soldier::disableCachedObject()
 {
     if (getUsedVehicle())
         abort();
+    m_helmetTime = 0.0f;                         // [CHOSEN, not recovered] teardown drops no helmet
     dropKit();
     if (m_kit)
         abort();
@@ -884,6 +999,15 @@ void Soldier::exit()
 void Soldier::exitPlayer()
 {
     typedef object_detail::LayoutAccess L;
+
+    // [TEMP] death sound log: the local player leaves this body (respawn or give up).
+    // [RETIRE-WHEN: voice-loop-diagnosed]
+    if (tempvoice::on() && getOccupingPlayer()
+        && getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[exit-player] soldier=%u manDown=%d tick=%d",
+            static_cast<unsigned int>(L::objectId(this)),
+            getOccupingPlayer()->getIsManDown() ? 1 : 0, static_cast<int>(WorldPref::getTickCount())));
 
     Kit* const kit = m_kit;                                                  // +0x1C0 captured
     const bool dropped = dropKit();
@@ -1203,6 +1327,12 @@ void Soldier::increaseSoldierCameraTransformation(float dx, float dy)
     m_cameraYaw   += dx * mod * g_lookFactorX;
     m_cameraPitch += mod * dy * g_lookFactorY;
 #endif
+    // [CHOSEN, not recovered] bipod deploy: the between-tick view stays inside the arc too.
+    if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+    {
+        bipod->limitLook(WorldPref::getTickCount(), m_facingDegrees + m_lookLeftRightAngle,
+                         m_lookUpDownAngle, m_cameraYaw, m_cameraPitch);
+    }
     updateCameraTransformation();
 }
 
@@ -1351,6 +1481,38 @@ unsigned int Soldier::getGrapplingHookId() const { return m_grapplingHookId; }
 void Soldier::setReadyToClimbTime(float t)       { m_readyToClimbTime = t; }
 
 bool  Soldier::getIsSkyDiving() const            { return m_isSkyDiving; }
+// [CHOSEN, not recovered] Physics takes a falling object's inertia from layer 1 of its collision mesh and
+// ends the game when the mesh lacks it. usrif_m203 has only layer 0, so it takes the mesh of its launcher
+// item: the carried item with the same name ending (usrgl_m203) that has layer 1.
+IObject* Soldier::fallingWeaponCollisionSource(IObject* weapon) const
+{
+    typedef object_detail::LayoutAccess L;
+    if (L::collisionMesh(weapon) && weapon->hasCollisionLod(1))
+        return weapon;
+    const std::string& name = weapon->getTemplate()->getName();
+    const std::string::size_type split = name.find('_');
+    if (split == std::string::npos)
+        return 0;
+    const std::string::size_type length = name.size() - split;
+    for (unsigned int i = 0; i < m_itemObjects.size(); ++i)
+    {
+        IObject* const item = m_itemObjects[i];
+        if (!item || item == weapon || !L::collisionMesh(item) || !item->hasCollisionLod(1))
+            continue;
+        const std::string& other = item->getTemplate()->getName();
+        if (other.size() < length)
+            continue;
+        std::string::size_type at = 0;
+        while (at < length
+               && std::tolower(static_cast<unsigned char>(other[other.size() - length + at]))
+                      == std::tolower(static_cast<unsigned char>(name[split + at])))
+            ++at;
+        if (at == length)
+            return item;
+    }
+    return 0;
+}
+
 // BF2.exe 0x61CF60..0x61D20A; dedicated PE 0x5BC650 / ELF 0x81B6E50 are empty.
 void Soldier::dropWeaponFx(bool useVelocity, Vec3& velocity, int lod)
 {
@@ -1362,12 +1524,31 @@ void Soldier::dropWeaponFx(bool useVelocity, Vec3& velocity, int lod)
     IObject* const weapon = getItem(m_activeItemIndex);
     IObject* const fallingWeapon = m_soldierTemplate->m_weapObjTemplate->createObject();
     fallingWeapon->init();
+    noteDroppedWeapon(L::objectId(fallingWeapon), weapon->getTemplate()->getName());   // bipod rest pose
     setGeometry(fallingWeapon, static_cast<geom::IGeometryTemplate*>(
         geometry_part::getTemplate(L::geometry(weapon))));
     if (L::geometry(fallingWeapon))
         geometry_part::setLod(L::geometry(fallingWeapon), lod);
 
-    ICollisionMesh* const weaponCollision = static_cast<ICollisionMesh*>(L::collisionMesh(weapon));
+    // [CHOSEN, not recovered] A silenced pistol is the plain pistol mesh plus a child "silencer" object. The
+    // falling weapon takes the mesh only, so it gets its own copy of that child at the same place.
+    for (IObject* child = weapon->getChild(); child; child = child->getSibling())
+    {
+        if (child->getTemplate()->getName() != "silencer")
+            continue;
+        IObject* const copy = child->getTemplate()->createObject();
+        copy->init();
+        fallingWeapon->addChild(copy);
+        copy->setRelativeTransformation(child->getRelativeTransformation());
+        if (tempfallweapon::on())               // [TEMP] [RETIRE-WHEN: falling-weapon-verified]
+            tempfallweapon::write("silencer weapon=%s copy=%u geometry=%p", weapon->getTemplate()->getName().c_str(),
+                                  L::objectId(copy), static_cast<void*>(L::geometry(copy)));
+    }
+
+    // [CHOSEN, not recovered] Retail takes the weapon's own mesh; see fallingWeaponCollisionSource.
+    IObject* const collisionSource = fallingWeaponCollisionSource(weapon);
+    ICollisionMesh* const weaponCollision =
+        collisionSource ? static_cast<ICollisionMesh*>(L::collisionMesh(collisionSource)) : 0;
     if (weaponCollision)
     {
         CollisionMeshTemplate* const meshTemplate = weaponCollision->getTemplate();
@@ -1411,6 +1592,73 @@ void Soldier::dropWeaponFx(bool useVelocity, Vec3& velocity, int lod)
     fallingWeapon->setAbsoluteTransformation(weapon->getAbsoluteTransformation());
     // BF2.exe 0x61D1F8..0x61D204: ISoldier +0x1A8 == Soldier +0x304 (ELF +0x2D0).
     m_dword2D0 = static_cast<int>(L::objectId(fallingWeapon));
+#endif
+}
+
+// [CHOSEN, not recovered] Retail ships the falling weapon, with a branch of dropWeaponFx for a thrown-away
+// weapon without a given velocity, and calls it only for single-use launchers. Client only: no server,
+// protocol or game data change. reviveAnimations already removes the object again.
+void Soldier::dropWeaponOnDeath()
+{
+#if !DEDICATED
+    typedef object_detail::LayoutAccess L;
+    if (isDedicated() || m_activeItemIndex == -1 || s_weaponGone.count(L::objectId(this)) || !droppedWeaponOnDeath())
+        return;
+    IObject* const weapon = getItem(m_activeItemIndex);
+    if (!weapon || !L::geometry(weapon))        // dropWeaponFx reads both without a test
+    {
+        if (tempfallweapon::on())               // [TEMP] [RETIRE-WHEN: falling-weapon-verified]
+            tempfallweapon::write("skip soldier=%u item=%d weapon=%p reason=no-item-or-geometry",
+                                  L::objectId(this), static_cast<int>(m_activeItemIndex),
+                                  static_cast<void*>(weapon));
+        return;
+    }
+
+    // An item with no usable collision mesh at all (FN2000, gas mask) would fall through the ground: it stays.
+    if (!fallingWeaponCollisionSource(weapon))
+    {
+        if (tempfallweapon::on())               // [TEMP]
+            tempfallweapon::write("skip soldier=%u weapon=%s reason=no-collision-layer", L::objectId(this),
+                                  weapon->getTemplate()->getName().c_str());
+        return;
+    }
+
+    m_dword2D0 = -1;
+    Vec3 unused = { 0.0f, 0.0f, 0.0f };
+    dropWeaponFx(false, unused, 0);
+    s_weaponGone.insert(L::objectId(this));
+
+    // A new geometry instance shows geometry 0, the first-person model. Show the third-person one.
+    IObject* const dropped = m_dword2D0 != -1
+        ? objectManager->getObjectFromGrid(static_cast<unsigned int>(m_dword2D0)) : 0;
+    if (dropped && L::geometry(dropped) && geometry_part::getSubgeomCount(L::geometry(dropped)) > 1)
+    {
+        geometry_part::setSubgeom(L::geometry(dropped), 1);
+        geometry_part::setLod(L::geometry(dropped), 0);
+    }
+
+    if (tempfallweapon::on())                   // [TEMP]
+    {
+        void* const geometry = dropped ? L::geometry(dropped) : 0;
+        const Vec3 zero = { 0.0f, 0.0f, 0.0f };
+        IPhysicsNode* const node = dropped ? static_cast<IPhysicsNode*>(L::physicsNode(dropped)) : 0;
+        const Vec3& speed = node ? node->getPositionalSpeed() : zero;
+        const Vec3& at = dropped ? dropped->getAbsolutePosition() : zero;
+        const Vec3& hands = weapon->getAbsolutePosition();
+        const Vec3& soldierAt = getAbsolutePosition();
+        tempfallweapon::write("drop soldier=%u weapon=%s falling=%d geometry=%p geoms=%d geom=%d collision=%p "
+                              "at=%.2f/%.2f/%.2f weaponAt=%.2f/%.2f/%.2f soldierAt=%.2f/%.2f/%.2f speed=%.2f/%.2f/%.2f",
+                              L::objectId(this), weapon->getTemplate()->getName().c_str(), m_dword2D0, geometry,
+                              geometry ? geometry_part::getSubgeomCount(geometry) : -1,
+                              geometry ? geometry_part::getSubgeom(geometry) : -1,
+                              dropped ? L::collisionMesh(dropped) : 0, at.x, at.y, at.z, hands.x, hands.y, hands.z,
+                              soldierAt.x, soldierAt.y, soldierAt.z, speed.x, speed.y, speed.z);
+        IObject* const source = fallingWeaponCollisionSource(weapon);
+        tempfallweapon::write("collision-from soldier=%u weapon=%s from=%s falling-layer1=%d", L::objectId(this),
+                              weapon->getTemplate()->getName().c_str(),
+                              source ? source->getTemplate()->getName().c_str() : "-",
+                              dropped && dropped->hasCollisionLod(1) ? 1 : 0);
+    }
 #endif
 }
 float Soldier::getCurrentAbility() const         { return m_currentAbility; }
@@ -1596,6 +1844,81 @@ IObject* Soldier::getWeaponFromIndex(int index) const
     return 0;
 }
 
+// [CHOSEN, not recovered] Contract at the declaration.
+void Soldier::selectPortholeWeapon()
+{
+    // Taking over a bot's seat resolves the bot's cameras in onEnter, which stows the weapon as
+    // for a seat with its own camera. A porthole occupant is armed.
+    if (m_byte38D)
+    {
+        m_byte38D = false;
+        updateWeaponIsActiveState();
+    }
+
+    if (hasHandWeaponActive() && isPortholeWeapon(getWeaponFromIndex(m_activeItemIndex)))
+        return;
+
+    // the primary weapon, then the pistol, then whatever else carries the component
+    static const int preferred[] = { 3, 2, 1, 4, 5, 6, 7, 8, 9 };
+    for (unsigned int i = 0; i < sizeof(preferred) / sizeof(preferred[0]); ++i)
+    {
+        IObject* const weapon = getWeaponFromIndex(preferred[i]);
+        if (!isPortholeWeapon(weapon))
+            continue;
+        setActiveWeapon(weapon, 0);
+        if (m_activeItemIndex == preferred[i])
+            return;
+    }
+
+    m_byte38D = true;               // stowed, as in a seat with its own camera; onExit clears it
+    updateWeaponIsActiveState();
+}
+
+// [CHOSEN, not recovered] Contract at the declaration.
+void Soldier::placePortholeWeapon(IObject* weapon)
+{
+    if (!weapon || m_characterMode != 1 || !getPortholeSeatOf(this))
+        return;
+    const DefaultPortholeCompTemplate* const porthole = getPortholeComp(weapon);
+    if (!porthole)
+        return;
+
+    IObject* muzzle = 0;
+    for (IObject* child = const_cast<IObject*>(weapon->getChild()); child && !muzzle;
+         child = child->getSibling())
+    {
+        if (child->getTemplate()->getName().compare(0, 6, "e_muzz") == 0)
+            muzzle = child;
+    }
+    if (!muzzle)
+        return;
+
+    Mat4 pitch = Mat4::getIdentity();
+    setRotateXDeg(pitch, m_lookUpDownAngle);
+    Mat4 yaw = Mat4::getIdentity();
+    setRotateYDeg(yaw, m_lookLeftRightAngle);
+    Mat4 held = Mat4::getIdentity();
+    held.rotMult(pitch, yaw);                    // the aim, in the soldier's frame
+
+    // The muzzle stays on one point of the port: straight out from the pivot of
+    // updateCameraTransformation, whatever the aim. Only the direction of the weapon, and with it
+    // the cone of its muzzle effects, follows the aim.
+    // A seat may move this point (porthole.flashOffset on the seat template) without moving the
+    // eye: the soldier's frame here is the port camera's frame.
+    const Vec3& eye = getPoseCameraPosition(1);
+    const DefaultPortholeCompTemplate* const seat = getPortholeSeatComp(getPortholeSeatOf(this));
+    const Vec3 zero = { 0.0f, 0.0f, 0.0f };
+    const Vec3& shift = seat ? seat->getFlashOffset() : zero;
+    const Vec3 point = { eye.x + shift.x, eye.y + shift.y,
+                         eye.z + porthole->getPivotDistance() + porthole->getFlashDistance()
+                             + shift.z };
+    const Vec3& offset = muzzle->getRelativePosition();
+    held.m[12] = point.x - (offset.x * held.m[0] + offset.y * held.m[4] + offset.z * held.m[8]);
+    held.m[13] = point.y - (offset.x * held.m[1] + offset.y * held.m[5] + offset.z * held.m[9]);
+    held.m[14] = point.z - (offset.x * held.m[2] + offset.y * held.m[6] + offset.z * held.m[10]);
+    weapon->setRelativeTransformation(held);
+}
+
 // . "Previous" is a two-slot preference, not a history: weapon1 if it is still selectable,
 // weapon2 otherwise. Retail dispatches GenericFireArm::isSelectable through the object's primary
 // vtable, so keep that direct product-class call rather than reducing it to a template flag.
@@ -1628,6 +1951,77 @@ void Soldier::setHitByVehicleSpeed(const Vec3& speed)
     m_hitByVehicleSpeedTicks = WorldPref::getTickCount() + tick_window_settings::window(16);
 }
 
+#if !DEDICATED
+// [TEMP] [RETIRE-WHEN: helmet-drop-verified] One line with the state of a dropped helmet object: is it
+// found, does it have a geometry, where is it (object and drawn position), how fast, how far from the
+// camera, and the two opacity factors. Read only.
+static void logHelmetState(const char* tag, unsigned int soldierId, int helmetId, IObject* helmet)
+{
+    typedef object_detail::LayoutAccess L;
+    if (!helmet)
+    {
+        temphelmet::write("helmet-state %s soldier=%u helmet=%d found=0", tag, soldierId, helmetId);
+        return;
+    }
+    void* const geometry = L::geometry(helmet);
+    const Vec3& at = helmet->getAbsolutePosition();
+    const Mat4& visual = helmet->getVisualAbsoluteTransformation();
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(helmet));
+    const Vec3 zero = { 0.0f, 0.0f, 0.0f };
+    const Vec3& speed = node ? node->getPositionalSpeed() : zero;
+    Mat4 camera = Mat4::getIdentity();
+    objectManager->getCameraInfo(&camera, 0, 0);
+    const float dx = camera.m[12] - at.x;
+    const float dy = camera.m[13] - at.y;
+    const float dz = camera.m[14] - at.z;
+    float radius = -1.0f;
+    float alpha = -1.0f;
+    float opacity = -1.0f;
+    void* geometryTemplate = 0;
+    if (geometry)
+    {
+        radius = geometry_part::getBoundingRadius(geometry);
+        geometryTemplate = geometry_part::getTemplate(geometry);
+        const geom::GeometryInstanceData* const instance = static_cast<const geom::GeometryInstanceData*>(geometry);
+        alpha = instance->m_float28;
+        opacity = instance->m_float2C;
+    }
+    temphelmet::write("helmet-state %s soldier=%u helmet=%d found=1 flags=0x%x destroyed=%d geometry=%p "
+                      "geometryTemplate=%p collision=%p physics=%p radius=%.3f alpha=%.3f opacity=%.3f "
+                      "at=%.2f/%.2f/%.2f drawnAt=%.2f/%.2f/%.2f speed=%.2f/%.2f/%.2f cameraDistance=%.1f",
+                      tag, soldierId, helmetId, helmet->getFlags(), helmet->isObjectDestroyed() ? 1 : 0, geometry,
+                      geometryTemplate, L::collisionMesh(helmet), static_cast<void*>(node), radius, alpha, opacity,
+                      at.x, at.y, at.z, visual.m[12], visual.m[13], visual.m[14], speed.x, speed.y, speed.z,
+                      std::sqrt(dx * dx + dy * dy + dz * dz));
+}
+
+// [TEMP] Samples a dropped helmet at 0, 0.5, 1, 2 and 3.5 s after this soldier first reports it (wall clock),
+// once per stage. Called from handleUpdate while the soldier still holds its kit.
+static void pollHelmetLog(unsigned int soldierId, int helmetId)
+{
+    struct Watch { long long startUs; int stage; };
+    static std::map<int, Watch> watches;
+    static const long long kStageUs[5] = { 0, 500000, 1000000, 2000000, 3500000 };
+    static const char* const kStageTag[5] = { "t+0s", "t+0.5s", "t+1s", "t+2s", "t+3.5s" };
+    const long long now = static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    std::map<int, Watch>::iterator it = watches.find(helmetId);
+    if (it == watches.end())
+    {
+        Watch fresh;
+        fresh.startUs = now;
+        fresh.stage = 0;
+        it = watches.insert(std::make_pair(helmetId, fresh)).first;
+    }
+    Watch& watch = it->second;
+    if (watch.stage >= 5 || now - watch.startUs < kStageUs[watch.stage])
+        return;
+    logHelmetState(kStageTag[watch.stage], soldierId, helmetId,
+                   objectManager->getObjectFromGrid(static_cast<unsigned int>(helmetId)));
+    ++watch.stage;
+}
+#endif
+
 // BF2.exe 0x61D210..0x61D3EC. Dedicated PE 0x5BC660 / ELF 0x81B6E60 only clear the timer.
 void Soldier::dropHelmetFx()
 {
@@ -1635,15 +2029,39 @@ void Soldier::dropHelmetFx()
 #if !DEDICATED
     typedef object_detail::LayoutAccess L;
     if (isDedicated() || !m_kit)
+    {
+        if (temphelmet::on())                        // [TEMP] [RETIRE-WHEN: helmet-drop-verified]
+            temphelmet::write("drop-skip soldier=%u reason=no-kit", L::objectId(this));
         return;
+    }
 
     const KitTemplate* const kitTemplate = static_cast<const KitTemplate*>(L::objectTemplate(m_kit));
     if (kitTemplate->m_dropHeadwear.empty())
+    {
+        if (temphelmet::on())                        // [TEMP]
+            temphelmet::write("drop-skip soldier=%u reason=no-dropHeadwear kit=%s", L::objectId(this),
+                              L::objectTemplate(m_kit)->getName().c_str());
         return;
+    }
     IObjectTemplate* const helmetTemplate = objectTemplateManager->getTemplate(kitTemplate->m_dropHeadwear);
     if (!helmetTemplate)
+    {
+        if (temphelmet::on())                        // [TEMP]
+            temphelmet::write("drop-skip soldier=%u reason=no-template kit=%s headwear=%s", L::objectId(this),
+                              L::objectTemplate(m_kit)->getName().c_str(), kitTemplate->m_dropHeadwear.c_str());
         return;
+    }
+    throwHeadwear(helmetTemplate);
+#endif
+}
 
+// [CHOSEN, not recovered] See Soldier.h. Requires m_kit.
+void Soldier::throwHeadwear(IObjectTemplate* helmetTemplate)
+{
+#if !DEDICATED
+    typedef object_detail::LayoutAccess L;
+    if (!droppedHeadwearOnDeath())                 // openbf2.drop.headwearOnDeath 0: it stays on the head
+        return;
     IObject* const helmet = helmetTemplate->createObject();
     helmet->init();
     IPhysicsNode* const physics = static_cast<IPhysicsNode*>(L::physicsNode(helmet));
@@ -1654,20 +2072,227 @@ void Soldier::dropHelmetFx()
         const float scale = *g_throwHelmetVar;
         const Vec3 thrown = { speed.x * scale, speed.y * scale, speed.z * scale };
         physics->addPositionalSpeed(thrown);
-        physics->addRotationalSpeed(fallingFxSpin());
+        if (droppedHeadwearSpin() <= 0.0f)
+            physics->addRotationalSpeed(fallingFxSpin());   // retail spin; the shot spin is added below
     }
 
-    // BF2.exe 0x61D38E..0x61D3C1: selected character rig, head bone 47, then soldier world.
-    // 0x6D9620 multiplies all sixteen entries, including the fourth column.
-    anim::Skeleton* const skeleton = m_characterMode == 0
-        ? static_cast<anim::Skeleton*>(m_animSkeleton) : m_collisionSkeleton;
+    // [CHOSEN, not recovered] Retail adds only the ragdoll head speed (metres per ragdoll step, about
+    // 0.03) times soldier_throwHelmet, so the helmet drops straight down. Kick it along the killing shot
+    // and lift it a little.
+    {
+        Vec3 kick = { 0.0f, *g_throwHelmetLiftVar, 0.0f };
+        IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent());
+        if (armor)
+        {
+            const Vec3& shot = armor->getLastHitDirection();
+            const float length = sqrtf(shot.x * shot.x + shot.y * shot.y + shot.z * shot.z);
+            if (length > 0.001f)
+            {
+                const float scale = *g_throwHelmetKickVar / length;
+                kick.x += shot.x * scale;
+                kick.y += shot.y * scale;
+                kick.z += shot.z * scale;
+            }
+        }
+        physics->addPositionalSpeed(kick);
+    }
+
+    // BF2.exe 0x61D38E..0x61D3C1: head bone 47, then soldier world. 0x6D9620 multiplies all sixteen
+    // entries, including the fourth column.
+    // [CHOSEN, not recovered] Retail picks the rig of the character mode. Bone 47 is the head only on the
+    // third-person rig (it is a finger on the first-person rig), and a man-down local player is in first
+    // person, so the third-person rig is used in both modes.
     Mat4 transform = Mat4::getIdentity();
-    transform.fullMult(skeleton->m_transforms[47], worldTransform);
+    transform.fullMult(m_collisionSkeleton->m_transforms[47], worldTransform);
     helmet->setAbsoluteTransformation(transform);
+
+    // [CHOSEN, not recovered] Spin from the killing shot (headwearShotSpin), or retail's random spin.
+    if (droppedHeadwearSpin() > 0.0f)
+    {
+        Vec3 direction = { 0.0f, 0.0f, 0.0f };
+        const std::map<unsigned int, Vec3>::iterator shot = s_headShotDirection.find(L::objectId(this));
+        const bool fromKillEvent = shot != s_headShotDirection.end();   // [TEMP] log only
+        if (shot != s_headShotDirection.end())
+        {
+            direction = shot->second;
+            s_headShotDirection.erase(shot);
+        }
+        else if (IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent()))
+        {
+            direction = armor->getLastHitDirection();
+        }
+        IObject* const root = getRootParent(this);
+        Vec3 impact = { 0.0f, 0.0f, 0.0f };
+        const bool hasImpact = findHeadImpact(L::objectId(root ? root : this), impact);
+        const Vec3 headCentre = { transform.m[12], transform.m[13], transform.m[14] };
+        Vec3 spin = { 0.0f, 0.0f, 0.0f };
+        const bool fromShot = headwearShotSpin(direction, hasImpact, impact, headCentre, spin);
+        if (!fromShot)
+            spin = fallingFxSpin();
+        physics->addRotationalSpeed(spin);
+        if (temphelmet::on())                        // [TEMP] [RETIRE-WHEN: headwear-spin-verified]
+            temphelmet::write("spin soldier=%u headwear=%s source=%s dir=%.2f/%.2f/%.2f impact=%d "
+                              "offset=%.3f/%.3f/%.3f fromShot=%d spin=%.2f/%.2f/%.2f",
+                              L::objectId(this), helmetTemplate->getName().c_str(),
+                              fromKillEvent ? "kill" : "armor", direction.x, direction.y,
+                              direction.z, hasImpact ? 1 : 0, impact.x - headCentre.x, impact.y - headCentre.y,
+                              impact.z - headCentre.z, fromShot ? 1 : 0, spin.x, spin.y, spin.z);
+    }
     m_dword2D4 = static_cast<int>(L::objectId(helmet));  // client Soldier +0x308 / ELF +0x2D4
+    holdDroppedHeadwear(helmet);                 // [CHOSEN, not recovered] it stays as long as this soldier
 
     if (L::geometry(m_kit))
         geometry_part::setExcludedPart(L::geometry(m_kit), 47, true);
+
+    if (temphelmet::on())                            // [TEMP]
+    {
+        const Vec3 zero = { 0.0f, 0.0f, 0.0f };
+        const Vec3& head = m_ragDoll ? m_ragDoll->getParticleSpeed(47) : zero;
+        temphelmet::write("drop soldier=%u helmet=%u kit=%s headwear=%s kitGeometry=%d ragdoll=%d mode=%d "
+                          "ragdollHeadSpeed=%.2f/%.2f/%.2f at=%.2f/%.2f/%.2f soldierAt=%.2f/%.2f/%.2f "
+                          "helmetSpeed=%.2f/%.2f/%.2f",
+                          L::objectId(this), L::objectId(helmet), L::objectTemplate(m_kit)->getName().c_str(),
+                          helmetTemplate->getName().c_str(), L::geometry(m_kit) ? 1 : 0, m_ragDoll ? 1 : 0,
+                          static_cast<int>(m_characterMode), head.x, head.y, head.z, transform.m[12],
+                          transform.m[13], transform.m[14], worldTransform.m[12], worldTransform.m[13],
+                          worldTransform.m[14], physics->getPositionalSpeed().x,
+                          physics->getPositionalSpeed().y, physics->getPositionalSpeed().z);
+        logHelmetState("drop", L::objectId(this), m_dword2D4, helmet);
+    }
+#endif
+}
+
+void Soldier::dropHeadwearInVehicle(int crewKitIndex)
+{
+#if !DEDICATED
+    typedef object_detail::LayoutAccess L;
+    if (isDedicated() || !m_kit || m_dword2D4 != -1)
+        return;
+    std::string name;
+    if (crewKitIndex == 7)
+    {
+        const std::string& soldierName = L::objectTemplate(this)->getName();    // "us_light_soldier"
+        name = soldierName.substr(0, soldierName.find('_')) + "_headwear_crew";
+    }
+    else if (crewKitIndex == -1)
+    {
+        name = static_cast<const KitTemplate*>(L::objectTemplate(m_kit))->m_dropHeadwear;
+    }
+    IObjectTemplate* const headwear = name.empty() ? 0 : objectTemplateManager->getTemplate(name);
+    if (temphelmet::on())                            // [TEMP] [RETIRE-WHEN: helmet-drop-verified]
+        temphelmet::write("vehicle-drop soldier=%u crewKitIndex=%d headwear=%s template=%p", L::objectId(this),
+                          crewKitIndex, name.c_str(), static_cast<void*>(headwear));
+    if (headwear)
+        throwHeadwear(headwear);
+#endif
+}
+
+void Soldier::dropGearUnderParachute(bool headKill, IObject* chute)
+{
+#if !DEDICATED
+    typedef object_detail::LayoutAccess L;
+    if (isDedicated())
+        return;
+    const IPhysicsNode* const chuteNode = chute ? static_cast<const IPhysicsNode*>(L::physicsNode(chute)) : 0;
+    const Vec3 drift = chuteNode ? chuteNode->getPositionalSpeed() : Vec3();
+    if (temphelmet::on())                            // [TEMP] [RETIRE-WHEN: parachute-drop-verified]
+        temphelmet::write("parachute-death soldier=%u headKill=%d weaponKey=%d headwearKey=%d item=%d "
+                          "drift=%.2f/%.2f/%.2f",
+                          L::objectId(this), headKill ? 1 : 0, parachuteWeaponDropOnDeath(),
+                          parachuteHeadwearDropOnDeath(), static_cast<int>(m_activeItemIndex), drift.x, drift.y,
+                          drift.z);
+
+    if (parachuteWeaponDropOnDeath())
+    {
+        const int before = m_dword2D0;
+        dropWeaponOnDeath();
+        IObject* const weapon = m_dword2D0 != -1 && m_dword2D0 != before
+            ? objectManager->getObjectFromGrid(static_cast<unsigned int>(m_dword2D0)) : 0;
+        if (weapon && L::physicsNode(weapon) && chuteNode)
+            static_cast<IPhysicsNode*>(L::physicsNode(weapon))->addPositionalSpeed(drift);
+    }
+    else
+    {
+        s_weaponGone.insert(L::objectId(this));       // 0: the weapon stays for the rest of this death
+    }
+
+    if (headKill && parachuteHeadwearDropOnDeath() && m_dword2D4 == -1)
+    {
+        dropHeadwearInVehicle(-1);
+        IObject* const headwear = m_dword2D4 != -1
+            ? objectManager->getObjectFromGrid(static_cast<unsigned int>(m_dword2D4)) : 0;
+        if (headwear && L::physicsNode(headwear) && chuteNode)
+            static_cast<IPhysicsNode*>(L::physicsNode(headwear))->addPositionalSpeed(drift);
+    }
+#endif
+}
+
+// [CHOSEN, not recovered] Retail has the whole helmet drop but never starts m_helmetTime.
+void Soldier::armHelmetDrop()
+{
+#if !DEDICATED
+    if (isDedicated() || m_dword2D4 != -1)       // this body's helmet has already dropped
+        return;
+    // The short delay lets the new ragdoll form first, so the drop sees its head speed and pose.
+    m_helmetTime = 0.1f;
+#endif
+}
+
+// [CHOSEN, not recovered] Head kills only. Client side: no server, protocol or game data change.
+void armHeadKillHelmetDrop(IPlayer* victim, unsigned int material, const Vec3& shotDirection)
+{
+#if !DEDICATED
+    if (isDedicated() || !victim)
+        return;
+    IObject* const body = victim->getVehicle();
+    if (temphelmet::on())                            // [TEMP] [RETIRE-WHEN: helmet-drop-verified]
+    {
+        const bool onFoot = body && body->getTemplate()->getClassID() == CID_SoldierTemplate;
+        IArmorGLComp* const armor = onFoot
+            ? static_cast<IArmorGLComp*>(static_cast<Soldier*>(body)->getArmorComponent()) : 0;
+        temphelmet::write("kill player=%d local=%d material=%u head=%d onFoot=%d soldier=%u bone=%d "
+                          "controlled=%s class=%d",
+                          static_cast<int>(victim->getId()),
+                          playerManager->getLocalHumanPlayer() == victim ? 1 : 0, material,
+                          isHeadMaterial(material) ? 1 : 0, onFoot ? 1 : 0,
+                          body ? object_detail::LayoutAccess::objectId(body) : 0u,
+                          armor ? armor->getLastHitBoneIndex() : -1,
+                          body ? body->getTemplate()->getName().c_str() : "-",
+                          body ? static_cast<int>(body->getTemplate()->getClassID()) : -1);
+    }
+    // [CHOSEN, not recovered] Killed under a parachute: the controlled object is the chute, or a soldier that
+    // is still its child. Weapon and headwear fall there (openbf2.drop.parachute*).
+    IObject* chute = 0;
+    for (IObject* object = body; object && !chute; object = object->getParent())
+        if (object->getTemplate()->getClassID() == CID_ParachuteTemplate)
+            chute = object;
+    if (chute)
+    {
+        IObject* const rider = victim->getDefaultVehicle();
+        if (rider && rider->getTemplate()->getClassID() == CID_SoldierTemplate)
+        {
+            s_headShotDirection[object_detail::LayoutAccess::objectId(rider)] = shotDirection;
+            static_cast<Soldier*>(rider)->dropGearUnderParachute(isHeadMaterial(material), chute);
+        }
+        return;
+    }
+    if (!isHeadMaterial(material))
+        return;
+    if (body && body->getTemplate()->getClassID() == CID_SoldierTemplate)
+    {
+        s_headShotDirection[object_detail::LayoutAccess::objectId(body)] = shotDirection;
+        static_cast<Soldier*>(body)->armHelmetDrop();
+        return;
+    }
+    // [CHOSEN, not recovered] A head kill on a seat that shows its gunner (a cupola, an open gunner): the
+    // victim's own soldier sits in it. Aircraft seats (crew kit 8 and 9) drop nothing.
+    IObject* const soldier = victim->getDefaultVehicle();
+    if (!body || !soldier || soldier->getTemplate()->getClassID() != CID_SoldierTemplate
+        || body->getTemplate()->getClassID() != CID_PlayerControlObjectTemplate)
+        return;
+    const int crewKit = static_cast<const PlayerControlObjectTemplate*>(body->getTemplate())->getCrewKitIndex();
+    s_headShotDirection[object_detail::LayoutAccess::objectId(soldier)] = shotDirection;
+    static_cast<Soldier*>(soldier)->dropHeadwearInVehicle(crewKit);
 #endif
 }
 
@@ -1724,6 +2349,136 @@ void Soldier::triggerFootStepEffect(int material, int footMaterial)
     effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);
 #endif
 }
+
+#if !DEDICATED
+namespace {
+
+// [CHOSEN, not recovered] Retail clears a kit's look from the body the moment the kit drops. Here the body
+// keeps it: one client-side copy of the kit geometry per dropped kit, keyed by the kit's object id. The copy
+// is a child of the body and reads the body's bone palette the same way a carried kit does (pickupKit), so
+// it follows the ragdoll with no per-frame work. Only the body and the kit can end it. Under a parachute the
+// kit is destroyed at once (exitPlayer, a kit that leaves a child object), so there only the body ends it.
+struct KitGhost
+{
+    Soldier* soldier;
+    IObject* ghost;
+};
+std::map<unsigned int, KitGhost> s_kitGhosts;
+std::vector<KitGhost> s_bodyGhosts;        // ghosts that outlive their kit (parachute deaths)
+const Soldier* s_soldierTearingDown = 0;   // the destructor's own dropKit leaves no ghost
+
+void destroyKitGhost(const KitGhost& entry, const char* reason)
+{
+    for (IObject* child = entry.soldier->getChild(); child; child = child->getSibling())
+    {
+        if (child != entry.ghost)
+            continue;
+        // The palette belongs to the body: unhook it before the body can free or reuse it.
+        if (void* const geometry = object_detail::LayoutAccess::geometry(child))
+            geometry_part::setBoneTransforms(geometry, 0, 0);
+        entry.soldier->removeChild(child);
+        child->destroy(true);
+        if (temphelmet::on())                                               // [TEMP] [RETIRE-WHEN: kit-geometry-verified]
+            temphelmet::write("kit-ghost release soldier=%u reason=%s",
+                              object_detail::LayoutAccess::objectId(entry.soldier), reason);
+        return;
+    }
+}
+
+void releaseKitGhostsOf(const Soldier* soldier, const char* reason)
+{
+    for (std::map<unsigned int, KitGhost>::iterator it = s_kitGhosts.begin(); it != s_kitGhosts.end();)
+    {
+        if (it->second.soldier != soldier)
+        {
+            ++it;
+            continue;
+        }
+        const KitGhost entry = it->second;
+        s_kitGhosts.erase(it++);
+        destroyKitGhost(entry, reason);
+    }
+    for (std::size_t i = 0; i < s_bodyGhosts.size();)
+    {
+        if (s_bodyGhosts[i].soldier != soldier)
+        {
+            ++i;
+            continue;
+        }
+        const KitGhost entry = s_bodyGhosts[i];
+        s_bodyGhosts.erase(s_bodyGhosts.begin() + i);
+        destroyKitGhost(entry, reason);
+    }
+}
+
+} // namespace
+
+void forgetSoldierDroppedGear(unsigned int soldierObjectId, unsigned int gearObjectId)
+{
+    IObject* const object = objectManager->getObjectFromGrid(soldierObjectId);
+    if (object && object->getTemplate()->getClassID() == CID_SoldierTemplate)
+        static_cast<Soldier*>(object)->forgetDroppedGear(static_cast<int>(gearObjectId));
+}
+
+void releaseKitGhost(unsigned int kitObjectId)
+{
+    const std::map<unsigned int, KitGhost>::iterator it = s_kitGhosts.find(kitObjectId);
+    if (it == s_kitGhosts.end())
+        return;
+    const KitGhost entry = it->second;
+    s_kitGhosts.erase(it);
+    destroyKitGhost(entry, "kit");
+}
+
+// The ghost uses the same "<army>_Kits" name the pickup gives the carried kit (Kit::handlePickup), here as the
+// SimpleObject template of that name the kit .con files define, and the sub-geometry the kit shows now.
+void Soldier::leaveKitGhost(Kit* kit)
+{
+    typedef object_detail::LayoutAccess L;
+    void* const kitGeometry = L::geometry(kit);
+    if (!kitGeometry || !m_collisionSkeleton || !droppedKitGhost())
+        return;
+    const std::string& soldierName = getTemplate()->getName();
+    const std::string ghostName = soldierName.substr(0, soldierName.find('_') + 1) + "Kits";
+    IObjectTemplate* const ghostTemplate = objectTemplateManager->getTemplate(ghostName);
+    IObject* const ghost = ghostTemplate ? ghostTemplate->createObject() : 0;
+    if (ghost)
+        ghost->init();
+    void* const geometry = ghost ? L::geometry(ghost) : 0;
+    const int subgeom = geometry_part::getSubgeom(kitGeometry);
+    if (temphelmet::on())                                                   // [TEMP] [RETIRE-WHEN: kit-geometry-verified]
+        temphelmet::write("kit-ghost create soldier=%u kit=%u template=%s found=%d geometry=%d subgeom=%d "
+                          "bones=%d helmetDropped=%d",
+                          L::objectId(this), L::objectId(kit), ghostName.c_str(), ghostTemplate ? 1 : 0,
+                          geometry ? 1 : 0, subgeom, static_cast<int>(m_collisionSkeleton->m_boneCount),
+                          m_dword2D4);
+    if (!geometry)
+    {
+        if (ghost)
+            ghost->destroy(true);
+        return;
+    }
+    geometry_part::setSubgeom(geometry, subgeom);
+    geometry_part::setBoneTransforms(geometry, m_collisionSkeleton->m_transforms,
+                                     static_cast<int>(m_collisionSkeleton->m_boneCount));
+    geometry_part::setLod(geometry, 0);                                     // as pickupKit does
+    if (m_dword2D4 != -1)
+        geometry_part::setExcludedPart(geometry, 47, true);                // the helmet part already fell
+    addChild(ghost);
+    ghost->setRelativeTransformation(Mat4::getIdentity());
+    releaseKitGhost(L::objectId(kit));
+    KitGhost entry = { this, ghost };
+    if (parachuteAbove(this))
+    {
+        s_bodyGhosts.push_back(entry);
+        if (temphelmet::on())                                // [TEMP] [RETIRE-WHEN: parachute-suicide-verified]
+            temphelmet::write("kit-ghost keep soldier=%u kit=%u reason=parachute", L::objectId(this),
+                              L::objectId(kit));
+    }
+    else
+        s_kitGhosts[L::objectId(kit)] = entry;
+}
+#endif
 
 // Dedicated bodies for the breath-holding meter and ladder exit are empty.
 void Soldier::updateHoldBreathUnderwaterTime(float) { }
@@ -1792,8 +2547,15 @@ void Soldier::resetInstance()
     m_isSwimming = false;
     m_poseChangeProgress = 0.0f;
     m_poseChangeDuration = 0.0f;
+    m_poseCamera.reset();                    // [CHOSEN, not recovered] PoseCameraTransition.h
+    m_diveFireBlock = 0.0f;
     m_soldierSpeed = 0.0f;
     m_timeToEnableWeapon = 0.0f;
+#if !DEDICATED
+    releaseDroppedHeadwear(m_dword2D4);          // [CHOSEN, not recovered] the soldier is gone for good
+    releaseKitGhostsOf(this, "reset");           // [CHOSEN, not recovered] the body leaves with its kit look
+    s_weaponGone.erase(object_detail::LayoutAccess::objectId(this));
+#endif
     m_dword2D4 = -1;
     m_weapon2 = 0;
     m_medicCalled = 0;
@@ -1911,7 +2673,18 @@ void SoldierTemplate::releaseAnimation()
 // Drops the kit and releases animation, sound and weak occupant references.
 Soldier::~Soldier()
 {
+    ragdoll_death::forget(this);                 // [CHOSEN, not recovered] SW_BLAST_ONCE / SW_SEAT_EXIT
+    m_helmetTime = 0.0f;                         // [CHOSEN, not recovered] teardown drops no helmet
+#if !DEDICATED
+    s_soldierTearingDown = this;
+#endif
     dropKit();
+#if !DEDICATED
+    s_soldierTearingDown = 0;
+    releaseDroppedHeadwear(m_dword2D4);          // [CHOSEN, not recovered] the headwear leaves with the body
+    releaseKitGhostsOf(this, "destroy");         // before releaseAnimation frees the palette the ghost reads
+    s_weaponGone.erase(object_detail::LayoutAccess::objectId(this));
+#endif
     releaseAnimation();
     m_soldierSound->stopDrowningSound();
 
@@ -1943,6 +2716,7 @@ Soldier::~Soldier()
 void Soldier::releaseAnimation()
 {
 #if !DEDICATED
+    releaseShadowProxy();                                    // [CHOSEN, not recovered]
     ground_blood::onSoldierGone(this);           // [CHOSEN, not recovered] see resetInstance
 #endif
     if (m_ragDoll)
@@ -1985,6 +2759,9 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     }
 
     applyAnimationsOnSkeleton(deltaTime, true);                           // tail call, 0x81B5D60
+#if !DEDICATED
+    updateShadowProxy(deltaTime);                            // [CHOSEN, not recovered]
+#endif
 }
 
 // Updates ragdoll presentation, animation, device deployment and movement cooldowns.
@@ -2121,7 +2898,116 @@ void Soldier::handleFrameUpdate(float deltaTime)
         m_poseTimers[4] -= deltaTime;
     if (m_float3B4 > 0.0f)
         m_float3B4 -= deltaTime;
+    if (m_diveFireBlock > 0.0f)
+        m_diveFireBlock -= deltaTime;       // [CHOSEN, not recovered] dive fire block
 }
+
+// [TEMP] Porthole log: did the occupant have something to shoot at? Every kSampleMs, looks for
+// living enemy soldiers on foot with a clear line from the aim pivot to their body (the own vehicle
+// does not block) and sorts them into inside and outside the port's aim range. Geometry only: it
+// says nothing about what a bot's AI has sensed. Enemy vehicles are not counted.
+// [RETIRE-WHEN: porthole-seats-tested]
+namespace {
+
+void tempPortholeSampleTargets(Soldier& soldier, IPlayer& player)
+{
+    if (!tempporthole::enabled())
+        return;
+    tempporthole::Stay* const stay = tempporthole::stay(true, player.getId());
+    const IPlayerControlObject* const seat = getPortholeSeatOf(&soldier);
+    if (!stay || !seat)
+        return;
+    const long long now = tempporthole::nowMs();
+    if (stay->sampled && now - stay->sampled < tempporthole::kSampleMs)
+        return;
+    const long long elapsed = stay->sampled ? std::min(now - stay->sampled, 2000ll) : 0;
+    stay->sampled = now;
+
+    Vec3 low, high;
+    if (!getPortholeLookLimits(seat, low, high))
+        return;
+    IObject* const root = getRootParent(&soldier);
+    const Mat4& frame = soldier.getAbsoluteTransformation();
+    const DefaultPortholeCompTemplate* const held =
+        getPortholeComp(soldier.getWeaponFromIndex(soldier.getActiveItemIndex()));
+    const Vec3& eye = soldier.getPoseCameraPosition(1);
+    const float ahead = eye.z + (held ? held->getPivotDistance() : 0.0f);
+    Vec3 from;
+    from.x = frame.m[12] + eye.x * frame.m[0] + eye.y * frame.m[4] + ahead * frame.m[8];
+    from.y = frame.m[13] + eye.x * frame.m[1] + eye.y * frame.m[5] + ahead * frame.m[9];
+    from.z = frame.m[14] + eye.x * frame.m[2] + eye.y * frame.m[6] + ahead * frame.m[10];
+
+    const Vec3& at = root->getAbsolutePosition();
+    float moved = 0.0f;
+    if (elapsed > 0)
+    {
+        const float x = at.x - stay->lastX, y = at.y - stay->lastY, z = at.z - stay->lastZ;
+        moved = std::sqrt(x * x + y * y + z * z) * 1000.0f / static_cast<float>(elapsed);
+    }
+    stay->lastX = at.x;
+    stay->lastY = at.y;
+    stay->lastZ = at.z;
+
+    bool outside = false;
+    float nearest = 0.0f;                        // nearest visible enemy inside the arc
+    const std::list<IPlayer*>& players = playerManager->getPlayers();
+    for (std::list<IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        IPlayer* const other = *it;
+        if (!other || other->getTeam() == player.getTeam() || !other->getIsAlive()
+            || other->getIsManDown())
+            continue;
+        IObject* const body = other->getDefaultVehicle();
+        if (!body || body->getParent())
+            continue;
+        Vec3 to = body->getAbsolutePosition();
+        const float dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance > tempporthole::kMaxTarget)
+            continue;
+        const float right = dx * frame.m[0] + dy * frame.m[1] + dz * frame.m[2];
+        const float up = dx * frame.m[4] + dy * frame.m[5] + dz * frame.m[6];
+        const float forward = dx * frame.m[8] + dy * frame.m[9] + dz * frame.m[10];
+        const float toDegrees = 57.29578f;
+        const bool inArc = forward > 0.0f
+            && std::fabs(std::atan2(right, forward)) * toDegrees <= high.x
+            && std::fabs(std::atan2(up, std::sqrt(right * right + forward * forward))) * toDegrees
+                   <= high.y;
+        if (inArc ? (nearest > 0.0f && distance >= nearest) : outside)
+            continue;                            // cannot change the result: skip the ray
+        IObject* hit = 0;
+        bool blocked = checkIfRayHitAnyObjectOrGround(from, to, root, hit, true, false, true, 0);
+        if (blocked)
+        {
+            to.y += 0.6f;                        // second try, higher on the body
+            blocked = checkIfRayHitAnyObjectOrGround(from, to, root, hit, true, false, true, 0);
+        }
+        if (blocked)
+            continue;
+        if (inArc)
+            nearest = distance;
+        else
+            outside = true;
+    }
+
+    stay->targetState = nearest > 0.0f ? 1 : outside ? 2 : 0;
+    if (stay->targetState == 1)
+    {
+        stay->inArcMs += elapsed;
+        if (nearest <= tempporthole::kNearTarget)
+            stay->inArcNearMs += elapsed;
+        if (moved > tempporthole::kMovingSpeed)
+            stay->inArcMovingMs += elapsed;
+        if (stay->nearestInArc == 0.0f || nearest < stay->nearestInArc)
+            stay->nearestInArc = nearest;
+    }
+    else if (stay->targetState == 2)
+        stay->outArcMs += elapsed;
+    else
+        stay->noEnemyMs += elapsed;
+}
+
+} // anonymous namespace
 
 // Updates soldier input, sprint, pose, kit, camera and sound for a simulation tick.
 // Flag 4 suppresses simulation side effects while retaining positional updates.
@@ -2305,6 +3191,10 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         }
     }
 
+    // [CHOSEN, not recovered] SW_OWN_POSE: the man-down branch below forces prone.
+    if (getOccupingPlayer() && getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+        rememberOwnPose(objectArmorComp(this)->getStatus() == 1 && getOccupingPlayer()->getIsManDown());
+
     if (!getOccupingPlayer()
         || getOccupingPlayer() != playerManager->getLocalHumanPlayer())
     {
@@ -2370,6 +3260,10 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
 #endif
                     dropHelmetFx();
             }
+#if !DEDICATED
+            if (m_dword2D4 != -1 && temphelmet::on())                // [TEMP] [RETIRE-WHEN: helmet-drop-verified]
+                pollHelmetLog(object_detail::LayoutAccess::objectId(this), m_dword2D4);
+#endif
             if (m_timeToEnableWeapon > 0.0f)
             {
 #if DEDICATED && !defined(_MSC_VER)
@@ -2401,6 +3295,30 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
             gameLogic->handleDrop(m_kit, getOccupingPlayer(), this, true);
         }
     }
+
+    // [TEMP] Porthole log: the periodic stay report. [RETIRE-WHEN: porthole-seats-tested]
+    if ((flags & 4u) == 0 && getOccupingPlayer() && getPortholeSeatOf(this))
+    {
+        if (gameLogic->isServer())
+            tempPortholeSampleTargets(*this, *getOccupingPlayer());
+        tempporthole::stayTick(gameLogic->isServer(), getOccupingPlayer()->getId());
+    }
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] A porthole occupant is inside the hull: draw it only for the local
+    // player's own first-person view.
+    IPlayer* const viewer = playerManager->getLocalHumanPlayer();
+    const IPlayerControlObject* const portholeSeat = viewer ? getPortholeSeatOf(this) : 0;
+    const bool ownPortholeView = isLocalPlayersSoldier && viewer && viewer->hasFirstPersonView();
+    if (portholeSeat && !ownPortholeView)
+    {
+        updateFlags(0, 2);
+        poseHeld = true;
+    }
+    // The view key acts on the soldier's camera, which does not switch the vehicle's geometry.
+    if (isLocalPlayersSoldier && viewer)
+        updatePortholeGeometry(portholeSeat, ownPortholeView && !viewer->getFreeCameraEnabled());
+#endif
 
     if (!poseHeld)
         updateFlags(2, 0);
@@ -2578,6 +3496,22 @@ int Soldier::calcAmmoStatus()
 #endif
 }
 
+bool Soldier::isDeadInParachute() const
+{
+    IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent());
+    if (!armor || !armor->isDestroyed())
+        return false;
+    for (const IObject* parent = getParent(); parent; parent = parent->getParent())
+        if (parent->getTemplate()->getClassID() == CID_ParachuteTemplate)
+            return true;
+    return false;
+}
+
+bool Soldier::isHungInHarness() const
+{
+    return m_ragDoll && m_ragDoll->hasPins();
+}
+
 // Returns true without a ragdoll; otherwise requires settlement and the configured tick delay.
 bool Soldier::hasRagdollLanded() const
 {
@@ -2673,6 +3607,15 @@ bool Soldier::enableItem(char index)
         return false;
     if (index == -1)
         return true;
+
+    // [CHOSEN, not recovered] A porthole occupant may hold only weapons with DefaultPortholeComp.
+    if (getPortholeSeatOf(this) && !isPortholeWeapon(getWeaponFromIndex(index)))
+    {
+        tempporthole::line("%s refused item %d p%d",             // [TEMP] porthole log
+                           gameLogic->isServer() ? "server" : "client", static_cast<int>(index),
+                           getOccupingPlayer() ? getOccupingPlayer()->getId() : -1);
+        return false;
+    }
 
     const int previousActive = m_activeItemIndex;
     if (index == m_activeItemIndex)
@@ -2981,6 +3924,10 @@ bool Soldier::pickupKit(IPlayer* player, IObject* kit)
     }
     if (!kit)
         std::abort();                                           // as shipped
+#if !DEDICATED
+    releaseKitGhostsOf(this, "pickup");                         // [CHOSEN, not recovered] revive or new kit: the real kit shows
+    s_weaponGone.erase(object_detail::LayoutAccess::objectId(this));
+#endif
 
     m_kitBeingPickedUp = kit;                                   // +0x1C4 the re-entrancy latch
     IItemObject* const item =
@@ -3047,6 +3994,44 @@ bool Soldier::dropKit()
         return false;
     bool result = true;
 
+#if !DEDICATED
+    if (temphelmet::on())                                                    // [TEMP] [RETIRE-WHEN: kit-geometry-verified]
+        temphelmet::write("kit-drop soldier=%u kit=%u kitTemplate=%s manDown=%d ragdoll=%d helmetDropped=%d",
+                          L::objectId(this), L::objectId(m_kit), L::objectTemplate(m_kit)->getName().c_str(),
+                          static_cast<int>(m_isManDown), m_ragDoll ? 1 : 0, m_dword2D4);
+    // [CHOSEN, not recovered] A soldier killed outright (suicide, or any kill without man down) loses his kit
+    // here, through killPlayer and exitPlayer, before his die animation runs. The kit takes the weapons, so
+    // the weapon falls now. A living soldier who swaps kits drops nothing; after man down the die animation
+    // has already made the ragdoll and dropped the weapon.
+    const bool deadBody = s_soldierTearingDown != this
+                          && (m_ragDoll || m_isManDown || (getOccupingPlayer() && !getOccupingPlayer()->getIsAlive()));
+    // Under a parachute the soldier is still its child here. A kill has already dropped the gear
+    // (armHeadKillHelmetDrop); a suicide has no kill notification and drops it now.
+    if (s_soldierTearingDown != this && !m_ragDoll && getOccupingPlayer() && !getOccupingPlayer()->getIsAlive())
+    {
+        IObject* const chute = parachuteAbove(this);
+        if (!L::parent(this))
+            dropWeaponOnDeath();
+        else if (chute && !s_weaponGone.count(L::objectId(this)))
+        {
+            if (temphelmet::on())                            // [TEMP] [RETIRE-WHEN: parachute-suicide-verified]
+                temphelmet::write("suicide-chute soldier=%u item=%d", L::objectId(this),
+                                  static_cast<int>(m_activeItemIndex));
+            dropGearUnderParachute(false, chute);
+        }
+    }
+    // [CHOSEN, not recovered] A kit can leave a dead soldier before the helmet timer ends, so a pending
+    // helmet drops now. The kit then reaches the ground and its next owner with its headgear shown again;
+    // retail restores it only on revive.
+    if (temphelmet::on() && (m_helmetTime > 0.0f || m_dword2D4 != -1))       // [TEMP]
+        temphelmet::write("kit-leaves soldier=%u pending=%.3f droppedHelmet=%d ragdoll=%d", L::objectId(this),
+                          m_helmetTime, m_dword2D4, m_ragDoll ? 1 : 0);
+    if (m_helmetTime > 0.0f)
+        dropHelmetFx();
+    if (m_dword2D4 != -1 && L::geometry(m_kit))
+        geometry_part::setExcludedPart(L::geometry(m_kit), 47, false);
+#endif
+
     IPlayer* const player = getOccupingPlayer();                             // +0x180
     if (player)
     {
@@ -3091,6 +4076,18 @@ bool Soldier::dropKit()
     }
 
     Kit* const kit = m_kit;
+#if !DEDICATED
+    if (deadBody)
+    {
+        leaveKitGhost(kit);                                                  // [CHOSEN, not recovered] before the drop geometry
+        // [CHOSEN, not recovered] Whoever takes this kit takes the body's dropped weapon too.
+        const unsigned int weaponLeft = m_dword2D0 != -1 && s_weaponGone.count(L::objectId(this))
+            ? static_cast<unsigned int>(m_dword2D0) : 0;
+        const unsigned int headwearLeft = m_dword2D4 != -1 ? static_cast<unsigned int>(m_dword2D4) : 0;
+        if (kit && (weaponLeft || headwearLeft))
+            noteKitGear(L::objectId(kit), L::objectId(this), weaponLeft, headwearLeft);
+    }
+#endif
     m_kit = 0;
     kitItem->handleDrop(getOccupingPlayer(), this);                          // +0x14
 
@@ -3375,6 +4372,12 @@ void Soldier::stopManDownEffect()
 // Stops and detaches the previous sound before releasing it; a null sound silences the channel.
 void Soldier::say(ISound* sound, int sample)
 {
+    if (tempvoice::on() && (sound || m_voiceSound))                        // [TEMP] voice loop log
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[say] player=%d sound=%p sample=%d previous=%p previousPlaying=%d tick=%d",
+            getOccupingPlayer() ? getOccupingPlayer()->getId() : -1, static_cast<const void*>(sound),
+            sample, static_cast<const void*>(m_voiceSound),
+            m_voiceSound && m_voiceSound->isPlaying() ? 1 : 0, static_cast<int>(WorldPref::getTickCount())));
     if (m_voiceSound)
     {
         m_voiceSound->stop();
@@ -3554,6 +4557,17 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
     {
         if (!armor)
             abort();                              // dice's - the component is not optional here
+
+        // [TEMP] death sound log: every die message of the local player's soldier, also when it
+        // plays no sound. [RETIRE-WHEN: voice-loop-diagnosed]
+        if (tempvoice::on() && getOccupingPlayer()
+            && getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+            tempvoice::write(tempvoice::Game, tempvoice::text(
+                "[die-message] soldier=%u remote=%d status=%d occupied=%d damageType=%d medicCalled=%d tick=%d",
+                static_cast<unsigned int>(object_detail::LayoutAccess::objectId(this)), remote ? 1 : 0,
+                static_cast<int>(gameLogic->getGameStatus()), m_isOccupied ? 1 : 0,
+                static_cast<int>(armor->getLastDamageType()), static_cast<int>(m_medicCalled),
+                static_cast<int>(WorldPref::getTickCount())));
 
         if (!remote && gameLogic->getGameStatus() == 1)
             m_soldierSound->die(armor->getLastDamageType() == 1);
@@ -3980,10 +4994,32 @@ void Soldier::updateSoldierPose(bool prone, bool crouch)
         {
             m_poseTimers[1] = g_poseUpTimerA;
             m_poseTimers[3] = g_poseUpTimerB;
-            m_float3B4      = g_poseUpTimerC;
+            m_float3B4      = posecamera::getUpFireDelay(g_poseUpTimerC);   // [CHOSEN, not recovered]
         }
         if (pose == 0 && m_requestedPose == 2)               // going down: one timer
             m_poseTimers[2] = g_poseDownTimer;
+
+        // [CHOSEN, not recovered] Dive fire block: no firing until the body is down, from stand or crouch.
+        // Set from predicted input, so the client and the server block the same shots. Getting up again
+        // ends it; the retail get-up block takes over.
+        if (pose != 2 && m_requestedPose == 2 && posecamera::blockDiveFire())
+        {
+            m_diveFireBlock = posecamera::proneDownSeconds(m_poseCamera.moveSpeed, m_poseCamera.moveX,
+                                                           m_poseCamera.moveZ);
+            m_tempDiveShotLogged = false;                       // [TEMP]
+            // [TEMP] once per dive: prediction replay sets the block again many times
+            if (tempfpposecam::on() && getOccupingPlayer() && !getOccupingPlayer()->getIsAIPlayer()
+                && posecamera::now() - m_poseCamera.tempDiveAt > 0.5)
+            {
+                m_poseCamera.tempDiveAt = posecamera::now();
+                tempfpposecam::write("dive block fromPose=%d seconds=%.2f speed=%.2f moveX=%.2f moveZ=%.2f mode=%s",
+                                     static_cast<int>(pose), m_diveFireBlock, m_poseCamera.moveSpeed,
+                                     m_poseCamera.moveX, m_poseCamera.moveZ,
+                                     posecamera::headCurve() ? "curve" : "fixed");
+            }
+        }
+        else if (m_requestedPose != 2)
+            m_diveFireBlock = 0.0f;
 
         m_poseInputLatch |= 2;                               // latch the press
         return;
@@ -3997,12 +5033,13 @@ void Soldier::updateSoldierPose(bool prone, bool crouch)
         {
             m_poseInputLatch = (m_poseInputLatch & ~3) | 1;
             m_requestedPose = 1;
+            m_diveFireBlock = 0.0f;         // [CHOSEN, not recovered] no longer going prone
         }
         if (m_pose == 2 && m_requestedPose == 1)             // prone -> crouch, same three timers
         {
             m_poseTimers[1] = g_poseUpTimerA;
             m_poseTimers[3] = g_poseUpTimerB;
-            m_float3B4      = g_poseUpTimerC;
+            m_float3B4      = posecamera::getUpFireDelay(g_poseUpTimerC);   // [CHOSEN, not recovered]
         }
     }
     else
@@ -4020,6 +5057,14 @@ void Soldier::updateTransformation()
 {
     if (m_ragDoll)
         return;                                              // the ragdoll owns the transform
+
+    // [CHOSEN, not recovered] A porthole occupant is placed behind the port, not by facing.
+    if (const IPlayerControlObject* const porthole = getPortholeSeatOf(this))
+    {
+        setRelativeTransformation(
+            getPortholeSoldierTransform(porthole, getPoseCameraPosition(1)));
+        return;
+    }
 
     Mat4 yaw = Mat4::getIdentity();
     setRotateYDeg(yaw, m_facingDegrees);                     // +0x1F0 [FRONTIER]
@@ -4234,6 +5279,16 @@ void Soldier::updateCameraTransformation()
     if (m_lookUpDownAngle < -g_lookAngleLimits[1])         m_lookUpDownAngle = -g_lookAngleLimits[1];
     else if (m_lookUpDownAngle > g_lookAngleLimits[1])     m_lookUpDownAngle =  g_lookAngleLimits[1];
 
+    // [CHOSEN, not recovered] A porthole seat also limits both angles to the port camera's range.
+    Vec3 portMin, portMax;
+    const IPlayerControlObject* const porthole = getPortholeSeatOf(this);
+    const bool portLimited = porthole && getPortholeLookLimits(porthole, portMin, portMax);
+    if (portLimited)
+    {
+        m_lookLeftRightAngle = std::max(portMin.x, std::min(portMax.x, m_lookLeftRightAngle));
+        m_lookUpDownAngle = std::max(portMin.y, std::min(portMax.y, m_lookUpDownAngle));
+    }
+
     // the per-tick deltas ride on top of the stored angles
     float yaw   = m_cameraYaw + m_lookLeftRightAngle;                    // +0x210
 #if DEDICATED && !defined(_MSC_VER)
@@ -4247,8 +5302,14 @@ void Soldier::updateCameraTransformation()
     else if (pitch > g_lookAngleLimits[1]) pitch =  g_lookAngleLimits[1];
 #endif
 
+    if (portLimited)                    // [CHOSEN, not recovered] recoil stays inside it too
+    {
+        yaw = std::max(portMin.x, std::min(portMax.x, yaw));
+        pitch = std::max(portMin.y, std::min(portMax.y, pitch));
+    }
+
     // a ridden vehicle keeps the yaw inside its own limits
-    IObject* vehicle = getUsedVehicle();
+    IObject* vehicle = portLimited ? 0 : getUsedVehicle();
     if (vehicle)
     {
         IPlayerControlObjectTemplate* pcoTemplate =
@@ -4299,7 +5360,11 @@ void Soldier::updateCameraTransformation()
     // a parented soldier is treated as pose 1 whatever his real pose is
     const int pose = getParent() ? 1 : m_pose;
 
-    const Vec3 here = cameraObject->getRelativePosition();               // slot 56
+    Vec3 here = cameraObject->getRelativePosition();                     // slot 56
+    // [CHOSEN, not recovered] bipod deploy: ease from the camera position without the pivot shift.
+    IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0));
+    if (bipod)
+        bipod->removeEyeShift(here);
 
     Mat4 pitchM = Mat4::getIdentity();  setRotateXDeg(pitchM, pitch);
     Mat4 yawM   = Mat4::getIdentity();  setRotateYDeg(yawM,   yaw);
@@ -4319,16 +5384,111 @@ void Soldier::updateCameraTransformation()
     // aborts on pose > 3. Using it rather than indexing the template directly keeps that guard.
     const Vec3& target = getPoseCameraPosition(pose);      // SoldierTemplate +424 + 12 * pose
 
-    // ease the camera towards this pose's eye position
-#if DEDICATED && !defined(_MSC_VER)
-    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
-    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
-    out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
+    // [CHOSEN, not recovered] Timed pose camera (PoseCameraTransition.h): on foot, a stand, crouch or
+    // prone change moves the eye over a fixed time. Otherwise, and between changes, the retail ease.
+    Vec3 eye;
+    bool timed = false;
+
+    // [TEMP] the pose camera log is for human soldiers (client: the own one).
+    bool tempHuman = false;
+    if (tempfpposecam::on() && getOccupingPlayer())
+    {
+#if DEDICATED
+        tempHuman = !getOccupingPlayer()->getIsAIPlayer();
 #else
-    out.m[12] = here.x + (target.x - here.x) * follow;
-    out.m[13] = here.y + (target.y - here.y) * follow;
-    out.m[14] = here.z + (target.z - here.z) * follow;
+        tempHuman = getOccupingPlayer() == playerManager->getLocalHumanPlayer();
 #endif
+    }
+    if (tempHuman)                          // [TEMP] switch values: once per soldier and on every change
+    {
+        const posecamera::Settings& s = posecamera::settings();
+        const int signature = (s.enabled ? 1 : 0) | (s.getUpCurve ? 2 : 0) | (s.headCurve ? 4 : 0)
+                            | (s.blockDiveFire ? 8 : 0) | (static_cast<int>(s.proneSeconds * 100.0f) << 4)
+                            | (static_cast<int>(s.crouchSeconds * 100.0f) << 16);
+        if (signature != m_poseCamera.tempSettings)
+        {
+            m_poseCamera.tempSettings = signature;
+            tempfpposecam::write("settings poseTransitionTime=%d prone=%.2f crouch=%.2f "
+                                 "headCurve=%d blockFire=%d getUpCurve=%d",
+                                 s.enabled ? 1 : 0, s.proneSeconds, s.crouchSeconds,
+                                 s.headCurve ? 1 : 0, s.blockDiveFire ? 1 : 0, s.getUpCurve ? 1 : 0);
+        }
+    }
+
+    if (posecamera::enabled() && !getParent() && pose >= 0 && pose <= 2)
+    {
+        const double time = posecamera::now();
+        const double switchedBefore = m_poseCamera.switchedAt;      // [TEMP]
+        const int poseBefore = m_poseCamera.hasCurrent ? m_poseCamera.current.pose : -1;   // [TEMP]
+        timed = posecamera::update(m_poseCamera, pose, here, target, time, eye);
+
+        // [TEMP] one start line per change that moves the eye, one end line when that change really ends
+        // (prediction replay swaps the old pose in and out within one frame).
+        if (tempHuman)
+        {
+            if (timed)
+                ++m_poseCamera.tempCalls;
+            if (m_poseCamera.switchedAt != switchedBefore && m_poseCamera.current.start == time
+                && fabsf(target.y - here.y) > 0.05f)
+            {
+                m_poseCamera.tempStartedAt = time;
+                m_poseCamera.tempCalls = 1;
+                m_poseCamera.tempRunning = true;
+                tempfpposecam::write("start from=%d to=%d eyeY=%.3f targetY=%.3f seconds=%.2f tickStep=%.3f mode=%s",
+                                     poseBefore, pose, here.y, target.y, m_poseCamera.current.duration, follow,
+                                     m_poseCamera.current.head.count > 0 ? "curve" : "fixed");
+            }
+            else if (m_poseCamera.tempRunning && m_poseCamera.current.start == m_poseCamera.tempStartedAt
+                     && !(m_poseCamera.current.duration > 0.0f))
+            {
+                m_poseCamera.tempRunning = false;
+                const double measured = time - m_poseCamera.current.start;
+                const double callsPerSecond = measured > 0.0 ? m_poseCamera.tempCalls / measured : 0.0;
+                tempfpposecam::write("end pose=%d eyeY=%.3f measured=%.3f calls=%d callsPerSecond=%.0f dtMs=%.2f mode=%s",
+                                     pose, timed ? eye.y : here.y, measured, m_poseCamera.tempCalls,
+                                     callsPerSecond, callsPerSecond > 0.0 ? 1000.0 / callsPerSecond : 0.0,
+                                     m_poseCamera.current.head.count > 0 ? "curve" : "fixed");
+            }
+        }
+    }
+    else
+        m_poseCamera.reset();
+
+    if (timed)
+    {
+        out.m[12] = eye.x;
+        out.m[13] = eye.y;
+        out.m[14] = eye.z;
+    }
+    else
+    {
+        // ease the camera towards this pose's eye position
+#if DEDICATED && !defined(_MSC_VER)
+        out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
+        out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
+        out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
+#else
+        out.m[12] = here.x + (target.x - here.x) * follow;
+        out.m[13] = here.y + (target.y - here.y) * follow;
+        out.m[14] = here.z + (target.z - here.z) * follow;
+#endif
+    }
+
+    // [CHOSEN, not recovered] A porthole occupant aims about a pivot in the port, ahead of the
+    // straight-ahead eye: the eye goes back from the pivot along the view direction. The weapon
+    // stays centred on the port and every shot passes through the pivot.
+    if (porthole)
+    {
+        const DefaultPortholeCompTemplate* const held =
+            getPortholeComp(getWeaponFromIndex(m_activeItemIndex));
+        const float pivot = held ? held->getPivotDistance() : 0.0f;
+        out.m[12] = target.x - pivot * out.m[8];
+        out.m[13] = target.y - pivot * out.m[9];
+        out.m[14] = target.z + pivot - pivot * out.m[10];
+    }
+    // [CHOSEN, not recovered] bipod deploy: a deployed weapon turns the eye about a pivot ahead.
+    if (bipod)
+        bipod->applyEyeShift(m_facingDegrees, this, out);
 
     cameraObject->setRelativeTransformation(out);            // slot 59
 }
@@ -4476,6 +5636,16 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         forwardAxis = 0.0f;
         jumpAxis = 0.0f;
     }
+    // [CHOSEN, not recovered] bipod deploy, experimental lock: a deployed weapon holds the soldier
+    // in place; jump, prone, crouch or the aim press still lift it.
+    else if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+    {
+        if (bipod->locksMovement(WorldPref::getTickCount()))
+        {
+            strafeAxis = 0.0f;
+            forwardAxis = 0.0f;
+        }
+    }
 
     // 10. mouse scaling, then recoil
     // Mouse axes do not use conditionAxis: no clamp and no sign-preserving square. The ELF
@@ -4509,12 +5679,17 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         if (lookPlayer->getIsAIPlayer())
         {
             // openbf2.sv.bot.lookTurnFollowsTickrate 1 leaves the look unscaled (a bot turns rate / 30 times as fast).
+            const float rawLookX = lookX;                                       // [TEMP] BF2_LOG_BOTAIM
+            const float rawLookY = lookY;                                       // [TEMP] BF2_LOG_BOTAIM
             if (!tickrate::isRetailRate() && !bot_skill_settings::lookTurnFollows())
             {
                 const float botLookScale = tickrate::retailTickScale();
                 lookX *= botLookScale;
                 lookY *= botLookScale;
             }
+            if (tempbotaim::enabled())                                          // [TEMP] BF2_LOG_BOTAIM
+                tempbotaim::line(this, lookPlayer->getName().c_str(), rawLookX, rawLookY,
+                                 tickrate::retailTickScale(), lookX, lookY);
         }
     }
 
@@ -4526,6 +5701,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
         const recoil_settings::AimReadScope aimRead;
+        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
         yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
         pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
     }
@@ -4536,16 +5712,37 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
         const recoil_settings::AimReadScope aimRead;
+        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
         yawRecoil = getYawRecoil();
         pitchRecoil = getPitchRecoil();
     }
-    const float yawDelta   = yawRecoil   + lookX;
-    const float pitchDelta = pitchRecoil + lookY;
+    float yawDelta   = yawRecoil   + lookX;
+    float pitchDelta = pitchRecoil + lookY;
+    // [CHOSEN, not recovered] bipod deploy: a deployed weapon keeps the aim inside its arc. Also
+    // applies to replayed ticks, which fall inside the stored deploy interval.
+    if (!parented)
+    {
+        if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+        {
+            bipod->limitLook(WorldPref::getTickCount(), m_facingDegrees + m_lookLeftRightAngle,
+                             m_lookUpDownAngle, yawDelta, pitchDelta);
+        }
+    }
 #endif
     // BF2.exe 0x5AE335..0x5AE72B (ledger N2 17b) feeds the Falcon's "Recoil" force here; it needs a
     // device (archived, Code/Archive/NovintFalcon).
     m_pitchDeltaThisTick = pitchDelta;                                // +0x298
     m_yawDeltaThisTick = yawDelta;                                    // +0x294
+    // [CHOSEN, not recovered] Free aim: how much of this live tick's turn was recoil or added look
+    // input (Core/FreeAimSources.h). Reads only; the aim is unchanged.
+    if ((flags & 4u) == 0 && getOccupingPlayer()
+        && getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+    {
+        freeaim_sources::noteLook(WorldPref::getTickCount(), lookX, lookY,
+                                  mappedInput(filtered, io::PIMouseLookX),
+                                  mappedInput(filtered, io::PIMouseLookY),
+                                  yawDelta - lookX, pitchDelta - lookY);
+    }
 #if DEDICATED && !defined(_MSC_VER)
     m_lookUpDownAngle=bf2x87::store(bf2x87::add(pitchDeltaRegister,bf2x87::wide(m_lookUpDownAngle)));
 #else
@@ -4585,6 +5782,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 
     float appliedYaw = yawDelta;
     const float lookLimit = g_lookAngleLimits[0];
+    const float lookBefore = m_lookLeftRightAngle;           // [CHOSEN, not recovered] porthole
 
     // Moving drives the body immediately and transfers an existing stationary side-look into the
     // restoration accumulator. Stationary input moves only the camera until the side limit is met.
@@ -4671,6 +5869,15 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     if (m_facingDegrees < vehicleYawMin)      m_facingDegrees = vehicleYawMin;
     else if (m_facingDegrees > vehicleYawMax) m_facingDegrees = vehicleYawMax;
 #endif
+
+    // [CHOSEN, not recovered] In a porthole seat the body is fixed to the port and the camera
+    // takes all of the yaw; updateCameraTransformation limits it.
+    if (getPortholeSeatOf(this))
+    {
+        m_lookLeftRightAngle = lookBefore + yawDelta;
+        m_float214 = 0.0f;
+        m_facingDegrees = 0.0f;
+    }
 
     updateCameraTransformation();
 
@@ -4839,7 +6046,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         {
             proneReady = true;
             m_poseTimers[1] = g_poseUpTimerA;
-            m_float3B4      = g_poseUpTimerC;
+            m_float3B4      = posecamera::getUpFireDelay(g_poseUpTimerC);   // [CHOSEN, not recovered]
         }
         const bool crouchHeld = (mappedInput(filtered, io::PICrouch) != 0.0f) || proneReady;
         // ELF 081A9772..081A97AA and PEs 005AF488..005AF4B1 /
@@ -4856,6 +6063,30 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         IObject* weapon = getActiveWeapon(0);
         if (weapon)
         {
+            // [CHOSEN, not recovered] bipod deploy: run its state machine before the deviation
+            // update reads it.
+            if (IWeaponBipodComp* const bipod = findBipodComp(weapon))
+            {
+                SoldierResponsePhysics* const response = soldierResponsePhysics(this);
+                BipodSoldierState state;
+                state.soldier = this;
+                state.tick = WorldPref::getTickCount();
+                state.pose = m_pose;
+                state.onFoot = !parented && !m_isSwimming && !m_isSkyDiving;
+                state.grounded = response && response->m_byteFA;
+                state.sprinting = getIsSprinting();
+                state.disturbed = wantsJump || wantsProne || forwardAxis != 0.0f
+                                  || strafeAxis != 0.0f;
+                state.poseSettled = m_pose == m_requestedPose;
+                state.prone = m_pose == SoldierPose_Prone;
+                state.position = getAbsolutePosition();
+                state.view = static_cast<IObject*>(camera->queryInterface(IID_IObject))
+                                 ->getAbsoluteTransformation();
+                state.aimYaw = m_facingDegrees + m_lookLeftRightAngle;
+                state.aimPitch = m_lookUpDownAngle;
+                bipod->updateBipod(state, dt);
+            }
+
             IWeaponObject* iw = static_cast<IWeaponObject*>(
                 weapon->queryInterface(IID_IWeaponObject));
             if (iw)

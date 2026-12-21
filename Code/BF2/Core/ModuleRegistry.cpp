@@ -19,8 +19,13 @@ class ConsoleObject;                                        // Core/ConsoleObjec
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2AnimConsole.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2PoseCameraConsoleObjects(); // Game/Main/OpenBF2PoseCameraConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #if !DEDICATED
+std::list<ConsoleObject*>& menuViewportConsoleObjects();    // Menu/MainMenuLogic.cpp openbf2.menuFitMovie [CHOSEN, not recovered]
+#endif
+#if !DEDICATED
+std::list<ConsoleObject*>& openBf2CrouchToggleConsoleObjects(); // Game/Main/OpenBF2CrouchToggleConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2ChatFontConsoleObjects(); // Game/Main/OpenBF2ChatFontConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2PhysicsConsoleObjects();  // Game/Main/OpenBF2PhysicsConsole.cpp [CHOSEN, not recovered]
 #endif
@@ -28,10 +33,14 @@ std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2ChannelConsoleObjects();  // Game/Common/OpenBF2Channel.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2RicochetConsoleObjects(); // Game/Main/OpenBF2RicochetConsole.cpp [CHOSEN, not recovered]
+#if !DEDICATED
+std::list<ConsoleObject*>& droppedGearConsoleObjects();     // Game/Objects/Fx/Particle.cpp [CHOSEN, not recovered]
+#endif
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
 std::list<ConsoleObject*>& openBf2FlyByConsoleObjects();    // Game/Main/OpenBF2FlyByConsole.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2FireRateConsoleObjects();  // Game/Main/OpenBF2FireRateConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
 std::list<ConsoleObject*>& openBf2PointerConsoleObjects();  // Game/Main/OpenBF2PointerConsole.cpp [CHOSEN, not recovered]
 #endif
@@ -41,6 +50,7 @@ std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.
 std::list<ConsoleObject*>& localProfileConsoleObjects();    // Game/Module.cpp, the Profile.con object
 std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/Module.cpp, the five profile-file objects
 #endif
+std::list<ConsoleObject*>& openBf2PortholeConsoleObjects(); // Game/Main/OpenBF2PortholeConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace io {
@@ -228,7 +238,8 @@ class AmbientEffectAreaTemplate; class AnimatedBundleTemplate; class AntennaObje
 class AreaObjectTemplate; class ArmorGLCompTemplate; class BasicPhysicsSystem; class BundleTemplate;
 class CameraTemplate; class ControlPointTemplate; class DecalTemplate; class DefaultAmmoCompTemplate;
 class ICollisionManager;
-class DefaultAnimationCompTemplate; class DefaultCollisionCompTemplate;
+class DefaultAnimationCompTemplate; class DefaultCollisionCompTemplate; class DefaultSwayCompTemplate;
+class DefaultRecoilDeviationCompTemplate; class DefaultBipodCompTemplate;
 class DefaultDetonationCompTemplate; class DefaultFollowCompTemplate;
 class DefaultPenetrateCompTemplate; class DefaultProjectileSoundCompTemplate;
 class DefaultRicochetCompTemplate; class DefaultSoundCompTemplate; class DefaultZoomCompTemplate;
@@ -236,10 +247,12 @@ class DestroyableObjectTemplate; class DestroyableWindowTemplate;
 class DestroyableWindowsBundleTemplate; class DropVehicleTemplate; class DynamicBundleTemplate;
 class EffectBundleTemplate; class EmitterTemplate; class EngineTemplate; class EntryPointTemplate;
 class EnvMapTemplate; class ExplosivesFireCompTemplate; class FixedTargetCompTemplate;
+class FreeAimCompTemplate;
 class FloatingBundleTemplate; class ForceObjectTemplate; class FreeCameraTemplate;
 class GenericFireArmTemplate; class GenericProjectileTemplate;
 class GrapplingHookRopeContainerTemplate; class GrapplingHookRopeTemplate;
 class GroundEffectBundleTemplate; class HelpHudCompTemplate; class HookLinkTemplate;
+class DefaultPortholeCompTemplate;              // [CHOSEN, not recovered] porthole seats
 class ProjectileSuppressionCompTemplate; class SuppressionMeterCompTemplate; // [CHOSEN, not recovered]
 class IkTemplateComponent; class ItemContainerTemplate; class ItemTemplate; class KitPartTemplate;
 class KitTemplate; class LPFireCompTemplate; class LPTargetCompTemplate;
@@ -814,6 +827,7 @@ void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
     //  19,381,293  -  four orders of magnitude outside every neighbouring id. Read from the
     // instruction stream. An id-range sanity check would reject it as corrupt; it is not.
     out.push_back(ClassRegInfo{CID_WindAffectorTemplate, "dice.hfe.world.TemplateComponent.WindAffector", &world::ClassFactory<world::WindAffectorTemplate>::create});
+    out.push_back(ClassRegInfo{CID_DefaultPortholeCompTemplate, "dice.hfe.world.TemplateComponent.DefaultPortholeComp", &world::ClassFactory<world::DefaultPortholeCompTemplate>::create}); // [CHOSEN, not recovered]
     out.push_back(ClassRegInfo{CID_ProjectileSuppressionCompTemplate, "dice.hfe.world.TemplateComponent.ProjectileSuppressionComp", &world::ClassFactory<world::ProjectileSuppressionCompTemplate>::create}); // [CHOSEN, not recovered]
     out.push_back(ClassRegInfo{CID_SuppressionMeterCompTemplate, "dice.hfe.world.TemplateComponent.SuppressionMeterComp", &world::ClassFactory<world::SuppressionMeterCompTemplate>::create}); // [CHOSEN, not recovered]
     out.push_back(ClassRegInfo{CID_IkTemplateComponent, "dice.hfe.world.TemplateComponent.Ik", &world::ClassFactory<world::IkTemplateComponent>::create}); // RW-6b retired: retail createComponent returns null
@@ -916,8 +930,15 @@ void GameLogicObjTemplBFModule::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{CID_SoldierBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.SoldierBasedRecoilComp", &world::ClassFactory<world::SoldierBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_WeaponBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.WeaponBasedRecoilComp", &world::ClassFactory<world::WeaponBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SoldierDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SoldierDeviationComp", &world::ClassFactory<world::SoldierDeviationCompTemplate>::create});
+    // [CHOSEN, not recovered] free aim values of a weapon.
+    out.push_back(ClassRegInfo{CID_FreeAimCompTemplate, "dice.hfe.world.TemplateComponent.FreeAimComp", &world::ClassFactory<world::FreeAimCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SimpleDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SimpleDeviationComp", &world::ClassFactory<world::SimpleDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_TargetDeviationCompTemplate, "dice.hfe.world.TemplateComponent.TargetDeviationComp", &world::ClassFactory<world::TargetDeviationCompTemplate>::create});
+    // [CHOSEN, not recovered] sway port.
+    out.push_back(ClassRegInfo{CID_DefaultSwayCompTemplate, "dice.hfe.world.TemplateComponent.DefaultSwayComp", &world::ClassFactory<world::DefaultSwayCompTemplate>::create});
+        out.push_back(ClassRegInfo{CID_DefaultRecoilDeviationCompTemplate, "dice.hfe.world.TemplateComponent.DefaultRecoilDeviationComp", &world::ClassFactory<world::DefaultRecoilDeviationCompTemplate>::create});
+    // [CHOSEN, not recovered] bipod deploy.
+    out.push_back(ClassRegInfo{CID_DefaultBipodCompTemplate, "dice.hfe.world.TemplateComponent.DefaultBipodComp", &world::ClassFactory<world::DefaultBipodCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_DefaultAnimationCompTemplate, "dice.hfe.world.TemplateComponent.DefaultAnimationComp", &world::ClassFactory<world::DefaultAnimationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_ThrownAnimationCompTemplate, "dice.hfe.world.TemplateComponent.ThrownAnimationComp", &world::ClassFactory<world::ThrownAnimationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_MultiFireArmTargetCompTemplate, "dice.hfe.world.TemplateComponent.MultiFireArmTargetComp", &world::ClassFactory<world::MultiFireArmTargetCompTemplate>::create});
@@ -996,12 +1017,15 @@ inline ConsoleObjectList& listAt(unsigned int addr)
 // BF2.exe 0x004346A6.
 bool ModuleBF2::init()
 {
+    consoleObjects()->registerConsoleObjects(openBf2FlyByConsoleObjects());   // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(openBf2FireRateConsoleObjects());   // [CHOSEN, not recovered]
 #if !DEDICATED
     consoleObjects()->registerConsoleObjects(openBf2PointerConsoleObjects());   // [CHOSEN, not recovered]
 #endif
     // [CHOSEN, not recovered] openbf2(.sv).anim.proneTransitionFix (Game/Main/OpenBF2AnimConsole.cpp).
     consoleObjects()->registerConsoleObjects(openBf2AnimConsoleObjects());
-    consoleObjects()->registerConsoleObjects(openBf2FlyByConsoleObjects());   // [CHOSEN, not recovered]
+    // [CHOSEN, not recovered] openbf2(.sv).camera.* (Game/Main/OpenBF2PoseCameraConsole.cpp).
+    consoleObjects()->registerConsoleObjects(openBf2PoseCameraConsoleObjects());
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
     consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2(.sv).fineMouse
@@ -1009,32 +1033,53 @@ bool ModuleBF2::init()
     // addModDll in the dedicated image (B2BF/OpenBF2#39), the debug.log switch in the
     // client. Not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
+#if !DEDICATED
+    // [CHOSEN, not recovered] Client: openbf2.menuFitMovie, the per-mod menu viewport switch.
+    consoleObjects()->registerConsoleObjects(menuViewportConsoleObjects());
+#endif
     consoleObjects()->registerConsoleObjects(openBf2RicochetConsoleObjects());   // [CHOSEN, not recovered]
 #if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.drop.*, client only.
+    consoleObjects()->registerConsoleObjects(droppedGearConsoleObjects());
+#endif
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.controls.crouchToggle (Game/Main/OpenBF2CrouchToggleConsole.cpp).
+    consoleObjects()->registerConsoleObjects(openBf2CrouchToggleConsoleObjects());
     // [CHOSEN, not recovered] openbf2.hud.chatFontSize / chatFontFiles (Menu/ChatFontSize.h), client only.
     consoleObjects()->registerConsoleObjects(openBf2ChatFontConsoleObjects());
-    // [CHOSEN, not recovered] Client: openbf2.physics.* settings.
+    // [CHOSEN, not recovered] openbf2.physics.* settings, client only.
     consoleObjects()->registerConsoleObjects(openBf2PhysicsConsoleObjects());
 #endif
+    consoleObjects()->registerConsoleObjects(openBf2PortholeConsoleObjects());   // [CHOSEN, not recovered]
     return true;
 }
 // BF2.exe 0x004346B9.
 bool ModuleBF2::close()
 {
+    consoleObjects()->unregisterConsoleObjects(openBf2FireRateConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2FlyByConsoleObjects());
 #if !DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2PointerConsoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(openBf2AnimConsoleObjects());
-    consoleObjects()->unregisterConsoleObjects(openBf2FlyByConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2PoseCameraConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ChannelConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(menuViewportConsoleObjects());
+#endif
     consoleObjects()->unregisterConsoleObjects(openBf2RicochetConsoleObjects());
 #if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(droppedGearConsoleObjects());
+#endif
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2CrouchToggleConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ChatFontConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2PhysicsConsoleObjects());
 #endif
+    consoleObjects()->unregisterConsoleObjects(openBf2PortholeConsoleObjects());
     return true;
 }
 

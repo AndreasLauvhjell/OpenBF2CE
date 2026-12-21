@@ -674,6 +674,46 @@ Some interfaces have trailing methods that the subset does not declare: `ID3DXEf
 `ID3DXEffectCompiler::CompileShader`. No rebuilt code calls them. Declare them, in DLL order,
 before using them.
 
+### OpenBF2 mod: RendDX9 on d3dx9_43
+
+`[CHOSEN, not recovered]` (branch `mod/d3dx9-43`). `RendDX9.dll` imports and delay-loads
+`d3dx9_43.dll` (June 2010) instead of `d3dx9_25.dll`. `renddx9.cmd` always uses the fallback,
+with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds `d3dx9_25.dll`.
+`TextureAtlasBuilder.dll` is unchanged and keeps `d3dx9_25.dll`.
+
+- **Interfaces.** `ID3DXEffect` and `ID3DXEffectCompiler` of `d3dx9_43.dll` keep the
+  `d3dx9_25.dll` slot order up to the last slot the subset declares. `d3dx9_43` inserts a slot
+  after `ApplyParameterBlock` (`CloneEffect` moves from +0x130 to +0x134) and appends
+  `SetRawValue`. The subset declares neither, so the subset headers are used unchanged.
+- **Compiler.** `d3dx9_43.dll`'s `D3DXCreateEffectCompiler` compiles the whole effect up front
+  through `d3dcompiler_43.dll` and rejects `ps_1_x`. With flag `0x10000`
+  (`D3DXSHADER_USE_LEGACY_D3DX9_31_DLL`) it forwards to `d3dx9_31.dll` instead.
+  `Code/BF2/RendDX9/D3dxCompile.h` tries `d3dx9_43` first and retries with that flag
+  (`Effect.cpp`, the Ra effect manager and permutator, which no longer load `d3dx9_24.dll`).
+  `DiceEffect` always uses `d3dx9_31`, because it sets literals and `d3dx9_43` compiles before
+  `SetLiteral`. Every fallback is logged as `[OpenBF2 d3dx9_43]` in `RendDX9Rebuilt.log`.
+- **Failures.** Every failed attempt, on either compiler, is logged as `[SHADERFAIL]` with the
+  effect or permutation, the profile, the stage, the HRESULT and the first error line. An effect
+  for which every profile fails is logged as `DEAD` and `EffectManager::getEffect` does not build
+  it again until the next effect reset; retail rebuilt it on every request. A profile that
+  `d3dx9_43` refuses with a compatibility error and `d3dx9_31` builds is remembered per
+  (MetaFx family, profile) as `NEEDS31`, and later permutations try `d3dx9_31` first. A source
+  that rejects a profile on purpose (`FOOBAR` in `RaShaderSM.fx`) is not retried on `d3dx9_31`.
+  `BF2_SHADER_FAILCACHE=0` turns the memory off (the log stays). Windows renderer only.
+- **Ra permutations on `d3dx9_31`.** Every Ra permutation includes `RaCommon.fx`, whose `half`
+  global `d3dx9_43` refuses at `CompileEffect` (`X3650`) although it creates the compiler. The Ra
+  effect manager therefore compiles on `d3dx9_31` only (`legacyOnly`); `d3dx9_43` still creates the
+  effect from the compiled blob. If a `CompileEffect` still fails on `d3dx9_43`, the same source is
+  compiled once more on `d3dx9_31` (`[SHADERFAIL] ... rescued by d3dx9_31`). `BF2_SHADER_31_FALLBACK=0`
+  restores the previous order. `[CHOSEN, not recovered]`, Windows renderer only.
+- **Warm-up.** After the shader reload of a level load, `EffectManager::warmShaderCache` builds every
+  generated Ra permutation (the MetaFx name lists) whose `.cfx` is missing or older than its source
+  and releases the effect again; with a full cache it only compares timestamps. The loading screen
+  waits for it. Progress and totals are logged as `[WARMUP]`; a permutation compiled later in play is
+  logged once as `[WARMUP-MISS]`. `BF2_SHADER_WARMUP=0` turns it off. Windows renderer only.
+- **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
+  `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
+
 ## Editor
 
 The editor uses the client engine of its configuration (x86 or x64) and its own

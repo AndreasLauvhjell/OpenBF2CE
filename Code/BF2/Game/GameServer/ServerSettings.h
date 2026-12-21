@@ -12,6 +12,15 @@
 namespace dice {
 namespace hfe {
 
+// [CHOSEN, not recovered] OpenBF2 coop bot limits. Retail clamps sv.coopBotCount to 1..48
+// (ServerSettings::setCoopBotCount, w32ded 0x44D0D0, inlined in the ELF) and
+// GameServer::limitCoopPlayers (w32ded 0x444F90, ELF amd64 0x45BB10) caps humans + bots at 64.
+// Raised so 64 bots fit next to the coop human maximum of 32; coopBotRatio 50 then gives 32/32.
+// These are the values at the default openbf2.sv.maxPlayersLimit of 64; a higher ceiling raises
+// both (player_limits::coopBotCountMax / coopPlayerBudget below).
+const int kOpenBf2CoopBotCountMax   = 64;   // retail 48
+const int kOpenBf2CoopPlayerBudget  = 96;   // retail 64 (32 humans + 64 bots)
+
 // 42 members, complete.
 class ServerSettings
 {
@@ -228,6 +237,78 @@ public:
 
 extern ServerSettings* serverSettings;   // ds:0x8AAB7A0
 extern ReservedSlots*  reservedSlots;    // ds:0x8AAB768
+
+// [CHOSEN, not recovered] Configurable player ceiling for the personal mod. Retail hard-codes 64 in
+// ServerSettings::setMaxPlayers and MapList::appendEntry; both read this limit instead. On the
+// dedicated server the default is the retail 64 and openbf2.sv.maxPlayersLimit
+// (Game/Main/OpenBF2Console.cpp) raises it. A client-hosted game starts at MaxPlayersLimitCeiling,
+// so the Create Server page can ask for up to 254 players. The protocol carries 8-bit player ids
+// and keeps 255 as its "no player" value, so the limit is capped at MaxPlayersLimitCeiling.
+namespace player_limits {
+
+const int RetailMaxPlayers       = 64;
+const int MaxPlayersLimitCeiling = 254;
+
+// Current ceiling for sv.maxPlayers and map-list sizes, RetailMaxPlayers..MaxPlayersLimitCeiling.
+int maxPlayersLimit();
+
+// Sets the ceiling (clamped to RetailMaxPlayers..MaxPlayersLimitCeiling) and re-applies the last
+// sv.maxPlayers request, so the order of the two lines in ServerSettings.con does not matter.
+// Returns a status line for the console.
+std::string setMaxPlayersLimit(int limit);
+
+// Remembers the unclamped sv.maxPlayers request; called by ServerSettings::setMaxPlayers.
+void noteMaxPlayersRequest(int requested);
+
+// Most human players in a coop game; retail 32.
+const int CoopMaxHumanPlayers = 128;
+
+// Coop bot limits that follow the ceiling. At a ceiling of 64 they are the fixed
+// kOpenBf2CoopBotCountMax (64 bots) and kOpenBf2CoopPlayerBudget (96 humans + bots). A higher
+// ceiling raises the bot count to ceiling - 1 and the budget to the ceiling, e.g. 253 / 254:
+// sv.coopBotCount 250 with sv.maxPlayers 4. Player ids are 8 bit, so humans + bots must stay
+// within the ceiling.
+int coopBotCountMax();
+int coopPlayerBudget();
+
+// Remembers the unclamped sv.coopBotCount request; called by ServerSettings::setCoopBotCount and
+// re-applied by setMaxPlayersLimit.
+void noteCoopBotCountRequest(int requested);
+
+// Squad layout. Retail: 9 squads per team (ids 1..9) of 6 players. The server can raise them to
+// at most MaxSquadCount / MaxSquadSize with openbf2.sv.squadCount / openbf2.sv.squadSize.
+// Squad ids stay 8 bit on the wire. Squad sizes up to 15 are safe for retail clients (their HUD
+// lists every member and shows "n/6"); squads above 9 need the OpenBF2 client.
+const int RetailSquadCount = 9;
+const int RetailSquadSize  = 6;
+const int MaxSquadCount    = 15;
+const int MaxSquadSize     = 15;
+
+int squadCount();
+int squadSize();
+std::string setSquadCount(int count);
+std::string setSquadSize(int size);
+
+} // namespace player_limits
+
+// [CHOSEN, not recovered] openbf2.sv.numPlayersNeededToStartOverride: a start-gate value that map
+// scripts cannot reset. Retail level Init.con files may run sv.numPlayersNeededToStart on every load
+// (all ExpandedCoopMaps levels set 1), which makes a coop server wait for a human again after each
+// map change. When the override is 0 or more, ServerSettings::getNumPlayersNeededToStart returns it
+// instead of the stored sv value; the ranked override still comes first. -1 (default) is off, so
+// behaviour stays retail unless an operator sets it. Kept outside ServerSettings to leave the
+// retail record layout unchanged.
+namespace start_gate {
+int  numPlayersNeededToStartOverride();
+void setNumPlayersNeededToStartOverride(int value);
+
+// [CHOSEN, not recovered] openbf2.sv.aiSpawnWithoutHuman: retail ServerGameLogic::spawnPlayer
+// refuses bots in the first spawn wave of a round (UseAI, before the ticket system starts), so on
+// a server with nobody connected the bots stay dead forever. When on, bots may take the first
+// wave themselves. Default off (retail).
+bool aiSpawnWithoutHuman();
+void setAiSpawnWithoutHuman(bool value);
+}
 
 } // namespace hfe
 } // namespace dice

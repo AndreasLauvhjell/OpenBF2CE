@@ -41,6 +41,11 @@ public:
     virtual ~RadioGLCompTemplate();
     virtual bool makeScript(io::IStream*);
 
+    // [CHOSEN, not recovered] Optional callout played when the owner weapon starts a reload.
+    // Not retail; not virtual, so the recovered vtable is unchanged.
+    void        setReloadMessage(std::string value);
+    std::string getReloadMessage() const;
+
     // getGLInfo (RadioGLComp) hands out the address of the payload block below (+0x10).
     friend class RadioGLComp;
 
@@ -61,6 +66,8 @@ protected:
 
     /* 36 */ std::string _string24;               // [UNRESOLVED] meaning - ctor default-constructs,
     /* 40 */ std::string _string28;               // dtor drops; no read accessor in the vtable
+
+    std::string m_reloadMessage;                  // [CHOSEN, not recovered] appended, not retail
 };
 
 } // namespace world

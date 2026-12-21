@@ -147,7 +147,9 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include <cstdio>
 #include <map>
 #endif
+#include "../../Core/PerfLog003.h"         // [TEMP] 003 general performance log (openbf2.debug.perfLog)
 #include "../../Core/FrameTiming.h"        // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
+#include "FrameCapSettings.h"              // [CHOSEN, not recovered] openbf2.game.frameCapMin
 
 #include <cctype>
 
@@ -2391,20 +2393,22 @@ bool BF2Engine::mainLoop()
         tickCalculator->tickLength       = tickrate::tickSeconds();
         tickCalculator->maxTicksPerFrame = tickrate::scaledRetailTicks(10);
     }
-    // [CHOSEN, not recovered] Client frame cap default (Andreas, 2026-11-14): the highest of 120 fps, the
+    // [CHOSEN, not recovered] Client frame cap default (Andreas, 2026-11-14): the highest of
+    // openbf2.game.frameCapMin (default 120, 0 = no floor), the
     // chosen video mode's refresh rate (@165Hz gives 165; @60Hz stays 120) and the tick rate (240 at
     // 240 Hz), instead of the retail 100. Never below 120 unless game.lockFps / vars.lockFps sets a
     // value (console or GameLogicInit.con), which is kept as given. The client sends one packet per
     // frame that simulated a tick, carrying every new action, so no input is lost below the tick rate.
     if (!isDedicated() && !s_lockFpsSetByConsole)
     {
-        int cap = 120;
+        int cap = frame_cap_settings::frameCapMin();
         if (tickrate::ticksPerSecond() > cap)
             cap = tickrate::ticksPerSecond();
         const int refresh = videoModeRefreshRate();
         if (refresh > cap)
             cap = refresh;
-        lockFPS = cap;
+        if (cap > 0)               // 0 with nothing higher: keep the retail value
+            lockFPS = cap;
     }
     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
     int   ticks       = tickCalculator->compute(g_system->getExactTime());
@@ -2524,6 +2528,7 @@ bool BF2Engine::mainLoop()
     // BF2.exe 0x40CFF9..0x40D017: the voice client's frame (+0x9C) on a client with a game.
     if (!isDedicated() && bf2VoipClient && game)
     {
+        ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrVoipUpdate);   // [TEMP]
             bf2VoipClient->updateClient();
     }
 #endif
@@ -2686,7 +2691,10 @@ bool BF2Engine::mainLoop()
         bf2Render->beforeFrame();                                   // vslot +0x1C, 0x4530A0
         rendered = true;
         // [CHOSEN, not recovered] Queue the openbf2.stats.net / .perf / .frame overlays for this rendered frame.
-        drawDiagnosticOverlays();
+        {
+            ::dice::hfe::frametiming::ProbeScope tempOverlay(::dice::hfe::frametiming::PrOverlayQueue);   // [TEMP]
+            drawDiagnosticOverlays();
+        }
         // ..0x40D3D7: the demo's +0x08 recorder and the widened frame time, then +0x18.
         bf2Render->render(frameTime, demo->recorder());             // vslot +0x18, 0x453270 [FRONTIER] body
         // [CHOSEN, not recovered] render 4: the overlapped draw reads the objects' INTERPOLATED transforms (shadow casters, wheels
@@ -2821,6 +2829,7 @@ bool BF2Engine::mainLoop()
     // 0x40D5CB..0x40D5FE: the per-frame PunkBuster pump, client glue first.
     if (game && game->isPunkBusterEnabled())
     {
+        ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrPunkBuster);   // [TEMP]
 #if !DEDICATED
         PbClientProcessEvents();
 #endif
@@ -2833,6 +2842,7 @@ bool BF2Engine::mainLoop()
     ::dice::hfe::mt::frameEnd();
     ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecFrameEnd);   // [CHOSEN, not recovered] frame timing
     ::dice::hfe::frametiming::endFrame();                                // [CHOSEN, not recovered] frame timing
+    ::dice::hfe::perflog003::frame();                                    // [TEMP] 003 general performance log
     // A queued quit makes this the final frame.
     return !quitNextFrameFlag;
 }

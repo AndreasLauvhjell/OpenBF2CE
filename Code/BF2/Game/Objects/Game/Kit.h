@@ -50,6 +50,9 @@ public:
     unsigned int getCreationIndex() const;
 
     void updateUnlockStatus();                            // see the header note
+    /// [CHOSEN, not recovered] Fixes the unlock level of a freshly created server kit before its
+    /// create event is built, so clients receive the level; the first pickup then keeps it.
+    void setUnlockLevelBeforeSend(int level) { m_chosenUnlockLevel = level; updateUnlockStatus(); }
     void updateGeometry(bool pickedUp);
     void setGeomIndex(int index);                         // -1 means "default"
     bool checkIfPartExists(IObject* skip, int itemIndex) const;

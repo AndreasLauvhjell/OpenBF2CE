@@ -167,6 +167,13 @@ public:
 
     SWConnection* allocConnection();
     void freeConnection(SWConnection*);
+    // [CHOSEN, not recovered] Mod player ceiling: a bot whose player id falls inside the human
+    // connection-id range takes that id out of the free pool, so no human can be handed it later
+    // (a human player id is its connection id). reserveConnectionId returns false when a live
+    // connection holds the id. Both lock m_mutex, the lock the receive thread holds while it
+    // accepts connections.
+    bool reserveConnectionId(int id);
+    void releaseConnectionId(int id);
     // returns int, not void - . NetServerThread::run drains it with
     // `do { r = _update(&s); } while (r != 8 && r != 14);`, so the result is not only materialised
     // but branched on. The mangled name encodes no return type, which is why the earlier `void` was
@@ -294,6 +301,10 @@ public:
     /* +0x4EC */ bool         m_stopRequested;            // resolved - the receive thread's stop
                                                           //   flag, tested under m_stopMutex
     /* +0x4F0 */ PacketFilter m_packetFilter;             // by value, 0x10 - see the size note
+    // [CHOSEN, not recovered] Number of m_swConnections slots init allocated. Retail always
+    // allocates 64; the mod sizes the pool to the connection limit when that is larger. Appended
+    // after the retail members, so every retail offset above is unchanged.
+    unsigned int m_swConnectionCapacity;
 };
 
 } // namespace io

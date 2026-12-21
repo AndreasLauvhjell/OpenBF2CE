@@ -273,11 +273,15 @@ BF2Console* BetweenRoundsLogic::getConsole() const { return 0; }
 // [CHOSEN, not recovered] Keep the loading movie and its Join button in the menu viewport (#45).
 void BetweenRoundsLogic::onResize(unsigned int width, unsigned int height)
 {
-    const auto viewport = ui::MenuViewport::fit(width, height);
-    if (!m_player || !viewport.width || !viewport.height)
+    if (!m_player)
         return;
     const int movieWidth = m_player->getMovieWidth();
     const int movieHeight = m_player->getMovieHeight();
+    // [CHOSEN, not recovered] openbf2.menuFitMovie: fit this movie's own aspect (MenuViewport.h).
+    ui::publishMenuMovie(movieWidth, movieHeight, width, height);
+    const auto viewport = ui::MenuViewport::fit(width, height);
+    if (!viewport.width || !viewport.height)
+        return;
     if (movieWidth > 0 && movieHeight > 0)
         m_player->setScale(float(viewport.width) / movieWidth, float(viewport.height) / movieHeight);
 }

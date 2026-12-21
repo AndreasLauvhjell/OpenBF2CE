@@ -75,6 +75,32 @@ public:
     unsigned int getLastValidIsland() const { return static_cast<unsigned int>(m_vehicleIsland); }
     // [INFERRED] reader of +0x58 (InfanteryControl / BBAvoid read begin/end inline).
     const std::vector<unsigned int>& getObstacles() const { return m_obstacles; }
+    // [TEMP] [CHOSEN, not recovered] Read-only views for the navigation log (BotNavLog.cpp).
+    // [RETIRE-WHEN: bot-nav-cause-found] Pointers are only compared with null, never followed.
+    int navLogState() const { return m_int56; }
+    bool navLogHasPathfinding() const { return m_pathfinding != 0; }
+    bool navLogHasPath() const { return m_path != 0; }
+    bool navLogPolygonSearchPending() const { return m_polygonSearchPending; }
+    bool navLogPointReset() const { return m_flag195; }
+    bool navLogClusterSearch() const { return m_useClusterSearch; }
+    unsigned int navLogPointCount() const { return static_cast<unsigned int>(m_navigationPoints.size()); }
+    unsigned int navLogCurrentPoint() const { return m_currentPoint; }
+    int navLogGoalPolygon() const { return m_goalPolygon; }
+    int navLogStartPolygon() const { return m_startPolygon; }
+    int navLogInfantryPolygon() const { return m_infantryPolygon; }
+    int navLogInfantryIsland() const { return m_infantryIsland; }
+    double navLogLastPathUpdate() const { return m_double244; }
+    double navLogNoProgress() const { return m_noProgressTimer; }
+    double navLogNoThrottle() const { return m_noThrottleTimer; }
+    float navLogPathLength() const { return m_pathLength; }
+    float navLogAngleDiff() const { return m_largestAngleDiff; }
+    bool navLogCurrentPointPosition(Vec3& out) const
+    {
+        if (m_currentPoint >= m_navigationPoints.size())
+            return false;
+        out = m_navigationPoints[m_currentPoint].m_position;
+        return true;
+    }
     float getSpaceLeft() const { return m_spaceLeft; }
     float getSpaceRight() const { return m_spaceRight; }
     bool checkProgress();

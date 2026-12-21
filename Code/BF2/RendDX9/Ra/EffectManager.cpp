@@ -10,6 +10,7 @@
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"   // dice::hfe::fileManager - the +0x38 getFileInfo probe
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
+#include "../D3dxCompile.h"         // OpenBF2 mod: d3dx9_43 compile with d3dx9_31 fallback
 #if defined(_WIN32)
 #include <dxerr9.h>
 #endif
@@ -254,6 +255,10 @@ public:
 
     // Resets cached effects without changing the selected debug channel.
     void resetEffects();
+
+    // [CHOSEN, not recovered] Level-load warm-up: builds every generated permutation whose .cfx is
+    // missing or older than its source, so the cache is full before play. Windows renderer only.
+    void warmShaderCache();
 
     // The DeviceLostResetListener subobject at +0x04, and its owner back from it.
     void* deviceLostListener() { return &m_vptr2; }
@@ -764,6 +769,21 @@ void EffectManager::resetEffects()
 
     // sub_100369E0 over the cache's nodes, then the head relinked.
     m_effectCache.clear();
+
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] A reset (device loss, level shader reload) gives failed effects one
+    // new attempt; the family/profile hints are about the compilers, not the device, and stay.
+    {
+        d3dxcompile::FailState& state = d3dxcompile::failState();
+        if (!state.dead.empty())
+        {
+            ::renddx9abi::logf("[SHADERFAIL] effect reset: %u dead effect(s) forgotten, %u profile hint(s) kept",
+                               static_cast<unsigned int>(state.dead.size()),
+                               static_cast<unsigned int>(state.legacyFirst.size()));
+            state.dead.clear();
+        }
+    }
+#endif
 
     // sub_10036A80 over the memory files: each node's mapped string, then its key string.
     m_memoryFiles.clear();
@@ -1549,9 +1569,8 @@ bool rendererDeviceWasReset()
 }
 
 
-// Lazily loads D3DXCreateEffectCompiler from d3dx9_24.dll.
-// This local copy retains its module reference. Consolidate it with the permutator's
-// helper when that helper has a shared declaration and external linkage.
+// Creates the Ra effect compiler (retail: lazily loaded from d3dx9_24.dll).
+// The permutator has its own copy (RaShaderPermutator.cpp, createEffectCompiler).
 
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
 // [CHOSEN, not recovered] Native compiler entry; no Win32 DLL recursion workaround.
@@ -1563,37 +1582,25 @@ long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
         static_cast<DWORD>(flags), compilerOut, parseErrorsOut);
 }
 #else
-typedef HRESULT (WINAPI* RaD3dxCreateEffectCompilerFn)(LPCSTR, UINT, CONST D3DXMACRO*,
-                                                       LPD3DXINCLUDE, DWORD,
-                                                       LPD3DXEFFECTCOMPILER*, LPD3DXBUFFER*);
-
-HMODULE                      s_raD3dxModule = 0;              // dword_1023E108
-RaD3dxCreateEffectCompilerFn s_raCreateEffectCompiler = 0;    // dword_1023E10C
-
+// [CHOSEN, not recovered] OpenBF2 mod: retail binds d3dx9_24.dll here at run time (dword_1023E108 /
+// dword_1023E10C) to avoid an April 2005 compiler recursion. The mod compiles on d3dx9_43.dll with
+// the d3dx9_31 fallback (D3dxCompile.h), neither of which has that defect.
 long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
                             const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
                             ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
 {
-    if (!s_raD3dxModule)
-    {
-        s_raD3dxModule = ::LoadLibraryA("d3dx9_24.dll");
-        if (s_raD3dxModule)
-        {
-            s_raCreateEffectCompiler = reinterpret_cast<RaD3dxCreateEffectCompilerFn>(
-                ::GetProcAddress(s_raD3dxModule, "D3DXCreateEffectCompiler"));
-        }
-        if (!s_raD3dxModule || !s_raCreateEffectCompiler)
-        {
-            // The diagnostic retains its original DLL-name typo.
-            ::renddx9abi::logf("RaShaderPermutator.cpp:574: Failed to load D3DX9d_24.dll, we need "
-                               "this to avoid the April 2005 DxSDK bug(recursive call on parsing "
-                               "some .fx files (skinnedmesh.fx)");
-            return static_cast<long>(0x80004005);             // E_FAIL, as the shipped body returns
-        }
-    }
-
-    return s_raCreateEffectCompiler(srcData, srcDataLen, defines, include, flags,
-                                    compilerOut, parseErrorsOut);
+    // [CHOSEN, not recovered] Ra permutations all include RaCommon.fx; d3dx9_43 creates their
+    // compiler but refuses CompileEffect (X3650, half global), so they compile on d3dx9_31 only.
+    // BF2_SHADER_31_FALLBACK=0 restores the d3dx9_43-first order.
+    namespace cx = ::dice::hfe::dx9rend::d3dxcompile;
+    cx::AttemptContext& context = cx::attemptContext();
+    const bool previousLegacyOnly = context.legacyOnly;
+    context.legacyOnly = true;
+    const long result = cx::createEffectCompiler(
+        srcData, srcDataLen, defines, include, static_cast<DWORD>(flags), compilerOut,
+        parseErrorsOut, "Ra EffectManager");
+    context.legacyOnly = previousLegacyOnly;
+    return result;
 }
 #endif
 
@@ -1654,12 +1661,56 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
         const long hr = compiler->CompileEffect(*flags, &blob, errors);
         raRelease(compiler);
 
+#if defined(_WIN32)
+        long compileResult = hr;
+        if (compileResult != 0)
+        {
+            // [CHOSEN, not recovered] failure diagnostics (D3dxCompile.h, [SHADERFAIL]).
+            d3dxcompile::AttemptContext& context = d3dxcompile::attemptContext();
+            d3dxcompile::logShaderFailInContext("CompileEffect", context.lastCompiler, hr, *errors);
+            if (blob)
+            {
+                blob->Release();
+                blob = 0;
+            }
+
+            // [CHOSEN, not recovered] d3dx9_43 can create a compiler for a source and still refuse
+            // CompileEffect; compile the same source once more on d3dx9_31.
+            if (context.lastCompiler == d3dxcompile::Compiler43)
+            {
+                char firstLine[200];
+                d3dxcompile::firstErrorLine(*errors, firstLine, sizeof(firstLine));
+                ID3DXBuffer* rescueErrors = 0;
+                const HRESULT rescued = d3dxcompile::rescueCompileOnLegacy(
+                    source, sourceLen, defines, reinterpret_cast<LPD3DXINCLUDE>(m_sub),
+                    static_cast<DWORD>(*flags), static_cast<DWORD>(*flags), &blob, &rescueErrors,
+                    firstLine);
+                if (SUCCEEDED(rescued))
+                {
+                    raRelease(*errors);
+                    compileResult = 0;
+                }
+                else if (rescueErrors)
+                {
+                    raRelease(*errors);
+                    *errors = rescueErrors;
+                }
+            }
+        }
+        if (compileResult != 0)
+        {
+            if (blob)
+                blob->Release();
+            return 0;
+        }
+#else
         if (hr != 0)
         {
             if (blob)
                 blob->Release();
             return 0;
         }
+#endif
 
         if (pass > 1)
             break;
@@ -1907,6 +1958,24 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         }
     }
 
+#if defined(_WIN32)
+    if (useCache && d3dxcompile::failState().warmupProbe)
+    {
+        // [CHOSEN, not recovered] warm-up: this permutation is already cached.
+        loadStat->m_unknown08 = false;
+        *effectOut = 0;
+        return 0;
+    }
+    if (!useCache && !d3dxcompile::failState().warmupProbe && d3dxcompile::failState().warmupDone
+        && d3dxcompile::warmupEnabled())
+    {
+        d3dxcompile::FailState& missState = d3dxcompile::failState();
+        ++missState.warmupMisses;
+        if (missState.missLogged.insert(name).second)
+            ::renddx9abi::logf("[SHADERFAIL] [WARMUP-MISS] %s compiled during play, not in the "
+                               "level-load warm-up (miss %u)", name.c_str(), missState.warmupMisses);
+    }
+#endif
     unsigned char* source = 0;
     const unsigned int sourceLen =
         readEffectFile(useCache ? cachePath : name, &source);
@@ -1921,6 +1990,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     ID3DXEffect* effect    = 0;
     ID3DXBuffer* errors    = 0;
     D3DXHANDLE   technique = 0;
+    unsigned int attempts  = 0;       // [CHOSEN, not recovered] profile attempts, for the DEAD line
 
     if (useCache)
     {
@@ -2012,6 +2082,29 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
         const int firstPs = quick ? 3 : 0;
 
+#if defined(_WIN32)
+        // [CHOSEN, not recovered] Failure diagnostics and profile hints (D3dxCompile.h). The family
+        // is the MetaFx whose name prefixes this permutation, found as generateMissingShader does.
+        d3dxcompile::AttemptContext& attempt = d3dxcompile::attemptContext();
+        attempt.name = name;
+        std::string family(name);
+        {
+            std::string stripped;
+            pathStripExtension(stripped, name);
+            for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
+                 node != m_metaFxCache.end(); ++node)
+            {
+                std::string prefix;
+                pathStripExtension(prefix, node->first);
+                if (stripped.find(prefix.c_str(), 0, prefix.size()) != std::string::npos)
+                {
+                    family = prefix.c_str();
+                    break;
+                }
+            }
+        }
+#endif
+
         for (int vsIndex = 0; vsIndex < 2; )
         {
             int psIndex = firstPs;
@@ -2041,6 +2134,18 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
                 raRelease(errors);
 
+                ++attempts;
+#if defined(_WIN32)
+                // [CHOSEN, not recovered] profile for the failure log, and the "d3dx9_31 first" hint
+                // learned from an earlier permutation of the same family and profile.
+                attempt.profile = std::string(kVsModel[vsIndex][1]) + "/" + kPsModel[psIndex][1];
+                const std::string hintKey = family + "|" + attempt.profile;
+                attempt.preferLegacy = d3dxcompile::failCacheEnabled()
+                    && d3dxcompile::failState().legacyFirst.count(hintKey) != 0;
+                attempt.lastCompiler = d3dxcompile::CompilerNone;
+                attempt.legacyAfterCompat = false;
+#endif
+
                 unsigned long passFlags = flags;      // the shipped body passes a copy by pointer
                 ID3DXBuffer* const blob = compileEffectSource(
                     reinterpret_cast<const char*>(source), sourceLen, defines, &passFlags, &errors);
@@ -2061,10 +2166,19 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 // DXGetErrorStringA (sub_1005F380, 48,672 B) and DXGetErrorDescription9A
                 // (9,617 B) on `hr` and discard both results - the DXTRACE_ERR macro with its
                 // output compiled out. Both are DXErr9 library code, not dice's.
+#if defined(_WIN32)
+                if (!effect)
+                    d3dxcompile::logShaderFailInContext("CreateEffect", attempt.lastCompiler,
+                                                        static_cast<HRESULT>(hr), errors);
+#else
                 (void)hr;
+#endif
 
                 if (!effect)
+                {
+                    blob->Release();                          // [CHOSEN, not recovered] the shipped body leaks it
                     continue;
+                }
 
                 effect->FindNextValidTechnique(0, &technique);
                 effect->OnLostDevice();
@@ -2074,9 +2188,22 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                     g_anyEffectCompiled = 1;                  // byte_1023D950
                     writeEffectCache(blob, cachePath);
                     blob->Release();
+#if defined(_WIN32)
+                    if (attempt.legacyAfterCompat && d3dxcompile::failCacheEnabled()
+                        && d3dxcompile::failState().legacyFirst.insert(hintKey).second)
+                    {
+                        ::renddx9abi::logf("[SHADERFAIL] NEEDS31 %s [%s]: d3dx9_43 refuses this profile "
+                                           "with a compatibility error and d3dx9_31 builds it; later "
+                                           "permutations of this family try d3dx9_31 first",
+                                           family.c_str(), attempt.profile.c_str());
+                    }
+#endif
                     goto compiled;
                 }
 
+#if defined(_WIN32)
+                d3dxcompile::logShaderFailInContext("NoValidTechnique", attempt.lastCompiler, 0, 0);
+#endif
                 blob->Release();
                 raRelease(effect);
             }
@@ -2085,6 +2212,27 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     }
 
 compiled:
+#if defined(_WIN32)
+    {
+        // [CHOSEN, not recovered] Failure memory (D3dxCompile.h): an effect for which every profile
+        // failed is logged once here and held back by getEffect until the next effect reset.
+        d3dxcompile::AttemptContext& finished = d3dxcompile::attemptContext();
+        finished.name.clear();
+        finished.profile.clear();
+        finished.preferLegacy = false;
+        if (!effect && attempts != 0 && d3dxcompile::failCacheEnabled())
+        {
+            d3dxcompile::FailState& state = d3dxcompile::failState();
+            if (state.dead.insert(name).second)
+            {
+                ++state.deadCount;
+                ::renddx9abi::logf("[SHADERFAIL] DEAD %s: no profile built an effect (%u attempts); "
+                                   "not built again until the next effect reset (dead since start: %u)",
+                                   name.c_str(), attempts, state.deadCount);
+            }
+        }
+    }
+#endif
     if (effect)
     {
         // Release the caller's previous effect before replacing it.
@@ -2129,6 +2277,17 @@ void* EffectManager::getEffect(const std::string& name)
     {
         effect = node->second;
     }
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] A null answer is not cached in the shipped body, so an effect that
+    // cannot be built was compiled again on every request: RaShader::begin asks once per draw
+    // batch and frame. Its profile loop then cost hundreds of milliseconds per frame. The effect
+    // stays null, exactly as before, but is not rebuilt until the next effect reset.
+    // BF2_SHADER_FAILCACHE=0 restores the shipped behaviour.
+    else if (d3dxcompile::failCacheEnabled() && d3dxcompile::failState().dead.count(key) != 0)
+    {
+        effect = 0;
+    }
+#endif
     else
     {
         compileEffect(key, 0, &effect);
@@ -2141,11 +2300,115 @@ void* EffectManager::getEffect(const std::string& name)
             static_cast<ID3DXEffect*>(effect)->SetStateManager(
                 static_cast<LPD3DXEFFECTSTATEMANAGER>(g_stateManager));
         }
+#if defined(_WIN32)
+        else if (d3dxcompile::failCacheEnabled())
+        {
+            d3dxcompile::failState().dead.insert(key);   // also covers a missing source file
+        }
+#endif
     }
 
     m_lastEffect = effect;                                     // +0x28
     m_name       = key;                                        // +0x0C
     return effect;
+}
+
+
+// [CHOSEN, not recovered] Level-load warm-up of the shader cache (Windows renderer only).
+// Retail compiled a permutation when the first object needing it was created, which with an empty
+// cache is during the level load but spread over geometry creation and later during play. The
+// permutation names are all known after the MetaFx parse, so every one of them is built here, in
+// the loading screen, and the effect is released again (only the .cfx is kept). With a full cache
+// compileEffect answers from the file timestamps alone and creates no effect at all.
+// Permutations that fail on every profile are logged once as DEAD and not retried.
+// BF2_SHADER_WARMUP=0 turns it off. The macOS and Linux images and the dedicated server do not
+// build this code.
+void EffectManager::warmShaderCache()
+{
+#if defined(_WIN32)
+    if (!d3dxcompile::warmupEnabled())
+        return;
+
+    d3dxcompile::FailState& state = d3dxcompile::failState();
+    state.warmupDone = false;
+    state.warmupProbe = true;
+
+    const unsigned long startTick = ::GetTickCount();
+    unsigned long lastPump = startTick;
+    unsigned int total = 0;
+    unsigned int built = 0;
+    unsigned int cached = 0;
+    unsigned int failed = 0;
+    unsigned int skipped = 0;
+    std::set<std::string> seen;
+
+    ::renddx9abi::logf("[WARMUP] shader cache warm-up starts (%u MetaFx families)",
+                       static_cast<unsigned int>(m_metaFxCache.size()));
+
+    for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
+         node != m_metaFxCache.end(); ++node)
+    {
+        MetaFx* const fx = node->second;
+        if (!fx)
+            continue;
+
+        const MetaFxStringArray& names = fx->getGeneratedNames();
+        for (std::size_t i = 0; i < names.size(); ++i)
+        {
+            // The generated file's name, built as MetaFx::dropGeneratedFiles builds it.
+            std::string key(fx->getName());
+            key += cleanPermutationName(names[i]);
+            key += ".fx";
+            pathToLower(key);
+            if (!seen.insert(key).second)
+                continue;
+            ++total;
+
+            if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(key) != 0)
+            {
+                ++skipped;
+                continue;
+            }
+
+            void* effect = 0;
+            const unsigned int deadBefore = state.deadCount;
+            compileEffect(key, 0, &effect);
+            if (effect)
+            {
+                static_cast<ID3DXEffect*>(effect)->Release();   // keep the .cfx, not the effect
+                ++built;
+            }
+            else if (state.deadCount != deadBefore)
+                ++failed;
+            else
+                ++cached;
+
+            // Keeps the window answering while a long compile runs (marks the thread as alive; no
+            // message is removed or dispatched).
+            const unsigned long now = ::GetTickCount();
+            if (now - lastPump >= 500u)
+            {
+                MSG message;
+                ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
+                lastPump = now;
+            }
+            if (built != 0 && (built % 100u) == 0)
+                ::renddx9abi::logf("[WARMUP] %u built, %u cached, %u dead of %u so far (%lu ms)",
+                                   built, cached, failed, total, now - startTick);
+        }
+    }
+
+    state.warmupProbe = false;
+    state.warmupDone = true;
+    ::renddx9abi::logf("[WARMUP] done: %u permutation(s): %u compiled, %u already cached, %u dead, "
+                       "%u skipped, %lu ms", total, built, cached, failed, skipped,
+                       ::GetTickCount() - startTick);
+#endif
+}
+
+void effectManagerWarmShaderCache()
+{
+    static_cast<EffectManager*>(g_effectManager)->warmShaderCache();
 }
 
 

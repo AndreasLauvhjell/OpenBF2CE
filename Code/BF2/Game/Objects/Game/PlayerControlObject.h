@@ -214,6 +214,7 @@ public:
                                                              // message-70 wheel snaps (1/3 s, 5 s)
     virtual void preHandlePlayerInput(io::PlayerInput&, float) const;   // ELF 115 B / PE 83 B s179
     virtual Vec3* getExitRotation();                         // s180 [CHOSEN ret]
+    virtual ICameraObject* getPortholeCamera() const;        // [CHOSEN, not recovered] appended
 
     // non-virtual, sizes on record
     void reset();                                    // (destroy's first act)
@@ -339,6 +340,9 @@ protected:
     /* 0x3B9 */ bool  _byte3B9;                      // ctor 0; reset clears
     /* 0x3BA */ bool  m_firstGhost;                  // ctor 1
     /* 0x3BB */ char  _pad3BB;
+    // [CHOSEN, not recovered] Not part of the retail layout. Set by init for porthole seats: the
+    // firing port camera, which is kept out of m_ownCameras. Null for every other position.
+    ICameraObject* m_portholeCamera;
 };
 
 // Walks siblings before children; the starting object must be nonnull.

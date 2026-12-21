@@ -50,6 +50,7 @@
 #include "../../../Core/Debug.h"                        // updateStrategicObject: Debug(6, ..., 1744)
 #include "../../../AI/AIInterface/AIInstance.h"          // updateDestroy: the isBotsGame gate
 #include "../../GameServer/GunnerSpawnProtection.h"   // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
+#include "../../../Core/TempGunnerHitLog.h"               // [TEMP] gunner hitbox log: spawn protection decision
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../IO/Network/INetworkable.h"           // checkIfSpectacularHit: the seed (+0x04)
 #include "../../GameLogic/ScoreSystem/ScoreManager.h"    // getTeamDamageLimit
@@ -581,7 +582,19 @@ bool ArmorGLComp::isInvunerable()
     if (protectedNow && object && object->getParent()
         && object->getTemplate()->getClassID() == CID_SoldierTemplate)
     {
-        return gunner_spawn_protection::enabled();
+        const bool keep = gunner_spawn_protection::enabled();
+        // [TEMP] gunner hitbox log: one line per decision inside the protection window.
+        // [RETIRE-WHEN: gunner-hitbox-diagnosed]
+        if (tempgunnerhit::on())
+            tempgunnerhit::write("%s spawnProtection tick=%d soldier=%u seat=%s vehicle=%s setting=%d "
+                                 "ticksLeft=%d protected=%d",
+                                 tempgunnerhit::side(gameLogic && gameLogic->isServer()),
+                                 WorldPref::getTickCount(), object->getObjectId(),
+                                 tempgunnerhit::name(object->getParent()), tempgunnerhit::name(root),
+                                 keep ? 1 : 0,
+                                 static_cast<int>(m_invulnerableUntilTick - WorldPref::getTickCount()),
+                                 keep ? 1 : 0);
+        return keep;
     }
     return protectedNow;
 }
@@ -1503,6 +1516,17 @@ void ArmorGLComp::updateDestroy()
     bool ready=active_object_arithmetic::after(worldTime,t->m_timeToStayAsWreck,m_wreckTime);
 #else
     const float worldTime = static_cast<float>(WorldPref::getWorldTime());
+
+    // [CHOSEN, not recovered] A dead soldier hanging in a parachute does not age: its wreck time
+    // starts when the chute lets go. The parachute limits how long it can hang.
+    if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate &&
+        (static_cast<Soldier*>(m_object)->isHungInHarness() ||
+         static_cast<Soldier*>(m_object)->isDeadInParachute()))
+    {
+        m_wreckTime = worldTime;
+        return;
+    }
+
     ArmorGLCompTemplate* t = m_template;
     bool ready = worldTime > t->m_timeToStayAsWreck + m_wreckTime;
 #endif

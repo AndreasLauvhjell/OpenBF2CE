@@ -213,6 +213,8 @@ int BotSpawner::findSuitableKit(const float* a, const float* b, const float* c, 
     if (mode == "kit_index_mutation") object->m_index = 88;
     return selectedKit;
 }
+// [TEMP] Pass-through: the fixture configures no bot profile.
+int BotProfileManager::botKit(const Bot*, int chosenKit) { return chosenKit; }
 } } }
 
 static void point(int group, Vec3 position)

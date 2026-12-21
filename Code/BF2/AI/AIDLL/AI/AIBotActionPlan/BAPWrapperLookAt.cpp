@@ -6,7 +6,9 @@
 #include "BAPWrapperLookAt.h"
 
 #include "BAPActionInline.h"
+#include "BotRocketSteerStop.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/BotNavLog.h"          // [TEMP] navigation log
 #include "../AIBot/SensedObject.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/IPIControlInfo.h"
@@ -123,9 +125,21 @@ bool BAPWrapperLookAt::execute(Bot* bot, bool& ok, bool& done)
         }
         const Mat4& origin = weapon->getProjectileOrigin();
         Vec3 projSpeed = bapinline::vec3(0.0f, 0.0f, 0.0f);
-        const bool haveSpeed = armament->getProjectileSpeed(projSpeed);
+        bool haveSpeed = armament->getProjectileSpeed(projSpeed);
         Vec3 projPos = bapinline::vec3(0.0f, 0.0f, 0.0f);
-        armament->getProjectilePosition(projPos);
+        const bool havePosition = armament->getProjectilePosition(projPos);
+        // [CHOSEN, not recovered] Once the rocket no longer approaches the target (it has passed it),
+        // aim as before the shot: retail keeps aiming from the rocket, which turns the bot round.
+        if (haveSpeed && havePosition && rocketSteerStopOn()) {
+            const Vec3 toTarget = bapinline::sub(point, projPos);
+            const float speedSqr = projSpeed.x * projSpeed.x + projSpeed.y * projSpeed.y + projSpeed.z * projSpeed.z;
+            if (speedSqr != 0.0f
+                && toTarget.x * projSpeed.x + toTarget.y * projSpeed.y + toTarget.z * projSpeed.z <= 0.0f) {
+                navlog::event(static_cast<BotMain*>(bot), "rocketSteerStop", 5.0);   // [TEMP] navigation log
+                haveSpeed = false;
+                projSpeed = bapinline::vec3(0.0f, 0.0f, 0.0f);
+            }
+        }
 #if DEDICATED && !defined(_MSC_VER)
         const bf2x87::Real speedLen=wrapper_arithmetic::magnitude(projSpeed); // ELF SQRTF fallback 001FAD0F
 #else

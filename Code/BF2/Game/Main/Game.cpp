@@ -12,6 +12,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/StringUtil.h"
 #include "../../Core/System.h"
+#include "../../Core/TempVoiceLog.h"        // [TEMP] voice loop log
 #include "../../IO/Network/INetworkable.h"
 #include "../../IO/Network/NetworkManager.h"
 #include "../../Physics/ResponsePhysicsManager.h"
@@ -724,11 +725,33 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
         }
     }
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] Your own spot callout is shouted in your clean voice, not heard as the
+    // filtered radio file. Only your own playback changes; what others hear stays as it was.
+    if (speechId < 0 && sender && senderIsLocal)
+        speechId = messages->playOwnSpotVoice(team, messageId, voiceId);
+#endif
+
+    const bool localVoice = speechId >= 0;                                 // [TEMP] voice loop log
     if (speechId < 0)
     {
         if (useDefaultFilter)
             filterId = messages->getDefaultFilter();
         speechId = messages->playRadioMessage(team, messageId, voiceId, filterId);
+    }
+    if (tempvoice::on())                                                   // [TEMP] voice loop log
+    {
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[playback] message=%d sender=%d name=%s soldier=%d local=%d channel=%d voice=%s path=%s "
+            "speech=%d filter=%d tick=%d", messageId, senderId, sender ? sender->getName().c_str() : "-",
+            senderIsSoldier ? 1 : 0, senderIsLocal ? 1 : 0, static_cast<int>(channel), voice.c_str(),
+            localVoice ? "local-voice" : "radio", speechId, filterId,
+            static_cast<int>(WorldPref::getTickCount())));
+        const int count = tempvoice::occurrences(
+            tempvoice::text("playback:%d:%d", senderId, messageId), 20);
+        if (count >= 3)
+            tempvoice::write(tempvoice::Game, tempvoice::text(
+                "[REPEAT-PLAYBACK] sender=%d message=%d count=%d in 20 s", senderId, messageId, count));
     }
 
     if (speechId >= 0 &&

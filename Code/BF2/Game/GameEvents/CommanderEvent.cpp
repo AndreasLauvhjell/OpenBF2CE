@@ -6,6 +6,7 @@
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../GameLogic/SquadManager/ISquadManager.h"   // the nine slots below, typed now
+#include "../../Core/MaxPlayersTestLog.h"        // [TEMP] max-players stage 1 test log
 
 namespace dice {
 namespace hfe {
@@ -103,6 +104,9 @@ bool CommanderEvent::executeServer(int connectionId)
     const bool isCommander =
         squadManagerIface()->getCommander(m_teamId)                    // ISquadManager +0x70
             == static_cast<unsigned char>(connectionId);                    // byte-truncated
+    maxplayers_log::line("commander event %d (0 accept, 1 decline, 2 resign, 4 apply, 6 soldier view, "
+                         "7 overhead view, 8 zoom) team %d player %d isCommander %d",   // [TEMP]
+                         static_cast<int>(m_commanderEventId), m_teamId, m_playerId, isCommander ? 1 : 0);
 
     switch (m_commanderEventId)
     {

@@ -95,6 +95,11 @@ std::string killfeedWallbangIcon();
 void  setKillfeedWallbangIcon(const std::string& path);
 std::string killfeedRicochetIcon();
 void  setKillfeedRicochetIcon(const std::string& path);
+// [CHOSEN, not recovered] openbf2.hud.killfeed.vehicleexplosion.show and .icon.vehicleexplosion (the same file).
+bool  killfeedVehicleExplosion();
+void  setKillfeedVehicleExplosion(bool on);
+std::string killfeedVehicleExplosionIcon();
+void  setKillfeedVehicleExplosionIcon(const std::string& path);
 // openbf2.hud.killfeed.headshot.nohelmet <kit> (the same file). Kit template names, compared without case;
 // adding "0" clears the list. The list is returned space separated.
 void  addKillfeedNoHelmetKit(const std::string& kit);

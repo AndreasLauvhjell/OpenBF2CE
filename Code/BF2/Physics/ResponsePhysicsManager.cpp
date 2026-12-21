@@ -11,10 +11,13 @@
 #include <string.h>
 
 #include "IResponsePhysics.h"          // The header this file's stubs waited on since
+#include "../Core/TempGunnerHitLog.h"         // [TEMP] gunner hitbox log (server and client)
+#include "../Core/System.h"                   // [TEMP] gunner hitbox log: WorldPref::getTickCount
 #include "CollisionStats.h"            // world::collisionStatsData - the shared 0x3C block
 #include "../Core/Ids.h"
 #include "../Core/Debug.h"                    // removeObject's "no physics node" warning
 #include "../Game/Objects/IObject.h"                    // getRootParent
+#include "../Game/Objects/Fx/DroppedGear.h"             // droppedGearNeedsCollision
 #include "../Game/Objects/Game/Soldier.h"               // the soldier-only pose calls
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include <math.h>                     // sqrtf - getCollisionObjects / checkMeshObjectVsObjects
@@ -22,6 +25,7 @@
 #include <stdlib.h>                   // abort - checkPointObjectVsObjects (shipped) and the stop
 #include <vector>
 
+#include "CanopyPassHook.h"           // [CHOSEN] parachute canopy hits
 #include "IPhysicsNode.h"             // the per-object node: speed, sleep, separate-update, lods
 #include "ICollisionMesh.h"           // getBoundingRadius / getBoundingBox / getVertexCount
 #include "HeightmapCluster.h"         // isInsideHeightmapCluster - the out-of-world test
@@ -37,6 +41,7 @@
 #if !DEDICATED
 #include "../RendMisc/IRenderer.h"                     // getRenderView - the limit report
 #endif
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -101,6 +106,12 @@ struct CollisionTestCuller
 
         if (!m_enabled || object->isCreatedByLocalPlayer())          // IObject slot 84
             return false;
+#if !DEDICATED
+        // [CHOSEN, not recovered] Dropped gear moves on the client only: without collision it falls through
+        // the terrain and jitters on the terrain lift (openbf2.drop.fullCollision).
+        if (droppedGearNeedsCollision(object))
+            return false;
+#endif
 
 #if DEDICATED
         using namespace bf2x87;
@@ -495,6 +506,128 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
                                       false, 0, false);                    // +0x5C
 }
 
+namespace {
+// [CHOSEN, not recovered] Hands a projectile's sweep of this tick to the parachute canopy test.
+void passCanopy(float dt, IObject* round, IObject* chute)
+{
+    if (!round->queryInterface(IID_IProjectileObject))
+        return;
+    IPhysicsNode* const node =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(round));
+    if (!node)
+        return;
+    const Vec3& v = node->getLinearIntegrationVelocity();
+    const Vec3 moved = {dt * v.x, dt * v.y, dt * v.z};
+    const Vec3 now = round->getAbsolutePosition();
+    const Vec3 before = {now.x - moved.x, now.y - moved.y, now.z - moved.z};
+    g_canopyPassHook(chute, round, before, moved);
+}
+} // namespace
+
+// [TEMP] [CHOSEN, not recovered] Gunner hitbox log: which seated soldiers a projectile's walk reached
+// this tick, why each was or was not handed to the soldier test, and every seated soldier whose
+// head the segment passed close to although the walk never tested him. Read-only.
+// [RETIRE-WHEN: gunner-hitbox-diagnosed]
+namespace {
+struct TempGunnerReach
+{
+    IObject* soldier;
+    int reason;           // 0 tested, 1 shares a collision group, 2 disabled (flag bit 0), 3 response class
+};
+
+bool tempGunnerActive(IObject* obj)
+{
+    return tempgunnerhit::on() && obj && obj->queryInterface(IID_IProjectileObject) != 0;
+}
+
+void tempGunnerNote(std::vector<TempGunnerReach>& reached, IObject* other, int reason)
+{
+    if (!tempgunnerhit::isSeatedSoldier(other))
+        return;
+    TempGunnerReach entry;
+    entry.soldier = other;
+    entry.reason = reason;
+    reached.push_back(entry);
+}
+
+void tempGunnerNear(float dt, IObject* obj, unsigned int groups, const std::vector<IObject*>& candidates,
+                    const std::vector<TempGunnerReach>& reached, const char* walker)
+{
+    typedef object_detail::LayoutAccess L;
+
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(obj));
+    if (!node)
+        return;
+    const Vec3& velocity = node->getLinearIntegrationVelocity();
+    const Vec3 end = node->getAbsolutePosition();
+    const Vec3 start = {end.x - dt * velocity.x, end.y - dt * velocity.y, end.z - dt * velocity.z};
+    const Vec3 centre = {(start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f, (start.z + end.z) * 0.5f};
+    const float halfLength = 0.5f * sqrtf((end.x - start.x) * (end.x - start.x)
+                                          + (end.y - start.y) * (end.y - start.y)
+                                          + (end.z - start.z) * (end.z - start.z));
+
+    // Every seated soldier on a vehicle near the segment (own sphere query), plus every seated
+    // soldier on the walk's candidates.
+    std::vector<IObject*> roots;
+    ObjectFlagPredicator predicator(0x1000100u);
+    objectManager->getObjectsFromGrid(centre, halfLength + 8.0f, roots, &predicator);
+    roots.insert(roots.end(), candidates.begin(), candidates.end());
+    std::vector<IObject*> soldiers;
+    for (std::vector<IObject*>::const_iterator it = roots.begin(); it != roots.end(); ++it)
+        if (*it)
+            tempgunnerhit::collectSeatedSoldiers((*it)->getChild(), soldiers);
+
+    const int tick = WorldPref::getTickCount();
+    std::vector<IObject*> done;
+    for (std::vector<IObject*>::const_iterator it = soldiers.begin(); it != soldiers.end(); ++it)
+    {
+        IObject* const soldier = *it;
+        bool seen = false;
+        for (std::vector<IObject*>::const_iterator d = done.begin(); d != done.end(); ++d)
+            if (*d == soldier)
+                seen = true;
+        if (seen)
+            continue;
+        done.push_back(soldier);
+
+        const Vec3& origin = soldier->getAbsolutePosition();
+        Vec3 head = origin;
+        int headTick = -1;
+        const bool haveHead = tempgunnerhit::lastHead(soldier->getObjectId(), head, headTick);
+        const float dHead = haveHead ? tempgunnerhit::segmentPointDistance(start, end, head) : -1.0f;
+        const float dOrigin = tempgunnerhit::segmentPointDistance(start, end, origin);
+        if (!(haveHead && dHead <= 1.5f) && dOrigin > 2.5f)
+            continue;
+
+        IObject* const soldierRoot = getRootParent(soldier);
+        int inCandidates = 0;
+        for (std::vector<IObject*>::const_iterator c = candidates.begin(); c != candidates.end(); ++c)
+            if (*c == soldierRoot)
+                inCandidates = 1;
+        int reason = -1;                                   // -1 the walk never reached him
+        for (std::vector<TempGunnerReach>::const_iterator r = reached.begin(); r != reached.end(); ++r)
+            if (r->soldier == soldier)
+            {
+                reason = r->reason;
+                break;
+            }
+        IResponsePhysics* const response = static_cast<IResponsePhysics*>(L::responsePhysics(soldier));
+        tempgunnerhit::write(
+            "%s near tick=%d walker=%s proj=%u projName=%s soldier=%u seat=%s vehicle=%s "
+            "candidates=%u inCandidates=%d reached=%d reason=%d projGroups=%u soldierGroups=%u "
+            "soldierFlags=0x%08x responseEnabled=%d dHead=%.3f headAge=%d dOrigin=%.3f "
+            "head=%.3f,%.3f,%.3f origin=%.3f,%.3f,%.3f segStart=%.3f,%.3f,%.3f segEnd=%.3f,%.3f,%.3f",
+            tempgunnerhit::side(gameLogic && gameLogic->isServer()), tick, walker, obj->getObjectId(),
+            tempgunnerhit::name(obj), soldier->getObjectId(), tempgunnerhit::name(soldier->getParent()),
+            tempgunnerhit::name(soldierRoot), static_cast<unsigned int>(candidates.size()), inCandidates,
+            reason >= 0 ? 1 : 0, reason, groups, response ? response->getCollisionGroups() : 0u,
+            L::flags(soldier), response ? (response->getEnabled() ? 1 : 0) : -1, dHead,
+            haveHead ? tick - headTick : -1, dOrigin, head.x, head.y, head.z, origin.x, origin.y,
+            origin.z, start.x, start.y, start.z, end.x, end.y, end.z);
+    }
+}
+} // namespace
+
 // Tests a point object against nearby mesh, static and soldier responses; missing response aborts.
 // A root outside the heightmap posts message 29 and skips collision. Rebuilds candidates for roots
 // or a dirty cache. Stops each chain at the same root or a missing response, skipping destroyed
@@ -529,6 +662,8 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
     }
 
     IObject* const root = getRootParent(obj);
+    const bool tempGunner = tempGunnerActive(obj);                        // [TEMP] gunner hitbox log
+    std::vector<TempGunnerReach> tempReached;                             // [TEMP] gunner hitbox log
     for (std::vector<IObject*>::iterator it = s_collisionObjects.begin();
          it != s_collisionObjects.end(); ++it)
     {
@@ -541,6 +676,18 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
             if (!orp)
                 break;
 
+            // [CHOSEN, not recovered] A parachute shares a collision group with projectiles, so the
+            // filter below never tests the pair. Its canopy is tested here, also for the rider's own
+            // rounds; a round passes through the cloth.
+            if (g_canopyPassHook && (L::flags(other) & 1) == 0 &&
+                other->getTemplate()->getClassID() == CID_ParachuteTemplate)
+                passCanopy(dt, obj, other);
+
+            if (tempGunner)                                               // [TEMP] gunner hitbox log
+                tempGunnerNote(tempReached, other,
+                               (orp->getCollisionGroups() & groups) != 0 ? 1
+                               : (L::flags(other) & 1) != 0 ? 2
+                               : orp->getClassID() != CID_SoldierResponsePhysics ? 3 : 0);
             if ((orp->getCollisionGroups() & groups) != 0)
                 continue;
             if ((L::flags(other) & 1) != 0)
@@ -551,12 +698,16 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
                 continue;
 
             if (orp->getClassID() == CID_SoldierResponsePhysics)
+            {
                 static_cast<IResponsePhysics*>(L::responsePhysics(other))
                     ->checkObjectVsObject(other, obj, dt, false);         // the soldier tests
+            }
             else
                 rp->checkObjectVsObject(obj, other, dt, false);           // +0x28
         }
     }
+    if (tempGunner)                                                       // [TEMP] gunner hitbox log
+        tempGunnerNear(dt, obj, groups, s_collisionObjects, tempReached, "points");
 }
 
 // Checks rotational-point contacts against other objects, including soldier reversal.
@@ -577,6 +728,8 @@ void ResponsePhysicsManager::checkRotationalPointObjectVsObjects(float dt, IObje
     }
 
     IObject* const root = getRootParent(obj);
+    const bool tempGunner = tempGunnerActive(obj);                        // [TEMP] gunner hitbox log
+    std::vector<TempGunnerReach> tempReached;                             // [TEMP] gunner hitbox log
     for (std::vector<IObject*>::iterator it = s_collisionObjects.begin();
          it != s_collisionObjects.end(); ++it)
     {
@@ -589,6 +742,11 @@ void ResponsePhysicsManager::checkRotationalPointObjectVsObjects(float dt, IObje
             if (!orp)
                 break;
 
+            if (tempGunner)                                               // [TEMP] gunner hitbox log
+                tempGunnerNote(tempReached, other,
+                               (orp->getCollisionGroups() & groups) != 0 ? 1
+                               : (L::flags(other) & 1) != 0 ? 2
+                               : orp->getClassID() != CID_SoldierResponsePhysics ? 3 : 0);
             if ((orp->getCollisionGroups() & groups) != 0)
                 continue;
             if ((L::flags(other) & 1) != 0)
@@ -599,12 +757,16 @@ void ResponsePhysicsManager::checkRotationalPointObjectVsObjects(float dt, IObje
                 continue;
 
             if (orp->getClassID() == CID_SoldierResponsePhysics)
+            {
                 static_cast<IResponsePhysics*>(L::responsePhysics(other))
                     ->checkObjectVsObject(other, obj, dt, false);
+            }
             else
                 rp->checkObjectVsObject(obj, other, dt, false);
         }
     }
+    if (tempGunner)                                                       // [TEMP] gunner hitbox log
+        tempGunnerNear(dt, obj, groups, s_collisionObjects, tempReached, "rotpoints");
 }
 
 // Checks mesh contacts against cached broad-phase candidates with disjoint collision groups.
@@ -1005,7 +1167,9 @@ void ResponsePhysicsManager::checkSoldierObjectVsObjects(float dt, IObject* obj)
 
     for (std::vector<IObject*>::iterator it = s_soldierCandidates.begin();
          it != s_soldierCandidates.end(); ++it)
+    {
         rp->checkObjectVsObject(soldier, *it, dt, false);
+    }
 }
 
 // Runs one object's response step, stamping the previous generation so the next full pass retests it.

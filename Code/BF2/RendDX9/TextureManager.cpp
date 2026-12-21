@@ -36,6 +36,7 @@
 #include "../Core/Mt/MtSwitches.h"
 #include <vector>
 #include <cstdio>
+#include "MemLog.h"                   // [TEMP] [MEMLOG] snapshot at the out-of-memory failure
 
 
 // D3DXGetImageInfoFromFileInMemory (the call at 0x10018842) and D3DXSaveTextureToFileA
@@ -749,6 +750,18 @@ EngineTexture* TextureManager::create2DOrVolumeTexture(unsigned int w, unsigned 
 
         if (m_managedTextures == 1)
         {
+#if !DEDICATED && defined(_WIN32)
+            {
+                // [TEMP] [CHOSEN, not recovered] [MEMLOG] one snapshot at the first such failure,
+                // before the shipped diagnostic; changes no behaviour.
+                static bool s_snapshotTaken = false;
+                if (!s_snapshotTaken)
+                {
+                    s_snapshotTaken = true;
+                    dx9rend::memlog::snapshot("texture-create-oom", m_originLabel.c_str(), m_device);
+                }
+            }
+#endif
             // TextureManager.cpp:453 - "Failed to create dx texture even after going managed."
             ::renddx9abi::logf("TextureManager.cpp:453: Failed to create dx texture even after "
                                "going managed: hr=0x%08X", static_cast<unsigned int>(hr));

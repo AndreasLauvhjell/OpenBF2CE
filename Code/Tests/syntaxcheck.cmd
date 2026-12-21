@@ -174,6 +174,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Physics\SoldierResponse.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2FlyByConsole.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2FireRateConsole.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FireComponents\FireRateOverrides.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\DemoRecorder\DemoRecorder.cpp"
 if errorlevel 1 set /a RC+=1
@@ -327,6 +329,8 @@ cl %FLAGS% "%~dp0..\BF2\Math\Plane3.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\DeviationCompTemplate.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FreeAimComponents\FreeAimCompTemplate.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\GameLogicComp\ArmorGLComp.cpp"
 if errorlevel 1 set /a RC+=1
 
@@ -395,9 +399,13 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Projectiles\IProjectileObject.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\GenericFireArm.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\BotTvMissile.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\ZoomComponents\ZoomComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\ZoomComponents\DefaultZoomComp.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\PortholeComponents\DefaultPortholeCompTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FireComponents\FireComp.cpp"
 if errorlevel 1 set /a RC+=1
@@ -424,6 +432,10 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\SoldierDeviationComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\TargetDeviationComp.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\SwayComponents\DefaultSwayComp.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\RecoilDeviationComponents\DefaultRecoilDeviationComp.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\BipodComponents\DefaultBipodComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\TargetComponents\TargetComp.cpp"
 if errorlevel 1 set /a RC+=1
@@ -495,6 +507,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\SoldierTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\SoldierAnimation.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\SoldierShadowProxy.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Persistence\PlayerStats.cpp"
 if errorlevel 1 set /a RC+=1
@@ -622,6 +636,10 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2Console.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotWeaponKeyConsole.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotReenterConsole.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotPlanLockConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotRocketSteerConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\Suppression.cpp"
@@ -632,17 +650,34 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2RicochetConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameServer\PlayerNameSettings.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\DrawnTransforms.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\ClientNetSettings.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\PendingHitEffects.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotTvMissileConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2WaterEscapeConsole.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotSpinLogConsole.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotLookLogConsole.cpp"
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotNavLogConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2PoseCameraConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotUnlockConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\OpenBF2BotUnlocks.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2PortholeConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\DataBlockManager.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Common\StringManager.cpp"
@@ -791,6 +826,10 @@ cl %FLAGS% "%~dp0..\BF2\Game\Persistence\HTTPRequest.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Persistence\GSServerSideNameValidation.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameServer\LadderTestServer.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2LadderConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameServer\GameServer.cpp"
 if errorlevel 1 set /a RC+=1
 @rem PunkBuster: the server glue and the BF2-side PB_* functions, in the dedicated image too (2026-11-13).
@@ -820,6 +859,9 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\StatusMonitorImpl_win32.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\StatusMonitorImpl\posix.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] The expanded status screen's kill feed and chat history.
+cl %FLAGS% "%~dp0..\BF2\Game\Main\ServerStatusFeed.cpp"
 if errorlevel 1 set /a RC+=1
 @rem initMath/closeMath - MathModule::init's callees, recovered 2026-07-30 by walking the boot
 @rem harness forward from ModuleGameLogic::init.
@@ -1199,6 +1241,8 @@ cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\StaticMeshRendererConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\TerrainCullerConsole.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\RendDX9\PipScope.cpp"
+if errorlevel 1 set /a RC+=1
 @rem IO/Tokenizer.cpp (RW-240): dice::hfe::Tokenizer, whose bodies compile only under BF2_IMAGE_RENDDX9 (renddx9.cmd builds it).
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\IO\Tokenizer.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1268,9 +1312,13 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\BF2Window.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\BF2FrameInterpolator.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2PortholeConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\BF2FrameInterpolator.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\BF2Render.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\BF2FreeAim.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Menu\BF2HudManager.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1828,10 +1876,18 @@ cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Networkables\SimpleObjectNetworkable.cpp"
 if errorlevel 1 set /a RC+=1
 @rem The client's Game object, its UDP client (2026-09-14) and the CD-key store handleChallenge reads
 @rem (2026-09-14): whole-body #if !DEDICATED, so this is the only configuration in which any of them
-@rem compiles to anything. Game\GameClient\ has no other TU.
+@rem compiles to anything. CrouchToggle.cpp below is the only other TU in Game\GameClient\.
 cl %FLAGS0% "%~dp0..\BF2\Game\GameClient\GameClient.cpp"
 if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] Crouch toggle latch and its openbf2.controls.crouchToggle console property:
+@rem whole-body #if !DEDICATED, client configuration only.
+cl %FLAGS0% "%~dp0..\BF2\Game\GameClient\CrouchToggle.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2CrouchToggleConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2PoseCameraConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\PunkBuster\PbClient.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1892,6 +1948,8 @@ cl %FLAGS0% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
 if errorlevel 1 set /a RC+=1
 @rem [CHOSEN, not recovered] fly-by settings: openbf2.flyBy.fromHead exists in the client image only.
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2FlyByConsole.cpp"
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2FireRateConsole.cpp"
+cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Weapons\FireComponents\FireRateOverrides.cpp"
 if errorlevel 1 set /a RC+=1
 @rem [CHOSEN, not recovered] openbf2.effects.redblood: the whole unit is client-only.
 cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Fx\RedBloodHitEffects.cpp"
@@ -1903,6 +1961,10 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\RadioVolumeSettings.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\ClientSettingsFile.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\FrameCapSettings.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\GameServer\PlayerNameSettings.cpp"
 if errorlevel 1 set /a RC+=1
 
 @rem [CHOSEN, not recovered] macOS D3DX helper TUs must remain empty on MSVC.
@@ -2134,6 +2196,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBotActionPlan\BAPConObjectInsideFrustum.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBotActionPlan\BAPConObjectLineOfFire.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBotActionPlan\BAPConTvLineOfFire.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBotActionPlan\BAPConObjectManDown.cpp"
 if errorlevel 1 set /a RC+=1
@@ -2644,6 +2708,10 @@ cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIPathFinding\AerialHeig
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIStrategicMap\BFStrategicEnvironment.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBot\BotSpinLog.cpp"
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBot\BotLookLog.cpp"
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBot\BotNavLog.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIStrategicMap\BotSpawner.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIStrategicMap\SAIMap.cpp"
@@ -2745,9 +2813,15 @@ cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BFPathfindingCourie
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotBehaviourManager.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotLadderTest.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotManager.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotPlacementManager.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotProfileManager.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\AI\AIDLL\AI\Main\CommonSingletonServer.cpp"
 if errorlevel 1 set /a RC+=1

@@ -61,6 +61,7 @@
 #include "../AIBotActionPlan/BAPConObjectDistance.h"
 #include "../AIBotActionPlan/BAPConObjectHealth.h"
 #include "../AIBotActionPlan/BAPConObjectLineOfFire.h"
+#include "../AIBotActionPlan/BAPConTvLineOfFire.h"     // [CHOSEN] personal mod: bot TV missiles
 #include "../AIBotActionPlan/BAPConObjectMoved.h"
 #include "../AIBotActionPlan/BAPConObjectValidAiming.h"
 #include "../AIBotActionPlan/BAPConOr.h"
@@ -99,6 +100,7 @@
 #include "../AIUtils/TraceUtils.h"
 #include "../Main/AIRandom.h"
 #include "../Main/AISettingsInterfaces.h"
+#include "../Main/BotProfileManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
@@ -371,7 +373,7 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
 
     bool freshPlan = false;
     if (!bot->hasPlan() || static_cast<BAPInfoWrapper*>(bot->getPlan())->getGeneratorId() != m_patternId
-        || static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill() < 0.3f)
+        || BotProfileManager::botSkill(bot) < 0.3f)   // [CHOSEN] profile skill, else global
         freshPlan = true;
     m_freshPlan = freshPlan;
 
@@ -2068,7 +2070,7 @@ BAPStatement* BBPFireInfantery::createFirePlan(Bot* bot, BBPFireInfantery::Firin
     if (m_freshPlan && weaponInfo->getMaxRange() > 10.0f)
     {
         const float wait = randomFloat(1.0f, 0.0f) + 1.5f;
-        delay = (1.0f - static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill()) * wait;
+        delay = (1.0f - BotProfileManager::botSkill(bot)) * wait;   // [CHOSEN] profile skill, else global
     }
     BAPStatement* trigger;
     const int fire = weaponInfo->getWeaponFire();
@@ -2123,6 +2125,18 @@ BAPStatement* BBPFireInfantery::createFirePlanGuided(Bot* bot, const BBPFireInfa
         holdFire->addCondition(checkPointer(new BAPConNot(checkPointer(new BAPCConLookDeviation(look, degrees * 0.017453292f, false)))));
     else
         holdFire->addCondition(checkPointer(new BAPConNot(checkPointer(new BAPCConLookDeviation(look, 0.052359879f, false)))));
+
+    // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): a TV-guided plan hands its
+    // target to the engine, which steers the missile to it (retail steers TV missiles only from the
+    // HUD), and with tvMissile.lineOfFire holds fire while the launcher has no clear line to it.
+    // IWeapon::setTarget is not used: it takes a laser-designator TargetObject id and would replace
+    // the launcher's own target marker (see OpenBF2AiTvMissileSettings.h).
+    if (guidance == WGSTVGuided && tvmissile::on(bot->getSide()))
+    {
+        tvmissile::setTarget(bot, targetInfo);
+        if (targetInfo && tvmissile::lineOfFireGate(bot->getSide()))
+            holdFire->addCondition(checkPointer(new BAPConNot(checkPointer(new BAPConTvLineOfFire(target)))));
+    }
 
     const int fire = weaponInfo->getWeaponFire();
     BAPATrigger* const trigger = checkPointer(new BAPATrigger(static_cast<io::PlayerInputMap>(fire), checkPointer(new BAPConTrue()),

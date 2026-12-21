@@ -20,6 +20,7 @@
 #include "../../IPlayer.h"
 #include "../../Projectiles/GenericProjectile.h"
 #include "../../Projectiles/TVMissileTrace.h"
+#include "../BotTvMissile.h"                    // [CHOSEN] personal mod: bot TV missiles
 #include "../../../GameEvents/TargetDirectionEvent.h"
 #include "../../../IGame.h"
 #include "../../../IGameLogic.h"
@@ -344,6 +345,47 @@ void LPTargetComp::updateComponent(float dt, unsigned int tick)
         }
         updateTargetObject(start, end);
     }
+    else if (getTargetSystem() == TSTVGuided && gameLogic->isServer() && bottv::settingsBlock())
+    {
+        // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): bots have no HUD, so no
+        // TargetDirectionEvent ever steers their TV missile. Steer it on the server, at the wire-guided
+        // update interval, to the AI target latched at launch (with the aim error and delay of
+        // BotTvMissile.cpp); without an AI target, along the bot's camera ray as the wire-guided branch
+        // does. Human shooters and a team whose switch is 0 are untouched.
+        bottv::flushShots();
+        IPlayer* const player = firearm()->getPlayer();
+        if (m_currentProjectile.get() && bottv::onForAi(player)
+            && static_cast<unsigned int>(m_lpTemplate->getUpdateIntervalTicks()
+                                         + WorldPref::getTickCount()) > m_lastUpdateTick)
+        {
+            Vec3 point = { 0.0f, 0.0f, 0.0f };
+            IObject* lockVehicle = 0;
+            if (bottv::steerPoint(this, m_currentProjectile.get(), point, lockVehicle))
+            {
+                // Mirrors the tail of updateTargetObject for a chosen point: the marker the missile
+                // follows moves there, locked (a TV-guided target is always a lock candidate).
+                m_lastUpdateTick = static_cast<unsigned int>(WorldPref::getTickCount());
+                IObject* const marker = getTargetObject();
+                if (marker)
+                {
+                    setTargetObject(marker, true, lockVehicle);
+                    if (getTargetObject())
+                        getTargetObject()->setAbsolutePosition(point);
+                }
+            }
+            else
+            {
+                ICameraObject* const camera = player->getCamera();
+                IObject* const cameraObject = camera
+                    ? static_cast<IObject*>(camera->queryInterface(IID_IObject)) : 0;
+                IObject* const source = cameraObject ? cameraObject : static_cast<IObject*>(firearm());
+                const Mat4& transform = source->getAbsoluteTransformation();
+                const Vec3 start = source->getAbsolutePosition();
+                const Vec3 direction = { transform.m[8], transform.m[9], transform.m[10] };
+                updateTargetObject(start, addScaled(start, direction, 100.0f));
+            }
+        }
+    }
     TargetComp::updateComponent(dt, tick);
 }
 
@@ -355,6 +397,11 @@ void LPTargetComp::postFire(WeaponFireEvent& event)
     if (projectile)
         projectile->setTargetObject(getTargetObject());
     updateTargetObject(event.start, event.end);
+
+    // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): a bot's TV missile latches the
+    // AI target of its guided fire plan and its aim error; writes the [tvbot] fire line.
+    if (getTargetSystem() == TSTVGuided && gameLogic->isServer() && bottv::settingsBlock())
+        bottv::onLaunch(this, firearm(), firearm()->getPlayer(), event.projectile);
 }
 
 void LPTargetComp::setCurrentProjectile(IObject* projectile)

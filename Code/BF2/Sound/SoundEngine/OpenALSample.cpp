@@ -17,11 +17,13 @@
 #include "BfSoundEngine.h"
 #include "SoundTrace.h"
 #include "SoundEngineMath.h"
+#include "TempVoiceEngineLog.h"   // [TEMP] voice loop log
 #include "../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <climits>
 #include <cstring>
+#include <map>
 #if !defined(_WIN32)
 #include <cstdio>
 #include <cstdlib>
@@ -66,6 +68,160 @@ std::list<void*>  s_loopInfoCache;
 // ds:the one 8,192-byte decode buffer every StreamingSample streams through.
 char s_streamBuffer[0x2000];
 }
+
+// [TEMP] [CHOSEN, not recovered] Voice loop log (Core/TempVoiceLog.h). Main thread only. Read-only:
+// only OpenAL queries on a held source. [RETIRE-WHEN: voice-loop-diagnosed]
+namespace {
+
+struct VoiceLogEntry
+{
+    std::string file;
+    long long   startMicros;
+    long long   expectedMicros;     // 0 = started without an end
+    long long   beatMicros;
+    int         beats;
+    bool        loopingReported;
+};
+std::map<const OpenALSample*, VoiceLogEntry> s_voiceLog;      // watched voices that hold a source
+std::map<ALuint, const OpenALSample*>        s_voiceSources;  // every voice that holds a source
+
+std::string voiceSourceState(ALuint source)
+{
+    if (!source)
+        return std::string("src=0");
+    ALint state = 0, queued = 0, processed = 0, looping = 0;
+    al_GetSourcei(source, AL_SOURCE_STATE, &state);
+    al_GetSourcei(source, AL_BUFFERS_QUEUED, &queued);
+    al_GetSourcei(source, AL_BUFFERS_PROCESSED, &processed);
+    al_GetSourcei(source, AL_LOOPING, &looping);
+    return tempvoice::text("src=%u state=0x%x queued=%d processed=%d alLooping=%d",
+                           source, state, queued, processed, looping);
+}
+
+// -1 for a static sample, which has no loop counter.
+int voiceLoopsLeft(const OpenALSample* sample)
+{
+    return sample->m_streaming ? static_cast<const StreamingSample*>(sample)->m_loopsLeft : -1;
+}
+
+// Metres to the listener, -1 for a 2D or detached sample.
+float voiceDistance(OpenALSample* sample)
+{
+    if (!sample->m_sound || !sample->is3D())
+        return -1.0f;
+    Vec3 p;
+    sample->getPosition(&p);
+    const Vec3* l = g_soundEngineInstance->getListenerPosition();
+    const float dx = p.x - l->x, dy = p.y - l->y, dz = p.z - l->z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+void voiceLogStart(OpenALSample* sample, int startSample, int loops, bool playing)
+{
+    SoundFile* const file = sample->getSoundFile();
+    if (playing)
+    {
+        const OpenALSample*& owner = s_voiceSources[sample->m_source];
+        if (owner && owner != sample)
+            tempvoice::write(tempvoice::Engine, tempvoice::text(
+                "[SOURCE-SHARED] src=%u sample=%p file=%s other=%p", sample->m_source, (const void*) sample,
+                file ? file->m_name.c_str() : "-", (const void*) owner));
+        owner = sample;
+    }
+    if (!tempvoice::watched(file))
+        return;
+    SoundTemplate* const t = sample->m_sound->getTemplateImpl();
+    const unsigned int rate = (unsigned int) file->m_format.samplesPerSecond;
+    const double seconds = rate ? (double) file->m_numSamples / (double) rate : 0.0;
+    tempvoice::write(tempvoice::Engine, tempvoice::text(
+        "[%s] sample=%p sound=%p file=%s start=%d loops=%d tmplLoops=%d stopType=%d 3d=%d 1p=%d again=%d "
+        "len=%.2f dist=%.1f frame=%d %s",
+        playing ? "start" : "start-failed", (const void*) sample, (const void*) sample->m_sound,
+        file->m_name.c_str(), startSample, loops, (int) t->getLoopCount(), t->getStopType(),
+        sample->is3D() ? 1 : 0, sample->m_sound->getIs1PSound() ? 1 : 0, sample->m_started ? 1 : 0,
+        seconds, voiceDistance(sample), g_soundEngineInstance->m_frame,
+        voiceSourceState(sample->m_source).c_str()));
+    if (!playing)
+        return;
+    VoiceLogEntry& entry = s_voiceLog[sample];
+    entry.file            = file->m_name;
+    entry.startMicros     = tempvoice::micros();
+    entry.expectedMicros  = loops ? (long long) (seconds * loops * 1000000.0) : 0;
+    entry.beatMicros      = 0;
+    entry.beats           = 0;
+    entry.loopingReported = false;
+    if (!tempvoice::voiceName(file->m_name) || tempvoice::radioFilterName(file->m_name))
+        return;
+    if (loops != 1)
+        tempvoice::write(tempvoice::Engine, tempvoice::text("[LOOP-SUSPECT] reason=loops sample=%p file=%s loops=%d",
+                                                            (const void*) sample, file->m_name.c_str(), loops));
+    const int count = tempvoice::occurrences("start:" + file->m_name, 20);
+    if (count >= 3)
+        tempvoice::write(tempvoice::Engine, tempvoice::text("[REPEAT-START] file=%s starts=%d in 20 s",
+                                                            file->m_name.c_str(), count));
+}
+
+// One line about a watched voice that holds a source.
+void voiceLogNote(const OpenALSample* sample, const char* tag, const std::string& extra)
+{
+    std::map<const OpenALSample*, VoiceLogEntry>::const_iterator it = s_voiceLog.find(sample);
+    if (it == s_voiceLog.end())
+        return;
+    tempvoice::write(tempvoice::Engine, tempvoice::text(
+        "[%s] sample=%p file=%s age=%.2f loopsLeft=%d stopped=%d %s frame=%d %s", tag, (const void*) sample,
+        it->second.file.c_str(), (double) (tempvoice::micros() - it->second.startMicros) / 1000000.0,
+        voiceLoopsLeft(sample), sample->m_stopped ? 1 : 0, extra.c_str(), g_soundEngineInstance->m_frame,
+        voiceSourceState(sample->m_source).c_str()));
+}
+
+// Called every update: reports a voice that outlives its length, or a looping streaming source.
+void voiceLogBeat(OpenALSample* sample, float gain)
+{
+    std::map<const OpenALSample*, VoiceLogEntry>::iterator it = s_voiceLog.find(sample);
+    if (it == s_voiceLog.end())
+        return;
+    VoiceLogEntry& entry = it->second;
+    if (sample->m_streaming && !entry.loopingReported)
+    {
+        ALint looping = 0;
+        al_GetSourcei(sample->m_source, AL_LOOPING, &looping);
+        if (looping)
+        {
+            entry.loopingReported = true;
+            voiceLogNote(sample, "LOOP-SUSPECT", "reason=al-looping-on-stream");
+        }
+    }
+    long long limit = 0;
+    if (entry.expectedMicros > 0)
+        limit = entry.expectedMicros * 3 / 2 + 1000000;
+    else if (tempvoice::voiceName(entry.file))
+        limit = 5000000;
+    else
+        return;                      // an endless ambient or effect stream
+    const long long now = tempvoice::micros();
+    if (now - entry.startMicros <= limit)
+        return;
+    if (now - entry.beatMicros < (entry.beats < 30 ? 1000000 : 10000000))
+        return;
+    entry.beatMicros = now;
+    ++entry.beats;
+    voiceLogNote(sample, "LOOP-SUSPECT", tempvoice::text(
+        "reason=alive-too-long expected=%.2f gain=%.3f dist=%.1f sound=%p override=%d",
+        (double) entry.expectedMicros / 1000000.0, gain, voiceDistance(sample),
+        (const void*) sample->m_sound, sample->m_sound ? sample->m_sound->getLoopOverride() : -1));
+}
+
+// The voice gives its source back. Uses no Sound pointer: a detached sample has none.
+void voiceLogEnd(const OpenALSample* sample, const char* reason)
+{
+    voiceLogNote(sample, reason, std::string());
+    s_voiceLog.erase(sample);
+    std::map<ALuint, const OpenALSample*>::iterator it = s_voiceSources.find(sample->m_source);
+    if (it != s_voiceSources.end() && it->second == sample)
+        s_voiceSources.erase(it);
+}
+
+} // namespace
 
 int g_streamingBufferBytes = 0;     // ds:10048DC8
 int g_streamingBufferCount = 0;     // ds:10048DCC
@@ -243,6 +399,9 @@ bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLef
         {
             if (!report)
                 return false;
+            if (tempvoice::on())                                           // [TEMP] voice loop log
+                tempvoice::write(tempvoice::Engine, tempvoice::text("[read-error] file=%s code=%d loopsLeft=%d",
+                                 file->m_name.c_str(), (int) r, *loopsLeft));
             g_soundTrace->warning(sndFormat("Failed to read from ogg file %s. Error: %s",
                                           file->m_name.c_str(), ovErrorString((int) r)), kFile, 924);
             return false;
@@ -307,6 +466,9 @@ bool updateSourceBuffers(OggVorbis_File* vf, SoundFile* file, char* buffer, int*
         al_SourcePlay(source);
         if (report)
             checkOpenALError("SoundFileOgg::updateSourceBuffers::restart");
+        if (report && tempvoice::on() && tempvoice::watched(file))         // [TEMP] voice loop log
+            tempvoice::write(tempvoice::Engine, tempvoice::text("[restart-stopped] file=%s loopsLeft=%d %s",
+                             file->m_name.c_str(), *loopsLeft, voiceSourceState(source).c_str()));
     }
     return queuedNew;
 }
@@ -404,6 +566,8 @@ void OpenALSample::releaseSource()
 {
     if (m_source)
     {
+        if (tempvoice::on())                                               // [TEMP] voice loop log
+            voiceLogEnd(this, "release");
         al_SourceStop(m_source);
         releaseBuffers();
         releaseSourceToPool(m_source);
@@ -439,6 +603,9 @@ const Vec3* OpenALSample::getPosition(Vec3* out)
 // silent on return.
 bool OpenALSample::stop(bool force)
 {
+    if (tempvoice::on() && m_sound)                                        // [TEMP] voice loop log
+        voiceLogNote(this, "stop-call", tempvoice::text("force=%d stopType=%d", force ? 1 : 0,
+                     m_sound->getTemplateImpl()->getStopType()));
     if (m_stopped && !force)
         return false;
     SoundFile* file = getSoundFile();
@@ -640,6 +807,8 @@ int OpenALSample::start(int startSample, int loops)
         update(0);
         al_SourcePlay(m_source);
         checkOpenALError("OpenALSample::start");
+        if (tempvoice::on())                                               // [TEMP] voice loop log
+            voiceLogStart(this, startSample, loops, true);
 #if !defined(_WIN32)
         if (soundTraceWants(getSoundFile()))                           // [TEMP] BF2_SOUND_TRACE
         {
@@ -659,6 +828,8 @@ int OpenALSample::start(int startSample, int loops)
 #endif
         return 0;
     }
+    if (tempvoice::on())                                                   // [TEMP] voice loop log
+        voiceLogStart(this, startSample, loops, false);
     releaseSourceToPool(m_source);
     m_source = 0;
     return 2;
@@ -746,6 +917,8 @@ void OpenALSample::update(int steps)
         }
     }
 #endif
+    if (tempvoice::on())                                                   // [TEMP] voice loop log
+        voiceLogBeat(this, gain);
     if (g_soundEngineInstance->getInteractiveMode())
         applyDistanceAndCone();
     if (g_eaxAvailable)
@@ -765,6 +938,8 @@ StaticSample::~StaticSample()
 {
     if (m_source)
     {
+        if (tempvoice::on())                                               // [TEMP] voice loop log
+            voiceLogEnd(this, "destroy");
         al_SourceStop(m_source);
         releaseBuffers();
         releaseSourceToPool(m_source);
@@ -874,6 +1049,8 @@ StreamingSample::~StreamingSample()
 {
     if (m_source)
     {
+        if (tempvoice::on())                                               // [TEMP] voice loop log
+            voiceLogEnd(this, "destroy");
         al_SourceStop(m_source);
         releaseBuffers();
         releaseSourceToPool(m_source);
@@ -906,8 +1083,17 @@ bool StreamingSample::startBuffers(int startSample, int loops)
 int StreamingSample::updateBuffers()
 {
     const ALuint next = m_bufferIndex < 4 ? m_buffers[m_bufferIndex] : 0;
+    const int loopsBefore = m_loopsLeft;                                   // [TEMP] voice loop log
     const bool queuedNew = updateSourceBuffers(m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft,
                                                m_source, next, true);
+    if (m_loopsLeft != loopsBefore && tempvoice::on())                     // [TEMP] voice loop log
+    {
+        voiceLogNote(this, "eof", tempvoice::text("loopsBefore=%d", loopsBefore));
+        const SoundFile* const file = getSoundFile();
+        if (m_loopsLeft > 0 && file && tempvoice::voiceName(file->m_name)
+            && !tempvoice::radioFilterName(file->m_name))
+            voiceLogNote(this, "LOOP-SUSPECT", "reason=eof-with-loops-left");
+    }
     if (queuedNew)
         ++m_bufferIndex;
     return queuedNew;

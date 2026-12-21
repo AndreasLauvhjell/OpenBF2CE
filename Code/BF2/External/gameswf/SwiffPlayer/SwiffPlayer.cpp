@@ -2195,6 +2195,135 @@ static void listVideoSettings(const gameswf::fn_call& fn, ListResult& r, const c
     fn.result->set_as_object_interface(r.arr.get_ptr());
 }
 
+// [CHOSEN, not recovered] dice.bf2.OpenBF2Settings: the menu controls for openbf2.* settings. The host
+// applies a value at once and stores it in the mod's openbf2-clientsettings.con.
+struct OpenBF2Choice
+{
+    const char* id;      // the value stored
+    const char* label;   // the text shown
+};
+const OpenBF2Choice kOpenBF2GroundBlood[] = {
+    { "0", "Off" }, { "1", "Stains when hit" }, { "2", "Stains and body pools" } };
+const OpenBF2Choice kOpenBF2Scale[] = {
+    { "1.0", "1.0 (none)" }, { "1.2", "1.2 (720p / 800p)" }, { "1.8", "1.8 (1080p / 1200p)" },
+    { "2.4", "2.4 (1440p / 1600p)" }, { "3.6", "3.6 (4K / 2400p)" } };
+const OpenBF2Choice kOpenBF2MouseInput[] = { { "0", "DirectInput" }, { "1", "Raw Input" } };
+
+struct OpenBF2List
+{
+    const char* token;     // second word of the list id "openbf2Settings <token>"
+    const char* setting;   // openbf2.<setting>
+    const OpenBF2Choice* choices;
+    int count;
+};
+const OpenBF2List kOpenBF2Lists[] = {
+    { "groundBlood",  "effects.groundblood",  kOpenBF2GroundBlood, 3 },
+    { "iconScale",    "hud.3d.iconScale", kOpenBF2Scale,       5 },
+    { "nameTagScale", "hud.3d.nametag.textScale", kOpenBF2Scale,       5 },
+    { "mouseInput",   "input.rawMouse",       kOpenBF2MouseInput,  2 },
+};
+enum { OpenBF2GroundBloodList, OpenBF2IconScaleList, OpenBF2NameTagScaleList, OpenBF2MouseInputList };
+
+static std::string openBF2Value(const char* setting)
+{
+    return g_swiffPlayerInstance->getSwiffHost()->getOpenBF2Setting(setting);
+}
+static void setOpenBF2Value(const char* setting, const std::string& value)
+{
+    (void) g_swiffPlayerInstance->getSwiffHost()->setOpenBF2Setting(setting, value);
+}
+// The console prints 1.2f as "1.2" or "1.20000005", and a bool as 0/1: compare as numbers.
+static bool openBF2SameValue(const std::string& value, const char* id)
+{
+    if (value.empty())
+        return false;
+    const double difference = ::atof(value.c_str()) - ::atof(id);
+    return difference < 0.01 && difference > -0.01;
+}
+static void listOpenBF2Settings(const gameswf::fn_call& fn, ListResult& r, const char* token, int start, int end)
+{
+    r.begin();
+    int total = 0;
+    for (std::size_t list = 0; list < sizeof(kOpenBF2Lists) / sizeof(kOpenBF2Lists[0]); ++list)
+    {
+        const OpenBF2List& entry = kOpenBF2Lists[list];
+        if (::strcmp(entry.token, token) != 0)
+            continue;
+        const std::string current = openBF2Value(entry.setting);
+        for (int i = 0; i < entry.count; ++i, ++total)
+        {
+            if (i < start || i >= end)
+                continue;
+            r.beginRowStr(entry.choices[i].id);
+            r.pushNarrow(entry.choices[i].label);
+            if (openBF2SameValue(current, entry.choices[i].id))
+                r.setInt("selected", 1);
+        }
+    }
+    r.setTotalCount(total);
+    fn.result->set_as_object_interface(r.arr.get_ptr());
+}
+// The closed drop-down's text: the matching label, else the value itself (set from the console).
+static void publishOpenBF2Selected(const gameswf::fn_call& fn, int list)
+{
+    const OpenBF2List& entry = kOpenBF2Lists[list];
+    const std::string current = openBF2Value(entry.setting);
+    for (int i = 0; i < entry.count; ++i)
+        if (openBF2SameValue(current, entry.choices[i].id))
+        {
+            fn.result->set_tu_string(tu_string(entry.choices[i].label));
+            return;
+        }
+    fn.result->set_tu_string(tu_string(current.c_str()));
+}
+// Only the listed ids are stored.
+static void chooseOpenBF2(const gameswf::fn_call& fn, int list)
+{
+    const OpenBF2List& entry = kOpenBF2Lists[list];
+    const std::string id(fn.arg(0).to_string());
+    for (int i = 0; i < entry.count; ++i)
+        if (id == entry.choices[i].id)
+            setOpenBF2Value(entry.setting, id);
+}
+// For controls the page sets when it opens: their callback must not store an unchanged value.
+static void changeOpenBF2Value(const char* setting, const std::string& value)
+{
+    if (!openBF2SameValue(openBF2Value(setting), value.c_str()))
+        setOpenBF2Value(setting, value);
+}
+void as_openbf2settings_getRedBlood(const gameswf::fn_call& fn)
+{
+    fn.result->set_bool(::atoi(openBF2Value("effects.redblood").c_str()) != 0);
+}
+void as_openbf2settings_setRedBlood(const gameswf::fn_call& fn)
+{
+    changeOpenBF2Value("effects.redblood", fn.arg(0).to_bool() ? "1" : "0");
+}
+// The slider works in 0..1; the console value is 0..100.
+void as_openbf2settings_getRadioVolume(const gameswf::fn_call& fn)
+{
+    fn.result->set_double(::atoi(openBF2Value("audio.radioVolume").c_str()) / 100.0);
+}
+void as_openbf2settings_setRadioVolume(const gameswf::fn_call& fn)
+{
+    double percent = fn.arg(0).to_number() * 100.0;
+    if (!(percent > 0.0))
+        percent = 0.0;
+    if (percent > 100.0)
+        percent = 100.0;
+    char text[16];
+    ::sprintf(text, "%d", static_cast<int>(percent + 0.5));
+    changeOpenBF2Value("audio.radioVolume", text);
+}
+void as_openbf2settings_getSelectedGroundBlood(const gameswf::fn_call& fn)  { publishOpenBF2Selected(fn, OpenBF2GroundBloodList); }
+void as_openbf2settings_setGroundBlood(const gameswf::fn_call& fn)          { chooseOpenBF2(fn, OpenBF2GroundBloodList); }
+void as_openbf2settings_getSelectedIconScale(const gameswf::fn_call& fn)    { publishOpenBF2Selected(fn, OpenBF2IconScaleList); }
+void as_openbf2settings_setIconScale(const gameswf::fn_call& fn)            { chooseOpenBF2(fn, OpenBF2IconScaleList); }
+void as_openbf2settings_getSelectedNameTagScale(const gameswf::fn_call& fn) { publishOpenBF2Selected(fn, OpenBF2NameTagScaleList); }
+void as_openbf2settings_setNameTagScale(const gameswf::fn_call& fn)         { chooseOpenBF2(fn, OpenBF2NameTagScaleList); }
+void as_openbf2settings_getSelectedMouseInput(const gameswf::fn_call& fn)   { publishOpenBF2Selected(fn, OpenBF2MouseInputList); }
+void as_openbf2settings_setMouseInput(const gameswf::fn_call& fn)           { chooseOpenBF2(fn, OpenBF2MouseInputList); }
+
 // Builds audio provider or quality rows with localized names and current selection.
 // Quality entries beyond the supported count are disabled; other selectors return no rows.
 static void pushAudioSettingsName(ListResult& r, const VsName& name)
@@ -3282,6 +3411,12 @@ void as_general_getListEntries(const gameswf::fn_call& fn)
     {
         // the options > video select boxes (listVideoSettings, above).
         listVideoSettings(fn, r, tok[1].c_str(), start, end, prologueGeneralSettings);
+        return;
+    }
+    if (tok[0] == "openbf2Settings")
+    {
+        // [CHOSEN, not recovered] the openbf2.* drop-downs (listOpenBF2Settings, above).
+        listOpenBF2Settings(fn, r, tok[1].c_str(), start, end);
         return;
     }
     if (tok[0] == "audioSettings")
@@ -7193,6 +7328,10 @@ void as_serversettings_reset(const gameswf::fn_call& fn)
     gameServerSettings()->reset();                                                          // +0x1C
 }
 
+// [CHOSEN, not recovered] The Create Server number fields stop at the protocol's player count
+// (player_limits::MaxPlayersLimitCeiling, Game/GameServer/ServerSettings.h).
+const int MenuMaxPlayers = 254;
+
 // AS_ServerSettings_setMaxPlayers (0x10063D20): the global player's +0x5C getSwiffHost first - its
 // answer dropped, the player unguarded - then the owner, (int) argument zero into +0x44
 // setMaxPlayers, and +0x18 apply with its answer dropped. No AS result.
@@ -7201,10 +7340,17 @@ void as_serversettings_setMaxPlayers(const gameswf::fn_call& fn)
     SWF_AS_TRACE("as_serversettings_setMaxPlayers");
     (void) g_swiffPlayerInstance->getSwiffHost();
     IGameServerSettings* gss = gameServerSettings();
+    // [CHOSEN, not recovered] The menu's number field reports every keystroke: an empty field or 0 is
+    // not stored, and the value stops at the protocol's player count.
+    double number = fn.arg(0).to_number();
+    if (!(number >= 1.0))
+        return;
+    if (number > MenuMaxPlayers)
+        number = MenuMaxPlayers;
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    const int value = bf2x87::toIntTruncate(fn.arg(0).to_number());
+    const int value = bf2x87::toIntTruncate(number);
 #else
-    const int value = static_cast<int>(fn.arg(0).to_number());
+    const int value = static_cast<int>(number);
 #endif
     gss->setMaxPlayers(value);                                                              // +0x44
     (void) gss->apply();                                                                    // +0x18
@@ -7243,7 +7389,12 @@ void as_serversettings_setCoopBotRatio(const gameswf::fn_call& fn)
 void as_serversettings_setCoopBotCount(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_serversettings_setCoopBotCount");
-    const float value = static_cast<float>(fn.arg(0).to_number());
+    // [CHOSEN, not recovered] Number field, as in setMaxPlayers: 1..253 bots.
+    float value = static_cast<float>(fn.arg(0).to_number());
+    if (!(value >= 1.0f))
+        return;
+    if (value > MenuMaxPlayers - 1)
+        value = static_cast<float>(MenuMaxPlayers - 1);
     IBase* gs = classManager->getSingleton(renddx9abi::HostString("GeneralSettings"));
     IBase* gss = gameServerSettingsSingleton();
     if (gs)
@@ -9802,6 +9953,22 @@ static void registerAsMethods(SwiffAsNamespace* general, SwiffAsNamespace** ns,
             ns[i]->registerNativeCompatibleMethod<as_serverinfo_getSponsorLogo>("getSponsorLogo");
             ns[i]->registerNativeCompatibleMethod<as_serverinfo_getServerName>("getServerName");
         }
+        else if (::strcmp(n, "OpenBF2Settings") == 0)
+        {
+            // [CHOSEN, not recovered]
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_getRedBlood>("getRedBlood");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_setRedBlood>("setRedBlood");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_getRadioVolume>("getRadioVolume");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_setRadioVolume>("setRadioVolume");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_getSelectedGroundBlood>("getSelectedGroundBlood");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_setGroundBlood>("setGroundBlood");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_getSelectedIconScale>("getSelectedIconScale");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_setIconScale>("setIconScale");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_getSelectedNameTagScale>("getSelectedNameTagScale");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_setNameTagScale>("setNameTagScale");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_getSelectedMouseInput>("getSelectedMouseInput");
+            ns[i]->registerNativeCompatibleMethod<as_openbf2settings_setMouseInput>("setMouseInput");
+        }
         else if (::strcmp(n, "ServerSettings") == 0)
         {
             // All 98 registrations of ctor sub_10066760, in its order: 94 names,
@@ -10187,7 +10354,8 @@ static void buildAsGraph()
         "Locale", "Logic", "Render", "Singleplay", "Multiplay", "Clans", "Profile", "Options",
         "Client", "Sound", "Cursor", "Mod", "Player", "EndOfRound", "ControlSettings",
         "HapticSettings", "VideoSettings", "AudioSettings", "ServerSettings", "ServerInfo",
-        "GeneralSettings", "PlayerStats", "FavouriteServers", "ServerHistory", "Shader"
+        "GeneralSettings", "PlayerStats", "FavouriteServers", "ServerHistory", "Shader",
+        "OpenBF2Settings"   // [CHOSEN, not recovered]
     };
     const int nsCount = (int)(sizeof(kNamespaces) / sizeof(kNamespaces[0]));
     SwiffAsNamespace* built[32];

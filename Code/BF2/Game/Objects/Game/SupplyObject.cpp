@@ -17,6 +17,15 @@
 #include "../../SingletonServer.h"
 #endif
 #include "SupplyDropManager.h"                   // the landing arms' manager
+#include "../../../Physics/HeightmapCluster.h"   // [CHOSEN] terrain landing
+#include "../../../Physics/IPhysicsNode.h"       // [CHOSEN] terrain landing
+#include "../ObjectLayoutAccess.h"               // [CHOSEN] terrain landing
+#include "../../../Core/TempParachuteLog.h"      // [TEMP] BF2_LOG_PARACHUTE
+#include "../../../IO/Network/INetworkable.h"    // [TEMP] networkable ids
+#include "../../../Physics/HeightmapCluster.h"   // [TEMP] terrain clearance
+#include "../../../Physics/IPhysicsNode.h"       // [TEMP] speed
+#include "../ObjectLayoutAccess.h"               // [TEMP] child walk
+#include "../IObjectTemplate.h"                  // [TEMP] template names
 #include "../../../Scene/Object/ObjectManager.h" // objectManager - postMessage (+0xD0) /
                                                  // removeAllMessagesTo (+0xD4)
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -35,6 +44,36 @@
 namespace dice {
 namespace hfe {
 namespace world {
+
+extern IBase* heightmapCluster;                  // ds:0x8ABAF24, Core/Globals.cpp
+
+namespace {
+// [TEMP] [RETIRE-WHEN: parachute-dead-body-verified] The state of a crate that has or should have a
+// supply chute.
+void logSupplyCrate(const char* event, IObject* crate, bool landed, bool mobile)
+{
+    IObject* chute = 0;
+    for (IObject* child = crate->getChild(); child; child = object_detail::LayoutAccess::sibling(child))
+        if (child->getTemplate()->getName() == "supply_parachute")
+            chute = child;
+    if (!chute && crate->getTemplate()->getName() != "supply_crate")
+        return;
+    const Vec3 p = crate->getAbsolutePosition();
+    Vec3 speed = Vec3::getZero();
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(crate));
+    if (node)
+        speed = node->getPositionalSpeed();
+    tempparachute::line(
+        "%s role=%s crate=%u template=%s pos=%.1f/%.1f/%.1f clearance=%.1f speed=%.2f/%.2f/%.2f "
+        "landed=%d mobile=%d node=%d chute=%d chuteFlags=%08x",
+        event, gameLogic->isServer() ? "server" : "client",
+        crate->getNetworkable() ? static_cast<unsigned int>(crate->getNetworkable()->m_networkableId) : 0u,
+        crate->getTemplate()->getName().c_str(), p.x, p.y, p.z,
+        p.y - static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(p.x, p.z),
+        speed.x, speed.y, speed.z, landed ? 1 : 0, mobile ? 1 : 0, node ? 1 : 0, chute ? 1 : 0,
+        chute ? static_cast<unsigned int>(chute->getFlags()) : 0u);
+}
+} // namespace
 
 // The supply-drop manager is a real class now - Game/Objects/Game/SupplyDropManager.h. Its TU-level
 // initializer publishes world::supplyDropManager (ds:0x8AADAAC) before these landing arms run.
@@ -141,8 +180,38 @@ void SupplyObject::initNetworkableComp()
 
 // Removes a destroyed supply root's client marker, then runs the server supply tick.
 // Shared fallback storage is never regenerated.
+namespace {
+// [CHOSEN, not recovered] A crate that stands on the terrain counts as landed: this far above it, this slow.
+const float kTerrainLandClearance = 1.5f;             // metres
+const float kTerrainLandSpeed = 0.5f;                 // metres per second
+}
+
 void SupplyObject::update(float dt)
 {
+    // [CHOSEN, not recovered] A crate that comes to rest on the terrain does not always reach
+    // handleCollision, so its chute never went away. The server lands it here, the same way.
+    if (!m_suppliesLanded && gameLogic->isServer() && m_template->getHasMobilePhysics())
+    {
+        IPhysicsNode* const node =
+            static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+        if (node)
+        {
+            const Vec3& speed = node->getPositionalSpeed();
+            const Vec3 p = getAbsolutePosition();
+            const float clearance =
+                p.y - static_cast<IHeightmapCluster*>(heightmapCluster)->getHeightInWorldCoords(p.x, p.z);
+            if (clearance < kTerrainLandClearance &&
+                speed.x * speed.x + speed.y * speed.y + speed.z * speed.z < kTerrainLandSpeed * kTerrainLandSpeed)
+            {
+                m_suppliesLanded = true;
+                supplyDropManager->handleSuppliesLanding(this, 0);
+            }
+        }
+    }
+
+    if (tempparachute::due(this))                                               // [TEMP]
+        logSupplyCrate("supply-state", this, m_suppliesLanded, m_template->getHasMobilePhysics());   // [TEMP]
+
     // 1. Find the nearest armor component up the parent chain.
     IObjectComponent* armor = 0;
     for (IObject* object = this; object; object = object->m_parent)
@@ -478,6 +547,11 @@ void SupplyObject::handleMessage(TemplateMessage message, IPlayer*, bool)
 bool SupplyObject::handleCollision(IObject* object, const Vec3& a, const Vec3& b, const Vec3& c,
                                    int d, int e, CollisionFaceInfo*, CollisionFaceInfo*)
 {
+    if (tempparachute::due(&m_suppliesLanded))                                  // [TEMP]
+    {                                                                           // [TEMP]
+        logSupplyCrate("supply-contact", this, m_suppliesLanded, m_template->getHasMobilePhysics());   // [TEMP]
+        tempparachute::line("supply-contact other=%s material=%d normal=%.2f/%.2f/%.2f", object ? object->getTemplate()->getName().c_str() : "<none>", e, b.x, b.y, b.z);   // [TEMP]
+    }                                                                           // [TEMP]
     if (gameLogic->isServer() && m_template->getHasMobilePhysics())
     {
         m_suppliesLanded = true;
@@ -494,6 +568,9 @@ void SupplyObject::setSuppliesLanded(bool landed)
 {
     if (gameLogic->isServer())
         return;
+
+    if (landed != m_suppliesLanded)                                             // [TEMP]
+        logSupplyCrate(landed ? "supply-client-landed" : "supply-client-unlanded", this, m_suppliesLanded, m_template->getHasMobilePhysics());   // [TEMP]
 
     if (landed && !m_suppliesLanded)
     {

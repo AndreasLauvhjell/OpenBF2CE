@@ -34,6 +34,7 @@
 // Client image: the same object carries OpenBF2's client-only diagnostic overlays (see the client
 // block at the end of this file). They show only local figures and change no game state.
 
+#include "../../Core/PerfLog003Switch.h"   // [TEMP] openbf2.debug.perfLog
 #include "../../Core/ConsoleObjectMacro.h"
 #include <cstdlib>
 #include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
@@ -45,6 +46,7 @@
 #include "../../Core/RagdollStepSettings.h"       // [CHOSEN, not recovered] openbf2.ragdoll.stepCap
 #include "../../Core/ReplayBundleSettings.h"       // [CHOSEN, not recovered] openbf2.replay.skipUnnetworked
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
+#include "../GameServer/ParachuteSettings.h" // [CHOSEN, not recovered] openbf2.sv.parachute.*
 #include "../Common/Suppression.h"          // [CHOSEN, not recovered] openbf2.sv.suppression.fillScale
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
@@ -52,6 +54,30 @@
 #include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
 #include "../GameServer/GunnerSpawnProtection.h" // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
 #include "../GameServer/GunnerSeatChainFix.h"    // [CHOSEN, not recovered] openbf2.sv.gunner.seatchainfix
+#include "../../Core/TempLog.h"   // [TEMP] openbf2.debug.log
+#include "../../Animation/BoneAnimation/RagDollSettings.h"   // [CHOSEN, not recovered] openbf2.ragdoll.*
+#include "../Common/OpenBF2Channel.h"    // serverRagdollSettingsChanged
+#include "../../Menu/GrenadeSpotSettings.h"   // [CHOSEN, not recovered] openbf2.spot.grenadeRange
+#include "../Objects/CalloutSettings.h"         // [CHOSEN, not recovered] openbf2.callout.*
+#include "FrameCapSettings.h"        // [CHOSEN, not recovered] openbf2.game.frameCapMin
+#include "../GameServer/PlayerNameSettings.h"   // [CHOSEN, not recovered] openbf2.sv.maxPlayerNameLength
+
+namespace dice {
+namespace hfe {
+namespace {
+
+// [CHOSEN, not recovered] Setter of one openbf2(.sv).ragdoll.* switch. A server (also a listen
+// server) passes the change on to its OpenBF2 clients.
+template <::dice::anim::ragdoll_settings::Switch S>
+void openBf2SetRagdoll(bool on)
+{
+    ::dice::anim::ragdoll_settings::setLocal(S, on);
+    openbf2_channel::serverRagdollSettingsChanged();
+}
+
+} // anonymous namespace
+} // namespace hfe
+} // namespace dice
 
 #if DEDICATED
 
@@ -59,6 +85,9 @@
 #include "../../IO/Console/Console.h"
 #include "../GameLogic/AdminThirdPerson.h"            // openbf2.sv.adminThirdPerson
 #include "../GameLogic/AdminNames.h"                  // openbf2.sv.admins
+#include "../GameServer/ServerSettings.h"   // player_limits - openbf2.sv.maxPlayersLimit; start_gate - openbf2.sv.numPlayersNeededToStartOverride
+#include "../GameServer/CovertReloadPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.covertreloadshout*
+#include "StatusWindowSettings.h"           // [CHOSEN, not recovered] openbf2.sv.statusWindow.*
 
 #include <string>
 #include <vector>
@@ -294,6 +323,41 @@ std::string openBf2AddModDll(const std::string& name)
     return result;
 }
 
+// [CHOSEN, not recovered] openbf2.sv.maxPlayersLimit: the ceiling for sv.maxPlayers and map-list
+// sizes (Game/GameServer/ServerSettings.h, player_limits). Set it in ServerSettings.con (any line;
+// sv.maxPlayers is re-applied). Not in openbf2.con: the map list loads before that file runs, so its
+// sizes would stay clamped to the old ceiling.
+void openBf2SetMaxPlayersLimit(int limit)
+{
+    const std::string status = player_limits::setMaxPlayersLimit(limit);
+    if (io::mainConsole)
+        io::mainConsole->output(status);
+    std::fprintf(stderr, "[openbf2] %s\n", status.c_str());   // also in the start log
+    std::fflush(stderr);
+}
+
+// [CHOSEN, not recovered] openbf2.sv.squadCount (9..15, retail 9) and openbf2.sv.squadSize
+// (6..15, retail 6), see player_limits in ServerSettings.h. The squad count is read when the
+// server builds its squads at the first map load, so set it in ServerSettings.con. Squads above 9
+// need the OpenBF2 client; squad sizes above 6 also work for retail clients.
+void reportPlayerLimitStatus(const std::string& status)
+{
+    if (io::mainConsole)
+        io::mainConsole->output(status);
+    std::fprintf(stderr, "[openbf2] %s\n", status.c_str());
+    std::fflush(stderr);
+}
+
+void openBf2SetSquadCount(int count)
+{
+    reportPlayerLimitStatus(player_limits::setSquadCount(count));
+}
+
+void openBf2SetSquadSize(int size)
+{
+    reportPlayerLimitStatus(player_limits::setSquadSize(size));
+}
+
 } // anonymous namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -348,6 +412,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.help", std::string, true, bot_skill_settin
 // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, ::dice::hfe::tick_window_settings::fixes(),
                               ::dice::hfe::tick_window_settings::setFixes, kOpenBf2ConsoleTag)
+// [TEMP] openbf2.sv.debug.log 0/1: one switch for every [TEMP] test log of the dedicated server
+// (Core/TempLog.h); the client has its own openbf2.debug.log. [RETIRE-WHEN: vehicle-tickrate-verified]
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::enabled(),
+                              ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
 
 // openbf2.sv.killfeed.* - [CHOSEN, not recovered] the kill feed policy the server imposes on OpenBF2
 // clients (Game/GameServer/KillfeedPolicy.h): show switches, distance ranges per kind, personal lines.
@@ -387,6 +455,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.headshot", int, tru
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.vehicle", int, true,
                               killfeed_policy::killfeedPolicy().maxRange[1],
                               killfeed_policy::setKillfeedMaxRangeVehicle, kOpenBf2ConsoleTag)
+// openbf2.sv.maxPlayerNameLength <1-31> - [CHOSEN, not recovered] names longer than this are cut when a player is
+// created or renamed. 31 (default) is the retail fix, 23 the retail value; the protocol field holds 31.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.maxPlayerNameLength", int, true,
+                              player_name_settings::maxPlayerNameLength(),
+                              player_name_settings::setMaxPlayerNameLength, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.longkill", int, true,
                               killfeed_policy::killfeedPolicy().maxRange[2],
                               killfeed_policy::setKillfeedMaxRangeLongkill, kOpenBf2ConsoleTag)
@@ -413,6 +486,141 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.seatchainfix", bool, true,
                               ::dice::hfe::gunner_seat_chain_fix::enabled(),
                               ::dice::hfe::gunner_seat_chain_fix::setEnabled, kOpenBf2ConsoleTag)
 
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.maxPlayersLimit", int, true, player_limits::maxPlayersLimit(),
+                              openBf2SetMaxPlayersLimit, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.squadCount", int, true, player_limits::squadCount(),
+                              openBf2SetSquadCount, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.squadSize", int, true, player_limits::squadSize(),
+                              openBf2SetSquadSize, kOpenBf2ConsoleTag)
+
+// openbf2.sv.parachute.* - [CHOSEN, not recovered] canopy health (0 = off) and the death spiral chance
+// in percent (Game/GameServer/ParachuteSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.health", int, true, parachute_settings::canopyHealth(),
+                              parachute_settings::setCanopyHealth, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.deathspinchance", int, true, parachute_settings::deathSpinChance(),
+                              parachute_settings::setDeathSpinChance, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.deathanimation", int, true, parachute_settings::deathAnimation(),
+                              parachute_settings::setDeathAnimation, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.stiffness", int, true, parachute_settings::stiffness(),
+                              parachute_settings::setStiffness, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.joint", int, true, parachute_settings::joint(),
+                              parachute_settings::setJoint, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.headhang", int, true, parachute_settings::headHang(),
+                              parachute_settings::setHeadHang, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.reach", int, true, parachute_settings::reach(),
+                              parachute_settings::setReach, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.armstiffness", int, true, parachute_settings::armStiffness(),
+                              parachute_settings::setArmStiffness, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.parachute.legstiffness", int, true, parachute_settings::legStiffness(),
+                              parachute_settings::setLegStiffness, kOpenBf2ConsoleTag)
+
+// openbf2.sv.ragdoll.* 0/1 - [CHOSEN, not recovered] switches of the ragdoll changes
+// (Animation/BoneAnimation/RagDollSettings.h): fixes = all of them, step1 = calm start, step2 = anatomy,
+// then one per change. Clients that run OpenBF2 take the server's switches. Values: ragDoll.openbf2*.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.fixes", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_FIXES),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_FIXES>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.step1", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP1),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP1>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.step2", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP2),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP2>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.legNudge", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_NUDGE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_NUDGE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.deathKick", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_DEATH_KICK),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_DEATH_KICK>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.damping", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_DAMPING),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_DAMPING>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.kneeHinge", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_KNEE_HINGE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_KNEE_HINGE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.elbowLimit", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_ELBOW_LIMIT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_ELBOW_LIMIT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.hipLimits", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_HIP_LIMITS),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_HIP_LIMITS>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.masses", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_MASSES),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_MASSES>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.contactFriction", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_CONTACT_FRICTION),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_CONTACT_FRICTION>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.sleepFix", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SLEEP_FIX),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SLEEP_FIX>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.stepRescale", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP_RESCALE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP_RESCALE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.step3", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP3),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP3>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.muscle", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_MUSCLE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_MUSCLE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.neck", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_NECK),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_NECK>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.blastOnce", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_BLAST_ONCE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_BLAST_ONCE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.seatExit", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SEAT_EXIT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SEAT_EXIT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.muscleHeadOnly", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_MUSCLE_HEAD_ONLY),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_MUSCLE_HEAD_ONLY>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.speedGuard", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SPEED_GUARD),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SPEED_GUARD>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.birthLift", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_BIRTH_LIFT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_BIRTH_LIFT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.legCalm", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_CALM),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_CALM>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.birthPose", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_BIRTH_POSE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_BIRTH_POSE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.hipTight", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_HIP_TIGHT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_HIP_TIGHT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.legFriction", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_FRICTION),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_FRICTION>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.legRoll", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_ROLL),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_ROLL>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.worldGravity", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_WORLD_GRAVITY),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_WORLD_GRAVITY>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.settle", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SETTLE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SETTLE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.ownPose", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_OWN_POSE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_OWN_POSE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.poseFit", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_POSE_FIT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_POSE_FIT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ragdoll.shoulderLimits", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SHOULDER_LIMITS),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SHOULDER_LIMITS>, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.sv.numPlayersNeededToStartOverride <n>: a start gate that level
+// Init.con scripts cannot reset (-1 = off, retail). 0 lets a coop bot server start its rounds and
+// cycle maps with no human connected. See start_gate in Game/GameServer/ServerSettings.h.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.numPlayersNeededToStartOverride", int, true,
+                              start_gate::numPlayersNeededToStartOverride(),
+                              start_gate::setNumPlayersNeededToStartOverride, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.aiSpawnWithoutHuman 0/1: bots may take a round's first spawn
+// wave without a human having spawned first (retail refuses them; 0 = retail).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.aiSpawnWithoutHuman", bool, true, start_gate::aiSpawnWithoutHuman(),
+                              start_gate::setAiSpawnWithoutHuman, kOpenBf2ConsoleTag)
+// openbf2.sv.covertreloadshout* - [CHOSEN, not recovered] the reload shout policy (Game/GameServer/CovertReloadPolicy.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.covertreloadshout", bool, true, covert_reload::covertReloadPolicy().enabled,
+                              covert_reload::setCovertReloadShout, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.covertreloadshoutfriendlyradius", int, true,
+                              covert_reload::covertReloadPolicy().friendlyRadius,
+                              covert_reload::setCovertReloadRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.covertreloadshoutminfriendlies", int, true,
+                              covert_reload::covertReloadPolicy().minFriendlies,
+                              covert_reload::setCovertReloadMinFriendlies, kOpenBf2ConsoleTag)
+// openbf2.sv.ai.bot.reloadShoutMinInterval <s> - [CHOSEN, not recovered] bots only: seconds between two
+// reload shouts of one bot, default 10, 0 = no extra limit (Game/GameServer/CovertReloadPolicy.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.reloadShoutMinInterval", int, true,
+                              covert_reload::covertReloadPolicy().botMinInterval,
+                              covert_reload::setBotReloadShoutMinInterval, kOpenBf2ConsoleTag)
+// openbf2.sv.callout.* - [CHOSEN, not recovered] bot callout switches (Game/Objects/CalloutSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.reload", bool, true, callout_settings::settings().reload,
+                              callout_settings::setReload, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.reloadLaunchers", bool, true, callout_settings::settings().reloadLaunchers,
+                              callout_settings::setReloadLaunchers, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.packOnlyWhenEmpty", bool, true,
+                              callout_settings::settings().packOnlyWhenEmpty,
+                              callout_settings::setPackOnlyWhenEmpty, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.callout.recharging", bool, true, callout_settings::settings().recharging,
+                              callout_settings::setRecharging, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] Live switches of the expanded status window (Game/Main/StatusWindowSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.statusWindow.expanded", int, true,
+    status_window::getExpanded(), status_window::setExpanded, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.statusWindow.fitBuffer", int, true,
+    status_window::getFitBuffer(), status_window::setFitBuffer, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.statusWindow.changedRowsOnly", int, true,
+    status_window::getChangedRowsOnly(), status_window::setChangedRowsOnly, kOpenBf2ConsoleTag)
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
 {
@@ -430,9 +638,12 @@ ConsoleObjectList& openBf2ConsoleObjects()
 #include "../../Core/SettingsRepostitory.h"   // openbf2.rawMouse (setting GSRawMouse)
 
 #include "../GameClient/GameClient.h"   // the net-stat overlay mode
-#include "../Common/Suppression.h"
+#include "../Common/Suppression.h"       // openbf2.suppression.*
 #include "../../Menu/HudChat.h"         // the openbf2.console.* chat-history filter
 #include "../../IO/Console/Console.h"   // console.clear / dump / log
+#include "../../IO/Input/MouseTickScale.h"   // [CHOSEN, not recovered] input.spreadMouseTicks
+#include "KillfeedCommands.h"           // openbf2.hud.killfeed.testlines / reloadlexicon
+#include <cstdlib>
 #include <cstdio>
 #include <ctime>
 #if defined(_WIN32)
@@ -776,8 +987,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("stats.net", bool, true, ::dice::hfe::getNetGraphO
 BF2_CONSOLE_PROPERTY_FN_NAMED("stats.perf", bool, true, ::dice::hfe::getPerfGraphOverlayMode(),
                               ::dice::hfe::setPerfGraphOverlayMode, kOpenBf2ConsoleTag)
 
-// openbf2.stats.frame - [CHOSEN, not recovered] the full per-stage timing breakdown on screen and
-// in the frame-timing log (BF2_FRAME_TIMING_LOG); 1 shows it and logs, 0 stops both.
+// openbf2.stats.frame - [CHOSEN, not recovered] the full per-stage timing breakdown on screen; 1 shows
+// it, 0 hides it. The log file is openbf2.stats.frame.log.
 BF2_CONSOLE_PROPERTY_FN_NAMED("stats.frame", bool, true, ::dice::hfe::getFrameTimingOverlayMode(),
                               ::dice::hfe::setFrameTimingOverlayMode, kOpenBf2ConsoleTag)
 
@@ -786,10 +997,31 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("stats.frame", bool, true, ::dice::hfe::getFrameTi
 BF2_CONSOLE_PROPERTY_FN_NAMED("stats.audio", bool, true, ::dice::hfe::getAudioStatsOverlayMode(),
                               ::dice::hfe::setAudioStatsOverlayMode, kOpenBf2ConsoleTag)
 
+// openbf2.stats.<name>.log - [CHOSEN, not recovered] writes the block to a log file without the overlay
+// (default 0). frame: the frame-timing log (BF2_FRAME_TIMING_LOG); the others: ConsoleLogs\stats-<name>-
+// <date>-<time>.log, once a second.
+BF2_CONSOLE_PROPERTY_FN_NAMED("stats.net.log", bool, true, ::dice::hfe::getNetLogMode(),
+                              ::dice::hfe::setNetLogMode, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("stats.perf.log", bool, true, ::dice::hfe::getPerfLogMode(),
+                              ::dice::hfe::setPerfLogMode, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("stats.frame.log", bool, true, ::dice::hfe::getFrameLogMode(),
+                              ::dice::hfe::setFrameLogMode, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("stats.audio.log", bool, true, ::dice::hfe::getAudioLogMode(),
+                              ::dice::hfe::setAudioLogMode, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("stats.fireRate.log", bool, true, ::dice::hfe::getFireRateLogMode(),
+                              ::dice::hfe::setFireRateLogMode, kOpenBf2ConsoleTag)
+
 // openbf2.stats.showall - [CHOSEN, not recovered] 1 turns every stats block on, 0 turns all off.
 BF2_CONSOLE_PROPERTY_FN_NAMED("stats.showall", bool, true, ::dice::hfe::getAllStatsOverlayMode(),
                               ::dice::hfe::setAllStatsOverlayMode, kOpenBf2ConsoleTag)
 
+// openbf2.debug.stats.* - [CHOSEN, not recovered] detailed timing breakdowns for performance work,
+// kept out of the stats.* summaries and out of stats.showall. Each shows a block under stats.frame
+// and adds its columns to the frame-timing log.
+// openbf2.debug.stats.frame.sevent: the sim "events" stage split into event manager, triggers, game
+// logic, the remote-player loop and its fire messages, with per-frame counts.
+BF2_CONSOLE_PROPERTY_FN_NAMED("debug.stats.frame.sevent", bool, true, ::dice::hfe::getDebugEventsOverlayMode(),
+                              ::dice::hfe::setDebugEventsOverlayMode, kOpenBf2ConsoleTag)
 // openbf2.suppression.effectScale <0..2> - [CHOSEN, not recovered] how strong the suppression blur, darkening
 // and sound are, together; 1 (default), 0 = no effect.
 BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.effectScale", float, true, ::dice::hfe::suppression::effectScale(),
@@ -978,6 +1210,37 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("console.radio", bool, true, consoleRadio(), setCo
 BF2_CONSOLE_PROPERTY_FN_NAMED("console.personal", bool, true, consolePersonal(), setConsolePersonal,
                               kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("console.mute", bool, true, consoleMute(), setConsoleMute, kOpenBf2ConsoleTag)
+// openbf2.console.TABfirststructonly <0|1> - [CHOSEN, not recovered] Tab lists only the next level of
+// openbf2.* names (IO/Console/Console.h); 0 (default) lists every full name.
+BF2_CONSOLE_PROPERTY_FN_NAMED("console.TABfirststructonly", bool, true, ::dice::hfe::io::tabFirstStructOnly(),
+                              ::dice::hfe::io::setTabFirstStructOnly, kOpenBf2ConsoleTag)
+// openbf2.console.didYouMean <0|1> - [CHOSEN, not recovered] list matching commands after an unknown one.
+BF2_CONSOLE_PROPERTY_FN_NAMED("console.didYouMean", bool, true, ::dice::hfe::io::didYouMean(),
+                              ::dice::hfe::io::setDidYouMean, kOpenBf2ConsoleTag)
+// openbf2.console.blueHelp <0|1> - [CHOSEN, not recovered] help text and command lists in blue.
+BF2_CONSOLE_PROPERTY_FN_NAMED("console.blueHelp", bool, true, ::dice::hfe::io::blueHelp(),
+                              ::dice::hfe::io::setBlueHelp, kOpenBf2ConsoleTag)
+// openbf2.console.rowColours <0|1> and openbf2.console.*Colour <RRGGBB|default> - [CHOSEN, not
+// recovered] banded rows and the console's text colours (IO/Console/Console.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("console.rowColours", bool, true, ::dice::hfe::io::rowColours(),
+                              ::dice::hfe::io::setRowColours, kOpenBf2ConsoleTag)
+#define OPENBF2_CONSOLE_COLOUR(nameLiteral, setter, id)                                            \
+    namespace {                                                                                    \
+    void setter(const std::string& value)                                                          \
+    {                                                                                              \
+        ::dice::hfe::io::setConsoleColour(::dice::hfe::io::id, value);                             \
+    }                                                                                              \
+    }                                                                                              \
+    BF2_CONSOLE_PROPERTY_FN_NAMED(nameLiteral, std::string, true,                                  \
+                                  ::dice::hfe::io::consoleColourText(::dice::hfe::io::id), setter, \
+                                  kOpenBf2ConsoleTag)
+OPENBF2_CONSOLE_COLOUR("console.textColour1", setTextColour1, kConsoleColourText1)
+OPENBF2_CONSOLE_COLOUR("console.textColour2", setTextColour2, kConsoleColourText2)
+OPENBF2_CONSOLE_COLOUR("console.helpColour1", setHelpColour1, kConsoleColourHelp1)
+OPENBF2_CONSOLE_COLOUR("console.helpColour2", setHelpColour2, kConsoleColourHelp2)
+OPENBF2_CONSOLE_COLOUR("console.errorColour", setErrorColour, kConsoleColourError)
+OPENBF2_CONSOLE_COLOUR("console.suggestionColour", setSuggestionColour, kConsoleColourSuggestion)
+OPENBF2_CONSOLE_COLOUR("console.valueColour", setValueColour, kConsoleColourValue)
 OPENBF2_CONSOLE_METHOD_0_NAMED("console.clear", consoleClear, kOpenBf2ConsoleTag)
 OPENBF2_CONSOLE_METHOD_0_NAMED("console.dump", consoleDump, kOpenBf2ConsoleTag)
 
@@ -1012,6 +1275,29 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("console.log", consoleLogfileToggle, consoleLogfileNamed,
                                         kOpenBf2ConsoleTag)
 
+// openbf2.hud.killfeed.testlines [1-4] - [CHOSEN, not recovered] sample kill feed lines on your own HUD.
+// openbf2.hud.killfeed.reloadlexicon - [CHOSEN, not recovered] reads the lexicon files again.
+namespace {
+void killfeedConsoleLine(const std::string& line)
+{
+    if (::dice::hfe::io::mainConsole) ::dice::hfe::io::mainConsole->output(line + "\n");
+}
+void killfeedTestLines() { killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(1)); }
+void killfeedTestLinesPage(const std::string& page)
+{
+    killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(std::atoi(page.c_str())));
+}
+void killfeedReloadLexicon()
+{
+    std::string report;
+    ::dice::hfe::reloadLocalization(report);
+    killfeedConsoleLine(report);
+}
+} // anonymous namespace
+OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.testlines", killfeedTestLines, killfeedTestLinesPage,
+                                        kOpenBf2ConsoleTag)
+OPENBF2_CONSOLE_METHOD_0_NAMED("hud.killfeed.reloadlexicon", killfeedReloadLexicon, kOpenBf2ConsoleTag)
+
 // openbf2.hud.killfeed.headshot.nohelmet [kit] - [CHOSEN, not recovered] kits whose soldiers wear no helmet,
 // for the headshot cue's "_nohelmet" sounds (Game/Main/KillfeedSettings.h). A kit name adds it, "0" clears
 // the list, no argument prints the list.
@@ -1033,11 +1319,33 @@ namespace {
 const char* commandDescription(const std::string& name)
 {
     static const char* const table[][2] = {
+        { "effects.bloodSync", "0-2  when and where your hits show blood and flinch" },
+        { "input.rawMouse",   "1/0  read the mouse through Raw Input instead of DirectInput" },
+        { "callout.reload", "1/0  your own \"reloading\" shout (default 1)" },
+        { "callout.reloadLaunchers", "1/0  reload shout of grenade launchers (default 0)" },
+        { "callout.reloadMinInterval", "s  time between your reload shouts per weapon (default 3)" },
+        { "callout.packOnlyWhenEmpty", "1/0  out of ammo/heal only when no pack is left (default 1)" },
+        { "callout.recharging", "1/0  \"recharging\" at the shock paddles (default 0)" },
+        { "audio.ownSpotCleanVoice", "1/0  your spot shout in your clean voice (default 1)" },
+        { "spot.grenade", "1/0  grenade spotting with the comm rose (default 1)" },
+        { "spot.ownGrenade", "1/0  your own grenade can be spotted (default 1)" },
+        { "spot.grenadeLaunchers", "1/0  launcher grenades can be spotted (default 0)" },
+        { "spot.grenadeRange", "m  comm rose spots a live grenade only this close (default 20)" },
         { "stats.net",        "1/0  ping, tick, interp, traffic and loss" },
         { "stats.perf",       "1/0  fps, frame time, CPU/GPU split, draw calls, graphics API" },
-        { "stats.frame",      "1/0  time per main-loop and render stage, plus the timing log" },
+        { "stats.frame",      "1/0  time per main-loop and render stage" },
+        { "stats.net.log",    "1/0  write the net block to a log file (default 0)" },
+        { "stats.perf.log",   "1/0  write the perf block to a log file (default 0)" },
+        { "stats.frame.log",  "1/0  write the frame-timing log (default 0)" },
+        { "stats.audio.log",  "1/0  write the audio block to a log file (default 0)" },
+        { "stats.fireRate.log", "1/0  write the fire-rate block to a log file (default 0)" },
         { "stats.audio",      "1/0  sound engine statistics (as Sound.showStats)" },
+        { "stats.fireRate",   "1/0  weapon, fire mode, set and measured rate of your shots" },
+        { "fireRateInfo",     "weapon  fire-rate list and live changes of one weapon" },
+        { "sv.fireRate",      "weapon rpm [all|single|burst|auto|n]  change a rate live (server)" },
+        { "sv.fireRateReset", "weapon|all  back to the weapon files' rates (server)" },
         { "stats.showall",    "1/0  every stats block on or off" },
+        { "debug.stats.frame.sevent", "1/0  sim sevent stage split, plus the timing log" },
         { "suppression.effectScale", "0..2  strength of the suppression blur, darkening and sound" },
         { "suppression.sound", "file  looping suppression sound; none = silent" },
         { "suppression.debugRing", "1/0  red lines on the suppression circle" },
@@ -1047,9 +1355,22 @@ const char* commandDescription(const std::string& name)
         { "console.radio",    "1/0  radio commands in the console" },
         { "console.personal", "1/0  commander chat, notices, votes, requests in the console" },
         { "console.mute",     "1/0  hide or show all chat history in the console" },
+        { "console.TABfirststructonly", "1/0  Tab lists only the next level of openbf2.*" },
+        { "console.didYouMean", "1/0  list matching commands after an unknown one" },
+        { "console.blueHelp", "1/0  help text and command lists in blue" },
+        { "console.rowColours", "1/0  lines alternate between two colours" },
+        { "console.textColour1", "RRGGBB|default  ordinary lines, first row colour" },
+        { "console.textColour2", "RRGGBB|default  ordinary lines, second row colour" },
+        { "console.helpColour1", "RRGGBB|default  help and lists, first row colour" },
+        { "console.helpColour2", "RRGGBB|default  help and lists, second row colour" },
+        { "console.errorColour", "RRGGBB|default  errors" },
+        { "console.suggestionColour", "RRGGBB|default  Tab lists" },
+        { "console.valueColour", "RRGGBB|default  command answers" },
         { "console.clear",    "     empty the console (also Ctrl+L)" },
         { "console.dump",     "     save the shown console lines to ConsoleLogs" },
         { "console.log",      "[name|0]  log every new line to ConsoleLogs; again or 0 stops" },
+        { "sv.vehicleAbility.tickScale", "1/0  medic/engineer/support aura from a vehicle: same speed at every tick rate" },
+        { "sv.tickrate.fixes", "1/0  barbed wire damage and short tick windows: same at every tick rate" },
         { "console.list",     "     this list" },
         { "console.help",     "<command>  explain one command and show its value" },
         { "console.alias",    "[name [\"command\"]]  list, show or set a short alias" },
@@ -1060,8 +1381,20 @@ const char* commandDescription(const std::string& name)
     return "";
 }
 
+// Tags the lines printed while it lives as help text (openbf2.console.blueHelp).
+struct HelpColourScope
+{
+    unsigned char saved;
+    HelpColourScope() : saved(::dice::hfe::io::currentOutputTag())
+    {
+        ::dice::hfe::io::setOutputTag(::dice::hfe::io::helpOutputTag());
+    }
+    ~HelpColourScope() { ::dice::hfe::io::setOutputTag(saved); }
+};
+
 void consoleList()
 {
+    const HelpColourScope helpColour;
     ::dice::hfe::io::OldConsole* const console = ::dice::hfe::io::mainConsole;
     if (!console)
         return;
@@ -1090,9 +1423,26 @@ const char* commandHelp(const std::string& name)
                         "guess at the limit (CPU, GPU or CAP), draw calls, and the graphics API\n"
                         "(native Direct3D 9, DXVK or another d3d9.dll). Averaged over about 2 s." },
         { "stats.frame", "Shows the time of every main-loop stage and every render stage in ms per\n"
-                         "frame, and writes one line per ~2 s to the frame-timing log." },
+                         "frame. The log file is stats.frame.log." },
+        { "stats.frame.log", "1 writes one line per ~2 s to the frame-timing log (BF2_FRAME_TIMING_LOG, or\n"
+                             "frame-timing.log); 0 stops it. The overlay does not need it. The\n"
+                             "environment variable BF2_FRAME_TIMING=1 starts the log at launch." },
+        { "stats.net.log", "1 writes the stats.net lines once a second to ConsoleLogs\\stats-net-<date>-<time>.log,\n"
+                           "0 stops. The overlay does not need it. Same for stats.perf.log,\n"
+                           "stats.audio.log and stats.fireRate.log." },
+        { "debug.stats.frame.sevent", "Splits the events stage of the stats.frame sim split (the start of each\n"
+                                "sim step) into the event manager, triggers, game logic, the loop that\n"
+                                "replays other players' reload, sprint and fire state onto their\n"
+                                "vehicles, in ms per frame. The loop is split further into sorting\n"
+                                "the player list, the reload, sprint and fire messages it sends, and\n"
+                                "its own work. Also shows per frame how many players in vehicles the\n"
+                                "loop visits and how many reload, sprint and fire messages it sends.\n"
+                                "Also written to the frame-timing log." },
         { "stats.audio", "Shows the sound engine statistics: provider, quality, playing and waiting\n"
                          "samples, voices, buffer memory, volumes, Doppler and listener position." },
+        { "stats.fireRate", "Shows the weapon you hold, its fire mode and fire-rate list entry, the rate\n"
+                            "it is set to and where that comes from, the ideal ticks per round, and\n"
+                            "the rate measured from your shots (now and the previous burst)." },
         { "stats.showall", "1 turns every stats block on, 0 turns them all off. Blocks that do not\n"
                            "fit in one column continue in a second column." },
         { "console.chat", "1 shows all, team and squad chat in the console, 0 hides it. Hidden\n"
@@ -1105,12 +1455,37 @@ const char* commandHelp(const std::string& name)
                               "and requests in the console, 0 hides them." },
         { "console.mute", "1 hides all chat history in the console, 0 shows it again with the\n"
                           "per-category settings. Aliases: stfu = mute 1, speak = mute 0." },
+        { "console.TABfirststructonly", "1 makes the second Tab after openbf2. list only the next level\n"
+                                        "(openbf2.hud., openbf2.stats., ...), 0 lists every name.\n"
+                                        "Kept across starts by a line in the mod's\n"
+                                        "Settings/openbf2-clientsettings.con." },
+        { "console.didYouMean", "1 (default): an unknown command of three characters or more is followed\n"
+                                "by the commands that contain it, e.g. type: thirdperson" },
+        { "console.blueHelp", "1 (default): help text, the command list and the did-you-mean list are\n"
+                              "blue. 0: the plain console colour." },
         { "console.clear", "Empties the console history. Ctrl+L does the same." },
         { "console.dump", "Saves the lines the console shows now to\n"
                           "ConsoleLogs\\console-<date>-<time>.txt in the game folder." },
         { "console.log", "No name: starts logging every new console line to\n"
                          "ConsoleLogs\\console-log-<date>-<time>.txt; run it again to stop.\n"
                          "With a name: logs to ConsoleLogs\\<name>.txt (appending). 0 stops." },
+        { "callout.reload", "1/0  your own \"reloading\" shout (default 1)" },
+        { "callout.reloadLaunchers", "1/0  reload shout of grenade launchers (default 0)" },
+        { "callout.reloadMinInterval", "s  time between your reload shouts per weapon (default 3)" },
+        { "callout.packOnlyWhenEmpty", "1/0  out of ammo/heal only when no pack is left (default 1)" },
+        { "callout.recharging", "1/0  \"recharging\" at the shock paddles (default 0)" },
+        { "audio.ownSpotCleanVoice", "1/0  your spot shout in your clean voice (default 1)" },
+        { "spot.grenade", "1/0  grenade spotting with the comm rose (default 1)" },
+        { "spot.ownGrenade", "1/0  your own grenade can be spotted (default 1)" },
+        { "spot.grenadeLaunchers", "1/0  launcher grenades can be spotted (default 0)" },
+        { "spot.grenadeRange", "The comm rose \"Spotted\" shouts \"incoming grenade\" for a live grenade\n"
+                               "near your crosshair only within this many metres (1-100, default 20)." },
+        { "input.rawMouse", "1 reads the mouse through Raw Input, 0 through DirectInput (retail).\n"
+                            "The +rawMouse launch option wins." },
+        { "sv.vehicleAbility.tickScale", "1 (default): the in-vehicle heal, repair and ammo aura gives the same amount per\n"
+                                       "second at every tick rate. 0: the full amount on every tick (4x at 120 Hz)." },
+        { "sv.tickrate.fixes", "1 (default): barbed wire damage and the pack pick-up, projectile and run-over tick\n"
+                               "windows are the same at every tick rate. 0: the retail tick counts." },
         { "console.list", "Lists every openbf2.* command with a one-line description." },
         { "console.help", "openbf2.console.help <command> explains one command." },
         { "console.alias", "No arguments: lists every alias. A name: shows it. A name and a command\n"
@@ -1126,6 +1501,7 @@ const char* commandHelp(const std::string& name)
 
 void consoleHelpNamed(const std::string& rawName)
 {
+    const HelpColourScope helpColour;
     ::dice::hfe::io::OldConsole* const console = ::dice::hfe::io::mainConsole;
     if (!console)
         return;
@@ -1155,6 +1531,7 @@ void consoleHelpNamed(const std::string& rawName)
 
 void consoleHelp()
 {
+    const HelpColourScope helpColour;
     if (::dice::hfe::io::mainConsole)
         ::dice::hfe::io::mainConsole->output(
             "openbf2.console.help <command>, for example openbf2.console.help stats.perf.\n"
@@ -1233,6 +1610,156 @@ OPENBF2_CONSOLE_METHOD_0_2_STRING_NAMED("console.alias", consoleAliasList, conso
                                         kOpenBf2ConsoleTag)
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("console.unalias", consoleAliasList, consoleUnalias, kOpenBf2ConsoleTag)
 
+// [TEMP] openbf2.debug.log 0/1: one switch for every [TEMP] test log (Core/TempLog.h).
+// [RETIRE-WHEN: vehicle-tickrate-verified]
+BF2_CONSOLE_PROPERTY_FN_NAMED("debug.log", bool, true, ::dice::hfe::templog::enabled(),
+                              ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
+
+// [TEMP] 004C: one switch per per-frame cache (Core/PerfCache.h) and the cross-check mode.
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.constants", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Constants>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Constants>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.nametags", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::NameTags>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::NameTags>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.markerlabels", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::MarkerLabels>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::MarkerLabels>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.markerrays", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::MarkerRays>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::MarkerRays>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.maplabels", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::MapLabels>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::MapLabels>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.vegshadow", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::VegShadow>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::VegShadow>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.hudtext", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::HudText>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::HudText>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.preload", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Preload>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Preload>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.pointatlas", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::PointAtlas>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::PointAtlas>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.roadinverse", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::RoadInverse>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::RoadInverse>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.lookups", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Lookups>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Lookups>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.labelquads", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::LabelQuads>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::LabelQuads>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.queuegroup", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::QueueGroup>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::QueueGroup>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.hudflush", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::HudFlush>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::HudFlush>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.cullcorners", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::CullCorners>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::CullCorners>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.boxcorners", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::BoxCornersKept>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::BoxCornersKept>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.shaderbits", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::ShaderBitsKept>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::ShaderBitsKept>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.labelmove", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::LabelMove>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::LabelMove>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.cullstill", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::CullStill>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::CullStill>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.nolights", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::NoLights>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::NoLights>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.textnodes", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::TextNodes>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::TextNodes>, kOpenBf2ConsoleTag)
+// openbf2.debug.perfLog 1|0 - [TEMP] the general 003 performance log (Core/PerfLog003.h): 2 s rows, minute percentiles,
+// thread CPU and graphics modules, written to perf003-<run>-client.log. Default 1.
+BF2_CONSOLE_PROPERTY_FN_NAMED("debug.perfLog", bool, true, ::dice::hfe::perflog003::get(),
+                              ::dice::hfe::perflog003::set, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
+                              ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
+// openbf2.ragdoll.* 0/1 - [CHOSEN, not recovered] switches of the ragdoll changes
+// (Animation/BoneAnimation/RagDollSettings.h): fixes = all of them, step1 = calm start, step2 = anatomy,
+// then one per change. On an OpenBF2 server its openbf2.sv.ragdoll.* switches count instead
+// (firstSnap stays a client switch). Values: ragDoll.openbf2*.
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.fixes", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_FIXES),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_FIXES>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.step1", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP1),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP1>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.step2", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP2),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP2>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.legNudge", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_NUDGE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_NUDGE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.firstSnap", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_FIRST_SNAP),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_FIRST_SNAP>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.deathKick", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_DEATH_KICK),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_DEATH_KICK>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.damping", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_DAMPING),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_DAMPING>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.kneeHinge", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_KNEE_HINGE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_KNEE_HINGE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.elbowLimit", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_ELBOW_LIMIT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_ELBOW_LIMIT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.hipLimits", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_HIP_LIMITS),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_HIP_LIMITS>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.masses", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_MASSES),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_MASSES>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.contactFriction", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_CONTACT_FRICTION),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_CONTACT_FRICTION>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.sleepFix", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SLEEP_FIX),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SLEEP_FIX>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.stepRescale", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP_RESCALE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP_RESCALE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.step3", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_STEP3),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_STEP3>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.muscle", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_MUSCLE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_MUSCLE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.neck", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_NECK),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_NECK>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.blastOnce", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_BLAST_ONCE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_BLAST_ONCE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.seatExit", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SEAT_EXIT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SEAT_EXIT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.muscleHeadOnly", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_MUSCLE_HEAD_ONLY),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_MUSCLE_HEAD_ONLY>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.speedGuard", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SPEED_GUARD),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SPEED_GUARD>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.birthLift", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_BIRTH_LIFT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_BIRTH_LIFT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.legCalm", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_CALM),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_CALM>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.birthPose", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_BIRTH_POSE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_BIRTH_POSE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.hipTight", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_HIP_TIGHT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_HIP_TIGHT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.legFriction", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_FRICTION),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_FRICTION>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.legRoll", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_LEG_ROLL),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_LEG_ROLL>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.worldGravity", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_WORLD_GRAVITY),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_WORLD_GRAVITY>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.settle", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SETTLE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SETTLE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.ownPose", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_OWN_POSE),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_OWN_POSE>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.poseFit", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_POSE_FIT),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_POSE_FIT>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("ragdoll.shoulderLimits", bool, true, ::dice::anim::ragdoll_settings::local(::dice::anim::ragdoll_settings::SW_SHOULDER_LIMITS),
+                              openBf2SetRagdoll< ::dice::anim::ragdoll_settings::SW_SHOULDER_LIMITS>, kOpenBf2ConsoleTag)
+
+// openbf2.game.frameCapMin <fps> - [CHOSEN, not recovered] the lowest default client frame cap: the cap is the
+// highest of this (120 by default, 0 = no floor), the video mode's refresh rate and the tick rate (BF2Engine.cpp).
+// game.lockFps still wins.
+BF2_CONSOLE_PROPERTY_FN_NAMED("game.frameCapMin", int, true, frame_cap_settings::frameCapMin(),
+                              frame_cap_settings::setFrameCapMin, kOpenBf2ConsoleTag)
+
 // openbf2.audio.radioVolume <0-100> - [CHOSEN, not recovered] player scale for the radio message voice and
 // filter, on top of the effects volume and the mod's messages.setVolumes value; 100 (default) = retail.
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.radioVolume", int, true, radio_volume_settings::radioVolume(),
@@ -1269,6 +1796,41 @@ void killfeedReloadLexicon()
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.testlines", killfeedTestLines, killfeedTestLinesPage,
                                         kOpenBf2ConsoleTag)
 OPENBF2_CONSOLE_METHOD_0_NAMED("hud.killfeed.reloadlexicon", killfeedReloadLexicon, kOpenBf2ConsoleTag)
+// openbf2.callout.*, openbf2.audio.ownSpotCleanVoice, openbf2.spot.* - [CHOSEN, not recovered] your own
+// callout switches (Game/Objects/CalloutSettings.h, Menu/GrenadeSpotSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("callout.reload", bool, true, callout_settings::settings().reload,
+                              callout_settings::setReload, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("callout.reloadLaunchers", bool, true, callout_settings::settings().reloadLaunchers,
+                              callout_settings::setReloadLaunchers, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("callout.reloadMinInterval", int, true, callout_settings::settings().reloadMinSeconds,
+                              callout_settings::setReloadMinSeconds, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("callout.packOnlyWhenEmpty", bool, true, callout_settings::settings().packOnlyWhenEmpty,
+                              callout_settings::setPackOnlyWhenEmpty, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("callout.recharging", bool, true, callout_settings::settings().recharging,
+                              callout_settings::setRecharging, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.ownSpotCleanVoice", bool, true, callout_settings::settings().ownSpotCleanVoice,
+                              callout_settings::setOwnSpotCleanVoice, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),
+                              tick_window_settings::setFixes, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
+                              vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("spot.grenade", bool, true, grenade_spot_settings::grenade(),
+                              grenade_spot_settings::setGrenade, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("spot.ownGrenade", bool, true, grenade_spot_settings::ownGrenade(),
+                              grenade_spot_settings::setOwnGrenade, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("spot.grenadeLaunchers", bool, true, grenade_spot_settings::grenadeLaunchers(),
+                              grenade_spot_settings::setGrenadeLaunchers, kOpenBf2ConsoleTag)
+
+// openbf2.spot.grenadeRange <m> - [CHOSEN, not recovered] the comm rose spots a live grenade only within this
+// many metres; default 20 (Menu/GrenadeSpotSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("spot.grenadeRange", int, true, grenade_spot_settings::grenadeRange(),
+                              grenade_spot_settings::setGrenadeRange, kOpenBf2ConsoleTag)
+
+// openbf2.input.rawMouse <0|1> - [CHOSEN, not recovered] alias of openbf2.rawMouse (the same GSRawMouse switch), the
+// name the client menu stores in openbf2-clientsettings.con.
+BF2_CONSOLE_PROPERTY_FN_NAMED("input.rawMouse", bool, true, rawMouseWanted(), setRawMouseWanted, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

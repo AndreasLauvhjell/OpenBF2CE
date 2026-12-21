@@ -23,6 +23,11 @@ namespace geom {
 bool registerStaticMeshRendererPropertyConsoleObjects();
 bool unregisterStaticMeshRendererPropertyConsoleObjects();
 
+// [CHOSEN, not recovered] openbf2.renderer.forceLodStatics: -1 = off (default), 0 = every static
+// mesh at its best LOD, 1, 2, ... = coarser; above a mesh's last LOD it gets its last. Read by
+// StaticMesh::drawVanilla and staticMeshDrawExpansion, so the main view and the PiP lens both follow.
+int g_forceLodStatics = -1;
+
 namespace {
 
 // Stands in for the original's list (ModuleGeom's, which also holds this module's other rows) -
@@ -55,6 +60,10 @@ bool consoleLoadAllLightMapFilesDll(const std::string& directory, const std::str
                                                      extensionCopy);
 }
 
+// [CHOSEN, not recovered] openbf2.renderer.forceLodStatics.
+int  getForceLodStatics()      { return g_forceLodStatics; }
+void setForceLodStatics(int v) { g_forceLodStatics = v < 0 ? -1 : v; }
+
 } // anonymous namespace
 
 // `SetConsoleClassDefaults("StaticMeshRenderer", 2, 0)`.
@@ -70,6 +79,11 @@ BF2_CONSOLE_METHOD_2_RET_ACTIVE(loadAllLightMapFiles, consoleLoadAllLightMapFile
 BF2_CONSOLE_METHOD_2_RET_ACTIVE(loadAllLightMapFilesDLL, consoleLoadAllLightMapFilesDll, bool,
                                 staticMeshRendererSingleton() != 0, std::string, std::string,
                                 kStaticMeshRendererConsoleTag)
+
+// [CHOSEN, not recovered] The console splits a command at its first dot: object "openbf2".
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.forceLodStatics", int, true, getForceLodStatics(),
+                              setForceLodStatics, kStaticMeshRendererConsoleTag)
 
 bool registerStaticMeshRendererConsoleObjects()
 {

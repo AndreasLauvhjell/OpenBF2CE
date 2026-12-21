@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../../../Core/PlatformCompat.h"   // _finite elsewhere
+#include "../../../../Core/TempBotDragLog.h"   // [TEMP]
 #include "../../../../Math/Polynom.h"
 
 #include "../Main/CommonSingletonServer.h"
@@ -222,6 +223,19 @@ void Aimer::getPredictedImpactPosition(Vec3 velocity, float time, Vec3& out) con
     if (speed == 0.0f)
         return;
     float dt = timeStep();
+    // [CHOSEN, not recovered] With a time step that is zero or negative the loop below never ends,
+    // and a NaN step gives a NaN position. Answer the drag-free displacement instead.
+    if (!(dt > 0.0f))
+    {
+        botdraglog::badStep(dt, time, m_speed, m_drag);   // [TEMP]
+        if (time > 0.0f)
+        {
+            out.x = velocity.x * time;
+            out.y = (velocity.y + m_gravity * time * 0.5f) * time;
+            out.z = velocity.z * time;
+        }
+        return;
+    }
     for (; time > 0.0f; time -= dt)
     {
         if (time < dt)
@@ -565,6 +579,8 @@ bool Aimer::getFiringDirection(double time, float accuracy, bool highArc, Vec3& 
     if (noSpeed)
         relY += 20.0f;
     const float distance = length3(m_relativePos.x, relY, m_relativePos.z);
+    botdraglog::Solve record(m_speed, m_drag);   // [TEMP]
+    record.distance = distance;                  // [TEMP]
     const float closing = (m_speed - (m_targetVelocity.y * m_relativeDir.y + m_targetVelocity.x * m_relativeDir.x
                                       + m_targetVelocity.z * m_relativeDir.z))
                         + m_relativeDir.x * m_shooterVelocity.x + m_relativeDir.y * m_shooterVelocity.y
@@ -654,6 +670,7 @@ haveAngle:
             const float h = std::sqrt(target.z * target.z + target.x * target.x);
             t = drag != 0.0f ? static_cast<float>(getImpactTime(h, horizontalSpeed)) : h / horizontalSpeed;
         }
+        record.time = t;                         // [TEMP]
         if (t > 100.0f)
             return false;
         Vec3 velocity;
@@ -736,6 +753,7 @@ haveAngle:
     direction.x *= inv; direction.y *= inv; direction.z = inv * direction.z;
     if (impactTime)
         *impactTime = impactAt;
+    record.solved = true;                        // [TEMP]
     return true;
 #endif
 }

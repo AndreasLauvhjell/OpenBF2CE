@@ -2,6 +2,7 @@
 #include "GameClient.h"
 #include "../Main/ClientSettingsFile.h"   // [CHOSEN, not recovered] openbf2-clientsettings.con
 #include "../../Core/Mt/MtSwitches.h"    // openbf2.mt.tickLean
+#include "../../Core/FreeAimSources.h"               // free aim: where the look input came from
 #include "../PunkBuster/PbGlue.h"
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 // [CHOSEN, not recovered] The BF2Audio engine counts its frames in 30 Hz ticks; this carries
@@ -13,7 +14,14 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <chrono>
 #include <new>
+#if defined(_WIN32)
+#include <direct.h>              // openbf2.stats.*.log: ConsoleLogs folder
+#else
+#include <sys/stat.h>
+#endif
 
 #include "../../Core/Ids.h"
 #include "../../Core/ClassManager.h"
@@ -21,8 +29,10 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Core/Debug.h"
 #include "../../Core/StringUtil.h"                   // formatString (PE 4310D0)
+#include "../../Core/PerfLog003.h"                   // [TEMP] 003 general performance log: map name
 #include "../../Core/LoadStat.h"
 #include "../../Core/System.h"                       // g_system->getSimulationRate
+#include "../../Core/TempVoiceLog.h"                 // [TEMP] voice loop log
 #include "../IGameLogic.h"
 #include "../Main/BF2Engine.h"                       // bf2Engine->demo (isPlayingDemo)
 #include "../Main/BF2Window.h"                       // the net-stat overlay's vertical placement
@@ -54,6 +64,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
 #include "../Common/OpenBF2Channel.h"             // [CHOSEN, not recovered] the extension channel
+#include "CrouchToggle.h"                          // [CHOSEN, not recovered] sampleLocalInput: crouch toggle latch
 #include "../GameLogic/AdminThirdPerson.h"        // [CHOSEN, not recovered] openbf2.thirdperson
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
@@ -63,9 +74,12 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../Objects/IObject.h"
 #include "../Objects/IPlayerControlObjectTemplate.h" // enterVehicle: the control/vehicle category
 #include "../Objects/ICameraObject.h"         // enterVehicle: get/setViewMode on the active camera
+#include "../Objects/Weapons/SwayComponents/DefaultSwayComp.h"   // applySway
+#include "../TempSwayLog.h"                          // [TEMP] sway log
 #include "../Objects/ISoldier.h"              // enterVehicle: the ladder arm asks getLadderId
 #include "../Objects/Game/Ladder.h"           // enterVehicle: ladderMap (ds:0x9ED63C) + detachSoldier (5C1780)
 #include "../Objects/Game/Kit.h"              // createKit: m_chosenUnlockLevel (+0x18C) + updateUnlockStatus (596080)
+#include "../Objects/Game/Parachute.h"        // destroyObject: releaseDeadSoldier
 #include "../Objects/Game/Soldier.h"          // enterVehicle: setLookUpDownAngle on the occupant (5A99F0)
 #include "../Objects/Game/PlayerControlObject.h"   // handleControlObjectState: special-toggle latch
 #include "../Objects/Base/Camera.h"           // enterVehicle: the camera's +0x178 = setCurrentRotation
@@ -77,6 +91,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../DemoAvailableInfo.h"
 #include "../../Core/SystemInfo.h"
 #include "../DemoRecorder/DemoLibrary.h"
+#include "BipodCrouchHold.h"                  // [CHOSEN, not recovered] sampleLocalInput: crouch hold of a crouched bipod
 #include "../LocalProfileManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../Common/OpenBF2Channel.h"               // [CHOSEN, not recovered] extension-channel handshake
@@ -112,6 +127,9 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../GameLogic/GameLogic.h"               // stepWorld: sendFireMessages (PE 4EC9A0)
 #include "../GameLogic/VoiceMessages.h"            // radioMessage: namesToIds (PE 4F7E60)
 #include "../../Physics/PhysicsNodeManager.h"     // stepWorld: update / postFrameUpdate
+#include "../../Core/TempGunnerHitLog.h"         // [TEMP] gunner hitbox log: chat step markers
+#include "../Objects/Weapons/FireComponents/FireRateOverrides.h"   // [CHOSEN, not recovered] openbf2.stats.fireRate
+#include "../GameServer/CovertReloadPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.covertreloadshout*
 
 namespace dice {
 namespace hfe {
@@ -384,6 +402,7 @@ bool GameClient::load()
     std::string levelPath(path);
     levelPath += "/";
     settings->stringSet(std::string("GSLoadLevel"), m_mapInfo.getMapName());
+    ::dice::hfe::perflog003::setMap(m_mapInfo.getMapName());   // [TEMP] 003 general performance log
     eventManager->postEvent(ECCore, 2, const_cast<char*>(m_mapInfo.getMapName().c_str()), 0.0f);
 
     const int resolveMode = io::fileManager->getFileResolveMode();
@@ -406,7 +425,8 @@ bool GameClient::load()
     eventManager->postEvent(ECCore, 3, 0, 0.0f);
     eventManager->postEvent(ECCore, 7, 0, 0.0f);
     io::fileManager->setFileResolveMode(resolveMode2);
-    // [CHOSEN, not recovered] After the level's own .con files, so the player's settings win.
+    // [CHOSEN, not recovered] Last: after the level's own .con files (messages.setVolumes runs inside
+    // gameLogic->load) and the mod's other settings files, so the player's settings file wins.
     client_settings_file::run();
     return true;
 }
@@ -617,6 +637,26 @@ void traceLocalSpawnCamera(world::IPlayer* local, bool afterUpdate,
         position.x, position.y, position.z, cameraPosition.x, cameraPosition.y, cameraPosition.z);
     std::fflush(stderr);
 }
+
+// [CHOSEN, not recovered] Weapon sway: lets the active weapon's sway component, if it has one,
+// nudge this tick's mouse look.
+void applySway(world::IPlayerControlObject* controlled, io::PlayerInput& input, float dt)
+{
+    world::IObject* const weapon = controlled->getActiveWeapon(0);
+    if (!weapon)
+        return;
+
+    world::IWeaponSwayComp* const sway = static_cast<world::IWeaponSwayComp*>(
+        weapon->queryComponent(world::IID_IWeaponSwayComp, world::IID_IWeaponSwayComp));
+    tempsway::weapon(weapon, sway != 0);                                 // [TEMP] sway log
+    if (!sway)
+        return;
+
+    const float tempOwnX = input.inputs[io::PIMouseLookX];               // [TEMP] sway log
+    const float tempOwnY = input.inputs[io::PIMouseLookY];               // [TEMP] sway log
+    sway->updateSway(input, dt);
+    tempsway::tick(weapon, *sway, input, tempOwnX, tempOwnY, dt);        // [TEMP] sway log
+}
 } // namespace
 
 // BF2.exe 0x005C0260.
@@ -632,16 +672,46 @@ bool GameClient::sampleLocalInput(float dt)
     for (int i = 0; i < 64; ++i)
         input.inputs[i] = 0.0f;
 
+    world::advanceSwayTick();      // [CHOSEN, not recovered] sway: a new input tick
+
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // +0x30
     if (!local)
+    {
+        world::endSwayTick();
         return true;
+    }
 
     m_currentInputIndex = local->getActionBuffer()->m_lastInputIndex;  // +0x94, then PE +0x0C
 
     if (!noQueuedInput)
         input = m_playerInputs.front();                                // 0x46 dwords = 0x118 B
 
+    // [CHOSEN, not recovered] Free aim: the mouse look before sway adds to it, rounded by the same
+    // action round trip the soldier reads it through (Core/FreeAimSources.h).
+    {
+        io::PlayerInput mouse = input;
+        PlayerAction rounded;
+        rounded.set(mouse);
+        rounded.get(mouse);
+        freeaim_sources::noteMouse(mouse.inputs[io::PIMouseLookX], mouse.inputs[io::PIMouseLookY]);
+    }
+
     local->getAutoInput(input, false);                                 // PE +0x40 = ELF +0x44
+
+    // [CHOSEN, not recovered] Not in retail: the optional crouch toggle forces PICrouch here, so
+    // prediction below and the action sent to the server both carry "crouch held" (CrouchToggle.h).
+    crouch_toggle::apply(local, input, !noQueuedInput);
+
+    if (local->getVehicle())                                           // PE +0x44 = ELF +0x48
+    {
+        if (void* const pco =
+                local->getVehicle()->queryInterface(world::IID_IPlayerControlObject))
+        {
+            // [CHOSEN, not recovered] Weapon sway, at the place BF2142 puts its gun sway: before the
+            // PlayerAction round trip, so prediction and the server receive the same mouse look.
+            applySway(static_cast<world::IPlayerControlObject*>(pco), input, dt);
+        }
+    }
 
     // [CHOSEN, not recovered] Retail calls preHandlePlayerInput (PCO +0x15C, BF2.exe 0x5C0351) on
     // the local vehicle here. It stabilises a passenger or gunner seat against the vehicle's
@@ -651,6 +721,12 @@ bool GameClient::sampleLocalInput(float dt)
 
     // [CHOSEN, not recovered] openbf2.thirdperson: press the queued camera key in this sample.
     admin_third_person::applyQueuedKey(local, input);
+
+    // [CHOSEN, not recovered] Not in retail: a bipod deployed crouched keeps "crouch held" on, so
+    // the crouch key can be released (BipodCrouchHold.h). Last, after any crouch toggle.
+#if !DEDICATED
+    bipodhold::apply(input, !noQueuedInput);
+#endif
 
     // the round trip - see the note above.
     PlayerAction action;
@@ -678,6 +754,7 @@ bool GameClient::sampleLocalInput(float dt)
     if (!noQueuedInput)
         m_playerInputs.pop_front();                                    // hand-inlined in the PE
 
+    world::endSwayTick();          // [CHOSEN, not recovered] sway: stop a loop nobody asked for
     return true;
 }
 
@@ -792,23 +869,30 @@ bool GameClient::stepLocalPrediction(float dt)
 // Local input is quantized through PlayerAction before prediction; see sampleLocalInput.
 bool GameClient::stepWorld(float dt)
 {
+    // [CHOSEN, not recovered] The Scope blocks below time each part for openbf2.debug.stats.frame.sevent.
     {
+        frametiming::Scope scope(frametiming::SecEEvents);
         eventManager->processEvents(dt);                               // ds:9FF964, +0x20
     }
     {
+        frametiming::Scope scope(frametiming::SecETriggers);
         updateTriggerManager(dt);                                      // Game::
     }
     {
+        frametiming::Scope scope(frametiming::SecEGameLogic);
         gameLogic->update(dt);                                         // ds:99EF80, +0x20
     }
+    frametiming::Scope remoteScope(frametiming::SecERemote);           // until the end of the loop
 
     // THE remote-player half OF checkPlayerTriggers: every other player's weapon, sprint and
     // reload state is replayed onto the vehicle they are in - but only for a vehicle the server is
     // actually ghosting to us.
     // [CHOSEN, not recovered] openbf2.mt.tickLean: every player drives an own vehicle or seat, so the order does not matter.
+    const long long sortStart = frametiming::simStart();                // [CHOSEN, not recovered]
     const std::list<world::IPlayer*>& players = ::dice::hfe::mt::value(::dice::hfe::mt::TickLean)
         ? world::playerManager->getPlayers()                            // +0x3C
         : world::playerManager->getPlayersSortedByScore();              // +0x40
+    frametiming::addNested(frametiming::SecESort, sortStart);           // [CHOSEN, not recovered]
     for (std::list<world::IPlayer*>::const_iterator it = players.begin();
          it != players.end(); ++it)
     {
@@ -819,13 +903,18 @@ bool GameClient::stepWorld(float dt)
         io::INetworkable* const networkable = vehicle->getNetworkable();   // +0xD4
         if (!networkable || !networkable->m_ghostActive)                // +0x0C
             continue;
+        frametiming::count(frametiming::CntVehiclePlayers, 1);          // [CHOSEN, not recovered]
 
         if (player->getAndResetReloadState())                           // PE +0x1C8 = ELF +0x1CC
         {
+            frametiming::Scope reloadScope(frametiming::SecEReload);   // [CHOSEN, not recovered]
+            frametiming::count(frametiming::CntReloadMessages, 1);
             vehicle->handleMessage(static_cast<world::TemplateMessage>(10), player, false);   // +0x100
         }
         if (player->getSprintState())                                   // PE +0x1B8 = ELF +0x1BC
         {
+            frametiming::Scope sprintScope(frametiming::SecESprint);   // [CHOSEN, not recovered]
+            frametiming::count(frametiming::CntSprintMessages, 1);
             vehicle->handleMessage(
                 static_cast<world::TemplateMessage>(player->getSprintStateLastTick() ? 41 : 42),
                 player, false);                                         // PE +0x1C0 = ELF +0x1C4
@@ -868,9 +957,12 @@ bool GameClient::stepWorld(float dt)
 
         if (fireMask)
         {
+            frametiming::Scope fireScope(frametiming::SecEFire);       // [CHOSEN, not recovered]
+            frametiming::count(frametiming::CntFireMessages, 1);
             sendFireMessages(fireMask, player, vehicle, false);
         }
     }
+    remoteScope.stop();
     frametiming::simLap(frametiming::SecSEvents);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     sampleLocalInput(dt);
@@ -1181,6 +1273,8 @@ void GameClient::setConnectionType(int type)
 // BF2.exe 0x004D1FB0.
 bool GameClient::say(const std::string& text)
 {
+    if (tempvoice::on())                                                   // [TEMP] voice loop log marker
+        tempvoice::write(tempvoice::Game, "[chat] " + text);
     int localId = -1;
     if (world::playerManager->getLocalHumanPlayer())
         localId = world::playerManager->getLocalHumanPlayer()->getId();
@@ -1213,7 +1307,11 @@ bool GameClient::radioMessage(TargetChannel channel, const std::string& message,
             &messageId, 0, 0, message, emptyVoice, emptyFilter))
         return false;
 
-    if (!bypassSpamCheck && player->getIsThisASpam(true))             // PE +0x308 = ELF +0x30C
+    // [CHOSEN, not recovered] Retail fix "Automatic radio callouts do not use the sender's radio
+    // allowance" (docs/retail-fixes.md).
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(true))                              // PE +0x308 = ELF +0x30C
     {
         if (localPlayback && !player->getIsAIPlayer())                // PE +0x60 = ELF +0x64
         {
@@ -1247,6 +1345,27 @@ bool GameClient::radioMessage(TargetChannel channel, const std::string& message,
     }
     sendGameEvent(0xFFFFFFFFu, event);                                // PE +0x8C = ELF +0x90
 
+    // [CHOSEN, not recovered] openbf2.sv.covertreloadshout: the server drops this reload shout, so the
+    // sender does not hear it either (values from MSG_COVERT_RELOAD_SETTINGS; none from a retail server).
+    if (localPlayback && covert_reload::isReloadShout(message.c_str()))
+    {
+        const covert_reload::ClientCovertReload& covert = covert_reload::clientPolicy();
+        if (covert.fromServer
+            && covert_reload::dropsShout(covert.enabled, covert.friendlyRadius, covert.minFriendlies, player))
+        {
+            covert_reload::tempLog("[covert-reload-client] own shout silenced player=%d radius=%d need=%d tick=%d",
+                                   static_cast<int>(player->getId()), covert.friendlyRadius, covert.minFriendlies,
+                                   static_cast<int>(WorldPref::getTickCount()));            // [TEMP]
+            localPlayback = false;
+        }
+        else
+        {
+            covert_reload::tempLog("[covert-reload-client] own shout played player=%d fromServer=%d enabled=%d tick=%d",
+                                   static_cast<int>(player->getId()), covert.fromServer ? 1 : 0,
+                                   covert.enabled ? 1 : 0, static_cast<int>(WorldPref::getTickCount()));   // [TEMP]
+        }
+    }
+
     if (localPlayback)
     {
         const int id   = player->getId();                             // getId first in this arm
@@ -1275,7 +1394,9 @@ bool GameClient::radioMessageFromPlayer(TargetChannel channel, const std::string
             &messageId, 0, 0, message, emptyVoice, emptyFilter))
         return false;
 
-    if (!bypassSpamCheck && player->getIsThisASpam(true))
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(true))
     {
         // The extra guard this overload has and radioMessage does not: 440510.
         if (!isDedicated() && localPlayback && !player->getIsAIPlayer())
@@ -2112,6 +2233,12 @@ bool GameClient::destroyObject(unsigned short networkableId)
 {
     if (world::IObject* object = io::networkManager->getObject(networkableId))
     {
+        // [CHOSEN, not recovered] Destroying a parachute also destroys its children. The server
+        // detaches a dead soldier before it destroys the chute and sends no event for that, so
+        // detach the body here first; it continues as a ragdoll.
+        if (object->getTemplate()->getClassID() == world::CID_ParachuteTemplate)
+            static_cast<world::Parachute*>(object)->releaseDeadSoldier();
+
         game->destroyObject(object);
         world::objectManager->destroyObjects();
     }
@@ -2523,6 +2650,13 @@ void GameClient::handleEvent(EventCategory category, unsigned int id, EventNode*
     {
         // Forward the received string using typed fields; leave the event node unchanged.
         StringReceivedEvent* const e = static_cast<StringReceivedEvent*>(node);
+        // [TEMP] gunner hitbox log: every chat line is a test step marker ("step: ...").
+        // [RETIRE-WHEN: gunner-hitbox-diagnosed]
+        if (tempgunnerhit::on() && e->m_message)
+            tempgunnerhit::write("cl step tick=%d sender=%d channel=%d text=%s",
+                                 WorldPref::getTickCount(), e->m_senderId, e->m_channel,
+                                 std::string(reinterpret_cast<const char*>(e->m_message),
+                                             e->m_messageLength).c_str());
         outputChatString(static_cast<TargetChannel>(e->m_channel),
                          static_cast<ChannelMessageType>(e->m_type),
                          e->m_senderId, e->m_targetId,
@@ -2738,6 +2872,50 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
 namespace {
 int g_netGraphOverlayMode = 0;
 int g_audioStatsOverlayMode = 0;   // openbf2.stats.audio
+// [CHOSEN, not recovered] openbf2.stats.<name>.log: the lines of the net, perf, audio or fire-rate
+// block, once a second with the local date and time, in ConsoleLogs\stats-<name>-<date>-<time>.log.
+// The log does not need the overlay. A new file starts every time the log is switched on. The frame
+// block has its own log (Core/FrameTiming.h, openbf2.stats.frame.log).
+enum StatsLogId { LogNet, LogPerf, LogAudio, LogFireRate, LogCount };
+const char* const kStatsLogName[LogCount] = { "net", "perf", "audio", "fireRate" };
+std::FILE* g_statsLogFile[LogCount] = { 0, 0, 0, 0 };
+bool g_collectForLog = false;   // the add*Lines functions build their lines although the overlay is off
+
+std::string statsLogTime(const char* format)
+{
+    const std::time_t now = std::time(0);
+    char text[32] = "unknown-time";
+    if (const std::tm* const local = std::localtime(&now))
+        std::strftime(text, sizeof(text), format, local);
+    return text;
+}
+
+void setStatsLog(StatsLogId id, bool on)
+{
+    if (!on)
+    {
+        if (g_statsLogFile[id])
+            std::fclose(g_statsLogFile[id]);
+        g_statsLogFile[id] = 0;
+        return;
+    }
+    if (g_statsLogFile[id])
+        return;
+#if defined(_WIN32)
+    _mkdir("ConsoleLogs");
+#else
+    mkdir("ConsoleLogs", 0755);
+#endif
+    const std::string path = std::string("ConsoleLogs/stats-") + kStatsLogName[id] + "-"
+                           + statsLogTime("%Y%m%d-%H%M%S") + ".log";
+    g_statsLogFile[id] = std::fopen(path.c_str(), "w");
+    if (g_statsLogFile[id])
+    {
+        std::fprintf(g_statsLogFile[id], "# openbf2.stats.%s log: local time, then the block, once a second\n",
+                     kStatsLogName[id]);
+        std::fflush(g_statsLogFile[id]);
+    }
+}
 
 // The DebugTextWriter singleton's interface up to the slot this overlay calls, in the shipped
 // order (geom::DebugTextWriter, GeomMisc/DebugTextWriter.cpp). Only queueTextColoured is called.
@@ -2778,6 +2956,7 @@ const unsigned int kPerfGraphColour     = 0xFFB890FFu;   // opaque light violet
 const unsigned int kFrameTimingColour   = 0xFFFF70FFu;   // opaque magenta (no shadow, so the loudest)
 const unsigned int kOverlayOutlineColour = 0xFF000000u;  // opaque black
 const unsigned int kAudioStatsColour    = 0xFFFFA040u;   // opaque orange
+const unsigned int kFireRateStatsColour = 0xFFFFE060u;   // opaque yellow (openbf2.stats.fireRate)
 const int          kOverlayColumnGap    = 40;            // px between two columns
 
 // Lost packets as a percentage of all packets in that direction; zero when nothing moved.
@@ -2798,6 +2977,9 @@ void setNetGraphOverlayMode(int mode)
     g_netGraphOverlayMode = mode;
 }
 
+int getNetLogMode() { return g_statsLogFile[LogNet] ? 1 : 0; }
+void setNetLogMode(int mode) { setStatsLog(LogNet, mode == 1); }
+
 int getPerfGraphOverlayMode()
 {
     return frametiming::hasUser(frametiming::UserPerfGraph) ? 1 : 0;
@@ -2806,6 +2988,13 @@ int getPerfGraphOverlayMode()
 void setPerfGraphOverlayMode(int mode)
 {
     frametiming::setUser(frametiming::UserPerfGraph, mode == 1);
+}
+
+int getPerfLogMode() { return g_statsLogFile[LogPerf] ? 1 : 0; }
+void setPerfLogMode(int mode)
+{
+    frametiming::setUser(frametiming::UserPerfLog, mode == 1);
+    setStatsLog(LogPerf, mode == 1);
 }
 
 int getFrameTimingOverlayMode()
@@ -2818,6 +3007,26 @@ void setFrameTimingOverlayMode(int mode)
     frametiming::setUser(frametiming::UserFrameTiming, mode == 1);
 }
 
+int getFrameLogMode()
+{
+    return frametiming::hasUser(frametiming::UserFrameLog) ? 1 : 0;
+}
+
+void setFrameLogMode(int mode)
+{
+    frametiming::setUser(frametiming::UserFrameLog, mode == 1);
+}
+
+int getDebugEventsOverlayMode()
+{
+    return frametiming::hasUser(frametiming::UserDebugEvents) ? 1 : 0;
+}
+
+void setDebugEventsOverlayMode(int mode)
+{
+    frametiming::setUser(frametiming::UserDebugEvents, mode == 1);
+}
+
 int getAudioStatsOverlayMode()
 {
     return g_audioStatsOverlayMode;
@@ -2827,6 +3036,12 @@ void setAudioStatsOverlayMode(int mode)
 {
     g_audioStatsOverlayMode = (mode == 1) ? 1 : 0;
 }
+
+int getAudioLogMode() { return g_statsLogFile[LogAudio] ? 1 : 0; }
+void setAudioLogMode(int mode) { setStatsLog(LogAudio, mode == 1); }
+
+int getFireRateLogMode() { return g_statsLogFile[LogFireRate] ? 1 : 0; }
+void setFireRateLogMode(int mode) { setStatsLog(LogFireRate, mode == 1); }
 
 // openbf2.stats.showall: 1 only while every stats block is on.
 int getAllStatsOverlayMode()
@@ -2872,7 +3087,7 @@ void addGap(std::vector<OverlayLine>& out)
 // openbf2.stats.net: the local connection's rates, ping and loss. Nothing while not connected.
 void addNetGraphLines(std::vector<OverlayLine>& out)
 {
-    if (g_netGraphOverlayMode != 1 || !game)
+    if ((g_netGraphOverlayMode != 1 && !g_collectForLog) || !game)
         return;
     IGameClient* const client = static_cast<IGameClient*>(game->queryInterface(IID_IGameClient));
     if (!client)
@@ -2983,7 +3198,7 @@ const std::string& rendererApiLabel()
 // CPU otherwise.
 void addPerfGraphLines(std::vector<OverlayLine>& out)
 {
-    if (!frametiming::hasUser(frametiming::UserPerfGraph))
+    if (!frametiming::hasUser(frametiming::UserPerfGraph) && !g_collectForLog)
         return;
     addGap(out);
     const frametiming::Snapshot* const perf = frametiming::snapshot();
@@ -3082,6 +3297,54 @@ void addFrameTimingLines(std::vector<OverlayLine>& out)
     row("send", s[SecSSend]);
 }
 
+// openbf2.debug.stats.frame.sevent: the "events" sim stage (the start of GameClient::stepWorld) split
+// into its parts, ms per frame, with the per-frame counts of the remote-player loop.
+void addDebugEventsLines(std::vector<OverlayLine>& out)
+{
+    if (!frametiming::hasUser(frametiming::UserDebugEvents))
+        return;
+    addGap(out);
+    const frametiming::Snapshot* const perf = frametiming::snapshot();
+    if (!perf)
+    {
+        addLine(out, std::string("sevent: measuring..."), kFrameTimingColour);
+        return;
+    }
+    const double* const s = perf->sectionMs;
+    using namespace frametiming;
+    const double frameMs = perf->frameMs > 0.0 ? perf->frameMs : 1.0;
+    struct Row
+    {
+        double frame;
+        std::vector<OverlayLine>* out;
+        void operator()(const char* name, double ms) const
+        {
+            addLine(*out, std::string(name) + "\t" + formatString("%.2f (%.0f%%)", ms, ms * 100.0 / frame),
+                    kFrameTimingColour);
+        }
+    } row = { frameMs, &out };
+    // The loop's own work: SecERemote minus the measured parts nested in it.
+    const double nestedMs = s[SecEFire] + s[SecESort] + s[SecEReload] + s[SecESprint];
+    const double remoteMs = s[SecERemote] > nestedMs ? s[SecERemote] - nestedMs : 0.0;
+    addLine(out, std::string("sevent (ms per frame)"), kFrameTimingColour);
+    row("events", s[SecEEvents]);
+    row("triggers", s[SecETriggers]);
+    row("gamelogic", s[SecEGameLogic]);
+    row("sort", s[SecESort]);
+    row("remote-players", remoteMs);
+    row("reload-msgs", s[SecEReload]);
+    row("sprint-msgs", s[SecESprint]);
+    row("fire-msgs", s[SecEFire]);
+    addLine(out, std::string("in vehicles\t") + formatString("%.1f", perf->perFrame[CntVehiclePlayers]),
+            kFrameTimingColour);
+    addLine(out, std::string("reload msgs\t") + formatString("%.1f", perf->perFrame[CntReloadMessages]),
+            kFrameTimingColour);
+    addLine(out, std::string("sprint msgs\t") + formatString("%.1f", perf->perFrame[CntSprintMessages]),
+            kFrameTimingColour);
+    addLine(out, std::string("fire msgs\t") + formatString("%.1f", perf->perFrame[CntFireMessages]),
+            kFrameTimingColour);
+}
+
 
 // The console font's space is one pixel wide, so spaces cannot line figures up. The net, perf and
 // frame lines are therefore split into cells separated by '\t' and drawn on tab stops (see
@@ -3167,12 +3430,21 @@ void splitCells(const std::string& text, std::vector<std::string>& cells)
 // openbf2.stats.audio: the Sound.showStats text (collectSoundStatsLines in Sound/BfSound.cpp).
 void addAudioStatsLines(std::vector<OverlayLine>& out)
 {
-    if (g_audioStatsOverlayMode != 1)
+    if (g_audioStatsOverlayMode != 1 && !g_collectForLog)
         return;
     std::vector<std::string> text;
     collectSoundStatsLines(text);
     for (std::size_t i = 0; i < text.size(); ++i)
         addLine(out, text[i], kAudioStatsColour);
+}
+
+// openbf2.stats.fireRate: the local player's weapon, mode and measured rate (FireRateOverrides.h).
+void addFireRateStatsLines(std::vector<OverlayLine>& out)
+{
+    std::vector<std::string> text;
+    firerateoverrides::collectStatsLines(text, g_collectForLog);
+    for (std::size_t i = 0; i < text.size(); ++i)
+        addLine(out, text[i], kFireRateStatsColour);
 }
 
 // Queues one string with a drop shadow: the writer has no outline mode and draws its queue in order,
@@ -3295,17 +3567,57 @@ int drawOverlayColumn(IOverlayTextWriter* writer, int x, int height,
     return columnWidth;
 }
 
+// [CHOSEN, not recovered] Writes the blocks whose openbf2.stats.<name>.log is on, once a second.
+void statsLogTick()
+{
+    bool any = false;
+    for (int i = 0; i < LogCount; ++i)
+        any = any || g_statsLogFile[i] != 0;
+    if (!any)
+        return;
+    static long long s_next = 0;
+    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now < s_next)
+        return;
+    s_next = now + 1000;
+    const std::string stamp = statsLogTime("%Y-%m-%d %H:%M:%S");
+    g_collectForLog = true;
+    for (int i = 0; i < LogCount; ++i)
+    {
+        if (!g_statsLogFile[i])
+            continue;
+        std::vector<OverlayLine> lines;
+        if (i == LogNet)
+            addNetGraphLines(lines);
+        else if (i == LogPerf)
+            addPerfGraphLines(lines);
+        else if (i == LogAudio)
+            addAudioStatsLines(lines);
+        else
+            addFireRateStatsLines(lines);
+        for (std::size_t n = 0; n < lines.size(); ++n)
+            if (!lines[n].text.empty())
+                std::fprintf(g_statsLogFile[i], "%s %s\n", stamp.c_str(), lines[n].text.c_str());
+        std::fflush(g_statsLogFile[i]);
+    }
+    g_collectForLog = false;
+}
+
 } // namespace
 
 void drawDiagnosticOverlays()
 {
-    // Left side, in a fixed order: net, perf, audio. Right side: frame.
+    statsLogTick();
+    // Left side, in a fixed order: net, perf, audio, fire rate. Right side: frame.
     std::vector<std::vector<OverlayLine> > blocks(4);
     addNetGraphLines(blocks[0]);
     addPerfGraphLines(blocks[1]);
     addAudioStatsLines(blocks[2]);
+    addFireRateStatsLines(blocks[3]);
     std::vector<OverlayLine> frame;
     addFrameTimingLines(frame);
+    addDebugEventsLines(frame);                               // openbf2.debug.stats.frame.sevent, under frame
     for (std::size_t b = 0; b < 2; ++b)                       // net, perf: tab stops
         for (std::size_t i = 0; i < blocks[b].size(); ++i)
         {

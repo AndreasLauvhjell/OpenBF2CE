@@ -11,6 +11,7 @@
 #include "MouseControl.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SensingAgent.h"
+#include "../AIBot/BotSpinLog.h"        // [TEMP] openbf2.sv.ai.bot.spinLog
 #include "../AIBotActionPlan/BAPALook.h"
 #include "../AIBotActionPlan/BAPCondition.h"
 #include "../AIKnowledge/Information.h"
@@ -77,6 +78,7 @@ bool EntryMouseTurretLookAt::execute(BotScript* script, Bot* bot, bool& ok, bool
             float yawError;
             mouseControlLookAtDirection(bot, dir, camera, pitchError, lastPitch, yawError, lastYaw, allowed,
                                         controlInfo, input, 0.0f, 0.0f, 0.0f);
+            spinlog::look(bot, 1, dir, yawError, pitchError);   // [TEMP] spin log: read only
             look->m_deviation = yawError;
             look->m_lastControl = pitchError;
             const Mat4& after = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());

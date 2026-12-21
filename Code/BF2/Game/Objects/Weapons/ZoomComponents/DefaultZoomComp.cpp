@@ -15,8 +15,10 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../SwayComponents/SwayHoldZoom.h"      // swayHoldZoomFactor
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
+#include "../../IObjectTemplate.h"   // [CHOSEN, not recovered] PiP scope: the weapon template name
 #include "../../IPlayer.h"
 #include "../../IWeaponHudComp.h"
 #include "../../WeaponHudCompTemplate.h"   // WeaponHudInfo::altGuiIndex
@@ -28,6 +30,7 @@
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/PlayerManager.h"
 #include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Main/PipScopeLink.h"   // [CHOSEN, not recovered] PiP scope prototype (client)
 
 namespace dice {
 namespace hfe {
@@ -166,6 +169,16 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
         }
     }
 
+    // [CHOSEN, not recovered] The zoom factor to keep: the weapon's own, or the one a held breath
+    // asks for (sway.holdZoomFactor) while the local player's zoomed weapon is held steady.
+    float fovTarget = m_defaultTemplate->getZoomFactors()[m_currentZoom];
+    if (m_currentZoom != 0 && player && player == playerManager->getLocalHumanPlayer())
+    {
+        const float hold = swayHoldZoomFactor();
+        if (hold > 0.0f)
+            fovTarget = hold;
+    }
+
     if (m_pendingFov)
     {
         const unsigned int completesAt =
@@ -173,7 +186,7 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
         if (completesAt <= static_cast<unsigned int>(WorldPref::getTickCount()))
         {
             if (player)
-                player->setFov(m_defaultTemplate->getZoomFactors()[m_currentZoom], 0.0f);
+                player->setFov(fovTarget, 0.0f);
             m_pendingFov = false;
         }
     }
@@ -181,9 +194,9 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
     if (player && !player->getOverheadCameraEnabled())
     {
         if (!m_pendingFov
-            && player->getEndFov() != m_defaultTemplate->getZoomFactors()[m_currentZoom])
+            && player->getEndFov() != fovTarget)
         {
-            player->setFov(m_defaultTemplate->getZoomFactors()[m_currentZoom], 0.0f);
+            player->setFov(fovTarget, 0.0f);
         }
 
         const int lod = getZoomLod();
@@ -244,6 +257,11 @@ void DefaultZoomComp::reset()
 
     m_currentZoom = 0;
     player->setFov(m_defaultTemplate->getZoomFactors()[0], m_defaultTemplate->getZoomDelay());
+#if !DEDICATED
+    // [CHOSEN, not recovered] OpenBF2 PiP scope prototype: the lens ends with the zoom.
+    if (is1P())
+        pipScopeOnZoomChange(false, std::string());
+#endif
     if (m_defaultTemplate->getZoomLod() > 0)
         setZoomLod(0);
     if (is1P())
@@ -313,6 +331,14 @@ void DefaultZoomComp::setZoomLod(int lod)
 {
     if (lod != 0 && !is1P())
         return;
+#if !DEDICATED
+    // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (Game/Main/PipScopeLink.h), not in
+    // retail (BF2.exe 0x606980 has no such test): a pipScopeWeapons entry with /lod0 keeps the
+    // local weapon's 3D model instead of its zoom LOD (a 2D overlay would cover the lens). Weapons
+    // whose zoom LOD is a 3D scope (the F2000) keep it. Issue discussion still pending.
+    if (lod != 0 && pipScopeForcesLod0())
+        return;
+#endif
 
     void* const geometry = object_detail::LayoutAccess::geometry(
         static_cast<IObject*>(firearm()));
@@ -372,6 +398,13 @@ void DefaultZoomComp::changeZoom(int camera, bool immediate)
     }
 
     m_currentZoom = camera;
+#if !DEDICATED
+    // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (Game/Main/PipScopeLink.h): report the
+    // local weapon's zoom change before its zoom LOD is chosen. Not in retail (PE 0x606C20).
+    if (is1P())
+        pipScopeOnZoomChange(camera != 0,
+                             static_cast<IObject*>(firearm())->getTemplate()->getName());
+#endif
     if (m_defaultTemplate->getZoomLod() > 0)
     {
         if (camera != 0)

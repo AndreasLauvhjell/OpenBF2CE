@@ -26,11 +26,15 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"                // +0x3C armor
 #include "../Objects/Game/TargetObject.h"                  // designated-target player id (+0x14C)
+#include "../Objects/Game/HelmetDrop.h"                    // [CHOSEN, not recovered] armHeadKillHelmetDrop
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/Projectiles/GenericProjectile.h"      // typed IProjectileObject -> only implementor
 #include "../Objects/Base/SimpleObjectTemplate.h"          // [CHOSEN, not recovered] the projectile's material
 #include "../../Core/System.h"                             // [CHOSEN, not recovered] WorldPref::getWorldTime
 #include "../Python/PythonHost.h"                         // buildArgs, pythonHost()->handleEvent
+#include "../../Core/TempBotReactLog.h"                    // [TEMP] BF2_LOG_BOTREACT
+#include "../../Core/SimulationTickRate.h"                 // [TEMP]
+#include "../../Core/System.h"                             // [TEMP] WorldPref::getTickCount
 #include "../Python/PyRef.h"
 #include "../../Math/Mat4.h"                              // calcLookAtMatrix
 #include "../../Scene/Object/PlayerManager.h"             // playerManager
@@ -39,6 +43,9 @@
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
+#if DEDICATED
+#include "../Main/ServerStatusFeed.h"                     // [CHOSEN, not recovered] status screen kill feed
+#endif
 
 namespace dice {
 namespace hfe {
@@ -72,6 +79,25 @@ IPlayerControlObject* findPco(IObject* start)
             return static_cast<IPlayerControlObject*>(p);
     return 0;
 }
+
+#if DEDICATED
+// [CHOSEN, not recovered] Adds the kill the clients are about to be told about to the dedicated
+// server's status screen (Game/Main/ServerStatusFeed.h). credited is the weapon, or the vehicle on a
+// vehicle kill, whose template name the line shows. metres is the shot distance (negative: none);
+// material is the killing hit's surface material; the headshot test is the one the kill record and the
+// client kill feed use (isHeadMaterial, Game/Common/HeadMaterial.h).
+void reportKillToStatusFeed(IPlayer* attacker, IPlayer* victim, IObject* credited, bool teamKill,
+                            float metres, int material)
+{
+    const bool headshot = isHeadMaterial(static_cast<unsigned short>(material));
+    const IObjectTemplate* const creditedTemplate = credited ? credited->getTemplate() : 0;
+    status_feed::addKill(attacker ? attacker->getName() : std::string(),
+                         attacker ? attacker->getTeam() : 0,
+                         victim->getName(), victim->getTeam(),
+                         creditedTemplate ? creditedTemplate->getName() : std::string(),
+                         teamKill, metres, headshot);
+}
+#endif
 
 // Typed laser-assist access without a partial projectile-interface vtable.
 // Reads the designated target and its replicated designating-player ID.
@@ -574,6 +600,11 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
     {
         std::map<int, IPlayerControlObject*>* pcos = pco->getPcos();              // +0x60
         IPlayer* occupant = pco->getOccupingPlayer();                             // +0x10
+        // [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: a bot damaged an enemy soldier. Read only.
+        // [RETIRE-WHEN: bot-aim-tickrate-verified]
+        if (soldier && occupant && attacker && damage > 0.0f && attacker->getIsAIPlayer()
+            && attacker->getTeam() != occupant->getTeam() && tempbotreact::enabled())
+            tempbotreact::hit(attacker->getId(), WorldPref::getTickCount(), tickrate::ticksPerSecond());
         if (occupant)
         {
             if (*g_showDamageIndicatorForAll || soldier)
@@ -819,12 +850,27 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
                 else if (IObject* const wreck = destroyedVehicleOf(victim))
                     sendKillVehicleFor(data, wreck);
             }
+#if DEDICATED
+            // [CHOSEN, not recovered] the same kill on the dedicated server's status screen, with the shot
+            // distance of the kill feed and the kill record (negative: none).
+            {
+                Vec3 shotPosition;
+                float metres = -1.0f;
+                if (attacker)
+                    shotDistance(sourceObject, root, shotPosition, metres);   // metres unchanged when false
+                reportKillToStatusFeed(attacker, victim, (vehicle && vehicleKill) ? vehicle : weapon, teamKill,
+                                       metres, material);
+            }
+#endif
             // [CHOSEN, not recovered] openbf2.sv.killfeed.vehicleexplosion.show: the blast of a destroyed vehicle.
             if (attacker)
                 sendKillExplosionFor(data, explodingVehicleOf(sourceObject, weapon, root));
             KilledByEvent* event = new KilledByEvent(data);
             game->sendGameEventToAllConnected(event);                             // +0x94
             eventManager->postEvent(ECGameLogic, 3, &data, 0.0f);                 // raw 0x80E093A..
+            // [CHOSEN, not recovered] The notification above serves a hosting client; so does this
+            // helmet drop. It does nothing on a dedicated server.
+            armHeadKillHelmetDrop(victim, data.field04, data.lastHitDirection);
             for (std::map<IPlayer*, int>::iterator a = assists.begin(); a != assists.end(); ++a)
             {
                 IPlayer* player = a->first;

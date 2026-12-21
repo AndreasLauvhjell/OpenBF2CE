@@ -26,6 +26,7 @@
 #if !DEDICATED
 #include "../../Main/Game.h"
 #endif
+#include "../../GameServer/ServerSettings.h"          // player_limits - [CHOSEN] squad count/size
 #include "../../Objects/ICameraObject.h"             // commander-to-soldier camera query
 #include "../../Objects/IObject.h"                   // IID_IObject result / handleMessage
 #include "../../Objects/IPlayer.h"                   // getIsCommander (+0x114) / getId (+0x54)
@@ -83,8 +84,16 @@ int SquadManager::create(int teamId, const std::string& name)
     return team->createSquad(name);
 }
 
-// Creates ten named squads on each team, alternating team 1 and 2 for each name.
+// [CHOSEN, not recovered] max players: the server's squad count is openbf2.sv.squadCount
+// (retail 9, so ten squads with "Unassigned").
 SquadManager::SquadManager()
+    : SquadManager(player_limits::squadCount())
+{
+}
+
+// Creates ten named squads on each team, alternating team 1 and 2 for each name.
+// [CHOSEN, not recovered] squadCount + 1 of them (retail: always ten).
+SquadManager::SquadManager(int squadCount)
     : m_refCount(1)                                     // +0x04
     , m_firstCommanderSelectDelay(15.0f)                // +0x14
     , m_commanderSelectDelay(10.0f)                     // +0x18
@@ -93,7 +102,7 @@ SquadManager::SquadManager()
     , m_orderMarker2(0)                                 // +0x24
 {
     // Create ten identically named squads for each team, pairing team 1 then team 2.
-    for (int i = 0; i <= 9; ++i)                        // ELF: v1 = 9 .. -1
+    for (int i = 0; i <= squadCount; ++i)               // ELF: v1 = 9 .. -1 (retail squadCount 9)
     {
         const std::string name(kSquadNames[i]);
         create(1, name);                                // team 1
@@ -122,8 +131,12 @@ extern IBase* spawnManager;
 
 void SquadManager::reAddDynamicSpawnGroups()
 {
-    for (int i = 0; i <= 9; ++i)
+    // [CHOSEN, not recovered] max players: squads 10 and up exist only when the manager was built
+    // with more (openbf2.sv.squadCount, or the client's maximum); retail walks exactly 0..9.
+    for (int i = 0; i <= player_limits::MaxSquadCount; ++i)
     {
+        if (i > player_limits::RetailSquadCount && !getSquad(1, i))
+            break;
         for (int team = 1; team <= 2; ++team)
         {
             Squad* const squad = getSquad(team, i);
@@ -298,7 +311,8 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
         return false;
     }
 
-    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5)
+    // [CHOSEN, not recovered] squad size openbf2.sv.squadSize (retail `> 5`, i.e. 6 members).
+    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) >= player_limits::squadSize())
     {
         if (playerId == 255)
             eventManager->postEvent(ECHud, 11, &squadId, 0.0f);
@@ -344,8 +358,12 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
 // second privacy query on the true branch.
 void SquadManager::sendSquadManagerState(int connectionId)
 {
-    for (int squadId = 0; squadId < 10; ++squadId)
+    for (int squadId = 0; squadId <= player_limits::MaxSquadCount; ++squadId)   // retail < 10
     {
+        // [CHOSEN, not recovered] max players: stop after the squads this manager has (see
+        // reAddDynamicSpawnGroups); retail always has exactly ten.
+        if (squadId > player_limits::RetailSquadCount && !getSquad(1, squadId))
+            break;
         Squad* const team1Squad = getSquad(1, squadId);
         if (team1Squad->getSquadName() != kSquadNames[squadId])
             game->sendGameEvent(connectionId, new ChangeSquadNameEvent(

@@ -13,12 +13,15 @@
 #include "../GenericProjectile.h"
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
+#include "../../Game/PortholeSeat.h"   // [CHOSEN, not recovered] porthole seats
 #include "../../Game/Soldier.h"
+#include "../../IPlayer.h"
 #include "../../../IGameLogic.h"
 #include "../../../Main/PendingHitEffects.h"         // [CHOSEN, not recovered] openbf2.effects.bloodSync
 #include "../../GameLogicComp/IArmorGLComp.h"        // the hit's bone and direction for a held flinch
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
+#include "../../../../Core/TempPortholeLog.h"        // [TEMP] porthole-seats-tested
 #include "../../../../Core/System.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Physics/Material.h"
@@ -146,6 +149,46 @@ bool DefaultCollisionComp::handleCollision(IObject* target, const Vec3& velocity
                                            CollisionFaceInfo* face1, CollisionFaceInfo* face2)
 {
     IObject* const projectile = m_initObject;
+
+    // [TEMP] Porthole log: what a porthole occupant's shots hit. [RETIRE-WHEN: porthole-seats-tested]
+    if (target && tempporthole::enabled() && gameLogic->isServer())
+    {
+        GenericProjectile* const shot = static_cast<GenericProjectile*>(projectile);
+        IObject* const shooter = shot->getLauncherVehicle();
+        IPlayer* const player = shot->getPlayer();
+        tempporthole::Stay* const stay = player && isPortholeOccupant(shooter)
+            ? tempporthole::stay(true, player->getId()) : 0;
+        if (stay)
+        {
+            if (target->getTemplate()->getClassID() == CID_SoldierTemplate)
+            {
+                if (static_cast<Soldier*>(target)->getTeam() == player->getTeam())
+                    ++stay->friendlyHits;
+                else
+                    ++stay->enemyHits;
+            }
+            else
+            {
+                ++stay->otherHits;
+                if (getRootParent(shooter) == getRootParent(target))
+                {
+                    ++stay->ownVehicleHits;
+                    tempporthole::line("own vehicle hit p%d %s after=%.3f s", player->getId(),
+                                       target->getTemplate()->getName().c_str(),
+                                       static_cast<double>(WorldPref::getWorldTime()
+                                                           - shot->getWorldLaunchTime()));
+                }
+            }
+        }
+    }
+
+    // [CHOSEN, not recovered] The hull protects a porthole occupant, from its own shots too.
+    if (isPortholeOccupant(target))
+    {
+        tempporthole::line("occupant protected from %s",         // [TEMP] porthole log
+                           projectile->getTemplate()->getName().c_str());
+        return false;
+    }
 
     if (target)
     {

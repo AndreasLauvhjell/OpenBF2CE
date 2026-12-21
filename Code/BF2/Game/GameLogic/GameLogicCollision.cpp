@@ -56,6 +56,7 @@
 #include "../GameServer/NetTuning.h"                       // openbf2.sv.hitConfirmDetails
 #include "../Common/OpenBF2Channel.h"                      // [CHOSEN, not recovered] hit details to the shooter
 #include "../../IO/Network/INetworkable.h"                 // the victim's networkable id
+#include "../../Core/TempGunnerHitLog.h"                   // [TEMP] gunner hitbox log
 
 namespace dice {
 namespace hfe {
@@ -965,6 +966,12 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
             const float damage =
                 materials()->getDamageMod(materialA, materialB) * (angleTerm * baseDamage);  // +0x58
 
+            // [TEMP] [CHOSEN, not recovered] gunner hitbox log: damage on a seated soldier or on
+            // the vehicle he sits in. [RETIRE-WHEN: gunner-hitbox-diagnosed]
+            IObject* const tempGunnerSeated = tempgunnerhit::on()
+                ? tempgunnerhit::seatedSoldierOnVehicleNear(hitObject, contact, contact) : 0;
+            const float tempGunnerHpBefore = tempGunnerSeated ? armor->getHitPoints() : 0.0f;
+
             if (damage > 0.0099999998f)
             {
                 // Retail evaluates these in the reverse of the parameter order, innermost first.
@@ -980,6 +987,28 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                                                 projectile, team, launcherWeapon, launcherVehicle,
                                                 startPos, unitVelocity, materialB,
                                                 true, canTK, false);                     // +0xE4
+            }
+
+            if (tempGunnerSeated)                                        // [TEMP] gunner hitbox log
+            {
+                IPlayer* const tempOwner = gp->getPlayer();
+                const float tempHpAfter = armor->getHitPoints();
+                tempgunnerhit::write(
+                    "sv damage tick=%u proj=%u projName=%s owner=%d hitObject=%s hitObjectId=%u "
+                    "isSeatedSoldier=%d armorObject=%s matA=%d matB=%d collisionType=%d "
+                    "base=%.2f angleTerm=%.3f impactCos=%.3f matMod=%.3f damage=%.2f applied=%d "
+                    "damaged=%d hpBefore=%.1f hpAfter=%.1f maxHp=%.1f invulnerable=%d bone=%d "
+                    "contact=%.3f,%.3f,%.3f seated=%u",
+                    static_cast<unsigned int>(WorldPref::getTickCount()), projectile->getObjectId(),
+                    tempgunnerhit::name(projectile), tempOwner ? tempOwner->getId() : -1,
+                    tempgunnerhit::name(hitObject), hitObject->getObjectId(),
+                    tempgunnerhit::isSeatedSoldier(hitObject) ? 1 : 0,
+                    tempgunnerhit::name(armor->getObject()), materialA, materialB, collisionType,
+                    baseDamage, angleTerm, impactCos, materials()->getDamageMod(materialA, materialB),
+                    damage, damage > 0.0099999998f ? 1 : 0, damaged ? 1 : 0, tempGunnerHpBefore,
+                    tempHpAfter, armor->getMaxHitPoints(), armor->isInvunerable() ? 1 : 0,
+                    armor->getLastHitBoneIndex(), contact.x, contact.y, contact.z,
+                    tempGunnerSeated->getObjectId());
             }
         }
 
@@ -1027,10 +1056,12 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
     // [CHOSEN, not recovered] Kill feed shot flags (GameLogicDamage.h): the results, discarded by retail, say
     // whether the round went on. A penetration counts as a wallbang only through an object without armor that
     // is not water (Linux ia32 0x080DD22E / 0x080DD275 call the two slots; both return bool).
+    bool bounced = false;
     if (collisionType)
     {
-        if (collisionType == 1
-            && gp->ricochet(collisionOffset, velocity, normal, 1.0f - ricochetFraction))   // +0xEC
+        if (collisionType == 1)
+            bounced = gp->ricochet(collisionOffset, velocity, normal, 1.0f - ricochetFraction);    // +0xEC
+        if (bounced)
             noteProjectileRicochet(projectile);
     }
     else

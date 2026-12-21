@@ -8,6 +8,7 @@
 
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
+#include "../Main/TempSpinFixLog.h"   // [TEMP] spin fix log
 #include "../AIBot/BotNavigation.h"
 #include "../AIBot/SquadManager.h"
 #include "../AIKnowledge/IPIMobile.h"
@@ -248,6 +249,13 @@ int BAPAMoveToFinding::withinDistance()
     const Vec3& goal = m_coordinate;
     if (!reachedAboveOrBelow(position, goal))
         return 0;
+    static unsigned int tempHits = 0;   // [TEMP] spin fix log
+    if (tempspinfix::file() && tempspinfix::count(tempHits))
+        tempspinfix::write("rule=arrive statement=MoveToFinding bot=%s team=%d pos=%.2f/%.2f/%.2f goal=%.2f/%.2f/%.2f "
+                           "dist3d=%.2f sprint=%d hit=%u",
+                           static_cast<BotMain*>(m_bot)->getName().c_str(), m_bot->getSide(), position.x,
+                           position.y, position.z, goal.x, goal.y, goal.z, std::sqrt(d),
+                           getIsSprinting() ? 1 : 0, tempHits);
     return 1;
 }
 

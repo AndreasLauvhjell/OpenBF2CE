@@ -21,6 +21,9 @@
 #include "../GeometryPartAccess.h"                // named geometry operations (non-MSVC)
 #include "../ObjectLayoutAccess.h"                // m_geometry (+0x38) - updateGeometry's gate
 #include <cstdlib>                                // the shipped aborts
+#if !DEDICATED
+#include "../Fx/DroppedGear.h"                    // releaseKitGhost
+#endif
 #include <set>                                    // updateUnlockStatus' two working sets
 #if defined(_MSC_VER)
 #include <intrin.h>                               // retail Win32 missing-template breakpoint
@@ -220,6 +223,10 @@ Kit::Kit(const KitTemplate* objectTemplate)
 // BF2.exe 0x00597690; dedicated PE 0x0055F440; ELF D0 0x081876A0.
 Kit::~Kit()
 {
+#if !DEDICATED
+    releaseKitGhost(object_detail::LayoutAccess::objectId(this));        // [CHOSEN, not recovered] the kit is gone
+    forgetKitGear(object_detail::LayoutAccess::objectId(this));
+#endif
 }
 
 // Builds part ownership and replacement maps, then a disabled recycle-bin child and the initial unlock selection.
@@ -387,8 +394,16 @@ void Kit::handlePickup(IPlayer* player, IObject* obj)
 {
     if (getParent())
         std::abort();                                                       // as shipped
+#if !DEDICATED
+    // [CHOSEN, not recovered] Whoever takes the kit takes its look from the dead body too.
+    releaseKitGhost(object_detail::LayoutAccess::objectId(this));
+#endif
     if (obj->getTemplate()->getClassID() != CID_SoldierTemplate)
         return;
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.drop.removeOnKitTake: the gear beside the body goes with the kit.
+    takeKitGear(object_detail::LayoutAccess::objectId(this));
+#endif
 
     if (m_chosenUnlockLevel == -1 && player)
     {
@@ -554,6 +569,10 @@ void Kit::initNetworkableComp()
 // carries holds for recycled kits too.
 void Kit::disableCachedObject()
 {
+#if !DEDICATED
+    releaseKitGhost(object_detail::LayoutAccess::objectId(this));        // [CHOSEN, not recovered] the kit is gone
+    forgetKitGear(object_detail::LayoutAccess::objectId(this));
+#endif
     m_chosenUnlockLevel = -1;
     const KitTemplate* const objectTemplate = m_kitTemplate;                 // +0x184
     m_currentAbility = (objectTemplate->m_abilityRestoreRate != -1.0f) ? 1.0f : -1.0f;

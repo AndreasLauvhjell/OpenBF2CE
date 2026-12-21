@@ -4,6 +4,7 @@
 
 #include "DeviationComp.h"
 #include "../../../../Core/RandomSample.h"
+#include "../RecoilDeviationComponents/DefaultRecoilDeviationComp.h"   // [CHOSEN] visible deviation
 
 #include <string>
 
@@ -117,6 +118,17 @@ void DeviationComp::postFire(WeaponFireEvent& event)
                 // Client PE 0x0062386D..0x0062387E likewise multiplies by 0.1f.
                 deviation = (100.0f - serverSettings->getCoopBotDifficulty()) * 0.1f;
 #endif
+        }
+    }
+
+    // [CHOSEN, not recovered] Visible deviation: the bullet goes where the weapon points. Pellet
+    // patterns stay (dummy projectiles). The fire term below still grows; it becomes the kick.
+    if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+    {
+        if (!event.dummyProjectile)
+        {
+            visible->noteShot();
+            deviation *= visible->getSpreadShare();   // openbf2.sv.deviation.ratio 1 = no cone
         }
     }
 

@@ -4,18 +4,24 @@
 
 #include "SoldierBasedRecoilComp.h"
 #include "../../../../Platform/X87Compat.h"
+#include "../RecoilDeviationComponents/DefaultRecoilDeviationComp.h"   // [CHOSEN] visible deviation
 
 #include <cmath>
 #include <sstream>
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../../IObject.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/RandomSample.h"
 #include "../../../../Core/System.h"
 #include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] recoil graph by time
 #include "../../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
+#include "../../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
+#include "../../IPlayer.h"                         // [TEMP] the log's human occupant
+#include "../../../Main/Game.h"                    // [TEMP] isDedicated() for the log
+#include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // [TEMP]
 #include "../../../IGame.h"
 #include "../../../../IO/Stream/IStream.h"
 
@@ -91,6 +97,24 @@ float sampleDistribution(const RandomDistribution& distribution, Random& random)
         result = -result;
 #endif
     return result;
+}
+
+// [TEMP] [CHOSEN, not recovered] One BF2_LOG_RECOILKICK line for a human holder of the weapon.
+// [RETIRE-WHEN: recoil-first-frame-verified]
+void traceRecoil(IObject* weapon, unsigned int startTick, bool restored, float force, float pitch)
+{
+    if (pitch == 0.0f || !recoil_settings::aimReadActive() || !temprecoilkick::enabled())
+        return;
+    IObject* const holder = weapon->getParent();
+    if (!holder)
+        return;
+    IPlayerControlObject* const pco =
+        static_cast<IPlayerControlObject*>(holder->queryInterface(IID_IPlayerControlObject));
+    IPlayer* const player = pco ? pco->getOccupingPlayer() : 0;
+    if (!player || player->getIsAIPlayer())
+        return;
+    temprecoilkick::line(isDedicated(), WorldPref::getTickCount(), restored,
+                         WorldPref::getTickCount() - static_cast<int>(startTick), force, pitch);
 }
 
 } // anonymous namespace
@@ -186,7 +210,15 @@ float SoldierBasedRecoilComp::getPitchRecoil()
 
 float SoldierBasedRecoilComp::getYawRecoil()
 {
-    return getRecoil(m_yawRecoil);
+    float yaw = getRecoil(m_yawRecoil);
+    // [CHOSEN, not recovered] Visible deviation: the sideways kick of the last tick's shots, for the
+    // aim read only.
+    if (recoil_settings::aimReadActive())
+    {
+        if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+            yaw += visible->getAimKick(static_cast<unsigned int>(WorldPref::getTickCount()));
+    }
+    return yaw;
 }
 
 unsigned int SoldierBasedRecoilComp::tickAtRetailIndex(int index) const
@@ -250,6 +282,7 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
     const bool kickRestored = recoil_settings::firstFrameKickRestored();
     if (kickRestored && static_cast<unsigned int>(WorldPref::getTickCount()) == startTick)
         return 0.0f;
+    const bool tracePitch = recoil == m_pitchRecoil;                     // [TEMP]
 
     // [CHOSEN, not recovered] The recoil graph (recoil.recoilGraph*) is content tuned in 30 Hz ticks:
     // one sample per tick, each an increment to the view angle, restarted by every shot (only the newest
@@ -280,6 +313,8 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
             sample += graph[graph.size() - 1u];
         const float scaled = static_cast<GenericFireArm*>(m_initObject)->getDevMod()
                            * (recoil * sample * tickrate::retailTickScale());
+        if (tracePitch)                                                  // [TEMP]
+            traceRecoil(m_initObject, startTick, kickRestored, recoil, scaled);
         return scaled;
     }
 
@@ -308,7 +343,10 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
     return bf2x87::mul(bf2x87::wide(static_cast<GenericFireArm*>(m_initObject)->getDevMod()),
                        bf2x87::wide(graphedRecoil));
 #else
-    return static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
+    const float result = static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
+    if (tracePitch)                                                      // [TEMP] (not traced on the native dedicated arm)
+        traceRecoil(m_initObject, startTick, kickRestored, recoil, result);
+    return result;
 #endif
 }
 
@@ -333,6 +371,21 @@ void SoldierBasedRecoilComp::postFire(WeaponFireEvent& event)
             m_currentRecoilIndex = 0;
         m_recoilTicks[m_currentRecoilIndex] =
             static_cast<unsigned int>(WorldPref::getTickCount());
+    }
+    // [CHOSEN, not recovered] Visible deviation: this shot's sideways kick. Its own generator, seeded
+    // like the retail one by the input index, so server and client draw the same value and the retail
+    // pitch and yaw samples do not change.
+    if (soldierObject)
+    {
+        if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+        {
+            Random random;
+            random.m_seed = (static_cast<unsigned int>(game->getCurrentInputIndex()) * 31u
+                             + static_cast<unsigned int>(event.projectileIndex)) ^ 0x5A17u;
+            (void)random.getRaw();
+            visible->addShotKick(static_cast<unsigned int>(WorldPref::getTickCount()),
+                                 randomUnit(random));
+        }
     }
     // BF2.exe 0x609318..0x609690 (ledger N2 17b) gives the local occupant's Falcon a "RecoilPunch"
     // here; it needs a device (archived, Code/Archive/NovintFalcon).
@@ -384,7 +437,11 @@ bool SoldierBasedRecoilComp::getHasRandomRecoilForce() const
 
 float SoldierBasedRecoilComp::getRecoilForceModifier() const
 {
-    return m_zoomed ? m_soldierTemplate->getZoomModifier() : 1.0f;
+    const float modifier = m_zoomed ? m_soldierTemplate->getZoomModifier() : 1.0f;
+    // [CHOSEN, not recovered] bipod deploy: a deployed weapon kicks less.
+    if (IWeaponBipodComp* const bipod = findDeployedBipodComp(m_initObject))
+        return modifier * bipod->getRecoilModifier();
+    return modifier;
 }
 
 SoldierBasedRecoilCompTemplate::SoldierBasedRecoilCompTemplate()

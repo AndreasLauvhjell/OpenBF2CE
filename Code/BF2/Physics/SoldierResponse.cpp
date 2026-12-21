@@ -17,6 +17,12 @@
 #include "../Game/Objects/ICameraObject.h"             // openbf2.flyBy.fromHead
 #include "FlyBySettings.h"                             // [CHOSEN, not recovered] openbf2.(sv.)flyBy.*
 #endif
+// [TEMP] gunner hitbox log: client and server (outside the fly-by client block).
+#include "../Core/TempGunnerHitLog.h"                  // [TEMP] gunner hitbox log
+#include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // [TEMP] gunner hitbox log: seat id
+#include "../Game/Objects/IPlayerControlObjectTemplate.h"     // [TEMP] gunner hitbox log: seat arc limits
+#include "../Core/System.h"                            // [TEMP] gunner hitbox log: WorldPref::getTickCount
+#include "../Game/Objects/IObjectTemplate.h"           // [TEMP] gunner hitbox log: template names
 #include "../Core/Debug.h"                            // getSoldierHeight's attested line 597
 #include "../Core/SmartItf.h"                         // existing hfe::classManager declaration
 #include "../Core/Ids.h"
@@ -297,6 +303,249 @@ bool clientFlyBy(Soldier* soldier, const Vec3& start, const Vec3& end,
     return enters && !(local && repeatsRecentFlyBy(soldier, start, end));
 }
 #endif
+
+// [TEMP] [CHOSEN, not recovered] gunner hitbox log: one "soldier" line per skeleton test against a
+// seated soldier. result: -1 no skeleton, 0 miss, 1 hit. frame = the transform the test used
+// (rewound on the server, drawn with bloodSync on the client). [RETIRE-WHEN: gunner-hitbox-diagnosed]
+// [TEMP] [CHOSEN, not recovered] Gunner hitbox log "geom" line, once per projectile and seated
+// soldier: where the shooter is in the vehicle's frame, which seat, and the angles of the seat's
+// rotational bundles (turret, cupola, gun mount). [RETIRE-WHEN: gunner-hitbox-diagnosed]
+void tempGunnerAppendAngles(char* text, size_t size, IObject* object, const Mat4& rootFrame, int& count)
+{
+    for (IObject* child = object; child && count < 6; child = child->getSibling())
+    {
+        if (child->getTemplate()
+            && child->getTemplate()->getClassID() == CID_RotationalBundleTemplate)
+        {
+            float yaw = 0.0f, pitch = 0.0f;
+            tempgunnerhit::relativeAngles(child->getAbsoluteTransformation(), rootFrame, yaw, pitch);
+            const size_t used = std::strlen(text);
+            if (used + 1 < size)
+                std::snprintf(text + used, size - used, "%s%s:%.1f/%.1f", count ? "," : "",
+                              tempgunnerhit::name(child), yaw, pitch);
+            ++count;
+        }
+        tempGunnerAppendAngles(text, size, child->getChild(), rootFrame, count);
+    }
+}
+
+float tempGunnerLength(const Vec3& v)
+{
+    return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+}
+
+void tempGunnerGeom(IObject* soldierObject, IObject* projectileObject, IPlayer* owner,
+                    const Vec3& start, const Vec3& end)
+{
+    const bool server = gameLogic && gameLogic->isServer();
+    static std::map<unsigned int, unsigned int> lastProjectile[2];
+    const unsigned int projectileId = projectileObject ? projectileObject->getObjectId() : 0u;
+    unsigned int& last = lastProjectile[server ? 1 : 0][soldierObject->getObjectId()];
+    if (last == projectileId)
+        return;
+    last = projectileId;
+
+    IObject* root = soldierObject;
+    while (root->getParent())
+        root = root->getParent();
+    const Mat4& rootFrame = root->getAbsoluteTransformation();
+    const Mat4& soldierFrame = soldierObject->getAbsoluteTransformation();
+
+    // The seat: the nearest PlayerControlObject above the soldier.
+    IObject* seat = 0;
+    int pcoId = -1;
+    float arcLeft = 0.0f, arcRight = 0.0f;
+    for (IObject* up = soldierObject->getParent(); up; up = up->getParent())
+        if (up->getTemplate() && up->getTemplate()->getClassID() == CID_PlayerControlObjectTemplate)
+        {
+            seat = up;
+            if (IPlayerControlObject* const pco = static_cast<IPlayerControlObject*>(
+                    up->queryInterface(IID_IPlayerControlObject)))
+                pcoId = pco->getPcoId();
+            if (const IPlayerControlObjectTemplate* const seatTemplate =
+                    static_cast<const IPlayerControlObjectTemplate*>(
+                        up->getTemplate()->queryInterface(IID_IPlayerControlObjectTemplate)))
+            {
+                arcLeft = seatTemplate->getSeatLeftRotationLimit();
+                arcRight = seatTemplate->getSeatRightRotationLimit();
+            }
+            break;
+        }
+
+    // The incoming bullet: unit direction of travel in the world, and the direction it came FROM
+    // in the vehicle's and the soldier's frame (bearing 0 = front, +90 = right; elevation up +).
+    Vec3 travel = {end.x - start.x, end.y - start.y, end.z - start.z};
+    const float travelLength = std::sqrt(travel.x * travel.x + travel.y * travel.y + travel.z * travel.z);
+    if (travelLength > 0.0f)
+    {
+        travel.x /= travelLength;
+        travel.y /= travelLength;
+        travel.z /= travelLength;
+    }
+    float fromVehicleBearing = 0.0f, fromVehicleElevation = 0.0f;
+    float fromSoldierBearing = 0.0f, fromSoldierElevation = 0.0f;
+    {
+        Mat4 reverse = Mat4::getIdentity();
+        reverse.m[8] = -travel.x;
+        reverse.m[9] = -travel.y;
+        reverse.m[10] = -travel.z;
+        tempgunnerhit::relativeAngles(reverse, rootFrame, fromVehicleBearing, fromVehicleElevation);
+        tempgunnerhit::relativeAngles(reverse, soldierFrame, fromSoldierBearing, fromSoldierElevation);
+    }
+
+    // Rotational bundles: the soldier's ancestors below the root, then the seat's subtree.
+    char angles[512] = "";
+    int count = 0;
+    for (IObject* up = soldierObject->getParent(); up && up != root && count < 6; up = up->getParent())
+        if (up->getTemplate() && up->getTemplate()->getClassID() == CID_RotationalBundleTemplate)
+        {
+            float yaw = 0.0f, pitch = 0.0f;
+            tempgunnerhit::relativeAngles(up->getAbsoluteTransformation(), rootFrame, yaw, pitch);
+            const size_t used = std::strlen(angles);
+            std::snprintf(angles + used, sizeof(angles) - used, "%s^%s:%.1f/%.1f", count ? "," : "",
+                          tempgunnerhit::name(up), yaw, pitch);
+            ++count;
+        }
+    if (seat)
+        tempGunnerAppendAngles(angles, sizeof(angles), seat->getChild(), rootFrame, count);
+
+    Vec3 shooter = {0.0f, 0.0f, 0.0f};
+    int haveShooter = 0;
+    if (owner && owner->getVehicle())
+    {
+        shooter = owner->getVehicle()->getAbsolutePosition();
+        haveShooter = 1;
+    }
+    const Vec3 inVehicle = tempgunnerhit::toLocal(rootFrame, shooter);
+    const Vec3 inSoldier = tempgunnerhit::toLocal(soldierFrame, shooter);
+    float soldierYaw = 0.0f, soldierPitch = 0.0f;
+    tempgunnerhit::relativeAngles(soldierFrame, rootFrame, soldierYaw, soldierPitch);
+    const float distance = std::sqrt(inVehicle.x * inVehicle.x + inVehicle.y * inVehicle.y
+                                     + inVehicle.z * inVehicle.z);
+
+    // Movement: the vehicle root's speed and turn rate, the turret's (first rotational ancestor)
+    // turn rate, the shooter's own speed, and how far the rewind moved the vehicle root.
+    const int tick = WorldPref::getTickCount();
+    Vec3 vehicleVelocity = {0.0f, 0.0f, 0.0f};
+    float rewindCm = -1.0f;
+    float latency = 0.0f;
+    if (LatencyCompensation::m_isEnabled && owner)
+        latency = LatencyCompensation::getLatency(owner);
+    if (IPhysicsNode* const rootNode = static_cast<IPhysicsNode*>(L::physicsNode(root)))
+    {
+        vehicleVelocity = rootNode->getPositionalSpeed();
+        const Mat4 rewound = rootNode->getLatencyCompensatedTransformation(latency, 0);
+        const float dx = rewound.m[12] - rootFrame.m[12];
+        const float dy = rewound.m[13] - rootFrame.m[13];
+        const float dz = rewound.m[14] - rootFrame.m[14];
+        rewindCm = 100.0f * std::sqrt(dx * dx + dy * dy + dz * dz);
+    }
+    const float vehicleYawRate = tempgunnerhit::yawRate(server, root->getObjectId(),
+                                                   tempgunnerhit::yawDegrees(rootFrame), tick,
+                                                   tickrate::tickSeconds());
+    float turretYawRate = -999.0f;
+    for (IObject* up = soldierObject->getParent(); up && up != root; up = up->getParent())
+        if (up->getTemplate() && up->getTemplate()->getClassID() == CID_RotationalBundleTemplate)
+        {
+            turretYawRate = tempgunnerhit::yawRate(server, up->getObjectId(),
+                                                   tempgunnerhit::yawDegrees(up->getAbsoluteTransformation()),
+                                                   tick, tickrate::tickSeconds());
+            break;
+        }
+    Vec3 shooterVelocity = {0.0f, 0.0f, 0.0f};
+    int shooterInVehicle = -1;
+    if (owner && owner->getVehicle())
+    {
+        IObject* const shooterObject = owner->getVehicle();
+        IObject* shooterRoot = shooterObject;
+        while (shooterRoot->getParent())
+            shooterRoot = shooterRoot->getParent();
+        shooterInVehicle = (shooterRoot != shooterObject
+                            || !shooterObject->getTemplate()
+                            || shooterObject->getTemplate()->getClassID() != CID_SoldierTemplate) ? 1 : 0;
+        if (IPhysicsNode* const shooterNode = static_cast<IPhysicsNode*>(L::physicsNode(shooterRoot)))
+            shooterVelocity = shooterNode->getPositionalSpeed();
+    }
+    const Vec3 relative = {vehicleVelocity.x - shooterVelocity.x, vehicleVelocity.y - shooterVelocity.y,
+                           vehicleVelocity.z - shooterVelocity.z};
+    tempgunnerhit::write(
+        "%s move tick=%d proj=%u soldier=%u vehicle=%s vehiclePos=%.3f,%.3f,%.3f "
+        "vehicleVel=%.3f,%.3f,%.3f vehicleSpeed=%.3f moving=%d vehicleYawRate=%.1f turretYawRate=%.1f "
+        "rotSpeed=%.3f,%.3f,%.3f shooterInVehicle=%d shooterSpeed=%.3f relativeSpeed=%.3f latency=%.3f "
+        "rewindCm=%.1f",
+        tempgunnerhit::side(server), tick, projectileId, soldierObject->getObjectId(),
+        tempgunnerhit::name(root), rootFrame.m[12], rootFrame.m[13], rootFrame.m[14],
+        vehicleVelocity.x, vehicleVelocity.y, vehicleVelocity.z, tempGunnerLength(vehicleVelocity),
+        tempGunnerLength(vehicleVelocity) > 0.05f ? 1 : 0, vehicleYawRate, turretYawRate,
+        L::physicsNode(root) ? static_cast<IPhysicsNode*>(L::physicsNode(root))->getRotationalSpeed().x : 0.0f,
+        L::physicsNode(root) ? static_cast<IPhysicsNode*>(L::physicsNode(root))->getRotationalSpeed().y : 0.0f,
+        L::physicsNode(root) ? static_cast<IPhysicsNode*>(L::physicsNode(root))->getRotationalSpeed().z : 0.0f,
+        shooterInVehicle, tempGunnerLength(shooterVelocity), tempGunnerLength(relative), latency,
+        rewindCm);
+    tempgunnerhit::write(
+        "%s geom tick=%d proj=%u owner=%d soldier=%u seatParent=%s seatPco=%s pcoId=%d vehicle=%s "
+        "shooter=%d bearingVehicle=%.1f bearingSoldier=%.1f distance=%.2f shooterHeight=%.2f "
+        "soldierYawInVehicle=%.1f vehicleYaw=%.1f arcLeft=%.1f arcRight=%.1f "
+        "bulletDir=%.4f,%.4f,%.4f fromBearingVehicle=%.1f fromElevationVehicle=%.1f "
+        "fromBearingSoldier=%.1f fromElevationSoldier=%.1f angles=%s",
+        tempgunnerhit::side(server), WorldPref::getTickCount(), projectileId,
+        owner ? owner->getId() : -1, soldierObject->getObjectId(),
+        tempgunnerhit::name(soldierObject->getParent()), tempgunnerhit::name(seat), pcoId,
+        tempgunnerhit::name(root), haveShooter, tempgunnerhit::bearingDegrees(inVehicle),
+        tempgunnerhit::bearingDegrees(inSoldier), distance, inSoldier.y, soldierYaw,
+        tempgunnerhit::yawDegrees(rootFrame), arcLeft, arcRight, travel.x, travel.y, travel.z,
+        fromVehicleBearing, fromVehicleElevation, fromSoldierBearing, fromSoldierElevation,
+        count ? angles : "-");
+}
+
+void tempGunnerSoldier(IObject* soldierObject, IObject* projectileObject, IPlayer* owner,
+                       float latency, int stateIndex, bool drawn, const Mat4& frame,
+                       anim::Skeleton* skeleton, const Vec3& start, const Vec3& end, int result,
+                       int hitBone, int hitPart, float fraction, const Vec3& hitPosition)
+{
+    if (!tempgunnerhit::on() || !tempgunnerhit::isSeatedSoldier(soldierObject))
+        return;
+    tempGunnerGeom(soldierObject, projectileObject, owner, start, end);
+    const bool server = gameLogic && gameLogic->isServer();
+    const Vec3& live = soldierObject->getAbsolutePosition();
+    const Mat4& liveFrame = soldierObject->getAbsoluteTransformation();
+    const Vec3 origin = {frame.m[12], frame.m[13], frame.m[14]};
+    static const int kBones[3] = {47, 11, 3};
+    Vec3 bones[3] = {};
+    float boneDistance[3] = {-1.0f, -1.0f, -1.0f};
+    if (skeleton && skeleton->m_transforms)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            if (kBones[i] >= skeleton->m_boneCount)
+                continue;
+            bones[i] = tempgunnerhit::boneWorld(skeleton->m_transforms[kBones[i]], frame);
+            boneDistance[i] = tempgunnerhit::segmentPointDistance(start, end, bones[i]);
+        }
+    }
+    tempgunnerhit::write(
+        "%s soldier tick=%d proj=%u projName=%s owner=%d soldier=%u seat=%s pose=%d latency=%.3f "
+        "stateIndex=%d drawn=%d skeleton=%d result=%d bone=%d part=%d fraction=%.3f "
+        "hit=%.3f,%.3f,%.3f live=%.3f,%.3f,%.3f liveYaw=%.1f frame=%.3f,%.3f,%.3f frameYaw=%.1f "
+        "frameOffset=%.3f segStart=%.3f,%.3f,%.3f segEnd=%.3f,%.3f,%.3f segToOrigin=%.3f "
+        "head47=%.3f,%.3f,%.3f d47=%.3f chest11=%.3f,%.3f,%.3f d11=%.3f root3=%.3f,%.3f,%.3f d3=%.3f",
+        tempgunnerhit::side(server), WorldPref::getTickCount(),
+        projectileObject ? projectileObject->getObjectId() : 0u, tempgunnerhit::name(projectileObject),
+        owner ? owner->getId() : -1, soldierObject->getObjectId(),
+        tempgunnerhit::name(soldierObject->getParent()),
+        static_cast<int>(static_cast<Soldier*>(soldierObject)->getPose()), latency, stateIndex,
+        drawn ? 1 : 0, skeleton ? 1 : 0, result, hitBone, hitPart, fraction,
+        hitPosition.x, hitPosition.y, hitPosition.z, live.x, live.y, live.z,
+        tempgunnerhit::yawDegrees(liveFrame), origin.x, origin.y, origin.z,
+        tempgunnerhit::yawDegrees(frame),
+        std::sqrt((origin.x - live.x) * (origin.x - live.x) + (origin.y - live.y) * (origin.y - live.y)
+                  + (origin.z - live.z) * (origin.z - live.z)),
+        start.x, start.y, start.z, end.x, end.y, end.z,
+        tempgunnerhit::segmentPointDistance(start, end, origin),
+        bones[0].x, bones[0].y, bones[0].z, boneDistance[0],
+        bones[1].x, bones[1].y, bones[1].z, boneDistance[1],
+        bones[2].x, bones[2].y, bones[2].z, boneDistance[2]);
+}
 
 } // anonymous namespace
 
@@ -1546,6 +1795,7 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
     int stateIndex = 0;
     const Mat4* collisionTransform =
         &soldierNode->getLatencyCompensatedTransformation(latency, &stateIndex);
+    bool tempGunnerDrawn = false;                                        // [TEMP] gunner hitbox log
 #if !DEDICATED
     // [CHOSEN, not recovered] openbf2.effects.bloodSync 1 or 2
     // (Game/Main/ClientNetSettings.h, Game/Main/DrawnTransforms.h): on a pure client, the local
@@ -1558,6 +1808,7 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
         {
             collisionTransform = drawn;
             stateIndex = -1;                                  // the soldier's current pose
+            tempGunnerDrawn = true;                           // [TEMP] gunner hitbox log
         }
     }
 #endif
@@ -1573,13 +1824,26 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
     anim::Skeleton* const skeleton = static_cast<anim::Skeleton*>(
         static_cast<Soldier*>(soldierObject)->getCollisionSkeleton(stateIndex));
     if (!skeleton)
+    {
+        tempGunnerSoldier(soldierObject, projectileObject, owner, latency, stateIndex,   // [TEMP]
+                          tempGunnerDrawn, collisionTransformation, 0, start, end, -1,
+                          hitBone, hitPart, fraction, hitPosition);
         return;
+    }
 
     ++collisionStatsData->unknown10;
     if (!skeleton->checkRayVsSkeleton(
             &hitPosition, &hitNormal, &hitPart, &hitBone, &fraction,
             start, end, collisionTransformation))
+    {
+        tempGunnerSoldier(soldierObject, projectileObject, owner, latency, stateIndex,   // [TEMP]
+                          tempGunnerDrawn, collisionTransformation, skeleton, start, end, 0,
+                          hitBone, hitPart, fraction, hitPosition);
         return;
+    }
+    tempGunnerSoldier(soldierObject, projectileObject, owner, latency, stateIndex,       // [TEMP]
+                      tempGunnerDrawn, collisionTransformation, skeleton, start, end, 1,
+                      hitBone, hitPart, fraction, hitPosition);
 
     // [CHOSEN, not recovered] openbf2.sv.hitConfirmDetails: the server keeps the lag-compensated
     // transform of this hit so the hit details can carry the impact in the victim's own frame

@@ -12,6 +12,7 @@
 
 #include <climits>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
@@ -44,7 +45,7 @@ SoundTemplate::SoundTemplate()
       m_maxDistance(0.0f), m_rolloff(0.0f), m_is3d(true), m_stopType(1), m_reverbLevel(1.0f),
       m_volume(1.0f), m_pitch(1.0f), m_pan(0.5f), m_volumeEvaluator(0), m_pitchEvaluator(0),
       m_radius(0.0f), m_coneInnerAngle(360.0f), m_coneOuterAngle(360.0f), m_coneOuterVolume(1.0f),
-      m_globalEffectLevel(1.0f), m_flags(0), m_volumeGroup(0)
+      m_globalEffectLevel(1.0f), m_flags(0), m_volumeGroup(0), m_loopSeconds(0.0f)
 {
     m_position.x = m_position.y = m_position.z = 0.0f;
     m_direction.x = m_direction.y = m_direction.z = 0.0f;
@@ -300,6 +301,78 @@ SoundFile* SoundTemplate::checkSampleAvailable(int index) const
     return 0;
 }
 
+// [CHOSEN, not recovered] Exact fire rate: a looped fire sound repeats its loop block while the
+// trigger is held, so the block must last one shot of the weapon's own rate. Each sample file is
+// replaced by a variant registered as "<file>|loop<microseconds>" that reads the same file and ends
+// its loop block `seconds` after the loop start. Loops that start later than the beginning of the
+// file or last longer than kMaxShotLoopSeconds are not one shot and stay as they are.
+namespace {
+const float kMaxShotLoopSeconds = 0.25f;
+}
+
+void SoundTemplate::setLoopSeconds(float seconds)
+{
+    if (!(seconds > 0.0f) || seconds == m_loopSeconds)
+        return;
+    m_loopSeconds = seconds;
+    const unsigned int micro = (unsigned int) (seconds * 1000000.0f + 0.5f);
+    for (unsigned int i = 0; i < m_files.size(); ++i)
+    {
+        SoundFile* const current = m_files[i];
+        if (!current)
+            continue;
+        if (!current->m_loaded)
+            current->load(g_soundEngineInstance->m_sampleRate, g_soundEngineInstance->m_bits);
+        if (!current->m_loaded || current->m_loopStart != 0 || current->m_format.samplesPerSecond <= 0)
+            continue;
+        const int end = current->m_loopEnd < 0 ? current->m_numSamples : current->m_loopEnd;
+        const float loopSeconds =
+            (float) (end - current->m_loopStart) / (float) current->m_format.samplesPerSecond;
+        if (current->m_loopSeconds <= 0.0f && loopSeconds > kMaxShotLoopSeconds)
+            continue;
+
+        const std::string source = current->sourceName();
+        char suffix[32];
+        std::snprintf(suffix, sizeof(suffix), "|loop%u", micro);
+        SoundFile* const variant = g_soundEngineInstance->getOrCreateSoundFile(source + suffix);
+        if (!variant)
+            continue;
+        if (variant == current)
+        {
+            variant->release();
+            continue;
+        }
+        if (variant->m_sourceName.empty())
+        {
+            variant->m_sourceName  = source;
+            variant->m_loopSeconds = seconds;
+        }
+        variant->m_qualityMask |= current->m_qualityMask;
+        variant->m_flags2      |= current->m_flags2;
+        variant->setIsUsed();
+        variant->load(g_soundEngineInstance->m_sampleRate, g_soundEngineInstance->m_bits);
+
+        // [TEMP] [RETIRE-WHEN: fire-rate-exact-verified] One line per replaced file.
+        const char* const logSwitch = std::getenv("BF2_LOG_FIRERATE");
+        if (!logSwitch || std::string(logSwitch) != "0")
+        {
+            std::fprintf(stderr, "[TEMP firerate] sound loop %s: %.1f ms -> %.1f ms loaded=%d" "\n",
+                         source.c_str(), loopSeconds * 1000.0f, seconds * 1000.0f,
+                         variant->m_loaded ? 1 : 0);
+            std::fflush(stderr);
+        }
+
+        if (!variant->m_loaded)
+        {
+            variant->release();    // keep the original rather than a silent file
+            continue;
+        }
+        m_files[i] = variant;
+        m_fileNames[i] = variant->m_name.c_str();
+        current->release();
+    }
+}
+
 ISound* SoundTemplate::createSound()
 {
     Sound* s = new Sound(this);
@@ -387,6 +460,7 @@ void SoundTemplate::clearFiles()
             m_files[i]->release();
     std::vector<SoundFile*>().swap(m_files);
     std::vector<const char*>().swap(m_fileNames);
+    m_loopSeconds = 0.0f;    // [CHOSEN, not recovered] new files keep their own loops
 }
 
 
@@ -578,6 +652,13 @@ ISoundEvaluator* Sound::getPitchEvaluator() const
 }
 
 // the three seconds (intro, loop, outro) of the file at `index`.
+// [CHOSEN, not recovered] The loop length belongs to the template, which all sounds of it share.
+void Sound::setLoopSeconds(float seconds)
+{
+    if (m_template)
+        m_template->setLoopSeconds(seconds);
+}
+
 void* Sound::getSampleInfo(int index) const
 {
     if (m_template->getSoundFile(index))

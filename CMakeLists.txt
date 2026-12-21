@@ -244,6 +244,7 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Game/GameLogic/PlayerVOHelp.cpp" # BF2.exe client tutorial owner; placement inferred
     "${BF2_ROOT}/Math/Mat4Inverse.cpp" # client PE inverse; explicitly reused by x86 bf2_aidll below
     "${BF2_ROOT}/Game/Main/BF2Render.cpp"    # attested client-only renderer host; bootstrap recovered 2026-09-04
+    "${BF2_ROOT}/Game/Main/BF2FreeAim.cpp"    # [CHOSEN] file: boxed free aim, client only
     "${BF2_ROOT}/Menu/BetweenRoundsLogic.cpp" # attested client-only loading-screen menu logic
     "${BF2_ROOT}/Menu/EndOfRoundLogic.cpp"
     "${BF2_ROOT}/Menu/LoadGameLogic.cpp"
@@ -2012,6 +2013,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/ObjectGeometryConsole.cpp Geom/LightmapGeneration/LightmapGenerationConsole.cpp
             Geom/StaticMeshRendererConsole.cpp Geom/WeatherManagerConsole.cpp
             Geom/RainManagerConsole.cpp
+            RendDX9/PipScope.cpp
             Geom/HeightmapEventNode.cpp)
         list(APPEND BF2_RENDDX9_STATIC_SOURCES "${BF2_ROOT}/${rel}")
     endforeach()

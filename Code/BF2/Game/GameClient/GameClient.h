@@ -207,7 +207,8 @@ private:
 // [CHOSEN, not recovered] OpenBF2 diagnostic overlays; retail BF2.exe draws no such text.
 // openbf2.stats.net shows only the local connection's rates, ping and loss - no addresses, ports or
 // player names. openbf2.stats.perf and openbf2.stats.frame show the client's own frame timing
-// (Core/FrameTiming.h); stats.frame also writes the frame-timing log.
+// (Core/FrameTiming.h). Each block has a log switch (openbf2.stats.<name>.log) that writes its lines
+// to a log file without the overlay; the frame log is the frame-timing log.
 int  getNetGraphOverlayMode();
 /// @param mode 1 shows the overlay; any other value hides it.
 void setNetGraphOverlayMode(int mode);
@@ -215,8 +216,24 @@ int  getPerfGraphOverlayMode();
 /// @param mode 1 starts measuring and shows the summary; any other value hides it.
 void setPerfGraphOverlayMode(int mode);
 int  getFrameTimingOverlayMode();
-/// @param mode 1 starts measuring, shows the full breakdown and writes the log; any other value stops.
+/// @param mode 1 starts measuring and shows the full breakdown (no log); any other value hides it.
 void setFrameTimingOverlayMode(int mode);
+int  getFrameLogMode();
+/// @param mode 1 starts measuring and writes the frame-timing log; any other value stops the log.
+void setFrameLogMode(int mode);
+// The other block logs: 1 writes the block to ConsoleLogs\stats-<name>-<date>-<time>.log once a second.
+int  getNetLogMode();
+void setNetLogMode(int mode);
+int  getPerfLogMode();
+void setPerfLogMode(int mode);
+int  getAudioLogMode();
+void setAudioLogMode(int mode);
+int  getFireRateLogMode();
+void setFireRateLogMode(int mode);
+int  getDebugEventsOverlayMode();
+/// @param mode 1 starts measuring, shows the split of the sim "events" stage under the frame block
+/// and writes the log; any other value stops it.
+void setDebugEventsOverlayMode(int mode);
 int  getAudioStatsOverlayMode();
 /// @param mode 1 shows the Sound.showStats text in the overlay column; any other value hides it.
 void setAudioStatsOverlayMode(int mode);

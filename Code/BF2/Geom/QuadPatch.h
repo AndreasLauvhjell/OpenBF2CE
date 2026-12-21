@@ -411,6 +411,10 @@ static_assert(offsetof(TerrainCullerNode, legacyParent) - offsetof(TerrainCuller
 static_assert(offsetof(TerrainCuller, visible) == 0x34, "visible list at +0x34");
 #endif
 
+// [TEMP] terrain dynamic-shadow gather log (BF2_LOG_TERRAINSHADOW), called by Terrain::drawMain.
+void terrainShadowLogBeginFrame();
+void terrainShadowLogEndFrame(Terrain* terrain);
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice

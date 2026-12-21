@@ -436,22 +436,55 @@ const unsigned char kNoOutputTag = 0xFF;
 void setOutputTag(unsigned char tag);
 unsigned char currentOutputTag();
 // [CHOSEN, not recovered] Console error lines (refusals, unknown commands, syntax errors) carry
-// this tag. On the client, getLines prefixes them with kConsoleErrorMarker, which the RendDX9
-// console draw strips and draws the line in red. The marker never reaches m_lines, a dump or a log.
+// this tag. On the client, getLines gives them the error colour (kConsoleColourMarker below). The
+// colour never reaches m_lines, a dump or a log.
 const unsigned char kErrorOutputTag = 0xFE;
-const char kConsoleErrorMarker = '\x01';
 // [CHOSEN, not recovered] Tab completion candidates and signatures (OldConsole::autoCompletion)
 // and the value a command answers with (a property read, a method's return value) are marked the
 // same way, so the client console draws them in their own colours.
 const unsigned char kSuggestionOutputTag = 0xFD;
 const unsigned char kValueOutputTag = 0xFC;
-const char kConsoleSuggestionMarker = '\x03';
-const char kConsoleValueMarker = '\x04';
 // [CHOSEN, not recovered] On the client, getLines marks a cursor moved into the edit line with this
 // character; the RendDX9 console draw replaces it with a blinking, coloured caret.
 const char kConsoleCursorMarker = '\x02';
+// [CHOSEN, not recovered] On the client, getLines prefixes a line that has its own colour with this
+// character and the colour as six hex digits (RRGGBB). The RendDX9 console draw strips both. The
+// colour travels in the text so that the renderer needs no call back into the engine.
+const char kConsoleColourMarker = '\x01';
+const std::size_t kConsoleColourPrefix = 7;          // the marker and six digits
+// The tag of help text, command lists and the "did you mean" list.
+const unsigned char kHelpOutputTag = 0xFB;
+
+// [CHOSEN, not recovered] openbf2.console.rowColours and the openbf2.console.*Colour settings.
+// While rowColours is on (default), ordinary lines and help lines alternate between two colours,
+// as banded rows do. Error, suggestion and answer lines keep their own colour.
+enum ConsoleColourId
+{
+    kConsoleColourText1, kConsoleColourText2, kConsoleColourHelp1, kConsoleColourHelp2,
+    kConsoleColourError, kConsoleColourSuggestion, kConsoleColourValue, kConsoleColourCount
+};
+// Takes "RRGGBB", or "default" (the font's own colour). Anything else changes nothing.
+void setConsoleColour(ConsoleColourId id, const std::string& value);
+std::string consoleColourText(ConsoleColourId id);
+void setRowColours(bool on);
+bool rowColours();
 bool isConsoleErrorResult(const std::string& result);
 void setOutputLineFilter(bool (*hidden)(unsigned char tag));
+// [CHOSEN, not recovered] openbf2.console.TABfirststructonly. While on, the client's Tab list for
+// openbf2.* shows only the next level of a dotted name ("openbf2.hud."), once each. Off (default)
+// lists every full name. The dedicated server console is not affected.
+void setTabFirstStructOnly(bool on);
+bool tabFirstStructOnly();
+// [CHOSEN, not recovered] openbf2.console.didYouMean (default on): when a typed command is unknown
+// and has at least three characters, the client console lists the commands that contain it.
+void setDidYouMean(bool on);
+bool didYouMean();
+// [CHOSEN, not recovered] openbf2.console.blueHelp (default on): help text, the command list and the
+// "did you mean" list are drawn in the info blue of command answers.
+void setBlueHelp(bool on);
+bool blueHelp();
+// The output tag for help text: kHelpOutputTag, or kNoOutputTag while blueHelp is off.
+unsigned char helpOutputTag();
 // [CHOSEN, not recovered] openbf2.console.log: while a sink is set, every line mainConsole
 // stores is also written to it at once, whatever the filters hide. Null stops it. The caller owns
 // the file.
@@ -478,13 +511,16 @@ std::string listConsoleAliases();
 // are control characters no WM_CHAR is allowed to put in that ring.
 const unsigned char ConsoleEditWordLeft  = 0x11;   // Ctrl+Left
 const unsigned char ConsoleEditWordRight = 0x12;   // Ctrl+Right
+const unsigned char ConsoleEditDeleteSegment = 0x13;   // Ctrl+Backspace: back to the previous '.'
+const unsigned char ConsoleEditDeleteLine    = 0x14;   // Shift+Backspace: the whole typed line
 const unsigned char ConsoleEditLeft      = 0x1C;
 const unsigned char ConsoleEditRight     = 0x1D;
 const unsigned char ConsoleEditHome      = 0x1E;   // start of line (Ctrl+PageUp)
 const unsigned char ConsoleEditEnd       = 0x1F;   // end of line (Ctrl+PageDown)
 inline bool isConsoleEditCode(unsigned char c)
 {
-    return c == ConsoleEditWordLeft || c == ConsoleEditWordRight || (c >= ConsoleEditLeft && c <= ConsoleEditEnd);
+    return (c >= ConsoleEditWordLeft && c <= ConsoleEditDeleteLine)
+        || (c >= ConsoleEditLeft && c <= ConsoleEditEnd);
 }
 
 } // namespace io

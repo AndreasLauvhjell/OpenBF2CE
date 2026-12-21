@@ -37,6 +37,7 @@
 #include <cmath>
 #include "../../Core/Debug.h"         // the five culler-failure aborts
 #include "../../Core/Random.h"
+#include "../../Core/TempObjectLog.h"   // [TEMP objlog]
 #include <algorithm>
 #include "../../Platform/X87Compat.h"
 
@@ -2991,6 +2992,12 @@ IObject* ObjectManager::createObject(const IObjectTemplate* objectTemplate, unsi
             if (useCache)
                 m_objectCache->markObjectAsCreatedInCache(object);
         }
+    }
+    if (tempobjlog::enabled())   // [TEMP objlog] [CHOSEN, not recovered]
+    {
+        tempobjlog::objectCreated(objectTemplate->getName(), objectTemplate->getClassID(), object != 0,
+                                  transform ? &transform->m[12] : 0);
+        tempobjlog::tick("5s");
     }
     return object;
 }

@@ -785,7 +785,10 @@ unsigned int DecalObject::add(const Mat4* transform, const IDecalTemplate* decal
 
     // The projected arm needs a HeightmapCluster (even for an object decal) and a max angle that is
     // not <= 0 (`test ah, 41h; jnp`: an unordered angle projects).
-    if (particleHeightmapCluster() && !(decal_manager_state::maxProjectionAngle() <= 0.0f))
+    // [CHOSEN, not recovered] A face record without a mesh asks for a flat quad on the transform
+    // (decal_object::flatQuadFace, a parachute canopy). No retail caller passes that pair.
+    const bool flat = faceInfo && !collisionMesh;
+    if (!flat && particleHeightmapCluster() && !(decal_manager_state::maxProjectionAngle() <= 0.0f))
         buildProjected(record, &local, decalTemplate, scale, collisionMesh, faceInfo);
     else
         buildQuad(record, &local, decalTemplate, scale);

@@ -70,6 +70,10 @@ void clientUpdate();
 /// Drops the local meter and turns the effect off.
 void clientReset();
 
+/// The local soldier's meter as screen and sound show it, 0 (none) to 1 (full): 0 when dead, in a closed
+/// seat or on a server without suppression. effectScale() is not part of it. Read by the weapon sway.
+float clientLevelFraction();
+
 /// openbf2.suppression.sound: the sound file that loops while the meter shows. Blank (the default; also
 /// "none"): the suppression makes no sound and muffles nothing. It is silent while the retail tinnitus plays.
 const std::string& soundFile();

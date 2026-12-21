@@ -157,6 +157,9 @@ public:
     virtual bool  getNeverDrawAs1p() const; // +0x244
     /// ObjectTemplate.isOpenVehicle: the occupant of this position is out in the open.
     bool          getIsOpenVehicle() const { return m_isOpenVehicle; }
+    /// ObjectTemplate.crewKitIndex: the kit geometry index for this seat, -1 when unset.
+    /// [CHOSEN, not recovered] non-virtual read for the headwear drop (Soldier.cpp); no layout change.
+    int           getCrewKitIndex() const { return m_crewKitIndex; }
 
     // Tests whether the target type occurs in the watched-type set.
     bool watchesTargetObjectType(int type) const;

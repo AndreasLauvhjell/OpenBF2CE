@@ -8,6 +8,7 @@
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AIMain.h"
 #include "../Main/AIRandom.h"
+#include "../Main/BotProfileManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
 #include "../AIBot/BotMain.h"
@@ -162,8 +163,9 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
     else
         group = findSuitableSpawnGroup(side, object, bot);
 
-    const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
-        friendlyCounts, object, side, bot);
+    // [CHOSEN, not recovered] A bot profile may replace the selected kit afterwards.
+    const int kit = BotProfileManager::botKit(bot, findSuitableKit(enemyStrengths, enemyCounts,
+        friendlyStrengths, friendlyCounts, object, side, bot));
     if (object)
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else
@@ -223,8 +225,9 @@ bool BotSpawner::findSuitableSpawnGroup(const Vec3& position, Bot* bot)
 
     AIStrategicObject* const object =
         AIStrategicObjectManager::getInstance()->getClosestObject(spawnPosition, side);
-    const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
-        friendlyCounts, object, side, bot);
+    // [CHOSEN, not recovered] A bot profile may replace the selected kit afterwards.
+    const int kit = BotProfileManager::botKit(bot, findSuitableKit(enemyStrengths, enemyCounts,
+        friendlyStrengths, friendlyCounts, object, side, bot));
     if (object)
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else

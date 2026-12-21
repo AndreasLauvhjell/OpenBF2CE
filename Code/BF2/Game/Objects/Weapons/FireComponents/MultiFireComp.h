@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "ExactFireRate.h"
 #include "FireComp.h"
 
 namespace dice {
@@ -66,6 +67,9 @@ private:
     /* +0x174 */ int m_unknown174; // not initialized/read [UNRESOLVED]
     /* +0x178 */ MultiFireCompTemplate* m_multiTemplate;
     /* +0x17C */ mutable Mat4 m_mediumProjectileOrigin;
+
+    // [CHOSEN, not recovered] Exact fire-rate state, appended after the retail layout.
+    ExactFireRateSchedule m_exactFireRate;
 };
 
 class MultiFireCompTemplate : public FireCompTemplate

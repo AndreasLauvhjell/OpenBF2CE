@@ -11,6 +11,7 @@
 #include "../Core/PerfCache.h"    // list replay counter
 #include "ColorEscape.h"
 #include "ChatFontSize.h"                       // [CHOSEN, not recovered] openbf2.hud.chatFontSize
+#include "ColorEscape.h"
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "InlineIcon.h"
@@ -547,6 +548,12 @@ unsigned long long BfNewListBoxNode::paintCacheKey(System* system, const Rect* b
 void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const Rect* bounds,
                                  const Rect* clip, RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod (before the paint cache key): chat fonts switch to the file size openbf2.hud.chatFontSize
+    // asks for, and a list whose first font is such a size variant (the chat and kill feed list) scales
+    // its row height with it. Kept in the node's own fields, so measuring, wrapping and scrolling follow.
+    for (FontHandle& font : m_fonts)
+        ::dice::hfe::menu::chat_font_size::chooseFont(system, font);
+    ::dice::hfe::menu::chat_font_size::applyRowHeight(this, m_fonts[0], m_rowHeight, m_spacing);
     hfe::geom::IQuadDrawer* const drawer =
         listBoxPaintCacheEnabled() ? listBoxQuadDrawer() : nullptr;
     if (!drawer)
@@ -615,12 +622,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
 void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const Rect* bounds,
                                          const Rect* clip, RenderContext* context)
 {
-    // [CHOSEN, not recovered] OpenBF2 mod: chat fonts switch to the file size openbf2.hud.chatFontSize
-    // asks for, and a list whose first font is such a size variant (the chat and kill feed list) scales
-    // its row height with it. Kept in the node's own fields, so measuring, wrapping and scrolling follow.
-    for (FontHandle& font : m_fonts)
-        ::dice::hfe::menu::chat_font_size::chooseFont(system, font);
-    ::dice::hfe::menu::chat_font_size::applyRowHeight(this, m_fonts[0], m_rowHeight, m_spacing);
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
                                const Color& color, TextureHandle texture) {
         const Rect rectangle = {x, y, width, height, z};

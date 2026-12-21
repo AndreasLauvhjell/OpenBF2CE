@@ -7,8 +7,11 @@
 #endif
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "GameServer.h"
+#include "LadderTestServer.h"              // [CHOSEN] openbf2.sv.ai.bot.ladderTest
+#include "../../Core/MaxPlayersTestLog.h"     // [TEMP] max-players stage 1 test log
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
+#include "PlayerNameSettings.h"          // [CHOSEN, not recovered] openbf2.sv.maxPlayerNameLength
 #include "../Persistence/AntiHacks.h"      // handleClientInfo's ranked name-hash record
 #include "../Persistence/GSServerSideNameValidation.h"  // ...and the GameSpy validator it fires (staged)
 #include "../Common/ClientConnection.h"
@@ -24,6 +27,7 @@
 #include "../Common/GameEventManager.h"    // onNewConnection queues the ChallengeEvent
 #include "../Common/GhostManager.h"        // the per-connection ghost update
 #include "../../Core/System.h"             // WorldPref::getTickCount
+#include "../../Core/TempVoiceLog.h"       // [TEMP] voice loop log
 #include "../DemoRecorder/DemoRecorder.h"  // a recording connection never sends
 #include "../DemoAvailableInfo.h"
 
@@ -47,6 +51,16 @@
 #include "../GameEvents/VoipOnOffEvent.h"       // updatePlayersVoipStatusOnAllClients' broadcast
 #include "../GameEvents/VoipSessionEvent.h"    // createPlayer's unicast
 #include "../GameEvents/RadioMessageEvent.h"   // radio trio -> RadioMessageReceivedEvent seam
+#include "CovertReloadPolicy.h"           // [CHOSEN, not recovered] openbf2.sv.covertreloadshout*
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#if defined(__has_include)
+#if __has_include("../../Core/TempLog.h")
+#include "../../Core/TempLog.h"
+#endif
+#endif
 #include "../GameEvents/EnterVehicleEvent.h"   // enterVehicle replication
 #include "../Objects/Game/Soldier.h"           // setLookUpDownAngle - the wired hook
 #include "../Objects/Game/KitTemplate.h"       // the two CreateKitEvent operands
@@ -54,6 +68,7 @@
 #include "../GameLogic/GameLogic.h"            // getVoiceMessages concrete boundary
 #include "../GameLogic/ServerGameLogic.h"      // toggleFreeCamera's direct server-logic call
 #include "../GameLogic/VoiceMessages.h"
+#include "../GameLogic/OpenBF2BotUnlocks.h"        // [CHOSEN, not recovered]
 #include "VoipServerConnection.h"              // CreateClientSessionId
 #include "../GameLogic/SpawnSystem/SpawnManager.h"   // createAndSpawnAIPlayer
 #include "../GameLogic/SpawnSystem/SpawnGroup.h"     // ISpawnGroup::getActive
@@ -143,6 +158,14 @@
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../Physics/TerrainPrefill.h"   // [CHOSEN, not recovered] openbf2.mt.terrainPrefill
+#include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log - the [TEMP tick] health line
+#include <chrono>                 // [TEMP] the [TEMP tick] health line
+#include <ctime>                  // [TEMP] the [TEMP tick] health line: wall clock
+#include "TempPhysBatchLog.h"      // [TEMP] physics log for the tick-rate batch test (BF2_LOG_PHYSBATCH)
+#include "../../Core/TempGunnerHitLog.h"         // [TEMP] gunner hitbox log: chat step markers (server and client)
+#if DEDICATED
+#include "../Main/ServerStatusFeed.h"   // [CHOSEN, not recovered] status screen chat history
+#endif
 
 namespace dice {
 namespace hfe {
@@ -357,9 +380,9 @@ extern IBase* spawnManager;
 // tag and a 20-character GameSpy nick (27). 31 is the most CreatePlayerEvent and
 // ChangePlayerNameEvent carry (a 32-byte field with its terminator), so the protocol is unchanged.
 // A "_<id>" retry suffix that pushes a name past 31 characters is cut by those events.
-static const std::string::size_type kMaxPlayerNameLength = 31;
+// openbf2.sv.maxPlayerNameLength (default 31, range 1..31) lets the operator keep names shorter.
 
-// Creates a player using a name truncated to kMaxPlayerNameLength characters, retrying with
+// Creates a player using a name truncated to the configured maximum number of characters, retrying with
 // ID/numeric suffixes.
 // Retries have no failure limit, so persistent failures other than name collisions can loop forever.
 // The player's network ID is player ID plus one.
@@ -367,10 +390,16 @@ world::IPlayer* GameServer::createPlayerWithValidName(const std::string& name, i
 {
     // Enforce the configured player limit before allocating another player.
     if (m_numPlayers >= settings->intGet("GSMaxNrOfPlayers", 64))
+    {
+        maxplayers_log::line("player '%s' (id %d) refused: %d players, GSMaxNrOfPlayers %d",   // [TEMP]
+                             name.c_str(), id, m_numPlayers, settings->intGet("GSMaxNrOfPlayers", 64));
         return 0;
+    }
 
-    std::string::size_type keep = kMaxPlayerNameLength;
-    if (name.size() < kMaxPlayerNameLength)
+    const std::string::size_type maxNameLength =
+        static_cast<std::string::size_type>(player_name_settings::maxPlayerNameLength());
+    std::string::size_type keep = maxNameLength;
+    if (name.size() < maxNameLength)
         keep = name.size();
     const std::string base(name, 0, keep);
 
@@ -422,6 +451,19 @@ int GameServer::createPlayer(const std::string& name, bool isAI)
              --id)
         {
         }
+
+        // [CHOSEN, not recovered] Above 127 players this id can fall inside the humans'
+        // connection-id range (a human's player id is its connection id). Skip ids held by a
+        // connection that has no player yet, and take the chosen id out of NetServer's free pool
+        // so no joining human is handed it. No effect at the retail 64 ceiling, where bot ids stay
+        // above 190. Released again in destroyPlayer.
+        while (m_netServer && id >= 0 && !m_netServer->reserveConnectionId(id))
+        {
+            for (--id; id >= 0 && world::playerManager->getPlayerFromId(id); --id)
+            {
+            }
+        }
+        maxplayers_log::line("bot '%s' gets player id %d", name.c_str(), id);   // [TEMP]
     }
 
     world::IPlayer* player = createPlayerWithValidName(name, id);
@@ -743,6 +785,11 @@ bool GameServer::loadPath(const std::string& levelName)
     int resolvedMax = m_mapInfo.getMaxNumberOfPlayers();
     settings->intSet("GSMaxNrOfPlayers", resolvedMax);      // +0x14, by pointer
     settings->stringSet("GSGameMode", m_mapInfo.getGameMode());
+    maxplayers_log::line("map load: %s %s, map-list size %d, GSMaxNrOfPlayers %d, sv.maxPlayers %d, "
+                         "openbf2.sv.maxPlayersLimit %d",                       // [TEMP]
+                         entry->name.c_str(), entry->gameMode.c_str(), (int)entry->mapSize,
+                         resolvedMax, serverSettings->getMaxPlayers(),
+                         player_limits::maxPlayersLimit());
 
     // The path handed to GameLogic::load: GSLevelDirectory + levelName + "/". this is why load()
     // strips min(7,len) leading chars ("levels/") plus the trailing slash to recover the name.
@@ -776,7 +823,7 @@ bool GameServer::loadPath(const std::string& levelName)
 }
 
 // limitCoopPlayers - ELF 0x80B65D0, 513 bytes. Coop-only clamps: max
-// players to 32, then the bot count topped up so players+bots <= 64 (bounded 1..48), mirrored
+// players to 32 (OpenBF2: player_limits::CoopMaxHumanPlayers), then the bot count topped up so players+bots <= the budget (retail 64, bounded 1..48), mirrored
 // into the "GeneralSettings" singleton through two setter slots.
 // BF2.exe 0x004C7480; dedicated PE 0x00444F90; ELF 0x080B65D0.
 void GameServer::limitCoopPlayers()
@@ -787,13 +834,15 @@ void GameServer::limitCoopPlayers()
     if (compareIgnoreCase(entry->gameMode, "gpm_coop") != 0)
         return;
 
-    if (serverSettings->getMaxPlayers() > 32)
-        serverSettings->setMaxPlayers(32);                  // the status-string return, discarded
+    // [CHOSEN, not recovered] retail 32 (ELF ia32 0x80B6691 `cmp eax,20h`).
+    if (serverSettings->getMaxPlayers() > player_limits::CoopMaxHumanPlayers)
+        serverSettings->setMaxPlayers(player_limits::CoopMaxHumanPlayers);   // the status-string return, discarded
 
     int maxPlayers = serverSettings->getMaxPlayers();
-    if (maxPlayers + serverSettings->getCoopBotCount() > 64)
+    // [CHOSEN, not recovered] retail budget 64 and bot cap 48; OpenBF2 values follow openbf2.sv.maxPlayersLimit (player_limits, ServerSettings.h).
+    if (maxPlayers + serverSettings->getCoopBotCount() > player_limits::coopPlayerBudget())
     {
-        serverSettings->setCoopBotCount(64 - serverSettings->getMaxPlayers());
+        serverSettings->setCoopBotCount(player_limits::coopPlayerBudget() - serverSettings->getMaxPlayers());   // clamped to 1..coopBotCountMax() by the setter
     }
 }
 
@@ -1557,6 +1606,24 @@ void showRadioSpamNotice(Game* game, world::IPlayer* player)
 }
 } // namespace
 
+namespace {
+// [TEMP] [CHOSEN, not recovered] One line about a player's radio spam filter: a refused message, or
+// an automatic callout that passed while the filter was full. Read-only.
+// [RETIRE-WHEN: voice-loop-diagnosed]
+void tempVoiceSpam(const char* what, world::IPlayer* player, int channel, const char* message)
+{
+    const int count = tempvoice::occurrences(tempvoice::text("%s:%d", what, player->getId()), 60);
+    tempvoice::write(tempvoice::Game, tempvoice::text(
+        "[%s] player=%d name=%s bot=%d commander=%d channel=%d message=%s flags=%d blocked=%d limit=%d "
+        "interval=%d blockSeconds=%d in60s=%d tick=%d", what, player->getId(), player->getName().c_str(),
+        player->getIsAIPlayer() ? 1 : 0, player->getIsCommander() ? 1 : 0, channel, message,
+        player->getRadioSpamFlagCount(), player->getRadioSpamBlockedFlagCount(),
+        serverInfo->m_block.radioMaxSpamFlagCount, serverInfo->m_block.radioSpamInterval,
+        serverInfo->m_block.radioBlockedDuration, count,
+        static_cast<int>(WorldPref::getTickCount())));
+}
+} // namespace
+
 // Sends a radio message from a player through the server's own radio relay. A hosted game (the
 // client image running the server) also plays the message back for its local human player and
 // shows them the spam notice; the client image tests isDedicated() at run time for both arms
@@ -1578,22 +1645,46 @@ bool GameServer::radioMessage(TargetChannel channel, const std::string& message,
     if (!static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->namesToIds(
             &messageId, 0, 0, message, empty1, empty2))
         return true;
+    if (tempvoice::on())                                                   // [TEMP] voice loop log
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[radio-send] via=object message=%d name=%s player=%d bot=%d channel=%d bypassSpam=%d tick=%d",
+            messageId, message.c_str(), player->getId(), player->getIsAIPlayer() ? 1 : 0,
+            static_cast<int>(channel), bypassSpamCheck ? 1 : 0,
+            static_cast<int>(WorldPref::getTickCount())));
 
-    if (!bypassSpamCheck && player->getIsThisASpam(true))              // PE +0x308 = ELF +0x30C
+    // [CHOSEN, not recovered] Retail fix "AI weapon radio callouts keep their sender"
+    // (docs/retail-fixes.md). An AI sender is relayed, and charged, under its own ID.
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(!player->getIsAIPlayer()))           // PE +0x308 = ELF +0x30C
     {
+        if (tempvoice::on())                                               // [TEMP] voice loop log
+            tempVoiceSpam("spam-refused-object", player, static_cast<int>(channel), message.c_str());
         if (!isDedicated() && localPlayback && !player->getIsAIPlayer())   // 0x440510, PE +0x60
             showRadioSpamNotice(this, player);
         return true;
     }
 
+    const int connectionId = player->getIsAIPlayer()
+                               ? static_cast<unsigned char>(player->getId())
+                               : -1;
     EventNode* node = createRadioMessageReceivedEvent(
-        -1,
+        connectionId,
         static_cast<unsigned char>(messageId),
         static_cast<unsigned char>(player->getId()),
         static_cast<unsigned char>(player->getTeam()),
         static_cast<unsigned char>(extra),
         static_cast<int>(channel), 3);
     eventManager->postEvent(ECNetwork, node, 0.0f);
+
+    // [CHOSEN, not recovered] openbf2.sv.covertreloadshout: a hosting player does not hear the reload
+    // shout that its own server drops.
+    if (!isDedicated() && localPlayback && covert_reload::isReloadShout(message.c_str()))
+    {
+        const covert_reload::CovertReloadPolicy& covert = covert_reload::covertReloadPolicy();
+        if (covert_reload::dropsShout(covert.enabled, covert.friendlyRadius, covert.minFriendlies, player))
+            localPlayback = false;
+    }
 
     if (!isDedicated() && localPlayback)                              // BF2.exe 0x4C53B2..0x4C53E0
     {
@@ -1622,10 +1713,21 @@ bool GameServer::radioMessageFromPlayer(TargetChannel channel, const std::string
             &messageId, 0, 0, message, empty1, empty2))
         return true;
 
+    if (tempvoice::on())                                                   // [TEMP] voice loop log
+        tempvoice::write(tempvoice::Game, tempvoice::text(
+            "[radio-send] via=id message=%d name=%s player=%d bot=%d channel=%d bypassSpam=%d tick=%d",
+            messageId, message.c_str(), static_cast<int>(playerId), player->getIsAIPlayer() ? 1 : 0,
+            static_cast<int>(channel), bypassSpamCheck ? 1 : 0,
+            static_cast<int>(WorldPref::getTickCount())));
+
     // [CHOSEN, not recovered] Retail fix "AI radio messages consume one allowance"
     // (docs/retail-fixes.md). An AI sender is charged by the relay under its own ID.
-    if (!bypassSpamCheck && player->getIsThisASpam(!player->getIsAIPlayer()))
+    if (!bypassSpamCheck
+        && !static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->isAutomaticCallout(messageId)
+        && player->getIsThisASpam(!player->getIsAIPlayer()))
     {
+        if (tempvoice::on())                                               // [TEMP] voice loop log
+            tempVoiceSpam("spam-refused-id", player, static_cast<int>(channel), message.c_str());
         if (!isDedicated() && localPlayback && !player->getIsAIPlayer())
             showRadioSpamNotice(this, player);
         return true;
@@ -2356,6 +2458,8 @@ world::IObject* GameServer::createObjectOnAllClients(const world::IObjectTemplat
         io::networkManager->addNetworkable(networkable);
     }
     const bool isKit = object->getTemplate()->getClassID() == world::CID_KitTemplate;
+    if (isKit)
+        openBf2ApplyPendingKitUnlock(*object);     // [CHOSEN, not recovered] before the event below
     GameEvent* event;
     if (isKit)
         event = new CreateKitEvent(objectTemplate->getId(), networkable->m_networkableId,
@@ -2582,6 +2686,30 @@ bool GameServer::update(int steps, float dt)
 
     if (world::playerManager)
         world::playerManager->getNumberOfPlayers();             // the result is dropped; the vcall is kept
+
+    // [TEMP] max-players test log: one line whenever any player's team, squad, leader, commander,
+    // alive or connected state changes.
+    if (maxplayers_log::enabled() && world::playerManager)
+    {
+        static std::string lastSnapshot;
+        const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+        std::ostringstream snapshot;
+        snapshot << players.size() << " players (numPlayers " << m_numPlayers << "):";
+        for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+        {
+            const world::IPlayer* const p = *it;
+            snapshot << " [id " << p->getId() << " '" << p->getName() << "' team " << p->getTeam()
+                     << " squad " << p->getSquadId()
+                     << (p->getIsSquadLeader() ? " SL" : "") << (p->getIsCommander() ? " CMDR" : "")
+                     << (p->getIsAIPlayer() ? " AI" : "") << (p->getIsAlive() ? " alive" : " dead")
+                     << (p->getIsConnected() ? "" : " notConnected") << "]";
+        }
+        if (snapshot.str() != lastSnapshot)
+        {
+            lastSnapshot = snapshot.str();
+            maxplayers_log::line("%s", lastSnapshot.c_str());
+        }
+    }
     if (steps > tickrate::scaledRetailTicks(10))
     {
         steps = 1;                                              // the second clamp: past ten steps behind, one step
@@ -2784,9 +2912,238 @@ int vtxSum=0;
 }
 #endif
 
+namespace {
+
+// [TEMP] [CHOSEN, not recovered] openbf2.sv.debug.log: the server's tick health.
+// - Once per wall-clock minute a "[TEMP tick]" line: the achieved tick rate, the map, and for the
+//   ticks spent playing (game status 1) the simulation time per tick (average, worst, over the tick
+//   budget) and its average split into the simulateFrame stages. Ticks not playing (round end, map
+//   load) are counted apart, with the longest one, so a map change does not distort the averages.
+// - At once, a "[TEMP tick] slow tick" line for any single tick over 25 ms with its stage split,
+//   the map and the game status, to tell gameplay hitches from loading.
+// - Both lines end with the local time. The minute line also gives the lowest tick rate over any one
+//   second of play and when it was, and the players stage is split into update/physics/collision.
+// [RETIRE-WHEN: server-tick-health-measured]
+class TickHealth
+{
+public:
+    enum Stage { StGame, StAi, StEvents, StPlayers, StTriggers, StObjects, StPhysics, StCollision,
+                 StOther, StPlayersPhysics, StPlayersCollision, StCount };
+
+    TickHealth()
+        : m_ticks(0), m_playing(0), m_sumMs(0.0), m_maxMs(0.0), m_over(0), m_notPlaying(0),
+          m_longestNotPlayingMs(0.0), m_started(false), m_secondTicks(0), m_lowRate(0.0)
+    {
+        for (int i = 0; i < StCount; ++i)
+        {
+            m_stageSum[i] = 0.0;
+            m_current[i] = 0.0;
+        }
+        m_lowAt[0] = '\0';
+    }
+
+    void begin()
+    {
+        m_tickBegin = std::chrono::steady_clock::now();
+        m_lapAt = m_tickBegin;
+        for (int i = 0; i < StCount; ++i)
+            m_current[i] = 0.0;
+        if (!m_started)
+        {
+            m_windowStart = m_tickBegin;
+            m_started = true;
+        }
+    }
+
+    void lap(Stage stage)
+    {
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        m_current[stage] += std::chrono::duration<double, std::milli>(now - m_lapAt).count();
+        m_lapAt = now;
+    }
+
+    void end()
+    {
+        lap(StOther);
+        const std::chrono::steady_clock::time_point end = m_lapAt;
+        const double ms = std::chrono::duration<double, std::milli>(end - m_tickBegin).count();
+        const int status = gameLogic ? gameLogic->getGameStatus() : -1;
+        ++m_ticks;
+        if (status == 1 && ms < 1000.0)
+        {
+            ++m_playing;
+            m_sumMs += ms;
+            if (ms > m_maxMs)
+                m_maxMs = ms;
+            if (ms > 1000.0 / static_cast<double>(tickrate::ticksPerSecond()))
+                ++m_over;
+            for (int i = 0; i < StCount; ++i)
+                m_stageSum[i] += m_current[i];
+        }
+        else
+        {
+            ++m_notPlaying;
+            if (ms > m_longestNotPlayingMs)
+                m_longestNotPlayingMs = ms;
+        }
+        // The one-second windows: play only, so a map load does not count as a low tick rate.
+        if (status != 1 || ms >= 1000.0 || m_secondTicks == 0)
+        {
+            m_secondStart = end;
+            m_secondTicks = status == 1 && ms < 1000.0 ? 1 : 0;
+        }
+        else
+        {
+            ++m_secondTicks;
+            const double second = std::chrono::duration<double>(end - m_secondStart).count();
+            if (second >= 1.0)
+            {
+                const double rate = static_cast<double>(m_secondTicks - 1) / second;
+                if (m_lowAt[0] == '\0' || rate < m_lowRate)
+                {
+                    m_lowRate = rate;
+                    clockText(m_lowAt, sizeof(m_lowAt));
+                }
+                m_secondStart = end;
+                m_secondTicks = 1;
+            }
+        }
+        const bool logOn = ::dice::hfe::templog::enabled();
+        if (logOn && ms > 25.0)
+        {
+            char now[16];
+            clockText(now, sizeof(now));
+            std::fprintf(stderr,
+                         "[TEMP tick] slow tick %.2f ms (map %s, status %d): game %.2f, ai %.2f, events %.2f, "
+                         "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
+                         "at %s | players update %.2f, physics %.2f, collision %.2f\n",
+                         ms, mapName().c_str(), status, m_current[StGame], m_current[StAi], m_current[StEvents],
+                         m_current[StPlayers] + m_current[StPlayersPhysics] + m_current[StPlayersCollision],
+                         m_current[StTriggers], m_current[StObjects],
+                         m_current[StPhysics], m_current[StCollision], m_current[StOther], now,
+                         m_current[StPlayers], m_current[StPlayersPhysics], m_current[StPlayersCollision]);
+            std::fflush(stderr);
+        }
+        const double window = std::chrono::duration<double>(end - m_windowStart).count();
+        if (window < 60.0)
+            return;
+        if (logOn)
+        {
+            const double n = m_playing ? static_cast<double>(m_playing) : 1.0;
+            // What the world holds now, to see whether tick time follows something piling up.
+            unsigned int objects = 0, projectiles = 0, soldiers = 0, vehicles = 0, alive = 0;
+            if (world::objectManager)
+            {
+                const std::map<unsigned int, world::IObject*>& all =
+                    world::objectManager->getAllObjectsFromGrid();
+                objects = static_cast<unsigned int>(all.size());
+                for (std::map<unsigned int, world::IObject*>::const_iterator it = all.begin();
+                     it != all.end(); ++it)
+                {
+                    world::IObject* const object = it->second;
+                    if (!object)
+                        continue;
+                    if (object->queryInterface(world::IID_IProjectileObject))
+                        ++projectiles;
+                    else if (object->getTemplate()
+                             && object->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+                        ++soldiers;
+                    else if (object->queryInterface(world::IID_IPlayerControlObject))
+                        ++vehicles;
+                }
+            }
+            const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+            for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+                if (*it && (*it)->getIsAlive())
+                    ++alive;
+            char now[16];
+            clockText(now, sizeof(now));
+            std::fprintf(stderr,
+                         "[TEMP tick] %.1f s: %.1f ticks/s (target %d), map %s, players %u | playing %u ticks: "
+                         "avg %.2f ms, max %.2f ms, over budget %u | ai %.2f, game %.2f, events %.2f, "
+                         "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
+                         "not playing %u ticks, longest %.0f ms | world: objects %u, projectiles %u, "
+                         "soldiers %u, vehicles %u, alive players %u | at %s | lowest 1 s %.1f ticks/s at %s | "
+                         "players update %.2f, physics %.2f, collision %.2f\n",
+                         window, static_cast<double>(m_ticks) / window, tickrate::ticksPerSecond(),
+                         mapName().c_str(), static_cast<unsigned int>(world::playerManager->getPlayers().size()),
+                         m_playing, m_sumMs / n, m_maxMs, m_over,
+                         m_stageSum[StAi] / n, m_stageSum[StGame] / n, m_stageSum[StEvents] / n,
+                         (m_stageSum[StPlayers] + m_stageSum[StPlayersPhysics] + m_stageSum[StPlayersCollision]) / n,
+                         m_stageSum[StTriggers] / n, m_stageSum[StObjects] / n,
+                         m_stageSum[StPhysics] / n, m_stageSum[StCollision] / n, m_stageSum[StOther] / n,
+                         m_notPlaying, m_longestNotPlayingMs,
+                         objects, projectiles, soldiers, vehicles, alive, now,
+                         m_lowRate, m_lowAt[0] ? m_lowAt : "-",
+                         m_stageSum[StPlayers] / n, m_stageSum[StPlayersPhysics] / n,
+                         m_stageSum[StPlayersCollision] / n);
+            std::fflush(stderr);
+        }
+        m_windowStart = end;
+        m_ticks = 0;
+        m_playing = 0;
+        m_sumMs = 0.0;
+        m_maxMs = 0.0;
+        m_over = 0;
+        m_notPlaying = 0;
+        m_longestNotPlayingMs = 0.0;
+        m_lowRate = 0.0;
+        m_lowAt[0] = '\0';
+        for (int i = 0; i < StCount; ++i)
+            m_stageSum[i] = 0.0;
+    }
+
+private:
+    /// Local wall-clock time as HH:MM:SS, to match a line with what was seen in the game.
+    static void clockText(char* out, size_t size)
+    {
+        const std::time_t t = std::time(0);
+        const std::tm* const local = std::localtime(&t);
+        if (!local || !std::strftime(out, size, "%H:%M:%S", local))
+            out[0] = '\0';
+    }
+
+    static std::string mapName()
+    {
+        return game ? game->getCurrentMapName() : std::string("?");
+    }
+
+    std::chrono::steady_clock::time_point m_windowStart;
+    std::chrono::steady_clock::time_point m_tickBegin;
+    std::chrono::steady_clock::time_point m_lapAt;
+    unsigned int m_ticks;
+    unsigned int m_playing;
+    double       m_sumMs;
+    double       m_maxMs;
+    unsigned int m_over;
+    unsigned int m_notPlaying;
+    double       m_longestNotPlayingMs;
+    double       m_stageSum[StCount];
+    double       m_current[StCount];
+    bool         m_started;
+    std::chrono::steady_clock::time_point m_secondStart;   // the running one-second window
+    unsigned int m_secondTicks;
+    double       m_lowRate;                                // lowest one-second rate of the report
+    char         m_lowAt[16];                              // its wall-clock time, empty: none yet
+};
+
+TickHealth& tickHealth()
+{
+    static TickHealth value;
+    return value;
+}
+
+} // namespace
+
 bool GameServer::simulateFrame(float dt)
 {
+    tickHealth().begin();   // [TEMP]
+    struct TickHealthScope   // [TEMP] reports the tick on every return path
+    {
+        ~TickHealthScope() { tickHealth().end(); }
+    } tickHealthScope;
     gameLogic->update(dt);                                      // +0x20
+    tickHealth().lap(TickHealth::StGame);                       // [TEMP]
 #if DEDICATED
     const bool aiDone = g_aiRanAhead;                           // openbf2.mt.aiThread: the last send stage ran this pass
     g_aiRanAhead = false;
@@ -2795,6 +3152,10 @@ bool GameServer::simulateFrame(float dt)
 #endif
     if (!aiDone && gameLogic->getGameStatus() == 1)             // +0x158: playing
     {
+#if DEDICATED
+        // [CHOSEN, not recovered] Publishes the ladders to the AI module while the ladder test is on.
+        world::ladderTestServerUpdate(dt);
+#endif
 #if DEDICATED && !defined(_MSC_VER)
         ai::IAIInstance* const instance=ai::aiInstance();
         if (instance && instance->isBotsGame())
@@ -2804,26 +3165,38 @@ bool GameServer::simulateFrame(float dt)
             ai::aiInstance()->update(static_cast<double>(dt));
 #endif
     }
+    tickHealth().lap(TickHealth::StAi);                         // [TEMP]
 #if !DEDICATED
     // BF2.exe 0x4CF4BF..0x4CF4D1: the simulation HUD step precedes event processing.
     if (!isDedicated())
         static_cast<HudInformationLayer*>(g_hudInformationLayer)->update(dt);
 #endif
     eventManager->processEvents(dt);                            // +0x20
+    tickHealth().lap(TickHealth::StEvents);                     // [TEMP]
     simulatePlayersUpdate(dt);
+    tickHealth().lap(TickHealth::StPlayers);                    // [TEMP]
     if (gameLogic->getGameStatus() != 4)
     {
         updateTriggerManager(dt);
         updateTriggerableManager(dt);
+        tickHealth().lap(TickHealth::StTriggers);               // [TEMP]
         world::objectManager->updateObjects(dt, static_cast<world::UpdateFreqencyType>(0), 3);
+        tickHealth().lap(TickHealth::StObjects);                // [TEMP]
         simulatePlayersPhysics(dt);
+        tickHealth().lap(TickHealth::StPlayersPhysics);         // [TEMP]
         world::physicsNodeManager->update(dt, 0, 0);
+        tickHealth().lap(TickHealth::StPhysics);                // [TEMP]
         world::responsePhysicsManager->resetCachedCollisionObjects();
         updateWorldCollision(dt);
         world::responsePhysicsManager->resetCachedCollisionObjects();
+        tickHealth().lap(TickHealth::StCollision);              // [TEMP]
         simulatePlayersCollisions(dt);
+        tickHealth().lap(TickHealth::StPlayersCollision);       // [TEMP]
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
+        tickHealth().lap(TickHealth::StPhysics);                // [TEMP]
+        if (gameLogic->getGameStatus() == 1)
+            tempphys::serverTick();                             // [TEMP]
         updatePortals(dt);
     }
     ++m_frameCount;                                             // +0x60
@@ -4246,6 +4619,10 @@ void GameServer::destroyPlayer(world::IPlayer* player)
     io::networkManager->removeNetworkable(player->getNetworkable()->m_networkableId);   // +0x190 -> +0x04
     world::playerManager->removePlayer(player);                              // +0x14
 
+    // [CHOSEN, not recovered] Give a bot's id back to the connection-id pool (createPlayer).
+    if (m_netServer && player->getIsAIPlayer())
+        m_netServer->releaseConnectionId(player->getId());
+
     // [UNRESOLVED] the ai::CommonSingletonServer remote-player drop - omitted; see above.
 
     delete player;                                                           // the deleting destructor
@@ -4273,17 +4650,119 @@ void GameServer::closeClientConnection(int connectionId, unsigned int reason, co
 
 // Relays using the authenticated connection ID. Channels 12 and 13 temporarily use sender 0xFF,
 // then restore the original ID after creating server and AI copies.
+namespace {
+// [TEMP] [CHOSEN, not recovered] Covert reload shout log. Off unless BF2_LOG_COVERTRELOAD names a file;
+// openbf2.sv.debug.log 0 silences it when Core/TempLog.h is present. [RETIRE-WHEN: covert-reload-verified]
+void covertReloadLog(const char* format, ...)
+{
+    static const char* const named = std::getenv("BF2_LOG_COVERTRELOAD");
+    if (!named || !*named || std::strcmp(named, "0") == 0)
+        return;
+#if defined(__has_include)
+#if __has_include("../../Core/TempLog.h")
+    if (!templog::enabled())
+        return;
+#endif
+#endif
+    static std::FILE* file = nullptr;
+    if (!file)
+    {
+        file = std::fopen(named, "a");
+        if (!file)
+            return;
+        std::fprintf(file, "# [TEMP covert-reload] log\n");
+    }
+    va_list args;
+    va_start(args, format);
+    std::vfprintf(file, format, args);
+    va_end(args);
+    std::fputc('\n', file);
+    std::fflush(file);
+}
+} // namespace
+
+namespace {
+// [CHOSEN, not recovered] openbf2.sv.covertreloadshout (Game/GameServer/CovertReloadPolicy.h): true when
+// this is a reload shout that the policy drops because too few living team mates stand close to the
+// sender. Other messages, a disabled policy, a sender without a body and minfriendlies 0 never drop.
+bool dropCovertReloadShout(const RadioMessageReceivedEvent* event)
+{
+    const covert_reload::CovertReloadPolicy& policy = covert_reload::covertReloadPolicy();
+    if (!policy.enabled || policy.minFriendlies <= 0)
+        return false;
+    int reloadingId = -1;
+    const std::string reloadingName("AUTO_MOODGP_reloading");
+    const std::string emptyVoice;
+    const std::string emptyFilter;
+    if (!static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->namesToIds(
+            &reloadingId, 0, 0, reloadingName, emptyVoice, emptyFilter)
+        || event->m_messageId != reloadingId)
+        return false;
+    world::IPlayer* const sender = world::playerManager->getPlayerFromId(event->m_senderId);
+    if (!sender)
+        return false;
+    world::IObject* const senderBody = sender->getVehicle();
+    if (!senderBody)
+        return false;
+    const Vec3 origin = senderBody->getAbsolutePosition();
+    const float radius = static_cast<float>(policy.friendlyRadius);
+    const float limitSq = radius * radius;
+    int friendlies = 0;
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IPlayer* const other = *it;
+        if (!other || other == sender || !other->getIsAlive() || other->getTeam() != sender->getTeam())
+            continue;
+        world::IObject* const body = other->getVehicle();
+        if (!body)
+            continue;
+        const Vec3& position = body->getAbsolutePosition();
+        const float dx = position.x - origin.x;
+        const float dy = position.y - origin.y;
+        const float dz = position.z - origin.z;
+        if (dx * dx + dy * dy + dz * dz <= limitSq && ++friendlies >= policy.minFriendlies)
+        {
+            covertReloadLog("[covert-reload] relay sender=%d friendlies>=%d radius=%d", event->m_senderId,
+                            friendlies, policy.friendlyRadius);
+            return false;
+        }
+    }
+    covertReloadLog("[covert-reload] DROP sender=%d friendlies=%d need=%d radius=%d", event->m_senderId,
+                    friendlies, policy.minFriendlies, policy.friendlyRadius);
+    return true;
+}
+} // namespace
+
 void GameServer::handleRadioMessageReceivedEvent(RadioMessageReceivedEvent* event, void*)
 {
+    // [CHOSEN, not recovered] A covert reload shout without enough friendlies close by is not relayed
+    // (openbf2.sv.covertreloadshout*). The sender's own client has already played it locally.
+    if (dropCovertReloadShout(event))
+        return;
     RadioMessageEW wrapper(event);
     const unsigned char connectionId = event->m_connectionId;
+    if (tempvoice::on())                                                   // [TEMP] voice loop log
+    {
+        const int sender = static_cast<int>(event->m_connectionId);
+        const int message = static_cast<int>(event->m_messageId);
+        tempvoice::write(tempvoice::Game, tempvoice::text("[relay] message=%d sender=%d channel=%d tick=%d",
+            message, sender, static_cast<int>(event->m_channel),
+            static_cast<int>(WorldPref::getTickCount())));
+        const int count = tempvoice::occurrences(tempvoice::text("relay:%d:%d", sender, message), 20);
+        if (count >= 3)
+            tempvoice::write(tempvoice::Game, tempvoice::text(
+                "[REPEAT-RELAY] sender=%d message=%d count=%d in 20 s", sender, message, count));
+    }
     if (static_cast<unsigned int>(event->m_channel - 12) <= 1u)   // TCServerMessage / TCServerTeamMessage
         event->m_connectionId = static_cast<unsigned char>(-1);
 
-    playerMessageEvent(wrapper);
+    const bool automaticCallout = static_cast<GameLogic*>(gameLogic)->getVoiceMessages()
+        ->isAutomaticCallout(event->m_messageId);
+    playerMessageEvent(wrapper, automaticCallout);
 
     ServerRadioMessageEW serverWrapper(event);
-    serverPlayerMessageEvent(serverWrapper);
+    serverPlayerMessageEvent(serverWrapper, automaticCallout);
 
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
         sendRadioMessageToAI(wrapper, event->m_messageId);
@@ -4325,6 +4804,22 @@ void GameServer::sendRadioMessageToAI(IEventWrapper& wrapper, int messageId)
 void GameServer::handleStringReceivedEvent(StringReceivedEvent* event, void*)
 {
     const int senderId = event->m_senderId;                                  // +0x1C
+
+    // [TEMP] test steps are typed in chat; m_messageLength excludes the trailing header, as in the
+    // Python callback below.
+    if (maxplayers_log::enabled() && event->m_message)
+    {
+        const std::string text(reinterpret_cast<const char*>(event->m_message), event->m_messageLength);
+        maxplayers_log::chat("sender %d channel %d text=%s", senderId, event->m_channel, text.c_str());
+    }
+    // [TEMP] gunner hitbox log: every chat line is a test step marker ("step: ...").
+    // [RETIRE-WHEN: gunner-hitbox-diagnosed]
+    if (tempgunnerhit::on() && event->m_message)
+    {
+        const std::string text(reinterpret_cast<const char*>(event->m_message), event->m_messageLength);
+        tempgunnerhit::write("sv step tick=%d sender=%d channel=%d text=%s", WorldPref::getTickCount(),
+                             senderId, event->m_channel, text.c_str());
+    }
     if (static_cast<unsigned int>(event->m_channel - 12) <= 1u)              // 12 or 13
         event->m_senderId = -1;
 
@@ -4371,6 +4866,16 @@ void GameServer::handleStringReceivedEvent(StringReceivedEvent* event, void*)
     }
 
     const std::string message(reinterpret_cast<const char*>(event->m_message), event->m_messageLength);   // +0x34 / +0x30
+#if DEDICATED
+    // [CHOSEN, not recovered] Show the message on the dedicated server's status screen
+    // (Game/Main/ServerStatusFeed.h). A server message (-1) or an unknown sender has no name.
+    {
+        world::IPlayer* const chatSender = event->m_senderId == -1
+            ? 0 : world::playerManager->getPlayerFromId(event->m_senderId);
+        status_feed::addChat(chatSender ? chatSender->getName() : std::string(),
+                             chatSender ? chatSender->getTeam() : 0, channelName, message);
+    }
+#endif
     python::PyRef args = python::buildArgs(event->m_senderId, message, channelName, event->m_flags);   // <int,string,string,int>
     python::pythonHost()->handleEvent(static_cast<ScriptEvent>(39), args.get());
 }
@@ -4426,8 +4931,9 @@ inline bool chatSenderIsDownNoRevive(world::IPlayer* sender)
 
 // Routes non-spam messages to started connections. Server channels bypass sender
 // requirements; other channels require a sender and restrict dead senders to dead
-// receivers before filterMessage decides delivery.
-void GameServer::playerMessageEvent(IEventWrapper& wrapper)
+// receivers before filterMessage decides delivery. An automatic callout is neither
+// counted against nor refused by its sender's spam filter.
+void GameServer::playerMessageEvent(IEventWrapper& wrapper, bool automaticCallout)
 {
     world::IPlayer* const sender = wrapper.getSenderId() == -1
         ? world::playerManager->getLocalHumanPlayer()                        // +0x30
@@ -4442,8 +4948,18 @@ void GameServer::playerMessageEvent(IEventWrapper& wrapper)
         // ELF 0x080AEBCB..0x080AEBE4 compare the low byte with 0xFF.
         // The hosted human has ID 255 and was already counted at submission.
         const bool count = static_cast<unsigned char>(sender->getId()) != 0xFF;
-        if (sender->getIsThisASpam(count))
+        // [CHOSEN, not recovered] Retail fix "Automatic radio callouts do not use the sender's
+        // radio allowance" (docs/retail-fixes.md).
+        if (!automaticCallout && sender->getIsThisASpam(count))
+        {
+            if (tempvoice::on())                                           // [TEMP] voice loop log
+                tempVoiceSpam("spam-refused-relay", sender, wrapper.getChannel(), "-");
             return;
+        }
+        // [TEMP] voice loop log: an automatic callout that retail would have refused here.
+        if (automaticCallout && tempvoice::on()
+            && sender->getRadioSpamFlagCount() >= serverInfo->m_block.radioMaxSpamFlagCount)
+            tempVoiceSpam("spam-auto-passed", sender, wrapper.getChannel(), "AUTO_");
     }
 
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin();
@@ -4472,14 +4988,15 @@ void GameServer::playerMessageEvent(IEventWrapper& wrapper)
 // NOT counted), and the receiver is the local human player - null on a dedicated server, which
 // ends it. With one: the dead-to-dead rule, filterMessage, then sendMessage(0).
 // BF2.exe 0x004C6C30; bf2_w32ded.exe 0x00444700.
-void GameServer::serverPlayerMessageEvent(IEventWrapper& wrapper)
+void GameServer::serverPlayerMessageEvent(IEventWrapper& wrapper, bool automaticCallout)
 {
     world::IPlayer* const sender = wrapper.getSenderId() == -1
         ? world::playerManager->getLocalHumanPlayer()
         : world::playerManager->getPlayerFromId(wrapper.getSenderId());
     if (!sender)
         return;
-    if (wrapper.getChannel() != 12 && wrapper.getChannel() != 13 && sender->getIsThisASpam(false))
+    if (wrapper.getChannel() != 12 && wrapper.getChannel() != 13 && !automaticCallout
+        && sender->getIsThisASpam(false))
         return;
 
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // +0x30
@@ -4840,7 +5357,7 @@ bool GameServer::say(const std::string& text, TargetChannel channel, ChannelMess
 }
 
 //  / PE 0x444D20. Compare the untruncated request first, then try its first
-// kMaxPlayerNameLength bytes (retail: 23; see createPlayerWithValidName).
+// openbf2.sv.maxPlayerNameLength bytes (retail: 23; see createPlayerWithValidName).
 // setName may refuse the name. Retry with _0, _1, ... only while the player's name remains equal
 // to its original name; no retry limit or alternate uniqueness check exists in either binary.
 bool GameServer::changePlayerName(int playerId, const std::string& name)
@@ -4849,7 +5366,8 @@ bool GameServer::changePlayerName(int playerId, const std::string& name)
     if (!player || name == player->getName())
         return false;
 
-    const std::string baseName(name, 0, kMaxPlayerNameLength);
+    const std::string baseName(
+        name, 0, static_cast<std::string::size_type>(player_name_settings::maxPlayerNameLength()));
     const std::string oldName(player->getName());
     player->setName(baseName);
     int suffix = 0;

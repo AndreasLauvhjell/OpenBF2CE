@@ -1,11 +1,16 @@
 // [CHOSEN, not recovered] The OpenBF2 extension channel: messages between OpenBF2 clients and OpenBF2
 // servers that a vanilla peer drops unread. No retail image has it.
 //
-// This file carries only the handshake. Features add their own message types and capability bits;
-// the numbers below are taken, so builds with different feature sets stay wire compatible:
+// This file carries the handshake and the messages of the features in this tree. Features add their own
+// message types and capability bits; the numbers below are taken, so builds with different feature
+// sets stay wire compatible:
 //   message ids  1, 6 and capability bits 0, 1, 5, 6: hit registration (server-confirmed hits)
 //   message ids  2, 4, 5, 7 and capability bits 2, 3, 4, 7: kill feed details
 //   message id   21         and capability bit  21:         finer axis steps (openbf2.fineMouse)
+//   message id   8 / cap 8: suppression; 11 / 11: fly-by; 12, 13 / 12, 13: ricochet
+//   test-build only (free in the base): ids 9, 10 / caps 9, 10 parachute; 14 / 14 ragdoll;
+//   15, 16 / 15, 16 fire rate; 17 / 17 kill explosion; 18 / 18 covert reload; 19 / 19 recoil;
+//   20 / 20 visible deviation
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -50,12 +55,23 @@ enum MessageType
     MSG_KILLFEED_POLICY = 5, // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
     MSG_REAL_SHOT     = 6,   // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
     MSG_VEHICLE_DESTROYED = 7, // server -> the destroyer: VehicleDestroyed, after that step's kill events
+    MSG_PARACHUTE_CANOPY = 9, // server -> the rider of a hit parachute: ParachuteCanopy
     MSG_SUPPRESSION   = 8,   // server -> the suppressed CAP_SUPPRESSION client: SuppressionMessage, on change
-    MSG_FLYBY_SETTINGS = 11, // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
+    MSG_PARACHUTE_SETTINGS = 10, // server -> CAP_PARACHUTE_SETTINGS clients: ParachuteSettingsMessage
     MSG_RICOCHET_SETTINGS = 12, // server -> CAP_RICOCHET_SETTINGS client: RicochetSettingsMessage, after the welcome
+    MSG_FLYBY_SETTINGS = 11,  // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
     MSG_RICOCHET_SURFACES = 13, // server -> CAP_RICOCHET_SURFACES client: RicochetSurfacesMessage, after the welcome
+    MSG_RAGDOLL_SETTINGS = 14, // server -> CAP_RAGDOLL_SETTINGS clients: RagdollSettingsMessage
+    MSG_FIRERATE_SET  = 15,  // server -> CAP_FIRERATE_SET clients: FireRateSetMessage, after the welcome
+    MSG_FIRERATE_MODE = 16,  // server -> CAP_FIRERATE_MODE clients but the owner: FireRateModeMessage
     MSG_KILL_EXPLOSION = 17, // [CHOSEN, not recovered] server -> every CAP_KILL_EXPLOSION client: KillExplosion,
-                             // before a KilledByEvent
+                             // before a KilledByEvent (ids 8-16 belong to other branches, channel-registry.md)
+    MSG_COVERT_RELOAD_SETTINGS = 18, // [CHOSEN, not recovered] server -> CAP_COVERT_RELOAD_SETTINGS clients:
+                             // CovertReloadSettingsMessage, after the welcome and on change
+    MSG_RECOIL_SETTINGS = 19, // [CHOSEN, not recovered] server -> CAP_RECOIL_SETTINGS clients:
+                             // RecoilSettingsMessage, after the welcome and on change
+    MSG_DEVIATION_VISIBLE_SETTINGS = 20, // [CHOSEN, not recovered] server -> CAP_DEVIATION_VISIBLE
+                             // clients: DeviationVisibleSettingsMessage, after the welcome and on change
     MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
 
@@ -83,11 +99,19 @@ enum Capability
     CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
     CAP_KILLFEED_POLICY = 1u << 4, // MSG_KILLFEED_POLICY
     CAP_VEHICLE_DESTROYED = 1u << 7, // MSG_VEHICLE_DESTROYED
+    CAP_PARACHUTE_CANOPY = 1u << 9, // MSG_PARACHUTE_CANOPY
     CAP_SUPPRESSION   = 1u << 8, // MSG_SUPPRESSION
-    CAP_FLYBY_SETTINGS = 1u << 11, // MSG_FLYBY_SETTINGS
+    CAP_PARACHUTE_SETTINGS = 1u << 10, // MSG_PARACHUTE_SETTINGS
     CAP_RICOCHET_SETTINGS = 1u << 12, // MSG_RICOCHET_SETTINGS
+    CAP_FLYBY_SETTINGS = 1u << 11,  // MSG_FLYBY_SETTINGS
     CAP_RICOCHET_SURFACES = 1u << 13, // MSG_RICOCHET_SURFACES
-    CAP_KILL_EXPLOSION = 1u << 17    // [CHOSEN, not recovered] MSG_KILL_EXPLOSION
+    CAP_RAGDOLL_SETTINGS = 1u << 14, // MSG_RAGDOLL_SETTINGS
+    CAP_FIRERATE_SET     = 1u << 15, // MSG_FIRERATE_SET
+    CAP_FIRERATE_MODE    = 1u << 16, // MSG_FIRERATE_MODE
+    CAP_KILL_EXPLOSION = 1u << 17,   // [CHOSEN, not recovered] MSG_KILL_EXPLOSION (bits 8-16 belong to other branches)
+    CAP_COVERT_RELOAD_SETTINGS = 1u << 18, // [CHOSEN, not recovered] MSG_COVERT_RELOAD_SETTINGS
+    CAP_RECOIL_SETTINGS = 1u << 19,    // [CHOSEN, not recovered] MSG_RECOIL_SETTINGS
+    CAP_DEVIATION_VISIBLE = 1u << 20   // [CHOSEN, not recovered] MSG_DEVIATION_VISIBLE_SETTINGS
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -272,13 +296,33 @@ struct VehicleDestroyed
     float         metres;           // 3D shot distance in metres, with kVehicleDestroyedHasDistance
 };
 
-// MSG_FLYBY_SETTINGS payload, 4 bytes: the server's openbf2.sv.flyBy.radius, which the client uses for
-// the fly-by sphere of its own soldier (Physics/FlyBySettings.h).
-struct FlyBySettingsMessage
+// MSG_PARACHUTE_CANOPY layout version.
+const unsigned char kParachuteCanopyVersion = 1;
+
+// MSG_PARACHUTE_CANOPY payload, 4 bytes: how damaged the rider's canopy is, so that the client's own
+// parachute sinks like the server's.
+struct ParachuteCanopy
 {
-    unsigned char  version;         // kFlyBySettingsVersion
-    unsigned char  radius;          // metres, 0 = no fly-by sound
-    unsigned short reserved;        // 0
+    unsigned char  version;          // kParachuteCanopyVersion
+    unsigned char  damage;           // 0 = whole, 255 = failed
+    unsigned short chuteNetworkId;   // networkable id of the parachute
+};
+
+// MSG_PARACHUTE_SETTINGS layout version.
+const unsigned char kParachuteSettingsVersion = 1;
+
+// MSG_PARACHUTE_SETTINGS payload, 8 bytes: the openbf2.sv.parachute.* settings that change what a
+// client shows. Sent after the welcome and on every change.
+struct ParachuteSettingsMessage
+{
+    unsigned char version;           // kParachuteSettingsVersion
+    unsigned char deathAnimation;    // 0 or 1
+    unsigned char stiffness;         // 0 .. 200
+    unsigned char joint;             // 0 or 1
+    unsigned char headHang;          // 0 .. 90 degrees
+    unsigned char armStiffness;      // 0 .. 200
+    unsigned char legStiffness;      // 0 .. 200
+    unsigned char reach;             // 0 or 1
 };
 
 // MSG_RICOCHET_SETTINGS payload, 8 bytes: the server's openbf2.sv.ricochet.* values
@@ -290,6 +334,15 @@ struct RicochetSettingsMessage
     unsigned short speedLossPerDegree;      // hundredths of a percent per degree, 0-1000
     unsigned short extraDrag;               // 0-500
     unsigned short reserved;                // 0
+};
+
+// MSG_FLYBY_SETTINGS payload, 4 bytes: the server's openbf2.sv.flyBy.radius, which the client uses for
+// the fly-by sphere of its own soldier (Physics/FlyBySettings.h).
+struct FlyBySettingsMessage
+{
+    unsigned char  version;         // kFlyBySettingsVersion
+    unsigned char  radius;          // metres, 0 = no fly-by sound
+    unsigned short reserved;        // 0
 };
 
 // MSG_RICOCHET_SURFACES layout version, entries per message and flags.
@@ -320,7 +373,118 @@ struct RicochetSurfacesMessage
     unsigned char        padding[4];        // 0
 };
 
+// MSG_RAGDOLL_SETTINGS layout version.
+const unsigned char kRagdollSettingsVersion = 1;
+
+// MSG_RAGDOLL_SETTINGS payload, 8 bytes: the server's openbf2.sv.ragdoll.* switches, bit numbers as
+// in Animation/BoneAnimation/RagDollSettings.h. Both sides simulate the body, so a client uses them.
+struct RagdollSettingsMessage
+{
+    unsigned char  version;          // kRagdollSettingsVersion
+    unsigned char  reserved[3];      // 0
+    unsigned int   switches;
+};
+
+// MSG_RECOIL_SETTINGS layout version.
+const unsigned char kRecoilSettingsVersion = 1;
+
+// MSG_RECOIL_SETTINGS payload, 4 bytes: the server's openbf2.sv.recoil.firstFrameKickRestored
+// (Core/RecoilSettings.h). The client predicts the recoil of its own soldier with it.
+struct RecoilSettingsMessage
+{
+    unsigned char version;                  // kRecoilSettingsVersion
+    unsigned char firstFrameKickRestored;   // 0/1
+    unsigned char reserved[2];              // 0
+};
+
+// MSG_DEVIATION_VISIBLE_SETTINGS layout version.
+const unsigned char kDeviationVisibleSettingsVersion = 2;
+
+// MSG_DEVIATION_VISIBLE_SETTINGS payload, 20 bytes: the server's openbf2.sv.deviation.* values
+// (Core/DeviationVisibleSettings.h). The client sways, kicks and predicts its own shots with them.
+struct DeviationVisibleSettingsMessage
+{
+    unsigned char version;          // kDeviationVisibleSettingsVersion
+    unsigned char visible;          // 0/1
+    unsigned char holdRemovesAll;   // 0/1
+    unsigned char ratioPercent;     // openbf2.sv.deviation.ratio in hundredths, 0-100
+    float         maxSway;          // degrees, 0 = no cap
+    float         swayScale;
+    float         kickScale;
+    float         kickSmooth;       // seconds
+};
+
+// MSG_COVERT_RELOAD_SETTINGS layout version.
+const unsigned char kCovertReloadSettingsVersion = 1;
+
+// MSG_COVERT_RELOAD_SETTINGS payload, 8 bytes: the server's openbf2.sv.covertreloadshout* values
+// (Game/GameServer/CovertReloadPolicy.h). The client uses them to silence its own reload shout locally
+// when the server drops it.
+struct CovertReloadSettingsMessage
+{
+    unsigned char  version;          // kCovertReloadSettingsVersion
+    unsigned char  enabled;          // 0/1
+    unsigned char  minFriendlies;    // 0-64
+    unsigned char  reserved;         // 0
+    unsigned short friendlyRadius;   // whole metres, 0-1000
+    unsigned short reserved2;        // 0
+};
+
+// MSG_FIRERATE_SET layout version, weapon name size and target codes.
+const unsigned char kFireRateSetVersion   = 1;
+const int           kFireRateWeaponName   = 44;
+const unsigned char kFireRateTargetAll    = 0xFF;   // every mode: the template's roundsPerMinute
+const unsigned char kFireRateTargetResetAll = 0xFE; // every weapon back to its loaded rates
+const unsigned char kFireRateTargetReset  = 0xFD;   // this weapon back to its loaded rates
+const unsigned char kFireRateTargetEntry  = 0x80;   // | n: list entry n (0-based)
+                                                    // 0-2: every entry of that mode value
+
+// MSG_FIRERATE_SET payload, 52 bytes: one openbf2.sv.fireRate change (Game/Objects/Weapons/
+// FireComponents/FireRateOverrides.h).
+struct FireRateSetMessage
+{
+    unsigned char  version;                          // kFireRateSetVersion
+    unsigned char  target;                           // kFireRateTarget* or a mode value 0-2
+    unsigned short reserved;                         // 0
+    unsigned int   roundsPerMinute;                  // the new rate (unused for the resets)
+    char           weapon[kFireRateWeaponName];      // weapon template name, NUL-padded
+};
+
+// MSG_FIRERATE_MODE layout version.
+const unsigned char kFireRateModeVersion = 1;
+
+// MSG_FIRERATE_MODE payload, 8 bytes: the fire-rate list entry a player's weapon selected, for a
+// list that holds one mode twice (the 2-bit retail fire-rate field cannot tell those apart).
+struct FireRateModeMessage
+{
+    unsigned char  version;                          // kFireRateModeVersion
+    unsigned char  entry;                            // 0-based list position
+    unsigned short playerId;                         // the weapon's player
+    unsigned int   weaponTemplateId;                 // the weapon's object template id
+};
+
 // ---- Server ----
+
+// Sends one extension message to connectionId if it announced capability, or with connectionId -1 to
+// every handshaked connection that announced it except skipConnectionId.
+void serverSendExtension(int connectionId, unsigned int capability, MessageType type, const void* payload,
+                         unsigned int size, int skipConnectionId = -1);
+
+// Sends the ragdoll switches to every connection that announced CAP_RAGDOLL_SETTINGS.
+void serverRagdollSettingsChanged();
+
+// Sends the covert reload shout values to every connection that announced CAP_COVERT_RELOAD_SETTINGS.
+void serverCovertReloadSettingsChanged();
+// Sends the recoil switch to every connection that announced CAP_RECOIL_SETTINGS.
+void serverRecoilSettingsChanged();
+// Sends the visible deviation values to every connection that announced CAP_DEVIATION_VISIBLE.
+void serverDeviationSettingsChanged();
+
+// Sends the parachute settings to every connection that announced CAP_PARACHUTE_SETTINGS.
+void serverParachuteSettingsChanged();
+
+// Sends a canopy state to one connection if it announced CAP_PARACHUTE_CANOPY (GameServer images).
+void sendParachuteCanopy(int connectionId, unsigned short chuteNetworkId, float damageFraction);
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
 void serverRegisterListener();
@@ -390,16 +554,15 @@ void serverSendQueuedVehicleDestroyed();
 // Called by the openbf2.sv.killfeed.* setters; a new connection gets it right after its welcome.
 void serverKillfeedPolicyChanged();
 
-// Re-sends the fly-by radius (flyby::serverRadius) to every CAP_FLYBY_SETTINGS connection. Called by
-// the openbf2.sv.flyBy.radius setter; a new connection gets it right after its welcome.
-void serverFlyBySettingsChanged();
-
 // Sends one player's meter to that player, if its connection announced CAP_SUPPRESSION.
 void sendSuppression(int connectionId, const SuppressionMessage& message);
 
 // Re-sends the ricochet settings to every CAP_RICOCHET_SETTINGS connection. Called by the
 // openbf2.sv.ricochet.* setters; a new connection gets them right after its welcome.
 void serverRicochetSettingsChanged();
+// Re-sends the fly-by radius (flyby::serverRadius) to every CAP_FLYBY_SETTINGS connection. Called by
+// the openbf2.sv.flyBy.radius setter; a new connection gets it right after its welcome.
+void serverFlyBySettingsChanged();
 
 // Re-sends the surface table to every CAP_RICOCHET_SURFACES connection. Called by
 // openbf2.sv.ricochet.material; a new connection gets it right after its welcome.
@@ -458,14 +621,25 @@ void clientHandleVehicleDestroyed(const void* payload);
 // The oldest unread destroyed vehicle, consumed by the HUD's update. False when there is none.
 bool clientTakeVehicleDestroyed(VehicleDestroyed& out);
 
+// The server's parachute settings arrived. payload is the 52-byte event buffer.
+void clientHandleParachuteSettings(const void* payload);
+
+// The server's ragdoll switches arrived. payload is the 52-byte event buffer.
+void clientHandleRagdollSettings(const void* payload);
+
+// The server's covert reload shout values arrived. payload is the 52-byte event buffer.
+void clientHandleCovertReloadSettings(const void* payload);
+void clientHandleRecoilSettings(const void* payload);
+void clientHandleDeviationSettings(const void* payload);
+
+// A canopy state arrived. payload is the 52-byte event buffer.
+void clientHandleParachuteCanopy(const void* payload);
+
 // The server's kill feed policy arrived (the client's category 7 listener).
 void clientHandleKillfeedPolicy(const void* payload);
 
 // The kill feed policy of this server; false for a vanilla server (the client's own settings apply).
 bool clientKillfeedPolicy(KillfeedPolicyMessage& out);
-
-// The server's fly-by radius arrived. payload is the 52-byte event buffer.
-void clientHandleFlyBySettings(const void* payload);
 
 // Stores a received MSG_SUPPRESSION payload; a listen server calls it for its own player.
 void clientHandleSuppression(const void* payload);
@@ -474,11 +648,12 @@ bool clientTakeSuppression(SuppressionMessage& out);
 
 // The server's ricochet settings arrived. payload is the 52-byte event buffer.
 void clientHandleRicochetSettings(const void* payload);
+// The server's fly-by radius arrived. payload is the 52-byte event buffer.
+void clientHandleFlyBySettings(const void* payload);
 
 // A part of the server's surface table arrived. payload is the 52-byte event buffer.
 void clientHandleRicochetSurfaces(const void* payload);
 
-// Forgets the server's handshake and its settings (GameClient::disconnect).
 // Forgets the server's handshake and its settings (GameClient::disconnect).
 void clientReset();
 

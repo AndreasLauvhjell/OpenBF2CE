@@ -86,6 +86,8 @@ public:
     // Console setters that use accessors.
     void setKitType(int type) { m_kitType = type; }
     void setDropHeadwear(const std::string& value) { m_dropHeadwear = value; }
+    // [CHOSEN, not recovered] The level precache loads the dropped headwear with the kit.
+    const std::string& getDropHeadwear() const { return m_dropHeadwear; }
 
     // Stores the restore rate and rate/30. Rates of 0.2 or greater terminate the process.
     void setAbilityRestoreRate(float rate);

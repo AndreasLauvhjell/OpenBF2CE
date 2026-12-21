@@ -34,6 +34,7 @@
 #include "../Game/IGameLogic.h"
 #include "../Game/IModInfo.h"
 #include "../Game/LocalProfileManager.h"
+#include "../Game/Main/ClientSettingsFile.h"   // [CHOSEN, not recovered] the menu's openbf2.* settings
 #include "../Game/GeneralSettings.h"               // addServerToHistory -> addServerHistory (+0x138)
 #include "../Game/GameServerSettings.h"     // joinServer applies the settings before a join
 #include "../Game/MapList.h"                // joinServer clears and saves the map list; getMapListCount
@@ -1501,6 +1502,17 @@ bool SwiffHost::loadRanks()
         s_ranksLoaded = true;
     }
     return true;
+}
+
+// [CHOSEN, not recovered] The menu's openbf2.* settings (Game/Main/ClientSettingsFile.h).
+std::string SwiffHost::getOpenBF2Setting(const std::string& name)
+{
+    return client_settings_file::menuValue(name);
+}
+
+bool SwiffHost::setOpenBF2Setting(const std::string& name, const std::string& value)
+{
+    return client_settings_file::setMenuValue(name, value);
 }
 
 // +0x1C4..+0x1D4  the unlock record and the stats fetches

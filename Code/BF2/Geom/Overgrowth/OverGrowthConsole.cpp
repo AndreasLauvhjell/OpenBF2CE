@@ -22,6 +22,12 @@ extern void* g_OverGrowth;   // dword_10258F38 - BF2Render.cpp
 }
 namespace geom {
 
+// [CHOSEN, not recovered] openbf2.renderer.forceLodOvergrowth: -1 = off (default), 0 = every tree
+// and bush with its full model (near distance = far plane), 1 = every one with its simple LOD model
+// (near distance 0). Read by OverGrowth::updateCells, which render runs for each view, so the main
+// view and the PiP lens both follow.
+int g_forceLodOvergrowth = -1;
+
 namespace {
 
 // Stands in for the original's file-scope list (the image's one ModuleGeom list, unk_102543C4).
@@ -304,6 +310,16 @@ BF2_CONSOLE_PROPERTY_FN(minRadiusToOthers, float, overGrowthActive(),
 BF2_CONSOLE_PROPERTY_FN(randomScale, Vec2, overGrowthActive(),
                         consoleGetTypeRandomScale(), consoleSetTypeRandomScale,
                         kOverGrowthConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.renderer.forceLodOvergrowth; values above 1 mean 1.
+int  consoleGetForceLodOvergrowth()      { return g_forceLodOvergrowth; }
+void consoleSetForceLodOvergrowth(int v) { g_forceLodOvergrowth = v < 0 ? -1 : (v > 1 ? 1 : v); }
+
+// [CHOSEN, not recovered] The console splits a command at its first dot: object "openbf2".
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.forceLodOvergrowth", int, true,
+                              consoleGetForceLodOvergrowth(), consoleSetForceLodOvergrowth,
+                              kOverGrowthConsoleTag)
 
 } // anonymous namespace
 

@@ -9,6 +9,7 @@
 #include "../Objects/IPlayer.h"                  // getVehicle
 #include "../Objects/ObjectLayoutAccess.h"        // LayoutAccess::armorComponent (IObject +0x3C)
 #include "../Objects/GameLogicComp/IArmorGLComp.h" // setLastHitBoneIndex / setLastHitDirection
+#include "../Objects/Game/HelmetDrop.h"            // [CHOSEN, not recovered] armHeadKillHelmetDrop
 #include "../../Core/EventManager.h"             // eventManager->postEvent
 #include "../../Core/IBase.h"
 #include "../../Core/Ids.h"                      // IID_IGameServer, CID_SoldierTemplate
@@ -62,7 +63,11 @@ void KilledByEvent::executeClient()
         return;
 
     if (vehicle->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+    {
+        // [CHOSEN, not recovered] A head kill on a gunner in a seat: his headwear falls (Soldier.cpp).
+        world::armHeadKillHelmetDrop(victim, m_data.field04, m_data.lastHitDirection);
         return;
+    }
 
     // The armor interface declares both operations in their original virtual order.
     world::IArmorGLComp* armor = static_cast<world::IArmorGLComp*>(
@@ -70,6 +75,9 @@ void KilledByEvent::executeClient()
 
     armor->setLastHitBoneIndex(m_data.lastHitBoneIndex, true);                    // +0xB4
     armor->setLastHitDirection(m_data.lastHitDirection, true);                    // +0xBC
+
+    // [CHOSEN, not recovered] A killing head hit knocks the victim's helmet off.
+    world::armHeadKillHelmetDrop(victim, m_data.field04, m_data.lastHitDirection);
 }
 
 // executeServer - 0x8075FB0, 41 B. Nothing but the query - the same "answer whether I am a server

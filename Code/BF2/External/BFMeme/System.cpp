@@ -156,10 +156,12 @@ void System::setSize(float width, float height)
     m_height = height;
     sizeChanged(oldSize, &m_width);
 }
+void hudProbeFrame();   // [TEMP] HUD cost probe, Node.cpp
 
 // BF2.exe 0x0082A240
 bool System::paint()
 {
+    hudProbeFrame();     // [TEMP] HUD cost probe
     beginPaint();
     if (m_field018) {
         RenderContext context = {nullptr, nullptr, 0, 1, 0, 1, 1};

@@ -16,6 +16,9 @@
 
 #include "../../SingleFireCompTemplate.h"
 #include "../GenericFireArm.h"
+#include "../../../TempFireRateLog.h"   // [TEMP]
+#include "FireRateOverrides.h"                     // [CHOSEN, not recovered] openbf2.stats.fireRate
+#include "../BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../../Game/Soldier.h"
 #include "../../IObjectTemplate.h"
 #include "../../IPlayer.h"
@@ -344,7 +347,9 @@ bool SingleFireComp::requestFire(bool first, bool second)
             IObject* const vehicle = player->getVehicle();
             if (vehicle
                 && vehicle->getTemplate()->getClassID() == CID_SoldierTemplate
-                && static_cast<Soldier*>(vehicle)->getPose() != SoldierPose_Prone)
+                && static_cast<Soldier*>(vehicle)->getPose() != SoldierPose_Prone
+                // [CHOSEN, not recovered] bipod deploy: a deployed weapon may fire in any pose.
+                && !findDeployedBipodComp(m_initObject))
             {
                 accepted = false;
             }
@@ -437,8 +442,16 @@ int SingleFireComp::fire(bool, int)
 
     m_fireAtTick = static_cast<unsigned int>(WorldPref::getTickCount());
     enableTimeEvents(WTPostFire);
-    m_fireCompleteAtTick =
-        m_fireAtTick + static_cast<unsigned int>(m_singleFireTemplate->getTimePerRound());
+    // Retail: m_fireCompleteAtTick = m_fireAtTick + getTimePerRound() (whole ticks).
+    // [CHOSEN, not recovered] Exact rate with a carried sub-tick remainder (ExactFireRate.h).
+    m_fireCompleteAtTick = m_exactFireRate.schedule(
+        m_fireAtTick, currentRoundsPerMinute(),
+        m_singleFireTemplate->getTimePerRound());
+    // [TEMP] [RETIRE-WHEN: fire-rate-exact-verified] Check log (TempFireRateLog.h).
+    tempfirerate::shot(this, firearm(), currentRoundsPerMinute(),
+                       m_fireAtTick, m_fireCompleteAtTick);
+    // [CHOSEN, not recovered] openbf2.stats.fireRate (FireRateOverrides.h).
+    firerateoverrides::noteShot(*this, m_fireAtTick, m_fireCompleteAtTick);
     setFireState(static_cast<FireState>(4));
     launchProjectile(-1);
     return m_singleFireTemplate->getFireLaunchDelayInTicks() == 0;

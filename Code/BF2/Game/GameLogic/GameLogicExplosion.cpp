@@ -18,6 +18,7 @@
 #include "../Objects/ICameraObject.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/Game/Soldier.h"
+#include "../Objects/Game/PortholeSeat.h"      // [CHOSEN, not recovered] porthole seats
 #include "../Objects/Game/TriggerManager.h"
 #include "../Objects/Game/DestroyableWindowsBundle.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
@@ -43,6 +44,7 @@
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
 #include "../GameServer/NetTuning.h"   // [CHOSEN, not recovered] openbf2.sv.explosionLatencyCompSoldiers
+#include "../../Core/TempRagdollLog.h"                     // [TEMP] BF2_LOG_RAGDOLL blast line
 
 namespace dice {
 namespace hfe {
@@ -547,6 +549,7 @@ bool GameLogicExplosion::handleExplosionForceOnObject(
     }
 
     float strength = getExplosionRadiusMod(radius, distance) * forceMod * force * visibility;
+    const float tempRaw = strength;                                               // [TEMP]
     if (node->getUnderWater() > 0.0f
         && object->getTemplate()->getClassID() == CID_SoldierTemplate)
         strength *= 0.1f;
@@ -619,6 +622,13 @@ bool GameLogicExplosion::handleExplosionForceOnObject(
 
     if (isSoldier)
         static_cast<Soldier*>(object)->applyExplosionForce(acceleration);
+    if (isSoldier)                                                                // [TEMP] [RETIRE-WHEN: ragdoll-step1-verified]
+        ::dice::hfe::tempragdoll::line("blast soldier=%p radius=%.2f distance=%.2f force=%.1f forceMod=%.3f maxForce=%.1f "
+                               "visibility=%.2f water=%.2f raw=%.1f existing=%.1f strength=%.1f yMod=%.2f "
+                               "physics=%d dir=%.2f,%.2f,%.2f",
+                               static_cast<void*>(object), radius, distance, force, forceMod, maxForce, visibility,
+                               node->getUnderWater(), tempRaw, existingForce, strength, yMod, applyPhysics ? 1 : 0,
+                               direction.x, direction.y, direction.z);
 
     if (applyPhysics)
     {
@@ -906,7 +916,8 @@ bool GameLogicExplosion::serverHandleExplosion(
             {
                 IObject* const occupant = seat->second->getOccupingObject();
                 if (occupant && !(object_detail::LayoutAccess::flags(occupant) & 1u)
-                    && occupant->getTemplate()->getClassID() == CID_SoldierTemplate)
+                    && occupant->getTemplate()->getClassID() == CID_SoldierTemplate
+                    && !isPortholeOccupant(occupant))     // [CHOSEN, not recovered] hull cover
                 {
                     soldiers.push_back(occupant);
                 }
