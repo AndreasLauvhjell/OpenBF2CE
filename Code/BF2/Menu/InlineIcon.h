@@ -16,7 +16,7 @@ namespace dice { namespace meme {
 struct InlineIcon
 {
     std::string path;
-    int texture;
+    TextureHandle texture; // a pointer-sized handle: an int cut the x64 pointer
     float width;
     float height;
 };

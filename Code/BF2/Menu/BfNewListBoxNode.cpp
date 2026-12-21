@@ -622,7 +622,7 @@ void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const
         ::dice::hfe::menu::chat_font_size::chooseFont(system, font);
     ::dice::hfe::menu::chat_font_size::applyRowHeight(this, m_fonts[0], m_rowHeight, m_spacing);
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
-                               const Color& color, int texture) {
+                               const Color& color, TextureHandle texture) {
         const Rect rectangle = {x, y, width, height, z};
         Quad quad(&rectangle, clip, &color);
         drawContextTexture(context, system, texture, &quad);
