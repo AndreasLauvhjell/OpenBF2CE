@@ -51,5 +51,5 @@ feature.
 
 ## In bf2cebase
 
-- Raw mouse input is off by default. Add `+rawMouse 1` to the client command line to use it.
+- Raw mouse input is off by default. Turn it on with the console command `openbf2.rawMouse 1` or the line `openbf2.rawMouse 1` in `mods/bf2ce-base/Settings/openbf2-clientsettings.con` (a commented example is in that file), or add `+rawMouse 1` to the client command line. The command and the file line apply at the next focus change or level load, because the mouse reads the choice when it activates; the launch option applies from the start. `openbf2.rawMouse 0` goes back to DirectInput. **Unverified:** the switch at run time has not been run in the game.
 - Finer mouse steps and the HUD pointer are separate features (the HUD pointer is on by default in bf2cebase).

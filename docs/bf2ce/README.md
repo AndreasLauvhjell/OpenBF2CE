@@ -19,7 +19,7 @@ You need your own Battlefield 2 1.50. This project has no game file from it.
 | Hit registration | The server can send confirmed hit details and the real shots of other players to OpenBF2 clients. Blood and flinch then follow the server. Latency compensation defaults tuned for the `openbf2` profile. | Needs an OpenBF2 server and client; otherwise as retail |
 | Finer mouse steps | Mouse, vehicle and aircraft axes use 1/2048 steps instead of 0.01. | Both ends must be OpenBF2 |
 | Raw Input mouse | Start option `+rawMouse 1` reads the mouse through `WM_INPUT` instead of the 128-event DirectInput buffer. | Client only, Windows |
-| HUD pointer | The pointer on the spawn screen, map and radio menus moves every frame, in screen pixels. On by default in bf2cebase; off by default on the standalone feature branch. Turn it off with `openbf2.hud.pointer.perFrame 0` or `OPENBF2_HUD_POINTER=0`. | Client only; works on every server |
+| HUD pointer | The pointer on the spawn screen, map and radio menus moves every frame, in screen pixels. On by default, in bf2cebase and on the standalone feature branch. Turn it off with `openbf2.hud.pointer.perFrame 0` or `OPENBF2_HUD_POINTER=0`. | Client only; works on every server |
 | Prone get-up fix | Getting up from prone no longer flashes the new pose for 0.1 s. | Client only (server switch off by default) |
 | Crash and bug fixes | AI library guards (log in `<mod>/Logs/plsfix.log`), bots no longer spin, toggle fire mode, or re-enter a seat at once, grenade pull cancel, bit writer read. Entries with evidence: `docs/retail-fixes.md`. | Server and local bots |
 | OpenAL Soft and HRTF | OpenAL Soft as `BF2OpenAL.dll`, HRTF for headphones, direct channels for music and 2D sounds. | Client only |

@@ -21,6 +21,7 @@ shown is the default.
 | Command | Default | What it does |
 | --- | --- | --- |
 | `openbf2.fineMouse 0\|1` | 1 | Finer mouse steps (1/2048). Needs a server that offers them. 0 forces the retail steps of 0.01. |
+| `openbf2.rawMouse 0\|1` | 0 | Raw Input mouse instead of DirectInput. Applied at the next focus change or level load. |
 | `openbf2.hud.pointer.perFrame 0\|1` | 1 | The HUD pointer moves every frame. 0 = retail, once per tick. |
 | `openbf2.hud.pointer.screenPixels 0\|1` | 1 | One mouse count moves the pointer one screen pixel. 0 keeps the retail travel. |
 | `openbf2.hud.pointer.speed <f>` | 1.0 | Pointer speed. |
@@ -83,4 +84,4 @@ Commands typed in the console are not saved; put them in the file.
 | `BF2_MT=name=value,...` | client, server | Start values of `openbf2.mt.*`. See the [multithreading tutorial](tutorial-multithreading.md). |
 | `ALSOFT_CONF=<path>` | client | OpenAL Soft settings file. See the [HRTF tutorial](tutorial-hrtf.md). |
 | `BF2_PLUGIN_OPT=/O2` | build | Optimizes the plugin DLLs. |
-| `+rawMouse 1` | client start option | Raw Input mouse. |
+| `+rawMouse 1` | client start option | Raw Input mouse. The console command `openbf2.rawMouse 1` and the line in `openbf2-clientsettings.con` do the same (applied at the next focus change or level load). |
