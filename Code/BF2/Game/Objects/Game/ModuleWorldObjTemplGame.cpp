@@ -3308,6 +3308,8 @@ BF2_RECOILDEVIATION_PROPERTY(recoilDeviation.maxSway,              maxSway)
     BF2_CONSOLE_FIELD(fnName, float, activeDefaultBipodCompTemplate(), member, kWeaponConsoleTag)
 BF2_BIPOD_PROPERTY(bipod.deviationModifier, deviationModifier)
 BF2_BIPOD_PROPERTY(bipod.recoilModifier,    recoilModifier)
+BF2_BIPOD_PROPERTY(bipod.deviationModifierHip, deviationModifierHip)
+BF2_BIPOD_PROPERTY(bipod.recoilModifierHip, recoilModifierHip)
 BF2_BIPOD_PROPERTY(bipod.yawArc,            yawArc)
 BF2_BIPOD_PROPERTY(bipod.yawArcProne,       yawArcProne)
 BF2_BIPOD_PROPERTY(bipod.pitchArc,          pitchArc)
@@ -4415,6 +4417,10 @@ void setArmIk(bool value) { bipodSettings().armIk = value; }
 void setSillRest(bool value) { bipodSettings().sillRest = value; }
 void setSillRestHeight(float value) { bipodSettings().sillRestHeight = value; }
 void setNetTurn(bool value) { bipodSettings().netTurn = value; }
+void setClipGuard(bool value) { bipodSettings().clipGuard = value; }
+void setClipGuardRadius(float value) { bipodSettings().clipGuardRadius = value; }
+void setTurnRedeployStand(bool value) { bipodSettings().turnRedeployStand = value; }
+void setTurnRedeployCrouch(bool value) { bipodSettings().turnRedeployCrouch = value; }
 void setCoverAnim(bool value) { bipodSettings().coverAnim = value; }
 void setCoverBlend(float value) { bipodSettings().coverBlend = value; }
 void setCoverOffsetY(float value) { bipodSettings().coverOffsetY = value; }
@@ -4487,6 +4493,10 @@ BF2_BIPOD_SWITCH("armIk", bool, armIk, setArmIk)
 BF2_BIPOD_SWITCH("sillRest", bool, sillRest, setSillRest)
 BF2_BIPOD_SWITCH("sillRestHeight", float, sillRestHeight, setSillRestHeight)
 BF2_BIPOD_SWITCH("netTurn", bool, netTurn, setNetTurn)
+BF2_BIPOD_SWITCH("clipGuard", bool, clipGuard, setClipGuard)
+BF2_BIPOD_SWITCH("clipGuardRadius", float, clipGuardRadius, setClipGuardRadius)
+BF2_BIPOD_SWITCH("turnRedeployStand", bool, turnRedeployStand, setTurnRedeployStand)
+BF2_BIPOD_SWITCH("turnRedeployCrouch", bool, turnRedeployCrouch, setTurnRedeployCrouch)
 BF2_BIPOD_SWITCH("coverAnim", bool, coverAnim, setCoverAnim)
 BF2_BIPOD_SWITCH("coverBlend", float, coverBlend, setCoverBlend)
 BF2_BIPOD_SWITCH("coverOffsetY", float, coverOffsetY, setCoverOffsetY)
