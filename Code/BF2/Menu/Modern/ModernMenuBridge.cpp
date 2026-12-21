@@ -28,6 +28,7 @@ namespace dice { namespace hfe {
 namespace modern
 {
 int& leaderboardScrollSetting();
+int& zipOnlySetting();
 float& creditsPhotoSecondsSetting();
 int& enabledSetting();
 float& openDelaySetting();
@@ -40,6 +41,7 @@ namespace {
 int  s_enabled = 0;            // openbf2.menu.modern
 int  s_leaderboardScroll = 1;  // openbf2.menu.leaderboardScroll
 float s_creditsPhotoSeconds = 0.8f;    // openbf2.menu.creditsPhotoSeconds
+int  s_zipOnly = 0;            // openbf2.menu.zipOnly
 // Menu timing. [CHOSEN, not recovered] Retail waits 2 s before it builds the menu and closes it with
 // Escape only after more than 3 s.
 float s_openDelay = 0.0f;      // openbf2.menu.openDelay, seconds
@@ -417,18 +419,23 @@ public:
 
 GameBackend s_backend;
 
-// Pages of the active mod first, then the set installed beside the executable.
-std::string pageDirectory()
+// Page folders, first wins: the active mod's ModernMenu folder, then the one beside the executable.
+// What they lack comes from a mounted zip (ModernMenu/ in the game's file system). With
+// openbf2.menu.zipOnly 1 no folder counts.
+std::vector<std::string> pageDirectories()
 {
+    std::vector<std::string> dirs;
+    if (s_zipOnly)
+        return dirs;
     const std::string mod = settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2"));
-    const std::string inMod = mod + "/ModernMenu";
-    if (GetFileAttributesA((inMod + "/mainmenu.rml").c_str()) != INVALID_FILE_ATTRIBUTES)
-        return inMod;
     std::string beside = executableDirectory() + "/ModernMenu";
     for (char& c : beside)
         if (c == '\\')
             c = '/';
-    return beside;
+    for (const std::string& dir : { mod + "/ModernMenu", beside })
+        if (GetFileAttributesA(dir.c_str()) != INVALID_FILE_ATTRIBUTES)
+            dirs.push_back(dir);
+    return dirs;
 }
 
 void* renderDevice()
@@ -455,8 +462,11 @@ bool draw(modernmenu::Page page)
     }
     if (!s_ui)
     {
-        const std::string pages = pageDirectory();
-        logLine("modern menu: pages in " + pages);
+        const std::vector<std::string> pages = pageDirectories();
+        for (const std::string& dir : pages)
+            logLine("modern menu: page folder " + dir);
+        logLine(s_zipOnly ? "modern menu: zipOnly, pages only from ModernMenu/ in the game's zips"
+                          : "modern menu: folders first, then ModernMenu/ in the game's zips");
         const DWORD before = GetTickCount();
         s_ui = modernmenu::Ui::create(s_backend, device, pages);
         s_createMs = GetTickCount() - before;
@@ -484,6 +494,7 @@ bool s_roundsDrawn = false;    // the modern page has the screen and the mouse
 
 int& enabledSetting() { return s_enabled; }
 int& leaderboardScrollSetting() { return s_leaderboardScroll; }
+int& zipOnlySetting() { return s_zipOnly; }
 float& creditsPhotoSecondsSetting() { return s_creditsPhotoSeconds; }
 float& openDelaySetting() { return s_openDelay; }
 float& closeDelaySetting() { return s_closeDelay; }
@@ -633,6 +644,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("menu.modern", int, true, modern::enabledSetting()
                               "openbf2.modernmenu.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.leaderboardScroll", int, true, modern::leaderboardScrollSetting(),
                               ([](int value) { modern::leaderboardScrollSetting() = value; }),
+                              "openbf2.modernmenu.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("menu.zipOnly", int, true, modern::zipOnlySetting(),
+                              ([](int value) { modern::zipOnlySetting() = value; }),
                               "openbf2.modernmenu.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.creditsPhotoSeconds", float, true, modern::creditsPhotoSecondsSetting(),
                               ([](float value) { modern::creditsPhotoSecondsSetting() = value; }),

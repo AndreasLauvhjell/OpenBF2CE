@@ -18,6 +18,7 @@ Switch it on in the console, or with a line in `mods/<mod>/settings/openbf2-clie
 | Switch | Default | Effect |
 |---|---|---|
 | `openbf2.menu.modern` | 0 | 1 = modern menu, 0 = Flash menu |
+| `openbf2.menu.zipOnly` | 0 | 1 = read the pages only from a mounted zip, never from a loose folder |
 | `openbf2.menu.creditsPhotoSeconds` | 0.8 | seconds between two new photos in the credits |
 | `openbf2.menu.leaderboardScroll` | 1 | leaderboard as one list that loads more while scrolled; 0 = FIRST/PREVIOUS/NEXT pages |
 | `openbf2.menu.openDelay` | 0 | seconds from the menu key to the menu (retail: 2) |
@@ -432,3 +433,34 @@ body.p-hello .t-hello { border-color: #d8a900; background-color: #504530d0; }
 - The server list shows at most 200 rows.
 - A server that does not answer can make the menu stand still for a few seconds after a click on it.
 - There is no friends list.
+
+## Zip or loose folder
+
+The menu reads each page file in this order. The first source that has the file wins, for every file on its own:
+
+1. `mods\<active mod>\ModernMenu\` (loose folder).
+2. `ModernMenu\` beside `BF2.exe` (the default pages, copied by the build).
+3. `ModernMenu/` in the game's file system: a zip that is mounted at the name `ModernMenu`.
+
+So you can override one file and keep the rest. Loose files reload live: save the file and the menu rebuilds itself in about one second.
+Zip files do not reload. Restart the game.
+
+The build makes `modern_menu_client.zip` beside `BF2.exe` (`out\menu\<arch>\client\bin_client\`).
+It holds `mainmenu.rml`, `menu.rcss` and the other page files at its root. It is a client zip. Never put it in a server zip.
+To use it, copy it into the mod folder (`mods\<mod>\`) and add this line to the mod's `ClientArchives.con`:
+
+```
+fileManager.mountArchive modern_menu_client.zip ModernMenu
+```
+
+The second word is the mount point. The files of the zip then appear as `ModernMenu/mainmenu.rml` and so on.
+The line has the same form as `fileManager.mountArchive Menu_client.zip Menu`. Put it after the last `Menu` line.
+
+Mod owners can lock the menu to the zip. Put this in `mods\<mod>\settings\openbf2-clientsettings.con`:
+
+```
+openbf2.menu.zipOnly 1
+```
+
+With `zipOnly 1` no loose folder counts and live reload is off. The client log (`...-modernmenu.log`) says at start where every page came from.
+Not zipped: `fonts/*.ttf` and `background.mp4/.wmv` are read from loose folders only.

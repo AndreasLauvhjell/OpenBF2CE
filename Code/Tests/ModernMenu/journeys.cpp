@@ -26,6 +26,8 @@ static void note(const char* format, ...)
     g_trace.push_back(line);
 }
 
+static std::string g_pagesDirectory;
+
 struct Recorder : Backend
 {
     bool logged = false, running = false, ready = false, auto_ = false, listed = false, asked = false;
@@ -353,8 +355,11 @@ struct Recorder : Backend
     bool readGameFile(const std::string& path, std::string& data) override
     {
         // Loose game files for screenshots: a folder that holds "Menu/External/FlashMenu/...".
+        // BF2_JOURNEY_ZIPPAGES: the pages come through here as "ModernMenu/<name>", like from a zip.
         const char* root = std::getenv("BF2_JOURNEY_GAMEFILES");
         std::FILE* file = root ? std::fopen((std::string(root) + "/" + path).c_str(), "rb") : nullptr;
+        if (!file && std::getenv("BF2_JOURNEY_ZIPPAGES") && path.compare(0, 11, "ModernMenu/") == 0)
+            file = std::fopen((g_pagesDirectory + "/" + path.substr(11)).c_str(), "rb");
         if (!file)
             return false;
         data.clear();
@@ -470,7 +475,9 @@ int main(int argc, char** argv)
             checked = 0;
             page = Page::MainMenu;
             recorder = new Recorder();
-            ui = Ui::create(*recorder, device, argv[1]);
+            g_pagesDirectory = argv[1];
+            ui = Ui::create(*recorder, device, std::getenv("BF2_JOURNEY_ZIPPAGES")
+                                                   ? std::vector<std::string>() : std::vector<std::string>{ argv[1] });
             if (!ui) { puts("no ui"); return 2; }
             continue;
         }

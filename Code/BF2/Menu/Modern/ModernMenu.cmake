@@ -62,3 +62,15 @@ add_custom_command(TARGET bf2_client POST_BUILD
             "${BF2_MODERN_MENU_DIR}/pages" "${BF2_CLIENT_OUTPUT_DIR}/ModernMenu"
     COMMENT "Copying the modern menu pages"
     VERBATIM)
+
+# The same pages as a client zip: modern_menu_client.zip holds the page files at its root and is
+# mounted at "ModernMenu" in ClientArchives.con; see docs/modern-menu-modding.md. The list is made
+# when CMake configures, so a new page file needs a CMake run.
+file(GLOB_RECURSE BF2_MODERN_MENU_PAGE_FILES RELATIVE "${BF2_MODERN_MENU_DIR}/pages"
+     "${BF2_MODERN_MENU_DIR}/pages/*")
+add_custom_command(TARGET bf2_client POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${BF2_CLIENT_OUTPUT_DIR}/modern_menu_client.zip" --format=zip
+            ${BF2_MODERN_MENU_PAGE_FILES}
+    WORKING_DIRECTORY "${BF2_MODERN_MENU_DIR}/pages"
+    COMMENT "Packing modern_menu_client.zip"
+    VERBATIM)

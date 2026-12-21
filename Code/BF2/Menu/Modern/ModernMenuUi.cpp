@@ -97,6 +97,102 @@ unsigned long long newestWriteTime(const std::string& directory)
     return newest;
 }
 
+// The pages of the menu, "page:/<name>". A loose file of a page folder wins, folder by folder;
+// else the game's own file system answers with ModernMenu/<name>, so a client zip that is mounted
+// in ClientArchives.con works. The source of each file is logged once.
+class PageFiles : public Rml::FileInterface
+{
+public:
+    PageFiles(Backend& backend, const std::vector<std::string>& dirs) : m_backend(backend), m_dirs(dirs) {}
+
+    Rml::FileHandle Open(const Rml::String& path) override
+    {
+        if (path.compare(0, 6, "page:/") != 0)
+            return 0;
+        const std::string name = path.substr(6);
+        Handle* handle = new Handle;
+        for (const std::string& dir : m_dirs)
+        {
+            const std::string file = dir + "/" + name;
+            if (GetFileAttributesA(file.c_str()) == INVALID_FILE_ATTRIBUTES)
+                continue;
+            if (fopen_s(&handle->file, file.c_str(), "rb") == 0 && handle->file)
+            {
+                logSource(name, "loose file " + file);
+                return reinterpret_cast<Rml::FileHandle>(handle);
+            }
+        }
+        if (m_backend.readGameFile("ModernMenu/" + name, handle->data))
+        {
+            logSource(name, "game file system, ModernMenu/" + name);
+            return reinterpret_cast<Rml::FileHandle>(handle);
+        }
+        logSource(name, "NOT FOUND");
+        delete handle;
+        return 0;
+    }
+    void Close(Rml::FileHandle file) override
+    {
+        Handle* handle = reinterpret_cast<Handle*>(file);
+        if (handle->file)
+            fclose(handle->file);
+        delete handle;
+    }
+    size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
+    {
+        Handle* handle = reinterpret_cast<Handle*>(file);
+        if (handle->file)
+            return fread(buffer, 1, size, handle->file);
+        const size_t count = std::min(size, handle->data.size() - handle->position);
+        std::memcpy(buffer, handle->data.data() + handle->position, count);
+        handle->position += count;
+        return count;
+    }
+    bool Seek(Rml::FileHandle file, long offset, int origin) override
+    {
+        Handle* handle = reinterpret_cast<Handle*>(file);
+        if (handle->file)
+            return fseek(handle->file, offset, origin) == 0;
+        long base = origin == SEEK_CUR ? static_cast<long>(handle->position)
+                  : origin == SEEK_END ? static_cast<long>(handle->data.size()) : 0;
+        if (base + offset < 0 || base + offset > static_cast<long>(handle->data.size()))
+            return false;
+        handle->position = static_cast<size_t>(base + offset);
+        return true;
+    }
+    size_t Tell(Rml::FileHandle file) override
+    {
+        Handle* handle = reinterpret_cast<Handle*>(file);
+        return handle->file ? static_cast<size_t>(ftell(handle->file)) : handle->position;
+    }
+
+private:
+    struct Handle
+    {
+        FILE*       file = nullptr;
+        std::string data;
+        size_t      position = 0;
+    };
+
+    void logSource(const std::string& name, const std::string& source)
+    {
+        if (m_logged.insert(name + source).second)
+            m_backend.log("modern menu: page " + name + " from " + source);
+    }
+
+    Backend&                  m_backend;
+    std::vector<std::string>  m_dirs;
+    std::set<std::string>     m_logged;
+};
+
+unsigned long long newestWriteTime(const std::vector<std::string>& dirs)
+{
+    unsigned long long newest = 0;
+    for (const std::string& dir : dirs)
+        newest = std::max(newest, newestWriteTime(dir));
+    return newest;
+}
+
 class UiImpl;
 
 // The wheel arrives as window messages of the menu's thread; the game input does not carry it.
@@ -173,8 +269,8 @@ private:
 class UiImpl : public Ui
 {
 public:
-    UiImpl(Backend& backend, IDirect3DDevice9* device, const std::string& pages)
-        : m_backend(backend), m_pages(pages), m_system(backend), m_renderer(device), m_instancer(*this),
+    UiImpl(Backend& backend, IDirect3DDevice9* device, const std::vector<std::string>& pages)
+        : m_backend(backend), m_pages(pages), m_files(backend, pages), m_system(backend), m_renderer(device), m_instancer(*this),
           m_sounds(backend)
     {
     }
@@ -188,6 +284,7 @@ public:
     bool initialise()
     {
         Rml::SetSystemInterface(&m_system);
+        Rml::SetFileInterface(&m_files);
         Rml::SetRenderInterface(&m_renderer);
         m_renderer.setGameFileReader([this](const std::string& path, std::string& data) {
             return m_backend.readGameFile(path, data);
@@ -2678,12 +2775,14 @@ private:
         Rml::LoadFontFace(fonts + "segoeuib.ttf");
         Rml::LoadFontFace(fonts + "seguisb.ttf");
         // Fonts that the page set brings along.
-        WIN32_FIND_DATAA found;
-        HANDLE search = FindFirstFileA((m_pages + "/fonts/*.ttf").c_str(), &found);
-        if (search != INVALID_HANDLE_VALUE)
+        for (const std::string& dir : m_pages)
         {
+            WIN32_FIND_DATAA found;
+            HANDLE search = FindFirstFileA((dir + "/fonts/*.ttf").c_str(), &found);
+            if (search == INVALID_HANDLE_VALUE)
+                continue;
             do
-                any |= Rml::LoadFontFace(m_pages + "/fonts/" + found.cFileName);
+                any |= Rml::LoadFontFace(dir + "/fonts/" + found.cFileName);
             while (FindNextFileA(search, &found));
             FindClose(search);
         }
@@ -2722,15 +2821,16 @@ private:
     void openVideoFile()
     {
         m_file.close();
-        for (const char* name : { "/background.mp4", "/background.wmv" })
-        {
-            const std::string file = m_pages + name;
-            if (GetFileAttributesA(file.c_str()) == INVALID_FILE_ATTRIBUTES)
-                continue;
-            if (m_file.open(file))
-                return;
-            m_backend.log("modern menu: " + file + ": " + m_file.error());
-        }
+        for (const std::string& dir : m_pages)
+            for (const char* name : { "/background.mp4", "/background.wmv" })
+            {
+                const std::string file = dir + name;
+                if (GetFileAttributesA(file.c_str()) == INVALID_FILE_ATTRIBUTES)
+                    continue;
+                if (m_file.open(file))
+                    return;
+                m_backend.log("modern menu: " + file + ": " + m_file.error());
+            }
     }
 
     bool show(Page page)
@@ -2745,7 +2845,7 @@ private:
             m_context->UnloadDocument(m_document);
             m_document = nullptr;
         }
-        const std::string file = m_pages + (page == Page::MainMenu ? "/mainmenu.rml"
+        const std::string file = std::string("page:") + (page == Page::MainMenu ? "/mainmenu.rml"
                                            : page == Page::Loading ? "/loading.rml" : "/endofround.rml");
         m_document = m_context->LoadDocument(file);
         if (!m_document)
@@ -2927,7 +3027,8 @@ private:
     }
 
     Backend&                 m_backend;
-    std::string              m_pages;
+    std::vector<std::string> m_pages;               // loose page folders, first wins; empty with zipOnly
+    PageFiles                m_files;
     SystemInterface          m_system;
     RendererD3D9             m_renderer;
     CommandListenerInstancer m_instancer;
@@ -3034,11 +3135,11 @@ void CommandListener::ProcessEvent(Rml::Event& event)
 
 } // namespace
 
-Ui* Ui::create(Backend& backend, void* d3dDevice, const std::string& pageDirectory)
+Ui* Ui::create(Backend& backend, void* d3dDevice, const std::vector<std::string>& pageDirectories)
 {
     if (!d3dDevice)
         return nullptr;
-    std::unique_ptr<UiImpl> ui(new UiImpl(backend, static_cast<IDirect3DDevice9*>(d3dDevice), pageDirectory));
+    std::unique_ptr<UiImpl> ui(new UiImpl(backend, static_cast<IDirect3DDevice9*>(d3dDevice), pageDirectories));
     if (!ui->initialise())
         return nullptr;
     return ui.release();

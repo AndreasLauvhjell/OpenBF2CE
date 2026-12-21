@@ -441,9 +441,11 @@ enum class Page { MainMenu, Loading, EndOfRound };
 class Ui
 {
 public:
-    // pageDirectory holds mainmenu.rml, loading.rml, endofround.rml and their style sheets.
+    // Each page directory may hold mainmenu.rml, loading.rml, endofround.rml and their style sheets; a
+    // file in an earlier directory wins. What no directory has comes from the game's own file system
+    // as ModernMenu/<name> (a mounted client zip). No directories at all = zip only.
     // Returns null when RmlUi, the fonts or the device cannot be set up (the reason is logged).
-    static Ui* create(Backend& backend, void* d3dDevice, const std::string& pageDirectory);
+    static Ui* create(Backend& backend, void* d3dDevice, const std::vector<std::string>& pageDirectories);
     virtual ~Ui() {}
 
     // Draws one page into the current D3D9 scene. Returns false when the page cannot be shown;
