@@ -281,12 +281,14 @@ void NametagManager::update()
             rebuildItemText(item);
         }
         else if (item->m_arrowMode != arrowModeBefore)
-            m_renderers[item->m_type].bufferItem(item, true);
+            rendererFor(item).bufferItem(item, true);   // [CHOSEN] max players, was m_renderers[type]
     }
 
     s_viewerCamera.valid = false;
     if (m_time - m_lastTargetCheckTime > 0.5)
         m_lastTargetCheckTime = m_time;
+
+    applyNametagLanes();        // [CHOSEN, not recovered] names in a cluster take three lanes
 }
 
 
@@ -807,7 +809,7 @@ void NametagManager::updateItemSelection(NametagItem* item)
         updateHudTarget(local, player);
 
     if (refreshPlayerItem(playerItem))
-        m_renderers[item->m_type].bufferItem(item, false);
+        rendererFor(item).bufferItem(item, false);   // [CHOSEN] max players, was m_renderers[type]
 
     if (local)
     {
@@ -1212,7 +1214,7 @@ void NametagManager::rebuildItemText(NametagItem* item)
         break;
     }
 
-    m_renderers[item->m_type].bufferItem(item, true);
+    rendererFor(item).bufferItem(item, true);   // [CHOSEN] max players, was m_renderers[type]
     item->m_dirty = false;
 }
 

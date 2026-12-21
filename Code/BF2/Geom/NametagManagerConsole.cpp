@@ -10,6 +10,7 @@
 #include "NametagManager.h"
 #include "NametagOptions.h"       // openbf2.hud.3d.nametag.commanderYellow and the other live switches
 #include "../Core/StringUtil.h"              // equalsIgnoreCase (sub_10075080)
+#include "NameTagRenderer.h"      // openbf2.hud.3d.iconScale [CHOSEN, not recovered]
 
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginEntry.h"
@@ -333,6 +334,156 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.heightFix", bool, true, nametag_optio
 // [INFERRED] name. 1 / sqrt(2), computed at load (PE 0x101D05CC: fld 2.0, the call, fdivr 1.0,
 // fstp 0x1024F5F4); no instruction reads it.
 float g_inverseSquareRootTwo = 1.0f / squareRootStdcall(2.0f);
+
+namespace {
+
+// [CHOSEN, not recovered] openbf2.hud.3d.nametag.textScale: also redraws the name rows already shown.
+void setNametagTextScaleAndRebuffer(float scale)
+{
+    setNametagTextScale(scale);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+// [CHOSEN, not recovered] openbf2.hud.3d.nametag.sdf and nametagSdfFont: switching rebuilds the tags.
+void setNametagSdfAndRebuffer(bool enabled)
+{
+    setNametagSdfEnabled(enabled);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setNametagSdfFontAndRebuffer(const std::string& path)
+{
+    setNametagSdfFont(path);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+// [CHOSEN, not recovered] openbf2.hud.3d.nametag.fontSize and rankIconSize rebuild the tags at once.
+void setNametagSdfFontSizeAndRebuffer(int size)
+{
+    setNametagSdfFontSize(size);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setNametagRankIconSquadColorAndRebuffer(bool enabled)
+{
+    setNametagRankIconSquadColor(enabled);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setNametagRankIconSizeAndRebuffer(float units)
+{
+    setNametagRankIconSize(units);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setFlagDistanceFontSizeAndRebuffer(float size)
+{
+    setFlagDistanceFontSize(size);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setFlagDistanceCenterAndRebuffer(bool center)
+{
+    setFlagDistanceCenter(center);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+} // namespace
+
+// openbf2.hud.3d.nametag.lanes - [CHOSEN, not recovered] what happens to player names that cover each
+// other: 0 nothing (retail), 1 (default) three lanes and the farthest hide when all are full, 2 three
+// lanes and nothing hides, 3 no lanes: the farther of two covering names hides.
+// openbf2.hud.3d.nametag.fontSize - 8, 12 (default) or 16; rankIconSize 0 follows it (12, 16, 24).
+// openbf2.hud.3d.flag.distanceFontSize - size of the distance under a control point flag, on the same
+// scale as fontSize (any value 4..64); 0 (default) follows nametag.fontSize. SDF names only.
+// openbf2.hud.3d.flag.distanceCenter - 1 (default) centres that distance under the flag; 0 keeps the
+// leading spaces of the retail label. SDF names only.
+// openbf2.hud.3d.nametag.laneStep - the distance between two lanes in name row pixels (13).
+// openbf2.hud.3d.nametag.laneScaleNear/Mid/Far - name size in the lower, middle and upper lane of a
+// cluster (1.00, 0.85, 0.70). Names outside a cluster keep size 1.
+// openbf2.hud.3d.nametag.heightOffset - [CHOSEN, not recovered] SDF names only: how far the name stands above
+// the retail place, in name row pixels (6; 0 is retail, negative lowers). Bars and icons move with it.
+// openbf2.hud.3d.nametag.laneHold - seconds an overlap must last, or must have ended, before tags move (0.5).
+// openbf2.hud.3d.nametag.laneDwell - seconds a tag stays in a lane after it changed (1.0).
+// openbf2.hud.3d.nametag.laneMargin - pixels two names must part before the overlap counts as ended (4).
+//
+// openbf2.hud.3d.nametag.sdf - [CHOSEN, not recovered] 1 (default) draws the names with an SDF .dif font
+// and the rank icon as its own quad; 0 is the retail name texture (NameTagRenderer.h).
+// openbf2.hud.3d.nametag.sdfFont - the .dif file; its .dds lies next to it.
+//
+// openbf2.hud.3d.nametag.textScale - [CHOSEN, not recovered] size multiplier for the name tags: name
+// text, rank icon and the bars at the name (NameTagRenderer.h). 1 is retail.
+//
+// openbf2.hud.3d.iconScale, flag.scale, miscicons.* - [CHOSEN, not recovered] on-screen size multipliers for the 3D world
+// icons; 1 is retail. flagIconScale covers the control-point flags, kitIconScale the medic, ammo,
+// repair and revive icons over soldiers and vehicles, markerIconScale every other icon (object,
+// squad and commander order markers, vehicle drop). nametagIconScale sets all three at once and
+// reads back 0 when they differ. Icons are built when a map loads; a new value rewrites them at
+// once (NameTagRenderer::rescaleIcons). Upscaled icon textures need no setting: the texel scale is
+// found per texture (NameTagRenderer.h). An OpenBF2 extension on the openbf2 object the client's
+// other openbf2.* commands use; access 1, so the typed console can set them.
+//
+// openbf2.hud.3d.iconFollowHud - [CHOSEN, not recovered] 0 (default) keeps icon sizes in screen
+// pixels (retail); 1 reads them as HUD layout units (a .con 16 is 16 px at 720p, 32 at 1440p, 48
+// at 4K), times the scales above. The control-point flags take their width from the texture shape
+// either way (NameTagRenderer.h).
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+// Name tags: openbf2.hud.3d.nametag.*
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.sdf", bool, true, nametagSdfEnabled(),
+                              setNametagSdfAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.sdfFont", std::string, true, nametagSdfFont(),
+                              setNametagSdfFontAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.fontSize", int, true, nametagSdfFontSize(),
+                              setNametagSdfFontSizeAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.textScale", float, true, nametagTextScale(),
+                              setNametagTextScaleAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.rankIconSize", float, true, nametagRankIconSize(),
+                              setNametagRankIconSizeAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.rankIconSquadColor", bool, true, nametagRankIconSquadColor(),
+                              setNametagRankIconSquadColorAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.heightOffset", float, true, nametagHeightOffset(),
+                              setNametagHeightOffset, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.lanes", int, true, nametagLanesMode(),
+                              setNametagLanesMode, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneStep", float, true, nametagLaneStep(),
+                              setNametagLaneStep, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneScaleNear", float, true, nametagLaneScaleNear(),
+                              setNametagLaneScaleNear, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneScaleMid", float, true, nametagLaneScaleMid(),
+                              setNametagLaneScaleMid, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneScaleFar", float, true, nametagLaneScaleFar(),
+                              setNametagLaneScaleFar, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneHold", float, true, nametagLaneHold(),
+                              setNametagLaneHold, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneDwell", float, true, nametagLaneDwell(),
+                              setNametagLaneDwell, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.laneMargin", float, true, nametagLaneMargin(),
+                              setNametagLaneMargin, kNametagsConsoleTag)
+// Control point flags and their distance: openbf2.hud.3d.flag.*
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.scale", float, true, flagIconScale(),
+                              setFlagIconScale, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.distanceFontSize", float, true, flagDistanceFontSize(),
+                              setFlagDistanceFontSizeAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.distanceCenter", bool, true, flagDistanceCenter(),
+                              setFlagDistanceCenterAndRebuffer, kNametagsConsoleTag)
+// Icons that belong to neither: openbf2.hud.3d.miscicons.*
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.miscicons.kitScale", float, true, kitIconScale(),
+                              setKitIconScale, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.miscicons.markerScale", float, true, markerIconScale(),
+                              setMarkerIconScale, kNametagsConsoleTag)
+// All world icons (flags and misc): openbf2.hud.3d.*
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.iconScale", float, true, nametagIconScale(),
+                              setNametagIconScale, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.iconFollowHud", bool, true, nametagIconFollowHud(),
+                              setNametagIconFollowHud, kNametagsConsoleTag)
 
 bool registerNametagManagerConsoleObjects()
 {

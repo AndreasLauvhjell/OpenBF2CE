@@ -597,6 +597,9 @@ void*         effectGetShaderParameter(Effect* effect, const std::string& name);
 ShaderParameter* effectGetShaderParameterTyped(Effect* effect, const std::string& name);
 ShaderParameter* effectGetShaderParameterBorrowedTyped(Effect* effect,
                                                        const std::string& name);
+// [CHOSEN, not recovered] Sets a float variable that has no semantic, by its HLSL name (Effect.cpp).
+// False when the effect is null or unbound or has no such parameter; nothing is changed then.
+bool          effectSetFloatByName(Effect* effect, const char* name, float value);
 void          effectAddRef(Effect* effect);
 int           effectRelease(Effect* effect);
 // sub_1001EE90 - recompile `path` with the current defines and rebind the effect in place.

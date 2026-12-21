@@ -20,6 +20,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -227,6 +228,9 @@ NameTagRenderer::NameTagRenderer()
     m_byte384A = 0;
     m_fadeStart = 0.0f;               // stored as the integer 0 (same bits)
     m_fadeEnd   = 0.0f;
+    m_slotBase  = 0;                  // [CHOSEN, not recovered] see setSlotBase
+    m_sdf       = 0;                  // [CHOSEN, not recovered] SDF name tags
+    std::memset(m_rowHalfWidth, 0, sizeof(m_rowHalfWidth));   // [CHOSEN, not recovered]
 }
 
 
@@ -269,11 +273,13 @@ NameTagRenderer::~NameTagRenderer()
         dx9rend::effectRelease(s_effect);      // Effect vslot +0x08
     if (s_font)
         s_font->release();                     // Font::Ported vslot +0x08
+    destroySdfBlock();                         // [CHOSEN, not recovered] SDF name tags
 
     {
         std::set<dx9rend::EngineTexture*> released;
         if (--s_instanceCount == 0)
         {
+            releaseSdfShared();                // [CHOSEN, not recovered] SDF name tags
             for (IconMap::iterator it = s_icons.begin(); it != s_icons.end(); ++it)
             {
                 if (released.find(it->second.texture) == released.end())
@@ -554,6 +560,7 @@ void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
 {
     NtTextJob job;
     job.m_slot = item->m_slot;
+    job.m_type = item->m_type;
     job.m_name = item->m_name;
     job.m_rankIcon = item->m_rankIcon;
     job.m_colorIndex = item->m_colorIndex;
@@ -582,13 +589,22 @@ void NameTagRenderer::bufferItemNow(const NtTextJob& job)
     // m_colorIndex / m_flashColorIndex (the name quad's ColorArray pair, -1 = no cross-fade),
     // m_flags (bit 1: show the rank icon; bit 3: draw the name even in arrow mode) and m_arrowMode.
     const NtTextJob& fields = job;
+    // [CHOSEN, not recovered] SDF name tags replace the whole name row.
+    if (nametagSdfActive())
+    {
+        bufferItemSdf(fields, rebuildText);
+        return;
+    }
+    // [CHOSEN, not recovered] max players: the row inside this renderer's 64-slot block. Player tags
+    // are spread over several renderers; m_slotBase is 0 for every retail renderer.
+    const int slot = localSlot(fields.m_slot);
 
     if (rebuildText)
-        clearSlotRow(fields.m_slot, 0);
+        clearSlotRow(slot, 0);
 
     POINT pen;                                   // var_1C / var_18
     pen.x = 0;
-    pen.y = fields.m_slot << 4;
+    pen.y = slot << 4;
     int iconWidth = 0;                           // var_8
 
     if (rebuildText)
@@ -631,31 +647,38 @@ void NameTagRenderer::bufferItemNow(const NtTextJob& job)
     const float invHalfHeight =
         1.0f / (dx9rend::rendererGetRenderView()->getViewport()[3] * 0.5f);   // var_14
     const float halfPen = static_cast<float>(pen.x) * 0.5f;                   // arg_0 as a float
+    // [CHOSEN, not recovered] openbf2.hud.3d.nametag.textScale: the on-screen quads grow, the texels
+    // stay; 1 is retail.
+    const float textScale  = nametagTextScale();
+    const float screenHalf = halfPen * textScale;
     const float pixelBias =
-        (halfPen - static_cast<float>(std::floor(static_cast<double>(halfPen)))) * invHalfWidth;
+        (screenHalf - static_cast<float>(std::floor(static_cast<double>(screenHalf)))) * invHalfWidth;
 
-    const short iconColor = (m_type == 0 && fields.m_colorIndex == 3) ? 3 : 0;
-    NametagSlotRecord& record = m_slots[fields.m_slot];
+    // [CHOSEN, not recovered] openbf2.hud.3d.nametag.rankIconSquadColor 0 drops the squad tint.
+    const short iconColor =
+        (nametagRankIconSquadColor() && m_type == 0 && fields.m_colorIndex == 3) ? 3 : 0;
+    NametagSlotRecord& record = m_slots[slot];
     NametagVertex* const v = record.vertices;
 
     if (rebuildText)
     {
-        const float halfWidth  = halfPen * invHalfWidth;                      // var_4
+        m_rowHalfWidth[slot] = screenHalf;       // [CHOSEN, not recovered] for the lanes
+        const float halfWidth  = screenHalf * invHalfWidth;                   // var_4
         const float left       = -halfWidth - pixelBias;
-        const float halfHeight = invHalfHeight * 8.0f;                        // flt_1020AAD4
-        const float rowTop     = static_cast<float>(fields.m_slot << 4) * kInverseTextureHeight;
+        const float halfHeight = invHalfHeight * (8.0f * textScale);          // flt_1020AAD4
+        const float rowTop     = static_cast<float>(slot << 4) * kInverseTextureHeight;
         const float iconWidthF = static_cast<float>(iconWidth);
-        const float iconRight  = (iconWidthF - halfPen) * invHalfWidth - pixelBias;
+        const float iconRight  = (iconWidthF * textScale - screenHalf) * invHalfWidth - pixelBias;
         const float iconU      = iconWidthF * kInverseTextureWidth;
 
         setVertex(v[0], left, halfHeight, 0.0f, 0.0f, rowTop);
         setVertex(v[1], iconRight, halfHeight, 0.0f, iconU,
-                  static_cast<float>(fields.m_slot << 4) * kInverseTextureHeight);
+                  static_cast<float>(slot << 4) * kInverseTextureHeight);
         const float negHalfHeight = -halfHeight; // the image parks it in var_14 for v7
         setVertex(v[2], left, negHalfHeight, 0.0f, 0.0f,
-                  static_cast<float>((fields.m_slot + 1) << 4) * kInverseTextureHeight);
+                  static_cast<float>((slot + 1) << 4) * kInverseTextureHeight);
         setVertex(v[3], iconRight, negHalfHeight, 0.0f, iconU,
-                  static_cast<float>((fields.m_slot + 1) << 4) * kInverseTextureHeight);
+                  static_cast<float>((slot + 1) << 4) * kInverseTextureHeight);
 
         // The name quad's left edge IS the icon quad's right edge: whole-vertex copies (indices too;
         // the colour indices are overwritten below).
@@ -663,11 +686,11 @@ void NameTagRenderer::bufferItemNow(const NtTextJob& job)
         const float right = halfWidth - pixelBias;                            // arg_0 reused
         setVertex(v[5], right, halfHeight, 0.0f,
                   static_cast<float>(pen.x) * kInverseTextureWidth,
-                  static_cast<float>(fields.m_slot << 4) * kInverseTextureHeight);
+                  static_cast<float>(slot << 4) * kInverseTextureHeight);
         v[6] = v[3];
         setVertex(v[7], right, negHalfHeight, 0.0f,
                   static_cast<float>(pen.x) * kInverseTextureWidth,
-                  static_cast<float>((fields.m_slot + 1) << 4) * kInverseTextureHeight);
+                  static_cast<float>((slot + 1) << 4) * kInverseTextureHeight);
     }
 
     // Colour indices: the icon quad takes 3 (renderer 0's colour-3 soldiers) or 0; the name quad the
@@ -718,11 +741,158 @@ void NameTagRenderer::removeTexture(int key, int count)
 // Rank/target textures use system memory. Existing entries are overwritten without release;
 // buffer locks and texture dimensions must be valid.
 
+// [CHOSEN, not recovered] See NameTagRenderer.h: icon size option and per-texture texel scale.
+namespace {
+float g_flagIconScale   = 1.0f;
+float g_kitIconScale    = 1.0f;
+float g_markerIconScale = 1.0f;
+float g_nametagTextScale = 1.0f;
+std::map<const dx9rend::EngineTexture*, int> g_nametagTexelScale;
+std::set<const void*> g_unscaledIconBuffers;   // quads of the rank and target keys
+
+// Stores one group's scale and rewrites the registered quads when it changed.
+void setGroupScale(float& group, float scale)
+{
+    if (!(scale > 0.0f) || scale == group)
+        return;
+    group = scale;
+    NameTagRenderer::rescaleIcons();
+}
+}
+
+float nametagTextScale() { return g_nametagTextScale; }
+
+// Stores the name tag scale and rewrites the bar quads when it changed.
+void setNametagTextScale(float scale)
+{
+    if (!(scale > 0.0f) || scale == g_nametagTextScale)
+        return;
+    g_nametagTextScale = scale;
+    NameTagRenderer::rescaleBars();
+}
+
+float flagIconScale()   { return g_flagIconScale; }
+float kitIconScale()    { return g_kitIconScale; }
+float markerIconScale() { return g_markerIconScale; }
+void setFlagIconScale(float scale)   { setGroupScale(g_flagIconScale, scale); }
+void setKitIconScale(float scale)    { setGroupScale(g_kitIconScale, scale); }
+void setMarkerIconScale(float scale) { setGroupScale(g_markerIconScale, scale); }
+
+// The three groups' common scale, or 0 when they differ.
+float nametagIconScale()
+{
+    return (g_flagIconScale == g_kitIconScale && g_kitIconScale == g_markerIconScale)
+        ? g_flagIconScale : 0.0f;
+}
+
+// Sets all three groups at once.
+void setNametagIconScale(float scale)
+{
+    if (!(scale > 0.0f))
+        return;
+    g_flagIconScale = g_kitIconScale = g_markerIconScale = scale;
+    NameTagRenderer::rescaleIcons();
+}
+
+// The groups by icon key (NametagManager.h's NametagItemIDs). Flags: the control-point icons
+// NametagManager::registerControlPointIcons registers, 42..44 (miniMap_CP, neutral and the two
+// teams) and 46..47 (miniMap_CPBase; 45 is never registered). Kit: ICRevive .. ICVehicleAmmo,
+// 32..38. Markers: every other icon (object, squad and commander orders, vehicle drop).
+float iconScaleForKey(int key)
+{
+    if (key >= 0x2A && key <= 0x2F)
+        return g_flagIconScale;
+    if (key >= 0x20 && key <= 0x26)
+        return g_kitIconScale;
+    return g_markerIconScale;
+}
+
+// [CHOSEN, not recovered] See NameTagRenderer.h: the HUD canvas factor and the follow switch.
+namespace {
+bool g_nametagIconFollowHud = false;
+}
+
+float nametagHudFactor()
+{
+    if (!dx9rend::rendererGetRenderView())
+        return 1.0f;
+    const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
+    const float width  = viewport[2];
+    const float height = viewport[3];
+    if (!(width > 0.0f) || !(height > 0.0f))
+        return 1.0f;
+    // The same aspect test as the HUD canvas: 4:3 or narrower keeps the 800x600 layout.
+    if (width / height <= 4.0f / 3.0f + 0.01f)
+        return (std::min)(width / 800.0f, height / 600.0f);
+    return (std::min)(width / 1280.0f, height / 720.0f);
+}
+
+bool nametagIconFollowHud() { return g_nametagIconFollowHud; }
+
+void setNametagIconFollowHud(bool enabled)
+{
+    if (enabled == g_nametagIconFollowHud)
+        return;
+    g_nametagIconFollowHud = enabled;
+    NameTagRenderer::rescaleIcons();
+}
+
+float iconScreenScaleForKey(int key)
+{
+    return g_nametagIconFollowHud ? iconScaleForKey(key) * nametagHudFactor() : iconScaleForKey(key);
+}
+
+void NameTagRenderer::rescaleIcons()
+{
+    // Before a map is loaded (a .con at startup) there is nothing to rewrite yet; setTexture uses
+    // the new scale when the icons are built.
+    if (s_icons.size() == 0 || !dx9rend::rendererGetRenderView())
+        return;
+    const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
+    const float invHalfWidth  = 1.0f / (viewport[2] * 0.5f);
+    const float invHalfHeight = 1.0f / (viewport[3] * 0.5f);
+    std::set<const void*> done;
+    for (IconMap::iterator it = s_icons.begin(); it != s_icons.end(); ++it)
+    {
+        const NametagIcon& icon = it->second;
+        if (!icon.vertexBuffer || g_unscaledIconBuffers.count(icon.vertexBuffer) != 0
+            || !done.insert(icon.vertexBuffer).second)
+            continue;
+        // The layout size in .con pixels: the texel rectangle without the texel scale.
+        const int texelScale = nametagTexelScale(icon.texture);
+        const float cellWidth  = static_cast<float>((icon.right - icon.left + 1) / texelScale);
+        const float cellHeight = static_cast<float>((icon.bottom - icon.top + 1) / texelScale);
+        const float scale      = iconScreenScaleForKey(it->first);
+        const float halfWidth  = cellWidth * scale * 0.5f * invHalfWidth;
+        const float halfHeight = invHalfHeight * (cellHeight * scale * 0.5f);
+        NametagVertex* const v =
+            static_cast<NametagVertex*>(dx9rend::vertexBufferLock(icon.vertexBuffer, 0, 0, 0));
+        if (!v)
+            continue;
+        // Positions only, in setTexture's order; the UVs and blend indices stay as they are.
+        const float xs[6] = { -halfWidth, halfWidth, halfWidth, -halfWidth, halfWidth, -halfWidth };
+        const float ys[6] = { halfHeight, halfHeight, -halfHeight, halfHeight, -halfHeight, -halfHeight };
+        for (int i = 0; i < 6; ++i)
+        {
+            v[i].x = xs[i];
+            v[i].y = ys[i];
+        }
+        dx9rend::vertexBufferUnlock(icon.vertexBuffer);
+    }
+}
+
+int nametagTexelScale(const dx9rend::EngineTexture* texture)
+{
+    const std::map<const dx9rend::EngineTexture*, int>::const_iterator it =
+        g_nametagTexelScale.find(texture);
+    return it == g_nametagTexelScale.end() ? 1 : it->second;
+}
+
 void NameTagRenderer::setTexture(int key, int count, const std::string& textureName,
                                  int x, int y, int width, int height)
 {
     const int bottom = y + height;               // arg_10 += arg_8
-    const int right  = width + x;                // edi = arg_C + arg_4
+    int right = width + x;                       // edi = arg_C + arg_4
 
     // var_14: written and read under the same test only. Initialised here to keep the compiler
     // quiet; the image leaves it as stack garbage on the other path, where nothing reads it.
@@ -742,10 +912,39 @@ void NameTagRenderer::setTexture(int key, int count, const std::string& textureN
     const float invHalfWidth =
         1.0f / (dx9rend::rendererGetRenderView()->getViewport()[2] * 0.5f);
     const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
+    // [CHOSEN, not recovered] Control-point flags (keys 42..47) get their width from the texture's
+    // shape, since registerControlPointIcons hardcodes a square 16x16 cell: a 128x64 flag becomes a
+    // 32x16 cell. Square flags (every retail one) keep the retail cell.
+    if (key >= 0x2A && key <= 0x2F && height > 0)
+    {
+        const int textureWidth  = static_cast<int>(dx9rend::textureDims(texture)[0]);
+        const int textureHeight = static_cast<int>(dx9rend::textureDims(texture)[1]);
+        if (textureWidth > 0 && textureHeight > 0 && textureWidth != textureHeight)
+            right = x + (height * textureWidth + textureHeight / 2) / textureHeight;
+    }
     const int   cellWidth  = right - x;
-    const float halfWidth  = static_cast<float>(cellWidth) * 0.5f * invHalfWidth;   // 0.5 is a double
+    // [CHOSEN, not recovered] Texel scale k (1 for every retail texture) and screen scale s (1 by
+    // default); with k = 1 and s = 1 every value below is the retail one. See NameTagRenderer.h.
+    const bool  blitted    = key == kRankIconKey || key == kTargetIconKey;
+    int texelScale = 1;
+    if (!blitted && bottom > 0)
+    {
+        const int textureHeight = static_cast<int>(dx9rend::textureDims(texture)[1]);
+        texelScale = (textureHeight + bottom / 2) / bottom;
+        if (texelScale < 1)
+            texelScale = 1;
+    }
+    g_nametagTexelScale[texture] = texelScale;
+    if (blitted)
+        g_unscaledIconBuffers.insert(vertexBuffer);
+    else
+        g_unscaledIconBuffers.erase(vertexBuffer);   // an address reused from a released quad
+    const float screenScale = blitted ? 1.0f : iconScreenScaleForKey(key);
+    const float halfWidth  =
+        static_cast<float>(cellWidth) * screenScale * 0.5f * invHalfWidth;   // 0.5 is a double
     const float invHalfHeight = 1.0f / (viewport[3] * 0.5f);
-    const float halfHeight = invHalfHeight * (static_cast<float>(bottom - y) * 0.5f);
+    const float halfHeight =
+        invHalfHeight * (static_cast<float>(bottom - y) * screenScale * 0.5f);
 
     if (key == 0)
     {
@@ -757,10 +956,10 @@ void NameTagRenderer::setTexture(int key, int count, const std::string& textureN
             1.0f / static_cast<float>(dx9rend::textureDims(texture)[0]);
         const float invTextureHeight =
             1.0f / static_cast<float>(dx9rend::textureDims(texture)[1]);
-        const float u0 = static_cast<float>(x) * invTextureWidth;
-        const float u1 = static_cast<float>(right) * invTextureWidth;
-        const float v0 = static_cast<float>(y) * invTextureHeight;
-        const float v1 = static_cast<float>(bottom) * invTextureHeight;
+        const float u0 = static_cast<float>(x * texelScale) * invTextureWidth;
+        const float u1 = static_cast<float>(right * texelScale) * invTextureWidth;
+        const float v0 = static_cast<float>(y * texelScale) * invTextureHeight;
+        const float v1 = static_cast<float>(bottom * texelScale) * invTextureHeight;
         setVertex(v[0], -halfWidth,  halfHeight, 0.0f, u0, v0);
         setVertex(v[1],  halfWidth,  halfHeight, 0.0f, u1, v0);
         setVertex(v[2],  halfWidth, -halfHeight, 0.0f, u1, v1);
@@ -776,15 +975,15 @@ void NameTagRenderer::setTexture(int key, int count, const std::string& textureN
         NametagIcon& icon = s_icons[key];
         icon.texture      = texture;
         icon.vertexBuffer = vertexBuffer;
-        icon.left         = x;
-        icon.top          = y;
-        icon.right        = right - 1;
-        icon.bottom       = bottom - 1;
+        icon.left         = x * texelScale;              // texel rectangle ([CHOSEN] scaled by k)
+        icon.top          = y * texelScale;
+        icon.right        = right * texelScale - 1;
+        icon.bottom       = bottom * texelScale - 1;
         return;
     }
 
-    int cellLeft  = x;
-    int cellRight = right - 1;
+    int cellLeft  = x * texelScale;
+    int cellRight = right * texelScale - 1;
     for (int i = 0; i < count; ++i)
     {
         (void)dx9rend::textureDims(texture);
@@ -792,11 +991,11 @@ void NameTagRenderer::setTexture(int key, int count, const std::string& textureN
         icon.texture      = texture;
         icon.vertexBuffer = vertexBuffer;
         icon.left         = cellLeft;
-        icon.top          = y;
+        icon.top          = y * texelScale;
         icon.right        = cellRight;
-        icon.bottom       = bottom - 1;
-        cellRight += cellWidth;
-        cellLeft  += cellWidth;
+        icon.bottom       = bottom * texelScale - 1;
+        cellRight += cellWidth * texelScale;
+        cellLeft  += cellWidth * texelScale;
     }
 }
 
@@ -822,9 +1021,11 @@ void NameTagRenderer::createBar(int key, const std::string& fullTextureName,
         1.0f / (dx9rend::rendererGetRenderView()->getViewport()[2] * 0.5f);
     const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
     const int   width      = right - left;
-    const float halfWidth  = static_cast<float>(width) * 0.5f * invHalfWidth;
+    const float rowScale   = nametagRowScale();      // [CHOSEN, not recovered] 1 = retail
+    const float halfWidth  = static_cast<float>(width) * rowScale * 0.5f * invHalfWidth;
     const float invHalfHeight = 1.0f / (viewport[3] * 0.5f);
-    const float halfHeight = invHalfHeight * (static_cast<float>(bottom - top) * 0.5f);
+    const float halfHeight =
+        invHalfHeight * (static_cast<float>(bottom - top) * rowScale * 0.5f);
     fillFullQuad(v, halfWidth, halfHeight);
     dx9rend::vertexBufferUnlock(vertexBuffer);
 
@@ -845,6 +1046,39 @@ void NameTagRenderer::createBar(int key, const std::string& fullTextureName,
     bar.fillEnd            = fillEnd;
     bar.width              = width;
     s_bars[key] = bar;                                             // 0x101B5C50, then 15 dwords
+}
+
+// [CHOSEN, not recovered] See NameTagRenderer.h.
+void NameTagRenderer::rescaleBars()
+{
+    if (s_bars.size() == 0 || !dx9rend::rendererGetRenderView())
+        return;
+    const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
+    const float invHalfWidth  = 1.0f / (viewport[2] * 0.5f);
+    const float invHalfHeight = 1.0f / (viewport[3] * 0.5f);
+    for (BarMap::iterator it = s_bars.begin(); it != s_bars.end(); ++it)
+    {
+        const NametagBar& bar = it->second;
+        if (!bar.full.vertexBuffer)
+            continue;
+        const float halfWidth =
+            static_cast<float>(bar.width) * nametagRowScale() * 0.5f * invHalfWidth;
+        const float halfHeight = invHalfHeight
+            * (static_cast<float>(bar.full.bottom - bar.full.top) * nametagRowScale() * 0.5f);
+        NametagVertex* const v =
+            static_cast<NametagVertex*>(dx9rend::vertexBufferLock(bar.full.vertexBuffer, 0, 0, 0));
+        if (!v)
+            continue;
+        // Positions only, in fillFullQuad's order.
+        const float xs[6] = { -halfWidth, halfWidth, halfWidth, -halfWidth, halfWidth, -halfWidth };
+        const float ys[6] = { halfHeight, halfHeight, -halfHeight, halfHeight, -halfHeight, -halfHeight };
+        for (int i = 0; i < 6; ++i)
+        {
+            v[i].x = xs[i];
+            v[i].y = ys[i];
+        }
+        dx9rend::vertexBufferUnlock(bar.full.vertexBuffer);
+    }
 }
 
 // ECX = key: equal_range (0x101B4E80) + erase(range) (0x101B54E0), nothing released.
@@ -873,5 +1107,6 @@ void NameTagRenderer::setByte384A()
 // The per-frame draw closure (0x101B3E50 and its callees), interleaved with the class's other
 // functions in the image and therefore part of this translation unit.
 #include "NameTagRendererDraw.inl"
+#include "NameTagRendererSdf.inl"       // [CHOSEN, not recovered] SDF name tags
 
 #endif // BF2_IMAGE_RENDDX9

@@ -17,6 +17,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
+#include "../../External/BFMeme/QuadTextEffect.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
 #include "../../Core/PerfCache.h"
@@ -36,6 +37,7 @@ namespace dice {
 namespace hfe {
 namespace dx9rend {
 extern void* g_shaderManager;                       // dword_1023B97C
+extern void* g_rendererBase;                        // dword_1023B970 - the RendDX9Base (modeHeight)
 void* shaderManagerGetEffect(void*, const char*);   // sub_10022EF0
 void  effectBeginTechniqueStates(void*, const std::string&);
 void  effectEndTechniqueStates(void*, const std::string&);
@@ -95,13 +97,19 @@ struct QuadDrawRequest
     unsigned char stateByte18;  // +0x18  cached-state key
     unsigned char pad19[3];
     MemeTexture*  texture2;     // +0x1C  the second texture layer, or null
-    unsigned char pad20[0x40 - 0x20];
+    // +0x20: zeroed by every client Quad constructor and never read by the retail submit.
+    // [CHOSEN, not recovered] OpenBF2 mod: the client's Quad::textEffect (QuadTextEffect.h).
+    unsigned int  textEffect;   // +0x20
+    unsigned char pad24[0x40 - 0x24];
     QuadCorner    corner[4];    // +0x40 / +0x60 / +0x80 / +0xA0
 };
 
 #if defined(_M_IX86)
 static_assert(sizeof(QuadDrawRequest) == 0xC0, "the corners end at +0xC0; submit reads none beyond");
+static_assert(offsetof(QuadDrawRequest, textEffect) == 0x20, "Quad::textEffect at +0x20");
+static_assert(offsetof(QuadDrawRequest, corner) == 0x40, "x86 Quad corners at +0x40");
 #else
+static_assert(offsetof(QuadDrawRequest, textEffect) == 0x28, "x64 Quad::textEffect at +0x28");
 // [PLATFORM] x64: the client's native dice::meme::Quad (External/BFMeme/Quad.h) - a pointer clip,
 // an intptr_t texture2 and eight dwords before the corners.
 static_assert(offsetof(QuadDrawRequest, texture2) == 0x20, "x64 Quad texture2 at +0x20");
@@ -306,6 +314,29 @@ namespace {
 
 void forgetUploadedParams();                  // defined before uploadStateParams
 
+// [CHOSEN, not recovered] OpenBF2 mod: SDF text state. The QuadDrawer is a singleton, and its
+// retail size is locked above, so the submit side's cached text mode lives here instead of in the
+// object. It is part of the batch key like the cached blend state. Only the thread that submits
+// quads reads or writes it; the device thread takes the mode from DeferredBatch::textEffect.
+unsigned int g_cachedTextEffect = ::dice::meme::QuadTextEffectNone;
+
+// PortedMenuShader QuadWithTexture passes 3 ("sdf") and 4 ("sdfoutline"), after the retail
+// notex/tex/masked passes. Only the mod's shader has them.
+const unsigned int kSdfFillPass = 3;
+const unsigned int kSdfOutlinePass = 4;
+bool g_reportedMissingSdfPass = false;
+
+// [CHOSEN, not recovered] OpenBF2 mod: SDF text tuning, set by the openbf2.hud.font.* console
+// commands (RendererConsole.cpp). Outline = reach of the dark rim, fill = growth of the coloured fill past the
+// glyph edge, both in HUD units, one value for a 1440p screen and one for 4K. The HUD is laid out
+// at 720 units high, so the screen height / 720 is the pixels per unit (2 at 1440p, 3 at 4K); the
+// value used is interpolated linearly in that scale. Defaults are the values tested so far.
+float g_sdfTuning[4] = { 0.6f, 0.5f, 0.1f, 0.1f };   // outline 1440, outline 4K, fill 1440, fill 4K
+void* g_sdfParamOutline = 0;                         // shader SDFOUTLINE of g_sdfParamEffect
+void* g_sdfParamFill = 0;                            // shader SDFFILL of g_sdfParamEffect
+void* g_sdfParamEffect = 0;                          // effect the two handles were looked up on
+float g_sdfLastScale = 0.0f;
+
 void RD9_THUNK qd_addRef(void* s RD9_THUNK_EDX) { static_cast<QuadDrawer*>(s)->addRef(); }
 int  RD9_THUNK qd_getRef(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->getRef(); }
 int  RD9_THUNK qd_release(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->release(); }
@@ -440,6 +471,7 @@ struct DeferredBatch
     unsigned char blend;
     unsigned char byte18;
     unsigned int  dw08, dw0C, dw10, dw14;
+    unsigned int  textEffect;               // [CHOSEN, not recovered] SDF text: QuadTextEffect of the batch
     unsigned int  first, count;             // in DeferredFrame::vertices
 };
 
@@ -661,6 +693,7 @@ void QuadDrawer::resetState()
     m_cachedByte18 = 0;
     m_halfTexelU1 = 0.0f;
     m_halfTexelV1 = 0.0f;
+    g_cachedTextEffect = ::dice::meme::QuadTextEffectNone;   // [CHOSEN, not recovered] SDF text
     if (g_deferredWrite < 0)
         uploadStateParams();
 }
@@ -715,6 +748,7 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
     m_cachedDw10     = req->stateDw10;
     m_cachedDw14     = req->stateDw14;
     m_cachedByte18   = req->stateByte18;
+    g_cachedTextEffect = req->textEffect;                    // [CHOSEN, not recovered] SDF text
     cacheHalfTexels(this, tex, m_cachedTexture2,
                     &m_halfTexelU1, &m_halfTexelV1, &m_halfTexelU2, &m_halfTexelV2);
     refreshHalfPixel();                                      // [CHOSEN, not recovered]
@@ -783,6 +817,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
             || req->stateDw10   != m_cachedDw10
             || req->stateByte18 != m_cachedByte18
             || req->stateDw14   != m_cachedDw14
+            || req->textEffect  != g_cachedTextEffect   // [CHOSEN, not recovered] SDF text
             || m_vertexCount + 6 >= 0x6000)
         {
             flush();                                       // vslot +0x10
@@ -975,6 +1010,7 @@ struct RecordedBatch
     unsigned char blend;
     unsigned int  dw08, dw0C, dw10, dw14;
     unsigned char byte18;
+    unsigned int  textEffect;   // [CHOSEN, not recovered] SDF text effect of the batch (g_cachedTextEffect)
     std::vector<QuadVertex> vertices;
 };
 
@@ -1066,7 +1102,8 @@ void QuadDrawer::recordAppended(unsigned int firstVertex)
         && batches.back().dw0C     == m_cachedDw0C
         && batches.back().dw10     == m_cachedDw10
         && batches.back().dw14     == m_cachedDw14
-        && batches.back().byte18   == m_cachedByte18;
+        && batches.back().byte18   == m_cachedByte18
+        && batches.back().textEffect == g_cachedTextEffect;
     if (!sameState)
     {
         RecordedBatch batch;
@@ -1078,6 +1115,7 @@ void QuadDrawer::recordAppended(unsigned int firstVertex)
         batch.dw10     = m_cachedDw10;
         batch.dw14     = m_cachedDw14;
         batch.byte18   = m_cachedByte18;
+        batch.textEffect = g_cachedTextEffect;
         batches.push_back(batch);
     }
     std::vector<QuadVertex>& vertices = batches.back().vertices;
@@ -1144,7 +1182,8 @@ bool QuadDrawer::replayRecording(int id)
             || batch->dw0C   != m_cachedDw0C
             || batch->dw10   != m_cachedDw10
             || batch->byte18 != m_cachedByte18
-            || batch->dw14   != m_cachedDw14)
+            || batch->dw14   != m_cachedDw14
+            || batch->textEffect != g_cachedTextEffect)
         {
             flush();
             m_cachedTexture  = batch->texture;
@@ -1155,6 +1194,7 @@ bool QuadDrawer::replayRecording(int id)
             m_cachedDw10     = batch->dw10;
             m_cachedDw14     = batch->dw14;
             m_cachedByte18   = batch->byte18;
+            g_cachedTextEffect = batch->textEffect;
             cacheHalfTexels(this, m_cachedTexture, m_cachedTexture2,
                             &m_halfTexelU1, &m_halfTexelV1, &m_halfTexelU2, &m_halfTexelV2);
         }
@@ -1185,6 +1225,18 @@ bool QuadDrawer::replayRecording(int id)
         }
     }
     return true;
+}
+
+// [CHOSEN, not recovered] The tuned SDF text values at a screen scale (screen height / 720). Shared
+// with the SDF name tags (NameTagRendererSdf.inl).
+void sdfTuningValues(float scale, float& outline, float& fill)
+{
+    outline = g_sdfTuning[0] + (g_sdfTuning[1] - g_sdfTuning[0]) * (scale - 2.0f);
+    fill = g_sdfTuning[2] + (g_sdfTuning[3] - g_sdfTuning[2]) * (scale - 2.0f);
+    if (outline < 0.0f) outline = 0.0f;
+    if (outline > 1.0f) outline = 1.0f;     // the distance field holds 2 units
+    if (fill < 0.0f) fill = 0.0f;
+    if (fill > 0.5f) fill = 0.5f;
 }
 
 namespace {
@@ -1238,6 +1290,69 @@ void paramSetBool(void* handle, unsigned char value)
 void paramSetInt(void* handle, int value)
 {
     static_cast<dx9rend::ShaderParameter*>(handle)->setInt(value);
+}
+
+// [CHOSEN, not recovered] OpenBF2 mod: sends the SDF text tuning to the shader parameters SDFOUTLINE
+// and SDFFILL (a shader without them leaves the lookup on the unbound owner, whose setFloat does
+// nothing). The scale is the screen height / 720; a missing renderer falls back to 2 (1440p).
+// Device thread only (uploadBatchState).
+void uploadSdfTuning(void* effect)
+{
+    if (!effect)
+        return;
+    if (effect != g_sdfParamEffect)
+    {
+        g_sdfParamEffect = effect;
+        g_sdfParamOutline = ::dice::hfe::dx9rend::effectGetShaderParameter(
+            static_cast< ::dice::hfe::dx9rend::Effect*>(effect), std::string("SDFOUTLINE"));
+        g_sdfParamFill = ::dice::hfe::dx9rend::effectGetShaderParameter(
+            static_cast< ::dice::hfe::dx9rend::Effect*>(effect), std::string("SDFFILL"));
+        g_sdfLastScale = 0.0f;
+    }
+
+    float scale = 2.0f;
+    const ::dice::hfe::dx9rend::RendDX9Base* const base =
+        static_cast<const ::dice::hfe::dx9rend::RendDX9Base*>(::dice::hfe::dx9rend::g_rendererBase);
+    if (base && base->modeHeight)
+        scale = static_cast<float>(base->modeHeight) / 720.0f;
+
+    float outline = 0.0f;
+    float fill = 0.0f;
+    sdfTuningValues(scale, outline, fill);
+
+    if (g_sdfParamOutline)
+        static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(g_sdfParamOutline)->setFloat(outline);
+    if (g_sdfParamFill)
+        static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(g_sdfParamFill)->setFloat(fill);
+
+    if (scale != g_sdfLastScale)
+    {
+        g_sdfLastScale = scale;
+        ::renddx9abi::logf("QuadDrawer: SDF text scale %.3f (screen height / 720): outline %.3f, fill %.3f "
+                           "HUD units, shader parameters %s", static_cast<double>(scale),
+                           static_cast<double>(outline), static_cast<double>(fill),
+                           (g_sdfParamOutline && g_sdfParamFill) ? "looked up" : "MISSING");
+    }
+}
+
+// [CHOSEN, not recovered] OpenBF2 mod: the retail PortedMenuShader has no SDF passes. Then the
+// glyph is drawn with the plain textured pass (the distance field shows as soft text) and the
+// missing shader is reported once, instead of beginning a pass that does not exist.
+unsigned int clampSdfPass(unsigned int pass, unsigned int passCount)
+{
+    if (pass >= kSdfFillPass && pass >= passCount)
+    {
+        if (!g_reportedMissingSdfPass)
+        {
+            g_reportedMissingSdfPass = true;
+            ::renddx9abi::logf("QuadDrawer: SDF text needs PortedMenuShader pass %u, but the "
+                               "loaded shader has %u passes; drawing it as plain text. Install "
+                               "the mod's Shaders/PortedMenuShader.fx.",
+                               pass, passCount);
+        }
+        return 1;
+    }
+    return pass;
 }
 
 // [CHOSEN, not recovered] "hudflush": retail writes every state parameter of PortedMenuShader on each
@@ -1314,6 +1429,18 @@ const std::string& quadTechniqueName()
 
 } // anonymous namespace
 
+// The openbf2.hud.font.* console commands' access to the tuning (RendererConsole.cpp).
+float sdfTuningGet(int which)
+{
+    return (which >= 0 && which < 4) ? g_sdfTuning[which] : 0.0f;
+}
+
+void sdfTuningSet(int which, float value)
+{
+    if (which >= 0 && which < 4)
+        g_sdfTuning[which] = value;
+}
+
 
 // Uploads texture, blend, depth and shader state. A value of -1 preserves the alpha-test setting.
 // Depth -1 selects an always-pass test and disables depth writes without changing zmode.
@@ -1332,6 +1459,7 @@ void QuadDrawer::uploadStateParams()
     state.dw0C     = m_cachedDw0C;
     state.dw10     = m_cachedDw10;
     state.dw14     = m_cachedDw14;
+    state.textEffect = g_cachedTextEffect;
     dx9rend::IRenderView* const view = ::dice::hfe::dx9rend::rendererGetRenderView();
     m_passIndex = uploadBatchState(m_effect, m_params, state, m_cachedTexture2 != 0,
                                    view->getViewMatrixPtr()->m, view->getProjectionMatrixPtr()->m);
@@ -1355,6 +1483,13 @@ static unsigned int uploadBatchState(void* effectObject, void* const* params, co
         else
         {
             pass = 1;
+            // [CHOSEN, not recovered] OpenBF2 mod: a single-layer SDF glyph takes the SDF pass.
+            if (state.textEffect == ::dice::meme::QuadTextEffectSdfFill)
+                pass = kSdfFillPass;
+            else if (state.textEffect == ::dice::meme::QuadTextEffectSdfOutline)
+                pass = kSdfOutlinePass;
+            if (pass != 1)
+                uploadSdfTuning(effectObject);
         }
     }
     else
@@ -1469,7 +1604,8 @@ void QuadDrawer::flush()
 
     ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
     uploadStateParams();
-    ::dice::hfe::dx9rend::effectBegin(m_effect);
+    const unsigned int passCount = ::dice::hfe::dx9rend::effectBegin(m_effect);
+    m_passIndex = clampSdfPass(m_passIndex, passCount);
     ::dice::hfe::dx9rend::effectBeginPass(m_effect, m_passIndex);
 
     ::dice::hfe::dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
@@ -1508,6 +1644,7 @@ void QuadDrawer::flushDeferred()
     batch.dw0C     = m_cachedDw0C;
     batch.dw10     = m_cachedDw10;
     batch.dw14     = m_cachedDw14;
+    batch.textEffect = g_cachedTextEffect;
     batch.first    = static_cast<unsigned int>(frame.vertices.size());
     batch.count    = count;
     frame.vertices.insert(frame.vertices.end(), &m_vertices[0], &m_vertices[0] + count);
@@ -1544,8 +1681,8 @@ void QuadDrawer::playDeferred(int slot)
             ::dice::hfe::dx9rend::stateManagerPush();
             ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
             const unsigned int pass = uploadBatchState(m_effect, m_params, batch, batch.texture2 != 0, frame.view, frame.projection);
-            ::dice::hfe::dx9rend::effectBegin(m_effect);
-            ::dice::hfe::dx9rend::effectBeginPass(m_effect, pass);
+            const unsigned int passCount = ::dice::hfe::dx9rend::effectBegin(m_effect);
+            ::dice::hfe::dx9rend::effectBeginPass(m_effect, clampSdfPass(pass, passCount));
             ::dice::hfe::dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
             ::dice::hfe::dx9rend::rendererDrawPrimitive(batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
             ::dice::hfe::dx9rend::effectEnd(m_effect);

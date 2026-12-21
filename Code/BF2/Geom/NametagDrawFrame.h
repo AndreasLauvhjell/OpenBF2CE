@@ -15,6 +15,9 @@ namespace geom {
 
 class NametagItem;
 
+/// Slots of the frame's per-type transformation and alpha arrays; equals NametagManager::PlayerNametagSlots.
+const int kNtFrameSlots = 256;
+
 /// The values of one item the draw reads, and the answers of the game objects behind it.
 struct NtDrawItem
 {
@@ -48,8 +51,9 @@ struct NtDrawFrame
     bool  armourBars;
     float pulse;
     float colors[3][5 * 4];
-    float transformations[3][64 * 4];
-    float alpha[3][64];
+    // [CHOSEN, not recovered] max players: the player tags (type 0) have kNtFrameSlots slots, the others 64.
+    float transformations[3][kNtFrameSlots * 4];
+    float alpha[3][kNtFrameSlots];
     unsigned long long     textEnd;      // the text jobs up to this number belong to this frame
     std::vector<NtDrawItem> items;
     std::vector<int>       seatKits;
@@ -59,6 +63,7 @@ struct NtDrawFrame
 struct NtTextJob
 {
     int          m_slot;
+    int          m_type;          // [CHOSEN, not recovered] SDF name tags: the tag type
     std::string  m_name;
     int          m_rankIcon;
     int          m_colorIndex;

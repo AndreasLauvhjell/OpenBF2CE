@@ -26,6 +26,8 @@ namespace {
 const char* const kMenuSettings[] = {
     "effects.redblood",
     "effects.groundblood",
+    "hud.3d.iconScale",
+    "hud.3d.nametag.textScale",
     "input.rawMouse",
     "audio.radioVolume",
 };
