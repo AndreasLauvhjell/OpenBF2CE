@@ -10,6 +10,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "NameTagRenderer.h"
+#include "NametagSdfLog.h"                    // [TEMP] BF2_LOG_NAMETAGSDF
 
 #include "StaticMesh.h"                  // staticMeshRootParent - sub_10103CE0, RendDX9's getRootParent
 #include "../Core/Ids.h"
@@ -916,6 +917,22 @@ void NameTagRenderer::drawIcons()
         }
         s_texLayer0->setValue(icon->second.texture, 0);
         s_texLayer1->setValue(flash ? flash->texture : 0, 0);
+        // [TEMP] one line per icon key the first time it is drawn: the key, the frame (cell column) and the texture size.
+        {
+            static int s_loggedKeys[256];
+            static int s_loggedCount = 0;
+            bool seen = false;
+            for (int k = 0; k < s_loggedCount; ++k)
+                seen = seen || s_loggedKeys[k] == item.m_icon;
+            if (!seen && s_loggedCount < 256)
+            {
+                s_loggedKeys[s_loggedCount++] = item.m_icon;
+                const int cell = icon->second.right - icon->second.left + 1;
+                nametagsdflog::nametagSdfLog("icon draw key=0x%X frame=%d left=%d top=%d tex=%ux%u technique=nametag_vehicleIcons slot=%d",
+                    item.m_icon, cell > 0 ? icon->second.left / cell : -1, icon->second.left, icon->second.top,
+                    dx9rend::textureDims(icon->second.texture)[0], dx9rend::textureDims(icon->second.texture)[1], item.m_slot);
+            }
+        }
 
         Vec4 translation = ntTransformations(m_type)[item.m_slot];   // copied inline here
         const float invHalfHeight =
