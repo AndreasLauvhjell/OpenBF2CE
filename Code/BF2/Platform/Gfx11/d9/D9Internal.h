@@ -238,6 +238,11 @@ struct BufferData {
     D3DPOOL pool = D3DPOOL_DEFAULT;
     uint32_t lockOffset = 0, lockSize = 0, locks = 0;
     DWORD lockFlags = 0;
+    // [CHOSEN, not recovered] D3D9 turns SHORT2/SHORT4/UBYTE4 vertex data into floats; D3D11 has no such format, so the
+    // layer converts the stream itself (Device::bindVertexStream). One copy per layout, redone after a write.
+    struct Converted { uint32_t generation = 0; bf2rhi::BufferRef buffer; };
+    uint32_t generation = 0;
+    std::map<std::string, Converted> converted;
     HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
     HRESULT unlock();
 };

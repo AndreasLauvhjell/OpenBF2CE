@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <set>
+#include <string>
 #include <d3dcompiler.h>
 #include <d3d11shader.h>
 #include <wrl/client.h>
@@ -454,6 +456,17 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (!ps) ps = fixedPixel();
     if (!vs || !ps) { ++perf.dropShader; return false; }
 
+    {   // [TEMP dx alpha] one line per distinct alpha/blend/depth state combination, RETIRE-WHEN RW-undergrowth-dx11
+        static std::set<unsigned long long> seen;
+        const unsigned long long key = (rs[D3DRS_ALPHATESTENABLE] ? 1ull : 0) | (unsigned long long(rs[D3DRS_ALPHAFUNC] & 15) << 1) |
+                                       (unsigned long long(rs[D3DRS_ALPHAREF] & 255) << 5) | (rs[D3DRS_ALPHABLENDENABLE] ? 1ull << 13 : 0) |
+                                       (rs[D3DRS_ZENABLE] ? 1ull << 14 : 0) | (rs[D3DRS_ZWRITEENABLE] ? 1ull << 15 : 0) |
+                                       (unsigned long long(rs[D3DRS_CULLMODE] & 3) << 16);
+        if (seen.insert(key).second)
+            std::fprintf(stderr, "[TEMP dx alpha] atest %lu func %lu ref %lu | blend %lu src %lu dst %lu | z %lu zw %lu | cull %lu\n",
+                         rs[D3DRS_ALPHATESTENABLE], rs[D3DRS_ALPHAFUNC], rs[D3DRS_ALPHAREF], rs[D3DRS_ALPHABLENDENABLE],
+                         rs[D3DRS_SRCBLEND], rs[D3DRS_DESTBLEND], rs[D3DRS_ZENABLE], rs[D3DRS_ZWRITEENABLE], rs[D3DRS_CULLMODE]);
+    }
     bf2gfx11::PostProcess post;
     if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
     // D3D9 does not fog the output of a ps_3_0 shader
@@ -482,6 +495,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                : type == D3DPT_TRIANGLESTRIP ? bf2rhi::Topology::TriangleStrip : bf2rhi::Topology::TriangleList;
 
     uint32_t missing = 0;
+    uint32_t extra[kStreams] = {};
+    for (uint32_t s = 0; s < kStreams; ++s) converted_[s].clear();
     for (const InputElement& input : vs->inputs) {
         const D3DVERTEXELEMENT9* element = nullptr;
         for (const D3DVERTEXELEMENT9& e : declaration->elements) {
@@ -498,11 +513,32 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             out.stream = element->Stream;
             out.offset = element->Offset;
             out.format = format;
+            const bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
+                                 element->Type == D3DDECLTYPE_UBYTE4;
+            if (integer && element->Stream < kStreams && state.streamStride[element->Stream]) {
+                const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
+                out.offset = state.streamStride[element->Stream] + extra[element->Stream];
+                out.format = element->Type == D3DDECLTYPE_SHORT2 ? bf2rhi::Format::Float2 : bf2rhi::Format::Float4;
+                converted_[element->Stream].push_back({ element->Offset, out.offset, static_cast<BYTE>(element->Type) });
+                extra[element->Stream] += width;
+            }
         } else {
             ++missing; // D3D9 feeds zeros for data the vertex format does not have
         }
         d.elements.push_back(out);
     }
+    {   // [TEMP dx alpha] distinct vertex input layouts: semantic/index:format@stream+offset (stride), RETIRE-WHEN RW-undergrowth-dx11
+        std::string text;
+        for (const bf2rhi::VertexElement& e : d.elements) {
+            char one[96];
+            std::snprintf(one, sizeof one, " %s%u:%d@%u+%u", e.semantic, e.semanticIndex, static_cast<int>(e.format), e.stream, e.offset);
+            text += one;
+        }
+        static std::set<std::string> layouts;
+        if (layouts.insert(text).second) std::fprintf(stderr, "[TEMP dx alpha] layout (missing %u):%s | stride0 %u\n", missing, text.c_str(), state.streamStride[0]);
+    }
+
+    for (uint32_t s = 0; s < kStreams; ++s) convertedStride_[s] = state.streamStride[s] + extra[s];
 
     d.raster.fill = rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? bf2rhi::Fill::Wireframe : bf2rhi::Fill::Solid;
     // D3D9 names the winding to discard; here clockwise is front.
@@ -653,13 +689,54 @@ std::vector<uint32_t> fanIndices(UINT primitives)
 
 } // namespace
 
+void Device::bindVertexStream(uint32_t i)
+{
+    VertexBuffer* vb = state.streams[i];
+    if (!vb) return;
+    const uint32_t stride = state.streamStride[i];
+    BufferData& data = vb->data;
+    if (converted_[i].empty() || !stride || data.memory.size() < stride) {
+        list_.setVertexBuffer(i, data.buffer, state.streamOffset[i], stride);
+        return;
+    }
+    std::string key = std::to_string(stride);
+    for (const ConvertedElement& c : converted_[i])
+        key += ';' + std::to_string(c.source) + ',' + std::to_string(c.target) + ',' + std::to_string(c.type);
+    BufferData::Converted& slot = data.converted[key];
+    const uint32_t target = convertedStride_[i];
+    if (!slot.buffer || slot.generation != data.generation) {
+        const size_t count = data.memory.size() / stride;
+        std::vector<uint8_t> out(count * target, 0);
+        for (size_t v = 0; v < count; ++v) {
+            const uint8_t* from = data.memory.data() + v * stride;
+            uint8_t* to = out.data() + v * target;
+            std::memcpy(to, from, stride);
+            for (const ConvertedElement& c : converted_[i]) {
+                float* f = reinterpret_cast<float*>(to + c.target);
+                const uint8_t* s = from + c.source;
+                if (c.type == D3DDECLTYPE_UBYTE4) {
+                    for (int k = 0; k < 4; ++k) f[k] = static_cast<float>(s[k]);
+                } else {
+                    const int count16 = c.type == D3DDECLTYPE_SHORT2 ? 2 : 4;
+                    for (int k = 0; k < count16; ++k) {
+                        int16_t value;
+                        std::memcpy(&value, s + 2 * k, 2);
+                        f[k] = static_cast<float>(value);
+                    }
+                }
+            }
+        }
+        slot.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, out.data());
+        slot.generation = data.generation;
+    }
+    list_.setVertexBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
+}
+
 HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
 {
     if (!primitives) return D3DERR_INVALIDCALL;
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
-    for (uint32_t i = 0; i < kStreams; ++i)
-        if (state.streams[i])
-            list_.setVertexBuffer(i, state.streams[i]->data.buffer, state.streamOffset[i], state.streamStride[i]);
+    for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
     if (type == D3DPT_TRIANGLEFAN) {
         const std::vector<uint32_t> indices = fanIndices(primitives);
         uint32_t offset;
@@ -681,9 +758,7 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT, UINT
         return D3DERR_INVALIDCALL;
     }
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
-    for (uint32_t i = 0; i < kStreams; ++i)
-        if (state.streams[i])
-            list_.setVertexBuffer(i, state.streams[i]->data.buffer, state.streamOffset[i], state.streamStride[i]);
+    for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
     list_.setIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
     list_.drawIndexed(vertexCount(type, primitives), startIndex, base);
     return D3D_OK;

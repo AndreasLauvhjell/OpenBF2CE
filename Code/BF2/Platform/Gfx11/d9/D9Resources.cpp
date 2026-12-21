@@ -349,6 +349,7 @@ HRESULT BufferData::unlock()
     if (!locks) return D3DERR_INVALIDCALL;
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
+    ++generation;
     if (usage & D3DUSAGE_DYNAMIC) {
         // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
         device->commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,

@@ -298,6 +298,11 @@ private:
     VertexShader* fixedVertex(const VertexDeclaration& declaration);
     PixelShader* fixedPixel();
     bf2rhi::BufferRef scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset);
+    // integer vertex elements of the draw being prepared: where they are read and where the float copy goes
+    struct ConvertedElement { uint32_t source, target; BYTE type; };
+    std::vector<ConvertedElement> converted_[kStreams];
+    uint32_t convertedStride_[kStreams] = {};
+    void bindVertexStream(uint32_t stream);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
 
     std::vector<uint8_t> recording_; // empty: no state block is being recorded
