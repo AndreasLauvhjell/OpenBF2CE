@@ -17,6 +17,8 @@ contribution workflow and validation requirements.
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
+| Optional finer mouse axis steps, agreed through the OpenBF2 handshake | [Finer mouse steps](finer-mouse-steps.md) |
+| Optional Raw Input mouse backend (`+rawMouse 1`) | [Raw mouse input](raw-mouse-input.md) |
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |
 | CD keys without the registry: `Registry.con` and the Windows `Registry.dat` contract | [Client registry file](registry-file.md) |
 | Optional OpenAL Soft and HRTF audio setup | [OpenAL Soft and HRTF audio](openal-soft-hrtf.md) |
