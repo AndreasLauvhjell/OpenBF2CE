@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE feature: Crash and bug fixes
+
+AI library guards, and fixes for bots that spin, toggle the fire mode or re-enter a seat at once, grenade pull cancel and more.
+
+- [Feature page](docs/bf2ce/crash-and-bug-fixes.md)
+- [Tutorial](docs/bf2ce/tutorial-crash-and-bug-fixes.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
