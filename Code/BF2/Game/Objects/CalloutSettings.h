@@ -7,6 +7,7 @@
 //   callout.packOnlyWhenEmpty 1  "out of ammo" / "out of heal" only when no further pack can be thrown
 //   callout.recharging        0  the "recharging" shout of the shock paddles
 //   audio.ownSpotCleanVoice   1  your own spot shout uses the clean voice file (client)
+//   audio.ownRequestCleanVoice 1  your own requests, orders and confirms use the clean voice file (client)
 #ifndef GAME_OBJECTS_CALLOUTSETTINGS_H
 #define GAME_OBJECTS_CALLOUTSETTINGS_H
 
@@ -24,11 +25,12 @@ struct Settings {
     bool packOnlyWhenEmpty;
     bool recharging;
     bool ownSpotCleanVoice;
+    bool ownRequestCleanVoice;
 };
 
 inline Settings& settings()
 {
-    static Settings value = { true, false, 3, true, false, true };
+    static Settings value = { true, false, 3, true, false, true, true };
     return value;
 }
 
@@ -38,6 +40,7 @@ inline void setReloadMinSeconds(int s)    { settings().reloadMinSeconds = s < 0 
 inline void setPackOnlyWhenEmpty(bool on) { settings().packOnlyWhenEmpty = on; }
 inline void setRecharging(bool on)        { settings().recharging = on; }
 inline void setOwnSpotCleanVoice(bool on) { settings().ownSpotCleanVoice = on; }
+inline void setOwnRequestCleanVoice(bool on) { settings().ownRequestCleanVoice = on; }
 
 // Grenade launchers and their rounds by template name: usrgl_/rurgl_ and sasgr_ weapons, 40mm_ rounds.
 // A rifle with an underslung launcher (usrif_m203, rurif_gp30) is the rifle, not the launcher.

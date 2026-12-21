@@ -1331,6 +1331,7 @@ const char* commandDescription(const std::string& name)
         { "callout.packOnlyWhenEmpty", "1/0  out of ammo/heal only when no pack is left (default 1)" },
         { "callout.recharging", "1/0  \"recharging\" at the shock paddles (default 0)" },
         { "audio.ownSpotCleanVoice", "1/0  your spot shout in your clean voice (default 1)" },
+        { "audio.ownRequestCleanVoice", "1/0  your requests, orders and confirms in your clean voice (default 1)" },
         { "spot.grenade", "1/0  grenade spotting with the comm rose (default 1)" },
         { "spot.ownGrenade", "1/0  your own grenade can be spotted (default 1)" },
         { "spot.grenadeLaunchers", "1/0  launcher grenades can be spotted (default 0)" },
@@ -1479,6 +1480,7 @@ const char* commandHelp(const std::string& name)
         { "callout.packOnlyWhenEmpty", "1/0  out of ammo/heal only when no pack is left (default 1)" },
         { "callout.recharging", "1/0  \"recharging\" at the shock paddles (default 0)" },
         { "audio.ownSpotCleanVoice", "1/0  your spot shout in your clean voice (default 1)" },
+        { "audio.ownRequestCleanVoice", "1/0  your requests, orders and confirms in your clean voice (default 1)" },
         { "spot.grenade", "1/0  grenade spotting with the comm rose (default 1)" },
         { "spot.ownGrenade", "1/0  your own grenade can be spotted (default 1)" },
         { "spot.grenadeLaunchers", "1/0  launcher grenades can be spotted (default 0)" },
@@ -1802,7 +1804,7 @@ void killfeedReloadLexicon()
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.testlines", killfeedTestLines, killfeedTestLinesPage,
                                         kOpenBf2ConsoleTag)
 OPENBF2_CONSOLE_METHOD_0_NAMED("hud.killfeed.reloadlexicon", killfeedReloadLexicon, kOpenBf2ConsoleTag)
-// openbf2.callout.*, openbf2.audio.ownSpotCleanVoice, openbf2.spot.* - [CHOSEN, not recovered] your own
+// openbf2.callout.*, openbf2.audio.ownSpotCleanVoice, openbf2.audio.ownRequestCleanVoice, openbf2.spot.* - [CHOSEN, not recovered] your own
 // callout switches (Game/Objects/CalloutSettings.h, Menu/GrenadeSpotSettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("callout.reload", bool, true, callout_settings::settings().reload,
                               callout_settings::setReload, kOpenBf2ConsoleTag)
@@ -1816,6 +1818,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("callout.recharging", bool, true, callout_settings
                               callout_settings::setRecharging, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.ownSpotCleanVoice", bool, true, callout_settings::settings().ownSpotCleanVoice,
                               callout_settings::setOwnSpotCleanVoice, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.ownRequestCleanVoice", bool, true, callout_settings::settings().ownRequestCleanVoice,
+                              callout_settings::setOwnRequestCleanVoice, kOpenBf2ConsoleTag)
 // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),
                               tick_window_settings::setFixes, kOpenBf2ConsoleTag)

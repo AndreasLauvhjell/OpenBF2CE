@@ -60,6 +60,9 @@ public:
     // [CHOSEN, not recovered] True for a callout that does not use its sender's radio allowance: a
     // name with the stock "AUTO_" prefix, or "revive", "recharging" or "out_of_ammo".
     bool isAutomaticCallout(int messageId) const;
+    // [CHOSEN, not recovered] Own-voice message kinds: a spot callout, or a request, order or confirm.
+    bool isOwnSpotMessage(int messageId) const;
+    bool isOwnRequestMessage(int messageId) const;
     std::string getSpeech(int speechId);
     int  getSpeechId(int message, int voice);
     int  messageVoiceIndex(int message, int voice);

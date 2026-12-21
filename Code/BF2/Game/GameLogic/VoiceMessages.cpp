@@ -292,20 +292,17 @@ bool VoiceMessages::finalize(ISoundEngine* engine)
     }
 
 #if !DEDICATED
-    // [CHOSEN, not recovered] The clean voice files of the spot callouts once more, without
-    // position, for your own spotting. Only messages with "spotted" or "incominggrenade" in their name get a file; the
-    // other entries stay empty so that the speech ids match the other sounds.
+    // [CHOSEN, not recovered] The clean voice files of the commo rose messages once more, without
+    // position, for your own playback: the spot callouts, and every request, order and confirm
+    // that has a clean file in the data. The automatic callouts keep their own paths. Entries
+    // without a clean file stay empty so that the speech ids match the other sounds.
     if (g_bfSound->engine()->getQualityLevel() != 2)
     {
         std::vector<bool> spot(m_localVO[0].size(), false);
         for (std::map<std::string, int>::const_iterator it = m_messages.begin();
              it != m_messages.end(); ++it)
         {
-            std::string name = it->first;
-            for (std::string::size_type i = 0; i < name.size(); ++i)
-                name[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[i])));
-            if (name.find("spotted") == std::string::npos
-                && name.find("incominggrenade") == std::string::npos)
+            if (!isOwnSpotMessage(it->second) && !isOwnRequestMessage(it->second))
                 continue;
             for (int voice = 0; voice < 8; ++voice)
             {
@@ -407,6 +404,27 @@ int VoiceMessages::getDefaultFilter() const
     return m_radioFilters.empty() ? -2 : 0;
 }
 
+// [CHOSEN, not recovered] A spot callout: "spotted" or "incominggrenade" in the message name.
+bool VoiceMessages::isOwnSpotMessage(int messageId) const
+{
+    std::string name = getMessageName(messageId);
+    for (std::string::size_type i = 0; i < name.size(); ++i)
+        name[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[i])));
+    return name.find("spotted") != std::string::npos
+        || name.find("incominggrenade") != std::string::npos;
+}
+
+// [CHOSEN, not recovered] A request, order or confirm said by the player: not a spot, and not one of the
+// automatic callouts (isAutomaticCallout, plus the two automatic messages without an AUTO_ prefix). Whether
+// a clean file exists is decided by the data, in the template built from m_localVO.
+bool VoiceMessages::isOwnRequestMessage(int messageId) const
+{
+    if (isOwnSpotMessage(messageId) || isAutomaticCallout(messageId))
+        return false;
+    const std::string name = getMessageName(messageId);
+    return name != "out_of_heal" && name != "get_up";
+}
+
 // [CHOSEN, not recovered] Reverse lookup in the message registry.
 std::string VoiceMessages::getMessageName(int messageId) const
 {
@@ -456,12 +474,21 @@ int VoiceMessages::playRadioMessage(int team, int message, int voice, int filter
     return speechId;
 }
 
-// [CHOSEN, not recovered] See the declaration.
+// [CHOSEN, not recovered] See the declaration. Also covers requests, orders and confirms.
 int VoiceMessages::playOwnSpotVoice(int team, int message, int voice)
 {
     const int teamIndex = teamToIndex(team);
-    if (teamIndex < 0 || !m_ownSpotSound[teamIndex] || !callout_settings::settings().ownSpotCleanVoice)
+    if (teamIndex < 0 || !m_ownSpotSound[teamIndex])
         return -1;
+    if (isOwnSpotMessage(message))
+    {
+        if (!callout_settings::settings().ownSpotCleanVoice)
+            return -1;
+    }
+    else if (!isOwnRequestMessage(message) || !callout_settings::settings().ownRequestCleanVoice)
+    {
+        return -1;
+    }
 
     const int speechId = getSpeechId(message, voice);
     if (speechId < 0)
