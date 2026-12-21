@@ -70,6 +70,23 @@ float clipDragStepForWind(float speed, float drag)
     return drag;
 }
 
+Vec3 globalWind()
+{
+    Vec3 global = { 0.0f, 0.0f, 0.0f };
+    if (windManager == 0)
+        return global;
+    global = static_cast<WindManager*>(windManager)->getGlobalWind();
+    const float gust = water_time::gustFactor();     // 1 unless openbf2.wind.gusts is on; shared tick, same on server and clients
+    global.x *= gust; global.y *= gust; global.z *= gust;
+    const float speed2 = global.x * global.x + global.y * global.y + global.z * global.z;
+    if (speed2 > g_maxSpeed * g_maxSpeed)            // limit the speed, keep the direction
+    {
+        const float k = g_maxSpeed / sqrtf(speed2);
+        global.x *= k; global.y *= k; global.z *= k;
+    }
+    return global;
+}
+
 Vec3 sample(const Vec3& position, Consumer consumer)
 {
     // The retail call stays first and unconditional, so the call order matches retail at scale 0.
@@ -88,15 +105,7 @@ Vec3 sample(const Vec3& position, Consumer consumer)
             return wind;
     }
 
-    Vec3 global = static_cast<WindManager*>(windManager)->getGlobalWind();
-    const float gust = water_time::gustFactor();     // 1 unless openbf2.wind.gusts is on; shared tick, same on server and clients
-    global.x *= gust; global.y *= gust; global.z *= gust;
-    const float speed2 = global.x * global.x + global.y * global.y + global.z * global.z;
-    if (speed2 > g_maxSpeed * g_maxSpeed)            // limit the speed, keep the direction
-    {
-        const float k = g_maxSpeed / sqrtf(speed2);
-        global.x *= k; global.y *= k; global.z *= k;
-    }
+    const Vec3 global = globalWind();                // gust factor and windMax already applied
     wind.x += global.x * factor;
     wind.y += global.y * factor;
     wind.z += global.z * factor;

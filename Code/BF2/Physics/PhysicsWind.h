@@ -48,6 +48,10 @@ void  setMaxSpeed(float value);
 // True when physics wind is switched on (master scale > 0). The drag clip uses this to pick its wind-aware form.
 bool active();
 
+// The global wind as physics and water waves see it: WindManager global wind times the gust factor
+// (water_time), limited to maxSpeed. No scale is applied. Zero when there is no WindManager.
+Vec3 globalWind();
+
 // Wind velocity (m/s) that a drag term at `position` subtracts from the body's velocity.
 // Always includes the retail getWind() result. Adds scale * consumerScale * (global wind limited to maxSpeed)
 // when active, and adds nothing when `position` is under water (water, not air, drags the body there).
