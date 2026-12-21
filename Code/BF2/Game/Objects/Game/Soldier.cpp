@@ -54,11 +54,11 @@
 #include "../../../Core/EventManager.h"          // eventManager - enter()'s AI event
 #include "../GameLogicComp/ArmorGLComp.h"        // handleMessage reads the armor status
 #include "../../../AI/AIInterface/AIInstance.h"  // the AI singleton, ds:0x8AC37F8
+#include "../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #if !DEDICATED
 #include "../Fx/EffectBundle.h"
 #include "../../../Math/Plane3.h"
 #include "../../../Core/Random.h"
-#include "../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #include "../../../Geom/IGeometryTemplate.h"
 #include "../../../Physics/CollisionMesh.h"
 #include "SoldierHapticProfile.h"                // ledger N2: the control-box profile switch (HapticSettings)
