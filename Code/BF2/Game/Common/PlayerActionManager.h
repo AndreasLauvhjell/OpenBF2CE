@@ -14,6 +14,17 @@ namespace hfe {
 
 namespace world { class IPlayer; }
 
+// The wire carries a four-bit action count: up to fifteen actions in one packet.
+constexpr int kMaxActionsPerPacket = 15;
+// Retail resends the last three actions in every packet instead of acknowledging them.
+constexpr int kRetailActionWindow = 3;
+// Actions already sent that the next packet repeats, so one lost packet costs no input (retail: two).
+constexpr int kResentActions = 2;
+// Bits of one action on the wire: six axes of 16 bits, 32 + 9 button bits, one flag bit.
+constexpr unsigned int kActionBits = 6 * 16 + 32 + 9 + 1;
+// Bits before the first action: the 32-bit sign-and-magnitude base index (the 14-bit header is already counted).
+constexpr unsigned int kActionHeaderBits = 14 + 32;
+
 class PlayerActionManager : public IStreamManager
 {
 public:
@@ -59,7 +70,15 @@ public:
     /* +0x07C */ bool            m_byte7C;               // [UNRESOLVED role]
     /* +0x080 */ int             m_playerInterpolationTime;
     /* +0x084 */ world::IPlayer* m_player;
-    /* +0x088 */ PlayerAction    m_recvActions[6];       // SIX. The wire says fifteen.
+    /* +0x088 */ PlayerAction    m_recvActions[kMaxActionsPerPacket];   // retail: SIX, the wire says fifteen
+    // [CHOSEN, not recovered] OpenBF2 extension, after the retail layout. Above the retail rate a frame holds
+    // several ticks and the client sends one packet per frame, so the three-action window above dropped every
+    // action past the third of a frame (480 Hz at 120 fps: 4 ticks per frame). This window keeps the newest
+    // fifteen actions and counts those not yet sent; transmit() sends all of them (plus two already sent) as far
+    // as the packet has room, and the rest follow in the next packet. Not used at the retail rate.
+    PlayerAction    m_sendWindow[kMaxActionsPerPacket];
+    int             m_sendWindowCount;
+    int             m_sendWindowUnsent;
 };
 
 #if defined(_WIN64) || defined(__LP64__)
@@ -69,12 +88,16 @@ static_assert(offsetof(PlayerActionManager, m_refCount) == 16, "native x64 Playe
 static_assert(offsetof(PlayerActionManager, m_connectionId) == 20, "native x64 PlayerActionManager connection ID");
 static_assert(offsetof(PlayerActionManager, m_error) == 24, "native x64 PlayerActionManager error");
 static_assert(offsetof(PlayerActionManager, m_player) == 136, "native x64 player pointer alignment");
-static_assert(sizeof(PlayerActionManager) == 0x138, "native x64 PlayerActionManager layout");
+// The retail object ended after six received actions (0x138 bytes); the OpenBF2 extension follows.
+static_assert(offsetof(PlayerActionManager, m_recvActions) + 6 * sizeof(PlayerAction) == 0x138,
+              "native x64 PlayerActionManager retail layout");
 #else
 static_assert(offsetof(PlayerActionManager, m_refCount) == 12, "retail PlayerActionManager prefix");
 static_assert(offsetof(PlayerActionManager, m_connectionId) == 16, "retail PlayerActionManager connection ID");
 static_assert(offsetof(PlayerActionManager, m_error) == 20, "retail PlayerActionManager error");
-static_assert(sizeof(PlayerActionManager) == 0x130, "x86 PlayerActionManager has no STL members");
+// The retail object ended after six received actions (0x130 bytes); the OpenBF2 extension follows.
+static_assert(offsetof(PlayerActionManager, m_recvActions) + 6 * sizeof(PlayerAction) == 0x130,
+              "x86 PlayerActionManager retail layout");
 #endif
 static_assert(sizeof(PlayerAction) == 28, "player-action record width remains fixed on both ports");
 
