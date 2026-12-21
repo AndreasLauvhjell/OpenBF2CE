@@ -1,5 +1,16 @@
 # OpenBF2
 
+## This branch: hit registration (optional)
+
+Start here: [feature page](docs/bf2ce/hit-registration.md) and [tutorial](docs/bf2ce/tutorial-hit-registration.md).
+
+Retail plays blood and flinch for your own hits at once and may count a miss later, and it draws other
+players' shots from a guessed path. With an OpenBF2 server (`openbf2.sv.netProfile openbf2`) and an
+OpenBF2 client the server confirms your hits before the effects play and sends the real shots of the
+other players. A retail client or a retail server keeps the retail behaviour. Built for the 30 Hz
+server; at other tick rates `rf/improvement/tickrate` adapts the lag compensation.
+This branch is based on kr4uzi `f8cd6928e`.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
