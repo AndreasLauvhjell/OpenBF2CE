@@ -97,6 +97,65 @@ inline long takeShare(long& waiting, int passes)
     return share;
 }
 
+// [CHOSEN, not recovered] Mouse level smoothing above 120 Hz (openbf2.input.smoothMouseTicks, default on).
+//
+// A level reader (RotationalBundle, EngineBase, turrets) takes the counts of ONE tick times rate / 30
+// as the stick level. A mouse reports whole counts, so at 480 Hz a slow movement is 0, 1, 0, 0, 2 counts a
+// tick, which the readers see as 0, 16, 0, 0, 32: spikes that the per-tick acceleration and speed limits
+// clip, so the turn comes out too slow and uneven ("sluggish" jet and APC turret above 120 Hz). Above
+// 120 Hz the X/Y counts of each tick are therefore averaged over the last rate / 30 ticks (one retail
+// tick, 33 ms): the readers then see the counts of a retail tick, as at 30 Hz. The sum over time is
+// unchanged (the soldier look sums the counts), the delay is half a retail tick (about 16 ms). 30, 60
+// and 120 Hz stay as they are.
+inline bool& smoothSwitch()
+{
+    static bool on = true;
+    return on;
+}
+inline bool smoothMouseTicks()              { return smoothSwitch(); }
+inline void setSmoothMouseTicks(bool on)    { smoothSwitch() = on; }
+
+// Averaging window in ticks for the current rate: 1 (no smoothing) up to 120 Hz or with the switch off.
+inline int smoothWindowTicks()
+{
+    if (!smoothSwitch() || tickrate::ticksPerSecond() <= 120)
+        return 1;
+    const int n = tickrate::ticksPerSecond() / tickrate::kRetailTicksPerSecond;
+    return n < 1 ? 1 : (n > 16 ? 16 : n);
+}
+
+// Moving average of one axis: pushes this tick's counts, returns the mean of the last window ticks.
+// state holds the ring (up to 16 values), the write position and the window used last time; a change of
+// window clears the ring.
+struct SmoothState
+{
+    float ring[16];
+    int   head;
+    int   window;
+};
+
+inline float smoothCounts(SmoothState& state, float counts, int window)
+{
+    if (window <= 1)
+    {
+        state.window = 1;
+        return counts;
+    }
+    if (state.window != window)
+    {
+        for (int i = 0; i < 16; ++i)
+            state.ring[i] = 0.0f;
+        state.head = 0;
+        state.window = window;
+    }
+    state.ring[state.head] = counts;
+    state.head = (state.head + 1) % window;
+    float sum = 0.0f;
+    for (int i = 0; i < window; ++i)
+        sum += state.ring[i];
+    return sum / static_cast<float>(window);
+}
+
 } // namespace mousetick
 } // namespace io
 } // namespace hfe
