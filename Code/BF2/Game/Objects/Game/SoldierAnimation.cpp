@@ -1587,6 +1587,17 @@ void Soldier::updateFirstPersonAnimations(float dt)
     }
 #endif
 
+    // [CHOSEN, not recovered] bipod deploy: a gun on a bipod does not slide with the mouse or the
+    // soldier's own movement. The look and move offsets are dropped; the fire kick stays along z.
+    if (IWeaponBipodComp* const bipod = findBipodComp(weaponObject))
+    {
+        if (bipod->steadyFirstPerson())
+        {
+            displacement.x = 0.0f;
+            displacement.y = 0.0f;
+        }
+    }
+
     Mat4 root = Mat4::getIdentity();
     root.mult(m_soldierTemplate->m_bone0InverseTransform, cameraTransformation);
     Vec3 amplitude = spring.amplitude;

@@ -41,5 +41,8 @@ openbf2.sv.bipod.jumpSprintLifts 0
 rem The foot stays on the point it had at the deploy (0 = old behaviour)
 openbf2.sv.bipod.anchorFoot 1
 
+rem First person: no gun slide with the mouse or movement while deployed (0 = old)
+openbf2.bipod.springHold 1
+
 rem Client only (type it in the client console): crouch key can be released while deployed crouched
 rem openbf2.bipod.crouchHold 1
