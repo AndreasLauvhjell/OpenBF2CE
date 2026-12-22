@@ -39,6 +39,7 @@ extern IBase* g_Terrain;
 extern LightManager* g_LightManager;
 bool terrainCullerGetLodSwitchDistance(int& out);                 // Geom/TerrainCullerConsole.cpp
 bool terrainCullerSetLodSwitchDistanceUnclamped(int value);       // Geom/TerrainCullerConsole.cpp
+void terrainGfxTilingChanged();                                    // Geom/TerrainCullerConsole.cpp
 }
 
 namespace dx9rend {
@@ -59,13 +60,16 @@ struct Settings
     float grassMult, grassMaxMult;
     float overgrowthMult;
     float lightCullMult;
+    float terrainTileNearMult, terrainTileFarMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
 int      g_lastAnisoSeen = 0;          // the effective limit the shader defines were last built for
+std::atomic<float> g_tileNear(1.0f);     // the multipliers the game thread applied last (read by the terrain draw)
+std::atomic<float> g_tileFar(1.0f);
 std::atomic<bool> g_pending(false);     // a console setter stored a value; onFrame applies it
 float    g_poolScale = 1.0f;           // the grass scale the undergrowth pool was sized for
 void*    g_seenCuller = 0;
@@ -165,6 +169,8 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "grassMult")      { s.grassMult = clampMult(f, "grassMult"); return true; }
     if (name == "grassMaxMult")   { s.grassMaxMult = clampMult(f, "grassMaxMult"); return true; }
     if (name == "overgrowthMult") { s.overgrowthMult = clampMult(f, "overgrowthMult"); return true; }
+    if (name == "terrainTileNearMult") { s.terrainTileNearMult = clampMult(f, "terrainTileNearMult"); return true; }
+    if (name == "terrainTileFarMult")  { s.terrainTileFarMult = clampMult(f, "terrainTileFarMult"); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -172,10 +178,10 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
 void logSettings(const char* why)
 {
     gfxLog("[gfx] %s: enabled=%d anisotropy=%d lodMult=%g static=%g vehicle=%g soldier=%g cullMult=%g clutterMult=%g "
-           "pcoCullMult=%g terrainLodMult=%g grassMult=%g grassMaxMult=%g overgrowthMult=%g lightCullMult=%g",
+           "pcoCullMult=%g terrainLodMult=%g grassMult=%g grassMaxMult=%g overgrowthMult=%g lightCullMult=%g tileNear=%g tileFar=%g",
            why, g_set.enabled ? 1 : 0, g_set.anisotropy, g_set.lodMult, g_set.lodMultStatic, g_set.lodMultVehicle,
            g_set.lodMultSoldier, g_set.cullMult, g_set.clutterMult, g_set.pcoCullMult, g_set.terrainLodMult,
-           g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult, g_set.lightCullMult);
+           g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult, g_set.lightCullMult, g_set.terrainTileNearMult, g_set.terrainTileFarMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -298,6 +304,18 @@ void applyAll()
         over->setQualityScale(v);
     }
 
+    // Terrain texture tile counts: the terrain draw reads these two (terrainTileNear / terrainTileFar). A change
+    // makes the terrain upload its tiling constants again.
+    {
+        const float nearMult = eff(g_set.terrainTileNearMult), farMult = eff(g_set.terrainTileFarMult);
+        if (nearMult != g_tileNear.load() || farMult != g_tileFar.load())
+        {
+            g_tileNear.store(nearMult);
+            g_tileFar.store(farMult);
+            ::dice::hfe::geom::terrainGfxTilingChanged();
+        }
+    }
+
     // Dynamic light distance (muzzle flash, explosion, vehicle lights): the far distance the light manager clips the
     // view frustum to. 0 means no dynamic lights at all (lighting quality 0) and stays 0.
     ::dice::hfe::geom::LightManager* const lights = ::dice::hfe::geom::g_LightManager;
@@ -348,6 +366,18 @@ void onFrame()
         applyAll();
     }
 }
+
+namespace {
+float tileCount(float count, float mult)
+{
+    if (mult == 1.0f)
+        return count;                       // exact vanilla, also for a value that is not a whole number
+    const float scaled = std::floor(count * mult + 0.5f);
+    return scaled < 1.0f ? 1.0f : scaled;
+}
+} // anonymous namespace
+float terrainTileNear(float count) { return tileCount(count, g_tileNear.load()); }
+float terrainTileFar(float count)  { return tileCount(count, g_tileFar.load()); }
 
 bool consumeShaderDefinesDirty()
 {
@@ -412,6 +442,8 @@ GFX_FLOAT_SETTER(setGrass, grassMult, "grassMult")
 GFX_FLOAT_SETTER(setGrassMax, grassMaxMult, "grassMaxMult")
 GFX_FLOAT_SETTER(setOvergrowth, overgrowthMult, "overgrowthMult")
 GFX_FLOAT_SETTER(setLightCull, lightCullMult, "lightCullMult")
+GFX_FLOAT_SETTER(setTileNear, terrainTileNearMult, "terrainTileNearMult")
+GFX_FLOAT_SETTER(setTileFar, terrainTileFarMult, "terrainTileFarMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -429,6 +461,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainLodMult", float, true, g_set.terrainLo
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMult", float, true, g_set.grassMult, setGrass, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMaxMult", float, true, g_set.grassMaxMult, setGrassMax, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthMult", float, true, g_set.overgrowthMult, setOvergrowth, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileNearMult", float, true, g_set.terrainTileNearMult, setTileNear, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileFarMult", float, true, g_set.terrainTileFarMult, setTileFar, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace

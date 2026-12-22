@@ -23,6 +23,12 @@ openbf2.gfx.grassMaxMult 2
 rem Dynamic light distance (muzzle flash, explosion, vehicle lights). Retail: 0 / 50 / 100 / 200 m for lighting quality 0-3;
 rem 0 (quality 0) stays 0. Does not raise the lights per mesh (max 3). Default 1.
 openbf2.gfx.lightCullMult 2
+rem Terrain texture tile count per patch, near detail layers. 2 = twice as many tiles per patch = smaller squares =
+rem more detail per metre. The result is rounded to a whole number (minimum 1) so no seams show at patch edges.
+rem More tiles make texture repetition easier to see at distance. 1 = vanilla. Default 1.
+openbf2.gfx.terrainTileNearMult 2
+rem Same for the far / low-detail layer and the terrain outside the playable area. Default 1.
+openbf2.gfx.terrainTileFarMult 2
 rem Overgrowth near / full-model reach. Outer limit is the map's value. Default 1.
 openbf2.gfx.overgrowthMult 1.5
 
