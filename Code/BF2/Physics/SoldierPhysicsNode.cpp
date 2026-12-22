@@ -213,7 +213,7 @@ void SoldierPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
     const Vec3 scaled{store(mul(wide(m_positionalSpeed.x),wide(dragMod))),
         store(mul(wide(m_positionalSpeed.y),wide(dragMod))),
         store(mul(wide(dragMod),wide(m_positionalSpeed.z)))};
-    const Vec3 wind=physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind=physics_wind::sampleAt(this, physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Real inv=div(wide(1),wide(m_mass));
     const auto drag=[&](float v,float w) {
         return mul(mul(mul(mul(mul(sub(wide(v),wide(w)),wide(3.1415927f)),wide(radius)),
@@ -225,7 +225,7 @@ void SoldierPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
 #else
     if (!m_enabled)
         return;
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sampleAt(this, physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const float rx = m_positionalSpeed.x * dragMod - wind.x;
     const float ry = m_positionalSpeed.y * dragMod - wind.y;
     const float rz = dragMod * m_positionalSpeed.z - wind.z;
@@ -260,7 +260,7 @@ void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, 
     const Vec3 scaled{store(mul(wide(m_positionalSpeed.x),wide(velocityFactor))),
         store(mul(wide(m_positionalSpeed.y),wide(velocityFactor))),
         store(mul(wide(velocityFactor),wide(m_positionalSpeed.z)))};
-    const Vec3 wind=physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind=physics_wind::sampleAt(this, physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Vector live{sub(wide(scaled.x),wide(wind.x)),sub(wide(scaled.y),wide(wind.y)),
         sub(wide(scaled.z),wide(wind.z))};
     const Vec3 relative{store(live.x),store(live.y),store(live.z)};
@@ -281,7 +281,7 @@ void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, 
         return;
 
     const Mat4& transformation = getAbsoluteTransformation();
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sampleAt(this, physics_wind::ConsumerSoldier);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Vec3 relativeVelocity = {
         m_positionalSpeed.x * velocityFactor - wind.x,
         m_positionalSpeed.y * velocityFactor - wind.y,

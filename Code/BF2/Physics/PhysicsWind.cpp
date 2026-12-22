@@ -87,6 +87,11 @@ Vec3 globalWind()
     return global;
 }
 
+Vec3 retailWind()
+{
+    return static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getWind();
+}
+
 Vec3 sample(const Vec3& position, Consumer consumer)
 {
     // The retail call stays first and unconditional, so the call order matches retail at scale 0.

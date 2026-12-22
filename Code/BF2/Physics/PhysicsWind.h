@@ -58,6 +58,20 @@ Vec3 globalWind();
 // Sleeping bodies never reach this code: the drag block is skipped for them, so wind does not wake them.
 Vec3 sample(const Vec3& position, Consumer consumer);
 
+// The retail wind only: exactly IPhysicsSystem::getWind(), nothing else.
+Vec3 retailWind();
+
+// Same as sample(), for a node that is asked for its own absolute position. The position (a virtual call that
+// retail does not make at this place) is read only when physics wind is on; at scale 0 the only call is the
+// retail getWind(), so the call sequence is the retail one. Node needs `const Vec3& getAbsolutePosition() const`.
+template <class Node>
+inline Vec3 sampleAt(const Node* node, Consumer consumer)
+{
+    if (!active())
+        return retailWind();
+    return sample(node->getAbsolutePosition(), consumer);
+}
+
 // Drag-step clip for the wind path. Retail caps a step at the current speed, which is right only when drag
 // opposes the motion. With wind a drag step can push a resting body, and the retail clip then drops the push
 // toward one side of each axis. This keeps the retail cap when drag and speed have the same sign and passes

@@ -399,7 +399,7 @@ void PointPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
     const Vec3 scaled = {store(mul(wide(m_positionalSpeed.x), wide(dragMod))),
         store(mul(wide(m_positionalSpeed.y), wide(dragMod))),
         store(mul(wide(dragMod), wide(m_positionalSpeed.z)))};
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerOther);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sampleAt(this, physics_wind::ConsumerOther);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const Real r2 = mul(wide(radius), wide(radius));
     const Real inv = div(wide(1), wide(m_mass));
     const auto drag = [&](float v, float w) {
@@ -413,7 +413,7 @@ void PointPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
     const Vec3 scaledSpeed = {m_positionalSpeed.x * dragMod,
                               m_positionalSpeed.y * dragMod,
                               m_positionalSpeed.z * dragMod};
-    const Vec3 wind = physics_wind::sample(getAbsolutePosition(), physics_wind::ConsumerOther);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
+    const Vec3 wind = physics_wind::sampleAt(this, physics_wind::ConsumerOther);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
     const float rx = scaledSpeed.x - wind.x;
     const float ry = scaledSpeed.y - wind.y;
     const float rz = scaledSpeed.z - wind.z;
