@@ -1,0 +1,6 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- tickrate ----
+// sv.tickrate.fixes: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.tickrate.fixes 1
+// sv.vehicleAbility.tickScale: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.vehicleAbility.tickScale 1

@@ -1,0 +1,126 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- renderer-free-aim-bipod-pip ----
+// renderer.forceLodOvergrowth: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.forceLodOvergrowth 1
+// renderer.forceLodStatics: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.forceLodStatics 1
+// renderer.freeAim: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAim 1
+// renderer.freeAimAds: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAds 1
+// renderer.freeAimAdsMinFov: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsMinFov 1.0
+// renderer.freeAimAdsPitch: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsPitch 1.0
+// renderer.freeAimAdsRecoilLimit: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsRecoilLimit 1.0
+// renderer.freeAimAdsRecoilOnWeapon: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsRecoilOnWeapon 1.0
+// renderer.freeAimAdsShare: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsShare 1.0
+// renderer.freeAimAdsSwayOnWeapon: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsSwayOnWeapon 1.0
+// renderer.freeAimAdsYaw: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsYaw 1.0
+// renderer.freeAimAdsZoomTime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimAdsZoomTime 1.0
+// renderer.freeAimBipod: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimBipod 1
+// renderer.freeAimCameraShare: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimCameraShare 1.0
+// renderer.freeAimPitchLimit: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimPitchLimit 1.0
+// renderer.freeAimRecoilCounter: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimRecoilCounter 1.0
+// renderer.freeAimRecoilOnWeapon: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimRecoilOnWeapon 1.0
+// renderer.freeAimShape: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimShape 1
+// renderer.freeAimSprintCenter: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimSprintCenter 1
+// renderer.freeAimSprintTime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimSprintTime 1.0
+// renderer.freeAimSwayOnWeapon: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimSwayOnWeapon 1.0
+// renderer.freeAimYawLimit: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimYawLimit 1.0
+// renderer.freeAimZoomTime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.freeAimZoomTime 1.0
+// renderer.pipScope: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScope 1
+// renderer.pipScopeCheapMain: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeCheapMain 1
+// renderer.pipScopeCheapMainDetail: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeCheapMainDetail 1.0
+// renderer.pipScopeCheapMainGrass: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeCheapMainGrass 1
+// renderer.pipScopeContrast: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeContrast 1.0
+// renderer.pipScopeDusk: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeDusk 1.0
+// renderer.pipScopeFollowAim: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeFollowAim 1
+// renderer.pipScopeFollowDistance: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeFollowDistance 1.0
+// renderer.pipScopeFollowModel: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeFollowModel 1
+// renderer.pipScopeFringe: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeFringe 1.0
+// renderer.pipScopeHaze: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeHaze 1.0
+// renderer.pipScopeHoldBreathZoom: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeHoldBreathZoom 1
+// renderer.pipScopeInterval: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeInterval 1
+// renderer.pipScopeLensPreset: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeLensPreset 1
+// renderer.pipScopeLensRadius: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeLensRadius 1.0
+// renderer.pipScopeLog: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeLog 1
+// renderer.pipScopeMainFov: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeMainFov 1.0
+// renderer.pipScopeMainInterval: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeMainInterval 1
+// renderer.pipScopeMaxSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeMaxSize 1
+// renderer.pipScopeOuterBlur: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeOuterBlur 1.0
+// renderer.pipScopeOuterBlurSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeOuterBlurSize 1
+// renderer.pipScopeOuterDark: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeOuterDark 1.0
+// renderer.pipScopeOverWeapon: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeOverWeapon 1
+// renderer.pipScopeRadius: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeRadius 1.0
+// renderer.pipScopeSaturation: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeSaturation 1.0
+// renderer.pipScopeShadow: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeShadow 1
+// renderer.pipScopeShadowHardness: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeShadowHardness 1.0
+// renderer.pipScopeShadowSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeShadowSize 1.0
+// renderer.pipScopeShadowStrength: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeShadowStrength 1.0
+// renderer.pipScopeShadowSway: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeShadowSway 1.0
+// renderer.pipScopeShadowWalk: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeShadowWalk 1.0
+// renderer.pipScopeSuppression: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeSuppression 1.0
+// renderer.pipScopeTags: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeTags 1
+// renderer.pipScopeTint: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeTint "text"
+// renderer.pipScopeTransmission: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeTransmission 1.0
+// renderer.pipScopeTreeDetail: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeTreeDetail 1
+// renderer.pipScopeVignette: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeVignette 1.0
+// renderer.pipScopeWeapons: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeWeapons "text"
+// renderer.pipScopeZoomFov: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.renderer.pipScopeZoomFov 1.0

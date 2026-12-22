@@ -1,0 +1,14 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- audio ----
+// audio.directChannels: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.audio.directChannels 1
+// audio.newStyleAudio: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.audio.newStyleAudio 1
+// audio.ownRequestCleanVoice: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.audio.ownRequestCleanVoice 1
+// audio.ownSpotCleanVoice: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.audio.ownSpotCleanVoice 1
+// audio.radioVolume: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.audio.radioVolume 1
+// audio.transformationRelativeRoot: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.audio.transformationRelativeRoot 1

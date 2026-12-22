@@ -1,0 +1,10 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- callouts ----
+// sv.callout.packOnlyWhenEmpty: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.packOnlyWhenEmpty 1
+// sv.callout.recharging: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.recharging 1
+// sv.callout.reload: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.reload 1
+// sv.callout.reloadLaunchers: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.reloadLaunchers 1

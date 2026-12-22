@@ -1,0 +1,20 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- parachute ----
+// sv.parachute.armstiffness: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.armstiffness 1
+// sv.parachute.deathanimation: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.deathanimation 1
+// sv.parachute.deathspinchance: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.deathspinchance 1
+// sv.parachute.headhang: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.headhang 1
+// sv.parachute.health: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.health 1
+// sv.parachute.joint: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.joint 1
+// sv.parachute.legstiffness: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.legstiffness 1
+// sv.parachute.reach: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.reach 1
+// sv.parachute.stiffness: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.stiffness 1

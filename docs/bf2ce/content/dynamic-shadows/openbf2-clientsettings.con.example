@@ -1,0 +1,18 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- dynamic-shadows ----
+// shadows.cropMode: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.cropMode 1
+// shadows.distance: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.distance 1.0
+// shadows.mapSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.mapSize 1
+// shadows.minCropSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.minCropSize 1.0
+// shadows.nearCropRadius: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.nearCropRadius 1.0
+// shadows.ownSoldier: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.ownSoldier 1
+// shadows.ownVehicle: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.ownVehicle 1
+// shadows.softness: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.shadows.softness 1.0

@@ -1,0 +1,14 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- antenna ----
+// antenna.accelerationFactor: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.antenna.accelerationFactor 1.0
+// antenna.damping: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.antenna.damping 1.0
+// antenna.maxSwayAngle: type Vec2; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.antenna.maxSwayAngle 0 0
+// antenna.skeleton: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.antenna.skeleton "text"
+// antenna.speedFactor: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.antenna.speedFactor 1.0
+// antenna.stiffness: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.antenna.stiffness 1.0

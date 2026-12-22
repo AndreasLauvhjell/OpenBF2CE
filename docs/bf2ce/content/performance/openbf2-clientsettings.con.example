@@ -1,0 +1,44 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- performance ----
+// perf.cache.boxcorners: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.boxcorners 1
+// perf.cache.constants: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.constants 1
+// perf.cache.cullcorners: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.cullcorners 1
+// perf.cache.cullstill: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.cullstill 1
+// perf.cache.hudflush: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.hudflush 1
+// perf.cache.hudtext: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.hudtext 1
+// perf.cache.labelmove: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.labelmove 1
+// perf.cache.labelquads: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.labelquads 1
+// perf.cache.lookups: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.lookups 1
+// perf.cache.maplabels: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.maplabels 1
+// perf.cache.markerlabels: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.markerlabels 1
+// perf.cache.markerrays: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.markerrays 1
+// perf.cache.nametags: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.nametags 1
+// perf.cache.nolights: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.nolights 1
+// perf.cache.pointatlas: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.pointatlas 1
+// perf.cache.preload: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.preload 1
+// perf.cache.queuegroup: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.queuegroup 1
+// perf.cache.roadinverse: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.roadinverse 1
+// perf.cache.shaderbits: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.shaderbits 1
+// perf.cache.textnodes: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.textnodes 1
+// perf.cache.vegshadow: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.perf.cache.vegshadow 1

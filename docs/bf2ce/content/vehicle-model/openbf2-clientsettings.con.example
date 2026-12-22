@@ -1,0 +1,42 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- vehicle-model ----
+// newCar2.brakeTorque: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.brakeTorque 1.0
+// newCar2.engineBrakeTorque: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.engineBrakeTorque 1.0
+// newCar2.engineFeedbackMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.engineFeedbackMod 1.0
+// newCar2.frictionMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.frictionMod 1.0
+// newCar2.frictionTorque: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.frictionTorque 1.0
+// newCar2.maxRpm: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.maxRpm 1.0
+// newCar2.minRpm: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.minRpm 1.0
+// newCar2.slopeTorqueMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.slopeTorqueMod 1.0
+// newCar2.useClutchedTorque: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.useClutchedTorque 1
+// newCar2.wheelInertia: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelInertia 1.0
+// newCar2.wheelLatDriveFrictionMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLatDriveFrictionMod 1.0
+// newCar2.wheelLatFrictionMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLatFrictionMod 1.0
+// newCar2.wheelLatMinDynamicFriction: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLatMinDynamicFriction 1.0
+// newCar2.wheelLatPeakAt: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLatPeakAt 1.0
+// newCar2.wheelLatScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLatScale 1.0
+// newCar2.wheelLongDriveFrictionMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLongDriveFrictionMod 1.0
+// newCar2.wheelLongFrictionMod: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLongFrictionMod 1.0
+// newCar2.wheelLongMinDynamicFriction: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLongMinDynamicFriction 1.0
+// newCar2.wheelLongPeakAt: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLongPeakAt 1.0
+// newCar2.wheelLongScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.newCar2.wheelLongScale 1.0

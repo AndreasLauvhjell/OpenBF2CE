@@ -1,0 +1,14 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- weapon-sway ----
+// sway.mouseOverrides: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sway.mouseOverrides 1
+// sway.scale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sway.scale 1.0
+// sway.suppression: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sway.suppression 1
+// sway.suppressionScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sway.suppressionScale 1.0
+// weapon.preset: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.weapon.preset "text"
+// zoom.safeSpring: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.zoom.safeSpring 1

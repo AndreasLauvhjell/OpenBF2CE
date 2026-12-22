@@ -1,0 +1,8 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- server-status-window ----
+// sv.statusWindow.changedRowsOnly: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.statusWindow.changedRowsOnly 1
+// sv.statusWindow.expanded: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.statusWindow.expanded 1
+// sv.statusWindow.fitBuffer: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.statusWindow.fitBuffer 1

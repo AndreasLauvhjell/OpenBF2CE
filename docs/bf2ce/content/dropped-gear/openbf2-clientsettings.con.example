@@ -1,0 +1,56 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- dropped-gear ----
+// drop.bipodStand: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.bipodStand 1
+// drop.bipodWeapons: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.bipodWeapons "text"
+// drop.fullCollision: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.fullCollision 1
+// drop.hatFloatHeight: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.hatFloatHeight 1.0
+// drop.headwearOnDeath: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.headwearOnDeath 1
+// drop.headwearRest: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.headwearRest 1
+// drop.headwearSpin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.headwearSpin 1.0
+// drop.headwearSpinMax: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.headwearSpinMax 1.0
+// drop.headwearSpinYaw: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.headwearSpinYaw 1.0
+// drop.kitGhost: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.kitGhost 1
+// drop.objectRest: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.objectRest 1
+// drop.objectRestMove: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.objectRestMove 1.0
+// drop.objectRestSeconds: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.objectRestSeconds 1.0
+// drop.parachuteHeadwearDropOnDeath: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.parachuteHeadwearDropOnDeath 1
+// drop.parachuteWeaponDropOnDeath: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.parachuteWeaponDropOnDeath 1
+// drop.removeHeadwearOnKitTake: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.removeHeadwearOnKitTake 1
+// drop.removeOnKitTake: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.removeOnKitTake 1
+// drop.restBlendByAngle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.restBlendByAngle 1
+// drop.restBlendSeconds: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.restBlendSeconds 1.0
+// drop.restFlat: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.restFlat 1
+// drop.settleDamping: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.settleDamping 1
+// drop.settleSlideDamping: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.settleSlideDamping 1.0
+// drop.settleSpinDamping: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.settleSpinDamping 1.0
+// drop.sleepMaxTurn: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.sleepMaxTurn 1.0
+// drop.weaponOnDeath: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.weaponOnDeath 1
+// drop.weaponRest: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.weaponRest 1
+// drop.weaponTime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.drop.weaponTime 1.0

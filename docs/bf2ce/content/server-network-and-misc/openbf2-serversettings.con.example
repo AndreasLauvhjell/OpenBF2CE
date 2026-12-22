@@ -1,0 +1,72 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- server-network-and-misc ----
+// sv.adminFreecam: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.adminFreecam "text"
+// sv.admins: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.admins "text"
+// sv.adminThirdPerson: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.adminThirdPerson "text"
+// sv.aiSpawnWithoutHuman: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.aiSpawnWithoutHuman 1
+// sv.botInputIndex: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.botInputIndex 1
+// sv.covertreloadshout: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.covertreloadshout 1
+// sv.covertreloadshoutfriendlyradius: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.covertreloadshoutfriendlyradius 1
+// sv.covertreloadshoutminfriendlies: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.covertreloadshoutminfriendlies 1
+// sv.explosionLatencyCompSoldiers: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.explosionLatencyCompSoldiers 1
+// sv.fineMouse: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.fineMouse 1
+// sv.highResTimer: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.highResTimer 1
+// sv.hitConfirmDetails: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.hitConfirmDetails 1
+// sv.hitDetailsToOthers: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.hitDetailsToOthers 1
+// sv.interpMin: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.interpMin 1
+// sv.latencyCompExtra: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompExtra 1.0
+// sv.latencyCompExtraBase: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompExtraBase 1.0
+// sv.latencyCompExtraPerTick: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompExtraPerTick 1.0
+// sv.latencyCompMax: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompMax 1.0
+// sv.latencyCompPingFactor: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompPingFactor 1.0
+// sv.limiterSpinMs: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.limiterSpinMs 1.0
+// sv.maxPlayerNameLength: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.maxPlayerNameLength 1
+// sv.maxPlayersLimit: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.maxPlayersLimit 1
+// sv.netGhostsPerPacket: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netGhostsPerPacket 1
+// sv.netMaxGhosts: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netMaxGhosts 1
+// sv.netPacketSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netPacketSize 1
+// sv.netProfile: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netProfile "text"
+// sv.netScopeBudget: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netScopeBudget 1
+// sv.netUpdateRate: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netUpdateRate 1
+// sv.netViewDistanceMargin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netViewDistanceMargin 1.0
+// sv.numPlayersNeededToStartOverride: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.numPlayersNeededToStartOverride 1
+// sv.realShots: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.realShots 1
+// sv.realShotsRange: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.realShotsRange 1.0
+// sv.squadCount: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.squadCount 1
+// sv.squadSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.squadSize 1
+// sv.tickRate: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.tickRate 1

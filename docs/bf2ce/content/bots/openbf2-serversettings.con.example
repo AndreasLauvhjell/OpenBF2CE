@@ -1,0 +1,148 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- bots ----
+// sv.ai.allowNsfwBots: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.allowNsfwBots 1
+// sv.ai.bot.ladderTest: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.ladderTest 1
+// sv.ai.bot.ladderTestHold: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.ladderTestHold 1.0
+// sv.ai.bot.ladderTestKit: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.ladderTestKit 1
+// sv.ai.bot.lookLog: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.lookLog 1.0
+// sv.ai.bot.lookLog.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.lookLog.t1 1.0
+// sv.ai.bot.lookLog.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.lookLog.t2 1.0
+// sv.ai.bot.navLog: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.navLog 1.0
+// sv.ai.bot.navLog.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.navLog.t1 1.0
+// sv.ai.bot.navLog.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.navLog.t2 1.0
+// sv.ai.bot.planLockRelease: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.planLockRelease 1.0
+// sv.ai.bot.reenterDelay: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.reenterDelay 1.0
+// sv.ai.bot.reloadShoutMinInterval: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.reloadShoutMinInterval 1
+// sv.ai.bot.rocketSteerStop: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.rocketSteerStop 1.0
+// sv.ai.bot.spinLog: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.spinLog 1.0
+// sv.ai.bot.spinLog.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.spinLog.t1 1.0
+// sv.ai.bot.spinLog.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.spinLog.t2 1.0
+// sv.ai.bot.tvMissile: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile 1.0
+// sv.ai.bot.tvMissile.aimDelay: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimDelay 1.0
+// sv.ai.bot.tvMissile.aimDelay.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimDelay.t1 1.0
+// sv.ai.bot.tvMissile.aimDelay.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimDelay.t2 1.0
+// sv.ai.bot.tvMissile.aimError: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimError 1.0
+// sv.ai.bot.tvMissile.aimError.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimError.t1 1.0
+// sv.ai.bot.tvMissile.aimError.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimError.t2 1.0
+// sv.ai.bot.tvMissile.aimUp: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimUp 1.0
+// sv.ai.bot.tvMissile.aimUp.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimUp.t1 1.0
+// sv.ai.bot.tvMissile.aimUp.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimUp.t2 1.0
+// sv.ai.bot.tvMissile.lineOfFire: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.lineOfFire 1.0
+// sv.ai.bot.tvMissile.lineOfFire.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.lineOfFire.t1 1.0
+// sv.ai.bot.tvMissile.lineOfFire.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.lineOfFire.t2 1.0
+// sv.ai.bot.tvMissile.log: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.log 1.0
+// sv.ai.bot.tvMissile.log.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.log.t1 1.0
+// sv.ai.bot.tvMissile.log.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.log.t2 1.0
+// sv.ai.bot.tvMissile.maxRange: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.maxRange 1.0
+// sv.ai.bot.tvMissile.minRange: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.minRange 1.0
+// sv.ai.bot.tvMissile.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.t1 1.0
+// sv.ai.bot.tvMissile.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.t2 1.0
+// sv.ai.bot.unlock1Percent: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.unlock1Percent 1
+// sv.ai.bot.unlock2Percent: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.unlock2Percent 1
+// sv.ai.bot.unlocks: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.unlocks 1
+// sv.ai.bot.waterLog: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.waterLog 1
+// sv.ai.bot.weaponKeyOnce: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.weaponKeyOnce 1
+// sv.ai.botCommander: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander 1
+// sv.ai.botCommander.noWish: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.noWish 1
+// sv.ai.botCommander.noWish.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.noWish.t1 1
+// sv.ai.botCommander.noWish.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.noWish.t2 1
+// sv.ai.botCommander.randomPick: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.randomPick 1
+// sv.ai.botCommander.randomPick.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.randomPick.t1 1
+// sv.ai.botCommander.randomPick.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.randomPick.t2 1
+// sv.ai.botCommander.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.t1 1
+// sv.ai.botCommander.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.t2 1
+// sv.ai.botCommander.wishBaseWeight: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBaseWeight 1
+// sv.ai.botCommander.wishBaseWeight.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBaseWeight.t1 1
+// sv.ai.botCommander.wishBaseWeight.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBaseWeight.t2 1
+// sv.ai.botCommander.wishBonus: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBonus 1
+// sv.ai.botCommander.wishBonus.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBonus.t1 1
+// sv.ai.botCommander.wishBonus.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBonus.t2 1
+// sv.ai.botCommander.wishRankWeight: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishRankWeight 1
+// sv.ai.botCommander.wishRankWeight.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishRankWeight.t1 1
+// sv.ai.botCommander.wishRankWeight.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishRankWeight.t2 1
+// sv.ai.botCommander.wishReplaces: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishReplaces 1
+// sv.ai.botCommander.wishSettleSeconds: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishSettleSeconds 1
+// sv.ai.waterEscape: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscape 1
+// sv.ai.waterEscapeAttempts: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeAttempts 1
+// sv.ai.waterEscapeSearchMax: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeSearchMax 1.0
+// sv.ai.waterEscapeSearchMin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeSearchMin 1.0
+// sv.ai.waterEscapeStuckTime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeStuckTime 1.0
+// sv.bot.aimDerivativeFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.aimDerivativeFollowsTickrate 1
+// sv.bot.decisionsFollowTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.decisionsFollowTickrate 1
+// sv.bot.help: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.help "text"
+// sv.bot.lookTurnFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.lookTurnFollowsTickrate 1
+// sv.bot.pitchAverageFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.pitchAverageFollowsTickrate 1
+// sv.bot.turnSpreadFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.turnSpreadFollowsTickrate 1

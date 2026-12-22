@@ -1,0 +1,28 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- killfeed ----
+// sv.killfeed.allowpersonalkillfeed: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.allowpersonalkillfeed 1
+// sv.killfeed.destroyedvehicle.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.destroyedvehicle.show 1
+// sv.killfeed.distance.maxrange.headshot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.maxrange.headshot 1
+// sv.killfeed.distance.maxrange.longkill: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.maxrange.longkill 1
+// sv.killfeed.distance.maxrange.vehicle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.maxrange.vehicle 1
+// sv.killfeed.distance.minrange.headshot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.minrange.headshot 1
+// sv.killfeed.distance.minrange.longkill: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.minrange.longkill 1
+// sv.killfeed.distance.minrange.vehicle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.minrange.vehicle 1
+// sv.killfeed.distance.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.show 1
+// sv.killfeed.headshot.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.headshot.show 1
+// sv.killfeed.ricochet.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.ricochet.show 1
+// sv.killfeed.vehicleexplosion.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.vehicleexplosion.show 1
+// sv.killfeed.wallbang.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.wallbang.show 1

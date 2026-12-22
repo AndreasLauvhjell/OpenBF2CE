@@ -66,9 +66,9 @@ Per feature: what it does, the main switches, and where to read more. The full l
 - **Recoil-based visible deviation** (`openbf2.sv.deviation.visible`, `...maxSway`, `...swayScale`, `...holdRemovesAll`): the deviation of a shot is the
   sum of the recoil you can see. First-frame kick (`openbf2.sv.recoil.firstFrameKickRestored`, 0 = no kick on any shot).
 - **Free aim** (`openbf2.renderer.freeAim*`): the weapon moves inside a box before the view follows. Separate values for aiming down sights.
-- **Bipod** (`openbf2.renderer.bipod*`, server switches in `examples/bipod/`): deploy on cover with the legs, snap to the sill, hold and toggle crouch,
+- **Bipod** (`openbf2.renderer.bipod*`, server switches in `docs/bf2ce/content/bipod/`): deploy on cover with the legs, snap to the sill, hold and toggle crouch,
   the prone leg crawl is shown to other players, the third-person arms reach for the fitted gun. Experimental and lock are **on by default** in this
-  branch. Example weapon block and server switches: [examples/bipod/README.md](../examples/bipod/README.md); the bipod geometry tool: [tools/bipod-geometry/README.md](../tools/bipod-geometry/README.md).
+  branch. Example weapon block and server switches: [docs/bf2ce/content/bipod/README.md](bf2ce/content/bipod/README.md); the bipod geometry tool: [tools/bipod-geometry/README.md](../tools/bipod-geometry/README.md).
 - **Fire rate** (`openbf2.sv.weapon.*`, fire rate commands): the rounds-per-minute value is read exactly from the weapon data; live commands set and show the mode **(unverified)**.
 - **Suppression** (`openbf2.suppression.*`, `openbf2.sv.suppression.fillScale`): blur, tunnel view and sound when bullets pass close ([suppression.md](suppression.md)).
 - **Ricochets** (`openbf2.sv.ricochet.*`): speed loss, extra drag and chance per surface material.
@@ -130,3 +130,11 @@ Per feature: what it does, the main switches, and where to read more. The full l
 - Nothing here was built after the final merge. The first build will show errors; fix them in the file named in the error, not by reverting a feature.
 - The perf cache and some bot tuning values are **(unverified)** in a game.
 - Public history of `all/bf2ce-core` is not rewritten by this branch. The commits above it have the noreply identity of the author.
+
+## Content requirements, examples and settings files
+
+Every feature has a folder in [docs/bf2ce/content/](bf2ce/content/README.md) with its requirements (game files, mod folders, where settings go) and example settings
+files. Settings follow the base template: `mods/<mod>/settings/openbf2-clientsettings.con` and `openbf2-serversettings.con`, one section per feature.
+All example files are examples (every line commented out). Every command is listed with its type in the [console reference](bf2ce/experimental-console-reference.md).
+Known deviation: the ricochet rules are read from `mods/<mod>/settings/openbf2-ricochet.con` by the core code (`GameServer.cpp`); that name is not the template name and
+is left as it is in this branch. Values are not saved between starts unless the settings loader (`base/rf/feature/client-settings-file`) is present.

@@ -1,0 +1,18 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- recoil-deviation ----
+// sv.deviation.holdRemovesAll: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.holdRemovesAll 1
+// sv.deviation.kickScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.kickScale 1.0
+// sv.deviation.kickSmooth: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.kickSmooth 1.0
+// sv.deviation.maxSway: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.maxSway 1.0
+// sv.deviation.swayScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.swayScale 1.0
+// sv.deviation.toRecoilRatio: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.toRecoilRatio 1.0
+// sv.deviation.visible: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.visible 1
+// sv.recoil.firstFrameKickRestored: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.recoil.firstFrameKickRestored 1

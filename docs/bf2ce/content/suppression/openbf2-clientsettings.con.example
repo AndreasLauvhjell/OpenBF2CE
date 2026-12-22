@@ -1,0 +1,18 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- suppression ----
+// suppression.debugRing: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.debugRing 1
+// suppression.effectScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.effectScale 1.0
+// suppression.sound: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.sound "text"
+// suppression.tunnel: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.tunnel 1
+// suppression.tunnelDark: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.tunnelDark 1.0
+// suppression.tunnelInner: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.tunnelInner 1.0
+// suppression.tunnelOuter: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.tunnelOuter 1.0
+// suppression.tunnelSoft: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.suppression.tunnelSoft 1.0

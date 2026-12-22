@@ -1,0 +1,166 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- hud ----
+// 3dMapIcon: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.3dMapIcon 1
+// hud.3d.flag.distanceCenter: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.flag.distanceCenter 1
+// hud.3d.flag.distanceFontSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.flag.distanceFontSize 1.0
+// hud.3d.flag.heightFix: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.flag.heightFix 1
+// hud.3d.flag.scale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.flag.scale 1.0
+// hud.3d.iconFollowHud: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.iconFollowHud 1
+// hud.3d.iconScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.iconScale 1.0
+// hud.3d.miscicons.kitScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.miscicons.kitScale 1.0
+// hud.3d.miscicons.markerScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.miscicons.markerScale 1.0
+// hud.3d.nametag.commanderFlashBlue: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.commanderFlashBlue 1
+// hud.3d.nametag.commanderYellow: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.commanderYellow 1
+// hud.3d.nametag.extraSquadIcons: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.extraSquadIcons 1
+// hud.3d.nametag.fontSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.fontSize 1
+// hud.3d.nametag.heightOffset: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.heightOffset 1.0
+// hud.3d.nametag.laneDwell: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneDwell 1.0
+// hud.3d.nametag.laneHold: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneHold 1.0
+// hud.3d.nametag.laneMargin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneMargin 1.0
+// hud.3d.nametag.lanes: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.lanes 1
+// hud.3d.nametag.laneScaleFar: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneScaleFar 1.0
+// hud.3d.nametag.laneScaleMid: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneScaleMid 1.0
+// hud.3d.nametag.laneScaleNear: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneScaleNear 1.0
+// hud.3d.nametag.laneStep: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.laneStep 1.0
+// hud.3d.nametag.rankIconSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.rankIconSize 1.0
+// hud.3d.nametag.rankIconSquadColor: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.rankIconSquadColor 1
+// hud.3d.nametag.sdf: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.sdf 1
+// hud.3d.nametag.sdfFont: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.sdfFont "text"
+// hud.3d.nametag.textScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.3d.nametag.textScale 1.0
+// hud.atlasInset: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.atlasInset 1
+// hud.chat.commanderOnlyYellow: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.chat.commanderOnlyYellow 1
+// hud.chatFontFiles: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.chatFontFiles "text"
+// hud.chatFontSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.chatFontSize 1
+// hud.chatWidth: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.chatWidth 1
+// hud.font.fill1440: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.font.fill1440 1.0
+// hud.font.fill4k: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.font.fill4k 1.0
+// hud.font.outline1440: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.font.outline1440 1.0
+// hud.font.outline4k: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.font.outline4k 1.0
+// hud.freeAimCrosshair: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.freeAimCrosshair 1
+// hud.freeAimHideSights: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.freeAimHideSights 1
+// hud.freeAimHitIndicator: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.freeAimHitIndicator 1
+// hud.freeAimRose: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.freeAimRose 1
+// hud.halfPixel: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.halfPixel 1
+// hud.killfeed.artillerydistance: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.artillerydistance 1
+// hud.killfeed.destroyedvehicle.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.destroyedvehicle.show 1
+// hud.killfeed.distance.maxrange.headshot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.maxrange.headshot 1
+// hud.killfeed.distance.maxrange.longkill: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.maxrange.longkill 1
+// hud.killfeed.distance.maxrange.vehicle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.maxrange.vehicle 1
+// hud.killfeed.distance.minrange.headshot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.minrange.headshot 1
+// hud.killfeed.distance.minrange.longkill: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.minrange.longkill 1
+// hud.killfeed.distance.minrange.vehicle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.minrange.vehicle 1
+// hud.killfeed.distance.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.distance.show 1
+// hud.killfeed.enemycommandercolor: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.enemycommandercolor 1
+// hud.killfeed.groupkills: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.groupkills 1
+// hud.killfeed.groupkills.maxnames: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.groupkills.maxnames 1
+// hud.killfeed.headshot.nohelmet: type command; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.headshot.nohelmet
+// hud.killfeed.headshot.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.headshot.show 1
+// hud.killfeed.headshot.soundlog: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.headshot.soundlog 1
+// hud.killfeed.headshot.soundvolume: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.headshot.soundvolume 1
+// hud.killfeed.icon.destroyedvehicle: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.icon.destroyedvehicle "text"
+// hud.killfeed.icon.headshot: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.icon.headshot "text"
+// hud.killfeed.icon.ricochet: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.icon.ricochet "text"
+// hud.killfeed.icon.vehicleexplosion: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.icon.vehicleexplosion "text"
+// hud.killfeed.icon.wallbang: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.icon.wallbang "text"
+// hud.killfeed.reloadlexicon: type command; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.reloadlexicon
+// hud.killfeed.ricochet.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.ricochet.show 1
+// hud.killfeed.testlines: type command; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.testlines
+// hud.killfeed.vehicleexplosion.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.vehicleexplosion.show 1
+// hud.killfeed.wallbang.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.wallbang.show 1
+// hud.killfeed.youdestroyedvehicle.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeed.youdestroyedvehicle.show 1
+// hud.killfeedIcons: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.killfeedIcons 1
+// hud.map.newPlayerBlink: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.map.newPlayerBlink 1
+// hud.maskAspect: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.maskAspect 1.0
+// hud.minimapAmmoMarkSpareBit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapAmmoMarkSpareBit 1
+// hud.minimapBake: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapBake 1
+// hud.minimapBake.cache: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapBake.cache 1
+// hud.minimapBake.height: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapBake.height 1
+// hud.minimapBake.log: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapBake.log 1
+// hud.minimapBake.rebake: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapBake.rebake 1
+// hud.minimapBake.size: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.minimapBake.size 1
+// hud.pointer.perFrame: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.pointer.perFrame 1
+// hud.pointer.screenPixels: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.pointer.screenPixels 1
+// hud.pointer.speed: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.pointer.speed 1.0
+// hud.squad.vehicleIcon: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.hud.squad.vehicleIcon 1

@@ -44,7 +44,7 @@
 | --- | --- |
 | Kill feed test lines | In the client: `openbf2.hud.killfeed.testlines 1` (pages 1 to 4). `openbf2.hud.killfeed.reloadlexicon` reads the text again. |
 | Chat font size | `openbf2.hud.chatFontSize 16` (8, 12 or 16). |
-| Bipod | Copy the weapon block from [examples/bipod/](../../examples/bipod/README.md) into a weapon tweak, deploy on a sill while prone or crouched. |
+| Bipod | Copy the weapon block from [docs/bf2ce/content/bipod/](content/bipod/README.md) into a weapon tweak, deploy on a sill while prone or crouched. |
 | Ragdoll | Kill a bot. `openbf2.ragdoll.*` values tune the fall; `openbf2.sv.ragdoll.*` on the server. |
 | Shadows | `openbf2.shadows.mapSize 4096` and see [dynamic-shadows.md](../dynamic-shadows.md). |
 | Minimap bake | `openbf2.hud.minimapBake 1`, then load a level. |

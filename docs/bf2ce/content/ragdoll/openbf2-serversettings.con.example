@@ -1,0 +1,64 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-serversettings.con and remove the leading // of a line.
+// ---- ragdoll ----
+// sv.ragdoll.birthLift: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.birthLift 1
+// sv.ragdoll.birthPose: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.birthPose 1
+// sv.ragdoll.blastOnce: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.blastOnce 1
+// sv.ragdoll.contactFriction: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.contactFriction 1
+// sv.ragdoll.damping: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.damping 1
+// sv.ragdoll.deathKick: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.deathKick 1
+// sv.ragdoll.elbowLimit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.elbowLimit 1
+// sv.ragdoll.fixes: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.fixes 1
+// sv.ragdoll.hipLimits: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.hipLimits 1
+// sv.ragdoll.hipTight: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.hipTight 1
+// sv.ragdoll.kneeHinge: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.kneeHinge 1
+// sv.ragdoll.legCalm: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legCalm 1
+// sv.ragdoll.legFriction: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legFriction 1
+// sv.ragdoll.legNudge: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legNudge 1
+// sv.ragdoll.legRoll: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legRoll 1
+// sv.ragdoll.masses: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.masses 1
+// sv.ragdoll.muscle: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.muscle 1
+// sv.ragdoll.muscleHeadOnly: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.muscleHeadOnly 1
+// sv.ragdoll.neck: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.neck 1
+// sv.ragdoll.ownPose: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.ownPose 1
+// sv.ragdoll.poseFit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.poseFit 1
+// sv.ragdoll.seatExit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.seatExit 1
+// sv.ragdoll.settle: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.settle 1
+// sv.ragdoll.shoulderLimits: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.shoulderLimits 1
+// sv.ragdoll.sleepFix: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.sleepFix 1
+// sv.ragdoll.speedGuard: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.speedGuard 1
+// sv.ragdoll.step1: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.step1 1
+// sv.ragdoll.step2: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.step2 1
+// sv.ragdoll.step3: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.step3 1
+// sv.ragdoll.stepRescale: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.stepRescale 1
+// sv.ragdoll.worldGravity: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.worldGravity 1

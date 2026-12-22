@@ -1,0 +1,421 @@
+// EXAMPLE FILE (all features). Copy to mods/<mod>/settings/openbf2-serversettings.con. Every line is commented out; remove the leading // to use it.
+// One section per feature. Each command has a comment line above it. Defaults marked "unverified" were not checked in a game.
+
+// ---- apc-porthole ----
+// sv.porthole.botAimFix: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.porthole.botAimFix 1
+// sv.porthole.botSightArc: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.porthole.botSightArc 1
+
+// ---- bots ----
+// sv.ai.allowNsfwBots: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.allowNsfwBots 1
+// sv.ai.bot.ladderTest: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.ladderTest 1
+// sv.ai.bot.ladderTestHold: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.ladderTestHold 1.0
+// sv.ai.bot.ladderTestKit: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.ladderTestKit 1
+// sv.ai.bot.lookLog: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.lookLog 1.0
+// sv.ai.bot.lookLog.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.lookLog.t1 1.0
+// sv.ai.bot.lookLog.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.lookLog.t2 1.0
+// sv.ai.bot.navLog: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.navLog 1.0
+// sv.ai.bot.navLog.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.navLog.t1 1.0
+// sv.ai.bot.navLog.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.navLog.t2 1.0
+// sv.ai.bot.planLockRelease: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.planLockRelease 1.0
+// sv.ai.bot.reenterDelay: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.reenterDelay 1.0
+// sv.ai.bot.reloadShoutMinInterval: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.reloadShoutMinInterval 1
+// sv.ai.bot.rocketSteerStop: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.rocketSteerStop 1.0
+// sv.ai.bot.spinLog: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.spinLog 1.0
+// sv.ai.bot.spinLog.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.spinLog.t1 1.0
+// sv.ai.bot.spinLog.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.spinLog.t2 1.0
+// sv.ai.bot.tvMissile: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile 1.0
+// sv.ai.bot.tvMissile.aimDelay: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimDelay 1.0
+// sv.ai.bot.tvMissile.aimDelay.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimDelay.t1 1.0
+// sv.ai.bot.tvMissile.aimDelay.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimDelay.t2 1.0
+// sv.ai.bot.tvMissile.aimError: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimError 1.0
+// sv.ai.bot.tvMissile.aimError.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimError.t1 1.0
+// sv.ai.bot.tvMissile.aimError.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimError.t2 1.0
+// sv.ai.bot.tvMissile.aimUp: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimUp 1.0
+// sv.ai.bot.tvMissile.aimUp.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimUp.t1 1.0
+// sv.ai.bot.tvMissile.aimUp.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.aimUp.t2 1.0
+// sv.ai.bot.tvMissile.lineOfFire: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.lineOfFire 1.0
+// sv.ai.bot.tvMissile.lineOfFire.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.lineOfFire.t1 1.0
+// sv.ai.bot.tvMissile.lineOfFire.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.lineOfFire.t2 1.0
+// sv.ai.bot.tvMissile.log: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.log 1.0
+// sv.ai.bot.tvMissile.log.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.log.t1 1.0
+// sv.ai.bot.tvMissile.log.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.log.t2 1.0
+// sv.ai.bot.tvMissile.maxRange: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.maxRange 1.0
+// sv.ai.bot.tvMissile.minRange: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.minRange 1.0
+// sv.ai.bot.tvMissile.t1: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.t1 1.0
+// sv.ai.bot.tvMissile.t2: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.tvMissile.t2 1.0
+// sv.ai.bot.unlock1Percent: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.unlock1Percent 1
+// sv.ai.bot.unlock2Percent: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.unlock2Percent 1
+// sv.ai.bot.unlocks: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.unlocks 1
+// sv.ai.bot.waterLog: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.waterLog 1
+// sv.ai.bot.weaponKeyOnce: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.bot.weaponKeyOnce 1
+// sv.ai.botCommander: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander 1
+// sv.ai.botCommander.noWish: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.noWish 1
+// sv.ai.botCommander.noWish.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.noWish.t1 1
+// sv.ai.botCommander.noWish.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.noWish.t2 1
+// sv.ai.botCommander.randomPick: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.randomPick 1
+// sv.ai.botCommander.randomPick.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.randomPick.t1 1
+// sv.ai.botCommander.randomPick.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.randomPick.t2 1
+// sv.ai.botCommander.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.t1 1
+// sv.ai.botCommander.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.t2 1
+// sv.ai.botCommander.wishBaseWeight: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBaseWeight 1
+// sv.ai.botCommander.wishBaseWeight.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBaseWeight.t1 1
+// sv.ai.botCommander.wishBaseWeight.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBaseWeight.t2 1
+// sv.ai.botCommander.wishBonus: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBonus 1
+// sv.ai.botCommander.wishBonus.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBonus.t1 1
+// sv.ai.botCommander.wishBonus.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishBonus.t2 1
+// sv.ai.botCommander.wishRankWeight: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishRankWeight 1
+// sv.ai.botCommander.wishRankWeight.t1: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishRankWeight.t1 1
+// sv.ai.botCommander.wishRankWeight.t2: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishRankWeight.t2 1
+// sv.ai.botCommander.wishReplaces: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishReplaces 1
+// sv.ai.botCommander.wishSettleSeconds: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.botCommander.wishSettleSeconds 1
+// sv.ai.waterEscape: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscape 1
+// sv.ai.waterEscapeAttempts: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeAttempts 1
+// sv.ai.waterEscapeSearchMax: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeSearchMax 1.0
+// sv.ai.waterEscapeSearchMin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeSearchMin 1.0
+// sv.ai.waterEscapeStuckTime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ai.waterEscapeStuckTime 1.0
+// sv.bot.aimDerivativeFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.aimDerivativeFollowsTickrate 1
+// sv.bot.decisionsFollowTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.decisionsFollowTickrate 1
+// sv.bot.help: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.help "text"
+// sv.bot.lookTurnFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.lookTurnFollowsTickrate 1
+// sv.bot.pitchAverageFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.pitchAverageFollowsTickrate 1
+// sv.bot.turnSpreadFollowsTickrate: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.bot.turnSpreadFollowsTickrate 1
+
+// ---- callouts ----
+// sv.callout.packOnlyWhenEmpty: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.packOnlyWhenEmpty 1
+// sv.callout.recharging: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.recharging 1
+// sv.callout.reload: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.reload 1
+// sv.callout.reloadLaunchers: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.callout.reloadLaunchers 1
+
+// ---- flyby ----
+// sv.flyBy.radius: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.flyBy.radius 1
+
+// ---- gunner ----
+// sv.gunner.seatchainfix: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.gunner.seatchainfix 1
+// sv.gunner.spawnprotection: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.gunner.spawnprotection 1
+
+// ---- killfeed ----
+// sv.killfeed.allowpersonalkillfeed: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.allowpersonalkillfeed 1
+// sv.killfeed.destroyedvehicle.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.destroyedvehicle.show 1
+// sv.killfeed.distance.maxrange.headshot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.maxrange.headshot 1
+// sv.killfeed.distance.maxrange.longkill: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.maxrange.longkill 1
+// sv.killfeed.distance.maxrange.vehicle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.maxrange.vehicle 1
+// sv.killfeed.distance.minrange.headshot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.minrange.headshot 1
+// sv.killfeed.distance.minrange.longkill: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.minrange.longkill 1
+// sv.killfeed.distance.minrange.vehicle: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.minrange.vehicle 1
+// sv.killfeed.distance.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.distance.show 1
+// sv.killfeed.headshot.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.headshot.show 1
+// sv.killfeed.ricochet.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.ricochet.show 1
+// sv.killfeed.vehicleexplosion.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.vehicleexplosion.show 1
+// sv.killfeed.wallbang.show: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.killfeed.wallbang.show 1
+
+// ---- logging ----
+// sv.debug.log: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.debug.log 1
+// sv.debug.perfData: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.debug.perfData 1
+
+// ---- parachute ----
+// sv.parachute.armstiffness: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.armstiffness 1
+// sv.parachute.deathanimation: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.deathanimation 1
+// sv.parachute.deathspinchance: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.deathspinchance 1
+// sv.parachute.headhang: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.headhang 1
+// sv.parachute.health: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.health 1
+// sv.parachute.joint: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.joint 1
+// sv.parachute.legstiffness: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.legstiffness 1
+// sv.parachute.reach: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.reach 1
+// sv.parachute.stiffness: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.parachute.stiffness 1
+
+// ---- prone-crouch ----
+// sv.anim.proneTransitionFix: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.anim.proneTransitionFix 1
+// sv.pose.blockFireWhileGoingProne: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.pose.blockFireWhileGoingProne 1
+
+// ---- ragdoll ----
+// sv.ragdoll.birthLift: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.birthLift 1
+// sv.ragdoll.birthPose: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.birthPose 1
+// sv.ragdoll.blastOnce: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.blastOnce 1
+// sv.ragdoll.contactFriction: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.contactFriction 1
+// sv.ragdoll.damping: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.damping 1
+// sv.ragdoll.deathKick: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.deathKick 1
+// sv.ragdoll.elbowLimit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.elbowLimit 1
+// sv.ragdoll.fixes: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.fixes 1
+// sv.ragdoll.hipLimits: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.hipLimits 1
+// sv.ragdoll.hipTight: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.hipTight 1
+// sv.ragdoll.kneeHinge: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.kneeHinge 1
+// sv.ragdoll.legCalm: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legCalm 1
+// sv.ragdoll.legFriction: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legFriction 1
+// sv.ragdoll.legNudge: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legNudge 1
+// sv.ragdoll.legRoll: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.legRoll 1
+// sv.ragdoll.masses: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.masses 1
+// sv.ragdoll.muscle: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.muscle 1
+// sv.ragdoll.muscleHeadOnly: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.muscleHeadOnly 1
+// sv.ragdoll.neck: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.neck 1
+// sv.ragdoll.ownPose: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.ownPose 1
+// sv.ragdoll.poseFit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.poseFit 1
+// sv.ragdoll.seatExit: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.seatExit 1
+// sv.ragdoll.settle: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.settle 1
+// sv.ragdoll.shoulderLimits: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.shoulderLimits 1
+// sv.ragdoll.sleepFix: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.sleepFix 1
+// sv.ragdoll.speedGuard: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.speedGuard 1
+// sv.ragdoll.step1: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.step1 1
+// sv.ragdoll.step2: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.step2 1
+// sv.ragdoll.step3: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.step3 1
+// sv.ragdoll.stepRescale: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.stepRescale 1
+// sv.ragdoll.worldGravity: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ragdoll.worldGravity 1
+
+// ---- recoil-deviation ----
+// sv.deviation.holdRemovesAll: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.holdRemovesAll 1
+// sv.deviation.kickScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.kickScale 1.0
+// sv.deviation.kickSmooth: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.kickSmooth 1.0
+// sv.deviation.maxSway: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.maxSway 1.0
+// sv.deviation.swayScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.swayScale 1.0
+// sv.deviation.toRecoilRatio: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.toRecoilRatio 1.0
+// sv.deviation.visible: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.deviation.visible 1
+// sv.recoil.firstFrameKickRestored: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.recoil.firstFrameKickRestored 1
+
+// ---- ricochet ----
+// sv.ricochet.baseSpeedLoss: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ricochet.baseSpeedLoss 1
+// sv.ricochet.extraDrag: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ricochet.extraDrag 1
+// sv.ricochet.speedLossPerDegree: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.ricochet.speedLossPerDegree 1.0
+
+// ---- server-network-and-misc ----
+// sv.adminFreecam: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.adminFreecam "text"
+// sv.admins: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.admins "text"
+// sv.adminThirdPerson: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.adminThirdPerson "text"
+// sv.aiSpawnWithoutHuman: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.aiSpawnWithoutHuman 1
+// sv.botInputIndex: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.botInputIndex 1
+// sv.covertreloadshout: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.covertreloadshout 1
+// sv.covertreloadshoutfriendlyradius: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.covertreloadshoutfriendlyradius 1
+// sv.covertreloadshoutminfriendlies: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.covertreloadshoutminfriendlies 1
+// sv.explosionLatencyCompSoldiers: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.explosionLatencyCompSoldiers 1
+// sv.fineMouse: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.fineMouse 1
+// sv.highResTimer: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.highResTimer 1
+// sv.hitConfirmDetails: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.hitConfirmDetails 1
+// sv.hitDetailsToOthers: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.hitDetailsToOthers 1
+// sv.interpMin: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.interpMin 1
+// sv.latencyCompExtra: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompExtra 1.0
+// sv.latencyCompExtraBase: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompExtraBase 1.0
+// sv.latencyCompExtraPerTick: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompExtraPerTick 1.0
+// sv.latencyCompMax: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompMax 1.0
+// sv.latencyCompPingFactor: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.latencyCompPingFactor 1.0
+// sv.limiterSpinMs: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.limiterSpinMs 1.0
+// sv.maxPlayerNameLength: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.maxPlayerNameLength 1
+// sv.maxPlayersLimit: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.maxPlayersLimit 1
+// sv.netGhostsPerPacket: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netGhostsPerPacket 1
+// sv.netMaxGhosts: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netMaxGhosts 1
+// sv.netPacketSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netPacketSize 1
+// sv.netProfile: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netProfile "text"
+// sv.netScopeBudget: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netScopeBudget 1
+// sv.netUpdateRate: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netUpdateRate 1
+// sv.netViewDistanceMargin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.netViewDistanceMargin 1.0
+// sv.numPlayersNeededToStartOverride: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.numPlayersNeededToStartOverride 1
+// sv.realShots: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.realShots 1
+// sv.realShotsRange: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.realShotsRange 1.0
+// sv.squadCount: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.squadCount 1
+// sv.squadSize: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.squadSize 1
+// sv.tickRate: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.tickRate 1
+
+// ---- server-status-window ----
+// sv.statusWindow.changedRowsOnly: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.statusWindow.changedRowsOnly 1
+// sv.statusWindow.expanded: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.statusWindow.expanded 1
+// sv.statusWindow.fitBuffer: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.statusWindow.fitBuffer 1
+
+// ---- suppression ----
+// sv.suppression.fillScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.suppression.fillScale 1.0
+
+// ---- tickrate ----
+// sv.tickrate.fixes: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.tickrate.fixes 1
+// sv.vehicleAbility.tickScale: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.vehicleAbility.tickScale 1
+
+// ---- weapon-sway ----
+// sv.weapon.preset: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.sv.weapon.preset "text"
+

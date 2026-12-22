@@ -1,0 +1,88 @@
+// EXAMPLE FILE. Not used by the game until you copy it to mods/<mod>/settings/openbf2-clientsettings.con and remove the leading // of a line.
+// ---- blood-effects ----
+// effects.bloodSync: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.bloodSync 1
+// effects.groundblood: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood 1
+// effects.groundblood.head.reachScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.head.reachScale 1.0
+// effects.groundblood.head.sizeScale: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.head.sizeScale 1.0
+// effects.groundblood.lifetime: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.lifetime 1.0
+// effects.groundblood.look0.color: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look0.color 0 0 0
+// effects.groundblood.look0.maxHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look0.maxHalfSize 1.0
+// effects.groundblood.look0.minHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look0.minHalfSize 1.0
+// effects.groundblood.look0.texture: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look0.texture "text"
+// effects.groundblood.look1.color: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look1.color 0 0 0
+// effects.groundblood.look1.maxHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look1.maxHalfSize 1.0
+// effects.groundblood.look1.minHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look1.minHalfSize 1.0
+// effects.groundblood.look1.texture: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look1.texture "text"
+// effects.groundblood.look2.color: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look2.color 0 0 0
+// effects.groundblood.look2.maxHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look2.maxHalfSize 1.0
+// effects.groundblood.look2.minHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look2.minHalfSize 1.0
+// effects.groundblood.look2.texture: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.look2.texture "text"
+// effects.groundblood.maxHalfSize: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.maxHalfSize 1.0
+// effects.groundblood.maxPoolDecals: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.maxPoolDecals 1
+// effects.groundblood.maxStains: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.maxStains 1
+// effects.groundblood.pool.decals: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.pool.decals 1
+// effects.groundblood.pool.interval: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.pool.interval 1.0
+// effects.groundblood.pool.restDistance: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.pool.restDistance 1.0
+// effects.groundblood.pool.restSeconds: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.pool.restSeconds 1.0
+// effects.groundblood.pool.spread: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.pool.spread 1.0
+// effects.groundblood.stain.dropHeight: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.stain.dropHeight 1.0
+// effects.groundblood.stain.jitter: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.stain.jitter 1.0
+// effects.groundblood.stain.reachMax: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.stain.reachMax 1.0
+// effects.groundblood.stain.reachMin: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.stain.reachMin 1.0
+// effects.groundblood.stain.spacing: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.stain.spacing 1.0
+// effects.groundblood.stain.spacingSeconds: type float; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.groundblood.stain.spacingSeconds 1.0
+// effects.redblood: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood 1
+// effects.redblood.bodyColorEnd: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.bodyColorEnd 0 0 0
+// effects.redblood.bodyColorStart: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.bodyColorStart 0 0 0
+// effects.redblood.extraBodyTemplates: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.extraBodyTemplates "text"
+// effects.redblood.extraHeadTemplates: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.extraHeadTemplates "text"
+// effects.redblood.headColorEnd: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.headColorEnd 0 0 0
+// effects.redblood.headColorStart: type Vec3; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.headColorStart 0 0 0
+// effects.redblood.knifeVest: type bool; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.knifeVest 1
+// effects.redblood.knifeVest.attacker: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.knifeVest.attacker "text"
+// effects.redblood.knifeVest.effect: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.knifeVest.effect "text"
+// effects.redblood.knifeVest.slot: type int; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.knifeVest.slot 1
+// effects.redblood.knifeVest.target: type std::string; default: unverified (see the feature page or the source); what: see docs/bf2ce/experimental-console-reference.md
+// openbf2.effects.redblood.knifeVest.target "text"
