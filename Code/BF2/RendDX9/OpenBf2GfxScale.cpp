@@ -274,6 +274,14 @@ void applyAll()
         t.written = want;
     }
 
+    // Overgrowth: near / full model reach (the outer limit is the map's Overgrowth.viewDistance).
+    ::dice::hfe::geom::OverGrowth* const over = static_cast< ::dice::hfe::geom::OverGrowth*>(g_OverGrowth);
+    if (over)
+    {
+        float v = over->getQualityScale();
+        applyTracked(tOver, v, eff(g_set.overgrowthMult));
+        over->setQualityScale(v);
+    }
 }
 
 } // anonymous namespace
