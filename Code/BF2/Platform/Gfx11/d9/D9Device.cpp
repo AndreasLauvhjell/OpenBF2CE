@@ -421,6 +421,7 @@ void Device::enqueue(bool present, uint32_t interval)
 {
     std::unique_ptr<Job> job;
     {
+        const unsigned long long waitStart = perfNow();
         std::unique_lock<std::mutex> lock(queueMutex_);
         if (present) {
             queuedSum_ += framesQueued_;
@@ -430,6 +431,7 @@ void Device::enqueue(bool present, uint32_t interval)
             ++framesQueued_;
         }
         queueCv_.wait(lock, [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); });
+        stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
     if (!job) job.reset(new Job);
@@ -1260,6 +1262,8 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (async_) {
             log("perf: run-ahead: frames queued at Present avg %.2f max %u (limit %u frames)",
                 queuedSamples_ ? double(queuedSum_) / double(queuedSamples_) : 0.0, queuedMax_, frameAhead_);
+            log("perf: draw thread waited %.2f ms/frame for the submit thread", stallTicks_ * ms);
+            stallTicks_ = 0;
             queuedSum_ = queuedSamples_ = 0;
             queuedMax_ = 0;
         }
