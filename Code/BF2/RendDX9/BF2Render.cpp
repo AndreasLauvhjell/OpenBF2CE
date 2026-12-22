@@ -3520,6 +3520,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (!restoreLostDevice(this))                      // openbf2.mt.deviceRestore
         hostCalls::systemSleep(10);                    // still lost: the frame runs, its present fails
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
+    // [CHOSEN, not recovered] openbf2.gfx: a changed multiplier is applied here, before this frame starts anything. The render thread and the
+    // extract thread are idle then (waitIdle), so the draw, the cull, the lists and the particle update of one frame all see the same values.
+    // Frames without a change do not wait. Game thread; the waits do nothing in the render modes that post no job.
+    if (gfx::framePending())
+        gfx::applyFrame();
 
     // [CHOSEN, not recovered] render 6 (frame ring): the previous frame's draw may still run. This frame starts with the work that touches
     // only game-thread data - the cull and the visual update of the visible objects, into the real ObjectDrawer (the draw reads its copy) and
@@ -3789,9 +3794,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
         else
             ::dice::hfe::mt::RenderThread::instance().waitIdle();
     }
-    // [CHOSEN, not recovered] openbf2.gfx: apply the multipliers here. The draw of the previous frame has ended (or only its present is left),
-    // so nothing reads the terrain, decal, road or particle values while they change. cullStage runs before this wait with render 6.
-    gfx::onFrame();
     // what the overlapped draw left to the game thread (render 4).
     if (g_eventsPending)
     {

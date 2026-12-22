@@ -38,8 +38,10 @@ void onLevelLoad();
 // End of VideoOptions::apply: the retail values are in place; take them as the base and apply the multipliers.
 void onVideoOptionsApplied();
 
-// Once per frame (Renderer::cullStage): re-applies when the terrain, grass or overgrowth object changed.
-void onFrame();
+// Top of renderFrame: framePending() is a cheap read (a console setter raised the flag, or a watched object is new). Only then
+// applyFrame() waits for the render thread and the extract thread, and applies. Frames without a change do not wait.
+bool framePending();
+void applyFrame();
 
 // True once after a setting changed that only reaches the game through a shader define rebuild (anisotropy).
 // The level load arm sets the effect reload flag of VideoOptions when this returns true.
