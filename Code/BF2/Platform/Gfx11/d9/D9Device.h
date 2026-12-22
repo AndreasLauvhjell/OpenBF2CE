@@ -204,6 +204,7 @@ struct DrawPacket {
 struct DeferredItem {
     enum Kind : uint8_t { Draw, Pass, Invalidate } kind = Draw;
     bool passOpenBefore = false;              // the draw thread's list had an open pass at this point
+    bool inQuery = false;                     // a Begin/End query was open at this draw: BF2_DX_PARALLELX never splits it from its End (a query cannot cross lists)
     uint32_t offset = 0;                      // byte position in the draw thread's list
     uint32_t index = 0;                       // DrawPacket (Draw) or PassDesc (Pass)
 };
@@ -449,6 +450,10 @@ private:
     Emitted& em() { return scope_ ? *scope_->emitted : emitted_; }
     bf2rhi::CommandList& el() { return scope_ ? *scope_->list : *emitList_; }
     bf2rhi::PassDesc& xp() { return scope_ ? *scope_->pass : xlPass_; }
+    uint32_t queriesOpen_ = 0;                // draw thread: Begin issued without End
+  public:
+    void noteQuery(bool begin) { if (begin) ++queriesOpen_; else if (queriesOpen_) --queriesOpen_; }
+  private:
     uint32_t xWorkers_ = 0, xMinDraws_ = 128;   // BF2_DX_PARALLELX=<2..4>, BF2_DX_PARALLELX_MIN=<draws per worker>
     std::atomic<bool> xActive_{ false };
     std::mutex translateMutex_;

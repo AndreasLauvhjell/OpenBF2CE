@@ -366,6 +366,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     deferred_ = split_ || std::getenv("BF2_DX_DEFER") != nullptr;
     async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
+    if (!deferred_ && std::getenv("BF2_DX_PARALLELX")) log("BF2_DX_PARALLELX refused: it needs BF2_DX_DEFER=1 or BF2_DX_SPLIT=1");
     if (deferred_) {
         if (const char* workers = std::getenv("BF2_DX_PARALLELX")) xWorkers_ = static_cast<uint32_t>(std::min(4, std::max(0, std::atoi(workers))));
         if (const char* minimum = std::getenv("BF2_DX_PARALLELX_MIN")) xMinDraws_ = static_cast<uint32_t>(std::max(8, std::atoi(minimum)));
@@ -1830,8 +1831,8 @@ DWORD Query::GetDataSize()
 HRESULT Query::Issue(DWORD flags)
 {
     if (!query) return D3D_OK; // TIMESTAMPFREQ
-    if (flags & D3DISSUE_BEGIN) device->commands().beginQuery(query);
-    if (flags & D3DISSUE_END) device->commands().endQuery(query);
+    if (flags & D3DISSUE_BEGIN) { device->commands().beginQuery(query); device->noteQuery(true); }
+    if (flags & D3DISSUE_END) { device->commands().endQuery(query); device->noteQuery(false); }
     flushed = false;
     return D3D_OK;
 }

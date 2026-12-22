@@ -1229,6 +1229,7 @@ void Device::finishDraw()
     usePass(targetPass());
     DeferredItem item;
     item.kind = DeferredItem::Draw;
+    item.inQuery = queriesOpen_ != 0;
     item.passOpenBefore = list_.inPass();
     item.offset = static_cast<uint32_t>(list_.data().size());
     item.index = static_cast<uint32_t>(packetCount_);
@@ -1489,8 +1490,8 @@ void Device::expand(Job& job)
             size_t end = i + 1;
             if (xWorkers_ > 1)
                 while (end < itemCount && job.items[end].kind == DeferredItem::Draw && job.items[end].offset == item.offset &&
-                       job.items[end].passOpenBefore == item.passOpenBefore) ++end;
-            if (xWorkers_ > 1 && end - i >= 2 * std::max<size_t>(1, xMinDraws_)) {
+                       job.items[end].passOpenBefore == item.passOpenBefore && !job.items[end].inQuery) ++end;
+            if (xWorkers_ > 1 && !item.inQuery && end - i >= 2 * std::max<size_t>(1, xMinDraws_)) {
                 out = translateRun(job, i, end, out);
                 i = end - 1;
             } else {
