@@ -999,6 +999,14 @@ void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, c
                               m_lockSeen ? 100.0f * std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z) : -1.0f,
                               100.0f * std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z),
                               isZoomedNow(), m_deployPose, "bipod");
+            // [TEMP] lockModel: the hinge error in 3P (eye shift) and 1P (after the lock), cm.
+            const Vec3 r = makeVec(m_footTarget.x - m_visibleFoot.x - m_lockApplied.x,
+                                   m_footTarget.y - m_visibleFoot.y - m_lockApplied.y,
+                                   m_footTarget.z - m_visibleFoot.z - m_lockApplied.z);
+            tempbipod::lockModel(tick, g_bipodExperimental.lockModel,
+                                 100.0f * std::sqrt(e3.x * e3.x + e3.y * e3.y + e3.z * e3.z),
+                                 m_lockSeen ? 100.0f * std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z) : -1.0f,
+                                 isZoomedNow(), m_blockHit);
         }
     }
     if (std::fabs(m_lockApplied.x) + std::fabs(m_lockApplied.y) + std::fabs(m_lockApplied.z) > 0.0005f)
@@ -1636,6 +1644,7 @@ void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& 
         && lockLookBlocked(aimYaw + yawDelta, aimPitch + pitchDelta))
     {
         const float yawBack = wrapDegrees(aimYaw - m_baseYaw);
+        tempbipod::lookStop(tick, yawDelta, pitchDelta);     // [TEMP]
         const float pitchBack = aimPitch - m_basePitch;
         const bool yawHome = (yawBack > 0.0f && yawDelta < 0.0f) || (yawBack < 0.0f && yawDelta > 0.0f);
         const bool pitchHome = (pitchBack > 0.0f && pitchDelta < 0.0f)

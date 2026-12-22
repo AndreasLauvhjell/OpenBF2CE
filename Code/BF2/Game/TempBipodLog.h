@@ -274,6 +274,28 @@ inline void anchor(int tick, float err3pCm, float err1pCm, float appliedCm, bool
     }
 }
 
+// [TEMP] lockModel: hinge error (cm) of the 3P eye shift and of the 1P gun after the 1P lock.
+inline void lockModel(int tick, bool lockModel, float hinge3pCm, float hinge1pCm, bool zoomed,
+                      bool blocked)
+{
+    if (std::FILE* const out = file())
+    {
+        std::fprintf(out, "tick=%d lockmodel=%d hinge3p=%.2fcm hinge1p=%.2fcm zoomed=%d eyeBlocked=%d\n",
+                     tick, lockModel ? 1 : 0, hinge3pCm, hinge1pCm, zoomed ? 1 : 0, blocked ? 1 : 0);
+        std::fflush(out);
+    }
+}
+
+// [TEMP] lockModel: a look was cut because the eye would be in a wall or the ground.
+inline void lookStop(int tick, float yawCut, float pitchCut)
+{
+    if (std::FILE* const out = file())
+    {
+        std::fprintf(out, "tick=%d lookstop yawCut=%.3f pitchCut=%.3f\n", tick, yawCut, pitchCut);
+        std::fflush(out);
+    }
+}
+
 inline void left(const char* reason, int tick)
 {
     if (std::FILE* const out = file())
