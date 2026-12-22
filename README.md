@@ -1,3 +1,13 @@
+## Graphics maximizing (collection branch)
+
+`[CHOSEN, not recovered]` `ce/collection/graphics-maximizing-master` collects three branches so that graphics settings can be tried together. It is not a place for new code: fix things in the owning branch and merge again.
+
+- `ce/feature/graphics-maximizing`: the `openbf2.gfx.*` multipliers (LOD, cull, terrain LOD, grass, overgrowth, anisotropy) and the file `mods/<mod>/settings/openbf2-graphics.con`. Sample: `docs/openbf2-graphics.con.example`. It stands alone and is the base of this branch.
+- `ce/improvement/vehicle-physics-distance` (commit e013f2c6): `openbf2.physics.vehicleDistanceScale`.
+- `experimental/ce/feature/dynamic-shadow-improvements` (fcdb26047): `openbf2.shadows.*`.
+
+Each of the three keeps its own switches and defaults; this branch adds no code of its own except the merge fixes (see `META\notes\graphics\graphics-maximizing-commits.md`, section "Collection branch").
+
 ## Dynamic shadow improvements (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). It makes the sun shadows of soldiers, vehicles and objects stable and sharper, and lets you see your own shadow. The default shadow map is now a square that is aligned to the sun and centred on you, and it moves only in whole texels. The map no longer turns with the camera, so the shadow edges no longer shimmer, pump or warp. The shadow map can be 256 to 16384 texels (retail: 1024, limited to 2048). The shadow edge smoothing keeps the same width in texels at every size, so large maps do not show ghost copies of a shadow. The driver of a vehicle sees the shadow of the vehicle, and your own soldier can cast a shadow in first person. This is client-only and nothing is sent over the network. The retail look is still available through a console switch. It is not retail compatible in look, so the branch is `ce`.
