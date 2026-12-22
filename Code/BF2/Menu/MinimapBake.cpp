@@ -72,6 +72,11 @@ void logf(const char* format, ...)
     buffer[sizeof(buffer) - 1] = 0;
     if (io::mainConsole)
         io::mainConsole->output(std::string("minimapBake: ") + buffer);
+    // [TEMP] own log file, one line per message, removed from the finished branch.
+    if (std::FILE* f = std::fopen("openbf2.minimapbake.log", "a")) {
+        std::fprintf(f, "%s\n", buffer);
+        std::fclose(f);
+    }
 }
 
 std::string runConsole(const std::string& line)
