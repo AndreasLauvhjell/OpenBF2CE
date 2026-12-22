@@ -362,6 +362,11 @@ private:
     float m_snapForward;    // sill snap: eye movement along the level deploy aim, metres
     float m_snapBlend;      // 0..1, how much of the snap is applied
     Vec3 m_anchorEye;       // the camera position (soldier frame) of the first deployed frame
+    float m_anchorFacing;   // the body facing at that frame (degrees)
+    mutable Vec3 m_footPlan;    // foot minus unshifted eye that the eye shift aims for (soldier frame)
+    Vec3 m_footTarget;      // the foot point the deploy fixed, soldier frame of this frame
+    Vec3 m_footError;       // what the eye shift could not reach: target minus the foot it gives
+    bool m_footTargetValid; // m_footTarget and m_footError hold this frame's values
     bool m_anchorSet;       // m_anchorEye holds a value
     int m_tempAnchorTick;   // [TEMP] bipod anchor log
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)

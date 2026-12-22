@@ -473,6 +473,11 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_anchorEye(makeVec(0.0f, 0.0f, 0.0f))
     , m_anchorSet(false)
     , m_tempAnchorTick(0)
+    , m_anchorFacing(0.0f)
+    , m_footPlan(makeVec(0.0f, 0.0f, 0.0f))
+    , m_footTarget(makeVec(0.0f, 0.0f, 0.0f))
+    , m_footError(makeVec(0.0f, 0.0f, 0.0f))
+    , m_footTargetValid(false)
     , m_clearScale(1.0f)
     , m_pushFirstTick(0)
     , m_pushLastTick(-1000)
@@ -1477,21 +1482,34 @@ void DefaultBipodComp::removeEyeShift(Vec3& cameraPosition) const
 void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4& camera)
 {
     m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
+    m_footTargetValid = false;
+    Vec3 footBase = makeVec(camera.m[12], camera.m[13], camera.m[14]);
+    bool planned = false;
     if (isDeployed() && m_bipodTemplate->pivotDistance > 0.0f)
     {
         m_eyeShift = deployedEyeShift(facingDegrees, camera);
-        // The foot stays on its point: the eased pose camera (crouch, stand, follow) must not carry
-        // it along, so the camera position of the first deployed frame is held (soldier frame).
+        planned = true;
+        // The foot stays on the point the deploy fixed: the eased pose camera (crouch, stand,
+        // follow) and the turning body must not carry it along. The eye position of the first
+        // deployed frame is the anchor; it turns with the body so it stays on its world point.
         if (g_bipodExperimental.anchorFoot)
         {
             const Vec3 here = makeVec(camera.m[12], camera.m[13], camera.m[14]);
             if (!m_anchorSet)
             {
                 m_anchorEye = here;
+                m_anchorFacing = facingDegrees;
                 m_anchorSet = true;
+                footBase = here;
             }
             else
             {
+                Mat4 turn = Mat4::getIdentity();
+                setRotateYDeg(turn, -(facingDegrees - m_anchorFacing));
+                const Vec3 held = makeVec(m_anchorEye.x * turn.m[0] + m_anchorEye.z * turn.m[8],
+                                          m_anchorEye.y,
+                                          m_anchorEye.x * turn.m[2] + m_anchorEye.z * turn.m[10]);
+                footBase = held;
                 const float limit = 0.15f;
                 const int tick = WorldPref::getTickCount();      // [TEMP] bipod anchor log
                 if (tick - m_tempAnchorTick >= 120 || tick < m_tempAnchorTick)
@@ -1506,9 +1524,9 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
                                       isZoomedNow(), m_deployPose, "bipod");
                 }
                 m_eyeShift = makeVec(
-                    m_eyeShift.x + clampTo(m_anchorEye.x - here.x, -limit, limit),
-                    m_eyeShift.y + clampTo(m_anchorEye.y - here.y, -limit, limit),
-                    m_eyeShift.z + clampTo(m_anchorEye.z - here.z, -limit, limit));
+                    m_eyeShift.x + clampTo(held.x - here.x, -limit, limit),
+                    m_eyeShift.y + clampTo(held.y - here.y, -limit, limit),
+                    m_eyeShift.z + clampTo(held.z - here.z, -limit, limit));
             }
         }
     }
@@ -1522,6 +1540,19 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
     else
         return;
     keepEyeClear(soldier, camera);
+    if (planned)
+    {
+        // The foot the deploy fixed, and how far the clamps, the clear-eye limit and the easing
+        // leave the foot the eye shift gives from it. The first-person foot lock takes that up.
+        const Vec3 to = footOffset(camera, clampTo(pivotDistanceNow(), 0.0f, kMaxPivot),
+                                   clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight));
+        m_footTarget = makeVec(footBase.x + m_footPlan.x, footBase.y + m_footPlan.y,
+                               footBase.z + m_footPlan.z);
+        m_footError = makeVec(m_footTarget.x - (camera.m[12] + m_eyeShift.x + to.x),
+                              m_footTarget.y - (camera.m[13] + m_eyeShift.y + to.y),
+                              m_footTarget.z - (camera.m[14] + m_eyeShift.z + to.z));
+        m_footTargetValid = true;
+    }
     camera.m[12] += m_eyeShift.x;
     camera.m[13] += m_eyeShift.y;
     camera.m[14] += m_eyeShift.z;
@@ -1543,9 +1574,9 @@ Vec3 DefaultBipodComp::deployedEyeShift(float facingDegrees, const Mat4& camera)
     // The snap moves the foot, and the eye with it, along the level aim of the deploy and up.
     const float level = std::sqrt(base.m[8] * base.m[8] + base.m[10] * base.m[10]);
     const float ahead = level > 0.001f ? m_snapForward * m_snapBlend / level : 0.0f;
-    return makeVec(from.x - to.x + base.m[8] * ahead,
-                   from.y - to.y + m_snap * m_snapBlend,
-                   from.z - to.z + base.m[10] * ahead);
+    m_footPlan = makeVec(from.x + base.m[8] * ahead, from.y + m_snap * m_snapBlend,
+                         from.z + base.m[10] * ahead);
+    return makeVec(m_footPlan.x - to.x, m_footPlan.y - to.y, m_footPlan.z - to.z);
 }
 
 void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
