@@ -1,0 +1,13 @@
+rem Real water and wind. Every line is the default (off). Remove "rem " to use it. Same values on server and clients.
+rem Wind moves bodies (factor on the global wind)
+rem openbf2.physics.windScale 0
+rem Waves for floating bodies
+rem openbf2.water.waves 0
+rem Currents and waterfalls
+rem openbf2.water.flow 0
+rem Run <level>/openbf2-water-flow.con at level load
+rem openbf2.water.flowAutoLoad 0
+rem Client only: shader layer (needs the shader files, then shadermanager.reloadAllEffects)
+rem openbf2.water.shader 0
+rem Client only: water pattern drifts with the wind
+rem openbf2.water.windScroll 0

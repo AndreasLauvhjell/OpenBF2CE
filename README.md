@@ -1,13 +1,13 @@
-## Real water and wind (theoretical branch)
+## BF2CE feature: real water and wind (theoretical)
 
 This branch (`theoretical/ce/feature/real-water`) adds optional wind, wave, current and water-shader features on top of
-`f8cd6928e`. Everything is off by default and controlled by `openbf2.*` console switches.
-**It is theoretical:** it was never run in the game and never compiled on this base. Only text checks were done here.
-Earlier revisions were syntax-checked on an older base, the shader files were compile-checked with the legacy
-`d3dx9_31` path, and the maths was checked with offline simulations.
-
-Read the [real water and wind tutorial](docs/real-water-tutorial.md) for the switches, defaults, step dependencies,
-the two `.fx` files to copy, test blocks and known limits.
+`f8cd6928e`. Everything is off by default and controlled by `openbf2.*` console switches, so with the defaults the game
+behaves like the base. It is for modders and server owners who want boats, bodies and soldiers to react to wind, waves
+and currents. It is not compatible with retail clients when the physics switches are on: server and clients must use the
+same values. **It is theoretical:** it was never run in the game and never compiled on this base; only text checks and
+offline simulations were done. Read the [feature page](docs/bf2ce/real-water.md) (every command explained), the
+[tutorial](docs/real-water-tutorial.md) (steps and test blocks) and the [content folder](docs/bf2ce/content/real-water/requirements.md)
+(shader files to copy, example settings and flow `.con`).
 
 # OpenBF2
 

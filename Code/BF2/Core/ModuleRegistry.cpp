@@ -20,8 +20,8 @@ std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameCon
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
-std::list<ConsoleObject*>& openBf2WindConsoleObjects();     // Game/Main/OpenBF2WindConsole.cpp [CHOSEN, not recovered]
 #endif
+std::list<ConsoleObject*>& openBf2WindConsoleObjects();     // Game/Main/OpenBF2WindConsole.cpp [CHOSEN, not recovered]; every image
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
