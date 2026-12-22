@@ -8421,6 +8421,10 @@ bool Renderer::getDesktopMode(unsigned int& width, unsigned int& height, unsigne
 
 void Renderer::shutdown()
 {
+    // [CHOSEN, not recovered] the last frame's present (render >= 3) and an extract job may still run; they use the fences
+    // and fonts released below. Exceptions there are moot at shutdown.
+    try { ::dice::hfe::mt::RenderThread::instance().waitIdle(); } catch (...) {}
+    try { ::dice::hfe::mt::RenderThread::extract().waitIdle(); } catch (...) {}
     ::dice::hfe::eventManager->unregisterEventHandler(
         ECCore, reinterpret_cast<IEventListener*>(&m_evHandlerVptr));             // +0x30
     if (m_consoleFont)                                                            // +0x5CC
