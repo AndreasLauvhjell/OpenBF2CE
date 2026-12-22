@@ -45,3 +45,19 @@ a preset after single values replaces them. A tweak line that repeats the code d
 | Bipod modifier on deviation, recoil | bipod comp | deviation, recoil |
 | Where sway and kick are drawn (camera or weapon) | free aim, client render only; it never changes the shot direction | |
 | Zoom FOV and spring weight | zoom comp with the spring guard | sway (hold zoom), free aim |
+
+## Free aim and zoom factors (`freeAimAdsMinFov`)
+
+Free aim while zoomed works only for zoom steps whose field of view factor is at least `openbf2.renderer.freeAimAdsMinFov`
+(default **0.5**). The factor is the zoom step's value divided by the hip view: 1.0 is no zoom, 0.5 is a 2x view,
+`1/N` is an N times view. So with the default free aim works up to 2x. A scope with a fixed zoom overlay is always
+centred, and a weapon's `freeAim.ads` line (above 0 forces it on, 0 forces it off) overrides the factor check.
+The value is kept at 0.5 on purpose; a preset does not change it. The zoom spring guard (`openbf2.zoom.safeSpring`)
+makes a `1/N` zoom step safe with sway hold zoom, so the two features do not limit each other here.
+
+## Things the player may notice
+
+- Hold zoom of the sway changes the main view and the first-person weapon, not only the lens.
+- The free aim crosshair and the deviation spread gap draw the same item. The free aim crosshair is kept, then the gap.
+- With `dream`, the sway must stay inside the zoomed free aim box (default 3.2 degrees up and down). Keep
+  `openbf2.sv.deviation.maxSway` below that edge if the weapon sways more.
