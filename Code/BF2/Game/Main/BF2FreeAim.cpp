@@ -170,7 +170,8 @@ enum Written
     Written_Yaw = 1u << 0, Written_Pitch = 1u << 1, Written_Share = 1u << 2, Written_ZoomTime = 1u << 3,
     Written_AdsYaw = 1u << 4, Written_AdsPitch = 1u << 5, Written_AdsShare = 1u << 6,
     Written_AdsZoomTime = 1u << 7, Written_Sway = 1u << 8, Written_Recoil = 1u << 9,
-    Written_AdsSway = 1u << 10, Written_AdsRecoil = 1u << 11, Written_Hit = 1u << 12
+    Written_AdsSway = 1u << 10, Written_AdsRecoil = 1u << 11, Written_Hit = 1u << 12,
+    Written_RecoilCounter = 1u << 13
 };
 
 struct PresetValues
@@ -179,19 +180,25 @@ struct PresetValues
     float adsYaw, adsPitch, adsShare, adsZoomTime; // the same zoomed; box as seen at hip view
     float sway, recoil, adsSway, adsRecoil;       // 0..1: part kept on the weapon
     int   hit;                                    // hit indicator follows the aim
+    float recoilCounter;                          // 0..1: how much of the recoil the view counters; -1 = say nothing
 };
 
-enum Preset { Preset_None, Preset_Still, Preset_TrueFreeAim };
+enum Preset { Preset_None, Preset_Still, Preset_TrueFreeAim, Preset_Dream };
 int g_preset = Preset_None;
 
 // Still: camera still while zoomed (mouse turns the camera, the weapon sways, recoil lifts the camera).
 // At the hip the weapon is still as well (camera share 1, nothing kept on the weapon).
 const PresetValues kStill = { -1.0f, -1.0f, 1.0f, -1.0f,  8.0f, 6.0f, 1.0f, -1.0f,
-                              0.0f, 0.0f, 1.0f, 0.0f,  -1 };
+                              0.0f, 0.0f, 1.0f, 0.0f,  -1,  -1.0f };
 // True free aim: Red Orchestra 2 as close as the view split gets. RO2 sway and recoil on the weapon
 // are not researched, so nothing is kept on the weapon.
 const PresetValues kTrueFreeAim = { 11.0f, 8.2f, 0.741f, 0.2f,  4.6f, 3.2f, 0.714f, 0.2f,
-                                    0.0f, 0.0f, 0.0f, 0.0f,  0 };
+                                    0.0f, 0.0f, 0.0f, 0.0f,  0,  -1.0f };
+// Dream: the camera takes all of the mouse (hip and zoomed), sway stays on the weapon hip and zoomed, recoil
+// lifts the camera and the view does not counter it. The box sizes and glide times stay the weapon's (-1), so
+// the sway always has the weapon's own box to move in. Table: META/notes/weaponhandling/dream-weapon-spec.md section 7.
+const PresetValues kDream = { -1.0f, -1.0f, 1.0f, -1.0f,  -1.0f, -1.0f, 1.0f, -1.0f,
+                              1.0f, 0.0f, 1.0f, 0.0f,  -1,  0.0f };
 
 unsigned writtenLines(const world::FreeAimCompTemplate& comp)
 {
@@ -210,6 +217,7 @@ unsigned writtenLines(const world::FreeAimCompTemplate& comp)
     if (comp.adsSwayOnWeapon != fresh.adsSwayOnWeapon) bits |= Written_AdsSway;
     if (comp.adsRecoilOnWeapon != fresh.adsRecoilOnWeapon) bits |= Written_AdsRecoil;
     if (comp.hitIndicator != fresh.hitIndicator) bits |= Written_Hit;
+    if (comp.recoilCounter != fresh.recoilCounter) bits |= Written_RecoilCounter;
     return bits;
 }
 
@@ -222,7 +230,7 @@ void presetValue(float& target, float value, float largest, unsigned bit, unsign
 void applyPreset(Limits& limits)
 {
     const PresetValues* const p = g_preset == Preset_Still ? &kStill
-        : (g_preset == Preset_TrueFreeAim ? &kTrueFreeAim : 0);
+        : (g_preset == Preset_TrueFreeAim ? &kTrueFreeAim : (g_preset == Preset_Dream ? &kDream : 0));
     if (!p)
         return;
     const unsigned w = limits.written;
@@ -240,6 +248,7 @@ void applyPreset(Limits& limits)
     presetValue(limits.adsRecoilOnWeapon, p->adsRecoil, 1.0f, Written_AdsRecoil, w);
     if (p->hit >= 0 && (w & Written_Hit) == 0u)
         limits.hitIndicator = p->hit;
+    presetValue(limits.recoilCounter, p->recoilCounter, 1.0f, Written_RecoilCounter, w);
 }
 
 // The values of the weapon template's FreeAimComp. weapon may be null.
@@ -549,7 +558,8 @@ void setEnabled(int enabled)       { g_enabled = enabled ? 1 : 0; }
 
 const char* presetName()
 {
-    return g_preset == Preset_Still ? "still" : (g_preset == Preset_TrueFreeAim ? "truefreeaim" : "default");
+    return g_preset == Preset_Still ? "still"
+        : (g_preset == Preset_TrueFreeAim ? "truefreeaim" : (g_preset == Preset_Dream ? "dream" : "default"));
 }
 
 bool setPreset(const std::string& name)
@@ -559,6 +569,8 @@ bool setPreset(const std::string& name)
         wanted = Preset_Still;
     else if (name == "truefreeaim" || name == "ro2")
         wanted = Preset_TrueFreeAim;
+    else if (name == "dream")
+        wanted = Preset_Dream;
     else if (name != "default")
         return false;
     // A preset first puts every single value back to "the weapon's value".
