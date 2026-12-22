@@ -23,6 +23,7 @@
 #include "Weapons/FreeAimComponents/FreeAimCompTemplate.h"
 #include "Weapons/RecoilComponents/SoldierBasedRecoilComp.h"
 #include "Weapons/RecoilComponents/WeaponBasedRecoilComp.h"
+#include "Weapons/RecoilDeviationComponents/DefaultRecoilDeviationComp.h"
 #include "Weapons/SoundComponents/DefaultSoundComp.h"
 #include "Weapons/SwayComponents/DefaultSwayComp.h"
 #include "Weapons/TargetComponents/LPTargetComp.h"

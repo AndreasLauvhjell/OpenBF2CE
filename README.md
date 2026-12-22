@@ -31,6 +31,15 @@ This branch adds a bipod deploy feature for machine guns and sniper rifles. Pres
 - **[Bipod deploy: tutorial and every switch, property and variable](docs/bipod-deploy.md)**
 - [Find a weapon's bipod foot from its model](tools/bipod-geometry/README.md) (`tools/bipod-geometry/bipodgeo.py`)
 - **Example files were added so you can see what a bipod setup should look like:** [examples/bipod/](examples/bipod/README.md) (a weapon `.tweak` block and the server switches). They are documentation only.
+## Recoil based deviation branch
+
+This branch adds an optional way to show a weapon's accuracy instead of hiding it. Retail Battlefield 2 hides the deviation of a weapon in a random cone around the aim. With `openbf2.sv.deviation.visible 1` (server) and `openbf2.deviation.visible 1` (client), a weapon that has the `DefaultRecoilDeviationComp` component shows the bloom of each shot as a sideways kick of the aim, and the bullet leaves along the aim line. `toRecoilRatio` (0 to 1) sets how much of the cone becomes kick; the rest stays a hidden cone. A weapon can also follow a spray pattern: a fixed angle and a preferred side (`ObjectTemplate.recoilDeviation.sprayAngle`, `sprayPreferredSide`). One command, `openbf2.weapon.preset` / `openbf2.sv.weapon.preset`, sets a whole setup (`still`, `truefreeaim`, `dream` or `default`). With every switch at its default the game plays exactly as retail. Client and server both run the simulation, so both must hold the same values. This branch has not been built or played yet.
+
+**Better together.** This feature works on its own. It gets better when it is combined with the other weapon handling branches (a better experience and more functionality): with the sway branch the cone also shows as a visible sway of the weapon; with free aim the camera stays still while the weapon sways and kicks; with the bipod branch the bipod's accuracy bonus shows as a calmer weapon. Without a partner there is no error, the part that needs the partner is simply off. The pairs and the commands are in the tutorial, section "Better together".
+
+- **[Recoil based deviation: tutorial, every switch and property](docs/recoil-based-deviation-tutorial.md)**
+- [Add the component to many weapon tweaks at once](tools/recoil-deviation/README.md) (`tools/recoil-deviation/add_deviation_comp.py`)
+- **Example files were added by the author so you can see what a setup should look like:** [examples/recoil-based-deviation/](examples/recoil-based-deviation/README.md) (a weapon `.tweak` block with the component lines, and the server and client switches). They are documentation only, not retail game data.
 
 ---
 

@@ -257,6 +257,7 @@ const unsigned int CID_SpawnObjectFireCompTemplate          = 38127;
 const unsigned int CID_DefaultSwayCompTemplate           = 38134;   // [CHOSEN] sway port (BF2142 gun sway used the same number)
 const unsigned int CID_FreeAimCompTemplate                  = 38140;   // [CHOSEN] free aim
 const unsigned int CID_DefaultBipodCompTemplate             = 38135;   // [CHOSEN, not recovered] bipod deploy
+const unsigned int CID_DefaultRecoilDeviationCompTemplate   = 38141;   // [CHOSEN] visible deviation (recoil based deviation)
 const unsigned int CID_NonScreenAlignedParticleSystemTemplate = 38199;
 const unsigned int IID_IGenericProjectileObject             = 38200;
 const unsigned int CID_GenericProjectileTemplate            = 38201;
@@ -510,6 +511,9 @@ const unsigned int CID_ProjectilePenetrateCompTemplate      = 50530;
 const unsigned int IID_IProjectilePenetrateCompTemplate     = 50531;
 // [CHOSEN, not recovered] Free aim component. Not used by BF2 1.50.
 const unsigned int IID_IWeaponFreeAimCompTemplate           = 50545;
+// [CHOSEN, not recovered] Visible deviation (recoil based deviation). Not used by BF2 1.50.
+const unsigned int IID_IWeaponRecoilDeviationComp           = 50547;
+const unsigned int IID_IWeaponRecoilDeviationCompTemplate   = 50549;
 const unsigned int CID_ParachuteTemplate                    = 50600;
 const unsigned int IID_IHeightmapCluster                    = 820000;
 const unsigned int IID_IHeightmap                           = 820001;

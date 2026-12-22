@@ -3,6 +3,7 @@
 // cross-checked against PE 0x5A81A0..0x5A8768.
 
 #include "SoldierBasedRecoilComp.h"
+#include "../RecoilDeviationComponents/DefaultRecoilDeviationComp.h"   // [CHOSEN] visible deviation
 #include "../../../../Platform/X87Compat.h"
 
 #include <cmath>
@@ -174,6 +175,11 @@ void SoldierBasedRecoilComp::calcRecoil()
                   * getRecoilForceModifier();
     m_yawRecoil = sampleDistribution(getRandomRecoilForceLeftRight(), random)
                 * getRecoilForceModifier();
+    // [CHOSEN, not recovered] Spray pattern: only while the visible deviation is on and the weapon
+    // has sprayAngle or sprayPreferredSide. The draw comes after the two retail draws, from the same
+    // seed, so server and client get the same side and the retail samples do not change.
+    if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+        m_yawRecoil = visible->shapeSideRecoil(m_pitchRecoil, m_yawRecoil, randomUnit(random));
 }
 
 // BF2.exe 0x006096D0. IRecoilComp receiver is this+10; load +80, adjust -10,
@@ -185,7 +191,12 @@ float SoldierBasedRecoilComp::getPitchRecoil()
 
 float SoldierBasedRecoilComp::getYawRecoil()
 {
-    return getRecoil(m_yawRecoil);
+    float yaw = getRecoil(m_yawRecoil);
+    // [CHOSEN, not recovered] Visible deviation: the sideways kick of the last tick's shots. The yaw
+    // recoil is read only where the soldier builds its aim (Soldier::handlePlayerInput).
+    if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+        yaw += visible->getAimKick(static_cast<unsigned int>(WorldPref::getTickCount()));
+    return yaw;
 }
 
 unsigned int SoldierBasedRecoilComp::tickAtRetailIndex(int index) const
@@ -210,6 +221,14 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
 
 bf2x87::Real SoldierBasedRecoilComp::getRecoilExtended(bool pitch)
 {
+    if (!pitch)
+    {
+        // [CHOSEN, not recovered] Visible deviation: the same kick as in getYawRecoil.
+        if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+            return bf2x87::add(getRecoilValueExtended(m_yawRecoil),
+                               bf2x87::wide(visible->getAimKick(
+                                   static_cast<unsigned int>(WorldPref::getTickCount()))));
+    }
     return getRecoilValueExtended(pitch ? m_pitchRecoil : m_yawRecoil);
 }
 
@@ -284,6 +303,21 @@ void SoldierBasedRecoilComp::postFire(WeaponFireEvent& event)
             m_currentRecoilIndex = 0;
         m_recoilTicks[m_currentRecoilIndex] =
             static_cast<unsigned int>(WorldPref::getTickCount());
+    }
+    // [CHOSEN, not recovered] Visible deviation: this shot's sideways kick. Its own generator, seeded
+    // like the retail one by the input index, so server and client draw the same value and the retail
+    // pitch and yaw samples do not change.
+    if (soldierObject)
+    {
+        if (IWeaponRecoilDeviationComp* const visible = findVisibleDeviationComp(m_initObject))
+        {
+            Random random;
+            random.m_seed = (static_cast<unsigned int>(game->getCurrentInputIndex()) * 31u
+                             + static_cast<unsigned int>(event.projectileIndex)) ^ 0x5A17u;
+            (void)random.getRaw();
+            visible->addShotKick(static_cast<unsigned int>(WorldPref::getTickCount()),
+                                 randomUnit(random));
+        }
     }
     // BF2.exe 0x609318..0x609690 (ledger N2 17b) gives the local occupant's Falcon a "RecoilPunch"
     // here; it needs a device (archived, Code/Archive/NovintFalcon).

@@ -117,6 +117,7 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultDetonati
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultSwayCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultBipodCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultSoundCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultRecoilDeviationCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DestroyableObjectTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ExplosivesFireCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ForceObjectTemplate>;

@@ -36,6 +36,12 @@ public:
 #endif
     virtual void setAIDeviation(float deviation);
 
+    // [CHOSEN, not recovered] Visible deviation: the parts of the last updateDeviation, all with the
+    // pose and zoom factors. Not virtual, so the retail layout stays.
+    float getSteadyDeviation() const;   // everything but the fire term
+    float getBaseDeviation() const;     // the weapon's minDev alone
+    float getFirePartDeviation() const; // the fire term alone, as it is now
+
 private:
     /* +0x2C */ int m_soldierRefCount;
     /* +0x30 */ float m_turnDeviation;
