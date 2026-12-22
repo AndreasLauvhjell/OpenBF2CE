@@ -1038,11 +1038,16 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
     D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
     to.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
     out.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
-    for (uint32_t i = 0; i < TableSize; ++i, to.ptr += viewStep_) {
+    // One CopyDescriptors call for the whole table (one destination range, TableSize single sources) instead of TableSize calls.
+    D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize];
+    UINT sourceSizes[TableSize];
+    for (uint32_t i = 0; i < TableSize; ++i) {
         D3D12Texture* t = static_cast<D3D12Texture*>(textures[i]);
-        device_->CopyDescriptorsSimple(1, to, t && t->view.ptr ? t->view : nullView_,
-                                       D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        sources[i] = t && t->view.ptr ? t->view : nullView_;
+        sourceSizes[i] = 1;
     }
+    const UINT destinationSize = TableSize;
+    device_->CopyDescriptors(1, &to, &destinationSize, TableSize, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     f.viewUsed += TableSize;
     return out;
 }

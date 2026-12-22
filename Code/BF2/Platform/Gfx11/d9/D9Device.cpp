@@ -1711,7 +1711,10 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
     }
     uint64_t data[2] = {};
     {
-        std::lock_guard<std::mutex> gpu(device->gpuMutex());   // the submit thread may be replaying the list that holds the query
+        // The submit thread may be replaying a list; the draw thread does not wait for it (it can be a whole chunk): the answer is
+        // "not ready" and the engine asks again. Without the submit thread the lock is never taken by anyone else.
+        std::unique_lock<std::mutex> gpu(device->gpuMutex(), std::try_to_lock);
+        if (!gpu.owns_lock()) return S_FALSE;
         if (!device->gpu().queryData(query, data, sizeof data, flush)) return S_FALSE;
     }
     if (out && size) {
