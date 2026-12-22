@@ -599,6 +599,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     uint32_t missing = 0;
     uint32_t extra[kStreams] = {};
     for (uint32_t s = 0; s < kStreams; ++s) converted_[s].clear();
+    d.elements.reserve(vs->inputs.size());   // one allocation instead of several growth steps
     for (const InputElement& input : vs->inputs) {
         const D3DVERTEXELEMENT9* element = nullptr;
         for (const D3DVERTEXELEMENT9& e : declaration->elements) {
