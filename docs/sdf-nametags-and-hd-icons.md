@@ -46,6 +46,20 @@ Bool values are 0 or 1.
 | `openbf2.hud.3d.nametag.laneScaleNear` / `laneScaleMid` / `laneScaleFar` | float | name scale per distance band |
 | `openbf2.hud.3d.nametag.laneHold` / `laneDwell` / `laneMargin` | float | how long a name keeps its lane, and the gap between names |
 
+### Switches for the mod's tag changes
+
+All four are 0/1, default 1 (the mod's look). 0 gives the retail behaviour.
+
+| Command | 1 (default) | 0 |
+| --- | --- | --- |
+| `openbf2.hud.3d.nametag.commanderYellow` | the friendly commander's tag, its name in the score list and its name in the squad list are yellow | retail colours. Chat is not covered: that is `openbf2.hud.chat.commanderOnlyYellow` (hud-extras branch) |
+| `openbf2.hud.3d.nametag.commanderFlashBlue` | a yellow tag flashes blue on radio and help calls | retail: flashes yellow, white if already yellow |
+| `openbf2.hud.3d.nametag.extraSquadIcons` | squads 7 to 9 have their own leader icons | retail ids (squad 7 shows the vehicle drop icon, 8 and 9 none) |
+| `openbf2.hud.3d.flag.heightFix` | the flag icon stands over the highest flag point; read again every 0.5 s | retail: pole height + 1 m, read once when the tag is made (applies to new tags, for example after a map change) |
+
+Always on, no switch: the rotated icon shape on screens that are not 4:3 and the Latin-1 character lookup
+are retail fixes (see [retail-fixes.md](retail-fixes.md)); the tags of more than 64 players are needed for such games.
+
 ### Icons and flags
 
 | Command | Meaning |
