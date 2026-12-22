@@ -1,12 +1,16 @@
-## Graphics maximizing (collection branch)
+## BF2CE collection: graphics maximizing
 
-`[CHOSEN, not recovered]` `ce/collection/graphics-maximizing-master` collects three branches so that graphics settings can be tried together. It is not a place for new code: fix things in the owning branch and merge again.
+`[CHOSEN, not recovered]` `ce/collection/graphics-maximizing-master` puts three graphics branches into one build, so that a strong PC can try all the distance and detail settings together. It is built on `bf2cebase-mt` (multithreading, DX9), which stands on kr4uzi `f8cd6928e`. It adds no code of its own except the merge fixes and one link: the lines `openbf2.shadows.*` and `openbf2.physics.*` in `openbf2-graphics.con` are passed to the console commands of the two other branches. Nothing here was built or run by the author. Tutorial: [graphics maximizing tutorial](docs/bf2ce/tutorial-graphics-maximizing.md).
 
-- `ce/feature/graphics-maximizing`: the `openbf2.gfx.*` multipliers (LOD, cull, terrain LOD, grass, overgrowth, anisotropy) and the file `mods/<mod>/settings/openbf2-graphics.con`. Sample: `docs/openbf2-graphics.con.example`. It stands alone and is the base of this branch.
-- `ce/improvement/vehicle-physics-distance` (commit e013f2c6): `openbf2.physics.vehicleDistanceScale`.
-- `experimental/ce/feature/dynamic-shadow-improvements` (fcdb26047): `openbf2.shadows.*`.
+### Features inside
 
-Each of the three keeps its own switches and defaults; this branch adds no code of its own except the merge fixes (see `META\notes\graphics\graphics-maximizing-commits.md`, section "Collection branch").
+**Graphics maximizing** (`ce/feature/graphics-maximizing`). Multipliers for anisotropic filtering, LOD, object, grass, overgrowth, light, decal, particle and road distances, terrain detail and tile size, and a minimum water quality. 1 is retail, 2 is twice. Master switch `openbf2.gfx.enabled 1` (default 0 = vanilla); every other switch is `openbf2.gfx.*`, set in `mods/<mod>/settings/openbf2-graphics.con`. Guide: [feature page](docs/bf2ce/graphics-maximizing.md).
+
+**Vehicle physics distance** (`ce/improvement/vehicle-physics-distance`, commit e013f2c6). Retail stops collision and friction for vehicles farther than about 25 m from the camera, so their wheels keep a frozen speed. `openbf2.physics.vehicleDistanceScale` multiplies that limit: 1 is retail, 0 is no limit. A higher value costs CPU; one machine measured about 118 fps at 25 m and 62 fps with no limit. Section below.
+
+**Dynamic shadow improvements** (`experimental/ce/feature/dynamic-shadow-improvements`, fcdb26047). Larger and steadier sun shadow maps, with an own-shadow stand-in for the first-person soldier. Switches `openbf2.shadows.mapSize` (default 4096, up to 16384), `.distance` (default 40 m), `.softness`, `.cropMode` and more. Section below.
+
+Not included on purpose: other shadow or physics experiments of those branches, and everything outside graphics.
 
 ## Dynamic shadow improvements (BF2CE branch)
 
@@ -41,6 +45,11 @@ Type the command in the client console. Without a value it reads the setting. Bo
 
 Values meant for a graphics menu are 0.5, 1, 2, 4 and 10. A build that loads
 `mods/<mod>/settings/openbf2-clientsettings.con` also takes the same line there.
+## BF2CE feature: graphics maximizing
+
+`[CHOSEN, not recovered]` This feature lets strong PCs draw farther and finer than retail. Every setting is a multiplier on the retail value: 1 is retail, 2 is twice as far. It covers anisotropic filtering up to 16, LOD, object, grass, overgrowth, light, decal, particle and road distances, terrain detail and tile size, and a minimum water quality. It is for players with spare power and is not retail friendly. It does not touch the level view distance or the video sliders. Master switch: `openbf2.gfx.enabled 1` (default 0 = vanilla). Settings live in their own file, `mods/<mod>/settings/openbf2-graphics.con`. Requires: `bf2cebase-mt`. Client only; not built or run yet.
+Guide: [graphics maximizing](docs/bf2ce/graphics-maximizing.md), [tutorial](docs/bf2ce/tutorial-graphics-maximizing.md), [content requirements](docs/bf2ce/content/graphics-maximizing/requirements.md).
+
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
