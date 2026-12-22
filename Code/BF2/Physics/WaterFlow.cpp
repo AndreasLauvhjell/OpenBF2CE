@@ -185,8 +185,16 @@ bool acceleration(Consumer c, float x, float z, float bodyVx, float bodyVz, floa
     if (!sampleAt(x, z, s))
         return false;
     const float k = (submerged > 1.0f ? 1.0f : submerged) * factor;
-    float ax = g_relax * k * (s.vx - bodyVx);
-    float az = g_relax * k * (s.vz - bodyVz);
+    // [CHOSEN] Stability at low tick rates: the explicit step has the factor 1 - dt * relax * k, which stays between
+    // 0 and 1 (no overshoot) while relax * k <= ticksPerSecond. relax (<= 4) times k (<= 4) is at most 16, so at 30 Hz
+    // and above the limit never applies and the numbers are exactly the old ones. The push is an acceleration, so
+    // it needs no other rate scaling (sim/tickrate-sim.py: same drift at 30, 60 and 120 Hz).
+    float rate = g_relax * k;
+    const float limit = static_cast<float>(water_time::ticksPerSecond());
+    if (rate > limit)
+        rate = limit;
+    float ax = rate * (s.vx - bodyVx);
+    float az = rate * (s.vz - bodyVz);
     const float a2 = ax * ax + az * az;
     if (a2 > g_maxAccel * g_maxAccel)
     {
