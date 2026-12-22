@@ -335,6 +335,10 @@ private:
     std::vector<std::unique_ptr<Job>> free_;
     std::thread submitThread_;
     bool submitStop_ = false, submitBusy_ = false, async_ = false;
+    // [CHOSEN, not recovered] Chunked hand-off (BF2_DX_CHUNK=<draws>, needs the submit thread, which it switches on): a list is
+    // sent to the submit thread every <draws> draws, so the replay runs while the draw thread records the rest of the frame.
+    // Off by default. A chunk ends at a draw boundary; the next chunk starts with a new pass (usePass sees no open pass).
+    uint32_t chunkDraws_ = 0, chunkCount_ = 0;
     HWND window_ = nullptr;
     D3DPRESENT_PARAMETERS parameters_ = {};
     Surface* backBuffer_ = nullptr;

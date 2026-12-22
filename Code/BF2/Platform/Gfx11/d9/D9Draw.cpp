@@ -581,6 +581,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (!linked) { ++perf.dropLink; return false; }
 
     // targets
+    if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty()) enqueue(false, 0);   // see chunkDraws_
     const bf2rhi::PassDesc pass = targetPass();
     const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);

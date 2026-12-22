@@ -350,7 +350,8 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
 {
     startSampler();
     parent_->AddRef();
-    async_ = std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
+    if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
+    async_ = chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
 }
 
@@ -416,12 +417,13 @@ void Device::enqueue(bool present, uint32_t interval)
     std::unique_ptr<Job> job;
     {
         std::unique_lock<std::mutex> lock(queueMutex_);
-        queueCv_.wait(lock, [this] { return queue_.size() < 2; });
+        queueCv_.wait(lock, [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); });
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
     if (!job) job.reset(new Job);
     job->list.swap(list_);
     list_.reset();
+    chunkCount_ = 0;
     job->present = present;
     job->interval = interval;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
