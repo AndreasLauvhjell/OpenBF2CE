@@ -66,6 +66,11 @@ rem Road draw distance. Roads draw out to the terrain LOD switch distance x 1.3,
 rem factor moves the roads on their own: 1 = vanilla (1.3), 2 = 2.6 x the switch distance. Live. Cost: GPU small (assumed). Default 1.
 openbf2.gfx.roadLodMult 1.5
 
+rem Minimum water quality. 0 = off (water follows the Terrain video option, vanilla). 1 = flat 2D water, 2 = 3D water, 3 = high-end
+rem 3D water. With the Terrain option on Low or Medium the water stays at this level. Live (the water shaders are set up again,
+rem which can hitch once). Cost: GPU, water pass only (assumed). Not tested with Terrain on Low (see the test list). Default 0.
+openbf2.gfx.waterQualityMin 3
+
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
 rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
 rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as

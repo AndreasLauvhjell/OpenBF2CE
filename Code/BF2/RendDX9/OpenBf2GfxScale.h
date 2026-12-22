@@ -60,6 +60,10 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize);
 // Decal pool size (retail 2048 records) for openbf2.gfx.decalPoolMult; the pool is built once, at construction.
 unsigned int decalPoolCount(unsigned int retailCount);
 
+// Water quality for openbf2.gfx.waterQualityMin: the Terrain video option (1-3) raised to the floor. Floor 0 (default) returns the
+// option unchanged.
+int waterQuality(int menuQuality);
+
 // Overgrowth outer distance for openbf2.gfx.overgrowthDistMult, applied once when the level's overgrowth loads. Raises the
 // view distance (the outer limit), lowers closeDistPercentage by the same factor so the near reach stays, and keeps the cell
 // size below the map extent. Multiplier 1 changes nothing.

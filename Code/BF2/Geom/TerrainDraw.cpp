@@ -258,7 +258,7 @@ bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end
     end.clear();
     // These frames create device objects or reload effects: left to the draw.
     const bool rereadQuality = m_waterQuality == -1 || (m_waterQuality == m_waterQualityApplied && !terrainWaterQualityLatched());
-    const int waterQuality = rereadQuality ? dx9rend::rendererGetVideoOptions()->getQuality(0) : m_waterQuality;
+    const int waterQuality = rereadQuality ? ::dice::hfe::dx9rend::gfx::waterQuality(dx9rend::rendererGetVideoOptions()->getQuality(0)) : m_waterQuality;   // [CHOSEN] waterQualityMin
     if (waterQuality != m_waterQualityApplied
         || (!m_lowQuality && !dx9rend::effectHasTechnique(m_effect, terrainTechniqueName(true)))
         || (m_flag35A && !m_waterGridGeometry && !(m_waterDistantTechnique && *m_waterDistantTechnique->shaderVersion() == 1)))
@@ -309,7 +309,7 @@ void Terrain::updateWaterConstants()
             terrainWaterQualityLatched() = 0;
     }
     if (read)
-        m_waterQuality = dx9rend::rendererGetVideoOptions()->getQuality(0);   // base +0x74, then +0x04
+        m_waterQuality = ::dice::hfe::dx9rend::gfx::waterQuality(dx9rend::rendererGetVideoOptions()->getQuality(0));   // base +0x74, then +0x04; [CHOSEN] waterQualityMin
     if (m_waterQuality != m_waterQualityApplied)
     {
         setupWater();                                                     // vslot +0xD4

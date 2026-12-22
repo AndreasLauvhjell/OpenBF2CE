@@ -35,6 +35,7 @@ namespace dice {
 namespace hfe {
 
 namespace geom {
+void terrainGfxWaterQualityChanged();                              // Geom/TerrainCullerConsole.cpp
 bool roadCompiledRendererGfxGetLodDistanceModifier(float& out);    // Geom/RoadCompiledRenderer.cpp
 bool roadCompiledRendererGfxSetLodDistanceModifier(float value);
 extern IBase* g_RoadCompiledRenderer;
@@ -70,6 +71,7 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    int waterQualityMin;
     float roadLodMult;
     float occlusionPlanesMult;
     float overgrowthDistMult;
@@ -81,7 +83,7 @@ struct Settings
     float decalLifeMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0 };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -150,6 +152,7 @@ void applyTracked(Track& t, float& cur, float mult)
 }
 
 Track tLight, tPlanes, tRoad;
+int g_waterMinApplied = 0;       // the water quality floor the terrain last read
 const float kOvergrowthDistCap = 4.0f;   // cells grow with the distance; instances per cell grow with the area
 float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
 #if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
@@ -214,6 +217,7 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "overgrowthDistMult") { s.overgrowthDistMult = clampMult(f, "overgrowthDistMult"); return true; }
     if (name == "occlusionPlanesMult") { s.occlusionPlanesMult = clampMult(f, "occlusionPlanesMult"); return true; }
     if (name == "roadLodMult") { s.roadLodMult = clampMult(f, "roadLodMult"); return true; }
+    if (name == "waterQualityMin") { s.waterQualityMin = std::min(std::max(static_cast<int>(d), 0), 3); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -234,6 +238,7 @@ void logSettings(const char* why)
     gfxLog("[gfx] %s: overgrowthDistMult=%g", why, g_set.overgrowthDistMult);
     gfxLog("[gfx] %s: occlusionPlanesMult=%g", why, g_set.occlusionPlanesMult);
     gfxLog("[gfx] %s: roadLodMult=%g", why, g_set.roadLodMult);
+    gfxLog("[gfx] %s: waterQualityMin=%d", why, g_set.waterQualityMin);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -387,6 +392,17 @@ void applyAll()
     if (eff(g_set.particleDistMult) != g_particleDistApplied || eff(g_set.particleLodMult) != g_particleLodApplied)
         ::dice::hfe::geom::particleSystemGfxReapply();      // calls particleProfileAdjust, which records the values
 
+    // Water quality floor: the terrain reads it through waterQuality() when it (re)reads video option 0. A live change makes it
+    // read again; the water shaders are set up again like after a menu change.
+    {
+        const int want = g_set.enabled ? g_set.waterQualityMin : 0;
+        if (want != g_waterMinApplied)
+        {
+            g_waterMinApplied = want;
+            ::dice::hfe::geom::terrainGfxWaterQualityChanged();
+        }
+    }
+
     // Roads: draw distance = terrain LOD switch distance x this factor (vanilla 1.3). terrainLodMult already moves the road with
     // the terrain; this one moves the road on its own.
     {
@@ -539,6 +555,14 @@ void overgrowthLoadAdjust(float& viewDistance, float& closeDistPercentage, float
     s_lastOut = want;
 }
 
+int waterQuality(int menuQuality)
+{
+    ensureLoaded();
+    const int floorQuality = g_set.enabled ? g_set.waterQualityMin : 0;
+    g_waterMinApplied = floorQuality;
+    return (floorQuality > menuQuality) ? floorQuality : menuQuality;
+}
+
 unsigned int decalPoolCount(unsigned int retailCount)
 {
     readFile();                              // the manager is built before the level load events
@@ -612,6 +636,7 @@ GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
 GFX_FLOAT_SETTER(setOvergrowthDist, overgrowthDistMult, "overgrowthDistMult")
 GFX_FLOAT_SETTER(setOcclusion, occlusionPlanesMult, "occlusionPlanesMult")
 GFX_FLOAT_SETTER(setRoadLod, roadLodMult, "roadLodMult")
+void setWaterMin(int v) { g_set.waterQualityMin = std::min(std::max(v, 0), 3); logSettings("console waterQualityMin"); reapply(); }
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -640,6 +665,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleLodMult", float, true, g_set.particle
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthDistMult", float, true, g_set.overgrowthDistMult, setOvergrowthDist, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.occlusionPlanesMult", float, true, g_set.occlusionPlanesMult, setOcclusion, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.roadLodMult", float, true, g_set.roadLodMult, setRoadLod, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.waterQualityMin", int, true, g_set.waterQualityMin, setWaterMin, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace
