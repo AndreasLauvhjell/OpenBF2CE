@@ -657,6 +657,28 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### Zoomed weapon spring weight stays within range
+
+- **Retail:** `Soldier::updateFirstPersonAnimations` weighs the zoomed weapon spring against the hip spring
+  with `1 - (fov - zoomFov) / (cameraFov - zoomFov)` (`BF2.exe` `0x61D8A0`: player `getFov`, camera
+  `getActiveFOV`, weapon `getZoomFactor(1)`; Linux ia-32 `0x081B3D40`, read in the same shape). `zoomFov`
+  is the weapon's `addZoomFactor`. There is no range test and no zero test, and the spring only runs while
+  `fov < cameraFov`. The weight is meant to run 0 to 1. An `addZoomFactor` equal to the hip FOV never
+  passes the `fov < cameraFov` test, so such a weapon gets no zoomed spring at all. An `addZoomFactor`
+  just below the hip FOV makes the divisor nearly 0 and the weight huge as soon as the FOV drops below
+  it (a sway or hold-breath zoom that takes the FOV below `zoomFov`: aim 1.099, hold 1.0 and hip 1.1 give
+  100; the weapon moves about 100 times too far, vanishes and slides back). Stock content does not reach
+  this (its aim factors are 0.2 to 0.85); mod data can.
+- **OpenBF2:** an aim factor within 0.05 rad of the hip FOV is no view change: the weight is 1 while the
+  weapon is aimed, so an iron sight with `addZoomFactor 1.1` gets the zoomed spring. Every other weight is
+  clamped to 0..2, so ordinary data (aim 0.9 and FOV 0.85 gives 1.25) is unchanged.
+  `openbf2.zoom.safeSpring 0` gives the retail formula back (client console, live, default 1).
+- **Applies to:** Windows client and Windows dedicated server builds (a local view effect of the player's
+  own weapon). The Linux dedicated server keeps the shipped arithmetic.
+- **Source:** `Code/BF2/Animation/BoneAnimation/ZoomSpringGuard.h`,
+  `Code/BF2/Game/Objects/Game/SoldierAnimation.cpp`, `Code/BF2/Game/Main/OpenBF2ZoomConsole.cpp`,
+  `Code/BF2/Core/ModuleRegistry.cpp`; guide: [zoom-spring-guard.md](zoom-spring-guard.md)
+
 ## Client and server
 
 ### Unset rope awake time is zero

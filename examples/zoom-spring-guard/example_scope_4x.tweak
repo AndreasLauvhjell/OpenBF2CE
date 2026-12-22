@@ -1,0 +1,9 @@
+rem ADDED AS EXAMPLE by the zoom-spring-guard branch, not part of retail data.
+rem Zoom component lines of a 4x scope: addZoomFactor = 1.0 / 4 = 0.25 (an absolute vertical FOV in radians).
+rem The weight of the zoomed spring stays between 0 and 1 for this value, so the guard leaves it unchanged.
+rem See the table in docs/zoom-spring-guard.md for 1.6x to 12x.
+ObjectTemplate.createComponent DefaultZoomComp
+ObjectTemplate.zoom.zoomDelay 0.08
+ObjectTemplate.zoom.zoomLod 1
+ObjectTemplate.zoom.addZoomFactor 0
+ObjectTemplate.zoom.addZoomFactor 0.25

@@ -1,0 +1,9 @@
+rem ADDED AS EXAMPLE by the zoom-spring-guard branch, not part of retail data.
+rem Zoom component lines of an iron sight or red dot: the aimed view equals the hip FOV (1.1), so aiming does
+rem not zoom. Retail never runs the zoomed weapon spring for this value; the guard does
+rem (docs/zoom-spring-guard.md). These lines sit inside the weapon's own .tweak, next to its other components.
+ObjectTemplate.createComponent DefaultZoomComp
+ObjectTemplate.zoom.zoomDelay 0.08
+ObjectTemplate.zoom.zoomLod 1
+ObjectTemplate.zoom.addZoomFactor 0
+ObjectTemplate.zoom.addZoomFactor 1.1
