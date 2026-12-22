@@ -1132,6 +1132,22 @@ renddx9abi::HostStream* raOpen(const std::string& path, int mode, int access)
                                           static_cast<renddx9abi::HostFileAccess>(access), 0);
 }
 
+// [CHOSEN, not recovered] The ONE place that names the compiled-effect cache folder: @HOME@/mods/<dx9|dx11|dx12>/<bf2|xpack>/cache/
+// (before: @HOME@/mods/<bf2|xpack>/cache/). One folder per renderer chosen at start, so a switch of renderer does not rebuild the cache and the
+// renderers never read each other's files. Old folders are left as they are. A shader edition (2005 ... 2026) is added here.
+std::string raEffectCacheFolder(const std::string& modPath)
+{
+    std::string name = modPath;                       // "mods/bf2" or "mods/xpack"
+    if (name.compare(0, 5, "mods/") == 0)
+        name.erase(0, 5);
+    std::string folder("@HOME@/mods/");
+    folder += ::bf2gfx11::rendererName();
+    folder += "/";
+    folder += name;
+    folder += "/cache/";
+    return folder;
+}
+
 // Returns the basename without its final extension, accepting either path separator.
 void raCacheStem(std::string& out, const std::string& in)
 {
@@ -1927,9 +1943,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     // Retail BF2.exe expands @HOME@ to SHGetFolderPathW(CSIDL_PERSONAL) + "\Battlefield 2" (PE
     // 0x6C5A80), so Windows writes Documents\Battlefield 2\mods\bf2\cache\. The macOS client data
     // directory stands in for that folder (docs/macos-write-paths.md).
-    std::string cachePath("@HOME@/");
-    cachePath += modPath;
-    cachePath += "/cache/";
+    std::string cachePath = raEffectCacheFolder(modPath);
     {
         char suffix[64];
         ::sprintf_s(suffix, "_%d_%d", 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q

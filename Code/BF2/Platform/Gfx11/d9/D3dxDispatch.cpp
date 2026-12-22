@@ -36,6 +36,11 @@ bool active()
     return on;
 }
 
+const char* rendererName()
+{
+    return !active() ? "dx9" : (wantsD3D12() ? "dx12" : "dx11");
+}
+
 IDirect3D9* createDirect3D(unsigned sdkVersion)
 {
     if (active()) {
@@ -46,7 +51,7 @@ IDirect3D9* createDirect3D(unsigned sdkVersion)
         const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
         if (length && length < sizeof path) {
             std::string folder(path, length);
-            setShaderCache(folder.substr(0, folder.find_last_of("\\/")) + "\\dx11-shader-cache");
+            setShaderCache(folder.substr(0, folder.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache");   // dx11-shader-cache or dx12-shader-cache: one per renderer
         }
         return bf2d9::createDirect3D9(environmentSet(d3d12 ? "BF2_GFX_DX12_DEBUG" : "BF2_GFX_DX11_DEBUG"), d3d12,
                                       d3d12 && environmentSet("BF2_GFX_DX12_GBV"));
