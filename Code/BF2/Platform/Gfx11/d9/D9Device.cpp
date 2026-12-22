@@ -354,7 +354,9 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     parent_->AddRef();
     // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP=1: vs_1_x/vs_2_x colour outputs are clamped before interpolation, as Direct3D 9 does
     // (see FxBuild.cpp shaderJob). Off by default: the default look must stay as measured against D3D9 until this is compared.
-    if (std::getenv("BF2_DX_VSCOLORCLAMP")) bf2fx::setVertexColorClamp(true);
+    // Default ON since 2026-12-22 (D3D9 rule: oD0/oD1 of vs_1_x/vs_2_x are saturated before interpolation; an unclamped sum of sun and ambient above 1 makes
+    // leaves too bright). BF2_DX_NOCOLORCLAMP=1 turns it off; the old BF2_DX_VSCOLORCLAMP=1 still forces it on.
+    bf2fx::setVertexColorClamp(std::getenv("BF2_DX_NOCOLORCLAMP") == nullptr || std::getenv("BF2_DX_VSCOLORCLAMP") != nullptr);
     bf2fx::setVertexFogClamp(std::getenv("BF2_DX_NOFOGCLAMP") == nullptr);   // D3D9 clamps oFog to 0..1 before interpolation
     elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
