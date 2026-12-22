@@ -71,7 +71,6 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
-    int waterQualityMin;
     float roadLodMult;
     float occlusionPlanesMult;
     float overgrowthDistMult;
@@ -81,9 +80,21 @@ struct Settings
     float decalPoolMult;
     float decalDistMult;
     float decalLifeMult;
+    int   waterQualityMin;   // 0 = off, 1..3 = floor for the water quality
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0 };
+const Settings kDefaults = {
+    false, 0,
+    1.0f, 1.0f, 1.0f, 1.0f,          // lodMult, Static, Vehicle, Soldier
+    1.0f, 1.0f, 1.0f,                // cullMult, clutterMult, pcoCullMult
+    1.0f,                            // terrainLodMult
+    1.0f, 1.0f,                      // grassMult, grassMaxMult
+    1.0f,                            // overgrowthMult
+    1.0f,                            // lightCullMult
+    1.0f, 1.0f,                      // terrainTileNearMult, terrainTileFarMult
+    1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,   // roadLod, occlusionPlanes, overgrowthDist, particleLod/Pool/Dist, decalPool/Dist/Life
+    0                                // waterQualityMin
+};
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
