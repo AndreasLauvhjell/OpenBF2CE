@@ -131,6 +131,7 @@ private:
     bool m_holding;
     bool m_keyLatch;         // a hold that ran out needs the key up before the next one
     float m_poseScale;
+    float m_deviationAmp;    // size from the visible deviation, eased, degrees; 0 without it
     float m_bipodScale;      // eases toward deployedBipodScale while the weapon is bipod-deployed
     float m_offsetX;         // where the sway has moved the view, in degrees
     float m_offsetY;
