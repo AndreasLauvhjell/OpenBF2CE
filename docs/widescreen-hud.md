@@ -33,6 +33,13 @@ inside the block and get black bars around their frame; a frame that is not the
 retail 1024×1024 picture at the origin gets no bars. The screen clips both, so
 every aspect ratio uses the same values.
 
+The commander screen stays the centred 800×600 block. `OpenBF2CommanderBars` adds
+black bars around it, shown with the screen (`CommanderShow`) and appended last to
+`IngameHud` so they also cover HUD parts at the edges: left and right bars on a
+wider canvas (16:9, 21:9, 32:9), top and bottom bars on a taller one (16:10). The
+top and bottom bars reach 2 units past each side and the top bar 1 unit down, so no
+strip of the world shows at their ends or above the screen. 4:3 gets no bars.
+
 The gas mask and night vision overlays are not HUD nodes: the renderer draws
 their texture over the finished scene (`drawPostProduction`). Retail stretches it
 over the whole screen. Here it is drawn in a centred area of the shape given by

@@ -5,7 +5,7 @@ than vanilla `bf2` get an unstretched HUD on a canvas that follows the window. H
 retail 800x600 scripts are anchored to the screen edges. At 1440p and 4K every HUD unit covers a
 whole number of pixels. The crosshair, pointer bounds, minimap, hit rectangles and lock-marker labels
 follow the canvas. The flash bang white-out covers the whole screen, and black bars surround the
-vehicle TV and laser screens. Vanilla `bf2` keeps kr4uzi's [widescreen HUD](docs/widescreen-hud.md). The canvas
+vehicle TV and laser screens and around the commander screen. Vanilla `bf2` keeps kr4uzi's [widescreen HUD](docs/widescreen-hud.md). The canvas
 is Windows only, and its size is fixed once the HUD has been built. The gas mask and night vision
 overlays are no longer stretched across wide screens (they are drawn in a centred 4:3 area), and chat
 and kill lines are longer.
