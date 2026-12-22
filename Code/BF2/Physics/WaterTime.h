@@ -34,6 +34,13 @@ void  setGustPeriod(float seconds);        // clamped to 1..120
 unsigned int tick();
 double       now();
 
+// Simulation rate (ticks per second) used for the clock and the gust lattice. Default: the rate this build
+// already used before (30 on this base, today's behaviour unchanged). A tick-rate source calls
+// setTicksPerSecond(rate) once where the rate is decided, on the server and on every client from the same shared
+// value; 0 restores the default. Clamped to 1..1000.
+int  ticksPerSecond();
+void setTicksPerSecond(int ticksPerSecond);
+
 // Factor on the wind speed for a tick: 1 + amplitude * (2 * noise - 1), noise in 0..1 (smooth, two octaves:
 // the period and one third of it). Returns 1 when gusts are off. Never below 0.
 float gustFactorAtTick(unsigned int tick, int ticksPerSecond);

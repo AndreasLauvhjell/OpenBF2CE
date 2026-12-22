@@ -59,6 +59,17 @@ void  setGustPeriod(float seconds) { g_period = clampf(seconds, 1.0f, 120.0f); }
 
 // [CHOSEN, not recovered] This base simulates at a fixed 30 ticks per second (the drag code uses 1/30 and 30.0f).
 const int kTicksPerSecond = 30;
+int g_ticksPerSecond = 0;                  // 0 = the default above
+
+int ticksPerSecond()
+{
+    return g_ticksPerSecond > 0 ? g_ticksPerSecond : kTicksPerSecond;
+}
+
+void setTicksPerSecond(int ticksPerSecond)
+{
+    g_ticksPerSecond = ticksPerSecond <= 0 ? 0 : (ticksPerSecond > 1000 ? 1000 : ticksPerSecond);
+}
 
 unsigned int tick()
 {
@@ -67,7 +78,7 @@ unsigned int tick()
 
 double now()
 {
-    return static_cast<double>(tick()) / static_cast<double>(kTicksPerSecond);
+    return static_cast<double>(tick()) / static_cast<double>(ticksPerSecond());
 }
 
 float gustFactorAtTick(unsigned int tickValue, int ticksPerSecond)
@@ -86,7 +97,7 @@ float gustFactorAtTick(unsigned int tickValue, int ticksPerSecond)
 
 float gustFactor()
 {
-    return gustFactorAtTick(tick(), kTicksPerSecond);
+    return gustFactorAtTick(tick(), ticksPerSecond());
 }
 
 } // namespace water_time
