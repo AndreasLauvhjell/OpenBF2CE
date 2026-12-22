@@ -59,10 +59,10 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 
 | Switch | Default | Meaning |
 |---|---|---|
-| `experimental` | 0 | Master for `snap`, `lock`, `duck`, `turnRedeploy`. |
+| `experimental` | 1 | Master for `snap`, `lock`, `duck`, `turnRedeploy`. |
 | `snap` | 1 | Under `experimental`: the eye moves up or down so the foot sits on the support. |
 | `snapMax` | 0.15 | Largest `snap`, metres. |
-| `lock` | 1 | Under `experimental`: deployed, the move keys do nothing. |
+| `lock` | 0 | Under `experimental`: deployed, the move keys do nothing. |
 | `duck` | 1 | Under `experimental`: crouch while deployed standing ducks behind cover. |
 | `turnRedeploy` | 1 | Under `experimental`: prone, turning past the arc lifts the bipod and it goes down when the view stops. |
 | `sillSnap` | 1 | The foot goes to the near edge of the support. Not under `experimental`. |
