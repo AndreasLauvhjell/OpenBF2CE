@@ -11,6 +11,12 @@ It is just a collection of stuff that I am dabbling with when it comes to the Op
 > not been compiled or played since. This README and the [tutorial](docs/bf2ce-tutorial.md) will be updated once the branch
 > has passed build and test.
 
+> **This branch is `all/bf2ce-experimental`: NOT BUILT, NOT TESTED.** It is `all/bf2ce-core` plus the experimental features of a long personal test build
+> (weapon handling, bipod, ragdoll, name tags, kill feed, minimap bake, shadows and more). Read the
+> [experimental feature list](docs/bf2ce-experimental.md), the [experimental tutorial](docs/bf2ce/tutorial-experimental.md) and the
+> [console command reference](docs/bf2ce/experimental-console-reference.md). **All test logs are off by default**; set `BF2_LOG_ALL=1` or type
+> `openbf2.debug.log 1` to turn them on. Not included: the modern menu, `bf2ce-weapon-handling`, Maximizing / max players / real water.
+
 ## What BF2CE is
 
 Main branch of the original repository is the original OpenBF2 project. This branch (`all/bf2ce-core`) is BF2CE: the branch I use to
