@@ -63,6 +63,7 @@ struct BlendState {
     Blend src = Blend::One, dst = Blend::Zero, srcAlpha = Blend::One, dstAlpha = Blend::Zero;
     BlendOp op = BlendOp::Add, opAlpha = BlendOp::Add;
     uint8_t writeMask[4] = { 0xF, 0xF, 0xF, 0xF }; // bit 0 red .. bit 3 alpha, per render target
+    bool alphaToCoverage = false;                  // coverage from the pixel shader's alpha (only meaningful on a multisampled target)
 };
 struct SamplerState {
     Filter min = Filter::Point, mag = Filter::Point, mip = Filter::Point;
@@ -122,10 +123,12 @@ struct PipelineDesc {
     // formats of the pass the pipeline draws into
     Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
     Format depthFormat = Format::Unknown;
+    uint32_t samples = 1;             // sample count of the pass the pipeline draws into
 };
 struct Pipeline : Object {
     Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
     Format depthFormat = Format::Unknown;
+    uint32_t samples = 1;
     ShaderBindings vertexBindings, pixelBindings;
 };
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };

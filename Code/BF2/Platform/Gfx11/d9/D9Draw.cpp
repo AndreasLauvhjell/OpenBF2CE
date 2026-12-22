@@ -684,7 +684,18 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     for (uint32_t i = 0; i < pass.colorCount; ++i)
         if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
+    // Transparency AA (alpha to coverage): the engine turns it on with a vendor render state, D3DRS_ADAPTIVETESS_Y = 'ATOC' (NVIDIA) or
+    // D3DRS_POINTSIZE = 'A2M1' (AMD), only while the target is multisampled. Named policy, BF2_DX_A2C=0 disables.
+    {
+        static const bool a2cOff = [] { const char* v = std::getenv("BF2_DX_A2C"); return v && v[0] == '0' && !v[1]; }();
+        const bool multisampled = pass.colorCount && pass.color[0].texture && pass.color[0].texture->samples > 1;
+        if (multisampled && !a2cOff &&
+            (rs[D3DRS_ADAPTIVETESS_Y] == 0x434F5441u /* 'ATOC' */ || rs[D3DRS_POINTSIZE] == 0x314D3241u /* 'A2M1' */))
+            d.blend.alphaToCoverage = true;
+    }
     if (depth) d.depthFormat = depth->format;
+    if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
+    else if (depth) d.samples = depth->samples;
     const unsigned long long pipelineStart = perfNow();
     static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
     if (noPipeCache) pipelines_.clear();

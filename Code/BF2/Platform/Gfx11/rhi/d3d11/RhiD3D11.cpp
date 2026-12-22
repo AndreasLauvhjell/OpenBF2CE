@@ -426,6 +426,7 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     };
     D3D11_BLEND_DESC b = {};
     b.IndependentBlendEnable = TRUE;
+    b.AlphaToCoverageEnable = desc.blend.alphaToCoverage;
     for (uint32_t i = 0; i < 8; ++i) {
         D3D11_RENDER_TARGET_BLEND_DESC& t = b.RenderTarget[i];
         t.BlendEnable = desc.blend.enable;

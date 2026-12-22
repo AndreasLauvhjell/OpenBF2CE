@@ -59,6 +59,8 @@ std::string PipelineCache::key(const PipelineDesc& d)
     add(key, d.blend.writeMask);
     add(key, d.colorFormats);
     add(key, d.depthFormat);
+    add(key, d.samples);
+    add(key, d.blend.alphaToCoverage);
     return key;
 }
 

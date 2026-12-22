@@ -699,18 +699,46 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     Surface* from = static_cast<Surface*>(source);
     Surface* to = static_cast<Surface*>(destination);
     if (!from || !to || !from->image->texture || !to->image->texture) return D3DERR_INVALIDCALL;
-    const Level& a = from->image->at(from->face, from->level);
+    // A multisampled source is resolved first: whole and same-size copies go straight to the resolve in copyTexture,
+    // anything else (sub-rectangle, scaling) resolves to a temporary single-sample image that then acts as the source.
+    ImageRef sourceImage = from->image;
+    uint32_t sourceFace = from->face, sourceLevel = from->level;
+    {
+        const Level& m = from->image->at(from->face, from->level);
+        if (from->image->texture->samples > 1) {
+            const bool whole = (!fromRect || (fromRect->left == 0 && fromRect->top == 0 &&
+                                              fromRect->right == static_cast<LONG>(m.width) && fromRect->bottom == static_cast<LONG>(m.height))) &&
+                               (!toRect || (toRect->left == 0 && toRect->top == 0 &&
+                                            toRect->right == static_cast<LONG>(to->image->at(to->face, to->level).width) &&
+                                            toRect->bottom == static_cast<LONG>(to->image->at(to->face, to->level).height)));
+            const bool direct = whole && m.width == to->image->at(to->face, to->level).width &&
+                                m.height == to->image->at(to->face, to->level).height &&
+                                from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 &&
+                                !(from->image->usage & D3DUSAGE_DEPTHSTENCIL);
+            if (!direct) {
+                if (from->image->usage & D3DUSAGE_DEPTHSTENCIL) { log("StretchRect: partial copy from a multisampled depth surface is not supported"); return D3DERR_INVALIDCALL; }
+                ImageRef temp = createImage(m.width, m.height, 1, 1, 1, D3DUSAGE_RENDERTARGET, from->image->d3dFormat, D3DPOOL_DEFAULT);
+                if (!temp || !temp->texture) return D3DERR_INVALIDCALL;
+                bf2rhi::Region all;
+                list_.copyTexture(temp->texture, all, from->image->texture, all);
+                sourceImage = temp;
+                sourceFace = 0;
+                sourceLevel = 0;
+            }
+        }
+    }
+    const Level& a = sourceImage->at(sourceFace, sourceLevel);
     const Level& b = to->image->at(to->face, to->level);
     RECT r = { 0, 0, static_cast<LONG>(a.width), static_cast<LONG>(a.height) };
     RECT w = { 0, 0, static_cast<LONG>(b.width), static_cast<LONG>(b.height) };
     if (fromRect) r = *fromRect;
     if (toRect) w = *toRect;
     const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
-    const bool depth = (from->image->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
-    if (sameSize && from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
+    const bool depth = (sourceImage->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
+    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
         bf2rhi::Region src, dst;
-        src.face = from->face;
-        src.level = from->level;
+        src.face = sourceFace;
+        src.level = sourceLevel;
         dst.face = to->face;
         dst.level = to->level;
         if (!depth) { // a depth image can only be copied whole
@@ -721,18 +749,14 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
             dst.x = w.left;
             dst.y = w.top;
         }
-        list_.copyTexture(to->image->texture, dst, from->image->texture, src);
+        list_.copyTexture(to->image->texture, dst, sourceImage->texture, src);
         return D3D_OK;
-    }
-    if (from->image->texture->samples > 1) { // a scaled copy out of a multisampled image needs a resolve first (not implemented: fail visibly)
-        log("StretchRect: scaled copy from a multisampled surface is not supported");
-        return D3DERR_INVALIDCALL;
     }
     Target target;
     target.image = to->image;
     target.face = to->face;
     target.level = to->level;
-    return blit(from->image, from->face * from->image->levels + from->level, r, target, w, filter == D3DTEXF_LINEAR)
+    return blit(sourceImage, sourceFace * sourceImage->levels + sourceLevel, r, target, w, filter == D3DTEXF_LINEAR)
                ? D3D_OK : D3DERR_INVALIDCALL;
 }
 

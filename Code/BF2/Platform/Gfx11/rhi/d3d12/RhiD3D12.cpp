@@ -256,6 +256,17 @@ public:
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     SamplerRef createSampler(const SamplerState& state) override;
     uint64_t frameNumber() const override { return frameNumber_; }
+    uint32_t supportedSamples(Format format, uint32_t requested) override
+    {
+        const FormatInfo f = formatInfo(format);
+        for (uint32_t n = std::min<uint32_t>(requested, 8); n > 1; --n) {
+            D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS q = {};
+            q.Format = f.view;
+            q.SampleCount = n;
+            if (SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &q, sizeof q)) && q.NumQualityLevels > 0) return n;
+        }
+        return 1;
+    }
     void submit(const CommandList& list) override;
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
@@ -770,6 +781,9 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     out->format = desc.format;
     out->cube = desc.cube;
     out->usage = desc.usage;
+    const uint32_t samples = (desc.samples > 1 && desc.depth <= 1 && !desc.cube && desc.levels == 1 &&
+                              (desc.usage & (UsageRenderTarget | UsageDepthStencil))) ? desc.samples : 1;
+    out->samples = samples;
     const bool volume = desc.depth > 1;
     const uint32_t faces = desc.cube ? 6 : 1;
     D3D12_RESOURCE_DESC d = {};
@@ -779,7 +793,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     d.DepthOrArraySize = static_cast<UINT16>(volume ? desc.depth : faces);
     d.MipLevels = static_cast<UINT16>(desc.levels);
     d.Format = f.resource;
-    d.SampleDesc.Count = 1;
+    d.SampleDesc.Count = samples;
     if (desc.usage & UsageRenderTarget) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture");
@@ -790,7 +804,9 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
     v.Format = f.view;
     v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    if (volume) {
+    if (samples > 1) {
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMS; // not read by our shaders; the slot only has to hold a valid view
+    } else if (volume) {
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
         v.Texture3D.MipLevels = desc.levels;
     } else if (desc.cube) {
@@ -812,6 +828,8 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
                     r.Texture2DArray.MipSlice = level;
                     r.Texture2DArray.FirstArraySlice = face;
                     r.Texture2DArray.ArraySize = 1;
+                } else if (samples > 1) {
+                    r.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DMS;
                 } else {
                     r.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
                     r.Texture2D.MipSlice = level;
@@ -828,6 +846,8 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
                     s.Texture2DArray.MipSlice = level;
                     s.Texture2DArray.FirstArraySlice = face;
                     s.Texture2DArray.ArraySize = 1;
+                } else if (samples > 1) {
+                    s.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMS;
                 } else {
                     s.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
                     s.Texture2D.MipSlice = level;
@@ -863,6 +883,7 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     if (pixel) out->pixelBindings = pixel->bindings;
     std::memcpy(out->colorFormats, desc.colorFormats, sizeof out->colorFormats);
     out->depthFormat = desc.depthFormat;
+    out->samples = std::max(1u, desc.samples);
     out->scissor = desc.raster.scissor;
 
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p = {};
@@ -927,7 +948,9 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
         t.RenderTargetWriteMask = desc.blend.writeMask[i < MaxTargets ? i : 0];
     }
     p.SampleMask = 0xFFFFFFFFu;
-    p.SampleDesc.Count = 1;
+    p.SampleDesc.Count = std::max(1u, desc.samples);
+    p.BlendState.AlphaToCoverageEnable = desc.blend.alphaToCoverage;
+    p.RasterizerState.MultisampleEnable = TRUE;
 
     switch (desc.topology) {
     case Topology::PointList: out->topology = D3D_PRIMITIVE_TOPOLOGY_POINTLIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT; break;
@@ -1408,6 +1431,20 @@ struct Replayer final : CommandSink {
         const UINT all = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         const UINT inSub = subresource(*in, from.face, from.level), outSub = subresource(*out, to.face, to.level);
         if (out == in && (inSub == outSub || depthCopy)) return;
+        if (in->samples > 1) { // multisampled source: resolve the whole surface into an equal-sized single-sample target
+            if (out->samples != 1 || from.width || out->width != in->width || out->height != in->height || depthCopy ||
+                out->format != in->format) {
+                device.check(E_INVALIDARG, "copyTexture from a multisampled texture needs a whole, equal-sized, same-format, single-sample target");
+                return;
+            }
+            device.barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
+            device.barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
+            c->ResolveSubresource(out->resource.Get(), outSub, in->resource.Get(), inSub, formatInfo(in->format).view);
+            device.barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
+            device.barrier(out->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, out->rest, outSub);
+            return;
+        }
+        if (out->samples > 1) return; // into a multisampled target: not supported
         device.barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_COPY_SOURCE, depthCopy ? all : inSub);
         device.barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_COPY_DEST, depthCopy ? all : outSub);
         for (UINT plane = 0; plane < planes; ++plane) {
@@ -1558,6 +1595,22 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
     auto t = std::static_pointer_cast<D3D12Texture>(texture);
     if (!t || t->depth > 1) return false;
     ID3D12Resource* source = t->swap ? t->buffers[chain_->GetCurrentBackBufferIndex()].Get() : t->resource.Get();
+    D3D12_RESOURCE_STATES sourceRest = t->rest;
+    ComPtr<ID3D12Resource> resolved;
+    if (t->samples > 1) { // resolve into a single-sample copy first
+        D3D12_RESOURCE_DESC rd = t->resource->GetDesc();
+        rd.SampleDesc.Count = 1;
+        rd.Flags = D3D12_RESOURCE_FLAG_NONE;
+        resolved = committed(D3D12_HEAP_TYPE_DEFAULT, rd, D3D12_RESOURCE_STATE_RESOLVE_DEST, "resolve for readback");
+        if (!resolved) return false;
+        open();
+        barrier(source, t->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
+        list_->ResolveSubresource(resolved.Get(), 0, source, 0, formatInfo(t->format).view);
+        barrier(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, t->rest, 0);
+        barrier(resolved.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
+        source = resolved.Get();
+        sourceRest = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    }
     const FormatInfo f = formatInfo(t->format);
     const uint32_t width = std::max(1u, t->width >> level), height = std::max(1u, t->height >> level);
     const uint32_t columns = f.block ? (width + 3) / 4 : width, rows = f.block ? (height + 3) / 4 : height;
@@ -1580,9 +1633,9 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
     from.pResource = source;
     from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     from.SubresourceIndex = sub;
-    barrier(source, t->rest, D3D12_RESOURCE_STATE_COPY_SOURCE, sub);
+    if (sourceRest != D3D12_RESOURCE_STATE_COPY_SOURCE) barrier(source, sourceRest, D3D12_RESOURCE_STATE_COPY_SOURCE, sub);
     list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
-    barrier(source, D3D12_RESOURCE_STATE_COPY_SOURCE, t->rest, sub);
+    if (sourceRest != D3D12_RESOURCE_STATE_COPY_SOURCE) barrier(source, D3D12_RESOURCE_STATE_COPY_SOURCE, sourceRest, sub);
     waitIdle();
     uint8_t* map = nullptr;
     if (!check(staging->Map(0, nullptr, reinterpret_cast<void**>(&map)), "Map readback")) return false;
