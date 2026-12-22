@@ -31,6 +31,7 @@
 
 #include "../../RendDX9Abi/Frontier.h"   // ::renddx9abi::logf
 #include "../../RendDX9Abi/D3dx9Sdk.h"   // IDirect3DDevice9
+#include "../Core/TempLog.h"           // global test-log switch (BF2_LOG_ALL)
 
 namespace dice {
 namespace hfe {
@@ -65,7 +66,7 @@ inline bool enabled()
     if (value < 0)
     {
         const char* const env = std::getenv("BF2_MEMLOG");
-        value = (env && env[0] == '0') ? 0 : 1;
+        value = (!::dice::hfe::templog::logAllRequested() || (env && env[0] == '0')) ? 0 : 1;   // global switch BF2_LOG_ALL
     }
     return value != 0;
 }

@@ -202,7 +202,7 @@ KillDetail readKillDetail(const void* data)
     detail.vehicleExplosion = openbf2_channel::clientTakeKillExplosion(victimId, killerId, explosionTemplateId)
         && killfeed_settings::killfeedVehicleExplosion();
     detail.explosionTemplateId = explosionTemplateId;
-    if (explosionTemplateId) {
+    if (explosionTemplateId && ::dice::hfe::templog::enabled()) {
         // [TEMP killfeed] the vehicle explosion kill and its icon type; removed after the in-game test.
         std::fprintf(stderr, "[TEMP killfeed] vehicleexplosion killer=%u victim=%u template=%u type=%s shown=%d\n",
                      killerId, victimId, explosionTemplateId, vehicleTypeIconSuffix(explosionTemplateId).c_str(),
@@ -924,6 +924,8 @@ static void logKillEvent(const KillDetail& detail, world::IPlayer* killer, world
     const unsigned int explosionId = detail.explosionTemplateId;
     const std::string destroyedType = destroyedId ? vehicleTypeIconSuffix(destroyedId) : std::string();
     const std::string explosionType = explosionId ? vehicleTypeIconSuffix(explosionId) : std::string();
+    if (!::dice::hfe::templog::enabled())
+        return;   // global test-log switch (BF2_LOG_ALL / openbf2.debug.log), default off
     std::fprintf(stderr,
         "[TEMP killfeed] killevent time=%s killer=\"%s\" victim=\"%s\" commander=%d metres=%.1f shown=%d"
         " distance=%d artillerydistance=%d enemycommandercolor=%d icons=%d wallbangshow=%d ricochetshow=%d"

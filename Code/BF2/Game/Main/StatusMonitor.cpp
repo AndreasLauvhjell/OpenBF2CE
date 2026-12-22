@@ -371,7 +371,7 @@ std::string describeLongest(ServerGameLogic* logic, const char* title, const sta
     return o.str();
 }
 
-// "Longest kill: US Lauvhjell 412 m [usrif_m24] Bot12   Longest headshot: MEC Bot3 187 m [...] Bot7"
+// "Longest kill: US Player1 412 m [usrif_m24] Bot12   Longest headshot: MEC Bot3 187 m [...] Bot7"
 std::string roundRecordLine(ServerGameLogic* logic)
 {
     return describeLongest(logic, "Longest kill", status_feed::longestKill()) + "   "

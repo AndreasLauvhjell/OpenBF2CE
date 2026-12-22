@@ -1616,7 +1616,7 @@ OPENBF2_CONSOLE_METHOD_0_2_STRING_NAMED("console.alias", consoleAliasList, conso
                                         kOpenBf2ConsoleTag)
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("console.unalias", consoleAliasList, consoleUnalias, kOpenBf2ConsoleTag)
 
-// [TEMP] openbf2.debug.log 0/1: one switch for every [TEMP] test log (Core/TempLog.h).
+// [TEMP] openbf2.debug.log 0/1: one switch for every [TEMP] test log (Core/TempLog.h). Default 0; BF2_LOG_ALL=1 starts it on.
 // [RETIRE-WHEN: vehicle-tickrate-verified]
 BF2_CONSOLE_PROPERTY_FN_NAMED("debug.log", bool, true, ::dice::hfe::templog::enabled(),
                               ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)

@@ -9,6 +9,7 @@
 #include "SoundEngineMath.h"
 #include "../../Platform/MsvcRand.h"   // [CHOSEN, not recovered] MSVCR71 rand range (RAND_MAX 0x7FFF)
 #include "../../Platform/X87Compat.h"
+#include "../../Core/TempLog.h"   // global test-log switch (BF2_LOG_ALL)
 
 #include <climits>
 #include <cmath>
@@ -354,7 +355,7 @@ void SoundTemplate::setLoopSeconds(float seconds)
 
         // [TEMP] [RETIRE-WHEN: fire-rate-exact-verified] One line per replaced file.
         const char* const logSwitch = std::getenv("BF2_LOG_FIRERATE");
-        if (!logSwitch || std::string(logSwitch) != "0")
+        if (::dice::hfe::templog::enabled() && (!logSwitch || std::string(logSwitch) != "0"))
         {
             std::fprintf(stderr, "[TEMP firerate] sound loop %s: %.1f ms -> %.1f ms loaded=%d" "\n",
                          source.c_str(), loopSeconds * 1000.0f, seconds * 1000.0f,
