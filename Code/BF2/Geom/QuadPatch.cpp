@@ -23,6 +23,7 @@
 #include "RaQuadPatchAdapter.h"
 #include "MeshTemplate.h"
 #include "Terrain.h"
+#include "PimpedHeightMaps.h"         // [CHOSEN, not recovered]
 #include "TerrainArithmetic.h"
 #include "TerrainCullFast.h"          // [CHOSEN, not recovered]
 #include "../Core/PerfCache.h"        // openbf2.perf.cache.cullcorners
@@ -3316,6 +3317,7 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                             ::memcpy(&tiling[3], &record->yOffset, 4);
                             param(t->m_hNearTexTiling)->setValue(tiling, 0);
                             param(t->m_hTexLayer[3])->setValue(record->texture, 0);
+                            pimpedGroundHeightSet(t->m_effect, record);           // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
                             param(t->m_hComponentSelector)->setValue(&detailLayer->selectorX, 0);
                         }
                     }

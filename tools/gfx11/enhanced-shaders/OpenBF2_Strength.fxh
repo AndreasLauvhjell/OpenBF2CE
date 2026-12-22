@@ -54,6 +54,9 @@
 #define OBF2_WIND_PUSH_TREE      1.5                                              // ... on trees, in full gusts
 
 // ---- real materials (switch surface): the shape of the sun highlight from roughness and metal ----
+#define OBF2_PARALLAX_STEPS      OBF2_PICK(  0,     0,     0,     12,    28    )   // most steps of the ray through the height map of a wall
+#define OBF2_PARALLAX_GROUND_STEPS OBF2_PICK(0,     0,     0,     8,     16    )   // ... of the ground: three reads per step
+#define OBF2_PARALLAX_FLATTEST   0.25                                              // walls seen flatter than this (75 degrees) get no more depth
 #define OBF2_SURFACE_SMOOTHEST   0.22                                              // no surface is smoother: 0.22 is a highlight 5 degrees wide. The sun is 0.5 degrees wide, but such a small spot would flicker
 #define OBF2_SURFACE_PEAK        OBF2_PICK(  1.00,  1.00,  1.00,  3.0,   5.0   )   // a smooth surface gets a peak this much brighter at most. The light in all stays, or gets less
 #define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.45,  0.65,  0.90  )   // sunlight through the leaves, seen towards the sun

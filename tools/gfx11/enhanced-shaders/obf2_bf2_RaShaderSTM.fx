@@ -43,6 +43,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
+#include "shaders/OpenBF2_Parallax.hlsli"
 #endif
 #include "shaders/RaShaderSTMCommon.fx"
 
@@ -279,6 +280,50 @@ calculateParallaxCoordinatesFromAlpha(vec2 inHeightTexCoords, sampler2D inHeight
 #endif
 
 
+// Depth from a height map (OpenBF2_Parallax.hlsli). Not for alpha tested materials: the holes of a fence or a window must stay where they are.
+#if OBF2_TIER >= 2020 && OBF2_SM5 && defined(PERPIXEL) && (_NDETAIL_ || _PARALLAXDETAIL_ || _NBASE_) && !_ALPHATEST_
+#define OBF2_PARALLAX 1
+#if _NDETAIL_ || _PARALLAXDETAIL_
+#define OBF2_HEIGHT_INTER __TEXDETAIL_INTER      // the height belongs to the normal map, so it uses the same coordinates
+#else
+#define OBF2_HEIGHT_INTER __TEXBASE_INTER
+#endif
+static float2 obf2Dx, obf2Dy;      // size of the pixel in these coordinates before the move. Read with them: at the edge of a brick the move jumps, and the picture there would get blurred
+#define OBF2_TEX(s, uv) tex2Dgrad(s, uv, obf2Dx, obf2Dy)
+
+void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
+{
+	float2 uv = indata.Interpolated[OBF2_HEIGHT_INTER].xy;
+	obf2Dx = ddx(uv); obf2Dy = ddy(uv);
+	float2 baseDx = ddx(indata.Interpolated[__TEXBASE_INTER].xy), baseDy = ddy(indata.Interpolated[__TEXBASE_INTER].xy);
+#if _DIRT_
+	float2 dirtDx = ddx(indata.Interpolated[__TEXDIRT_INTER].xy), dirtDy = ddy(indata.Interpolated[__TEXDIRT_INTER].xy);
+#endif
+#if _CRACK_ || _NCRACK_
+	float2 crackDx = ddx(indata.Interpolated[__TEXCRACK_INTER].xy), crackDy = ddy(indata.Interpolated[__TEXCRACK_INTER].xy);
+#endif
+	if (OBF2ParallaxParams.x <= 0.0) return;
+	float2 shift = float2(0.0, 0.0);
+	[branch] if (OBF2HeightParams.z > 0.5) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, tex2Dlod(OBF2HeightMapSampler, float4(0.5, 0.5, 0.0, 15.0)).a, eye);
+#if _PARALLAXDETAIL_
+	else shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
+#endif
+	indata.Interpolated[OBF2_HEIGHT_INTER].xy = uv + shift;
+#if _BASE_ && (_NDETAIL_ || _PARALLAXDETAIL_)
+	indata.Interpolated[__TEXBASE_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, baseDx, baseDy);
+#endif
+#if _DIRT_
+	indata.Interpolated[__TEXDIRT_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, dirtDx, dirtDy);
+#endif
+#if _CRACK_ || _NCRACK_
+	indata.Interpolated[__TEXCRACK_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, crackDx, crackDy);
+#endif
+}
+#else
+#define OBF2_PARALLAX 0
+#define OBF2_TEX(s, uv) tex2D(s, uv)
+#endif
+
 vec4 
 getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 {
@@ -291,9 +336,18 @@ getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 #endif
 
 #if _PARALLAXDETAIL_
-	vec4 detail = tex2D(DetailMapSampler, calculateParallaxCoordinatesFromAlpha(indata.Interpolated[__TEXDETAIL_INTER].xy, NormalMapSampler, ParallaxScaleBias, normTanEyeVec));
+	vec2 obf2DetailUv = indata.Interpolated[__TEXDETAIL_INTER].xy;
+#if OBF2_PARALLAX
+	if (OBF2ParallaxParams.x <= 0.0)
+#endif
+		obf2DetailUv = calculateParallaxCoordinatesFromAlpha(obf2DetailUv, NormalMapSampler, ParallaxScaleBias, normTanEyeVec);
+	vec4 detail = OBF2_TEX(DetailMapSampler, obf2DetailUv);
 #elif _DETAIL_
+#if _NDETAIL_
+	vec4 detail = OBF2_TEX(DetailMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
+#else
 	vec4 detail = tex2D(DetailMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
+#endif
 #endif
 
 #if (_DETAIL_|| _PARALLAXDETAIL_)
@@ -344,9 +398,14 @@ getCompositeNormals(VS_OUT indata, vec3 normTanEyeVec)
 	#endif
 
 	#if _PARALLAXDETAIL_
-		totalNormal = tex2D(NormalMapSampler, calculateParallaxCoordinatesFromAlpha(indata.Interpolated[__TEXDETAIL_INTER].xy, NormalMapSampler, ParallaxScaleBias, normTanEyeVec));
+		vec2 obf2NormalUv = indata.Interpolated[__TEXDETAIL_INTER].xy;
+	#if OBF2_PARALLAX
+		if (OBF2ParallaxParams.x <= 0.0)
+	#endif
+			obf2NormalUv = calculateParallaxCoordinatesFromAlpha(obf2NormalUv, NormalMapSampler, ParallaxScaleBias, normTanEyeVec);
+		totalNormal = OBF2_TEX(NormalMapSampler, obf2NormalUv);
 	#elif _NDETAIL_
-		totalNormal = tex2D(NormalMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
+		totalNormal = OBF2_TEX(NormalMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
 	#endif
 
 	#if _NCRACK_
@@ -507,6 +566,9 @@ psStaticMesh(VS_OUT indata) : COLOR
 	#if	_USEPERPIXELNORMALIZE_	
 		normLightVec = normalize(normLightVec);
 	#endif
+	#if OBF2_PARALLAX
+		obf2ApplyParallax(indata, normalize(normEyeVec));
+	#endif
 	FinalColor = getCompositeDiffuse(indata, normEyeVec, gloss);
 	
 	#ifdef PERPIXEL
@@ -533,6 +595,9 @@ psStaticMesh(VS_OUT indata) : COLOR
 			normLightVec = normalize(normLightVec);
 		#endif
 			
+		#if OBF2_PARALLAX
+			obf2ApplyParallax(indata, normalize(normEyeVec));
+		#endif
 		FinalColor = getCompositeDiffuse(indata, normEyeVec, gloss);
 		
 		#ifdef	DIFFUSE_CHANNEL
@@ -561,7 +626,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 	#else
 		vec2 obf2BumpUv = indata.Interpolated[__TEXBASE_INTER].xy * 512.0;
 	#endif
+	#if OBF2_PARALLAX
+		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(512.0 * max(length(obf2Dx), length(obf2Dy)), 1.0)));      // before the move: the same value without its jumps
+	#else
 		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
+	#endif
 		scalar obf2Slope = length(compNormals.xy);
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);

@@ -21,6 +21,7 @@
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"   // the twenty vertex-element descriptors
 #include "StaticMeshTemplate.h"
+#include "PimpedHeightMaps.h"
 #include "../Game/Main/IVideoOptions.h"   // setupTechnique reads getQuality(2)
 #include "../GeomMisc/Debug.h"
 
@@ -123,7 +124,7 @@ struct RaParameterName { const char* name; int offset; };
 
 // Each entry is its holder's offset in the native block; the x86 values are the shipped ones.
 #define RA_MATERIAL_OFFSET(member) static_cast<int>(offsetof(RaMaterialParameters, member))
-const RaParameterName kRaParameterNames[31] =
+const RaParameterName kRaParameterNames[33] =
 {
     { "AlphaBlendEnable",       RA_MATERIAL_OFFSET(alphaBlendEnable)       },
     { "SrcBlend",               RA_MATERIAL_OFFSET(srcBlend)               },
@@ -155,7 +156,10 @@ const RaParameterName kRaParameterNames[31] =
     { "InvHemiHeightScale",     RA_MATERIAL_OFFSET(invHemiHeightScale)     },
     { "PosUnpack",              RA_MATERIAL_OFFSET(posUnpack)              },
     { "TexUnpack",              RA_MATERIAL_OFFSET(texUnpack)              },
-    { "NormalUnpack",           RA_MATERIAL_OFFSET(normalUnpack)           }
+    { "NormalUnpack",           RA_MATERIAL_OFFSET(normalUnpack)           },
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax, see PimpedHeightMaps.h
+    { "OBF2HeightMap",          RA_MATERIAL_OFFSET(heightMap)              },
+    { "OBF2HeightParams",       RA_MATERIAL_OFFSET(heightParams)           }
 };
 
 #if defined(_M_IX86)
@@ -185,7 +189,7 @@ void raRegisterParameterNames()
     if (!g_raParameterOffsets.empty())
         return;
 
-    for (int i = 0; i < 31; ++i)
+    for (int i = 0; i < 33; ++i)
     {
         std::string name(kRaParameterNames[i].name);
         g_raParameterNames.push_back(name);
@@ -268,6 +272,9 @@ void raParametersConstruct(void* storage)
 #if !defined(_M_IX86)
     p->shader = 0;                       // x86 clears it with value[2] above
 #endif
+    p->heightMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->heightMap.value = 0;      // [CHOSEN, not recovered] parallax
+    p->heightParams.vptr = dx9rend::Ra::raHolderVec4();
+    for (int i = 0; i < 4; ++i) p->heightParams.value[i] = 0.0f;
 
     raRegisterParameterNames();
 }
@@ -297,6 +304,7 @@ void raParametersDestroy(void* storage)
     p->normalUnpack.vptr = dx9rend::Ra::raHolderVec2();
     p->texUnpack.vptr    = dx9rend::Ra::raHolderFloat();
     p->posUnpack.vptr    = dx9rend::Ra::raHolderVec4();
+    raReleaseTexture(p->heightMap.value);                                                  // [CHOSEN, not recovered] parallax
     raReleaseTexture(p->cubeMap.value);
     p->cubeMap.vptr = dx9rend::Ra::raHolderEngineTexture();
 
@@ -383,6 +391,9 @@ void raParametersCopyConstruct(void* storage, const void* source)
     for (int i = 0; i < 4; ++i) p->parallaxScaleBias.value[i] = s->parallaxScaleBias.value[i];
 
     p->cubeMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->cubeMap.value = s->cubeMap.value;
+    p->heightMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->heightMap.value = s->heightMap.value;      // [CHOSEN, not recovered] parallax
+    p->heightParams.vptr = dx9rend::Ra::raHolderVec4();
+    for (int i = 0; i < 4; ++i) p->heightParams.value[i] = s->heightParams.value[i];
 
     p->posUnpack.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->posUnpack.value[i] = s->posUnpack.value[i];
@@ -462,6 +473,8 @@ void raParametersAssign(void* storage, const void* source)
     p->invHemiHeightScale.value = s->invHemiHeightScale.value;
     for (int i = 0; i < 4; ++i) p->parallaxScaleBias.value[i] = s->parallaxScaleBias.value[i];
     raAssignTexture(p->cubeMap, s->cubeMap);
+    raAssignTexture(p->heightMap, s->heightMap);                                           // [CHOSEN, not recovered] parallax
+    for (int i = 0; i < 4; ++i) p->heightParams.value[i] = s->heightParams.value[i];
     for (int i = 0; i < 4; ++i) p->posUnpack.value[i] = s->posUnpack.value[i];
     p->texUnpack.value       = s->texUnpack.value;
     p->normalUnpack.value[0] = s->normalUnpack.value[0];
@@ -1727,6 +1740,7 @@ void staticMeshMaterialBindTextures(StaticMeshMaterial* material, int geom, int 
         if (shader->textures[2 + i])
             raAssignTextureValue(*holders[i], shader->textures[2 + i]);
     }
+    pimpedBindHeightMap(p);      // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
 
     p.alphaTest.value =
         static_cast<unsigned char>(material->m_alphaMode == 2 || material->m_alphaMode == 1);

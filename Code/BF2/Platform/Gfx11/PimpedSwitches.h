@@ -3,7 +3,7 @@
 // Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
 // DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
-// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
 #pragma once
 #include <atomic>
 #include <cstdlib>
@@ -46,6 +46,8 @@ struct Switches {
     std::atomic<int> surface{0};           // roughness and metal shape the sun highlight of houses and vehicles (tier 2020 and up)
     std::atomic<float> surfaceRoughness{0.0f};  // ... for every material until the table is there; 0 = not known = the look without the switch
     std::atomic<float> surfaceMetal{0.0f};      // ... 0..1, same
+    std::atomic<int> parallax{0};          // depth in flat walls from height maps (tier 2020 and up). The height maps are loaded with a level: turn it on before
+    std::atomic<float> parallaxStrength{1.0f};  // ... 1 = the height that the table gives, 0..4
 };
 
 inline int envFlag(const char* name) {
@@ -96,6 +98,8 @@ inline Switches::Switches() {
     surface = envFlag("BF2_GFX_PIMPED_SURFACE");
     surfaceRoughness = envFloat("BF2_GFX_PIMPED_SURFACEROUGHNESS", 0.0f);
     surfaceMetal = envFloat("BF2_GFX_PIMPED_SURFACEMETAL", 0.0f);
+    parallax = envFlag("BF2_GFX_PIMPED_PARALLAX");
+    parallaxStrength = envFloat("BF2_GFX_PIMPED_PARALLAXSTRENGTH", 1.0f);
 }
 
 inline Switches& get() {

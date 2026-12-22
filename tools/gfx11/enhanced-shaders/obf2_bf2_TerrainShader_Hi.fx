@@ -157,6 +157,10 @@ float4 OBF2SunDirection;
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5      // a block of its own: gen-overrides.py takes it to the xpack twin, the cloud shadows below not
+#define OBF2_PARALLAX_GROUND 1
+#include "shaders/OpenBF2_Parallax.hlsli"
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
@@ -272,6 +276,14 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		obf2HexGrid(obf2Uv, obf2W, obf2O1, obf2O2, obf2O3);
 		obf2W = obf2W * obf2W; obf2W = obf2W * obf2W;           // ^4: sharper cells
 		obf2W /= (obf2W.x + obf2W.y + obf2W.z);
+		#if OBF2_TIER >= 2020
+			// Depth from a height map (openbf2.gfx.pimped.parallax). From here on every read of the ground uses the moved coordinates; the cells and the size of the pixel stay.
+			[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5)
+			{
+				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
+				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
+			}
+		#endif
 		float obf2Keep = 1.0 / max(sqrt(dot(obf2W, obf2W)), 0.4);   // the blend of three samples is flatter than one sample: this gives the contrast back
 		float3 obf2Mean = tex2Dlod(dsampler3Wrap, float4(obf2Uv, 0, 16)).rgb;   // the smallest mip level = the true average colour of the texture
 		float3 obf2Mix = obf2Detail(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3);
@@ -301,7 +313,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			// 3 m away): farther out the finer copy is smaller than a pixel and would be noise.
 			{
 				float obf2Near = saturate(1.0 - obf2StepLong * 1024.0) * obf2Side.y;
-				float3 obf2Micro = tex2D(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61)).rgb;
+				float3 obf2Micro = tex2Dgrad(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61), obf2Dx * 5.3, obf2Dy * 5.3).rgb;
 				detailmap *= 1.0 + OBF2_GROUND_MICRO * obf2Near * (obf2Micro - obf2Mean);
 			}
 		#endif

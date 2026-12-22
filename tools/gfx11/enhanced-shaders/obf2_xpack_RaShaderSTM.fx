@@ -833,7 +833,11 @@ vec4 psStaticMesh_BasePerPixel( VS_OUT indata ) : COLOR
 	#else
 		vec2 obf2BumpUv = indata.Interpolated[__TEXBASE_INTER].xy * 512.0;
 	#endif
+	#if OBF2_PARALLAX
+		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(512.0 * max(length(obf2Dx), length(obf2Dy)), 1.0)));      // before the move: the same value without its jumps
+	#else
 		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
+	#endif
 		scalar obf2Slope = length(compNormals.xy);
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 		vec3 diffuse = getDiffusePixelLighting(indata, lightmap, obf2Bump, normLightVec);

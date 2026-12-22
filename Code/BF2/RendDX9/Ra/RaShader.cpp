@@ -1664,6 +1664,22 @@ bool RaShader::build()
         }
     }
 
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax: the lists of the wall shader are generated from the original .mfx file, which knows nothing of the height map of a
+    // material. A shader that declares the two names gets them with its other material values (Geom/PimpedHeightMaps.h).
+    static const char* const kHeightNames[2] = { "OBF2HeightMap", "OBF2HeightParams" };
+    for (const char* const name : kHeightNames)
+    {
+        RaBoundParameter record;
+        unsigned int     blockIndex = 0;
+        record.offset = 0;
+        record.desc.Name = 0;
+        record.handle = ::renddx9abi::d3dxHandleValue(effect->GetParameterByName(0, name));
+        if (!record.handle) continue;
+        effect->GetParameterDesc(name, &record.desc);
+        raProbeRegistry(raMaterialParameterNames(), 0, name, shaderModel, record, blockIndex);
+        if (!record.name.empty()) m_templateParameters[0].push_back(record);
+    }
+
     // Publish the built flag and serial before the local vector is destroyed on return.
     m_built       = 1;                                                   // +0x170
     m_buildSerial = static_cast<int>(g_raShaderBuildSerial++);           // dword_1023F078

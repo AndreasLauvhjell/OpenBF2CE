@@ -1966,7 +1966,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/TerrainEditableGetSets.cpp Geom/QuadPatchEditable.cpp
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp
-            Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp Geom/ManyLightsFeed.cpp Geom/EffectFlashLights.cpp Geom/HeatHazeSources.cpp Geom/PimpedTextures.cpp Geom/PimpedShaderRedirect.cpp Geom/PimpedWaterDefines.cpp Geom/Overgrowth/OvergrowthShadowReceiver.cpp Platform/Gfx11/d9/D9LightList.cpp
+            Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp Geom/ManyLightsFeed.cpp Geom/EffectFlashLights.cpp Geom/HeatHazeSources.cpp Geom/PimpedTextures.cpp Geom/PimpedShaderRedirect.cpp Geom/PimpedHeightMaps.cpp Geom/PimpedWaterDefines.cpp Geom/Overgrowth/OvergrowthShadowReceiver.cpp Platform/Gfx11/d9/D9LightList.cpp
             Geom/XpLightManager.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp

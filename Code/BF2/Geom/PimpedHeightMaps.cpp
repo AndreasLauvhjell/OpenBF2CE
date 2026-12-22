@@ -1,0 +1,211 @@
+// [CHOSEN, not recovered] See PimpedHeightMaps.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "PimpedHeightMaps.h"
+#include "PimpedShaderRedirect.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../RendMisc/IRenderer.h"              // isExpansionPack
+#include "../RendDX9/Texture.h"
+#include "../RendDX9/ShaderParameter.h"
+#include "../../RendDX9Abi/HfeAbi.h"
+#include "../../RendDX9Abi/PluginAbi.h"
+#include "../../RendDX9Abi/EngineFile.h"
+#include "../../RendDX9Abi/Frontier.h"          // logf
+#include "../../RendDX9Abi/PluginEntry.h"       // fileManager
+#include <atomic>
+#include <cctype>
+#include <cstdlib>
+#include <mutex>
+#include <set>
+#include <string>
+#include <unordered_map>
+
+namespace dice { namespace hfe {
+
+namespace dx9rend
+{
+    class Effect;
+    extern IBase* g_Renderer;                                                   // BF2Render.cpp
+    void* textureManagerGetTexture(const std::string& name);                    // TextureManager.cpp
+    void* effectGetShaderParameter(Effect* effect, const std::string& name);    // Effect.cpp
+}
+
+namespace geom {
+
+namespace {
+
+const float kDeepest = 0.25f;       // more than a quarter of a tile is a wrong line in the table
+
+std::mutex g_tableLock;
+bool g_tableRead = false;
+std::unordered_map<std::string, float> g_table;     // small letters, no path, no extension -> full height / width of one tile
+std::set<std::string> g_reported;
+
+std::string baseName(const std::string& path)
+{
+    const std::size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    const std::size_t dot = name.rfind('.');
+    if (dot != std::string::npos) name.resize(dot);
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return name;
+}
+
+bool readText(const char* const enginePath, std::string& out)
+{
+    ::renddx9abi::EngineStream stream;
+    if (!stream.open(enginePath, 2, 0, 0)) return false;
+    const int size = stream.getSize();
+    if (size <= 0) return false;
+    out.resize(static_cast<std::size_t>(size));
+    return stream.read(&out[0], static_cast<unsigned int>(size)) == static_cast<unsigned int>(size);
+}
+
+// The archives are mounted at the start of the game and stay, so the table is read once.
+void readTable()
+{
+    if (g_tableRead || !::dice::hfe::fileManager) return;
+    g_tableRead = true;
+    unsigned files = 0, bad = 0;
+    // The expansion has other normal maps under the names of the original game (common_02, common_rock, military_obj_01), so it has a table of its own.
+    const bool xpack = dx9rend::g_Renderer && static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack();
+    const char* const places[2][2] = { { "objects/heightmaps.csv", "common/heightmaps.csv" }, { "objects/heightmaps-xpack.csv", "common/heightmaps-xpack.csv" } };
+    for (const char* const place : places[xpack ? 1 : 0])                                       // the archive with the height maps can be mounted at either
+    {
+        std::string text;
+        if (!readText(place, text)) continue;
+        ++files;
+        for (std::size_t from = 0; from < text.size();)
+        {
+            std::size_t to = text.find('\n', from);
+            if (to == std::string::npos) to = text.size();
+            const std::string line = text.substr(from, to - from);
+            from = to + 1;
+            const std::size_t comma = line.find(',');
+            if (comma == std::string::npos || comma == 0) continue;
+            const float ratio = static_cast<float>(std::atof(line.c_str() + comma + 1));
+            if (ratio > 0.0f && ratio <= kDeepest) g_table[baseName(line.substr(0, comma) + ".dds")] = ratio;
+            else ++bad;                         // also the heading line
+        }
+    }
+    if (!files)
+    {
+        ::renddx9abi::logf("[pimped parallax] no %s: only walls with a height of their own from the original game get depth", places[xpack ? 1 : 0][0]);
+        return;
+    }
+    ::renddx9abi::logf("[pimped parallax] %s: %u height map(s), %u line(s) without a usable height (the heading is one)", places[xpack ? 1 : 0][0], static_cast<unsigned int>(g_table.size()), bad);
+}
+
+// The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table.
+dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
+{
+    if (!::bf2gfx11::active() || !::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed)) return 0;
+    const std::string key = baseName(source);
+    {
+        std::lock_guard<std::mutex> guard(g_tableLock);
+        readTable();
+        const std::unordered_map<std::string, float>::const_iterator found = g_table.find(key);
+        if (found == g_table.end()) return 0;
+        ratio = found->second;
+    }
+
+    std::string path = source;
+    const std::size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) path.resize(dot);
+    std::string file = path + "_h.dds";
+    if (!pimpedFileExists(file)) file = path + "_h_est.dds";
+    const bool exists = pimpedFileExists(file);
+    {
+        std::lock_guard<std::mutex> guard(g_tableLock);
+        if (g_reported.insert(key).second) ::renddx9abi::logf("[pimped parallax] %s: height %.4f, %s %s", key.c_str(), ratio, file.c_str(), exists ? "FOUND" : "missing, stays flat");
+    }
+    return exists ? static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file)) : 0;
+}
+
+void dropReference(dx9rend::EngineTexture* texture)
+{
+    if (texture && --texture->refCount == 0)
+    {
+        dx9rend::textureDtor(texture);
+        ::renddx9abi::engineFree(texture);
+    }
+}
+
+struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; };
+std::mutex g_groundLock;                                        // guards the three below; never held while a texture is loaded
+std::unordered_map<const void*, GroundHeight> g_ground;
+std::atomic<bool> g_groundUsed{false};                          // a level had at least one: the effect can hold a flag that must be set back
+void* g_groundEffect = 0;                                       // draw thread only, with the two handles
+dx9rend::ShaderParameter* g_groundMap = 0;
+dx9rend::ShaderParameter* g_groundParams = 0;
+
+} // namespace
+
+void pimpedBindHeightMap(RaMaterialParameters& material)
+{
+    for (float& v : material.heightParams.value) v = 0.0f;      // the flag: without it the shader never reads the texture
+    dx9rend::EngineTexture* const normals = static_cast<dx9rend::EngineTexture*>(material.normalMap.value);
+    if (!normals || !pimpedRaOverridesMounted()) return;
+    float ratio = 0.0f;
+    dx9rend::EngineTexture* const heights = loadHeights(normals->name, ratio);
+    if (!heights) return;
+    holderSetTexture(material.heightMap, heights);
+    dropReference(heights);                                     // getTexture gave one reference to us; the holder has its own now
+    // The ratio is measured against the width of the tile. A texture that is not square repeats faster in one direction.
+    const float aspect = normals->width && normals->height ? static_cast<float>(normals->width) / static_cast<float>(normals->height) : 1.0f;
+    material.heightParams.value[0] = ratio;
+    material.heightParams.value[1] = ratio * aspect;
+    material.heightParams.value[2] = 1.0f;
+}
+
+void pimpedGroundHeightLoad(const void* record, const std::string& detailMap)
+{
+    float ratio = 0.0f;
+    dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
+    if (!heights) return;
+    const GroundHeight entry = { heights, { ratio, ratio, 1.0f, 0.0f } };       // detail maps of the ground are square
+    dx9rend::EngineTexture* old = 0;
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        GroundHeight& slot = g_ground[record];
+        old = slot.texture;
+        slot = entry;
+    }
+    dropReference(old);
+    g_groundUsed.store(true, std::memory_order_release);
+}
+
+void pimpedGroundHeightsClear()
+{
+    std::unordered_map<const void*, GroundHeight> old;
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        old.swap(g_ground);
+    }
+    for (const std::pair<const void* const, GroundHeight>& entry : old) dropReference(entry.second.texture);
+}
+
+void pimpedGroundHeightSet(void* effect, const void* record)
+{
+    if (!g_groundUsed.load(std::memory_order_acquire) || !effect) return;
+    if (effect != g_groundEffect)
+    {
+        if (g_groundMap) g_groundMap->release();
+        if (g_groundParams) g_groundParams->release();
+        g_groundEffect = effect;
+        // Both answer always: a shader without the name (stock files) gives a parameter that does nothing.
+        g_groundMap = static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(static_cast<dx9rend::Effect*>(effect), std::string("OBF2GROUNDHEIGHTMAP")));
+        g_groundParams = static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(static_cast<dx9rend::Effect*>(effect), std::string("OBF2GROUNDHEIGHTPARAMS")));
+    }
+    GroundHeight entry = { 0, { 0.0f, 0.0f, 0.0f, 0.0f } };
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        const std::unordered_map<const void*, GroundHeight>::const_iterator found = g_ground.find(record);
+        if (found != g_ground.end()) entry = found->second;
+    }
+    if (entry.texture) g_groundMap->setValue(entry.texture, 0);
+    g_groundParams->setValue(entry.params, 0);
+}
+
+} } }
+#endif
