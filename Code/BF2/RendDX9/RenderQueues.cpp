@@ -2728,14 +2728,17 @@ void RenderQueueTable::flushWorldPass()
     if (::dice::hfe::mt::value(::dice::hfe::mt::QueueList))
     {
         static std::vector<void*> s_ranked;                     // the queues as they were numbered last
-        const std::size_t worldCount = worldQueues.size();
-        if (s_ranked.size() != worldCount + pointLightQueues.size()
-            || !std::equal(worldQueues.begin(), worldQueues.end(), s_ranked.begin())
-            || !std::equal(pointLightQueues.begin(), pointLightQueues.end(), s_ranked.begin() + worldCount))
         {
-            s_ranked.assign(worldQueues.begin(), worldQueues.end());
-            s_ranked.insert(s_ranked.end(), pointLightQueues.begin(), pointLightQueues.end());
-            g_queueRanksValid = false;
+            const Ra::RaShaderTableLock tableLock;              // openbf2.mt.shaderTableLock: the collections may grow
+            const std::size_t worldCount = worldQueues.size();
+            if (s_ranked.size() != worldCount + pointLightQueues.size()
+                || !std::equal(worldQueues.begin(), worldQueues.end(), s_ranked.begin())
+                || !std::equal(pointLightQueues.begin(), pointLightQueues.end(), s_ranked.begin() + worldCount))
+            {
+                s_ranked.assign(worldQueues.begin(), worldQueues.end());
+                s_ranked.insert(s_ranked.end(), pointLightQueues.begin(), pointLightQueues.end());
+                g_queueRanksValid = false;
+            }
         }
         if (!g_queueRanksValid)                                 // also after a queue was built at the address of a deleted one
         {
@@ -2756,7 +2759,12 @@ void RenderQueueTable::flushWorldPass()
     else
     for (unsigned int collectionIndex = 0; collectionIndex != 2; ++collectionIndex)
     {
-        std::vector<void*>& collection = *collections[collectionIndex];
+        // openbf2.mt.shaderTableLock: a copy, taken under the lock, because the game thread may grow the collection.
+        std::vector<void*> collection;
+        {
+            const Ra::RaShaderTableLock tableLock;
+            collection = *collections[collectionIndex];
+        }
         for (std::vector<void*>::iterator it = collection.begin(); it != collection.end(); ++it)
         {
             RenderQueue* const queue = static_cast<RenderQueue*>(*it);
