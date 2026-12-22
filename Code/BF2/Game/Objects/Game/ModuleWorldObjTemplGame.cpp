@@ -4435,7 +4435,6 @@ void setLockModel(bool value) { bipodSettings().lockModel = value; }
 void setLockSnapTime(float value) { bipodSettings().lockSnapTime = value; }
 void setLockEyeUp(float value) { bipodSettings().lockEyeUp = value; }
 void setLockEyeBack(float value) { bipodSettings().lockEyeBack = value; }
-void setLockLegFollow(float value) { bipodSettings().lockLegFollow = value; }
 void setCoverAnim(bool value) { bipodSettings().coverAnim = value; }
 void setCoverBlend(float value) { bipodSettings().coverBlend = value; }
 void setCoverOffsetY(float value) { bipodSettings().coverOffsetY = value; }
@@ -4521,7 +4520,6 @@ BF2_BIPOD_SWITCH("lockModel", bool, lockModel, setLockModel)
 BF2_BIPOD_SWITCH("lockSnapTime", float, lockSnapTime, setLockSnapTime)
 BF2_BIPOD_SWITCH("lockEyeUp", float, lockEyeUp, setLockEyeUp)
 BF2_BIPOD_SWITCH("lockEyeBack", float, lockEyeBack, setLockEyeBack)
-BF2_BIPOD_SWITCH("lockLegFollow", float, lockLegFollow, setLockLegFollow)
 BF2_BIPOD_SWITCH("coverAnim", bool, coverAnim, setCoverAnim)
 BF2_BIPOD_SWITCH("coverBlend", float, coverBlend, setCoverBlend)
 BF2_BIPOD_SWITCH("coverOffsetY", float, coverOffsetY, setCoverOffsetY)

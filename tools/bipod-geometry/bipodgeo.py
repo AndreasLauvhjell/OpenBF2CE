@@ -344,6 +344,7 @@ def main():
             if not estimated:
                 print('%-22s   -> hinge (top of the legs) forward %.3f  down %.3f  leg height %.3f'
                       % ('', top_z, -top_y, leg))
+                print('%-22s   -> ObjectTemplate.bipod.legHeight %.3f' % ('', leg))
             for number, leg_part in zip(('legPart', 'legPart2'), legs[:2]):
                 print('%-22s   -> ObjectTemplate.bipod.%s %d' % ('', number, leg_part))
 

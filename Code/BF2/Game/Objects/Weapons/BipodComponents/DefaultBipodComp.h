@@ -193,8 +193,6 @@ struct BipodExperimentalSettings
     float lockSnapTime;     // openbf2.sv.bipod.lockSnapTime (0.15): seconds the snap-in eases, then rigid
     float lockEyeUp;        // openbf2.sv.bipod.lockEyeUp (0.04): not zoomed, the eye is this far up ...
     float lockEyeBack;      // openbf2.sv.bipod.lockEyeBack (0.05): ... and this far back from the sights
-    float lockLegFollow;    // openbf2.sv.bipod.lockLegFollow (0): 0 legs keep the deploy heading, 1 turn
-                            // with the view (about the foot)
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -361,6 +359,7 @@ private:
     // The pivot of this weapon with the switches' additions, and the pose's gun height addition.
     float pivotDistanceNow() const;
     bool lockOn() const;                    // lockModel is in force for this deploy
+    bool lockLookBlocked(float yaw, float pitch) const;    // the eye at this look would be in a wall
     float legHeightNow() const;
     void footData(float& ahead, float& down) const;
     void camGunData(float& forward, float& up) const;
@@ -399,6 +398,13 @@ private:
     Vec3 m_lockApplied;     // the first person foot lock move applied last frame (eased)
     Vec3 m_visibleFoot;     // the first person foot seen this frame, soldier frame
     Vec3 m_lockWanted;      // the move the lock wants this frame, soldier frame
+    Mat4 m_frame;           // the soldier frame of this camera update: yaw from facing, position of node
+    Vec3 m_lockCam;         // camera position before the shift, soldier frame (lockModel look stop)
+    float m_lockFacing;     // facing of that update
+    bool m_lockCamValid;
+    Vec3 m_lockEye;         // the eye after the shift, world (the last clear position)
+    bool m_blockHit;        // keepEyeClear found a wall on the way (lockModel does not shorten, it stops the look)
+    int m_lockStops;        // [TEMP log] look stops so far
     bool m_lockActive;      // lockModel as it was when this deploy started (a change ends the deploy)
     float m_zoomBlend;      // 0..1, the sights are up (eased, same maths on client and server)
     mutable Vec3 m_zoomTerm;    // the eye offset of not being zoomed, soldier frame

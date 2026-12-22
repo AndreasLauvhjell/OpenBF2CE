@@ -212,7 +212,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false, false, true, true, true, true, false, 0.15f, 0.04f, 0.05f, 0.0f };
+                                                   true, 0.2f, false, false, false, true, true, true, true, false, 0.15f, 0.04f, 0.05f };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -225,7 +225,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 73;
+const int kSettingCount = 72;
 
 void packSettings(std::vector<float>& out)
 {
@@ -249,7 +249,7 @@ void packSettings(std::vector<float>& out)
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
         float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts),
         float(s.anchorFoot), float(s.springHold), float(s.openLegs1p), float(s.footLock1p),
-        float(s.lockModel), s.lockSnapTime, s.lockEyeUp, s.lockEyeBack, s.lockLegFollow };
+        float(s.lockModel), s.lockSnapTime, s.lockEyeUp, s.lockEyeBack };
     out.assign(values, values + kSettingCount);
 }
 
@@ -333,7 +333,6 @@ void unpackSetting(int index, float value)
     case 69: s.lockSnapTime = value; break;
     case 70: s.lockEyeUp = value; break;
     case 71: s.lockEyeBack = value; break;
-    case 72: s.lockLegFollow = value; break;
     default: break;
     }
 }
@@ -505,6 +504,13 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_lockWanted(makeVec(0.0f, 0.0f, 0.0f))
     , m_lockSeen(false)
     , m_legWeight(0.0f)
+    , m_frame(Mat4::getIdentity())
+    , m_lockCam(makeVec(0.0f, 0.0f, 0.0f))
+    , m_lockFacing(0.0f)
+    , m_lockCamValid(false)
+    , m_lockEye(makeVec(0.0f, 0.0f, 0.0f))
+    , m_blockHit(false)
+    , m_lockStops(0)
     , m_lockActive(false)
     , m_zoomBlend(1.0f)
     , m_zoomTerm(makeVec(0.0f, 0.0f, 0.0f))
@@ -649,9 +655,11 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
         const float down = settings.gunFootDown >= 0.0f ? settings.gunFootDown
                                                         : m_bipodTemplate->gunFootDown;
         const Vec3 back = footOffset(m_fitGun, -ahead, down);
-        m_fitGun.m[12] = eye.x + shift.x + foot.x + back.x;
-        m_fitGun.m[13] = eye.y + shift.y + foot.y + back.y + gunHeightAdd(pose);
-        m_fitGun.m[14] = eye.z + shift.z + foot.z + back.z;
+        // lockModel: the gun stays on the hinge when the sights are down; only the eye moved.
+        const Vec3 held = lockOn() ? m_zoomTerm : makeVec(0.0f, 0.0f, 0.0f);
+        m_fitGun.m[12] = eye.x + shift.x - held.x + foot.x + back.x;
+        m_fitGun.m[13] = eye.y + shift.y - held.y + foot.y + back.y + (lockOn() ? 0.0f : gunHeightAdd(pose));
+        m_fitGun.m[14] = eye.z + shift.z - held.z + foot.z + back.z;
         m_fitActive = true;
         m_fitProne = pose == SoldierPose_Prone;
     }
@@ -948,8 +956,10 @@ void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, c
         const BipodExperimentalSettings& settings = g_bipodExperimental;
         const float ahead = settings.gunFootForward >= 0.0f ? settings.gunFootForward
                                                            : m_bipodTemplate->gunFootForward;
-        const float down = settings.gunFootDown >= 0.0f ? settings.gunFootDown
-                                                        : m_bipodTemplate->gunFootDown;
+        float down = settings.gunFootDown >= 0.0f ? settings.gunFootDown
+                                                  : m_bipodTemplate->gunFootDown;
+        if (lockOn())
+            down -= legHeightNow();     // lockModel: the point held is the hinge at the top of the legs
         const Mat4& gun = skeleton.m_transforms[gunBone];
         m_visibleFoot = makeVec(gun.m[12] + gun.m[8] * ahead - gun.m[4] * down,
                                 gun.m[13] + gun.m[9] * ahead - gun.m[5] * down,
@@ -1552,6 +1562,45 @@ bool DefaultBipodComp::isZoomedNow() const
     return weapon && weapon->getZoom() >= 1;
 }
 
+// lockModel: would the eye be in a wall or the ground if the view looked here? The eye position is
+// built the way applyEyeShift builds it (hinge model, without the small anchor catch-up) and a ray
+// runs from the last clear eye position to it, plus the clearance.
+bool DefaultBipodComp::lockLookBlocked(float yaw, float pitch) const
+{
+    if (!m_lockCamValid || !m_lastState.soldier)
+        return false;
+    Mat4 look = Mat4::getIdentity();
+    Mat4 pitchMat = Mat4::getIdentity();
+    setRotateXDeg(pitchMat, pitch);
+    Mat4 yawMat = Mat4::getIdentity();
+    setRotateYDeg(yawMat, yaw - m_lockFacing);
+    look.rotMult(pitchMat, yawMat);
+    look.m[12] = m_lockCam.x;
+    look.m[13] = m_lockCam.y;
+    look.m[14] = m_lockCam.z;
+    const Vec3 planSaved = m_footPlan;          // deployedEyeShift leaves its working values behind
+    const Vec3 termSaved = m_zoomTerm;
+    const Vec3 shift = deployedEyeShift(m_lockFacing, look);
+    m_footPlan = planSaved;
+    m_zoomTerm = termSaved;
+    Mat4 frame = Mat4::getIdentity();
+    setRotateYDeg(frame, m_lockFacing);
+    frame.m[12] = m_frame.m[12];
+    frame.m[13] = m_frame.m[13];
+    frame.m[14] = m_frame.m[14];
+    const Vec3 eye = toWorld(frame, makeVec(look.m[12] + shift.x, look.m[13] + shift.y,
+                                           look.m[14] + shift.z));
+    const Vec3 from = m_lockEye;
+    const float clearance = clipClearance();
+    const Vec3 move = makeVec(eye.x - from.x, eye.y - from.y, eye.z - from.z);
+    const float length = std::sqrt(move.x * move.x + move.y * move.y + move.z * move.z);
+    if (length < 0.0005f)
+        return false;
+    const float reach = (length + clearance) / length;
+    return !isRayClear(m_lastState.soldier, from,
+                       makeVec(move.x * reach, move.y * reach, move.z * reach));
+}
+
 float DefaultBipodComp::getDeviationModifier() const
 {
     if (!isDeployed())
@@ -1581,6 +1630,38 @@ void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& 
         return;
     }
     const float yawWanted = yawDelta;
+    // lockModel: a look that would put the eye in a wall or the ground is cut, per axis. A look
+    // back toward the deploy's aim is always allowed, so the view never gets stuck.
+    if (lockOn() && m_deployed && m_lockCamValid && (yawDelta != 0.0f || pitchDelta != 0.0f)
+        && lockLookBlocked(aimYaw + yawDelta, aimPitch + pitchDelta))
+    {
+        const float yawBack = wrapDegrees(aimYaw - m_baseYaw);
+        const float pitchBack = aimPitch - m_basePitch;
+        const bool yawHome = (yawBack > 0.0f && yawDelta < 0.0f) || (yawBack < 0.0f && yawDelta > 0.0f);
+        const bool pitchHome = (pitchBack > 0.0f && pitchDelta < 0.0f)
+            || (pitchBack < 0.0f && pitchDelta > 0.0f);
+        if (!yawHome && !pitchHome)
+        {
+            const float tryYaw = yawDelta;
+            const float tryPitch = pitchDelta;
+            if (tryYaw != 0.0f && !lockLookBlocked(aimYaw + tryYaw, aimPitch))
+                pitchDelta = 0.0f;
+            else if (tryPitch != 0.0f && !lockLookBlocked(aimYaw, aimPitch + tryPitch))
+                yawDelta = 0.0f;
+            else
+            {
+                yawDelta = 0.0f;
+                pitchDelta = 0.0f;
+            }
+        }
+        else
+        {
+            if (!yawHome)
+                yawDelta = 0.0f;
+            if (!pitchHome)
+                pitchDelta = 0.0f;
+        }
+    }
     limitAxis(wrapDegrees(aimYaw - m_baseYaw), m_yawArc, m_yawArc, yawDelta);
     // Positive pitch is down.
     limitAxis(wrapDegrees(aimPitch - m_basePitch), m_pitchUp, m_pitchArc, pitchDelta);
@@ -1671,6 +1752,29 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
 {
     m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
     m_footTargetValid = false;
+    // The soldier node's own yaw is of the tick before when this runs (the look turns m_facingDegrees,
+    // then the camera is built, and only later the node is rotated), so the frame is built from the
+    // facing that the camera uses. Position only comes from the node.
+    m_frame = Mat4::getIdentity();
+    if (soldier && !g_bipodExperimental.lockModel)
+    {
+        m_frame = soldier->getAbsoluteTransformation();     // lockModel 0: exactly as before
+    }
+    else
+    {
+        setRotateYDeg(m_frame, facingDegrees);
+        if (soldier)
+        {
+            const Mat4& node = soldier->getAbsoluteTransformation();
+            m_frame.m[12] = node.m[12];
+            m_frame.m[13] = node.m[13];
+            m_frame.m[14] = node.m[14];
+        }
+    }
+    m_lockCam = makeVec(camera.m[12], camera.m[13], camera.m[14]);
+    m_lockFacing = facingDegrees;
+    m_lockCamValid = true;
+    m_blockHit = false;
     Vec3 footBase = makeVec(camera.m[12], camera.m[13], camera.m[14]);
     bool planned = false;
     if (isDeployed() && m_bipodTemplate->pivotDistance > 0.0f)
@@ -1690,14 +1794,14 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
             {
                 m_anchorEye = here;
                 if (soldier)
-                    m_anchorWorld = toWorld(soldier->getAbsoluteTransformation(), here);
+                    m_anchorWorld = toWorld(m_frame, here);
                 m_anchorSet = true;
                 footBase = here;
             }
             else
             {
                 // The anchor is a world point: the soldier turning or stepping does not move it.
-                const Vec3 held = soldier ? toLocal(soldier->getAbsoluteTransformation(), m_anchorWorld)
+                const Vec3 held = soldier ? toLocal(m_frame, m_anchorWorld)
                                           : m_anchorEye;
                 footBase = held;
                 const float limit = kSillUp + 0.05f;       // a stand/crouch camera ease is 0.3 m
@@ -1722,10 +1826,22 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
     {
         // The foot the deploy fixed, and how far the clamps, the clear-eye limit and the easing
         // leave the foot the eye shift gives from it. The first-person foot lock takes that up.
+        const float hingeUp = lockOn() ? legHeightNow() * m_snapBlend : 0.0f;
         const Vec3 to = footOffset(camera, clampTo(pivotDistanceNow(), 0.0f, kMaxPivot),
-                                   clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight));
-        m_footTarget = makeVec(footBase.x + m_footPlan.x, footBase.y + m_footPlan.y,
-                               footBase.z + m_footPlan.z);
+                                   clampTo(pivotHeightNow(), -kMaxHeight, kMaxHeight) + hingeUp);
+        Mat4 baseLook = Mat4::getIdentity();
+        {
+            Mat4 p = Mat4::getIdentity();
+            setRotateXDeg(p, m_basePitch);
+            Mat4 y = Mat4::getIdentity();
+            setRotateYDeg(y, m_baseYaw - facingDegrees);
+            baseLook.rotMult(p, y);
+        }
+        // lockModel: the point held is the hinge, which stays above the planned foot along the
+        // deploy's up; the foot itself is where the legs stand.
+        m_footTarget = makeVec(footBase.x + m_footPlan.x + baseLook.m[4] * hingeUp,
+                               footBase.y + m_footPlan.y + baseLook.m[5] * hingeUp,
+                               footBase.z + m_footPlan.z + baseLook.m[6] * hingeUp);
         m_footError = makeVec(m_footTarget.x - (camera.m[12] + m_eyeShift.x + to.x),
                               m_footTarget.y - (camera.m[13] + m_eyeShift.y + to.y),
                               m_footTarget.z - (camera.m[14] + m_eyeShift.z + to.z));
@@ -1788,7 +1904,7 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
         return;
     }
     {
-        const Mat4& frame = soldier->getAbsoluteTransformation();
+        const Mat4& frame = m_frame;
         const Vec3 eye = toWorld(frame, makeVec(camera.m[12], camera.m[13], camera.m[14]));
         const Vec3 shifted = toWorld(frame, makeVec(camera.m[12] + m_eyeShift.x,
                                                     camera.m[13] + m_eyeShift.y,
@@ -1807,6 +1923,15 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
             const float dz = point.z - eye.z;
             scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - clearance) / length;
             scale = clampTo(scale, 0.0f, 1.0f);
+        }
+        if (lockOn())
+        {
+            // lockModel never shortens the shift: the look is stopped before the eye gets there.
+            m_blockHit = scale < 1.0f;
+            m_clearScale = 1.0f;
+            m_lockEye = toWorld(frame, makeVec(camera.m[12] + m_eyeShift.x, camera.m[13] + m_eyeShift.y,
+                                               camera.m[14] + m_eyeShift.z));
+            return;
         }
         // clipGuard: the clear part of the shift changes in small steps, so turning the view along
         // a wall or sill does not make the eye (and the body that follows it) jump in one frame.
@@ -1956,6 +2081,9 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         // lockModel changed while deployed: end the deploy cleanly (no jump); it can be made again.
         if (!blocked && m_lockActive != g_bipodExperimental.lockModel)
             blocked = "lock model";
+        // lockModel: a start with the eye already in a wall is refused (the deploy is lifted at once).
+        if (!blocked && lockOn() && m_blockHit && state.tick - m_deployTick <= 3)
+            blocked = "eye blocked at start";
         if (blocked)
         {
             tempbipod::left(blocked, state.tick);
