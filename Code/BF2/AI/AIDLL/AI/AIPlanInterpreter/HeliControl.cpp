@@ -11,6 +11,7 @@
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIControlInfo.h"
+#include "../Main/BotAirTuning.h"   // [CHOSEN, not recovered] personal mod flying
 #include "../AIPathFinding/AerialHeightMap/AerialHeightMap.h"
 #include "VehicleControlInline.h"
 #include "../../../../IO/Input/PlayerInput.h"
@@ -267,10 +268,18 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
     const float desiredHeight = clearanceHeight > point.y ? clearanceHeight : point.y;
     gotoHeight(bot, desiredHeight, localRotation);
     const float heightDifference = desiredHeight - transform.m[13];
+    // [CHOSEN, not recovered] BF2_BOTAIR_HELIALT: the brake starts 15 m below (retail 5) and is full
+    // at 30 m below (retail 15), cutting at most 50 % (retail altitudeFactorTweak 0.9).
+    // Only above 20 m over the aerial map (terrain + statics): lower, the retail brake keeps the heli
+    // climbing before it speeds up (run 12 heli crash-static review).
+    const bool softBrake = botair::heliAltitude() && altitude > 20.0f;
+    const float brakeStart = softBrake ? 15.0f : minAltitudeDiff;
+    const float brakeFull = softBrake ? 30.0f : maxAltitudeDiff;
+    const float brakeTweak = softBrake ? 0.5f : altitudeFactorTweak;
     float altitudeFactor = 0.0f;
-    if (!(minAltitudeDiff > heightDifference))
+    if (!(brakeStart > heightDifference))
     {
-        altitudeFactor = (heightDifference - minAltitudeDiff) / (maxAltitudeDiff - minAltitudeDiff);
+        altitudeFactor = (heightDifference - brakeStart) / (brakeFull - brakeStart);
         if (altitudeFactor > 1.0f)
             altitudeFactor = 1.0f;
     }
@@ -288,9 +297,23 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
     float turn = 0.0f;
     if (altitude > 5.0f)
         turn = turnTowardsDirection(bot, direction, localRotation);
+    // [CHOSEN, not recovered] BF2_BOTAIR_SPEEDTURN: a heli faster than 12 m/s banks into the turn
+    // (up to 0.5 of the right axis' height, about 30 degrees) and keeps 20 m/s through a turn over
+    // 45 degrees instead of stopping to 5 m/s and turning on the rudder alone.
+    const bool speedTurning = botair::speedTurn() && altitude > 5.0f && forwardSpeed > 12.0f && turn > 5.0f;
+    if (speedTurning)
+    {
+        float right = direction.x * transform.m[0] + direction.z * transform.m[2];
+        right = right * 1.5f;
+        if (right > 1.0f)
+            right = 1.0f;
+        if (right < -1.0f)
+            right = -1.0f;
+        keepRollAt(bot, -right * 0.5f, 1.0f, 0.5f, localRotation);
+    }
     if (turn > 45.0f)
     {
-        limitSpeedTo(bot, forwardSpeed, 5.0f, 0.3f, localRotation);
+        limitSpeedTo(bot, forwardSpeed, speedTurning ? 20.0f : 5.0f, 0.3f, localRotation);
         return true;
     }
     if (!(altitude > 5.0f))
@@ -300,7 +323,11 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
         return low > value ? low : (value > high ? high : value);
     };
     const float distanceFactor = distance / 50.0f < 1.0f ? distance / 50.0f : 1.0f;
-    const float desiredSpeed = distanceFactor * ((1.0f - altitudeFactor * altitudeFactorTweak) * maxSpeed);
+    // [CHOSEN, not recovered] BF2_BOTAIR_HELISPEED: cruise at the template max speed (60 for every
+    // vanilla heli) instead of the fixed 35 m/s.
+    const float templateMax = mobile->getMaxSpeed();
+    const float cruiseMax = botair::heliSpeed() && templateMax > maxSpeed ? templateMax : maxSpeed;
+    const float desiredSpeed = distanceFactor * ((1.0f - altitudeFactor * brakeTweak) * cruiseMax);
     const float speedFactor = clamp((desiredSpeed - forwardSpeed) / maxSpeedDiff, -1.0f, 1.0f);
     const float accelerationFactor = clamp((speedFactor * maxAcceleration - forwardAcceleration) / maxAccelerationDiff, -0.1f, 1.0f);
     const float pitchDifference = clamp(accelerationFactor * -0.4f - transform.m[9], -1.0f, 1.0f);
@@ -332,8 +359,13 @@ bool HeliControl::avoidCrash(Bot* bot, const Vec3& rotationalSpeed, float& groun
     const Vec3& speed = mobile->getSpeed();
     IPIControlInfo* controls = information->getControlInfo();
     ground = -99999.0f;
-    const bool tilted = std::fabs(transformation.m[1]) > tiltLimit ||
-                         std::fabs(transformation.m[9]) > 0.6f;
+    // [CHOSEN, not recovered] BF2_BOTAIR_SPEEDTURN allows banks to 0.6 (retail 0.2) and BF2_BOTAIR_DIVE
+    // nose-down to 0.9 (retail 0.6) before the crash avoidance takes over without looking ahead;
+    // the look-ahead along the nose (15 m steps, more with speed) still catches the ground.
+    const float bankLimit = botair::speedTurn() ? 0.6f : tiltLimit;
+    const float noseDownLimit = botair::dive() ? 0.9f : 0.6f;
+    const bool tilted = std::fabs(transformation.m[1]) > bankLimit || transformation.m[9] > 0.6f
+                        || -transformation.m[9] > noseDownLimit;
     const Vec3 facing = information->getFaceing();
     float forwardSpeed = facing.x * speed.x + facing.y * speed.y + facing.z * speed.z;
     if (!(forwardSpeed > 4.0f))
@@ -469,7 +501,9 @@ int HeliControl::aimAtDirection(Bot* bot, const Vec3& direction, float, float cl
     if (!avoidCrash(bot, rotationalSpeed, ground))
     {
         gotoHeight(bot, ground + 10.0f, rotationalSpeed);
-        if (!(direction.y > minDot) || !(maxDot > direction.y))
+        // [CHOSEN, not recovered] BF2_BOTAIR_DIVE: aim down to -0.85 (about 58 degrees, retail -0.6).
+        const float lowestDot = botair::dive() ? -0.85f : minDot;
+        if (!(direction.y > lowestDot) || !(maxDot > direction.y))
         {
             Vec3 forward = {transformation.m[8], 0.0f, transformation.m[10]};
             vehiclecontrol::normalizeVec3(forward);

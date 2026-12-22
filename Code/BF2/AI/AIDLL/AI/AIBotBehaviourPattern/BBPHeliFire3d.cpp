@@ -10,6 +10,8 @@
 #include <iostream>
 
 #include "BBPHeliFire3d.h"
+#include "../Main/BotStrafeRun.h"   // [CHOSEN, not recovered] personal mod StrafeRun
+#include "../AIBotActionPlan/BAPConTime.h"
 
 #include <algorithm>
 
@@ -365,6 +367,12 @@ BAPStatement* BBPHeliFire3d::createMobileLessAttackPlan(Bot* bot, BBPHeliFire3d:
     WeaponInfo* const weapon =
         WeaponInfoManager::m_instance->getInformation(self->getArmament()->getWeapon(data.m_weapon));
     int shots = static_cast<int>(weapon->getFireRate() * 1.5f);
+    // [CHOSEN, not recovered] StrafeRun (Main/BotStrafeRun.h): 2x the allowed aim deviation, 2x the
+    // fire rate limit and bursts held 0.5 s longer, for the pilot and the gunners.
+    const bool strafing = strafe::active(bot);
+    const float deviationScale = strafing ? 2.0f : 1.0f;
+    if (strafing)
+        shots = shots * 2;
     const unsigned int target = m_targets[bot->getBotId()];
     BAPCombinerSerial* const root = checkPointer(new BAPCombinerSerial(m_patternId, -1));
     const Vec3 offset = { 0.0f, 0.0f, 0.0f };
@@ -384,7 +392,7 @@ BAPStatement* BBPHeliFire3d::createMobileLessAttackPlan(Bot* bot, BBPHeliFire3d:
     {
         BAPConObjectDistance* const inRange =
             checkPointer(new BAPConObjectDistance(target, weapon->getMaxRange(), false, false, false));
-        precision = checkPointer(new BAPCConPrecision3d(target, aim, weapon->getAllowedDeviation(), false));
+        precision = checkPointer(new BAPCConPrecision3d(target, aim, weapon->getAllowedDeviation() * deviationScale, false));
         ready->addCondition(inRange);
     }
     else if (data.m_mode == 2)
@@ -396,7 +404,7 @@ BAPStatement* BBPHeliFire3d::createMobileLessAttackPlan(Bot* bot, BBPHeliFire3d:
         BAPConObjectDistance* const inRange =
             checkPointer(new BAPConObjectDistance(target, weapon->getMaxRange(), false, false, false));
         precision = checkPointer(
-            new BAPCConPrecision3d(target, aim, weapon->getAllowedDeviation(), !weapon->getBurst()));
+            new BAPCConPrecision3d(target, aim, weapon->getAllowedDeviation() * deviationScale, !weapon->getBurst()));
         ready->addCondition(inRange);
     }
     if (shots != 0)
@@ -414,7 +422,7 @@ BAPStatement* BBPHeliFire3d::createMobileLessAttackPlan(Bot* bot, BBPHeliFire3d:
                                                m_patternId, 0.0, true));
     else
         trigger = checkPointer(new BAPATriggerContinously(static_cast<io::PlayerInputMap>(weapon->getWeaponFire()),
-                                                          ready, 0, checkPointer(new BAPConFalse()),
+                                                          ready, strafing ? checkPointer(new BAPConTime(0.5, false, false, false)) : 0, checkPointer(new BAPConFalse()),   // [CHOSEN] StrafeRun
                                                           inputMask(weapon->getWeaponFire()), m_patternId, 0.0));
     fire->addStatement(aim);
     fire->addStatement(trigger);

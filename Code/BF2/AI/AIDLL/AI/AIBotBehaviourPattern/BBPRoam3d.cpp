@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "BBPRoam3d.h"
+#include "../Main/BotAirTuning.h"   // [CHOSEN, not recovered] personal mod flying
 
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadMember.h"
@@ -85,7 +86,8 @@ BotScript* BBPRoam3d::createPlan(Bot* bot)
     const float arriveSpeed = mobile->getMaxSpeed() * 0.5f;
     const float speed = mobile->getMaxSpeed();
     const unsigned int object = m_objects[bot->getBotId()];
-    BAPAMoveTo3dObject* move = new BAPAMoveTo3dObject(object, radius, speed, arriveSpeed, 50.0f,
+    BAPAMoveTo3dObject* move = new BAPAMoveTo3dObject(object, radius, speed, arriveSpeed,
+                                                    50.0f * botair::altitudeScale(),   // [CHOSEN] ALTSCALE
                                                     visible, driveControls, m_patternId);
     BAPIWRoam* wrapper = new BAPIWRoam(m_objects[bot->getBotId()], move, m_patternId);
     wrapper->mpOwner = this;

@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "BBFire3d.h"
+#include "../Main/BotStrafeRun.h"   // [CHOSEN, not recovered] personal mod StrafeRun
 
 #include "../AIUtils/CustomCurve.h"
 #include "../AIBot/BotMain.h"
@@ -255,11 +256,16 @@ float BBFire3d::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             keepCurrent = false;
         }
         initializeGenerator(static_cast<BotMain*>(bot), bestWeapon, false, false);
+        // [CHOSEN, not recovered] StrafeRun (Main/BotStrafeRun.h): any seat of an attack aircraft (pilot or
+        // gunner) starts or refreshes the vehicle's run on a ground target.
+        strafe::notePilotTarget(bot, m_targets[bot->getBotId()]);
         if (bot->isOrderedBehaviour(m_index) && bot->isTakingOrders() && bot->getOrderList(m_index)->empty())
             bestScore = bestScore * bot->getMemory()->m_float8;
         m_targetChanged[bot->getBotId()] = !keepCurrent;
         scale = scale * modifier;
         m_urgency[bot->getBotId()] = DecleiningSlopeCurve::calculate(bestScore + bestScore) * scale;
+        if (strafe::active(bot))
+            m_urgency[bot->getBotId()] = m_urgency[bot->getBotId()] * 2.0f;   // [CHOSEN] StrafeRun: 2x fire desire
         bot->addToFireInclination(m_urgency[bot->getBotId()]);
         return m_urgency[bot->getBotId()];
     }
@@ -531,6 +537,8 @@ float BBFire3d::updateUrgencyWithTarget(unsigned int target, Information* info, 
     score = rangeFactor * attackFactor * score;
     if (strengthSum <= static_cast<float>(bot->getHarmlessThrsh()))
         score = score * 0.01f;
+    // [CHOSEN, not recovered] StrafeRun target weights (land vehicles, soldier clusters, enemy flags).
+    score = score * strafe::targetFactor(bot, primary, targetPosition);
     return score;
 }
 

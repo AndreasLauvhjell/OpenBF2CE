@@ -17,6 +17,7 @@
 #include "../../../../Math/LocalBoundingBox.h"
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIKnowledge/IPIMobile.h"
+#include "../Main/BotDriveTuning.h"   // [CHOSEN, not recovered] personal mod driving
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../AIInterface/BFKnowledge/IAIObjectPlugIn.h"
 #include "../../../../Math/Mat4.h"
@@ -291,6 +292,7 @@ int CarControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& di
     right.y = 0.0f;
     right.z = normal.y;
     int status = botMain->getMoveToStatus();
+    const int holdBefore = status;   // [CHOSEN, not recovered] change E (BotDriveTuning.h)
     const bool reversing = status > 7;
     float back = 0.0f;
     float front = 0.0f;
@@ -366,6 +368,8 @@ int CarControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& di
         leftSpace = isZeroVec3(hit) ? 0.0f : distanceVec3(hit, origin);
 
     // 0x2AD236: the obstacle ahead.
+    // [CHOSEN, not recovered] change G: trust a straight path for the front space (BotDriveTuning.h).
+    front = botdrivefix::pathFront(front, traceLength, dot, speed);
     const float spaceRadius = radius * spaceTweak;
     unsigned int obstacle = 0xFFFFFFFFu;
     unsigned int collided = botMain->getCollidedObject();
@@ -556,7 +560,8 @@ int CarControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& di
     const float minSpeed = 2.0f;
     if (!reversing)
     {
-        if (0.95f > frontRatio)
+        // [CHOSEN, not recovered] change B: no 5 m/s band for a front ratio in [0, 0.95) (BotDriveTuning.h).
+        if (0.95f > frontRatio && !(botdrivefix::smoothSpaceLimit() && frontRatio >= 0.0f))
             speedLimit = 5.0f - (1.0f - frontRatio) * (5.0f - minSpeed);
         else
             speedLimit = maxSpeed - (1.0f - frontRatio) * (maxSpeed - minSpeed);
@@ -822,6 +827,8 @@ int CarControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& di
     default:
         break;
     }
+    // [CHOSEN, not recovered] change E: minimum time in drive before a manoeuvre (BotDriveTuning.h).
+    botdrivefix::holdStatus(bot, holdBefore, front, radius, stuck);
     // 0x2ADE60
     if (speedLimit > slowDown)
         speedLimit = slowDown;

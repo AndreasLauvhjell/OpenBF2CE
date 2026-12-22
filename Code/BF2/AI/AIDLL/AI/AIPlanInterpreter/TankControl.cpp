@@ -17,6 +17,7 @@
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIKnowledge/IPIMobile.h"
+#include "../Main/BotDriveTuning.h"   // [CHOSEN, not recovered] personal mod driving
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../AIInterface/BFKnowledge/IAIObjectPlugIn.h"
 #include "../../../../IO/Input/PlayerInput.h"
@@ -332,6 +333,7 @@ int TankControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& d
     right.y = 0.0f;
     right.z = normal.y;
     int status = botMain->getMoveToStatus();
+    const int holdBefore = status;   // [CHOSEN, not recovered] change E (BotDriveTuning.h)
     const bool reversing = status > 7;
     float back = 0.0f;
     float front = 0.0f;
@@ -407,6 +409,8 @@ int TankControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& d
         leftSpace = isZeroVec3(hit) ? 0.0f : distanceVec3(hit, origin);
 
     // 0x2AD236: the obstacle ahead.
+    // [CHOSEN, not recovered] change G: trust a straight path for the front space (BotDriveTuning.h).
+    front = botdrivefix::pathFront(front, traceLength, dot, speed);
     const float spaceRadius = radius * spaceTweak;
     unsigned int obstacle = 0xFFFFFFFFu;
     unsigned int collided = botMain->getCollidedObject();
@@ -814,7 +818,10 @@ int TankControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& d
             botMain->setMoveToStatus(dot > 0.0f ? 3 : 9);
             break;
         }
-        if (dot > 0.9f)
+        // [CHOSEN, not recovered] BF2_BOTDRIVE_TANKTURN: retail leaves status 11 for driving without the
+        // front-space test that status 9 and the car have, so a tank blocked straight ahead flipped
+        // drive / turn back every tick and stood still (run 13, Type 98: 900 flips in 10 min).
+        if (dot > 0.9f && (front > spaceRadius || !botdrivefix::tankTurnFix()))
             botMain->setMoveToStatus(0);
         else if (spaceRadius > back)
             botMain->setMoveToStatus(2);
@@ -856,6 +863,8 @@ int TankControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& d
     default:
         break;
     }
+    // [CHOSEN, not recovered] change E: minimum time in drive before a manoeuvre (BotDriveTuning.h).
+    botdrivefix::holdStatus(bot, holdBefore, front, radius, stuck);
     // 0x2ADE60
     if (speedLimit > slowDown)
         speedLimit = slowDown;

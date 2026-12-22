@@ -18,6 +18,7 @@
 #include "../AIBot/WaypointList.h"
 #include "../AIBotActionPlan/BAPActionInline.h"
 #include "../AIBotActionPlan/BAPAMoveTo3d.h"
+#include "../Main/BotAirTuning.h"   // [CHOSEN, not recovered] personal mod flying
 #include "../AIBotActionPlan/BAPAResetControls.h"
 #include "../AIBotActionPlan/BAPASendRadioMessage.h"
 #include "../AIBotActionPlan/BAPAUseFlareOnMissileLock.h"
@@ -203,10 +204,12 @@ BotScript* BBPIdle3d::createPlan(Bot* bot)
             goal.x = goal.y = goal.z = 0.0f;
             if (bot->getWaypoints()->getGoalPoint(goal))
                 destination = goal;
-            destination.y = AerialHeightMap::m_instance->getAltitude(equipment->getPosition()) + 45.0f;
+            destination.y = AerialHeightMap::m_instance->getAltitude(equipment->getPosition())
+                            + 45.0f * botair::altitudeScale();   // [CHOSEN, not recovered] BF2_BOTAIR_ALTSCALE
         }
         BAPAMoveTo3d* const move = checkPointer(new BAPAMoveTo3d(bot, destination, maxSpeed, maxSpeed,
-                                                                 checkPointer(new BAPConFalse()), controls, 25.0f,
+                                                                 checkPointer(new BAPConFalse()), controls,
+                                                                 25.0f * botair::altitudeScale(),   // [CHOSEN] ALTSCALE
                                                                  m_patternId));
         parallel->addStatement(move);
     }

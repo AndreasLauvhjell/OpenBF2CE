@@ -10,6 +10,9 @@
 #include <iostream>
 
 #include "BBPFire3d.h"
+#include "../Main/BotAirTuning.h"   // [CHOSEN, not recovered] personal mod flying
+#include "../Main/BotStrafeRun.h"   // [CHOSEN, not recovered] personal mod StrafeRun
+#include "../AIBotActionPlan/BAPConTime.h"
 
 #include "../../../../Math/LocalBoundingBox.h"
 #include "../../../../Math/Vec3.h"
@@ -218,6 +221,10 @@ BotScript* BBPFire3d::createPlan(Bot* bot)
             const float size = (box->getSize().x + box->getSize().y + box->getSize().z) / 3.0f;
             data.m_precision = size > 10.0f ? size : 10.0f;     // 0x251FD4 fcmovbe: NaN gives 10
         }
+        // [CHOSEN, not recovered] StrafeRun: 2x the allowed aim deviation before firing (guns and
+        // rockets; bombs keep their precision).
+        if (strafe::active(bot) && data.m_mode != 2)
+            data.m_precision = data.m_precision * 2.0f;
         attack = createPlanInternal(bot, data);
     }
 
@@ -324,16 +331,21 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
         BAPICTurnLock* const unlock = checkPointer(new BAPICTurnLock(false));
         BAPCombinerSerial* const approach = checkPointer(new BAPCombinerSerial(m_patternId, -1));
         approach->addStatement(checkPointer(new BAPAMoveTo3dObject(
-            target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed(), bomb ? 350.0f : 200.0f,
+            target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed(),
+            bomb ? 350.0f : (strafe::active(bot) ? 120.0f : 200.0f),   // [CHOSEN] StrafeRun: lower approach
             checkPointer(new BAPConFalse()), controlInfo->getDriveControls(), m_patternId)));
         approachBlock->addStatement(unlock);
         approachBlock->addStatement(approach);
         BAPFlowCIf* const engage =
             checkPointer(new BAPFlowCIf(inRange, attackBlock, approachBlock, m_patternId, true, false));
-        const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+        // [CHOSEN, not recovered] Retail returns to (worldSize / 2, 200, worldSize / 2), but BF2 terrain
+        // starts at getWorldMin (-size / 2), so that point is a map corner outside the combat area; run 11
+        // jets died there. Use the real centre (BF2_BOTAIR_CENTRE=0 = retail).
+        const Vec3 centre = { botair::returnCentre(worldSizeX, terrain()->getWorldMinX()), 200.0f * botair::altitudeScale(),
+                              botair::returnCentre(worldSizeZ, terrain()->getWorldMinZ()) };
         BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
             bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
-            controlInfo->getDriveControls(), bomb ? 300.0f : 200.0f, m_patternId));
+            controlInfo->getDriveControls(), (bomb ? 300.0f : 200.0f) * botair::altitudeScale(), m_patternId));   // [CHOSEN] ALTSCALE
         BAPFlowCIf* const zone = checkPointer(new BAPFlowCIf(inside, engage, back, m_patternId, true, false));
         BAPFlowCWhile* const loop = checkPointer(new BAPFlowCWhile(alive, zone, m_patternId));
         BAPICTurnLock* const release = checkPointer(new BAPICTurnLock(false));
@@ -360,10 +372,14 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
             target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed() * 0.5f, 50.0f, stopApproach,
             controlInfo->getDriveControls(), m_patternId));
         BAPFlowCIf* const engage = checkPointer(new BAPFlowCIf(inRange, attack, approach, m_patternId, false, false));
-        const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+        // [CHOSEN, not recovered] Retail returns to (worldSize / 2, 200, worldSize / 2), but BF2 terrain
+        // starts at getWorldMin (-size / 2), so that point is a map corner outside the combat area; run 11
+        // jets died there. Use the real centre (BF2_BOTAIR_CENTRE=0 = retail).
+        const Vec3 centre = { botair::returnCentre(worldSizeX, terrain()->getWorldMinX()), 200.0f * botair::altitudeScale(),
+                              botair::returnCentre(worldSizeZ, terrain()->getWorldMinZ()) };
         BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
             bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
-            controlInfo->getDriveControls(), 200.0f, m_patternId));
+            controlInfo->getDriveControls(), 200.0f * botair::altitudeScale(), m_patternId));   // [CHOSEN] ALTSCALE
         BAPFlowCIf* const zone = checkPointer(new BAPFlowCIf(inside, engage, back, m_patternId, true, false));
         return checkPointer(new BAPFlowCWhile(alive, zone, m_patternId));
     }
@@ -451,6 +467,10 @@ BAPStatement* BBPFire3d::createMobileLessAttackPlan(Bot* bot, BBPFire3d::FireDat
     else if (data.m_mode == 0 || data.m_mode == 3)
     {
         ready->addCondition(checkPointer(new BAPConObjectDistance(target, weapon->getMaxRange(), false, false, false)));
+        // [CHOSEN, not recovered] StrafeRun: a gunner seat (mode 3) of a vehicle on a strafe run
+        // allows 2x the weapon's aim deviation.
+        if (data.m_mode == 3 && strafe::active(bot))
+            data.m_precision = weapon->getAllowedDeviation() * 2.0f;
         if (weapon->getWeaponGuidanceType() == 1)
             precision = checkPointer(new BAPConWeaponHasLockOnTarget(newVariable<WeaponInfo*>(context, weapon), target));
         else
@@ -465,7 +485,7 @@ BAPStatement* BBPFire3d::createMobileLessAttackPlan(Bot* bot, BBPFire3d::FireDat
                                                m_patternId, 0.0, true));
     else
         trigger = checkPointer(new BAPATriggerContinously(static_cast<io::PlayerInputMap>(weapon->getWeaponFire()),
-                                                          ready, 0, checkPointer(new BAPConFalse()),
+                                                          ready, strafe::active(bot) ? checkPointer(new BAPConTime(0.5, false, false, false)) : 0, checkPointer(new BAPConFalse()),   // [CHOSEN] StrafeRun: hold bursts 0.5 s longer
                                                           inputMask(weapon->getWeaponFire()), m_patternId, 0.0));
     fire->addStatement(aim);
     fire->addStatement(trigger);
@@ -516,7 +536,11 @@ BAPStatement* BBPFire3d::createPlanLaserGuided(Bot* bot, BBPFire3d::FireData& da
         checkPointer(new BAPFlowCIf(inRange, attackBlock, approachBlock, m_patternId, true, false));
     const float worldSizeX = static_cast<float>(terrain()->getWorldSizeX());
     const float worldSizeZ = static_cast<float>(terrain()->getWorldSizeZ());
-    const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+    // [CHOSEN, not recovered] Retail returns to (worldSize / 2, 200, worldSize / 2), but BF2 terrain
+        // starts at getWorldMin (-size / 2), so that point is a map corner outside the combat area; run 11
+        // jets died there. Use the real centre (BF2_BOTAIR_CENTRE=0 = retail).
+        const Vec3 centre = { botair::returnCentre(worldSizeX, terrain()->getWorldMinX()), 200.0f * botair::altitudeScale(),
+                              botair::returnCentre(worldSizeZ, terrain()->getWorldMinZ()) };
     BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
         bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
         controlInfo->getDriveControls(), 300.0f, m_patternId));

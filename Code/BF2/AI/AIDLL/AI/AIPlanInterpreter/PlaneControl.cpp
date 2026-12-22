@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "PlaneControl.h"
+#include "../Main/BotAirTuning.h"   // [CHOSEN, not recovered] personal mod flying
 
 #include "ControlFunctions.h"
 #include "VehicleControlInline.h"
@@ -84,6 +85,7 @@ float planeLogResponse(float value)
 }
 }
 
+
 // ELF 0x2CDB00
 bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, float,
                                 const Vec3& previousForward, const Vec3& previousRight,
@@ -144,9 +146,10 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
             Vec3 forward = equipment->getFaceing();
             forward.y = 0.0f;
             vehiclecontrol::normalizeVec3(forward);
-            target = Vec3{forward.x * 500.0f + position.x,
-                          forward.y * 500.0f + position.y + 200.0f,
-                          forward.z * 500.0f + position.z};
+            const float reach = botair::takeOffClimb() ? 350.0f : 500.0f;   // [CHOSEN] take-off climb
+            target = Vec3{forward.x * reach + position.x,
+                          forward.y * reach + position.y + 200.0f,
+                          forward.z * reach + position.z};
             static_cast<BotMain*>(bot)->setTakeOffPosition(target);
         }
     }
@@ -178,8 +181,16 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
         if (reverse)
         { direction.x = -direction.x; direction.z = -direction.z; }
     }
+    // [CHOSEN, not recovered] BF2_BOTAIR_TAKEOFF: during the take-off roll and climb-out (not yet
+    // airborne) fly wings level straight ahead (towardsDirection's take-off arm: no yaw, so no bank),
+    // as aimAtDirection already does; retail passes false and the jet banks toward the take-off point
+    // at a few metres, which put J-10s into the trees beside the Dragon Valley runway (run 11).
+    // [CHOSEN, not recovered] Ground feeler: climb straight when the path 0.5-3 s ahead is under 15 m.
+    float feelerLowest;
+    botair::feelerPullUp(position, velocity, direction, feelerLowest,
+                         takingOff && botair::takeOffClimb() ? 5.0f : 3.0f);
     return towardsDirection(direction, distance, input, transformation, heightError, clearance,
-                             false, previousForward, previousRight, previousUp, mobile, controls,
+                             takingOff && botair::takeOffLevel(), previousForward, previousRight, previousUp, mobile, controls,
                              1.0f, speed, false);
 }
 
@@ -195,13 +206,27 @@ bool PlaneControl::aimAtDirection(Bot* bot, Information* equipment, const Vec3& 
     const Mat4& transformation = equipment->getTransformation();
     const Vec3& velocity = mobile->getSpeed();
     const float speed = std::sqrt(dotPlane(velocity, velocity));
+    // [CHOSEN, not recovered] BF2_BOTAIR_DIVE: the aim clearance (retail the plan's 40-50 m) becomes
+    // 15 m plus 1.3 x the height a pull-out at this speed and dive angle costs, and the ground is
+    // sampled over the pull-out time (at least the retail 1 s) instead of 1 s.
+    float sampleStep = 0.25f;
+    if (botair::dive())
+    {
+        clearance = botair::jetAimClearance(clearance, speed, velocity.y, transformation.m[1]);
+        if (speed > 1.0f && velocity.y < 0.0f)
+        {
+            const float pullOutTime = std::asin(clampPlane(-velocity.y / speed, 0.0f, 1.0f)) * speed / 25.0f;
+            if (pullOutTime > 1.0f)
+                sampleStep = (pullOutTime > 4.0f ? 4.0f : pullOutTime) * 0.25f;
+        }
+    }
     float lowest = 999999.0f;
     for (int i = 0; i < 5; ++i)
     {
         const float step = static_cast<float>(i);
-        const Vec3 sample = {step * velocity.x * 0.25f + transformation.m[12],
-                             velocity.y * step * 0.25f + transformation.m[13],
-                             velocity.z * step * 0.25f + transformation.m[14]};
+        const Vec3 sample = {step * velocity.x * sampleStep + transformation.m[12],
+                             velocity.y * step * sampleStep + transformation.m[13],
+                             velocity.z * step * sampleStep + transformation.m[14]};
         const float aboveGround = sample.y - AerialHeightMap::m_instance->getGroundHeight(sample);
         if (lowest > aboveGround)
             lowest = aboveGround;
@@ -217,6 +242,12 @@ bool PlaneControl::aimAtDirection(Bot* bot, Information* equipment, const Vec3& 
             bot->event_airborn();
     }
     const Mat4& current = equipment->getTransformation();
+    // [CHOSEN, not recovered] Ground feeler: climb straight when the path 0.5-3 s ahead is under 15 m.
+    {
+        const Vec3 own = {transformation.m[12], transformation.m[13], transformation.m[14]};
+        float feelerLowest;
+        botair::feelerPullUp(own, velocity, direction, feelerLowest);
+    }
     return towardsDirection(direction, distance, input, current, heightError, clearance, takingOff,
                              previousForward, previousRight, previousUp, mobile, controls,
                              throttle, speed, true);

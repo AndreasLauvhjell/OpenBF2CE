@@ -4,6 +4,8 @@
 #include <iostream>
 
 #include "EntryPlaneAimAt.h"
+#include "../Main/BotAirTuning.h"   // [CHOSEN, not recovered] personal mod flying
+#include "../Main/BotStrafeRun.h"   // [CHOSEN, not recovered] afterburner window
 
 #include "PlaneControl.h"
 #include "VehicleControlInline.h"
@@ -121,6 +123,10 @@ bool EntryPlaneAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         const float drag = weapon->getDrag();
         const bool solved = aim->getAimVec(origin, mobile->getSpeed(), direction, 0.75f, drag, speed, gravity, false);
         throttle = 0.5f;
+        // [CHOSEN, not recovered] BF2_BOTAIR_BURNER: afterburner (full throttle) for 7 s after a strafe
+        // run ends and while a missile lock is seen (+7 s), Main/BotStrafeRun.h; retail always 0.5 here.
+        if (botair::burner() && strafe::burnerActive(bot))
+            throttle = 1.0f;
         if (solved)
         {
             firingDirection = direction;

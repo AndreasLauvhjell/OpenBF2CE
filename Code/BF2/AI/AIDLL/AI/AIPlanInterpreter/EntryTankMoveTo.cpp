@@ -8,6 +8,7 @@
 #include "EntryTankMoveTo.h"
 
 #include "TankControl.h"
+#include "../Main/BotDriveTuning.h"   // [CHOSEN, not recovered] personal mod driving
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPAMoveTo.h"
 #include "../AIKnowledge/Information.h"
@@ -110,6 +111,8 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     forward.x = info->getTransformation().m[8];
     forward.y = info->getTransformation().m[10];
     (void)forward;
+    // [CHOSEN, not recovered] change F (pure pursuit): steer at a path point further ahead (BotDriveTuning.h).
+    botdrivefix::lookAhead(bot, moveTo, position, mobile->getSpeedMagnitude(), physical->getRadius(), target);
     Vec2 toTarget;
     toTarget.x = target.x - position.x;
     toTarget.y = target.y - position.y;
@@ -155,7 +158,14 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     Vec2 remaining;
     remaining.x = target.x - position.x;
     remaining.y = target.y - position.y;
-    const float remainingSqr = remaining.y * remaining.y + remaining.x * remaining.x;
+    float remainingSqr = remaining.y * remaining.y + remaining.x * remaining.x;
+    {
+        // [CHOSEN, not recovered] change A: slow down towards the goal, not each path point (BotDriveTuning.h).
+        const float pointDistance = std::sqrt(remainingSqr);
+        const float approach = botdrivefix::approachDistance(bot, moveTo, position, pointDistance);
+        if (approach != pointDistance)
+            remainingSqr = approach * approach;
+    }
     float approachFactor = 1.0f;
     const float gap = remainingSqr - physical->getSmallestRadius() - 0.5f;
     if (gap < fallOffDistanceSqr)
