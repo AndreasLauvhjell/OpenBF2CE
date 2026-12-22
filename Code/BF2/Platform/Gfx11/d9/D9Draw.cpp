@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
 #include <algorithm>
 #include <cstdio>
@@ -470,6 +471,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     PerfStats& perf = perfStats();
     const unsigned long long started = perfNow();
     ++perf.draws;
+    if (::dice::hfe::dx9rend::drawListPlayDepth() > 0) ++perf.listDraws;
     struct Done {
         PerfStats& p; unsigned long long t;
         ~Done() { p.prepare += perfNow() - t; }

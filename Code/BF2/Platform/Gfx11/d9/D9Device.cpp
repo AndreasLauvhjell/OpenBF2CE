@@ -1048,10 +1048,10 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (perf.lastWall)
             log("perf: %u frames, %.1f ms/frame (%.1f fps): draw setup %.2f (shader link %.2f, pipeline %.2f), "
                 "submit %.2f, present %.2f, effect begin/apply/end %.2f (save %.2f, apply %.2f, restore %.2f, commit %.2f x%llu); %llu draws/frame, %llu effect begins/frame, "
-                "%zu pipelines, interval %u",
+                "%zu pipelines, interval %u; %llu draws/frame inside DrawList lists",
                 perf.frames, (now - perf.lastWall) * ms, 1000.0 / ((now - perf.lastWall) * ms), perf.prepare * ms,
                 perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms, perf.effectSave * ms, perf.effectApply * ms, perf.effectRestore * ms, perf.effectCommit * ms, perf.effectCommits / perf.frames,
-                perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval);
+                perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames);
         if (perf.lastWall && (perf.dropTarget || perf.dropShader || perf.dropLink || perf.dropPipeline || perf.dropIndices ||
                               perf.effectFailed))
             log("perf: dropped draws per frame: no target/declaration %llu, no shader %llu, link failed %llu, "
@@ -1071,6 +1071,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         perf.dropTarget = perf.dropShader = perf.dropLink = perf.dropPipeline = perf.dropIndices = perf.effectFailed = 0;
         perf.lastWall = now;
         perf.frames = 0;
+        perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
     return presented ? D3D_OK : D3DERR_DEVICELOST;

@@ -18,6 +18,9 @@ namespace dice {
 namespace hfe {
 namespace dx9rend {
 
+// [TEMP] DX11/DX12 layer probe (Platform/Gfx11/d9): how many draws run while a DrawList plays. One counter per thread.
+inline int& drawListPlayDepth() { static thread_local int depth = 0; return depth; }
+
 class DrawList
 {
 public:
@@ -64,6 +67,7 @@ public:
 
     void play() const
     {
+        struct Depth { Depth() { ++drawListPlayDepth(); } ~Depth() { --drawListPlayDepth(); } } depth;
         for (const Chunk& chunk : m_chunks)
         {
             const char* at = reinterpret_cast<const char*>(chunk.data.data());

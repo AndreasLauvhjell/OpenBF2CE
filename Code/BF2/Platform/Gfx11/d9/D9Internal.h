@@ -36,6 +36,7 @@ struct PerfStats {
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;
     unsigned long long effectFailed = 0;
     std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
+    unsigned long long listDraws = 0, listEffectBegins = 0;
     unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
     unsigned long long lastWall = 0;
 };
