@@ -221,6 +221,11 @@ void applyAll()
     if (!rendererPublishedForGfx())
         return;
 
+    // Object cull (Renderer::cullStage swaps this triple into the ObjectManager): distance ~ constant.
+    applyTracked(tCull, rendererGfxCullConst(), eff(g_set.cullMult));
+    applyTracked(tPco, rendererGfxCullConstPCO(), eff(g_set.cullMult) * eff(g_set.pcoCullMult));
+    applyTracked(tMin, rendererGfxMinCullDistance(), eff(g_set.clutterMult));
+
     // Mesh LOD switch distance, per class. The shader LOD tables move with the class.
     const float mStatic = eff(g_set.lodMult) * eff(g_set.lodMultStatic);
     const float mVehicle = eff(g_set.lodMult) * eff(g_set.lodMultVehicle);
