@@ -1,0 +1,77 @@
+# Origin of the shader files
+
+Written 2026-12-22. It says for every file where the text comes from.
+
+How it was checked: every line, and every run of 7 words, was compared with the shaders of Battlefield 2 1.50 (225 files), with the shaders of
+Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, Battlefield 2142, Battlefield Play4Free and others).
+
+- **Project Reality:** no text from it. The equal runs are short pieces such as `float2(0.5, -0.5)`, names that both have from the original game, and two published formulas (see below).
+- **Other games and mods:** the same result, no text from them.
+
+## 1. Written for this project
+
+| File | Remark |
+| --- | --- |
+| `OpenBF2_Strength.fxh`, `OpenBF2_ManyLightsApply.hlsli`, `OpenBF2_ManyLightsTex.hlsli`, `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_Shadows.hlsli` | own code |
+| `OpenBF2_CloudShade.hlsli`, `openbf2_sunhaze.fx` | own code (value noise and an integer hash, common technique) |
+| `OpenBF2_WaterLook.fxh` | own code; it uses names of the original water shader |
+| `RaShaderLeafOGShadowed.fx` | own code: five settings and an include |
+| `openbf2_heathaze.fx`, `openbf2_shockwave.fx` | own code, common technique |
+| `openbf2_bloom.fx` | own code; uses formula F1 |
+| `openbf2_polish.fx` | own code; uses formula F2 |
+| `openbf2_gtao.fx` | own code after a published method (F3); uses F1 |
+| `openbf2_dof.fx` | own code after the thin lens formula |
+| `openbf2_hdr.fx`, `OpenBF2_PostFx.hlsli` (drafts) | own code; the tone curve is F4; `openbf2_hdr.fx` uses F2 |
+
+## 2. Changed copies of original Battlefield 2 shaders
+
+The original text belongs to DICE / Electronic Arts. Only our changes are ours. "Added" and "removed" count lines against the original 1.50 file.
+
+| File | Original | Original lines | Added | Removed | Other origin |
+| --- | --- | --- | --- | --- | --- |
+| `obf2_bf2_Decals.fx` | bf2 `Decals.fx` | 230 | 28 | 0 | |
+| `obf2_bf2_MeshParticleMesh.fx` | bf2 `MeshParticleMesh.fx` | 162 | 23 | 0 | |
+| `obf2_bf2_NonScreenAlignedParticles.fx` | bf2 `NonScreenAlignedParticles.fx` | 294 | 35 | 3 | |
+| `obf2_bf2_Particles.fx` | bf2 `Particles.fx` | 357 | 73 | 9 | |
+| `obf2_bf2_RaShaderBM.fx` | bf2 `RaShaderBM.fx` | 502 | 61 | 0 | F5 |
+| `obf2_bf2_RaShaderLeaf.fx` | bf2 `RaShaderLeaf.fx` | 250 | 64 | 2 | |
+| `obf2_bf2_RaShaderSM.fx` | bf2 `RaShaderSM.fx` | 452 | 43 | 0 | F5 |
+| `obf2_bf2_RaShaderSTM.fx` | bf2 `RaShaderSTM.fx` | 587 | 80 | 0 | F5 |
+| `obf2_bf2_RoadCompiled.fx` | bf2 `RoadCompiled.fx` | 262 | 31 | 0 | |
+| `obf2_bf2_SkinnedMesh.fx` | bf2 `SkinnedMesh.fx` | 2187 | 30 | 4 | F5 |
+| `obf2_bf2_SkyDome.fx` | bf2 `SkyDome.fx` | 339 | 135 | 26 | F2 |
+| `obf2_bf2_TerrainShader_Hi.fx` | bf2 `TerrainShader_Hi.fx` | 1074 | 258 | 2 | **L1, MIT** |
+| `obf2_bf2_Trail.fx` | bf2 `Trail.fx` | 336 | 53 | 3 | |
+| `obf2_bf2_RaShaderTrunkOG.fx`, `obf2_bf2_RaShaderTrunkSTMDetail.fx` | bf2 file of the same name | made by `gen-trunk.py`: a few lines for the cloud shadows | | | |
+| `obf2_bf2_Undergrowth.fx` | bf2 `Undergrowth.fx` | 959 | 80 | 2 | |
+| `obf2_xpack_RaShaderSTM.fx` | xpack `RaShaderSTM.fx` | 1251 | 39 | 0 | F5 |
+| `obf2_xpack_SkinnedMesh.fx` | xpack `SkinnedMesh.fx` | 2181 | 30 | 4 | F5 |
+| `obf2_xpack_TerrainShader_Hi.fx` | xpack `TerrainShader_Hi.fx` | 1360 | 175 | 5 | **L1, MIT** |
+| `RaShaderTrunkOGShadowed.fx` | bf2 `RaShaderTrunkOG.fx`, with a new name | about 87 % of the code lines are original | | | |
+| `openbf2_waterbase_pimped.fx` | `openbf2_waterbase.fx` of `theoretical/ce/feature/real-water`, which builds on bf2 `RaShaderWaterBase.fx` | about 36 % of the code lines are original | | | |
+
+The scripts `gen-*.py` hold single lines of the original files as search text.
+The zips hold no unchanged original file (checked with `check-zips.py --stock`).
+
+## 3. Code from others, with licence
+
+**L1. Hex grid** (`obf2Hash`, `obf2HexGrid` in the two terrain files). They follow the functions `hash` and `TriangleGrid` of
+[hextile-demo](https://github.com/mmikk/hextile-demo) by Morten S. Mikkelsen step by step. MIT licence, "Copyright (c) 2022 mmikk".
+The full licence text stands in both files at that place, so every zip with a terrain file holds it too.
+Paper: Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 11(3), 2022.
+
+## 4. Published formulas
+
+No licence text is known for F1, F2, F3 and F5. They are formulas or methods, written in our own code.
+
+| | Formula | Source |
+| --- | --- | --- |
+| F1 | interleaved gradient noise (one line, three constants) | Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014 |
+| F2 | sine hash (one line, `12.9898, 78.233, 43758.5453`) | in general use, first author unknown |
+| F3 | ground truth ambient occlusion | Jimenez and others, "Practical Real-Time Strategies for Accurate Indirect Occlusion", 2016 |
+| F4 | tone curve fit (five constants) | Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016; the author gives it free under CC0 or MIT |
+| F5 | GGX (Trowbridge-Reitz) highlight, Schlick edge term | text book formulas |
+
+## 5. Not in this folder
+
+`Code/BF2/Platform/Gfx11/fx/Sm6Compiler.cpp` uses the header `dxcapi.h` of the Windows SDK. No file of the DirectX shader compiler (DXC) is in the repository.

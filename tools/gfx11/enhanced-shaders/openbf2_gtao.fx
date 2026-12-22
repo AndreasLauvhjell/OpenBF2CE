@@ -1,0 +1,216 @@
+// bf2ce-pimped: contact shadow = small-radius ambient occlusion from the scene depth (openbf2.gfx.pimped.ssao).
+// Method: Jimenez et al., "Practical Real-Time Strategies for Accurate Indirect Occlusion" (2016): horizon search along screen slices with the cosine-weighted
+// analytic integral. Written from the published method, no SDK code used. Own constants.
+//
+// Two draws after the solid world, the sky and the fog pass, and before decals, smoke, water, glass, the first person weapon and the HUD, so those stay untouched:
+//   1. OpenBF2GtaoHalf / OpenBF2GtaoFull: visibility + view depth into an A8R8G8B8 target. The name tells the renderer the size of that target:
+//      half size; full size in tier 2026 with OBF2_CONTACT_FULL 1 (OpenBF2_Strength.fxh). Lower tiers do not ship this file.
+//   2. OpenBF2GtaoApply: filter over the 4x4 pattern that keeps edges (it also scales the half size up), then the scene copy is darkened.
+// It darkens ambient light only, as far as that can be seen from the picture: a pixel that is bright and faces the sun keeps most of its light.
+// Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+//   TEXLAYER0   the scene depth (INTZ, value in .r, 0..1, not linear)      TEXLAYER1  scene copy      TEXLAYER2  target of draw 1
+//   GTAOPARAMS  1/width, 1/height, tan(half fov x), tan(half fov y)
+//   GTAODEPTH   projection m22, m32 (view z = m32 / (depth - m22)), 1/width and 1/height of the target of draw 1
+//   GTAOSUN     direction TO the sun in view space, w = FogColor.w
+//   GTAOFOG     FogRange of the engine (calcFog in RaCommon.fx)
+#include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
+#include "shaders/OpenBF2_Tier.fxh"
+#if OBF2_TIER >= 2026
+	#if OBF2_CONTACT_FULL
+	#define OBF2_GTAO_SCALE 1.0      // full size
+	#else
+	#define OBF2_GTAO_SCALE 2.0      // half size: the same search on a quarter of the pixels; applyPS brings it to full size along the surfaces, so edges stay sharp
+	#endif
+	#define OBF2_GTAO_SLICES 3
+	#define OBF2_GTAO_STEPS 8        // 3 x 8 x 2 = 48 depth reads
+	#define OBF2_GTAO_RADIUS 1.1     // metres: also the shade under eaves, vehicles and at the foot of walls and trees
+	#define OBF2_GTAO_FADE_START 35.0
+	#define OBF2_GTAO_FADE_END 60.0
+#else
+	#define OBF2_GTAO_SCALE 2.0      // half size
+	#define OBF2_GTAO_SLICES 2
+	#define OBF2_GTAO_STEPS 5        // 20 depth reads on a quarter of the pixels
+	#define OBF2_GTAO_RADIUS 0.6     // metres: near contact only
+	#define OBF2_GTAO_FADE_START 25.0
+	#define OBF2_GTAO_FADE_END 40.0
+#endif
+#define OBF2_GTAO_FALLOFF 0.4        // from this share of the radius a sample counts less and less
+#define OBF2_GTAO_STRENGTH 0.8
+#define OBF2_GTAO_FLOOR 0.4          // never darker than this share of the light
+#define OBF2_GTAO_IGNORE 0.02        // occlusion below this is taken as noise
+#define OBF2_GTAO_LIFT 0.05          // a sample must stand this far above the surface (sine of the angle; full effect at twice the value). So open ground stays exactly as it was
+#define OBF2_GTAO_THIN 3.0           // things that lie in front of the surface (along the view) count less: grass blades, a soldier in front of a wall
+#define OBF2_GTAO_SUPPORT (OBF2_GTAO_SCALE > 1.0 ? float2(2.0, 9.0) : float2(4.0, 12.0))   // of the 16 filter samples: fewer on the same surface = grass, leaves, wires = no effect; from the second number on the full effect
+#define OBF2_GTAO_SUNKEEP 0.8        // share of the effect that goes away in direct sun
+#define OBF2_GTAO_DEPTH_RANGE 64.0   // metres in the 16 bit depth of the target; must be above OBF2_GTAO_FADE_END
+#define OBF2_PI 3.14159265
+
+float4 GtaoParams : GTAOPARAMS;
+float4 GtaoDepth  : GTAODEPTH;
+float4 GtaoSun    : GTAOSUN;
+float4 GtaoFog    : GTAOFOG;
+texture DepthTex : TEXLAYER0;
+texture SceneTex : TEXLAYER1;
+texture OcclusionTex : TEXLAYER2;
+sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler OcclusionSampler = sampler_state { Texture = (OcclusionTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+
+struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
+VS_OUT gtaoVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
+
+float rawDepth(float2 uv) { return tex2Dlod(DepthSampler, float4(uv, 0, 0)).r; }
+// raw 1 (nothing drawn) gives the far plane. The sky dome WRITES depth, with another projection (z - near, far 2500), but it must lie behind the farthest terrain or
+// it would cover it: read with this formula it is always hundreds of metres away.
+float linearZ(float raw) { return GtaoDepth.y / (raw - GtaoDepth.x); }
+float3 viewPos(float2 uv, float z) { return float3(float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) * GtaoParams.zw * z, z); }
+
+// The plane of the surface at a pixel. The raw depth of a plane is linear on the screen, so its slope per pixel is exact also on ground that is seen at a flat
+// angle. On each axis the side with the smaller step is used: the other one may lie across an edge. The normal faces the camera (view space looks along +z).
+void surfacePlane(float2 uv, float raw, float3 p, out float2 slope, out float3 normal)
+{
+	float2 px = GtaoParams.xy;
+	float l = raw - rawDepth(uv - float2(px.x, 0)), r = rawDepth(uv + float2(px.x, 0)) - raw;
+	float u = raw - rawDepth(uv - float2(0, px.y)), d = rawDepth(uv + float2(0, px.y)) - raw;
+	slope = float2(abs(l) < abs(r) ? l : r, abs(u) < abs(d) ? u : d);
+	float3 dx = viewPos(uv + float2(px.x, 0), linearZ(min(raw + slope.x, 1.0))) - p;
+	float3 dy = viewPos(uv + float2(0, px.y), linearZ(min(raw + slope.y, 1.0))) - p;       // points down on the screen
+	normal = normalize(cross(dx, dy));                                                       // (1,0,0) x (0,-1,0) = (0,0,-1)
+}
+
+float2 packDepth(float z)
+{
+	float v = saturate(z / OBF2_GTAO_DEPTH_RANGE) * 255.0;
+	return float2(floor(v) / 255.0, frac(v));
+}
+float unpackDepth(float2 v) { return (v.x + v.y / 255.0) * OBF2_GTAO_DEPTH_RANGE; }
+
+float4 gtaoPS(VS_OUT i) : COLOR
+{
+	float2 own = floor(i.Tex / GtaoDepth.zw);                     // the pixel of this target. Counted in ITS size: i.Tex * full size can lie exactly between two pixels
+	float2 pixel = own * OBF2_GTAO_SCALE;                         // full-size pixel (at half size: every second one). applyPS counts in the same way
+	float2 uv = (pixel + 0.5) * GtaoParams.xy;
+	float raw = rawDepth(uv);
+	float z = linearZ(raw);
+	if (z >= OBF2_GTAO_FADE_END) return float4(1, 1, 1, 1);        // far away and sky
+	float3 p = viewPos(uv, z);
+	float2 slope;
+	float3 nrm;
+	surfacePlane(uv, raw, p, slope, nrm);
+	float3 v = normalize(-p);
+	// the world radius in uv units; limited, so that near things do not search the whole screen
+	float2 radiusUv = min(OBF2_GTAO_RADIUS / z / GtaoParams.zw * 0.5, float2(0.25, 0.25));
+	// pattern of 4 x 4 pixels: 16 slice angles and 4 step offsets. The 4 x 4 filter of the second draw sees each of them once.
+	float2 cell = fmod(own, 4.0);
+	float turn = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
+	float shift = (fmod(cell.y - cell.x + 4.0, 4.0) + 0.5) / 4.0;
+	float visibility = 0.0;
+	float open = 0.0;                                              // the same sum with nothing in the way: 1 in the mean, but not exactly 1 at the side of the screen
+	for (int s = 0; s < OBF2_GTAO_SLICES; ++s)
+	{
+		float phi = (float(s) + turn) * (OBF2_PI / OBF2_GTAO_SLICES);
+		float2 dir = float2(cos(phi), sin(phi));
+		float3 dirV = float3(dir.x, -dir.y, 0.0);                   // the slice direction in view space (uv y points down)
+		float3 orthoDir = dirV - v * dot(dirV, v);
+		float3 axis = normalize(cross(dirV, v));
+		float3 projN = nrm - axis * dot(nrm, axis);
+		float projLen = max(length(projN), 1e-4);
+		float cosN = clamp(dot(projN, v) / projLen, -1.0, 1.0);
+		float n = (dot(orthoDir, projN) < 0.0 ? -1.0 : 1.0) * acos(cosN);
+		float2 horizon = float2(-1.0, -1.0);                        // cosine of the horizon angle on each side, -1 = nothing in the way
+		for (int k = 0; k < OBF2_GTAO_STEPS; ++k)
+		{
+			float t = (float(k) + shift) / OBF2_GTAO_STEPS;
+			float2 offset = dir * radiusUv * (t * t) / GtaoParams.xy + dir;       // in pixels: dense near the pixel, and never the pixel itself
+			offset = floor(offset + 0.5) * GtaoParams.xy;           // whole pixels, so that the depth that is read belongs to the place that is used
+			float2 uvA = uv - offset, uvB = uv + offset;
+			float3 a = viewPos(uvA, linearZ(rawDepth(uvA))) - p;
+			float3 b = viewPos(uvB, linearZ(rawDepth(uvB))) - p;
+			float2 dist = max(float2(length(a), length(b)), 1e-4);
+			float2 along = float2(dot(a, v), dot(b, v));
+			float2 reach = sqrt(dist * dist + along * along * OBF2_GTAO_THIN);
+			float2 fall = saturate((OBF2_GTAO_RADIUS - reach) / (OBF2_GTAO_RADIUS * (1.0 - OBF2_GTAO_FALLOFF)));
+			float2 lift = float2(dot(a, nrm), dot(b, nrm)) / dist;  // 0 on the plane of this pixel
+			fall *= saturate((lift - OBF2_GTAO_LIFT) / OBF2_GTAO_LIFT);
+			horizon = max(horizon, lerp(float2(-1.0, -1.0), along / dist, fall));
+		}
+		// horizons to the half sphere round the normal, then the arc on both sides
+		float h1 = n + max(-acos(clamp(horizon.x, -1.0, 1.0)) - n, -OBF2_PI * 0.5);
+		float h2 = n + min( acos(clamp(horizon.y, -1.0, 1.0)) - n,  OBF2_PI * 0.5);
+		float arc1 = 0.25 * (-cos(2.0 * h1 - n) + cosN + 2.0 * h1 * sin(n));
+		float arc2 = 0.25 * (-cos(2.0 * h2 - n) + cosN + 2.0 * h2 * sin(n));
+		visibility += projLen * (arc1 + arc2);
+		open += projLen * (cosN + n * sin(n));
+	}
+	return float4(saturate(visibility / open), packDepth(z), 1.0);    // open is above 0: cos n + n sin n is 1 or more
+}
+
+float4 applyPS(VS_OUT i) : COLOR
+{
+	float2 pixel = floor(i.Tex / GtaoParams.xy);
+	float2 uv = (pixel + 0.5) * GtaoParams.xy;
+	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
+	float raw = rawDepth(uv);
+	float z = linearZ(raw);
+	if (z >= OBF2_GTAO_FADE_END) return scene;
+	float2 slope;
+	float3 nrm;
+	surfacePlane(uv, raw, viewPos(uv, z), slope, nrm);
+	float2 centre = floor(pixel / OBF2_GTAO_SCALE);
+	float tolerance = 0.03 + 0.01 * z;                              // metres off the plane of this pixel
+	float2 sum = float2(1e-4, 1e-4);                                // no neighbour on the same surface: no darkening
+	// Every cell of the 4 x 4 pattern counts once, and the middle of the window is this pixel. At half size a pixel lies either on a pixel of the target (then 5 samples,
+	// the outer two count half) or between two (4 samples). With 4 for both the window jumped from pixel to pixel: fine stripes on slopes and grass blades.
+	float2 between = OBF2_GTAO_SCALE > 1.0 ? pixel - centre * OBF2_GTAO_SCALE : float2(0.0, 0.0);
+	for (int y = -2; y <= 2; ++y)
+	{
+		for (int x = -2; x <= 2; ++x)
+		{
+			float2 place = abs(float2(x, y)), low = float2(x, y);
+			float2 share = between > 0.5 ? (low > -1.5 ? 1.0 : 0.0) : (place > 1.5 ? 0.5 : 1.0);
+			if (share.x * share.y == 0.0) continue;
+			float2 at = centre + float2(x, y);
+			float3 o = tex2Dlod(OcclusionSampler, float4((at + 0.5) * GtaoDepth.zw, 0, 0)).rgb;
+			float expected = linearZ(min(raw + dot(slope, at * OBF2_GTAO_SCALE - pixel), 1.0));
+			float weight = saturate(1.0 - abs(unpackDepth(o.gb) - expected) / tolerance) * share.x * share.y;
+			sum += float2(o.r, 1.0) * weight;
+		}
+	}
+	float occlusion = saturate((1.0 - sum.x / sum.y - OBF2_GTAO_IGNORE) / (1.0 - OBF2_GTAO_IGNORE));
+	float2 support = OBF2_GTAO_SUPPORT;
+	occlusion *= saturate((sum.y - support.x) / (support.y - support.x));
+	// What is bright in the picture stands in the sun, also when its shape does not face the sun: grass is made of upright cards, it would get dark roots like logs.
+	float light = dot(scene.rgb, float3(0.299, 0.587, 0.114));
+	float sunlit = smoothstep(0.18, 0.5, light) * max(smoothstep(0.0, 0.3, dot(nrm, GtaoSun.xyz)), smoothstep(0.3, 0.5, light));
+	float2 fogVals = z * GtaoFog.xy + GtaoFog.zw;
+	float clear = saturate(max(fogVals.y, GtaoSun.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog. The fog itself is not darkened.
+	float fade = saturate((OBF2_GTAO_FADE_END - z) / (OBF2_GTAO_FADE_END - OBF2_GTAO_FADE_START));
+	float strength = OBF2_GTAO_STRENGTH * (1.0 - OBF2_GTAO_SUNKEEP * sunlit) * clear * fade;
+	return float4(scene.rgb * max(1.0 - occlusion * strength, OBF2_GTAO_FLOOR), scene.a);
+}
+
+#if OBF2_TIER >= 2026 && OBF2_CONTACT_FULL
+technique OpenBF2GtaoFull
+#else
+technique OpenBF2GtaoHalf
+#endif
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 gtaoVS();
+		PixelShader  = compile ps_3_0 gtaoPS();   // SM5 on DX11/12 (loops, tex2Dlod)
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2GtaoApply
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 gtaoVS();
+		PixelShader  = compile ps_3_0 applyPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}

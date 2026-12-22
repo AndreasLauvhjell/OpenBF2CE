@@ -1,0 +1,69 @@
+# Packs the pimped shader sources into FIVE tier zips for the bf2ce-pimped mod.
+#   2005 vanilla      openbf2_shaders_2005_vanilla_client.zip        what DX12 does now (no override files; only the tier include)
+#   2010 vanilla+     openbf2_shaders_2010_vanillaplus_client.zip    a bit better everywhere, close to vanilla colour and brightness
+#   2015 vanillaplusplus  openbf2_shaders_2015_vanillaplusplus_client.zip   more of everything plus new things
+#   2020 modern       openbf2_shaders_2020_modern_client.zip         all modern effects that still fit a stable 165 fps at 4K (RX 7900 XTX goal, GUESS until measured)
+#   2026 overkill     openbf2_shaders_2026_overkill_client.zip       no fps limit
+# ONE shared source folder (this one). Each zip holds the files whose manifest minimum tier is <= its tier, plus a generated OpenBF2_Tier.fxh
+# (#define OBF2_TIER <year>, then the shared strength table OpenBF2_Strength.fxh) that the shared sources include. That file also tells the renderer what the zip holds: a stamp over the content of all files
+# (part of the folder name of the compiled effects, so an old compiled file is never used for a changed zip) and one line per override (for the SUMMARY line in the log). Only ONE of the five zips may be mounted at a time (they all mount as "Shaders").
+# Files at the zip root, like mods/bf2/Shaders_client.zip. No file outside the mod folder is written.
+# Usage: pack-pimped-shaders.ps1 -Game <game folder>    into the mod folder mods\bf2ce-pimped of that game
+#        pack-pimped-shaders.ps1 -Out <folder>                                                      into that folder (for docs\bf2ce\content\dx12-pimped)
+param([string]$Game = "", [string]$Out = "")
+if (-not $Game -and -not $Out) { throw "give -Out <folder> or -Game <game folder>" }
+$mod = if ($Out) { (Resolve-Path $Out).Path } else { Join-Path $Game "mods\$(if ($env:PIMPED_MOD) { $env:PIMPED_MOD } else { 'bf2ce-pimped' })" }
+$tiers = @(
+  @{ Tier = 2005; Name = "2005_vanilla" },
+  @{ Tier = 2010; Name = "2010_vanillaplus" },
+  @{ Tier = 2015; Name = "2015_vanillaplusplus" },
+  @{ Tier = 2020; Name = "2020_modern" },
+  @{ Tier = 2026; Name = "2026_overkill" }
+)
+# Manifest: lowest tier (the year) that ships the file. Files not listed default to 2026 only, so a new file never leaks into a lower tier by accident.
+$min = @{
+  "OpenBF2_Strength.fxh" = 2005; "OpenBF2_WaterLook.fxh" = 2010; "openbf2_waterbase_pimped.fx" = 2010; "openbf2_waterwaves.fxh" = 2010; "openbf2_waterbase.fx" = 2010; "openbf2_waterbase_xpack.fx" = 2010;
+  "OpenBF2_ManyLightsTex.hlsli" = 2015; "OpenBF2_ManyLightsApply.hlsli" = 2015; "obf2_bf2_Particles.fx" = 2015; "obf2_bf2_SkyDome.fx" = 2010; "obf2_bf2_RoadCompiled.fx" = 2015; "obf2_bf2_Decals.fx" = 2015; "openbf2_polish.fx" = 2015; "openbf2_bloom.fx" = 2015; "openbf2_shockwave.fx" = 2020; "OpenBF2_Mirror.hlsli" = 2020; "OpenBF2_SoftSmoke.hlsli" = 2020;
+  "obf2_bf2_RaShaderLeaf.fx" = 2015; "RaShaderLeafOGShadowed.fx" = 2015; "RaShaderTrunkOGShadowed.fx" = 2015;
+  "openbf2_heathaze.fx" = 2015; "openbf2_gtao.fx" = 2020; "openbf2_sunhaze.fx" = 2020; "OpenBF2_CloudShade.hlsli" = 2020; "obf2_bf2_RaShaderTrunkOG.fx" = 2020; "obf2_bf2_RaShaderTrunkSTMDetail.fx" = 2020; "openbf2_dof.fx" = 2020;
+  "obf2_bf2_TerrainShader_Hi.fx" = 2010; "obf2_xpack_TerrainShader_Hi.fx" = 2010; "obf2_bf2_RaShaderSTM.fx" = 2010; "obf2_xpack_RaShaderSTM.fx" = 2010; "obf2_bf2_RaShaderBM.fx" = 2020; "obf2_bf2_RaShaderSM.fx" = 2020; "obf2_bf2_SkinnedMesh.fx" = 2010; "obf2_bf2_Undergrowth.fx" = 2015; "obf2_bf2_MeshParticleMesh.fx" = 2015; "obf2_bf2_NonScreenAlignedParticles.fx" = 2015; "obf2_bf2_Trail.fx" = 2015; "obf2_xpack_SkinnedMesh.fx" = 2010
+}
+# Prepared files that no code uses yet (they wait for the readable scene depth or a float target). They are in no zip. Take a file off this list when its pass is connected.
+$waiting = @("openbf2_hdr.fx", "OpenBF2_PostFx.hlsli", "OpenBF2_Shadows.hlsli")
+$water = if ($env:OBF2_WATER_SHADERS) { $env:OBF2_WATER_SHADERS } else { Join-Path $PSScriptRoot "..\..\..\Code\BF2\RendDX9\Shaders" }   # the variable: tune.py packs from a copy outside the worktree
+if (-not (Test-Path (Join-Path $water 'openbf2_waterbase.fx'))) { Write-Error "the water shaders are not in $water"; exit 1 }
+#    # the water files of the real-water branch; openbf2_waterbase_pimped.fx includes the waves file
+$files = Get-ChildItem -Path $PSScriptRoot, $water -File | Where-Object { $_.Extension -in '.fx', '.fxh', '.dfx', '.hlsl', '.hlsli' -and $_.Name -notin $waiting } | Sort-Object Name
+# Every override must hold its proof marker, or the renderer cannot tell that it is in use.
+foreach ($f in $files | Where-Object { $_.Name -like 'obf2_*.fx' }) {
+  $marker = "int OBF2_Active_" + $f.BaseName.Substring(5) + " = OBF2_TIER;"
+  if (-not (Select-String -Path $f.FullName -SimpleMatch -Pattern $marker -Quiet)) { throw "$($f.Name) has no marker '$marker': run add-active-markers.py" }
+}
+foreach ($t in $tiers) {
+  $zip = Join-Path $mod ("openbf2_shaders_{0}_client.zip" -f $t.Name)
+  $stage = Join-Path $env:TEMP ("obf2tier_{0}" -f $t.Tier)
+  if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+  New-Item -ItemType Directory -Path $stage | Out-Null
+  $mine = @($files | Where-Object { $m = 2026; if ($min.ContainsKey($_.Name)) { $m = $min[$_.Name] }; $m -le $t.Tier })
+  # Stamp = SHA-256 over "name hash" of every file in the zip, first 16 digits.
+  $list = ($mine | ForEach-Object { "$($_.Name.ToLowerInvariant()) $((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash)" }) -join "`n"
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $stamp = -join ($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes("$($t.Tier)`n$list"))[0..7] | ForEach-Object { $_.ToString("x2") })
+  $overrides = @($mine | Where-Object { $_.Name -like 'obf2_*.fx' } | ForEach-Object { "// override $($_.Name)" })
+  # The renderer reads the lines "// tier", "// content" and "// override" (Code/BF2/Geom/PimpedShaderRedirect.cpp, loadLocked). Keep their form.
+  Set-Content -Path (Join-Path $stage "OpenBF2_Tier.fxh") -Encoding ASCII -Value (@(
+    "// generated by pack-pimped-shaders.ps1 ($($t.Name))", "// tier $($t.Tier)", "// content $stamp") + $overrides + @(
+    "// Needs RaDefines.fx (via RaCommon.fx) included first: OBF2_SM5 is 1 only on the DX11/DX12 layer. On D3D9 every tier acts as 2005.",
+    "#ifndef OBF2_TIER_FXH", "#define OBF2_TIER_FXH", "#if OBF2_SM5", "#define OBF2_TIER $($t.Tier)", "#else", "#define OBF2_TIER 2005", "#endif",
+    "#include ""shaders/OpenBF2_Strength.fxh""", "#endif"))
+  foreach ($f in $mine) { Copy-Item $f.FullName $stage }
+  if (Test-Path $zip) { Remove-Item $zip -ErrorAction Stop }      # stops here when a program holds the file: never report an old zip as packed
+  Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
+  Remove-Item $stage -Recurse -Force
+  Write-Host ("packed {0} files ({1} overrides, content {2}) into {3}" -f ($mine.Count + 1), $overrides.Count, $stamp, $zip)
+}
+# remove stale zips of earlier steps (own files, inside the mod)
+$stale = Join-Path $mod "openbf2_shaders_2009_vanillaplus_client.zip"
+if (Test-Path $stale) { Remove-Item $stale; Write-Host "removed stale 2009 zip" }
+$old = Join-Path $mod "openbf2_pimped_shaders_client.zip"
+if (Test-Path $old) { Remove-Item $old; Write-Host "removed old openbf2_pimped_shaders_client.zip" }

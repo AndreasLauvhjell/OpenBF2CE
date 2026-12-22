@@ -1,0 +1,123 @@
+// bf2ce-pimped: TrunkOG with the dynamic sun shadow receiver. NEW name; the stock TrunkOG is untouched. Used only while openbf2.gfx.pimped.shadowOvergrowth is on.
+// Stock: direct sun term and ambient are summed in the vertex shader. Here they stay apart so that only the sun term is shadowed:
+//   color = diffuse * (direct * shadowFactor + ambient). With shadow factor 1 this equals the stock result.
+// Engine side: Geom/Overgrowth/OvergrowthShadowReceiver.cpp.
+#define _HASSHADOW_ 1
+#define _CUSTOMSHADOWSAMPLER_ s1
+#undef PSVERSION
+#define PSVERSION 20
+// The profile must agree with PSVERSION 20: the engine binds the halved "Lights_1X" to an effect that reports a ps_1_x pixel shader, and CEXP(x) is x here. With ps_2_0 the shader gets the full light.
+#undef PSMODEL
+#define PSMODEL ps_2_0
+#include "shaders/dataTypes.fx"
+#include "shaders/RaCommon.fx"
+#include "shaders/OpenBF2_Tier.fxh"
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_CloudShade.hlsli"
+#endif
+
+Light Lights[1];
+vec4 	OverGrowthAmbient;
+
+struct VS_OUTPUT
+{
+	float4 Pos	: POSITION0;
+	float2 Tex0	: TEXCOORD0;
+	float4 TexShadow : TEXCOORD1;
+	float4 Color : TEXCOORD2;     // direct sun term
+	float4 Ambient : TEXCOORD3;   // ambient term
+	float Fog	: FOG;
+};
+
+texture	DiffuseMap;
+sampler DiffuseMapSampler = sampler_state
+{
+	Texture = (DiffuseMap);
+	MipFilter = LINEAR;
+	MinFilter = LINEAR;
+	MagFilter = LINEAR;
+	AddressU  = WRAP;
+	AddressV  = WRAP;
+	MipMapLodBias = 0;
+};
+
+// INPUTS TO THE VERTEX SHADER FROM THE APP
+string reqVertexElement[] = 
+{
+ 	"Position",
+ 	"Normal",
+	"TBase2D"
+};
+
+VS_OUTPUT basicVertexShader
+(
+float4 inPos: POSITION0,
+float3 normal: NORMAL,
+float2 tex0	: TEXCOORD0
+)
+{
+	VS_OUTPUT Out = (VS_OUTPUT)0;
+
+	Out.Pos		= mul(float4(inPos.xyz, 1), WorldViewProjection);
+
+	Out.Fog		= calcFog(Out.Pos.w);
+	Out.Tex0	= tex0 / 32767.0f;
+	Out.TexShadow = calcShadowProjection(float4(inPos.xyz, 1));
+
+	normal = normal * 2.0f - 1.0f;
+
+	float LdotN	= saturate((dot(normal, -Lights[0].dir)));
+
+	Out.Color.rgb = CEXP(Lights[0].color) * LdotN * (inPos.w / 32767) * (inPos.w / 32767);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.Color.rgb *= OBF2_CloudShadeClip(Out.Pos);   // cloud shadows
+#endif
+	Out.Ambient.rgb = OverGrowthAmbient * (inPos.w / 32767);
+
+	return Out;
+}
+
+float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
+{
+	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
+	float shadow = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
+	float3 color = diffuseMap.rgb * saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb);   // saturate as in the stock TrunkOG
+	return float4(color, Transparency.a);
+};
+
+string GlobalParameters[] =
+{
+	"ShadowMap",
+	"GlobalTime",
+	"FogRange",
+	"FogColor",
+};
+
+string TemplateParameters[] = 
+{
+	"DiffuseMap"
+};
+
+string InstanceParameters[] =
+{
+	"ShadowProjMat",
+	"ShadowTrapMat",
+	"WorldViewProjection",
+	"Lights",
+	"OverGrowthAmbient",
+	"Transparency"
+};
+
+technique defaultTechnique
+{
+	pass P0
+	{
+		vertexShader		= compile vs_1_1 basicVertexShader();
+		pixelShader			= compile PSMODEL basicPixelShader();
+
+#ifdef ENABLE_WIREFRAME
+		FillMode			= WireFrame;
+#endif
+		FogEnable			= true;
+	}
+}

@@ -1,0 +1,37 @@
+# Shader sources for the DX11/DX12 renderer
+
+This folder holds all shader sources, the scripts that make the zips, and the origin list.
+The finished zips are in [docs/bf2ce/content/dx12-pimped](../../../docs/bf2ce/content/dx12-pimped/requirements.md).
+What the shaders do, all console commands and the known faults: [feature page](../../../docs/bf2ce/dx12-pimped.md).
+
+There is ONE set of sources for all tiers. Each zip gets a small generated file, `OpenBF2_Tier.fxh`, that says which tier it is.
+
+## Files
+
+| Files | What |
+| --- | --- |
+| `obf2_bf2_*.fx`, `obf2_xpack_*.fx` | changed copies of original game shaders, used in place of `shaders/<name>.fx` (and `mods/xpack/shaders/<name>.fx`) |
+| `RaShaderLeafOGShadowed.fx`, `RaShaderTrunkOGShadowed.fx` | trees far away with the sun shadow |
+| `openbf2_bloom.fx`, `openbf2_polish.fx`, `openbf2_heathaze.fx`, `openbf2_shockwave.fx`, `openbf2_dof.fx` | passes over the finished scene |
+| `openbf2_gtao.fx`, `openbf2_sunhaze.fx` | contact shadow and warm haze: passes over the scene before smoke and water |
+| `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |
+| `openbf2_waterbase_pimped.fx`, `OpenBF2_WaterLook.fxh` | water look; it includes `openbf2_waterwaves.fxh` from `Code/BF2/RendDX9/Shaders` |
+| `OpenBF2_Strength.fxh` | all strengths, one column per tier |
+| `OpenBF2_ManyLightsApply.hlsli`, `OpenBF2_ManyLightsTex.hlsli` | the light list for all shaders |
+| `openbf2_hdr.fx`, `OpenBF2_PostFx.hlsli`, `OpenBF2_Shadows.hlsli` | drafts. No code uses them and no zip holds them. |
+| `gen-*.py`, `add-active-markers.py` | make some of the changed copies from the files of your own game |
+| `pack-pimped-shaders.ps1`, `check-zips.py`, `select-tier.ps1` | make the zips, check the zips, choose a tier |
+
+Origin and licences: [ORIGIN.md](ORIGIN.md).
+
+## Make the zips
+
+Never edit a file inside a zip. Change the source here, then:
+
+```powershell
+.\tools\gfx11\enhanced-shaders\pack-pimped-shaders.ps1 -Out docs\bf2ce\content\dx12-pimped
+python .\tools\gfx11\enhanced-shaders\check-zips.py
+```
+
+The first command makes all five zips. The second one compares every file in every zip with its source and must end with `ZIP CHECK OK`.
+Commit the sources and the zips together. With `--stock <folder>` the check also looks for unchanged files of the original game; there must be none.
