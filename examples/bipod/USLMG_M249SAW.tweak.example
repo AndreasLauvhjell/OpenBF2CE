@@ -37,7 +37,7 @@ ObjectTemplate.bipod.snapTime 0.3
 rem Behaviour: 1 = deploy from the aim press and zoom; 0 = no zoom.
 ObjectTemplate.bipod.startAds 1
 rem 1 = stay deployed after leaving the sights (also settable for all weapons by a server switch).
-ObjectTemplate.bipod.stayDeployedAfterAds 0
+ObjectTemplate.bipod.stayDeployedAfterAds 1
 rem EXPERIMENTAL (openbf2.sv.bipod.lockModel 1, off by default). Add these only after a game build that
 rem knows them (an unknown property can stop the weapon from loading). Values from bipodgeo.py --lines.
 rem ObjectTemplate.bipod.gunCamForward 0.142

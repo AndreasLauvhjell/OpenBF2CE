@@ -258,12 +258,22 @@ def estimate_foot(source, folder):
                  and n.endswith('.bundledmesh')), None)
     if not mesh:
         return None
-    points = [p for p in part_points(source.read(mesh), None, 1) if p[2] > 0.1]
+    data = source.read(mesh)
+    points = [p for p in part_points(data, None, 1) if p[2] > 0.1]
     if not points:
         return None
     low = min(p[1] for p in points)
     feet = [p for p in points if p[1] < low + 0.01]
-    return (mean(feet, 2), mean(feet, 1))
+    foot = (mean(feet, 2), mean(feet, 1))
+    # When the legs are a part of their own (standing down in the mesh), the hinge is the top of that
+    # part's vertices beside the foot. Parts shared with the receiver (part 0) give no hinge.
+    top = foot[1] + 0.2
+    for part in range(1, 16):
+        beside = [q for q in part_points(data, part, 1) if abs(q[2] - foot[0]) < 0.04]
+        if any(q[1] < low + 0.01 for q in beside):
+            top = max(q[1] for q in beside)
+            break
+    return foot + (top,)
 
 
 def tweak_pivots(path):
@@ -351,13 +361,20 @@ def main():
             print('%-22s FAILED %s' % (folder.split('/')[2], error))
             continue
         estimated = False
+        if found and args.estimate and found[3] == found[3] and (found[2][1] - found[1][1]) < 0.2 \
+                and (not pivots or folder.split('/')[2] in pivots):
+            # Short legs (below 0.2 m): the part the animation moves may be no bipod. The lowest legs
+            # in the mesh are tried instead.
+            alt = estimate_foot(source, folder)
+            if alt and alt[2] - alt[1] >= 0.2:
+                found = None
         if not found:
             if not args.estimate or (pivots and folder.split('/')[2] not in pivots):
                 continue
             foot = estimate_foot(source, folder)
             if not foot:
                 continue
-            found, estimated = (-1, (foot[0], foot[1]), (0, foot[1] + 0.2), 0.0), True
+            found, estimated = (-1, (foot[0], foot[1]), (foot[0], foot[2]), 0.0), True
         part, (foot_z, foot_y), (top_z, top_y), width = found[:4]
         legs = found[4] if len(found) > 4 else []
         leg = top_y - foot_y

@@ -166,7 +166,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | --- | --- |
 | Stay deployed after leaving the sights, all weapons, all stances | `rcon exec openbf2.sv.bipod.stayDeployedAfterAds 1` (0 lifts as before, -1 the weapon's own). The server sends it to every client. Per weapon: `ObjectTemplate.bipod.stayDeployedAfterAds 1`. |
 | Cover animation off | `rcon exec openbf2.sv.bipod.coverAnim 0` |
-| Legs shuffle when I look sideways, standing or crouched | `rcon exec openbf2.sv.bipod.turnAnimStand 0` and `rcon exec openbf2.sv.bipod.turnAnimCrouch 0` (they are 1 by default). The prone crawl: `rcon exec openbf2.sv.bipod.proneTurnAnim 0` |
+| Stop the legs shuffling when I look sideways, standing or crouched (the shuffle is on by default, 0 turns it off) | `rcon exec openbf2.sv.bipod.turnAnimStand 0` and `rcon exec openbf2.sv.bipod.turnAnimCrouch 0`. The prone crawl: `rcon exec openbf2.sv.bipod.proneTurnAnim 0`. Back on: the same with 1 |
 | Crouch release must not lift the bipod | `openbf2.bipod.crouchHold 1` (client, default 1) |
 
 ## 5. HUD variables
@@ -209,19 +209,19 @@ Measured with `bipodgeo.py` from the game meshes, skeletons and animations, and 
 |---|---|---|---|---|---|---|---|---|---|---|
 | chlmg_type95 | bipod | 0.43 / 0.26 | 0.27 | 0.036 / -0.127 | 0.47 / -0.38 | 0.47 / -0.38 | 0.00 | 0.000 | 0.87 - 1.37 | 0.47 - 0.97 |
 | chsni_type88 | bipod | 0.30 / 0.25 | 0.23 | 0.201 / -0.083 | 0.50 / -0.34 | 0.50 / -0.34 | 0.00 | 0.000 | 0.91 - 1.41 | 0.51 - 1.01 |
-| eurif_hk21 | estimated | 0.39 / 0.19 | 0.20 | 0.374 / -0.133 | 0.77 / -0.32 | 0.45 / -0.25 | 0.00 | 0.000 | 0.93 - 1.43 | 0.53 - 1.03 |
-| gbrif_l96a1 | estimated | 0.14 / 0.13 | 0.20 | 0.382 / -0.074 | 0.52 / -0.20 | 0.45 / -0.15 | 0.00 | 0.000 | 1.05 - 1.55 | 0.65 - 1.15 |
-| rulmg_pkm | estimated | 0.33 / 0.30 | 0.20 | 0.337 / -0.081 | 0.67 / -0.38 | 0.5 / -0.15 | 0.00 | 0.000 | 0.87 - 1.37 | 0.47 - 0.97 |
+| eurif_hk21 | from picture | 0.39 / 0.19 | 0.25 | 0.374 / -0.133 | 0.77 / -0.32 | 0.77 / -0.32 (was 0.45 / -0.25) | 0.00 | 0.000 | 0.93 - 1.43 | 0.53 - 1.03 |
+| gbrif_l96a1 | from picture | 0.14 / 0.13 | 0.20 | 0.382 / -0.074 | 0.52 / -0.20 | 0.52 / -0.2 (was 0.45 / -0.15) | 0.00 | 0.000 | 1.05 - 1.55 | 0.65 - 1.15 |
+| rulmg_pkm | from picture | 0.33 / 0.30 | 0.27 | 0.337 / -0.081 | 0.67 / -0.38 | 0.67 / -0.38 (was 0.50 / -0.15) | 0.00 | 0.000 | 0.87 - 1.37 | 0.47 - 0.97 |
 | rulmg_rpk74 | bipod | 0.57 / 0.24 | 0.23 | 0.003 / -0.074 | 0.57 / -0.31 | 0.57 / -0.31 | 0.00 | 0.000 | 0.94 - 1.44 | 0.54 - 1.04 |
-| sasrif_mg36 | estimated | 0.38 / 0.25 | 0.20 | 0.163 / -0.066 | 0.55 / -0.32 | 0.5 / -0.25 | 0.00 | 0.000 | 0.93 - 1.43 | 0.53 - 1.03 |
+| sasrif_mg36 | from picture | 0.38 / 0.25 | 0.24 | 0.163 / -0.066 | 0.55 / -0.32 | 0.55 / -0.32 (was 0.50 / -0.25) | 0.00 | 0.000 | 0.93 - 1.43 | 0.53 - 1.03 |
 | uslmg_m249saw | bipod | 0.29 / 0.21 | 0.26 | 0.142 / -0.105 | 0.43 / -0.31 | 0.43 / -0.31 | 0.00 | 0.000 | 0.94 - 1.44 | 0.54 - 1.04 |
 | usrif_m24 | bipod | 0.25 / 0.25 | 0.23 | 0.260 / -0.050 | 0.51 / -0.30 | 0.51 / -0.30 | 0.00 | 0.000 | 0.95 - 1.45 | 0.55 - 1.05 |
-| ussni_m82a1 | check | 0.11 / 0.04 | 0.14 | 0.265 / -0.124 | 0.37 / -0.17 | 0.55 / -0.25 | 0.00 | 0.000 | 1.08 - 1.58 | 0.68 - 1.18 |
-| ussni_m95_barret | estimated | 0.20 / 0.21 | 0.20 | 0.252 / -0.077 | 0.45 / -0.29 | 0.55 / -0.2 | 0.00 | 0.000 | 0.96 - 1.46 | 0.56 - 1.06 |
+| ussni_m82a1 | from picture | 0.33 / 0.24 | 0.27 | 0.265 / -0.124 | 0.59 / -0.36 | 0.59 / -0.36 (was 0.55 / -0.25) | 0.00 | 0.000 | 0.89 - 1.39 | 0.49 - 0.99 |
+| ussni_m95_barret | from picture | 0.20 / 0.21 | 0.20 | 0.252 / -0.077 | 0.45 / -0.29 | 0.45 / -0.29 (was 0.55 / -0.20) | 0.00 | 0.000 | 0.96 - 1.46 | 0.56 - 1.06 |
 
-How far to trust the rows:
-- `bipod` rows (M249, RPK-74, Type 95, Type 88, M24): the leg part moves in the third person deploy animation, so foot, leg height and hinge are measured from it. The pivot values in the zip are these.
-- `check` (M82A1): the legs are short (0.14 m, a real bipod leg is 0.20 to 0.30 m). The zip keeps its old 0.55 / -0.25. Judge it by eye.
-- `estimated` (HK21, PKM, MG36, L96A1, M95): no moving leg part (the legs are part of the receiver, or lie folded along the barrel). The foot is the lowest vertices ahead of the receiver and the leg height is assumed 0.20. HK21 (0.77 forward) and PKM (0.67 forward) probably take the barrel front for a foot: look at them in the game before you keep the numbers. The zip keeps its hand-set values for these five.
+Verdicts:
+- `bipod` (M249, RPK-74, Type 95, Type 88, M24): the leg part moves in the third person deploy animation, so foot, leg height and hinge are measured from it.
+- `from picture` (HK21, PKM, MG36, L96A1, M95, M82A1): the legs stand in the mesh and no animation moves them. `bipodview.py` draws the mesh as side and front views with a centimetre grid (`META/notes/gameplay/bipod-weapon-views`, also in the HTML table); the legs were found in the pictures and the foot (lowest leg point) and the hinge (top of the leg part) read off. The method was checked on the M249 and RPK-74, where the measured answer is known: within 1 cm. `bipodgeo.py --estimate` now finds the same values (the part with the lowest vertices, its top is the hinge). L96A1: the legs are no part of their own and are drawn folded half-way, so its leg height (0.18) and foot are the least certain. HK21 (pivot 0.77 forward) and PKM (0.67) are long because their bipod sits at the front of the handguard.
+- The zips hold the new pivot and snap point (`gunFootForward`/`gunFootDown`) of all eleven weapons since the picture check; the old hand-set pivots are noted in the "in the zip today" column.
 
 Where the lauvhjells test mod has the values: the weapon tweaks in `openbf2_weapons_server.zip` and `openbf2_zoom_server.zip` (the same weapon tweaks in both). New properties (`gunCamForward`, `gunCamUp`, `legHeight`, `legPart`, `legPart2`) are listed ready to paste by `bipodgeo.py --lines`; add them only after a game build that knows them.
