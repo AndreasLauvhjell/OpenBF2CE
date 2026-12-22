@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <set>
 #include <stdexcept>
 
 namespace bf2fx {
@@ -417,6 +418,15 @@ void Runtime::mapConstantsInto(const Shader& shader,Registers& regs) const {
             regs.b.assign(plan.imageB.begin(),plan.imageB.end());regs.knownB=plan.knownB;
             for(const CopyRun& run:plan.runs) {
                 const uint32_t* words=&values_[run.parameter][run.source];
+                {   // [TEMP denorm] BF2_DX_DENORMLOG=1: a float parameter that holds a denormal (integer bits) is named once. RETIRE-WHEN trunk/leaf constants are understood
+                    static const bool log=std::getenv("BF2_DX_DENORMLOG")!=nullptr;
+                    static std::set<uint32_t> seen;
+                    if(log && run.type==Float) for(uint32_t k=0;k<run.count;++k) {
+                        const uint32_t w=words[k];
+                        if(w && !(w&0x7F800000u) && seen.insert(run.parameter).second)
+                            std::fprintf(stderr,"[TEMP denorm] parameter '%s' word %u = 0x%08X (%g) in a Float parameter, shader stage %u\n",data_.parameters[run.parameter].value.type.name.c_str(),run.source+k,w,double(bits<float>(w)),unsigned(shader.stage));
+                    }
+                }
                 if(run.set==2 && run.type==Float) std::memcpy(&regs.f[run.target],words,size_t(run.count)*4);
                 else for(uint32_t k=0;k<run.count;++k) {
                     const double n=number(words[k],run.type);
