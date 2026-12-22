@@ -44,6 +44,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.grassMult pool size
 
 namespace dice {
 namespace hfe {
@@ -698,9 +699,14 @@ void UndergrowthSystem::load(const std::string& levelPathArgument)
     m_cellSize = static_cast<float>(patchSize) * worldScale->x / subdivideF; // +0xE8
     // `fdivr [esi+30h]`, ceil (the double CRT one), then fistp under a truncating control word.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    const int radius = bf2x87::toIntTruncate(std::ceil(static_cast<double>(m_viewDistance / m_cellSize)));
+    int radius = bf2x87::toIntTruncate(std::ceil(static_cast<double>(m_viewDistance / m_cellSize)));
 #else
-    const int radius = static_cast<int>(std::ceil(static_cast<double>(m_viewDistance / m_cellSize)));
+    int radius = static_cast<int>(std::ceil(static_cast<double>(m_viewDistance / m_cellSize)));
+#endif
+#ifdef BF2_IMAGE_RENDDX9
+    // [CHOSEN, not recovered] openbf2.gfx.grassMult: a pool for the largest scale the settings allow; scale 1 leaves
+    // the retail count. Scale > 1 never changes the retail first ring, it only adds outer rings.
+    radius = ::dice::hfe::dx9rend::gfx::undergrowthPoolRadius(radius, m_viewDistance, m_cellSize);
 #endif
     m_patchCount = static_cast<unsigned int>((2 * radius + 1) * (2 * radius + 1) + 4);   // +0xF0
     m_patches = new UndergrowthPatch[m_patchCount];                          // 0x30 * n + 4 (cookie)

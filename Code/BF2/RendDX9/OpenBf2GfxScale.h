@@ -49,6 +49,10 @@ bool consumeShaderDefinesDirty();
 // limit of the group (2, 4, 2, 4). Without an override the answer is retail's own: min(deviceMax, retailClamp).
 int anisotropyLimit(AnisoGroup group, int deviceMax, int retailClamp);
 
+// Undergrowth load: the patch pool radius for the largest grass scale the settings allow. Returns `retailRadius`
+// unchanged when grassMult <= 1. Logs the pool size. Capped so the pool stays within a fixed patch count on x86.
+int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize);
+
 // Console object registration (openbf2.gfx.*), called next to the renderer console registration.
 bool registerConsoleObjects();
 bool unregisterConsoleObjects();

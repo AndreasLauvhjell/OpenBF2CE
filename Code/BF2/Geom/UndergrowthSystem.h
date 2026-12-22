@@ -287,6 +287,11 @@ public:
     // with engineFree (0x10151FB0 -> sub_1005F360).
     static void operator delete(void* memory);
 
+    // [CHOSEN, not recovered] OpenBF2 graphics multipliers (RendDX9/OpenBf2GfxScale.cpp). The retail setter clamps the
+    // scale to 0..1; this one stores the value unclamped (non-virtual, no layout change). The draw radius is
+    // scale * ViewDistance, and the patch pool is sized at level load from OpenBf2 gfx max scale.
+    void setViewDistanceScaleUnclamped(float scale) { m_viewDistanceScale = scale; }
+
     // [CHOSEN, not recovered] openbf2.mt.grassList: render() as a list of calls. False when this frame must be drawn by the draw thread.
     bool recordRender(dx9rend::DrawList& list, float time);
 

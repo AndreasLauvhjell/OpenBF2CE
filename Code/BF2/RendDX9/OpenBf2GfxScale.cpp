@@ -254,6 +254,26 @@ void applyAll()
         tTerrain.written = static_cast<float>(out);
     }
 
+    // Grass: scale of the draw radius. Limited to the scale the patch pool was sized for.
+    ::dice::hfe::geom::UndergrowthSystem* const grass =
+        static_cast< ::dice::hfe::geom::UndergrowthSystem*>(::dice::hfe::geom::g_UndergrowthSystem);
+    if (grass)
+    {
+        float v = grass->getViewDistanceScale();
+        const float cap = g_poolScale;
+        Track& t = tGrass;
+        if (!t.have || v != t.written) { t.base = v; t.have = true; }
+        float want = t.base * eff(g_set.grassMult);
+        if (want > cap)
+        {
+            gfxLog("[gfx] grass scale %g is above the pool's %g; using %g (set grassMaxMult and reload the level)",
+                   want, cap, cap);
+            want = cap;
+        }
+        grass->setViewDistanceScaleUnclamped(want);
+        t.written = want;
+    }
+
 }
 
 } // anonymous namespace
@@ -301,6 +321,28 @@ int anisotropyLimit(AnisoGroup, int deviceMax, int retailClamp)
     const int over = effectiveAnisotropy();
     const int limit = over > 0 ? over : retailClamp;
     return deviceMax < limit ? deviceMax : limit;
+}
+
+int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
+{
+    ensureLoaded();
+    float scale = std::max(eff(g_set.grassMult), eff(g_set.grassMaxMult));
+    if (g_set.enabled) scale = std::max(scale, g_set.grassMaxMult);
+    scale = std::max(scale, 1.0f);
+    if (scale > kGrassPoolCap)
+    {
+        gfxLog("[gfx] grass pool scale %g capped to %g for this build", scale, kGrassPoolCap);
+        scale = kGrassPoolCap;
+    }
+    g_poolScale = scale;
+    if (scale <= 1.0f || cellSize <= 0.0f)
+        return retailRadius;
+    const int radius = static_cast<int>(std::ceil(static_cast<double>(viewDistance * scale / cellSize)));
+    const int patches = (2 * radius + 1) * (2 * radius + 1) + 4;
+    const int retailPatches = (2 * retailRadius + 1) * (2 * retailRadius + 1) + 4;
+    gfxLog("[gfx] undergrowth pool: scale %g, radius %d -> %d, patches %d (retail %d)", scale, retailRadius, radius,
+           patches, retailPatches);
+    return radius;
 }
 
 namespace {
