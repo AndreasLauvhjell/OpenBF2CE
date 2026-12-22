@@ -24,17 +24,24 @@ rem Overgrowth near / full-model reach. Outer limit is the map's value. Default 
 openbf2.gfx.overgrowthMult 1.5
 
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
-rem They only work when that branch is in the build. Without it the console says the command is unknown.
-rem Vehicle physics distance (branch ce/improvement/vehicle-physics-distance, commit e013f2c6).
+rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
+rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as
+rem a reminder of the recommended values; set them where that branch reads its own settings.
+rem
+rem Vehicle physics distance. Owner: branch ce/improvement/vehicle-physics-distance (commit e013f2c6).
 rem 1 = vanilla, 0 = off, steps 0.5 / 2 / 4 / 10. Costs CPU: 25 m ~118 fps, 50 m ~109 fps, unlimited ~62 fps
-rem (measured before multithreading).
-rem openbf2.physics.vehicleDistanceScale 1
-rem Dynamic shadows (branch experimental/ce/feature/dynamic-shadow-improvements).
-rem distance 5-300 m, default 40 (retail shadowDistance). Distance over about 100 m costs more CPU.
-rem Shadow casters come from the camera frustum clipped at this distance, NOT from the object cull constants,
-rem so openbf2.gfx.cullMult does not limit them.
-rem openbf2.shadows.distance 40
-rem mapSize 256-16384, default 4096.
-rem openbf2.shadows.mapSize 4096
-rem softness 0.1-32, default 1.
-rem openbf2.shadows.softness 1
+rem (measured before multithreading). Works only when that branch is in the build.
+openbf2.physics.vehicleDistanceScale 1
+rem
+rem Dynamic shadows. The shadow thread owns the code (branch experimental/ce/feature/dynamic-shadow-improvements).
+rem Works only when that branch is in the build. Recommended for 4K / 165 fps: mapSize 4096, distance 40, softness 1.
+rem Shadow map size 256-16384, default 4096. The shadow pass costs about 0.63 ms CPU at both 4096 and 16384
+rem (measured at 2560x1600; GPU time and 4K not measured). VRAM estimate: 8192 about 640 MB, 16384 about 2.7 GB
+rem (calculated; 16384 worked in Andreas' tests).
+openbf2.shadows.mapSize 4096
+rem Shadow distance 5-300 m, default 40 (retail shadowDistance). Over about 100 m adds shadow casters and CPU
+rem (read in code, not measured). Casters come from the camera frustum clipped at this distance, not from the
+rem renderer cull constants, so openbf2.gfx.cullMult does not limit them.
+openbf2.shadows.distance 40
+rem Shadow softness 0.1-32, default 1.
+openbf2.shadows.softness 1

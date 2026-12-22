@@ -205,6 +205,13 @@ void readFile()
         std::string key = raw.substr(0, sp);
         const std::string value = trim(raw.substr(sp));
         if (key.compare(0, 12, "openbf2.gfx.") == 0) key = key.substr(12);
+        else if (key.compare(0, 8, "openbf2.") == 0)
+        {
+            // Settings of other features (openbf2.shadows.*, openbf2.physics.*) may stand in this file as a
+            // reminder. They belong to their own branches and are not read here: one log line, no warning.
+            gfxLog("[gfx] %s:%d: %s belongs to another feature, ignored here", path.c_str(), line, key.c_str());
+            continue;
+        }
         if (assignByName(s, key, value)) ++used;
         else gfxLog("[gfx] %s:%d: unknown setting or bad value '%s %s'", path.c_str(), line, key.c_str(), value.c_str());
     }
