@@ -638,8 +638,10 @@ void NameTagRenderer::bufferItemNow(const NtTextJob& job)
         pen.x += iconWidth;
         pen.y += 3;
         if (!fields.m_arrowMode || ((fields.m_flags >> 3) & 1) != 0)
+        {
             dx9rend::passjobs::LoadLock loadLock;        // the first text loads the font texture
             fontPortedDrawToTexture(s_font, m_nameTexture, &pen, fields.m_name, true);   // result dropped
+        }
     }
 
     const float invHalfWidth =
