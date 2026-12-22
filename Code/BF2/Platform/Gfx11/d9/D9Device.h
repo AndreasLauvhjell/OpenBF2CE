@@ -430,7 +430,7 @@ private:
     // submit thread records it into the graphics API and presents (ready_ -> GPU). ready_ holds at most two jobs; the frame-ahead limit still
     // counts frames over both stages, so the delay is the same as with one thread.
     bool split_ = false;
-    bool translateBusy_ = false;
+    bool translateBusy_ = false, translateDone_ = false;   // translateDone_: the translate thread has left; the submit thread may then leave once ready_ is empty
     std::deque<std::unique_ptr<Job>> ready_;
     std::thread translateThread_;
     void translateMain();

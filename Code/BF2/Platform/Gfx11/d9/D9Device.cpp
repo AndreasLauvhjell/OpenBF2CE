@@ -401,7 +401,7 @@ void Device::submitMain()
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
-            queueCv_.wait(lock, [this, &source] { return submitStop_ || !source.empty(); });
+            queueCv_.wait(lock, [this, &source] { return !source.empty() || (submitStop_ && (!split_ || translateDone_)); });
             if (source.empty()) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
@@ -456,8 +456,8 @@ void Device::translateMain()
         std::unique_ptr<Job> job;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
-            queueCv_.wait(lock, [this] { return submitStop_ || (!queue_.empty() && ready_.size() < 2); });
-            if (queue_.empty()) return;
+            queueCv_.wait(lock, [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && ready_.size() < 2); });
+            if (queue_.empty()) { translateDone_ = true; queueCv_.notify_all(); return; }
             job = std::move(queue_.front());
             queue_.pop_front();
             translateBusy_ = true;
