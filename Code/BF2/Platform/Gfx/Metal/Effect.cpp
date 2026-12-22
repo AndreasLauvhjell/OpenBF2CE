@@ -1426,9 +1426,9 @@ public:
             std::string sig; if (log) for (const auto& pr : runtime.description().parameters) { if (sig.size() < 400) sig += pr.value.type.name + ","; }
             if (log && seen.insert(s.type.name + "/" + std::to_string(index) + "/" + sig).second) std::fprintf(stderr, "[TEMP nulltex] sampler '%s' stage %lu: texture parameter unset, SetTexture(NULL); effect params: %s\n", s.type.name.c_str(), static_cast<unsigned long>(index), sig.c_str());
         }
-        // [CHOSEN, not recovered] BF2_DX_KEEPNULLTEX=1 (experiment, off): an unset texture parameter leaves the device texture alone. The engine (RaDirect.cpp bindOne/raSetTexture)
+        // [CHOSEN, not recovered] An unset texture parameter leaves the device texture alone (BF2_DX_OLDNULLTEX=1: old behaviour, SetTexture(NULL)). The engine (RaDirect.cpp bindOne/raSetTexture)
         // may have put the texture on the stage directly; reissuing NULL here would blank it (black far trunks).
-        static const bool keepNull = std::getenv("BF2_DX_KEEPNULLTEX") != nullptr;
+        static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
         if (hasTexture && !(keepNull && !tex)) texture(index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
         for (std::size_t i = 0; i < s.stateIds.size(); ++i) {
             const auto id = s.stateIds[i];
