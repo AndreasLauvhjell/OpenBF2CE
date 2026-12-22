@@ -2,6 +2,12 @@
 
 **Not compiled or tested yet.** Nothing in this branch was built or run by its author. The code was checked by reading only.
 
+### What `ce` means
+
+This branch is part of BF2CE. "Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements": the abbreviation can mean what you want it to be. It is a collection of fixes, enhancements and expansions for the OpenBF2 project, built on [kr4uzi's rebuild](https://github.com/Kr4uzi/OpenBF2). Branches use two prefixes: **retail-friendly** = compatible with vanilla BF2, and **ce** = NOT guaranteed compatible with vanilla BF2 (client and server both need OpenBF2). The `experimental/` prefix means the branch is untested.
+
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the features provided here. If you do something cool, let the author know. A small credits mention in the fine print is appreciated.
+
 `[CHOSEN, not recovered]` `experimental/ce/graphics-settings-expanded` puts three graphics branches into one build, so that a strong PC can try all the distance and detail settings together. It is built on `bf2cebase-mt` (multithreading, DX9), which stands on kr4uzi `f8cd6928e`. It adds no code of its own except the merge fixes and one link: the lines `openbf2.shadows.*` and `openbf2.physics.*` in `openbf2-graphics.con` are passed to the console commands of the two other branches. Nothing here was built or run by the author. Tutorial: [graphics maximizing tutorial](docs/bf2ce/tutorial-graphics-maximizing.md).
 
 ### Features inside
