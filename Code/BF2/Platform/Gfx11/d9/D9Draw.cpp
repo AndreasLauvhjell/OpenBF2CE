@@ -999,9 +999,13 @@ void Device::bindVertexStream(uint32_t i)
         list_.setVertexBuffer(i, data.buffer, state.streamOffset[i], stride);
         return;
     }
-    std::string key = std::to_string(stride);
-    for (const ConvertedElement& c : converted_[i])
-        key += ';' + std::to_string(c.source) + ',' + std::to_string(c.target) + ',' + std::to_string(c.type);
+    // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
+    static thread_local std::string key;
+    key.assign(reinterpret_cast<const char*>(&stride), sizeof stride);
+    for (const ConvertedElement& c : converted_[i]) {
+        const uint32_t fields[3] = { static_cast<uint32_t>(c.source), static_cast<uint32_t>(c.target), static_cast<uint32_t>(c.type) };
+        key.append(reinterpret_cast<const char*>(fields), sizeof fields);
+    }
     BufferData::Converted& slot = data.converted[key];
     const uint32_t target = convertedStride_[i];
     static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
