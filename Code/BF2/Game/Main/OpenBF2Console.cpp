@@ -655,7 +655,6 @@ ConsoleObjectList& openBf2ConsoleObjects()
 #else
 #  include <sys/stat.h>                  // mkdir - console.dump / log
 #endif
-#include "KillfeedCommands.h"           // openbf2.hud.killfeed.testlines / reloadlexicon
 #include <cstdlib>
 
 namespace dice {
@@ -1782,28 +1781,6 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(freecam, admin_freecam::consoleToggle, true, 
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(thirdperson, admin_third_person::consoleToggle, true,
                                    kOpenBf2ConsoleTag)
 
-// openbf2.hud.killfeed.testlines [1-4] - [CHOSEN, not recovered] sample kill feed lines on your own HUD.
-// openbf2.hud.killfeed.reloadlexicon - [CHOSEN, not recovered] reads the lexicon files again.
-namespace {
-void killfeedConsoleLine(const std::string& line)
-{
-    if (::dice::hfe::io::mainConsole) ::dice::hfe::io::mainConsole->output(line + "\n");
-}
-void killfeedTestLines() { killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(1)); }
-void killfeedTestLinesPage(const std::string& page)
-{
-    killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(std::atoi(page.c_str())));
-}
-void killfeedReloadLexicon()
-{
-    std::string report;
-    ::dice::hfe::reloadLocalization(report);
-    killfeedConsoleLine(report);
-}
-} // anonymous namespace
-OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.testlines", killfeedTestLines, killfeedTestLinesPage,
-                                        kOpenBf2ConsoleTag)
-OPENBF2_CONSOLE_METHOD_0_NAMED("hud.killfeed.reloadlexicon", killfeedReloadLexicon, kOpenBf2ConsoleTag)
 // openbf2.callout.*, openbf2.audio.ownSpotCleanVoice, openbf2.audio.ownRequestCleanVoice, openbf2.spot.* - [CHOSEN, not recovered] your own
 // callout switches (Game/Objects/CalloutSettings.h, Menu/GrenadeSpotSettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("callout.reload", bool, true, callout_settings::settings().reload,
