@@ -2257,6 +2257,9 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
     {
         std::string defines(owner->shaderDefines());
         defines += owner->debugDefines();
+        // [CHOSEN] Two lines are added at this place by different branches; keep both when merging: the next one is
+        // the real-water defines (openbf2.water.shaderPhases / shaderFoam, skipped for the foam while
+        // openbf2.gfx.pimped.water is 1); the DX12 water look (ce/feature/dx12-pimped) adds its own define line here too.
         defines += ::dice::hfe::geom::waterShaderDefines();   // [CHOSEN] openbf2.water.shaderPhases / shaderFoam
 
         const unsigned int size = static_cast<unsigned int>(defines.size());   // a few KB of text

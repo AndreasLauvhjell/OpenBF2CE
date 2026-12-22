@@ -192,16 +192,19 @@ const char* waterShaderInclude(const char* fileName)
         return "shaders/RaShaderWaterBase.fx";
     if (sameName(fileName, "mods/xpack/shaders/openbf2_orig_waterbase.fx"))
         return "mods/xpack/shaders/RaShaderWaterBase.fx";
-    // Order: openbf2.gfx.pimped.water 1 -> the DX12 thread's file; else openbf2.water.shader 1 -> ours; else stock.
-    const bool pimped = pimpedWater();
-    if (!pimped && !g_state.shader)
-        return 0;
+    // Order for the vanilla base: openbf2.gfx.pimped.water 1 -> the DX12 thread's file; else openbf2.water.shader 1 ->
+    // ours; else stock. The pimped file is written for the vanilla form only, so the expansion-pack base ignores
+    // openbf2.gfx.pimped.water: it follows water.shader 1 -> openbf2_waterbase_xpack.fx, else stock.
+    if (sameName(fileName, "shaders/RaShaderWaterBase.fx"))
+    {
+        if (pimpedWater())
+            return "shaders/openbf2_waterbase_pimped.fx";
+        return g_state.shader ? "shaders/openbf2_waterbase.fx" : 0;
+    }
     // The expansion-pack water files include the base by its full mods/xpack/ path and use a different base
     // (per-vertex depth input, depth transparency): they get their own file.
-    if (sameName(fileName, "shaders/RaShaderWaterBase.fx"))
-        return pimped ? "shaders/openbf2_waterbase_pimped.fx" : "shaders/openbf2_waterbase.fx";
     if (sameName(fileName, "mods/xpack/shaders/RaShaderWaterBase.fx"))
-        return pimped ? "mods/xpack/shaders/openbf2_waterbase_pimped.fx" : "mods/xpack/shaders/openbf2_waterbase_xpack.fx";
+        return g_state.shader ? "mods/xpack/shaders/openbf2_waterbase_xpack.fx" : 0;
     return 0;
 }
 
