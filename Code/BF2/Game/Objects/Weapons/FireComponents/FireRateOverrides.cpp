@@ -472,7 +472,10 @@ void refresh(const FireComp& component)
     const int before = fireTemplate->getEffectiveRoundsPerMinute(component.getFireRateIndex());
     replay(*fireTemplate, it->second);
     const int after = fireTemplate->getEffectiveRoundsPerMinute(component.getFireRateIndex());
-    if (before != after)
+    // The source branch (core/ce/feature/realistic-fire-rates 5d7532ebe) has a bare `if (before != after)` here with no
+    // statement, which does not compile. The statement is unknown, so none is invented; the rate change still replays.
+    (void)before;
+    (void)after;
 }
 
 void noteLocalSwitch(const FireComp& component)
