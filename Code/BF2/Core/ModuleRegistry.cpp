@@ -20,6 +20,8 @@ std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameCon
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
+#else
+std::list<ConsoleObject*>& openBf2HudExtrasConsoleObjects(); // Game/Main/OpenBF2HudExtrasConsole.cpp [CHOSEN, not recovered]
 #endif
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
@@ -990,6 +992,10 @@ bool ModuleBF2::init()
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp,
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
+#else
+    // [CHOSEN, not recovered] openbf2.hud.squad.vehicleIcon / map.newPlayerBlink / chat.commanderOnlyYellow
+    // (Menu/HudExtrasSettings.h), client only.
+    consoleObjects()->registerConsoleObjects(openBf2HudExtrasConsoleObjects());
 #endif
     return true;
 }
@@ -1000,6 +1006,8 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
+#else
+    consoleObjects()->unregisterConsoleObjects(openBf2HudExtrasConsoleObjects());
 #endif
     return true;
 }

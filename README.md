@@ -1,5 +1,11 @@
 # OpenBF2
 
+## BF2CE feature: HUD extras
+
+This branch adds three small HUD conveniences. A passenger shows the icon of his vehicle in the squad list, and a passenger you pick lights up his vehicle on the map. A newly picked player blinks fast white on the map for two seconds. In chat, only the own team's commander has a yellow name, and an enemy commander gets the normal enemy colours. Each one has a live console switch (`openbf2.hud.squad.vehicleIcon`, `openbf2.hud.map.newPlayerBlink`, `openbf2.hud.chat.commanderOnlyYellow`). Default is on, and `0` gives the exact retail behaviour. Client only; no game file or zip changes. This is not retail behaviour.
+
+- [Feature page and switches](docs/bf2ce/hud-extras.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

@@ -179,6 +179,8 @@ for /r "%ROOT%" %%F in (*.cpp) do (
             if /i "%%~fF"=="%ROOT%\Menu\BfNewListBoxNode.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\BfListBoxData.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\HudBlinker.cpp" set "ENGINE_OBJECT=0"
+            if /i "%%~fF"=="%ROOT%\Menu\HudExtrasSettings.cpp" set "ENGINE_OBJECT=0"
+            if /i "%%~fF"=="%ROOT%\Game\Main\OpenBF2HudExtrasConsole.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\Ref2System.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\Font.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\DifFontMetadata.cpp" set "ENGINE_OBJECT=0"

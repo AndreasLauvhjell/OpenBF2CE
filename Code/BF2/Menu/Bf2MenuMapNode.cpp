@@ -64,6 +64,7 @@
 #include "../Game/GameLogic/SpawnSystem/SpawnGroup.h"    // ISpawnGroup accessors
 #include <algorithm>
 #include <chrono>      // [CHOSEN, not recovered] pick blink clock
+#include "HudExtrasSettings.h"   // [CHOSEN, not recovered] hud-extras switches
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2638,6 +2639,8 @@ void notePickedPlayerForMap()
 // False in the "off" half of the blink: the picked player then gets his normal colour this frame.
 bool pickHighlightOn(hfe::world::IPlayer* player)
 {
+    if (!::dice::hfe::menu::hud_extras::newPlayerBlink())   // switch off = retail: steady white at once
+        return true;
     if (!player || player->getId() != s_pickBlinkPlayerId)
         return true;
     const double elapsed = std::chrono::duration<double>(
@@ -2652,6 +2655,8 @@ bool pickHighlightOn(hfe::world::IPlayer* player)
 // picked passenger never lit up anything; the vehicle now lights up for him as it does for a driver.
 hfe::world::IPlayer* pickedPassenger(hfe::world::IObject* object, hfe::world::IPlayer* owner)
 {
+    if (!::dice::hfe::menu::hud_extras::passengerVehicleIcon())   // switch off = retail: the owner colours the vehicle
+        return nullptr;
     hfe::world::IPlayerControlObject* const pco =
         object ? hfe::world::findOwningPlayerControlObject(object) : nullptr;
     if (!pco)

@@ -4,6 +4,7 @@
 #include "BfListBoxData.h"
 #include "BF2HudManager.h"
 #include "HudColors.h"
+#include "HudExtrasSettings.h"
 #include "Ref2System.h"
 #include "../Core/StringUtil.h"
 #include "../Core/SmartPtr.h"
@@ -19,6 +20,12 @@ bool isEnemyOfLocalPlayer(world::IPlayer* player)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
     return local && player && local->getTeam() != player->getTeam();
+}
+// [CHOSEN, not recovered] the enemy-commander rule behind openbf2.hud.chat.commanderOnlyYellow: true when the switch is on
+// and the commander is on the other team. Off = retail, every commander is yellow.
+bool enemyCommanderGetsTeamColour(world::IPlayer* player)
+{
+    return ::dice::hfe::menu::hud_extras::commanderOnlyYellow() && isEnemyOfLocalPlayer(player);
 }
 // 79F3A0 and its inlined7A04FD copy. Do not substitute the Object descriptor.
 // BF2.exe 0x0079F3A0
@@ -128,7 +135,7 @@ void HudChat::addPlayerMessage(std::wstring text, world::IPlayer* player, int)
     else { dead.clear(); stripped = text; }
     if (player->getIsCommander()) {
         // [CHOSEN, not recovered] yellow only for the local team's commander (retail: any commander).
-        if (isEnemyOfLocalPlayer(player))
+        if (enemyCommanderGetsTeamColour(player))
             restoreColors(0);
         else
             for (int variant = 0; variant < 3; ++variant)
@@ -207,7 +214,7 @@ void HudChat::addRequest(std::wstring text, int team)
 void HudChat::selectPlayerColors(int kind, world::IPlayer* player, int)
 {
     // [CHOSEN, not recovered] an enemy commander gets the normal enemy colours (retail: yellow).
-    if (player && player->getIsCommander() && !isEnemyOfLocalPlayer(player)) {
+    if (player && player->getIsCommander() && !enemyCommanderGetsTeamColour(player)) {
         for (int variant = 0; variant < 3; ++variant)
             setColor(kind, variant, commanderChatColor.r, commanderChatColor.g,
                 commanderChatColor.b, commanderChatColor.a);
