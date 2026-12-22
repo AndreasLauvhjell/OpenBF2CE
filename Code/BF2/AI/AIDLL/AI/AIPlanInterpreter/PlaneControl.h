@@ -25,6 +25,10 @@ namespace PlaneControl
     bool towardsDirection(const Vec3&, float, io::PlayerInput*, const Mat4&, float, float, bool, const Vec3&, const Vec3&, const Vec3&, IPIMobile*, IPIControlInfo*, float, float, bool);   // 0x2CE6D0; [INFERRED] ELF int, callers {'bool': 1}
     int roll(float, float, io::PlayerInput*, const Mat4&, float, bool, const Vec3&, const Vec3&, const Vec3&, const Vec3&, const Vec3&, const Vec3&, IPIControlInfo*, float, bool, bool&);   // 0x2CF9F0; [INFERRED] ELF int
     int resetControls(Bot*, Information*, io::PlayerInput*, bool, bool, bool);   // 0x2D03E0; [INFERRED] ELF int
+
+    /// [CHOSEN, not recovered] Take-off log only (openbf2.sv.ai.bot.planeTakeoff): notes a plan
+    /// statement type interpreted for a bot with an open take-off record. No effect otherwise.
+    void noteTakeoffStatement(const Bot* bot, int type);
 }
 
 } // namespace ai

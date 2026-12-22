@@ -7,6 +7,7 @@
 #include "BAPInterpreter.h"
 
 #include "BAPEntry.h"
+#include "PlaneControl.h"
 #include "../AIBotActionPlan/BotScript.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPStatement.h"
@@ -78,6 +79,10 @@ bool BAPInterpreter::execute(BotScript* script, Bot* bot, bool& ok, bool& finish
 
     if ((m_active[lod] >> type) & 1)
     {
+        // [CHOSEN, not recovered] openbf2.sv.ai.bot.planeTakeoff log only: action statements (no flow
+        // statements, no info/look-at wrappers) for a bot in a take-off. No effect on interpretation.
+        if (type > BAPSTWhile && (type < BAPSTInfoWrapper || type > BAPSTLookAtWrapper))
+            PlaneControl::noteTakeoffStatement(bot, static_cast<int>(type));
         BAPEntry* entry = m_entries[type][lod];
         if (entry == 0)
             return script->execute(bot, ok, finished);

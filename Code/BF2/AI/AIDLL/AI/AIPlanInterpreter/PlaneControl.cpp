@@ -22,13 +22,35 @@
 #include "../AIPathFinding/AerialHeightMap/AerialHeightMap.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
+#include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../../../AIInterface/OpenBF2AiTakeoffSettings.h"
+#if defined(__has_include)
+#if __has_include("../../../AIInterface/OpenBF2AiPlaneSortieStats.h")
+#include "../../../AIInterface/OpenBF2AiPlaneSortieStats.h"
+#define OPENBF2_TAKEOFF_HAS_SORTIE 1
+#endif
+#endif
+#include "../../../../Core/ClassManager.h"
+#if defined(__has_include)
+#if __has_include("../../../AIInterface/OpenBF2AiEventSink.h")
+#include "../../../AIInterface/OpenBF2AiEventSink.h"
+#define OPENBF2_TAKEOFF_EVENT_SINK 1
+#endif
+#endif
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <map>
+#include <string>
 #include "../../../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
+
+extern ClassManager* classManager;
+
 namespace ai {
 
 namespace {
@@ -110,6 +132,410 @@ float planeLogResponse(float value)
                         : std::log10(1.0f + value * 9.0f);
 }
 #endif
+
+// [CHOSEN, not recovered] Personal mod: the openbf2.sv.ai.bot.planeTakeoff take-off phase. The server
+// publishes the switch block (Game/Main/OpenBF2AiTakeoffConsole.cpp); without it, or with mode 0 for
+// the bot's side, the vanilla take-off below runs unchanged. Vanilla (PE towardsDirection 0x101C9D40,
+// ELF 0x2CE6D0) pushes the stick fully forward below about 14.5 m/s because its speed-based climb
+// limit is negative there, and towardsPoint (PE 0x101CB405 passes 0 as takingOff) steers rudder and
+// bank on the runway with a 0.15 minimum kick. Mode 1 replaces both while the bot is not airborne.
+const OpenBF2AiTakeoffSettings* takeoffSettings()
+{
+    static const OpenBF2AiTakeoffSettings* cached = 0;
+    if (!cached && classManager)
+        cached = static_cast<const OpenBF2AiTakeoffSettings*>(
+            classManager->getSimpleSingleton(std::string(kOpenBF2AiTakeoffSettingsName)));
+    return cached;
+}
+
+/// Per-bot take-off record, only for the [AI takeoff] log lines.
+struct TakeoffTrace
+{
+    double startTime;        // first take-off tick in this jet
+    double lastSeen;         // last tick the take-off phase ran
+    unsigned int id;         // take-off number, shared by every line of this take-off
+    int player;              // the bot's player id (the [EV] p= space)
+    int sortie;              // plane-flight sortie id of this pilot (0 = none or not built in)
+    int team;
+    std::string vehicle;
+    bool rotated;
+    bool timedOut;           // the end line was already written with outcome=timeout
+    float maxDriftDegrees;
+    float startY;            // world height (above sea level) on the first take-off tick
+    float startGround;       // AerialHeightMap ground height under the jet on the first take-off tick
+    float lastY;             // world height on the last take-off tick
+    float lastAltitude;
+    float lastSpeed;
+    unsigned long long statementsSince;   // plan statement types interpreted since the last take-off tick (bit = type)
+    int lastStatement;       // last plan statement type interpreted since the last take-off tick, -1 = none
+    Vec3 lastPosition;       // jet position on the last take-off tick
+    double lastGameTime;     // game time on the last take-off tick
+    float boostSeconds;      // afterburner seconds used so far in this take-off
+    bool boostHeld;          // the take-off phase left the sprint input pressed on its last tick
+};
+
+unsigned int nextTakeoffId()
+{
+    static unsigned int counter = 0;
+    return ++counter;
+}
+
+/// Round time in seconds on the [EV] clock (event sink) when that sink is built in, else the engine's
+/// game clock (IBFTimer). Printed as t= on every line.
+double takeoffGameTime()
+{
+#if defined(OPENBF2_TAKEOFF_EVENT_SINK)
+    static IOpenBF2AiEventSink* sink = 0;
+    static unsigned int misses = 0;
+    if (!sink && classManager && (misses++ & 1023u) == 0)
+        sink = static_cast<IOpenBF2AiEventSink*>(classManager->getSimpleSingleton(std::string(kOpenBF2AiEventSinkName)));
+    if (sink)
+        return sink->roundTime();
+#endif
+    return CommonSingletonServer::m_iBFTimer
+               ? static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime()
+               : -1.0;
+}
+
+/// The plane-flight log's open sortie id for this player (OpenBF2AiPlaneSortieStats, published by the
+/// server when that log is built in), so take-off and sortie lines join. 0 = none.
+int takeoffSortieId(int player)
+{
+#ifdef OPENBF2_TAKEOFF_HAS_SORTIE
+    static OpenBF2AiPlaneSortieStats* stats = 0;
+    static unsigned int misses = 0;
+    if (!stats && classManager && (misses++ & 255u) == 0)
+        stats = static_cast<OpenBF2AiPlaneSortieStats*>(
+            classManager->getSimpleSingleton(std::string(kOpenBF2AiPlaneSortieStatsName)));
+    if (stats && player >= 0 && player < OpenBF2AiPlaneSortieStats::kMaxPlayers)
+        return stats->players[player].sortieId;
+#else
+    (void)player;
+#endif
+    return 0;
+}
+
+float asinDegrees(float value)
+{
+    return std::asin(value < -1.0f ? -1.0f : (value > 1.0f ? 1.0f : value)) * 57.29578f;
+}
+
+std::map<const Bot*, TakeoffTrace>& takeoffTraces()
+{
+    static std::map<const Bot*, TakeoffTrace> traces;
+    return traces;
+}
+
+double takeoffClock()
+{
+    using namespace std::chrono;
+    return duration_cast<duration<double> >(steady_clock::now().time_since_epoch()).count();
+}
+
+/// Writes the one end line of a take-off. outcome: airborne (handed to the normal AI), abandoned (the
+/// take-off phase stopped running before the hand-over: the bot died, left the jet or got another
+/// plan; the engine log tells which), timeout (still not airborne after planeTakeoffTimeout).
+void writeTakeoffEnd(const TakeoffTrace& trace, const char* outcome, double endTime, double gameTime)
+{
+    std::fprintf(stderr,
+                 "[AI takeoff] ev=end t=%.1f p=%d id=%u sortie=%d team=%d veh=%s outcome=%s dt=%.1f alt=%.0f y=%.0f climb=%.0f speed=%.1f rotated=%d maxDrift=%.1f boost=%.1f last=%d since=%llx\n",
+                 gameTime, trace.player, trace.id, trace.sortie, trace.team, trace.vehicle.c_str(), outcome, endTime - trace.startTime,
+                 trace.lastAltitude,
+                 trace.lastY, trace.lastY - trace.startY, trace.lastSpeed, trace.rotated ? 1 : 0, trace.maxDriftDegrees,
+                 trace.boostSeconds, trace.lastStatement, trace.statementsSince);
+}
+
+// [CHOSEN, not recovered] A take-off whose phase has not run for this long is over (logging only):
+// the phase runs every AI tick while the bot drives the jet on the ground.
+const double kTakeoffAbandonGap = 2.0;
+// [CHOSEN, not recovered] A held afterburner is released when the phase has not run for this long.
+const double kTakeoffBoostRelease = 0.5;
+
+/// Ends the take-offs that stopped running (abandoned) or ran past their team's timeout. Called
+/// from every take-off tick, so stale records are reported at the next take-off of any bot.
+void sweepTakeoffTraces(const OpenBF2AiTakeoffSettings& settings, double now)
+{
+    std::map<const Bot*, TakeoffTrace>& traces = takeoffTraces();
+    for (std::map<const Bot*, TakeoffTrace>::iterator it = traces.begin(); it != traces.end();)
+    {
+        TakeoffTrace& trace = it->second;
+        if (now - trace.lastSeen > kTakeoffAbandonGap)
+        {
+            if (!trace.timedOut)
+                writeTakeoffEnd(trace, "abandoned", trace.lastSeen, trace.lastGameTime);
+            traces.erase(it++);
+            continue;
+        }
+        const float timeout = settings.effective(OpenBF2AiTakeoffSettings::kTimeout, trace.team);
+        if (!trace.timedOut && timeout > 0.0f && now - trace.startTime > timeout)
+        {
+            trace.timedOut = true;
+            writeTakeoffEnd(trace, "timeout", now, takeoffGameTime());
+        }
+        ++it;
+    }
+}
+
+/// Mode 1 take-off control for a bot that is not airborne yet. Holds the heading the jet had on its
+/// first take-off tick (stored as a far point in the vanilla take-off position), keeps the wings
+/// level, leaves the stick neutral until the rotate speed, then raises the nose towards the climb
+/// angle and climbs straight with full throttle. The bot becomes airborne (vanilla event_airborn)
+/// above planeTakeoffHeight and half max speed. Returns false when the jet has no mobile or control
+/// information, so the caller falls back to vanilla.
+bool takeoffControl(Bot* bot, Information* equipment, io::PlayerInput* input,
+                    const OpenBF2AiTakeoffSettings& settings)
+{
+    IPIMobile* const mobile = equipment->getMobile();
+    IPIControlInfo* const controls = equipment->getControlInfo();
+    if (!mobile || !controls)
+        return false;
+    typedef OpenBF2AiTakeoffSettings S;
+    const int side = bot->getSide();
+    const float rotateSpeed = settings.effective(S::kRotateSpeed, side);
+    const float rotateRamp = settings.effective(S::kRotateRamp, side);
+    const float climbAngle = settings.effective(S::kClimbAngle, side);
+    const float height = settings.effective(S::kHeight, side);
+    const float steerGain = settings.effective(S::kSteerGain, side);
+    const float steerDamping = settings.effective(S::kSteerDamping, side);
+    const float pitchGain = settings.effective(S::kPitchGain, side);
+    const float boostDelay = settings.effective(S::kBoostDelay, side);
+    const float boostTime = settings.effective(S::kBoostTime, side);
+    const bool heightAboveStart = settings.effective(S::kHeightRef, side) == 1.0f;
+
+    const Vec3 position = equipment->getPosition();
+    const Mat4& transformation = equipment->getTransformation();
+    const Vec3 right = {transformation.m[0], transformation.m[1], transformation.m[2]};
+    const Vec3 forward = {transformation.m[8], transformation.m[9], transformation.m[10]};
+    const float speed = mobile->getSpeedMagnitude();
+    const float maxSpeed = mobile->getMaxSpeed();
+    const float speedFraction = maxSpeed > 0.0f ? speed / maxSpeed : 0.0f;
+    const std::string& vehicle = equipment->getName();
+    const double now = takeoffClock();
+    sweepTakeoffTraces(settings, now);
+
+    // Heading lock: a point 100 km along the first-tick facing, so the direction to it stays
+    // parallel to that heading for the whole runway. Vanilla clears it on spawn and vehicle exit.
+    BotMain* const main = static_cast<BotMain*>(bot);
+    Vec3 target = main->getTakeOffPosition();
+    const Vec3& zero = Vec3::getZero();
+    if (std::fabs(target.x - zero.x) <= 1.1920929e-07f && std::fabs(target.y - zero.y) <= 1.1920929e-07f
+        && std::fabs(target.z - zero.z) <= 1.1920929e-07f)
+    {
+        Vec3 facing = equipment->getFaceing();
+        facing.y = 0.0f;
+        vehiclecontrol::normalizeVec3(facing);
+        target = Vec3{position.x + facing.x * 100000.0f, position.y, position.z + facing.z * 100000.0f};
+        main->setTakeOffPosition(target);
+        std::map<const Bot*, TakeoffTrace>::iterator old = takeoffTraces().find(bot);
+        if (old != takeoffTraces().end())
+        {
+            if (!old->second.timedOut)
+                writeTakeoffEnd(old->second, "abandoned", old->second.lastSeen, old->second.lastGameTime);
+            takeoffTraces().erase(old);
+        }
+        // Same-team jets still in their take-off phase, and the distance to the nearest one (-1 = none).
+        int neighbours = 0;
+        float nearest = -1.0f;
+        for (std::map<const Bot*, TakeoffTrace>::const_iterator it = takeoffTraces().begin();
+             it != takeoffTraces().end(); ++it)
+        {
+            if (it->first == bot || it->second.team != side || it->second.timedOut)
+                continue;
+            const Vec3 d = {it->second.lastPosition.x - position.x, it->second.lastPosition.y - position.y,
+                            it->second.lastPosition.z - position.z};
+            const float distance = std::sqrt(dotPlane(d, d));
+            ++neighbours;
+            if (nearest < 0.0f || distance < nearest)
+                nearest = distance;
+        }
+        const float heading = std::atan2(facing.x, facing.z) * 57.29578f;
+        TakeoffTrace fresh;
+        fresh.id = nextTakeoffId();
+        fresh.player = main->getPlayerId();
+        fresh.sortie = takeoffSortieId(fresh.player);
+        fresh.lastPosition = position;
+        fresh.lastGameTime = takeoffGameTime();
+        fresh.boostSeconds = 0.0f;
+        fresh.boostHeld = false;
+        fresh.startTime = now;
+        fresh.lastSeen = now;
+        fresh.team = side;
+        fresh.vehicle = vehicle;
+        fresh.rotated = false;
+        fresh.timedOut = false;
+        fresh.maxDriftDegrees = 0.0f;
+        fresh.startY = position.y;
+        fresh.startGround = AerialHeightMap::m_instance ? AerialHeightMap::m_instance->getGroundHeight(position) : 0.0f;
+        fresh.lastY = position.y;
+        fresh.lastAltitude = equipment->getAltitude();
+        fresh.lastSpeed = speed;
+        fresh.statementsSince = 0;
+        fresh.lastStatement = -1;
+        takeoffTraces()[bot] = fresh;
+        std::fprintf(stderr,
+                     "[AI takeoff] ev=start t=%.1f p=%d id=%u sortie=%d team=%d veh=%s pos=%.0f,%.0f,%.0f heading=%.0f grid=%.0f alt=%.0f "
+                     "speed=%.1f max=%.1f teamTakeoffs=%d nearest=%.0f\n",
+                     fresh.lastGameTime, fresh.player, fresh.id, fresh.sortie, side, vehicle.c_str(), position.x, position.y, position.z,
+                     heading, fresh.startGround, fresh.lastAltitude, speed, maxSpeed, neighbours, nearest);
+    }
+    std::map<const Bot*, TakeoffTrace>::iterator found = takeoffTraces().find(bot);
+    if (found == takeoffTraces().end())
+    {
+        // The phase restarted with a take-off point already set (mode switched on mid take-off).
+        TakeoffTrace late;
+        late.id = nextTakeoffId();
+        late.player = main->getPlayerId();
+        late.sortie = takeoffSortieId(late.player);
+        late.lastPosition = position;
+        late.lastGameTime = takeoffGameTime();
+        late.boostSeconds = 0.0f;
+        late.boostHeld = false;
+        late.startTime = now;
+        late.lastSeen = now;
+        late.team = side;
+        late.vehicle = vehicle;
+        late.rotated = false;
+        late.timedOut = false;
+        late.maxDriftDegrees = 0.0f;
+        late.startY = position.y;
+        late.startGround = AerialHeightMap::m_instance ? AerialHeightMap::m_instance->getGroundHeight(position) : 0.0f;
+        late.lastY = position.y;
+        late.lastAltitude = 0.0f;
+        late.lastSpeed = speed;
+        late.statementsSince = 0;
+        late.lastStatement = -1;
+        found = takeoffTraces().insert(std::make_pair(static_cast<const Bot*>(bot), late)).first;
+    }
+    TakeoffTrace& trace = found->second;
+    trace.lastSeen = now;
+    trace.lastSpeed = speed;
+    trace.lastY = position.y;
+    trace.lastPosition = position;
+    trace.lastGameTime = takeoffGameTime();
+    trace.statementsSince = 0;
+    trace.lastStatement = -1;
+
+    Vec3 wanted = {target.x - position.x, 0.0f, target.z - position.z};
+    vehiclecontrol::normalizeVec3(wanted);
+    const Vec3 worldUp = {0.0f, 1.0f, 0.0f};
+    Vec3 levelRight = crossPlane(worldUp, forward);
+    vehiclecontrol::normalizeVec3(levelRight);
+    const Vec3 levelUp = crossPlane(forward, levelRight);
+    Mat4 inverse = planeIdentity();
+    inverse.setInverse(transformation);
+    const Vec3 rotation = rotatePlane(inverse, mobile->getRotationalSpeed());
+
+    // Rudder only, proportional to the heading error (sine) with yaw-rate look-ahead; same signs as
+    // vanilla towardsDirection (positive = right, rotation.y positive while turning right).
+    float headingError = dotPlane(levelRight, wanted);
+    Vec3 flatForward = {forward.x, 0.0f, forward.z};
+    vehiclecontrol::normalizeVec3(flatForward);
+    if (dotPlane(flatForward, wanted) < 0.0f)
+        headingError = planeSign(headingError);
+    const float drift = std::asin(clampPlane(headingError, -1.0f, 1.0f)) * 57.29578f;
+    if (std::fabs(drift) > trace.maxDriftDegrees)
+        trace.maxDriftDegrees = std::fabs(drift);
+    const float turn = clampPlane(steerGain * (headingError - clampPlane(rotation.y, -1.0f, 1.0f) * steerDamping),
+                                  -1.0f, 1.0f);
+
+    // Wings level: vanilla's bank correction and roll-rate term with no wanted bank.
+    const float bank = dotPlane(right, levelUp);
+    const float roll = clampPlane(bank + bank + clampPlane(rotation.z, -1.0f, 1.0f) * 0.5f, -1.0f, 1.0f);
+
+    // Neutral stick below the rotate speed, then a nose angle that ramps up to the climb angle.
+    float pitchOutput = 0.0f;
+    const float ramp = rotateRamp > 0.0f ? clampPlane((speedFraction - rotateSpeed) / rotateRamp, 0.0f, 1.0f)
+                                         : (speedFraction >= rotateSpeed ? 1.0f : 0.0f);
+    if (ramp > 0.0f)
+    {
+        if (!trace.rotated)
+        {
+            trace.rotated = true;
+            std::fprintf(stderr, "[AI takeoff] ev=rotate t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f speed=%.1f max=%.1f drift=%.1f\n",
+                         trace.lastGameTime, trace.player, trace.id, trace.sortie, side, vehicle.c_str(), now - trace.startTime, speed,
+                         maxSpeed, drift);
+        }
+        const float wantedUp = std::sin(climbAngle * 0.017453292f) * ramp;
+        const float pitch = clampPlane((wantedUp - forward.y) * pitchGain + clampPlane(rotation.x, -1.0f, 1.0f),
+                                       -1.0f, 1.0f);
+        pitchOutput = -pitch;   // vanilla sign: a negative stick raises the nose
+    }
+
+    // Afterburner (the sprint input) from boostDelay for boostTime seconds; released otherwise.
+    const float elapsed = static_cast<float>(now - trace.startTime);
+    const bool boosting = boostTime > 0.0f && elapsed >= boostDelay && elapsed < boostDelay + boostTime;
+    trace.boostSeconds = boostTime > 0.0f ? clampPlane(elapsed - boostDelay, 0.0f, boostTime) : 0.0f;
+    input->setInput(io::PISprint, boosting ? 1.0f : 0.0f);
+    trace.boostHeld = boosting;
+    input->setInput(controls->getDriveThrottleControl(), 1.0f);
+    input->setInput(controls->getDrivePitchControl(), pitchOutput);
+    input->setInput(controls->getDriveRollControl(), roll);
+    input->setInput(controls->getDriveTurnControl(), turn);
+
+    const float altitude = equipment->getAltitude();
+    trace.lastAltitude = altitude;
+    const float handoverHeight = heightAboveStart ? position.y - trace.startY : altitude;
+    if (handoverHeight > height && speedFraction > 0.5f)
+    {
+        input->setInput(io::PISprint, 0.0f);   // vanilla flight never sets it, so do not leave it held
+        bot->event_airborn();
+        if (!trace.timedOut)
+            writeTakeoffEnd(trace, "airborne", now, trace.lastGameTime);
+        else
+            std::fprintf(stderr, "[AI takeoff] ev=late-airborne t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f alt=%.0f speed=%.1f\n",
+                         trace.lastGameTime, trace.player, trace.id, trace.sortie, side, vehicle.c_str(), now - trace.startTime, altitude,
+                         speed);
+        // State at the hand-over to the normal AI. agl = height above the terrain (heightmap) under the
+        // jet; alt = height above the AI aerial grid (the planeTakeoffHeight reference).
+        IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+        const float agl = terrain ? position.y - terrain->getHeight(position.x, position.z) : -1.0f;
+        std::fprintf(stderr,
+                     "[AI takeoff] ev=handover t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f alt=%.0f agl=%.0f y=%.0f climb=%.0f "
+                     "speed=%.1f vs=%.1f nose=%.1f bank=%.1f boost=%.1f\n",
+                     trace.lastGameTime, trace.player, trace.id, trace.sortie, side, vehicle.c_str(), now - trace.startTime, altitude, agl,
+                     position.y, position.y - trace.startY, speed, mobile->getSpeed().y, asinDegrees(forward.y),
+                     asinDegrees(right.y), trace.boostSeconds);
+        takeoffTraces().erase(found);
+    }
+    return true;
+}
+
+/// True when mode 1 applies to this bot (not airborne, its side's planeTakeoff is 1).
+const OpenBF2AiTakeoffSettings* takeoffModeFor(Bot* bot)
+{
+    if (bot->isAirBorn())
+        return 0;
+    const OpenBF2AiTakeoffSettings* const settings = takeoffSettings();
+    if (!settings || settings->effective(OpenBF2AiTakeoffSettings::kMode, bot->getSide()) != 1.0f)
+        return 0;
+    return settings;
+}
+}
+
+// [CHOSEN, not recovered] Logging only: records a plan statement the bot interprets while it has an
+// open take-off record, so the ev=end line can show what ran after the last take-off tick.
+void PlaneControl::noteTakeoffStatement(const Bot* bot, int type)
+{
+    std::map<const Bot*, TakeoffTrace>& traces = takeoffTraces();
+    if (traces.empty())
+        return;
+    std::map<const Bot*, TakeoffTrace>::iterator found = traces.find(bot);
+    if (found == traces.end())
+        return;
+    // Behaviour, not logging: a take-off phase that stopped while it held the afterburner (another plan
+    // took the jet) releases the sprint input, which the vanilla flight code never touches.
+    if (found->second.boostHeld && takeoffClock() - found->second.lastSeen > kTakeoffBoostRelease)
+    {
+        if (io::PlayerInput* const input = static_cast<const BotMain*>(bot)->getInput())
+            input->setInput(io::PISprint, 0.0f);
+        found->second.boostHeld = false;
+    }
+    // Frozen once the phase has stopped for the abandon gap, so the bot's next life is not included.
+    if (takeoffClock() - found->second.lastSeen > kTakeoffAbandonGap)
+        return;
+    if (type >= 0 && type < 64)
+        found->second.statementsSince |= 1ull << type;
+    found->second.lastStatement = type;
 }
 
 // ELF 0x2CDB00
@@ -117,6 +543,11 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
                                 const Vec3& previousForward, const Vec3& previousRight,
                                 const Vec3& previousUp, float clearance, io::PlayerInput* input)
 {
+    // [CHOSEN, not recovered] openbf2.sv.ai.bot.planeTakeoff 1: the take-off phase replaces the vanilla
+    // ground roll below; mode 0 (default) leaves this function exactly as shipped.
+    if (const OpenBF2AiTakeoffSettings* const takeoff = takeoffModeFor(bot))
+        if (takeoffControl(bot, equipment, input, *takeoff))
+            return true;
     IPIMobile* mobile = equipment->getMobile();
     IPIControlInfo* controls = equipment->getControlInfo();
     const Vec3 position = equipment->getPosition();
@@ -297,6 +728,10 @@ bool PlaneControl::aimAtDirection(Bot* bot, Information* equipment, const Vec3& 
                                   const Vec3& previousForward, const Vec3& previousRight,
                                   const Vec3& previousUp, io::PlayerInput* input)
 {
+    // [CHOSEN, not recovered] openbf2.sv.ai.bot.planeTakeoff 1: see towardsPoint.
+    if (const OpenBF2AiTakeoffSettings* const takeoff = takeoffModeFor(bot))
+        if (takeoffControl(bot, equipment, input, *takeoff))
+            return true;
     IPIMobile* mobile = equipment->getMobile();
     if (!mobile)
         return false;
