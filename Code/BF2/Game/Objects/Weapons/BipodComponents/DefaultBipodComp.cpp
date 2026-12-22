@@ -197,7 +197,7 @@ bool isRayClear(IObject* soldier, const Vec3& from, const Vec3& direction)
 }
 
 BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, true, true, true,
-                                                   -1.0f, kGroundGrace, -1,
+                                                   -1.0f, kGroundGrace, 1,
                                                    2, 1, kPoseRetail, kPoseAuto, 0.0f, 0.0f,
                                                    1, -1.0f, -1.0f, true,
                                                    kPoseSitHeight, kPoseStandHeight, false,

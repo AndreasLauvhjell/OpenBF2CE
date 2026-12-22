@@ -13,7 +13,7 @@ machine; the server's values count and are sent to every client.
    the aim; the gun sits on the aim line, the feet stay on the ground, the arms reach for the gun.
 5. Prone, pushing past the arc plays the soldier's prone turn animation; other players see it.
 6. Crouched, the crouch key can be released (`crouchHold`); standing, crouch ducks behind cover.
-7. Leaving the sights (or moving, jumping, sprinting) lifts the bipod, unless `stayDeployedAfterAds`.
+7. Leaving the sights does not lift the bipod (`stayDeployedAfterAds 1` is the default). Moving (WASD), the prone key, jumping, sprinting, changing weapon, dying or entering a vehicle lift it. `stayDeployedAfterAds 0` brings back "leaving the sights lifts it".
 
 ## 2. Where a value lives
 | Where | Names | Who sets it |
@@ -47,7 +47,7 @@ switch to its default (or `-1` where the default is "the weapon's own") to reset
 | `gunFootForward` | 0.40 | Metres from the gun's origin forward to the foot (third-person gun fit). |
 | `gunFootDown` | 0.12 | Metres from the gun's origin down to the foot. |
 | `startAds` | 1 | 1: deploy from the aim press and zoom. 0: no zoom; moving lifts. |
-| `stayDeployedAfterAds` | 0 | 1: zooming out keeps it deployed. |
+| `stayDeployedAfterAds` | 0 | Per weapon. The global switch below (default 1) overrides it unless it is -1. |
 | `readyIcon`, `deployedIcon` | `Ingame/Bipod/bipod_ready.tga`, `bipod_deployed.tga` | HUD icons. |
 | `iconPosX`, `iconPosY` | 384, 380 | HUD icon position on the 800x600 HUD canvas. |
 
@@ -68,7 +68,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `sillSnap` | 1 | The foot goes to the near edge of the support. Not under `experimental`. |
 | `snapTime` | -1 | Seconds of the eye shift; -1 the weapon's own. |
 | `groundGrace` | 0.25 | Seconds not grounded that are ignored. |
-| `stayDeployedAfterAds` | -1 | -1 the weapon's own, 0 or 1 for all. |
+| `stayDeployedAfterAds` | 1 | 1 for all weapons (default): zooming out keeps it deployed, and pressing aim again zooms in without a new deploy. 0 lifts the bipod when you leave the sights. -1 the weapon's own. |
 | `pose` | 2 | Third-person body: 0 off, 1 hips and legs of the stationary MG animation, 2 whole body. Standing and crouched. |
 | `bodyFollow` | 1 | The body follows the eye shift: 0 off, 1 level, 2 level and height. |
 | `poseBlend` | -3 | Sit-to-stand blend: -1 sit .. 1 stand fixed; -2 follows the gun height; -3 the stationary MG rule (pitch and height mixed). |
