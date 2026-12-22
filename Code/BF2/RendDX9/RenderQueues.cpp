@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>         // [TEMP unbuilt] std::getenv
 #include <cstring>
 #include <cstdint>
 #include <set>
@@ -3126,6 +3127,40 @@ std::mutex                              g_unbuiltMutex;
 std::vector<const RenderQueueEntry*>    g_unbuiltEntries[2];
 std::atomic<unsigned int>               g_unbuiltCount[2];
 
+// [TEMP unbuilt] BF2_LOG_UNBUILT=<file>: one line per noted entry and per left-out draw, at most 40 lines a second. Called under
+// g_unbuiltMutex.
+void tempUnbuiltLine(const char* what, const RenderQueueEntry* entry, unsigned int arena)
+{
+    static bool opened = false;
+    static FILE* file = 0;
+    static unsigned long second = 0, lines = 0;
+    if (!opened)
+    {
+        opened = true;
+        const char* const path = std::getenv("BF2_LOG_UNBUILT");
+        if (path && *path)
+            file = std::fopen(path, "w");
+    }
+    if (!file)
+        return;
+    const unsigned long now = static_cast<unsigned long>(GetTickCount() / 1000u);
+    if (now != second)
+    {
+        second = now;
+        lines = 0;
+    }
+    if (++lines > 40u)
+        return;
+    const Ra::RaObjectParameters* const block = static_cast<const Ra::RaObjectParameters*>(entry->objectParameters);
+    std::fprintf(file, "[TEMP unbuilt] t=%lu %s entry=%p shader=%s arena=%u frame=%u thread=%lu matBones=%p/%u geomBones=%p/%u\n",
+                 static_cast<unsigned long>(GetTickCount()), what, static_cast<const void*>(entry),
+                 entry->shader ? entry->shader->name().c_str() : "-", arena, g_packetFrame,
+                 static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()),
+                 reinterpret_cast<const void*>(entry->lighting.matBones.a), static_cast<unsigned int>(entry->lighting.matBones.b),
+                 block ? reinterpret_cast<const void*>(block->geomBones.a) : 0, block ? static_cast<unsigned int>(block->geomBones.b) : 0u);
+    std::fflush(file);
+}
+
 void packetClearUnbuilt(unsigned int arena)
 {
     if (!g_unbuiltCount[arena & 1u].load(std::memory_order_relaxed))
@@ -3145,6 +3180,7 @@ void packetNoteUnbuilt(const RenderQueueEntry* entry, unsigned int arena)
     if (!bones)
         return;
     std::lock_guard<std::mutex> lock(g_unbuiltMutex);
+    tempUnbuiltLine("noted", entry, arena & 1u);                       // [TEMP unbuilt]
     g_unbuiltEntries[arena & 1u].push_back(entry);
     g_unbuiltCount[arena & 1u].fetch_add(1, std::memory_order_relaxed);
 }
@@ -3316,7 +3352,10 @@ bool renderPacketSkipUnbuilt(const RenderQueueEntry* entry)
         return false;
     std::lock_guard<std::mutex> lock(g_unbuiltMutex);
     const std::vector<const RenderQueueEntry*>& noted = g_unbuiltEntries[arena];
-    return std::find(noted.begin(), noted.end(), entry) != noted.end();
+    const bool skip = std::find(noted.begin(), noted.end(), entry) != noted.end();
+    if (skip)
+        tempUnbuiltLine("left-out", entry, arena);                     // [TEMP unbuilt]
+    return skip;
 }
 
 void renderPacketExtractQueues()
