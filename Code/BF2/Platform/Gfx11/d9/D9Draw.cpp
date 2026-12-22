@@ -562,6 +562,10 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             out.stream = element->Stream;
             out.offset = element->Offset;
             out.format = format;
+            { // [TEMP] BF2_DX_NORMSWAP=1: D3DCOLOR normals read with swapped red/blue (experiment)
+                static const bool swap = std::getenv("BF2_DX_NORMSWAP") != nullptr;
+                if (swap && element->Type == D3DDECLTYPE_D3DCOLOR && element->Usage == D3DDECLUSAGE_NORMAL) out.format = bf2rhi::Format::UByte4N;
+            }
             // [CHOSEN, not recovered] UBYTE4 (the nametag BLENDINDICES) hangs the AMD GPU on D3D12 once it holds real
             // values (device hung in the nametag draw, 2026-12-21); there it stays as before (integer bits, read as 0).
             static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();

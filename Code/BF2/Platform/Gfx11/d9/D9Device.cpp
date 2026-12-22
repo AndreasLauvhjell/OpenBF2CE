@@ -1029,8 +1029,73 @@ bool Device::init(HWND window, D3DPRESENT_PARAMETERS& parameters)
 
 // [TEMP] BF2_DX_SHOTAT=<n>[,<n>...] (frames) and BF2_DX_SHOTDIR=<folder>: writes the back buffer of those frames as shot-<n>.bmp, read back from the
 // GPU, so a picture can be taken without the desktop (a window capture of the legacy swap chain was black on this PC).
+namespace {
+std::atomic<unsigned long long> g_lastPresentTick{ 0 };
+}
+
 void Device::dumpFrameIfAsked()
 {
+    {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock)
+        g_lastPresentTick.store(GetTickCount64());
+        static const bool started = [] {
+            std::thread([] {
+                for (;;) {
+                    Sleep(5000);
+                    const unsigned long long last = g_lastPresentTick.load();
+                    const unsigned long long now = GetTickCount64();
+                    if (last && now - last > 5000)
+                        std::fprintf(stderr, "[watchdog] no Present for %llu s (game thread or draw thread stuck; see dump hints in dx-mt-design.md)\n", (now - last) / 1000);
+                }
+            }).detach();
+            return true;
+        }();
+        (void)started;
+    }
+    {   // BF2_RUN_LABEL=<text>: renderer and run label in the window title, so runs can be told apart (self tests)
+        static const char* const label = std::getenv("BF2_RUN_LABEL");
+        static unsigned frames = 0;
+        if (label && window_ && (frames++ % 120) == 0) {
+            // Never SetWindowText here: it sends WM_SETTEXT to the window's thread and waits, and the game thread waits for this
+            // (draw) thread -> deadlock (2026-12-22 freeze). SendNotifyMessage returns at once; the text lives in a static buffer.
+            static char title[256];
+            std::snprintf(title, sizeof title, "[%s] %s", parent_->d3d12 ? "DX12" : "DX11", label);
+            SendNotifyMessageA(window_, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title));
+        }
+    }
+    static const char* const watch = std::getenv("BF2_DX_BLACKWATCH");
+    if (watch && backBuffer_ && backBuffer_->image && backBuffer_->image->texture) {
+        // [TEMP] BF2_DX_BLACKWATCH=1: reads every frame back, counts near black pixels in the lower 60 % of the picture and writes
+        // the frame as black-<frame>.bmp when the count jumps (black flashing ground squares hunt). Slow on purpose.
+        static unsigned long long n = 0;
+        static double average = 0;
+        ++n;
+        flush();
+        syncGpu();
+        std::vector<uint8_t> px;
+        const uint32_t w = parameters_.BackBufferWidth, h = parameters_.BackBufferHeight;
+        if (n > 600 && gpu_->readTexture(backBuffer_->image->texture, 0, 0, px) && px.size() >= size_t(w) * h * 4) {
+            size_t black = 0;
+            for (uint32_t y = h * 2 / 5; y < h; y += 2)
+                for (uint32_t x = 0; x < w; x += 2) {
+                    const uint8_t* q = &px[(size_t(y) * w + x) * 4];
+                    if (q[0] < 10 && q[1] < 10 && q[2] < 10) ++black;
+                }
+            if (n > 700 && black > average + 1500) {
+                const char* dir = std::getenv("BF2_DX_SHOTDIR");
+                char name[512];
+                std::snprintf(name, sizeof name, "%s\\black-%llu.bmp", dir ? dir : ".", n);
+                if (FILE* f = std::fopen(name, "wb")) {
+                    const uint32_t bytes = w * h * 4;
+                    uint8_t head[54] = { 'B', 'M' };
+                    auto put = [&](int at2, uint32_t v) { std::memcpy(head + at2, &v, 4); };
+                    put(2, 54 + bytes); put(10, 54); put(14, 40); put(18, w); put(22, uint32_t(-int32_t(h))); head[26] = 1; head[28] = 32; put(34, bytes);
+                    std::fwrite(head, 1, 54, f); std::fwrite(px.data(), 1, bytes, f); std::fclose(f);
+                }
+                log("blackwatch frame %llu: %zu near black samples (average %.0f)", n, black, average);
+            }
+            average = average < 1 ? double(black) : average * 0.98 + double(black) * 0.02;
+        }
+    }
     static const char* const at = std::getenv("BF2_DX_SHOTAT");
     if (!at || !backBuffer_ || !backBuffer_->image || !backBuffer_->image->texture) return;
     static unsigned long long frame = 0;
