@@ -19,6 +19,7 @@
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
 
+#include <mutex>
 #include <new>
 #include <stdarg.h>
 #include <stdint.h>
@@ -1233,8 +1234,12 @@ bool RaShader::selectTechnique(unsigned int key)
 // +0x08, sub_1004B410 (0xC9 B).
 unsigned int RaShader::begin(RenderQueueEntry* entry)
 {
-    if (!m_built && !slot04())                                    // the +0x04 build, by vtable
-        return 0;
+    if (!m_built)
+    {
+        const RaShaderTableLock tableLock;                         // openbf2.mt.shaderTableLock: one build at a time
+        if (!m_built && !slot04())                                // the +0x04 build, by vtable
+            return 0;
+    }
 
     unsigned int passes = 0;
     if (m_effect)
@@ -1662,8 +1667,30 @@ bool RaShader::build()
 
 // sub_10041C70, find-or-create.
 
+namespace {
+std::recursive_mutex& raShaderTableMutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+} // namespace
+
+RaShaderTableLock::RaShaderTableLock()
+    : m_locked(::dice::hfe::mt::value(::dice::hfe::mt::ShaderTableLock) != 0)
+{
+    if (m_locked)
+        raShaderTableMutex().lock();
+}
+
+RaShaderTableLock::~RaShaderTableLock()
+{
+    if (m_locked)
+        raShaderTableMutex().unlock();
+}
+
 RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool skipFileCheck)
 {
+    const RaShaderTableLock tableLock;                                 // openbf2.mt.shaderTableLock
     std::string lowered = getLowerCase(name);                          // sub_10074E80
 
     // sub_101C0AD0 is lower_bound on the map at +0x88; the caller then applies the second half of
@@ -1728,6 +1755,7 @@ RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool
 
 RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFileCheck)
 {
+    const RaShaderTableLock tableLock;                                 // openbf2.mt.shaderTableLock
     std::string lowered = getLowerCase(name);                          // sub_10074E80
 
     // Empty names and failed creation return the default shader.
