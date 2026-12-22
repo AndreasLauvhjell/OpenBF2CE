@@ -340,6 +340,13 @@ private:
     // sent to the submit thread every <draws> draws, so the replay runs while the draw thread records the rest of the frame.
     // Off by default. A chunk ends at a draw boundary; the next chunk starts with a new pass (usePass sees no open pass).
     uint32_t chunkDraws_ = 0, chunkCount_ = 0;
+    // [CHOSEN, not recovered] Run-ahead limit in FRAMES (BF2_DX_FRAMEAHEAD=1..3, default 1): the draw thread may hand over the end of frame N
+    // only when at most (limit - 1) earlier frames are still queued, so it is at most `limit` frames ahead of the submit thread (input delay).
+    uint32_t frameAhead_ = 1;
+    unsigned framesQueued_ = 0;                       // frames handed over and not yet presented; guarded by queueMutex_
+    unsigned long long queuedSum_ = 0, queuedSamples_ = 0;   // measured at Present on the draw thread: frames still queued before the wait
+    unsigned queuedMax_ = 0;
+    std::atomic<bool> lastPresentOk_{ true };         // result of the submit thread's last present(), reported by the next Present()
     std::atomic<unsigned long long> consumerTicks_{ 0 };   // time the submit thread spent in gpu_->submit()/present() since the last perf line
     HWND window_ = nullptr;
     D3DPRESENT_PARAMETERS parameters_ = {};

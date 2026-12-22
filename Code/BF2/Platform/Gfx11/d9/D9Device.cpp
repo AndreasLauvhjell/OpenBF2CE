@@ -350,6 +350,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
 {
     startSampler();
     parent_->AddRef();
+    if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
     async_ = chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
@@ -393,12 +394,14 @@ void Device::submitMain()
             const unsigned long long busyStart = perfNow();
             if (!job->list.empty()) gpu_->submit(job->list);
             job->list.reset();
-            if (job->present) gpu_->present(job->interval);
+            if (job->present) lastPresentOk_ = gpu_->present(job->interval);
             consumerTicks_ += perfNow() - busyStart;
         }
+        const bool presented = job->present;
         job->present = false;
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
+            if (presented && framesQueued_) --framesQueued_;
             free_.push_back(std::move(job));
             submitBusy_ = false;
         }
@@ -419,6 +422,13 @@ void Device::enqueue(bool present, uint32_t interval)
     std::unique_ptr<Job> job;
     {
         std::unique_lock<std::mutex> lock(queueMutex_);
+        if (present) {
+            queuedSum_ += framesQueued_;
+            ++queuedSamples_;
+            queuedMax_ = std::max(queuedMax_, framesQueued_);
+            queueCv_.wait(lock, [this] { return framesQueued_ < frameAhead_; });
+            ++framesQueued_;
+        }
         queueCv_.wait(lock, [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); });
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
@@ -1206,6 +1216,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     bool presented = true;
     if (async_ && swapTexture_) {
         enqueue(true, interval);   // submit and present run on the submit thread
+        presented = lastPresentOk_.load();   // the result of the frame before: device loss is reported one frame late
         scratchUsed_[0] = scratchUsed_[1] = 0;
     } else {
         flush();
@@ -1246,6 +1257,12 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         perf.dropTarget = perf.dropShader = perf.dropLink = perf.dropPipeline = perf.dropIndices = perf.effectFailed = 0;
         perf.lastWall = now;
         perf.frames = 0;
+        if (async_) {
+            log("perf: run-ahead: frames queued at Present avg %.2f max %u (limit %u frames)",
+                queuedSamples_ ? double(queuedSum_) / double(queuedSamples_) : 0.0, queuedMax_, frameAhead_);
+            queuedSum_ = queuedSamples_ = 0;
+            queuedMax_ = 0;
+        }
         if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws; the draw thread's own submit above is then only the hand-off)",
                         consumerTicks_.exchange(0) * ms, chunkDraws_);
         perf.listDraws = perf.listEffectBegins = 0;
