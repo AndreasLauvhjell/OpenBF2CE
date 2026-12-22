@@ -357,6 +357,8 @@ bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
 {
     D9_DEVICE_LOCK();
     std::string key(reinterpret_cast<const char*>(s), sizeof s);
+    static const bool noSamplerCache = std::getenv("BF2_DX_B_NOSAMPLERCACHE") != nullptr; // [TEMP bisect] sampler cache off
+    if (noSamplerCache) samplers_.erase(key);
     auto& out = samplers_[key];
     if (out) return out;
     bf2rhi::SamplerState d;
@@ -662,6 +664,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
     if (depth) d.depthFormat = depth->format;
     const unsigned long long pipelineStart = perfNow();
+    static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
+    if (noPipeCache) pipelines_.clear();
     const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpu_, d);
     perf.pipeline += perfNow() - pipelineStart;
     if (!pipeline) {
@@ -724,7 +728,9 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     }
 
     // textures. One that is a target of the pass cannot be read at the same time and reads as zero.
+    static const bool noReadable = std::getenv("BF2_DX_B_NOREADABLE") != nullptr; // [TEMP bisect] bind the texture even if it is a pass target
     auto readable = [&pass](const bf2rhi::TextureRef& t) -> bf2rhi::TextureRef {
+        if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
             if (t && pass.color[i].texture == t) return nullptr;
         return t == pass.depth ? nullptr : t;
@@ -762,6 +768,13 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const size_t pn = linked->usesDeviceRegisters ? 8 * 16 : (ps->effectConstants ? ps->constants.size() : std::min<size_t>(linked->constantSize, sizeof state.pixelF));
         std::snprintf(b, sizeof b, " vsConst %zu floats %zu zero, psConst %zu floats %zu zero%s", vn / 4, zeros(vc, vn), pn / 4, zeros(pc, pn), vs->effectConstants ? " (effect)" : "");
         line += b;
+        {   // post-process state the shader link emulates: alpha test and fog (a NaN or end==start here darkens a whole draw)
+            auto f = [](DWORD v) { float x; std::memcpy(&x, &v, 4); return x; };
+            std::snprintf(b, sizeof b, " | post none=%d alphaTest=%lu ref=%lu func=%lu fog=%lu start=%g end=%g dens=%g color=%08lx blend=%lu",
+                          post.none() ? 1 : 0, rs[D3DRS_ALPHATESTENABLE], rs[D3DRS_ALPHAREF], rs[D3DRS_ALPHAFUNC], rs[D3DRS_FOGENABLE],
+                          f(rs[D3DRS_FOGSTART]), f(rs[D3DRS_FOGEND]), f(rs[D3DRS_FOGDENSITY]), rs[D3DRS_FOGCOLOR], rs[D3DRS_ALPHABLENDENABLE]);
+            line += b;
+        }
         diagDraws(0).push_back(line);
     }
     return true;
