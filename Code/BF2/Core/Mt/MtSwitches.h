@@ -24,6 +24,8 @@ extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(voi
 extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
 extern "C" __declspec(dllimport) unsigned long __stdcall GetTickCount(void);
 extern "C" __declspec(dllimport) int __stdcall SwitchToThread(void);
+extern "C" __declspec(dllimport) void __stdcall OutputDebugStringA(const char*);
+extern "C" __declspec(dllimport) void __stdcall ExitProcess(unsigned int);
 #else
 #  define BF2_MT_SHARED 0
 #  if defined(_WIN32)
@@ -144,8 +146,18 @@ inline const char* itemName(int item)
 }
 
 
+// Layout guard. BF2.exe and RendDX9.dll share one Table through BF2_MT_TABLE and nothing else checks that both were built from the same
+// header. kTableVersion is raised by hand whenever the layout or meaning of a field changes; the size and item count catch a forgotten bump.
+// [CHOSEN, not recovered]
+static const unsigned long kTableMagic = 0x4D543031UL;   // "MT01"
+static const unsigned long kTableVersion = 1;
+
 struct Table
 {
+    unsigned long guardMagic;       // first in the table: kTableMagic
+    unsigned long guardVersion;     // kTableVersion of the module that made the table
+    unsigned long guardBytes;       // sizeof(Table) of that module
+    unsigned long guardItems;       // ItemCount of that module
     int value[ItemCount];   // in use now; applyLimits can hold it below the chosen value
     int chosen[ItemCount];  // from BF2_MT or the console
     int generation;         // incremented by every console change; threads compare it to notice a change
@@ -179,6 +191,10 @@ struct Table
 inline void initialise(Table& t)
 {
     std::memset(&t, 0, sizeof(t));
+    t.guardMagic = kTableMagic;
+    t.guardVersion = kTableVersion;
+    t.guardBytes = static_cast<unsigned long>(sizeof(Table));
+    t.guardItems = static_cast<unsigned long>(ItemCount);
     t.value[FramesInFlight] = 2;
 #if !DEDICATED
     // [CHOSEN, not recovered] The client starts with the measured setup (004 and Z test bats, 2026-12-19/20): render thread
@@ -298,6 +314,22 @@ inline void initialise(Table& t)
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
 }
 
+// A module that attaches to a table made by another module with a different layout stops here, loudly: reading the wrong memory would
+// switch features off or on without a word.
+#if BF2_MT_SHARED
+inline void refuseWrongTable(const Table* t)
+{
+    char text[480];
+    std::sprintf(text, "[FATAL] openbf2.mt switch table mismatch: this module has magic %08lX version %lu size %lu items %lu, the shared table has magic %08lX version %lu size %lu items %lu. BF2.exe and RendDX9.dll come from different builds; copy ALL files of one build together.\n",
+                 kTableMagic, kTableVersion, static_cast<unsigned long>(sizeof(Table)), static_cast<unsigned long>(ItemCount),
+                 t->guardMagic, t->guardVersion, t->guardBytes, t->guardItems);
+    std::fputs(text, stderr);
+    std::fflush(stderr);
+    OutputDebugStringA(text);
+    ExitProcess(3);
+}
+#endif
+
 inline Table& table()
 {
 #if BF2_MT_SHARED
@@ -312,6 +344,9 @@ inline Table& table()
         if (n > 0 && n < sizeof(text) && std::sscanf(text, "%lu %p", &owner, &p) == 2
             && owner == GetCurrentProcessId() && p)
             shared = static_cast<Table*>(p);
+            if (shared->guardMagic != kTableMagic || shared->guardVersion != kTableVersion
+                || shared->guardBytes != sizeof(Table) || shared->guardItems != static_cast<unsigned long>(ItemCount))
+                refuseWrongTable(shared);
         else
         {
             static Table own;
