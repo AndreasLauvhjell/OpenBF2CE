@@ -116,6 +116,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `clipGuard` | 1 | The shifted eye keeps `clipGuardRadius` from walls (standing, crouched, prone) and the lying body's level move stops that far from a wall. 0: only the old 0.1 m eye margin. |
 | `clipGuardRadius` | 0.2 | Metres of clearance for `clipGuard` (0.1 to 0.6). |
 | `turnRedeployStand` | 0 | Standing: pushing the view past the arc lifts the bipod, and it goes down again where the view stops. Under `experimental 1`. |
+| `openLegs1p` | 1 | First person, while deployed the weapon's leg parts (`ObjectTemplate.bipod.legPart`, `legPart2`) are put into their rest pose, eased with the deploy time. A weapon without `legPart` is not touched. Client render only. |
 | `springHold` | 1 | First person, while deployed (and not ducked) the camera spring look and move offsets are dropped, so the gun does not slide with the mouse or the soldier's movement. The fire kick stays, along the gun axis. Client render only. 0 = old behaviour. |
 | `anchorFoot` | 1 | The camera position of the first deployed frame is held, so the eased pose camera (crouch, stand, follow) does not carry the foot along; the foot stays on the point it had at the deploy. 0 = the old shift only. |
 | `jumpSprintLifts` | 0 | 0 (default): the jump key is ignored while deployed and the sprint key without WASD does nothing, so only WASD and prone lift the bipod. 1: jump and sprint lift it as before. |

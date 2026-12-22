@@ -183,6 +183,8 @@ struct BipodExperimentalSettings
                             // deploy while the eased pose camera moves; 0 = the old shift only
     bool springHold;        // openbf2.bipod.springHold (1): first person, the camera spring look and move
                             // offsets are off while deployed; the fire kick stays along the gun
+    bool openLegs1p;        // openbf2.bipod.openLegs1p (1): first person, the weapon's leg parts are put
+                            // in their open rest pose while deployed (needs bipod.legPart)
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -249,6 +251,10 @@ public:
     // First person camera spring: true while the look and move offsets must be dropped (deployed,
     // not ducked, switch on). Client render only.
     virtual bool steadyFirstPerson() const = 0;
+    // First person gun, after the 1P skeleton is in soldier space: opens the leg parts and (see the
+    // foot lock) moves the whole first person skeleton so the foot stays on the deploy's point.
+    // `gunBone` is the first person weapon bone; `camera` the soldier camera (soldier frame).
+    virtual void applyFirstPerson(anim::Skeleton& skeleton, int gunBone, const Mat4& camera, float dt) = 0;
     // Prone and pushing the view past the yaw arc: true while it lasts. `look` is the turn value
     // for the soldier's animation system (proneTurnAnim 1), `message` the trigger message to set on
     // it (proneTurnAnim 2); the soldier clears both messages first. Both 0 otherwise.
@@ -303,6 +309,7 @@ public:
     virtual bool getBodyOffset(Vec3& offset) const;
     virtual bool applyGunFit(anim::Skeleton& skeleton, int gunBone);
     virtual bool steadyFirstPerson() const;
+    virtual void applyFirstPerson(anim::Skeleton& skeleton, int gunBone, const Mat4& camera, float dt);
     virtual bool getProneTurn(IPlayer* player, float& look, unsigned int& message) const;
 
 private:
@@ -374,6 +381,7 @@ private:
     Vec3 m_footError;       // what the eye shift could not reach: target minus the foot it gives
     bool m_footTargetValid; // m_footTarget and m_footError hold this frame's values
     bool m_anchorSet;       // m_anchorEye holds a value
+    float m_legWeight;      // 0..1, the first person legs eased open (deploy / undeploy time)
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
     mutable int m_pushFirstTick;    // turn: first and last tick the view pushed past the yaw arc
     mutable int m_pushLastTick;
@@ -465,6 +473,8 @@ public:
     float snapTime;             // bipod.snapTime: seconds to ease into and out of the eye shift
     float gunFootForward;       // bipod.gunFootForward: third-person gun origin to bipod foot,
     float gunFootDown;          // bipod.gunFootDown: metres ahead and down
+    float legPart;              // bipod.legPart, legPart2: mesh part index of a leg, -1 none (tool: bipodgeo)
+    float legPart2;
     std::string readyIcon;      // bipod.readyIcon: HUD texture while a deploy is possible
     std::string deployedIcon;   // bipod.deployedIcon: HUD texture while deployed
     int iconPosX;               // bipod.iconPosX: left edge of the icon on the 800x600 HUD canvas

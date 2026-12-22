@@ -1449,7 +1449,15 @@ void Soldier::updateFirstPersonAnimations(float dt)
     root.m[14] += offset.x * cameraTransformation.m[2] + offset.z * cameraTransformation.m[10]
                 + offset.y * cameraTransformation.m[6];
 #endif
-    characterSkeleton(this, m_characterMode, m_animSkeleton, m_collisionSkeleton)->transform(&root, -1);
+    anim::Skeleton* const firstSkeleton =
+        characterSkeleton(this, m_characterMode, m_animSkeleton, m_collisionSkeleton);
+    firstSkeleton->transform(&root, -1);
+
+    // [CHOSEN, not recovered] bipod deploy, first person: the weapon bone 54 and its parts are in
+    // soldier space now; the placed gun is read from them after this call.
+    if (m_characterMode == 0)
+        if (IWeaponBipodComp* const bipod = findBipodComp(weaponObject))
+            bipod->applyFirstPerson(*firstSkeleton, 54, cameraTransformation, dt);
 }
 
 // ds:0x8AADA00 - a byte this TU owns and Soldier::enableRagDoll zeroes (0x81B66F4). Its only other

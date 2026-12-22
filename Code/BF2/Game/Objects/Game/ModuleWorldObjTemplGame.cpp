@@ -3218,6 +3218,8 @@ BF2_BIPOD_PROPERTY(bipod.undeployTime,      undeployTime)
 BF2_BIPOD_PROPERTY(bipod.snapTime,          snapTime)
 BF2_BIPOD_PROPERTY(bipod.gunFootForward,    gunFootForward)
 BF2_BIPOD_PROPERTY(bipod.gunFootDown,       gunFootDown)
+BF2_BIPOD_PROPERTY(bipod.legPart,           legPart)
+BF2_BIPOD_PROPERTY(bipod.legPart2,          legPart2)
 #undef BF2_BIPOD_PROPERTY
 BF2_CONSOLE_FIELD(bipod.startAds, bool, activeDefaultBipodCompTemplate(), startAds,
                   kWeaponConsoleTag)
@@ -4292,6 +4294,7 @@ void setTurnRedeployCrouch(bool value) { bipodSettings().turnRedeployCrouch = va
 void setJumpSprintLifts(bool value) { bipodSettings().jumpSprintLifts = value; }
 void setAnchorFoot(bool value) { bipodSettings().anchorFoot = value; }
 void setSpringHold(bool value) { bipodSettings().springHold = value; }
+void setOpenLegs1p(bool value) { bipodSettings().openLegs1p = value; }
 void setCoverAnim(bool value) { bipodSettings().coverAnim = value; }
 void setCoverBlend(float value) { bipodSettings().coverBlend = value; }
 void setCoverOffsetY(float value) { bipodSettings().coverOffsetY = value; }
@@ -4371,6 +4374,7 @@ BF2_BIPOD_SWITCH("turnRedeployCrouch", bool, turnRedeployCrouch, setTurnRedeploy
 BF2_BIPOD_SWITCH("jumpSprintLifts", bool, jumpSprintLifts, setJumpSprintLifts)
 BF2_BIPOD_SWITCH("anchorFoot", bool, anchorFoot, setAnchorFoot)
 BF2_BIPOD_SWITCH("springHold", bool, springHold, setSpringHold)
+BF2_BIPOD_SWITCH("openLegs1p", bool, openLegs1p, setOpenLegs1p)
 BF2_BIPOD_SWITCH("coverAnim", bool, coverAnim, setCoverAnim)
 BF2_BIPOD_SWITCH("coverBlend", float, coverBlend, setCoverBlend)
 BF2_BIPOD_SWITCH("coverOffsetY", float, coverOffsetY, setCoverOffsetY)
