@@ -521,6 +521,93 @@ template<class T> void append(std::string& key, const T& v)
 
 } // namespace
 
+void Device::resetEmitted()
+{
+    emitted_.pipeline = emitted_.stencil = emitted_.blendFactor = emitted_.viewport = emitted_.scissor = false;
+    emitted_.pipelineRef.reset();
+    for (auto& stage : emitted_.constantsSet) for (bool& b : stage) b = false;
+    resetEmittedTextures();
+    for (int s = 0; s < 2; ++s)
+        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { emitted_.samplersSet[s][i] = false; emitted_.samplers[s][i].reset(); }
+}
+
+void Device::resetEmittedTextures()
+{
+    for (int s = 0; s < 2; ++s)
+        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { emitted_.texturesSet[s][i] = false; emitted_.textures[s][i].reset(); }
+}
+
+void Device::emitPipeline(const bf2rhi::PipelineRef& pipeline)
+{
+    if (elide_ && emitted_.pipeline && emitted_.pipelineRef == pipeline) return;
+    list_.setPipeline(pipeline);
+    emitted_.pipeline = true;
+    emitted_.pipelineRef = pipeline;
+}
+
+void Device::emitStencilReference(uint8_t value)
+{
+    if (elide_ && emitted_.stencil && emitted_.stencilRef == value) return;
+    list_.setStencilReference(value);
+    emitted_.stencil = true;
+    emitted_.stencilRef = value;
+}
+
+void Device::emitBlendFactor(const float rgba[4])
+{
+    if (elide_ && emitted_.blendFactor && !std::memcmp(emitted_.factor, rgba, sizeof emitted_.factor)) return;
+    list_.setBlendFactor(rgba);
+    emitted_.blendFactor = true;
+    std::memcpy(emitted_.factor, rgba, sizeof emitted_.factor);
+}
+
+void Device::emitViewport(const bf2rhi::Viewport& viewport)
+{
+    if (elide_ && emitted_.viewport && !std::memcmp(&emitted_.viewportValue, &viewport, sizeof viewport)) return;
+    list_.setViewport(viewport);
+    emitted_.viewport = true;
+    emitted_.viewportValue = viewport;
+}
+
+void Device::emitScissor(const bf2rhi::Rect& rect)
+{
+    if (elide_ && emitted_.scissor && !std::memcmp(&emitted_.scissorValue, &rect, sizeof rect)) return;
+    list_.setScissor(rect);
+    emitted_.scissor = true;
+    emitted_.scissorValue = rect;
+}
+
+void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size)
+{
+    const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
+    if (slot >= bf2rhi::MaxConstantSlots) { list_.setConstants(stage, slot, data, size); return; }
+    std::vector<uint8_t>& last = emitted_.constants[s][slot];
+    if (elide_ && emitted_.constantsSet[s][slot] && last.size() == size && !std::memcmp(last.data(), data, size)) return;
+    list_.setConstants(stage, slot, data, size);
+    last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+    emitted_.constantsSet[s][slot] = true;
+}
+
+void Device::emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture)
+{
+    const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
+    if (slot >= bf2rhi::MaxTextures) { list_.setTexture(stage, slot, texture); return; }
+    if (elide_ && emitted_.texturesSet[s][slot] && emitted_.textures[s][slot] == texture) return;
+    list_.setTexture(stage, slot, texture);
+    emitted_.texturesSet[s][slot] = true;
+    emitted_.textures[s][slot] = texture;
+}
+
+void Device::emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler)
+{
+    const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
+    if (slot >= bf2rhi::MaxTextures) { list_.setSampler(stage, slot, sampler); return; }
+    if (elide_ && emitted_.samplersSet[s][slot] && emitted_.samplers[s][slot] == sampler) return;
+    list_.setSampler(stage, slot, sampler);
+    emitted_.samplersSet[s][slot] = true;
+    emitted_.samplers[s][slot] = sampler;
+}
+
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
 bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf)
 {
@@ -764,12 +851,12 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         ++perf.dropPipeline;
         return false;
     }
-    list_.setPipeline(pipeline);
-    list_.setStencilReference(static_cast<uint8_t>(rs[D3DRS_STENCILREF]));
+    emitPipeline(pipeline);
+    emitStencilReference(static_cast<uint8_t>(rs[D3DRS_STENCILREF]));
     const DWORD bf = rs[D3DRS_BLENDFACTOR];
     const float factor[4] = { ((bf >> 16) & 255) / 255.0f, ((bf >> 8) & 255) / 255.0f, (bf & 255) / 255.0f,
                               (bf >> 24) / 255.0f };
-    list_.setBlendFactor(factor);
+    emitBlendFactor(factor);
     if (missing) list_.setVertexBuffer(kStreams, zeros_, 0, 0);
 
     // viewport: D3D9 places pixel centres on whole coordinates, half a pixel up and left of D3D11
@@ -781,27 +868,27 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     viewport.height = static_cast<float>(v.Height);
     viewport.minDepth = v.MinZ;
     viewport.maxDepth = v.MaxZ;
-    list_.setViewport(viewport);
+    emitViewport(viewport);
     if (d.raster.scissor)
-        list_.setScissor({ state.scissor.left, state.scissor.top, state.scissor.right, state.scissor.bottom });
+        emitScissor({ state.scissor.left, state.scissor.top, state.scissor.right, state.scissor.bottom });
 
     // vertex constants
     if (vs->constantSize) {
         if (vs->effectConstants) {
-            list_.setConstants(bf2rhi::Stage::Vertex, 0, vs->constants.data(), static_cast<uint32_t>(vs->constants.size()));
+            emitConstants(bf2rhi::Stage::Vertex, 0, vs->constants.data(), static_cast<uint32_t>(vs->constants.size()));
         } else {
-            list_.setConstants(bf2rhi::Stage::Vertex, 0, state.vertexF,
+            emitConstants(bf2rhi::Stage::Vertex, 0, state.vertexF,
                                std::min<uint32_t>(vs->constantSize, sizeof state.vertexF));
         }
     }
     // pixel constants
     if (linked->constantSize) {
         if (linked->usesDeviceRegisters) {
-            list_.setConstants(bf2rhi::Stage::Pixel, 0, state.pixelF, 8 * 16);
+            emitConstants(bf2rhi::Stage::Pixel, 0, state.pixelF, 8 * 16);
         } else if (ps->effectConstants) {
-            list_.setConstants(bf2rhi::Stage::Pixel, 0, ps->constants.data(), static_cast<uint32_t>(ps->constants.size()));
+            emitConstants(bf2rhi::Stage::Pixel, 0, ps->constants.data(), static_cast<uint32_t>(ps->constants.size()));
         } else {
-            list_.setConstants(bf2rhi::Stage::Pixel, 0, state.pixelF,
+            emitConstants(bf2rhi::Stage::Pixel, 0, state.pixelF,
                                std::min<uint32_t>(linked->constantSize, sizeof state.pixelF));
         }
     }
@@ -815,7 +902,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         p.fogStart = asFloat(rs[D3DRS_FOGSTART]);
         p.fogEnd = asFloat(rs[D3DRS_FOGEND]);
         p.fogDensity = asFloat(rs[D3DRS_FOGDENSITY]);
-        list_.setConstants(bf2rhi::Stage::Pixel, 1, &p, sizeof p);
+        emitConstants(bf2rhi::Stage::Pixel, 1, &p, sizeof p);
     }
 
     // textures. One that is a target of the pass cannot be read at the same time and reads as zero.
@@ -829,15 +916,15 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     auto bind = [this, &readable](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
         BaseTexture* t = fromInterface(state.textures[d3dStage]);
         const bf2rhi::TextureRef texture = t && t->image->texture ? t->image->texture : nullptr;
-        list_.setTexture(stage, slot, readable(texture));
-        list_.setSampler(stage, slot, samplerFor(state.sampler[d3dStage]));
+        emitTexture(stage, slot, readable(texture));
+        emitSampler(stage, slot, samplerFor(state.sampler[d3dStage]));
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
         BaseTexture* t = fromInterface(state.textures[s.first]);
-        list_.setTexture(bf2rhi::Stage::Pixel, s.second,
+        emitTexture(bf2rhi::Stage::Pixel, s.second,
                          readable(t && t->image->texture ? t->image->texture : black_));
-        list_.setSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(state.sampler[s.first]));
+        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(state.sampler[s.first]));
     }
     for (uint32_t i = 0; i < 4; ++i)
         if (state.textures[kVertexStage0 + i]) bind(bf2rhi::Stage::Vertex, i, kVertexStage0 + i);

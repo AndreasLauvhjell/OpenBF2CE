@@ -343,6 +343,35 @@ private:
     Direct3D* parent_;
     std::unique_ptr<bf2rhi::Device> gpu_;
     bf2rhi::CommandList list_;
+    // [CHOSEN, not recovered] What prepareDraw has already put into list_ since the list started. A list starts from the default state; a pass
+    // keeps pipeline, constants, samplers and the rest and clears only the texture bindings (rhi/Rhi.h). A draw therefore emits only what
+    // differs from the last one, which shortens the recording on the draw thread and the replay on the submit thread. BF2_DX_NOELIDE=1 emits
+    // everything for every draw as before. Every place that starts a list or writes state into list_ itself calls resetEmitted().
+    struct Emitted {
+        bool pipeline = false, stencil = false, blendFactor = false, viewport = false, scissor = false;
+        bf2rhi::PipelineRef pipelineRef;
+        uint8_t stencilRef = 0;
+        float factor[4] = {};
+        bf2rhi::Viewport viewportValue;
+        bf2rhi::Rect scissorValue;
+        std::vector<uint8_t> constants[2][bf2rhi::MaxConstantSlots];
+        bool constantsSet[2][bf2rhi::MaxConstantSlots] = {};
+        bf2rhi::TextureRef textures[2][bf2rhi::MaxTextures];
+        bool texturesSet[2][bf2rhi::MaxTextures] = {};
+        bf2rhi::SamplerRef samplers[2][bf2rhi::MaxTextures];
+        bool samplersSet[2][bf2rhi::MaxTextures] = {};
+    } emitted_;
+    void resetEmitted();          // the list is new or something else wrote state into it
+    void resetEmittedTextures();  // a pass began: the texture bindings are gone
+    bool elide_ = true;
+    void emitPipeline(const bf2rhi::PipelineRef& pipeline);
+    void emitStencilReference(uint8_t value);
+    void emitBlendFactor(const float rgba[4]);
+    void emitViewport(const bf2rhi::Viewport& viewport);
+    void emitScissor(const bf2rhi::Rect& rect);
+    void emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture);
+    void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
     struct Job { bf2rhi::CommandList list; bool present = false; uint32_t interval = 0; };
     void enqueue(bool present, uint32_t interval);
     void dumpFrameIfAsked();

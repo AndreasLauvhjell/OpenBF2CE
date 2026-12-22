@@ -333,6 +333,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
     v.y = static_cast<float>(toRect.top);
     v.width = static_cast<float>(toRect.right - toRect.left);
     v.height = static_cast<float>(toRect.bottom - toRect.top);
+    resetEmitted();   // the blit writes its own state into the list
     list_.setViewport(v);
     list_.setPipeline(pipeline);
     list_.setConstants(bf2rhi::Stage::Vertex, 0, constants, sizeof constants);

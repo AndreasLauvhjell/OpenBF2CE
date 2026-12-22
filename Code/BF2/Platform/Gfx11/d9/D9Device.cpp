@@ -355,6 +355,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP=1: vs_1_x/vs_2_x colour outputs are clamped before interpolation, as Direct3D 9 does
     // (see FxBuild.cpp shaderJob). Off by default: the default look must stay as measured against D3D9 until this is compared.
     if (std::getenv("BF2_DX_VSCOLORCLAMP")) bf2fx::setVertexColorClamp(true);
+    elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
     async_ = chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
@@ -372,6 +373,7 @@ Device::~Device()
     holdAll(state, false);
     state = State();
     list_.reset();
+    resetEmitted();
     for (auto& v : fixedVertex_) v.second->Release();
     for (auto& v : fixedPixel_) v.second->Release();
     if (swapChain_) swapChain_->Release();
@@ -458,6 +460,7 @@ void Device::enqueue(bool present, uint32_t interval)
     if (!job) job.reset(new Job);
     job->list.swap(list_);
     list_.reset();
+    resetEmitted();
     chunkCount_ = 0;
     job->present = present;
     job->interval = interval;
@@ -475,6 +478,7 @@ void Device::flush()
     } else {
         gpu_->submit(list_);
         list_.reset();
+        resetEmitted();
     }
     perfStats().flush += perfNow() - started;
 }
@@ -904,6 +908,7 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
     if (same) return;
     pass_ = pass;
     list_.beginPass(pass);
+    resetEmittedTextures();   // a pass clears the texture bindings
 }
 
 HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
@@ -1046,6 +1051,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (!p) return D3DERR_INVALIDCALL;
     flush();
     syncGpu();
+    resetEmitted();
     for (Target& t : targets_) setTarget(t, nullptr);
     setTarget(depth_, nullptr);
     if (backBuffer_) backBuffer_->Release();
