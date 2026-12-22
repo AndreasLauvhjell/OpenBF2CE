@@ -65,6 +65,10 @@ void setFillScale(float scale);
 #if !DEDICATED
 /// Takes the latest message from the channel, runs the decay and drives sound and screen. Call once
 /// per frame on a joined client and on a listen server.
+/// The local soldier's meter as screen and sound show it, 0 (none) to 1 (full): 0 when dead, in a closed seat or on
+/// a server without suppression. effectScale() is not part of it. Read by the weapon sway.
+float clientLevelFraction();
+
 void clientUpdate();
 
 /// Drops the local meter and turns the effect off.

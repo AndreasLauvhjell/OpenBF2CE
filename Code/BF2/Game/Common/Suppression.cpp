@@ -11,6 +11,10 @@
 #include "../Objects/Game/Kit.h"
 #include "../Objects/Game/Soldier.h"
 #include "../Objects/SuppressionCompTemplates.h"
+#if !DEDICATED && __has_include("../Objects/Weapons/SwayComponents/DefaultSwayComp.h")
+#include "../Objects/Weapons/SwayComponents/DefaultSwayComp.h"   // [CHOSEN, not recovered] the one sway source
+#define BF2_SUPPRESSION_HAS_SWAY 1
+#endif
 #include "../../Core/EventManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"                         // g_system - wall clock
@@ -503,8 +507,21 @@ void clientUpdate()
     forward(meter);
 }
 
+float clientLevelFraction() { return clientMeter().shown; }
+
+// [CHOSEN, not recovered] Suppression gives the weapon sway one source: the local meter (0..1). The sway turns it
+// into its own factor (suppressionSwayFactor, openbf2.sway.suppression); the deviation never reads suppression, so
+// the meter counts once. Absent sway: nothing to link.
+static void linkSwaySource()
+{
+#ifdef BF2_SUPPRESSION_HAS_SWAY
+    world::setSwaySuppressionSource(&clientLevelFraction);
+#endif
+}
+
 void clientReset()
 {
+    linkSwaySource();
     ClientMeter& meter = clientMeter();
     meter.soldier = 0;
     meter.shown = 0.0f;
