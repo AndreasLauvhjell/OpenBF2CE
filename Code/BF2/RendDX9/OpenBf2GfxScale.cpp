@@ -17,6 +17,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include "../Geom/UndergrowthSystem.h"
 #include "../Geom/Overgrowth/OverGrowth.h"
+#include "../Geom/XpLightManager.h"
 #include "RendDX9Base.h"
 #include "OpenBf2GfxScale.h"
 
@@ -35,6 +36,7 @@ namespace hfe {
 namespace geom {
 extern IBase* g_UndergrowthSystem;
 extern IBase* g_Terrain;
+extern LightManager* g_LightManager;
 bool terrainCullerGetLodSwitchDistance(int& out);                 // Geom/TerrainCullerConsole.cpp
 bool terrainCullerSetLodSwitchDistanceUnclamped(int value);       // Geom/TerrainCullerConsole.cpp
 }
@@ -56,9 +58,10 @@ struct Settings
     float terrainLodMult;
     float grassMult, grassMaxMult;
     float overgrowthMult;
+    float lightCullMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -68,6 +71,7 @@ float    g_poolScale = 1.0f;           // the grass scale the undergrowth pool w
 void*    g_seenCuller = 0;
 void*    g_seenUndergrowth = 0;
 void*    g_seenOvergrowth = 0;
+void*    g_seenLights = 0;
 
 const float kMultMin = 0.1f;
 const float kMultMax = 32.0f;
@@ -121,6 +125,7 @@ void applyTracked(Track& t, float& cur, float mult)
     t.written = cur;
 }
 
+Track tLight;
 Track tCull, tPco, tMin, tLodStatic, tLodBundled, tLodSkinned, tOver, tGrass, tTerrain;
 Track tTabStatic[4], tTabBundled[4];
 
@@ -160,16 +165,17 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "grassMult")      { s.grassMult = clampMult(f, "grassMult"); return true; }
     if (name == "grassMaxMult")   { s.grassMaxMult = clampMult(f, "grassMaxMult"); return true; }
     if (name == "overgrowthMult") { s.overgrowthMult = clampMult(f, "overgrowthMult"); return true; }
+    if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
 
 void logSettings(const char* why)
 {
     gfxLog("[gfx] %s: enabled=%d anisotropy=%d lodMult=%g static=%g vehicle=%g soldier=%g cullMult=%g clutterMult=%g "
-           "pcoCullMult=%g terrainLodMult=%g grassMult=%g grassMaxMult=%g overgrowthMult=%g",
+           "pcoCullMult=%g terrainLodMult=%g grassMult=%g grassMaxMult=%g overgrowthMult=%g lightCullMult=%g",
            why, g_set.enabled ? 1 : 0, g_set.anisotropy, g_set.lodMult, g_set.lodMultStatic, g_set.lodMultVehicle,
            g_set.lodMultSoldier, g_set.cullMult, g_set.clutterMult, g_set.pcoCullMult, g_set.terrainLodMult,
-           g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult);
+           g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult, g_set.lightCullMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -291,6 +297,16 @@ void applyAll()
         applyTracked(tOver, v, eff(g_set.overgrowthMult));
         over->setQualityScale(v);
     }
+
+    // Dynamic light distance (muzzle flash, explosion, vehicle lights): the far distance the light manager clips the
+    // view frustum to. 0 means no dynamic lights at all (lighting quality 0) and stays 0.
+    ::dice::hfe::geom::LightManager* const lights = ::dice::hfe::geom::g_LightManager;
+    if (lights)
+    {
+        float v = lights->getLightCullDistance();
+        applyTracked(tLight, v, eff(g_set.lightCullMult));
+        lights->setLightCullDistance(v);
+    }
 }
 
 } // anonymous namespace
@@ -325,9 +341,10 @@ void onFrame()
     void* const c = ::dice::hfe::geom::g_Terrain;
     void* const u = ::dice::hfe::geom::g_UndergrowthSystem;
     void* const o = g_OverGrowth;
-    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth)
+    void* const l = ::dice::hfe::geom::g_LightManager;
+    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights)
     {
-        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o;
+        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l;
         applyAll();
     }
 }
@@ -394,6 +411,7 @@ GFX_FLOAT_SETTER(setTerrainLod, terrainLodMult, "terrainLodMult")
 GFX_FLOAT_SETTER(setGrass, grassMult, "grassMult")
 GFX_FLOAT_SETTER(setGrassMax, grassMaxMult, "grassMaxMult")
 GFX_FLOAT_SETTER(setOvergrowth, overgrowthMult, "overgrowthMult")
+GFX_FLOAT_SETTER(setLightCull, lightCullMult, "lightCullMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -411,6 +429,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainLodMult", float, true, g_set.terrainLo
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMult", float, true, g_set.grassMult, setGrass, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMaxMult", float, true, g_set.grassMaxMult, setGrassMax, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthMult", float, true, g_set.overgrowthMult, setOvergrowth, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace
 
