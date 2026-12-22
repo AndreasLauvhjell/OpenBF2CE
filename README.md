@@ -1,5 +1,11 @@
 # OpenBF2
 
+## BF2CE feature: bot driving and flying
+
+Retail bots drive ground vehicles slowly and flap between drive, turn and avoid, and they fly helicopters and jets cautiously. This branch changes the bot AI. Cars and tanks keep their speed towards the goal, hold a status before they start a manoeuvre, steer at a look-ahead point and back up until there is room. Helicopters and jets fly faster and higher, jets take off level with a ground feeler, and attack aircraft make strafe runs. Every change has its own switch (`BF2_BOTDRIVE_*` and `BF2_BOTAIR_*`, read once from the server environment) and `0` gives the retail behaviour. Server only, no game file or zip changes. This is not retail behaviour. This branch is built on an older kr4uzi commit and has no test logging.
+
+- [Feature page](docs/bf2ce/bot-driving.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
