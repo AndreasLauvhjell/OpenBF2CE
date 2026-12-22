@@ -100,13 +100,19 @@ private:
     // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
     // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
     // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
-    struct CopyRun { uint32_t parameter, source, target, count; };
+    struct CopyRun { uint32_t parameter, source, target, count, set, type; };   // set: 0 bool, 1 int, 2 float registers; type: parameter word type
     struct CopyPlan {
         bool valid = false;
         std::vector<float> image;
         std::vector<uint8_t> known;
+        std::vector<int32_t> imageI;
+        std::vector<uint8_t> knownI;
+        std::vector<uint8_t> imageB;   // bool registers (Registers::b)
+        std::vector<uint8_t> knownB;
         std::vector<CopyRun> runs;
         std::vector<std::pair<uint32_t, float>> statics;   // applied after the runs, as in the generic order
+        std::vector<std::pair<uint32_t, int32_t>> staticsI;
+        std::vector<std::pair<uint32_t, uint8_t>> staticsB;
     };
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
     const CopyPlan& copyPlanOf(const Shader&) const;
