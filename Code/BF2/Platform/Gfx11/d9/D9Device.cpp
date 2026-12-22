@@ -1017,10 +1017,9 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
                         D3DFVF_XYZRHW | D3DFVF_DIFFUSE)) {
             uint32_t offset;
             const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, quad, sizeof quad, offset);
-            list_.setVertexBuffer(0, buffer, offset, sizeof(Vertex));
-            const size_t mark = drawMark();
-            list_.draw(4, 0);
-            drawDone(mark);
+            bindStreamBuffer(0, buffer, offset, sizeof(Vertex));
+            drawArrays(4, 0);
+            finishDraw();
         }
     }
     holdAll(state, false);
@@ -1090,9 +1089,13 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (deferred_) {   // nothing recorded may keep the old back buffer alive through the resize
         items_.clear();
         passes_.clear();
-        for (size_t i = 0; i < packetCount_; ++i)
+        for (size_t i = 0; i < packetCount_; ++i) {
             for (bf2rhi::TextureRef& t : packets_[i].texture) t.reset();
+            for (DrawPacket::Stream& s : packets_[i].stream) s.buffer.reset();
+            packets_[i].indexBuffer.reset();
+        }
         packetCount_ = 0;
+        pending_ = nullptr;
         for (Held* h : held_) h->drop();
         held_.clear();
         for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }

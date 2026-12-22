@@ -193,13 +193,19 @@ struct DrawPacket {
     std::vector<uint8_t> pixelEffect;         // the pixel shader's effect block (when it has one)
     std::vector<uint8_t> pixelRegisters;      // the device registers c0.. the pixel shader may read
     bool pixelEffectBlock = false;
+    // what the draw call bound and drew
+    struct Stream { bf2rhi::BufferRef buffer; uint32_t offset = 0, stride = 0; bool set = false; };
+    Stream stream[kStreams];
+    bf2rhi::BufferRef indexBuffer;
+    bool indexSet = false, indexWide = false, indexed = false;
+    uint32_t indexOffset = 0, count = 0, first = 0;
+    int32_t base = 0;
 };
 struct DeferredItem {
     enum Kind : uint8_t { Draw, Pass, Invalidate } kind = Draw;
     bool passOpenBefore = false;              // the draw thread's list had an open pass at this point
     uint32_t offset = 0;                      // byte position in the draw thread's list
     uint32_t index = 0;                       // DrawPacket (Draw) or PassDesc (Pass)
-    uint32_t skipBegin = 0, skipEnd = 0;      // the draw command in the list; dropped when the translation fails
 };
 
 class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9> {
@@ -432,8 +438,12 @@ private:
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out);
     void expand(Job& job);
     void invalidateEmitted();                 // raw commands changed state behind the translation's back
-    size_t drawMark() const { return list_.data().size(); }
-    void drawDone(size_t begin);
+    DrawPacket* pending_ = nullptr;           // the packet prepareDraw has filled and finishDraw has not queued yet (draw thread)
+    void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride);
+    void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset);
+    void drawArrays(uint32_t vertices, uint32_t first);
+    void drawIndexedList(uint32_t indices, uint32_t first, int32_t base);
+    void finishDraw();
     const ElementPlan& planFor(VertexShader& vs, const VertexDeclaration& declaration);
     ElementPlan scratchPlan_;
     struct SamplerSlot;

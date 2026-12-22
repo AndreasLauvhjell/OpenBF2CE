@@ -1115,9 +1115,14 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         convertedStride_[s] = state.streamStride[s] + plan.extra[s];
     }
     if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty()) enqueue(false, 0);   // see chunkDraws_
-    usePass(targetPass());
     if (packetCount_ == packets_.size()) packets_.emplace_back();
     DrawPacket& k = packets_[packetCount_];
+    for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; }
+    k.indexBuffer.reset();
+    k.indexSet = false;
+    k.indexed = false;
+    k.count = k.first = 0;
+    k.base = 0;
     k.vs = vs;
     k.ps = ps;
     k.type = type;
@@ -1153,10 +1158,57 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const uint8_t* regs = reinterpret_cast<const uint8_t*>(state.pixelF);
         k.pixelRegisters.assign(regs, regs + (ps->effectConstants ? size_t(8 * 16) : sizeof state.pixelF));
     }
-    vs->hold();
-    ps->hold();
-    held_.push_back(static_cast<Held*>(vs));
-    held_.push_back(static_cast<Held*>(ps));
+    pending_ = &k;   // finishDraw queues it once the draw call has bound its buffers
+    return true;
+}
+
+// The vertex/index bindings and the draw command of a draw: written into the list at once, or (deferred) into the packet that
+// prepareDraw started, which finishDraw then queues. Not elided: a DISCARD rename of a dynamic buffer needs the bind after the update.
+void Device::bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride)
+{
+    if (!pending_) { list_.setVertexBuffer(stream, buffer, offset, stride); return; }
+    DrawPacket::Stream& s = pending_->stream[stream];
+    s.buffer = buffer;
+    s.offset = offset;
+    s.stride = stride;
+    s.set = true;
+}
+
+void Device::bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset)
+{
+    if (!pending_) { list_.setIndexBuffer(buffer, wide, offset); return; }
+    pending_->indexBuffer = buffer;
+    pending_->indexWide = wide;
+    pending_->indexOffset = offset;
+    pending_->indexSet = true;
+}
+
+void Device::drawArrays(uint32_t vertices, uint32_t first)
+{
+    if (!pending_) { list_.draw(vertices, first); return; }
+    pending_->indexed = false;
+    pending_->count = vertices;
+    pending_->first = first;
+    pending_->base = 0;
+}
+
+void Device::drawIndexedList(uint32_t indices, uint32_t first, int32_t base)
+{
+    if (!pending_) { list_.drawIndexed(indices, first, base); return; }
+    pending_->indexed = true;
+    pending_->count = indices;
+    pending_->first = first;
+    pending_->base = base;
+}
+
+// Deferred: the draw is complete; queue its packet at the end of the list so far (after the buffer updates it depends on). A raw command
+// that ended the pass in between (a non-dynamic buffer update) is answered by opening the pass again before the draw.
+void Device::finishDraw()
+{
+    if (!pending_) return;
+    DrawPacket* const packet = pending_;
+    pending_ = nullptr;
+    usePass(targetPass());
     DeferredItem item;
     item.kind = DeferredItem::Draw;
     item.passOpenBefore = list_.inPass();
@@ -1164,15 +1216,10 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     item.index = static_cast<uint32_t>(packetCount_);
     items_.push_back(item);
     ++packetCount_;
-    return true;
-}
-
-// After the draw command of a deferred draw: where it is in the list, so a failed translation can leave it out.
-void Device::drawDone(size_t begin)
-{
-    if (!deferred_ || items_.empty() || items_.back().kind != DeferredItem::Draw) return;
-    items_.back().skipBegin = static_cast<uint32_t>(begin);
-    items_.back().skipEnd = static_cast<uint32_t>(list_.data().size());
+    packet->vs->hold();
+    packet->ps->hold();
+    held_.push_back(static_cast<Held*>(packet->vs));
+    held_.push_back(static_cast<Held*>(packet->ps));
 }
 
 void Device::invalidateEmitted()
@@ -1328,6 +1375,11 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         emitTexture(bf2rhi::Stage::Vertex, i, readable(k.texture[kVertexStage0 + i]));
         emitSampler(bf2rhi::Stage::Vertex, i, samplerCached(kVertexStage0 + i, k.sampler[kVertexStage0 + i]));
     }
+    for (uint32_t s = 0; s < kStreams; ++s)
+        if (k.stream[s].set) out.setVertexBuffer(s, k.stream[s].buffer, k.stream[s].offset, k.stream[s].stride);
+    if (k.indexSet) out.setIndexBuffer(k.indexBuffer, k.indexWide, k.indexOffset);
+    if (k.indexed) out.drawIndexed(k.count, k.first, k.base);
+    else out.draw(k.count, k.first);
     return true;
 }
 
@@ -1359,18 +1411,19 @@ void Device::expand(Job& job)
             resetEmitted();
             break;
         case DeferredItem::Draw:
-            if (!translateDraw(job.packets[item.index], out) && item.skipEnd > item.skipBegin) {
-                copyTo(item.skipBegin);
-                at = std::max<size_t>(at, item.skipEnd);   // the draw command is left out
-            }
+            translateDraw(job.packets[item.index], out);   // a failed translation records nothing: the draw is dropped
             break;
         }
     }
     copyTo(bytes.size());
     out.setInPass(job.list.inPass());
     emitList_ = &list_;
-    for (size_t i = 0; i < job.packetCount; ++i)
-        for (bf2rhi::TextureRef& t : job.packets[i].texture) t.reset();   // a stale reference would keep a resized swap chain alive
+    for (size_t i = 0; i < job.packetCount; ++i) {
+        DrawPacket& k = job.packets[i];
+        for (bf2rhi::TextureRef& t : k.texture) t.reset();   // a stale reference would keep a resized swap chain alive
+        for (DrawPacket::Stream& s : k.stream) s.buffer.reset();
+        k.indexBuffer.reset();
+    }
     job.passes.clear();
     job.items.clear();
     job.packetCount = 0;
@@ -1477,7 +1530,7 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
         }
         uint32_t offset;
         const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, out.data(), static_cast<uint32_t>(out.size()), offset);
-        list_.setVertexBuffer(i, buffer, offset, target);
+        bindStreamBuffer(i, buffer, offset, target);
     }
     shift = firstVertex;
     return true;
@@ -1491,7 +1544,7 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t stride = state.streamStride[i];
     BufferData& data = vb->data;
     if (converted_[i].empty() || !stride || data.memory.size() < stride) {
-        list_.setVertexBuffer(i, data.buffer, state.streamOffset[i], stride);
+        bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride);
         return;
     }
     // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
@@ -1524,7 +1577,7 @@ void Device::bindVertexStream(uint32_t i)
         if (slot.buffer) list_.updateBuffer(slot.buffer, 0, out.data(), static_cast<uint32_t>(out.size()), false);
         slot.generation = data.generation;
     }
-    list_.setVertexBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
+    bindStreamBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
 }
 
 HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
@@ -1540,15 +1593,12 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
         uint32_t offset;
         const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices.data(),
                                              static_cast<uint32_t>(indices.size() * 4), offset);
-        list_.setIndexBuffer(ib, true, offset);
-        const size_t mark = drawMark();
-        list_.drawIndexed(static_cast<uint32_t>(indices.size()), 0, static_cast<int32_t>(start - shift));
-        drawDone(mark);
+        bindIndexBuffer(ib, true, offset);
+        drawIndexedList(static_cast<uint32_t>(indices.size()), 0, static_cast<int32_t>(start - shift));
     } else {
-        const size_t mark = drawMark();
-        list_.draw(vertexCount(type, primitives), start - shift);
-        drawDone(mark);
+        drawArrays(vertexCount(type, primitives), start - shift);
     }
+    finishDraw();
     return D3D_OK;
 }
 
@@ -1566,10 +1616,9 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
                         bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);
     if (!ranged)
         for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
-    list_.setIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
-    const size_t mark = drawMark();
-    list_.drawIndexed(vertexCount(type, primitives), startIndex, base - static_cast<INT>(shift));
-    drawDone(mark);
+    bindIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
+    drawIndexedList(vertexCount(type, primitives), startIndex, base - static_cast<INT>(shift));
+    finishDraw();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11
         static const bool each = std::getenv("BF2_DX_FLUSHEACH") != nullptr;
         if (each) {
@@ -1593,21 +1642,18 @@ HRESULT Device::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitives, const vo
     if (prepareDraw(type, state.declaration, state.fvf)) {
         uint32_t offset;
         const bf2rhi::BufferRef vb = scratch(bf2rhi::BufferKind::Vertex, data, count * stride, offset);
-        list_.setVertexBuffer(0, vb, offset, stride);
+        bindStreamBuffer(0, vb, offset, stride);
         if (type == D3DPT_TRIANGLEFAN) {
             const std::vector<uint32_t> indices = fanIndices(primitives);
             uint32_t at;
             const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices.data(),
                                                  static_cast<uint32_t>(indices.size() * 4), at);
-            list_.setIndexBuffer(ib, true, at);
-            const size_t mark = drawMark();
-            list_.drawIndexed(static_cast<uint32_t>(indices.size()), 0, 0);
-            drawDone(mark);
+            bindIndexBuffer(ib, true, at);
+            drawIndexedList(static_cast<uint32_t>(indices.size()), 0, 0);
         } else {
-            const size_t mark = drawMark();
-            list_.draw(count, 0);
-            drawDone(mark);
+            drawArrays(count, 0);
         }
+        finishDraw();
     }
     SetStreamSource(0, nullptr, 0, 0);
     return D3D_OK;
@@ -1624,11 +1670,10 @@ HRESULT Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT minVertex, UI
         uint32_t offset, at;
         const bf2rhi::BufferRef vb = scratch(bf2rhi::BufferKind::Vertex, data, (minVertex + vertices) * stride, offset);
         const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices, count * (wide ? 4 : 2), at);
-        list_.setVertexBuffer(0, vb, offset, stride);
-        list_.setIndexBuffer(ib, wide, at);
-        const size_t mark = drawMark();
-        list_.drawIndexed(count, 0, 0);
-        drawDone(mark);
+        bindStreamBuffer(0, vb, offset, stride);
+        bindIndexBuffer(ib, wide, at);
+        drawIndexedList(count, 0, 0);
+        finishDraw();
     }
     SetStreamSource(0, nullptr, 0, 0);
     SetIndices(nullptr);
