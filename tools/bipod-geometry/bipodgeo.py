@@ -99,7 +99,7 @@ def rotations(data):
     return result
 
 
-def part_points(data, part):
+def part_points(data, part, geometry=None):
     """Vertex positions of one part of a .bundledmesh, third-person geometry, first LOD."""
     reader = Reader(data)
     header = [reader.get('I') for _ in range(5)]
@@ -122,7 +122,7 @@ def part_points(data, part):
         for _ in range(lods[g]):
             reader.skip(24 + (12 if version <= 6 else 0))
             reader.skip(4)
-    wanted = 1 if geometries > 1 else 0
+    wanted = geometry if geometry is not None else (1 if geometries > 1 else 0)
     points = set()
     for g in range(geometries):
         for lod in range(lods[g]):
@@ -140,7 +140,7 @@ def part_points(data, part):
                     continue
                 for i in struct.unpack_from('<%dH' % index_num, data, indices + 2 * index_start):
                     base = vertices + stride * (vertex_start + i)
-                    if data[base + offsets[(2, 0)]] == part:
+                    if part is None or data[base + offsets[(2, 0)]] == part:
                         points.add(struct.unpack_from('<3f', data, base + offsets[(0, 0)]))
     return points
 
@@ -192,6 +192,78 @@ def first_person_legs(source, names1, folder, part):
     return abs(sum(a * b for a, b in zip(leg, others[0]))) < 0.999
 
 
+def last_pose(source, names1, animation):
+    """{bone name: (rotation, translation)} of the last frame of a version 4 first-person .baf."""
+    data = source.read(animation)
+    reader = Reader(data)
+    reader.get('i')
+    ids = [reader.get('H') for _ in range(reader.get('H'))]
+    frames = reader.get('i')
+    precision = reader.get('B')
+    result = {}
+    for bone in ids:
+        reader.skip(2)
+        last = []
+        for _ in range(7):
+            count = reader.get('H')
+            words = struct.unpack_from('<%dh' % count, data, reader.at)
+            reader.skip(2 * count)
+            values, i = [], 0
+            while i < len(words) and len(values) < frames:
+                header = words[i] & 0xFFFF
+                run, size = header & 0x7F, header >> 8
+                values += [words[i + 1]] * run if header & 0x80 else words[i + 1:i + 1 + run]
+                i += size
+            last.append(values[-1])
+        result[names1[bone]] = ([c / 32767.0 for c in last[:4]],
+                                [c / float(1 << precision) for c in last[4:]])
+    return result
+
+
+def rotate(q, v):
+    x, y, z, w = q
+    tx, ty, tz = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
+    return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz,
+            v[2] + w * tz + x * ty - y * tx)
+
+
+def gun_in_camera(pose):
+    """Position and rotation of the first-person gun root (the mesh bone) in camera space."""
+    camera, torus, mesh = pose['Camerabone'], pose['torus'], pose['mesh1']
+    shift = rotate(torus[0], mesh[1])
+    origin = tuple(torus[1][i] + shift[i] for i in range(3))
+    # the rotation of torus and mesh bones cancel (they are inverse): the gun keeps the camera axes
+    return tuple(origin[i] - camera[1][i] for i in range(3))
+
+
+def pivot_of(source, names1, folder, foot, estimated):
+    """(pivotDistance, pivotHeight) of a foot (z forward, y up in gun space), or None."""
+    anim = next((n for n in source.names if n.startswith(folder + '/animations/1p/')
+                 and n.endswith('zoom_stand.baf')), None)
+    if not anim:
+        return None
+    try:
+        gun = gun_in_camera(last_pose(source, names1, anim))
+    except (KeyError, ValueError, struct.error):
+        return None
+    return (gun[2] + foot[0], gun[1] + foot[1])
+
+
+def estimate_foot(source, folder):
+    """(forward, up) of the lowest vertices ahead of the receiver, for a weapon whose legs do not
+    move in the third-person animations. An estimate: the legs may be folded along the barrel."""
+    mesh = next((n for n in source.names if n.startswith(folder + '/meshes/')
+                 and n.endswith('.bundledmesh')), None)
+    if not mesh:
+        return None
+    points = [p for p in part_points(source.read(mesh), None, 1) if p[2] > 0.1]
+    if not points:
+        return None
+    low = min(p[1] for p in points)
+    feet = [p for p in points if p[1] < low + 0.01]
+    return (mean(feet, 2), mean(feet, 1))
+
+
 def tweak_pivots(path):
     """{weapon folder name: (pivotDistance, pivotHeight)} from the weapon .tweak files of a zip."""
     found = {}
@@ -217,6 +289,8 @@ def main():
                                        "unpacked copy of it")
     parser.add_argument('--tweaks', help='a server archive with the weapon .tweak files: also '
                                          'prints the pivotDistance / pivotHeight lines found there')
+    parser.add_argument('--estimate', action='store_true',
+                        help='also estimate the foot of weapons whose legs do not move')
     parser.add_argument('--all', action='store_true', help='also list parts that are no bipod')
     args = parser.parse_args()
     source = Source(args.source)
@@ -237,21 +311,31 @@ def main():
         except (ValueError, KeyError, IndexError, struct.error) as error:
             print('%-22s FAILED %s' % (folder.split('/')[2], error))
             continue
+        estimated = False
         if not found:
-            continue
+            if not args.estimate or (pivots and folder.split('/')[2] not in pivots):
+                continue
+            foot = estimate_foot(source, folder)
+            if not foot:
+                continue
+            found, estimated = (-1, (foot[0], foot[1]), (0, foot[1] + 0.2), 0.0), True
         part, (foot_z, foot_y), (_, top_y), width = found
         leg = top_y - foot_y
-        verdict = 'no'
-        if foot_z > 0.1 and leg >= 0.1:
+        verdict = 'estim' if estimated else 'no'
+        if not estimated and foot_z > 0.1 and leg >= 0.1:
             verdict = 'bipod' if leg >= 0.2 else 'check'
         if verdict == 'no' and not args.all:
             continue
-        opened = first_person_legs(source, names1, folder, part)
+        opened = None if estimated else first_person_legs(source, names1, folder, part)
+        measured = pivot_of(source, names1, folder, (foot_z, foot_y), estimated)
         pivot = pivots.get(folder.split('/')[2])
         print('%-22s %-7s %15.2f %15.2f %6.2f %6.2f %8s %s'
               % (folder.split('/')[2], verdict, foot_z, -foot_y, leg, width,
                  {None: '?', True: 'open', False: 'folded'}[opened],
                  '%s / %s' % pivot if pivot else '-'))
+        if measured:
+            print('%-22s   -> ObjectTemplate.bipod.pivotDistance %.2f  ObjectTemplate.bipod.pivotHeight %.2f%s'
+                  % ('', measured[0], measured[1], '  (estimated)' if estimated else ''))
 
 
 if __name__ == '__main__':
