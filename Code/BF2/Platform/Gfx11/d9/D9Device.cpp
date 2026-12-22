@@ -1,8 +1,11 @@
 // [CHOSEN, not recovered] DX11 renderer: factory, resource creation and fixed state of the D3D9 shaped layer.
 #include "D9Device.h"
+#include <intrin.h>   // _mm_pause (BF2_DX_FASTQUERY)
 #include "D9.h"
+#include "../Switch.h"
 #include "../../Gfx/Effect/FxBuild.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -23,7 +26,95 @@
 namespace bf2d9 {
 
 DeviceLock::DeviceLock() : legacy_(std::getenv("BF2_DX_OLDLOCK") != nullptr) {}
-DeviceLock& deviceMutex() { static DeviceLock m; return m; }
+namespace { thread_local DeviceLock* t_contextLock = nullptr; }
+namespace {
+thread_local bool t_drawThread = false;
+}
+LockStats& lockStats() { static LockStats s = {}; return s; }
+bool lockStatsOn() { static const bool on = std::getenv("BF2_DX_LOCKSTATS") != nullptr; return on; }
+bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_FASTQUERY") != nullptr; return on; }
+void markDrawThread() { t_drawThread = true; }
+unsigned lockStatsClass() { return t_drawThread ? 1u : 0u; }
+unsigned long long lockStatsNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return static_cast<unsigned long long>(t.QuadPart); }
+namespace {
+struct CallStat { unsigned long long calls = 0, ticks = 0; };
+std::mutex g_callLock;
+std::map<std::string, CallStat>& callMap() { static std::map<std::string, CallStat> m; return m; }
+}
+void CallTimer::callNote(const char* name, unsigned long long ticks)
+{
+    std::lock_guard<std::mutex> l(g_callLock);
+    CallStat& c = callMap()[name];
+    ++c.calls;
+    c.ticks += ticks;
+}
+void lockStatsReport(unsigned frames)
+{
+    LARGE_INTEGER hz;
+    QueryPerformanceFrequency(&hz);
+    const double ms = 1000.0 / static_cast<double>(hz.QuadPart) / (frames ? frames : 1);
+    static const char* const name[2] = { "other threads (game, extract, workers)", "presenting thread" };
+    LockStats& s = lockStats();
+    for (unsigned c = 0; c < 2; ++c)
+        log("perf: device lock, %s: waited %.3f ms/frame (%llu contended of %llu takes per period), held %.3f ms/frame", name[c],
+            s.waitTicks[c].exchange(0) * ms, s.waits[c].exchange(0), s.takes[c].exchange(0), s.holdTicks[c].exchange(0) * ms);
+    {   // the calls of the other threads, the slowest first
+        std::vector<std::pair<std::string, CallStat>> all;
+        { std::lock_guard<std::mutex> l(g_callLock); all.assign(callMap().begin(), callMap().end()); callMap().clear(); }
+        std::sort(all.begin(), all.end(), [](const std::pair<std::string, CallStat>& a, const std::pair<std::string, CallStat>& b) { return a.second.ticks > b.second.ticks; });
+        double total = 0; unsigned long long calls = 0;
+        for (const auto& e : all) { total += e.second.ticks * ms; calls += e.second.calls; }
+        const double f = frames ? static_cast<double>(frames) : 1.0;
+        log("perf: layer calls of the other threads: %.3f ms/frame in %.1f calls/frame (time includes the lock wait)", total, calls / f);
+        for (size_t i = 0; i < all.size() && i < 12; ++i)
+            log("perf:   %-34s %7.3f ms/frame  %7.1f calls/frame", all[i].first.c_str(), all[i].second.ticks * ms, all[i].second.calls / f);
+    }
+}
+DeviceLock& sharedMutex() { static DeviceLock m; return m; }
+DeviceLock& deviceMutex() { return t_contextLock ? *t_contextLock : sharedMutex(); }
+void setContextLock(DeviceLock* lock) { t_contextLock = lock; }
+namespace { thread_local std::vector<std::timed_mutex*> t_checkedOut; }
+bool contextBound() { return Device::boundContext() != nullptr; }
+static std::atomic<int> g_recordingContexts{ 0 };
+bool contextsRecording() { return g_recordingContexts.load(std::memory_order_acquire) > 0; }
+ContextConstants* contextConstants(const void* shaderObject)
+{
+    Device* const c = Device::boundContext();
+    return c ? c->constantSlot(shaderObject) : nullptr;
+}
+static std::atomic<uint64_t> g_epochCounter{ 0 };
+uint64_t contextEpoch() { Device* const c = Device::boundContext(); return c ? c->epoch() : 0; }
+uint64_t currentContextEpoch() { return g_epochCounter.load(std::memory_order_acquire); }
+ContextLocal* contextLocal(const void* key)
+{
+    Device* const c = Device::boundContext();
+    return c ? c->localSlot(key) : nullptr;
+}
+void contextCheckout(std::timed_mutex& use)
+{
+    if (!Device::boundContext()) return;
+    if (std::find(t_checkedOut.begin(), t_checkedOut.end(), &use) != t_checkedOut.end()) return;
+    // Never go on without the lock: two threads writing one effect is a race. After 2 s one log line says so, then the wait goes on.
+    if (!use.try_lock_for(std::chrono::seconds(2))) {
+        static std::atomic<unsigned> logged{ 0 };
+        if (logged.fetch_add(1) < 8) log("[ctx] an effect is in use by another recording context for more than 2 s; thread %lu waits for it", static_cast<unsigned long>(GetCurrentThreadId()));
+        use.lock();
+    }
+    t_checkedOut.push_back(&use);
+}
+void contextCheckin(std::timed_mutex& use)
+{
+    auto at = std::find(t_checkedOut.begin(), t_checkedOut.end(), &use);
+    if (at == t_checkedOut.end()) return;
+    t_checkedOut.erase(at);
+    use.unlock();
+}
+void contextCheckinAll() { for (std::timed_mutex* m : t_checkedOut) m->unlock(); t_checkedOut.clear(); }
+IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner)
+{
+    Device* const c = Device::boundContext();
+    return (c && static_cast<IDirect3DDevice9*>(c->ownerDevice()) == owner) ? static_cast<IDirect3DDevice9*>(c) : owner;
+}
 
 #include "D9CapsData.inc"
 
@@ -352,6 +443,7 @@ void startSampler() { static std::once_flag once; std::call_once(once, [] { if (
 
 Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
 {
+    gpuRef_ = gpu_.get();
     startSampler();
     parent_->AddRef();
     // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP=1: vs_1_x/vs_2_x colour outputs are clamped before interpolation, as Direct3D 9 does
@@ -370,6 +462,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
     if (!deferred_ && std::getenv("BF2_DX_PARALLELX")) log("BF2_DX_PARALLELX refused: it needs BF2_DX_DEFER=1 or BF2_DX_SPLIT=1");
     if (deferred_) {
+        if (std::getenv("BF2_DX_CTXEXPAND")) { xAlways_ = true; xActive_.store(true, std::memory_order_release); }   // Q9: contexts translate on their own threads: the shared caches always lock
         if (const char* workers = std::getenv("BF2_DX_PARALLELX")) xWorkers_ = static_cast<uint32_t>(std::min(4, std::max(0, std::atoi(workers))));
         if (const char* minimum = std::getenv("BF2_DX_PARALLELX_MIN")) xMinDraws_ = static_cast<uint32_t>(std::max(8, std::atoi(minimum)));
     }
@@ -377,8 +470,216 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     if (split_) translateThread_ = std::thread([this] { translateMain(); });
 }
 
+thread_local Device* Device::t_context_ = nullptr;
+
+// A read-back needs the GPU to have run the list, but a recording context's list only runs after the join. Refused with a log line (first 8).
+void Device::refuseInContext(const char* what)
+{
+    static std::atomic<unsigned> logged{ 0 };
+    if (logged.fetch_add(1) < 8) log("[ctx] %s refused inside a recording context (a recorded list cannot read back)", what);
+}
+
+// ------------------------------------------------------------------------------------------------ recording contexts (M12c, alternative B)
+
+Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&owner), slot_(slot)
+{
+    gpuRef_ = owner.gpuRef_;
+    parent_->AddRef();
+    // A context only records: its draws are packets (deferred_), and the owner's submit thread translates and submits them. It has no submit thread,
+    // no swap chain and no back buffer.
+    deferred_ = true;
+    async_ = split_ = false;
+    elide_ = owner.elide_;
+    window_ = owner.window_;
+    parameters_ = owner.parameters_;
+    zeros_ = owner.zeros_;
+    black_ = owner.black_;
+    defaults();
+}
+
+void Device::bindContext(Device* context) { t_context_ = context; setContextLock(context ? &context->lock_ : nullptr); }
+
+Device* Device::context(uint32_t slot)
+{
+    if (owner_ || slot >= 16) return nullptr;
+    if (contexts_.size() <= slot) contexts_.resize(slot + 1);
+    if (!contexts_[slot]) contexts_[slot].reset(new Device(*this, slot));
+    return contexts_[slot].get();
+}
+
+// Owner thread, before the worker starts: the context begins with the owner's state, targets and bound objects, an empty list and no elision state.
+void Device::beginChildFrame(bool ordered)
+{
+    D9_DEVICE_LOCK();   // the owner thread: the owner's lock
+    Device& o = *owner_;
+    o.resetEmitted();   // [CHOSEN, not recovered] the context changes what the GPU holds between two owner jobs: the owner must not elide against what it emitted before
+    constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
+    locals_.clear();            // the effect instances of the last recording end with it
+    epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
+    holdAll(state, false);
+    state = o.state;
+    holdAll(state, true);
+    for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
+    setTarget(depth_, o.depth_.surface);
+    list_.reset();
+    resetEmitted();
+    items_.clear();
+    passes_.clear();
+    packetCount_ = 0;
+    for (Held* h : held_) h->drop();
+    held_.clear();
+    pending_ = nullptr;
+    queriesOpen_ = 0;
+    chunkCount_ = 0;
+    std::lock_guard<std::mutex> lock(childMutex_);
+    finished_.reset();
+    childDone_ = false;
+    childActive_ = true;
+    o.activeChildren_.fetch_add(1, std::memory_order_acq_rel);
+    g_recordingContexts.fetch_add(1, std::memory_order_acq_rel);
+    o.ordered_ = ordered;
+    if (ordered) {   // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the place of this recording in the owner's queue is fixed now, what the owner queues later goes behind it
+        std::unique_ptr<Job> reserved(new Job);
+        reserved->pending = true;
+        placeholder_ = reserved.get();
+        std::lock_guard<std::mutex> queueLock(o.queueMutex_);
+        o.queue_.push_back(std::move(reserved));
+        ++o.pendingJobs_;
+    }
+}
+
+// Worker thread, after the engine list was played: what was recorded becomes a job (the owner translates and submits it).
+void Device::endChildFrame()
+{
+    contextCheckinAll();   // effects still checked out by this context (a setter without a Begin/End) go back
+    D9_DEVICE_LOCK();   // this thread is bound to the context: the context's lock
+    std::unique_ptr<Job> job(new Job);
+    job->items.swap(items_);
+    job->passes.swap(passes_);
+    job->packets.swap(packets_);
+    std::swap(job->packetCount, packetCount_);
+    job->held.swap(held_);
+    job->list.swap(list_);
+    list_.reset();
+    resetEmitted();
+    job->present = false;
+    job->interval = 0;
+    const bool reserved = placeholder_ != nullptr;
+    static const bool expandHere = std::getenv("BF2_DX_CTXEXPAND") != nullptr && std::getenv("BF2_DX_CTXEXPAND")[0] == '1';
+    static const size_t expandMin = std::getenv("BF2_DX_CTXEXPAND_MIN") ? size_t(std::strtoul(std::getenv("BF2_DX_CTXEXPAND_MIN"), nullptr, 10)) : size_t(0);
+    bool expandedHere = false;
+    if (expandHere && owner_ && owner_->xAlways_ && owner_->deferred_ && job->packetCount >= expandMin) {   // Q9: translate on this thread, while the packets are in its cache
+        try { owner_->expandStandalone(*job); expandedHere = true; }
+        catch (...) { std::fprintf(stderr, "[ctx] Q9: translation threw; the owner translates this job\n"); job->expanded.reset(); job->expandedDone = false; }
+    }
+    if (reserved) {   // ordered: the recording goes into the place that was reserved at open
+        Device& o = *owner_;
+        {
+            std::lock_guard<std::mutex> queueLock(o.queueMutex_);
+            Job& place = *placeholder_;
+            place.items.swap(job->items);
+            place.passes.swap(job->passes);
+            place.packets.swap(job->packets);
+            std::swap(place.packetCount, job->packetCount);
+            place.held.swap(job->held);
+            place.list.swap(job->list);
+            if (expandedHere) { place.expanded.swap(job->expanded); place.expandedDone = true; }
+            place.present = false;
+            place.interval = 0;
+            place.pending = false;
+            --o.pendingJobs_;
+        }
+        placeholder_ = nullptr;
+        o.queueCv_.notify_all();
+    }
+    {
+        std::lock_guard<std::mutex> lock(childMutex_);
+        if (!reserved) finished_ = std::move(job);   // ordered: the content is in the reserved job already
+        childDone_ = true;
+    }
+    childCv_.notify_all();
+}
+
+uint32_t Device::joinChildren(bool flushOwnerFirst)
+{
+    if (owner_ || contexts_.empty()) return 0;
+    std::vector<std::unique_ptr<Job>> ready;
+    for (auto& c : contexts_) {   // fixed order: slot 0, 1, 2 ...
+        if (!c) continue;
+        std::unique_lock<std::mutex> lock(c->childMutex_);
+        if (!c->childActive_) continue;
+        c->childCv_.wait(lock, [&c] { return c->childDone_; });
+        c->childActive_ = false;
+        activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
+        g_recordingContexts.fetch_sub(1, std::memory_order_acq_rel);
+        if (c->finished_) ready.push_back(std::move(c->finished_));
+    }
+    if (ready.empty()) return 0;
+    if (flushOwnerFirst) {
+        D9_DEVICE_LOCK();
+        if (!items_.empty() || !list_.empty()) enqueue(false, 0);   // the owner's draws so far, then the contexts
+    }
+    const uint32_t count = static_cast<uint32_t>(ready.size());
+    {   // the queue limit is a soft back-pressure for the owner's own jobs; these jobs always follow the one that was just queued
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        for (auto& job : ready) queue_.push_back(std::move(job));
+    }
+    queueCv_.notify_all();
+    return count;
+}
+
+void Device::joinPending()
+{
+    if (owner_ || !activeChildren_.load(std::memory_order_acquire)) return;
+    joinChildren(false);        // a context only starts while the owner has recorded nothing, so its job goes first
+}
+
+bool Device::ownerIdle()
+{
+    D9_DEVICE_LOCK();
+    return !owner_ && items_.empty() && list_.empty();
+}
+
+// [CHOSEN, not recovered] audit G. Owner thread, inside Reset after joinPending: an idle context still holds the old back buffer, depth surface and bound textures in its state, targets and last recording.
+void Device::releaseForReset()
+{
+    std::lock_guard<std::mutex> lock(childMutex_);
+    if (childActive_) return;   // joinPending waited for it; a context that is still recording keeps its objects until its job is joined
+    for (size_t i = 0; i < packetCount_; ++i) {
+        for (bf2rhi::TextureRef& t : packets_[i].texture) t.reset();
+        for (DrawPacket::Stream& s : packets_[i].stream) s.buffer.reset();
+        packets_[i].indexBuffer.reset();
+    }
+    packetCount_ = 0;
+    items_.clear();
+    passes_.clear();
+    pending_ = nullptr;
+    for (Held* h : held_) h->drop();
+    held_.clear();
+    holdAll(state, false);
+    state = State();
+    for (Target& t : targets_) setTarget(t, nullptr);
+    setTarget(depth_, nullptr);
+    list_.reset();
+    finished_.reset();
+    childDone_ = false;
+    resetEmitted();
+    queriesOpen_ = 0;
+    chunkCount_ = 0;
+}
+
+bool Device::sealForContext()
+{
+    if (owner_ || !submitThread_.joinable()) return false;
+    if (!ordered_) joinChildren(false);        // they were opened before what the owner has recorded since: their jobs go first (ordered contexts hold their place in the queue already)
+    D9_DEVICE_LOCK();
+    if (!items_.empty() || !list_.empty()) enqueue(false, 0);
+    return true;
+}
+
 Device::~Device()
 {
+    joinPending();      // audit G: a context still recording when the owner goes away finishes first
     if (submitThread_.joinable()) {
         syncGpu();
         { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }
@@ -395,6 +696,7 @@ Device::~Device()
     resetEmitted();
     for (auto& v : fixedVertex_) v.second->Release();
     for (auto& v : fixedPixel_) v.second->Release();
+    contexts_.clear();
     if (swapChain_) swapChain_->Release();
     if (backBuffer_) backBuffer_->Release();
     if (autoDepth_) autoDepth_->Release();
@@ -432,20 +734,21 @@ std::string Device::queueState() const
 void Device::submitMain()
 {
     // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
-    const uint32_t batchMax = std::min<uint32_t>(gpu_->parallelWorkers() ? 8u : 1u, 8u);
+    // [CHOSEN, not recovered] BF2_DX12_PARALLEL_MIN: the lists are grouped by draw count in the backend, so more of them can wait in one batch (one ExecuteCommandLists)
+    const uint32_t batchMax = gpuRef_->parallelWorkers() ? (std::getenv("BF2_DX12_PARALLEL_MIN") ? 32u : 8u) : 1u;
     for (;;) {
         std::vector<std::unique_ptr<Job>> batch;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
             watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread",
-                        [this, &source] { return !source.empty() || (submitStop_ && (!split_ || translateDone_)); }, [this] { return queueState(); });
-            if (source.empty()) return;
+                        [this, &source] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)); }, [this] { return queueState(); });
+            if (source.empty() || source.front()->pending) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
                 batch.push_back(std::move(source.front()));
                 source.pop_front();
-            } while (batch.size() < batchMax && !batch.back()->present && !source.empty());
+            } while (batch.size() < batchMax && !batch.back()->present && !source.empty() && !source.front()->pending);
             submitBusy_ = true;
         }
         queueCv_.notify_all();   // room in ready_ for the translate thread
@@ -463,10 +766,10 @@ void Device::submitMain()
                 if (!j->expanded.empty()) lists.push_back(&j->expanded);
                 for (auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
             }
-            if (lists.size() == 1) gpu_->submit(*lists[0]);
-            else if (!lists.empty()) gpu_->submitBatch(lists.data(), lists.size());
+            if (lists.size() == 1) gpuRef_->submit(*lists[0]);
+            else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
-            if (last.present) lastPresentOk_ = gpu_->present(last.interval);
+            if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
             consumerTicks_ += perfNow() - busyStart;
         }
         unsigned presents = 0;
@@ -495,7 +798,7 @@ void Device::translateMain()
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             watchedWait(queueCv_, lock, "translate thread", "a job or room in ready_",
-                        [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && ready_.size() < 2); }, [this] { return queueState(); });
+                        [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && !queue_.front()->pending && ready_.size() < 2); }, [this] { return queueState(); });
             if (queue_.empty()) { translateDone_ = true; queueCv_.notify_all(); return; }
             job = std::move(queue_.front());
             queue_.pop_front();
@@ -516,6 +819,11 @@ void Device::translateMain()
 
 void Device::syncGpu()
 {
+    if (t_context_) { refuseInContext("syncGpu"); return; }
+    if (!owner_ && (activeChildren_.load(std::memory_order_acquire) || pendingJobs_)) {   // Q1 check: this waits for the recording contexts; a lock the owner holds here that a worker needs would deadlock
+        static std::atomic<int> noted{ 0 };
+        if (noted.fetch_add(1) < 4) log("[ctx] syncGpu with recording contexts open (%u active): it waits for them", activeChildren_.load());
+    }
     if (!async_) return;
     std::unique_lock<std::mutex> lock(queueMutex_);
     const unsigned long long syncStart = perfNow();
@@ -541,7 +849,7 @@ void Device::enqueue(bool present, uint32_t interval)
             ++framesQueued_;
         }
         watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
-                    [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); }, [this] { return queueState(); });
+                    [this] { return queue_.size() - pendingJobs_ < (chunkDraws_ ? 8u : 2u); }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
@@ -568,13 +876,15 @@ void Device::enqueue(bool present, uint32_t interval)
 
 void Device::flush()
 {
+    if (t_context_) { refuseInContext("flush"); return; }   // a recorded list never sends itself
+    if (activeChildren_.load(std::memory_order_acquire)) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes first"); }
     D9_DEVICE_LOCK();
     if (list_.empty()) return;
     const unsigned long long started = perfNow();
     if (async_) {
         enqueue(false, 0);
     } else {
-        gpu_->submit(list_);
+        gpuRef_->submit(list_);
         list_.reset();
         resetEmitted();
     }
@@ -596,7 +906,7 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
     if ((usage & D3DUSAGE_AUTOGENMIPMAP) && levels > 1)
         log("[FRONTIER] D3DUSAGE_AUTOGENMIPMAP with %u levels: the levels below 0 are not regenerated (retail uses it only with 1 level)", unsigned(levels));
     ImageRef image = std::make_shared<Image>();
-    image->device = this;
+    image->device = home();
     image->format = f;
     image->d3dFormat = format;
     image->pool = pool;
@@ -627,9 +937,9 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
         if (usage & D3DUSAGE_DEPTHSTENCIL) d.usage |= bf2rhi::UsageDepthStencil;
         // StretchRect may need to draw into an image that was not created as a target (none so far).
         if ((d.usage & bf2rhi::UsageRenderTarget) && d.format == Format::BGRX8) d.format = Format::BGRA8; // copy compatible with the back buffer
-        image->texture = gpu_->createTexture(d);
+        image->texture = gpuRef_->createTexture(d);
         if (!image->texture) {
-            log("texture creation failed: %s", gpu_->lastError().c_str());
+            log("texture creation failed: %s", gpuRef_->lastError().c_str());
             return nullptr;
         }
     }
@@ -681,11 +991,11 @@ HRESULT Device::CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf, D3DPOOL 
     D9_DEVICE_LOCK();
     if (!out || !length) return D3DERR_INVALIDCALL;
     VertexBuffer* b = new VertexBuffer;
-    b->data.device = this;
+    b->data.device = home();
     b->data.usage = usage;
     b->data.pool = pool;
     b->data.memory.resize(length);
-    b->data.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
+    b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
     b->fvf = fvf;
     if (!b->data.buffer) {
         b->Release();
@@ -701,11 +1011,11 @@ HRESULT Device::CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3
     D9_DEVICE_LOCK();
     if (!out || !length) return D3DERR_INVALIDCALL;
     IndexBuffer* b = new IndexBuffer;
-    b->data.device = this;
+    b->data.device = home();
     b->data.usage = usage;
     b->data.pool = pool;
     b->data.memory.resize(length);
-    b->data.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Index, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
+    b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Index, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
     b->format = format;
     if (!b->data.buffer) {
         b->Release();
@@ -809,6 +1119,7 @@ HRESULT Device::UpdateTexture(IDirect3DBaseTexture9* source, IDirect3DBaseTextur
 
 HRESULT Device::GetRenderTargetData(IDirect3DSurface9* source, IDirect3DSurface9* destination)
 {
+    if (t_context_) { refuseInContext("GetRenderTargetData"); return D3DERR_INVALIDCALL; }
     D9_DEVICE_LOCK();
     Surface* from = static_cast<Surface*>(source);
     Surface* to = static_cast<Surface*>(destination);
@@ -1207,10 +1518,17 @@ void Device::defaults()
 
 HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
 {
+    struct ResetGuard {   // audit G: no context opens while a reset runs (a context started during it would bind the buffers being freed)
+        Device* d;
+        explicit ResetGuard(Device* device) : d(device) { if (!d->owner_) d->resetting_.store(true, std::memory_order_release); }
+        ~ResetGuard() { if (!d->owner_) d->resetting_.store(false, std::memory_order_release); }
+    } resetGuard(this);
+    joinPending();      // audit G: a reset waits for every recording context first
     D9_DEVICE_LOCK();
     if (!p) return D3DERR_INVALIDCALL;
     flush();
     syncGpu();
+    for (auto& c : contexts_) if (c) c->releaseForReset();   // audit G: idle contexts let go of the old back buffer and bound objects
     resetEmitted();
     if (deferred_) {   // nothing recorded may keep the old back buffer alive through the resize
         items_.clear();
@@ -1249,7 +1567,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     {
         uint32_t want = p->MultiSampleType >= D3DMULTISAMPLE_2_SAMPLES ? static_cast<uint32_t>(p->MultiSampleType) : 1u;
         if (const char* v = std::getenv("BF2_DX_MSAA")) want = static_cast<uint32_t>(std::atoi(v));
-        creatingSamples_ = want > 1 ? gpu_->supportedSamples(bf2rhi::Format::BGRA8, want) : 1u;
+        creatingSamples_ = want > 1 ? gpuRef_->supportedSamples(bf2rhi::Format::BGRA8, want) : 1u;
         if (want > 1 && creatingSamples_ < 2) log("MSAA %ux requested but the backend offers none: rendering without AA", want);
         else if (creatingSamples_ > 1) log("MSAA: back buffer and auto depth use %u samples (requested %u)", creatingSamples_, want);
     }
@@ -1263,9 +1581,9 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     creatingSamples_ = 1;
     if (window_) {
-        swapTexture_ = gpu_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
+        swapTexture_ = gpuRef_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
         if (!swapTexture_) {
-            log("swap chain: %s", gpu_->lastError().c_str());
+            log("swap chain: %s", gpuRef_->lastError().c_str());
             return D3DERR_INVALIDCALL;
         }
     }
@@ -1287,10 +1605,10 @@ bool Device::init(HWND window, D3DPRESENT_PARAMETERS& parameters)
         if (mode && !_stricmp(mode, "w")) std::memcpy(zeros.data() + 12, &one, 4);
         else if (mode && !_stricmp(mode, "one")) for (int i = 0; i < 4; ++i) std::memcpy(zeros.data() + i * 4, &one, 4);
     }
-    zeros_ =gpu_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
+    zeros_ = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
     bf2rhi::TextureDesc black;
     black.format = bf2rhi::Format::RGBA8;
-    black_ = gpu_->createTexture(black);
+    black_ = gpuRef_->createTexture(black);
     if (!zeros_ || !black_) return false;
     const uint8_t pixel[4] = { 0, 0, 0, 255 };
     list_.updateTexture(black_, bf2rhi::Region{ 0, 0, 0, 0, 0, 1, 1, 1 }, pixel, 4, 4, 4);
@@ -1331,7 +1649,7 @@ void Device::pixelProbe()
     flush();
     syncGpu();
     std::vector<uint8_t> px;
-    if (!gpu_->readTexture(t.image->texture, t.level, t.face, px)) return;
+    if (!gpuRef_->readTexture(t.image->texture, t.level, t.face, px)) return;
     const uint32_t w = t.image->data[0].width, h = t.image->data[0].height;
     if (!w || !h || px.size() < size_t(w) * h * 4) return;
     const uint32_t x = std::min(cfg.x, w - 1), y = std::min(cfg.y, h - 1);
@@ -1391,7 +1709,7 @@ void Device::dumpFrameIfAsked()
         syncGpu();
         std::vector<uint8_t> px;
         const uint32_t w = parameters_.BackBufferWidth, h = parameters_.BackBufferHeight;
-        if (n > 600 && gpu_->readTexture(backBuffer_->image->texture, 0, 0, px) && px.size() >= size_t(w) * h * 4) {
+        if (n > 600 && gpuRef_->readTexture(backBuffer_->image->texture, 0, 0, px) && px.size() >= size_t(w) * h * 4) {
             const uint32_t bw = w / 8, bh = h / 8;
             std::vector<uint8_t> now(size_t(bw) * bh);
             for (uint32_t by = 0; by < bh; ++by)
@@ -1449,7 +1767,7 @@ void Device::dumpFrameIfAsked()
         flush();
         syncGpu();
         std::vector<uint8_t> pixels;
-        if (!gpu_->readTexture(backBuffer_->image->texture, 0, 0, pixels)) { log("shot %llu: readback failed", frame); return; }
+        if (!gpuRef_->readTexture(backBuffer_->image->texture, 0, 0, pixels)) { log("shot %llu: readback failed", frame); return; }
         const uint32_t w = parameters_.BackBufferWidth, h = parameters_.BackBufferHeight;
         if (pixels.size() < size_t(w) * h * 4) { log("shot %llu: unexpected size %zu", frame, pixels.size()); return; }
         char name[512];
@@ -1469,6 +1787,8 @@ void Device::dumpFrameIfAsked()
 
 HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
+    if (lockStatsOn()) markDrawThread();   // [TEMP] BF2_DX_LOCKSTATS
+    joinPending();
     D9_DEVICE_LOCK();
     if (swapTexture_) {
         bf2rhi::Region all;
@@ -1486,12 +1806,14 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         flush();
         scratchUsed_[0] = scratchUsed_[1] = 0;
         if (!swapTexture_) return D3D_OK;
-        presented = gpu_->present(interval);
+        presented = gpuRef_->present(interval);
     }
     PerfStats& perf = perfStats();
     const unsigned long long now = perfNow();
     perf.present += now - started;
     if (++perf.frames >= PerfStats::PerfFrames) {
+        if (drawStatsOn()) drawStatsReport(perf.frames);   // [TEMP] BF2_DX_DRAWSTATS
+        if (lockStatsOn()) lockStatsReport(perf.frames);   // [TEMP] BF2_DX_LOCKSTATS
         LARGE_INTEGER hz;
         QueryPerformanceFrequency(&hz);
         const double ms = 1000.0 / static_cast<double>(hz.QuadPart) / perf.frames;
@@ -1541,7 +1863,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
             queuedMax_ = 0;
         }
         if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws, %u parallel recorders; the draw thread's own submit above is then only the hand-off)",
-                        consumerTicks_.exchange(0) * ms, chunkDraws_, gpu_->parallelWorkers());
+                        consumerTicks_.exchange(0) * ms, chunkDraws_, gpuRef_->parallelWorkers());
         if (split_) log("perf: translate thread busy %.2f ms/frame (stage 1 of BF2_DX_SPLIT)", translateTicks_.exchange(0) * ms);
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
@@ -1970,8 +2292,8 @@ DWORD Query::GetDataSize()
 HRESULT Query::Issue(DWORD flags)
 {
     if (!query) return D3D_OK; // TIMESTAMPFREQ
-    if (flags & D3DISSUE_BEGIN) { device->commands().beginQuery(query); device->noteQuery(true); }
-    if (flags & D3DISSUE_END) { device->commands().endQuery(query); device->noteQuery(false); }
+    if (flags & D3DISSUE_BEGIN) { device->active().commands().beginQuery(query); device->active().noteQuery(true); }
+    if (flags & D3DISSUE_END) { device->active().commands().endQuery(query); device->active().noteQuery(false); }
     flushed = false;
     return D3D_OK;
 }
@@ -1981,6 +2303,18 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
     const bool flush = (flags & D3DGETDATA_FLUSH) != 0;
     if (!flushed) device->flush(); // the query must have reached the GPU before it can be answered
     flushed = true;
+    // [CHOSEN, not recovered] BF2_DX_FASTQUERY=1: an Event query is answered from the backend's atomic numbers, with no device lock and no try_lock; while it is
+    // not done the thread spins briefly with a pause, then waits on an OS event, so it does not take cache and power from the submit thread it waits for.
+    if (type == D3DQUERYTYPE_EVENT && query && fastQueryOn()) {
+        const int answer = device->gpu().queryPoll(query);
+        if (answer == 1) { polls = 0; return S_OK; }
+        if (answer == 0) {
+            if (++polls < 200) { for (int i = 0; i < 64; ++i) _mm_pause(); return S_FALSE; }
+            device->gpu().queryWait(query, 1);
+            return S_FALSE;
+        }
+    }
+    polls = 0;
     if (type == D3DQUERYTYPE_TIMESTAMPFREQ) {
         // D3D11 reports the frequency together with the disjoint flag of a finished frame.
         const UINT64 frequency = 1000000000ULL;
@@ -2021,10 +2355,66 @@ HRESULT Device::CreateQuery(D3DQUERYTYPE type, IDirect3DQuery9** out)
     if (!out) return D3D_OK; // the caller only asks whether the type is supported
     Query* q = new Query;
     q->type = type;
-    q->device = this;
-    if (type != D3DQUERYTYPE_TIMESTAMPFREQ) q->query = gpu_->createQuery(kind);
+    q->device = home();
+    if (type != D3DQUERYTYPE_TIMESTAMPFREQ) q->query = gpuRef_->createQuery(kind);
     *out = q;
     return D3D_OK;
 }
 
 } // namespace bf2d9
+
+// ------------------------------------------------------------------------------------------------ drawing contexts, engine side (Switch.h)
+// [CHOSEN, not recovered] M12c: the engine plays a recorded list (shadow maps first) on a worker thread. The worker records into its own Device
+// (a context), the owner joins the finished recording in slot order before anything the owner queues later. See h1-h2-proposal.md.
+namespace bf2d9 {
+static thread_local void* t_effectManager = nullptr;
+void* threadEffectManager(void* installed) { return (t_effectManager && installed) ? t_effectManager : installed; }
+} // namespace bf2d9
+
+namespace bf2gfx11 {
+
+IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner) { return bf2d9::threadDevice(owner); }
+void setDrawLabel(const char* label) { bf2d9::drawLabelSet(label); }
+
+void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, bool ordered)
+{
+    using bf2d9::Device;
+    static std::atomic<unsigned> refused{ 0 };
+    if (!ownerDevice || !active()) return nullptr;
+    Device* const o = static_cast<Device*>(ownerDevice);
+    if (o->ownerDevice()) return nullptr;
+    if (o->resetting()) return nullptr;   // audit G: a Reset is running
+    if (!o->ownerIdle() && !(sealOwner && o->sealForContext())) {   // the owner has recorded draws: a context would run them out of order (sealOwner: they go to the submit thread first)
+        if (refused.fetch_add(1) < 4) bf2d9::log("[ctx] no recording context: the owner has recorded commands already (the list plays on the draw thread)");
+        return nullptr;
+    }
+    Device* const c = o->context(slot);
+    if (!c) return nullptr;
+    c->beginChildFrame(ordered);
+    return c;
+}
+
+void contextBind(void* handle, void* effectStateManager)
+{
+    bf2d9::Device::bindContext(static_cast<bf2d9::Device*>(handle));
+    bf2d9::t_effectManager = effectStateManager;
+}
+
+unsigned contextClose(void* handle)
+{
+    bf2d9::Device* const c = static_cast<bf2d9::Device*>(handle);
+    const unsigned draws = c->recordedPackets();     // before endChildFrame hands the packets over
+    c->endChildFrame();                 // while still bound: the recording is taken under the context's own lock
+    bf2d9::Device::bindContext(nullptr);
+    bf2d9::t_effectManager = nullptr;
+    return draws;
+}
+
+IDirect3DDevice9* contextDeviceOf(void* handle) { return static_cast<bf2d9::Device*>(handle); }
+
+void contextJoin(IDirect3DDevice9* ownerDevice)
+{
+    if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinPending();
+}
+
+} // namespace bf2gfx11

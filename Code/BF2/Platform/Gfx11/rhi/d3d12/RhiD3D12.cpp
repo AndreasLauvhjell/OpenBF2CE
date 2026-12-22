@@ -233,8 +233,9 @@ struct D3D12Sampler : Sampler {
 };
 struct D3D12Query : Query {
     std::vector<uint32_t> slots; // one per stretch of an occlusion query, one for a timestamp
-    uint64_t fence = 0;          // 0: ended but not executed yet
-    bool ended = false, running = false;
+    std::atomic<uint64_t> fence{ 0 };   // 0: ended but not executed yet. Atomic: BF2_DX_FASTQUERY reads it from the draw thread without a lock
+    std::atomic<bool> ended{ false };
+    bool running = false;
 };
 
 struct Frame {
@@ -281,6 +282,8 @@ public:
     uint32_t parallelWorkers() const override { return parallelWorkers_; }
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
+    int queryPoll(const QueryRef& query) override;
+    void queryWait(const QueryRef& query, uint32_t milliseconds) override;
     bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) override;
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
@@ -316,7 +319,7 @@ private:
     ID3D12DescriptorHeap* currentViewHeapShared();
     ID3D12DescriptorHeap* samplerHeapShared();
     bool updateDynamic(D3D12Buffer& b, uint32_t offset, const void* data, uint32_t size, bool discard);
-    void recordParallel(const CommandList* const* lists, size_t count);
+    void recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart);
     bool ensureRecorders(size_t count);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable(Sampler* const* samplers);
     ID3D12DescriptorHeap* currentViewHeap();
@@ -1318,6 +1321,7 @@ TextureStage stageOf(const D3D12Texture& t, const Region& r)
 // True if a list uses queries (those lists are recorded one at a time, in order).
 struct QueryScan final : CommandSink {
     bool found = false;
+    uint32_t draws = 0;   // draw calls of the list (BF2_DX12_PARALLEL_MIN)
     void beginPass(const PassTargets&) override {}
     void endPass() override {}
     void viewport(const Viewport&) override {}
@@ -1331,8 +1335,8 @@ struct QueryScan final : CommandSink {
     void constants(Stage, uint32_t, const void*, uint32_t) override {}
     void texture(Stage, uint32_t, Texture*) override {}
     void sampler(Stage, uint32_t, Sampler*) override {}
-    void draw(uint32_t, uint32_t) override {}
-    void drawIndexed(uint32_t, uint32_t, int32_t) override {}
+    void draw(uint32_t, uint32_t) override { ++draws; }
+    void drawIndexed(uint32_t, uint32_t, int32_t) override { ++draws; }
     void updateBuffer(Buffer*, uint32_t, const void*, uint32_t, bool) override {}
     void updateTexture(Texture*, const Region&, const void*, uint32_t, uint32_t) override {}
     void copyTexture(Texture*, const Region&, Texture*, const Region&) override {}
@@ -2033,19 +2037,37 @@ void D3D12Device::submitBatch(const CommandList* const* lists, size_t count)
         for (size_t i = 0; i < count; ++i) submit(*lists[i]);
         return;
     }
+    // [CHOSEN, not recovered] BF2_DX12_PARALLEL_MIN=<n> (default 0 = every list is its own command list): a command list is only worth its recording and
+    // submit cost with enough draws. Consecutive lists are grouped until a group has n draw calls; each group is one command list (its lists replayed in order
+    // by one worker), all groups of a run go to one ExecuteCommandLists. A run that makes one group is recorded by the submit thread as before. Barriers are
+    // still only at list borders (each list ends its passes and leaves its resources at rest).
+    static const uint32_t minDraws = [] { const char* e = std::getenv("BF2_DX12_PARALLEL_MIN"); return e ? static_cast<uint32_t>(std::max(0, std::atoi(e))) : 0u; }();
     std::vector<char> queries(count);
+    std::vector<uint32_t> drawsOf(count, 0);
     for (size_t i = 0; i < count; ++i) {
         QueryScan scan;
         replay(*lists[i], scan);
         queries[i] = scan.found;
+        drawsOf[i] = scan.draws;
     }
     size_t i = 0;
     while (i < count) {
         size_t j = i;
         while (j < count && !queries[j]) ++j;
+        std::vector<size_t> groupStart;   // index of the first list of each group, relative to i
         if (j - i >= 2) {
-            recordParallel(lists + i, j - i);
+            uint32_t sum = 0;
+            for (size_t k = i; k < j; ++k) {
+                if (groupStart.empty() || sum >= minDraws) { groupStart.push_back(k - i); sum = 0; }
+                sum += drawsOf[k];
+            }
+            if (groupStart.size() >= 2 && sum < minDraws) groupStart.pop_back();   // a short last group joins the one before it
+        }
+        if (groupStart.size() >= 2) {
+            recordParallel(lists + i, j - i, groupStart);
             i = j;
+        } else if (j - i >= 2) {
+            for (; i < j; ++i) submit(*lists[i]);
         } else {
             submit(*lists[i]);
             ++i;
@@ -2057,7 +2079,7 @@ void D3D12Device::submitBatch(const CommandList* const* lists, size_t count)
 // order with one ExecuteCommandLists. Everything the lists share goes through a serial pre-pass first (buffer renames,
 // upload memory) or through the resource lock (descriptor tables, constants). A list leaves textures at rest (replay()
 // ends its passes) and buffers common (finish()), so the lists need no state hand-over.
-void D3D12Device::recordParallel(const CommandList* const* lists, size_t count)
+void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart)
 {
     if (validate_)
         for (size_t i = 0; i < count; ++i) validate(*lists[i], invalid_);
@@ -2085,7 +2107,8 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count)
             execute();
         }
     }
-    if (!ensureRecorders(count)) return;
+    const size_t groups = groupStart.size();
+    if (!ensureRecorders(groups)) return;
     const size_t slot = frameNumber_ % FramesInFlight;
     std::vector<ListPlan> plans(count);
     parallelActive_ = true;
@@ -2094,20 +2117,23 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count)
         replay(*lists[i], pre);
     }
     std::vector<uint32_t> drawCounts(count, 0);
-    pool_.run(count, [&](size_t i) {
-        Recorder& r = recorders_[i];
+    pool_.run(groups, [&](size_t g) {
+        Recorder& r = recorders_[g];
         if (!check(r.list->Reset(r.allocator[slot].Get(), nullptr), "recorder Reset")) return;
-        Replayer rep(*this, r.list.Get());
-        rep.plan = &plans[i];
-        rep.source = lists[i];
-        if (!replay(*lists[i], rep)) check(E_FAIL, "unknown command");
-        rep.finish();
-        drawCounts[i] = rep.draws;
+        const size_t first = groupStart[g], end = g + 1 < groups ? groupStart[g + 1] : count;
+        for (size_t i = first; i < end; ++i) {   // the lists of a group in order, one Replayer each (it sets the heaps and root signature again)
+            Replayer rep(*this, r.list.Get());
+            rep.plan = &plans[i];
+            rep.source = lists[i];
+            if (!replay(*lists[i], rep)) check(E_FAIL, "unknown command");
+            rep.finish();
+            drawCounts[i] = rep.draws;
+        }
         check(r.list->Close(), "recorder Close");
     });
     parallelActive_ = false;
     std::vector<ID3D12CommandList*> all;
-    for (size_t i = 0; i < count; ++i) all.push_back(recorders_[i].list.Get());
+    for (size_t g = 0; g < groups; ++g) all.push_back(recorders_[g].list.Get());
     queue_->ExecuteCommandLists(static_cast<UINT>(all.size()), all.data());
     signal();
     for (size_t i = 0; i < count; ++i) {
@@ -2122,6 +2148,28 @@ QueryRef D3D12Device::createQuery(QueryKind kind)
     auto out = std::make_shared<D3D12Query>();
     out->kind = kind;
     return out;
+}
+
+// [CHOSEN, not recovered] BF2_DX_FASTQUERY. ID3D12Fence::GetCompletedValue may be called from any thread; the query numbers are atomics.
+int D3D12Device::queryPoll(const QueryRef& query)
+{
+    const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
+    if (!q || q->kind != QueryKind::Event) return -1;
+    if (!q->ended.load(std::memory_order_acquire)) return -1;      // not recorded yet: the slow path decides
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number) return -1;                                      // in the open list: only queryData may send it
+    return fence_->GetCompletedValue() >= number ? 1 : 0;
+}
+
+void D3D12Device::queryWait(const QueryRef& query, uint32_t milliseconds)
+{
+    const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
+    if (!q || q->kind != QueryKind::Event) return;
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number || fence_->GetCompletedValue() >= number) return;
+    // an event of the waiting thread: device.event_ belongs to the submit thread's wait()
+    static thread_local HANDLE own = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (own && SUCCEEDED(fence_->SetEventOnCompletion(number, own))) WaitForSingleObject(own, milliseconds);
 }
 
 bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, bool)

@@ -2,6 +2,8 @@
 #pragma once
 #include "Cache.h"
 #include <array>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -50,6 +52,10 @@ struct Refused : std::runtime_error { using std::runtime_error::runtime_error; }
 class Runtime {
 public:
     explicit Runtime(Description description);
+    // [CHOSEN, not recovered] Q1 step 3: a twin shares the description (and its shader records, so the Shader pointers the plans keep stay valid) and starts with a copy of the
+    // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
+    Runtime(const Runtime& base, bool twin);
+    void copyValuesFrom(const Runtime& base);   // values, versions, clock, textures (the description is the same)
     bool valid() const { return valid_; }
     const Description& description() const { return data_; }
     // Native deferred builds: the shader records arrive after construction (same objects).
@@ -118,6 +124,7 @@ public:
 private:
     // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
     // draw path asks for each shader binding on every apply). The description never changes after construction.
+    mutable std::recursive_mutex cacheMutex_;   // guards the five lazy caches below (filled on first use by any thread)
     mutable std::unordered_map<std::string, Handle> nameCache_;
     // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
     mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
@@ -131,7 +138,8 @@ private:
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;
-    Description data_;
+    std::shared_ptr<Description> dataOwner_;   // shared with the twins
+    Description& data_;
     std::vector<Words> values_;
     std::vector<uint64_t> versions_;   // per parameter: the value of clock_ at its last write
     uint64_t clock_ = 1;

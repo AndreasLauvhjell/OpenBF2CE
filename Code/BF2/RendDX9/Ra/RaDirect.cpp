@@ -24,7 +24,9 @@ namespace hfe {
 namespace dx9rend {
 
 extern void* g_stateManager;
+void* stateManagerCurrent();                  // StateManager.cpp: the context manager of this thread, else g_stateManager
 void stateManagerConstantMirror(bool pixel, Ra::ConstantMirror& out);     // StateManager.cpp
+void* stateManagerCurrent();                                                       // StateManager.cpp: the manager of this thread (a drawing context has its own)
 
 namespace Ra {
 
@@ -34,10 +36,10 @@ const unsigned short kNoSource = 0xFFFF;
 const unsigned int   kMaxFloats = 4096;
 const unsigned int   kSharedParameter = 1;          // D3DX_PARAMETER_SHARED, missing from D3dx9Fallback.h
 
-bool s_passActive = false;
-bool s_commitNeeded = true;
+thread_local bool s_passActive = false;   // Q2: per thread, a context thread draws with its own effect pass
+thread_local bool s_commitNeeded = true;
 
-ID3DXEffectStateManager* stateManager() { return static_cast<ID3DXEffectStateManager*>(g_stateManager); }
+ID3DXEffectStateManager* stateManager() { return static_cast<ID3DXEffectStateManager*>(stateManagerCurrent()); }
 
 // Writes down what D3DX wants to set. Nothing reaches the device or the engine's state manager.
 class ProbeStateManager : public ID3DXEffectStateManager
@@ -428,11 +430,11 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
     if (!stepCount)
         return;
 
-    static ConstantMirror s_mirror[2];
-    static void* s_owner = 0;
-    if (s_owner != g_stateManager)
+    static thread_local ConstantMirror s_mirror[2];   // openbf2.mt.drawContexts: per thread, a context thread has its own manager
+    static thread_local void* s_owner = 0;
+    if (s_owner != stateManagerCurrent())
     {
-        s_owner = g_stateManager;
+        s_owner = stateManagerCurrent();
         stateManagerConstantMirror(false, s_mirror[0]);
         stateManagerConstantMirror(true, s_mirror[1]);
     }

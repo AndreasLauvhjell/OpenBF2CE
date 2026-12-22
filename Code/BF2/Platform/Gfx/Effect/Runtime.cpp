@@ -43,7 +43,7 @@ static void checkStruct(const Type& t) {
 }
 static size_t memberWords(const Type& m) {return size_t(m.rows)*4*elements(m);}
 static size_t structWords(const Type& t) {size_t n=0;for(const auto& m:t.members)n+=memberWords(m);return n;}
-Runtime::Runtime(Description description):data_(std::move(description)) {
+Runtime::Runtime(Description description):dataOwner_(std::make_shared<Description>(std::move(description))),data_(*dataOwner_) {
     for(const auto& p:data_.parameters) {
         values_.push_back(p.value.words); versions_.push_back(1); textures_.emplace_back(texture(p.value.type)?elements(p.value.type):0);
         if(structType(p.value.type)) try {
@@ -52,6 +52,12 @@ Runtime::Runtime(Description description):data_(std::move(description)) {
                 refuse("Runtime::Runtime","Struct storage differs from its member layout: "+p.value.type.name);
         } catch(const Refused&) {valid_=false;}
     }
+}
+Runtime::Runtime(const Runtime& base,bool):dataOwner_(base.dataOwner_),data_(*dataOwner_),valid_(base.valid_) {
+    copyValuesFrom(base);
+}
+void Runtime::copyValuesFrom(const Runtime& base) {
+    values_=base.values_; versions_=base.versions_; clock_=base.clock_; textures_=base.textures_;
 }
 const Value* Runtime::value(Handle h) const {
     if(h.parameter>=data_.parameters.size()) return nullptr;
@@ -77,6 +83,7 @@ Type Runtime::viewType(Handle h) const {
     Type t=v->type; if(h.element!=UINT32_MAX) t.elements=0; return t;
 }
 Handle Runtime::getParameterByName(const std::string& name) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     const auto found=nameCache_.find(name);
     if(found!=nameCache_.end()) return found->second;
     const Handle h=resolveParameterName(name);
@@ -193,6 +200,26 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
     if(!numeric(viewShape(h))) return false;
+    // [CHOSEN, not recovered] M13: a whole or one-element numeric parameter (no struct member) writes its words without building the component list
+    // (one heap allocation per setter call before). Same word order, same refusals as components().
+    static const bool fastSet=std::getenv("BF2_DX_PASSPLAN")!=nullptr||std::getenv("BF2_DX_PLANCHECK")!=nullptr;
+    if(fastSet && h.member==UINT32_MAX) {
+        auto* v=value(h);
+        if(v && !structType(v->type) && numeric(v->type)) {
+            const auto& t=v->type;
+            const uint32_t first=h.element==UINT32_MAX?0:h.element,last=h.element==UINT32_MAX?elements(t):first+1;
+            const size_t per=size_t(t.rows)*t.columns,count=(last-first)*per;
+            if(!count || n>count || (!data && n)) return false;
+            if(((size_t(last-1)*t.rows+t.rows-1)*4+t.columns-1)>=values_[h.parameter].size()) return false;
+            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
+            for(size_t i=0;i<n;++i) {
+                const size_t e=first+i/per,rc=i%per;
+                const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
+                uint32_t w;std::memcpy(&w,p+i*4,4);dst[slot]=word(number(w,type),t.type);
+            }
+            return true;
+        }
+    }
     auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
     auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
     for(size_t i=0;i<n;++i) {uint32_t w;std::memcpy(&w,p+i*4,4);dst[indices[i].word]=word(number(w,type),indices[i].type);}return true;
@@ -336,6 +363,7 @@ static void putBinding(const Binding& binding,const Value& v,const Words& words,
     }
 }
 const std::vector<Handle>& Runtime::handlesOf(const Shader& shader) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     auto it=bindingHandles_.find(&shader);
     if(it!=bindingHandles_.end()) return it->second;
     std::vector<Handle> handles;handles.reserve(shader.bindings.size());
@@ -343,6 +371,7 @@ const std::vector<Handle>& Runtime::handlesOf(const Shader& shader) const {
     return bindingHandles_.emplace(&shader,std::move(handles)).first->second;
 }
 uint64_t Runtime::constantsStamp(const Shader& shader) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     uint64_t stamp=1;
     const auto& handles=handlesOf(shader);
     for(size_t bi=0;bi<handles.size();++bi) if(shader.bindings[bi].set!=3 && handles[bi] && versions_[handles[bi].parameter]>stamp) stamp=versions_[handles[bi].parameter];
@@ -358,6 +387,7 @@ uint64_t Runtime::constantsStamp(const Shader& shader) const {
     return stamp;
 }
 const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     auto found=copyPlans_.find(&shader);
     if(found!=copyPlans_.end()) return found->second;
     CopyPlan plan;plan.valid=shader.preshader.instructions.empty();
@@ -484,6 +514,7 @@ Bytes Runtime::packConstants(const Shader& shader,const Registers& regs) const {
 }
 
 std::vector<float> Runtime::evaluate(const Program& program,std::vector<float> output) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     if(program.inputs>65536 || program.temps>65536)refuse("Runtime::evaluate","Preshader register limit");
     Registers inputs;inputs.f.resize(program.inputs*4);
     auto cached=programHandles_.find(&program);
@@ -563,6 +594,7 @@ Value Runtime::evaluate(const Value& value) const {
     for(size_t i=0;i<output.size();++i)v.words[i]=word(output[i],value.type.type);return v;
 }
 const Shader* Runtime::resolveShader(uint32_t object,uint32_t depth) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     if(depth>16)refuse("Runtime::resolveShader","Selector recursion");
     if(shaderIndex_.empty()) for(size_t i=0;i<data_.shaders.size();++i) shaderIndex_.emplace(data_.shaders[i].object,i); // first record wins, as find_if did
     const auto found=shaderIndex_.find(object);
@@ -632,6 +664,7 @@ bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks,co
     }return true;
 } catch(const Refused&) {return false;} // BeginPass/CommitChanges answer D3DERR_INVALIDCALL.
 const Shader* Runtime::planShader(uint32_t object,bool& dynamic) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     dynamic=false;
     if(shaderIndex_.empty()) for(size_t i=0;i<data_.shaders.size();++i) shaderIndex_.emplace(data_.shaders[i].object,i);
     const auto found=shaderIndex_.find(object);

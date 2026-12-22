@@ -9,6 +9,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
 #include "QueryManager.h"
+#include "QueueProfiler.h"   // [TEMP] BF2_STAGETIMES fence note
 #include "../GeomMisc/Debug.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -438,16 +439,20 @@ void queryWaitDone(void* query)
     unsigned char* issued = &q->issued();                  // +0x19
     if (*issued)
     {
+        const long long stageT0 = ::dice::hfe::dx9rend::stageFenceNow();   // [TEMP] BF2_STAGETIMES
+        unsigned stagePolls = 0;
         long long start = 0;
         bool over = false;
         while (!over && q->d3dQuery()->GetData(0, 0, D3DGETDATA_FLUSH) == S_FALSE)
         {
+            ++stagePolls;
             if (!start)
                 start = ::dice::hfe::mt::nowNs();
             over = fenceWaitOver(start);
         }
         if (!over)
             fenceWaitOver(0);
+        if (stageT0) ::dice::hfe::dx9rend::stageFenceNote(::dice::hfe::dx9rend::stageFenceNow() - stageT0, stagePolls);
         *issued = 0;
     }
 }

@@ -110,6 +110,10 @@ class RaConstantsImage                          // RenderQueues.cpp
 public:
     RaConstantsImage();
     ~RaConstantsImage();
+    /// An image that starts from `source` (a snapshot()), for a list that plays on a worker thread beside the draw thread.
+    explicit RaConstantsImage(const void* source);
+    /// Draw thread: a copy of the live block as it is now.
+    static std::vector<double> snapshot();
     /// The four bytes at a retail offset of the copy; playing the list writes them to the real block.
     static void recordValue(DrawList& list, unsigned int retailByteOffset);
     /// Game thread, while no draw runs: takes the block the next image starts from, for an image made beside a draw.

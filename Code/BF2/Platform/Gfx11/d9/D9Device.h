@@ -70,6 +70,12 @@ public:
     Linked* lastLinked = nullptr;
     HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
+// Q1: the key of a device shader in the per-context constant blocks (the address of the shader object itself, the same where the effect packs and where D9Draw reads).
+inline const void* shaderKey(IUnknown* object, bool vertex)
+{
+    return vertex ? static_cast<const void*>(static_cast<VertexShader*>(static_cast<IDirect3DVertexShader9*>(object)))
+                  : static_cast<const void*>(static_cast<PixelShader*>(static_cast<IDirect3DPixelShader9*>(object)));
+}
 
 class VertexDeclaration final : public Com<Stub_IDirect3DVertexDeclaration9, IDirect3DVertexDeclaration9> {
 public:
@@ -86,6 +92,7 @@ public:
     bf2rhi::QueryRef query;
     Device* device = nullptr;
     bool flushed = false;
+    unsigned polls = 0;   // BF2_DX_FASTQUERY: polls of the last Event wait
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     D3DQUERYTYPE STDMETHODCALLTYPE GetType() override { return type; }
     DWORD STDMETHODCALLTYPE GetDataSize() override;
@@ -212,16 +219,56 @@ struct DeferredItem {
 class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9> {
 public:
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
+    // [CHOSEN, not recovered] M12c recording context (alternative B): a second Device that shares the owner's GPU backend, resources and D3D9 objects but
+    // owns its own state, targets, list, items, packets and elision state. It records one engine list on a worker thread (beginChildFrame ... play ...
+    // endChildFrame); the owner joins the finished recordings in slot order (joinChildren) and translates and submits them like any other job. It never
+    // submits itself. Nothing creates one until the engine hook exists (BF2_DX_CONTEXTS, off by default); see META/notes/graphics/dx12/m12c-*.md.
+    Device(Device& owner, uint32_t slot);
     ~Device() override;
     bool init(HWND window, D3DPRESENT_PARAMETERS& parameters);
 
-    bf2rhi::Device& gpu() { return *gpu_; }
+    bf2rhi::Device& gpu() { return *gpuRef_; }
     // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
     // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
     // (wait until the queue is empty) or gpuMutex() (one list at a time).
     void syncGpu();
     std::mutex& gpuMutex() { return gpuMutex_; }
     bf2rhi::CommandList& commands() { return list_; }
+    // The device whose list the calling thread records into: the context bound to this thread when it belongs to this device, else this device.
+    // Resource objects (queries, buffer and texture uploads) hold the owner and write through active().
+    static Device* boundContext() { return t_context_; }
+    ContextConstants* constantSlot(const void* shader) { return &constantSlots_[shader]; }
+    ContextLocal* localSlot(const void* key) { return &locals_[key]; }
+    uint64_t epoch() const { return epoch_; }
+    // The effect block a draw of this device reads for a shader: a context's own, else the one inside the shader object (null: none, the device registers are the source).
+    const std::vector<uint8_t>* effectBlock(const void* shader, bool held, const std::vector<uint8_t>& own) const {
+        if (owner_) { const auto it = constantSlots_.find(shader); if (it != constantSlots_.end() && it->second.held) return &it->second.bytes; }
+        return held ? &own : nullptr;
+    }
+    static void refuseInContext(const char* what);
+    Device* ownerDevice() const { return owner_; }
+    Device* home() { return owner_ ? owner_ : this; }   // what the objects a context creates call their device
+    Device& active() { return (t_context_ && t_context_->owner_ == this) ? *t_context_ : *this; }
+    static void bindContext(Device* context);   // this thread records into `context` (null: back to the main device)
+    Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
+    void beginChildFrame(bool ordered = false);                     // owner thread: the context starts from a copy of the owner's state and targets
+    void endChildFrame();                       // worker thread: the recording becomes a job waiting for joinChildren
+    // Owner thread, never under a device lock: waits for every active context (slot order = the order of the engine's play sites) and queues their jobs
+    // for translation and submission. flushOwnerFirst: what the owner has recorded so far goes first (a list that plays in the middle of the owner's
+    // draws, such as sky or decals); false: the contexts come before the owner's draws of this chunk (shadows, which play first). The owner's next
+    // draws open a new pass (the chunk hand-off of BF2_DX_CHUNK does the same). Returns the number of jobs queued.
+    uint32_t joinChildren(bool flushOwnerFirst);
+    // Owner thread: how many contexts have started and are not joined yet. While it is above 0 the owner hands nothing to the submit thread (no chunk
+    // hand-off); flush, syncGpu, Present and Reset join first, outside every device lock. ownerIdle(): the owner has recorded nothing since its last hand-off.
+    uint32_t activeChildren() const { return activeChildren_.load(std::memory_order_acquire); }
+    void joinPending();
+    bool ownerIdle();
+    // Owner thread, before a context opens while the owner has recorded draws: the contexts that are still open go first, then what the owner has recorded so
+    // goes to the submit thread as a job of its own. False when the owner has no submit thread (a context only works with one).
+    bool sealForContext();
+    void releaseForReset();                     // context (owner thread, no worker active): drop targets, bound objects and the recording, so a reset can free the back buffer (audit G)
+    bool resetting() const { return resetting_.load(std::memory_order_acquire); }   // owner: a Reset is running, no context may open
+    uint32_t recordedPackets() const { return packetCount_; }   // [TEMP] counter for the per-list log
     void flush(); // sends the recorded commands to the GPU
 
     // For the effect layer: bind shaders and their constant blocks.
@@ -347,6 +394,23 @@ public:
     PixelShader* createPixel(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
 
 private:
+    Device* owner_ = nullptr;                   // set on a recording context
+    uint32_t slot_ = 0;
+    static thread_local Device* t_context_;     // the context this thread records into
+    std::vector<std::unique_ptr<Device>> contexts_;   // by slot (owner)
+    DeviceLock lock_;                           // the lock of this context's thread (see deviceMutex)
+    std::mutex childMutex_;                     // context: guards finished_/childDone_/childActive_
+    std::condition_variable childCv_;
+    bool childActive_ = false, childDone_ = false;
+    std::atomic<uint32_t> activeChildren_{ 0 };   // owner: contexts started and not yet joined
+    std::atomic<bool> resetting_{ false };
+    struct Job;
+    std::unordered_map<const void*, ContextConstants> constantSlots_;   // context: the effect constant blocks of this recording (Q1)
+    std::unordered_map<const void*, ContextLocal> locals_;   // context: effect state instances of this recording (Q1 step 3)
+    uint64_t epoch_ = 0;   // context: the epoch number of its open (set on the owner thread)
+    Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
+    unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
+    bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
     Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);
@@ -382,7 +446,8 @@ private:
     std::vector<uint8_t> recording_; // empty: no state block is being recorded
     std::unique_ptr<State> beforeRecording_;
     Direct3D* parent_;
-    std::unique_ptr<bf2rhi::Device> gpu_;
+    std::unique_ptr<bf2rhi::Device> gpu_;   // owned by the main device only
+    bf2rhi::Device* gpuRef_ = nullptr;      // the GPU backend: gpu_.get() on the main device, the owner's on a recording context
     bf2rhi::CommandList list_;
     // [CHOSEN, not recovered] What prepareDraw has already put into list_ since the list started. A list starts from the default state; a pass
     // keeps pipeline, constants, samplers and the rest and clears only the texture bindings (rhi/Rhi.h). A draw therefore emits only what
@@ -414,6 +479,8 @@ private:
     void emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture);
     void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
     struct Job {
+        bool pending = false;                 // ordered contexts: the place of a context recording that has not ended; nothing behind it is taken until it is filled (queueMutex_)
+        bool expandedDone = false;            // Q9: the recording thread of a context translated the job already (job.expanded is final); expand() leaves it alone
         bf2rhi::CommandList list;             // what the draw thread recorded
         bool present = false;
         uint32_t interval = 0;
@@ -443,6 +510,7 @@ private:
     std::vector<DrawPacket> packets_;
     size_t packetCount_ = 0;
     std::vector<Held*> held_;
+    std::unique_ptr<Job> finished_;            // context: the finished recording, taken by joinChildren
     bf2rhi::PassDesc xlPass_;                 // pass of the translated list
     bf2rhi::CommandList* emitList_ = &list_;  // where emit*() writes
     // BF2_DX_PARALLELX: a worker translating a range of draws uses its own emitted state, pass and list (thread-local override).
@@ -457,13 +525,18 @@ private:
   private:
     uint32_t xWorkers_ = 0, xMinDraws_ = 128;   // BF2_DX_PARALLELX=<2..4>, BF2_DX_PARALLELX_MIN=<draws per worker>
     std::atomic<bool> xActive_{ false };
+    bool xAlways_ = false;   // Q9: xActive_ stays true
     std::mutex translateMutex_;
     bf2rhi::SamplerRef samplerShared(uint32_t stage, const DWORD (&s)[14]);
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
     std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out);
-    void expand(Job& job);
+    void expand(Job& job, bool standalone = false);
+    // [CHOSEN, not recovered] Q9 (BF2_DX_CTXEXPAND=1): called on the thread that recorded a context, as owner_->expandStandalone(job): translates the job into job.expanded with an own emitted state, pass and
+    // list (the TranslateScope of the PARALLELX workers), starting from a full state as every expand() does. The owner and the translate thread then only play it. Needs xActive_ (the shared caches lock).
+    void expandStandalone(Job& job);
+    void setEmitList(bf2rhi::CommandList* list) { if (scope_) scope_->list = list; else emitList_ = list; }
     void invalidateEmitted();                 // raw commands changed state behind the translation's back
     DrawPacket* pending_ = nullptr;           // the packet prepareDraw has filled and finishDraw has not queued yet (draw thread)
     void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride);

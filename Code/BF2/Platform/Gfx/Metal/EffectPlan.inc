@@ -54,7 +54,11 @@
         std::vector<PlanSampler> samplers;
         std::vector<PlanShader> shaders;
     };
-    std::vector<std::vector<PassPlan>> plans;   // [technique][pass]
+    std::vector<std::vector<PassPlan>>& planStore() {   // [technique][pass] of the instance in use (owner or this context)
+        Live& l = live();
+        if (!l.plans) l.plans = std::make_shared<std::vector<std::vector<PassPlan>>>();
+        return *static_cast<std::vector<std::vector<PassPlan>>*>(l.plans.get());
+    }
 
     static bool planEnabled() { return passPlanEnabled(); }
     static bool planChecking() { static const bool on = std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
@@ -68,8 +72,8 @@
         };
         if (!plain(s)) { why = "sampler with an expression"; return false; }
         if (s.type.type < bf2fx::Sampler || s.type.type > 14) { why = "non-sampler reference"; return false; }
-        if (const auto h = runtime.getParameterByName(s.type.name))
-            if (!plain(runtime.description().parameters[h.parameter].value)) { why = "sampler parameter with an expression"; return false; }
+        if (const auto h = live().runtime.getParameterByName(s.type.name))
+            if (!plain(live().runtime.description().parameters[h.parameter].value)) { why = "sampler parameter with an expression"; return false; }
         out.index = stage == bf2fx::VertexShader ? 257 + slot : slot;
         for (std::size_t i = 0; i < s.stateIds.size(); ++i) {
             const auto id = s.stateIds[i];
@@ -77,11 +81,11 @@
                 out.hasTexture = true;
                 const auto& v = s.states[i];
                 bf2fx::Handle h;
-                if (!v.reference.empty()) h = runtime.getParameterByName(v.reference);
-                else if (!v.words.empty() && v.words[0] < runtime.description().objects.size()) h = runtime.getParameterByName(runtime.description().objects[v.words[0]]);
+                if (!v.reference.empty()) h = live().runtime.getParameterByName(v.reference);
+                else if (!v.words.empty() && v.words[0] < live().runtime.description().objects.size()) h = live().runtime.getParameterByName(live().runtime.description().objects[v.words[0]]);
                 if (h) {
                     std::shared_ptr<void> probe;
-                    if (!runtime.getTexture(h, probe)) { why = "texture reference of wrong type"; return false; }
+                    if (!live().runtime.getTexture(h, probe)) { why = "texture reference of wrong type"; return false; }
                     out.hasHandle = true; out.texture = h;
                 } else {
                     out.hasHandle = false; out.texture = bf2fx::Handle();
@@ -101,7 +105,7 @@
     bool planDirect(const bf2fx::Shader& shader, PlanShader& out, std::string& why) {
         static const bool off = std::getenv("BF2_DX_NOCOPYPLAN") != nullptr || std::getenv("BF2_DX_NODIRECTCONST") != nullptr;
         if (off) { why = "direct constants off"; return false; }
-        const auto& cp = runtime.planCopy(shader);
+        const auto& cp = live().runtime.planCopy(shader);
         if (!cp.valid) { why = "no copy plan"; return false; }
         if (shader.uniforms.empty()) { why = "asm block (no uniforms)"; return false; }
         std::uint32_t size = 0;
@@ -139,7 +143,7 @@
                 const std::size_t w = std::size_t(r.target) + k;
                 if (w >= words) { why = "run outside the image"; return false; }
                 if (wordByte[w] < 0 || isStatic[w]) continue;   // not in the buffer, or the static constant wins (statics are applied after the runs)
-                if (r.source + k >= runtime.parameterWordCount(r.parameter)) { why = "run outside the parameter"; return false; }
+                if (r.source + k >= live().runtime.parameterWordCount(r.parameter)) { why = "run outside the parameter"; return false; }
                 const std::uint32_t byte = std::uint32_t(wordByte[w]);
                 if (!out.runs.empty()) {
                     DirectRun& last = out.runs.back();
@@ -154,8 +158,8 @@
 
     // Makes the plan of the current technique pass. Returns false (and the reason) when the old path has to keep it.
     bool planBuild(PassPlan& plan, std::string& why) {
-        const auto& desc = runtime.description();
-        const auto& pass = desc.techniques[std::size_t(current)].passes[std::size_t(active)];
+        const auto& desc = live().runtime.description();
+        const auto& pass = desc.techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
         plan.ops.clear(); plan.samplers.clear(); plan.shaders.clear();
         std::vector<const bf2fx::Shader*> order;
         for (const auto& st : pass.states) {
@@ -168,7 +172,7 @@
                 const bf2fx::Shader* shader = nullptr;
                 if (v.type.cls == 4 && !v.words.empty()) {
                     bool dynamic = false;
-                    shader = runtime.planShader(v.words[0], dynamic);
+                    shader = live().runtime.planShader(v.words[0], dynamic);
                     if (dynamic) { why = "selector shader"; return false; }
                 } else if (v.words.empty() || v.words[0] != 0) { why = "invalid shader assignment"; return false; }
                 op.kind = PlanOp::Shader; op.a = stage;
@@ -178,13 +182,13 @@
                     op.object = it->second;
                     PlanShader ps;
                     ps.shader = shader; ps.vertex = shader->stage == bf2fx::VertexShader; ps.deviceObject = it->second;
-                    const auto& handles = runtime.planHandles(*shader);
+                    const auto& handles = live().runtime.planHandles(*shader);
                     for (std::size_t bi = 0; bi < shader->bindings.size(); ++bi) {
                         const auto& b = shader->bindings[bi];
                         if (b.set == 3) {
                             if (!handles[bi]) { why = "unknown sampler binding"; return false; }
                             PlanSampler s;
-                            if (!planSampler(*runtime.planValue(handles[bi]), shader->stage, b.index, s, why)) return false;
+                            if (!planSampler(*live().runtime.planValue(handles[bi]), shader->stage, b.index, s, why)) return false;
                             ps.samplers.push_back(std::uint32_t(plan.samplers.size()));
                             plan.samplers.push_back(std::move(s));
                         } else if (handles[bi]) {
@@ -236,11 +240,12 @@
     }
 
     PassPlan* planFor() {
-        if (current < 0 || active < 0) return nullptr;
-        if (plans.empty()) plans.resize(runtime.description().techniques.size());
-        auto& passes = plans[std::size_t(current)];
-        if (passes.empty()) passes.resize(runtime.description().techniques[std::size_t(current)].passes.size());
-        PassPlan& plan = passes[std::size_t(active)];
+        if (live().current < 0 || live().active < 0) return nullptr;
+        auto& plans = planStore();
+        if (plans.empty()) plans.resize(live().runtime.description().techniques.size());
+        auto& passes = plans[std::size_t(live().current)];
+        if (passes.empty()) passes.resize(live().runtime.description().techniques[std::size_t(live().current)].passes.size());
+        PassPlan& plan = passes[std::size_t(live().active)];
         if (plan.state == 0) {
             std::string why;
             plan.state = planBuild(plan, why) ? 1 : 2;
@@ -248,9 +253,9 @@
                 static std::set<std::string> seen;
                 static unsigned usable = 0, unusable = 0;
                 (plan.state == 1 ? usable : unusable)++;
-                const std::string& name = runtime.description().techniques[std::size_t(current)].name;
+                const std::string& name = live().runtime.description().techniques[std::size_t(live().current)].name;
                 if (plan.state == 2 && seen.insert(name + "/" + why).second)
-                    std::fprintf(stderr, "[PLAN] unusable: technique %s pass %d: %s (usable %u, unusable %u so far)\n", name.c_str(), active, why.c_str(), usable, unusable);
+                    std::fprintf(stderr, "[PLAN] unusable: technique %s pass %d: %s (usable %u, unusable %u so far)\n", name.c_str(), live().active, why.c_str(), usable, unusable);
                 else if (plan.state == 1 && ((usable + unusable) % 200) == 0)
                     std::fprintf(stderr, "[PLAN] usable %u, unusable %u\n", usable, unusable);
             }
@@ -261,7 +266,7 @@
     void planSamplerRun(const PlanSampler& p, bool commit) {
         static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
         std::shared_ptr<void> tex;
-        if (p.hasHandle) runtime.getTexture(p.texture, tex);
+        if (p.hasHandle) live().runtime.getTexture(p.texture, tex);
         if (p.hasTexture && !(keepNull && !tex)) texture(p.index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
         if (!commit) for (const auto& s : p.states) samplerState(p.index, s.first, s.second);
     }
@@ -272,26 +277,27 @@
 #if defined(BF2_FX_FACADE_D3D11)
         if (ps.direct) {
             std::uint64_t stamp = 0;
-            std::vector<std::uint8_t>& bytes = ps.vertex
+            bf2d9::ContextConstants* const slot = bf2d9::contextConstants(bf2d9::shaderKey(ps.deviceObject, ps.vertex));   // Q1: a recording context packs into its own block
+            std::vector<std::uint8_t>& bytes = slot ? slot->bytes : (ps.vertex
                 ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->constants
-                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->constants;
-            bool& held = ps.vertex
+                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->constants);
+            bool& held = slot ? slot->held : (ps.vertex
                 ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
-                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants;
+                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants);
             bool upToDate = false;
             if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held) {
-                if (ps.seenGeneration == generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
+                if (ps.seenGeneration == live().generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
                     stamp = 1;
-                    for (const std::uint32_t p : ps.params) stamp = std::max(stamp, runtime.parameterVersion(p));
-                    if (ps.stamp == stamp) { upToDate = true; ps.seenGeneration = generation; ++bf2d9::perfStats().effectPackSkips; }
+                    for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p));
+                    if (ps.stamp == stamp) { upToDate = true; ps.seenGeneration = live().generation; ++bf2d9::perfStats().effectPackSkips; }
                 }
             }
             if (!upToDate) {
-                if (!stamp) { stamp = 1; for (const std::uint32_t p : ps.params) stamp = std::max(stamp, runtime.parameterVersion(p)); }
+                if (!stamp) { stamp = 1; for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p)); }
                 bytes = ps.base;
                 for (const DirectRun& r : ps.runs) {
-                    const std::uint32_t* words = runtime.parameterWords(r.parameter) + r.source;
+                    const std::uint32_t* words = live().runtime.parameterWords(r.parameter) + r.source;
                     std::uint8_t* to = bytes.data() + r.byteOffset;
                     if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) { std::memcpy(to, words, std::size_t(r.words) * 4); continue; }
                     for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
@@ -304,7 +310,8 @@
                     }
                 }
                 held = true;
-                ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
+                if (slot) { slot->stamp = stamp; slot->stampObject = static_cast<const void*>(ps.deviceObject); }
+                ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = live().generation; ps.object = static_cast<const void*>(ps.deviceObject);
                 ++bf2d9::perfStats().effectPlanPacks;
             }
             if (capture) capture->add(9, ps.shader->object, Capture::hash(bytes.data(), bytes.size()), 0);
@@ -316,21 +323,22 @@
             // The runtime path for this shader (preshader, an asm block, a shape the direct list does not hold). When no setter ran since the
             // constants were last made and the device shader still holds them, nothing is left to do.
             const bool vertex = ps.vertex;
-            const bool held = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
-                                     : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants;
-            if (!forceConstants && held && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && ps.seenGeneration == generation) {
+            const bf2d9::ContextConstants* const heldSlot = bf2d9::contextConstants(bf2d9::shaderKey(ps.deviceObject, ps.vertex));
+            const bool held = heldSlot ? heldSlot->held : (vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
+                                     : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants);
+            if (!forceConstants && held && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && ps.seenGeneration == live().generation) {
                 ++bf2d9::perfStats().effectPlanFast;
             } else
 #endif
             {
-                const std::uint64_t stamp = runtime.constantsStamp(*ps.shader);
+                const std::uint64_t stamp = live().runtime.constantsStamp(*ps.shader);
                 if (!constantsCurrent(*ps.shader, stamp)) {
                     static thread_local bf2fx::Registers scratch;
-                    runtime.mapConstantsInto(*ps.shader, scratch);
+                    live().runtime.mapConstantsInto(*ps.shader, scratch);
                     applyConstants(*ps.shader, scratch);
                 }
 #if defined(BF2_FX_FACADE_D3D11)
-                ps.thread = std::this_thread::get_id(); ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
+                ps.thread = std::this_thread::get_id(); ps.seenGeneration = live().generation; ps.object = static_cast<const void*>(ps.deviceObject);
 #endif
             }
         }
@@ -347,9 +355,11 @@
             case PlanOp::SamplerState: if (!commit) samplerState(op.a, op.b, op.word); break;
             case PlanOp::Generic:      if (!commit) applyState(op.a, op.b, *op.value); break;
             case PlanOp::Dynamic: {   // a state with an expression: the old walk evaluates it every time (commit too)
-                const bf2fx::Value computed = runtime.evaluate(*op.value);
+                const bf2fx::Value computed = live().runtime.evaluate(*op.value);
                 applyState(op.a, op.b, computed);
+#if defined(BF2_FX_FACADE_D3D11)
                 ++bf2d9::perfStats().effectPlanDynamic;
+#endif
                 break;
             }
             case PlanOp::Shader:
@@ -382,7 +392,7 @@
             ++differences;
             if (differences <= 40) {
                 std::fprintf(stderr, "[PLAN] DIFFERENCE %u in technique %s pass %d (%s): old %zu events, plan %zu events, first difference at %zu, old result 0x%08lX\n",
-                             differences, runtime.description().techniques[std::size_t(current)].name.c_str(), active, commit ? "commit" : "begin",
+                             differences, live().runtime.description().techniques[std::size_t(live().current)].name.c_str(), live().active, commit ? "commit" : "begin",
                              oldWalk.events.size(), planned.events.size(), at, static_cast<unsigned long>(r1));
                 for (std::size_t k = at; k < at + 2; ++k) {
                     if (k < oldWalk.events.size()) std::fprintf(stderr, "    old  [%zu] kind %llu %llu %llu %llu\n", k, (unsigned long long)oldWalk.events[k][0], (unsigned long long)oldWalk.events[k][1], (unsigned long long)oldWalk.events[k][2], (unsigned long long)oldWalk.events[k][3]);
@@ -395,14 +405,20 @@
     }
 
     HRESULT apply(bool commit) {
-        if (!planEnabled() || recording || broken || current < 0 || active < 0) return applyOld(commit);
+        if (!planEnabled() || recording || broken || live().current < 0 || live().active < 0) return applyOld(commit);
         ensureShaders();   // a deferred native build must be finished before a plan can name its device shaders
         PassPlan* plan = planFor();
-        if (!plan) { ++bf2d9::perfStats().effectOldApplies; return applyOld(commit); }
+        if (!plan) {
+#if defined(BF2_FX_FACADE_D3D11)
+            ++bf2d9::perfStats().effectOldApplies;
+#endif
+            return applyOld(commit); }
         pullShared();
         if (planChecking()) planCheck(*plan, commit);   // old walk and plan on the capture, nothing reaches the device
         try { planRun(*plan, commit); } catch (const bf2fx::Refused&) { return D3DERR_INVALIDCALL; }   // the old walk answers a refused value the same way
+#if defined(BF2_FX_FACADE_D3D11)
         ++bf2d9::perfStats().effectPlanApplies;
-        applied = generation;
+#endif
+        live().applied = live().generation;
         return D3D_OK;
     }
