@@ -313,6 +313,8 @@ cl %FLAGS% "%~dp0..\BF2\Math\Plane3.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\DeviationCompTemplate.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FreeAimComponents\FreeAimCompTemplate.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\GameLogicComp\ArmorGLComp.cpp"
 if errorlevel 1 set /a RC+=1
 
@@ -414,6 +416,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\SwayComponents\DefaultSwayComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\SwayComponents\SwayConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FreeAimComponents\FreeAimConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\TargetComponents\TargetComp.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1225,6 +1229,10 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\BF2FrameInterpolator.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\BF2Render.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\BF2FreeAim.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2FreeAimConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Menu\BF2HudManager.cpp"
 if errorlevel 1 set /a RC+=1

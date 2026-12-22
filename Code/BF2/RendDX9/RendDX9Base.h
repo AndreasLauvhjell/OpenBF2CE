@@ -417,6 +417,8 @@ bool  rendererPerformanceFlag(unsigned int bit);
 unsigned int rendererFrameOrdinal();
 int   readIntSetting(const char* name, int defaultValue);
 bool  readBoolSetting(const char* name, bool defaultValue);
+// [CHOSEN, not recovered] Settings vslot +0x20, the float getter; used for values BF2.exe publishes.
+float readFloatSetting(const char* name, float defaultValue);
 // Settings vslot +0x40 - const std::string& getString(name, default), read from
 // TextureManager_loadTextureFromFile's two GSLoadLevel/GSLevelDirectory calls at 0x1001860C.
 void  readStringSetting(const char* name, std::string& out);

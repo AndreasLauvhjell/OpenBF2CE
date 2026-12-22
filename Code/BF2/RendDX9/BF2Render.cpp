@@ -64,6 +64,7 @@
 #include "../RendMisc/IRenderView.h"
 #include "../Math/Frustum.h"
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
+#include "../../RendDX9Abi/FreeAimAbi.h"     // [CHOSEN, not recovered] boxed free aim
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
 // HM1: Renderer::setLods walks the geometry-template registry and the three mesh
@@ -1939,6 +1940,27 @@ float* viewGetMatrixPtr(void* view)
 {
     return static_cast<IRenderView*>(view)->getViewMatrixPtr()->m;
 }
+
+// [CHOSEN, not recovered] Boxed free aim: the second view has just been given the world view, which
+// BF2.exe turned away from the aim. The first-person weapon has another field of view, so this view
+// is turned back toward the aim until the aim lands on the same screen point in both.
+void freeAimTurnFirstPersonView(void* worldView, void* firstPersonView)
+{
+    const float tanX = readFloatSetting(renddx9abi::freeaim::kSettingTanX, 0.0f);
+    const float tanY = readFloatSetting(renddx9abi::freeaim::kSettingTanY, 0.0f);
+    if (tanX == 0.0f && tanY == 0.0f)
+        return;
+    const Mat4* const world = static_cast<IRenderView*>(worldView)->getProjectionMatrixPtr();
+    const Mat4* const first = static_cast<IRenderView*>(firstPersonView)->getProjectionMatrixPtr();
+    if (first->m[0] == 0.0f || first->m[5] == 0.0f)
+        return;
+    const float ownX = tanX * world->m[0] / first->m[0];   // the aim in the first-person view
+    const float ownY = tanY * world->m[5] / first->m[5];
+    Mat4 turned = *static_cast<IRenderView*>(firstPersonView)->getViewMatrixPtr();
+    renddx9abi::freeaim::turnCamera(turned.m, (tanX - ownX) / (1.0f + tanX * ownX),
+                                    (tanY - ownY) / (1.0f + tanY * ownY));
+    viewSetViewMatrix(firstPersonView, turned.m);
+}
 void* viewGetFrustumPtr(void* view)
 {
     return static_cast<IRenderView*>(view)->getFrustumPtr();
@@ -2352,6 +2374,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     viewSetNearPlane(getRenderView2(),   m_near);
     viewSetFarPlane(getRenderView2(),    m_far - m_near);
     viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
+    freeAimTurnFirstPersonView(getRenderViewDup(), getRenderView2());   // [CHOSEN, not recovered]
     if (g_raShaderConstants)
     {
         // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)
@@ -5267,6 +5290,7 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
         IRenderView* const source = getRenderViewDup();
         IRenderView* const target = getRenderView2();
         viewSetViewMatrix(target, viewGetMatrixPtr(source));                      // +0x64 -> +0x60
+        freeAimTurnFirstPersonView(source, target);                               // [CHOSEN, not recovered]
     }
     raConstantsSetViewMatrix(viewGetMatrixPtr(getRenderViewDup()));               // sub_10037EE0
 

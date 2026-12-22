@@ -7,6 +7,7 @@
 
 #include "BF2ClientSeams.h"
 #include "BF2Engine.h"
+#include "BF2FreeAim.h"                           // [CHOSEN, not recovered] boxed free aim
 #include "BF2Window.h"
 #include "IVideoOptions.h"
 
@@ -366,6 +367,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         m_renderer->getRenderView()->setFov(fov);                  // +0x1C
         m_renderer->getRenderView()->setViewMatrix(transform.m);   // +0x60
         m_renderer->getRenderView()->setAspect(aspect);            // +0x40
+        freeaim::reset();                      // [CHOSEN, not recovered] playback has no free aim
     }
     else if (world::playerManager->getLocalHumanPlayer())
     {
@@ -378,8 +380,14 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
+            // [CHOSEN, not recovered] boxed free aim: the aim camera becomes the rendered view.
+            freeaim::apply(*player, *m_renderer, transform, bf2Engine->mainLoopDeltaTime);
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
             firstPersonZoom = holdZoomMagnification(*player, *m_renderer->getRenderView(), fov);
+        }
+        else
+        {
+            freeaim::reset();
         }
     }
     magnifyFirstPersonView(*m_renderer->getRenderView2(), firstPersonZoom); // [CHOSEN, not recovered]

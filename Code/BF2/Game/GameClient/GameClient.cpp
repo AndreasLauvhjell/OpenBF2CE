@@ -1,5 +1,6 @@
 // Client-only game loop and network session.
 #include "GameClient.h"
+#include "../../Core/FreeAimSources.h"               // free aim: where the look input came from
 #include "../PunkBuster/PbGlue.h"
 #if !DEDICATED
 
@@ -601,6 +602,16 @@ bool GameClient::sampleLocalInput(float dt)
 
     if (!noQueuedInput)
         input = m_playerInputs.front();                                // 0x46 dwords = 0x118 B
+
+    // [CHOSEN, not recovered] Free aim: the mouse look before sway adds to it, rounded by the same
+    // action round trip the soldier reads it through (Core/FreeAimSources.h).
+    {
+        io::PlayerInput mouse = input;
+        PlayerAction rounded;
+        rounded.set(mouse);
+        rounded.get(mouse);
+        freeaim_sources::noteMouse(mouse.inputs[io::PIMouseLookX], mouse.inputs[io::PIMouseLookY]);
+    }
 
     local->getAutoInput(input, false);                                 // PE +0x40 = ELF +0x44
 

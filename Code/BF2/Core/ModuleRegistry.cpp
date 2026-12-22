@@ -20,6 +20,7 @@ std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameCon
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2FreeAimConsoleObjects();  // Game/Main/OpenBF2FreeAimConsole.cpp [CHOSEN, not recovered], client only
 std::list<ConsoleObject*>& openBf2ZoomConsoleObjects();     // Game/Main/OpenBF2ZoomConsole.cpp [CHOSEN, not recovered], client only
 #endif
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
@@ -228,6 +229,7 @@ class DestroyableObjectTemplate; class DestroyableWindowTemplate;
 class DestroyableWindowsBundleTemplate; class DropVehicleTemplate; class DynamicBundleTemplate;
 class EffectBundleTemplate; class EmitterTemplate; class EngineTemplate; class EntryPointTemplate;
 class EnvMapTemplate; class ExplosivesFireCompTemplate; class FixedTargetCompTemplate;
+class FreeAimCompTemplate;
 class FloatingBundleTemplate; class ForceObjectTemplate; class FreeCameraTemplate;
 class GenericFireArmTemplate; class GenericProjectileTemplate;
 class GrapplingHookRopeContainerTemplate; class GrapplingHookRopeTemplate;
@@ -905,6 +907,8 @@ void GameLogicObjTemplBFModule::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{CID_SoldierBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.SoldierBasedRecoilComp", &world::ClassFactory<world::SoldierBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_WeaponBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.WeaponBasedRecoilComp", &world::ClassFactory<world::WeaponBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SoldierDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SoldierDeviationComp", &world::ClassFactory<world::SoldierDeviationCompTemplate>::create});
+    // [CHOSEN, not recovered] free aim values of a weapon.
+    out.push_back(ClassRegInfo{CID_FreeAimCompTemplate, "dice.hfe.world.TemplateComponent.FreeAimComp", &world::ClassFactory<world::FreeAimCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SimpleDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SimpleDeviationComp", &world::ClassFactory<world::SimpleDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_TargetDeviationCompTemplate, "dice.hfe.world.TemplateComponent.TargetDeviationComp", &world::ClassFactory<world::TargetDeviationCompTemplate>::create});
     // [CHOSEN, not recovered] sway port.
@@ -994,6 +998,8 @@ bool ModuleBF2::init()
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
 #else
+    // [CHOSEN, not recovered] openbf2.renderer.freeAim* and openbf2.weapon.preset (Game/Main/OpenBF2FreeAimConsole.cpp), client image only.
+    consoleObjects()->registerConsoleObjects(openBf2FreeAimConsoleObjects());
     // [CHOSEN, not recovered] openbf2.zoom.safeSpring (Game/Main/OpenBF2ZoomConsole.cpp), client image only.
     consoleObjects()->registerConsoleObjects(openBf2ZoomConsoleObjects());
 #endif
@@ -1007,6 +1013,7 @@ bool ModuleBF2::close()
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
 #else
+    consoleObjects()->unregisterConsoleObjects(openBf2FreeAimConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ZoomConsoleObjects());
 #endif
     return true;

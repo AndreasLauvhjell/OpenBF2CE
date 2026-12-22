@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "../../../Core/FreeAimSources.h"          // free aim: where the turn came from
 #include "SoldierTemplate.h"
 #include "Kit.h"
 #include "KitTemplate.h"                   // addWeapon's m_defaultWeaponIndex match
@@ -4480,6 +4481,16 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     // device (archived, Code/Archive/NovintFalcon).
     m_pitchDeltaThisTick = pitchDelta;                                // +0x298
     m_yawDeltaThisTick = yawDelta;                                    // +0x294
+    // [CHOSEN, not recovered] Free aim: how much of this live tick's turn was recoil or added look
+    // input (Core/FreeAimSources.h). Reads only; the aim is unchanged.
+    if ((flags & 4u) == 0 && getOccupingPlayer()
+        && getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+    {
+        freeaim_sources::noteLook(WorldPref::getTickCount(), lookX, lookY,
+                                  mappedInput(filtered, io::PIMouseLookX),
+                                  mappedInput(filtered, io::PIMouseLookY),
+                                  yawDelta - lookX, pitchDelta - lookY);
+    }
 #if DEDICATED && !defined(_MSC_VER)
     m_lookUpDownAngle=bf2x87::store(bf2x87::add(pitchDeltaRegister,bf2x87::wide(m_lookUpDownAngle)));
 #else
