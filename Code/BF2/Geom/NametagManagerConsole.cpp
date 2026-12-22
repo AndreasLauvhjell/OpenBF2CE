@@ -8,6 +8,7 @@
 
 
 #include "NametagManager.h"
+#include "NametagOptions.h"       // openbf2.hud.3d.nametag.commanderYellow and the other live switches
 #include "../Core/StringUtil.h"              // equalsIgnoreCase (sub_10075080)
 
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -296,6 +297,38 @@ float NAMETAG_CONSOLE_STDCALL squareRootStdcall(float value)
 {
     return std::sqrt(value);
 }
+
+// Switches for the mod's visible tag changes (Geom/NametagOptions.h): 1 = the mod, 0 = retail.
+// [CHOSEN, not recovered] openbf2.hud.3d.nametag.commanderYellow, .commanderFlashBlue, .extraSquadIcons
+// and openbf2.hud.3d.flag.heightFix. The commander colour and the squad leader icon are chosen when a tag
+// is evaluated, so a change of those two redraws every tag (rebufferAll).
+namespace {
+
+void setCommanderYellowAndRebuffer(bool on)
+{
+    nametag_options::setCommanderYellow(on);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setExtraSquadIconsAndRebuffer(bool on)
+{
+    nametag_options::setExtraSquadIcons(on);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+} // namespace
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.commanderYellow", bool, true, nametag_options::commanderYellow(),
+                              setCommanderYellowAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.commanderFlashBlue", bool, true, nametag_options::commanderFlashBlue(),
+                              nametag_options::setCommanderFlashBlue, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.extraSquadIcons", bool, true, nametag_options::extraSquadIcons(),
+                              setExtraSquadIconsAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.heightFix", bool, true, nametag_options::flagHeightFix(),
+                              nametag_options::setFlagHeightFix, kNametagsConsoleTag)
 
 // [INFERRED] name. 1 / sqrt(2), computed at load (PE 0x101D05CC: fld 2.0, the call, fdivr 1.0,
 // fstp 0x1024F5F4); no instruction reads it.

@@ -4,6 +4,7 @@
 #include "BfListBoxData.h"
 #include "BF2HudManager.h"                      // convertHudEventText (74DC00)
 #include "HudColors.h"                          // scoreboardColors (A1CF18)
+#include "../Geom/NametagOptions.h"           // openbf2.hud.3d.nametag.commanderYellow
 #include "../Core/StringUtil.h"                 // formatString (4310D0)
 #include "../Scene/Object/PlayerScoreData.h"    // the four score fields the row reads
 #include "../Game/Common/ClientVoteManager.h"    // votingEnabled / getTeamVoteOnly / m_dword04
@@ -486,7 +487,8 @@ void HudScoreboard::paintRow(meme::BfListBoxData* list, world::IPlayer* player, 
     meme::Color text;
     if (!player->getIsAlive() || hudManager->isPlayerAlive(player))            // see the note above
         text = scoreboardDeadColors[side];
-    else if (ownSide && player->getIsCommander())  // [CHOSEN, not recovered] own commander in yellow
+    else if (ownSide && player->getIsCommander()
+             && nametag_options::commanderYellow())  // [CHOSEN, not recovered] own commander in yellow
         text = commanderChatColor;
     else if ((player->getSquadId() == m_squad && m_squad > 0 && ownSide)
              || (player == world::playerManager->getLocalHumanPlayer() && m_isCommander))
