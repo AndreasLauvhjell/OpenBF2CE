@@ -32,6 +32,15 @@ openbf2.gfx.terrainTileFarMult 2
 rem Overgrowth near / full-model reach. Outer limit is the map's value. Default 1.
 openbf2.gfx.overgrowthMult 1.5
 
+rem Decal (bullet hole, scorch mark) life time. 1 = vanilla 20 s, 3 = 60 s. Live. Cost: CPU tiny (assumed); the pool
+rem (decalPoolMult) is the limit. Default 1.
+openbf2.gfx.decalLifeMult 3
+rem Decal fade distance. 1 = vanilla 50 m (start fade 85 %), 2 = 100 m. Live. Cost: CPU tiny, GPU small (assumed). Default 1.
+openbf2.gfx.decalDistMult 2
+rem Decal pool size. 1 = vanilla 2048 records, 2 = 4096 (88 bytes each). Read when the level loads, not live.
+rem Cap 4 on x86 (0.7 MB), 8 on x64. Needed when decalLifeMult is raised and the pool fills. Default 1.
+openbf2.gfx.decalPoolMult 2
+
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
 rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
 rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as

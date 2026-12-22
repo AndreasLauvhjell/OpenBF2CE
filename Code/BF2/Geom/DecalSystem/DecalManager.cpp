@@ -6,6 +6,7 @@
 #include "DecalManager.h"
 #include "../../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 #include "DecalTemplate.h"
+#include "../../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.decalPoolMult
 
 #include "../../RendDX9/RendDX9Base.h"                // readBoolSetting, readStringSettingDefault
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
@@ -489,8 +490,9 @@ bool DecalManager::loadAtlas(const std::string& fileName)
 // PE 0x10124450
 void DecalManager::initPool()
 {
-    m_poolSize = 0x800;
-    m_pool = new DecalRecord[2048];
+    // [CHOSEN, not recovered] openbf2.gfx.decalPoolMult: 1 gives the retail 0x800 records.
+    m_poolSize = ::dice::hfe::dx9rend::gfx::decalPoolCount(0x800);
+    m_pool = new DecalRecord[m_poolSize];
     for (unsigned int i = 0; i < m_poolSize - 1u; ++i)
         m_pool[i].next = &m_pool[i + 1];
     m_pool[m_poolSize - 1u].next = 0;

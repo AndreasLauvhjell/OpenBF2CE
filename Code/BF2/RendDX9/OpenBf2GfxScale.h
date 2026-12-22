@@ -57,6 +57,9 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize);
 // gave; the answer is the same value when the multiplier is 1 (exact vanilla), else round(count * mult), at least 1, so
 // the texture still repeats a whole number of times per patch and has no seam at the patch edges. Reads the multiplier
 // the game thread applied last, so the draw never sees a half-applied change.
+// Decal pool size (retail 2048 records) for openbf2.gfx.decalPoolMult; the pool is built once, at construction.
+unsigned int decalPoolCount(unsigned int retailCount);
+
 float terrainTileNear(float count);
 float terrainTileFar(float count);
 

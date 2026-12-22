@@ -18,6 +18,7 @@
 #include "../Geom/UndergrowthSystem.h"
 #include "../Geom/Overgrowth/OverGrowth.h"
 #include "../Geom/XpLightManager.h"
+#include "../Geom/DecalSystem/DecalManager.h"
 #include "RendDX9Base.h"
 #include "OpenBf2GfxScale.h"
 
@@ -35,6 +36,7 @@ namespace hfe {
 
 namespace geom {
 extern IBase* g_UndergrowthSystem;
+extern IBase* g_DecalManager;
 extern IBase* g_Terrain;
 extern LightManager* g_LightManager;
 bool terrainCullerGetLodSwitchDistance(int& out);                 // Geom/TerrainCullerConsole.cpp
@@ -61,9 +63,12 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    float decalPoolMult;
+    float decalDistMult;
+    float decalLifeMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -130,6 +135,13 @@ void applyTracked(Track& t, float& cur, float mult)
 }
 
 Track tLight;
+Track tDecalLife, tDecalFade;
+const unsigned int kDecalPoolRetail = 2048;
+#if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
+const float kDecalPoolCap = 8.0f;      // x64: 16384 records, 1.4 MB
+#else
+const float kDecalPoolCap = 4.0f;      // x86: 8192 records, 0.7 MB
+#endif
 Track tCull, tPco, tMin, tLodStatic, tLodBundled, tLodSkinned, tOver, tGrass, tTerrain;
 Track tTabStatic[4], tTabBundled[4];
 
@@ -171,6 +183,9 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "overgrowthMult") { s.overgrowthMult = clampMult(f, "overgrowthMult"); return true; }
     if (name == "terrainTileNearMult") { s.terrainTileNearMult = clampMult(f, "terrainTileNearMult"); return true; }
     if (name == "terrainTileFarMult")  { s.terrainTileFarMult = clampMult(f, "terrainTileFarMult"); return true; }
+    if (name == "decalLifeMult") { s.decalLifeMult = clampMult(f, "decalLifeMult"); return true; }
+    if (name == "decalDistMult") { s.decalDistMult = clampMult(f, "decalDistMult"); return true; }
+    if (name == "decalPoolMult") { s.decalPoolMult = clampMult(f, "decalPoolMult"); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -182,6 +197,9 @@ void logSettings(const char* why)
            why, g_set.enabled ? 1 : 0, g_set.anisotropy, g_set.lodMult, g_set.lodMultStatic, g_set.lodMultVehicle,
            g_set.lodMultSoldier, g_set.cullMult, g_set.clutterMult, g_set.pcoCullMult, g_set.terrainLodMult,
            g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult, g_set.lightCullMult, g_set.terrainTileNearMult, g_set.terrainTileFarMult);
+    gfxLog("[gfx] %s: decalLifeMult=%g", why, g_set.decalLifeMult);
+    gfxLog("[gfx] %s: decalDistMult=%g", why, g_set.decalDistMult);
+    gfxLog("[gfx] %s: decalPoolMult=%g", why, g_set.decalPoolMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -316,6 +334,20 @@ void applyAll()
         }
     }
 
+    // Decals (bullet holes, scorch marks): life time and fade distance, through the manager's own setters (they
+    // recompute the dependent fade values). The pool is sized at construction (decalPoolCount) and does not change here.
+    ::dice::hfe::geom::DecalManager* const decals = static_cast< ::dice::hfe::geom::DecalManager*>(
+        static_cast< ::dice::hfe::geom::IDecalManager*>(::dice::hfe::geom::g_DecalManager));
+    if (decals)
+    {
+        float life = decals->getTimeToLive();
+        applyTracked(tDecalLife, life, eff(g_set.decalLifeMult));
+        if (life != decals->getTimeToLive()) decals->setTimeToLive(life);
+        float fade = decals->getFadeDistance();
+        applyTracked(tDecalFade, fade, eff(g_set.decalDistMult));
+        if (fade != decals->getFadeDistance()) decals->setFadeDistance(fade);
+    }
+
     // Dynamic light distance (muzzle flash, explosion, vehicle lights): the far distance the light manager clips the
     // view frustum to. 0 means no dynamic lights at all (lighting quality 0) and stays 0.
     ::dice::hfe::geom::LightManager* const lights = ::dice::hfe::geom::g_LightManager;
@@ -395,6 +427,21 @@ int anisotropyLimit(AnisoGroup, int deviceMax, int retailClamp)
     return deviceMax < limit ? deviceMax : limit;
 }
 
+unsigned int decalPoolCount(unsigned int retailCount)
+{
+    readFile();                              // the manager is built before the level load events
+    float scale = eff(g_set.decalPoolMult);
+    if (scale > kDecalPoolCap)
+    {
+        gfxLog("[gfx] decal pool scale %g capped to %g for this build", scale, kDecalPoolCap);
+        scale = kDecalPoolCap;
+    }
+    const unsigned int count = static_cast<unsigned int>(static_cast<float>(retailCount) * scale + 0.5f);
+    if (count != retailCount)
+        gfxLog("[gfx] decal pool: scale %g, %u records (retail %u), %u bytes", scale, count, retailCount, count * 88u);
+    return count < 2u ? retailCount : count;
+}
+
 int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
 {
     // Read the file here, so the pool never depends on the order of the level load events.
@@ -444,6 +491,9 @@ GFX_FLOAT_SETTER(setOvergrowth, overgrowthMult, "overgrowthMult")
 GFX_FLOAT_SETTER(setLightCull, lightCullMult, "lightCullMult")
 GFX_FLOAT_SETTER(setTileNear, terrainTileNearMult, "terrainTileNearMult")
 GFX_FLOAT_SETTER(setTileFar, terrainTileFarMult, "terrainTileFarMult")
+GFX_FLOAT_SETTER(setDecalLife, decalLifeMult, "decalLifeMult")
+GFX_FLOAT_SETTER(setDecalDist, decalDistMult, "decalDistMult")
+GFX_FLOAT_SETTER(setDecalPool, decalPoolMult, "decalPoolMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -463,6 +513,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMaxMult", float, true, g_set.grassMaxMul
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthMult", float, true, g_set.overgrowthMult, setOvergrowth, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileNearMult", float, true, g_set.terrainTileNearMult, setTileNear, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileFarMult", float, true, g_set.terrainTileFarMult, setTileFar, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalLifeMult", float, true, g_set.decalLifeMult, setDecalLife, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalDistMult", float, true, g_set.decalDistMult, setDecalDist, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalPoolMult", float, true, g_set.decalPoolMult, setDecalPool, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace
