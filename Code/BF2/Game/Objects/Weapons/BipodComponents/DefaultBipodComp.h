@@ -181,6 +181,8 @@ struct BipodExperimentalSettings
                             // lift a deployed bipod; 0 (default) only WASD, prone and the safety ends do
     bool anchorFoot;        // openbf2.sv.bipod.anchorFoot (1): the foot stays on the point it had at the
                             // deploy while the eased pose camera moves; 0 = the old shift only
+    bool footLock1p;        // openbf2.bipod.footLock1p (1): first person, the whole skeleton moves so the
+                            // gun's foot stands on the deploy's point (zoomed: along the view only)
     bool springHold;        // openbf2.bipod.springHold (1): first person, the camera spring look and move
                             // offsets are off while deployed; the fire kick stays along the gun
     bool openLegs1p;        // openbf2.bipod.openLegs1p (1): first person, the weapon's leg parts are put
@@ -382,6 +384,10 @@ private:
     bool m_footTargetValid; // m_footTarget and m_footError hold this frame's values
     bool m_anchorSet;       // m_anchorEye holds a value
     int m_tempAnchorTick;   // [TEMP] bipod anchor log
+    Vec3 m_lockApplied;     // the first person foot lock move applied last frame (eased)
+    Vec3 m_visibleFoot;     // the first person foot seen this frame, soldier frame
+    Vec3 m_lockWanted;      // the move the lock wants this frame, soldier frame
+    bool m_lockSeen;        // m_visibleFoot / m_lockWanted hold this frame's values
     float m_legWeight;      // 0..1, the first person legs eased open (deploy / undeploy time)
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
     mutable int m_pushFirstTick;    // turn: first and last tick the view pushed past the yaw arc
