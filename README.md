@@ -2,6 +2,8 @@
 
 ## Work in progress: DX11 and DX12 renderer
 
+**Status of this branch (2026-12-23).** Last commit that was built and run without a crash: "DX contexts, stage timers and sampler" (one PC, one GPU, dragon_valley, DX11 and DX12, 75-110 s rows). The commit after it, "DX per-call cost fixes", is NOT built and NOT run. Not tested: DX11 with the newest fixes, long runs, other maps, the server. Some of the newest per-call savings are ON by default (each has a switch to the old path, see the commit message), and the perf counters are off unless `BF2_DX_PERF=1`; the paragraph below about switches being off by default is true for the threading and test switches only.
+
 This branch is work in progress and is not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer
 to the x64 Windows client, built on top of the BF2CE base. The default is still Direct3D 9, so the game looks and
 plays as before until you ask for another renderer. All new switches below are off by default. The code has been built
