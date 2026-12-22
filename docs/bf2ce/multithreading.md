@@ -181,3 +181,4 @@ per switch is the comment block in `Code/BF2/Core/Mt/MtSwitches.h`; this table i
 | `areaLean` | 1 | the combat area test reads the corners of an area plainly, without a vector call per corner; the same answer |
 | `crushLean` | 1 | the vehicle crush test of a soldier does not copy the object list that its own search replaces at once; the same test |
 | `bspLoop` | 1 | Windows: a ray search in a collision mesh walks its tree in one loop, without a call per tree node; the same faces in the same order, the same hit |
+| `unbuiltBones` | 1 | Client, overlapped draw: a skinned or bundled mesh whose shader is drawn for the first time is left out of that one frame. Before its first draw the shader has no parameter list, so the frame packet did not copy its bone matrices, and the game thread may free them while the draw reads them (crash in `raApplyMatrixPointerArray`). 0 = drawn with the live bones, as before. |
