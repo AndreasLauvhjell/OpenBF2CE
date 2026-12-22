@@ -1,6 +1,6 @@
 # BF2CE experimental (`all/bf2ce-experimental`)
 
-> **NOT BUILT. NOT TESTED.** This branch was assembled by merging and cherry-picking. Nobody compiled it or played it in this form.
+> **BUILT (x86 server + client compile and link, 2026-12-22). NOT PLAY-TESTED.** This branch was assembled by merging and cherry-picking. Nobody has played it in this form; the code was built from this tree plus documentation.
 > Expect compile errors, merge mistakes and features that do not work. Every statement below comes from reading code and
 > notes; a statement marked **(unverified)** was never checked in a game. Use the branch to read, pick code from, or test and fix.
 

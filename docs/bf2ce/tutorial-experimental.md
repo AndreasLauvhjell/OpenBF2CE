@@ -1,6 +1,6 @@
 # Tutorial: BF2CE experimental
 
-> **NOT BUILT. NOT TESTED.** Steps below follow the code and notes. Mark anything that fails and fix it in the source.
+> **BUILT (x86 server + client, 2026-12-22). NOT PLAY-TESTED.** Steps below follow the code and notes. Mark anything that fails and fix it in the source.
 > Feature overview: [bf2ce-experimental.md](../bf2ce-experimental.md). All commands: [experimental-console-reference.md](experimental-console-reference.md).
 
 ## 1. Build
