@@ -306,13 +306,14 @@ void pimpedDrawContactShadow()
 
     const float depth[4] = { view.m22, view.m32, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
     float sun[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
+    const float* const axes = rendererGetRenderView()->getViewMatrixPtr()->m;                     // camera to world: rows right, up, forward, position
+    const float up[4] = { axes[1], axes[5], axes[9], 0.0f };                                      // the world's up direction in view space
     world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu: getSunDirection would read a null pointer
     if (sky)
     {
         const Vec3 d = sky->getDirection();                                                       // from the sun to the scene, world space
-        const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;                    // camera to world: rows right, up, forward, position
         for (int i = 0; i < 3; ++i)
-            sun[i] = -(d.x * c[4 * i] + d.y * c[4 * i + 1] + d.z * c[4 * i + 2]);
+            sun[i] = -(d.x * axes[4 * i] + d.y * axes[4 * i + 1] + d.z * axes[4 * i + 2]);
     }
     float fogRange[4], fogColor[4];
     raShaderConstantsGetFog(fogRange, fogColor);
@@ -323,6 +324,7 @@ void pimpedDrawContactShadow()
     setValue(effect, "GTAODEPTH", depth);
     setValue(effect, "GTAOSUN", sun);
     setValue(effect, "GTAOFOG", fogRange);
+    setValue(effect, "GTAOUP", up);
     setValue(effect, "TEXLAYER0", g_texture);
 
     stateManagerSetDepthStencilSurface(0);

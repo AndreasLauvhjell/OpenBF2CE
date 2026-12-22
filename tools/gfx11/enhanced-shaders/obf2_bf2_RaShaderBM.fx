@@ -378,7 +378,10 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5 && _HASNORMALMAP_ && !_POINTLIGHT_
 	// Steeper bumps in the sunlight, z kept: see OBF2_METAL_BUMP. The gloss below uses the stock normal, so it does not sparkle more.
-	vec4 dot3Light = saturate(dot(lightVec, vec3(normal.xy * (1.0 + (OBF2_METAL_BUMP - 1.0) * saturate(1.0 - 2.0 * length(normal.xy))), normal.z)));
+	// The extra relief ends where one pixel covers four texels of a 1024 normal map: farther away it would only be grain.
+	vec2 obf2BumpUv = input.TexDiffuse * 1024.0;
+	scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
+	vec4 dot3Light = saturate(dot(lightVec, vec3(normal.xy * (1.0 + (OBF2_METAL_BUMP - 1.0) * obf2Close * saturate(1.0 - 2.0 * length(normal.xy))), normal.z)));
 #else
 	vec4 dot3Light = saturate(dot(lightVec, normal));
 #endif

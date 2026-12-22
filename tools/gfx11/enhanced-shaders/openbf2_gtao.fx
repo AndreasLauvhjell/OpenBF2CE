@@ -13,6 +13,7 @@
 //   GTAODEPTH   projection m22, m32 (view z = m32 / (depth - m22)), 1/width and 1/height of the target of draw 1
 //   GTAOSUN     direction TO the sun in view space, w = FogColor.w
 //   GTAOFOG     FogRange of the engine (calcFog in RaCommon.fx)
+//   GTAOUP      the up direction of the world in view space
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
 #if OBF2_TIER >= 2026
@@ -40,11 +41,13 @@
 #define OBF2_GTAO_IGNORE 0.02        // occlusion below this is taken as noise
 #define OBF2_GTAO_LIFT 0.05          // a sample must stand this far above the surface (sine of the angle; full effect at twice the value). So open ground stays exactly as it was
 #define OBF2_GTAO_THIN 3.0           // things that lie in front of the surface (along the view) count less: grass blades, a soldier in front of a wall
+#define OBF2_GTAO_BELOW 0.5          // see gtaoPS: share of the distance that counts for the ground below a wall
 #define OBF2_GTAO_SUPPORT (OBF2_GTAO_SCALE > 1.0 ? float2(2.0, 9.0) : float2(4.0, 12.0))   // of the 16 filter samples: fewer on the same surface = grass, leaves, wires = no effect; from the second number on the full effect
 #define OBF2_GTAO_SUNKEEP 0.85       // share of the effect that goes away in direct sun: grass, leaves, open ground
 #define OBF2_GTAO_SUNKEEP_SOLID 0.30 // the same at the foot of houses and vehicles, on their walls and in their corners (see applyPS)
 #define OBF2_GTAO_SOLID float2(11.0, 15.0)   // of the 16 filter samples on one plane: from the first number on a surface counts as solid, from the second fully
-#define OBF2_GTAO_DEEP float2(0.12, 0.32)    // occlusion of a corner between two solid things: a wall takes half the sky away at its foot; low grass takes a little everywhere
+#define OBF2_GTAO_DEEP float2(0.08, 0.25)    // occlusion from which an upright solid surface (wall, vehicle side) counts as a corner
+#define OBF2_GTAO_DEEP_GROUND float2(0.45, 0.70)   // the same for flat ground: the ground between grass blades reaches 0.4 and must stay bright in the sun
 #define OBF2_GTAO_DEPTH_RANGE 64.0   // metres in the 16 bit depth of the target; must be above OBF2_GTAO_FADE_END
 #define OBF2_PI 3.14159265
 
@@ -52,6 +55,7 @@ float4 GtaoParams : GTAOPARAMS;
 float4 GtaoDepth  : GTAODEPTH;
 float4 GtaoSun    : GTAOSUN;
 float4 GtaoFog    : GTAOFOG;
+float4 GtaoUp     : GTAOUP = { 0.0, 1.0, 0.0, 0.0 };
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture OcclusionTex : TEXLAYER2;
@@ -108,6 +112,17 @@ float4 gtaoPS(VS_OUT i) : COLOR
 	float turn = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
 	float shift = (fmod(cell.y - cell.x + 4.0, 4.0) + 0.5) / 4.0;
 	float visibility = 0.0;
+	float upright = saturate(2.0 - 2.5 * abs(dot(nrm, GtaoUp.xyz)));      // 1 = wall, vehicle side; 0 = ground
+	// A soldier must not get darker than before: on something narrower than about two metres with free space on both sides (soldier, pole, trunk), or with free
+	// space 0.7 metres higher up (lying soldier), this rule is off.
+	if (upright > 0.0)
+	{
+		float metre = 0.5 / (z * GtaoParams.z);
+		float2 one = float2(metre * 0.6, 0.0), two = float2(metre * 1.2, 0.0);
+		float free1 = min(linearZ(rawDepth(uv - one)), linearZ(rawDepth(uv + one))), free2 = min(linearZ(rawDepth(uv - two)), linearZ(rawDepth(uv + two)));
+		float above = linearZ(rawDepth(uv - float2(0.0, 0.35 / (z * GtaoParams.w))));
+		upright *= saturate(1.5 - (max(max(free1, free2), above) - z) * 2.0);
+	}
 	float open = 0.0;                                              // the same sum with nothing in the way: 1 in the mean, but not exactly 1 at the side of the screen
 	for (int s = 0; s < OBF2_GTAO_SLICES; ++s)
 	{
@@ -131,7 +146,12 @@ float4 gtaoPS(VS_OUT i) : COLOR
 			float3 b = viewPos(uvB, linearZ(rawDepth(uvB))) - p;
 			float2 dist = max(float2(length(a), length(b)), 1e-4);
 			float2 along = float2(dot(a, v), dot(b, v));
-			float2 reach = sqrt(dist * dist + along * along * OBF2_GTAO_THIN);
+			// The ground before a wall lies towards the camera too, but it is no thin thing. Seen at a flat angle one metre of it is only a few pixels, so the search hardly
+			// finds it near the wall. For what lies BELOW a point of an upright surface the height above it counts, not the way to it: the foot of a wall gets its shade
+			// also from far away. Half of the distance keeps things out that stand more than two metres before the wall.
+			float2 height = -float2(dot(a, GtaoUp.xyz), dot(b, GtaoUp.xyz));
+			float2 below = saturate(height / dist * 5.0) * upright;
+			float2 reach = lerp(sqrt(dist * dist + along * along * OBF2_GTAO_THIN), max(height, dist * OBF2_GTAO_BELOW), below);
 			float2 fall = saturate((OBF2_GTAO_RADIUS - reach) / (OBF2_GTAO_RADIUS * (1.0 - OBF2_GTAO_FALLOFF)));
 			float2 lift = float2(dot(a, nrm), dot(b, nrm)) / dist;  // 0 on the plane of this pixel
 			fall *= saturate((lift - OBF2_GTAO_LIFT) / OBF2_GTAO_LIFT);
@@ -190,7 +210,8 @@ float4 applyPS(VS_OUT i) : COLOR
 	float fade = saturate((OBF2_GTAO_FADE_END - z) / (OBF2_GTAO_FADE_END - OBF2_GTAO_FADE_START));
 	// What kind of surface: there is no list of materials here, but the shape tells it. Walls, vehicles and bare ground are planes, so (almost) all filter samples lie on one plane; grass and
 	// leaves never do. And only a wall or a vehicle hides a large part of the sky from the ground beside it. Such corners keep most of their shade in the sun, all the rest loses it.
-	float solid = smoothstep(OBF2_GTAO_SOLID.x, OBF2_GTAO_SOLID.y, sum.y) * smoothstep(OBF2_GTAO_DEEP.x, OBF2_GTAO_DEEP.y, occlusion);
+	float2 deep = lerp(OBF2_GTAO_DEEP_GROUND, OBF2_GTAO_DEEP, saturate(2.0 - 2.5 * abs(dot(nrm, GtaoUp.xyz))));
+	float solid = smoothstep(OBF2_GTAO_SOLID.x, OBF2_GTAO_SOLID.y, sum.y) * smoothstep(deep.x, deep.y, occlusion);
 	float strength = OBF2_GTAO_STRENGTH * (1.0 - lerp(OBF2_GTAO_SUNKEEP, OBF2_GTAO_SUNKEEP_SOLID, solid) * sunlit) * clear * fade;
 	return float4(scene.rgb * max(1.0 - occlusion * strength, OBF2_GTAO_FLOOR), scene.a);
 }
