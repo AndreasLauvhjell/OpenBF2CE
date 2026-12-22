@@ -73,17 +73,26 @@ Tuning rows: `flowMax`, `flowScaleVehicle/Soldier/Other`, `flowRelax`, `flowMaxA
 ## 6. Shader layer: the picture follows the waves (`openbf2.water.shader`, client only)
 The renderer replaces the water base include (`RaShaderWaterBase.fx`) with an OpenBF2 file.
 The shipped files stay reachable under the names `openbf2_orig_waterbase.fx` (and the xpack path).
-1. Copy `Code/BF2/RendDX9/Shaders/openbf2_waterbase.fx` into your mod's `shaders/` folder.
+1. Copy two files into your mod's `shaders/` folder: `Code/BF2/RendDX9/Shaders/openbf2_waterbase.fx` and
+   `Code/BF2/RendDX9/Shaders/openbf2_waterwaves.fxh` (the shared wave vertex code that the `.fx` includes).
 2. If the mod uses the expansion-pack water files, also copy
-   `Code/BF2/RendDX9/Shaders/openbf2_waterbase_xpack.fx` into `mods/xpack/shaders/` of the mod.
-   Waves then fade per vertex along the shore.
+   `Code/BF2/RendDX9/Shaders/openbf2_waterbase_xpack.fx` AND a second copy of `openbf2_waterwaves.fxh` into
+   `mods/xpack/shaders/` of the mod (the xpack file includes it by its `mods/xpack/shaders/` path).
+   Waves then fade per vertex along the shore. The two copies of the `.fxh` are identical.
+   Summary of the files to copy: `shaders/openbf2_waterbase.fx`, `shaders/openbf2_waterwaves.fxh`,
+   `mods/xpack/shaders/openbf2_waterbase_xpack.fx`, `mods/xpack/shaders/openbf2_waterwaves.fxh`.
 3. In the client settings or the console: `openbf2.water.waves 1`, `openbf2.water.shader 1`, then
    `shadermanager.reloadAllEffects`. Use the same wave values as the server.
 4. Optional looks (reload effects after each change): `shaderPhases 1`, `shaderFoam 1`; tuning rows
    `shaderPhaseScale`, `shaderPhasePeriod`, `shaderWaveNormal`, `shaderFoamThreshold`, `shaderFoamGain`.
 5. Both `waves 1` and `shader 1` are needed for moving waves. Shader 1 alone gives no wave data (phases
    and foam still work). Waves 1 alone gives physics waves on a flat picture.
-6. `shaderGridCells` 0 = automatic (128 cells per 256 m patch edge with the shader on, retail 64
+6. DX12 water look (a separate branch): if the console row `openbf2.gfx.pimped.water` exists and is 1, the engine uses
+   `openbf2_waterbase_pimped.fx` (from that branch) instead of our file. The order is: pimped.water 1, else
+   `openbf2.water.shader 1` (ours), else stock. The row belongs to the other branch and is only read here; without it
+   nothing changes. With pimped.water 1 our foam (`shaderFoam`) is skipped, their coastal foam replaces it. The wave
+   constants are still written only while `openbf2.water.shader` is 1, so set both for moving waves.
+7. `shaderGridCells` 0 = automatic (128 cells per 256 m patch edge with the shader on, retail 64
    otherwise); set 64 or 128 to force. If the file is missing in the mod, the shipped shader is kept and
    one line is logged. Water-plane meshes and 2D water stay as shipped.
 
