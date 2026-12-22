@@ -1,7 +1,7 @@
 # BF2CE base release: builds the Windows x64 client and x64 dedicated server (Release preset) on a
 # GitHub runner and packs the program files with OpenAL Soft and the licenses. No mod folder, no data
-# file and no retail file is included: the ModDB ZIP (HRTF settings + mods\bf2ce-base) is made locally
-# with tools\make-moddb-zip.ps1.
+# file and no retail file is included: the ModDB ZIP (HRTF settings + mods\bf2ce-base) is made
+# by hand.
 # Start it by hand (Actions > "BF2CE base release" > Run workflow) or by publishing a release.
 # The ZIP is a workflow artifact; on a published release it is also attached to the release.
 # There is no signing step: the programs stay unsigned.

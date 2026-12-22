@@ -6,8 +6,8 @@ Only Windows x64 program files are packed (no mod folder, no start files, no gam
   openbf2/server/         x64 dedicated server and AI library
   bf2ce-licenses/, README-BF2CE.txt
 Beside the ZIP: the OpenAL Soft source tarball (LGPL) and a .sha256 for each file.
-The ModDB ZIP (data files: HRTF settings and the mod folder bf2ce-base) is made locally with
-tools/make-moddb-zip.ps1; it is not part of this script.
+The ModDB ZIP (data files: HRTF settings and the mod folder bf2ce-base) is made by hand;
+it is not part of this script.
 The script builds and signs nothing and contacts no server."""
 
 import argparse
