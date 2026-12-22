@@ -177,10 +177,46 @@ def measure(source, names, folder):
     return (part, (mean(feet, 2), mean(feet, 1)), (mean(top, 2), mean(top, 1)), width)
 
 
+def first_person_legs(source, names1, folder, part):
+    """True when the leg part is open in the last frame of the first-person zoom pose, False when it
+    is folded (the same rotation as the other parts), None when there is no such animation."""
+    anim = next((n for n in source.names if n.startswith(folder + '/animations/1p/')
+                 and n.endswith('zoom_stand.baf')), None)
+    if not anim:
+        return None
+    last = {names1[b]: rot[1] for b, rot in rotations(source.read(anim)).items()}
+    leg = last.get('mesh%d' % (part + 1))
+    others = [v for k, v in last.items() if k.startswith('mesh') and k != 'mesh%d' % (part + 1)]
+    if leg is None or not others:
+        return None
+    return abs(sum(a * b for a, b in zip(leg, others[0]))) < 0.999
+
+
+def tweak_pivots(path):
+    """{weapon folder name: (pivotDistance, pivotHeight)} from the weapon .tweak files of a zip."""
+    found = {}
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not name.lower().endswith('.tweak'):
+                continue
+            distance = height = None
+            for line in archive.read(name).decode('latin1').splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[0] == 'ObjectTemplate.bipod.pivotDistance':
+                    distance = parts[1]
+                elif len(parts) == 2 and parts[0] == 'ObjectTemplate.bipod.pivotHeight':
+                    height = parts[1]
+            if distance is not None:
+                found[name.split('/')[-1][:-6].lower()] = (distance, height)
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('source', help="mod folder (with Objects_client.zip), the zip, or an "
                                        "unpacked copy of it")
+    parser.add_argument('--tweaks', help='a server archive with the weapon .tweak files: also '
+                                         'prints the pivotDistance / pivotHeight lines found there')
     parser.add_argument('--all', action='store_true', help='also list parts that are no bipod')
     args = parser.parse_args()
     source = Source(args.source)
@@ -188,10 +224,13 @@ def main():
     if skeleton not in source.names:
         sys.exit('%s not found in %s' % (skeleton, args.source))
     names = bone_names(source.read(skeleton))
+    names1 = bone_names(source.read('soldiers/common/animations/1p_setup.ske'))
+    pivots = tweak_pivots(args.tweaks) if args.tweaks else {}
     folders = sorted({'/'.join(n.split('/')[:3]) for n in source.names
                       if n.startswith('weapons/handheld/') and n.count('/') > 3})
-    print('%-22s %-7s %15s %15s %6s %6s' % ('weapon', 'verdict', 'gunFootForward', 'gunFootDown',
-                                            'leg', 'width'))
+    print('%-22s %-7s %15s %15s %6s %6s %8s %s' % ('weapon', 'verdict', 'gunFootForward',
+                                                  'gunFootDown', 'leg', 'width', '1p legs',
+                                                  'pivotDistance/Height (tweak)'))
     for folder in folders:
         try:
             found = measure(source, names, folder)
@@ -200,15 +239,19 @@ def main():
             continue
         if not found:
             continue
-        _, (foot_z, foot_y), (_, top_y), width = found
+        part, (foot_z, foot_y), (_, top_y), width = found
         leg = top_y - foot_y
         verdict = 'no'
         if foot_z > 0.1 and leg >= 0.1:
             verdict = 'bipod' if leg >= 0.2 else 'check'
         if verdict == 'no' and not args.all:
             continue
-        print('%-22s %-7s %15.2f %15.2f %6.2f %6.2f'
-              % (folder.split('/')[2], verdict, foot_z, -foot_y, leg, width))
+        opened = first_person_legs(source, names1, folder, part)
+        pivot = pivots.get(folder.split('/')[2])
+        print('%-22s %-7s %15.2f %15.2f %6.2f %6.2f %8s %s'
+              % (folder.split('/')[2], verdict, foot_z, -foot_y, leg, width,
+                 {None: '?', True: 'open', False: 'folded'}[opened],
+                 '%s / %s' % pivot if pivot else '-'))
 
 
 if __name__ == '__main__':
