@@ -1187,6 +1187,11 @@ void Device::dumpFrameIfAsked()
                     if (flash >= 150) for (const std::string& line : diagDraws(1)) std::fprintf(stderr, "[blackwatch draw %llu] %s\n", n - 1, line.c_str());
                 }
             }
+            {   // [TEMP] BF2_DX_DRAWFRAME=<n>: every draw line of frame n-1 (needs BF2_DX_BLACKWATCH=1), to find which draws a picture fault comes from
+                static const unsigned long long want = [] { const char* t = std::getenv("BF2_DX_DRAWFRAME"); return t ? std::strtoull(t, nullptr, 10) : 0ull; }();
+                if (want && n == want)
+                    for (size_t i = 0; i < diagDraws(1).size(); ++i) std::fprintf(stderr, "[drawframe %llu #%zu] %s\n", n - 1, i, diagDraws(1)[i].c_str());
+            }
             diagDraws(1).swap(diagDraws(0));
             diagDraws(0).clear();
             small2.swap(small1);

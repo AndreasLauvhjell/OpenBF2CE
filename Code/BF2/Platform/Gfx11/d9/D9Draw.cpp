@@ -858,6 +858,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const uint8_t* pc = linked->usesDeviceRegisters ? reinterpret_cast<const uint8_t*>(state.pixelF) : (ps->effectConstants ? ps->constants.data() : reinterpret_cast<const uint8_t*>(state.pixelF));
         const size_t pn = linked->usesDeviceRegisters ? 8 * 16 : (ps->effectConstants ? ps->constants.size() : std::min<size_t>(linked->constantSize, sizeof state.pixelF));
         line += " tech=" + diagTechnique();
+        { std::string d = " decl="; for (const auto& e : declaration->elements) d += std::to_string(e.Type) + "/" + std::to_string(e.Usage) + "/" + std::to_string(e.UsageIndex) + " "; line += d; }
         {   // [TEMP] BF2_DX_CONSTDUMP=<technique substring>: all constants of the first 4 draws of each matching technique
             static const char* const want = std::getenv("BF2_DX_CONSTDUMP");
             static std::map<std::string, int> shown;
