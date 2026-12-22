@@ -36,10 +36,6 @@
 #include "Ref2System.h"
 #include "../Core/Debug.h"
 #include "../Core/StringUtil.h"
-#if __has_include("../Core/TempLog.h")
-#include "../Core/TempLog.h"  // [TEMP] openbf2.debug.log switch
-#endif
-#include <cstdio>
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../External/BFMeme/Function.h"
@@ -2831,24 +2827,6 @@ void Bf2HudBuilder::coverWidescreenCanvas()
 {
     const bool wider = hudAnchorMarginX() > 0.0f;
     const bool taller = hudAnchorMarginY() > 0.0f;
-    {
-        // [TEMP] [CHOSEN, not recovered] commander bars: the canvas they are placed on, once per
-        // HUD build. [RETIRE-WHEN: commander-bars-verified] never committed upstream.
-#if __has_include("../Core/TempLog.h")
-        const bool enabled = ::dice::hfe::templog::enabled();
-#else
-        const bool enabled = true;
-#endif
-        if (enabled) {
-            const float perUnit = menu::Ref2System::hudCanvasPixelsPerUnit();
-            std::fprintf(stderr, "[TEMP cmdbars] canvas %.0fx%.0f units, %.3f px/unit, margin "
-                         "%.1f / %.1f, side bars %d, top/bottom bars %d, top bar ends at y %.1f px\n",
-                         menu::Ref2System::hudCanvasWidth(), menu::Ref2System::hudCanvasHeight(),
-                         perUnit, hudAnchorMarginX(), hudAnchorMarginY(), wider ? 1 : 0,
-                         taller ? 1 : 0, taller ? (hudAnchorMarginY() + 1.0f) * perUnit : 0.0f);
-            std::fflush(stderr);
-        }
-    }
     if (!m_system || (!wider && !taller)) return;
     const int width = static_cast<int>(hudRefW()), height = static_cast<int>(hudRefH());
     const int reach = 4000;  // HUD units past each side of the block
