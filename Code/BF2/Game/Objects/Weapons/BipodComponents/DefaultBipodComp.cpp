@@ -1555,7 +1555,7 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
                 const Vec3 held = soldier ? toLocal(soldier->getAbsoluteTransformation(), m_anchorWorld)
                                           : m_anchorEye;
                 footBase = held;
-                const float limit = 0.15f;
+                const float limit = kSillUp + 0.05f;       // a stand/crouch camera ease is 0.3 m
                 m_eyeShift = makeVec(
                     m_eyeShift.x + clampTo(held.x - here.x, -limit, limit),
                     m_eyeShift.y + clampTo(held.y - here.y, -limit, limit),
