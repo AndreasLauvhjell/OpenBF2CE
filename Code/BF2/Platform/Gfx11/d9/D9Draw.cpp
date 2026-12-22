@@ -672,6 +672,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         ~Done() { p.prepare += perfNow() - t; }
     } done{ perf, started };
     if (!declaration || !targets_[0].image) { ++perf.dropTarget; return false; }
+    if (msaaMismatch("draw")) { ++perf.dropTarget; return false; }
     const DWORD (&rs)[256] = state.render;
 
     VertexShader* vs = state.vertexShader;

@@ -994,9 +994,32 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
     resetEmittedTextures();   // a pass clears the texture bindings
 }
 
+// [CHOSEN, not recovered] Direct3D 9 requires the colour targets and the depth-stencil surface to have the same multisample type; a draw or clear with a
+// mismatch is refused (D3DERR_INVALIDCALL, nothing is drawn). The layer used to pass the mismatch on to the backend (a 1-sample full-screen pass such as the
+// gas mask with a multisampled depth buffer still bound). BF2_DX_MSAAMISMATCH=pass restores that. Logged: first 8, then a count per perf line.
+bool Device::msaaMismatch(const char* what)
+{
+    if (!depth_.image || !depth_.image->texture) return false;
+    const uint32_t depthSamples = depth_.image->texture->samples;
+    bool mismatch = false;
+    uint32_t colour = 1;
+    for (const Target& t : targets_) {
+        if (!t.image || !t.image->texture) continue;
+        if (t.image->texture->samples != depthSamples) { mismatch = true; colour = t.image->texture->samples; break; }
+    }
+    if (!mismatch) return false;
+    static const bool pass = [] { const char* v = std::getenv("BF2_DX_MSAAMISMATCH"); return v && !std::strcmp(v, "pass"); }();
+    if (pass) return false;
+    static std::atomic<unsigned> logged{ 0 };
+    if (logged.fetch_add(1) < 8)
+        log("MSAA mismatch: %s refused, colour target %u samples, depth buffer %u samples (as Direct3D 9; BF2_DX_MSAAMISMATCH=pass keeps it)", what, colour, depthSamples);
+    return true;
+}
+
 HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
     D9_DEVICE_LOCK();
+    if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && msaaMismatch("Clear")) return D3DERR_INVALIDCALL;   // a colour-only clear does not touch the depth buffer
     const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
                             (color >> 24) / 255.0f };
     // D3D9 rejects the whole clear when it names a buffer that is not there

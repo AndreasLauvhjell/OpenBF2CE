@@ -355,6 +355,7 @@ private:
     void setTarget(Target& target, IDirect3DSurface9* surface);
     void defaults();
     bool prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf);
+    bool msaaMismatch(const char* what);   // a colour target and the depth buffer with different sample counts (D3D9 refuses the draw/clear)
     VertexDeclaration* declarationForFvf(DWORD fvf);
     bf2rhi::SamplerRef samplerFor(const DWORD (&s)[14]);
     PixelShader::Linked* linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
