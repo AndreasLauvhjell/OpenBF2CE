@@ -5,7 +5,7 @@ Inspired by Codename Eagle, I decided to call this repo (BF2)CE.
 "Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements". The abbreviation can mean what you want it to be. 
 
 It is just a collection of stuff that I am dabbling with when it comes to the OpenBF2 project. Some fixes, some enhancements, some expansions. 
-Main branch is the original OpenBF2 project. BF2CE is built on the BF2CE base (`bf2cebase` 226556f65: multithreading, tick rate up to 480 Hz, hit registration and more, on kr4uzi's fork at `f8cd6928e`). The base has its own feature table with a page and a tutorial for every feature: see [docs/bf2ce/README.md](docs/bf2ce/README.md). Where BF2CE and the base overlap, the base version is used.
+Main branch is the original OpenBF2 project. BF2CE is built on the BF2CE base (`bf2cebase` 226556f65: multithreading, tick rate up to 480 Hz, hit registration and more, on kr4uzi's fork at `f8cd6928e`). The base has its own feature table with a page and a tutorial for every feature: see [docs/bf2ce/README.md](docs/bf2ce/README.md) (including [Use BF2CE in another mod](docs/bf2ce/README.md#use-bf2ce-in-another-mod)). Where BF2CE and the base overlap, the base version is used.
 BF2CE is the branch I use to create my own version of BF2 I want and has most of the individual branches that also lie here.
 The individual branches are fixes and features that I've made that lies individually so anyone can pick and choose if they want to adopt them. They have some prefixes, like
 - retail-friendly = signifies that it's compatible with vanilla BF2 and can be used to play on retail servers or create OpenBF2 servers that accepts retail clients
