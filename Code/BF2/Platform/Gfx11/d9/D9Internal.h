@@ -6,6 +6,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <string>
@@ -24,8 +25,38 @@ void log(const char* format, ...);
 
 // D3DCREATE_MULTITHREADED semantics: one lock per process for every device and resource call. With openbf2.mt.render above 2 the draw
 // runs on the render thread while the game thread creates and locks resources, and the layer's command list is not thread safe.
-std::recursive_mutex& deviceMutex();
-#define D9_DEVICE_LOCK() std::lock_guard<std::recursive_mutex> d9DeviceLock_(::bf2d9::deviceMutex())
+// [CHOSEN, not recovered] The lock is taken ~60-100 times per draw (every state setter). The owner thread's repeat calls cost one thread-id
+// compare; the first call of a thread takes a plain (non-recursive) mutex. BF2_DX_OLDLOCK=1 uses the std::recursive_mutex as before.
+class DeviceLock {
+public:
+    DeviceLock();
+    void lock()
+    {
+        if (legacy_) { old_.lock(); return; }
+        const DWORD me = GetCurrentThreadId();
+        if (owner_.load(std::memory_order_relaxed) == me) { ++depth_; return; }   // only this thread can have stored its own id
+        gate_.lock();
+        owner_.store(me, std::memory_order_relaxed);
+        depth_ = 1;
+        ++takes_;
+    }
+    void unlock()
+    {
+        if (legacy_) { old_.unlock(); return; }
+        if (--depth_ == 0) { owner_.store(0, std::memory_order_relaxed); gate_.unlock(); }
+    }
+    // calls by the owner thread and first takes since the last call (for the perf line)
+    unsigned long long takes() const { return takes_; }
+private:
+    bool legacy_;
+    std::atomic<DWORD> owner_{ 0 };
+    unsigned depth_ = 0;
+    unsigned long long takes_ = 0;
+    std::mutex gate_;
+    std::recursive_mutex old_;
+};
+DeviceLock& deviceMutex();
+#define D9_DEVICE_LOCK() std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
 struct PerfStats {

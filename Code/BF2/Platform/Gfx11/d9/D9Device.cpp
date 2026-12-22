@@ -19,7 +19,8 @@
 
 namespace bf2d9 {
 
-std::recursive_mutex& deviceMutex() { static std::recursive_mutex m; return m; }
+DeviceLock::DeviceLock() : legacy_(std::getenv("BF2_DX_OLDLOCK") != nullptr) {}
+DeviceLock& deviceMutex() { static DeviceLock m; return m; }
 
 #include "D9CapsData.inc"
 
