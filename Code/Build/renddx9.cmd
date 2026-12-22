@@ -359,6 +359,15 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d12\RhiD3D12.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm6Compiler.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9LightList.cpp" ^
+ "%BF2%\Geom\ManyLightsFeed.cpp" ^
+ "%BF2%\Geom\EffectFlashLights.cpp" ^
+ "%BF2%\Geom\HeatHazeSources.cpp" ^
+ "%BF2%\Geom\PimpedTextures.cpp" ^
+ "%BF2%\Geom\PimpedShaderRedirect.cpp" ^
+ "%BF2%\Geom\PimpedWaterDefines.cpp" ^
+ "%BF2%\Geom\Overgrowth\OvergrowthShadowReceiver.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^

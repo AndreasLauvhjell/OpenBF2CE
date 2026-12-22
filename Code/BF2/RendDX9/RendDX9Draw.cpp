@@ -10,6 +10,8 @@
 #include "../../RendDX9Abi/PluginEntry.h"    // dice::hfe::fileManager (dword_10244AC4)
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "RendDX9Base.h"
+#include "../Geom/PimpedTextures.h"   // dx12-pimped
+#include "../RendMisc/IRenderView.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 #if defined(BF2_LINUX_CLIENT)
@@ -388,6 +390,13 @@ bool rendererBeginScene(const unsigned int* clearRgb, bool doClear)
     }
 
     b->inScene = 1;                                              // +0x100
+    {   // dx12-pimped: extra effect textures of this view, set on the draw thread (see Geom/PimpedTextures.h).
+        // The device viewport is not reliable here (the render view sets it later), so the size comes from the render view the feed also reads.
+        unsigned w = 0, h = 0;
+        if (IRenderView* const view = rendererGetRenderView())
+            if (const float* const port = view->getViewport()) { w = static_cast<unsigned>(port[2]); h = static_cast<unsigned>(port[3]); }
+        ::dice::hfe::geom::pimpedTexturesBeginView(w, h);
+    }
     return true;
 }
 

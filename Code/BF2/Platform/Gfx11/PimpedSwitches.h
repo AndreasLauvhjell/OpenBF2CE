@@ -1,0 +1,84 @@
+// [CHOSEN, not recovered] "Pimped" renderer switches (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED.
+// Every new look sits behind one of these. All default to OFF, so the D3D9 look stays 1:1.
+// Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
+// BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
+// DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+#pragma once
+#include <atomic>
+#include <cstdlib>
+
+namespace bf2gfx11 {
+namespace pimped {
+
+struct Switches {
+    Switches();
+    std::atomic<int> manyLights{0};        // more than 6 dynamic lights (tiled forward path)
+    std::atomic<int> shadowTerrain{0};     // sun shadow map on terrain receivers
+    std::atomic<int> shadowOvergrowth{0};  // ... on overgrowth (trees)
+    std::atomic<int> shadowUndergrowth{0}; // ... on undergrowth (grass, bushes)
+    std::atomic<int> sm6{0};               // DXC / shader model 6 compile path (D3D12 only)
+    std::atomic<int> hdr{0};               // float scene targets + tone mapping
+    std::atomic<int> dof{0};               // depth of field (needs depth as texture)
+    std::atomic<int> softParticles{0};     // particles fade near opaque depth
+    std::atomic<int> ssao{0};              // screen space ambient occlusion
+    std::atomic<int> water{0};             // master for the pimped water file (reserved; the Real-water thread reads it for the redirect order)
+    std::atomic<int> waterFresnel{0};      // water: Schlick Fresnel mix (compile define OBF2_WATER_FRESNEL)
+    std::atomic<int> waterGlitter{0};      // water: sun glitter on a two-scale normal (OBF2_WATER_GLITTER)
+    std::atomic<int> waterDepthColor{0};   // water: shallow to deep colour (OBF2_WATER_DEPTHCOLOR; disabled in the vanilla water form)
+    std::atomic<int> heatHaze{0};          // local heat haze (post pass over a scene copy)
+    std::atomic<int> heatHazeBarrel{0};    // ... on hot weapon barrels (weak)
+    std::atomic<int> heatHazeScreen{0};    // ... screen-wide desert haze (needs depth as texture: WAITING)
+    std::atomic<int> postPolish{0};        // final polish pass over a scene copy: mild sharpen + dither (no depth, no float target needed)
+    std::atomic<int> effectLights{0};      // flash lights for explosions (many-lights path)
+    std::atomic<int> lightFalloff{0};      // smooth inverse-square falloff in the many-lights shader
+    std::atomic<int> effectLightGlow{0};   // glow sprite at flash lights (WAITING)
+    std::atomic<int> lightLimit{256};      // many lights: most lights the feed publishes (tier: 2015 = 16, 2020 = 32, 2026 = 64 or more; 256 = no limit, old order)
+    std::atomic<int> lightFadeMeters{0};   // many lights: lights fade out between 75 % and 100 % of this distance from the camera (0 = no distance fade)
+    std::atomic<int> bloom{0};             // soft bloom in one post pass over a scene copy (tier 2015 and up, no float target needed)
+    std::atomic<int> shockwave{0};         // explosion shock wave ring (post pass, tier 2020 and up)
+};
+
+inline int envFlag(const char* name) {
+    const char* v = std::getenv(name);
+    return (v && v[0] && v[0] != '0') ? 1 : 0;
+}
+
+inline int envInt(const char* name, int fallback) {
+    const char* v = std::getenv(name);
+    return (v && v[0]) ? std::atoi(v) : fallback;
+}
+
+inline Switches::Switches() {
+    manyLights = envFlag("BF2_GFX_PIMPED_MANYLIGHTS");
+    shadowTerrain = envFlag("BF2_GFX_PIMPED_SHADOWTERRAIN");
+    shadowOvergrowth = envFlag("BF2_GFX_PIMPED_SHADOWOVERGROWTH");
+    shadowUndergrowth = envFlag("BF2_GFX_PIMPED_SHADOWUNDERGROWTH");
+    sm6 = envFlag("BF2_GFX_PIMPED_SM6");
+    hdr = envFlag("BF2_GFX_PIMPED_HDR");
+    dof = envFlag("BF2_GFX_PIMPED_DOF");
+    softParticles = envFlag("BF2_GFX_PIMPED_SOFTPARTICLES");
+    ssao = envFlag("BF2_GFX_PIMPED_SSAO");
+    water = envFlag("BF2_GFX_PIMPED_WATER");
+    waterFresnel = envFlag("BF2_GFX_PIMPED_WATERFRESNEL");
+    waterGlitter = envFlag("BF2_GFX_PIMPED_WATERGLITTER");
+    waterDepthColor = envFlag("BF2_GFX_PIMPED_WATERDEPTHCOLOR");
+    heatHaze = envFlag("BF2_GFX_PIMPED_HEATHAZE");
+    heatHazeBarrel = envFlag("BF2_GFX_PIMPED_HEATHAZEBARREL");
+    heatHazeScreen = envFlag("BF2_GFX_PIMPED_HEATHAZESCREEN");
+    postPolish = envFlag("BF2_GFX_PIMPED_POSTPOLISH");
+    effectLights = envFlag("BF2_GFX_PIMPED_EFFECTLIGHTS");
+    lightFalloff = envFlag("BF2_GFX_PIMPED_LIGHTFALLOFF");
+    effectLightGlow = envFlag("BF2_GFX_PIMPED_EFFECTLIGHTGLOW");
+    lightLimit = envInt("BF2_GFX_PIMPED_LIGHTLIMIT", 256);
+    lightFadeMeters = envInt("BF2_GFX_PIMPED_LIGHTFADEMETERS", 0);
+    shockwave = envFlag("BF2_GFX_PIMPED_SHOCKWAVE");
+    bloom = envFlag("BF2_GFX_PIMPED_BLOOM");
+}
+
+inline Switches& get() {
+    static Switches s;
+    return s;
+}
+
+} // namespace pimped
+} // namespace bf2gfx11

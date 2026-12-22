@@ -18,6 +18,9 @@
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
+#include "../Geom/PimpedShaderRedirect.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Geom/PimpedTextures.h"   // dx12-pimped: attach/detach of the extra effect textures
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 
@@ -361,6 +364,7 @@ Effect::~Effect()
     m_parameters.clear();
     if (m_d3dxEffect)
     {
+        ::dice::hfe::geom::pimpedTexturesDetach(m_d3dxEffect);   // dx12-pimped
         m_d3dxEffect->Release();
         m_d3dxEffect = 0;
     }
@@ -433,6 +437,7 @@ bool Effect::bind(ID3DXEffect* d3dxEffect)
     if (m_d3dxEffect)
     {
         snapshotParameterValues();
+        ::dice::hfe::geom::pimpedTexturesDetach(m_d3dxEffect);   // dx12-pimped
         m_d3dxEffect->OnLostDevice();
         m_d3dxEffect->Release();
         m_d3dxEffect = 0;
@@ -447,6 +452,7 @@ bool Effect::bind(ID3DXEffect* d3dxEffect)
 
     d3dxEffect->AddRef();
     m_d3dxEffect = d3dxEffect;
+    ::dice::hfe::geom::pimpedTexturesAttach(m_d3dxEffect);   // dx12-pimped: keeps handles only for effects that declare OBF2*Texture
 
     // when the ShaderManager's +0xA4 byte is clear -
     // and its constructor leaves it clear - every freshly bound effect is handed the StateManager
@@ -1354,16 +1360,44 @@ void* compileEffectFromFile(const char* rawPath)
     return effect;
 }
 
+// [CHOSEN] dx12-pimped: top-level override of a vanilla effect (the tier zip carries obf2_bf2_X). Probe; no file = the stock path. DX11/DX12 only.
+static ::renddx9abi::EngineFileData readEffectSource(std::string& sourcePath)
+{
+    if (::bf2gfx11::active())
+    {
+        std::string candidate;
+        if (::dice::hfe::geom::pimpedTopLevelCandidateBoth(sourcePath, candidate))
+        {
+            ::renddx9abi::EngineFileData over = ::renddx9abi::readEngineFile(candidate.c_str());
+            if (over.ok())
+            {
+                ::renddx9abi::logf("[pimped shaders] effect %s -> %s", sourcePath.c_str(), candidate.c_str());
+                sourcePath = candidate;
+                return over;
+            }
+        }
+    }
+    return ::renddx9abi::readEngineFile(sourcePath.c_str());
+}
+
+bool effectSourceExists(const char* rawPath)
+{
+    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(effectSourcePath(rawPath).c_str());
+    const bool ok = file.ok();
+    if (ok)
+        ::renddx9abi::freeEngineFile(file);
+    return ok;
+}
+
 // PE 0x1001E010; the original member takes the error-buffer out parameter.
 static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
 {
     RD9_TRACE_AT("dice::hfe::dx9rend::compileEffectFromFile", 0, 0x00);
 
     *errors = 0;
-    const std::string sourcePath = effectSourcePath(rawPath);
+    std::string sourcePath = effectSourcePath(rawPath);
+    ::renddx9abi::EngineFileData file = readEffectSource(sourcePath);
     const char* const path = sourcePath.c_str();
-
-    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(path);
     while (!file.ok())
     {
         const std::string text = sourcePath

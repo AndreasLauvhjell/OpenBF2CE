@@ -23,6 +23,7 @@
 #include <string>
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "OverGrowthCell.h"
+#include "OvergrowthShadowReceiver.h"   // [CHOSEN] dx12-pimped: sun shadow receiver matrices
 
 #include <cfloat>
 #include <cmath>
@@ -211,6 +212,7 @@ void submitCellStream(OverGrowthCellMesh*& stream, const Mat4& world, const Vec3
     entry->objectParameters = stream->m_objectParameters;                        // entry +0x118 = stream + 0x1A4
     entry->shader = static_cast<dx9rend::Ra::RaShader*>(
         raMaterialShaderSlot(streamMaterial(stream)));                           // entry +0x138 = [stream + 0x158]
+    overgrowthApplyShadow(currentOp, world, trunk, entry->shader);   // [CHOSEN] dx12-pimped hook: does nothing while openbf2.gfx.pimped.shadowOvergrowth is 0
     // The PE inlines index 0 of sub_10041A70: the shader's own queue (+0x04) through its add slot (+0x04).
     dx9rend::renderQueueEnqueue(entry, false, false, false);
 }

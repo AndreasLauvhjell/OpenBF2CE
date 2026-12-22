@@ -4,6 +4,7 @@
 // post-processing singleton; only the bindings declared below are published.
 
 #ifdef BF2_IMAGE_RENDDX9
+#include "../Platform/Gfx11/PimpedSwitches.h"
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
@@ -1294,12 +1295,86 @@ void setDx9SkipPs1x(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
+// [CHOSEN, not recovered] dx12-pimped switches (Platform/Gfx11/PimpedSwitches.h), all default 0. Members "gfx.*" of the openbf2 object.
+bool getGfx_manyLights() { return ::bf2gfx11::pimped::get().manyLights.load() != 0; }
+void setGfx_manyLights(bool v) { ::bf2gfx11::pimped::get().manyLights.store(v ? 1 : 0); }
+bool getGfx_shadowTerrain() { return ::bf2gfx11::pimped::get().shadowTerrain.load() != 0; }
+void setGfx_shadowTerrain(bool v) { ::bf2gfx11::pimped::get().shadowTerrain.store(v ? 1 : 0); }
+bool getGfx_shadowOvergrowth() { return ::bf2gfx11::pimped::get().shadowOvergrowth.load() != 0; }
+void setGfx_shadowOvergrowth(bool v) { ::bf2gfx11::pimped::get().shadowOvergrowth.store(v ? 1 : 0); }
+bool getGfx_shadowUndergrowth() { return ::bf2gfx11::pimped::get().shadowUndergrowth.load() != 0; }
+void setGfx_shadowUndergrowth(bool v) { ::bf2gfx11::pimped::get().shadowUndergrowth.store(v ? 1 : 0); }
+bool getGfx_sm6() { return ::bf2gfx11::pimped::get().sm6.load() != 0; }
+void setGfx_sm6(bool v) { ::bf2gfx11::pimped::get().sm6.store(v ? 1 : 0); }
+bool getGfx_hdr() { return ::bf2gfx11::pimped::get().hdr.load() != 0; }
+void setGfx_hdr(bool v) { ::bf2gfx11::pimped::get().hdr.store(v ? 1 : 0); }
+bool getGfx_dof() { return ::bf2gfx11::pimped::get().dof.load() != 0; }
+void setGfx_dof(bool v) { ::bf2gfx11::pimped::get().dof.store(v ? 1 : 0); }
+bool getGfx_softParticles() { return ::bf2gfx11::pimped::get().softParticles.load() != 0; }
+void setGfx_softParticles(bool v) { ::bf2gfx11::pimped::get().softParticles.store(v ? 1 : 0); }
+bool getGfx_ssao() { return ::bf2gfx11::pimped::get().ssao.load() != 0; }
+void setGfx_ssao(bool v) { ::bf2gfx11::pimped::get().ssao.store(v ? 1 : 0); }
+bool getGfx_water() { return ::bf2gfx11::pimped::get().water.load() != 0; }
+void setGfx_water(bool v) { ::bf2gfx11::pimped::get().water.store(v ? 1 : 0); }
+bool getGfx_waterFresnel() { return ::bf2gfx11::pimped::get().waterFresnel.load() != 0; }
+void setGfx_waterFresnel(bool v) { ::bf2gfx11::pimped::get().waterFresnel.store(v ? 1 : 0); }
+bool getGfx_waterGlitter() { return ::bf2gfx11::pimped::get().waterGlitter.load() != 0; }
+void setGfx_waterGlitter(bool v) { ::bf2gfx11::pimped::get().waterGlitter.store(v ? 1 : 0); }
+bool getGfx_waterDepthColor() { return ::bf2gfx11::pimped::get().waterDepthColor.load() != 0; }
+void setGfx_waterDepthColor(bool v) { ::bf2gfx11::pimped::get().waterDepthColor.store(v ? 1 : 0); }
+bool getGfx_heatHaze() { return ::bf2gfx11::pimped::get().heatHaze.load() != 0; }
+void setGfx_heatHaze(bool v) { ::bf2gfx11::pimped::get().heatHaze.store(v ? 1 : 0); }
+bool getGfx_heatHazeBarrel() { return ::bf2gfx11::pimped::get().heatHazeBarrel.load() != 0; }
+void setGfx_heatHazeBarrel(bool v) { ::bf2gfx11::pimped::get().heatHazeBarrel.store(v ? 1 : 0); }
+bool getGfx_heatHazeScreen() { return ::bf2gfx11::pimped::get().heatHazeScreen.load() != 0; }
+void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::pimped::get().heatHazeScreen.store(v ? 1 : 0); }
+bool getGfx_postPolish() { return ::bf2gfx11::pimped::get().postPolish.load() != 0; }
+void setGfx_postPolish(bool v) { ::bf2gfx11::pimped::get().postPolish.store(v ? 1 : 0); }
+bool getGfx_effectLights() { return ::bf2gfx11::pimped::get().effectLights.load() != 0; }
+void setGfx_effectLights(bool v) { ::bf2gfx11::pimped::get().effectLights.store(v ? 1 : 0); }
+bool getGfx_lightFalloff() { return ::bf2gfx11::pimped::get().lightFalloff.load() != 0; }
+void setGfx_lightFalloff(bool v) { ::bf2gfx11::pimped::get().lightFalloff.store(v ? 1 : 0); }
+int getGfx_lightLimit() { return ::bf2gfx11::pimped::get().lightLimit.load(); }
+void setGfx_lightLimit(int v) { ::bf2gfx11::pimped::get().lightLimit.store(v < 1 ? 1 : (v > 256 ? 256 : v)); }
+int getGfx_lightFadeMeters() { return ::bf2gfx11::pimped::get().lightFadeMeters.load(); }
+void setGfx_lightFadeMeters(int v) { ::bf2gfx11::pimped::get().lightFadeMeters.store(v < 0 ? 0 : v); }
+bool getGfx_bloom() { return ::bf2gfx11::pimped::get().bloom.load() != 0; }
+void setGfx_bloom(bool v) { ::bf2gfx11::pimped::get().bloom.store(v ? 1 : 0); }
+bool getGfx_shockwave() { return ::bf2gfx11::pimped::get().shockwave.load() != 0; }
+void setGfx_shockwave(bool v) { ::bf2gfx11::pimped::get().shockwave.store(v ? 1 : 0); }
+bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
+void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
+
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.gec", bool, true, getDx9Gec(), setDx9Gec, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.legacy31", bool, true, getDx9Legacy31(), setDx9Legacy31, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.failLog", bool, true, getDx9FailLog(), setDx9FailLog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.skipPs1x", bool, true, getDx9SkipPs1x(), setDx9SkipPs1x, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.sm3", bool, true, getDx9Sm3(), setDx9Sm3, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.manyLights", bool, true, getGfx_manyLights(), setGfx_manyLights, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shadowTerrain", bool, true, getGfx_shadowTerrain(), setGfx_shadowTerrain, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shadowOvergrowth", bool, true, getGfx_shadowOvergrowth(), setGfx_shadowOvergrowth, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shadowUndergrowth", bool, true, getGfx_shadowUndergrowth(), setGfx_shadowUndergrowth, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.sm6", bool, true, getGfx_sm6(), setGfx_sm6, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.hdr", bool, true, getGfx_hdr(), setGfx_hdr, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.dof", bool, true, getGfx_dof(), setGfx_dof, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.softParticles", bool, true, getGfx_softParticles(), setGfx_softParticles, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.ssao", bool, true, getGfx_ssao(), setGfx_ssao, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.water", bool, true, getGfx_water(), setGfx_water, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterFresnel", bool, true, getGfx_waterFresnel(), setGfx_waterFresnel, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterGlitter", bool, true, getGfx_waterGlitter(), setGfx_waterGlitter, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterDepthColor", bool, true, getGfx_waterDepthColor(), setGfx_waterDepthColor, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.heatHaze", bool, true, getGfx_heatHaze(), setGfx_heatHaze, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.heatHazeBarrel", bool, true, getGfx_heatHazeBarrel(), setGfx_heatHazeBarrel, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.heatHazeScreen", bool, true, getGfx_heatHazeScreen(), setGfx_heatHazeScreen, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.postPolish", bool, true, getGfx_postPolish(), setGfx_postPolish, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.effectLights", bool, true, getGfx_effectLights(), setGfx_effectLights, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightFalloff", bool, true, getGfx_lightFalloff(), setGfx_lightFalloff, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.effectLightGlow", bool, true, getGfx_effectLightGlow(), setGfx_effectLightGlow, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightLimit", int, true, getGfx_lightLimit(), setGfx_lightLimit, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightFadeMeters", int, true, getGfx_lightFadeMeters(), setGfx_lightFadeMeters, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bloom", bool, true, getGfx_bloom(), setGfx_bloom, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shockwave", bool, true, getGfx_shockwave(), setGfx_shockwave, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

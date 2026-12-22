@@ -115,6 +115,7 @@
 #include "../Core/Mt/RenderThread.h"         // openbf2.mt.render
 #include "../Core/Mt/MtSwitches.h"
 #include "../Core/PerfCache.h"
+#include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-pimped
 
 namespace dice {
 namespace hfe {
@@ -2650,6 +2651,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         if (geom::g_LightManager && !g_ringUpdateDone)
         {
             geom::g_LightManager->update(time);
+            geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-pimped: this frame's visible lights and camera
         }
         if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
         {
@@ -3637,7 +3639,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             // Only the light list is needed by the object pass. The rest follows behind the gate, below.
             if (geom::g_LightManager)
+            {
                 geom::g_LightManager->update(time);
+                geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
+            }
         }
         else if (ringUpdateOn)
         {
@@ -3646,7 +3651,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 skyDome()->update(timeF);
             }
             if (geom::g_LightManager)
+            {
                 geom::g_LightManager->update(time);
+                geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
+            }
             if (geom::g_DecalManager)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
             g_ringUpdateDone = true;
@@ -6517,7 +6525,10 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
         static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
 
     if (geom::g_LightManager)
+    {
         geom::g_LightManager->update(time);                                       // +0x10
+        geom::manyLightsFrame();                                                  // [CHOSEN, not recovered] dx12-pimped
+    }
 
     if (geom::g_SkyDome && flags->skyDome)
         skyDomeUpdate(geom::g_SkyDome, timeF);                                    // +0x10

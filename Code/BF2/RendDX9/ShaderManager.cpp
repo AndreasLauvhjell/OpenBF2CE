@@ -24,6 +24,8 @@
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 #include "../Core/SettingsRepostitory.h"
+#include "../Geom/PimpedShaderRedirect.h"   // dx12-pimped include redirect
+#include "../Platform/Gfx11/Switch.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -484,6 +486,13 @@ void updateShaderDefines(void* shaderManager, void* base)
         pushDefine(sm, "1");
     }
 
+    // [CHOSEN, not recovered] dx12-pimped: tells the overrides in a tier zip that they compile as shader model 5. Stock shaders do not test it.
+    if (::bf2gfx11::active())
+    {
+        pushDefine(sm, "OBF2_SM5");
+        pushDefine(sm, "1");
+    }
+
     const unsigned int count = static_cast<unsigned int>(sm->defines.size());
     ::renddx9abi::logf("ShaderManager::updateShaderDefines: %u entries (%u pairs) - NVIDIA=%d "
                        "ATI=%d SM30=%d IS_NV4X=%d PS2_EXT=%s filterQuality=%d terrain=%d",
@@ -566,6 +575,20 @@ long smReadInclude(const char* fileName, const void** outData, unsigned int* out
     // sub_10029D00 - already under "mods/" stays; anything else gets the active mod's prefix.
     if (g_Renderer)
         rendererPatchModPath(path);
+
+    // [CHOSEN, not recovered] dx12-pimped: a mounted tier zip may carry obf2_bf2_X / obf2_xpack_X for X in the redirect table. No such file = stock path.
+    // The caller (preparedIncludeHandler) still sees the asked name, so the terrain height fix runs on the override text too.
+    std::string candidate;
+    if (::bf2gfx11::active() && ::dice::hfe::geom::pimpedShaderCandidate(fileName, candidate))
+    {
+        std::string candidatePath = stripShaderModPath(candidate.c_str());
+        if (g_Renderer)
+            rendererPatchModPath(candidatePath);
+        const bool found = ::dice::hfe::geom::pimpedFileExists(candidatePath);
+        ::dice::hfe::geom::pimpedLogRedirect("shader manager", fileName, candidatePath, found);
+        if (found)
+            path = candidatePath;
+    }
 
     const renddx9abi::HostString hostPath = renddx9abi::makeHostString(path);
     renddx9abi::HostStream* const stream = ::dice::hfe::fileManager->open(

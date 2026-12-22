@@ -1,0 +1,232 @@
+// [CHOSEN, not recovered] See EffectFlashLights.h. UNCOMPILED, UNTESTED.
+#ifdef BF2_IMAGE_RENDDX9
+#include "EffectFlashLights.h"
+#include "HeatHazeSources.h"
+#include "../Core/PimpedFxEvents.h"
+#include "../Platform/Gfx11/PimpedSwitches.h"
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+
+namespace dice { namespace hfe { namespace geom {
+
+namespace {
+
+// One kind of flash. `name` is the exact effect (EffectBundle template) name in lower case, or a prefix when it ends with '*'. The names come from the
+// game's own Effects .con files (bf2 objects: e_exp_*, e_vexp_*, e_muzz_*), listed in note 08. The first match wins. Numbers are [CHOSEN] guesses, tuned later.
+struct FlashKind {
+    const char* name;
+    float peak;       // intensity multiplier of `color` at the peak
+    float range;      // metres, reach of the light (the many-lights path has no 100 m cap)
+    float tau;        // seconds, decay time constant
+    float duration;   // seconds, hard end
+    float hot[3];     // colour at the peak (linear)
+    float cool[3];    // colour late in the decay
+    float hazeRadius; // metres, 0 = no heat haze with this flash
+    float hazeStrength;
+    float hazeSeconds;
+};
+const FlashKind kKinds[] = {
+    // explosions (e_exp_*): size from the name
+    { "e_exp_xlarge",   9.0f, 45.0f, 0.28f, 1.4f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.38f, 0.10f}, 14.0f, 0.8f, 3.0f },
+    { "e_exp_large",    7.0f, 32.0f, 0.22f, 1.1f, {1.00f, 0.83f, 0.56f}, {1.00f, 0.38f, 0.10f}, 10.0f, 0.7f, 2.5f },
+    { "e_exp_fuel",     7.0f, 36.0f, 0.45f, 2.0f, {1.00f, 0.74f, 0.40f}, {1.00f, 0.30f, 0.06f}, 12.0f, 0.9f, 4.0f },
+    { "e_exp_medium",   6.0f, 24.0f, 0.18f, 0.9f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  6.0f, 0.6f, 2.0f },
+    { "e_exp_small",    4.5f, 15.0f, 0.14f, 0.7f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  3.0f, 0.5f, 1.5f },
+    { "e_exp_air",      6.0f, 26.0f, 0.18f, 0.9f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_aa_large", 5.0f, 22.0f, 0.12f, 0.6f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_aa_small", 3.5f, 14.0f, 0.10f, 0.5f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_claymore", 5.0f, 18.0f, 0.10f, 0.5f, {1.00f, 0.84f, 0.60f}, {1.00f, 0.40f, 0.12f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_mineexp",  5.0f, 18.0f, 0.12f, 0.6f, {1.00f, 0.84f, 0.60f}, {1.00f, 0.40f, 0.12f},  3.0f, 0.4f, 1.0f },
+    { "e_exp_grenade",  5.0f, 18.0f, 0.12f, 0.6f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  3.0f, 0.4f, 1.0f },
+    { "e_exp_flashbang",8.0f, 30.0f, 0.08f, 0.35f, {0.85f, 0.92f, 1.00f}, {0.60f, 0.70f, 1.00f}, 0.0f, 0.0f, 0.0f },
+    // vehicle explosions
+    { "e_vexp_*",       7.0f, 30.0f, 0.22f, 1.1f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.36f, 0.09f},  8.0f, 0.7f, 2.5f },
+    // heavy muzzle flashes (small arms are left out on purpose: dozens per second, little gain)
+    { "e_muzz_tank",    5.0f, 16.0f, 0.04f, 0.15f, {1.00f, 0.86f, 0.62f}, {1.00f, 0.50f, 0.20f}, 0.0f, 0.0f, 0.0f },
+    { "e_muzz_artillery",6.0f,20.0f, 0.05f, 0.2f, {1.00f, 0.86f, 0.62f}, {1.00f, 0.50f, 0.20f},  0.0f, 0.0f, 0.0f },
+    { "e_muzz_rocketpod",4.0f,14.0f, 0.04f, 0.15f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.45f, 0.15f}, 0.0f, 0.0f, 0.0f },
+    { "e_muzz_tow",     3.5f, 12.0f, 0.04f, 0.15f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.45f, 0.15f},  0.0f, 0.0f, 0.0f },
+    { "e_muzz_eryx",    3.5f, 12.0f, 0.04f, 0.15f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.45f, 0.15f},  0.0f, 0.0f, 0.0f },
+    { "e_muzz_predator",3.5f, 12.0f, 0.04f, 0.15f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.45f, 0.15f},  0.0f, 0.0f, 0.0f },
+};
+
+struct Flash { const FlashKind* kind; float pos[3]; double start; };
+
+// Lights that stay on until the bundle stops (fires). [CHOSEN] numbers.
+struct Fire { unsigned long long key; float pos[3]; double start; double stopAt; };   // stopAt < 0: still burning
+std::vector<Fire> g_fires;
+const size_t kMaxFires = 16;
+bool isFireName(const std::string& n)
+{
+    return (n.compare(0, 7, "e_samb_") == 0 || n.compare(0, 9, "e_dstate_") == 0) && n.find("fire") != std::string::npos;
+}
+
+std::mutex g_lock;
+std::vector<Flash> g_flashes;
+const size_t kMaxFlashes = 48;
+
+double nowSeconds()
+{
+    using clock = std::chrono::steady_clock;
+    return std::chrono::duration<double>(clock::now().time_since_epoch()).count();
+}
+
+std::string lower(std::string s)
+{
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+} // namespace
+
+void effectFlashLightsStart(const std::string& effectName, float x, float y, float z)
+{
+    const auto& sw = ::bf2gfx11::pimped::get();
+    if (!sw.effectLights.load(std::memory_order_relaxed) && !sw.heatHaze.load(std::memory_order_relaxed) && !sw.shockwave.load(std::memory_order_relaxed))
+        return;
+    const std::string name = lower(effectName);
+    for (const FlashKind& k : kKinds) {
+        const size_t n = std::strlen(k.name);
+        const bool prefix = n && k.name[n - 1] == '*';
+        if (prefix ? name.compare(0, n - 1, k.name, n - 1) != 0 : name != k.name) continue;
+        const double now = nowSeconds();
+        {
+            std::lock_guard<std::mutex> guard(g_lock);
+            // The same bundle can report twice (restart, message plus update): ignore an equal kind within 0.15 s and 1.5 m.
+            for (const Flash& o : g_flashes) {
+                const float dx = o.pos[0] - x, dy = o.pos[1] - y, dz = o.pos[2] - z;
+                if (o.kind == &k && now - o.start < 0.15 && dx * dx + dy * dy + dz * dz < 2.25f) return;
+            }
+            if (g_flashes.size() >= kMaxFlashes)
+                g_flashes.erase(g_flashes.begin());           // oldest goes first
+            Flash f; f.kind = &k; f.pos[0] = x; f.pos[1] = y; f.pos[2] = z; f.start = now;
+            g_flashes.push_back(f);   // also with the lights off: the test above needs it for haze and shock wave (only Collect turns it into a light)
+        }
+        if (k.hazeRadius > 0.0f)
+            heatHazeAddSource(x, y + 1.0f, z, k.hazeRadius, k.hazeStrength, k.hazeSeconds);   // no-op while openbf2.gfx.pimped.heatHaze is off
+        // Shock wave only for big explosions (haze radius 8 m or more: xlarge, large, fuel, vehicle explosions). [CHOSEN] reach 4x the haze radius, 70 m/s, strength 0.5..0.8.
+        if (k.hazeRadius >= 8.0f)
+            shockwaveAddSource(x, y + 0.5f, z, 4.0f * k.hazeRadius, 70.0f, std::min(0.8f, 0.3f + k.hazeRadius * 0.035f));   // no-op while openbf2.gfx.pimped.shockwave is off
+        return;
+    }
+}
+
+void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long long key, float x, float y, float z)
+{
+    const std::string name = lower(effectName);
+    if (!isFireName(name))
+    {
+        effectFlashLightsStart(effectName, x, y, z);   // one-shot flashes and haze: its own switch checks
+        return;
+    }
+    if (!::bf2gfx11::pimped::get().effectLights.load(std::memory_order_relaxed))
+        return;
+    std::lock_guard<std::mutex> guard(g_lock);
+    for (Fire& f : g_fires)
+        if (f.key == key) { f.stopAt = -1.0; return; }   // restart of the same bundle: keep burning
+    if (g_fires.size() >= kMaxFires)
+        g_fires.erase(g_fires.begin());
+    Fire f; f.key = key; f.pos[0] = x; f.pos[1] = y; f.pos[2] = z; f.start = nowSeconds(); f.stopAt = -1.0;
+    g_fires.push_back(f);
+}
+
+void effectFlashLightsStop(unsigned long long key)
+{
+    std::lock_guard<std::mutex> guard(g_lock);
+    for (Fire& f : g_fires)
+        if (f.key == key && f.stopAt < 0.0) f.stopAt = nowSeconds();
+}
+
+void effectFlashLightsMove(unsigned long long key, float x, float y, float z)
+{
+    std::lock_guard<std::mutex> guard(g_lock);
+    for (Fire& f : g_fires)
+        if (f.key == key) { f.pos[0] = x; f.pos[1] = y; f.pos[2] = z; return; }
+}
+
+void effectFlashLightsPumpEvents()
+{
+    namespace P = ::dice::hfe::pimpedfx;
+    const auto& sw = ::bf2gfx11::pimped::get();
+    const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed);
+    P::want(wanted);
+    static bool wasWanted = false;
+    if (!wanted && !wasWanted) return;      // nothing was pushed: no lock while every switch is off
+    wasWanted = wanted;                     // the first frame after "off" still empties the ring
+    P::Event e;
+    while (P::pop(e))
+    {
+        if (e.kind == 1) effectFlashLightsStop(e.key);
+        else effectFlashLightsStartKeyed(e.name, e.key, e.pos[0], e.pos[1], e.pos[2]);
+    }
+    // Starts first, then the positions of the fires (one slot per fire, so at most one position per fire per frame).
+    P::drainMoves([](unsigned long long key, float x, float y, float z) { effectFlashLightsMove(key, x, y, z); });
+    static bool reported = false;
+    if (!reported && P::ring().dropped.load(std::memory_order_relaxed) > 0)
+    {
+        reported = true;
+        std::fprintf(stderr, "[pimped fx] event ring overflowed %u time(s): start/stop events were dropped (logged once)\n", P::ring().dropped.load(std::memory_order_relaxed));
+    }
+}
+
+void effectFlashLightsCollect(std::vector<FlashItem>& out)
+{
+    if (!::bf2gfx11::pimped::get().effectLights.load(std::memory_order_relaxed))
+        return;
+    const double now = nowSeconds();
+    std::lock_guard<std::mutex> guard(g_lock);
+    for (size_t i = 0; i < g_flashes.size();) {
+        const Flash& f = g_flashes[i];
+        const float t = static_cast<float>(now - f.start);
+        if (t >= f.kind->duration) { g_flashes.erase(g_flashes.begin() + i); continue; }
+        ++i;
+        // Two-frame style ramp (0.03 s) so the light does not pop, then exponential decay.
+        const float ramp = std::min(1.0f, t / 0.03f);
+        const float decay = std::exp(-t / f.kind->tau);
+        const float level = f.kind->peak * ramp * decay;
+        // Colour moves from the hot to the cool colour as the flash dies (1 at the peak, 0 late).
+        const float heat = std::min(1.0f, decay * 1.25f);
+        FlashItem item;
+        std::memset(&item, 0, sizeof(item));
+        for (int c = 0; c < 3; ++c) {
+            item.light.position[c] = f.pos[c];
+            item.light.color[c] = (f.kind->cool[c] + (f.kind->hot[c] - f.kind->cool[c]) * heat) * level;
+        }
+        item.light.invRangeSq = 1.0f / (f.kind->range * f.kind->range);   // point light: spotScale 0 from the memset
+        item.range = f.kind->range;
+        item.importance = (item.light.color[0] + item.light.color[1] + item.light.color[2]) * f.kind->range * f.kind->range;
+        out.push_back(item);
+    }
+    // Fires: warm orange, fade in 0.5 s, fade out 0.4 s after the stop event, slow flicker from two sines (phase from the key, so two fires do not pulse together).
+    for (size_t i = 0; i < g_fires.size();) {
+        const Fire& f = g_fires[i];
+        const double age = now - f.start;
+        const double sinceStop = f.stopAt >= 0.0 ? now - f.stopAt : -1.0;
+        if (sinceStop > 0.4 || age > 600.0) { g_fires.erase(g_fires.begin() + i); continue; }
+        ++i;
+        const float phase = float(f.key % 1000ull) * 0.00628f;
+        const float t = float(age);
+        const float flicker = 1.0f + 0.14f * std::sin(t * 11.0f + phase) + 0.09f * std::sin(t * 5.3f + 2.0f * phase) + 0.05f * std::sin(t * 23.0f + phase);
+        float level = 1.6f * std::min(1.0f, t / 0.5f) * flicker;
+        if (sinceStop >= 0.0) level *= float(std::max(0.0, 1.0 - sinceStop / 0.4));
+        FlashItem item;
+        std::memset(&item, 0, sizeof(item));
+        const float colour[3] = { 1.00f, 0.45f, 0.15f };
+        const float range = 12.0f;
+        for (int c = 0; c < 3; ++c) { item.light.position[c] = f.pos[c]; item.light.color[c] = colour[c] * level; }
+        item.light.position[1] += 1.0f;   // a little above the ground
+        item.light.invRangeSq = 1.0f / (range * range);
+        item.range = range;
+        item.importance = (item.light.color[0] + item.light.color[1] + item.light.color[2]) * range * range;
+        out.push_back(item);
+    }
+}
+
+} } }
+#endif

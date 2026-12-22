@@ -42,6 +42,9 @@
 #include "../Core/EventManager.h"
 #include "../Core/Mt/MtSwitches.h"          // waitForDraw
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "../Geom/HeatHazeSources.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/PimpedSwitches.h"          // dx12-pimped
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
 #include "../Menu/HudVehicleInformation.h"
@@ -1087,6 +1090,14 @@ bool postProductionFrameWorkIsActive()
         return false;
     if (o->noiseTexture || Bt<36>(o))
         return true;
+    if (::dice::hfe::geom::heatHazeActive())    // dx12-pimped: openbf2.gfx.pimped.heatHaze with at least one live source
+        return true;
+    if (::dice::hfe::geom::shockwaveActive())   // dx12-pimped: openbf2.gfx.pimped.shockwave with at least one live ring
+        return true;
+    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().postPolish.load(std::memory_order_relaxed))   // dx12-pimped: final polish pass
+        return true;
+    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped: bloom pass
+        return true;
     return o->tinnitus.state == 1
         || Bt<39>(o)
         || o->preset
@@ -1658,6 +1669,223 @@ void drawGasMask(PostProductionOwner* o)
     saved->Release();
 }
 
+// [CHOSEN, not recovered] dx12-pimped: draw one of our full-screen passes over the scene target, then give the caller its target back. Two reasons:
+//   * the copy pass restores the target of the caller. With multisampling on that is the back buffer, and postProductionFinish then draws the scene target over it;
+//   * with multisampling on the renderer's depth buffer has more samples than the scene target. D3D11 and D3D12 refuse that pair, so the depth buffer is taken
+//     away for the pass, as FSQuadDrawer::drawTexturePass does.
+void pimpedSelectScene(EngineTexture* scene)
+{
+    geom::lightManagerSetRenderTargetTexture(0, scene);
+    if (rendererPostMultisampleActive())
+        stateManagerSetDepthStencilSurface(0);
+}
+
+void pimpedRestoreTarget(IDirect3DSurface9* saved)
+{
+    stateManagerSetRenderTarget(0, saved);
+    if (rendererPostMultisampleActive())
+        stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+    if (saved)
+        saved->Release();
+}
+
+// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: a FULL-SIZE copy of the scene target for the four pimped post passes (bloom, polish, heat haze, shockwave).
+// The retail copy target +0x7B8 is a quarter-size target (RendDX9/BF2Render.cpp createRendererPathResources: +0x7A4..+0x7C8 are width/4 x height/4), so sampling
+// it with screen UVs blurred the whole picture. This texture has the size of +0x788 (viewport), is created on the draw thread on first use (only when one of
+// the four effects is on), and is released and created again when the scene target or its size changes (resolution change, render path recreated).
+// The DX layer has no automatic mip generation: the texture has one level. Falls back to the retail +0x7B8 when the full-size creation is not possible.
+// The full-size copy uses FSQuadDrawer pass 0 (point sampled, 1:1, as in the last blit to the back buffer). Pass 9 is the 4x4 scale-down filter and is right
+// only for the quarter-size fallback. Returns the copy with the scene target selected (pimpedSelectScene); the caller ends with pimpedRestoreTarget.
+EngineTexture* pimpedSceneCopy()
+{
+    static EngineTexture* copy = 0;
+    static EngineTexture* sourceSeen = 0;
+    static int widthSeen = 0, heightSeen = 0;
+    EngineTexture* const scene = target<0x788>();
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    const int width = static_cast<int>(viewport[2]);
+    const int height = static_cast<int>(viewport[3]);
+    if (!scene || width < 16 || height < 16)
+    {
+        geom::fsQuadDrawerTexturePass(9, target<0x788>(), target<0x7B8>(), false, 0);
+        pimpedSelectScene(scene);
+        return target<0x7B8>();
+    }
+    if (copy && (scene != sourceSeen || width != widthSeen || height != heightSeen))
+        textureReleaseRef(copy);   // nulls the slot
+    if (!copy)
+    {
+        const int oldManaged = textureManagerSwapManaged(0);
+        copy = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height),
+                                                                     D3DFMT_A8R8G8B8, 1, D3DUSAGE_RENDERTARGET, 0));
+        textureManagerSwapManaged(oldManaged);
+        sourceSeen = scene; widthSeen = width; heightSeen = height;
+        ::renddx9abi::logf("[pimped post] scene copy %dx%d %s", width, height, copy ? "created" : "FAILED, using the retail quarter-size copy");
+    }
+    if (!copy)
+    {
+        geom::fsQuadDrawerTexturePass(9, target<0x788>(), target<0x7B8>(), false, 0);
+        pimpedSelectScene(scene);
+        return target<0x7B8>();
+    }
+    geom::fsQuadDrawerTexturePass(0, scene, copy, false, 0);
+    pimpedSelectScene(scene);
+    return copy;
+}
+
+// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: the local heat haze pass (openbf2.gfx.pimped.heatHaze). Same steps as drawGasMask: copy the scene target
+// (pimpedSceneCopy), then draw our own full-screen effect over the scene target with the copy as its source. The effect's parameters are
+// found by semantic like the retail post effect's (TEXLAYER0 = the copy, HAZESOURCES, HAZEPARAMS). Draw thread only; the source list is a mutexed CPU list.
+void drawHeatHaze(PostProductionOwner* o)
+{
+    ::dice::hfe::geom::HazeSourceGpu sources[8];
+    const int count = ::dice::hfe::geom::heatHazeConstants(sources, 8);
+    if (count <= 0)
+        return;
+    static Effect* hazeEffect = 0;
+    static bool tried = false;
+    if (!tried)
+    {
+        tried = true;
+        if (effectSourceExists("shaders/openbf2_heathaze.fx"))   // a missing file would open the retail "not found" retry dialog
+            hazeEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_heathaze"));
+    }
+    if (!hazeEffect)
+        return;     // the tier zip does not ship the effect (2005/2010), nothing to draw
+    float packed[8 * 4] = {};
+    for (int i = 0; i < count; ++i)
+    {
+        packed[i * 4 + 0] = sources[i].x; packed[i * 4 + 1] = sources[i].y;
+        packed[i * 4 + 2] = sources[i].radius; packed[i * 4 + 3] = sources[i].strength;
+    }
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    const float params[4] = { static_cast<float>(drawOwnerTime(o)), 1.0f / viewport[2], 1.0f / viewport[3], viewport[2] / viewport[3] };
+    IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
+    saved->AddRef();
+    stateManagerPush();
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    effectSetTechniqueByName(hazeEffect, std::string("OpenBF2HeatHaze"));
+    effectBegin(hazeEffect);
+    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
+    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("HAZESOURCES"))->setValue(packed, 0);
+    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("HAZEPARAMS"))->setValue(params, 0);
+    effectBeginPass(hazeEffect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(hazeEffect);
+    stateManagerPop();
+    pimpedRestoreTarget(saved);
+}
+
+// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: explosion shock wave (openbf2.gfx.pimped.shockwave). Same steps as drawHeatHaze with its own effect
+// (tier 2020+ zip; missing = no pass). Parameters by semantic: TEXLAYER0, SHOCKRINGS, SHOCKSHAPE, SHOCKPARAMS. Draw thread only.
+void drawShockwave(PostProductionOwner*)
+{
+    ::dice::hfe::geom::ShockRingGpu rings[4];
+    const int count = ::dice::hfe::geom::shockwaveConstants(rings, 4);
+    if (count <= 0)
+        return;
+    static Effect* shockEffect = 0;
+    static bool tried = false;
+    if (!tried)
+    {
+        tried = true;
+        if (effectSourceExists("shaders/openbf2_shockwave.fx"))   // a missing file would open the retail "not found" retry dialog
+            shockEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_shockwave"));
+    }
+    if (!shockEffect)
+        return;
+    float packed[4 * 4] = {};
+    float shape[4 * 4] = {};
+    for (int i = 0; i < count; ++i)
+    {
+        packed[i * 4 + 0] = rings[i].x; packed[i * 4 + 1] = rings[i].y;
+        packed[i * 4 + 2] = rings[i].radius; packed[i * 4 + 3] = rings[i].strength;
+        shape[i * 4 + 0] = rings[i].halfThickness;
+    }
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], viewport[2] / viewport[3], 0.0f };
+    IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
+    saved->AddRef();
+    stateManagerPush();
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    effectSetTechniqueByName(shockEffect, std::string("OpenBF2Shockwave"));
+    effectBegin(shockEffect);
+    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
+    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKRINGS"))->setValue(packed, 0);
+    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKSHAPE"))->setValue(shape, 0);
+    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKPARAMS"))->setValue(params, 0);
+    effectBeginPass(shockEffect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(shockEffect);
+    stateManagerPop();
+    pimpedRestoreTarget(saved);
+}
+
+// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: soft bloom (openbf2.gfx.pimped.bloom): one pass over a copy of the scene target, same mechanism as drawPolish.
+// Cost on the draw thread: one scene copy pass and one full-screen draw (about 10 D3D calls, like the polish pass); no extra render targets, no readback.
+// The effect is optional (tier zip 2015+); missing = no pass. Parameters by semantic: TEXLAYER0, BLOOMPARAMS, BLOOMSHAPE. [CHOSEN] numbers, to tune on pictures.
+void drawBloom(PostProductionOwner*)
+{
+    static Effect* bloomEffect = 0;
+    static bool tried = false;
+    if (!tried)
+    {
+        tried = true;
+        if (effectSourceExists("shaders/openbf2_bloom.fx"))        // a missing file would open the retail "not found" retry dialog
+            bloomEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_bloom"));
+    }
+    if (!bloomEffect)
+        return;
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], 0.85f, 0.6f };   // threshold 0.85, strength 0.6
+    const float shape[4] = { 0.012f, 0.035f, 0.10f, 0.7f };                             // radii in screen heights, knee, tint mix
+    IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
+    saved->AddRef();
+    stateManagerPush();
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    effectSetTechniqueByName(bloomEffect, std::string("OpenBF2Bloom"));
+    effectBegin(bloomEffect);
+    effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
+    effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("BLOOMPARAMS"))->setValue(params, 0);
+    effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("BLOOMSHAPE"))->setValue(shape, 0);
+    effectBeginPass(bloomEffect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(bloomEffect);
+    stateManagerPop();
+    pimpedRestoreTarget(saved);
+}
+
+// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: final polish pass (openbf2.gfx.pimped.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over a copy of the
+// scene target. Same mechanism as drawHeatHaze. Needs neither depth nor a float target. The effect is optional (tier zip 2015+); missing = no pass. Draw thread only.
+void drawPolish(PostProductionOwner*)
+{
+    static Effect* polishEffect = 0;
+    static bool tried = false;
+    if (!tried)
+    {
+        tried = true;
+        if (effectSourceExists("shaders/openbf2_polish.fx"))     // a missing file would open the retail "not found" retry dialog
+            polishEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_polish"));
+    }
+    if (!polishEffect)
+        return;
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], 0.0f, 0.0f };
+    IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
+    saved->AddRef();
+    stateManagerPush();
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    effectSetTechniqueByName(polishEffect, std::string("OpenBF2Polish"));
+    effectBegin(polishEffect);
+    effectGetShaderParameterBorrowedTyped(polishEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
+    effectGetShaderParameterBorrowedTyped(polishEffect, std::string("POLISHPARAMS"))->setValue(params, 0);
+    effectBeginPass(polishEffect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(polishEffect);
+    stateManagerPop();
+    pimpedRestoreTarget(saved);
+}
+
 // dword_10238668 (.data, initially 17): the next history target the flashbang captures into,
 // cycling through 17..20. [INFERRED] name.
 unsigned int g_flashbangCaptureTarget = 17;
@@ -1866,6 +2094,14 @@ bool drawPostProduction(PostProductionOwner* o)
         drawFlashbang(o);                                             // sub_10050AE0
     if (F<0xE0>(o) > 0.0f)
         drawGasMask(o);                                               // sub_1004E970
+    if (::dice::hfe::geom::heatHazeActive())                          // dx12-pimped
+        drawHeatHaze(o);
+    if (::dice::hfe::geom::shockwaveActive())                         // dx12-pimped
+        drawShockwave(o);
+    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped (before the polish pass)
+        drawBloom(o);
+    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().postPolish.load(std::memory_order_relaxed))   // dx12-pimped
+        drawPolish(o);
     if (o->tinnitus.state == 1)
     {
         if (rendererPostMultisampleActive())

@@ -586,6 +586,8 @@ unsigned long shaderManagerEffectFlags(void* shaderManager);
 void*         renderDevice();
 void*         compileEffectFromFile(const char* rawPath);   // Effect.cpp, sub_1001E010
 void*         shaderManagerGetEffect(void* shaderManager, const char* rawPath);
+// [CHOSEN] dx12-pimped: true when the effect source exists in a mounted archive. Asking the shader manager for a missing file would open the retail "not found" retry dialog.
+bool          effectSourceExists(const char* rawPath);
 class Effect;
 class ShaderParameter;
 void*         effectGetShaderParameter(Effect* effect, const std::string& name);

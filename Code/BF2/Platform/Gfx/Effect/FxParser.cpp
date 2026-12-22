@@ -236,6 +236,7 @@ private:
                                  (peek().kind==Token::Punct && peek().text=="{"))) {structDef();return;}
         if(isIdent("typedef")) {typedefDecl();return;}
         if(isIdentI("technique") || isIdentI("technique9")) {technique();return;}
+        if(isIdent("cbuffer") || isIdent("tbuffer")) {bufferBlock();return;}
         size_t begin=cur().begin;int line=cur().line;
         auto mods=modifiers();
         TypeSpec t=type();applyMajor(t,mods);
@@ -243,6 +244,28 @@ private:
         size_t nameBegin=cur().begin;std::string name=ident();
         if(is("(")) {function(mods,t,name,begin,line);fx_.functions.back().nameBegin=nameBegin;return;}
         declarators(mods,t,name,begin,line);
+    }
+
+    // SM4/SM5 `cbuffer Name : register(b2) { ... };` (also tbuffer). Not an effect parameter and not recorded: the block is skipped here
+    // and stays in the effect text, so the HLSL compiler still sees it (only D3DCompile in the SM5 backend reads it; the D3D9 compilers never get
+    // such text). Binding the buffer is the job of the renderer layer.
+    void bufferBlock() {
+        ++p_;ident();
+        while(accept(":")) {
+            if(isIdent("register")) {
+                ++p_;expect("(");
+                while(!is(")") && !at(Token::End)) ++p_;
+                expect(")");
+            } else ident();
+        }
+        expect("{");
+        int depth=1;
+        while(depth>0) {
+            if(at(Token::End)) fail("Unterminated buffer block");
+            if(is("{")) ++depth; else if(is("}")) --depth;
+            ++p_;
+        }
+        accept(";");
     }
 
     void structDef() {

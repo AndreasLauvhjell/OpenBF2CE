@@ -1,0 +1,33 @@
+// [CHOSEN, not recovered] Flash lights for explosions (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED. Client only.
+// Switch: openbf2.gfx.pimped.effectLights (default 0). Design: docs/bf2ce/dx12-pimped.md
+//
+// Retail effects have no light (Particle's "<name>_lightSource" path aborts, and no stock template exists). This module keeps a small list of timed
+// flash lights with an intensity and colour curve, and hands them to the many-lights feed each frame. It does NOT create LightSource objects and does not touch
+// the LightManager, so the stock 6-light path is unchanged; flashes show only through the many-lights path (openbf2.gfx.pimped.manyLights).
+//
+// The spawn hook is one call in EffectBundle::startEffects (client build only), after the far-distance check. The Linux twin 0x081FA7E0 was read in Ghidra (same order:
+// far check, instances, properties, children, start); the retail PE address is not in the Ghidra function list.
+#pragma once
+#include <string>
+#include <vector>
+#include "../Platform/Gfx11/d9/D9LightList.h"
+
+namespace dice { namespace hfe { namespace geom {
+
+// Starts a flash for an effect called `effectName` at a world position. Does nothing while the switch is off or no pattern matches.
+void effectFlashLightsStart(const std::string& effectName, float x, float y, float z);
+
+// Lights that stay on (fires, burning wrecks): started by name with the bundle's identity key, ended by the matching stop event. Flicker and a fade in/out are applied.
+// The position is the one at the start (a moving bundle keeps its start position: [UNVERIFIED] how far wrecks move). Ends by itself after 10 minutes.
+void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long long key, float x, float y, float z);
+void effectFlashLightsStop(unsigned long long key);
+void effectFlashLightsMove(unsigned long long key, float x, float y, float z);   // a fire on a moving object
+
+// Drains the effect start events pushed by the game image (Core/PimpedFxEvents.h). Call once per frame, also while manyLights is off.
+void effectFlashLightsPumpEvents();
+
+struct FlashItem { ::bf2gfx11::lights::SceneLight light; float range; float importance; };
+// Appends the live flashes (and drops finished ones). Call once per frame from the many-lights feed.
+void effectFlashLightsCollect(std::vector<FlashItem>& out);
+
+} } }

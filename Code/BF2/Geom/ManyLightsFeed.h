@@ -1,0 +1,14 @@
+// [CHOSEN, not recovered] Engine side of "many dynamic lights" (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED.
+// Switch: openbf2.gfx.pimped.manyLights (default 0). Notes: docs/bf2ce/dx12-pimped.md
+#pragma once
+
+namespace dice { namespace hfe { namespace geom {
+
+// Publishes this frame's visible lights to the renderer's light list (Platform/Gfx11/d9/D9LightList.h). Does nothing while
+// the switch is off or no LightManager exists.
+// Hook: RendDX9/BF2Render.cpp, directly after each LightManager::update of renderFrame and renderScene (game thread). That is the first point where the
+// visible lights AND the camera of this frame are known, and it always lies before the hand-over of the draw, so BeginView of the same frame finds it.
+// (The table entry ObjectDrawer +0x10 is no place for a hook: the renderer calls ObjectDrawer::draw directly and never goes through the table.)
+void manyLightsFrame();
+
+} } } // namespace dice::hfe::geom

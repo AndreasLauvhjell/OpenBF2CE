@@ -99,6 +99,14 @@ struct StateMirrorBlock
 struct SamplerBlock : StateMirrorBlock<16> { unsigned int stage; };
 struct TtfBlock     : StateMirrorBlock<1>  { unsigned int stage; };
 
+// [CHOSEN, not recovered] dx12-pimped: retail mirrors the sampler states of 8 stages (its shaders use no more) and writes past the array for stage 8 and up. The
+// shaders of the 2026 tier use up to 16. x86 keeps the retail layout; a stage without a mirror goes straight to the device there (smSetSamplerState).
+#if defined(_M_IX86)
+enum : unsigned int { kSamplerStages = 8, kTtfStages = 8 };
+#else
+enum : unsigned int { kSamplerStages = 16, kTtfStages = 8 };
+#endif
+
 typedef StateMirrorBlock<255> RenderStateBlock;
 typedef StateMirrorBlock<16>  TextureBlock;
 
@@ -132,8 +140,8 @@ struct StateManager
     /* 0x000C */ IDirect3DDevice9* device;         // AddRef'd by the ctor
     /* 0x0010 */ RenderStateBlock renderStates;
     /* 0x1204 */ TextureBlock     textures;        // 16 stages; refcounted copy override
-    /* 0x132C */ SamplerBlock     samplers[8];
-    /* 0x1C8C */ TtfBlock         textureTransforms[8];
+    /* 0x132C */ SamplerBlock     samplers[kSamplerStages];
+    /* 0x1C8C */ TtfBlock         textureTransforms[kTtfStages];
     /* 0x1D6C */ unsigned int     pushDepth;       // this[1883]; pop at zero runs the restore walk
 
     // plain value+dirty mirrors, flushed by the pre-draw apply
@@ -570,15 +578,15 @@ void resetToDefaults(StateManager* self)
 
     blockReissueSeeded(&rs);
 
-    // Texture stages 0..7 revert to "no texture".
-    for (unsigned int stage = 0; stage < 8; ++stage)
+    // Texture stages 0..7 (every mirrored stage on x64) revert to "no texture".
+    for (unsigned int stage = 0; stage < kSamplerStages; ++stage)
         blockSeedBase(&self->textures, stage, 0u);
     blockReissueSeeded(&self->textures);
 
     // Sampler defaults - the D3D9 runtime's own - then reissue per stage. The TTF blocks reproduce
     // the shipped inline shape: force the device value to 0 (a fresh device's default), fold the
     // base onto it through the copy slot, clear the list bits, reissue, and drop both lists.
-    for (unsigned int stage = 0; stage < 8; ++stage)
+    for (unsigned int stage = 0; stage < kSamplerStages; ++stage)
     {
         SamplerBlock& sb = self->samplers[stage];
         blockSeedBase(&sb,  1u, 1u);         // D3DSAMP_ADDRESSU   = wrap
@@ -592,6 +600,8 @@ void resetToDefaults(StateManager* self)
         blockSeedBase(&sb, 10u, 1u);         // D3DSAMP_MAXANISOTROPY
         blockSeedBase(&sb, 12u, 0u);         // D3DSAMP_ELEMENTINDEX
         blockReissueSeeded(&sb);
+        if (stage >= kTtfStages)
+            continue;
 
         TtfBlock& tb = self->textureTransforms[stage];
         StateCell& cell = tb.cells[0];
@@ -802,6 +812,11 @@ int __stdcall smSetTextureStageState(StateManager* self, unsigned int stage, uns
 int __stdcall smSetSamplerState(StateManager* self, unsigned int stage, unsigned int type,
                                 unsigned int value)
 {
+    if (stage >= kSamplerStages)
+    {
+        self->device->SetSamplerState(stage, static_cast<D3DSAMPLERSTATETYPE>(type), value);
+        return 0;
+    }
     if (self->maxStageTouched < stage)
         self->maxStageTouched = stage;
     blockSet(&self->samplers[stage], type, value);
@@ -1041,7 +1056,7 @@ void preDrawApply(StateManager* self)
         // [CHOSEN, not recovered] The test blockIssuePending starts with, before the call: most draws change no sampler.
         if (self->samplers[stage].countPending)
             blockIssuePending(&self->samplers[stage]);
-        if (self->textureTransforms[stage].countPending)
+        if (stage < kTtfStages && self->textureTransforms[stage].countPending)
             blockIssuePending(&self->textureTransforms[stage]);
     }
 
@@ -1102,7 +1117,8 @@ void popBracket(StateManager* self)
         for (unsigned int stage = 0; stage <= self->maxStageTouched; ++stage)
         {
             blockScheduleRestore(&self->samplers[stage]);
-            blockScheduleRestore(&self->textureTransforms[stage]);
+            if (stage < kTtfStages)
+                blockScheduleRestore(&self->textureTransforms[stage]);
         }
     }
 }
@@ -1164,9 +1180,11 @@ void RD9_THUNK listenerOnDeviceReset(void* listener RD9_THUNK_EDX)
     forgetSentConstants();
     blockReissueSeeded(&self->renderStates);
     blockReissueSeeded(&self->textures);
-    for (unsigned int stage = 0; stage < 8; ++stage)
+    for (unsigned int stage = 0; stage < kSamplerStages; ++stage)
     {
         blockReissueSeeded(&self->samplers[stage]);
+        if (stage >= kTtfStages)
+            continue;
         TtfBlock& tb = self->textureTransforms[stage];
         StateCell& cell = tb.cells[0];
         if (cell.flags & 4u)
@@ -1252,7 +1270,7 @@ bool createStateManager(void* device)
     self->renderStates.vptr = kBlockVtableRs;
     blockConstruct(&self->textures, kBlockVtableBase);
     self->textures.vptr = kBlockVtableTexture;
-    for (unsigned int stage = 0; stage < 8; ++stage)
+    for (unsigned int stage = 0; stage < kSamplerStages; ++stage)
     {
         blockConstruct(static_cast<StateMirrorBlock<16>*>(&self->samplers[stage]),
                        kBlockVtableBase);
@@ -1280,10 +1298,11 @@ bool createStateManager(void* device)
     forgetSentConstants();
 
     self->device->AddRef();
-    for (unsigned int stage = 0; stage < 8; ++stage)
+    for (unsigned int stage = 0; stage < kSamplerStages; ++stage)
     {
         self->samplers[stage].stage = stage;
-        self->textureTransforms[stage].stage = stage;
+        if (stage < kTtfStages)
+            self->textureTransforms[stage].stage = stage;
     }
 
     resetToDefaults(self);
