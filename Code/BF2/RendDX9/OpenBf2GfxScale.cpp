@@ -18,6 +18,7 @@
 #include "../Geom/UndergrowthSystem.h"
 #include "../Geom/Overgrowth/OverGrowth.h"
 #include "../Geom/XpLightManager.h"
+#include "../Geom/DecalSystem/DecalManager.h"
 #include "RendDX9Base.h"
 #include "OpenBf2GfxScale.h"
 
@@ -34,7 +35,15 @@ namespace dice {
 namespace hfe {
 
 namespace geom {
+void terrainGfxWaterQualityChanged();                              // Geom/TerrainCullerConsole.cpp
+bool roadCompiledRendererGfxGetLodDistanceModifier(float& out);    // Geom/RoadCompiledRenderer.cpp
+bool roadCompiledRendererGfxSetLodDistanceModifier(float value);
+extern IBase* g_RoadCompiledRenderer;
+bool objectDrawerGfxGetCollectPlanesDistance(float& out);          // Geom/ObjectGeometryConsole.cpp
+bool objectDrawerGfxSetCollectPlanesDistance(float value);
+void particleSystemGfxReapply();                                   // Geom/ParticleSystem/ParticleSystemManager.cpp
 extern IBase* g_UndergrowthSystem;
+extern IBase* g_DecalManager;
 extern IBase* g_Terrain;
 extern LightManager* g_LightManager;
 bool terrainCullerGetLodSwitchDistance(int& out);                 // Geom/TerrainCullerConsole.cpp
@@ -43,6 +52,7 @@ void terrainGfxTilingChanged();                                    // Geom/Terra
 }
 
 namespace dx9rend {
+extern IBase* g_ObjectDrawer;                                             // BF2Render.cpp
 extern void* g_OverGrowth;
 namespace gfx {
 
@@ -61,9 +71,30 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    float roadLodMult;
+    float occlusionPlanesMult;
+    float overgrowthDistMult;
+    float particleLodMult;
+    float particlePoolMult;
+    float particleDistMult;
+    float decalPoolMult;
+    float decalDistMult;
+    float decalLifeMult;
+    int   waterQualityMin;   // 0 = off, 1..3 = floor for the water quality
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = {
+    false, 0,
+    1.0f, 1.0f, 1.0f, 1.0f,          // lodMult, Static, Vehicle, Soldier
+    1.0f, 1.0f, 1.0f,                // cullMult, clutterMult, pcoCullMult
+    1.0f,                            // terrainLodMult
+    1.0f, 1.0f,                      // grassMult, grassMaxMult
+    1.0f,                            // overgrowthMult
+    1.0f,                            // lightCullMult
+    1.0f, 1.0f,                      // terrainTileNearMult, terrainTileFarMult
+    1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,   // roadLod, occlusionPlanes, overgrowthDist, particleLod/Pool/Dist, decalPool/Dist/Life
+    0                                // waterQualityMin
+};
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -76,6 +107,8 @@ void*    g_seenCuller = 0;
 void*    g_seenUndergrowth = 0;
 void*    g_seenOvergrowth = 0;
 void*    g_seenLights = 0;
+void*    g_seenDrawer = 0;
+void*    g_seenRoads = 0;
 
 const float kMultMin = 0.1f;
 const float kMultMax = 32.0f;
@@ -129,7 +162,22 @@ void applyTracked(Track& t, float& cur, float mult)
     t.written = cur;
 }
 
-Track tLight;
+Track tLight, tPlanes, tRoad;
+int g_waterMinApplied = 0;       // the water quality floor the terrain last read
+const float kOvergrowthDistCap = 4.0f;   // cells grow with the distance; instances per cell grow with the area
+float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
+#if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
+const float kParticlePoolCap = 8.0f;
+#else
+const float kParticlePoolCap = 4.0f;   // x86: 4000+ records of 148-200 bytes plus their vertex buffers
+#endif
+Track tDecalLife, tDecalFade;
+const unsigned int kDecalPoolRetail = 2048;
+#if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
+const float kDecalPoolCap = 8.0f;      // x64: 16384 records, 1.4 MB
+#else
+const float kDecalPoolCap = 4.0f;      // x86: 8192 records, 0.7 MB
+#endif
 Track tCull, tPco, tMin, tLodStatic, tLodBundled, tLodSkinned, tOver, tGrass, tTerrain;
 Track tTabStatic[4], tTabBundled[4];
 
@@ -171,6 +219,16 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "overgrowthMult") { s.overgrowthMult = clampMult(f, "overgrowthMult"); return true; }
     if (name == "terrainTileNearMult") { s.terrainTileNearMult = clampMult(f, "terrainTileNearMult"); return true; }
     if (name == "terrainTileFarMult")  { s.terrainTileFarMult = clampMult(f, "terrainTileFarMult"); return true; }
+    if (name == "decalLifeMult") { s.decalLifeMult = clampMult(f, "decalLifeMult"); return true; }
+    if (name == "decalDistMult") { s.decalDistMult = clampMult(f, "decalDistMult"); return true; }
+    if (name == "decalPoolMult") { s.decalPoolMult = clampMult(f, "decalPoolMult"); return true; }
+    if (name == "particleDistMult") { s.particleDistMult = clampMult(f, "particleDistMult"); return true; }
+    if (name == "particlePoolMult") { s.particlePoolMult = clampMult(f, "particlePoolMult"); return true; }
+    if (name == "particleLodMult") { s.particleLodMult = clampMult(f, "particleLodMult"); return true; }
+    if (name == "overgrowthDistMult") { s.overgrowthDistMult = clampMult(f, "overgrowthDistMult"); return true; }
+    if (name == "occlusionPlanesMult") { s.occlusionPlanesMult = clampMult(f, "occlusionPlanesMult"); return true; }
+    if (name == "roadLodMult") { s.roadLodMult = clampMult(f, "roadLodMult"); return true; }
+    if (name == "waterQualityMin") { s.waterQualityMin = std::min(std::max(static_cast<int>(d), 0), 3); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -182,6 +240,16 @@ void logSettings(const char* why)
            why, g_set.enabled ? 1 : 0, g_set.anisotropy, g_set.lodMult, g_set.lodMultStatic, g_set.lodMultVehicle,
            g_set.lodMultSoldier, g_set.cullMult, g_set.clutterMult, g_set.pcoCullMult, g_set.terrainLodMult,
            g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult, g_set.lightCullMult, g_set.terrainTileNearMult, g_set.terrainTileFarMult);
+    gfxLog("[gfx] %s: decalLifeMult=%g", why, g_set.decalLifeMult);
+    gfxLog("[gfx] %s: decalDistMult=%g", why, g_set.decalDistMult);
+    gfxLog("[gfx] %s: decalPoolMult=%g", why, g_set.decalPoolMult);
+    gfxLog("[gfx] %s: particleDistMult=%g", why, g_set.particleDistMult);
+    gfxLog("[gfx] %s: particlePoolMult=%g", why, g_set.particlePoolMult);
+    gfxLog("[gfx] %s: particleLodMult=%g", why, g_set.particleLodMult);
+    gfxLog("[gfx] %s: overgrowthDistMult=%g", why, g_set.overgrowthDistMult);
+    gfxLog("[gfx] %s: occlusionPlanesMult=%g", why, g_set.occlusionPlanesMult);
+    gfxLog("[gfx] %s: roadLodMult=%g", why, g_set.roadLodMult);
+    gfxLog("[gfx] %s: waterQualityMin=%d", why, g_set.waterQualityMin);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -316,6 +384,57 @@ void applyAll()
         }
     }
 
+    // Decals (bullet holes, scorch marks): life time and fade distance, through the manager's own setters (they
+    // recompute the dependent fade values). The pool is sized at construction (decalPoolCount) and does not change here.
+    ::dice::hfe::geom::DecalManager* const decals = static_cast< ::dice::hfe::geom::DecalManager*>(
+        static_cast< ::dice::hfe::geom::IDecalManager*>(::dice::hfe::geom::g_DecalManager));
+    if (decals)
+    {
+        float life = decals->getTimeToLive();
+        applyTracked(tDecalLife, life, eff(g_set.decalLifeMult));
+        if (life != decals->getTimeToLive()) decals->setTimeToLive(life);
+        float fade = decals->getFadeDistance();
+        applyTracked(tDecalFade, fade, eff(g_set.decalDistMult));
+        if (fade != decals->getFadeDistance()) decals->setFadeDistance(fade);
+    }
+
+    // Particles: the multipliers go into the profile the manager applies (particleProfileAdjust). A live change applies the
+    // last profile again; pool counts stay (they are built once).
+    if (eff(g_set.particleDistMult) != g_particleDistApplied || eff(g_set.particleLodMult) != g_particleLodApplied)
+        ::dice::hfe::geom::particleSystemGfxReapply();      // calls particleProfileAdjust, which records the values
+
+    // Water quality floor: the terrain reads it through waterQuality() when it (re)reads video option 0. A live change makes it
+    // read again; the water shaders are set up again like after a menu change.
+    {
+        const int want = g_set.enabled ? g_set.waterQualityMin : 0;
+        if (want != g_waterMinApplied)
+        {
+            g_waterMinApplied = want;
+            ::dice::hfe::geom::terrainGfxWaterQualityChanged();
+        }
+    }
+
+    // Roads: draw distance = terrain LOD switch distance x this factor (vanilla 1.3). terrainLodMult already moves the road with
+    // the terrain; this one moves the road on its own.
+    {
+        float v = 0.0f;
+        if (::dice::hfe::geom::roadCompiledRendererGfxGetLodDistanceModifier(v))
+        {
+            applyTracked(tRoad, v, eff(g_set.roadLodMult));
+            ::dice::hfe::geom::roadCompiledRendererGfxSetLodDistanceModifier(v);
+        }
+    }
+
+    // Occlusion: how far from the camera objects still count as occluders (vanilla 60 m).
+    {
+        float v = 0.0f;
+        if (::dice::hfe::geom::objectDrawerGfxGetCollectPlanesDistance(v))
+        {
+            applyTracked(tPlanes, v, eff(g_set.occlusionPlanesMult));
+            ::dice::hfe::geom::objectDrawerGfxSetCollectPlanesDistance(v);
+        }
+    }
+
     // Dynamic light distance (muzzle flash, explosion, vehicle lights): the far distance the light manager clips the
     // view frustum to. 0 means no dynamic lights at all (lighting quality 0) and stays 0.
     ::dice::hfe::geom::LightManager* const lights = ::dice::hfe::geom::g_LightManager;
@@ -360,9 +479,11 @@ void onFrame()
     void* const u = ::dice::hfe::geom::g_UndergrowthSystem;
     void* const o = g_OverGrowth;
     void* const l = ::dice::hfe::geom::g_LightManager;
-    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights)
+    void* const dr = g_ObjectDrawer;
+    void* const rd = ::dice::hfe::geom::g_RoadCompiledRenderer;
+    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights || dr != g_seenDrawer || rd != g_seenRoads)
     {
-        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l;
+        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l; g_seenDrawer = dr; g_seenRoads = rd;
         applyAll();
     }
 }
@@ -393,6 +514,79 @@ int anisotropyLimit(AnisoGroup, int deviceMax, int retailClamp)
     const int over = effectiveAnisotropy();
     const int limit = over > 0 ? over : retailClamp;
     return deviceMax < limit ? deviceMax : limit;
+}
+
+void particleProfileAdjust(float& distanceFactor, float (&lodScales)[3], int& pool04, int& pool08, int& pool0C, int& pool30)
+{
+    ensureLoaded();
+    const float dist = eff(g_set.particleDistMult), lod = eff(g_set.particleLodMult), pool = eff(g_set.particlePoolMult);
+    g_particleDistApplied = dist;
+    g_particleLodApplied = lod;
+    distanceFactor *= dist;
+    if (lod != 1.0f)
+        for (int i = 0; i < 3; ++i)
+            lodScales[i] = std::min(1.0f, lodScales[i] * lod);   // a tier cannot reach past the view distance
+    if (pool != 1.0f)
+    {
+        float scale = std::min(pool, kParticlePoolCap);
+        if (scale != pool)
+            gfxLog("[gfx] particle pool scale %g capped to %g for this build", pool, kParticlePoolCap);
+        int* const counts[4] = { &pool04, &pool08, &pool0C, &pool30 };
+        for (int i = 0; i < 4; ++i)
+            *counts[i] = static_cast<int>(static_cast<float>(*counts[i]) * scale + 0.5f);
+        gfxLog("[gfx] particle pools (used if the pools are not built yet): %d / %d / %d / %d (scale %g)", pool04, pool08,
+               pool0C, pool30, scale);
+    }
+}
+
+void overgrowthLoadAdjust(float& viewDistance, float& closeDistPercentage, float extent)
+{
+    ensureLoaded();
+    float m = eff(g_set.overgrowthDistMult);
+    static float s_lastOut = 0.0f;       // a reload of the same overgrowth must not scale the value twice
+    if (m == 1.0f || viewDistance == s_lastOut)
+        return;
+    if (m > kOvergrowthDistCap)
+    {
+        gfxLog("[gfx] overgrowthDistMult %g capped to %g", m, kOvergrowthDistCap);
+        m = kOvergrowthDistCap;
+    }
+    float want = viewDistance * m;
+    // The cell size is viewDistance / 4 and must stay below the map extent (the cell count is floor(extent / cell size)).
+    if (extent > 0.0f && want > extent * 2.0f)
+        want = extent * 2.0f;
+    if (want <= viewDistance)
+        return;
+    const float used = want / viewDistance;
+    gfxLog("[gfx] overgrowth outer distance %g -> %g m (x%g, cell size about %g m, same 10 x 10 cell grid); near reach unchanged",
+           viewDistance, want, used, want / 4.0f);
+    // The near / full-model reach is zoom * quality * closeDistPercentage * viewDistance: keep it as it was.
+    closeDistPercentage /= used;
+    viewDistance = want;
+    s_lastOut = want;
+}
+
+int waterQuality(int menuQuality)
+{
+    ensureLoaded();
+    const int floorQuality = g_set.enabled ? g_set.waterQualityMin : 0;
+    g_waterMinApplied = floorQuality;
+    return (floorQuality > menuQuality) ? floorQuality : menuQuality;
+}
+
+unsigned int decalPoolCount(unsigned int retailCount)
+{
+    readFile();                              // the manager is built before the level load events
+    float scale = eff(g_set.decalPoolMult);
+    if (scale > kDecalPoolCap)
+    {
+        gfxLog("[gfx] decal pool scale %g capped to %g for this build", scale, kDecalPoolCap);
+        scale = kDecalPoolCap;
+    }
+    const unsigned int count = static_cast<unsigned int>(static_cast<float>(retailCount) * scale + 0.5f);
+    if (count != retailCount)
+        gfxLog("[gfx] decal pool: scale %g, %u records (retail %u), %u bytes", scale, count, retailCount, count * 88u);
+    return count < 2u ? retailCount : count;
 }
 
 int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
@@ -444,6 +638,16 @@ GFX_FLOAT_SETTER(setOvergrowth, overgrowthMult, "overgrowthMult")
 GFX_FLOAT_SETTER(setLightCull, lightCullMult, "lightCullMult")
 GFX_FLOAT_SETTER(setTileNear, terrainTileNearMult, "terrainTileNearMult")
 GFX_FLOAT_SETTER(setTileFar, terrainTileFarMult, "terrainTileFarMult")
+GFX_FLOAT_SETTER(setDecalLife, decalLifeMult, "decalLifeMult")
+GFX_FLOAT_SETTER(setDecalDist, decalDistMult, "decalDistMult")
+GFX_FLOAT_SETTER(setDecalPool, decalPoolMult, "decalPoolMult")
+GFX_FLOAT_SETTER(setParticleDist, particleDistMult, "particleDistMult")
+GFX_FLOAT_SETTER(setParticlePool, particlePoolMult, "particlePoolMult")
+GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
+GFX_FLOAT_SETTER(setOvergrowthDist, overgrowthDistMult, "overgrowthDistMult")
+GFX_FLOAT_SETTER(setOcclusion, occlusionPlanesMult, "occlusionPlanesMult")
+GFX_FLOAT_SETTER(setRoadLod, roadLodMult, "roadLodMult")
+void setWaterMin(int v) { g_set.waterQualityMin = std::min(std::max(v, 0), 3); logSettings("console waterQualityMin"); reapply(); }
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -463,6 +667,16 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMaxMult", float, true, g_set.grassMaxMul
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthMult", float, true, g_set.overgrowthMult, setOvergrowth, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileNearMult", float, true, g_set.terrainTileNearMult, setTileNear, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileFarMult", float, true, g_set.terrainTileFarMult, setTileFar, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalLifeMult", float, true, g_set.decalLifeMult, setDecalLife, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalDistMult", float, true, g_set.decalDistMult, setDecalDist, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalPoolMult", float, true, g_set.decalPoolMult, setDecalPool, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleDistMult", float, true, g_set.particleDistMult, setParticleDist, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particlePoolMult", float, true, g_set.particlePoolMult, setParticlePool, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleLodMult", float, true, g_set.particleLodMult, setParticleLod, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthDistMult", float, true, g_set.overgrowthDistMult, setOvergrowthDist, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.occlusionPlanesMult", float, true, g_set.occlusionPlanesMult, setOcclusion, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.roadLodMult", float, true, g_set.roadLodMult, setRoadLod, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.waterQualityMin", int, true, g_set.waterQualityMin, setWaterMin, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace

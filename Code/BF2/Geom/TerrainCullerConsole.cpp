@@ -69,6 +69,16 @@ void terrainGfxTilingChanged()
     t->m_currentDetailLayer = -1;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.waterQualityMin changed: the terrain reads video option 0 again at its next
+// updateWaterConstants (quality -1 and a clear latch is the state of a terrain that never read it), which sets the water up again.
+void terrainGfxWaterQualityChanged()
+{
+    Terrain* const t = g_Terrain ? static_cast<Terrain*>(g_Terrain) : 0;
+    if (!t) return;
+    terrainWaterQualityLatched() = 0;
+    t->m_waterQuality = -1;
+}
+
 namespace {
 
 // PE 0x100E2F10.

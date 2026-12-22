@@ -39,6 +39,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.waterQualityMin
 
 namespace dice {
 namespace hfe {
@@ -1912,7 +1913,7 @@ void Terrain::uploadSurroundingIndices(void* indexBuffer, const std::vector<int>
 void Terrain::setupWater()
 {
     if (!g_waterQualityLatched)
-        m_waterQuality = dx9rend::rendererGetVideoOptions()->getQuality(0);
+        m_waterQuality = ::dice::hfe::dx9rend::gfx::waterQuality(dx9rend::rendererGetVideoOptions()->getQuality(0));   // [CHOSEN] waterQualityMin
 
     switch (m_waterQuality)
     {

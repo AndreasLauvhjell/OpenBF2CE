@@ -342,6 +342,21 @@ BF2_CONSOLE_PROPERTY_FN(drawDebugPlanes, bool, dx9rend::g_ObjectDrawer != 0,
 
 } // anonymous namespace
 
+// [CHOSEN, not recovered] openbf2.gfx.occlusionPlanesMult reads and writes the drawer's collectPlanesDistance (the same
+// field the console row uses). False while the drawer does not exist.
+bool objectDrawerGfxGetCollectPlanesDistance(float& out)
+{
+    if (!dx9rend::g_ObjectDrawer) return false;
+    out = getCollectPlanesDistance();
+    return true;
+}
+bool objectDrawerGfxSetCollectPlanesDistance(float value)
+{
+    if (!dx9rend::g_ObjectDrawer) return false;
+    setCollectPlanesDistance(value);
+    return true;
+}
+
 bool registerObjectGeometryConsoleObjects()
 {
     return mainConsoleObjects->registerConsoleObjects(
