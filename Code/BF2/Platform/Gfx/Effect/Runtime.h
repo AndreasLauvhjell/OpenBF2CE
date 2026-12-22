@@ -81,7 +81,8 @@ public:
     // structs use D3DX's packed member layout (a float3 is 12 bytes) and bools store 0/1.
     // The shared owner is supplied by G4; a raw D3D texture pointer is never truncated into FX2 words.
     bool setTexture(Handle,std::shared_ptr<void>); bool getTexture(Handle,std::shared_ptr<void>&) const;
-    bool applyPass(uint32_t technique,uint32_t pass,Callbacks&) const;
+    // skip (optional): one byte per pass state; a non-zero byte means the caller already applied that state (M10 flat pass block).
+    bool applyPass(uint32_t technique,uint32_t pass,Callbacks&,const std::vector<uint8_t>* skip=nullptr) const;
     Value evaluate(const Value&) const;
     std::vector<float> evaluate(const Program&,std::vector<float> output={}) const;
     // The newest write (a counter) to any parameter the constants of `shader` are built from: equal stamps = equal constants.

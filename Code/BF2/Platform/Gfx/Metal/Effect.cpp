@@ -47,6 +47,7 @@
 #include <string>
 #include <vector>
 #include <tuple>
+#include <unordered_map>
 
 namespace {
 constexpr DWORD D3DXFX_DONOTSAVESTATE = 1;
@@ -1428,11 +1429,36 @@ public:
         Validator v;
         return t >= 0 && !broken && runtime.findNextValidTechnique(t - 1, v) == t;
     }
+    // M10 flat pass block [CHOSEN, not recovered], BF2_DX_FLATPASS=1 (off by default, the old path below stays whole): the constant render
+    // states of a pass (no expression, ids 0..102) are converted to (D3DRS, DWORD) once and issued in one loop on BeginPass. The runtime
+    // pass loop skips them. CommitChanges (commit == true) and recording never use it. Order: all flat render states first, then the rest.
+    struct FlatPass { std::vector<std::uint8_t> skip; std::vector<std::pair<DWORD, DWORD>> states; };
+    std::unordered_map<std::uint64_t, FlatPass> flatPasses;
+    const FlatPass* flatPass() {
+        static const bool enabled = std::getenv("BF2_DX_FLATPASS") != nullptr;
+        if (!enabled || recording) return nullptr;
+        const std::uint64_t key = (std::uint64_t(std::uint32_t(current)) << 32) | std::uint32_t(active);
+        auto found = flatPasses.find(key);
+        if (found != flatPasses.end()) return &found->second;
+        FlatPass flat;
+        const auto& pass = runtime.description().techniques[std::size_t(current)].passes[std::size_t(active)];
+        flat.skip.assign(pass.states.size(), 0);
+        for (std::size_t i = 0; i < pass.states.size(); ++i) {
+            const auto& st = pass.states[i];
+            if (!st.value.expression.empty() || st.id >= 103 || st.value.words.empty()) continue;
+            const unsigned s = kRenderStates[st.id];
+            flat.states.emplace_back(s, stateWord(st.value, floatRenderState(s), s == 34 || s == 60));
+            flat.skip[i] = 1;
+        }
+        return &(flatPasses[key] = std::move(flat));
+    }
     HRESULT apply(bool commit) {
         pullShared();
         if (current < 0 || active < 0 || broken) return D3DERR_INVALIDCALL;
         Applier a(*this, runtime.description().techniques[std::size_t(current)].passes[std::size_t(active)], commit);
-        if (!runtime.applyPass(std::uint32_t(current), std::uint32_t(active), a)) return D3DERR_INVALIDCALL;
+        const FlatPass* flat = commit ? nullptr : flatPass();
+        if (flat) for (const auto& rs : flat->states) renderState(rs.first, rs.second);
+        if (!runtime.applyPass(std::uint32_t(current), std::uint32_t(active), a, flat ? &flat->skip : nullptr)) return D3DERR_INVALIDCALL;
         applied = generation;
         return D3D_OK;
     }

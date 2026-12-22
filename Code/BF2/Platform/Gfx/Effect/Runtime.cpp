@@ -588,11 +588,13 @@ void Runtime::applySampler(const Value& original,uint32_t stage,uint32_t slot,Ca
         }
     }callbacks.sampler(stage,slot,sampler,ptr);
 }
-bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks) const try {
+bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks,const std::vector<uint8_t>* skip) const try {
     if(technique>=data_.techniques.size() || pass>=data_.techniques[technique].passes.size())return false;
     const auto& p=data_.techniques[technique].passes[pass];
     std::vector<const Shader*> shaders;
+    size_t stateIndex=0;
     for(const auto& state:p.states) {
+        if(skip && stateIndex<skip->size() && (*skip)[stateIndex++]) continue;
         // a state without an expression is its own value: no copy of the whole record
         Value computed;
         if(!state.value.expression.empty()) computed=evaluate(state.value);
