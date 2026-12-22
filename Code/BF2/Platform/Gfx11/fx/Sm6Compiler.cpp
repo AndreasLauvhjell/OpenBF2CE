@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See Sm6Compiler.h. UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] See Sm6Compiler.h. Compiled 2026-12-22; no code calls it yet.
 // Needs <dxcapi.h> (Windows SDK 10.0.20348 or newer). dxcompiler.dll and dxil.dll are loaded at run time, so the game
 // starts without them; nothing links against dxcompiler.lib.
 #ifndef NOMINMAX

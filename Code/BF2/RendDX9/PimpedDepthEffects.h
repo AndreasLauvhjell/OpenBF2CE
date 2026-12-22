@@ -1,0 +1,40 @@
+// [CHOSEN, not recovered] dx12-pimped: the scene depth as a texture, and the effects that read it (branch ce/feature/dx12-pimped-depth). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
+//
+// The renderer draws the scene with the automatic depth buffer of the device, which no shader can read. While one of the switches below is on, this file gives
+// the renderer a depth buffer of the same size that is also a texture (D3D9 format INTZ, supported by the DX11/DX12 layer), and takes it back when all are off.
+//   openbf2.gfx.pimped.ssao   contact shadow (openbf2_gtao.fx, tier 2020 and 2026)
+//   openbf2.gfx.pimped.dof    very light depth of field (openbf2_dof.fx, tier 2020 and 2026)
+//   openbf2.gfx.pimped.softParticles   soft smoke (OpenBF2_SoftSmoke.hlsli in the particle shader; Geom/PimpedTextures.cpp hands the depth over)
+//   openbf2.gfx.pimped.sunHaze   warmer fog towards the sun (openbf2_sunhaze.fx, tier 2020 and 2026)
+// Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
+// draw is under way (the two release calls).
+#pragma once
+
+struct IDirect3DSurface9;
+struct IDirect3DBaseTexture9;
+
+namespace dice { namespace hfe { namespace dx9rend {
+
+/// Start of the draw stage, before the first clear of the frame: takes the readable depth buffer into use or out of use as the switches ask.
+void pimpedSceneDepthBeginFrame();
+/// Before the renderer gives up its depth-stencil reference (render path change, lost device): gives it its own one back and frees the texture.
+void pimpedSceneDepthRelease();
+/// True when the scene of this frame has a readable depth.
+bool pimpedSceneDepthReady();
+/// The readable depth of the scene for shaders that draw INTO the scene, 0 when there is none for the current view. No reference is counted.
+/// params: projection m22, m32 (view z = m32 / (depth - m22)), width, height.
+IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4]);
+
+/// Contact shadow: after the solid world, the sky and the fog pass; before decals, smoke, water, glass and the first person weapon. The scene must be drawn into
+/// the scene target (post-processing active).
+void pimpedDrawContactShadow();
+/// Warm haze: at the same place, after the contact shadow. Changes only the colour that the fog already gave to the pixels, never the amount of fog.
+void pimpedDrawSunHaze();
+/// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
+void pimpedDrawDepthOfField();
+
+/// BF2Render.cpp: puts `surface` into the renderer's depth-stencil reference (+0x770) and returns the old one. No reference is counted: the caller hands
+/// one over and gets one back.
+IDirect3DSurface9* rendererExchangeDepthStencilSurface(IDirect3DSurface9* surface);
+
+} } }

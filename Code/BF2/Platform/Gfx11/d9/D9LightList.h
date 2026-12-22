@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] Many dynamic lights: the per-frame scene light list and its tile binning.
-// Branch ce/feature/dx12-pimped. UNCOMPILED, UNTESTED. Switch: openbf2.gfx.pimped.manyLights (default 0).
+// Branch ce/feature/dx12-pimped. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md. Switch: openbf2.gfx.pimped.manyLights (default 0).
 //
 // The engine feed (Geom/ManyLightsFeed.cpp) publishes every visible light once per frame. The renderer side reads the
 // last published frame, bins the lights into screen tiles on the CPU and uploads two arrays that the enhanced shaders

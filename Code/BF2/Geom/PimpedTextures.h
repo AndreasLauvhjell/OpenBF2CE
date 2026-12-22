@@ -31,7 +31,7 @@ void pimpedTexturesDetach(ID3DXEffect* effect);
 
 // Ra effects (Ra::RaShader::begin, draw thread, between SetTechnique and Begin): gives `effect` the values of the current view when it does not hold them.
 // They are ordinary effect parameters outside the Instance/Template/Global lists, so openbf2.mt.directParams does not touch them and the next BeginPass sends
-// them. Cost: stock shaders one atomic read per begin; with overrides one lock, one hash lookup and one compare per begin, and up to five Set calls when a value
+// them. Cost: stock shaders one atomic read per begin; with overrides one lock, one hash lookup and one compare per begin, and up to seven Set calls when a value
 // changed (every frame with many lights on, never with many lights off). Nothing per draw.
 void pimpedTexturesApplyRa(ID3DXEffect* effect);
 // Before Ra::EffectManager releases its effects (resetEffects, destructor).

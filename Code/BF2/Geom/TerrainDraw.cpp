@@ -18,6 +18,8 @@
 #include <string>
 #include "Terrain.h"
 #include "TerrainArithmetic.h"
+#include "WaterWind.h"        // [CHOSEN, not recovered] openbf2.water.windScroll
+#include "WaterShader.h"      // [CHOSEN, not recovered] openbf2.water.shader
 #include "QuadPatch.h"
 #include "XpLightManager.h"
 #include "StaticMesh.h"
@@ -357,8 +359,14 @@ void Terrain::updateWaterConstants()
     }
 
     Vec2 scroll;
-    constantF(392) = getWaterScroll(&scroll)->x;                          // vslot +0x88, called twice as shipped
-    constantF(396) = getWaterScroll(&scroll)->y;
+    float scrollX = getWaterScroll(&scroll)->x;                           // vslot +0x88, called twice as shipped
+    float scrollY = getWaterScroll(&scroll)->y;
+    // [CHOSEN, not recovered] openbf2.water.windScroll: 3D water only (the 2D shader ignores WaterScroll).
+    // Unchanged while the switch is 0.
+    if (m_water3D)
+        geom::waterWindScroll(scrollX, scrollY, constantF(412), dx9rend::g_waterClock);
+    constantF(392) = scrollX;
+    constantF(396) = scrollY;
     constantF(400) = kWaterScrollZ;
     constantF(404) = kWaterScrollW;
 
@@ -400,6 +408,13 @@ void Terrain::updateWaterConstants()
         }
     }
     setWaterRecordConstants();
+    // [CHOSEN, not recovered] openbf2.water.shader: wave, phase and foam constants by name. One flag test while off.
+    if (m_water3D)
+    {
+        dx9rend::Ra::RaShader* const waterShaders[4] = { m_waterTechnique, m_waterDistantTechnique,
+                                                         m_waterDistantTechnique2, m_waterSurroundingTechnique };
+        geom::waterShaderUpdate(waterShaders, 4, dx9rend::g_waterClock);
+    }
 }
 
 // sub_1018F8D0 on the seven-float record: WaterColor, then transparency and reflectivity by the
@@ -1798,23 +1813,30 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
             elements.push_back(&Ra::g_desc_1023ED4C);                     // TBase2D
             elements.push_back(&Ra::g_desc_1023EF2C);                     // TLightMap2D
             void* const storage = ::renddx9abi::engineAlloc(sizeof(Ra::RaStreamDataEditable));   // retail 0x1A4
+            // [CHOSEN, not recovered] openbf2.water.shaderGridCells: 64 (retail, 65 x 65 vertices) or 128. Read once,
+            // when the grid is first built.
+            const int gridCells = geom::waterShaderGridCells();
+            const int gridSide = gridCells + 1;
+            const unsigned int gridVertices = static_cast<unsigned int>(gridSide * gridSide);   // retail 4225
+            const unsigned int gridIndices = static_cast<unsigned int>(gridCells * gridCells * 6);   // retail 24576
             Ra::RaStreamDataEditable* const grid = storage
-                ? new (storage) Ra::RaStreamDataEditable(4225u, 24576u, 28u, elements, Ra::raRendererDevice())
+                ? new (storage) Ra::RaStreamDataEditable(gridVertices, gridIndices, 28u, elements, Ra::raRendererDevice())
                 : 0;
             m_waterGridGeometryTemp = grid;
             grid->lock();                                                 // vslot +0x24, unguarded as shipped
             // 65 x 65 vertices of (x, 0, z, u, v, u2, v2) over the unit square, in 28-byte records.
-            static float vertices[4225 * 7];
-            for (int i = 0; i < 4225 * 7; ++i)
+            static float vertices[129 * 129 * 7];                              // retail: 4225 * 7
+            for (unsigned int i = 0; i < gridVertices * 7u; ++i)
                 vertices[i] = 0.0f;
+            const double gridStep = 1.0 / static_cast<double>(gridCells);      // retail 0.015625
             {
                 float* v = vertices;
-                for (int row = 0; row < 65; ++row)
+                for (int row = 0; row < gridSide; ++row)
                 {
-                    const float zf = static_cast<float>(static_cast<double>(row) * 0.015625);
-                    for (int col = 0; col < 65; ++col, v += 7)
+                    const float zf = static_cast<float>(static_cast<double>(row) * gridStep);
+                    for (int col = 0; col < gridSide; ++col, v += 7)
                     {
-                        const float xf = static_cast<float>(static_cast<double>(col) * 0.015625);
+                        const float xf = static_cast<float>(static_cast<double>(col) * gridStep);
                         v[1] = 0.0f;
                         v[0] = xf;
                         v[2] = zf;
@@ -1825,24 +1847,24 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
                     }
                 }
             }
-            static unsigned short indices[24576];
+            static unsigned short indices[128 * 128 * 6];                      // retail: 24576
             {
                 unsigned short* p = indices;
-                for (int row = 0; row < 64; ++row)
+                for (int row = 0; row < gridCells; ++row)
                 {
-                    const short base = static_cast<short>(65 * row);
-                    for (int col = 0; col < 64; ++col)
+                    const short base = static_cast<short>(gridSide * row);
+                    for (int col = 0; col < gridCells; ++col)
                     {
                         *p++ = static_cast<unsigned short>(base + col);
                         *p++ = static_cast<unsigned short>(base + col + 1);
-                        *p++ = static_cast<unsigned short>(base + col + 66);
+                        *p++ = static_cast<unsigned short>(base + col + gridSide + 1);
                         *p++ = static_cast<unsigned short>(base + col);
-                        *p++ = static_cast<unsigned short>(base + col + 66);
-                        *p++ = static_cast<unsigned short>(base + col + 65);
+                        *p++ = static_cast<unsigned short>(base + col + gridSide + 1);
+                        *p++ = static_cast<unsigned short>(base + col + gridSide);
                     }
                 }
             }
-            m_waterGridGeometryTemp->append(vertices, 28, 4225, indices, 24576);   // vslot +0x2C
+            m_waterGridGeometryTemp->append(vertices, 28, gridVertices, indices, gridIndices);   // vslot +0x2C
             m_waterGridGeometryTemp->unlock();                            // vslot +0x28
             m_waterGridGeometry = m_waterGridGeometryTemp;
             m_waterGridGeometryTemp = 0;

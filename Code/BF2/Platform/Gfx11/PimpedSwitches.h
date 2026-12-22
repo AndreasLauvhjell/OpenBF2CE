@@ -1,8 +1,9 @@
-// [CHOSEN, not recovered] "Pimped" renderer switches (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] "Pimped" renderer switches (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
 // Every new look sits behind one of these. All default to OFF, so the D3D9 look stays 1:1.
 // Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
-// DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+// DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
+// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
 #pragma once
 #include <atomic>
 #include <cstdlib>
@@ -36,6 +37,9 @@ struct Switches {
     std::atomic<int> lightFadeMeters{0};   // many lights: lights fade out between 75 % and 100 % of this distance from the camera (0 = no distance fade)
     std::atomic<int> bloom{0};             // soft bloom in one post pass over a scene copy (tier 2015 and up, no float target needed)
     std::atomic<int> shockwave{0};         // explosion shock wave ring (post pass, tier 2020 and up)
+    std::atomic<int> mirror{0};            // clearer reflections on vehicles, windows and metal (tier 2020 and up; houses also need manyLights)
+    std::atomic<int> cloudShade{0};        // slow shadows of clouds on ground, houses, trees, grass, vehicles, soldiers (tier 2020 and up, not on xpack maps)
+    std::atomic<int> sunHaze{0};           // the fog is a little warmer towards the sun and cooler away from it (tier 2020 and up, needs depth as texture)
 };
 
 inline int envFlag(const char* name) {
@@ -72,7 +76,10 @@ inline Switches::Switches() {
     lightLimit = envInt("BF2_GFX_PIMPED_LIGHTLIMIT", 256);
     lightFadeMeters = envInt("BF2_GFX_PIMPED_LIGHTFADEMETERS", 0);
     shockwave = envFlag("BF2_GFX_PIMPED_SHOCKWAVE");
+    mirror = envFlag("BF2_GFX_PIMPED_MIRROR");
     bloom = envFlag("BF2_GFX_PIMPED_BLOOM");
+    cloudShade = envFlag("BF2_GFX_PIMPED_CLOUDSHADE");
+    sunHaze = envFlag("BF2_GFX_PIMPED_SUNHAZE");
 }
 
 inline Switches& get() {

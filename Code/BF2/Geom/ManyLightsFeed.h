@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Engine side of "many dynamic lights" (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] Engine side of "many dynamic lights" (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
 // Switch: openbf2.gfx.pimped.manyLights (default 0). Notes: docs/bf2ce/dx12-pimped.md
 #pragma once
 

@@ -1,0 +1,362 @@
+// [CHOSEN, not recovered] See PimpedDepthEffects.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "../../RendDX9Abi/Frontier.h"                 // logf
+#include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "PimpedDepthEffects.h"
+#include "PostProductionFrameWork.h"
+#include "RendDX9Base.h"
+#include "ShaderParameter.h"
+#include "Texture.h"
+#include "../Geom/XpLightManager.h"
+#include "../Game/Objects/Visual/LightSource.h"
+#include "../GeomMisc/FSQuadDrawer.h"
+#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../RendMisc/IRenderView.h"
+#include <atomic>
+#include <string>
+
+namespace dice { namespace hfe {
+
+namespace geom {
+extern LightManager* g_LightManager;                                                                // ModuleGeom.cpp
+void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture);      // XpLightManager.cpp
+}
+
+namespace dx9rend {
+
+extern void* g_shaderManager;                  // ShaderManager.cpp
+extern void* g_raShaderConstants;              // RenderQueues.cpp
+
+namespace {
+
+EngineTexture*     g_texture = 0;              // the readable depth buffer (INTZ), 0 = not in use
+IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while g_texture is in use
+EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
+unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
+
+bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
+
+// Gives the renderer its own reference back. Between frames (`betweenFrames`) it is selected through the state manager. On a render path change or a lost device
+// it goes straight to the device: the renderer asks the device for its depth buffer next, and at shutdown the state manager may be gone already.
+void handBack(bool betweenFrames)
+{
+    if (!g_texture)
+        return;
+    IDirect3DSurface9* const ours = rendererExchangeDepthStencilSurface(g_ownDepth);
+    if (betweenFrames)
+        stateManagerSetDepthStencilSurface(g_ownDepth);
+    else if (IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice()))
+        device->SetDepthStencilSurface(g_ownDepth);
+    if (ours)
+        ours->Release();
+    g_ownDepth = 0;
+    textureReleaseRef(g_texture);              // nulls the slot
+}
+
+EngineTexture* createTarget(unsigned int width, unsigned int height, unsigned int format, unsigned int usage)
+{
+    const int oldManaged = textureManagerSwapManaged(0);
+    EngineTexture* const texture = static_cast<EngineTexture*>(textureManagerCreateEmpty(width, height, format, 1, usage, 0));
+    textureManagerSwapManaged(oldManaged);
+    return texture;
+}
+
+// An effect of the tier zip, looked up once. 0 when the tier does not ship it.
+struct OptionalEffect
+{
+    Effect* effect = 0;
+    bool    tried = false;
+    Effect* get(const char* file, const char* name)
+    {
+        if (!tried)
+        {
+            tried = true;
+            if (effectSourceExists(file))      // a missing file would open the retail "not found" retry dialog
+                effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, name));
+        }
+        return effect;
+    }
+};
+
+void setValue(Effect* effect, const char* semantic, const void* data)
+{
+    effectGetShaderParameterBorrowedTyped(effect, std::string(semantic))->setValue(data, 0);
+}
+
+void drawPass(Effect* effect, const char* technique)
+{
+    effectSetTechniqueByName(effect, std::string(technique));
+    effectBegin(effect);
+    effectBeginPass(effect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(effect);
+}
+
+// The view values that both effects need. False for a view without perspective.
+struct ViewValues
+{
+    unsigned int width, height;
+    float        params[4];                    // 1/width, 1/height, tan(half fov x), tan(half fov y)
+    float        m22, m32;                     // view z = m32 / (depth - m22)
+};
+bool readView(ViewValues& out)
+{
+    IRenderView* const view = rendererGetRenderView();
+    const float* const viewport = view->getViewport();
+    const float* const p = view->getProjectionMatrixPtr()->m;
+    out.width = static_cast<unsigned int>(viewport[2]);
+    out.height = static_cast<unsigned int>(viewport[3]);
+    if (out.width != g_texture->width || out.height != g_texture->height)
+        return false;                          // the passes compare the scene with the depth pixel by pixel
+    if (!(p[0] > 0.0f) || !(p[5] > 0.0f) || !(p[11] > 0.5f))
+        return false;
+    out.params[0] = 1.0f / static_cast<float>(out.width);
+    out.params[1] = 1.0f / static_cast<float>(out.height);
+    out.params[2] = 1.0f / p[0];
+    out.params[3] = 1.0f / p[5];
+    out.m22 = p[10];
+    out.m32 = p[14];
+    return true;
+}
+
+// The scene copy falls back to a quarter-size target when its texture cannot be made. That is good enough for a haze, but here it would blur the picture.
+bool isFullSize(const EngineTexture* scene, const ViewValues& view)
+{
+    return scene && scene->width == view.width && scene->height == view.height;
+}
+
+// Around our passes. The depth buffer must be away while its texture is read (the layer gives zero otherwise), and the scene goes on afterwards with the target,
+// the depth buffer and the viewport that it had.
+struct SceneBracket
+{
+    IDirect3DDevice9*  device;
+    IDirect3DSurface9* target;
+    D3DVIEWPORT9       viewport;
+
+    SceneBracket() : device(static_cast<IDirect3DDevice9*>(renderDevice())), target(stateManagerGetRenderTarget(0))
+    {
+        flushRenderTargetsSeam();
+        device->GetViewport(&viewport);
+        if (target)
+            target->AddRef();
+        stateManagerPush();
+    }
+    ~SceneBracket()
+    {
+        stateManagerPop();
+        stateManagerSetRenderTarget(0, target);
+        stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+        flushRenderTargetsSeam();              // selecting a target sets the viewport to its full size
+        device->SetViewport(&viewport);
+        if (target)
+            target->Release();
+    }
+    SceneBracket(const SceneBracket&) = delete;
+    SceneBracket& operator=(const SceneBracket&) = delete;
+};
+
+} // anonymous namespace
+
+void pimpedSceneDepthBeginFrame()
+{
+    bool want = false;
+    if (::bf2gfx11::active())
+    {
+        const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze);
+    }
+    if (!want)
+    {
+        handBack(true);
+        textureReleaseRef(g_occlusion);
+        g_failedWidth = g_failedHeight = 0;
+        return;
+    }
+    IDirect3DSurface9* const own = g_texture ? g_ownDepth : rendererDepthStencilSurface();
+    D3DSURFACE_DESC desc;
+    if (!own || FAILED(own->GetDesc(&desc)))
+        return;
+    if (rendererPostMultisampleActive() || desc.MultiSampleType != D3DMULTISAMPLE_NONE)
+    {
+        static bool told = false;
+        if (!told)
+            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke and warm haze are not drawn");
+        told = true;
+        handBack(true);
+        return;
+    }
+    if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
+        return;
+    handBack(true);
+    if (desc.Width == g_failedWidth && desc.Height == g_failedHeight)
+        return;
+    EngineTexture* texture = createTarget(desc.Width, desc.Height, MAKEFOURCC('I', 'N', 'T', 'Z'), D3DUSAGE_DEPTHSTENCIL);
+    IDirect3DSurface9* const surface = texture ? textureGetLevelSurface(texture, 0, 0x7FFFFFFFu) : 0;
+    ::renddx9abi::logf("[pimped depth] readable scene depth %ux%u %s", desc.Width, desc.Height, surface ? "created" : "FAILED, the effects are not drawn");
+    if (!surface)
+    {
+        if (texture)
+            textureReleaseRef(texture);
+        g_failedWidth = desc.Width;
+        g_failedHeight = desc.Height;
+        return;
+    }
+    g_texture = texture;
+    g_ownDepth = rendererExchangeDepthStencilSurface(surface);     // the reference of `surface` goes to the renderer
+    stateManagerSetDepthStencilSurface(surface);
+}
+
+void pimpedSceneDepthRelease()
+{
+    handBack(false);
+    textureReleaseRef(g_occlusion);
+    g_failedWidth = g_failedHeight = 0;
+}
+
+bool pimpedSceneDepthReady()
+{
+    return g_texture != 0;
+}
+
+IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4])
+{
+    ViewValues view;
+    if (!g_texture || !readView(view))
+        return 0;
+    params[0] = view.m22;
+    params[1] = view.m32;
+    params[2] = static_cast<float>(view.width);
+    params[3] = static_cast<float>(view.height);
+    return g_texture->baseTexture;
+}
+
+void pimpedDrawContactShadow()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().ssao))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_gtao.fx", "shaders/openbf2_gtao");
+    ViewValues view;
+    if (!effect || !readView(view))
+        return;
+    const bool full = effectHasTechnique(effect, "OpenBF2GtaoFull");           // tier 2026; tier 2020 works at half size
+    const unsigned int width = full ? view.width : (view.width + 1u) / 2u;
+    const unsigned int height = full ? view.height : (view.height + 1u) / 2u;
+    if (g_occlusion && (g_occlusion->width != width || g_occlusion->height != height))
+        textureReleaseRef(g_occlusion);
+    if (!g_occlusion)
+    {
+        if (failedWidth == width)
+            return;
+        g_occlusion = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        failedWidth = g_occlusion ? 0u : width;
+        ::renddx9abi::logf("[pimped depth] contact shadow target %ux%u %s", width, height, g_occlusion ? "created" : "FAILED");
+        if (!g_occlusion)
+            return;
+    }
+
+    const float depth[4] = { view.m22, view.m32, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
+    float sun[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
+    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu: getSunDirection would read a null pointer
+    if (sky)
+    {
+        const Vec3 d = sky->getDirection();                                                       // from the sun to the scene, world space
+        const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;                    // camera to world: rows right, up, forward, position
+        for (int i = 0; i < 3; ++i)
+            sun[i] = -(d.x * c[4 * i] + d.y * c[4 * i + 1] + d.z * c[4 * i + 2]);
+    }
+    float fogRange[4], fogColor[4];
+    raShaderConstantsGetFog(fogRange, fogColor);
+    sun[3] = fogColor[3];
+
+    const SceneBracket bracket;
+    setValue(effect, "GTAOPARAMS", view.params);
+    setValue(effect, "GTAODEPTH", depth);
+    setValue(effect, "GTAOSUN", sun);
+    setValue(effect, "GTAOFOG", fogRange);
+    setValue(effect, "TEXLAYER0", g_texture);
+
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_occlusion);
+    drawPass(effect, full ? "OpenBF2GtaoFull" : "OpenBF2GtaoHalf");
+
+    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    if (isFullSize(scene, view))
+    {
+        stateManagerSetDepthStencilSurface(0);                                // the copy may have selected the depth buffer again
+        setValue(effect, "TEXLAYER1", scene);
+        setValue(effect, "TEXLAYER2", g_occlusion);
+        drawPass(effect, "OpenBF2GtaoApply");
+    }
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+}
+
+void pimpedDrawSunHaze()
+{
+    static OptionalEffect file;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().sunHaze))
+        return;
+    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu
+    if (!sky)
+        return;
+    Effect* const effect = file.get("shaders/openbf2_sunhaze.fx", "shaders/openbf2_sunhaze");
+    ViewValues view;
+    if (!effect || !readView(view))
+        return;
+    const Vec3 d = sky->getDirection();                                       // from the sun to the scene, world space
+    const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;    // camera to world: rows right, up, forward, position
+    // The ray of a pixel in world space is x * right + y * up + forward, x and y from -1 to 1. w carries the values that are left.
+    const float right[4]   = { c[0] * view.params[2], c[1] * view.params[2], c[2] * view.params[2], view.m22 };
+    const float up[4]      = { c[4] * view.params[3], c[5] * view.params[3], c[6] * view.params[3], view.m32 };
+    const float forward[4] = { c[8], c[9], c[10], 0.0f };
+    const float sun[4]     = { -d.x, -d.y, -d.z, 0.0f };
+    float fogRange[4], fogColor[4];
+    raShaderConstantsGetFog(fogRange, fogColor);
+
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    if (!isFullSize(scene, view))
+        return;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "HAZERIGHT", right);
+    setValue(effect, "HAZEUP", up);
+    setValue(effect, "HAZEFORWARD", forward);
+    setValue(effect, "HAZESUN", sun);
+    setValue(effect, "HAZEFOG", fogRange);
+    setValue(effect, "HAZEFOGCOLOR", fogColor);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2SunHaze");
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+void pimpedDrawDepthOfField()
+{
+    static OptionalEffect file;
+    if (!g_texture || !switchedOn(::bf2gfx11::pimped::get().dof))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_dof.fx", "shaders/openbf2_dof");
+    ViewValues view;
+    if (!effect || !readView(view))
+        return;
+    const float params[4] = { view.params[0], view.params[1], view.m22, view.m32 };
+
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    if (!isFullSize(scene, view))
+        return;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "DOFPARAMS", params);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2Dof");
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+} } }
+#endif

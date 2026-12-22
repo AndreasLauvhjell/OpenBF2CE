@@ -83,6 +83,9 @@ int bitsPerPixel(unsigned int d3dFormat)
         case 861165636:             // 'DXT3'
         case 894720068: return 8;   // 'DXT5'
 
+        // [CHOSEN, not recovered] dx12-pimped: the readable depth buffer (PimpedDepthEffects.cpp), D24S8 storage. Only the DX11/DX12 layer makes one.
+        case 1515474505: return 32; // 'INTZ'
+
         default:
         {
             ::renddx9abi::Debug diagnostic(dice::hfe::DebugTypeError,

@@ -20,6 +20,7 @@ std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameCon
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2AnimConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2WindConsoleObjects();     // Game/Main/OpenBF2WindConsole.cpp [CHOSEN, not recovered]; every image
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2ChannelConsoleObjects();  // Game/Common/OpenBF2Channel.cpp [CHOSEN, not recovered]
@@ -1022,6 +1023,7 @@ bool ModuleGame::init()
 {
     // ELF 0x087AB0C2 / BF2.exe 0x004107D2: one list, in its static declaration order.
     consoleObjects()->registerConsoleObjects(moduleGameConsoleObjects());
+    consoleObjects()->registerConsoleObjects(openBf2WindConsoleObjects());       // [CHOSEN, not recovered] openbf2.physics.windScale
     eventManager->registerEventHandler((EventCategory)10, this, 0);
     eventManager->registerEventHandler((EventCategory)0,  this, 0);
     eventManager->registerEventHandler((EventCategory)5,  this, 0);
@@ -1152,6 +1154,7 @@ bool ModuleGame::close()
     eventManager->unregisterEventHandler((EventCategory)10, this);
     // ELF 0x087AB1AB: unregister that same list after the event handlers.
     consoleObjects()->unregisterConsoleObjects(moduleGameConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2WindConsoleObjects());
     return true;
 }
 

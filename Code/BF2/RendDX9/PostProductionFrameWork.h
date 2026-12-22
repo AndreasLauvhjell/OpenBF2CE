@@ -46,6 +46,9 @@ double rendererPostTime();
 void rendererPostSelectBackBuffer();
 void rendererPostSetTarget(EngineTexture* texture);
 void rendererPostResolveScene();
+// [CHOSEN, not recovered] dx12-pimped: a full-size copy of the scene target for a pass that reads the picture and writes it. Leaves the scene target selected;
+// the caller selects its own target again afterwards. Draw thread, post-processing active.
+EngineTexture* postProductionPimpedSceneCopy();
 
 bool postProductionGetGlowEnabled();
 void postProductionSetConsoleGlowEnabled(bool enabled);

@@ -2,6 +2,7 @@
 // commands and Alt+Enter use this class; video-options apply goes through VideoSettings.
 
 #include "../../Core/BuildConfig.h"
+#include <string>
 
 #if !DEDICATED
 
@@ -37,6 +38,11 @@
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
 
+#include "../../Physics/WaterTime.h"          // [CHOSEN, not recovered] shared-tick wind gusts
+#include "../../Physics/WaterWaves.h"         // [CHOSEN, not recovered] wave constants for the water shader
+#include "../../Physics/HeightmapCluster.h"
+#include "../../Core/ClassManager.h"
+#include "WaterRenderLink.h"                   // [CHOSEN, not recovered] water values to RendDX9
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
 #include <cstdio>
@@ -110,6 +116,61 @@ BF2Render* g_bf2Render               = 0; // ds:0x9A5580
 IBase*     g_geometryTemplateManager = 0; // ds:0x9A5578
 
 namespace {
+
+float g_waterGustPublished = 1.0f;    // [CHOSEN, not recovered] last gust factor handed to RendDX9
+
+// [CHOSEN, not recovered] Hands the shared-tick wind gust factor (water_time::gustFactor, 1 when
+// openbf2.wind.gusts is off) to openbf2.water.windGustFactor. Only changes are published.
+void publishWaterWindGust()
+{
+    const float gust = world::water_time::gustFactor();
+    if (gust == g_waterGustPublished)
+        return;
+    water_link::writeFloat("water.windGustFactor", gust);
+    g_waterGustPublished = gust;
+}
+
+// [CHOSEN, not recovered] openbf2.water.waves with openbf2.water.shader: hands the wave constants of the physics
+// wave set (shore fade taken at the camera, smoothed) to openbf2.water.shaderWaveData as one text line per frame.
+// One final all-zero line is sent when the waves are switched off.
+bool        g_waterWavesActive = false;
+float       g_waterFade = 1.0f;
+std::string g_waterWaveText;
+void publishWaterWaves(const float* cameraPosition)
+{
+    const bool on = world::water_waves::enabled();
+    if (!on && !g_waterWavesActive)
+        return;
+    world::water_waves::ShaderData data;
+    data.count = 0;
+    for (int i = 0; i < world::water_waves::kMaxWaves; ++i)
+    {
+        data.a[i][0] = data.a[i][1] = data.a[i][2] = data.a[i][3] = 0.0f;
+        data.b[i][0] = data.b[i][1] = 0.0f;
+    }
+    if (on)
+    {
+        world::IHeightmapCluster* const cluster =
+            static_cast<world::IHeightmapCluster*>(classManager->getSingleton(std::string("HeightmapCluster")));
+        world::water_waves::shaderData(cluster, cameraPosition[0], cameraPosition[2], data);
+        if (data.fade >= 0.0f)
+            g_waterFade += (data.fade - g_waterFade) * 0.05f;   // [CHOSEN] smooth: the camera crosses shores
+    }
+    char text[768];
+    int n = std::sprintf(text, "%d", data.count);
+    for (int i = 0; i < world::water_waves::kMaxWaves; ++i)
+    {
+        n += std::sprintf(text + n, " %.9g %.9g %.9g %.9g", data.a[i][0], data.a[i][1], data.a[i][2], data.a[i][3]);
+        n += std::sprintf(text + n, " %.9g %.9g", data.b[i][0], data.b[i][1]);
+    }
+    // After the four waves: the fade (camera point, smoothed), the open-water share of it and 1/shoreDepth.
+    n += std::sprintf(text + n, " %.9g %.9g %.9g", g_waterFade, data.open, data.shoreInv);
+    g_waterWavesActive = on;
+    if (g_waterWaveText == text)
+        return;
+    g_waterWaveText = text;
+    water_link::writeText("water.shaderWaveData", text);
+}
 
 // Pauses or resumes VTune around repeated demo-frame rendering: ds:0x9A5C6C (profilerClient, set
 // from the "Profiler" singleton by Core Module::init, PE 0x68CC5F) +0x2C, dereferenced unguarded as
@@ -391,6 +452,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }
     }
+
+    publishWaterWindGust();
+    if (world::water_waves::enabled() || g_waterWavesActive)
+        publishWaterWaves(m_renderer->getRenderView()->getViewMatrixPtr()->m + 12);   // camera position: row 3 of the camera-to-world matrix
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4

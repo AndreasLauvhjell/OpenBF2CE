@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Flash lights for explosions (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED. Client only.
+// [CHOSEN, not recovered] Flash lights for explosions (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md. Client only.
 // Switch: openbf2.gfx.pimped.effectLights (default 0). Design: docs/bf2ce/dx12-pimped.md
 //
 // Retail effects have no light (Particle's "<name>_lightSource" path aborts, and no stock template exists). This module keeps a small list of timed

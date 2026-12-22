@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] Optional shader model 6 compile path through DXC (dxcompiler.dll), next to the FXC SM5 path.
-// Branch ce/feature/dx12-pimped. UNCOMPILED, UNTESTED. Switch: openbf2.gfx.pimped.sm6 (default 0), env BF2_GFX_PIMPED_SM6=1.
+// Branch ce/feature/dx12-pimped. Compiled 2026-12-22; no code calls it yet. Switch: openbf2.gfx.pimped.sm6 (default 0), env BF2_GFX_PIMPED_SM6=1.
 //
 // Scope of this first step: the compiler only. It turns HLSL text into DXIL for the NEW enhanced shaders (compute for the
 // light tiles and SSAO, mesh/amplification shaders later, DXR libraries later). The legacy .fx effects (SM1-SM3 source

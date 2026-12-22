@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See HeatHazeSources.h. UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] See HeatHazeSources.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "HeatHazeSources.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"

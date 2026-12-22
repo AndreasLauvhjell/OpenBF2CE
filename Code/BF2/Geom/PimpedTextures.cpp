@@ -9,21 +9,37 @@
 #include "../Platform/Gfx11/d9/D9LightList.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
+#include "../RendDX9/Texture.h"
+#include "../RendDX9/PimpedDepthEffects.h"
+#include "../RendMisc/IRenderer.h"
+#include "../Game/Main/IVideoOptions.h"
+#include "../RendMisc/IRenderView.h"
+#include "../RendMisc/EnvMapSystem/EnvMapManager.h"   // the reflection map that the vehicles use now
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
 
-namespace dice { namespace hfe { namespace geom {
+namespace dice { namespace hfe {
+
+namespace dx9rend { extern IBase* g_Renderer; }     // BF2Render.cpp
+
+namespace geom {
 
 extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as TerrainDraw.cpp)
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotCount };   // the first two are textures, the rest constants
-// SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld" };
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotCount };   // 0, 1, 6 and 8 are textures, the rest constants
+// SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
+// SlotCloud = float4 (OpenBF2_CloudShade.hlsli)
+// SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
+// SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -33,6 +49,11 @@ struct Values
     float params[4] = { 0, 0, 0, 0 };           // all zero = many lights off
     float rows[12] = {};
     IDirect3DTexture9* texture[2] = { 0, 0 };   // borrowed from g_view; the effects hold their own reference
+    float mirror[4] = { 0, 0, 0, 0 };           // all zero = switch off or no map
+    IDirect3DBaseTexture9* mirrorCube = 0;      // g_values holds a reference (the level can free its map between two views); 0 = switch off or no map
+    float soft[4] = { 0, 0, 0, 0 };             // all zero = switch off or no readable depth
+    IDirect3DBaseTexture9* depth = 0;           // borrowed from PimpedDepthEffects.cpp, which makes or frees it only just before BeginView
+    float cloud[4] = { 0, 0, 0, 0 };            // all zero = no cloud shadows
     unsigned serial = 1;
 };
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; };
@@ -79,6 +100,11 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotClipToWorld]) a.effect->SetFloatArray(a.handle[SlotClipToWorld], v.rows, 12);
     for (int i = 0; i < 2; ++i)
         if (a.handle[i] && v.texture[i]) a.effect->SetTexture(a.handle[i], v.texture[i]);
+    if (a.handle[SlotMirrorParams]) a.effect->SetFloatArray(a.handle[SlotMirrorParams], v.mirror, 4);
+    if (a.handle[SlotMirrorCube]) a.effect->SetTexture(a.handle[SlotMirrorCube], v.mirrorCube);        // also 0: the map of the last level must go
+    if (a.handle[SlotSoftParams]) a.effect->SetFloatArray(a.handle[SlotSoftParams], v.soft, 4);
+    if (a.handle[SlotSceneDepth]) a.effect->SetTexture(a.handle[SlotSceneDepth], v.depth);
+    if (a.handle[SlotCloud]) a.effect->SetFloatArray(a.handle[SlotCloud], v.cloud, 4);
 }
 
 // The rows the shaders use to get a pixel's position back from its clip position (OpenBF2_ManyLightsApply.hlsli). `m` = viewProj, row-major, column vectors.
@@ -187,16 +213,67 @@ void pimpedTexturesForgetRa()
 
 namespace {
 
-// Fills `v` for a view of this size. Constant values stay constant, so a view with many lights off changes nothing after the first one.
+void fillLights(Values& v, unsigned width, unsigned height);
+
+// Seconds that the clouds have moved. Client only and only a picture: no server value is read or sent.
+double cloudSeconds()
+{
+    static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// Slow shadows of clouds. The value is the same for everything that is drawn in this view, so ground, houses and soldiers at one place get the same shade.
+// Not on xpack maps: vehicles, soldiers and trees have no pimped version there and would not follow the ground.
+void fillClouds(Values& v)
+{
+    if (!::bf2gfx11::pimped::get().cloudShade.load(std::memory_order_relaxed)) return;
+    if (!dx9rend::g_Renderer || static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack()) return;
+    // Terrain quality Low uses a ground shader without the clouds: soldiers would change their light and the ground would not.
+    IVideoOptions* const options = static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->getVideoOptions();
+    if (!options || options->getQuality(0) < 2) return;
+    if (!(v.sun[1] < -0.05f)) return;                       // no sun object, or a sun on the horizon
+    if (v.params[0] == 0.0f)                                // many lights off: the camera rows are not there yet
+    {
+        dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+        const Mat4* const vp = view ? view->getViewProjectionMatrixPtr() : 0;
+        if (!vp) return;
+        float m[16];
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c) m[r * 4 + c] = vp->m[c * 4 + r];       // row vectors to column vectors, as ManyLightsFeed.cpp
+        if (!clipToWorldRows(m, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
+    }
+    // Wind in noise cells per second (a cell is OBF2_CLOUD_SIZE metres): about 5 m/s. The noise repeats after 64 cells, so the value stays small and never jumps.
+    const double seconds = cloudSeconds();
+    v.cloud[0] = 1.0f + static_cast<float>(std::fmod(seconds * 0.032, 64.0));  // 1 or more = on
+    v.cloud[1] = static_cast<float>(std::fmod(seconds * 0.016, 64.0));
+    const float down = (std::min)(v.sun[1], -0.25f);                           // a low sun does not pull the shadows apart without end
+    v.cloud[2] = v.sun[0] / down;                                              // metres that the shadow moves per metre of height
+    v.cloud[3] = v.sun[2] / down;
+}
+
+// Fills `v` for a view of this size. Constant values stay constant, so a view with many lights and cloud shadows off changes nothing after the first one.
 void fillValues(Values& v, unsigned width, unsigned height)
 {
-    namespace L = ::bf2gfx11::lights;
     // Sun direction (from the sun to the scene, as the engine's SunDirection); level data, read on the draw thread like TerrainDraw does.
     // The sky light is the sun object (LightSource::setAsSkyLight at the start of a level). In the menu and while a level loads there is none, and
     // LightManager::getSunDirection would read a null pointer; the value of before then stays.
     v.sun[0] = g_values.sun[0]; v.sun[1] = g_values.sun[1]; v.sun[2] = g_values.sun[2];     // written only by this thread
     if (g_LightManager)
         if (world::LightSource* const sky = g_LightManager->getSkyLight()) { const Vec3 d = sky->getDirection(); v.sun[0] = d.x; v.sun[1] = d.y; v.sun[2] = d.z; }
+    if (::bf2gfx11::pimped::get().mirror.load(std::memory_order_relaxed))
+    {
+        if (Rend::g_EnvMapManager)                          // level data, chosen by the camera position once per frame
+            if (const dx9rend::EngineTexture* const map = static_cast<Rend::EnvMapManager*>(Rend::g_EnvMapManager)->m_currentTexture) v.mirrorCube = map->baseTexture;
+        if (v.mirrorCube) v.mirror[0] = 1.0f;               // the flag says that the map is there: an unset texture is not black, the stage keeps its last one
+    }
+    if (::bf2gfx11::pimped::get().softParticles.load(std::memory_order_relaxed)) v.depth = dx9rend::pimpedSceneDepthSource(v.soft);
+    fillLights(v, width, height);
+    fillClouds(v);
+}
+
+void fillLights(Values& v, unsigned width, unsigned height)
+{
+    namespace L = ::bf2gfx11::lights;
     if (!::bf2gfx11::pimped::get().manyLights.load(std::memory_order_relaxed)) return;
     // Every early return below leaves the many-lights constants at zero: the shaders then add no lights, never the lights of another view.
     static L::Frame frame;              // draw thread only; keeps its memory between frames
@@ -225,7 +302,10 @@ void fillValues(Values& v, unsigned width, unsigned height)
 bool sameValues(const Values& a, const Values& b)
 {
     return std::memcmp(a.sun, b.sun, sizeof(a.sun)) == 0 && std::memcmp(a.params, b.params, sizeof(a.params)) == 0
-        && std::memcmp(a.rows, b.rows, sizeof(a.rows)) == 0 && a.texture[0] == b.texture[0] && a.texture[1] == b.texture[1];
+        && std::memcmp(a.rows, b.rows, sizeof(a.rows)) == 0 && a.texture[0] == b.texture[0] && a.texture[1] == b.texture[1]
+        && a.mirror[0] == b.mirror[0] && a.mirrorCube == b.mirrorCube
+        && std::memcmp(a.soft, b.soft, sizeof(a.soft)) == 0 && a.depth == b.depth
+        && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0;
 }
 
 }
@@ -240,14 +320,20 @@ void pimpedTexturesBeginView(unsigned width, unsigned height)
     }
     Values now;
     fillValues(now, width, height);                         // creates and fills textures: not under g_mutex (it uses only draw thread data)
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (!sameValues(now, g_values))
+    IDirect3DBaseTexture9* old = 0;
     {
-        now.serial = g_values.serial + 1;
-        if (now.serial == 0) now.serial = 1;                // 0 means "never set"
-        g_values = now;
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!sameValues(now, g_values))
+        {
+            now.serial = g_values.serial + 1;
+            if (now.serial == 0) now.serial = 1;            // 0 means "never set"
+            if (now.mirrorCube) now.mirrorCube->AddRef();
+            old = g_values.mirrorCube;
+            g_values = now;
+        }
+        for (Attached& a : g_attached) setValues(a, g_values);
     }
-    for (Attached& a : g_attached) setValues(a, g_values);
+    if (old) old->Release();                                // can free the texture: not under g_mutex
 }
 
 } } }

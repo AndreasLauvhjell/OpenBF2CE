@@ -70,6 +70,7 @@
 #include "../RendMisc/IRenderView.h"
 #include "../Math/Frustum.h"
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
+#include "PimpedDepthEffects.h"             // dx12-pimped: contact shadow, depth of field
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
 // HM1: Renderer::setLods walks the geometry-template registry and the three mesh
@@ -1318,6 +1319,7 @@ void createRendererPathResources(Renderer* renderer)
 void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int path)
 {
     Renderer* const self = rendererFromRenderPathListener(listener);
+    dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped: the reference below must be the device's own depth buffer
     self->m_currentRenderPath = path;                                      // +0x544
 
     RendDX9Base* const renderer = reinterpret_cast<RendDX9Base*>(self);
@@ -1334,6 +1336,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 // PE 0x100289D0
 void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
+    dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
 
@@ -1431,6 +1434,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
 {
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
+    dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
     releaseRendererPathResources(renderer);
 }
 
@@ -2724,6 +2728,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
+        pimpedSceneDepthBeginFrame();                    // dx12-pimped: a readable depth buffer while an effect needs one
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
@@ -2987,6 +2992,14 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
+            // dx12-pimped: contact shadow and the colour of the haze, on the solid world and the sky only. Everything drawn below stays untouched.
+            if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+            {
+                pimpedDrawContactShadow();
+                pimpedDrawSunHaze();
+            }
+
             if (sw(1693) && isCameraUnderWater())
             {
                 renderQueueFlush(0x08, -1);                  // RSMTTransparency
@@ -3052,6 +3065,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 postProductionPass();
             }
+
+            // dx12-pimped: light depth of field, before the first person weapon.
+            if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+                pimpedDrawDepthOfField();
 
             if (m_clearDepthBeforeFirstPerson)
             {
@@ -5234,6 +5252,14 @@ IDirect3DSurface9* rendererBackBufferSurface()
 IDirect3DSurface9* rendererDepthStencilSurface()
 {
     return publishedRenderer()->m_depthStencil;                              // +0x770
+}
+
+// [CHOSEN, not recovered] dx12-pimped, see PimpedDepthEffects.h.
+IDirect3DSurface9* rendererExchangeDepthStencilSurface(IDirect3DSurface9* surface)
+{
+    IDirect3DSurface9* const old = publishedRenderer()->m_depthStencil;
+    publishedRenderer()->m_depthStencil = surface;
+    return old;
 }
 
 EngineTexture* rendererPathTarget(unsigned int retailOffset)

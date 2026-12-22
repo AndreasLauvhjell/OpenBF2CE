@@ -1,0 +1,155 @@
+// [CHOSEN, not recovered] OpenBF2 water shader layer (real-water thread, step 6).
+//
+// Loaded INSTEAD OF the shipped shaders/RaShaderWaterBase.fx when openbf2.water.shader is 1: the engine
+// maps that include to this file (RendDX9/Ra/EffectManager.cpp, raIncludeOpen) and maps the name
+// "shaders/openbf2_orig_waterbase.fx" to the shipped file, which this file includes. Nothing shipped is
+// edited or copied. The shipped technique is renamed away; this file adds a replacement technique named
+// defaultTechnique (the name RaShader::build looks up first) for the 3D water with the PS_20 pixel shader
+// (Water3D, WaterHighEnd3D, WaterDistant3D, WaterSurrounding3D). Every other variant (2D water, the 1.x
+// pixel shaders) keeps the shipped technique untouched.
+//
+// Vertex shader (vs_2_0): forward Gerstner displacement with the constants the game publishes from the same
+// wave set the physics uses (Physics/WaterWaves.cpp, water_waves::shaderData). With no wave data the
+// amplitudes are 0 and the surface is flat.
+// Pixel shader: the shipped look, plus
+//   OPENBF2_WATER_PHASES  two-phase flow-style normal scroll (half-period offset, triangle weights, UV jump,
+//                         position noise on the phase)
+//   OPENBF2_WATER_FOAM    white caps from the compression of the Gerstner surface (Jacobian)
+// These two are compile-time switches taken from the virtual RaDefines.fx (openbf2.water.shaderPhases,
+// openbf2.water.shaderFoam); reload the effects after changing them.
+
+#if defined(USE_3DTEXTURE) && defined(PS_20) && !_FORCE_1_3_SHADERS_
+#define OPENBF2_WATER 1
+#define defaultShader OpenBF2_ShippedWaterTechnique
+#endif
+
+// The two-phase scroll needs more than the 64 arithmetic slots of ps_2_0 (PSVERSION 20); that profile keeps
+// the single sample, so the effect always compiles. ps_2_a/2_b/3_0 (PSVERSION 21, 22, 30) get the phases.
+#if defined(OPENBF2_WATER_PHASES) && defined(PSVERSION)
+#if PSVERSION < 21
+#undef OPENBF2_WATER_PHASES
+#endif
+#endif
+
+#include "shaders/openbf2_orig_waterbase.fx"
+
+#ifdef OPENBF2_WATER
+#undef defaultShader
+
+// ---- constants set by the game by name (not listed in the parameter blocks) ------------------------------
+vec4 OpenBF2PsCtl;       // x normal strength of the wave slope, y foam threshold (Jacobian), z foam gain, w 0
+vec4 OpenBF2Phase;       // x phase 0..1 of the flow cycle, y cycle counter, zw uv displacement over one cycle
+vec4 OpenBF2FoamColor;   // rgb foam colour
+
+// Wave vertex code (constants OpenBF2WaveA/B, the OPENBF2_VS_OUT interpolants with the Wave slope/Jacobian,
+// OPENBF2_WAVE, openbf2WaterVertexShader) lives in the shared include; the DX12 water look uses the same file.
+#define OPENBF2_WAVES_VANILLA 1
+#include "shaders/openbf2_waterwaves.fxh"
+
+// ---- Public interface of the pixel shader (read by the DX12 water look, keep names and meaning) -------------
+//   TN         normal after TN.xz += Wave.xy * OpenBF2PsCtl.x and, with OPENBF2_WATER_PHASES, the two-phase blend
+//              (the flow blend); the wave slope is in VsData.Wave.xy, the Jacobian in VsData.Wave.z
+//   lookup     -(WorldSpaceCamPos - VsData.Position), the view ray used for reflect()
+//   lightmap   baked lightmap sample (r = alpha mask, g = baked sun shadow) or PointColor with NO_LIGHTMAP
+//   shadFac    lightmap.g times the dynamic sun shadow factor
+//   foam       saturate((OpenBF2PsCtl.y - VsData.Wave.z) * OpenBF2PsCtl.z), only with OPENBF2_WATER_FOAM; the
+//              foam mask. Skipped when openbf2.gfx.pimped.water is 1 (the engine then does not define
+//              OPENBF2_WATER_FOAM and the pimped file's coastal foam replaces it)
+//   envcol     texCUBE(CubeMapSampler, reflection), reflection = reflect(lookup, TN)
+//   specular   pow(saturate(dot(-Lights[0].dir, normalize(reflection))), SpecularPower) * SpecularColor.a
+//              (USE_SPECULAR only)
+
+vec4 openbf2Water
+(
+in OPENBF2_VS_OUT VsData
+) : COLOR
+{
+	vec4 finalColor;
+
+#ifdef NO_LIGHTMAP
+	vec4 lightmap = PointColor;
+#else
+	vec4 lightmap = tex2D(LightMapSampler, VsData.lmtex);
+#endif
+
+#ifdef OPENBF2_WATER_PHASES
+	// Two layers of the same texture, half a cycle apart. Each layer slides along the flow for one cycle and
+	// fades in and out with a triangle weight, so the sliding never shows its reset. A jump per cycle breaks the
+	// repetition; a slow position noise shifts the phase so neighbouring areas do not reset together.
+	scalar noise = (abs(frac(dot(VsData.Position.xz, vec2(0.0049, 0.0075))) - 0.5)
+	              + abs(frac(dot(VsData.Position.xz, vec2(-0.0084, 0.0030))) - 0.5) - 0.5) * 0.5;
+	scalar t0 = OpenBF2Phase.x + noise;
+	scalar p0 = frac(t0);
+	scalar p1 = frac(t0 + 0.5);
+	scalar f0 = t0 - p0;
+	scalar f1 = t0 + 0.5 - p1;
+	scalar w0 = 1 - abs(1 - 2 * p0);
+	scalar w1 = 1 - w0;
+	vec3 tex0 = VsData.Tex;
+	vec3 tex1 = VsData.Tex;
+	tex0.xy += -OpenBF2Phase.zw * (p0 - 0.5) + vec2(0.248, 0.208) * (OpenBF2Phase.y + f0);
+	tex1.xy += -OpenBF2Phase.zw * (p1 - 0.5) + vec2(0.248, 0.208) * (OpenBF2Phase.y + f1);
+	vec3 TN = (tex3D(WaterMapSampler, tex0) * 2 - 1) * w0 + (tex3D(WaterMapSampler, tex1) * 2 - 1) * w1;
+	TN = normalize(TN);
+#else
+	vec3 TN = tex3D(WaterMapSampler, VsData.Tex);
+	TN = (TN * 2) - 1;
+#endif
+
+	// Slope of the displaced surface tilts the normal (x and z of the normal map are world x and z, y is up).
+	TN.xz += VsData.Wave.xy * OpenBF2PsCtl.x;
+
+	vec3 lookup = -(WorldSpaceCamPos - VsData.Position);
+	vec3 reflection = reflect(lookup, TN);
+	vec3 envcol = texCUBE(CubeMapSampler, reflection);
+
+#ifdef USE_SPECULAR
+	scalar specular = saturate(dot(-Lights[0].dir, normalize(reflection)));
+	specular = pow(specular, SpecularPower) * SpecularColor.a;
+#endif
+
+	scalar shadFac = lightmap.g;
+#ifdef USE_SHADOWS
+	shadFac *= getShadowFactor(ShadowMapSampler, VsData.TexShadow);
+#endif
+	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));
+
+#ifdef USE_SPECULAR
+	finalColor.rgb = (specular * SpecularColor * shadFac) + lerp(_WaterColor, envcol, COLOR_ENVMAP_RATIO + lerpMod);
+#else
+	finalColor.rgb = lerp(_WaterColor, envcol, COLOR_ENVMAP_RATIO + lerpMod);
+#endif
+	finalColor.a = lightmap.r + _WaterColor.w;
+
+#ifdef OPENBF2_WATER_FOAM
+	// White caps where the surface is compressed (Jacobian below the threshold), lit like the water.
+	scalar foam = saturate((OpenBF2PsCtl.y - VsData.Wave.z) * OpenBF2PsCtl.z);
+	finalColor.rgb = lerp(finalColor.rgb, OpenBF2FoamColor.rgb * (0.4 + 0.6 * shadFac), foam);
+	finalColor.a = max(finalColor.a, foam * lightmap.r);
+#endif
+
+	return finalColor;
+}
+
+technique defaultTechnique
+{
+	pass P0
+	{
+		vertexshader	= compile vs_2_0 openbf2WaterVertexShader();
+		pixelshader		= compile PSMODEL openbf2Water();
+
+		fogenable		= true;
+#ifdef ENABLE_WIREFRAME
+		FillMode		= WireFrame;
+#endif
+		CullMode		= NONE;
+		AlphaBlendEnable= true;
+		AlphaTestEnable = true;
+		alpharef = 1;
+
+		SrcBlend		= SRCALPHA;
+		DestBlend		= INVSRCALPHA;
+	}
+}
+
+#endif // OPENBF2_WATER

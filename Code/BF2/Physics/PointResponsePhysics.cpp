@@ -20,6 +20,7 @@
 #include "../Math/Mat4.h"
 #include "../Scene/Object/ObjectManager.h"
 #include "../Scene/Object/ObjectUtil.h"
+#include "WaterWaves.h"   // [CHOSEN] water_waves::level
 #include "HeightmapCluster.h"                         // intersectRayInWorldCoords / getWaterLevelInWorldCoords
 #include "IPhysicsNode.h"
 
@@ -328,11 +329,11 @@ void PointResponsePhysics::checkVsTerrain(float dt)
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x08364740..0x08364797: water result stays live, unordered depth selects zero.
     const Real depth=sub(wide(m_contactPoint.y),
-        wide(static_cast<IHeightmapCluster*>(heightmapCluster)->getWaterLevelInWorldCoords(m_contactPoint)));
+        wide(water_waves::level(static_cast<IHeightmapCluster*>(heightmapCluster), m_contactPoint.x, m_contactPoint.z)));
     m_underWaterDepth=less(depth,wide(0)) ? store(-depth) : 0.0f;
 #else
     const float depth = m_contactPoint.y
-        - static_cast<IHeightmapCluster*>(heightmapCluster)->getWaterLevelInWorldCoords(m_contactPoint);
+        - water_waves::level(static_cast<IHeightmapCluster*>(heightmapCluster), m_contactPoint.x, m_contactPoint.z);   // [CHOSEN] waves
     if (0.0f <= depth)
         m_underWaterDepth = 0.0f;
     else

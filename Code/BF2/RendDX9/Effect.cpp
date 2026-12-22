@@ -1248,6 +1248,19 @@ ShaderParameter* effectGetShaderParameterBorrowedTyped(Effect* self,
     return static_cast<ShaderParameter*>(self->getShaderParameter(name));
 }
 
+// [CHOSEN, not recovered] Sets a float array variable by its HLSL name on a raw ID3DXEffect (RaShader::m_effect).
+// False when the effect is null or has no such variable; nothing is changed then.
+bool effectSetFloatsByName(void* d3dxEffect, const char* name, const float* values, unsigned int count)
+{
+    if (!d3dxEffect)
+        return false;
+    ID3DXEffect* const fx = static_cast<ID3DXEffect*>(d3dxEffect);
+    const D3DXHANDLE handle = fx->GetParameterByName(0, name);
+    if (!handle)
+        return false;
+    return SUCCEEDED(fx->SetFloatArray(handle, values, count));
+}
+
 void effectAddRef(Effect* effect)
 {
     effect->addRef();

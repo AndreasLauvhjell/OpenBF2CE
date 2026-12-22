@@ -39,6 +39,8 @@
 #include "PostProductionFrameWork.h"
 #include "ShaderParameter.h"
 #include "../Geom/Terrain.h"
+#include "../Geom/XpLightManager.h"            // dx12-pimped: the sun for drawBloom
+#include "../Game/Objects/Visual/LightSource.h"
 #include "../Core/EventManager.h"
 #include "../Core/Mt/MtSwitches.h"          // waitForDraw
 #include "../GeomMisc/FSQuadDrawer.h"
@@ -68,6 +70,7 @@ namespace hfe {
 namespace geom {
 // XpLightManager.cpp - the render-target selector with level 0 and face 0x7FFFFFFF.
 void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture);
+extern LightManager* g_LightManager;           // ModuleGeom.cpp
 }
 namespace dx9rend {
 
@@ -1098,6 +1101,10 @@ bool postProductionFrameWorkIsActive()
         return true;
     if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped: bloom pass
         return true;
+    if (::bf2gfx11::active() && !rendererPostMultisampleActive()                                        // dx12-pimped: PimpedDepthEffects.h
+        && (::bf2gfx11::pimped::get().ssao.load(std::memory_order_relaxed)                              // contact shadow
+            || ::bf2gfx11::pimped::get().dof.load(std::memory_order_relaxed)))                          // depth of field
+        return true;
     return o->tinnitus.state == 1
         || Bt<39>(o)
         || o->preset
@@ -1689,7 +1696,7 @@ void pimpedRestoreTarget(IDirect3DSurface9* saved)
         saved->Release();
 }
 
-// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: a FULL-SIZE copy of the scene target for the four pimped post passes (bloom, polish, heat haze, shockwave).
+// [CHOSEN, not recovered] dx12-pimped: a FULL-SIZE copy of the scene target for the four pimped post passes (bloom, polish, heat haze, shockwave).
 // The retail copy target +0x7B8 is a quarter-size target (RendDX9/BF2Render.cpp createRendererPathResources: +0x7A4..+0x7C8 are width/4 x height/4), so sampling
 // it with screen UVs blurred the whole picture. This texture has the size of +0x788 (viewport), is created on the draw thread on first use (only when one of
 // the four effects is on), and is released and created again when the scene target or its size changes (resolution change, render path recreated).
@@ -1733,7 +1740,7 @@ EngineTexture* pimpedSceneCopy()
     return copy;
 }
 
-// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: the local heat haze pass (openbf2.gfx.pimped.heatHaze). Same steps as drawGasMask: copy the scene target
+// [CHOSEN, not recovered] dx12-pimped: the local heat haze pass (openbf2.gfx.pimped.heatHaze). Same steps as drawGasMask: copy the scene target
 // (pimpedSceneCopy), then draw our own full-screen effect over the scene target with the copy as its source. The effect's parameters are
 // found by semantic like the retail post effect's (TEXLAYER0 = the copy, HAZESOURCES, HAZEPARAMS). Draw thread only; the source list is a mutexed CPU list.
 void drawHeatHaze(PostProductionOwner* o)
@@ -1764,6 +1771,12 @@ void drawHeatHaze(PostProductionOwner* o)
     saved->AddRef();
     stateManagerPush();
     EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    {
+        stateManagerPop();
+        pimpedRestoreTarget(saved);
+        return;
+    }
     effectSetTechniqueByName(hazeEffect, std::string("OpenBF2HeatHaze"));
     effectBegin(hazeEffect);
     effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
@@ -1776,7 +1789,7 @@ void drawHeatHaze(PostProductionOwner* o)
     pimpedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: explosion shock wave (openbf2.gfx.pimped.shockwave). Same steps as drawHeatHaze with its own effect
+// [CHOSEN, not recovered] dx12-pimped: explosion shock wave (openbf2.gfx.pimped.shockwave). Same steps as drawHeatHaze with its own effect
 // (tier 2020+ zip; missing = no pass). Parameters by semantic: TEXLAYER0, SHOCKRINGS, SHOCKSHAPE, SHOCKPARAMS. Draw thread only.
 void drawShockwave(PostProductionOwner*)
 {
@@ -1808,6 +1821,12 @@ void drawShockwave(PostProductionOwner*)
     saved->AddRef();
     stateManagerPush();
     EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    {
+        stateManagerPop();
+        pimpedRestoreTarget(saved);
+        return;
+    }
     effectSetTechniqueByName(shockEffect, std::string("OpenBF2Shockwave"));
     effectBegin(shockEffect);
     effectGetShaderParameterBorrowedTyped(shockEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
@@ -1821,7 +1840,7 @@ void drawShockwave(PostProductionOwner*)
     pimpedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: soft bloom (openbf2.gfx.pimped.bloom): one pass over a copy of the scene target, same mechanism as drawPolish.
+// [CHOSEN, not recovered] dx12-pimped: soft bloom (openbf2.gfx.pimped.bloom): one pass over a copy of the scene target, same mechanism as drawPolish.
 // Cost on the draw thread: one scene copy pass and one full-screen draw (about 10 D3D calls, like the polish pass); no extra render targets, no readback.
 // The effect is optional (tier zip 2015+); missing = no pass. Parameters by semantic: TEXLAYER0, BLOOMPARAMS, BLOOMSHAPE. [CHOSEN] numbers, to tune on pictures.
 void drawBloom(PostProductionOwner*)
@@ -1838,11 +1857,33 @@ void drawBloom(PostProductionOwner*)
         return;
     const float* const viewport = rendererGetRenderView()->getViewport();
     const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], 0.85f, 0.6f };   // threshold 0.85, strength 0.6
-    const float shape[4] = { 0.012f, 0.035f, 0.10f, 0.7f };                             // radii in screen heights, knee, tint mix
+    float shape[4] = { 0.5f, 0.5f, 0.0f, 0.0f };                                        // place of the sun in the picture (0..1), strength of its rays (0 = none)
+    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu
+    if (sky)
+    {
+        const Vec3 d = sky->getDirection();                                             // from the sun to the scene, world space
+        const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;          // camera to world: rows right, up, forward, position
+        const float* const p = rendererGetRenderView()->getProjectionMatrixPtr()->m;
+        const float right = -(d.x * c[0] + d.y * c[1] + d.z * c[2]);
+        const float up = -(d.x * c[4] + d.y * c[5] + d.z * c[6]);
+        const float forward = -(d.x * c[8] + d.y * c[9] + d.z * c[10]);
+        if (forward > 0.1f)
+        {
+            shape[0] = 0.5f + 0.5f * right / forward * p[0];
+            shape[1] = 0.5f - 0.5f * up / forward * p[5];
+            shape[2] = forward > 0.4f ? 1.0f : (forward - 0.1f) / 0.3f;
+        }
+    }
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
     EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    {
+        stateManagerPop();
+        pimpedRestoreTarget(saved);
+        return;
+    }
     effectSetTechniqueByName(bloomEffect, std::string("OpenBF2Bloom"));
     effectBegin(bloomEffect);
     effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
@@ -1855,7 +1896,7 @@ void drawBloom(PostProductionOwner*)
     pimpedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped, UNCOMPILED: final polish pass (openbf2.gfx.pimped.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over a copy of the
+// [CHOSEN, not recovered] dx12-pimped: final polish pass (openbf2.gfx.pimped.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over a copy of the
 // scene target. Same mechanism as drawHeatHaze. Needs neither depth nor a float target. The effect is optional (tier zip 2015+); missing = no pass. Draw thread only.
 void drawPolish(PostProductionOwner*)
 {
@@ -1875,6 +1916,12 @@ void drawPolish(PostProductionOwner*)
     saved->AddRef();
     stateManagerPush();
     EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    {
+        stateManagerPop();
+        pimpedRestoreTarget(saved);
+        return;
+    }
     effectSetTechniqueByName(polishEffect, std::string("OpenBF2Polish"));
     effectBegin(polishEffect);
     effectGetShaderParameterBorrowedTyped(polishEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
@@ -2130,6 +2177,11 @@ bool drawPostProduction(PostProductionOwner* o)
 }
 
 } // anonymous namespace
+
+EngineTexture* postProductionPimpedSceneCopy()
+{
+    return pimpedSceneCopy();
+}
 
 // sub_100512C0 - the composite after the first-person queues: with multisampling off for its
 // duration, resolve the back buffer into the scene target (sub_1004F260), run the passes, copy

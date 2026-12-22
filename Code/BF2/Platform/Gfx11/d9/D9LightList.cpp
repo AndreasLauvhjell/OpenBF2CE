@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See D9LightList.h. UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] See D9LightList.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
 #include "D9LightList.h"
 #include <algorithm>
 #include <cmath>

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Effect start events from the game image (BF2.exe) to the renderer image (RendDX9.dll). UNCOMPILED, UNTESTED. Client only.
+// [CHOSEN, not recovered] Effect start events from the game image (BF2.exe) to the renderer image (RendDX9.dll). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md. Client only.
 // Branch ce/feature/dx12-pimped. EffectBundle::startEffects (exe) pushes the bundle name and position; the renderer side (Geom/EffectFlashLights.cpp) drains the ring
 // once per frame and starts flash lights and heat haze. The two images are separate, so the ring is shared the way Core/PerfCache.h shares its table: the first
 // image that calls ring() allocates it and publishes the address in the process environment (BF2_PIMPED_FXRING, with the process id).

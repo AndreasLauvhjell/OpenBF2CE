@@ -5,6 +5,7 @@
 
 #include <math.h>
 
+#include "PhysicsWind.h"                                  // physics_wind::sample
 #include "BasicPhysicsSystem.h"                              // getGravity / getWind / getAirDensityZeroAtHeight
 #include "HeightmapCluster.h"                                // getWaterLevelInWorldCoords (+0x98)
 #include "../Core/System.h"                                  // WorldPref::getTickCount
@@ -254,7 +255,7 @@ void PhysicsWing::updatePhysics(float)                                          
     {
         underWater = false;
         const Vec3& tangent = getTangentSpeed(at);                                   // +0xA4
-        const Vec3 wind = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getWind();   // +0x28
+        const Vec3 wind = physics_wind::sample(at, physics_wind::ConsumerWing);   // [CHOSEN] openbf2.physics.windScale; retail getWind() at scale 0
         airflow.x = tangent.x - wind.x;
         airflow.y = tangent.y - wind.y;
         airflow.z = tangent.z - wind.z;

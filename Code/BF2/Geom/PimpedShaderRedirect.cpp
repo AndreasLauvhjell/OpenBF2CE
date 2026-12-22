@@ -7,6 +7,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"       // fileManager
 #include "PimpedShaderRedirect.h"
 #include "PimpedWaterDefines.h"
+#include "WaterShader.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendMisc/IRenderer.h"              // isExpansionPack
 #include <atomic>
@@ -33,6 +34,8 @@ const char* const kRedirected[] = {
     "rashaderbm.fx",
     "rashadersm.fx",
     "rashaderleaf.fx",      // also loaded as a file of its own (EffectManager::readEffectFile), not only as an include of the leaf variants
+    "rashadertrunkog.fx",
+    "rashadertrunkstmdetail.fx",      // also the include of TrunkSTMBase and of the shadowed trunks
 };
 
 std::string lower(const std::string& s)
@@ -65,7 +68,7 @@ bool pimpedShaderCandidate(const std::string& fileName, std::string& target)
 
 bool pimpedTopLevelCandidate(const std::string& path, std::string& target)
 {
-    static const char* const kTop[] = { "particles.fx", "skydome.fx", "roadcompiled.fx", "decals.fx", "undergrowth.fx", "meshparticlemesh.fx", "nonscreenalignedparticles.fx" };
+    static const char* const kTop[] = { "particles.fx", "skydome.fx", "roadcompiled.fx", "decals.fx", "undergrowth.fx", "meshparticlemesh.fx", "nonscreenalignedparticles.fx", "trail.fx" };
     const char* const prefix = "mods/bf2/shaders/";
     const std::string low = lower(path);
     if (low.compare(0, std::strlen(prefix), prefix) != 0) return false;
@@ -216,10 +219,21 @@ bool pimpedRaOverridesMounted()
 
 std::string pimpedEffectCacheTag()
 {
-    if (!::bf2gfx11::active()) return std::string();
-    const std::string defines = pimpedWaterDefines();       // always holds OBF2_SM5 here; the look defines only when a water switch is on
+    if (!::bf2gfx11::active())
+    {
+        // D3D9: only openbf2.water.shader changes shader text there. Off = the shipped folder name.
+        const std::string water = waterShaderDefines() + waterShaderCacheKey();
+        if (water.empty()) return water;
+        const unsigned long long key = fnv1a(1469598103934665603ull, water);
+        char name[32];
+        std::snprintf(name, sizeof(name), "_water_%08x", static_cast<unsigned int>(key ^ (key >> 32)));
+        return name;
+    }
+    // pimpedWaterDefines always holds OBF2_SM5 here; the look defines only when a water switch is on.
+    const std::string waterFiles = waterShaderCacheKey();   // empty = shipped water files
+    const std::string defines = pimpedWaterDefines() + waterShaderDefines() + waterFiles;
     const bool waterLook = defines.find("OBF2_WATER_LOOK") != std::string::npos;
-    if (!pimpedRaOverridesMounted() && !waterLook) return std::string();
+    if (!pimpedRaOverridesMounted() && !waterLook && waterFiles.empty()) return std::string();
     int tier = 0;
     unsigned long long hash = 0;
     {

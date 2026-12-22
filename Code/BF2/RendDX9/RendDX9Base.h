@@ -504,6 +504,7 @@ void  raShaderConstantsSetHemiMapInfo(const float constants[4]);
 void  raShaderConstantsSetFogColor(const float rgbw[4]);
 void  raShaderConstantsSetFogRange(const float range[4]);
 void  raShaderConstantsSetWaterFogRange(const float range[4]);
+void  raShaderConstantsGetFog(float range[4], float rgbw[4]);            // dx12-pimped: FogRange and FogColor as stored
 void  raShaderConstantsSetWaterFogColor(const float rgb[3]);
 // Terrain::setupWater's four float stores (+0x168 / +0x170 / +0x178 / +0x180): the value words of
 // the holders the constructor names uvLevelAddX / uvLevelMulX / uvLevelAddY / uvLevelMulY.
@@ -594,6 +595,9 @@ void*         effectGetShaderParameter(Effect* effect, const std::string& name);
 ShaderParameter* effectGetShaderParameterTyped(Effect* effect, const std::string& name);
 ShaderParameter* effectGetShaderParameterBorrowedTyped(Effect* effect,
                                                        const std::string& name);
+// [CHOSEN, not recovered] Sets a float array variable by its HLSL name on a raw ID3DXEffect (RaShader::m_effect).
+// False when the effect is null or has no such variable; nothing is changed then (Effect.cpp).
+bool          effectSetFloatsByName(void* d3dxEffect, const char* name, const float* values, unsigned int count);
 void          effectAddRef(Effect* effect);
 int           effectRelease(Effect* effect);
 // sub_1001EE90 - recompile `path` with the current defines and rebind the effect in place.

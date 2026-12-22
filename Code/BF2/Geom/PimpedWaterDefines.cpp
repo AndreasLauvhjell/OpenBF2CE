@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See PimpedWaterDefines.h. UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] See PimpedWaterDefines.h. Built 2026-12-22; the water look itself is not tested.
 #ifdef BF2_IMAGE_RENDDX9
 #include "PimpedWaterDefines.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"

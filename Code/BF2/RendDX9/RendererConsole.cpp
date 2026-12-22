@@ -1342,6 +1342,12 @@ bool getGfx_bloom() { return ::bf2gfx11::pimped::get().bloom.load() != 0; }
 void setGfx_bloom(bool v) { ::bf2gfx11::pimped::get().bloom.store(v ? 1 : 0); }
 bool getGfx_shockwave() { return ::bf2gfx11::pimped::get().shockwave.load() != 0; }
 void setGfx_shockwave(bool v) { ::bf2gfx11::pimped::get().shockwave.store(v ? 1 : 0); }
+bool getGfx_mirror() { return ::bf2gfx11::pimped::get().mirror.load() != 0; }
+void setGfx_mirror(bool v) { ::bf2gfx11::pimped::get().mirror.store(v ? 1 : 0); }
+bool getGfx_cloudShade() { return ::bf2gfx11::pimped::get().cloudShade.load() != 0; }
+void setGfx_cloudShade(bool v) { ::bf2gfx11::pimped::get().cloudShade.store(v ? 1 : 0); }
+bool getGfx_sunHaze() { return ::bf2gfx11::pimped::get().sunHaze.load() != 0; }
+void setGfx_sunHaze(bool v) { ::bf2gfx11::pimped::get().sunHaze.store(v ? 1 : 0); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1375,6 +1381,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightLimit", int, true, getGfx_lightLi
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightFadeMeters", int, true, getGfx_lightFadeMeters(), setGfx_lightFadeMeters, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bloom", bool, true, getGfx_bloom(), setGfx_bloom, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shockwave", bool, true, getGfx_shockwave(), setGfx_shockwave, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.mirror", bool, true, getGfx_mirror(), setGfx_mirror, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

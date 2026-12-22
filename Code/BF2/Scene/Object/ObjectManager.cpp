@@ -26,6 +26,7 @@
 #include "../../GeomMisc/DebugTextWriter.h"
 #include "ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Core/StringUtil.h"
+#include "../../Physics/WaterFlowTemplates.h"   // [CHOSEN] openbf2.waterFlowTemplate
 #include "ICuller.h"
 #include "ObjectPredicator.h"
 #include "../../Core/ClassManager.h"  // classManager - the ctor builds its cullers through it
@@ -604,6 +605,7 @@ void ObjectManager::registerObject(IObject* object)
 
 void ObjectManager::unregisterObject(IObject* object)
 {
+    world::water_flow::forgetObject(object);   // [CHOSEN] openbf2.waterFlowTemplate; one count test when nothing waits
     removeObjectFromCuller(object);
     m_frameUpdateObjects.erase(object_detail::LayoutAccess::objectId(object)); // +0x50
     m_allRegisteredObjects.erase(object_detail::LayoutAccess::objectId(object)); // +0x94
@@ -2672,6 +2674,7 @@ void ObjectManager::addObjectToGrid(IObject* object)
             << "Tried to add a non root parent object to the grid: "
             << object->getTemplate()->getName();
     }
+    world::water_flow::noteObject(object);   // [CHOSEN] openbf2.waterFlowTemplate; one count test when no row exists
     refreshGridObject(object);
 }
 // Writes requested camera outputs; null output pointers are ignored.

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See ManyLightsFeed.h. UNCOMPILED, UNTESTED.
+// [CHOSEN, not recovered] See ManyLightsFeed.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
 // Reads only public LightManager and LightSource members; retail light selection (gatherLights, 3 per mesh) is not changed.
 #ifdef BF2_IMAGE_RENDDX9
 #include "ManyLightsFeed.h"

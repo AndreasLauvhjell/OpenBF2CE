@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Local heat haze sources (branch ce/feature/dx12-pimped). UNCOMPILED, UNTESTED. Client only.
+// [CHOSEN, not recovered] Local heat haze sources (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md. Client only.
 // Switch: openbf2.gfx.pimped.heatHaze (default 0). Design: docs/bf2ce/dx12-pimped.md
 //
 // CPU half of the haze: a short list of world-space haze sources (exhaust, fire, explosion, barrel) with a radius, a strength and a lifetime. Each frame

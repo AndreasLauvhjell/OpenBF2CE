@@ -34,6 +34,7 @@
 #include "../Scene/Object/ObjectPredicator.h"         // ObjectIgnoreInterfacePredicator
 #include "BasicPhysicsSystem.h"                       // IPhysicsSystem::getGravity - the buoyancy arm
 #include "CollisionStats.h"
+#include "WaterFlow.h"    // [CHOSEN] openbf2.water.flow
 #include "HeightmapCluster.h"
 #include "ICollisionMesh.h"
 #include "IPhysicsNode.h"
@@ -550,6 +551,13 @@ float SoldierResponsePhysics::internal_checkVsTerrain(float /*dt*/, float scale)
             acceleration.y = node->getGravityModifier() * g;              // +0xFC
             acceleration.z = 0.0f;
             node->addAccelerationAtRelativePosition(Vec3::getZero(), acceleration);   // +0x94
+
+            // [CHOSEN] openbf2.water.flow: a current pushes a wading soldier (relative-velocity form, bounded).
+            Vec3 flow;
+            const Vec3& soldierSpeed = node->getPositionalSpeed();
+            if (water_flow::acceleration(water_flow::ConsumerSoldier, position.x, position.z,
+                                         soldierSpeed.x, soldierSpeed.z, -aboveWater, flow))
+                node->addAccelerationAtRelativePosition(Vec3::getZero(), flow);
         }
 
         // shipped vestige: the height is queried and thrown away (0x837A5F8, `fstp st`).

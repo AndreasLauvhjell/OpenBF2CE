@@ -10,6 +10,7 @@
 #include <stdlib.h>
 
 #include "../Core/Debug.h"
+#include "WaterWaves.h"                         // [CHOSEN] water_waves::invalidateCache
 #include "../Core/Ids.h"
 #include "../Game/Objects/IObject.h"             // the water bake's object walk
 #include "../Game/Objects/ObjectLayoutAccess.h"  // LayoutAccess::collisionMesh - the +0x40 read
@@ -2003,7 +2004,7 @@ void Heightmap::setScale(const Vec3& scale)
 }
 const Vec3& Heightmap::getScale() const { return m_scale; }
 
-void Heightmap::setSeaWaterLevel(float level) { m_seaWaterLevel = level; }
+void Heightmap::setSeaWaterLevel(float level) { m_seaWaterLevel = level; water_waves::invalidateCache(); }   // [CHOSEN] wave cache
 float Heightmap::getSeaWaterLevel() { return m_seaWaterLevel; }
 
 int  Heightmap::getMaterialScale() const  { return m_materialScale; }
@@ -2381,6 +2382,7 @@ void Heightmap::compileWaterMeshesIntoHeightmap(std::vector<IObject*>& waterObje
         }
     }
     createWaterQuadTree();
+    water_waves::invalidateCache();   // [CHOSEN] openbf2.water.waves: the open-water cache depends on this grid
 }
 
 // Builds a reusable maximum-water-height pyramid, clamping negative water to zero and
