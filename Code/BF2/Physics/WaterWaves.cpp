@@ -23,6 +23,7 @@ const double kTwoPi   = 6.283185307179586;
 const double kHalfPi  = 1.5707963267948966;
 const double kGravity = 9.81;          // [CHOSEN] real-world g for the deep-water dispersion, not BF2's gameplay gravity
 const float  kFullWind = 12.0f;        // [CHOSEN] wind speed (m/s) at which the amplitude reaches amplitudeMax
+const double kMaxWaveSlope = 0.35;     // [CHOSEN] largest a*k per wave (Stokes limit is 0.446)
 const double kWavelengthRatio = 1.5;   // [CHOSEN] length ratio between neighbouring waves (GPU Gems ch.1: geometric spread)
 
 bool  g_enabled = false;
@@ -181,7 +182,7 @@ void buildWaveSet(WaveSet& set, float windX, float windZ)
     }
     const float effective = speed > g_minWind ? speed : g_minWind;
     const float scale = effective >= kFullWind ? 1.0f : effective / kFullWind;
-    const double total = static_cast<double>(g_amplitude) * static_cast<double>(scale);
+    double total = static_cast<double>(g_amplitude) * static_cast<double>(scale);
 
     // Wavelengths: geometric, centred on the median (half steps of sqrt(ratio) from the middle).
     const double rootRatio = std::sqrt(kWavelengthRatio);
@@ -196,6 +197,13 @@ void buildWaveSet(WaveSet& set, float windX, float windZ)
         length[i] = l;
         lengthSum += l;
     }
+
+    // [CHOSEN] Breaking limit: every wave has a_i * k_i = total * 2 pi / lengthSum. Physical waves break near
+    // a * k = 0.446 (Stokes limit, H/L = 0.142); keep each wave at or below kMaxWaveSlope. The defaults are far
+    // below it (0.8 m, 40 m, 3 waves: 0.040), so only extreme console values are reduced.
+    const double maxTotal = kMaxWaveSlope * lengthSum / kTwoPi;
+    if (total > maxTotal)
+        total = maxTotal;
 
     const double spreadRad = static_cast<double>(g_spread) * (kPi / 180.0);
     const double q = static_cast<double>(g_steepness);
