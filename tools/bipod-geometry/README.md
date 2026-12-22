@@ -1,40 +1,88 @@
-# Tutorial: find a weapon's bipod foot
+# Tutorial: measure a weapon's bipod with bipodgeo.py
 
-The bipod code needs to know where the foot of the legs is, seen from the gun. `bipodgeo.py` reads
-this from the weapon model, so you do not have to guess it.
+`bipodgeo.py` is a small Python program. It reads a weapon's model, the soldier skeleton and the
+weapon animations from the mod archives, and prints, for every bipod weapon, the numbers the
+bipod code needs: where the foot is, where the legs hinge, and where the foot is seen from the
+camera. You paste the numbers into the weapon's `.tweak`. Nothing is guessed for weapons with
+moving legs.
+
+It does not change any file.
 
 ## What you need
 - Python 3 (no extra packages).
-- A mod folder with `Objects_client.zip`, or that zip, or an unpacked copy of it.
+- A mod folder with `Objects_client.zip` (for example `mods/bf2`), or that zip, or an unpacked
+  copy of it.
+- Optional: the server archive that holds the weapon `.tweak` files (for example
+  `mods/<yourmod>/openbf2_weapons_server.zip`), to print the lines that are there today.
 
-## 1. Run the tool
-From the repository root:
+## 1. Run it
+From the repository root. Quote paths that contain spaces.
 
 ```
 python tools/bipod-geometry/bipodgeo.py "<BF2 folder>/mods/bf2"
+python tools/bipod-geometry/bipodgeo.py "<BF2 folder>/mods/bf2" --tweaks "<BF2 folder>/mods/<yourmod>/openbf2_weapons_server.zip"
+python tools/bipod-geometry/bipodgeo.py "<BF2 folder>/mods/bf2" --estimate
+python tools/bipod-geometry/bipodgeo.py "<BF2 folder>/mods/bf2" --all
+python tools/bipod-geometry/bipodgeo.py --help
 ```
 
-Example output:
-
-```
-weapon                 verdict  gunFootForward     gunFootDown    leg  width
-rulmg_rpk74            bipod              0.57            0.24   0.23   0.38
-uslmg_m249saw          bipod              0.29            0.21   0.26   0.25
-ussni_m82a1            check              0.11            0.04   0.14   0.02
-```
-
-| Column | Meaning (metres) |
+| Option | What it adds |
 |---|---|
+| (none) | The weapons whose legs the third-person animation swings open: foot, hinge, pivot. |
+| `--tweaks <zip>` | The `pivotDistance` / `pivotHeight` found in that archive, so you can compare old and measured. |
+| `--estimate` | Weapons whose legs do not move (PKM, HK21, MG36, L96A1, M95): an estimate from the lowest vertices ahead of the receiver. Marked `estim` and `(estimated)`. Combine with `--tweaks` to list only the weapons the archive has. |
+| `--all` | Also moving parts that are no bipod (grenade launchers, mines, ...). They show verdict `no`. |
+
+Example output for the vanilla M249 (`--tweaks` given):
+
+```
+weapon                 verdict  gunFootForward     gunFootDown    leg  width   1p leg pivotDistance/Height (tweak)
+uslmg_m249saw          bipod              0.29            0.21   0.26   0.25     rest 0.43 / -0.31
+                         -> ObjectTemplate.bipod.pivotDistance 0.43  ObjectTemplate.bipod.pivotHeight -0.31
+                         -> ObjectTemplate.bipod.gunCamForward 0.142  ObjectTemplate.bipod.gunCamUp -0.105
+                         -> hinge (top of the legs) forward 0.289  down -0.050  leg height 0.260
+                         -> ObjectTemplate.bipod.legPart 4
+```
+
+## 2. Read the columns
+All numbers are metres.
+
+| Column | Meaning |
+|---|---|
+| `verdict` | `bipod`: legs found. `check`: short legs, look at the model before you trust it. `estim`: estimated (see below). `no`: a moving part that is no bipod (`--all`). |
 | `gunFootForward` | From the gun's origin forward to the foot. |
 | `gunFootDown` | From the gun's origin down to the foot. |
-| `leg` | Foot to the top of the legs (the pintle, where the bipod joins the barrel). |
+| `leg` | Foot to the top of the legs, the hinge (pintle) where the legs join the gun. |
 | `width` | Distance between the two feet. |
-| `verdict` | `bipod`: legs found. `check`: short legs, look at the model before you use it. |
+| `1p leg` | `rest`: in the last frame of the first-person zoom animation the legs have the rest pose, which is open (the meshes are modelled with the legs down). `rotated`: the animation turns the legs away (M24); the legs have to be put back (`openLegs1p`, `legPart`). |
+| `pivotDistance/Height (tweak)` | The two values found in the archive given with `--tweaks`, or `-`. |
 
-`--all` also lists moving parts that are no bipod.
-`--tweaks <server archive>` also prints the `pivotDistance` / `pivotHeight` lines of the weapon `.tweak` files in that archive. These are not measured: the tool cannot derive them. The `1p leg` column says whether the leg part is in its rest pose in the last frame of the first-person zoom animation. The weapon meshes are modelled with the legs down, so `rest` means the legs are open there (M249, Type 95, Type 88, RPK-74, M82A1). `rotated` means the animation turns the legs away (M24): set `ObjectTemplate.bipod.legPart` (and `legPart2`) from the tool output, and the first-person legs are put back to rest while deployed. Each measured weapon also prints its `pivotDistance`, `pivotHeight` and leg part lines. The pivot is the foot seen from the camera in the first-person zoom pose (gun bone plus the foot in gun space).
+The lines under a weapon:
 
-## 2. Try the numbers in the game
+| Line | Meaning |
+|---|---|
+| `pivotDistance`, `pivotHeight` | The foot seen from the camera in the first-person zoom pose: forward and up from the eye. This is the gun's place in the camera (`gunCam...`) plus the foot in gun space. Paste into the `.tweak`. |
+| `gunCamForward`, `gunCamUp` | Where the first-person gun origin is seen from the camera, zoom pose. |
+| `hinge ... forward / down / leg height` | The hinge (top of the legs) from the gun's origin, and the leg height. Down is negative above the origin. |
+| `legPart`, `legPart2` | Mesh part numbers of the legs (one or two). |
+
+## 3. Put the numbers into the weapon
+Add the lines to the weapon's `.tweak` in the mod's **server** objects archive, inside its
+`DefaultBipodComp` block (see [examples/bipod](../../examples/bipod/README.md)):
+
+```
+ObjectTemplate.bipod.gunFootForward 0.29
+ObjectTemplate.bipod.gunFootDown 0.21
+ObjectTemplate.bipod.pivotDistance 0.43
+ObjectTemplate.bipod.pivotHeight -0.31
+```
+
+A build that knows `gunCamForward`, `gunCamUp`, `legPart` and `legPart2` also takes those lines. Do
+not put a property into an archive before the game build you run knows it: an unknown property can
+stop the weapon from loading. Without the lines a weapon uses `0.40` / `0.12` for the foot and the
+template default for the pivot.
+
+## 4. Try the numbers live
 This changes every weapon until you reset it. In the game console:
 
 ```
@@ -45,23 +93,25 @@ rcon exec openbf2.sv.bipod.gunFootDown 0.21
 
 Deploy on a sill and check that the legs stand on the edge. Reset both with the value `-1`.
 
-## 3. Put them into the weapon
-Add the lines to the weapon's `.tweak` in the mod's **server** objects archive, inside its
-`DefaultBipodComp` block:
-
-```
-ObjectTemplate.bipod.gunFootForward 0.29
-ObjectTemplate.bipod.gunFootDown 0.21
-```
-
-Without these lines a weapon uses `0.40` and `0.12`.
+## Weapons that are only estimated, and why
+PKM, HK21, MG36, L96A1 and M95 have no leg part that the third-person deploy animation moves: their
+legs are part of the receiver mesh, or they lie along the barrel. The tool then takes the lowest
+vertices ahead of the receiver. The result is an estimate. HK21 and PKM look too far forward
+(the legs probably lie along the barrel): check them in the game before you keep the numbers. The M82A1
+has short legs (verdict `check`).
 
 ## How it works
-1. The soldier skeleton (`3p_setup.ske`) names one bone per weapon part (`mesh1`, `mesh2`, ...).
-2. The weapon's `standDeploy` animation swings one part from folded to open: the legs.
-3. The foot is the lowest vertices of that part in the `.bundledmesh`; the pintle is the topmost.
+1. The soldier skeletons (`3p_setup.ske`, `1p_setup.ske`) name one bone per weapon part (`mesh1`,
+   `mesh2`, ...).
+2. The weapon's `standDeploy` animation swings one part from folded to open: the legs. That part is
+   the leg part.
+3. The foot is the lowest vertices of that part in the `.bundledmesh`; the hinge is the topmost.
+4. In the first-person zoom animation (`..._zoom_stand.baf`, last frame) the gun bone is placed
+   relative to the camera bone. The foot seen from the camera is that place plus the foot in gun
+   space. The first-person and the third-person model share their origin.
 
 ## Limits
-- A weapon without a `standDeploy` animation is not listed.
-- A weapon whose legs are welded to the receiver is not found.
-- The eye distance (`bipod.pivotDistance`, `bipod.pivotHeight`) is not computed.
+- A weapon without a `standDeploy` animation is not listed unless you give `--estimate`.
+- A weapon whose legs are welded to the receiver is only estimated.
+- The pivot is exact for the pose it is measured in (first-person zoom); the engine's own extra
+  offset for the first-person weapon, if any, is not included.

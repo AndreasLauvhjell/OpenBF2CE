@@ -248,7 +248,7 @@ def pivot_of(source, names1, folder, foot, estimated):
         gun = gun_in_camera(last_pose(source, names1, anim))
     except (KeyError, ValueError, struct.error):
         return None
-    return (gun[2] + foot[0], gun[1] + foot[1])
+    return (gun[2] + foot[0], gun[1] + foot[1], gun[2], gun[1])
 
 
 def estimate_foot(source, folder):
@@ -321,7 +321,7 @@ def main():
             if not foot:
                 continue
             found, estimated = (-1, (foot[0], foot[1]), (0, foot[1] + 0.2), 0.0), True
-        part, (foot_z, foot_y), (_, top_y), width = found[:4]
+        part, (foot_z, foot_y), (top_z, top_y), width = found[:4]
         legs = found[4] if len(found) > 4 else []
         leg = top_y - foot_y
         verdict = 'estim' if estimated else 'no'
@@ -339,8 +339,13 @@ def main():
         if measured:
             print('%-22s   -> ObjectTemplate.bipod.pivotDistance %.2f  ObjectTemplate.bipod.pivotHeight %.2f%s'
                   % ('', measured[0], measured[1], '  (estimated)' if estimated else ''))
-            for number, leg in zip(('legPart', 'legPart2'), legs[:2]):
-                print('%-22s   -> ObjectTemplate.bipod.%s %d' % ('', number, leg))
+            print('%-22s   -> ObjectTemplate.bipod.gunCamForward %.3f  ObjectTemplate.bipod.gunCamUp %.3f'
+                  % ('', measured[2], measured[3]))
+            if not estimated:
+                print('%-22s   -> hinge (top of the legs) forward %.3f  down %.3f  leg height %.3f'
+                      % ('', top_z, -top_y, leg))
+            for number, leg_part in zip(('legPart', 'legPart2'), legs[:2]):
+                print('%-22s   -> ObjectTemplate.bipod.%s %d' % ('', number, leg_part))
 
 
 if __name__ == '__main__':
