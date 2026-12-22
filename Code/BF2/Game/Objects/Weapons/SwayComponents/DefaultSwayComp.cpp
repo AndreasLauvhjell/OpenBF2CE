@@ -15,6 +15,12 @@
 #include "../BipodComponents/DefaultBipodComp.h"
 #define BF2_SWAY_HAS_BIPOD 1
 #endif
+// [CHOSEN, not recovered] Optional partner: the recoil based deviation branch. Without its header the
+// sway runs on its own tweak values only. The deviation never includes the sway.
+#if __has_include("../RecoilDeviationComponents/DefaultRecoilDeviationComp.h")
+#include "../RecoilDeviationComponents/DefaultRecoilDeviationComp.h"
+#define BF2_SWAY_HAS_DEVIATION 1
+#endif
 #include "../DeviationComponents/DeviationCompTemplate.h"   // SoldierDeviationCompTemplate
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
@@ -171,6 +177,7 @@ DefaultSwayComp::DefaultSwayComp(const DefaultSwayCompTemplate* objectTemplate)
     , m_holding(false)
     , m_keyLatch(false)
     , m_poseScale(1.0f)
+    , m_deviationAmp(0.0f)
     , m_bipodScale(1.0f)
     , m_offsetX(0.0f)
     , m_offsetY(0.0f)
@@ -606,6 +613,38 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
     }
     m_poseScale = computePoseScale(object);
 
+    // [CHOSEN, not recovered] Visible deviation, when present and on for this weapon, gives the size
+    // of the sway (degrees, larger axis). Null = the sway's own tweak values, exactly as without it.
+#ifdef BF2_SWAY_HAS_DEVIATION
+    IWeaponRecoilDeviationComp* const deviation = findVisibleDeviationComp(object);
+#else
+    void* const deviation = 0;
+#endif
+    float deviationFloor = 0.0f;
+    bool deviationHoldRemovesAll = false;
+#ifdef BF2_SWAY_HAS_DEVIATION
+    if (deviation)
+    {
+        const float wanted = deviation->getSwayAmplitude();
+        const float ramp = deviation->getSwayRampTime();
+        if (wanted > m_deviationAmp && ramp > 0.0f)
+        {
+            const float k = dt / ramp;
+            m_deviationAmp += (wanted - m_deviationAmp) * (k > 1.0f ? 1.0f : k);
+        }
+        else
+        {
+            m_deviationAmp = wanted;
+        }
+        deviationFloor = deviation->getHoldFloor();
+        deviationHoldRemovesAll = deviation->getHoldRemovesAll();
+    }
+    else
+    {
+        m_deviationAmp = 0.0f;
+    }
+#endif
+
     // [CHOSEN, not recovered] A weapon deployed on its bipod sways less; the change eases in and out
     // over half a second so the view does not jump.
 #ifdef BF2_SWAY_HAS_BIPOD
@@ -641,8 +680,43 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
 
     // Where the sway wants the view, in degrees; this tick moves it by the difference.
     // The sway owns this product: everything that changes the sway size is one factor here.
-    const float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale * swayScale()
-                      * suppressionSwayFactor();
+    float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale * swayScale()
+                * suppressionSwayFactor();
+    if (deviation)
+    {
+        // With visible deviation the pose, the bipod and openbf2.sway.scale are already inside the
+        // deviation size, so they count once: only fade, hold and suppression stay here. The
+        // pattern is scaled so its larger tweak axis becomes the deviation size.
+        const float ax = t.amplitudeX > 0.0f ? t.amplitudeX : 0.0f;
+        const float ay = t.amplitudeY > 0.0f ? t.amplitudeY : 0.0f;
+        const float longest = ax > ay ? ax : ay;
+        if (longest > 0.0f)
+        {
+            wantedX *= m_deviationAmp / longest;
+            wantedY *= m_deviationAmp / longest;
+        }
+        else
+        {
+            wantedX = wantedY = 0.0f;
+        }
+        float hold = m_holdScale;
+        if (deviationHoldRemovesAll)
+        {
+            // A hold stops all the sway, whatever sway.holdStrength says: the eased hold goes to 0.
+            const float kept = clamp01(t.holdStrength);
+            hold = kept < 1.0f ? (hold - kept) / (1.0f - kept) : 1.0f;
+            hold = clamp01(hold);
+        }
+        else if (hold < 1.0f && deviationFloor > 0.0f && m_deviationAmp > 0.0f)
+        {
+            // A hold calms the sway, but not below the floor (while the deviation itself is above it).
+            const float floorShare = (deviationFloor < m_deviationAmp ? deviationFloor : m_deviationAmp)
+                                     / m_deviationAmp;
+            if (hold < floorShare)
+                hold = floorShare;
+        }
+        scale = m_fade * hold * suppressionSwayFactor();
+    }
     const float offsetX = wantedX * scale;
     const float offsetY = wantedY * scale;
     const float moveX = offsetX - m_offsetX;
