@@ -1118,7 +1118,7 @@ public:
     bool constantsCurrent(const bf2fx::Shader& shader, std::uint64_t stamp) {
 #if defined(BF2_FX_FACADE_D3D11)
         static const bool off = std::getenv("BF2_DX_NOCONSTSKIP") != nullptr;
-        if (off || recording) return false;
+        if (off || recording || forceConstants) return false;
         const auto object = shaders.find(shader.object);
         if (object == shaders.end() || !object->second) return false;
         const auto known = constantStamps.find(shader.object);
@@ -1240,36 +1240,56 @@ public:
         }
         return D3D_OK;
     }
+    // [CHOSEN, not recovered] M13 self check (BF2_DX_PLANCHECK=1, EffectPlan.inc): while `capture` is set, the device-facing setters note what they would
+    // set instead of setting it, so the old pass walk and the pass plan can be compared call for call.
+    struct Capture {
+        std::vector<std::array<std::uint64_t, 4>> events;
+        void add(std::uint64_t k, std::uint64_t a, std::uint64_t b, std::uint64_t c) { events.push_back({{ k, a, b, c }}); }
+        static std::uint64_t hash(const void* data, std::size_t n) {
+            std::uint64_t h = 1469598103934665603ull;
+            for (std::size_t i = 0; i < n; ++i) { h ^= static_cast<const std::uint8_t*>(data)[i]; h *= 1099511628211ull; }
+            return h;
+        }
+    };
+    Capture* capture = nullptr;
+    bool forceConstants = false;   // the check packs the constants of every shader, whatever the stamps say
     // Device-facing setters; D3DX routes everything through the installed state manager. While
     // Begin records the technique's state (recording), they note the state they would set.
     void renderState(DWORD s, DWORD v) {
         if (recording) { recording->render[s] = 0; return; }
+        if (capture) { capture->add(1, s, v, 0); return; }
         manager ? manager->SetRenderState(D3DRENDERSTATETYPE(s), v) : device->SetRenderState(D3DRENDERSTATETYPE(s), v);
     }
     void stageState(DWORD stage, DWORD s, DWORD v) {
         if (recording) { recording->stage[{stage, s}] = 0; return; }
+        if (capture) { capture->add(2, stage, s, v); return; }
         manager ? manager->SetTextureStageState(stage, D3DTEXTURESTAGESTATETYPE(s), v) : device->SetTextureStageState(stage, D3DTEXTURESTAGESTATETYPE(s), v);
     }
     void samplerState(DWORD stage, DWORD s, DWORD v) {
         if (recording) { recording->sampler[{stage, s}] = 0; return; }
+        if (capture) { capture->add(3, stage, s, v); return; }
         manager ? manager->SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), v) : device->SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), v);
     }
     void texture(DWORD stage, IDirect3DBaseTexture9* t) {
         if (recording) { recording->textures[stage] = nullptr; return; }
+        if (capture) { capture->add(4, stage, reinterpret_cast<std::uintptr_t>(t), 0); return; }
         manager ? manager->SetTexture(stage, t) : device->SetTexture(stage, t);
     }
     void floats(bool vertex, UINT start, const float* v, UINT n) {
         if (recording) { for (UINT i = 0; i < n; ++i) recording->floats[{vertex, start + i}] = {}; return; }
+        if (capture) { capture->add(5, vertex, start, Capture::hash(v, n * 16)); return; }
         if (vertex) manager ? manager->SetVertexShaderConstantF(start, v, n) : device->SetVertexShaderConstantF(start, v, n);
         else manager ? manager->SetPixelShaderConstantF(start, v, n) : device->SetPixelShaderConstantF(start, v, n);
     }
     void ints(bool vertex, UINT start, const INT* v, UINT n) {
         if (recording) { for (UINT i = 0; i < n; ++i) recording->ints[{vertex, start + i}] = {}; return; }
+        if (capture) { capture->add(6, vertex, start, Capture::hash(v, n * 16)); return; }
         if (vertex) manager ? manager->SetVertexShaderConstantI(start, v, n) : device->SetVertexShaderConstantI(start, v, n);
         else manager ? manager->SetPixelShaderConstantI(start, v, n) : device->SetPixelShaderConstantI(start, v, n);
     }
     void bools(bool vertex, UINT start, const BOOL* v, UINT n) {
         if (recording) { for (UINT i = 0; i < n; ++i) recording->bools[{vertex, start + i}] = FALSE; return; }
+        if (capture) { capture->add(7, vertex, start, Capture::hash(v, n * sizeof(BOOL))); return; }
         if (vertex) manager ? manager->SetVertexShaderConstantB(start, v, n) : device->SetVertexShaderConstantB(start, v, n);
         else manager ? manager->SetPixelShaderConstantB(start, v, n) : device->SetPixelShaderConstantB(start, v, n);
     }
@@ -1346,6 +1366,7 @@ public:
             if (it == shaders.end()) refuse("ID3DXEffect::BeginPass", "shader object was not created (none bound)");
             else object = it->second;
         }
+        if (capture) { capture->add(8, stage, reinterpret_cast<std::uintptr_t>(object), 0); return; }
         if (stage == bf2fx::VertexShader) {
             auto* vs = static_cast<IDirect3DVertexShader9*>(object);
             manager ? manager->SetVertexShader(vs) : device->SetVertexShader(vs);
@@ -1380,6 +1401,7 @@ public:
             target->effectConstants = true;
         }
         constantStamps[shader.object] = { runtime.constantsStamp(shader), static_cast<const void*>(object->second) };
+        if (capture) capture->add(9, shader.object, Capture::hash((vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->constants : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->constants).data(), (vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->constants : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->constants).size()), 0);
         return;
 #endif
         // Whole float4/int4 registers in contiguous runs; undeclared components are zero.
@@ -1466,7 +1488,8 @@ public:
         }
         return &(flatPasses[key] = std::move(flat));
     }
-    HRESULT apply(bool commit) {
+#include "EffectPlan.inc"   // M13: apply() chooses the compiled pass plan or applyOld()
+    HRESULT applyOld(bool commit) {
         pullShared();
         if (current < 0 || active < 0 || broken) return D3DERR_INVALIDCALL;
         Applier a(*this, runtime.description().techniques[std::size_t(current)].passes[std::size_t(active)], commit);

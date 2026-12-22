@@ -91,16 +91,8 @@ public:
     void mapConstantsInto(const Shader&,Registers&) const; // reuses the vectors of `regs` (the draw path keeps one scratch per thread)
     // Packs MojoShader's dense MSL buffer(0) float4/int4/bool arrays, in reflection order.
     Bytes packConstants(const Shader&,const Registers&) const;
-private:
-    // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
-    // draw path asks for each shader binding on every apply). The description never changes after construction.
-    mutable std::unordered_map<std::string, Handle> nameCache_;
-    // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
-    mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
-    const std::vector<Handle>& handlesOf(const Shader&) const;
-    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
-    // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
-    // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
+    // [CHOSEN, not recovered] M13 pass plan support (Platform/Gfx/Metal/EffectPlan.inc): read-only views for a plan the facade makes once per pass. No behaviour
+    // of the runtime changes.
     struct CopyRun { uint32_t parameter, source, target, count, set, type; };   // set: 0 bool, 1 int, 2 float registers; type: parameter word type
     struct CopyPlan {
         bool valid = false;
@@ -115,6 +107,24 @@ private:
         std::vector<std::pair<uint32_t, int32_t>> staticsI;
         std::vector<std::pair<uint32_t, uint8_t>> staticsB;
     };
+    const CopyPlan& planCopy(const Shader& shader) const { return copyPlanOf(shader); }
+    const std::vector<Handle>& planHandles(const Shader& shader) const { return handlesOf(shader); }
+    const Value* planValue(Handle h) const { return value(h); }
+    // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
+    const Shader* planShader(uint32_t object,bool& dynamic) const;
+    uint64_t parameterVersion(uint32_t parameter) const { return versions_[parameter]; }
+    const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
+    size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
+private:
+    // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
+    // draw path asks for each shader binding on every apply). The description never changes after construction.
+    mutable std::unordered_map<std::string, Handle> nameCache_;
+    // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
+    mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
+    const std::vector<Handle>& handlesOf(const Shader&) const;
+    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
+    // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
+    // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
     const CopyPlan& copyPlanOf(const Shader&) const;
     mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once

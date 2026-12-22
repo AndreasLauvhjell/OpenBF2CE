@@ -631,5 +631,14 @@ bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks,co
         }
     }return true;
 } catch(const Refused&) {return false;} // BeginPass/CommitChanges answer D3DERR_INVALIDCALL.
+const Shader* Runtime::planShader(uint32_t object,bool& dynamic) const {
+    dynamic=false;
+    if(shaderIndex_.empty()) for(size_t i=0;i<data_.shaders.size();++i) shaderIndex_.emplace(data_.shaders[i].object,i);
+    const auto found=shaderIndex_.find(object);
+    if(found==shaderIndex_.end()){dynamic=true;return nullptr;}
+    const Shader& s=data_.shaders[found->second];
+    if(s.selectorKind){dynamic=true;return nullptr;}
+    return s.bytecode.empty() && s.msl.empty()?nullptr:&s;
+}
 } // namespace bf2fx
 #endif
