@@ -1035,6 +1035,7 @@ std::atomic<unsigned long long> g_lastPresentTick{ 0 };
 
 void Device::dumpFrameIfAsked()
 {
+    diagDrawIndex() = 0;
     {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock)
         g_lastPresentTick.store(GetTickCount64());
         static const bool started = [] {

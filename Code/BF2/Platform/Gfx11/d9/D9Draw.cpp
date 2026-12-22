@@ -400,6 +400,12 @@ std::vector<std::string>& diagDraws(int slot)
     return v[slot];
 }
 
+unsigned& diagDrawIndex()
+{
+    static unsigned n = 0;
+    return n;
+}
+
 bool diagEnabled()
 {
     static const bool on = std::getenv("BF2_DX_BLACKWATCH") != nullptr;
@@ -491,6 +497,15 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             const unsigned long id = GetCurrentThreadId();
             if (threads.insert(id).second) std::fprintf(stderr, "[TEMP dx thread] draw from thread %lu (frame %u)\n", id, perfStats().frames);
         }
+    }
+    {   // [TEMP bisect] BF2_DX_B_SKIP=a-b: draws a..b of every frame are not drawn (count flashes per range to find the draw)
+        static unsigned skipA = 0, skipB = 0;
+        static const bool have = [] {
+            const char* t = std::getenv("BF2_DX_B_SKIP");
+            return t && std::sscanf(t, "%u-%u", &skipA, &skipB) == 2;
+        }();
+        const unsigned index = diagDrawIndex()++;
+        if (have && index >= skipA && index <= skipB) return false;
     }
     PerfStats& perf = perfStats();
     const unsigned long long started = perfNow();

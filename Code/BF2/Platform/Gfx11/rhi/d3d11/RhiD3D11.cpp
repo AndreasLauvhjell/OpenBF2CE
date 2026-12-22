@@ -670,8 +670,11 @@ void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uin
     const bool vertex = stage == Stage::Vertex;
     D3D11_MAPPED_SUBRESOURCE map;
     // a shader sees at most 4096 constants of 16 bytes
-    static const bool cbFresh = std::getenv("BF2_DX_B_CBFRESH") != nullptr; // [TEMP bisect] one renamed (DISCARD) buffer per slot and stage, no ring
-    if (ringBuffer_ && size <= 65536 && !cbFresh) {
+    // [CHOSEN, not recovered] Constants go through one renamed (DISCARD) buffer per slot and stage. The offset ring below
+    // (MAP_NO_OVERWRITE + VS/PSSetConstantBuffers1) made whole draws read wrong constants on AMD (black objects, black
+    // frames; verified 2026-12-22: only this switch removed the flicker). BF2_DX11_CBRING=1 brings the ring back for tests.
+    static const bool useRing = std::getenv("BF2_DX11_CBRING") != nullptr;
+    if (ringBuffer_ && size <= 65536 && useRing) {
         uint32_t offset = 0;
         if (!ring_.allocate(size, offset)) {
             ring_.reset();
