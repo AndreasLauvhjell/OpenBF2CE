@@ -31,6 +31,7 @@
 // by offset and no private member is touched.
 #include "RaShaderPermutator.h"
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
+#include "ProfileTable.h"
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
 #include "../../IO/File/FileChangeManager.h"
@@ -1934,6 +1935,8 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         ::sprintf_s(suffix, "_%d_%d", 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q
         cachePath += guidText;
         cachePath += suffix;
+        if (::bf2gfx11::active() && ::getenv("BF2_DX_NOPROFILETABLE") == 0)
+            cachePath += "_pt1";            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache
     }
     cachePath += "/";
     {
@@ -2097,6 +2100,14 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
         const int firstPs = quick ? 3 : 0;
 
+        // [CHOSEN, not recovered] ProfileTable.h: on the DX11/DX12 layer an effect starts at the pixel profile D3D9 ended in.
+        static const bool logProfiles = ::getenv("BF2_DX_PROFILELOG") != 0;
+        static const bool useTable = ::getenv("BF2_DX_NOPROFILETABLE") == 0;
+        const std::uint64_t profileId = (logProfiles || useTable) ? profileKey(name.c_str(), source, sourceLen) : 0;
+        int tablePs = 0;
+        if (useTable && ::bf2gfx11::active() && !profileTableLookup(profileId, tablePs))
+            tablePs = 0;
+
 #if defined(_WIN32)
         // [CHOSEN, not recovered] Failure diagnostics and profile hints (D3dxCompile.h). The family
         // is the MetaFx whose name prefixes this permutation, found as generateMissingShader does.
@@ -2136,6 +2147,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 if (skipPs2b && psIndex == 3) continue;
                 if (skipPs1x && psIndex < 2) continue;
                 if (psVersion < kMinPsVersion[psIndex]) continue;
+                if (psIndex < tablePs) continue;               // ProfileTable.h
 
                 // A device reset restarts both profile indices and immediately compiles index zero.
                 if (g_Renderer && rendererDeviceWasReset())
@@ -2211,6 +2223,8 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 if (technique)
                 {
                     g_anyEffectCompiled = 1;                  // byte_1023D950
+                    if (logProfiles)
+                        ::fprintf(stderr, "[PROFILE] %016llx %d %s\n", static_cast<unsigned long long>(profileId), psIndex, name.c_str());
                     writeEffectCache(blob, cachePath);
                     blob->Release();
 #if defined(_WIN32)
