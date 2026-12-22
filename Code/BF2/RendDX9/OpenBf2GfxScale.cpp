@@ -139,7 +139,12 @@ void gfxLog(const char* fmt, ...)
 
 float clampMult(float v, const char* name)
 {
-    const float c = std::min(std::max(v, kMultMin), kMultMax);
+    if (!std::isfinite(v))
+    {
+        gfxLog("[gfx] %s is not a finite number, using 1", name);
+        return 1.0f;
+    }
+    const float c = (std::min)((std::max)(v, kMultMin), kMultMax);
     if (c != v)
         gfxLog("[gfx] %s %g is outside %g..%g, using %g", name, v, kMultMin, kMultMax, c);
     return c;
@@ -163,7 +168,7 @@ void applyTracked(Track& t, float& cur, float mult)
 }
 
 Track tLight, tPlanes, tRoad;
-int g_waterMinApplied = 0;       // the water quality floor the terrain last read
+std::atomic<int> g_waterMinApplied(0);   // the water quality floor the terrain last read (the draw thread may read it)
 const float kOvergrowthDistCap = 4.0f;   // cells grow with the distance; instances per cell grow with the area
 float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
 #if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
@@ -202,10 +207,11 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     char* end = 0;
     const double d = std::strtod(value.c_str(), &end);
     const bool number = end != value.c_str();
+    if (number && !std::isfinite(d)) return false;     // nan, inf: refused, the line is logged as a bad value
     const float f = static_cast<float>(d);
     if (name == "enabled")       { bool b; if (!parseBool(value, b)) return false; s.enabled = b; return true; }
     if (!number) return false;
-    if (name == "anisotropy")    { s.anisotropy = std::min(std::max(static_cast<int>(d), 0), 16); return true; }
+    if (name == "anisotropy")    { s.anisotropy = static_cast<int>((std::min)((std::max)(d, 0.0), 16.0)); return true; }
     if (name == "lodMult")        { s.lodMult = clampMult(f, "lodMult"); return true; }
     if (name == "lodMultStatic")  { s.lodMultStatic = clampMult(f, "lodMultStatic"); return true; }
     if (name == "lodMultVehicle") { s.lodMultVehicle = clampMult(f, "lodMultVehicle"); return true; }
@@ -228,7 +234,7 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "overgrowthDistMult") { s.overgrowthDistMult = clampMult(f, "overgrowthDistMult"); return true; }
     if (name == "occlusionPlanesMult") { s.occlusionPlanesMult = clampMult(f, "occlusionPlanesMult"); return true; }
     if (name == "roadLodMult") { s.roadLodMult = clampMult(f, "roadLodMult"); return true; }
-    if (name == "waterQualityMin") { s.waterQualityMin = std::min(std::max(static_cast<int>(d), 0), 3); return true; }
+    if (name == "waterQualityMin") { s.waterQualityMin = static_cast<int>((std::min)((std::max)(d, 0.0), 3.0)); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -336,7 +342,7 @@ void applyAll()
     {
         float v = static_cast<float>(cur);
         applyTracked(tTerrain, v, eff(g_set.terrainLodMult));
-        const int out = std::min(static_cast<int>(v + 0.5f), 100000);
+        const int out = (std::min)(static_cast<int>(v + 0.5f), 100000);
         if (out != cur)
             ::dice::hfe::geom::terrainCullerSetLodSwitchDistanceUnclamped(out);
         // [CHOSEN] keep the tracked value in step with the rounded store, so the next pass does not see a change.
@@ -407,9 +413,9 @@ void applyAll()
     // read again; the water shaders are set up again like after a menu change.
     {
         const int want = g_set.enabled ? g_set.waterQualityMin : 0;
-        if (want != g_waterMinApplied)
+        if (want != g_waterMinApplied.load())
         {
-            g_waterMinApplied = want;
+            g_waterMinApplied.store(want);
             ::dice::hfe::geom::terrainGfxWaterQualityChanged();
         }
     }
@@ -458,7 +464,7 @@ void onLevelLoad()
     readFile();
     // The pool is sized when UndergrowthSystem::load runs (it reads the file itself). If this level load event came
     // after that and the file wants a bigger pool than was built, say so: the value is cut at apply.
-    const float want = std::max(eff(g_set.grassMult), eff(g_set.grassMaxMult));
+    const float want = (std::max)(eff(g_set.grassMult), eff(g_set.grassMaxMult));
     if (want > g_poolScale && g_poolScale < kGrassPoolCap)
         gfxLog("[gfx] level load: the file wants grass scale %g but the pool was built for %g (pool too small, value cut)",
                want, g_poolScale);
@@ -494,7 +500,7 @@ float tileCount(float count, float mult)
     if (mult == 1.0f)
         return count;                       // exact vanilla, also for a value that is not a whole number
     const float scaled = std::floor(count * mult + 0.5f);
-    return scaled < 1.0f ? 1.0f : scaled;
+    return scaled >= 1.0f ? scaled : 1.0f;     // also for 0, negative and NaN
 }
 } // anonymous namespace
 float terrainTileNear(float count) { return tileCount(count, g_tileNear.load()); }
@@ -525,10 +531,10 @@ void particleProfileAdjust(float& distanceFactor, float (&lodScales)[3], int& po
     distanceFactor *= dist;
     if (lod != 1.0f)
         for (int i = 0; i < 3; ++i)
-            lodScales[i] = std::min(1.0f, lodScales[i] * lod);   // a tier cannot reach past the view distance
+            lodScales[i] = (std::min)(1.0f, lodScales[i] * lod);   // a tier cannot reach past the view distance
     if (pool != 1.0f)
     {
-        float scale = std::min(pool, kParticlePoolCap);
+        float scale = (std::min)(pool, kParticlePoolCap);
         if (scale != pool)
             gfxLog("[gfx] particle pool scale %g capped to %g for this build", pool, kParticlePoolCap);
         int* const counts[4] = { &pool04, &pool08, &pool0C, &pool30 };
@@ -568,9 +574,10 @@ void overgrowthLoadAdjust(float& viewDistance, float& closeDistPercentage, float
 
 int waterQuality(int menuQuality)
 {
-    ensureLoaded();
+    // No file read here: the draw thread can call this. Before the first VideoOptions::apply the floor is 0, and the apply
+    // that follows sees the change and makes the terrain read again.
     const int floorQuality = g_set.enabled ? g_set.waterQualityMin : 0;
-    g_waterMinApplied = floorQuality;
+    g_waterMinApplied.store(floorQuality);
     return (floorQuality > menuQuality) ? floorQuality : menuQuality;
 }
 
@@ -593,9 +600,9 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
 {
     // Read the file here, so the pool never depends on the order of the level load events.
     readFile();
-    float scale = std::max(eff(g_set.grassMult), eff(g_set.grassMaxMult));
-    if (g_set.enabled) scale = std::max(scale, g_set.grassMaxMult);
-    scale = std::max(scale, 1.0f);
+    float scale = (std::max)(eff(g_set.grassMult), eff(g_set.grassMaxMult));
+    if (g_set.enabled) scale = (std::max)(scale, g_set.grassMaxMult);
+    scale = (std::max)(scale, 1.0f);
     if (scale > kGrassPoolCap)
     {
         gfxLog("[gfx] grass pool scale %g capped to %g for this build", scale, kGrassPoolCap);
@@ -621,7 +628,7 @@ namespace {
 void reapply() { g_pending.store(true); }
 
 void setEnabled(bool v)       { g_set.enabled = v; logSettings("console enabled"); reapply(); }
-void setAniso(int v)          { g_set.anisotropy = std::min(std::max(v, 0), 16); logSettings("console anisotropy"); }
+void setAniso(int v)          { g_set.anisotropy = (std::min)((std::max)(v, 0), 16); logSettings("console anisotropy"); }
 #define GFX_FLOAT_SETTER(fn, field, name) \
     void fn(float v) { g_set.field = clampMult(v, name); logSettings("console " name); reapply(); }
 GFX_FLOAT_SETTER(setLodMult, lodMult, "lodMult")
@@ -647,7 +654,7 @@ GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
 GFX_FLOAT_SETTER(setOvergrowthDist, overgrowthDistMult, "overgrowthDistMult")
 GFX_FLOAT_SETTER(setOcclusion, occlusionPlanesMult, "occlusionPlanesMult")
 GFX_FLOAT_SETTER(setRoadLod, roadLodMult, "roadLodMult")
-void setWaterMin(int v) { g_set.waterQualityMin = std::min(std::max(v, 0), 3); logSettings("console waterQualityMin"); reapply(); }
+void setWaterMin(int v) { g_set.waterQualityMin = (std::min)((std::max)(v, 0), 3); logSettings("console waterQualityMin"); reapply(); }
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
