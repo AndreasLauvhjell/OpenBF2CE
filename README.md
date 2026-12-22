@@ -4,7 +4,7 @@
 
 ### What `ce` means
 
-This branch is part of BF2CE. "Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements": the abbreviation can mean what you want it to be. It is a collection of fixes, enhancements and expansions for the OpenBF2 project, built on [kr4uzi's rebuild](https://github.com/Kr4uzi/OpenBF2). Branches use two prefixes: **retail-friendly** = compatible with vanilla BF2, and **ce** = NOT guaranteed compatible with vanilla BF2 (client and server both need OpenBF2). The `experimental/` prefix means the branch is untested.
+This branch is part of BF2CE. "Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements": the abbreviation can mean what you want it to be. It is a collection of fixes, enhancements and expansions for the OpenBF2 project, built on [kr4uzi's rebuild](https://github.com/Kr4uzi/OpenBF2). Branches use two prefixes: **retail-friendly** = compatible with vanilla BF2, and **ce** = NOT guaranteed compatible with vanilla BF2 (client and server both need OpenBF2). This branch is not compiled or tested yet.
 
 You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the features provided here. If you do something cool, let the author know. A small credits mention in the fine print is appreciated.
 
