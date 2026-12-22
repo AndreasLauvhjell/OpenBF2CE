@@ -240,7 +240,8 @@ BaseTexture* fromInterface(IDirect3DBaseTexture9* texture);
     D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return Kind; }                         \
     HRESULT STDMETHODCALLTYPE SetAutoGenFilterType(D3DTEXTUREFILTERTYPE) override { return D3D_OK; } \
     D3DTEXTUREFILTERTYPE STDMETHODCALLTYPE GetAutoGenFilterType() override { return D3DTEXF_LINEAR; } \
-    void STDMETHODCALLTYPE GenerateMipSubLevels() override {}                                     \
+    void STDMETHODCALLTYPE GenerateMipSubLevels() override                                        \
+    { if (base.image && base.image->levels > 1) log("[FRONTIER] GenerateMipSubLevels on a texture with %u levels is not implemented (levels stay as uploaded)", unsigned(base.image->levels)); } \
     BaseTexture base;
 
 class Texture final : public Com<Stub_IDirect3DTexture9, IDirect3DTexture9> {

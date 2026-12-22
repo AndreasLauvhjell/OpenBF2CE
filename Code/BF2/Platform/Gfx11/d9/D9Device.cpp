@@ -548,6 +548,8 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
     uint32_t full = 1;
     while ((std::max({ width, height, depth }) >> full) != 0) ++full;
     if (!levels || levels > full) levels = full;
+    if ((usage & D3DUSAGE_AUTOGENMIPMAP) && levels > 1)
+        log("[FRONTIER] D3DUSAGE_AUTOGENMIPMAP with %u levels: the levels below 0 are not regenerated (retail uses it only with 1 level)", unsigned(levels));
     ImageRef image = std::make_shared<Image>();
     image->device = this;
     image->format = f;
