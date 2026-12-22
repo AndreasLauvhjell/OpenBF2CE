@@ -446,6 +446,7 @@ BF2_MT_CONSOLE("mt.areaLean", AreaLean)
 BF2_MT_CONSOLE("mt.crushLean", CrushLean)
 BF2_MT_CONSOLE("mt.bspLoop", BspLoop)
 BF2_MT_CONSOLE("mt.unbuiltBones", UnbuiltBones)
+BF2_MT_CONSOLE("mt.lightRetire", LightRetire)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
