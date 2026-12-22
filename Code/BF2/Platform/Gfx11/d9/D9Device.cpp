@@ -518,8 +518,11 @@ void Device::syncGpu()
 {
     if (!async_) return;
     std::unique_lock<std::mutex> lock(queueMutex_);
+    const unsigned long long syncStart = perfNow();
     watchedWait(queueCv_, lock, "syncGpu", "the queues to drain",
                 [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
+    syncTicks_ += perfNow() - syncStart;
+    ++syncCount_;
 }
 
 // Moves the recorded list to the submit thread; at most two frames wait there.
@@ -1526,6 +1529,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
             log("perf: run-ahead: frames queued at Present avg %.2f max %u (limit %u frames)",
                 queuedSamples_ ? double(queuedSum_) / double(queuedSamples_) : 0.0, queuedMax_, frameAhead_);
             log("perf: draw thread waited %.2f ms/frame for the submit thread", stallTicks_ * ms);
+            log("perf: syncGpu (read-backs, Reset): %.2f ms/frame waiting, %llu calls in this period", syncTicks_.load() * ms, syncCount_.load());
+            syncTicks_ = 0;
+            syncCount_ = 0;
             stallTicks_ = 0;
             queuedSum_ = queuedSamples_ = 0;
             queuedMax_ = 0;

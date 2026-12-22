@@ -501,6 +501,7 @@ private:
     unsigned long long queuedSum_ = 0, queuedSamples_ = 0;   // measured at Present on the draw thread: frames still queued before the wait
     unsigned queuedMax_ = 0;
     unsigned long long stallTicks_ = 0;               // draw thread: time spent waiting inside enqueue() for the submit thread (frame or queue limit)
+    std::atomic<unsigned long long> syncTicks_{ 0 }, syncCount_{ 0 };   // time and count of syncGpu() waits that really had to wait (read-backs, Reset, queries of the picture)
     std::atomic<bool> lastPresentOk_{ true };         // result of the submit thread's last present(), reported by the next Present()
     std::atomic<unsigned long long> consumerTicks_{ 0 };   // time the submit thread spent in gpu_->submit()/present() since the last perf line
     HWND window_ = nullptr;
