@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <future>
 #include <set>
 #include <string>
 #include <d3dcompiler.h>
@@ -14,6 +15,7 @@
 #include <wrl/client.h>
 
 namespace bf2d9 {
+thread_local Device::TranslateScope* Device::scope_ = nullptr;   // BF2_DX_PARALLELX: set only while a worker translates a range
 
 using Microsoft::WRL::ComPtr;
 
@@ -546,89 +548,89 @@ template<class T> void append(std::string& key, const T& v)
 
 void Device::resetEmitted()
 {
-    emitted_.pipeline = emitted_.stencil = emitted_.blendFactor = emitted_.viewport = emitted_.scissor = false;
-    emitted_.pipelineRef.reset();
-    for (auto& stage : emitted_.constantsSet) for (bool& b : stage) b = false;
+    em().pipeline = em().stencil = em().blendFactor = em().viewport = em().scissor = false;
+    em().pipelineRef.reset();
+    for (auto& stage : em().constantsSet) for (bool& b : stage) b = false;
     resetEmittedTextures();
     for (int s = 0; s < 2; ++s)
-        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { emitted_.samplersSet[s][i] = false; emitted_.samplers[s][i].reset(); }
+        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().samplersSet[s][i] = false; em().samplers[s][i].reset(); }
 }
 
 void Device::resetEmittedTextures()
 {
     for (int s = 0; s < 2; ++s)
-        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { emitted_.texturesSet[s][i] = false; emitted_.textures[s][i].reset(); }
+        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().texturesSet[s][i] = false; em().textures[s][i].reset(); }
 }
 
 void Device::emitPipeline(const bf2rhi::PipelineRef& pipeline)
 {
-    if (elide_ && emitted_.pipeline && emitted_.pipelineRef == pipeline) return;
-    emitList_->setPipeline(pipeline);
-    emitted_.pipeline = true;
-    emitted_.pipelineRef = pipeline;
+    if (elide_ && em().pipeline && em().pipelineRef == pipeline) return;
+    el().setPipeline(pipeline);
+    em().pipeline = true;
+    em().pipelineRef = pipeline;
 }
 
 void Device::emitStencilReference(uint8_t value)
 {
-    if (elide_ && emitted_.stencil && emitted_.stencilRef == value) return;
-    emitList_->setStencilReference(value);
-    emitted_.stencil = true;
-    emitted_.stencilRef = value;
+    if (elide_ && em().stencil && em().stencilRef == value) return;
+    el().setStencilReference(value);
+    em().stencil = true;
+    em().stencilRef = value;
 }
 
 void Device::emitBlendFactor(const float rgba[4])
 {
-    if (elide_ && emitted_.blendFactor && !std::memcmp(emitted_.factor, rgba, sizeof emitted_.factor)) return;
-    emitList_->setBlendFactor(rgba);
-    emitted_.blendFactor = true;
-    std::memcpy(emitted_.factor, rgba, sizeof emitted_.factor);
+    if (elide_ && em().blendFactor && !std::memcmp(em().factor, rgba, sizeof em().factor)) return;
+    el().setBlendFactor(rgba);
+    em().blendFactor = true;
+    std::memcpy(em().factor, rgba, sizeof em().factor);
 }
 
 void Device::emitViewport(const bf2rhi::Viewport& viewport)
 {
-    if (elide_ && emitted_.viewport && !std::memcmp(&emitted_.viewportValue, &viewport, sizeof viewport)) return;
-    emitList_->setViewport(viewport);
-    emitted_.viewport = true;
-    emitted_.viewportValue = viewport;
+    if (elide_ && em().viewport && !std::memcmp(&em().viewportValue, &viewport, sizeof viewport)) return;
+    el().setViewport(viewport);
+    em().viewport = true;
+    em().viewportValue = viewport;
 }
 
 void Device::emitScissor(const bf2rhi::Rect& rect)
 {
-    if (elide_ && emitted_.scissor && !std::memcmp(&emitted_.scissorValue, &rect, sizeof rect)) return;
-    emitList_->setScissor(rect);
-    emitted_.scissor = true;
-    emitted_.scissorValue = rect;
+    if (elide_ && em().scissor && !std::memcmp(&em().scissorValue, &rect, sizeof rect)) return;
+    el().setScissor(rect);
+    em().scissor = true;
+    em().scissorValue = rect;
 }
 
 void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size)
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
-    if (slot >= bf2rhi::MaxConstantSlots) { emitList_->setConstants(stage, slot, data, size); return; }
-    std::vector<uint8_t>& last = emitted_.constants[s][slot];
-    if (elide_ && emitted_.constantsSet[s][slot] && last.size() == size && !std::memcmp(last.data(), data, size)) return;
-    emitList_->setConstants(stage, slot, data, size);
+    if (slot >= bf2rhi::MaxConstantSlots) { el().setConstants(stage, slot, data, size); return; }
+    std::vector<uint8_t>& last = em().constants[s][slot];
+    if (elide_ && em().constantsSet[s][slot] && last.size() == size && !std::memcmp(last.data(), data, size)) return;
+    el().setConstants(stage, slot, data, size);
     last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
-    emitted_.constantsSet[s][slot] = true;
+    em().constantsSet[s][slot] = true;
 }
 
 void Device::emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture)
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
-    if (slot >= bf2rhi::MaxTextures) { emitList_->setTexture(stage, slot, texture); return; }
-    if (elide_ && emitted_.texturesSet[s][slot] && emitted_.textures[s][slot] == texture) return;
-    emitList_->setTexture(stage, slot, texture);
-    emitted_.texturesSet[s][slot] = true;
-    emitted_.textures[s][slot] = texture;
+    if (slot >= bf2rhi::MaxTextures) { el().setTexture(stage, slot, texture); return; }
+    if (elide_ && em().texturesSet[s][slot] && em().textures[s][slot] == texture) return;
+    el().setTexture(stage, slot, texture);
+    em().texturesSet[s][slot] = true;
+    em().textures[s][slot] = texture;
 }
 
 void Device::emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler)
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
-    if (slot >= bf2rhi::MaxTextures) { emitList_->setSampler(stage, slot, sampler); return; }
-    if (elide_ && emitted_.samplersSet[s][slot] && emitted_.samplers[s][slot] == sampler) return;
-    emitList_->setSampler(stage, slot, sampler);
-    emitted_.samplersSet[s][slot] = true;
-    emitted_.samplers[s][slot] = sampler;
+    if (slot >= bf2rhi::MaxTextures) { el().setSampler(stage, slot, sampler); return; }
+    if (elide_ && em().samplersSet[s][slot] && em().samplers[s][slot] == sampler) return;
+    el().setSampler(stage, slot, sampler);
+    em().samplersSet[s][slot] = true;
+    em().samplers[s][slot] = sampler;
 }
 
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
@@ -1255,9 +1257,14 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     VertexShader* vs = k.vs;
     PixelShader* ps = k.ps;
     const DWORD (&rs)[256] = k.render;
-    PixelShader::Linked* linked = linkPixelUnlocked(*ps, *vs, k.post);
+    PixelShader::Linked* linked;
+    {   // BF2_DX_PARALLELX: the link cache is shared by the workers of one run
+        std::unique_lock<std::mutex> shared(translateMutex_, std::defer_lock);
+        if (xActive_.load(std::memory_order_acquire)) shared.lock();
+        linked = linkPixelUnlocked(*ps, *vs, k.post);
+    }
     if (!linked) return false;
-    const bf2rhi::PassDesc& pass = xlPass_;
+    const bf2rhi::PassDesc& pass = xp();
     const bf2rhi::TextureRef& depth = pass.depth;
 
     bf2rhi::PipelineDesc d;
@@ -1384,12 +1391,12 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         if (s.first >= 16) continue;
         const bf2rhi::TextureRef& t = k.texture[s.first];
         emitTexture(bf2rhi::Stage::Pixel, s.second, readable(t ? t : black_));
-        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerCached(s.first, k.sampler[s.first]));
+        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, k.sampler[s.first]));
     }
     for (uint32_t i = 0; i < 4; ++i) {
         if (!k.vertexStageBound[i]) continue;
         emitTexture(bf2rhi::Stage::Vertex, i, readable(k.texture[kVertexStage0 + i]));
-        emitSampler(bf2rhi::Stage::Vertex, i, samplerCached(kVertexStage0 + i, k.sampler[kVertexStage0 + i]));
+        emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, k.sampler[kVertexStage0 + i]));
     }
     for (uint32_t s = 0; s < kStreams; ++s)
         if (k.stream[s].set) out.setVertexBuffer(s, k.stream[s].buffer, k.stream[s].offset, k.stream[s].stride);
@@ -1399,40 +1406,102 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     return true;
 }
 
+bf2rhi::SamplerRef Device::samplerShared(uint32_t stage, const DWORD (&s)[14])
+{
+    std::unique_lock<std::mutex> shared(translateMutex_, std::defer_lock);
+    if (xActive_.load(std::memory_order_acquire)) shared.lock();
+    return samplerCached(stage, s);
+}
+
+// [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4>: a run of consecutive draw items (no raw bytes between them, at least 2 * minimum) is split into ranges.
+// Each worker translates its range into a list of its own with its own emitted state, so the list starts with the full state; a range inside an
+// open pass begins with the same pass and Load operations (the pass continues). The lists replay in order: Job::parts. The link and sampler caches are
+// shared and guarded by translateMutex_; the pipeline cache has its own mutex. Returns the list that continues after the run.
+bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out)
+{
+    const bool open = job.items[first].passOpenBefore;
+    bf2rhi::PassDesc cont = xlPass_;
+    for (auto& c : cont.color) c.load = bf2rhi::LoadOp::Load;
+    cont.depthLoad = bf2rhi::LoadOp::Load;
+    const size_t count = last - first;
+    const size_t workers = std::max<size_t>(1, std::min<size_t>(xWorkers_, count / std::max<size_t>(1, xMinDraws_)));
+    struct Range { Emitted emitted; bf2rhi::PassDesc pass; std::unique_ptr<bf2rhi::CommandList> list; };
+    std::vector<Range> ranges(workers);
+    auto work = [&](size_t w) {
+        Range& r = ranges[w];
+        r.pass = cont;
+        r.list.reset(new bf2rhi::CommandList());
+        TranslateScope scope{ &r.emitted, &r.pass, r.list.get() };
+        scope_ = &scope;
+        if (open) r.list->beginPass(r.pass);
+        const size_t begin = first + count * w / workers, end = first + count * (w + 1) / workers;
+        for (size_t i = begin; i < end; ++i) translateDraw(job.packets[job.items[i].index], *r.list);
+        scope_ = nullptr;
+    };
+    xActive_.store(true, std::memory_order_release);
+    std::vector<std::future<void>> futures;
+    for (size_t w = 1; w < workers; ++w) futures.push_back(std::async(std::launch::async, [&work, w] { work(w); }));
+    work(0);
+    for (auto& f : futures) f.get();
+    xActive_.store(false, std::memory_order_release);
+    for (Range& r : ranges) job.parts.push_back(std::move(r.list));
+    std::unique_ptr<bf2rhi::CommandList> next(new bf2rhi::CommandList());
+    next->copyObjects(*out);
+    bf2rhi::CommandList* result = next.get();
+    job.parts.push_back(std::move(next));
+    emitList_ = result;
+    resetEmitted();
+    if (open) result->beginPass(cont);
+    return result;
+}
+
 // Submit thread: builds job.expanded from the draw thread's list and the deferred items (see DeferredItem).
 void Device::expand(Job& job)
 {
-    bf2rhi::CommandList& out = job.expanded;
-    out.reset();
-    out.takeObjects(job.list);   // the object indices inside the copied bytes stay valid
+    bf2rhi::CommandList* out = &job.expanded;
+    out->reset();
+    job.parts.clear();
+    out->takeObjects(job.list);   // the object indices inside the copied bytes stay valid
     const std::vector<uint8_t>& bytes = job.list.data();
-    emitList_ = &out;
+    emitList_ = out;
     resetEmitted();
     xlPass_ = bf2rhi::PassDesc();
     size_t at = 0;
     auto copyTo = [&](size_t end) {
         if (end > bytes.size()) end = bytes.size();
-        if (end > at) { out.appendBytes(bytes.data() + at, end - at); at = end; }
+        if (end > at) { out->appendBytes(bytes.data() + at, end - at); at = end; }
     };
-    for (const DeferredItem& item : job.items) {
+    const size_t itemCount = job.items.size();
+    for (size_t i = 0; i < itemCount; ++i) {
+        const DeferredItem& item = job.items[i];
         copyTo(item.offset);
-        out.setInPass(item.passOpenBefore);
+        out->setInPass(item.passOpenBefore);
         switch (item.kind) {
         case DeferredItem::Pass:
             xlPass_ = job.passes[item.index];
-            out.beginPass(xlPass_);
+            out->beginPass(xlPass_);
             resetEmittedTextures();   // a pass clears the texture bindings
             break;
         case DeferredItem::Invalidate:
             resetEmitted();
             break;
-        case DeferredItem::Draw:
-            translateDraw(job.packets[item.index], out);   // a failed translation records nothing: the draw is dropped
+        case DeferredItem::Draw: {
+            size_t end = i + 1;
+            if (xWorkers_ > 1)
+                while (end < itemCount && job.items[end].kind == DeferredItem::Draw && job.items[end].offset == item.offset &&
+                       job.items[end].passOpenBefore == item.passOpenBefore) ++end;
+            if (xWorkers_ > 1 && end - i >= 2 * std::max<size_t>(1, xMinDraws_)) {
+                out = translateRun(job, i, end, out);
+                i = end - 1;
+            } else {
+                translateDraw(job.packets[item.index], *out);   // a failed translation records nothing: the draw is dropped
+            }
             break;
+        }
         }
     }
     copyTo(bytes.size());
-    out.setInPass(job.list.inPass());
+    out->setInPass(job.list.inPass());
     emitList_ = &list_;
     for (size_t i = 0; i < job.packetCount; ++i) {
         DrawPacket& k = job.packets[i];

@@ -206,6 +206,8 @@ public:
     // byte ranges of the draw thread's list plus commands it records itself. The objects of the source list move over first, so every
     // object index in the copied bytes stays valid; the pass flag is set by the caller to what the draw thread recorded at that point.
     void takeObjects(CommandList& source) { objects_.swap(source.objects_); }
+    // A list that continues another one in the same frame (BF2_DX_PARALLELX) shares its objects, so raw bytes copied from the draw thread's list stay valid.
+    void copyObjects(const CommandList& source) { objects_ = source.objects_; }
     void appendBytes(const uint8_t* bytes, size_t size) { data_.insert(data_.end(), bytes, bytes + size); }
     void setInPass(bool open) { inPass_ = open; }
     void setViewport(const Viewport& viewport);

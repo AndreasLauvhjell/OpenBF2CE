@@ -422,6 +422,7 @@ private:
         size_t packetCount = 0;
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
         bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
+        std::vector<std::unique_ptr<bf2rhi::CommandList>> parts;   // BF2_DX_PARALLELX: lists that follow `expanded`, replayed in order
     };
     // Deferred draw state. The draw thread owns items_/passes_/packets_/held_ until enqueue() hands them to a job. emitted_, xlPass_,
     // pipelines_ and samplers_ belong to whoever translates: the submit thread when deferred_, else the draw thread.
@@ -442,6 +443,17 @@ private:
     std::vector<Held*> held_;
     bf2rhi::PassDesc xlPass_;                 // pass of the translated list
     bf2rhi::CommandList* emitList_ = &list_;  // where emit*() writes
+    // BF2_DX_PARALLELX: a worker translating a range of draws uses its own emitted state, pass and list (thread-local override).
+    struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; };
+    static thread_local TranslateScope* scope_;
+    Emitted& em() { return scope_ ? *scope_->emitted : emitted_; }
+    bf2rhi::CommandList& el() { return scope_ ? *scope_->list : *emitList_; }
+    bf2rhi::PassDesc& xp() { return scope_ ? *scope_->pass : xlPass_; }
+    uint32_t xWorkers_ = 0, xMinDraws_ = 128;   // BF2_DX_PARALLELX=<2..4>, BF2_DX_PARALLELX_MIN=<draws per worker>
+    std::atomic<bool> xActive_{ false };
+    std::mutex translateMutex_;
+    bf2rhi::SamplerRef samplerShared(uint32_t stage, const DWORD (&s)[14]);
+    bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
     std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out);

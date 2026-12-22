@@ -363,6 +363,11 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     split_ = std::getenv("BF2_DX_SPLIT") != nullptr;
     deferred_ = split_ || std::getenv("BF2_DX_DEFER") != nullptr;
     async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
+    // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
+    if (deferred_) {
+        if (const char* workers = std::getenv("BF2_DX_PARALLELX")) xWorkers_ = static_cast<uint32_t>(std::min(4, std::max(0, std::atoi(workers))));
+        if (const char* minimum = std::getenv("BF2_DX_PARALLELX_MIN")) xMinDraws_ = static_cast<uint32_t>(std::max(8, std::atoi(minimum)));
+    }
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
     if (split_) translateThread_ = std::thread([this] { translateMain(); });
 }
@@ -420,15 +425,14 @@ void Device::submitMain()
         {
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
-            auto listOf = [this](Job& j) -> bf2rhi::CommandList& { return deferred_ ? j.expanded : j.list; };
-            if (batch.size() == 1) {
-                if (!listOf(*batch[0]).empty()) gpu_->submit(listOf(*batch[0]));
-            } else {
-                std::vector<const bf2rhi::CommandList*> lists;
-                for (auto& j : batch)
-                    if (!listOf(*j).empty()) lists.push_back(&listOf(*j));
-                if (!lists.empty()) gpu_->submitBatch(lists.data(), lists.size());
+            std::vector<const bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
+            for (auto& j : batch) {
+                if (!deferred_) { if (!j->list.empty()) lists.push_back(&j->list); continue; }
+                if (!j->expanded.empty()) lists.push_back(&j->expanded);
+                for (auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
             }
+            if (lists.size() == 1) gpu_->submit(*lists[0]);
+            else if (!lists.empty()) gpu_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpu_->present(last.interval);
             consumerTicks_ += perfNow() - busyStart;
@@ -437,6 +441,7 @@ void Device::submitMain()
         for (auto& j : batch) {
             j->list.reset();
             j->expanded.reset();
+            j->parts.clear();
             if (j->present) ++presents;
             j->present = false;
         }
