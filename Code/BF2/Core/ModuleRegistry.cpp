@@ -25,6 +25,7 @@ std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2
 std::list<ConsoleObject*>& openBf2FreeAimConsoleObjects();  // Game/Main/OpenBF2FreeAimConsole.cpp [CHOSEN, not recovered], client only
 std::list<ConsoleObject*>& openBf2ZoomConsoleObjects();     // Game/Main/OpenBF2ZoomConsole.cpp [CHOSEN, not recovered], client only
 #endif
+std::list<ConsoleObject*>& openBf2FireRateConsoleObjects();  // Game/Main/OpenBF2FireRateConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
@@ -1014,6 +1015,7 @@ bool ModuleBF2::init()
     // [CHOSEN, not recovered] openbf2.zoom.safeSpring (Game/Main/OpenBF2ZoomConsole.cpp), client image only.
     consoleObjects()->registerConsoleObjects(openBf2ZoomConsoleObjects());
 #endif
+    consoleObjects()->registerConsoleObjects(openBf2FireRateConsoleObjects());   // [CHOSEN, not recovered]
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1029,6 +1031,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2FreeAimConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ZoomConsoleObjects());
 #endif
+    consoleObjects()->unregisterConsoleObjects(openBf2FireRateConsoleObjects());
     return true;
 }
 

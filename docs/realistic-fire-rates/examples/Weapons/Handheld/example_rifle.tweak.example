@@ -1,0 +1,30 @@
+rem EXAMPLE FILE added by the realistic-fire-rates branch. It is not part of the retail game.
+rem It shows how the fire lines of a weapon look. Copy the lines you want into the fire block of a weapon's
+rem own .tweak file in your mod's weapons archive (openbf2_weapons_server.zip or your own server archive).
+rem No component file is needed: the branch adds one new property line, fire.fireRateRoundsPerMinute.
+rem
+rem The block below belongs to the weapon's SingleFireComp (usrif_m16a2 in vanilla: burst and single, 900 rpm).
+ObjectTemplate.createComponent SingleFireComp
+
+rem The rate of the weapon in rounds per minute. With this branch the average rate is exact at any tick rate.
+rem Retail rounds it to a whole number of ticks (at 30 Hz: 601-900 rpm all fire at 900).
+ObjectTemplate.fire.roundsPerMinute 800
+
+rem The fire mode list, in switch order. The first line is the mode the weapon starts in.
+rem Mode values: 0 single, 1 burst, 2 automatic.
+ObjectTemplate.fire.addFireRate 1
+rem NEW: fireRateRoundsPerMinute gives the entry added just before it its OWN rate. A line without it keeps
+rem the rate of fire.roundsPerMinute. Here the burst fires faster than the single shots refire.
+ObjectTemplate.fire.fireRateRoundsPerMinute 900
+ObjectTemplate.fire.addFireRate 0
+
+rem TWO automatic modes with different rates: list the same mode twice. The weapon then switches by list
+rem position (retail's switch loop cannot reach the second entry of a repeated mode). Example for an LMG:
+rem   ObjectTemplate.fire.roundsPerMinute 600
+rem   ObjectTemplate.fire.addFireRate 2
+rem   ObjectTemplate.fire.fireRateRoundsPerMinute 800
+rem   ObjectTemplate.fire.addFireRate 2
+rem   ObjectTemplate.fire.fireRateRoundsPerMinute 450
+rem The weapon starts fast (800), the fire mode key switches to slow (450) and back.
+
+ObjectTemplate.fire.fireInCameraDof 1

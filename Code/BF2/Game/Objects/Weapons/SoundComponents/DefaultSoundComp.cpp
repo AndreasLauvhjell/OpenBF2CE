@@ -9,6 +9,7 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../FireComponents/FireComp.h"           // [CHOSEN, not recovered] the current rate (postFire)
 #include "../../Base/SimpleObjectTemplate.h"
 #include "../../GenericFireArmTemplate.h"
 #include "../../ICameraObject.h"
@@ -138,6 +139,24 @@ void DefaultSoundComp::initComponent(WeaponInitEvent& event)
         if (m_sounds[i])
             m_sounds[i]->setParent(m_soundNode);
     }
+
+    // [CHOSEN, not recovered] Exact fire rate: a looped fire sound repeats one shot of the weapon's
+    // own rate. BF2Audio changes only one-shot loops (see SoundTemplate::setLoopSeconds).
+    if (event.roundsPerMinute > 0)
+    {
+        const float seconds = 60.0f / static_cast<float>(event.roundsPerMinute);
+        const int fireSounds[3] = { Fire1P, Fire1POutdoor, Fire3P };
+        for (int i = 0; i < 3; ++i)
+        {
+            ISound* const sound = m_sounds[fireSounds[i]];
+            if (!sound)
+                continue;
+            int sampleCount = 0;
+            sound->getTemplate()->getFilenames(&sampleCount);
+            if (sampleCount == 1)
+                sound->setLoopSeconds(seconds);
+        }
+    }
 }
 
 bool DefaultSoundComp::preUpdate() { return false; }
@@ -203,6 +222,13 @@ void DefaultSoundComp::postFire(WeaponFireEvent& event)
     sound->getTemplate()->getFilenames(&sampleCount);
     if (sampleCount == 1)
     {
+        // [CHOSEN, not recovered] Exact fire rate: the loop follows the rate of the selected fire
+        // mode and any openbf2.sv.fireRate change (FireRateOverrides.h). Unchanged rates return early.
+        IWeaponFireComp* const fireComp = firearm()->getFireComp();
+        const int roundsPerMinute = fireComp ? fireComp->getRoundsPerMinute() : 0;
+        if (roundsPerMinute > 0)
+            sound->setLoopSeconds(60.0f / static_cast<float>(roundsPerMinute));
+
         const bool continuous = static_cast<int>(event.fireRate) == 2;
         m_continuousFirePlaying = continuous;
 

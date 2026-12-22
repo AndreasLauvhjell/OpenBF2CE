@@ -366,6 +366,10 @@ public:
     virtual void* getUserData(int) const = 0;                                // +0x68
     virtual void* getSampleInfo(int) const = 0;                              // +0x6C [UNRESOLVED ret]
     virtual ISoundTemplate* getTemplate() const = 0;                         // +0x70
+    // [CHOSEN, not recovered] Appended after the retail slots; BF2.exe and BF2Audio.dll are rebuilt
+    // together. Sets the length in seconds of the repeated loop block of this sound's samples, so a
+    // looped fire sound follows the weapon's fire rate (exact fire rate).
+    virtual void  setLoopSeconds(float seconds) = 0;                         // +0x74
 };
 
 // The 4-byte null sound: a vptr and nothing else. addRef/release return a constant 1 (there is no
@@ -405,6 +409,7 @@ public:
     virtual void* getUserData(int) const { return 0; }
     virtual void* getSampleInfo(int) const { return 0; }
     virtual ISoundTemplate* getTemplate() const;   // the shared NullSoundTemplate
+    virtual void  setLoopSeconds(float) {}         // [CHOSEN, not recovered] nothing to loop
 };
 
 // The three static-init singletons (ELF: constructed before main by the sound TU's initialiser,

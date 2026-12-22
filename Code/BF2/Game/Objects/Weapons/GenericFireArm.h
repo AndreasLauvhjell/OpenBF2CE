@@ -70,6 +70,10 @@ public:
     explicit GenericFireArm(const GenericFireArmTemplate* objectTemplate);
     virtual ~GenericFireArm();
 
+    // [CHOSEN, not recovered] openbf2.sv.fireRate: the weapon's fire component, for the fire-rate commands,
+    // the stats overlay and the fire sound loop. Non-virtual; no retail counterpart.
+    IWeaponFireComp* getFireComp() const { return m_fireComp; }
+
     // IBase. ONE set of overrides serves all four faces; the shipped tables reach them through
     // _ZThn316_ / _ZThn340_ / _ZThn344_ / _ZThn348_ thunk groups.
     virtual void  addRef();

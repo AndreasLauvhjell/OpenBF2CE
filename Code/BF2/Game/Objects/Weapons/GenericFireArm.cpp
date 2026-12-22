@@ -607,23 +607,40 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
 
     if (m_fireComp)
     {
-        m_fireComp->updateComponent(deltaTime, flags);
-
-        if (m_fireComp->getSignalComplete())
+        // [CHOSEN, not recovered] Several rounds in one tick (exact fire rate, phase 2a). Retail runs
+        // this block once per tick, so a weapon fires at most one round per tick and the ticks per
+        // minute are its rate ceiling. The exact schedule (ExactFireRate.h) completes a round on the
+        // tick it was fired when the interval is shorter than one tick. The block then runs again
+        // while a round follows, up to kMaxRoundsPerTick. A round whose interval is one tick or more
+        // never starts a second pass, so those weapons behave as before. The rounds of one tick share
+        // the muzzle position; a sub-tick projectile offset is a separate step.
+        static const int kMaxRoundsPerTick = 32;
+        for (int round = 0; round < kMaxRoundsPerTick; ++round)
         {
-            const unsigned int completedAt = m_fireComp->getSignalCompleteAtTick();
-            if (m_ammoComp)      m_ammoComp->fireComplete(completedAt);
-            if (m_zoomComp)      m_zoomComp->fireComplete(completedAt);
-            if (m_animationComp) m_animationComp->fireComplete(completedAt);
-        }
+            m_fireComp->updateComponent(deltaTime, flags);
 
-        if (m_fireComp->getSignalFire() && !busy(false))
-        {
-            if (m_ammoComp && m_ammoComp->requestFire(false, false))
-                doFire(fireState, true);
-            else
-                m_fireComp->outOfAmmo(true);
-            updateAcceptStateSyncAtTick(false);
+            if (m_fireComp->getSignalComplete())
+            {
+                const unsigned int completedAt = m_fireComp->getSignalCompleteAtTick();
+                if (m_ammoComp)      m_ammoComp->fireComplete(completedAt);
+                if (m_zoomComp)      m_zoomComp->fireComplete(completedAt);
+                if (m_animationComp) m_animationComp->fireComplete(completedAt);
+            }
+
+            bool firedAgain = false;
+            if (m_fireComp->getSignalFire() && !busy(false))
+            {
+                if (m_ammoComp && m_ammoComp->requestFire(false, false))
+                {
+                    doFire(fireState, true);
+                    firedAgain = true;
+                }
+                else
+                    m_fireComp->outOfAmmo(true);
+                updateAcceptStateSyncAtTick(false);
+            }
+            if (!firedAgain)
+                break;
         }
     }
 

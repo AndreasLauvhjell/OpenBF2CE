@@ -7,6 +7,7 @@
 
 #include <set>
 
+#include "ExactFireRate.h"
 #include "FireComp.h"
 
 namespace dice {
@@ -85,6 +86,9 @@ private:
     /* +0x168 */ IObject*     m_alternateObject;
     /* +0x16C */ bool         m_destroyingPlantedCharges;
     /* +0x170 */ ExplosivesFireCompTemplate* m_explosivesTemplate;
+
+    // [CHOSEN, not recovered] Exact fire-rate state, appended after the retail layout.
+    ExactFireRateSchedule m_exactFireRate;
 };
 
 } // namespace world

@@ -82,7 +82,8 @@ const char* ovErrorString(int code)
 SoundFile::SoundFile(const std::string& name)
     : m_oggLoopInfo(0), m_failCount(0), m_name(name), m_loaded(false), m_refCount(0), m_usageCount(0),
       m_type(0), m_numSamples(0), m_blockAlign(0), m_loopStart(0), m_loopEnd(-1), m_loadedBytes(0),
-      m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0)
+      m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0),
+      m_loopSeconds(0.0f)
 {
     m_format.formatTag = 0; m_format.data = 0; m_format.dataBytes = 0; m_format.samplesPerSecond = 0;
     m_format.bitsPerSample = 0; m_format.channels = 0; m_format.numSamples = 0; m_format.blockAlign = 0;
@@ -134,11 +135,12 @@ bool SoundFile::isWantedAtQuality() const
 // BF2Audio.dll 0x1001A100; retail sign-extends the character passed to tolower.
 bool SoundFile::extensionIs(const char* ext) const
 {
-    const unsigned int n = (unsigned int) m_name.size();
+    const std::string& name = sourceName();   // [CHOSEN, not recovered] a variant reads its source
+    const unsigned int n = (unsigned int) name.size();
     if (n < 5)
         return false;
     for (unsigned int i = 0; i < 3; ++i)
-        if (ext[i] != std::tolower((unsigned char) m_name[n - 3 + i]))
+        if (ext[i] != std::tolower((unsigned char) name[n - 3 + i]))
             return false;
     return true;
 }
@@ -205,6 +207,17 @@ bool SoundFile::load(int sampleRate, int bits)
     }
     m_blockAlign = m_format.blockAlign;
     m_numSamples = m_format.numSamples;
+    // [CHOSEN, not recovered] A loop-length variant ends its loop block m_loopSeconds after a loop
+    // that starts at the beginning of the file (SoundTemplate::setLoopSeconds).
+    if (m_loopSeconds > 0.0f && loopStart == 0)
+    {
+        int length = (int) (m_loopSeconds * (float) m_format.samplesPerSecond + 0.5f);
+        if (length < 1)
+            length = 1;
+        if (length > m_numSamples)
+            length = m_numSamples;
+        loopEnd = length;
+    }
     m_loopStart  = loopStart;
     m_loopEnd    = loopEnd;
     int end = loopEnd;
@@ -236,7 +249,7 @@ bool SoundFile::load(int sampleRate, int bits)
 bool SoundFile::loadWav(int* loopStart, int* loopEnd)
 {
     m_type = 1;
-    const bool ok = parseWavFile(m_name, &m_format, loopStart, loopEnd);
+    const bool ok = parseWavFile(sourceName(), &m_format, loopStart, loopEnd);
     int targetRate = g_qualityRates[g_soundEngineInstance->getQualityLevel()];
     if (targetRate < 22050 && (m_flags2 & 1))
         targetRate = 22050;
@@ -315,7 +328,7 @@ bool SoundFile::loadOgg(int* loopStart, int* loopEnd)
 {
     bool  ok   = false;
     char* data = 0;
-    void* handle = g_soundFileIO->open(m_name.c_str());
+    void* handle = g_soundFileIO->open(sourceName().c_str());
     if (handle)
     {
         const int size = g_soundFileIO->seek(handle, 0, 2);

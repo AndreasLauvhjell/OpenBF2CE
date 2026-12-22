@@ -93,6 +93,10 @@ public:
     bool       hasCone() const;                     // inner angle below 360
     void       recomputeDistances();                // rolloff and cut-off from the distances
     void       clearFiles();
+    // [CHOSEN, not recovered] Replaces each sample file by a variant whose loop block lasts
+    // `seconds` (exact fire rate). Only one-shot loops are changed: a loop block that starts at the
+    // beginning of the file and is at most kMaxShotLoopSeconds long.
+    void       setLoopSeconds(float seconds);
 
     int                       m_refCount;           // +0x04
     int                       m_loopCount;          // +0x08 = 1
@@ -120,6 +124,7 @@ public:
     unsigned int              m_flags;              // +0x88
     int                       m_volumeGroup;        // +0x8C
     int                       m_maxSamples[3];      // +0x90 = INT_MAX each
+    float                     m_loopSeconds;        // [CHOSEN, not recovered] 0 = the files' own loops
 };
 
 // 0x58 bytes: the node a released-but-sounding Sound plays from. Two tables: the obstruction
@@ -179,6 +184,7 @@ public:
     virtual void* getUserData(int i) const { return m_userData[i]; }
     virtual void* getSampleInfo(int index) const;
     virtual ISoundTemplate* getTemplate() const { return m_template; }
+    virtual void  setLoopSeconds(float seconds);    // [CHOSEN, not recovered] the template's files
 
     // Non-virtual helpers.
     // BF2Audio.dll 0x10015A50.

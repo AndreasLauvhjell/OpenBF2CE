@@ -1,0 +1,15 @@
+EXAMPLE added by the realistic-fire-rates branch. Server commands, typed in the server console or sent with rcon.
+They need a loaded map (the weapon templates must exist). Changes reach clients built from this branch at once and
+every client that joins later. A new map keeps them (they are replayed onto the reloaded templates).
+
+rcon login admin
+rcon exec openbf2.sv.fireRate usrif_m16a2 800 burst
+rcon exec openbf2.sv.fireRate usrif_m4 720
+rcon exec openbf2.sv.fireRate rulmg_pkm 553 auto
+rcon exec openbf2.sv.fireRate uslmg_m249saw 650 2
+rcon exec openbf2.fireRateInfo usrif_m16a2
+rcon exec openbf2.sv.fireRateReset usrif_m16a2
+rcon exec openbf2.sv.fireRateReset all
+
+Targets: all (every entry, the default), single, burst, auto (every entry of that mode), or a list position 1..n
+(for a weapon that lists one mode twice). The rate is 1-6000 rounds per minute.

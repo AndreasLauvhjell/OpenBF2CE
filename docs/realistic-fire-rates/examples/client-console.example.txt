@@ -1,0 +1,6 @@
+EXAMPLE added by the realistic-fire-rates branch. Client console commands (open the console in game).
+
+openbf2.fireRateInfo usrif_m16a2     the mode list, the rate of each entry and the live changes of that weapon
+openbf2.stats.fireRate 1             start measuring your own shots (fire a weapon for a while)
+openbf2.fireRateStats                print weapon, mode, entry, set rate and measured rate; ask again after more shots
+openbf2.stats.fireRate 0             stop measuring
