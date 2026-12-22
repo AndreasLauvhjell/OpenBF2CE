@@ -93,6 +93,7 @@ const float kSillForward    = 0.35f;  // largest sill snap ahead or back
 const float kSillUp         = 0.3f;   // largest sill snap up or down
 const float kSnapBlendTime  = 0.3f;   // default bipod.snapTime
 const float kGunFootForward = 0.40f;  // default bipod.gunFootForward (M249 bipod legs)
+const float kLegHeight      = 0.25f;  // default bipod.legHeight (foot to hinge)
 const float kGunFootDown    = 0.12f;  // default bipod.gunFootDown
 // The stationary MG's "look around" bundle. A bundle stores its animations last-added first, so
 // blend -1 is the sit animation and 1 the stand animation; the frames sweep the gunner around the
@@ -209,7 +210,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false, false, true, true, true, true };
+                                                   true, 0.2f, false, false, false, true, true, true, true, false, 0.15f, 0.04f, 0.05f, 0.0f };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -222,7 +223,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 68;
+const int kSettingCount = 73;
 
 void packSettings(std::vector<float>& out)
 {
@@ -245,7 +246,8 @@ void packSettings(std::vector<float>& out)
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
         float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts),
-        float(s.anchorFoot), float(s.springHold), float(s.openLegs1p), float(s.footLock1p) };
+        float(s.anchorFoot), float(s.springHold), float(s.openLegs1p), float(s.footLock1p),
+        float(s.lockModel), s.lockSnapTime, s.lockEyeUp, s.lockEyeBack, s.lockLegFollow };
     out.assign(values, values + kSettingCount);
 }
 
@@ -325,6 +327,11 @@ void unpackSetting(int index, float value)
     case 65: s.springHold = on; break;
     case 66: s.openLegs1p = on; break;
     case 67: s.footLock1p = on; break;
+    case 68: s.lockModel = on; break;
+    case 69: s.lockSnapTime = value; break;
+    case 70: s.lockEyeUp = value; break;
+    case 71: s.lockEyeBack = value; break;
+    case 72: s.lockLegFollow = value; break;
     default: break;
     }
 }
@@ -490,6 +497,12 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_lockWanted(makeVec(0.0f, 0.0f, 0.0f))
     , m_lockSeen(false)
     , m_legWeight(0.0f)
+    , m_lockActive(false)
+    , m_zoomBlend(1.0f)
+    , m_zoomTerm(makeVec(0.0f, 0.0f, 0.0f))
+    , m_lastFacing(0.0f)
+    , m_hingeError3p(0.0f)
+    , m_hingeError1p(0.0f)
     , m_clearScale(1.0f)
     , m_pushFirstTick(0)
     , m_pushLastTick(-1000)
@@ -1104,13 +1117,69 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
 
 // The same placement as updateBodyPose makes, for the height only: with the yaw about the vertical
 // axis the up and forward axes' heights depend on the pitch alone.
+// lockModel: one truth for the foot and the hinge, from the weapon's own data. The foot in gun space
+// (gunFootForward ahead, gunFootDown down), the gun in the camera in the zoom pose (gunCamForward,
+// gunCamUp; derived from pivotDistance/pivotHeight when the weapon has none) and the leg height.
+bool DefaultBipodComp::lockOn() const
+{
+    return m_lockActive && !m_sillRest && m_bipodTemplate->pivotDistance > 0.0f;
+}
+
+float DefaultBipodComp::legHeightNow() const
+{
+    return m_bipodTemplate->legHeight >= 0.0f ? m_bipodTemplate->legHeight : kLegHeight;
+}
+
+void DefaultBipodComp::footData(float& ahead, float& down) const
+{
+    const BipodExperimentalSettings& settings = g_bipodExperimental;
+    ahead = settings.gunFootForward >= 0.0f ? settings.gunFootForward
+                                            : m_bipodTemplate->gunFootForward;
+    down = settings.gunFootDown >= 0.0f ? settings.gunFootDown : m_bipodTemplate->gunFootDown;
+}
+
+void DefaultBipodComp::camGunData(float& forward, float& up) const
+{
+    float ahead = 0.0f;
+    float down = 0.0f;
+    footData(ahead, down);
+    if (m_bipodTemplate->gunCamForward > -50.0f && m_bipodTemplate->gunCamUp > -50.0f)
+    {
+        forward = m_bipodTemplate->gunCamForward;
+        up = m_bipodTemplate->gunCamUp;
+        return;
+    }
+    forward = m_bipodTemplate->pivotDistance - ahead;
+    up = m_bipodTemplate->pivotHeight + down;
+}
+
 float DefaultBipodComp::pivotDistanceNow() const
 {
+    if (lockOn())
+    {
+        float ahead = 0.0f;
+        float down = 0.0f;
+        float forward = 0.0f;
+        float up = 0.0f;
+        footData(ahead, down);
+        camGunData(forward, up);
+        return forward + ahead + g_bipodExperimental.pivotDistanceAdd;
+    }
     return m_bipodTemplate->pivotDistance + g_bipodExperimental.pivotDistanceAdd;
 }
 
 float DefaultBipodComp::pivotHeightNow() const
 {
+    if (lockOn())
+    {
+        float ahead = 0.0f;
+        float down = 0.0f;
+        float forward = 0.0f;
+        float up = 0.0f;
+        footData(ahead, down);
+        camGunData(forward, up);
+        return up - down + g_bipodExperimental.pivotHeightAdd;
+    }
     // Without the bipod under it the gun itself is what stands on the support.
     const float height = m_sillRest ? g_bipodExperimental.sillRestHeight
                                     : m_bipodTemplate->pivotHeight;
@@ -1170,6 +1239,8 @@ const char* DefaultBipodComp::deployWindowRefusal(const BipodSoldierState& state
 
 float DefaultBipodComp::snapTime() const
 {
+    if (lockOn())
+        return clampTo(g_bipodExperimental.lockSnapTime, 0.0f, 2.0f);
     const float all = g_bipodExperimental.snapTime;
     return clampTo(all >= 0.0f ? all : m_bipodTemplate->snapTime, 0.0f, 2.0f);
 }
@@ -1533,6 +1604,9 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
     bool planned = false;
     if (isDeployed() && m_bipodTemplate->pivotDistance > 0.0f)
     {
+        // lockModel: the sights blend (about 0.15 s at 60 fps) so zoom in and out never jumps.
+        const float zoomWanted = isZoomedNow() ? 1.0f : 0.0f;
+        m_zoomBlend += (zoomWanted - m_zoomBlend) * 0.15f;
         m_eyeShift = deployedEyeShift(facingDegrees, camera);
         planned = true;
         // The foot stays on the point the deploy fixed: the eased pose camera (crouch, stand,
@@ -1609,7 +1683,26 @@ Vec3 DefaultBipodComp::deployedEyeShift(float facingDegrees, const Mat4& camera)
     const float ahead = level > 0.001f ? m_snapForward * m_snapBlend / level : 0.0f;
     m_footPlan = makeVec(from.x + base.m[8] * ahead, from.y + m_snap * m_snapBlend,
                          from.z + base.m[10] * ahead);
-    return makeVec(m_footPlan.x - to.x, m_footPlan.y - to.y, m_footPlan.z - to.z);
+    Vec3 shift = makeVec(m_footPlan.x - to.x, m_footPlan.y - to.y, m_footPlan.z - to.z);
+    m_zoomTerm = makeVec(0.0f, 0.0f, 0.0f);
+    if (lockOn())
+    {
+        // The eye turns about the hinge, not the foot: the hinge stands the leg height above the
+        // foot in the world (the deploy's up), and above it along the view's up in the camera. Not zoomed, the eye
+        // sits a little up and back from the sights; the gun stays where it is.
+        const float leg = legHeightNow() * m_snapBlend;
+        const float upMove = clampTo(g_bipodExperimental.lockEyeUp, 0.0f, 0.3f);
+        const float backMove = clampTo(g_bipodExperimental.lockEyeBack, 0.0f, 0.3f);
+        const float away = 1.0f - m_zoomBlend;
+        m_zoomTerm = makeVec((camera.m[4] * upMove - camera.m[8] * backMove) * away,
+                             (camera.m[5] * upMove - camera.m[9] * backMove) * away,
+                             (camera.m[6] * upMove - camera.m[10] * backMove) * away);
+        // Zero at the deploy (camera == base); later the eye swings on the hinge height.
+        shift = makeVec(shift.x + leg * (base.m[4] - camera.m[4]) + m_zoomTerm.x,
+                        shift.y + leg * (base.m[5] - camera.m[5]) + m_zoomTerm.y,
+                        shift.z + leg * (base.m[6] - camera.m[6]) + m_zoomTerm.z);
+    }
+    return shift;
 }
 
 void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
@@ -1783,6 +1876,9 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
             else if (!isSupportStillThere(state.soldier))
                 blocked = "support lost";
         }
+        // lockModel changed while deployed: end the deploy cleanly (no jump); it can be made again.
+        if (!blocked && m_lockActive != g_bipodExperimental.lockModel)
+            blocked = "lock model";
         if (blocked)
         {
             leave(state.tick, true);
@@ -2041,6 +2137,8 @@ void DefaultBipodComp::deploy(const BipodSoldierState& state, const Vec3& rest)
         m_pitchUp = clampTo(m_bipodTemplate->maxPitchUp, 0.0f, m_pitchArc);
     m_soldierAt = state.position;
     m_anchorSet = false;
+    m_lockActive = g_bipodExperimental.lockModel;   // [CHOSEN, not recovered] experimental, off
+    m_zoomBlend = isZoomedNow() ? 1.0f : 0.0f;
     m_rest = rest;
     m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
     m_releaseLeft = 0.0f;
@@ -2141,6 +2239,9 @@ DefaultBipodCompTemplate::DefaultBipodCompTemplate()
     , snapTime(kSnapBlendTime)
     , gunFootForward(kGunFootForward)
     , gunFootDown(kGunFootDown)
+    , gunCamForward(-99.0f)
+    , gunCamUp(-99.0f)
+    , legHeight(-1.0f)
     , legPart(-1.0f)
     , legPart2(-1.0f)
     , readyIcon(kReadyIcon)
@@ -2227,6 +2328,9 @@ bool DefaultBipodCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "snapTime", snapTime, kSnapBlendTime);
     writeSetting(script, "gunFootForward", gunFootForward, kGunFootForward);
     writeSetting(script, "gunFootDown", gunFootDown, kGunFootDown);
+    writeSetting(script, "gunCamForward", gunCamForward, -99.0f);
+    writeSetting(script, "gunCamUp", gunCamUp, -99.0f);
+    writeSetting(script, "legHeight", legHeight, -1.0f);
     writeSetting(script, "legPart", legPart, -1.0f);
     writeSetting(script, "legPart2", legPart2, -1.0f);
     writeSetting(script, "readyIcon", readyIcon, std::string(kReadyIcon));

@@ -3218,6 +3218,9 @@ BF2_BIPOD_PROPERTY(bipod.undeployTime,      undeployTime)
 BF2_BIPOD_PROPERTY(bipod.snapTime,          snapTime)
 BF2_BIPOD_PROPERTY(bipod.gunFootForward,    gunFootForward)
 BF2_BIPOD_PROPERTY(bipod.gunFootDown,       gunFootDown)
+BF2_BIPOD_PROPERTY(bipod.gunCamForward,     gunCamForward)
+BF2_BIPOD_PROPERTY(bipod.gunCamUp,          gunCamUp)
+BF2_BIPOD_PROPERTY(bipod.legHeight,         legHeight)
 BF2_BIPOD_PROPERTY(bipod.legPart,           legPart)
 BF2_BIPOD_PROPERTY(bipod.legPart2,          legPart2)
 #undef BF2_BIPOD_PROPERTY
@@ -4296,6 +4299,11 @@ void setAnchorFoot(bool value) { bipodSettings().anchorFoot = value; }
 void setSpringHold(bool value) { bipodSettings().springHold = value; }
 void setOpenLegs1p(bool value) { bipodSettings().openLegs1p = value; }
 void setFootLock1p(bool value) { bipodSettings().footLock1p = value; }
+void setLockModel(bool value) { bipodSettings().lockModel = value; }
+void setLockSnapTime(float value) { bipodSettings().lockSnapTime = value; }
+void setLockEyeUp(float value) { bipodSettings().lockEyeUp = value; }
+void setLockEyeBack(float value) { bipodSettings().lockEyeBack = value; }
+void setLockLegFollow(float value) { bipodSettings().lockLegFollow = value; }
 void setCoverAnim(bool value) { bipodSettings().coverAnim = value; }
 void setCoverBlend(float value) { bipodSettings().coverBlend = value; }
 void setCoverOffsetY(float value) { bipodSettings().coverOffsetY = value; }
@@ -4377,6 +4385,11 @@ BF2_BIPOD_SWITCH("anchorFoot", bool, anchorFoot, setAnchorFoot)
 BF2_BIPOD_SWITCH("springHold", bool, springHold, setSpringHold)
 BF2_BIPOD_SWITCH("openLegs1p", bool, openLegs1p, setOpenLegs1p)
 BF2_BIPOD_SWITCH("footLock1p", bool, footLock1p, setFootLock1p)
+BF2_BIPOD_SWITCH("lockModel", bool, lockModel, setLockModel)
+BF2_BIPOD_SWITCH("lockSnapTime", float, lockSnapTime, setLockSnapTime)
+BF2_BIPOD_SWITCH("lockEyeUp", float, lockEyeUp, setLockEyeUp)
+BF2_BIPOD_SWITCH("lockEyeBack", float, lockEyeBack, setLockEyeBack)
+BF2_BIPOD_SWITCH("lockLegFollow", float, lockLegFollow, setLockLegFollow)
 BF2_BIPOD_SWITCH("coverAnim", bool, coverAnim, setCoverAnim)
 BF2_BIPOD_SWITCH("coverBlend", float, coverBlend, setCoverBlend)
 BF2_BIPOD_SWITCH("coverOffsetY", float, coverOffsetY, setCoverOffsetY)

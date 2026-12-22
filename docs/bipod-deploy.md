@@ -141,6 +141,11 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `anchorFoot` | 1 | The camera position of the first deployed frame is held, so the eased pose camera (crouch, stand, follow) does not carry the foot along; the foot stays on the point it had at the deploy. 0 = the old shift only. |
 | `jumpSprintLifts` | 0 | 0 (default): the jump key is ignored while deployed and the sprint key without WASD does nothing, so only WASD and prone lift the bipod. 1: jump and sprint lift it as before. |
 | `turnRedeployCrouch` | 0 | The same, crouched. Prone is `turnRedeploy`. |
+| `lockModel` | 0 | **EXPERIMENTAL, off by default.** 1 turns on the whole new lock model with this one switch: the eye swings on the hinge at the top of the legs (foot + `legHeight`) instead of the foot, the pivot comes from the weapon data (`gunCamForward/Up` + `gunFootForward/Down`, or from `pivotDistance/Height` when a weapon has none), snap-in uses `lockSnapTime`, and the sights blend into the not-zoomed eye offset. 0 = the old model, unchanged. Changing it while deployed ends the deploy cleanly; deploy again. Look limiting at walls and planted leg parts in the new model are not done yet. |
+| `lockSnapTime` | 0.15 | lockModel 1: seconds the snap-in eases, then the foot is rigid. |
+| `lockEyeUp` | 0.04 | lockModel 1: not zoomed, the eye sits this far up (m) from the sights; zoomed it is exactly at the sights. |
+| `lockEyeBack` | 0.05 | lockModel 1: not zoomed, the eye sits this far back (m). |
+| `lockLegFollow` | 0 | lockModel 1: reserved (legs follow the view). Not used yet. |
 | `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
 | `coverBlend` | -2 | Look x of the cover animation: -2 follows the aim pitch, -1..1 fixed. |
 | `coverOffsetY` | 0 | Metres up for the body in cover. |

@@ -187,6 +187,14 @@ struct BipodExperimentalSettings
                             // offsets are off while deployed; the fire kick stays along the gun
     bool openLegs1p;        // openbf2.bipod.openLegs1p (1): first person, the weapon's leg parts are put
                             // in their open rest pose while deployed (needs bipod.legPart)
+    bool lockModel;         // EXPERIMENTAL openbf2.sv.bipod.lockModel (0): 1 = the bipod is the master. The
+                            // foot is fixed on the support, the gun turns about the hinge at the top of
+                            // the legs, the eye follows the gun, the legs stay planted
+    float lockSnapTime;     // openbf2.sv.bipod.lockSnapTime (0.15): seconds the snap-in eases, then rigid
+    float lockEyeUp;        // openbf2.sv.bipod.lockEyeUp (0.04): not zoomed, the eye is this far up ...
+    float lockEyeBack;      // openbf2.sv.bipod.lockEyeBack (0.05): ... and this far back from the sights
+    float lockLegFollow;    // openbf2.sv.bipod.lockLegFollow (0): 0 legs keep the deploy heading, 1 turn
+                            // with the view (about the foot)
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -352,6 +360,10 @@ private:
     float fitHeightAt(float eyeY, float referencePitch, float pitchDegrees, int pose) const;
     // The pivot of this weapon with the switches' additions, and the pose's gun height addition.
     float pivotDistanceNow() const;
+    bool lockOn() const;                    // lockModel is in force for this deploy
+    float legHeightNow() const;
+    void footData(float& ahead, float& down) const;
+    void camGunData(float& forward, float& up) const;
     float pivotHeightNow() const;
     float gunHeightAdd(int pose) const;
     // The deploy check of openbf2.bipod.deployCheck: null when the deploy may go on, else the
@@ -386,6 +398,12 @@ private:
     Vec3 m_lockApplied;     // the first person foot lock move applied last frame (eased)
     Vec3 m_visibleFoot;     // the first person foot seen this frame, soldier frame
     Vec3 m_lockWanted;      // the move the lock wants this frame, soldier frame
+    bool m_lockActive;      // lockModel as it was when this deploy started (a change ends the deploy)
+    float m_zoomBlend;      // 0..1, the sights are up (eased, same maths on client and server)
+    mutable Vec3 m_zoomTerm;    // the eye offset of not being zoomed, soldier frame
+    float m_lastFacing;     // body facing at the last eye shift (degrees)
+    float m_hingeError3p;   // [TEMP log] cm
+    float m_hingeError1p;
     bool m_lockSeen;        // m_visibleFoot / m_lockWanted hold this frame's values
     float m_legWeight;      // 0..1, the first person legs eased open (deploy / undeploy time)
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
@@ -479,6 +497,9 @@ public:
     float snapTime;             // bipod.snapTime: seconds to ease into and out of the eye shift
     float gunFootForward;       // bipod.gunFootForward: third-person gun origin to bipod foot,
     float gunFootDown;          // bipod.gunFootDown: metres ahead and down
+    float gunCamForward;        // bipod.gunCamForward, gunCamUp: the first person gun origin seen from the
+    float gunCamUp;             // camera in the zoom pose (metres), -99 not set; see bipodgeo
+    float legHeight;            // bipod.legHeight: foot to hinge (metres), -1 the default 0.25
     float legPart;              // bipod.legPart, legPart2: mesh part index of a leg, -1 none (tool: bipodgeo)
     float legPart2;
     std::string readyIcon;      // bipod.readyIcon: HUD texture while a deploy is possible
