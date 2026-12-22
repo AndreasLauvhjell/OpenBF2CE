@@ -3,7 +3,6 @@
 #include "WaterTime.h"
 
 #include "../Core/System.h"                // WorldPref::getTickCount
-#include "../Core/SimulationTickRate.h"    // tickrate::ticksPerSecond
 
 namespace dice {
 namespace hfe {
@@ -58,6 +57,9 @@ void  setGustAmplitude(float amplitude) { g_amplitude = clampf(amplitude, 0.0f, 
 float gustPeriod() { return g_period; }
 void  setGustPeriod(float seconds) { g_period = clampf(seconds, 1.0f, 120.0f); }
 
+// [CHOSEN, not recovered] This base simulates at a fixed 30 ticks per second (the drag code uses 1/30 and 30.0f).
+const int kTicksPerSecond = 30;
+
 unsigned int tick()
 {
     return static_cast<unsigned int>(WorldPref::getTickCount());
@@ -65,7 +67,7 @@ unsigned int tick()
 
 double now()
 {
-    return static_cast<double>(tick()) / tickrate::ticksPerSecondD();
+    return static_cast<double>(tick()) / static_cast<double>(kTicksPerSecond);
 }
 
 float gustFactorAtTick(unsigned int tickValue, int ticksPerSecond)
@@ -84,7 +86,7 @@ float gustFactorAtTick(unsigned int tickValue, int ticksPerSecond)
 
 float gustFactor()
 {
-    return gustFactorAtTick(tick(), tickrate::ticksPerSecond());
+    return gustFactorAtTick(tick(), kTicksPerSecond);
 }
 
 } // namespace water_time
