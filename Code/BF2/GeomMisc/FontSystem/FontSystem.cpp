@@ -19,6 +19,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "../../RendDX9/ObjectPassJobs.h"   // LoadLock: texture loads beside the pass jobs
 
 namespace dice {
 namespace hfe {
@@ -371,6 +372,7 @@ bool FontPorted::load(const std::string& path)
         m_textureDef = 0;
     }
 
+    dx9rend::passjobs::LoadLock loadLock;            // the texture map and the swapped knobs, beside the pass jobs
     m_texture = dx9rend::textureManagerGetTexture(m_textureName);
 
     // sub_10017E20(0) around the "_def" load only: the def texture is created in D3DPOOL_DEFAULT.
@@ -799,6 +801,7 @@ float FontPorted::drawToTexture(dx9rend::EngineTexture* target, POINT* position,
 
     if (fromSystemMemory && !m_textureSys)
     {
+        dx9rend::passjobs::LoadLock loadLock;            // the texture map and the swapped knobs, beside the pass jobs
         const int savedManaged = dx9rend::textureManagerSwapManaged(2);   // sub_10017E20
         std::string sysName(m_textureName);                             // sub_100019A0:
         sysName += "_sys";                                                //   name + "_sys"
