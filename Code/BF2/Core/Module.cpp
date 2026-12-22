@@ -8,6 +8,7 @@
 #include "DebugCounterManager.h"
 #include "EventManager.h"                  // registerEvent (vtable +0x34) and the eventManager global
 #include "ConsoleObjects.h"
+#include "OpenBF2BotMines.h"               // [CHOSEN, not recovered] the shared bot C4 / mine tuning
 #include <list>
 #if !DEDICATED
 #include "ClassManager.h"
@@ -91,6 +92,9 @@ void Module::getSingletonList(std::vector<SingletonRegInfo>& out)
     // The alternative — declaring the global as IBase* to match the table — is what produced the
     // duplicate symbol the link step reported.
     out.push_back(SingletonRegInfo{"LoadStat",              reinterpret_cast<IBase**>(&loadStat), 0,            0,                        4});
+    // [CHOSEN, not recovered] Not in retail: shares the openbf2.sv.ai.c4.* / mines.* tuning with the
+    // AI DLL, the same way DebugOn is shared (Core/OpenBF2BotMines.h).
+    out.push_back(SingletonRegInfo{"OpenBF2BotMines",       reinterpret_cast<IBase**>(&openBf2BotMines), 0,     0,                        4});
 }
 
 // Core event ids 1..16 are recovered from ECCore registration calls; registration order differs from id order.

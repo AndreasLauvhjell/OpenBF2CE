@@ -3,6 +3,7 @@
 
 #include "Debug.h"
 #include "Hash.h"        // dice::hfe::Hash<K,V,HashFunc>, StringHashFunc. API proven by this TU:
+#include "OpenBF2BotMines.h"   // [CHOSEN, not recovered] the shared bot C4 / mine tuning
 
 #include <cstdlib>       // abort
 #if defined(_WIN32)
@@ -27,6 +28,20 @@ bool*          debugOn               = _debugOn;
 DebugCallback* bfGlobal_callback     = _bfGlobal_callback;
 void**         bfGlobal_callbackData = _bfGlobal_callbackData;
 Hash<std::string, std::string, StringHashFunc>* debugModules = _debugModules;
+
+// [CHOSEN, not recovered] Bot C4 / mine tuning storage (Core/OpenBF2BotMines.h). Defined here because
+// this TU is in every image that needs it; the AI DLL rebinds the pointer to the host's.
+static BotMineTuning _openBf2BotMines = {
+    true, 5.0f, 8.0f, 600.0f, 6.0f, 12.0f,           // C4: improved, trigger, safe, memory, placement ring
+    true, 2, 2, 10.0f, 20.0f, 15.0f, 25.0f, 6.0f,    // mines: on, per flag, claymore ring, AT ring, spacing
+    600.0f, false,                                   // mine memory, log (default off)
+    100.0f,                                          // C4 sprint distance
+    true, 50.0f, 200.0f, 100.0f, 200.0f, 50.0f,      // ambush: on, claymore range, road range, close range
+    35.0f, 30.0f,                                    // ambush corridor angle, cooldown
+    0.5f, 50.0f, 0.5f, 30.0f, 30.0f, 80.0f,          // spawn mine chance, C4 bridge radius / wait chance, flag escape, vehicle, threat
+    0.5f, 0.75f                                      // route mine chance, route claymore chance
+};
+BotMineTuning* openBf2BotMines = &_openBf2BotMines;
 
 // 0x83BFD60 (C2, 0 refs) / 0x83BFED0 (C1, 212 B - the ctor all 593 call sites use). C2 is the
 // base-object clone with the stream construction inlined; one source constructor.

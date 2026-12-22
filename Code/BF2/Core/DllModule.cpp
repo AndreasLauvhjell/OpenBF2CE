@@ -12,6 +12,7 @@
 #include "ClassManager.h"       // getSingleton / registerServer / unregisterServer, by slot
 #include "IBase.h"              // release() on the way out
 #include "IModule.h"            // init() / close()
+#include "OpenBF2BotMines.h"    // [CHOSEN, not recovered] the shared bot C4 / mine tuning
 
 namespace dice {
 namespace hfe {
@@ -96,6 +97,11 @@ extern "C" bool initDll(ClassManager* pClsMgr)
 
     game              = reinterpret_cast<IGame*>(classManager->getSingleton("Game"));
     ai::aiConnection  = classManager->getSingleton("AIConnection");
+
+    // [CHOSEN, not recovered] Not in retail: bind the host's openbf2.sv.ai.c4.* / mines.* tuning
+    // (Core/OpenBF2BotMines.h). Optional: a host without it leaves this image's own defaults.
+    if (BotMineTuning* const hostMines = reinterpret_cast<BotMineTuning*>(classManager->getSingleton("OpenBF2BotMines")))
+        openBf2BotMines = hostMines;
 
     // The sixteen that are required
     // LoadStat, Game and AIConnection are fetched above and deliberately absent here. See the file

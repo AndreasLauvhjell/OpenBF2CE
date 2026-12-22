@@ -8,6 +8,8 @@
 #define AI_AIDLL_AI_AIBOTBEHAVIOURPATTERN_BBPC4_H
 
 #include "BBPPattern.h"
+#include "../../../../Math/Vec3.h"
+#include "../Main/BotMinesAmbush.h"
 
 namespace dice {
 namespace hfe {
@@ -29,11 +31,29 @@ public:
 
     void init(Bot*, bool, AIStrategicObject*);   // 0x2325E0; void [INFERRED]: %eax is left holding the bool argument, no caller reads it
 
+    // [CHOSEN, not recovered] Personal mod (Core/OpenBF2BotMines.h). Both first call init, then
+    // switch the bot's plan: initC4At walks to `spot` before placing the charge; initMine walks to
+    // `spot`, faces `facing` and places the armament weapon `weaponIndex` (claymore or AT mine).
+    void initC4At(Bot* bot, AIStrategicObject* target, const Vec3& spot);
+    void initMine(Bot* bot, AIStrategicObject* target, int weaponIndex, const Vec3& spot, const Vec3& facing);
+    // [CHOSEN, not recovered] Personal mod: a mine ambush (Main/BotMinesAmbush.h).
+    void initAmbush(Bot* bot, const botmines::AmbushPlan& plan);
+
 private:
+    BotScript* createMinePlan(Bot* bot);   // [CHOSEN, not recovered]
+    BotScript* createAmbushPlan(Bot* bot);   // [CHOSEN, not recovered]
+
     /* +0x08 */ int m_id;                      // constructor argument [INFERRED] name (the pattern id)
     /* +0x0C */ unsigned int* m_perBot;        // new[getMaxNBots], checkPointer'd, never filled here [UNRESOLVED] use
     /* +0x10 */ bool m_placed;                 // init's bool: BBC4 passes "own C4 is placed and the area is taken" [INFERRED]
     /* +0x14 */ AIStrategicObject* m_target;   // init's object
+    // [CHOSEN, not recovered] Personal mod, per bot: 0 retail plan, 1 C4 at m_spot, 2 mine, 3 ambush.
+    int*  m_mode;
+    Vec3* m_spot;
+    Vec3* m_facing;
+    int*  m_mineWeapon;
+    int*  m_planMode;   // the mode the bot's current plan was built for
+    botmines::AmbushPlan* m_ambush;   // mode 3
 };
 
 } // namespace ai

@@ -29,6 +29,13 @@ public:
 
     virtual float calculateUrgency(Bot*, bool, float);   // 0x1FF290, slot +0x28; from the base declaration
     virtual bool isApplicable(Information*, Bot*);   // 0x1FF690, slot +0x34; bool: 0/1 in %edx -> %eax
+
+private:
+    // [CHOSEN, not recovered] Personal mod (Core/OpenBF2BotMines.h, Main/BotMines.h).
+    float calculateUrgencyRetail(Bot* bot, bool active, float modifier);   // the recovered body
+    float calculateC4Improved(Bot* bot, Information* info);   // detonation and walk-to-spot placement
+    float calculateMine(Bot* bot, Information* info);         // claymore / AT mine placement
+    float calculateAmbush(Bot* bot, Information* info);       // engineer AT mine / sniper claymore ambush
 };
 
 } // namespace ai

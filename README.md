@@ -1,3 +1,13 @@
+## Bot C4, mines and ambushes (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bots place C4 and mines rarely and blindly, and never set a trap on purpose. Here spec ops bots plant their C4 at a chosen spot toward the enemy side of a flag and walk there first, detonate when an enemy comes close and no friendly is near the charge, put two charges on a bridge segment, plant at a flag and lie down until it is captured, or sprint to an enemy ground vehicle near the flag, plant and blow. Snipers and engineers place claymores and AT mines around flags, spaced apart, and set ambushes: an engineer sees an enemy ground vehicle coming toward a friendly flag and throws AT mines across its road, or an AT mine at a close vehicle; a sniper places claymores in front of enemy infantry coming toward a flag. Bots may also drop a mine on the way between flags and right after spawning, and they sprint at a C4 or mine target. It is server-only AI, not retail behaviour, and the values are [CHOSEN, not recovered]. The branch was not compiled on this base; the leader, squad, overwatch, helicopter transport, bail-out sprint, high ground and frog leap code of the original mixed branch was left out, and the test logging was removed (the `[AI mine]` log is behind a default-off switch).
+
+### How to use it
+
+On the dedicated server use the console switches `openbf2.sv.ai.c4.improved` (1 = on, the default; 0 restores the vanilla C4 behaviour), `openbf2.sv.ai.c4.triggerRadius`, `safeRadius`, `lifeTime`, `placeMin`, `placeMax`, `sprintDistance`, `bridgeRadius`, `bridgeWaitChance`, `flagEscape`, `vehicleRadius` and `threatRadius`, and `openbf2.sv.ai.mines.enabled` (1), `claymoresPerFlag`, `atMinesPerFlag`, `claymoreMin`, `claymoreMax`, `atMineMin`, `atMineMax`, `spacing`, `lifeTime`, `spawnChance`, `routeChance`, `routeClaymoreChance`, `ambush` (1), `ambushMin`, `ambushMax`, `ambushRoadMin`, `ambushRoadMax`, `ambushCloseMax`, `ambushAngle`, `ambushCooldown` and `log` (0). Set `openbf2.sv.ai.c4.improved 0`, `openbf2.sv.ai.mines.enabled 0` and `openbf2.sv.ai.mines.ambush 0` to return to vanilla. Overlaps with other bot branches: none in code that this branch touches beyond `BotMain.cpp`, `BAPAMoveToObjectFinding.cpp` and `OpenBF2Console.cpp` (small hunks); it does not touch `BBFire.cpp` or `BBPFireInfantery.cpp` (bot-grenade-tk), and `syntaxcheck.cmd` is not changed. The full guide is [docs/bot-mines-ambush-tutorial.md](docs/bot-mines-ambush-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

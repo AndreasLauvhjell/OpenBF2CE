@@ -22,6 +22,7 @@
 #include "../Main/IBotManager.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
+#include "../Main/BotMines.h"                        // [CHOSEN, not recovered] personal mod C4 / mine sprint
 
 #include <cmath>
 #include <ostream>
@@ -260,6 +261,26 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
                 setIsSprinting(m_bot, true, zero, m_object);
             else
                 setIsSprinting(m_bot, false, zero, 0xFFFFFFFFu);
+        }
+        // [CHOSEN, not recovered] Personal mod (Core/OpenBF2BotMines.h): with C4 out, sprint while the
+        // path is shorter than openbf2.sv.ai.c4.sprintDistance (retail: radius + 25 m, never away);
+        // with a mine out (engineer close ambush), sprint all the way. Both also sprint moving away.
+        if (!stopped && soldier)
+        {
+            const int sprintKind = botmines::modSprintWeapon(self);
+            if (sprintKind != 0)
+            {
+                const float pathLeft = bot->getBotNavigation()->getTargetDistance();
+                const bool sprint = m_movingAway || sprintKind == 2 || pathLeft < openBf2BotMines->c4SprintDistance;
+                if (sprint)
+                {
+                    if (m_movingAway)
+                        setIsSprinting(m_bot, true, self->getPosition(), 0xFFFFFFFFu);
+                    else
+                        setIsSprinting(m_bot, true, bapinline::vec3(0.0f, 0.0f, 0.0f), m_object);
+                }
+                botmines::logSprint(bot, sprint, sprintKind, m_movingAway, pathLeft, m_object);
+            }
         }
         if (artilleryCheck && soldier
             && SquadManager::m_instance->isInArtilleryDangerZone(self->getPosition(), bot->getSide(), sinceStart,

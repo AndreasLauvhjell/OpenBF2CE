@@ -37,6 +37,7 @@
 
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
+#include "../../Core/OpenBF2BotMines.h"   // [CHOSEN, not recovered] openbf2.sv.ai.c4.* / mines.*
 
 #include <string>
 #include <vector>
@@ -277,6 +278,75 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] Personal mod: bot C4 detonation and bot claymore / AT mine placement and
+// ambushes (AI/AIDLL/AI/AIBotBehaviour/BBC4.cpp, Core/OpenBF2BotMines.h). c4.improved 0 restores retail BBC4.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.improved", bool, true, ::dice::hfe::getBotC4Improved(),
+                              ::dice::hfe::setBotC4Improved, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.triggerRadius", float, true, ::dice::hfe::getBotC4TriggerRadius(),
+                              ::dice::hfe::setBotC4TriggerRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.safeRadius", float, true, ::dice::hfe::getBotC4SafeRadius(),
+                              ::dice::hfe::setBotC4SafeRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.lifeTime", float, true, ::dice::hfe::getBotC4LifeTime(),
+                              ::dice::hfe::setBotC4LifeTime, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.placeMin", float, true, ::dice::hfe::getBotC4PlaceMin(),
+                              ::dice::hfe::setBotC4PlaceMin, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.placeMax", float, true, ::dice::hfe::getBotC4PlaceMax(),
+                              ::dice::hfe::setBotC4PlaceMax, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.enabled", bool, true, ::dice::hfe::getBotMinesEnabled(),
+                              ::dice::hfe::setBotMinesEnabled, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.claymoresPerFlag", int, true, ::dice::hfe::getBotClaymoresPerFlag(),
+                              ::dice::hfe::setBotClaymoresPerFlag, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.atMinesPerFlag", int, true, ::dice::hfe::getBotAtMinesPerFlag(),
+                              ::dice::hfe::setBotAtMinesPerFlag, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.claymoreMin", float, true, ::dice::hfe::getBotClaymoreMin(),
+                              ::dice::hfe::setBotClaymoreMin, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.claymoreMax", float, true, ::dice::hfe::getBotClaymoreMax(),
+                              ::dice::hfe::setBotClaymoreMax, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.atMineMin", float, true, ::dice::hfe::getBotAtMineMin(),
+                              ::dice::hfe::setBotAtMineMin, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.atMineMax", float, true, ::dice::hfe::getBotAtMineMax(),
+                              ::dice::hfe::setBotAtMineMax, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.spacing", float, true, ::dice::hfe::getBotMineSpacing(),
+                              ::dice::hfe::setBotMineSpacing, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.lifeTime", float, true, ::dice::hfe::getBotMineLifeTime(),
+                              ::dice::hfe::setBotMineLifeTime, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.log", bool, true, ::dice::hfe::getBotMinesLog(),
+                              ::dice::hfe::setBotMinesLog, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.sprintDistance", float, true, ::dice::hfe::getBotC4SprintDistance(),
+                              ::dice::hfe::setBotC4SprintDistance, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambush", bool, true, ::dice::hfe::getBotAmbush(),
+                              ::dice::hfe::setBotAmbush, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushMin", float, true, ::dice::hfe::getBotAmbushMin(),
+                              ::dice::hfe::setBotAmbushMin, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushMax", float, true, ::dice::hfe::getBotAmbushMax(),
+                              ::dice::hfe::setBotAmbushMax, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushRoadMin", float, true, ::dice::hfe::getBotAmbushRoadMin(),
+                              ::dice::hfe::setBotAmbushRoadMin, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushRoadMax", float, true, ::dice::hfe::getBotAmbushRoadMax(),
+                              ::dice::hfe::setBotAmbushRoadMax, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushCloseMax", float, true, ::dice::hfe::getBotAmbushCloseMax(),
+                              ::dice::hfe::setBotAmbushCloseMax, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushAngle", float, true, ::dice::hfe::getBotAmbushAngle(),
+                              ::dice::hfe::setBotAmbushAngle, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.ambushCooldown", float, true, ::dice::hfe::getBotAmbushCooldown(),
+                              ::dice::hfe::setBotAmbushCooldown, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.spawnChance", float, true, ::dice::hfe::getBotSpawnMineChance(),
+                              ::dice::hfe::setBotSpawnMineChance, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.bridgeRadius", float, true, ::dice::hfe::getBotC4BridgeRadius(),
+                              ::dice::hfe::setBotC4BridgeRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.bridgeWaitChance", float, true, ::dice::hfe::getBotC4BridgeWaitChance(),
+                              ::dice::hfe::setBotC4BridgeWaitChance, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.flagEscape", float, true, ::dice::hfe::getBotC4FlagEscape(),
+                              ::dice::hfe::setBotC4FlagEscape, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.vehicleRadius", float, true, ::dice::hfe::getBotC4VehicleRadius(),
+                              ::dice::hfe::setBotC4VehicleRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.c4.threatRadius", float, true, ::dice::hfe::getBotC4ThreatRadius(),
+                              ::dice::hfe::setBotC4ThreatRadius, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.routeChance", float, true, ::dice::hfe::getBotRouteMineChance(),
+                              ::dice::hfe::setBotRouteMineChance, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.mines.routeClaymoreChance", float, true, ::dice::hfe::getBotRouteClaymoreChance(),
+                              ::dice::hfe::setBotRouteClaymoreChance, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

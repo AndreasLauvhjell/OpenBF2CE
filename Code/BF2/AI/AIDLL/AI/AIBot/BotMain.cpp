@@ -50,6 +50,7 @@
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AIInterface/BFKnowledge/SoldierPose.h"
 #include "../../../../Core/Debug.h"
+#include "../../../../Core/OpenBF2BotMines.h"   // [CHOSEN, not recovered] personal mod C4 memory time
 #include <cfloat>       // DBL_MAX - the two 'never happened' timestamps
 
 namespace dice {
@@ -1922,7 +1923,8 @@ void BotMain::placeC4(int placementType, Vec3 v, AIStrategicObject* o)
     m_c4Explosives.object = o;
     m_c4Explosives.position = v;
     m_c4Explosives.placedTime = now;
-    m_c4Explosives.lifeTime = 240.0;
+    // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.c4.lifeTime while c4.improved is on.
+    m_c4Explosives.lifeTime = openBf2BotMines->c4Improved ? static_cast<double>(openBf2BotMines->c4LifeTime) : 240.0;
 }
 
 // +0x150
