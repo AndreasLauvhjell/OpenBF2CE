@@ -1265,7 +1265,14 @@ public:
         const bool vertex = shader.stage == bf2fx::VertexShader;
         const bool held = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->effectConstants
                                  : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->effectConstants;
-        if (held) ++bf2d9::perfStats().effectPackSkips;
+        if (held) {   // BF2_DX_FRAMEMEM: a block that is older than one chunk may already be gone; it is packed again
+            if (bf2d9::Device* const fm = bf2d9::frameMemDevice(dev())) {
+                const bf2d9::FrameBlock& fb = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->frameBlock
+                                                     : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->frameBlock;
+                if (!fm->frameBlockFresh(fb)) return false;
+            }
+            ++bf2d9::perfStats().effectPackSkips;
+        }
         return held;
 #else
         (void)shader; (void)stamp;
@@ -1525,6 +1532,25 @@ public:
         // SM5 constants live in a constant buffer per shader, not in the device registers.
         const auto object = shaders.find(shader.object);
         if (recording || object == shaders.end() || !object->second) return;
+        if (bf2d9::Device* const fm = bf2d9::frameMemDevice(dev())) {   // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: pack straight into the job's arena; the packet will point at it
+            const std::uint32_t bytes = bf2gfx11::constantBufferSize(shader);
+            if (!bytes) { constantStamps.erase(shader.object); return; }   // an asm block reads the device registers
+            std::uint8_t* const block = fm->frameAlloc(bytes);
+            bf2gfx11::packConstantBufferInto(shader, r.f, block);
+            const bf2d9::FrameBlock fb{ block, bytes, fm->frameEpoch() };
+            if (vertex) {
+                auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
+                target->frameBlock = fb;
+                target->effectConstants = true;
+            } else {
+                auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
+                target->frameBlock = fb;
+                target->effectConstants = true;
+            }
+            constantStamps[shader.object] = { live().runtime.constantsStamp(shader), static_cast<const void*>(object->second) };
+            if (capture) capture->add(9, shader.object, Capture::hash(block, bytes), 0);
+            return;
+        }
         static thread_local std::vector<std::uint8_t> packed; // swapped with the shader's buffer: no allocation per draw
         const unsigned long long packStart = bf2d9::perfNow();
         bf2gfx11::packConstantBuffer(shader, r.f, packed);
@@ -1544,10 +1570,12 @@ public:
         if (vertex) {
             auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
             target->constants.swap(packed);
+            target->frameBlock = bf2d9::FrameBlock();   // the vector is the source again
             target->effectConstants = true;
         } else {
             auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
             target->constants.swap(packed);
+            target->frameBlock = bf2d9::FrameBlock();
             target->effectConstants = true;
         }
         constantStamps[shader.object] = { live().runtime.constantsStamp(shader), static_cast<const void*>(object->second) };

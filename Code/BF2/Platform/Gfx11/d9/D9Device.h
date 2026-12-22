@@ -7,6 +7,8 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <cstring>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -35,9 +37,51 @@ inline HRESULT functionBytes(const bf2fx::Bytes& code, void* out, UINT* size)
 // Unique per object for the life of the process (a pointer can be reused after a delete, a serial never is).
 inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; }
 
+// [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1 (deferred draws only, off by default): effect constant blocks are packed into per-job memory and the draw packets point at
+// them, instead of vector -> shader vector -> packet vector copies. See META/notes/graphics/dx12/frame-memory-design-2026-12-23.md for the lifetime rules.
+// A FrameBlock lives in the arena of one job; `epoch` names that arena (Device::frameEpoch_ at the time it was written).
+struct FrameBlock {
+    const uint8_t* data = nullptr;
+    uint32_t size = 0;                        // 0: no block (the shader's vector is the source)
+    uint64_t epoch = 0;
+};
+// Bump memory in pages that never move: a pointer stays valid until reset(). Written by the draw thread only; read by the thread that consumes the job.
+class FrameArena {
+public:
+    uint8_t* alloc(size_t bytes)
+    {
+        const size_t need = (bytes + 63) & ~size_t(63);
+        while (cursor_ < pages_.size()) {
+            Page& p = pages_[cursor_];
+            if (p.size - p.used >= need) { uint8_t* r = p.base + p.used; p.used += need; return r; }
+            ++cursor_;
+        }
+        Page p;
+        p.size = need > kPage ? need : kPage;
+        p.mem.reset(new uint8_t[p.size + 64]);
+        p.base = reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(p.mem.get()) + 63) & ~uintptr_t(63));
+        p.used = need;
+        pages_.push_back(std::move(p));
+        cursor_ = pages_.size() - 1;
+        return pages_.back().base;
+    }
+    // All pointers handed out so far become invalid. BF2_DX_FRAMEMEM_POISON=1 fills the memory with 0xDD first, so a late reader shows itself.
+    void reset(bool poison)
+    {
+        for (Page& p : pages_) { if (poison) std::memset(p.base, 0xDD, p.used); p.used = 0; }
+        cursor_ = 0;
+    }
+private:
+    static const size_t kPage = size_t(256) * 1024;
+    struct Page { std::unique_ptr<uint8_t[]> mem; uint8_t* base = nullptr; size_t size = 0, used = 0; };
+    std::vector<Page> pages_;
+    size_t cursor_ = 0;
+};
+
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
     const uint64_t serial = nextSerial();
+    FrameBlock frameBlock;                    // BF2_DX_FRAMEMEM: the block the effect packed last (size 0: use `constants`)
     bf2fx::Bytes code;                        // DXBC
     bf2rhi::ShaderRef shader;
     std::vector<bf2gfx11::Varying> outputs;
@@ -55,6 +99,7 @@ public:
     // The largest constant buffer of any link of this shader, 0 = not linked yet (written by the translating thread, read by the capturing thread).
     // captureDraw copies only that many device registers for a shader without an effect block. [CHOSEN, not recovered]
     std::atomic<uint32_t> linkedConstantMax{ 0 };
+    FrameBlock frameBlock;                    // BF2_DX_FRAMEMEM: see VertexShader
     bf2fx::Bytes code;                        // DXBC as compiled
     std::shared_ptr<const bf2gfx11::PixelSource> source;
     bool effectConstants = false;
@@ -201,6 +246,10 @@ struct DrawPacket {
     RECT scissor = {};
     std::vector<uint8_t> vertexData;          // what goes to vertex constant slot 0
     std::vector<uint8_t> pixelEffect;         // the pixel shader's effect block (when it has one)
+    const uint8_t* vertexBlock = nullptr;     // BF2_DX_FRAMEMEM: when set, the constants live in the job's arena and vertexData is not used
+    uint32_t vertexBlockSize = 0;
+    const uint8_t* pixelBlock = nullptr;      // likewise for pixelEffect
+    uint32_t pixelBlockSize = 0;
     std::vector<uint8_t> pixelRegisters;      // the device registers c0.. the pixel shader may read
     bool pixelEffectBlock = false;
     // what the draw call bound and drew
@@ -231,6 +280,13 @@ public:
     bool init(HWND window, D3DPRESENT_PARAMETERS& parameters);
 
     bf2rhi::Device& gpu() { return *gpuRef_; }
+    // BF2_DX_FRAMEMEM: true when effect constants of this device are packed into the job's arena (deferred draws, not a recording context, switch on).
+    bool frameMemOn() const { return frameMem_; }
+    uint64_t frameEpoch() const { return frameEpoch_; }
+    uint8_t* frameAlloc(size_t bytes) { return arena_->alloc(bytes); }
+    // A block the effect may keep using at the next apply: written in this chunk or the one before.
+    bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_; }
+    bool frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
     // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
     // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
     // (wait until the queue is empty) or gpuMutex() (one list at a time).
@@ -490,6 +546,7 @@ private:
         // deferred draws
         std::vector<DeferredItem> items;
         std::vector<bf2rhi::PassDesc> passes;
+        std::unique_ptr<FrameArena> arena;    // BF2_DX_FRAMEMEM: the constant blocks the packets of this job point at
         std::vector<DrawPacket> packets;      // the first packetCount are in use; the elements are reused
         size_t packetCount = 0;
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
@@ -564,6 +621,13 @@ private:
     std::condition_variable queueCv_;
     std::deque<std::unique_ptr<Job>> queue_;
     std::vector<std::unique_ptr<Job>> free_;
+    // BF2_DX_FRAMEMEM (see frame-memory-design-2026-12-23.md). Draw thread only. arena_ takes the blocks of the chunk being recorded; enqueue() moves it into the job. A finished
+    // job's arena waits two more enqueues in limbo_ before it is reset, because a shader may still hold a block of the previous chunks (the effect re-packs a block older than one chunk).
+    bool frameMem_ = false;
+    bool frameMemPoison_ = false;
+    uint64_t frameEpoch_ = 1;
+    std::unique_ptr<FrameArena> arena_;
+    std::deque<std::unique_ptr<FrameArena>> limbo_, spare_;
     std::thread submitThread_;
     bool submitStop_ = false, submitBusy_ = false, async_ = false;
     // [CHOSEN, not recovered] Chunked hand-off (BF2_DX_CHUNK=<draws>, needs the submit thread, which it switches on): a list is
@@ -614,5 +678,8 @@ private:
     std::vector<uint8_t> fixedConstants_;
     bf2gfx11::Sm5Backend compiler_;
 };
+
+// BF2_DX_FRAMEMEM: the device an effect packs constant blocks into on this thread (null: use the shader vectors). Owner device only, never while drawing contexts record.
+Device* frameMemDevice(IDirect3DDevice9* device);
 
 } // namespace bf2d9

@@ -26,6 +26,9 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
 std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers);
 // Same, into `out` (its capacity is reused; the draw path packs once per draw).
 void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers, std::vector<uint8_t>& out);
+// BF2_DX_FRAMEMEM: the size packConstantBuffer produces (0: the shader reads the device registers) and a pack straight into caller memory of that size.
+uint32_t constantBufferSize(const bf2fx::Shader& shader);
+void packConstantBufferInto(const bf2fx::Shader& shader, const std::vector<float>& registers, uint8_t* out);
 
 // Everything needed to compile a pixel shader again for another vertex shader or post process.
 struct PixelSource {

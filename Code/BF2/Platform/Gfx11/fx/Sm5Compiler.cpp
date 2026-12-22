@@ -352,11 +352,23 @@ std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::
     return out;
 }
 
-void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers, std::vector<uint8_t>& out)
+uint32_t constantBufferSize(const bf2fx::Shader& shader)
 {
     uint32_t size = 0;
     for (const bf2fx::Uniform& u : shader.uniforms) size = std::max(size, u.index + u.count);
-    out.assign((size + 15) & ~15u, 0);
+    return (size + 15) & ~15u;
+}
+
+void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers, std::vector<uint8_t>& out)
+{
+    out.assign(constantBufferSize(shader), 0);
+    packConstantBufferInto(shader, registers, out.data());
+}
+
+// Writes constantBufferSize(shader) bytes at `out` (zero-filled first). BF2_DX_FRAMEMEM: `out` is memory of the draw thread's job arena.
+void packConstantBufferInto(const bf2fx::Shader& shader, const std::vector<float>& registers, uint8_t* out)
+{
+    std::memset(out, 0, constantBufferSize(shader));
     for (const bf2fx::Uniform& u : shader.uniforms) {
         for (uint32_t at = 0; at + 4 <= u.count; at += 4) {
             const size_t source = static_cast<size_t>(u.constant) * 4 + at / 4;
@@ -369,7 +381,7 @@ void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& r
             } else {
                 bits = static_cast<uint32_t>(static_cast<int32_t>(registers[source]));
             }
-            std::memcpy(out.data() + u.index + at, &bits, 4);
+            std::memcpy(out + u.index + at, &bits, 4);
         }
     }
 }

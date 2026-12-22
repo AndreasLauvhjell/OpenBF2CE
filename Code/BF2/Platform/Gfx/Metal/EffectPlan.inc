@@ -271,6 +271,18 @@
         if (!commit) for (const auto& s : p.states) samplerState(p.index, s.first, s.second);
     }
 
+#if defined(BF2_FX_FACADE_D3D11)
+    // BF2_DX_FRAMEMEM: a held block that lives in the job arena must still be readable (a shader packed long ago is packed again).
+    bool frameBlockUsable(const PlanShader& ps, bool contextSlot) {
+        if (contextSlot) return true;
+        bf2d9::Device* const fm = bf2d9::frameMemDevice(dev());
+        if (!fm) return true;
+        const bf2d9::FrameBlock& b = ps.vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->frameBlock
+                                               : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->frameBlock;
+        return fm->frameBlockFresh(b);
+    }
+#endif
+
     void planShaderRun(PlanShader& ps, PassPlan& plan, bool commit) {
         (void)commit;
         bool done = false;
@@ -284,8 +296,12 @@
             bool& held = slot ? slot->held : (ps.vertex
                 ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
                 : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants);
+            // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: the block goes into the job arena; the device shader then carries a FrameBlock and the vector is not the source.
+            bf2d9::Device* const fm = (slot || ps.base.empty()) ? nullptr : bf2d9::frameMemDevice(dev());
+            bf2d9::FrameBlock& frameBlock = ps.vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->frameBlock
+                                                      : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->frameBlock;
             bool upToDate = false;
-            if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held) {
+            if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held && (fm ? fm->frameBlockFresh(frameBlock) : !frameBlock.size)) {
                 if (ps.seenGeneration == live().generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
                     stamp = 1;
@@ -295,10 +311,19 @@
             }
             if (!upToDate) {
                 if (!stamp) { stamp = 1; for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p)); }
-                bytes = ps.base;
+                std::uint8_t* image;
+                if (fm) {
+                    image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
+                    std::memcpy(image, ps.base.data(), ps.base.size());
+                    frameBlock = bf2d9::FrameBlock{ image, static_cast<std::uint32_t>(ps.base.size()), fm->frameEpoch() };
+                } else {
+                    bytes = ps.base;
+                    image = bytes.data();
+                    if (!slot) frameBlock = bf2d9::FrameBlock();
+                }
                 for (const DirectRun& r : ps.runs) {
                     const std::uint32_t* words = live().runtime.parameterWords(r.parameter) + r.source;
-                    std::uint8_t* to = bytes.data() + r.byteOffset;
+                    std::uint8_t* to = image + r.byteOffset;
                     if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) { std::memcpy(to, words, std::size_t(r.words) * 4); continue; }
                     for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
                         const float f = float(number(words[k], r.srcType));
@@ -314,7 +339,7 @@
                 ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = live().generation; ps.object = static_cast<const void*>(ps.deviceObject);
                 ++bf2d9::perfStats().effectPlanPacks;
             }
-            if (capture) capture->add(9, ps.shader->object, Capture::hash(bytes.data(), bytes.size()), 0);
+            if (capture) capture->add(9, ps.shader->object, fm ? Capture::hash(frameBlock.data, frameBlock.size) : Capture::hash(bytes.data(), bytes.size()), 0);
             done = true;
         }
 #endif
@@ -326,7 +351,7 @@
             const bf2d9::ContextConstants* const heldSlot = bf2d9::contextConstants(bf2d9::shaderKey(ps.deviceObject, ps.vertex));
             const bool held = heldSlot ? heldSlot->held : (vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
                                      : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants);
-            if (!forceConstants && held && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && ps.seenGeneration == live().generation) {
+            if (!forceConstants && held && frameBlockUsable(ps, heldSlot != nullptr) && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && ps.seenGeneration == live().generation) {
                 ++bf2d9::perfStats().effectPlanFast;
             } else
 #endif

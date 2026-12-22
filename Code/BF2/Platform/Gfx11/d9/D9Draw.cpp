@@ -4,6 +4,8 @@
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <vector>
@@ -1168,6 +1170,16 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
 }
 
 // Draw thread: copies what the translation of this draw reads and records where in the list it goes. Returns false when nothing was recorded.
+// BF2_DX_FRAMEMEM: points the packet at a facade block (this job's epoch), or copies a still readable older block into the job arena; false = stale, the caller falls back to the vector.
+bool Device::frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size)
+{
+    if (b.epoch == frameEpoch_) { ptr = b.data; size = b.size; return true; }
+    if (b.epoch + 3 >= frameEpoch_) { uint8_t* const c = frameAlloc(b.size); std::memcpy(c, b.data, b.size); ptr = c; size = b.size; return true; }
+    static uint64_t expired = 0;   // must stay 0 in a good run: any other number means a wrong picture
+    if (++expired == 1 || expired % 1000 == 0) std::fprintf(stderr, "[DX frame memory] EXPIRED constant block #%llu (epoch %llu, now %llu): zero block used\n", (unsigned long long)expired, (unsigned long long)b.epoch, (unsigned long long)frameEpoch_);
+    uint8_t* const z = frameAlloc(b.size); std::memset(z, 0, b.size); ptr = z; size = b.size; return true;
+}
+
 bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post)
 {
     const ElementPlan& plan = planFor(*vs, *declaration);
@@ -1204,9 +1216,13 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     for (uint32_t i = 0; i < 4; ++i)
         if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) k.x8Mask |= static_cast<uint8_t>(1u << i);
     k.vertexData.clear();
-    const std::vector<uint8_t>* const vsBlock = effectBlock(vs, vs->effectConstants, vs->constants);
-    const std::vector<uint8_t>* const psBlock = effectBlock(ps, ps->effectConstants, ps->constants);
-    if (vs->constantSize) {
+    k.vertexBlock = nullptr; k.vertexBlockSize = 0; k.pixelBlock = nullptr; k.pixelBlockSize = 0;
+    // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: a block the facade packed into the job arena is referenced, not copied (older readable block: one copy into this job's arena).
+    const bool vsFrame = frameMem_ && vs->effectConstants && vs->frameBlock.size && frameTakeBlock(vs->frameBlock, k.vertexBlock, k.vertexBlockSize);
+    const bool psFrame = frameMem_ && ps->effectConstants && ps->frameBlock.size && frameTakeBlock(ps->frameBlock, k.pixelBlock, k.pixelBlockSize);
+    const std::vector<uint8_t>* const vsBlock = vsFrame ? nullptr : effectBlock(vs, vs->effectConstants, vs->constants);
+    const std::vector<uint8_t>* const psBlock = psFrame ? nullptr : effectBlock(ps, ps->effectConstants, ps->constants);
+    if (vs->constantSize && !vsFrame) {
         if (vsBlock) {
             k.vertexData.assign(vsBlock->begin(), vsBlock->end());
         } else {
@@ -1214,7 +1230,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             k.vertexData.assign(regs, regs + std::min<size_t>(vs->constantSize, sizeof state.vertexF));
         }
     }
-    k.pixelEffectBlock = psBlock != nullptr;
+    k.pixelEffectBlock = psBlock != nullptr || psFrame;
     k.pixelEffect.clear();
     if (psBlock) k.pixelEffect.assign(psBlock->begin(), psBlock->end());
     {
@@ -1410,12 +1426,16 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     emitViewport(viewport);
     if (d.raster.scissor) emitScissor({ k.scissor.left, k.scissor.top, k.scissor.right, k.scissor.bottom });
 
-    if (vs->constantSize) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexData.data(), static_cast<uint32_t>(k.vertexData.size()));
+    if (vs->constantSize) {
+        if (k.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexBlock, k.vertexBlockSize);
+        else emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexData.data(), static_cast<uint32_t>(k.vertexData.size()));
+    }
     if (linked->constantSize) {
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelRegisters.data(), 8 * 16);
         } else if (k.pixelEffectBlock) {
-            emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelEffect.data(), static_cast<uint32_t>(k.pixelEffect.size()));
+            if (k.pixelBlock) emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelBlock, k.pixelBlockSize);
+            else emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelEffect.data(), static_cast<uint32_t>(k.pixelEffect.size()));
         } else {
             emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelRegisters.data(),
                           static_cast<uint32_t>(std::min<size_t>(linked->constantSize, k.pixelRegisters.size())));

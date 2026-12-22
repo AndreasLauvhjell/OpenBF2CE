@@ -110,6 +110,11 @@ void contextCheckin(std::timed_mutex& use)
     use.unlock();
 }
 void contextCheckinAll() { for (std::timed_mutex* m : t_checkedOut) m->unlock(); t_checkedOut.clear(); }
+Device* frameMemDevice(IDirect3DDevice9* device)
+{
+    Device* const d = static_cast<Device*>(device);
+    return (d && d->frameMemOn() && !contextBound() && !contextsRecording()) ? d : nullptr;
+}
 IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner)
 {
     Device* const c = Device::boundContext();
@@ -458,6 +463,10 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     // [CHOSEN, not recovered] BF2_DX_DEFER=1: the draw thread records draw packets and the submit thread translates them (DrawPacket). Needs the submit thread.
     split_ = std::getenv("BF2_DX_SPLIT") != nullptr;
     deferred_ = split_ || std::getenv("BF2_DX_DEFER") != nullptr;
+    // [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1: constant blocks in per-job memory (needs deferred draws; use it with BF2_MT=drawContexts=0, a recording context reads the shader's own vector).
+    frameMem_ = deferred_ && std::getenv("BF2_DX_FRAMEMEM") != nullptr;
+    frameMemPoison_ = std::getenv("BF2_DX_FRAMEMEM_POISON") != nullptr;
+    if (frameMem_) { arena_.reset(new FrameArena); log("BF2_DX_FRAMEMEM: constant blocks in per-job memory%s", frameMemPoison_ ? " (poison on)" : ""); }
     async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
     if (!deferred_ && std::getenv("BF2_DX_PARALLELX")) log("BF2_DX_PARALLELX refused: it needs BF2_DX_DEFER=1 or BF2_DX_SPLIT=1");
@@ -858,6 +867,19 @@ void Device::enqueue(bool present, uint32_t interval)
         // The shaders of the finished job are not needed any more: only this thread may drop them (the reference counts are plain integers).
         for (Held* h : job->held) h->drop();
         job->held.clear();
+        if (frameMem_) {   // the arena of this chunk goes with the job; the one of the job that came back waits two enqueues in limbo_ before it is reset
+            if (job->arena) limbo_.push_back(std::move(job->arena));
+            while (limbo_.size() > 2) {
+                std::unique_ptr<FrameArena> old = std::move(limbo_.front());
+                limbo_.pop_front();
+                old->reset(frameMemPoison_);
+                spare_.push_back(std::move(old));
+            }
+            job->arena = std::move(arena_);
+            if (!spare_.empty()) { arena_ = std::move(spare_.front()); spare_.pop_front(); }
+            else arena_.reset(new FrameArena);
+            ++frameEpoch_;
+        }
         job->items.swap(items_);
         job->passes.swap(passes_);
         job->packets.swap(packets_);
