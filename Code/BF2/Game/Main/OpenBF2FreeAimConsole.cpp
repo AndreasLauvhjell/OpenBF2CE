@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] Client console of free aim: `openbf2.renderer.freeAim*`, `openbf2.hud.freeAim*`,
-// `renderer.freeAim` and `openbf2.weapon.preset`. Not a recovered Battlefield 2 1.50 command. Client image only.
+// and `renderer.freeAim`. Not a recovered Battlefield 2 1.50 command. Client image only.
 //
 // A separate translation unit with its own list (R4 of the weapon handling combination design), so it does not
 // touch the renderer bindings of Game/Module.cpp. Handed to the console registry by Core/ModuleRegistry.cpp.
@@ -48,16 +48,6 @@ BF2_FREEAIM_TUNING(int, SprintCenter)
 BF2_FREEAIM_TUNING(int, Rose)
 BF2_FREEAIM_TUNING(int, HitIndicator)
 BF2_FREEAIM_TUNING(int, HideSights)
-// [CHOSEN, not recovered] openbf2.weapon.preset still|truefreeaim|default: the client part of the weapon
-// handling presets (the server part is openbf2.sv.weapon.preset). It switches free aim on and fills the
-// values a weapon did not set; a single command typed afterwards changes one value.
-std::string weaponPresetGet() { return ::dice::hfe::freeaim::presetName(); }
-void weaponPresetSet(const std::string& name)
-{
-    if (!::dice::hfe::freeaim::setPreset(name) && io::mainConsole)
-        io::mainConsole->output("openbf2.weapon.preset: still, truefreeaim or default");
-}
-
 #undef BF2_FREEAIM_TUNING
 
 } // namespace
@@ -101,8 +91,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimRecoilCounter", float, true, free
                               freeAimSetRecoilCounter, kFreeAimConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsRecoilLimit", float, true, freeAimGetAdsRecoilLimit(),
                               freeAimSetAdsRecoilLimit, kFreeAimConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("weapon.preset", std::string, true, weaponPresetGet(),
-                              weaponPresetSet, kFreeAimConsoleTag)
+// openbf2.weapon.preset is not here: one command sets the free aim and the deviation part (OpenBF2WeaponPresetConsole.cpp).
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimBipod", int, true, freeAimGetBipod(),
                               freeAimSetBipod, kFreeAimConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYawLimit", float, true, freeAimGetYawLimit(),

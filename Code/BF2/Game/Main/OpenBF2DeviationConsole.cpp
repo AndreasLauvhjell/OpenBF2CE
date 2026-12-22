@@ -1,6 +1,5 @@
 // [CHOSEN, not recovered] Console switches of the visible deviation (recoil based deviation). Not
-// recovered Battlefield 2 1.50 commands. Client: openbf2.deviation.* and openbf2.weapon.preset.
-// Dedicated server: openbf2.sv.deviation.* and openbf2.sv.weapon.preset (rcon exec).
+// recovered Battlefield 2 1.50 commands. Client: openbf2.deviation.*. Dedicated server: openbf2.sv.deviation.* (rcon exec).
 //
 // Client and server both run the simulation and use no network channel here: set the same values on
 // both. The values are described in Core/DeviationVisibleSettings.h.
@@ -50,13 +49,6 @@ void setRatio(float ratio)
     deviation_visible::value().ratio = static_cast<float>(static_cast<int>(clamped * 100.0f + 0.5f)) * 0.01f;
 }
 
-std::string presetGet() { return deviation_visible::presetName(); }
-void presetSet(const std::string& name)
-{
-    if (!deviation_visible::applyPreset(name) && io::mainConsole)
-        io::mainConsole->output("weapon.preset: still, truefreeaim, dream or default");
-}
-
 } // anonymous namespace
 
 // Access 1, so the typed in-game console can use it. The object is plain "openbf2": the console
@@ -86,8 +78,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED(BF2_DEVIATION_NAME("deviation.maxSway"), float, tr
 BF2_CONSOLE_PROPERTY_FN_NAMED(BF2_DEVIATION_NAME("deviation.holdRemovesAll"), bool, true,
                               deviation_visible::value().holdRemovesAll, setHoldRemovesAll,
                               kDeviationConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED(BF2_DEVIATION_NAME("weapon.preset"), std::string, true, presetGet(),
-                              presetSet, kDeviationConsoleTag)
+// weapon.preset is not here: one command sets the deviation and the free aim part (OpenBF2WeaponPresetConsole.cpp).
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2DeviationConsoleObjects()

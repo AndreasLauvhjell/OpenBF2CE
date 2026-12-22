@@ -18,6 +18,7 @@ namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
+std::list<ConsoleObject*>& openBf2WeaponPresetConsoleObjects(); // Game/Main/OpenBF2WeaponPresetConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2DeviationConsoleObjects();  // Game/Main/OpenBF2DeviationConsole.cpp [CHOSEN, not recovered]
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
@@ -999,14 +1000,16 @@ bool ModuleBF2::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
-    // [CHOSEN, not recovered] openbf2(.sv).deviation.* and openbf2(.sv).weapon.preset (recoil based deviation).
+    // [CHOSEN, not recovered] openbf2(.sv).deviation.* (recoil based deviation).
     consoleObjects()->registerConsoleObjects(openBf2DeviationConsoleObjects());
+    // [CHOSEN, not recovered] openbf2.weapon.preset (client) and openbf2.sv.weapon.preset (dedicated): one command for deviation and free aim.
+    consoleObjects()->registerConsoleObjects(openBf2WeaponPresetConsoleObjects());
 #if DEDICATED
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp,
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
 #else
-    // [CHOSEN, not recovered] openbf2.renderer.freeAim* and openbf2.weapon.preset (Game/Main/OpenBF2FreeAimConsole.cpp), client image only.
+    // [CHOSEN, not recovered] openbf2.renderer.freeAim* (Game/Main/OpenBF2FreeAimConsole.cpp), client image only.
     consoleObjects()->registerConsoleObjects(openBf2FreeAimConsoleObjects());
     // [CHOSEN, not recovered] openbf2.zoom.safeSpring (Game/Main/OpenBF2ZoomConsole.cpp), client image only.
     consoleObjects()->registerConsoleObjects(openBf2ZoomConsoleObjects());
@@ -1019,6 +1022,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2DeviationConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2WeaponPresetConsoleObjects());
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
 #else
