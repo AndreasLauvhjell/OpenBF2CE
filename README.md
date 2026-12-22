@@ -1,8 +1,8 @@
 # OpenBF2
 
-## This branch: weapon handling (all five features together)
+## This branch: weapon handling (eight features together)
 
-`bf2ce-weapon-handling` merges five weapon handling features: the **zoom spring guard** (a 1.1 zoom is allowed), **weapon sway**, **free aim**, **bipod deploy** and **recoil based deviation**. Each one still works alone on its own branch. Here they are merged and settled, so you can take one branch instead of five. A missing partner never causes an error; the feature next to it just has no effect. A weapon with no tweak lines for a feature behaves as in retail. All of it is a chosen design, not recovered Battlefield 2 behaviour. Full guide: [docs/weapon-handling.md](docs/weapon-handling.md) (rules, values and checks) and [docs/weapon-handling-tutorial.md](docs/weapon-handling-tutorial.md) (how to use it).
+`bf2ce-weapon-handling` merges eight weapon handling features: the **zoom spring guard** (a 1.1 zoom is allowed), **weapon sway**, **free aim**, **bipod deploy**, **recoil based deviation**, **exact fire rate**, **suppression** and the **PiP scope**. Each one still works alone on its own branch. Here they are merged and settled, so you can take one branch instead of eight. A missing partner never causes an error; the feature next to it just has no effect. A weapon with no tweak lines for a feature behaves as in retail. All of it is a chosen design, not recovered Battlefield 2 behaviour. Full guide: [docs/weapon-handling.md](docs/weapon-handling.md) (rules, values and checks) and [docs/weapon-handling-tutorial.md](docs/weapon-handling-tutorial.md) (how to use it).
 
 **Better together**
 
@@ -14,6 +14,13 @@
 | Free aim + Bipod | free aim pauses while the weapon is deployed, so it locks to the sill | `openbf2.renderer.freeAimBipod 0` (default) |
 | Sway + Bipod | a deployed weapon sways less | `sway.deployedBipodScale` per weapon |
 | Zoom guard + Sway / Free aim | scopes with a zoom factor close to the hip view (`1/N`) work with hold-breath zoom | `openbf2.zoom.safeSpring 1` (default) |
+| Fire rate + Deviation | kick and spray arrive once per round on the exact schedule, so the felt recoil per second follows the weapon's real rate | set the rate in the weapon file or with `openbf2.sv.fireRate` |
+| Suppression + Sway | under fire the sway grows (the deviation does not read suppression, so it counts once) | `openbf2.sway.suppression 1` (default), `openbf2.sway.suppressionScale` |
+| Suppression + PiP | under fire the world around the lens darkens and blurs | `openbf2.renderer.pipScopeSuppression` |
+| Free aim + PiP | the lens follows the weapon's aim | `openbf2.renderer.pipScopeFollowAim 1` |
+| Sway + PiP | holding breath zooms the lens | `openbf2.renderer.pipScopeHoldBreathZoom` |
+| Zoom guard + PiP | a `1/N` scope works with the lens | `openbf2.zoom.safeSpring 1` |
+| Fire rate + Sway, Free aim, Bipod, PiP, Suppression | no coupling; fire rate changes the shot timing only | nothing to set |
 
 **Presets** (type the same word on the client and on the server)
 
@@ -29,6 +36,7 @@
 - Client, in the game console: `openbf2.weapon.preset dream` (sets the deviation and the free aim values).
 - Dedicated server: `rcon login <password>`, then `rcon exec openbf2.sv.weapon.preset dream`.
 - A single value typed afterwards wins over the preset; a weapon's `.tweak` line wins over the preset too.
+- Fire rate, suppression and PiP switches are not part of any preset.
 
 
 ## This branch: weapon sway

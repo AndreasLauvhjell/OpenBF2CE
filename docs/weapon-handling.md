@@ -1,7 +1,7 @@
 # Weapon handling (branch `bf2ce-weapon-handling`)
 
-This branch carries five weapon handling features together: the zoom spring guard, weapon sway, free aim,
-bipod deploy and recoil based deviation. Each feature still works alone on its own branch. Here they are merged
+This branch carries eight weapon handling features together: the zoom spring guard, weapon sway, free aim,
+bipod deploy, recoil based deviation, exact fire rate, suppression and the picture-in-picture (PiP) scope. Each feature still works alone on its own branch. Here they are merged
 and the points where they meet are settled. Everything on this page is a chosen design, not recovered
 Battlefield 2 behaviour. A missing partner never causes an error: the feature next to it simply has no effect.
 
@@ -21,6 +21,9 @@ Words: `still`, `truefreeaim`, `dream`, `default`. An unknown word prints the sa
 recoil lifts the camera, and the view does not counter the recoil. The hip box stays the weapon's own value. The zoomed box is 8 x 6 degrees (measured at the hip view; it
 shrinks with the zoom). On the server: visible deviation on, `kickScale 0`, `kickSmooth 0.1`, and the sway is
 capped at 2.5 degrees (`maxSway 2.5`) so that it fits the zoomed box, see "Sway and the free aim box" below.
+
+PiP and fire rate switches do not touch the presets. A preset never changes `openbf2.renderer.pipScope*`,
+`openbf2.sv.fireRate` or the suppression values; they stay as the player or the server set them.
 
 ## Which value wins
 
@@ -44,7 +47,10 @@ a preset after single values replaces them. A tweak line that repeats the code d
 | Shape, ramp and hold of the sway | sway comp | |
 | Bipod modifier on deviation, recoil | bipod comp | deviation, recoil |
 | Where sway and kick are drawn (camera or weapon) | free aim, client render only; it never changes the shot direction | |
-| Zoom FOV and spring weight | zoom comp with the spring guard | sway (hold zoom), free aim |
+| Zoom FOV and spring weight | zoom comp with the spring guard | sway (hold zoom), free aim, PiP |
+| When a round leaves the weapon | fire rate: `FireComp::currentRoundsPerMinute()` (the rate now, per mode, live changes included) | deviation and recoil (kick and spray arrive once per round), fire sound |
+| Suppression factor on the sway | suppression: one source, `suppression::clientLevelFraction()`, handed to the sway with `setSwaySuppressionSource`; the sway turns it into `suppressionSwayFactor` | PiP (dark band) reads the same meter through event 40. The deviation never reads suppression, so the meter counts once |
+| The scope lens picture | PiP (client render only) | PiP reads the sway's `holdZoomFactor`, free aim's `viewScale` and the zoom comp's FOV; free aim reads PiP's shown FOV while a lens shows |
 
 ## Free aim and zoom factors (`freeAimAdsMinFov`)
 
@@ -82,3 +88,23 @@ the aim centred and is not affected. With `still` and `truefreeaim` the sway is 
 
 - Hold zoom of the sway changes the main view and the first-person weapon, not only the lens.
 - The free aim crosshair and the deviation spread gap draw the same item. The free aim crosshair is kept, then the gap.
+
+## Fire rate, suppression and PiP (added to this branch)
+
+- **Fire rate** (`core/ce/feature/realistic-fire-rates`): a round is fired on the exact schedule of the weapon's
+  rate, several rounds on one tick above the tick rate. The deviation and recoil comps run in `postFire`, which the
+  fire loop calls once per round, so kick and spray follow the real rate. Console: `openbf2.sv.fireRate`,
+  `openbf2.sv.fireRateReset`, `openbf2.fireRateInfo`. It uses extension channel messages 15 and 16 (capability bits
+  15 and 16).
+- **Suppression** (`ce/feature/suppression-clean-20261215`): the meter from near misses and close explosions, the
+  screen effect and a sound. It uses extension channel message 8 (capability bit 8). Console:
+  `openbf2.suppression.effectScale`, `openbf2.suppression.sound`, `openbf2.sv.suppression.fillScale`, and the
+  `ObjectTemplate.suppression.*` and `suppressionMeter.*` tweak lines.
+- **PiP scope** (the `ce/feature/pip-scope-aim` line, rounds 1 to 9): a picture-in-picture lens for a weapon with a
+  lens setting. It is client only, off by default (`openbf2.renderer.pipScope 1`). With free aim the lens follows the
+  weapon's aim (`pipScopeFollowAim`), with sway holding breath zooms the lens (`pipScopeHoldBreathZoom`), with
+  suppression the world around the lens darkens (`pipScopeSuppression`). The PiP branch that sits on the multithreaded
+  render base (`experimental/ce/feature/pip-scope`) is not used: it needs `Core/Mt`, which this tree does not have.
+
+The channel ids in use here: messages 8, 15, 16 and capability bits 8, 15, 16 on category 7 (see
+`META\notes\net\channel-registry.md`). Deviation uses no channel message in this tree.
