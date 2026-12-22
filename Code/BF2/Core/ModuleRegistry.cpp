@@ -220,7 +220,7 @@ class AmbientEffectAreaTemplate; class AnimatedBundleTemplate; class AntennaObje
 class AreaObjectTemplate; class ArmorGLCompTemplate; class BasicPhysicsSystem; class BundleTemplate;
 class CameraTemplate; class ControlPointTemplate; class DecalTemplate; class DefaultAmmoCompTemplate;
 class ICollisionManager;
-class DefaultAnimationCompTemplate; class DefaultCollisionCompTemplate;
+class DefaultAnimationCompTemplate; class DefaultCollisionCompTemplate; class DefaultSwayCompTemplate;
 class DefaultDetonationCompTemplate; class DefaultFollowCompTemplate;
 class DefaultPenetrateCompTemplate; class DefaultProjectileSoundCompTemplate;
 class DefaultRicochetCompTemplate; class DefaultSoundCompTemplate; class DefaultZoomCompTemplate;
@@ -907,6 +907,8 @@ void GameLogicObjTemplBFModule::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{CID_SoldierDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SoldierDeviationComp", &world::ClassFactory<world::SoldierDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SimpleDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SimpleDeviationComp", &world::ClassFactory<world::SimpleDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_TargetDeviationCompTemplate, "dice.hfe.world.TemplateComponent.TargetDeviationComp", &world::ClassFactory<world::TargetDeviationCompTemplate>::create});
+    // [CHOSEN, not recovered] sway port.
+    out.push_back(ClassRegInfo{CID_DefaultSwayCompTemplate, "dice.hfe.world.TemplateComponent.DefaultSwayComp", &world::ClassFactory<world::DefaultSwayCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_DefaultAnimationCompTemplate, "dice.hfe.world.TemplateComponent.DefaultAnimationComp", &world::ClassFactory<world::DefaultAnimationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_ThrownAnimationCompTemplate, "dice.hfe.world.TemplateComponent.ThrownAnimationComp", &world::ClassFactory<world::ThrownAnimationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_MultiFireArmTargetCompTemplate, "dice.hfe.world.TemplateComponent.MultiFireArmTargetComp", &world::ClassFactory<world::MultiFireArmTargetCompTemplate>::create});

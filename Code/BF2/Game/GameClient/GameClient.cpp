@@ -49,6 +49,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IPlayerControlObjectTemplate.h" // enterVehicle: the control/vehicle category
 #include "../Objects/ICameraObject.h"         // enterVehicle: get/setViewMode on the active camera
+#include "../Objects/Weapons/SwayComponents/DefaultSwayComp.h"   // applySway
 #include "../Objects/ISoldier.h"              // enterVehicle: the ladder arm asks getLadderId
 #include "../Objects/Game/Ladder.h"           // enterVehicle: ladderMap (ds:0x9ED63C) + detachSoldier (5C1780)
 #include "../Objects/Game/Kit.h"              // createKit: m_chosenUnlockLevel (+0x18C) + updateUnlockStatus (596080)
@@ -556,6 +557,22 @@ void traceLocalSpawnCamera(world::IPlayer* local, bool afterUpdate,
         position.x, position.y, position.z, cameraPosition.x, cameraPosition.y, cameraPosition.z);
     std::fflush(stderr);
 }
+
+// [CHOSEN, not recovered] Weapon sway: lets the active weapon's sway component, if it has one,
+// nudge this tick's mouse look.
+void applySway(world::IPlayerControlObject* controlled, io::PlayerInput& input, float dt)
+{
+    world::IObject* const weapon = controlled->getActiveWeapon(0);
+    if (!weapon)
+        return;
+
+    world::IWeaponSwayComp* const sway = static_cast<world::IWeaponSwayComp*>(
+        weapon->queryComponent(world::IID_IWeaponSwayComp, world::IID_IWeaponSwayComp));
+    if (!sway)
+        return;
+
+    sway->updateSway(input, dt);
+}
 } // namespace
 
 // BF2.exe 0x005C0260.
@@ -571,9 +588,14 @@ bool GameClient::sampleLocalInput(float dt)
     for (int i = 0; i < 64; ++i)
         input.inputs[i] = 0.0f;
 
+    world::advanceSwayTick();      // [CHOSEN, not recovered] sway: a new input tick
+
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // +0x30
     if (!local)
+    {
+        world::endSwayTick();
         return true;
+    }
 
     m_currentInputIndex = local->getActionBuffer()->m_lastInputIndex;  // +0x94, then PE +0x0C
 
@@ -587,6 +609,10 @@ bool GameClient::sampleLocalInput(float dt)
         if (void* const pco =
                 local->getVehicle()->queryInterface(world::IID_IPlayerControlObject))
         {
+            // [CHOSEN, not recovered] Weapon sway, at the place BF2142 puts its gun sway: before
+            // preHandlePlayerInput and the PlayerAction round trip, so prediction and the
+            // server receive the same mouse look.
+            applySway(static_cast<world::IPlayerControlObject*>(pco), input, dt);
             static_cast<world::IPlayerControlObject*>(pco)->preHandlePlayerInput(input, dt);  // +0x15C
         }
     }
@@ -616,6 +642,7 @@ bool GameClient::sampleLocalInput(float dt)
     if (!noQueuedInput)
         m_playerInputs.pop_front();                                    // hand-inlined in the PE
 
+    world::endSwayTick();          // [CHOSEN, not recovered] sway: stop a loop nobody asked for
     return true;
 }
 
