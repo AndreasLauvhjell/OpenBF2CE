@@ -23,6 +23,11 @@ estimated, `--all` also lists parts that are no bipod. The columns and the optio
 [tools/bipod-geometry/README.md](../tools/bipod-geometry/README.md). The M249 reads, for example,
 `pivotDistance 0.43`, `pivotHeight -0.31`, `gunFootForward 0.29`, `gunFootDown 0.21`.
 
+## The three things the bipod is made of (plain words)
+- **Snap point** (`gunFootForward`, `gunFootDown`; also `snapPointForward`, `snapPointDown`, the same values): the place on the weapon where the bipod foot is, from the gun's origin ahead and down. On the support it is the point the deploy puts on the edge of the sill, or on the ground (the "snap", `snapTime`, `sillSnap`).
+- **Pivot point** (`pivotDistance`, `pivotHeight`; with `lockModel 1` also `legHeight`): the point the view turns about. Old model (`lockModel 0`): the foot, seen from the eye (ahead and up from the eye). New model (`lockModel 1`): the hinge at the top of the legs, `legHeight` above the foot.
+- **Eye to gun** (`gunCamForward`, `gunCamUp`): where the first person gun's origin is seen from the camera in the zoom pose. `lockModel 1` places the gun from it. When a weapon has none, they are derived from the pivot and the snap point, so old tweaks keep working.
+
 ## 1. What it does
 1. Press aim at a valid support: after `deployTime` the weapon is deployed and the view zooms.
 2. Deployed, the view stays inside a yaw and pitch arc around the deploy aim.
@@ -67,6 +72,7 @@ switch to its default (or `-1` where the default is "the weapon's own") to reset
 | `gunFootDown` | 0.12 | Metres from the gun's origin down to the foot. |
 | `gunCamForward` | -99 (unset) | **EXPERIMENTAL (lockModel 1).** Metres: where the first person gun origin is seen from the camera, ahead, in the zoom pose. `bipodgeo.py` prints it. Unset: derived as `pivotDistance - gunFootForward`. |
 | `gunCamUp` | -99 (unset) | **EXPERIMENTAL (lockModel 1).** Same, up. Unset: derived as `pivotHeight + gunFootDown`. |
+| `snapPointForward` / `snapPointDown` | = `gunFootForward` / `gunFootDown` | The same two values under their plain name (the snap point on the weapon). Either name works, also as the global switch. |
 | `legHeight` | -1 (0.25) | **EXPERIMENTAL (lockModel 1).** Metres from the foot up to the hinge (the pintle the gun turns about). `bipodgeo.py` prints it as `leg height`. |
 | `startAds` | 1 | 1: deploy from the aim press and zoom. 0: no zoom; moving lifts. |
 | `stayDeployedAfterAds` | 0 | Per weapon. The global switch below (default 1) overrides it unless it is -1. |
@@ -181,6 +187,13 @@ No new message id. The server sends the body pose and the switches in the existi
 They are documentation only (the `.example` ending stops the engine from loading them).
 
 ## 8. Recipes
+**Test `lockModel` (experimental, off by default).** Log in and switch it on, deploy on a sill, then turn the view slowly, zoomed and not zoomed:
+```
+rcon login admin
+rcon exec openbf2.sv.bipod.lockModel 1
+```
+The gun should stay on the hinge and the legs on the same spot of the sill. Near a wall the view stops instead of the eye being pushed back. `rcon exec openbf2.sv.bipod.lockModel 0` goes back to the old model (a deploy that is up ends, deploy again). Optional: `lockSnapTime`, `lockEyeUp`, `lockEyeBack` (section 4).
+
 - Weapon feels too far forward on the sill: `gunFootForward`, `gunFootDown` (read them with the
   geometry tool).
 - Legs float or sink: `poseOffsetY`, `gunHeightStand`, `gunHeightCrouch`, `soldierHeight`.
@@ -188,16 +201,27 @@ They are documentation only (the `.example` ending stops the engine from loading
 - Limits too tight or loose: `yawLimit`, `pitchUpLimit`, `pitchDownLimit`, `startLevel`.
 - No deploy on a high sill: `sillRest 1`, `sillRestHeight`, `deployCheck 0` to test.
 
-## Measured foot values (vanilla weapons)
+## Weapon table (every weapon with a bipod in the test mod)
 
-`bipodgeo.py` gives these values for `ObjectTemplate.bipod.gunFootForward` / `gunFootDown`. Other bipod weapons (PKM, HK21, MG36, L96A1, M95) have no rotating leg part in their deploy animation, so the tool cannot measure them; they keep the default 0.40 / 0.12. M82A1 needs a manual check.
+Measured with `bipodgeo.py` from the game meshes, skeletons and animations, and checked with the simulation `bipod-lock-sim.py` (maths of this component, with each weapon's own values). Metres. "Foot err model 0" is the worst error of the foot with `lockModel 0`; "hinge err model 1" the worst error of the hinge with `lockModel 1`, over looks of +-45 / +-20 degrees, the body turning, camera easing, 0.1 m drift, standing, crouched and prone, zoomed and not zoomed. The sill columns are the surface heights the bipod can stand on (foot ball +-0.25 m round the foot), eye height 1.50 standing and 1.10 crouched (assumed). It proves the maths, not the game.
 
-| Weapon | gunFootForward | gunFootDown |
-| --- | --- | --- |
-| M249 SAW | 0.29 | 0.21 |
-| RPK-74 | 0.57 | 0.24 |
-| Type 95 LMG | 0.43 | 0.26 |
-| Type 88 | 0.30 | 0.25 |
-| M24 | 0.25 | 0.25 |
+| weapon | verdict | snap pt fwd/down | leg height | eye-to-gun fwd/up | pivot (measured) | in the zip today | foot err model 0 (cm) | hinge err model 1 (cm) | sill standing (m) | sill crouched (m) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| chlmg_type95 | bipod | 0.43 / 0.26 | 0.27 | 0.036 / -0.127 | 0.47 / -0.38 | 0.47 / -0.38 | 0.00 | 0.000 | 0.87 - 1.37 | 0.47 - 0.97 |
+| chsni_type88 | bipod | 0.30 / 0.25 | 0.23 | 0.201 / -0.083 | 0.50 / -0.34 | 0.50 / -0.34 | 0.00 | 0.000 | 0.91 - 1.41 | 0.51 - 1.01 |
+| eurif_hk21 | estimated | 0.39 / 0.19 | 0.20 | 0.374 / -0.133 | 0.77 / -0.32 | 0.45 / -0.25 | 0.00 | 0.000 | 0.93 - 1.43 | 0.53 - 1.03 |
+| gbrif_l96a1 | estimated | 0.14 / 0.13 | 0.20 | 0.382 / -0.074 | 0.52 / -0.20 | 0.45 / -0.15 | 0.00 | 0.000 | 1.05 - 1.55 | 0.65 - 1.15 |
+| rulmg_pkm | estimated | 0.33 / 0.30 | 0.20 | 0.337 / -0.081 | 0.67 / -0.38 | 0.5 / -0.15 | 0.00 | 0.000 | 0.87 - 1.37 | 0.47 - 0.97 |
+| rulmg_rpk74 | bipod | 0.57 / 0.24 | 0.23 | 0.003 / -0.074 | 0.57 / -0.31 | 0.57 / -0.31 | 0.00 | 0.000 | 0.94 - 1.44 | 0.54 - 1.04 |
+| sasrif_mg36 | estimated | 0.38 / 0.25 | 0.20 | 0.163 / -0.066 | 0.55 / -0.32 | 0.5 / -0.25 | 0.00 | 0.000 | 0.93 - 1.43 | 0.53 - 1.03 |
+| uslmg_m249saw | bipod | 0.29 / 0.21 | 0.26 | 0.142 / -0.105 | 0.43 / -0.31 | 0.43 / -0.31 | 0.00 | 0.000 | 0.94 - 1.44 | 0.54 - 1.04 |
+| usrif_m24 | bipod | 0.25 / 0.25 | 0.23 | 0.260 / -0.050 | 0.51 / -0.30 | 0.51 / -0.30 | 0.00 | 0.000 | 0.95 - 1.45 | 0.55 - 1.05 |
+| ussni_m82a1 | check | 0.11 / 0.04 | 0.14 | 0.265 / -0.124 | 0.37 / -0.17 | 0.55 / -0.25 | 0.00 | 0.000 | 1.08 - 1.58 | 0.68 - 1.18 |
+| ussni_m95_barret | estimated | 0.20 / 0.21 | 0.20 | 0.252 / -0.077 | 0.45 / -0.29 | 0.55 / -0.2 | 0.00 | 0.000 | 0.96 - 1.46 | 0.56 - 1.06 |
 
-In the lauvhjells test mod these values are already in the weapon tweaks (`ObjectTemplate.bipod.gunFootForward` / `gunFootDown`), in `openbf2_zoom_server.zip` and `openbf2_weapons_server.zip` (both hold the same weapon tweaks, so both were changed; backups `*.bak-20261221-bipodfeet`).
+How far to trust the rows:
+- `bipod` rows (M249, RPK-74, Type 95, Type 88, M24): the leg part moves in the third person deploy animation, so foot, leg height and hinge are measured from it. The pivot values in the zip are these.
+- `check` (M82A1): the legs are short (0.14 m, a real bipod leg is 0.20 to 0.30 m). The zip keeps its old 0.55 / -0.25. Judge it by eye.
+- `estimated` (HK21, PKM, MG36, L96A1, M95): no moving leg part (the legs are part of the receiver, or lie folded along the barrel). The foot is the lowest vertices ahead of the receiver and the leg height is assumed 0.20. HK21 (0.77 forward) and PKM (0.67 forward) probably take the barrel front for a foot: look at them in the game before you keep the numbers. The zip keeps its hand-set values for these five.
+
+Where the lauvhjells test mod has the values: the weapon tweaks in `openbf2_weapons_server.zip` and `openbf2_zoom_server.zip` (the same weapon tweaks in both). New properties (`gunCamForward`, `gunCamUp`, `legHeight`, `legPart`, `legPart2`) are listed ready to paste by `bipodgeo.py --lines`; add them only after a game build that knows them.

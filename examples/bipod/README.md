@@ -11,3 +11,6 @@ them. Copy the lines you need into your own mod.
 
 Full reference of every property and switch: [docs/bipod-deploy.md](../../docs/bipod-deploy.md).
 Foot values for a weapon: [tools/bipod-geometry/README.md](../../tools/bipod-geometry/README.md).
+
+
+The weapon example also shows, as comments, the properties of the experimental `lockModel` (`gunCamForward`, `gunCamUp`, `legHeight`, `legPart`) and the plain names `snapPointForward` / `snapPointDown` for `gunFootForward` / `gunFootDown`. `bipodgeo.py --lines` prints them for every weapon.
