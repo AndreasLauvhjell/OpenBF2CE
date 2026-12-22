@@ -9,6 +9,7 @@
 #include "../RhiValidate.h"
 #include <d3d11_1.h>
 #include <dxgi1_2.h>
+#include <dxgi1_5.h>
 #include <wrl/client.h>
 #include <algorithm>
 #include <atomic>
@@ -137,6 +138,8 @@ private:
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
     ComPtr<IDXGISwapChain> chain_;
+    UINT chainFlags_ = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+    bool tearing_ = false;
     ComPtr<ID3D11InfoQueue> messages_;
     ComPtr<ID3D11Buffer> constants_[2][MaxConstantSlots];
     uint32_t constantSize_[2][MaxConstantSlots] = {};
@@ -787,7 +790,21 @@ TextureRef D3D11Device::createSwapChain(void* window, uint32_t width, uint32_t h
     d.OutputWindow = static_cast<HWND>(window);
     d.Windowed = TRUE;
     d.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-    d.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+    chainFlags_ = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+    tearing_ = false;
+    // [CHOSEN, not recovered] BF2_DX11_FLIP=1: flip model swap chain (cheaper present, no DWM blt, tearing when uncapped). Off by default.
+    static const bool flip = [] { const char* v = std::getenv("BF2_DX11_FLIP"); return v && v[0] == '1'; }();
+    if (flip && !fullscreen) {
+        ComPtr<IDXGIFactory5> factory5;
+        BOOL tearing = FALSE;
+        if (SUCCEEDED(factory.As(&factory5)) &&
+            SUCCEEDED(factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing, sizeof tearing)) && tearing)
+            tearing_ = true;
+        d.BufferCount = 2;
+        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        chainFlags_ = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+    }
+    d.Flags = chainFlags_;
     chain_.Reset();
     if (!check(factory->CreateSwapChain(device_.Get(), &d, &chain_), "CreateSwapChain")) return nullptr;
     factory->MakeWindowAssociation(d.OutputWindow, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
@@ -800,7 +817,7 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
     context_->ClearState();
     context_->Flush();
     chain_->SetFullscreenState(fullscreen, nullptr);
-    if (!check(chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH),
+    if (!check(chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, chainFlags_),
                "ResizeBuffers (is an old back buffer still referenced?)")) return nullptr;
     ComPtr<ID3D11Texture2D> back;
     if (!check(chain_->GetBuffer(0, IID_PPV_ARGS(&back)), "GetBuffer")) return nullptr;
@@ -814,7 +831,7 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 bool D3D11Device::present(uint32_t interval)
 {
     ++frame_;
-    return chain_ && check(chain_->Present(interval, 0), "Present");
+    return chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
 }
 
 std::vector<std::string> D3D11Device::debugMessages()
