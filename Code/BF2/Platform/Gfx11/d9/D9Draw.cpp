@@ -1224,6 +1224,7 @@ void Device::drawIndexedList(uint32_t indices, uint32_t first, int32_t base)
 // that ended the pass in between (a non-dynamic buffer update) is answered by opening the pass again before the draw.
 void Device::finishDraw()
 {
+    pixelProbe();   // [TEMP] BF2_DX_PIXEL
     if (!pending_) return;
     DrawPacket* const packet = pending_;
     pending_ = nullptr;

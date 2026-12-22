@@ -1274,8 +1274,17 @@ bool Device::init(HWND window, D3DPRESENT_PARAMETERS& parameters)
 {
     D9_DEVICE_LOCK();
     window_ = window;
-    const std::vector<uint8_t> zeros(256);
-    zeros_ = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
+    std::vector<uint8_t> zeros(256);
+    {   // [CHOSEN, not recovered] BF2_DX_MISSING=w|one|zero: what a vertex shader input reads when the declaration has no such element.
+        // zero (default, as before) = 0,0,0,0; w = 0,0,0,1 (what a D3D9 vertex shader reads from an unbound input register);
+        // one = 1,1,1,1 (the fixed function colour default). Tests the far black tree trunks (a far LOD without vertex colour or normal).
+        // Every missing element reads offset 0 of this buffer with stride 0.
+        const char* mode = std::getenv("BF2_DX_MISSING");
+        const float one = 1.0f;
+        if (mode && !_stricmp(mode, "w")) std::memcpy(zeros.data() + 12, &one, 4);
+        else if (mode && !_stricmp(mode, "one")) for (int i = 0; i < 4; ++i) std::memcpy(zeros.data() + i * 4, &one, 4);
+    }
+    zeros_ =gpu_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
     bf2rhi::TextureDesc black;
     black.format = bf2rhi::Format::RGBA8;
     black_ = gpu_->createTexture(black);
@@ -1291,9 +1300,55 @@ namespace {
 std::atomic<unsigned long long> g_lastPresentTick{ 0 };
 }
 
+// [TEMP] BF2_DX_PIXEL=x,y,frame: in that frame (counted in Presents) every draw that changes the pixel (x,y) of the first colour target
+// logs one line: the draw index, the old and new colour, and the draw's diagnostic line (technique, vertex declaration, textures,
+// constants: needs BF2_DX_BLACKWATCH=1 for the line). Immediate mode only (not with DEFER/SPLIT). Slow on purpose: it reads the
+// target back after every draw of that one frame. RETIRE-WHEN: the black far trunks and the shade brightness are found.
+std::atomic<unsigned long long> g_presentCount{ 0 };
+
+void Device::pixelProbe()
+{
+    struct Config { bool on = false; uint32_t x = 0, y = 0; unsigned long long frame = 0; };
+    static const Config cfg = [] {
+        Config c;
+        if (const char* v = std::getenv("BF2_DX_PIXEL")) {
+            unsigned x = 0, y = 0; unsigned long long f = 0;
+            if (std::sscanf(v, "%u,%u,%llu", &x, &y, &f) == 3) { c.on = true; c.x = x; c.y = y; c.frame = f; }
+        }
+        return c;
+    }();
+    if (!cfg.on || g_presentCount.load() != cfg.frame) return;
+    if (deferred_) {
+        static bool said = false;
+        if (!said) { said = true; log("[pixel] BF2_DX_PIXEL needs immediate mode (no DEFER/SPLIT): off"); }
+        return;
+    }
+    const Target& t = targets_[0];
+    if (!t.image || !t.image->texture || t.image->data.empty()) return;
+    flush();
+    syncGpu();
+    std::vector<uint8_t> px;
+    if (!gpu_->readTexture(t.image->texture, t.level, t.face, px)) return;
+    const uint32_t w = t.image->data[0].width, h = t.image->data[0].height;
+    if (!w || !h || px.size() < size_t(w) * h * 4) return;
+    const uint32_t x = std::min(cfg.x, w - 1), y = std::min(cfg.y, h - 1);
+    const uint8_t* q = &px[(size_t(y) * w + x) * 4];
+    static uint32_t last = 0xFFFFFFFFu;
+    static unsigned shown = 0;
+    const uint32_t now = uint32_t(q[0]) | uint32_t(q[1]) << 8 | uint32_t(q[2]) << 16 | uint32_t(q[3]) << 24;
+    if (now == last) return;
+    const size_t index = diagDraws(0).empty() ? 0 : diagDraws(0).size() - 1;
+    std::fprintf(stderr, "[pixel] frame %llu draw #%zu target %ux%u (%u,%u): %02x%02x%02x%02x -> %02x%02x%02x%02x | %s\n", g_presentCount.load(), index, w, h, x, y,
+                 last & 255, (last >> 8) & 255, (last >> 16) & 255, last >> 24, q[0], q[1], q[2], q[3],
+                 diagDraws(0).empty() ? "(no BF2_DX_BLACKWATCH: no draw line)" : diagDraws(0).back().c_str());
+    last = now;
+    ++shown;
+}
+
 void Device::dumpFrameIfAsked()
 {
     diagDrawIndex() = 0;
+    g_presentCount.fetch_add(1);
     {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock)
         g_lastPresentTick.store(GetTickCount64());
         static const bool started = [] {

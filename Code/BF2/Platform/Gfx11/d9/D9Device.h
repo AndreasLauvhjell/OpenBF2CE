@@ -471,6 +471,7 @@ private:
     void drawArrays(uint32_t vertices, uint32_t first);
     void drawIndexedList(uint32_t indices, uint32_t first, int32_t base);
     void finishDraw();
+    void pixelProbe();
     const ElementPlan& planFor(VertexShader& vs, const VertexDeclaration& declaration);
     ElementPlan scratchPlan_;
     struct SamplerSlot;
