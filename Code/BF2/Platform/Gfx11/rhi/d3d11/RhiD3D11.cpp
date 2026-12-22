@@ -389,7 +389,7 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     r.DepthClipEnable = TRUE;
     r.MultisampleEnable = TRUE; // D3D9 behaviour with a multisampled target; no effect on single-sample ones
     // D3D9 bias is a fraction of the depth range; D3D11 counts 24-bit depth steps.
-    r.DepthBias = static_cast<INT>(desc.raster.depthBias * 16777216.0f);
+    r.DepthBias = depthBiasSteps(desc.raster.depthBias, desc.depthFormat == Format::D16, desc.depthFormat == Format::D32F);
     r.SlopeScaledDepthBias = desc.raster.slopeBias;
     if (!check(device_->CreateRasterizerState(&r, &out->raster), "CreateRasterizerState")) return nullptr;
 

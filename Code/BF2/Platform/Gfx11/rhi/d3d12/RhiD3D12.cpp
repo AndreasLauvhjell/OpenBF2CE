@@ -901,7 +901,7 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     p.RasterizerState.CullMode = desc.raster.cull == Cull::None ? D3D12_CULL_MODE_NONE
                                : desc.raster.cull == Cull::Front ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_BACK;
     p.RasterizerState.DepthClipEnable = TRUE;
-    p.RasterizerState.DepthBias = static_cast<INT>(desc.raster.depthBias * 16777216.0f);
+    p.RasterizerState.DepthBias = depthBiasSteps(desc.raster.depthBias, desc.depthFormat == Format::D16, desc.depthFormat == Format::D32F);
     p.RasterizerState.SlopeScaledDepthBias = desc.raster.slopeBias;
 
     auto compare = [](Compare c) { return static_cast<D3D12_COMPARISON_FUNC>(static_cast<int>(c) + 1); };

@@ -88,6 +88,19 @@ struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
 
+// D3D9 depth bias is a fraction of the depth range; D3D10+ counts the smallest step of the buffer: 2^16 (D16), 2^24 (D24), and for
+// float depth 2^23 (the largest mantissa step below 1.0). [CHOSEN, not recovered] matches the D3D9 reference for fixed-point buffers.
+inline float depthBiasScale(int depthFormatIsD16, int depthFormatIsFloat)
+{
+    return depthFormatIsD16 ? 65536.0f : depthFormatIsFloat ? 8388608.0f : 16777216.0f;
+}
+// Integer steps for the rasterizer state. A non-zero D3D9 bias never rounds to zero (the engine's -1e-5 on a 16-bit shadow map is
+// less than one step; D3D9 hardware still applies a fraction, so round away from zero).
+inline int depthBiasSteps(float bias, int isD16, int isFloat)
+{
+    const float steps = bias * depthBiasScale(isD16, isFloat);
+    return static_cast<int>(steps < 0.0f ? -static_cast<int>(-steps + 0.999f) : static_cast<int>(steps + 0.999f));
+}
 struct Texture : Object {
     uint32_t width = 0, height = 0, depth = 1, levels = 1;
     Format format = Format::Unknown;

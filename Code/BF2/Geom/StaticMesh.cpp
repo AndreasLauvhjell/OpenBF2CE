@@ -2623,9 +2623,11 @@ void StaticMesh::drawVanilla()
                     const float sx = f * treeSun.x;
                     const float sy = f * treeSun.y;
                     const float sz = f * treeSun.z;
-                    sun->color[2] = sz * f;
-                    sun->color[0] = sx * f;
-                    sun->color[1] = sy * f;
+                    // [TEMP] BF2_LEAF_SUNSCALE=<x>: experiment, scales the vegetation sun colour (retail trace shows treeSun/2 in the leaf constants)
+                    static const float tempSunScale = [] { const char* v = std::getenv("BF2_LEAF_SUNSCALE"); return v ? static_cast<float>(std::atof(v)) : 1.0f; }();
+                    sun->color[2] = sz * f * tempSunScale;
+                    sun->color[0] = sx * f * tempSunScale;
+                    sun->color[1] = sy * f * tempSunScale;
                     shader = staticMeshFindShaderBits(
                         qualityMask & (m_byte355 ? 0xF0000200u : 0xF0000000u));
 
