@@ -12,6 +12,8 @@
 #include "../AIBot/BotMain.h"
 #include "BAPAAimAt3d.h"
 #include "BAPActionInline.h"
+// [CHOSEN, not recovered] Personal mod: jet bomb-release veto (openbf2.sv.ai.bot.planeTargetFriendlyVeto).
+#include "../AIBotBehaviour/OpenBF2AiBotPlaneTargeting.h"
 
 namespace dice {
 namespace hfe {
@@ -67,6 +69,9 @@ bool BAPCConBombPrecision3d::evaluate(Bot* bot)
             }
             if (!(precisionSq >= best))
                 return false;
+            // [CHOSEN, not recovered] Personal mod: planeTargetFriendlyVeto holds a jet's drop next to friends.
+            if (openbf2plane::bombReleaseVetoed(bot, impact))
+                return false;
             static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
             m_bestDistanceSq = FLT_MAX;
             return true;
@@ -76,6 +81,9 @@ bool BAPCConBombPrecision3d::evaluate(Bot* bot)
     {
         return false;
     }
+    // [CHOSEN, not recovered] Personal mod: planeTargetFriendlyVeto holds a jet's drop next to friends.
+    if (openbf2plane::bombReleaseVetoed(bot, impact))
+        return false;
     static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
     return true;
 }

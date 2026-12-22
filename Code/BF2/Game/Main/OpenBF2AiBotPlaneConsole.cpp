@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] Personal mod: the openbf2.sv.ai.bot.plane* flight console switches for bot
-// jets (AIDLL BBPFire3d.cpp and PlaneControl.cpp). No retail image defines them. Dedicated server image only.
+// jets (AIDLL BBPFire3d.cpp, PlaneControl.cpp, BBFire3d.cpp and BAPCConBombPrecision3d.cpp). No retail image defines them. Dedicated server image only.
 //
 // Every switch exists globally and per team as <name>.t1 / <name>.t2 (a negative team value = use the
 // global value). Every default is vanilla. The values live in one OpenBF2AiBotPlaneSettings block that
@@ -35,6 +35,13 @@ Settings makeDefaults()
         0.0f,   // kBreakOffTime: no break-off
         0.0f,   // kBreakOffDist: no break-off
         2.0f,   // kBreakOffHold: 2 s (inert while kBreakOffTime and kBreakOffDist are 0)
+        0.0f,   // kTargetCrowd: off
+        15.0f,  // kTargetCrowdRadius: 15 m (inert while kTargetCrowd and kTargetFriendlyVeto are 0)
+        0.0f,   // kTargetCrowdLos: off
+        0.0f,   // kTargetFriendlyVeto: off
+        0.0f,   // kTargetShare: off
+        0.0f,   // kTargetFlag: off
+        100.0f, // kTargetFlagRadius: 100 m (inert while kTargetFlag is 0)
     };
     Settings s;
     for (int kind = 0; kind < Settings::kKindCount; ++kind)
@@ -146,8 +153,79 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeBreakOffHold.t1", float, true, pla
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeBreakOffHold.t2", float, true, planeGet(Settings::kBreakOffHold, 2),
                               PlaneSetter(Settings::kBreakOffHold, 2), "openbf2.console")
 
-// ailog.plane 1 = the [AI plane] sortie log lines (OpenBF2AiPlaneSortieLog.cpp and the AIDLL's
-// returnCentre / pass lines); 0 (default) = none of them. Counting goes on either way. Logging only.
+// Jet ground-target selection (AIDLL BBFire3d::updateUrgencyWithTarget and BAPCConBombPrecision3d).
+// Only for a bot whose equipment is a jet (air, not a helicopter) scoring a target that is not an air
+// target; every other bot and target keeps the vanilla score. All factors multiply the vanilla score.
+//
+// planeTargetCrowd w (0 = off): score x (1 + w x max(net - 1, 0)), net = enemies - friends within
+// planeTargetCrowdRadius metres (3D) of the target. Enemies come only from the bot's own sensed objects
+// (the candidate loop's flags test); the target itself counts once. Friends are own-team soldiers on foot
+// and occupied own-team vehicles from the information grid (team knowledge).
+// planeTargetCrowdLos 1: an enemy (other than the target) counts only with a clear line from the target
+// position + 1 m to it + 1 m (the senses' collideLineWithWorld; at most 8 rays per candidate, cached 1 s).
+// planeTargetFriendlyVeto 1: a target with friends > 0 and net <= 0 scores 0, and a jet bomb drop is held
+// while friends within the radius of the predicted impact point are > 0 and >= enemies there.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowd", float, true, planeGet(Settings::kTargetCrowd, 0),
+                              PlaneSetter(Settings::kTargetCrowd, 0), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowd.t1", float, true, planeGet(Settings::kTargetCrowd, 1),
+                              PlaneSetter(Settings::kTargetCrowd, 1), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowd.t2", float, true, planeGet(Settings::kTargetCrowd, 2),
+                              PlaneSetter(Settings::kTargetCrowd, 2), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowdRadius", float, true,
+                              planeGet(Settings::kTargetCrowdRadius, 0), PlaneSetter(Settings::kTargetCrowdRadius, 0),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowdRadius.t1", float, true,
+                              planeGet(Settings::kTargetCrowdRadius, 1), PlaneSetter(Settings::kTargetCrowdRadius, 1),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowdRadius.t2", float, true,
+                              planeGet(Settings::kTargetCrowdRadius, 2), PlaneSetter(Settings::kTargetCrowdRadius, 2),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowdLos", float, true, planeGet(Settings::kTargetCrowdLos, 0),
+                              PlaneSetter(Settings::kTargetCrowdLos, 0), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowdLos.t1", float, true, planeGet(Settings::kTargetCrowdLos, 1),
+                              PlaneSetter(Settings::kTargetCrowdLos, 1), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetCrowdLos.t2", float, true, planeGet(Settings::kTargetCrowdLos, 2),
+                              PlaneSetter(Settings::kTargetCrowdLos, 2), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFriendlyVeto", float, true,
+                              planeGet(Settings::kTargetFriendlyVeto, 0), PlaneSetter(Settings::kTargetFriendlyVeto, 0),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFriendlyVeto.t1", float, true,
+                              planeGet(Settings::kTargetFriendlyVeto, 1), PlaneSetter(Settings::kTargetFriendlyVeto, 1),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFriendlyVeto.t2", float, true,
+                              planeGet(Settings::kTargetFriendlyVeto, 2), PlaneSetter(Settings::kTargetFriendlyVeto, 2),
+                              "openbf2.console")
+
+// planeTargetShare k (0 = off): score x 1 / (1 + k x n), n = other AI jets of the same team whose firing
+// target is this candidate.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetShare", float, true, planeGet(Settings::kTargetShare, 0),
+                              PlaneSetter(Settings::kTargetShare, 0), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetShare.t1", float, true, planeGet(Settings::kTargetShare, 1),
+                              PlaneSetter(Settings::kTargetShare, 1), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetShare.t2", float, true, planeGet(Settings::kTargetShare, 2),
+                              PlaneSetter(Settings::kTargetShare, 2), "openbf2.console")
+
+// planeTargetFlag f (0 = off): score x (1 + f) when the target is within planeTargetFlagRadius metres (XZ)
+// of a frontline control point: a takeable control point that one of the teams is taking over from the
+// other right now, or that the strategic AI of the bot's team has units assigned to (attack or defend).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFlag", float, true, planeGet(Settings::kTargetFlag, 0),
+                              PlaneSetter(Settings::kTargetFlag, 0), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFlag.t1", float, true, planeGet(Settings::kTargetFlag, 1),
+                              PlaneSetter(Settings::kTargetFlag, 1), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFlag.t2", float, true, planeGet(Settings::kTargetFlag, 2),
+                              PlaneSetter(Settings::kTargetFlag, 2), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFlagRadius", float, true,
+                              planeGet(Settings::kTargetFlagRadius, 0), PlaneSetter(Settings::kTargetFlagRadius, 0),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFlagRadius.t1", float, true,
+                              planeGet(Settings::kTargetFlagRadius, 1), PlaneSetter(Settings::kTargetFlagRadius, 1),
+                              "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTargetFlagRadius.t2", float, true,
+                              planeGet(Settings::kTargetFlagRadius, 2), PlaneSetter(Settings::kTargetFlagRadius, 2),
+                              "openbf2.console")
+
+// ailog.plane 1 (default) = the [AI plane] sortie log lines (OpenBF2AiPlaneSortieLog.cpp and the AIDLL's
+// returnCentre / pass lines); 0 = none of them. Counting goes on either way. Logging only.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ailog.plane", float, true, openbf2PlaneSortieLogEnabled() ? 1.0f : 0.0f,
                               PlaneLogSetter(), "openbf2.console")
 

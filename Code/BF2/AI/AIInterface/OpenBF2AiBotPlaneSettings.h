@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] Personal mod: the bot jet flight switches shared by the dedicated server image
-// (console side, Game/Main/OpenBF2AiBotPlaneConsole.cpp) and the AIDLL (BBPFire3d.cpp and
-// PlaneControl.cpp).
+// (console side, Game/Main/OpenBF2AiBotPlaneConsole.cpp) and the AIDLL (BBPFire3d.cpp, PlaneControl.cpp,
+// and for the ground-target kinds BBFire3d.cpp and BAPCConBombPrecision3d.cpp).
 //
 // The server publishes one OpenBF2AiBotPlaneSettings in the class manager under
 // kOpenBF2AiBotPlaneSettingsName the first time any openbf2.sv.ai.bot.plane* flight switch of this block
@@ -31,6 +31,14 @@ struct OpenBF2AiBotPlaneSettings
         kBreakOffTime,       // planeBreakOffTime: 0 = off, > 0 = break off an air attack at closingSpeed * T metres
         kBreakOffDist,       // planeBreakOffDist: 0 = off, > 0 = minimum break-off distance (metres)
         kBreakOffHold,       // planeBreakOffHold: longest break-off (seconds); inert while both above are 0
+        // Jet ground-target selection (BBFire3d::updateUrgencyWithTarget; jets against non-air targets only)
+        kTargetCrowd,        // planeTargetCrowd: 0 = off, w > 0 = score x (1 + w x max(net - 1, 0))
+        kTargetCrowdRadius,  // planeTargetCrowdRadius: metres around the target (and the bomb impact point)
+        kTargetCrowdLos,     // planeTargetCrowdLos: 0 = off, 1 = an enemy counts only with a clear line to the target
+        kTargetFriendlyVeto, // planeTargetFriendlyVeto: 0 = off, 1 = no target and no bomb drop next to friends
+        kTargetShare,        // planeTargetShare: 0 = off, k > 0 = score / (1 + k x other team jets on that target)
+        kTargetFlag,         // planeTargetFlag: 0 = off, f > 0 = score x (1 + f) near a frontline control point
+        kTargetFlagRadius,   // planeTargetFlagRadius: metres (XZ) from a frontline control point
         kKindCount
     };
 

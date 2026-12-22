@@ -1,3 +1,13 @@
+## Bot helicopters and jets: flight switches and jet target selection (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bot helicopters fly with fixed constants (cruise speed 35 m/s, climb-speed cut 0.9, a 45 degree turn error that slows them to 5 m/s), bot jets look 100 m ahead for terrain, fly back to a fixed return point, and pick ground targets and drop bombs without caring about friends. Here every one of those constants is a server console switch, with defaults equal to vanilla, so nothing changes until you set one. Jets can also look a number of seconds ahead for terrain (with the probe clamped to the height map), level their bank while pulling up, break off an air attack in time, return to the real combat-area centre, and choose ground targets by how many enemies and friends are around, how many other jets already attack the target, and whether it is near a frontline flag; bomb drops can be held next to friends. A sortie log (`openbf2.sv.ailog.plane`, off by default) counts heli and jet sorties. It is server-only AI with no protocol change; the values are [CHOSEN, not recovered], and the branch was not compiled and not tested in game.
+
+### How to use it
+
+On the dedicated server, helicopter switches: `openbf2.sv.ai.bot.heliClimbSpeedCut` (0.9), `heliTurnSlowAngle` (45), `heliTurnSlowSpeed` (5), `heliMaxSpeed` (35). Jet flight switches: `planeReturnCentre`, `planeLookAheadTime`, `planeLevelOnPullUp`, `planeBreakOffTime`, `planeBreakOffDist`, `planeBreakOffHold` (all 0 = vanilla). Jet target selection: `planeTargetCrowd`, `planeTargetCrowdRadius` (15 m), `planeTargetCrowdLos`, `planeTargetFriendlyVeto`, `planeTargetShare`, `planeTargetFlag`, `planeTargetFlagRadius` (100 m). All have `.t1` and `.t2` team overrides. The log is `openbf2.sv.ailog.plane 1`. Overlaps with other bot branches: `GameLogicDamage.cpp`, `GameServer.cpp` and `syntaxcheck.cmd` and `PlaneControl.cpp` with bot-plane-takeoff.  The full guide is [docs/bot-heli-plane-tutorial.md](docs/bot-heli-plane-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

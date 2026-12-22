@@ -32,9 +32,18 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
+// [CHOSEN, not recovered] Personal mod: jet ground-target selection (OpenBF2AiBotPlaneTargeting.h).
+#include "OpenBF2AiBotPlaneTargeting.h"
+#include "../AIPlanInterpreter/OpenBF2AiBotPlaneLookup.h"
+#include "../AIKnowledge/IPIPhysical.h"
+#include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
+#include "../../../AIInterface/BFKnowledge/InformationType.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <map>
+#include <utility>
 #include <vector>
 
 namespace dice {
@@ -255,6 +264,8 @@ float BBFire3d::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             keepCurrent = false;
         }
         initializeGenerator(static_cast<BotMain*>(bot), bestWeapon, false, false);
+        // [CHOSEN, not recovered] Personal mod: ev=tgtPick log line (logging only).
+        openbf2plane::noteTargetPick(static_cast<BotMain*>(bot), equipment, m_targets[bot->getBotId()], now);
         if (bot->isOrderedBehaviour(m_index) && bot->isTakingOrders() && bot->getOrderList(m_index)->empty())
             bestScore = bestScore * bot->getMemory()->m_float8;
         m_targetChanged[bot->getBotId()] = !keepCurrent;
@@ -531,8 +542,415 @@ float BBFire3d::updateUrgencyWithTarget(unsigned int target, Information* info, 
     score = rangeFactor * attackFactor * score;
     if (strengthSum <= static_cast<float>(bot->getHarmlessThrsh()))
         score = score * 0.01f;
+    // [CHOSEN, not recovered] Personal mod: jet ground-target factors; vanilla while the switches are off.
+    score = openbf2plane::adjustGroundTargetScore(bot, target, primary, equipment, targetPosition, now, score);
     return score;
 }
+
+// [CHOSEN, not recovered] Personal mod: jet ground-target selection (openbf2.sv.ai.bot.planeTarget*).
+// No retail image has any of this; see OpenBF2AiBotPlaneTargeting.h and the console file
+// Game/Main/OpenBF2AiBotPlaneConsole.cpp for the switches.
+namespace openbf2plane {
+
+namespace {
+
+typedef OpenBF2AiBotPlaneSettings Settings;
+
+/// The information record of `handle`, or null for the -1 "no object" handle (the pool lookup itself has
+/// no range check).
+Information* lookup(unsigned int handle)
+{
+    return handle == static_cast<unsigned int>(-1) ? 0 : informationManager->getInformation(handle);
+}
+
+/// One counted body: a soldier on foot or an occupied vehicle. A soldier inside a vehicle is left to the
+/// vehicle's own record, so a crewed vehicle counts once.
+bool countsAsBody(Information* info, int side)
+{
+    IPIUnit* const unit = info->getUnit();
+    if (!unit)
+        return false;
+    IPIPhysical* const physical = info->getPhysical();
+    if (!physical || !(physical->getHealth() > 0.0f))
+        return false;
+    if (info->isOfType(ITSoldier))
+        return lookup(unit->getOccupiedObject(side)) == 0;
+    return unit->isOccupied();
+}
+
+float distanceSq(const Vec3& a, const Vec3& b)
+{
+    const float dx = a.x - b.x;
+    const float dy = a.y - b.y;
+    const float dz = a.z - b.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+/// Clear line between two bodies one metre above their positions, ignoring both: the senses' query
+/// (IAIObjectEnvironment::collideLineWithWorld with no sphere test, 0.75, see-through stops).
+bool clearLine(const Vec3& from, Information* fromInfo, const Vec3& to, Information* toInfo)
+{
+    IAIObjectEnvironment* const environment =
+        static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment);
+    if (!environment)
+        return true;
+    Vec3 start = from;
+    start.y = start.y + 1.0f;
+    Vec3 end = to;
+    end.y = end.y + 1.0f;
+    std::vector<IAIObject*> ignore;
+    if (fromInfo)
+        ignore.push_back(fromInfo->getAIObject());
+    ignore.push_back(toInfo->getAIObject());
+    bool hit = false;
+    return !environment->collideLineWithWorld(start, end, ignore, false, 0.75f, true, hit);
+}
+
+/// The crowd around one candidate, cached per (bot, target) for kCrowdCacheTime seconds.
+struct CandidateDetail
+{
+    double crowdTime;       // clock of the crowd count, -1 = none
+    bool crowdLos;          // the count used the line-of-sight test
+    CrowdCount crowd;
+    int share;              // other team jets with this firing target at the last scoring
+    bool flag;              // near a frontline control point at the last scoring
+    float score;            // final score at the last scoring
+    double scoredTime;
+};
+
+const double kCrowdCacheTime = 1.0;
+const double kDetailKeep = 5.0;
+
+typedef std::map<std::pair<unsigned int, unsigned int>, CandidateDetail> DetailMap;
+
+DetailMap& details()
+{
+    static DetailMap map;
+    return map;
+}
+
+void pruneDetails(double now)
+{
+    static double lastPrune = 0.0;
+    if (now - lastPrune < kDetailKeep && now >= lastPrune)
+        return;
+    lastPrune = now;
+    DetailMap& map = details();
+    for (DetailMap::iterator it = map.begin(); it != map.end();)
+    {
+        if (now - it->second.scoredTime > kDetailKeep || now < it->second.scoredTime)
+            map.erase(it++);
+        else
+            ++it;
+    }
+}
+
+/// Number of other same-team AI jets whose firing target is `target`. The jets' targets are collected
+/// once per game time.
+int sharingJets(BotMain* bot, unsigned int target, double now)
+{
+    struct JetTarget
+    {
+        int side;
+        unsigned int botId;
+        unsigned int target;
+    };
+    static std::vector<JetTarget> jets;
+    static double builtAt = -1.0;
+    if (builtAt != now)
+    {
+        builtAt = now;
+        jets.clear();
+        IBotManager* const manager = IBotManager::instance;
+        const int count = manager ? manager->getBotCount() : 0;
+        for (int i = 0; i < count; ++i)
+        {
+            Bot* const other = manager->getBot(static_cast<unsigned int>(i));
+            if (!other)
+                continue;
+            if (!isJet(lookup(other->getCurrentEquipment())))
+                continue;
+            JetTarget entry;
+            entry.side = other->getSide();
+            entry.botId = other->getBotId();
+            entry.target = other->getFiringTarget();
+            jets.push_back(entry);
+        }
+    }
+    const int side = bot->getSide();
+    const unsigned int self = bot->getBotId();
+    int n = 0;
+    for (std::vector<JetTarget>::const_iterator it = jets.begin(); it != jets.end(); ++it)
+    {
+        if (it->side == side && it->botId != self && it->target == target)
+            ++n;
+    }
+    return n;
+}
+
+/// True when `position` is within `radius` metres (XZ) of a frontline control point of `side`: a takeable
+/// control-point area that either team is taking over from the other (AIStrategicArea::isEnemyTakingOverBase
+/// for either side), or that the side's strategic AI has units assigned to. Rebuilt once a second.
+bool nearFrontline(int side, const Vec3& position, float radius)
+{
+    if (side != 1 && side != 2)
+        return false;
+    static std::vector<Vec3> points[2];
+    static double builtAt[2] = {-1.0, -1.0};
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    std::vector<Vec3>& list = points[side - 1];
+    if (builtAt[side - 1] < 0.0 || now - builtAt[side - 1] >= 1.0 || now < builtAt[side - 1])
+    {
+        builtAt[side - 1] = now;
+        list.clear();
+        AIStrategicObjectManager* const manager = AIStrategicObjectManager::getInstance();
+        if (manager)
+        {
+            const std::vector<AIStrategicObject*>& objects = manager->getStrategicObjects();
+            for (std::vector<AIStrategicObject*>::const_iterator it = objects.begin(); it != objects.end(); ++it)
+            {
+                AIStrategicObject* const object = *it;
+                if (!object || !object->hasObjectTypeFlag(AIStrategicObject::ControlPoint))
+                    continue;
+                AIStrategicArea* const area = static_cast<AIStrategicArea*>(object);
+                if (!area->isAreaTakeable())
+                    continue;
+                const bool contested = area->isEnemyTakingOverBase(side) || area->isEnemyTakingOverBase(3 - side);
+                const bool ordered = area->getNumberOfAssignedUnits(side) > 0;
+                if (!contested && !ordered)
+                    continue;
+                Vec3 point;
+                point.x = point.y = point.z = 0.0f;
+                float cpRadius = 0.0f;
+                if (area->getControlPointPosAndRadius(point, cpRadius))
+                    list.push_back(point);
+            }
+        }
+    }
+    const float radiusSq = radius * radius;
+    for (std::vector<Vec3>::const_iterator it = list.begin(); it != list.end(); ++it)
+    {
+        const float dx = it->x - position.x;
+        const float dz = it->z - position.z;
+        if (dx * dx + dz * dz <= radiusSq)
+            return true;
+    }
+    return false;
+}
+
+/// The sortie block while [AI plane] lines are on, else null.
+OpenBF2AiPlaneSortieStats* planeLog()
+{
+    OpenBF2AiPlaneSortieStats* const stats = sortieStats();
+    return stats && stats->logPlane ? stats : 0;
+}
+
+} // anonymous namespace
+
+bool isJet(Information* equipment)
+{
+    return equipment && equipment->isOfType(ITAir) && !equipment->isOfType(ITHelicopter);
+}
+
+void countCrowd(Bot* bot, const Vec3& centre, float radius, unsigned int target, bool lineOfSight,
+                CrowdCount& out)
+{
+    out.enemies = out.friends = out.losChecked = out.losBlocked = 0;
+    const int side = bot->getSide();
+    const float radiusSq = radius * radius;
+    Information* const targetInfo = lookup(target);
+    bool targetCounted = false;
+
+    // Enemies: only what this bot senses (the candidate loop's flags test).
+    const std::map<unsigned int, SensedObject*>& sensed = bot->getSensedObjects();
+    for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
+    {
+        SensedObject* const object = it->second;
+        if (!object || (!(object->m_flags & 2) && !(object->m_flags & 4)))
+            continue;
+        Information* const info = lookup(object->m_handle);
+        if (!info || info->getSide() == side || info->getSide() == 0 || !countsAsBody(info, side))
+            continue;
+        const Vec3& position = info->getPosition();
+        if (distanceSq(position, centre) > radiusSq)
+            continue;
+        if (object->m_handle == target)
+        {
+            if (!targetCounted)
+            {
+                targetCounted = true;
+                ++out.enemies;
+            }
+            continue;
+        }
+        if (lineOfSight && out.losChecked < kMaxLosChecks)
+        {
+            ++out.losChecked;
+            if (!clearLine(centre, targetInfo, position, info))
+            {
+                ++out.losBlocked;
+                continue;
+            }
+        }
+        ++out.enemies;
+    }
+    if (targetInfo && !targetCounted)
+        ++out.enemies;
+
+    // Friends: own-team soldiers on foot and occupied own-team vehicles (team knowledge).
+    std::vector<unsigned int> friendly;
+    static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
+        ->getFriendlyUnits(friendly, centre, bot, radius);
+    const unsigned int own = bot->getCurrentEquipment();
+    for (std::vector<unsigned int>::const_iterator it = friendly.begin(); it != friendly.end(); ++it)
+    {
+        if (*it == own)
+            continue;
+        Information* const info = lookup(*it);
+        if (!info || info->getSide() != side || !countsAsBody(info, side))
+            continue;
+        if (distanceSq(info->getPosition(), centre) > radiusSq)
+            continue;
+        ++out.friends;
+    }
+}
+
+float adjustGroundTargetScore(BotMain* bot, unsigned int target, Information* primary, Information* equipment,
+                              const Vec3& targetPosition, double now, float score)
+{
+    if (!(score > 0.0f) || !isJet(equipment) || !primary || primary->isOfType(ITAir))
+        return score;
+    const int side = bot->getSide();
+    const float crowdWeight = effective(Settings::kTargetCrowd, side);
+    const bool veto = effective(Settings::kTargetFriendlyVeto, side) > 0.0f;
+    const float shareK = effective(Settings::kTargetShare, side);
+    const float flagBonus = effective(Settings::kTargetFlag, side);
+    const bool logging = planeLog() != 0;
+    if (!(crowdWeight > 0.0f) && !veto && !(shareK > 0.0f) && !(flagBonus > 0.0f) && !logging)
+        return score;
+
+    pruneDetails(now);
+    const std::pair<unsigned int, unsigned int> key(bot->getBotId(), target);
+    DetailMap::iterator found = details().find(key);
+    if (found == details().end())
+    {
+        CandidateDetail fresh;
+        fresh.crowdTime = -1.0;
+        fresh.crowdLos = false;
+        fresh.crowd.enemies = fresh.crowd.friends = fresh.crowd.losChecked = fresh.crowd.losBlocked = 0;
+        fresh.share = 0;
+        fresh.flag = false;
+        fresh.score = 0.0f;
+        fresh.scoredTime = now;
+        found = details().insert(std::make_pair(key, fresh)).first;
+    }
+    CandidateDetail& detail = found->second;
+
+    const bool lineOfSight = effective(Settings::kTargetCrowdLos, side) > 0.0f;
+    if (detail.crowdTime < 0.0 || now - detail.crowdTime >= kCrowdCacheTime || now < detail.crowdTime
+        || detail.crowdLos != lineOfSight)
+    {
+        float radius = effective(Settings::kTargetCrowdRadius, side);
+        if (radius < 0.0f)
+            radius = 0.0f;
+        countCrowd(bot, targetPosition, radius, target, lineOfSight, detail.crowd);
+        detail.crowdTime = now;
+        detail.crowdLos = lineOfSight;
+    }
+    const int net = detail.crowd.enemies - detail.crowd.friends;
+
+    if (crowdWeight > 0.0f)
+        score = score * (1.0f + crowdWeight * static_cast<float>(net - 1 > 0 ? net - 1 : 0));
+    if (veto && detail.crowd.friends > 0 && net <= 0)
+        score = 0.0f;
+
+    detail.share = (shareK > 0.0f || logging) ? sharingJets(bot, target, now) : 0;
+    if (shareK > 0.0f)
+        score = score * (1.0f / (1.0f + shareK * static_cast<float>(detail.share)));
+
+    detail.flag = (flagBonus > 0.0f || logging)
+        && nearFrontline(side, targetPosition, effective(Settings::kTargetFlagRadius, side));
+    if (flagBonus > 0.0f && detail.flag)
+        score = score * (1.0f + flagBonus);
+
+    detail.score = score;
+    detail.scoredTime = now;
+    return score;
+}
+
+void noteTargetPick(BotMain* bot, Information* equipment, unsigned int target, double now)
+{
+    if (!isJet(equipment))
+        return;
+    const int playerId = bot->getPlayerId();
+    if (playerId < 0 || playerId >= OpenBF2AiPlaneSortieStats::kMaxPlayers)
+        return;
+    static unsigned int lastPick[OpenBF2AiPlaneSortieStats::kMaxPlayers];
+    static bool initialised = false;
+    if (!initialised)
+    {
+        for (int i = 0; i < OpenBF2AiPlaneSortieStats::kMaxPlayers; ++i)
+            lastPick[i] = static_cast<unsigned int>(-1);
+        initialised = true;
+    }
+    if (lastPick[playerId] == target)
+        return;
+    lastPick[playerId] = target;
+
+    OpenBF2AiPlaneSortieStats* const stats = planeLog();
+    Information* const info = lookup(target);
+    if (!stats || !info)
+        return;
+    Information* const primary = lookup(info->getPrimaryObject(bot->getSide()));
+    if ((primary ? primary : info)->isOfType(ITAir))
+        return;
+    const DetailMap::const_iterator found = details().find(std::make_pair(bot->getBotId(), target));
+    if (found == details().end() || now - found->second.scoredTime > kCrowdCacheTime)
+        return;
+    const CandidateDetail& detail = found->second;
+    std::fprintf(stderr,
+                 "[AI plane] ev=tgtPick t=%.1f p=%d team=%d veh=%s tgt=%s enemies=%d friends=%d net=%d "
+                 "los=%d/%d share=%d flag=%d score=%.3g\n",
+                 stats->clock, playerId, bot->getSide(), equipment->getName().c_str(), info->getName().c_str(),
+                 detail.crowd.enemies, detail.crowd.friends, detail.crowd.enemies - detail.crowd.friends,
+                 detail.crowd.losChecked, detail.crowd.losBlocked, detail.share, detail.flag ? 1 : 0,
+                 detail.score);
+}
+
+bool bombReleaseVetoed(Bot* bot, const Vec3& impact)
+{
+    Information* const equipment = lookup(bot->getCurrentEquipment());
+    if (!isJet(equipment))
+        return false;
+    const int side = bot->getSide();
+    if (!(effective(Settings::kTargetFriendlyVeto, side) > 0.0f))
+        return false;
+    float radius = effective(Settings::kTargetCrowdRadius, side);
+    if (radius < 0.0f)
+        radius = 0.0f;
+    CrowdCount crowd;
+    countCrowd(bot, impact, radius, static_cast<unsigned int>(-1), false, crowd);
+    if (!(crowd.friends > 0 && crowd.friends >= crowd.enemies))
+        return false;
+
+    OpenBF2AiPlaneSortieStats* const stats = planeLog();
+    const int playerId = bot->getPlayerId();
+    if (stats && playerId >= 0 && playerId < OpenBF2AiPlaneSortieStats::kMaxPlayers)
+    {
+        static double lastLine[OpenBF2AiPlaneSortieStats::kMaxPlayers];
+        if (stats->clock - lastLine[playerId] >= 1.0 || stats->clock < lastLine[playerId])
+        {
+            lastLine[playerId] = stats->clock;
+            std::fprintf(stderr,
+                         "[AI plane] ev=bombVeto t=%.1f p=%d team=%d veh=%s friends=%d enemies=%d pos=%.0f,%.0f,%.0f\n",
+                         stats->clock, playerId, side, equipment->getName().c_str(), crowd.friends, crowd.enemies,
+                         impact.x, impact.y, impact.z);
+        }
+    }
+    return true;
+}
+
+} // namespace openbf2plane
 
 } // namespace ai
 } // namespace hfe
