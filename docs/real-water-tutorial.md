@@ -167,6 +167,14 @@ of sync between server and client.
 - The server needs no shader; clients without the `.fx` file keep the shipped water.
 - Wind does not wake sleeping bodies.
 - Flow volumes are global tables (not saved with the level except through `openbf2-water-flow.con`).
+- Threads: wind, waves and flow are read and written on the game (main) thread only: console setters, the simulation tick,
+  the level-load hook and the wave publishing in `BF2Render::render`. The renderer reads the published wave constants and
+  the global wind in its draw stage. With a separate render thread (an experimental multithreading branch, not part of this
+  base) a draw can see wave constants or wind from the next tick: at worst one frame with a mixed set. All loops are
+  bounded by fixed array sizes, so this is a visual glitch, not a memory error. No locks are used.
+- Shared clock: `water_time::now()` comes from `WorldPref::getTickCount()`. On a client that tick is re-anchored to the
+  server tick during prediction replay (`GameClient.cpp`, `handleControlObjectState`), so wave phase, gusts and flow pulse
+  match the server. This was read from source; the PE was not checked (no symbols in the BF2.exe image).
 
 ## Needed verifications (not done on this base)
 - Build and syntax gates (`Code/Tests/syntaxcheck.cmd`) on `f8cd6928e`.
