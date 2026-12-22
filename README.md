@@ -1,5 +1,36 @@
 # OpenBF2
 
+## This branch: weapon handling (all five features together)
+
+`bf2ce-weapon-handling` merges five weapon handling features: the **zoom spring guard** (a 1.1 zoom is allowed), **weapon sway**, **free aim**, **bipod deploy** and **recoil based deviation**. Each one still works alone on its own branch. Here they are merged and settled, so you can take one branch instead of five. A missing partner never causes an error; the feature next to it just has no effect. A weapon with no tweak lines for a feature behaves as in retail. All of it is a chosen design, not recovered Battlefield 2 behaviour. Full guide: [docs/weapon-handling.md](docs/weapon-handling.md) (rules, values and checks) and [docs/weapon-handling-tutorial.md](docs/weapon-handling-tutorial.md) (how to use it).
+
+**Better together**
+
+| Combine | Better because | How |
+|---|---|---|
+| Deviation + Sway | the deviation cone becomes a visible sway of the weapon, and holding breath calms it | `openbf2.deviation.visible 1`; the weapon needs a sway component |
+| Deviation + Free aim | the camera stays still while the weapon sways and kicks; bullets go where the weapon points | a preset (below) |
+| Deviation + Bipod | the bipod's bonus shows as a calmer sway and a smaller kick | nothing to set |
+| Free aim + Bipod | free aim pauses while the weapon is deployed, so it locks to the sill | `openbf2.renderer.freeAimBipod 0` (default) |
+| Sway + Bipod | a deployed weapon sways less | `sway.deployedBipodScale` per weapon |
+| Zoom guard + Sway / Free aim | scopes with a zoom factor close to the hip view (`1/N`) work with hold-breath zoom | `openbf2.zoom.safeSpring 1` (default) |
+
+**Presets** (type the same word on the client and on the server)
+
+| Preset | What it does |
+|---|---|
+| `default` | everything off: the branch behaves like retail |
+| `still` | camera still while zoomed, the weapon sways, recoil lifts the camera, bullets go where the sight points |
+| `truefreeaim` | free aim as in Red Orchestra 2: hip box 11 x 8.2 degrees, camera share 0.741 |
+| `dream` | like `still`, but the camera takes all the mouse, sway stays on the weapon hip and zoomed, no kick, sway capped at 2.5 degrees |
+
+**How to use it**
+
+- Client, in the game console: `openbf2.weapon.preset dream` (sets the deviation and the free aim values).
+- Dedicated server: `rcon login <password>`, then `rcon exec openbf2.sv.weapon.preset dream`.
+- A single value typed afterwards wins over the preset; a weapon's `.tweak` line wins over the preset too.
+
+
 ## This branch: weapon sway
 
 Based on kr4uzi's OpenBF2 fork. Adds an optional `DefaultSwayComp` weapon component: while zoomed, the local player's aim drifts in a pattern (figure eights, random and more), a hold-breath meter calms it, and the picture zooms a little while holding. It is added to the mouse look on the client, so the server, the protocol and bots are unchanged. A weapon without the component behaves as before. Live switches: `openbf2.sway.scale`, `openbf2.sway.mouseOverrides`, `openbf2.sway.suppression`, `openbf2.sway.suppressionScale`. Rules, tweak lines and test steps: [docs/weapon-sway.md](docs/weapon-sway.md).
