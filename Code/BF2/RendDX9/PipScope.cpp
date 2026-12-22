@@ -54,8 +54,9 @@
 //                                       1 = at the lens's own LOD zoom: more detail far away in the
 //                                       lens, but both views rebuild the tree lists every frame
 //   openbf2.renderer.pipScopeTags       nametags over the lens: 0 = as without a lens (drawn where the
-//                                       main view has them), 1 = soldier nametags follow the lens
-//                                       (default), 2 = every nametag and 3D icon follows the lens,
+//                                       main view has them) (default),
+//                                       1 = soldier nametags follow the lens, 2 = every nametag and
+//                                       3D icon follows the lens,
 //                                       3 = PiP leaves the tags alone: the nametag code draws its own
 //                                       lens copy from pipScopeGetLens (nothing happens without it)
 //   Lens filter: how a real scope changes the picture (META/notes/graphics/
@@ -125,7 +126,18 @@ namespace {
 
 // [CHOSEN, not recovered] openbf2.renderer.pipScopeTags (pipScopeMapTag): 0 off, 1 soldier nametags,
 // 2 every nametag and 3D icon, 3 the nametag code's own lens pass (pipScopeGetLens).
-int g_tags = 1;
+// Default 0 (off): a lens without nametag changes works with or without the SDF nametag code.
+// Mode 3 needs the SDF nametag code (Geom/NametagDrawFrame.h); without it the value is kept but does nothing
+// and one line is logged. Modes 1 and 2 move the tags in NametagManager::update and need no SDF code.
+#if defined(__has_include)
+#  if __has_include("../Geom/NametagDrawFrame.h")
+#    define BF2_PIP_HAS_SDF_NAMETAGS 1
+#  endif
+#endif
+#ifndef BF2_PIP_HAS_SDF_NAMETAGS
+#  define BF2_PIP_HAS_SDF_NAMETAGS 0
+#endif
+int g_tags = 0;
 
 // The lens as the last composite drew it, for the nametags (PipScopeLens). The nametags may be
 // updated on the game thread (openbf2.mt.nametagUpdate): the one writer (the composite) makes the
@@ -1692,7 +1704,15 @@ void  setLensPreset(int v)
 }
 int   getTreeDetail()           { return g_settings.treeDetail; }
 int   getTags()                 { return g_tags; }
-void  setTags(int v)            { g_tags = v < 0 ? 0 : (v > 3 ? 3 : v); }
+void  setTags(int v)
+{
+    g_tags = v < 0 ? 0 : (v > 3 ? 3 : v);
+#if !BF2_PIP_HAS_SDF_NAMETAGS
+    if (g_tags == 3)
+        ::renddx9abi::logf("pipScopeTags 3: the SDF nametag code is not in this build; the tags stay as "
+                           "without a lens (modes 1 and 2 work without it)");
+#endif
+}
 void  setTreeDetail(int v)      { g_settings.treeDetail = v != 0 ? 1 : 0; }
 float getLensRadius()           { return g_settings.lensRadius; }
 void  setLensRadius(float v)    { g_settings.lensRadius = v > 0.0f ? v : 0.0f; }
