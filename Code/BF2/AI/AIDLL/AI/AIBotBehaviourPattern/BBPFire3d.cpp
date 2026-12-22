@@ -66,9 +66,19 @@
 #include "../AIUtils/checkPointer.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
+#include "../AIPathFinding/AerialHeightMap/AerialHeightMap.h"
+#include "../../../AIInterface/OpenBF2AiBotPlaneSettings.h"
+#include "../../../AIInterface/OpenBF2AiPlaneSortieStats.h"
+#include "../../../../Core/ClassManager.h"
+
+#include <cstdio>
+#include <string>
 
 namespace dice {
 namespace hfe {
+
+extern ClassManager* classManager;
+
 namespace ai {
 
 namespace {
@@ -92,6 +102,110 @@ unsigned long long inputMask(int input)
 IAITerrain* terrain()
 {
     return static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+}
+
+/// The bot jet flight switches published by the dedicated server, or null while none was set.
+const OpenBF2AiBotPlaneSettings* planeSettings()
+{
+    static const OpenBF2AiBotPlaneSettings* cached = 0;
+    if (!cached && classManager)
+        cached = static_cast<const OpenBF2AiBotPlaneSettings*>(
+            classManager->getSimpleSingleton(std::string(kOpenBF2AiBotPlaneSettingsName)));
+    return cached;
+}
+
+/// The bot jet sortie counters published by the dedicated server, or null in any other image.
+OpenBF2AiPlaneSortieStats* sortieStats()
+{
+    static OpenBF2AiPlaneSortieStats* cached = 0;
+    if (!cached && classManager)
+        cached = static_cast<OpenBF2AiPlaneSortieStats*>(
+            classManager->getSimpleSingleton(std::string(kOpenBF2AiPlaneSortieStatsName)));
+    return cached;
+}
+
+/// [CHOSEN, not recovered] Personal mod: the break condition of the three return-to-centre MoveTos.
+/// It answers exactly what BAPConInsideBattleZone answers. EntryPlaneMoveTo asks it once per update
+/// while the bot flies the return, so each call also counts one return tick for the server's jet
+/// sortie log (OpenBF2AiPlaneSortieStats: returns, seconds and the return episode per player). The
+/// answer "inside" ends the episode and prints its one ev=returnCentre line.
+class ReturnCentreCondition : public BAPConInsideBattleZone
+{
+public:
+    explicit ReturnCentreCondition(float distance) : BAPConInsideBattleZone(distance) {}
+
+    virtual bool evaluate(Bot* bot)
+    {
+        OpenBF2AiPlaneSortieStats* const stats = sortieStats();
+        if (stats)
+        {
+            float position[3] = {0.0f, 0.0f, 0.0f};
+            if (Information* const self = informationManager->getInformation(bot->getCurrentEquipment()))
+            {
+                const Vec3& p = self->getPosition();
+                position[0] = p.x;
+                position[1] = p.y;
+                position[2] = p.z;
+            }
+            stats->noteReturnTick(bot->getPlayerId(), bot->getSide(), position);
+        }
+        const bool inside = BAPConInsideBattleZone::evaluate(bot);
+        if (stats && inside)
+            stats->endReturn(bot->getPlayerId(), bot->getSide(), "inside");
+        return inside;
+    }
+};
+
+/// The point a jet outside the combat area flies back to. `worldSizeX` / `worldSizeZ` are the terrain
+/// sizes the caller already read; `clearance` is the clearance the return MoveTo gets (200 or 300).
+/// Vanilla (all three createPlanInternal arms and createPlanLaserGuided) uses
+/// (worldSizeX / 2, 200, worldSizeZ / 2). BFTerrain centres the world on 0 (worldMin = -size / 2), so
+/// that point is the +X/+Z corner of the terrain, outside the combat area.
+/// [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.planeReturnCentre 1 for the bot's side
+/// returns to the real terrain centre at the ground height there plus `clearance`. Without a cached
+/// aerial height map the height stays vanilla's 200. In both modes the chosen point is kept in the
+/// sortie block for the episode's ev=returnCentre line (no line per plan).
+Vec3 returnCentreTarget(Bot* bot, float worldSizeX, float worldSizeZ, float clearance);
+
+Vec3 returnCentre(Bot* bot, Information* self, float worldSizeX, float worldSizeZ, float clearance)
+{
+    const Vec3 centre = returnCentreTarget(bot, worldSizeX, worldSizeZ, clearance);
+    if (OpenBF2AiPlaneSortieStats* const stats = sortieStats())
+    {
+        const int id = bot->getPlayerId();
+        if (id >= 0 && id < OpenBF2AiPlaneSortieStats::kMaxPlayers)
+        {
+            OpenBF2AiPlaneSortieStats::Entry& entry = stats->players[id];
+            entry.returnTarget[0] = centre.x;
+            entry.returnTarget[1] = centre.y;
+            entry.returnTarget[2] = centre.z;
+            entry.returnTargetSet = true;
+            if (entry.vehicle[0] == '-' && self)
+                OpenBF2AiPlaneSortieStats::copy(entry.vehicle, self->getName().c_str());
+        }
+    }
+    return centre;
+}
+
+Vec3 returnCentreTarget(Bot* bot, float worldSizeX, float worldSizeZ, float clearance)
+{
+    const Vec3 vanilla = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+
+    const OpenBF2AiBotPlaneSettings* const settings = planeSettings();
+    const int side = bot->getSide();
+    if (!settings || settings->effective(OpenBF2AiBotPlaneSettings::kReturnCentre, side) != 1.0f)
+        return vanilla;
+
+    IAITerrain* const world = terrain();
+    Vec3 centre = { static_cast<float>(world->getWorldMinX()) + worldSizeX * 0.5f, 200.0f,
+                    static_cast<float>(world->getWorldMinZ()) + worldSizeZ * 0.5f };
+    if (AerialHeightMap* const heights = AerialHeightMap::m_instance)
+    {
+        const float ground = heights->getGroundHeight(centre.x, centre.z);
+        if (ground < 9999.0f)   // 9999 = no cached height map
+            centre.y = ground + clearance;
+    }
+    return centre;
 }
 
 void dropPlan(Bot* bot)
@@ -330,9 +444,9 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
         approachBlock->addStatement(approach);
         BAPFlowCIf* const engage =
             checkPointer(new BAPFlowCIf(inRange, attackBlock, approachBlock, m_patternId, true, false));
-        const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+        const Vec3 centre = returnCentre(bot, self, worldSizeX, worldSizeZ, bomb ? 300.0f : 200.0f);
         BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
-            bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
+            bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new ReturnCentreCondition(200.0f)),
             controlInfo->getDriveControls(), bomb ? 300.0f : 200.0f, m_patternId));
         BAPFlowCIf* const zone = checkPointer(new BAPFlowCIf(inside, engage, back, m_patternId, true, false));
         BAPFlowCWhile* const loop = checkPointer(new BAPFlowCWhile(alive, zone, m_patternId));
@@ -360,9 +474,9 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
             target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed() * 0.5f, 50.0f, stopApproach,
             controlInfo->getDriveControls(), m_patternId));
         BAPFlowCIf* const engage = checkPointer(new BAPFlowCIf(inRange, attack, approach, m_patternId, false, false));
-        const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+        const Vec3 centre = returnCentre(bot, self, worldSizeX, worldSizeZ, 200.0f);
         BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
-            bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
+            bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new ReturnCentreCondition(200.0f)),
             controlInfo->getDriveControls(), 200.0f, m_patternId));
         BAPFlowCIf* const zone = checkPointer(new BAPFlowCIf(inside, engage, back, m_patternId, true, false));
         return checkPointer(new BAPFlowCWhile(alive, zone, m_patternId));
@@ -516,9 +630,9 @@ BAPStatement* BBPFire3d::createPlanLaserGuided(Bot* bot, BBPFire3d::FireData& da
         checkPointer(new BAPFlowCIf(inRange, attackBlock, approachBlock, m_patternId, true, false));
     const float worldSizeX = static_cast<float>(terrain()->getWorldSizeX());
     const float worldSizeZ = static_cast<float>(terrain()->getWorldSizeZ());
-    const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+    const Vec3 centre = returnCentre(bot, self, worldSizeX, worldSizeZ, 300.0f);
     BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
-        bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
+        bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new ReturnCentreCondition(200.0f)),
         controlInfo->getDriveControls(), 300.0f, m_patternId));
     BAPFlowCIf* const zone = checkPointer(new BAPFlowCIf(inside, engage, back, m_patternId, true, false));
     BAPICTurnLock* const release = checkPointer(new BAPICTurnLock(false));

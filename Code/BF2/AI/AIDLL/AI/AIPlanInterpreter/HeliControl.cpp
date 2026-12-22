@@ -22,12 +22,74 @@
 #include "../../../../Math/Mat4.h"
 #include <cmath>
 #include "../../../../Math/Vec3.h"
+// [CHOSEN, not recovered] personal mod: openbf2.sv.ai.bot.heli* switches and the heliSortie log
+#include "OpenBF2AiBotHeliLookup.h"
+#include "../AIKnowledge/IPIUnit.h"
+#include "../Main/AISettingsInterfaces.h"
+#include "../Main/CommonSingletonServer.h"
+#include <string>
 
 namespace dice {
 namespace hfe {
 namespace ai {
 
 namespace {
+
+// [CHOSEN, not recovered] Personal mod: one bot helicopter switch for the bot's side, or `retail` (the
+// moveToPoint static or literal it replaces) while the server has not published the switch block.
+float heliSwitch(int kind, Bot* bot, float retail)
+{
+    if (!openbf2heli::settings())
+        return retail;
+    return openbf2heli::effective(kind, bot->getSide(), retail);
+}
+
+// [CHOSEN, not recovered] Personal mod: the heliSortie class of the pilot's equipment from its AI
+// equipment type name (aiTemplatePlugIn.equipmentTypeName): 1 Helicopter, 2 TransportHelicopter,
+// 3 any other, 0 unknown.
+int heliSortieClass(Information* information)
+{
+    IPIUnit* const unit = information->getUnit();
+    const IAISettings* const aiSettings = static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings);
+    if (!unit || !aiSettings)
+        return 0;
+    const std::string& type = aiSettings->getVehicle(unit->getEquipmentType());
+    if (type == "Helicopter")
+        return 1;
+    if (type == "TransportHelicopter")
+        return 2;
+    return 3;
+}
+
+// [CHOSEN, not recovered] Personal mod: the bot's helicopter sortie entry for one moveToPoint call
+// (OpenBF2AiPlaneSortieStats), or null outside the dedicated server or with no open helicopter sortie.
+// `dt` gets the seconds since the previous call (0 after a gap longer than controlGap). Writes only the
+// log block; nothing in it feeds back into the controls.
+OpenBF2AiPlaneSortieStats::Entry* heliSortieEntry(Bot* bot, Information* information, float& dt)
+{
+    typedef OpenBF2AiPlaneSortieStats Stats;
+    dt = 0.0f;
+    Stats* const stats = openbf2plane::sortieStats();
+    if (!stats)
+        return 0;
+    const int id = bot->getPlayerId();
+    if (id < 0 || id >= Stats::kMaxPlayers)
+        return 0;
+    Stats::Entry& entry = stats->players[id];
+    if (entry.heliSortieId == 0)
+        return 0;
+    const double gap = stats->clock - entry.heliControlTime;
+    if (entry.heliControlTime > 0.0 && gap > 0.0 && gap <= Stats::controlGap())
+        dt = static_cast<float>(gap);
+    entry.heliControlTime = stats->clock;
+    if (entry.heliClass == 0)
+        entry.heliClass = heliSortieClass(information);
+    return &entry;
+}
+
+// [CHOSEN, not recovered] Personal mod: true while aimAtDirection runs its moveToPoint call, so the
+// heliSortie log counts that call as aimSec instead of travel. Log only; nothing else reads it.
+bool g_heliLogAiming = false;
 
 // [INFERRED] Names for inline scalar/vector operations in the control bodies.
 float clampHeliInput(float value, float minimum, float maximum)
@@ -340,6 +402,26 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
         rotation.x * inverseTransform.m[1] + rotation.y * inverseTransform.m[5] + rotation.z * inverseTransform.m[9],
         rotation.x * inverseTransform.m[2] + rotation.y * inverseTransform.m[6] + rotation.z * inverseTransform.m[10]};
 #endif
+    // [CHOSEN, not recovered] Personal mod: heliSortie log counters (log only, no effect on the inputs).
+    float logDt = 0.0f;
+    OpenBF2AiPlaneSortieStats::Entry* const log = heliSortieEntry(bot, info, logDt);
+    bool logWasTurnSlowed = false;
+    if (log)
+    {
+        logWasTurnSlowed = log->heliTurnSlowedLast && logDt > 0.0f;
+        log->heliTurnSlowedLast = false;
+        if (g_heliLogAiming)
+            log->heliAimSec += logDt;
+        else if (bot->isAirBorn() && distance > OpenBF2AiPlaneSortieStats::heliTravelDistance())
+        {
+            log->heliTravelSec += logDt;
+#if DEDICATED && !defined(_MSC_VER)
+            log->heliTravelDist += bf2x87::store(mobile->getSpeedMagnitude()) * logDt;
+#else
+            log->heliTravelDist += mobile->getSpeedMagnitude() * logDt;
+#endif
+        }
+    }
     float groundHeight;
     if (avoidCrash(bot, localRotation, groundHeight))
         return true;
@@ -367,6 +449,13 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
         if (altitudeFactor > 1.0f)
             altitudeFactor = 1.0f;
     }
+#endif
+#if DEDICATED && !defined(_MSC_VER)
+    if (log && altitudeFactor > wide(0.5f))
+        log->heliClimbCutSec += logDt;
+#else
+    if (log && altitudeFactor > 0.5f)
+        log->heliClimbCutSec += logDt;
 #endif
     if (maxDistanceForStrafe > distance && altitudeFactor < 0.1f)
     {
@@ -397,15 +486,28 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
 #endif
         turn = turnTowardsDirection(bot, direction, localRotation);
     }
-    if (turn > 45.0f)
+    // [CHOSEN, not recovered] Personal mod: heliTurnSlowAngle / heliTurnSlowSpeed (retail 45 degrees and
+    // 5 m/s, the literals used while the switch block is not published).
+    if (turn > heliSwitch(OpenBF2AiBotHeliSettings::kTurnSlowAngle, bot, 45.0f))
     {
-        limitSpeedTo(bot, forwardSpeed, 5.0f, 0.3f, localRotation);
+        if (log)
+        {
+            if (!logWasTurnSlowed)
+                ++log->heliTurnSlowed;
+            log->heliTurnSlowedLast = true;
+        }
+        limitSpeedTo(bot, forwardSpeed, heliSwitch(OpenBF2AiBotHeliSettings::kTurnSlowSpeed, bot, 5.0f), 0.3f,
+                     localRotation);
         return true;
     }
     if (!(altitude > 5.0f))
         return true;
 #if DEDICATED && !defined(_MSC_VER)
-    const movement_tick_arithmetic::HeliPitchTuning tuning={maxSpeed,altitudeFactorTweak,maxSpeedDiff,
+    // [CHOSEN, not recovered] Personal mod: heliMaxSpeed / heliClimbSpeedCut (retail values while the
+    // switch block is not published).
+    const movement_tick_arithmetic::HeliPitchTuning tuning={
+        heliSwitch(OpenBF2AiBotHeliSettings::kMaxSpeed, bot, maxSpeed),
+        heliSwitch(OpenBF2AiBotHeliSettings::kClimbSpeedCut, bot, altitudeFactorTweak),maxSpeedDiff,
         maxAcceleration,maxAccelerationDiff,maxDiff,maxInput};
     const float pitchInput=movement_tick_arithmetic::heliPitch(distance,altitudeFactor,forwardSpeed,
         forwardAcceleration,transform.m[9],localRotation.x,tuning);
@@ -415,7 +517,11 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
         return low > value ? low : (value > high ? high : value);
     };
     const float distanceFactor = distance / 50.0f < 1.0f ? distance / 50.0f : 1.0f;
-    const float desiredSpeed = distanceFactor * ((1.0f - altitudeFactor * altitudeFactorTweak) * maxSpeed);
+    // [CHOSEN, not recovered] Personal mod: heliClimbSpeedCut / heliMaxSpeed (retail: the statics
+    // altitudeFactorTweak 0.9 and maxSpeed 35, used while the switch block is not published).
+    const float climbSpeedCut = heliSwitch(OpenBF2AiBotHeliSettings::kClimbSpeedCut, bot, altitudeFactorTweak);
+    const float cruiseSpeed = heliSwitch(OpenBF2AiBotHeliSettings::kMaxSpeed, bot, maxSpeed);
+    const float desiredSpeed = distanceFactor * ((1.0f - altitudeFactor * climbSpeedCut) * cruiseSpeed);
     const float speedFactor = clamp((desiredSpeed - forwardSpeed) / maxSpeedDiff, -1.0f, 1.0f);
     const float accelerationFactor = clamp((speedFactor * maxAcceleration - forwardAcceleration) / maxAccelerationDiff, -0.1f, 1.0f);
     const float pitchDifference = clamp(accelerationFactor * -0.4f - transform.m[9], -1.0f, 1.0f);
@@ -674,7 +780,9 @@ int HeliControl::aimAtDirection(Bot* bot, const Vec3& direction, float, float cl
                                  forward.y * 150.0f + transformation.m[13],
                                  forward.z * 150.0f + transformation.m[14]};
 #endif
+            g_heliLogAiming = true;     // [CHOSEN, not recovered] heliSortie aimSec (log only)
             moveToPoint(bot, target, clearance, acceleration);
+            g_heliLogAiming = false;
         }
         else
         {

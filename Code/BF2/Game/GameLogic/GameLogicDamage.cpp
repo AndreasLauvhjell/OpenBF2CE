@@ -31,6 +31,9 @@
 #include "Player.h"                                       // dice::hfe::getPlayer; the +0x264 stamp
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
+#if DEDICATED
+#include "../Main/OpenBF2AiPlaneSortieLog.h"              // [CHOSEN, not recovered] personal mod: bot jet sortie log
+#endif
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
 
 namespace dice {
@@ -445,6 +448,11 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             python::PyRef args = python::buildArgs(owner, attacker);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(24), args.get());
         }
+#if DEDICATED
+        // [CHOSEN, not recovered] Personal mod: bot jet sortie log. Read-only; runs before the seat
+        // players' KilledBy events below. A disallowed team kill skips every non-man-down victim.
+        openbf2PlaneSortieVehicleDied(owner, attacker, sourceObject, weapon, material, victims, !(teamKill && !canTK));
+#endif
     }
 
     // the kills

@@ -14,6 +14,14 @@
 
 #include "ControlFunctions.h"
 #include "VehicleControlInline.h"
+#include "OpenBF2AiBotPlaneLookup.h"
+// [CHOSEN, not recovered] personal mod: sortie log reads (behaviour, target, weapon)
+#include "../AIBotBehaviour/BotBehaviour.h"
+#include "../Main/BotBehaviourManager.h"
+#include "../AIKnowledge/IPIArmament.h"
+#include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/WeaponInfoManager.h"
+#include <string>
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
@@ -22,6 +30,8 @@
 #include "../AIPathFinding/AerialHeightMap/AerialHeightMap.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
+#include "../../../AIInterface/BFKnowledge/BFTimer.h"   // [CHOSEN, not recovered] break-off clock
+#include <cstdio>
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
 #include <cmath>
@@ -74,6 +84,21 @@ Mat4 planeIdentity()
     matrix.m[0] = matrix.m[5] = matrix.m[10] = matrix.m[15] = 1.0f;
     return matrix;
 }
+
+// [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.plane* flight switches, sortie log);
+// defined above towardsDirection.
+float planeFlightSwitch(int kind, Bot* bot);
+float clampedProbeAltitude(Information* equipment, const Vec3& direction);
+OpenBF2AiPlaneSortieStats::Entry* noteSortieControl(Bot* bot, Information* equipment,
+                                                    io::PlayerInput* input, bool aiming);
+void planeBreakOff(Bot* bot, Information* equipment, IPIMobile* mobile, const Mat4& transformation,
+                   float heightError, float clearance, Vec3& direction);
+bool towardsDirectionLevelled(const Vec3& wanted, float, io::PlayerInput* input,
+                              const Mat4& transformation, float heightError, float clearance,
+                              bool takingOff, const Vec3&, const Vec3&, const Vec3&,
+                              IPIMobile* mobile, IPIControlInfo* controls, float throttle,
+                              float speed, bool aiming, float levelOnPullUp,
+                              OpenBF2AiPlaneSortieStats::Entry* log);
 
 float planeMappedInput(io::PlayerInput* input, io::PlayerInputMap control)
 {
@@ -169,12 +194,17 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
         prediction.z *= inverse;
     }
 #endif
+    // [CHOSEN, not recovered] planeLookAheadTime T > 0: the terrain probe is speed * T long instead of
+    // vanilla's 100 m, and the steep test (-0.5 * length) and the horizontal probe scale with it.
+    const float lookAheadTime = planeFlightSwitch(OpenBF2AiBotPlaneSettings::kLookAheadTime, bot);
+    const float probeLength = lookAheadTime > 0.0f ? speed * lookAheadTime : 100.0f;
+    const float steepLimit = lookAheadTime > 0.0f ? probeLength * -0.5f : -50.0f;
 #if DEDICATED && !defined(_MSC_VER)
-    prediction={store(wide(prediction.x)*wide(100)),store(wide(prediction.y)*wide(100)),store(wide(100)*wide(prediction.z))};
+    prediction={store(wide(prediction.x)*wide(probeLength)),store(wide(prediction.y)*wide(probeLength)),store(wide(probeLength)*wide(prediction.z))};
 #else
-    prediction.x *= 100.0f;
-    prediction.y *= 100.0f;
-    prediction.z *= 100.0f;
+    prediction.x *= probeLength;
+    prediction.y *= probeLength;
+    prediction.z *= probeLength;
 #endif
     const bool takingOff = !bot->isAirBorn();
 #if DEDICATED && !defined(_MSC_VER)
@@ -183,27 +213,45 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
     if (takingOff && equipment->getAltitude() > 50.0f && speed / mobile->getMaxSpeed() > 0.5f)
 #endif
         bot->event_airborn();
+    // [CHOSEN, not recovered] sortie log (read-only, no steering effect)
+    OpenBF2AiPlaneSortieStats::Entry* const sortieLog = noteSortieControl(bot, equipment, input, false);
+    // [CHOSEN, not recovered] planeLookAheadTime T > 0 only: the probe samples are clamped to the
+    // AerialHeightMap grid (clampedProbeAltitude), so the longer probe cannot read height 0 or the
+    // neighbouring row outside the grid. T = 0 keeps vanilla's unclamped Information::getAltitude.
+    const bool clampProbe = lookAheadTime > 0.0f;
 #if DEDICATED && !defined(_MSC_VER)
-    float altitude=store(equipment->getAltitude(prediction)); // ELF 002CDCD0
+    float altitude;
+    if (clampProbe)
+        altitude = clampedProbeAltitude(equipment, prediction);
+    else
+        altitude=store(equipment->getAltitude(prediction)); // ELF 002CDCD0
 #else
-    float altitude = equipment->getAltitude(prediction);
+    float altitude = clampProbe ? clampedProbeAltitude(equipment, prediction) : equipment->getAltitude(prediction);
 #endif
-    if (prediction.y < -50.0f)
+    if (prediction.y < steepLimit)
     {
         Vec3 horizontal = {velocity.x, 0.0f, velocity.z};
 #if DEDICATED && !defined(_MSC_VER)
         tick_arithmetic::normal3(horizontal);
-        horizontal={store(wide(horizontal.x)*wide(100)),store(wide(horizontal.y)*wide(100)),store(wide(100)*wide(horizontal.z))};
+        horizontal={store(wide(horizontal.x)*wide(probeLength)),store(wide(horizontal.y)*wide(probeLength)),store(wide(probeLength)*wide(horizontal.z))};
 #else
         vehiclecontrol::normalizeVec3(horizontal);
-        horizontal.x *= 100.0f;
-        horizontal.y *= 100.0f;
-        horizontal.z *= 100.0f;
+        horizontal.x *= probeLength;
+        horizontal.y *= probeLength;
+        horizontal.z *= probeLength;
 #endif
 #if DEDICATED && !defined(_MSC_VER)
-        altitude = plane_arithmetic::sampledAltitude(altitude, equipment->getAltitude(horizontal));
+        if (clampProbe)
+        {
+            const float clampedAltitude = clampedProbeAltitude(equipment, horizontal);
+            if (!(clampedAltitude > altitude))
+                altitude = clampedAltitude;
+        }
+        else
+            altitude = plane_arithmetic::sampledAltitude(altitude, equipment->getAltitude(horizontal));
 #else
-        const float horizontalAltitude = equipment->getAltitude(horizontal);
+        const float horizontalAltitude = clampProbe ? clampedProbeAltitude(equipment, horizontal)
+                                                    : equipment->getAltitude(horizontal);
         if (!(horizontalAltitude > altitude))     // 0x2CDDEA..0x2CDDF4: unordered keeps the sample
             altitude = horizontalAltitude;
 #endif
@@ -286,9 +334,11 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
         if (reverse)
         { direction.x = -direction.x; direction.z = -direction.z; }
     }
-    return towardsDirection(direction, distance, input, transformation, heightError, clearance,
+    // [CHOSEN, not recovered] towardsDirection with the side's planeLevelOnPullUp (0 = vanilla).
+    return towardsDirectionLevelled(direction, distance, input, transformation, heightError, clearance,
                              false, previousForward, previousRight, previousUp, mobile, controls,
-                             1.0f, speed, false);
+                             1.0f, speed, false,
+                             planeFlightSwitch(OpenBF2AiBotPlaneSettings::kLevelOnPullUp, bot), sortieLog);
 }
 
 // ELF 0x2CE3C0
@@ -347,18 +397,392 @@ bool PlaneControl::aimAtDirection(Bot* bot, Information* equipment, const Vec3& 
 #endif
             bot->event_airborn();
     }
+    // [CHOSEN, not recovered] sortie log (read-only, no steering effect)
+    OpenBF2AiPlaneSortieStats::Entry* const sortieLog = noteSortieControl(bot, equipment, input, true);
+    // [CHOSEN, not recovered] planeBreakOffTime / planeBreakOffDist: an air attack run turns away
+    // before it reaches its target (0 = vanilla).
+    if (!takingOff)
+        planeBreakOff(bot, equipment, mobile, transformation, heightError, clearance, direction);
     const Mat4& current = equipment->getTransformation();
-    return towardsDirection(direction, distance, input, current, heightError, clearance, takingOff,
+    // [CHOSEN, not recovered] towardsDirection with the side's planeLevelOnPullUp (0 = vanilla).
+    return towardsDirectionLevelled(direction, distance, input, current, heightError, clearance, takingOff,
                              previousForward, previousRight, previousUp, mobile, controls,
-                             throttle, speed, true);
+                             throttle, speed, true,
+                             planeFlightSwitch(OpenBF2AiBotPlaneSettings::kLevelOnPullUp, bot), sortieLog);
 }
 
 // ELF 0x2CE6D0
-bool PlaneControl::towardsDirection(const Vec3& wanted, float, io::PlayerInput* input,
+bool PlaneControl::towardsDirection(const Vec3& wanted, float distance, io::PlayerInput* input,
                                     const Mat4& transformation, float heightError, float clearance,
-                                    bool takingOff, const Vec3&, const Vec3&, const Vec3&,
+                                    bool takingOff, const Vec3& previousForward,
+                                    const Vec3& previousRight, const Vec3& previousUp,
                                     IPIMobile* mobile, IPIControlInfo* controls, float throttle,
                                     float speed, bool aiming)
+{
+    // [CHOSEN, not recovered] The recovered body lives in towardsDirectionLevelled; 0 = vanilla.
+    return towardsDirectionLevelled(wanted, distance, input, transformation, heightError, clearance,
+                                    takingOff, previousForward, previousRight, previousUp, mobile,
+                                    controls, throttle, speed, aiming, 0.0f, 0);
+}
+
+namespace {
+// [CHOSEN, not recovered] Personal mod: one bot jet flight switch for the bot's side
+// (OpenBF2AiBotPlaneSettings; 0 = vanilla while the server has not published the block).
+float planeFlightSwitch(int kind, Bot* bot)
+{
+    return openbf2plane::effective(kind, bot->getSide());
+}
+
+// [CHOSEN, not recovered] Personal mod: the AerialHeightMap ground height under `position`, or
+// noAgl() for a level without a cached grid or a position outside it (getGroundHeight has no bounds
+// check).
+float sortieGridHeight(const Vec3& position)
+{
+    const AerialHeightMap* const grid = AerialHeightMap::m_instance;
+    if (!grid || !grid->m_heights)
+        return OpenBF2AiPlaneSortieStats::noAgl();
+    const float cellX = (position.x - grid->m_origin.x) / grid->m_cellSize;
+    const float cellZ = (position.z - grid->m_origin.y) / grid->m_cellSize;
+    if (!(cellX >= 0.0f && cellZ >= 0.0f && cellX < static_cast<float>(grid->m_width)
+          && cellZ < static_cast<float>(grid->m_height)))
+        return OpenBF2AiPlaneSortieStats::noAgl();
+    return AerialHeightMap::m_instance->getGroundHeight(position);
+}
+
+// [CHOSEN, not recovered] Personal mod (planeLookAheadTime > 0 only): InformationReal::getAltitude's
+// probe walk (the start, then every tenth of `direction` after skipping the first tenth; the lowest
+// height above the AerialHeightMap ground), with each sample's x/z clamped to the grid inset by half a
+// cell, so a sample past the map edge reads the edge cell instead of height 0 or the neighbouring row.
+// Without a cached grid it is the unclamped Information::getAltitude.
+float clampedProbeAltitude(Information* equipment, const Vec3& direction)
+{
+    AerialHeightMap* const grid = AerialHeightMap::m_instance;
+    if (!grid || !grid->m_heights || grid->m_width <= 0 || grid->m_height <= 0)
+#if DEDICATED && !defined(_MSC_VER)
+        return bf2x87::store(equipment->getAltitude(direction));
+#else
+        return equipment->getAltitude(direction);
+#endif
+    const float half = grid->m_cellSize * 0.5f;
+    const float minX = grid->m_origin.x + half;
+    const float minZ = grid->m_origin.y + half;
+    const float maxX = grid->m_origin.x + static_cast<float>(grid->m_width) * grid->m_cellSize - half;
+    const float maxZ = grid->m_origin.y + static_cast<float>(grid->m_height) * grid->m_cellSize - half;
+    struct Sampler
+    {
+        AerialHeightMap* grid;
+        float minX, minZ, maxX, maxZ;
+        float altitude(const Vec3& probe) const
+        {
+            Vec3 clamped = probe;
+            if (!(clamped.x >= minX)) clamped.x = minX;   // NaN reads the min edge
+            if (!(clamped.x <= maxX)) clamped.x = maxX;
+            if (!(clamped.z >= minZ)) clamped.z = minZ;
+            if (!(clamped.z <= maxZ)) clamped.z = maxZ;
+            return grid->getAltitude(clamped);
+        }
+    };
+    const Sampler sampler = {grid, minX, minZ, maxX, maxZ};
+
+    const float length = static_cast<float>(std::sqrt(
+        static_cast<double>(direction.x) * direction.x +
+        static_cast<double>(direction.y) * direction.y +
+        static_cast<double>(direction.z) * direction.z));
+    Vec3 probe = equipment->getPosition();
+    float lowest = sampler.altitude(probe);
+    const float stepX = static_cast<float>(direction.x * 0.1);
+    const float stepY = static_cast<float>(direction.y * 0.1);
+    const float stepZ = static_cast<float>(direction.z * 0.1);
+    const double stepLength = length * 0.1;
+    const float step = static_cast<float>(stepLength);
+    float travelled = step;
+    probe.x = static_cast<float>(static_cast<double>(stepX) + probe.x);
+    probe.y = static_cast<float>(static_cast<double>(stepY) + probe.y);
+    probe.z = static_cast<float>(static_cast<double>(stepZ) + probe.z);
+    if (stepLength < length)
+    {
+        double next;
+        do
+        {
+            probe.x = static_cast<float>(static_cast<double>(stepX) + probe.x);
+            probe.y = static_cast<float>(static_cast<double>(stepY) + probe.y);
+            probe.z = static_cast<float>(static_cast<double>(stepZ) + probe.z);
+            const float altitude = sampler.altitude(probe);
+            if (lowest >= altitude)
+                lowest = altitude;
+            next = static_cast<double>(travelled) + step;
+            travelled = static_cast<float>(next);
+        }
+        while (next < length);
+    }
+    return lowest;
+}
+
+// [CHOSEN, not recovered] Personal mod: the firing target's kind for the sortie log.
+const char* sortieTargetKind(Bot* bot)
+{
+    const unsigned int handle = bot->getFiringTarget();
+    if (handle == 0xFFFFFFFFu || !informationManager)
+        return "none";
+    const Information* const target = informationManager->getInformation(handle);
+    if (!target)
+        return "none";
+    return target->isOfType(ITAir) || target->isOfType(ITHelicopter) ? "air" : "ground";
+}
+
+// [CHOSEN, not recovered] Personal mod: one control tick of a bot jet for the server's sortie log
+// (OpenBF2AiPlaneSortieStats). Read-only for the bot: it reads the bot's behaviour, firing target,
+// position and fire input and writes only the log block. Returns the bot's entry for the control
+// values written by towardsDirectionLevelled, or null outside the dedicated server or with no open
+// sortie. `aiming` is true for aimAtDirection (PlaneAimAt), false for towardsPoint (PlaneMoveTo and
+// PlaneMoveToObject). The name lookups run only when the behaviour or the plan changes.
+OpenBF2AiPlaneSortieStats::Entry* noteSortieControl(Bot* bot, Information* equipment,
+                                                    io::PlayerInput* input, bool aiming)
+{
+    typedef OpenBF2AiPlaneSortieStats Stats;
+    Stats* const stats = openbf2plane::sortieStats();
+    if (!stats)
+        return 0;
+    const int id = bot->getPlayerId();
+    if (id < 0 || id >= Stats::kMaxPlayers)
+        return 0;
+    Stats::Entry& entry = stats->players[id];
+    if (entry.sortieId == 0)
+        return 0;
+
+    const double now = stats->clock;
+    const double gap = now - entry.controlTime;
+    const float dt = entry.controlTime > 0.0 && gap > 0.0 && gap <= Stats::controlGap() ? static_cast<float>(gap)
+                                                                                      : 0.0f;
+    entry.controlTime = now;
+    entry.controlDt = dt;
+    if (entry.vehicle[0] == '-')
+        Stats::copy(entry.vehicle, equipment->getName().c_str());
+
+    const Vec3& position = equipment->getPosition();
+    const IAITerrain* const ground = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    const float agl = ground ? position.y - ground->getTerrainAltitude(position.x, position.z) : 0.0f;
+    const bool airborne = bot->isAirBorn();
+    entry.lastAgl = agl;
+    entry.airborne = airborne;
+    entry.ahm = sortieGridHeight(position);
+    if (airborne && ground && agl < entry.minAgl)
+        entry.minAgl = agl;
+
+    // the AI's own behaviour name (BotMain::getActiveBehaviour, BotBehaviourManager::getBehaviourName)
+    const BotBehaviour* const active = static_cast<BotMain*>(bot)->getActiveBehaviour();
+    const int behaviourId = active ? active->getIndex() : -1;
+    if (behaviourId + 1 != entry.behaviourIdPlus1)
+    {
+        entry.behaviourIdPlus1 = behaviourId + 1;
+        std::string name("-");
+        if (active && BotBehaviourManager::m_instance)
+            name = BotBehaviourManager::m_instance->getBehaviourName(behaviourId);
+        entry.behaviourKind = name == "Fire" ? 1 : (name == "Idle" ? 2 : 0);
+        Stats::copy(entry.behaviour, name.empty() ? "-" : name.c_str());
+    }
+    if (airborne && entry.behaviourKind == 1)
+        entry.attackSec += dt;
+    else if (airborne && entry.behaviourKind == 2)
+        entry.idleSec += dt;
+    if (entry.plan[0] != (aiming ? 'a' : 'm'))
+        Stats::copy(entry.plan, aiming ? "aimAt" : "moveTo");
+    Stats::copy(entry.target, sortieTargetKind(bot));
+
+    // the attack pass: a run of aimAtDirection ticks
+    const int team = bot->getSide();
+    if (aiming)
+    {
+        if (entry.passOpen && now - entry.passLastAim > Stats::passGap())
+            stats->endPass(id, team, "timeout", "timeout");
+        if (!entry.passOpen)
+        {
+            ++entry.passes;
+            entry.passOpen = true;
+            entry.passPulledUp = false;
+            entry.passReleased = false;
+            entry.passStart = now;
+            entry.passStartAgl = agl;
+            Stats::copy(entry.passTarget, entry.target);
+        }
+        entry.passLastAim = now;
+        if (entry.altitudeHigh)
+            entry.passPulledUp = true;
+        if (!entry.passReleased && planeMappedInput(input, io::PIFire) > 0.0f)
+        {
+            entry.passReleased = true;
+            entry.passReleaseTime = now;
+            entry.passReleaseAgl = agl;
+            Stats::copy(entry.passWeapon, "-");
+            if (IPIArmament* const armament = equipment->getArmament())
+                if (WeaponInfoManager::m_instance)
+                    if (const WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(
+                            armament->getWeapon(armament->getActiveWeapon())))
+                        Stats::copy(entry.passWeapon, weapon->getName().c_str());
+        }
+    }
+    else if (entry.passOpen)
+        stats->endPass(id, team, "abort", entry.passPulledUp ? "pullUp" : "moveTo");
+    return &entry;
+}
+
+// [CHOSEN, not recovered] Personal mod: one bot's break-off state, indexed by player id (AIDLL-local;
+// not part of the shared sortie block).
+struct PlaneBreakOffState
+{
+    bool active;                // the bot is flying a break-off
+    unsigned int target;        // the firing target it broke off from
+    double lastTime;            // game time of the last aim tick that looked at this state, 0 = none
+    double until;               // game time at which the break-off ends at the latest
+    double openingSince;        // game time since which the distance has been growing, 0 = closing
+};
+
+enum { kBreakOffPlayers = 256 };
+
+/// A distance growing for this long (seconds) ends the break-off.
+const double kBreakOffOpening = 0.5;
+
+/// An aim tick after a gap longer than this (seconds) starts with no break-off.
+const double kBreakOffGap = 1.0;
+
+PlaneBreakOffState g_planeBreakOff[kBreakOffPlayers];
+
+// [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.planeBreakOffTime / Dist / Hold): replaces the
+// attack steering `direction` of aimAtDirection while the bot breaks off from an air target.
+// The firing target (Bot::getFiringTarget, which BBFire3d::initializeGenerator sets to the same handle
+// the attack plan aims at) must be a jet or a helicopter (ITAir / ITHelicopter, as the sortie log's
+// tgt=air). The bot breaks off when the two are closing and the distance is below
+// max(planeBreakOffDist, closingSpeed * planeBreakOffTime). While it lasts the bot steers along its own
+// forward with the line-of-sight component removed, plus half a unit up; when it is already pulling up
+// from low altitude (the altitude factor of towardsDirection is above 0) along forward plus up. It ends
+// after planeBreakOffHold seconds or once the distance has grown for kBreakOffOpening seconds, and the
+// attack run resumes on the same target. With both trigger switches 0 nothing is read or changed.
+void planeBreakOff(Bot* bot, Information* equipment, IPIMobile* mobile, const Mat4& transformation,
+                   float heightError, float clearance, Vec3& direction)
+{
+    const int side = bot->getSide();
+    const float triggerTime = openbf2plane::effective(OpenBF2AiBotPlaneSettings::kBreakOffTime, side);
+    const float triggerDistance = openbf2plane::effective(OpenBF2AiBotPlaneSettings::kBreakOffDist, side);
+    if (!(triggerTime > 0.0f) && !(triggerDistance > 0.0f))
+        return;
+    const int id = bot->getPlayerId();
+    if (id < 0 || id >= kBreakOffPlayers || !informationManager || !CommonSingletonServer::m_iBFTimer)
+        return;
+    PlaneBreakOffState& state = g_planeBreakOff[id];
+    const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    const unsigned int handle = bot->getFiringTarget();
+    if (state.lastTime <= 0.0 || now - state.lastTime > kBreakOffGap || now < state.lastTime
+        || handle != state.target)
+        state.active = false;
+    state.lastTime = now;
+    state.target = handle;
+
+    Information* const target = handle != 0xFFFFFFFFu ? informationManager->getInformation(handle) : 0;
+    const bool helicopter = target && target->isOfType(ITHelicopter);
+    if (!target || !(helicopter || target->isOfType(ITAir)))
+    {
+        state.active = false;
+        return;
+    }
+
+    const Vec3& own = equipment->getPosition();
+    const Vec3& other = target->getPosition();
+    Vec3 sight = {other.x - own.x, other.y - own.y, other.z - own.z};
+    const float distance = std::sqrt(dotPlane(sight, sight));
+    if (!(distance > 0.001f))
+        return;
+    const float inverse = 1.0f / distance;
+    sight.x *= inverse;
+    sight.y *= inverse;
+    sight.z *= inverse;
+    const Vec3& ownVelocity = mobile->getSpeed();
+    Vec3 relative = {-ownVelocity.x, -ownVelocity.y, -ownVelocity.z};
+    if (IPIMobile* const targetMobile = target->getMobile())
+    {
+        const Vec3& targetVelocity = targetMobile->getSpeed();
+        relative.x += targetVelocity.x;
+        relative.y += targetVelocity.y;
+        relative.z += targetVelocity.z;
+    }
+    const float closing = -dotPlane(relative, sight);   // -d(distance)/dt
+
+    // the same test as towardsDirection's altitude factor > 0 (heightError / (clearance - 10) > 0)
+    const float ratio = heightError / (clearance - 10.0f);
+    const bool low = ratio > 0.0f;
+
+    if (state.active)
+    {
+        if (closing < 0.0f)
+        {
+            if (state.openingSince <= 0.0)
+                state.openingSince = now;
+        }
+        else
+            state.openingSince = 0.0;
+        if (now >= state.until || (state.openingSince > 0.0 && now - state.openingSince >= kBreakOffOpening))
+            state.active = false;
+    }
+    else if (closing > 0.0f)
+    {
+        const float timed = closing * triggerTime;
+        const float limit = triggerDistance > timed ? triggerDistance : timed;
+        if (distance < limit)
+        {
+            const float hold = openbf2plane::effective(OpenBF2AiBotPlaneSettings::kBreakOffHold, side);
+            state.active = true;
+            state.until = now + (hold > 0.0f ? hold : 0.0f);
+            state.openingSince = 0.0;
+
+            OpenBF2AiPlaneSortieStats* const stats = openbf2plane::sortieStats();
+            if (stats)
+            {
+                stats->endPass(id, side, "breakOff", "breakOff");
+                if (stats->logPlane)
+                {
+                    const IAITerrain* const ground = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+                    const float agl = ground ? own.y - ground->getTerrainAltitude(own.x, own.z) : 0.0f;
+                    std::fprintf(stderr,
+                                 "[AI plane] ev=breakOff t=%.1f p=%d team=%d veh=%s tgt=%s dist=%.0f closing=%.0f "
+                                 "agl=%.0f mode=%s\n",
+                                 stats->clock, id, side, equipment->getName().c_str(), helicopter ? "heli" : "jet",
+                                 distance, closing, agl, low ? "climb" : "side");
+                }
+            }
+        }
+    }
+    if (!state.active)
+        return;
+
+    const Vec3 forward = {transformation.m[8], transformation.m[9], transformation.m[10]};
+    Vec3 away = forward;
+    if (!low)
+    {
+        const float along = dotPlane(forward, sight);
+        away = Vec3{forward.x - sight.x * along, forward.y - sight.y * along, forward.z - sight.z * along};
+        if (!(dotPlane(away, away) > 1.0e-6f))
+        {
+            // flying straight at the target: turn to the level side of the line of sight
+            away = Vec3{-sight.z, 0.0f, sight.x};
+            if (!(dotPlane(away, away) > 1.0e-6f))
+                away = Vec3{1.0f, 0.0f, 0.0f};
+        }
+        vehiclecontrol::normalizeVec3(away);
+        away.y += 0.5f;
+    }
+    else
+        away.y += 1.0f;
+    vehiclecontrol::normalizeVec3(away);
+    direction = away;
+}
+
+// ELF 0x2CE6D0 body. [CHOSEN, not recovered] Moved out of PlaneControl::towardsDirection to take
+// levelOnPullUp (the side's planeLevelOnPullUp; towardsDirection has no bot), applied at the roll input.
+bool towardsDirectionLevelled(const Vec3& wanted, float, io::PlayerInput* input,
+                              const Mat4& transformation, float heightError, float clearance,
+                              bool takingOff, const Vec3&, const Vec3&, const Vec3&,
+                              IPIMobile* mobile, IPIControlInfo* controls, float throttle,
+                              float speed, bool aiming, float levelOnPullUp,
+                              OpenBF2AiPlaneSortieStats::Entry* log)
 {
     static bool useAngle = true; // ELF .data 0x4BDD44; only read at 0x2CF088.
     const Vec3 up = {transformation.m[4], transformation.m[5], transformation.m[6]};
@@ -458,17 +882,22 @@ bool PlaneControl::towardsDirection(const Vec3& wanted, float, io::PlayerInput* 
 std::log10
 (1.0f - pitch * 18.0f), 0.3f, 1.0f);
 #endif
+    bool climbClamped = false;   // [CHOSEN, not recovered] sortie log climbLimitSec only
     if (climbLimit < forward.y)
     {
 #if DEDICATED && !defined(_MSC_VER)
         yaw = wide(store(yaw)); // 002CF6C8: the second conditional yaw spill.
         // ELF 002CF6D3..002CF706: live negation and selection before the pitch store.
         const Real limited = -libLog10f(library_argument_arithmetic::planeClimbLogArgument(forward.y, climbLimit)); // ELF 002CF6D3
+        climbClamped = quietGreater(wide(pitch), limited);   // [CHOSEN, not recovered] sortie log only
         pitch = store(quietGreater(wide(pitch), limited) ? limited : wide(pitch));
 #else
         const float limited = -std::log10(1.0f + (forward.y - climbLimit) * 9.0f);
         if (limited < pitch)
+        {
             pitch = limited;
+            climbClamped = true;
+        }
 #endif
     }
 #if DEDICATED && !defined(_MSC_VER)
@@ -501,9 +930,14 @@ std::log10
 #else
     const float angle = std::asin(clampPlane(yaw, -1.0f, 1.0f));
     const float wantedBank = useAngle ? angle * 3.0f : yaw + yaw;
+    // [CHOSEN, not recovered] planeLevelOnPullUp 1: the clamped wanted bank shrinks with the climb
+    // demand (blend = 1 - altitudeFactor), so a low jet levels its wings and the elevator climbs.
+    float clampedBank = clampPlane(wantedBank, -maxRoll, maxRoll);
+    if (levelOnPullUp == 1.0f)
+        clampedBank *= blend;
     // 0x2CF0F8 then 0x2CF14B: bank + clamped wanted bank first, then the half rotation added.
     const float rollInput = clampPlane(rotation.z, -1.0f, 1.0f) * 0.5f
-                          + (bank + clampPlane(wantedBank, -maxRoll, maxRoll));
+                          + (bank + clampedBank);
     const float roll = planeImpulse(clampPlane(planeLogResponse(clampPlane(rollInput, -1.0f, 1.0f)), -1.0f, 1.0f));
 #endif
     const float turn = planeImpulse(clampPlane(planeLogResponse(clampPlane(yawInput, -1.0f, 1.0f)), -1.0f, 1.0f));
@@ -513,8 +947,24 @@ std::log10
     input->setInput(controls->getDrivePitchControl(), pitchOutput);
     input->setInput(controls->getDriveRollControl(), roll);
     input->setInput(controls->getDriveTurnControl(), turn);
+    // [CHOSEN, not recovered] Personal mod: the values just set, for the server's sortie log only.
+    if (log)
+    {
+        log->wantedBank = clampedBank;
+        log->altitudeFactor = altitudeFactor;
+        log->throttle = throttleOutput;
+        log->stickPitch = pitchOutput;
+        log->stickRoll = roll;
+        const bool high = altitudeFactor > 0.5f;
+        if (high && !log->altitudeHigh)
+            ++log->pullUps;
+        log->altitudeHigh = high;
+        if (climbClamped)
+            log->climbLimitSec += log->controlDt;
+    }
     return true;
 }
+} // namespace
 
 // ELF 0x2CF9F0
 int PlaneControl::roll(float wantedRoll, float, io::PlayerInput* input, const Mat4& transformation,

@@ -133,6 +133,9 @@
 #include <sstream>
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#if DEDICATED
+#include "../Main/OpenBF2AiPlaneSortieLog.h"   // [CHOSEN, not recovered] personal mod: bot jet sortie log
+#endif
 
 namespace dice {
 namespace hfe {
@@ -1958,6 +1961,9 @@ void GameServer::shutdown()
         m_statsManager->release();
 
     m_shutdownComplete = true;
+#if DEDICATED
+    openbf2PlaneSortieLogUninstall();   // [CHOSEN, not recovered] personal mod: bot jet sortie log
+#endif
     eventManager->unregisterEventHandler(ECGameLogic, this);
     eventManager->unregisterEventHandler(ECNetwork, this);
     eventManager->unregisterEventHandler(ECCore, this);
@@ -2012,6 +2018,9 @@ GameServer::GameServer()
     eventManager->registerEventHandler(ECCore, this, 0);
     eventManager->registerEventHandler(ECHud, this, 0);
     eventManager->registerEventHandler(ECGameLogic, this, 0);
+#if DEDICATED
+    openbf2PlaneSortieLogInstall();   // [CHOSEN, not recovered] personal mod: bot jet sortie log
+#endif
 
     (void)new world::StickyProjectileManager;
     m_networkableStats = new io::BasicNetworkStats;
@@ -2564,6 +2573,9 @@ bool GameServer::update(int steps, float dt)
         ClientVoteManager::getInstance()->update(dt);
 #endif
 
+#if DEDICATED
+    openbf2PlaneSortieLogUpdate();   // [CHOSEN, not recovered] personal mod: sortie log clock + 1 Hz samples
+#endif
     VoipServerConnection::GetInstance()->Update(dt);
     clearPlayerActions();
     destroyPlayers();
