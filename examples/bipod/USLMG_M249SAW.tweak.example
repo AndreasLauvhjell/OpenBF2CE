@@ -7,8 +7,8 @@ rem ---BeginComp:DefaultBipodComp ---
 ObjectTemplate.createComponent DefaultBipodComp
 
 rem Where the bipod foot is, seen from the eye (metres). The view pivots around it.
-ObjectTemplate.bipod.pivotDistance 0.5
-ObjectTemplate.bipod.pivotHeight -0.2
+ObjectTemplate.bipod.pivotDistance 0.43
+ObjectTemplate.bipod.pivotHeight -0.31
 ObjectTemplate.bipod.footRadius 0.25
 ObjectTemplate.bipod.maxPitchUp 40
 
