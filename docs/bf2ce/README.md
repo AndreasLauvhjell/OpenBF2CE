@@ -2,7 +2,7 @@
 
 `bf2cebase` is a clean starting point for OpenBF2: kr4uzi's rebuild at `f8cd6928e` plus a fixed set of
 client, server and network improvements. Every improvement can be switched off with a console command, so
-the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` (not in the repository; it ships only inside the ModDB zip made by `tools/make-moddb-zip.ps1`) holds only the OpenBF2 settings
+the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` (not in the repository) holds only the OpenBF2 settings
 files and the retail English text; everything else falls back to `mods/bf2`.
 
 `[CHOSEN, not recovered]` means the behaviour is an OpenBF2 decision, not a recovered retail one. Statements
@@ -36,7 +36,6 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
 [client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
-[ModDB package tool](moddb-package.md) ([tutorial](tutorial-moddb-package.md)).
 [Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md)); mouse and tickrate have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
 [multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).
@@ -70,14 +69,14 @@ The workflow `release-bf2cebase.yml` ran on GitHub on 2026-12-21 and made the pr
 You do not build anything. Two downloads go into your Battlefield 2 folder:
 
 1. The program ZIP from the GitHub release (`bf2cebase-<version>-windows-x64-programs.zip`). It makes `openbf2\client` (BF2.exe, plugin DLLs, `BF2OpenAL.dll`) and `openbf2\server` (`bf2_w64ded.exe`). It has only program files.
-2. The ModDB package (the mod folder `mods\bf2ce-base`, `alsoft.ini` for HRTF, `README-BF2CE.txt`). It is made locally with `tools/make-moddb-zip.ps1`.
+2. The ModDB package (the mod folder `mods\bf2ce-base`, `alsoft.ini` for HRTF, `README-BF2CE.txt`), made by hand.
 
 The client needs the 64-bit `d3dx9_25.dll` in `openbf2\client` (not in the ZIP).
 
 Start the client from the Battlefield 2 folder: `openbf2\client\BF2.exe +modPath mods/bf2ce-base`.
 Start the server: `openbf2\server\bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
 Settings: `mods\bf2ce-base\Settings\openbf2-clientsettings.con` and `openbf2-serversettings.con` (every setting has a comment line).
-Other mods: see [Use BF2CE in another mod](tutorial-moddb-package.md#use-bf2ce-in-another-mod).
+Other mods: see [Use BF2CE in another mod](#use-bf2ce-in-another-mod).
 See the [server tutorial](tutorial-running-a-server.md).
 
 ## Retail compatibility
@@ -105,3 +104,13 @@ server code are 30, 60, 120, 240 and 480.
 - **x64 runtime**: the x64 client and server build; most play tests were made with x86 builds **(unverified)**.
 - **Multithreading on other CPUs**: only measured on one 12-core AMD CPU. Intel P/E cores and X3D are untested.
 - **Three test programs** (`Code/Tests/hud_projection_runtime.cpp`, `quad_drawer_states_runtime.cpp`, `ref2system_runtime.cpp`) do not compile in the quick check; they are not part of the game.
+
+## Use BF2CE in another mod
+
+- Start the programs with `+modPath mods/<your mod>`. They work with any mod folder.
+- Optional: copy `openbf2-clientsettings.con` and `openbf2-serversettings.con` from `mods/bf2ce-base/Settings` (a comment above every setting) into `mods/<your mod>/Settings`. They are loose files, so a server content check does not see them. The client reads its file at start and after each level load (`ClientSettingsFile.cpp:18`). The server reads its file at start (`NetTuning.cpp:525`).
+- Without them the defaults apply: the server runs at 30 Hz with the `retail` network profile. On the client the OpenBF2 features are on (multithreading, finer mouse steps, HUD pointer, blood sync). Raw mouse is off: start the client with `+rawMouse 1`.
+- Tick rate above 30 Hz: set `openbf2.sv.tickRate` in the server file and keep `openbf2.sv.netProfile openbf2`. Only OpenBF2 clients of the same build can join.
+- HRTF is not part of a mod: `alsoft.ini` in the Battlefield 2 folder and `BF2OpenAL.dll` in `openbf2\client` (comes with the release).
+- Nothing else in the mod is needed for these features. **Not verified:** that the HUD and font changes of `bf2ce-base` need nothing from its mod folder.
+- Do not change anything in `mods/bf2` if you want to join normal servers.

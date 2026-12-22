@@ -19,11 +19,10 @@ Every feature has a page and a tutorial. Start with the [BF2CE overview](docs/bf
 | OpenAL Soft and HRTF | [OpenAL Soft and HRTF](docs/bf2ce/openal-soft-hrtf.md) | [tutorial](docs/bf2ce/tutorial-hrtf.md) |
 | Prone get-up fix | [prone get-up](docs/bf2ce/prone-get-up.md) | [tutorial](docs/bf2ce/tutorial-prone-get-up.md) |
 | Client settings file | [client settings file](docs/bf2ce/client-settings-file.md) | [tutorial](docs/bf2ce/tutorial-client-settings-file.md) |
-| ModDB package tool | [ModDB package](docs/bf2ce/moddb-package.md) | [tutorial](docs/bf2ce/tutorial-moddb-package.md) |
 
 General tutorials: [settings files](docs/bf2ce/tutorial-settings-files.md), [running a server](docs/bf2ce/tutorial-running-a-server.md).
 
-Use it in another mod: [Use BF2CE in another mod](docs/bf2ce/tutorial-moddb-package.md#use-bf2ce-in-another-mod).
+Use it in another mod: [Use BF2CE in another mod](docs/bf2ce/README.md#use-bf2ce-in-another-mod).
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
