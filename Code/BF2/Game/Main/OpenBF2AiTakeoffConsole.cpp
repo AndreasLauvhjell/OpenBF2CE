@@ -40,6 +40,7 @@ Settings makeDefaults()
         5.0f,     // kBoostDelay: seconds (only used when kBoostTime > 0)
         10.0f,    // kBoostTime: seconds of afterburner during the take-off (0 = none)
         0.0f,     // kHeightRef: height above the aerial grid (vanilla reference)
+        0.0f,     // kLog: [AI takeoff] lines off
     };
     Settings s;
     for (int kind = 0; kind < Settings::kKindCount; ++kind)
@@ -177,6 +178,13 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTakeoffHeightRef.t1", float, true,
                               TakeoffSetter(Settings::kHeightRef, 1), "openbf2.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTakeoffHeightRef.t2", float, true, takeoffGet(Settings::kHeightRef, 2),
                               TakeoffSetter(Settings::kHeightRef, 2), "openbf2.console")
+// 1 = write the [AI takeoff] log lines to stderr for the side (logging only, no behaviour change).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTakeoffLog", float, true, takeoffGet(Settings::kLog, 0),
+                              TakeoffSetter(Settings::kLog, 0), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTakeoffLog.t1", float, true, takeoffGet(Settings::kLog, 1),
+                              TakeoffSetter(Settings::kLog, 1), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.bot.planeTakeoffLog.t2", float, true, takeoffGet(Settings::kLog, 2),
+                              TakeoffSetter(Settings::kLog, 2), "openbf2.console")
 
 } // namespace hfe
 } // namespace dice

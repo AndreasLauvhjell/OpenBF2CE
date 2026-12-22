@@ -1,3 +1,15 @@
+## Bot jet take-off phase (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bot pilots push the stick fully forward on the runway below about 14.5 m/s, because the speed-based climb limit is negative there, and steer with a minimum rudder kick that makes them drift. With this branch a bot jet follows a take-off phase while it is not airborne: it holds a straight roll, rotates at a set fraction of its top speed, climbs at a set nose angle and can use the afterburner for a few seconds. Above a set height the normal AI takes over. It is server-only AI and changes no network protocol. Every switch defaults to vanilla, and the values are [CHOSEN, not recovered]. The branch was not compiled and is untested in game on this base.
+
+### How to use it
+
+Set `openbf2.sv.ai.bot.planeTakeoff 1` on the dedicated server (or `.t1` / `.t2` for one team). Tune `planeTakeoffRotateSpeed` (0.3), `planeTakeoffClimbAngle` (30 degrees), `planeTakeoffHeight` (100 m) and `planeTakeoffBoostTime` (10 s; 0 = no afterburner). `openbf2.sv.ai.bot.planeTakeoffLog 1` writes `[AI takeoff]` lines to stderr.
+
+Requires: nothing (it uses the plane sortie statistics of the plane-flight work only when those headers exist). Overlaps with other bot branches: `PlaneControl.cpp` with bot-driving, bot-heli and plane-flight, `syntaxcheck.cmd` with all other bot branches. The full guide is [docs/bot-plane-takeoff-tutorial.md](docs/bot-plane-takeoff-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

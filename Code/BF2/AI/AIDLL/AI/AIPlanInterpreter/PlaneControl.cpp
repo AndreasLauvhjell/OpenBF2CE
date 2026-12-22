@@ -1,6 +1,8 @@
 // Fixed-wing flight and attitude controls, recovered from libaidll.so.
 
 // static init: ELF 0x2D0700 (__tcf_0 0x2D0760, _GLOBAL__I 0x2D0790): <iostream>'s Init object only.
+#include <cstdarg>
+#include <cstdio>
 #include <iostream>
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 
@@ -148,6 +150,22 @@ const OpenBF2AiTakeoffSettings* takeoffSettings()
     return cached;
 }
 
+/// [AI takeoff] log line, written only while planeTakeoffLog is non-zero for the global value or a team.
+void takeoffLogf(const char* format, ...)
+{
+    const OpenBF2AiTakeoffSettings* const settings = takeoffSettings();
+    if (!settings)
+        return;
+    typedef OpenBF2AiTakeoffSettings Settings;
+    if (settings->values[Settings::kLog][0] == 0.0f && settings->values[Settings::kLog][1] <= 0.0f &&
+        settings->values[Settings::kLog][2] <= 0.0f)
+        return;
+    va_list args;
+    va_start(args, format);
+    std::vfprintf(stderr, format, args);
+    va_end(args);
+}
+
 /// Per-bot take-off record, only for the [AI takeoff] log lines.
 struct TakeoffTrace
 {
@@ -237,7 +255,7 @@ double takeoffClock()
 /// plan; the engine log tells which), timeout (still not airborne after planeTakeoffTimeout).
 void writeTakeoffEnd(const TakeoffTrace& trace, const char* outcome, double endTime, double gameTime)
 {
-    std::fprintf(stderr,
+    takeoffLogf(
                  "[AI takeoff] ev=end t=%.1f p=%d id=%u sortie=%d team=%d veh=%s outcome=%s dt=%.1f alt=%.0f y=%.0f climb=%.0f speed=%.1f rotated=%d maxDrift=%.1f boost=%.1f last=%d since=%llx\n",
                  gameTime, trace.player, trace.id, trace.sortie, trace.team, trace.vehicle.c_str(), outcome, endTime - trace.startTime,
                  trace.lastAltitude,
@@ -372,7 +390,7 @@ bool takeoffControl(Bot* bot, Information* equipment, io::PlayerInput* input,
         fresh.statementsSince = 0;
         fresh.lastStatement = -1;
         takeoffTraces()[bot] = fresh;
-        std::fprintf(stderr,
+        takeoffLogf(
                      "[AI takeoff] ev=start t=%.1f p=%d id=%u sortie=%d team=%d veh=%s pos=%.0f,%.0f,%.0f heading=%.0f grid=%.0f alt=%.0f "
                      "speed=%.1f max=%.1f teamTakeoffs=%d nearest=%.0f\n",
                      fresh.lastGameTime, fresh.player, fresh.id, fresh.sortie, side, vehicle.c_str(), position.x, position.y, position.z,
@@ -451,7 +469,7 @@ bool takeoffControl(Bot* bot, Information* equipment, io::PlayerInput* input,
         if (!trace.rotated)
         {
             trace.rotated = true;
-            std::fprintf(stderr, "[AI takeoff] ev=rotate t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f speed=%.1f max=%.1f drift=%.1f\n",
+            takeoffLogf("[AI takeoff] ev=rotate t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f speed=%.1f max=%.1f drift=%.1f\n",
                          trace.lastGameTime, trace.player, trace.id, trace.sortie, side, vehicle.c_str(), now - trace.startTime, speed,
                          maxSpeed, drift);
         }
@@ -482,14 +500,14 @@ bool takeoffControl(Bot* bot, Information* equipment, io::PlayerInput* input,
         if (!trace.timedOut)
             writeTakeoffEnd(trace, "airborne", now, trace.lastGameTime);
         else
-            std::fprintf(stderr, "[AI takeoff] ev=late-airborne t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f alt=%.0f speed=%.1f\n",
+            takeoffLogf("[AI takeoff] ev=late-airborne t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f alt=%.0f speed=%.1f\n",
                          trace.lastGameTime, trace.player, trace.id, trace.sortie, side, vehicle.c_str(), now - trace.startTime, altitude,
                          speed);
         // State at the hand-over to the normal AI. agl = height above the terrain (heightmap) under the
         // jet; alt = height above the AI aerial grid (the planeTakeoffHeight reference).
         IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
         const float agl = terrain ? position.y - terrain->getHeight(position.x, position.z) : -1.0f;
-        std::fprintf(stderr,
+        takeoffLogf(
                      "[AI takeoff] ev=handover t=%.1f p=%d id=%u sortie=%d team=%d veh=%s dt=%.1f alt=%.0f agl=%.0f y=%.0f climb=%.0f "
                      "speed=%.1f vs=%.1f nose=%.1f bank=%.1f boost=%.1f\n",
                      trace.lastGameTime, trace.player, trace.id, trace.sortie, side, vehicle.c_str(), now - trace.startTime, altitude, agl,

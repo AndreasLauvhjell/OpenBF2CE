@@ -33,6 +33,7 @@ struct OpenBF2AiTakeoffSettings
         kBoostDelay,      // planeTakeoffBoostDelay: seconds after the first take-off tick before the afterburner starts
         kBoostTime,       // planeTakeoffBoostTime: seconds of afterburner (PISprint) during the take-off; 0 = none
         kHeightRef,       // planeTakeoffHeightRef: 0 = planeTakeoffHeight above the aerial grid, 1 = above the start height
+        kLog,             // planeTakeoffLog: 1 = write the [AI takeoff] lines to stderr (default 0, logging only)
         kKindCount
     };
 
