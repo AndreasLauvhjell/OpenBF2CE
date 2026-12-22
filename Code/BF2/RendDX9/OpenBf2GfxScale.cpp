@@ -22,6 +22,7 @@
 #include "../Geom/XpLightManager.h"
 #include "../Geom/DecalSystem/DecalManager.h"
 #include "RendDX9Base.h"
+#include "../Core/Mt/RenderThread.h"
 #include "OpenBf2GfxScale.h"
 
 #include <algorithm>
@@ -110,7 +111,7 @@ bool     g_loaded = false;
 int      g_lastAnisoSeen = 0;          // the effective limit the shader defines were last built for
 std::atomic<float> g_tileNear(1.0f);     // the multipliers the game thread applied last (read by the terrain draw)
 std::atomic<float> g_tileFar(1.0f);
-std::atomic<bool> g_pending(false);     // a console setter stored a value; onFrame applies it
+std::atomic<bool> g_pending(false);     // a console setter stored a value; applyFrame applies it
 float    g_poolScale = 1.0f;           // the grass scale the undergrowth pool was sized for
 void*    g_seenCuller = 0;
 void*    g_seenUndergrowth = 0;
@@ -496,8 +497,20 @@ void ensureLoaded()
     if (!g_loaded) readFile();
 }
 
+namespace {
+// The draw (render thread) and the packet extract (second thread) read the settings, the terrain, the decals and the road values.
+// Everything that changes them waits until both threads are idle. No-op in the render modes that post nothing and when the threads
+// are not started; skipped on the render thread itself. Game thread only.
+void quiesceDraw()
+{
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
+    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
+}
+} // anonymous namespace
+
 void onLevelLoad()
 {
+    quiesceDraw();     // readFile replaces the settings the draw reads
     readFile();
     // The pool is sized when UndergrowthSystem::load runs (it reads the file itself). If this level load event came
     // after that and the file wants a bigger pool than was built, say so: the value is cut at apply.
@@ -509,26 +522,36 @@ void onLevelLoad()
 
 void onVideoOptionsApplied()
 {
+    quiesceDraw();
     ensureLoaded();
     applyAll();
 }
 
-void onFrame()
+
+
+// True when applyFrame has work: a console setter raised the flag, or the game made one of the watched objects since the last apply
+// (terrain, grass, overgrowth, lights, object drawer, roads get their multipliers here). Reads only; game thread.
+bool framePending()
 {
-    if (g_pending.exchange(false))
-        applyAll();
-    // Objects the game creates after VideoOptions::apply (terrain, grass, overgrowth) get their multipliers here.
-    void* const c = ::dice::hfe::geom::g_Terrain;
-    void* const u = ::dice::hfe::geom::g_UndergrowthSystem;
-    void* const o = g_OverGrowth;
-    void* const l = ::dice::hfe::geom::g_LightManager;
-    void* const dr = g_ObjectDrawer;
-    void* const rd = ::dice::hfe::geom::g_RoadCompiledRenderer;
-    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights || dr != g_seenDrawer || rd != g_seenRoads)
-    {
-        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l; g_seenDrawer = dr; g_seenRoads = rd;
-        applyAll();
-    }
+    if (g_pending.load())
+        return true;
+    return ::dice::hfe::geom::g_Terrain != g_seenCuller || ::dice::hfe::geom::g_UndergrowthSystem != g_seenUndergrowth
+        || g_OverGrowth != g_seenOvergrowth || ::dice::hfe::geom::g_LightManager != g_seenLights
+        || g_ObjectDrawer != g_seenDrawer || ::dice::hfe::geom::g_RoadCompiledRenderer != g_seenRoads;
+}
+
+// Called at the top of renderFrame when framePending() is true, before the frame touches anything: waits for the draw and the
+// extract, then applies. The flag is cleared before the apply, so a write that arrives during it raises it again and is not lost.
+void applyFrame()
+{
+    if (!rendererPublishedForGfx())
+        return;                 // the flag stays up; the next frame tries again
+    quiesceDraw();
+    g_pending.exchange(false);
+    g_seenCuller = ::dice::hfe::geom::g_Terrain; g_seenUndergrowth = ::dice::hfe::geom::g_UndergrowthSystem;
+    g_seenOvergrowth = g_OverGrowth; g_seenLights = ::dice::hfe::geom::g_LightManager;
+    g_seenDrawer = g_ObjectDrawer; g_seenRoads = ::dice::hfe::geom::g_RoadCompiledRenderer;
+    applyAll();
 }
 
 namespace {
@@ -613,8 +636,8 @@ int waterQuality(int menuQuality)
 {
     // No file read here: the draw thread can call this. Before the first VideoOptions::apply the floor is 0, and the apply
     // that follows sees the change and makes the terrain read again.
-    const int floorQuality = g_set.enabled ? g_set.waterQualityMin : 0;
-    g_waterMinApplied.store(floorQuality);
+    // The floor is the value applyAll stored while the draw was idle; the draw never sees a half-applied change.
+    const int floorQuality = g_waterMinApplied.load();
     return (floorQuality > menuQuality) ? floorQuality : menuQuality;
 }
 
@@ -660,7 +683,7 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
 namespace {
 
 // ---- console ----------------------------------------------------------------------------------------------
-// [CHOSEN] Console setters only store the value and raise the flag. applyAll() runs from gfx::onFrame() (game thread,
+// [CHOSEN] Console setters only store the value and raise the flag. applyAll() runs from gfx::applyFrame() (game thread,
 // Renderer::cullStage, before the next draw and its list jobs start), never from the console call itself.
 void reapply() { g_pending.store(true); }
 
