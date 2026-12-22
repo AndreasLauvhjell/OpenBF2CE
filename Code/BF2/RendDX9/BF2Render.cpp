@@ -2587,7 +2587,6 @@ namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0
 // [CHOSEN, not recovered] render 6: renderFrame calls it first, before it waits for the previous draw.
 void Renderer::cullStage(float timeF)
 {
-    gfx::onFrame();   // [CHOSEN, not recovered] openbf2.gfx: multipliers for objects created after VideoOptions::apply
     // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
     // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
     // the shipped behaviour and runs.
@@ -3790,6 +3789,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
         else
             ::dice::hfe::mt::RenderThread::instance().waitIdle();
     }
+    // [CHOSEN, not recovered] openbf2.gfx: apply the multipliers here. The draw of the previous frame has ended (or only its present is left),
+    // so nothing reads the terrain, decal, road or particle values while they change. cullStage runs before this wait with render 6.
+    gfx::onFrame();
     // what the overlapped draw left to the game thread (render 4).
     if (g_eventsPending)
     {
