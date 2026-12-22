@@ -443,6 +443,9 @@ PerfStats& perfStats()
 
 unsigned long long perfNow()
 {
+    // BF2_DX_NOPERF=1: no clock reads (about 20-30 per draw); every perf time then reads 0, counts stay.
+    static const bool off = std::getenv("BF2_DX_NOPERF") != nullptr;
+    if (off) return 0;
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     return static_cast<unsigned long long>(t.QuadPart);
