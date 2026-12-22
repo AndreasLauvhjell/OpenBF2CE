@@ -1,0 +1,93 @@
+rem Example openbf2-ricochet.con for the ricochets branch. Copy it to mods/<mod>/Settings/openbf2-ricochet.con.
+rem The server runs it once at start. Every line is a console command, so each one also works live
+rem through rcon (rcon exec <command>). See docs/ricochets-tutorial.md.
+rem
+rem openbf2.sv.ricochet.material <material> <criticalAngle> <maxChance 0-1> <width>
+rem S-curve of the grazing angle (from the surface): the chance is half of maxChance at criticalAngle (the
+rem 50 % point that bullet studies report as critical angle), falls with the given width in degrees, and is 0
+rem from criticalAngle + 4 * width. maxChance -1 removes a rule. A material without a rule keeps the retail
+rem behaviour. Ids and names: the mod's Material/materialManagerDefine.con (Material.active <id>).
+rem maxChance and width are estimates, not measurements. Wire netting (33) and barbed wire (96) get no rule: rounds go through.
+
+rem Per bullet material: angles times angleScale. 38 small arms (rifle baseline), 39 .50, 40 minigun, 41 shotgun.
+rem Only .50 is chosen (larger projectiles ricochet at higher angles); the others stay 1.0.
+openbf2.sv.ricochet.projectile 38 1.0
+openbf2.sv.ricochet.projectile 39 1.3
+openbf2.sv.ricochet.projectile 40 1.0
+openbf2.sv.ricochet.projectile 41 1.0
+
+rem Solid metal and metal stairs: critical 15 deg
+openbf2.sv.ricochet.material 21 15 0.65 2
+openbf2.sv.ricochet.material 36 15 0.65 2
+rem Armour plating
+openbf2.sv.ricochet.material 26 15 0.60 2
+openbf2.sv.ricochet.material 27 15 0.60 2
+openbf2.sv.ricochet.material 28 15 0.60 2
+openbf2.sv.ricochet.material 29 15 0.60 2
+openbf2.sv.ricochet.material 30 15 0.60 2
+rem Wreck
+openbf2.sv.ricochet.material 60 14 0.55 2
+rem Penetrable metal plating
+openbf2.sv.ricochet.material 1013 13 0.60 2
+openbf2.sv.ricochet.material 1014 13 0.60 2
+rem Thin metal plate: 1 mm steel 11.4 deg (7.62x51)
+openbf2.sv.ricochet.material 20 11 0.55 2
+openbf2.sv.ricochet.material 1000 11 0.55 2
+rem Tank tracks
+openbf2.sv.ricochet.material 86 13 0.40 2
+rem Concrete and concrete stairs: AK 10.8-11.1 deg
+openbf2.sv.ricochet.material 78 11 0.80 2
+openbf2.sv.ricochet.material 34 11 0.80 2
+rem Concrete slippery (smooth): AK on cement 13.2 deg
+openbf2.sv.ricochet.material 1012 13 0.85 2
+rem Rock
+openbf2.sv.ricochet.material 12 11 0.75 2
+rem Ceramic tiles: AK floor 10 deg, wall 16 deg
+openbf2.sv.ricochet.material 82 12 0.70 2
+rem Tarmac: no data
+openbf2.sv.ricochet.material 4 9 0.65 2
+rem Plaster wall
+openbf2.sv.ricochet.material 1001 6 0.30 2
+rem Bulletproof glass
+openbf2.sv.ricochet.material 19 11 0.65 2
+openbf2.sv.ricochet.material 1006 11 0.65 2
+rem Vehicle glass
+openbf2.sv.ricochet.material 18 8 0.45 2
+openbf2.sv.ricochet.material 1005 8 0.45 2
+rem Common glass
+openbf2.sv.ricochet.material 17 6 0.35 2
+openbf2.sv.ricochet.material 1004 6 0.35 2
+rem Water, deep: AK about 7 deg, 9 mm 6.5 deg (narrow)
+openbf2.sv.ricochet.material 1 7 0.90 1
+openbf2.sv.ricochet.material 94 7 0.90 1
+rem Water puddle
+openbf2.sv.ricochet.material 9 7 0.70 1
+rem Wood solid and wood stairs: AK hardwood 9.9-13 deg
+openbf2.sv.ricochet.material 15 10 0.45 2
+openbf2.sv.ricochet.material 35 10 0.45 2
+rem Tree trunk
+openbf2.sv.ricochet.material 93 8 0.35 2
+rem Wood thin, penetrable wood
+openbf2.sv.ricochet.material 14 6 0.25 2
+openbf2.sv.ricochet.material 1003 6 0.25 2
+rem Dirt: no data
+openbf2.sv.ricochet.material 8 7 0.30 2
+rem Gravel: no data
+openbf2.sv.ricochet.material 3 9 0.40 2
+rem Grass
+openbf2.sv.ricochet.material 5 7 0.25 2
+openbf2.sv.ricochet.material 1008 7 0.25 2
+rem Grass tall
+openbf2.sv.ricochet.material 6 6 0.20 2
+openbf2.sv.ricochet.material 1009 6 0.20 2
+rem Sand
+openbf2.sv.ricochet.material 2 7 0.20 2
+rem Mud wet
+openbf2.sv.ricochet.material 58 5 0.10 2
+
+rem Not active. Remove "rem" to try.
+rem Helicopter and aircraft skin (retail: never; bullets would bounce instead of hurting the aircraft)
+rem openbf2.sv.ricochet.material 31 8 0.30 2
+rem openbf2.sv.ricochet.material 32 8 0.30 2
+rem Plastic: parts of the cement factory on Fushe Pass use it (retail: never)
+rem openbf2.sv.ricochet.material 11 6 0.60 2

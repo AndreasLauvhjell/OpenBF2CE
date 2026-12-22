@@ -1,4 +1,12 @@
+**Ricochets branch: [Tutorial](docs/ricochets-tutorial.md) | [README](docs/ricochets/README.md)**
+
 # OpenBF2
+
+## This branch: ricochets
+
+Based on kr4uzi's OpenBF2 fork. Bullet ricochets get a chance that depends on the surface material and the grazing angle: an S-curve with a critical angle (where the chance is half of the maximum), a maximum chance for flat shots and a width. Each bullet type (small arms, .50, minigun, shotgun) has an angle scale, so heavier calibres bounce at wider angles. A bounced round loses speed and damage, and optionally gets extra drag. Everything is set with live console commands (`openbf2.sv.ricochet.*`) or in the optional file `mods/<mod>/Settings/openbf2-ricochet.con`, which the server runs at start. The server sends its rules to OpenBF2 clients, so server and client agree on every bounce. A material without a rule, shells, grenades and hits from behind keep retail behaviour. Wire netting and barbed wire never ricochet. Rules, values, research basis and tuning: [docs/ricochets-tutorial.md](docs/ricochets-tutorial.md) and [docs/ricochets/README.md](docs/ricochets/README.md).
+
+**Added example file:** `docs/examples/ricochets/Settings/openbf2-ricochet.con` is a full set of material rules and bullet scales. Retail does not have it; copy it to a mod's `Settings` folder. Without the file, no material has a rule and ricochets are retail.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
