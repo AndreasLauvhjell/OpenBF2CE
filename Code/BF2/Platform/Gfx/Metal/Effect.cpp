@@ -483,6 +483,11 @@ struct EffectLive {
     std::uint64_t generation = 1;
     std::uint64_t poolSeen = 0;
     std::uint32_t lastParameter = UINT32_MAX;   // the parameter the latest parameter(h) resolved
+    // [CHOSEN, not recovered] A name the engine passes as text (D3DX accepts a name in place of a handle): the last 16 resolved names, found by the address of the
+    // string AND a compare of its text (a buffer that is reused for another name misses), so a repeated call costs no std::string, no hash and no lock.
+    // Switch BF2_DX_NONAMECACHE=1 = the old path. Names never change their handle inside one runtime.
+    struct NameSlot { const char* address = nullptr; std::string text; bf2fx::Handle handle; };
+    NameSlot nameSlots[16];
     int current = -1;
     bool begun = false;
     int active = -1;
@@ -791,12 +796,23 @@ public:
         bf2d9::contextCheckin(useMutex);
 #endif
     }
+    bf2fx::Handle namedParameter(const char* name) const {
+        static const bool off = std::getenv("BF2_DX_NONAMECACHE") != nullptr;
+        if (off) return live().runtime.getParameterByName(name);
+        EffectLive::NameSlot& slot = live().nameSlots[(reinterpret_cast<std::uintptr_t>(name) >> 3) & 15u];
+        if (slot.address == name && std::strcmp(slot.text.c_str(), name) == 0) return slot.handle;
+        const bf2fx::Handle found = live().runtime.getParameterByName(name);
+        slot.address = name;
+        slot.text = name;
+        slot.handle = found;
+        return found;
+    }
     bf2fx::Handle parameter(D3DXHANDLE h) const {
         checkout();
         const_cast<EffectBase*>(this)->pullShared();
         bf2fx::Handle found;
         if (const auto* i = info(h)) found = i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
-        else found = h ? live().runtime.getParameterByName(h) : bf2fx::Handle{};
+        else found = h ? namedParameter(h) : bf2fx::Handle{};
         live().lastParameter = found ? found.parameter : UINT32_MAX;
         return found;
     }

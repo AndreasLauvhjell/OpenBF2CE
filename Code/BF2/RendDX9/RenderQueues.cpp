@@ -1327,6 +1327,26 @@ void samplerDump()
         std::fprintf(stderr, "[TEMP sampler] module %6u  %s\n", it->second, it->first >= 0 ? g_samplerRanges[it->first].name : "(unknown)");
     top("ip    ", byIp);
     top("caller", byCaller);
+    // The samples whose ip is in ntdll (heap, locks, clock): the three module addresses above the stack pointer, as one chain, so the callers can be named.
+    {
+        std::map<std::string, unsigned> chains;
+        for (size_t i = 0; i < g_samplerCount; ++i) {
+            const SamplerSample& s = g_samplerStore[i];
+            const int m = samplerModuleOf(s.ip);
+            if (m < 0 || std::strcmp(g_samplerRanges[m].name, "ntdll.dll") != 0) continue;
+            char text[320];
+            int at = std::snprintf(text, sizeof text, "ip ntdll+0x%llx", s.ip - g_samplerRanges[m].lo);
+            for (int r = 0; r < 3 && at < 280; ++r) {
+                const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
+                if (cm >= 0) at += std::snprintf(text + at, sizeof text - at, " <- %s+0x%llx", g_samplerRanges[cm].name, s.ret[r] - g_samplerRanges[cm].lo);
+            }
+            ++chains[text];
+        }
+        std::vector<std::pair<unsigned, std::string>> v;
+        for (auto it = chains.begin(); it != chains.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
+        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, std::string>& a, const std::pair<unsigned, std::string>& b) { return a.first > b.first; });
+        for (size_t i = 0; i < v.size() && i < 40; ++i) std::fprintf(stderr, "[TEMP sampler] chain  %6u  %s\n", v[i].first, v[i].second.c_str());
+    }
     std::fflush(stderr);
     g_samplerCount = 0;   // every block is its own 20 s window (the menu and loading frames of the first blocks stay out of the last one)
     g_samplerSkipped = 0;

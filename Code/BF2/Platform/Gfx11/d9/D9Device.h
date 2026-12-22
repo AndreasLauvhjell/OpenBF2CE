@@ -52,6 +52,9 @@ public:
 
 class PixelShader final : public Com<Stub_IDirect3DPixelShader9, IDirect3DPixelShader9> {
 public:
+    // The largest constant buffer of any link of this shader, 0 = not linked yet (written by the translating thread, read by the capturing thread).
+    // captureDraw copies only that many device registers for a shader without an effect block. [CHOSEN, not recovered]
+    std::atomic<uint32_t> linkedConstantMax{ 0 };
     bf2fx::Bytes code;                        // DXBC as compiled
     std::shared_ptr<const bf2gfx11::PixelSource> source;
     bool effectConstants = false;

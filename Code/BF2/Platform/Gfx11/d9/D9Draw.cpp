@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
+#include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
 #include <algorithm>
@@ -466,9 +467,46 @@ PerfStats& perfStats()
 
 unsigned long long perfNow()
 {
-    // BF2_DX_NOPERF=1: no clock reads (about 20-30 per draw); every perf time then reads 0, counts stay.
-    static const bool off = std::getenv("BF2_DX_NOPERF") != nullptr;
+    // [CHOSEN, not recovered] 2026-12-23: the counters are OFF by default (about 11 000 clock reads per frame cost 0.4 ms on the draw thread, 20 % of it). BF2_DX_PERF=1 turns the
+    // perf lines on; every perf time reads 0 otherwise, the counts stay. BF2_DX_NOPERF=1 still forces them off. Every DX11/DX12 FPS number before this change carries that cost, D3D9 does not.
+    static const bool off = std::getenv("BF2_DX_PERF") == nullptr || std::getenv("BF2_DX_NOPERF") != nullptr;
     if (off) return 0;
+#if defined(_M_X64)
+    // [CHOSEN, not recovered] The sampler of 2026-12-23 put 70 % of the draw thread's ntdll time (about 20 % of the thread) into RtlQueryPerformanceCounter: this
+    // function is called 20-30 times per draw. With an invariant TSC the time stamp counter is read instead (a few ns) and scaled to the units of
+    // QueryPerformanceFrequency, so every caller keeps its numbers. BF2_DX_QPC=1 = the old clock (also used when the CPU has no invariant TSC).
+    struct TscClock {
+        bool usable = false;
+        unsigned long long scale = 0;   // QPC ticks per TSC tick, 32.32 fixed point
+        TscClock()
+        {
+            int info[4] = {};
+            __cpuid(info, 0x80000000);
+            if (static_cast<unsigned>(info[0]) < 0x80000007u) return;
+            __cpuid(info, 0x80000007);
+            if (!(info[3] & (1 << 8))) return;                    // invariant TSC
+            if (std::getenv("BF2_DX_QPC") != nullptr) return;
+            LARGE_INTEGER hz, q0, q1;
+            QueryPerformanceFrequency(&hz);
+            QueryPerformanceCounter(&q0);
+            const unsigned long long t0 = __rdtsc();
+            do { QueryPerformanceCounter(&q1); } while (q1.QuadPart - q0.QuadPart < hz.QuadPart / 100);   // 10 ms, once
+            const unsigned long long t1 = __rdtsc();
+            const unsigned long long dq = static_cast<unsigned long long>(q1.QuadPart - q0.QuadPart), dt = t1 - t0;
+            if (!dt) return;
+            unsigned long long hi, lo = _umul128(dq, 1ull << 32, &hi);   // dq << 32 (hi = 0 for a 10 ms span)
+            (void)hi;
+            scale = lo / dt;
+            usable = scale != 0;
+        }
+    };
+    static const TscClock clock;
+    if (clock.usable) {
+        unsigned long long high;
+        const unsigned long long low = _umul128(__rdtsc(), clock.scale, &high);
+        return (high << 32) | (low >> 32);
+    }
+#endif
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     return static_cast<unsigned long long>(t.QuadPart);
@@ -507,6 +545,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     }
     out.shader = gpuRef_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
     describePixel(code, out);
+    if (out.constantSize > pixel.linkedConstantMax.load(std::memory_order_relaxed)) pixel.linkedConstantMax.store(out.constantSize, std::memory_order_relaxed);
     if (!out.shader) return nullptr;
     pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
     return &out;
@@ -1180,7 +1219,14 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (psBlock) k.pixelEffect.assign(psBlock->begin(), psBlock->end());
     {
         const uint8_t* regs = reinterpret_cast<const uint8_t*>(state.pixelF);
-        k.pixelRegisters.assign(regs, regs + (psBlock ? size_t(8 * 16) : sizeof state.pixelF));
+        size_t bytes = psBlock ? size_t(8 * 16) : sizeof state.pixelF;
+        static const bool fullRegisters = std::getenv("BF2_DX_FULLREGS") != nullptr;   // old path: always the whole register file
+        if (!psBlock && !fullRegisters) {
+            // [CHOSEN, not recovered] Only the registers the linked shader's constant buffer holds (0 until the first link: then the whole file).
+            const size_t known = ps->linkedConstantMax.load(std::memory_order_relaxed);
+            if (known) bytes = std::min(bytes, std::max<size_t>(8 * 16, (known + 15) & ~size_t(15)));
+        }
+        k.pixelRegisters.assign(regs, regs + bytes);
     }
     pending_ = &k;   // finishDraw queues it once the draw call has bound its buffers
     return true;

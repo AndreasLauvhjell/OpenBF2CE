@@ -202,7 +202,8 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
     if(!numeric(viewShape(h))) return false;
     // [CHOSEN, not recovered] M13: a whole or one-element numeric parameter (no struct member) writes its words without building the component list
     // (one heap allocation per setter call before). Same word order, same refusals as components().
-    static const bool fastSet=std::getenv("BF2_DX_PASSPLAN")!=nullptr||std::getenv("BF2_DX_PLANCHECK")!=nullptr;
+    // 2026-12-23: on by default (it needs nothing of the pass plan); BF2_DX_NOFASTSET=1 = the old path with the component list.
+    static const bool fastSet=std::getenv("BF2_DX_NOFASTSET")==nullptr;
     if(fastSet && h.member==UINT32_MAX) {
         auto* v=value(h);
         if(v && !structType(v->type) && numeric(v->type)) {
