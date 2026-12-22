@@ -71,7 +71,7 @@ rem 3D water. With the Terrain option on Low or Medium the water stays at this l
 rem which can hitch once). Cost: GPU, water pass only (assumed). Not tested with Terrain on Low (see the test list). Default 0.
 openbf2.gfx.waterQualityMin 3
 
-rem ---- Settings of the other two branches in this collection (ce/collection/graphics-maximizing-master) ----
+rem ---- Settings of the other two branches in this collection (experimental/ce/graphics-settings-expanded) ----
 rem This collection branch contains them. The graphics reader passes these lines to the owners' own console commands
 rem (as if typed), once the renderer is up and openbf2.gfx.enabled is 1. The answer of each command goes to openbf2-gfx.log.
 rem
