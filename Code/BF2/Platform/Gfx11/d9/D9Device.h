@@ -514,6 +514,9 @@ private:
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface
+    // The pass of a draw: targetPass(), with the read-only depth view when the draw writes no depth or stencil and (it reads the bound depth texture, or the open pass already is
+    // read-only). Otherwise exactly targetPass(). BF2_DX_NOREADONLYDEPTH=1 turns it off.
+    bf2rhi::PassDesc drawPass() const;
     bf2rhi::PassDesc pass_;              // the targets of the pass last opened
     std::map<std::string, bf2rhi::SamplerRef> samplers_;
     // [CHOSEN, not recovered] Last sampler state seen per D3D stage and its sampler: a draw that sets the same state again

@@ -90,6 +90,7 @@ struct D3D11Texture : Texture {
     ComPtr<ID3D11ShaderResourceView> view;
     std::vector<ComPtr<ID3D11RenderTargetView>> targets; // face * levels + level
     std::vector<ComPtr<ID3D11DepthStencilView>> depths;
+    std::vector<ComPtr<ID3D11DepthStencilView>> depthsReadOnly;   // same sub-resources, D3D11_DSV_READ_ONLY_*: depth test, no write, readable as a shader resource
 };
 struct D3D11Shader : Shader {
     ComPtr<ID3D11VertexShader> vertex;
@@ -290,6 +291,12 @@ bool D3D11Device::createViews(D3D11Texture& t)
                 t.depths.emplace_back();
                 if (!check(device_->CreateDepthStencilView(t.resource.Get(), &v, &t.depths.back()),
                            "CreateDepthStencilView")) return false;
+                if (!t.cube && t.samples <= 1 && (t.usage & UsageSampled)) {
+                    v.Flags = D3D11_DSV_READ_ONLY_DEPTH | (f.depth == DXGI_FORMAT_D24_UNORM_S8_UINT ? D3D11_DSV_READ_ONLY_STENCIL : 0);
+                    t.depthsReadOnly.emplace_back();
+                    if (!check(device_->CreateDepthStencilView(t.resource.Get(), &v, &t.depthsReadOnly.back()),
+                               "CreateDepthStencilView (read-only)")) return false;
+                }
             }
         }
     }
@@ -506,6 +513,7 @@ struct Replayer final : CommandSink {
     ID3D11DeviceContext* c;
     ID3D11RenderTargetView* targets[MaxTargets] = {};
     ID3D11DepthStencilView* depth = nullptr;
+    bool depthReadOnly = false;               // the bound depth view is the read-only one (no clears)
     uint32_t targetCount = 0;
     const D3D11Pipeline* bound = nullptr;
     UINT stencil = 0;
@@ -566,7 +574,9 @@ struct Replayer final : CommandSink {
         }
         D3D11Texture* d = static_cast<D3D11Texture*>(pass.depth);
         depth = nullptr;
-        if (d && !d->depths.empty()) depth = d->depths[0].Get();
+        depthReadOnly = false;
+        if (d && pass.depthReadOnly && !d->depthsReadOnly.empty()) { depth = d->depthsReadOnly[0].Get(); depthReadOnly = true; }
+        else if (d && !d->depths.empty()) depth = d->depths[0].Get();
         else if (d) refusedTarget("depth", 0, 0, d->depths.size(), d);
         // a resource must not stay bound for reading while it is a target
         ID3D11ShaderResourceView* none[MaxTextures] = {};
@@ -577,7 +587,7 @@ struct Replayer final : CommandSink {
         for (uint32_t i = 0; i < targetCount; ++i)
             if (targets[i] && pass.color[i].load == LoadOp::Clear)
                 c->ClearRenderTargetView(targets[i], pass.color[i].clear);
-        if (depth && pass.depthLoad == LoadOp::Clear)
+        if (depth && !depthReadOnly && pass.depthLoad == LoadOp::Clear)
             c->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, pass.clearDepth, pass.clearStencil);
     }
     // D3D11 has no resource states: the targets stay bound until the next pass or copy.
@@ -606,7 +616,7 @@ struct Replayer final : CommandSink {
         UINT what = 0;
         if (flags & ClearDepth) what |= D3D11_CLEAR_DEPTH;
         if (flags & ClearStencil) what |= D3D11_CLEAR_STENCIL;
-        if (what && depth) c->ClearDepthStencilView(depth, what, z, s);
+        if (what && depth && !depthReadOnly) c->ClearDepthStencilView(depth, what, z, s);
     }
     // Depth-stencil and blend state go together with the stencil reference and the blend factor.
     void applyOutputMerger()

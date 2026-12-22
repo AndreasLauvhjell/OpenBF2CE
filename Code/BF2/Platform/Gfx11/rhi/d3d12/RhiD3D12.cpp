@@ -193,6 +193,7 @@ struct D3D12Texture : Texture {
     PoolRef views, targetViews, depthViews;
     D3D12_CPU_DESCRIPTOR_HANDLE view = {};
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> targets, depths; // face * levels + level
+    std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> depthsReadOnly;  // the same, D3D12_DSV_FLAG_READ_ONLY_*: depth test, no write, readable as a shader resource
     // the swap chain's back buffer: resource and target view follow the current index
     bool swap = false;
     ComPtr<ID3D12Resource> buffers[MaxSwapBuffers];
@@ -210,6 +211,8 @@ struct D3D12Texture : Texture {
                                       : targets) targetViews->give(h);
         if (depthViews)
             for (const auto& h : depths) depthViews->give(h);
+        if (depthViews)
+            for (const auto& h : depthsReadOnly) depthViews->give(h);
     }
 };
 struct D3D12Shader : Shader { std::vector<uint8_t> code; };
@@ -911,6 +914,12 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
                 out->depthViews = depthViews_;
                 out->depths.push_back(depthViews_->take());
                 device_->CreateDepthStencilView(out->resource.Get(), &s, out->depths.back());
+                if (!desc.cube && samples <= 1 && (desc.usage & UsageSampled)) {
+                    s.Flags = static_cast<D3D12_DSV_FLAGS>(D3D12_DSV_FLAG_READ_ONLY_DEPTH |
+                                                           (f.depth == DXGI_FORMAT_D24_UNORM_S8_UINT ? D3D12_DSV_FLAG_READ_ONLY_STENCIL : 0));
+                    out->depthsReadOnly.push_back(depthViews_->take());
+                    device_->CreateDepthStencilView(out->resource.Get(), &s, out->depthsReadOnly.back());
+                }
             }
         }
     }
@@ -1403,6 +1412,7 @@ struct Replayer final : CommandSink {
     PassTargets pass = {};
     D3D12_CPU_DESCRIPTOR_HANDLE targets[MaxTargets] = {}, depth = {};
     bool inPass = false;
+    bool depthReadOnlyNow = false;   // the open pass uses the read-only depth view
 
     const D3D12Pipeline* bound = nullptr;
     struct { Buffer* buffer; uint32_t offset, stride; } streams[MaxStreams + 1] = {};
@@ -1464,9 +1474,12 @@ struct Replayer final : CommandSink {
             barrier(t->resource.Get(), begin ? t->rest : D3D12_RESOURCE_STATE_RENDER_TARGET,
                            begin ? D3D12_RESOURCE_STATE_RENDER_TARGET : t->rest, sub);
         }
-        if (D3D12Texture* d = native(pass.depth))
-            barrier(d->resource.Get(), begin ? d->rest : D3D12_RESOURCE_STATE_DEPTH_WRITE,
-                           begin ? D3D12_RESOURCE_STATE_DEPTH_WRITE : d->rest);
+        if (D3D12Texture* d = native(pass.depth)) {
+            // a read-only pass keeps the texture readable by shaders: DEPTH_READ together with the shader-read states
+            const D3D12_RESOURCE_STATES during = depthReadOnlyNow ? static_cast<D3D12_RESOURCE_STATES>(D3D12_RESOURCE_STATE_DEPTH_READ | kShaderRead)
+                                                                  : D3D12_RESOURCE_STATE_DEPTH_WRITE;
+            barrier(d->resource.Get(), begin ? d->rest : during, begin ? during : d->rest);
+        }
     }
 
     void beginPass(const PassTargets& p) override
@@ -1474,6 +1487,10 @@ struct Replayer final : CommandSink {
         endPass();
         pass = p;
         inPass = true;
+        {   // decided before the barriers: a read-only view exists only for a sampled, single-sample, non-cube depth texture
+            const D3D12Texture* dt = native(p.depth);
+            depthReadOnlyNow = p.depthReadOnly && dt && !dt->depthsReadOnly.empty();
+        }
         for (auto& stage : textures)
             for (Texture*& t : stage) t = nullptr;
         texturesDirty[0] = texturesDirty[1] = true;
@@ -1497,7 +1514,7 @@ struct Replayer final : CommandSink {
             count = i + 1;
         }
         D3D12Texture* d = native(p.depth);
-        depth = d && !d->depths.empty() ? d->depths[0] : D3D12_CPU_DESCRIPTOR_HANDLE{};
+        depth = d && depthReadOnlyNow ? d->depthsReadOnly[0] : d && !d->depths.empty() ? d->depths[0] : D3D12_CPU_DESCRIPTOR_HANDLE{};
         // holes need a descriptor too: a null target view would be required, the layer never leaves one
         uint32_t packed = 0;
         while (packed < count && targets[packed].ptr) ++packed;
@@ -1505,7 +1522,7 @@ struct Replayer final : CommandSink {
         for (uint32_t i = 0; i < count; ++i)
             if (targets[i].ptr && p.color[i].load == LoadOp::Clear)
                 c->ClearRenderTargetView(targets[i], p.color[i].clear, 0, nullptr);
-        if (depth.ptr && p.depthLoad == LoadOp::Clear)
+        if (depth.ptr && !depthReadOnlyNow && p.depthLoad == LoadOp::Clear)
             c->ClearDepthStencilView(depth, depthFlags(ClearDepth | ClearStencil), p.clearDepth, p.clearStencil, 0, nullptr);
     }
     void endPass() override
@@ -1539,7 +1556,7 @@ struct Replayer final : CommandSink {
             for (uint32_t i = 0; i < MaxTargets; ++i)
                 if (targets[i].ptr && inPass) c->ClearRenderTargetView(targets[i], rgba, 0, nullptr);
         const D3D12_CLEAR_FLAGS what = depthFlags(flags);
-        if (what && depth.ptr && inPass) c->ClearDepthStencilView(depth, what, z, s, 0, nullptr);
+        if (what && depth.ptr && inPass && !depthReadOnlyNow) c->ClearDepthStencilView(depth, what, z, s, 0, nullptr);
     }
     void pipeline(Pipeline* p) override
     {

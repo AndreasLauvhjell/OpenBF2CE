@@ -955,6 +955,23 @@ HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
     return D3D_OK;
 }
 
+bf2rhi::PassDesc Device::drawPass() const
+{
+    bf2rhi::PassDesc pass = targetPass();
+    static const bool off = std::getenv("BF2_DX_NOREADONLYDEPTH") != nullptr;
+    if (off || !pass.depth || pass.depth->samples > 1 || !(pass.depth->usage & bf2rhi::UsageSampled)) return pass;
+    const DWORD(&rs)[256] = state.render;
+    const bool stencilWrites = rs[D3DRS_STENCILENABLE] && rs[D3DRS_STENCILWRITEMASK] != 0;
+    if (rs[D3DRS_ZWRITEENABLE] || stencilWrites) return pass;
+    bool reads = list_.inPass() && pass_.depthReadOnly && pass_.depth == pass.depth;   // stay read-only: no pass break for a draw that writes nothing
+    for (uint32_t i = 0; i < kStages && !reads; ++i) {
+        const BaseTexture* t = fromInterface(state.textures[i]);
+        reads = t && t->image && t->image->texture == pass.depth;
+    }
+    pass.depthReadOnly = reads;
+    return pass;
+}
+
 bf2rhi::PassDesc Device::targetPass() const
 {
     D9_DEVICE_LOCK();
@@ -973,7 +990,7 @@ bf2rhi::PassDesc Device::targetPass() const
 void Device::usePass(const bf2rhi::PassDesc& pass)
 {
     D9_DEVICE_LOCK();
-    bool same = list_.inPass() && pass.colorCount == pass_.colorCount && pass.depth == pass_.depth;
+    bool same = list_.inPass() && pass.colorCount == pass_.colorCount && pass.depth == pass_.depth && pass.depthReadOnly == pass_.depthReadOnly;
     for (uint32_t i = 0; same && i < pass.colorCount; ++i)
         same = pass.color[i].texture == pass_.color[i].texture && pass.color[i].face == pass_.color[i].face &&
                pass.color[i].level == pass_.color[i].level;

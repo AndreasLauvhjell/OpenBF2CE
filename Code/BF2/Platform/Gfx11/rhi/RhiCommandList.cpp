@@ -56,6 +56,7 @@ void CommandList::beginPass(const PassDesc& pass)
     a.depthStore = static_cast<uint8_t>(pass.depthStore);
     a.clearDepth = pass.clearDepth;
     a.clearStencil = pass.clearStencil;
+    a.depthReadOnly = pass.depthReadOnly ? 1 : 0;
     put(OpBeginPass, a);
     inPass_ = true;
 }
