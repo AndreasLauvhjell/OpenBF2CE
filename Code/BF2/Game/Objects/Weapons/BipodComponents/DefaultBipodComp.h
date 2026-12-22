@@ -384,6 +384,7 @@ private:
     Vec3 m_bodyOffset;      // soldier frame
     bool m_poseActive;      // m_poseSystem is to be applied
     bool m_wasPosed;        // the body was posed on the last update
+    float m_turnSmooth;     // the leg-follow turn value as the animation sees it (eased)
     float m_poseYaw;        // look yaw when the body was posed; the turn animation counts from it
     bool m_fitProne;        // the fitted gun is of a prone soldier
     float m_eyeBaseY;       // the pose's camera height, soldier frame, from the last body update

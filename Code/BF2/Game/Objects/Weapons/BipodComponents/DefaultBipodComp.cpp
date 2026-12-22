@@ -209,7 +209,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
-                                                   true, -2.0f, 0.0f, false, false,
+                                                   true, -2.0f, 0.0f, true, true,
                                                    true, 0.2f, false, false };
 
 // The sit and stand gun heights for the configured soldier height.
@@ -498,6 +498,7 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_bodyOffset(makeVec(0.0f, 0.0f, 0.0f))
     , m_poseActive(false)
     , m_wasPosed(false)
+    , m_turnSmooth(0.0f)
     , m_poseYaw(0.0f)
     , m_fitProne(false)
     , m_eyeBaseY(0.0f)
@@ -679,6 +680,13 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
             turn = 0.0f;
         else if (turn < -1.0f)
             turn = clampTo(wrapDegrees(lookYaw - m_poseYaw) / kPoseTurnRange, -1.0f, 1.0f);
+        // The legs follow the look yaw through an ease, so a fast turn steps the legs instead of
+        // moving the body in one tick. fitEase 0 switches the ease off.
+        if (!turnAllowed || settings.fitEase <= 0)
+            m_turnSmooth = turn;
+        else
+            m_turnSmooth += (turn - m_turnSmooth) * clampTo(dt * 8.0f, 0.0f, 1.0f);
+        turn = m_turnSmooth;
         const Vec3 look = makeVec(blend, turn, 0.0f);
         m_poseSystem->setTriggerMovement(0.0f, makeVec(0.0f, 0.0f, 0.0f), 0.0f, look);
         m_poseSystem->update(soldier, dt);
