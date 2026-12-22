@@ -6,8 +6,8 @@ This branch is work in progress and is not ready for general use. It adds a Dire
 to the x64 Windows client, built on top of the BF2CE base. The default is still Direct3D 9, so the game looks and
 plays as before until you ask for another renderer. All new switches below are off by default. The code has been built
 and run on one map (dragon_valley, 120 s per run, DX11 and DX12, with each switch on its own and in combination)
-without a crash, on one PC and one GPU only. It is not finished: known faults are black far tree trunks (about 100 m and further),
-and shadowed ground and leaves that are brighter than in Direct3D 9. Test code marked `[TEMP]` is still in the code.
+without a crash, on one PC and one GPU only. It is not finished: shadow edges and some effects are not yet compared with Direct3D 9 in pictures. Black far tree trunks and stumps,
+leaves that were too bright, and the half sun on vehicles, weapons and soldiers are fixed (see the renderer page). Test code marked `[TEMP]` is still in the code.
 Frame rate numbers are not measured yet. The server is not changed by the renderers.
 
 Build the x64 client as described in [docs/building.md](docs/building.md). To choose the renderer, add one option
