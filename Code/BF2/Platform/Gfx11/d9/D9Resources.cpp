@@ -171,7 +171,10 @@ bool Image::download(uint32_t sub)
     device->flush();
     device->syncGpu();
     std::vector<uint8_t> pixels;
-    if (!device->gpu().readTexture(texture, sub % levels, sub / levels, pixels)) return false;
+    {   // the queue is empty after syncGpu(); the lock keeps the submit thread out of the context while it is read
+        std::lock_guard<std::mutex> gpu(device->gpuMutex());
+        if (!device->gpu().readTexture(texture, sub % levels, sub / levels, pixels)) return false;
+    }
     memoryFor(sub);
     Level& l = data[sub];
     const uint32_t columns = rowBytes(*format, l.width), rows = rowCount(*format, l.height);
