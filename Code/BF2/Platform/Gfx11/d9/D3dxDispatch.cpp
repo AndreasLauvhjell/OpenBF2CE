@@ -146,7 +146,16 @@ DWORD WINAPI D3DXGetShaderVersion(const DWORD* function)
     std::shared_ptr<const bf2gfx11::PixelSource> source;
     if (!function || !bf2d9::findCompiled(function, code, source)) return 0;
     if (!source) return D3DVS_VERSION(3, 0); // vertex shaders keep no profile
-    const std::string& p = source->job.profile; // ps_M_m
+    std::string p = source->job.profile; // ps_M_m
+    // [CHOSEN, not recovered] An asm block of an effect has no profile; D3D9 reports the version named in its first token (ps_1_3 ...).
+    // Answering ps_3_0 made the engine bind "Lights" instead of "Lights_1X" (doubled sun on leaves). BF2_DX_NOASMVERSION=1: the old answer.
+    static const bool oldAnswer = std::getenv("BF2_DX_NOASMVERSION") != nullptr;
+    if (p.size() < 6 && !oldAnswer) {
+        const std::string& a = source->job.asmText;
+        std::size_t i = 0;
+        while (i < a.size() && (a[i] == ' ' || a[i] == '\t' || a[i] == '\r' || a[i] == '\n')) ++i;
+        if (a.size() >= i + 6 && a.compare(i, 3, "ps_") == 0 && a[i + 4] == '_') p = a.substr(i, 6);
+    }
     if (p.size() < 6) return D3DPS_VERSION(3, 0);
     return D3DPS_VERSION(p[3] - '0', p[5] >= '0' && p[5] <= '9' ? p[5] - '0' : 1);
 }
