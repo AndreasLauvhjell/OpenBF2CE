@@ -1386,6 +1386,11 @@ public:
         if (const auto h = runtime.getParameterByName(s.type.name)) original = &runtime.description().parameters[h.parameter].value;
         bool hasTexture = false;
         for (auto id : s.stateIds) hasTexture = hasTexture || id == 4;
+        if (hasTexture && !tex) {   // [TEMP] BF2_DX_NULLTEXLOG=1: a sampler whose texture parameter is unset overwrites the device texture with NULL
+            static const bool log = std::getenv("BF2_DX_NULLTEXLOG") != nullptr;
+            static std::set<std::string> seen;
+            if (log && seen.insert(s.type.name + "/" + std::to_string(index)).second) std::fprintf(stderr, "[TEMP nulltex] sampler '%s' stage %lu: texture parameter unset, SetTexture(NULL)\n", s.type.name.c_str(), static_cast<unsigned long>(index));
+        }
         if (hasTexture) texture(index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
         for (std::size_t i = 0; i < s.stateIds.size(); ++i) {
             const auto id = s.stateIds[i];
