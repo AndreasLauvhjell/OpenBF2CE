@@ -18,6 +18,8 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../AIUtils/EventArithmetic.h"
 #include "../AIUtils/WrapperArithmetic.h"
+#include "../Main/SniperTuning.h"                      // [CHOSEN, not recovered] mod/bot-sniper
+#include "../../../../IO/Input/PlayerInput.h"
 #include "../../../AIInterface/BFKnowledge/BFPhysics.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
@@ -44,6 +46,31 @@ Vec3 sensedWorldPoint(Information* target, const SensedObject* sensed,bool addOf
     if (addOffset) result.y+=offset;
     return result;
 #endif
+}
+
+// [CHOSEN, not recovered] mod/bot-sniper: the sniper aim height above the target soldier's origin
+// for its pose: the pose's eye height plus aiSettings.sniperAim{Stand,Crouch,Prone}Offset. The eye
+// heights are the retail soldier camera positions (MEC light soldier: 0.47 / -0.05 / -0.63); they
+// are used for bot and human targets alike, because an active bot's sense point is its centre,
+// not its eye. Defaults give neck +0.32, neck -0.20, head -0.63. False for other poses (swimming,
+// unknown): those keep the retail aim point.
+// With `head` (openbf2.sv.botSnipersGoForHeadshots) every offset is 0: the eye point.
+bool sniperAimHeightForPose(SoldierPose pose, bool head, float& height)
+{
+    const SniperTuning& tuning = sniperTuning();
+    switch (pose) {
+    case SPStanding:  height = 0.47f + (head ? 0.0f : tuning.aimStandOffset);  return true;
+    case SPCrouching: height = -0.05f + (head ? 0.0f : tuning.aimCrouchOffset); return true;
+    case SPLying:     height = -0.63f + (head ? 0.0f : tuning.aimProneOffset);  return true;
+    default:          return false;
+    }
+}
+
+// [CHOSEN, not recovered] mod/bot-sniper: the target's origin raised by `height` (world up).
+Vec3 sniperAimPoint(Information* target, float height)
+{
+    const Mat4& t = target->getTransformation();
+    return bapinline::vec3(t.m[12], t.m[13] + height, t.m[14]);
 }
 
 } // namespace
@@ -158,11 +185,32 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
     // Soldier against soldier: short-range weapons aim 0.2 lower, others 0.3 lower at a standing
     // target.
     float yOffset = 0.0f;
+    bool sniperAim = false;
+    float sniperAimHeight = 0.0f;
     if (self->isOfType(ITSoldier) && target->isOfType(ITSoldier)) {
         if (weapon->getMaxRange() < 10.0f)
             yOffset = -0.2f;
-        else if (target->getSoldierPose() == SPStanding)
-            yOffset = -0.3f;
+        else {
+            const SoldierPose targetPose = target->getSoldierPose();
+            if (targetPose == SPStanding)
+                yOffset = -0.3f;
+            // [CHOSEN, not recovered] mod/bot-sniper: a sniper (zoom weapon, sniper kit) aims at a
+            // fixed height per target pose (neck standing/crouching, head prone) on bots and
+            // humans alike, instead of the retail point (low on bots: centre - 0.3 standing).
+            if (sniperTuning().aimChest && weapon->getWeaponZoom() != io::PINone
+                && bot->getSpawnKit() == 1 && weapon->getExplosionRadius() == 0.0f) {
+                // aimHead: the engine's openbf2.sv.botSnipersGoForHeadshots (eye point, offsets 0).
+                SniperShotInfo info = weapon->getWeapon()->getSniperShotInfo();
+                if (sniperAimHeightForPose(targetPose, info.aimHead, sniperAimHeight)) {
+                    sniperAim = true;
+                    yOffset = 0.0f;
+                }
+                // Record the override (kept in the shot info).
+                info.aimPose = sniperAim ? static_cast<int>(targetPose) : 0;
+                info.aimHeight = sniperAim ? sniperAimHeight : 0.0f;
+                weapon->getWeapon()->setSniperShotInfo(info);
+            }
+        }
     }
 
     SensedObject* sensed = bot->getSensedObjectFromHandle(m_target);
@@ -248,6 +296,8 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
         float level;
         if (getGroundLevelAtPos(bot, point, level))
             point.y = level;
+    } else if (sniperAim) {
+        point = sniperAimPoint(target, sniperAimHeight);   // [CHOSEN, not recovered] mod/bot-sniper
     } else if (!(sensed->m_flags & 2u) || (sensed->m_flags & 8u)) {
         point.y = yOffset + point.y;
     } else {

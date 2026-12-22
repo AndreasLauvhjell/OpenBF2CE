@@ -5,6 +5,8 @@
 
 // static init: ELF 0x2C7270 (__tcf_0 0x2C72D0, _GLOBAL__I 0x2C7300): <iostream>'s Init object only.
 #include <iostream>
+#include <cmath>
+#include <cstdio>
 
 #include "EntryTrigger.h"
 
@@ -13,6 +15,7 @@
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
+#include "../Main/SniperTuning.h"            // [CHOSEN, not recovered] mod/bot-sniper
 #include "../AIBot/BotMain.h"
 #include "../AIBotActionPlan/BAPATrigger.h"
 #include "../AIBotActionPlan/BAPCondition.h"
@@ -48,6 +51,29 @@ namespace {
 inline Information* lookup(unsigned int handle)
 {
     return informationManager->getInformation(handle);
+}
+
+// [CHOSEN, not recovered] mod/bot-sniper: DICE's sniper test (zoom weapon, sniper kit) for a
+// direct-fire weapon.
+inline bool isSniperShotWeapon(WeaponInfo* weapon, Bot* bot)
+{
+    return weapon->getWeaponZoom() != io::PINone && bot->getSpawnKit() == 1
+           && weapon->getExplosionRadius() == 0.0f;
+}
+
+// [CHOSEN, not recovered] mod/bot-sniper: the pose a sniper fires from. aiSettings.sniperFirePose
+// 1 = crouch, 2 = prone, 0 = auto: the weapon's AI firing pose when it is crouching or lying,
+// otherwise crouch. Auto does not test whether prone has a line of sight (no such test exists in
+// the AI), so a template that asks for standing gets the safer crouch.
+inline SoldierPose sniperFirePose(WeaponInfo* weapon)
+{
+    const int choice = sniperTuning().firePose;
+    if (choice == 1)
+        return SPCrouching;
+    if (choice == 2)
+        return SPLying;
+    const SoldierPose templatePose = weapon->getFiringPose();
+    return templatePose == SPLying || templatePose == SPCrouching ? templatePose : SPCrouching;
 }
 
 } // namespace
@@ -110,6 +136,7 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
         }
         else if (isFire)
         {
+            bool poseFallback = false;   // [CHOSEN, not recovered] mod/bot-sniper
             if (!moving && weapon->getWeaponType() != 4)
             {
                 SoldierPose pose = SPStanding;
@@ -139,6 +166,25 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
                                 pose = SPCrouching;
                         }
                     }
+                    // [CHOSEN, not recovered] mod/bot-sniper: a sniper fires crouched or prone,
+                    // never standing (aiSettings.sniperFirePose; see sniperFirePose below).
+                    if (isSniperShotWeapon(weapon, bot) && sniperTuning().steadyShot)
+                    {
+                        pose = sniperFirePose(weapon);
+                        // [CHOSEN, not recovered] mod/bot-sniper: a bot that has held its fire
+                        // longer than sniperPoseWaitMax without getting down asks for crouch
+                        // instead (prone can be blocked by slopes or cover).
+                        const SniperShotInfo& held = weapon->getWeapon()->getSniperShotInfo();
+                        const SoldierPose now = info->getSoldierPose();
+                        if (pose == SPLying && now != SPLying && now != SPCrouching && held.zoomWaitSince >= 0.0
+                            && static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime()
+                                       - held.zoomWaitSince
+                                   >= static_cast<double>(sniperTuning().poseWaitMax))
+                        {
+                            pose = SPCrouching;
+                            poseFallback = true;
+                        }
+                    }
                 }
                 const SoldierPose current = info->getSoldierPose();
                 if (current != SPSwimming && current != pose)
@@ -152,8 +198,180 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
                 && IBotManager::instance->getBot(target->getAIObject()) == 0
                 && target->getUnit() != 0 && target->getUnit()->isOccupied())
                 humanVehicle = true;
+            // [CHOSEN, not recovered] mod/bot-sniper: retail evaluates this sniper test and drops
+            // getMaxRange(). The mod uses it for a range-normalized spread: the deviation is
+            // scaled by ref / clamp(d, ref, holdDistance), so a sniper shot out to its preferred
+            // range has the angular hit chance of a shot at `ref` (30 m). Every other weapon gets
+            // scale 1, written on every fire trigger so no stale value survives a weapon change.
+            // Starts from the stored info so the aiming action's aim fields survive the reset.
+            SniperShotInfo sniperShot = weapon->getWeapon()->getSniperShotInfo();
+            sniperShot.scale = 1.0f;
+            sniperShot.distance = -1.0f;
+            sniperShot.holdDistance = -1.0f;
             if (weapon->getWeaponZoom() != io::PINone && bot->getSpawnKit() == 1)
-                weapon->getMaxRange();   // retail: the result is dropped
+            {
+                const float maxRange = weapon->getMaxRange();
+                if (target != 0 && weapon->getExplosionRadius() == 0.0f)
+                {
+                    const SniperTuning& tuning = sniperTuning();
+                    const float minRange = weapon->getMinRange();
+                    const float holdDistance =
+                        minRange + (maxRange - minRange) * weapon->getOptimalRangePercentage() * 0.01f;
+                    const Vec3& from = info->getPosition();
+                    const Vec3& to = target->getPosition();
+                    const float dx = to.x - from.x;
+                    const float dy = to.y - from.y;
+                    const float dz = to.z - from.z;
+                    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+                    const float reference = tuning.referenceRange;
+                    float clamped = distance < holdDistance ? distance : holdDistance;
+                    if (clamped < reference)
+                        clamped = reference;
+                    if (tuning.accuracyFix && reference > 0.0f)
+                        sniperShot.scale = reference / clamped;
+                    sniperShot.distance = distance;
+                    sniperShot.holdDistance = holdDistance;
+
+                    // [CHOSEN, not recovered] mod/bot-sniper: retail presses fire while the zoom
+                    // input is still bringing the scope up (and again after zoomOutAfterFire), so
+                    // many sniper shots leave with the unzoomed spread. Hold the press until the
+                    // weapon is zoomed: a sniper never fires unzoomed at a target at or beyond
+                    // referenceRange. No wait for a closer target or a bot that is not on foot.
+                    // A wait longer than zoomWaitMax keeps holding and is only counted for the
+                    // log (zoomTimeouts). With steadyShot the bot must also stand still in its
+                    // sniper fire pose (crouch or prone, requested above): stop, pose, zoom
+                    // (retail zooms only while not moving), fire. Only the fire press is held;
+                    // movement is left to the plan, so a bot that keeps moving or loses the
+                    // target simply does not fire and never freezes.
+                    sniperShot.zoomed = weapon->isZoomed();
+                    sniperShot.ownPose = static_cast<int>(info->getSoldierPose());
+                    const bool onFootLong = info->isOfType(ITSoldier) && distance >= reference;
+                    bool notSteady = false;
+                    if (tuning.steadyShot && onFootLong)
+                    {
+                        // [CHOSEN, not recovered] mod/bot-sniper: crouched or prone both count as
+                        // the sniper fire pose (the preferred pose is still requested above).
+                        const SoldierPose ownPose = info->getSoldierPose();
+                        notSteady = moving || (ownPose != SPCrouching && ownPose != SPLying);
+                        // [CHOSEN, not recovered] mod/bot-sniper: standing fallback. A sniper
+                        // still standing after holding for sniperStandFallbackTime seconds may fire
+                        // standing, but only stationary (and zoomed, gated below).
+                        if (notSteady && !moving && tuning.standFallbackTime > 0.0f
+                            && sniperShot.zoomWaitSince >= 0.0
+                            && static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime()
+                                       - sniperShot.zoomWaitSince
+                                   >= static_cast<double>(tuning.standFallbackTime))
+                        {
+                            notSteady = false;
+                            if (!sniperShot.standFallbackActive)
+                                ++sniperShot.standFallbacks;
+                            sniperShot.standFallbackActive = true;
+                        }
+                        else
+                        {
+                            sniperShot.standFallbackActive = false;
+                        }
+                    }
+                    if (poseFallback && !sniperShot.poseFallbackActive)
+                        ++sniperShot.poseFallbacks;
+                    sniperShot.poseFallbackActive = poseFallback;
+                    const double stopNow =
+                        static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+                    // [CHOSEN, not recovered] mod/bot-sniper: bounded forced stop. A sniper that
+                    // holds fire because it is moving gets its movement inputs zeroed (by
+                    // BAPAMergeSoldierInputs, which writes them) for at most stopTime seconds, so
+                    // it can take its fire pose, zoom and shoot; then the plan moves it again and
+                    // no new stop starts before the cooldown ends. A target under the reference
+                    // range or a bot that is not on foot ends the stop at once; a lost target ends
+                    // it in BAPAMergeSoldierInputs (no firing target).
+                    if (!onFootLong)
+                        sniperShot.forcedStopUntil = -1.0;
+                    else if (tuning.steadyShot && moving && tuning.stopTime > 0.0f
+                             && stopNow >= sniperShot.forcedStopUntil
+                             && stopNow >= sniperShot.stopCooldownUntil)
+                    {
+                        sniperShot.forcedStopUntil = stopNow + static_cast<double>(tuning.stopTime);
+                        sniperShot.stopCooldownUntil =
+                            sniperShot.forcedStopUntil + static_cast<double>(tuning.stopCooldown);
+                        ++sniperShot.forcedStops;
+                    }
+                    // [CHOSEN, not recovered] mod/bot-sniper: while the stop is active, zero the
+                    // movement inputs here too; other statements can write them after
+                    // BAPAMergeSoldierInputs, and this trigger runs every tick while firing.
+                    if (onFootLong && stopNow < sniperShot.forcedStopUntil)
+                    {
+                        io::PlayerInput* stopInput = bot->getInput();
+                        stopInput->setInput(io::PIThrottle, 0.0f);
+                        stopInput->setInput(io::PIYaw, 0.0f);
+                        stopInput->setInput(io::PISprint, 0.0f);
+                    }
+                    if (onFootLong && ((tuning.waitForZoom && !sniperShot.zoomed) || notSteady))
+                    {
+                        const double now = stopNow;
+                        if (sniperShot.zoomWaitSince < 0.0)
+                        {
+                            sniperShot.zoomWaitSince = now;
+                            sniperShot.zoomWaitCounted = false;
+                            ++sniperShot.heldFires;
+                        }
+                        if (!sniperShot.zoomWaitCounted
+                            && now - sniperShot.zoomWaitSince >= static_cast<double>(tuning.zoomWaitMax))
+                        {
+                            sniperShot.zoomWaitCounted = true;
+                            ++sniperShot.zoomTimeouts;
+                        }
+                        allowPress = false;
+
+                        // [CHOSEN, not recovered] mod/bot-sniper: some plans never press zoom for
+                        // a stationary sniper (the last round had M24 bots waiting up to 111 s). Once
+                        // the bot is steady (stationary, in fire pose or stand fallback) and has
+                        // waited longer than sniperZoomPressAfter for the zoom alone, press the
+                        // weapon's own zoom input for one tick, then wait 2 s before trying again
+                        // (never pressed while zoomed, so it does not toggle the zoom back out).
+                        const int zoomInput = weapon->getWeaponZoom();
+                        if (!notSteady && !sniperShot.zoomed && tuning.zoomPressAfter > 0.0f
+                            && zoomInput >= 0 && zoomInput < io::PINone)
+                        {
+                            if (sniperShot.zoomOnlySince < 0.0)
+                                sniperShot.zoomOnlySince = now;
+                            if (now - sniperShot.zoomOnlySince >= static_cast<double>(tuning.zoomPressAfter)
+                                && now - sniperShot.lastZoomPress >= 2.0)
+                            {
+                                bot->getInput()->setInput(static_cast<io::PlayerInputMap>(zoomInput), 1.0f);
+                                sniperShot.lastZoomPress = now;
+                                sniperShot.zoomPressHeld = true;
+                                ++sniperShot.zoomPresses;
+                            }
+                            else if (sniperShot.zoomPressHeld)
+                            {
+                                bot->getInput()->setInput(static_cast<io::PlayerInputMap>(zoomInput), 0.0f);
+                                sniperShot.zoomPressHeld = false;
+                            }
+                        }
+                        else
+                        {
+                            sniperShot.zoomOnlySince = -1.0;
+                            if (sniperShot.zoomPressHeld && zoomInput >= 0 && zoomInput < io::PINone)
+                                bot->getInput()->setInput(static_cast<io::PlayerInputMap>(zoomInput), 0.0f);
+                            sniperShot.zoomPressHeld = false;
+                        }
+                    }
+                    else
+                    {
+                        sniperShot.zoomWaitSince = -1.0;
+                        // [CHOSEN, not recovered] mod/bot-sniper: no wait, so no own zoom press.
+                        sniperShot.zoomOnlySince = -1.0;
+                        if (sniperShot.zoomPressHeld)
+                        {
+                            const int zoomInput = weapon->getWeaponZoom();
+                            if (zoomInput >= 0 && zoomInput < io::PINone)
+                                bot->getInput()->setInput(static_cast<io::PlayerInputMap>(zoomInput), 0.0f);
+                            sniperShot.zoomPressHeld = false;
+                        }
+                    }
+                }
+            }
+            weapon->getWeapon()->setSniperShotInfo(sniperShot);
             if (!weapon->getIsThrown())
             {
                 if (weapon->getExplosionRadius() == 0.0f)

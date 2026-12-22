@@ -32,6 +32,8 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../../Core/BotRangeTuning.h"   // [CHOSEN, not recovered] openbf2.sv.bot*RangeMult
+#include "../../Core/BotSniperSettings.h"   // [CHOSEN, not recovered] openbf2.sv.botSnipersGoForHeadshots
 
 #if DEDICATED
 
@@ -277,6 +279,25 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] mod/bot-sniper: multipliers on the AI weapon ranges bots read, hand
+// weapons and vehicle weapons separately (Core/BotRangeTuning.h). Default 1 = retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botWeaponMaxRangeMult", float, true,
+                              ::dice::hfe::botrange::weaponMaxRange(),
+                              ::dice::hfe::botrange::setWeaponMaxRange, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botWeaponOptimalRangeMult", float, true,
+                              ::dice::hfe::botrange::weaponOptimalRange(),
+                              ::dice::hfe::botrange::setWeaponOptimalRange, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botVehicleMaxRangeMult", float, true,
+                              ::dice::hfe::botrange::vehicleMaxRange(),
+                              ::dice::hfe::botrange::setVehicleMaxRange, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botVehicleOptimalRangeMult", float, true,
+                              ::dice::hfe::botrange::vehicleOptimalRange(),
+                              ::dice::hfe::botrange::setVehicleOptimalRange, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] mod/bot-sniper: 1 = bot snipers aim at the eye point in every stance
+// (Core/BotSniperSettings.h). Default 0 = the aiSettings.sniperAim*Offset values (neck).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botSnipersGoForHeadshots", bool, true,
+                              ::dice::hfe::botsniper::goForHeadshots(),
+                              ::dice::hfe::botsniper::setGoForHeadshots, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

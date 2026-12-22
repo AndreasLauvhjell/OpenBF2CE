@@ -11,6 +11,9 @@
 #include "../AIBot/SensingAgent.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
+#include "../AIKnowledge/IPIArmament.h"       // [CHOSEN, not recovered] mod/bot-sniper forced stop
+#include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/WeaponInfoManager.h"
 #include "../AIPlanInterpreter/MouseControl.h"
 #include "../AIUtils/MergeInputArithmetic.h"
 #include "../Main/IBotManager.h"
@@ -42,6 +45,25 @@ float signedSqrtClamped(float v)
     return r;
 }
 
+// [CHOSEN, not recovered] mod/bot-sniper: true while the bot's active weapon carries an active
+// sniper forced stop (ai::SniperShotInfo::forcedStopUntil) and the bot still has a firing target.
+bool sniperForcedStop(Bot* bot)
+{
+    if (bot->getSpawnKit() != 1 || bot->getFiringTarget() == static_cast<unsigned int>(-1))
+        return false;
+    Information* self = bapinline::info(bot->getCurrentEquipment());
+    if (!self)
+        return false;
+    IPIArmament* armament = self->getArmament();
+    if (!armament || armament->getActiveWeapon() == -1)
+        return false;
+    WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(
+        armament->getWeapon(armament->getActiveWeapon()));
+    if (!weapon || !weapon->getWeapon())
+        return false;
+    return bapinline::gameTime() < weapon->getWeapon()->getSniperShotInfo().forcedStopUntil;
+}
+
 } // namespace
 
 // ELF 0x1D3DD0 (C1; C2 0x1D3D40)
@@ -69,6 +91,17 @@ BAPAMergeSoldierInputs::~BAPAMergeSoldierInputs()
 bool BAPAMergeSoldierInputs::execute(Bot* bot, bool& ok, bool& done)
 {
     io::PlayerInput* input = bot->getInput();
+    // [CHOSEN, not recovered] mod/bot-sniper: during a sniper's bounded forced stop (started by
+    // EntryTrigger::execute) the movement inputs this statement writes are zeroed and the merge
+    // (including its turn-towards-the-move-direction for sprinting) is skipped.
+    if (sniperForcedStop(bot)) {
+        input->setInput(io::PIThrottle, 0.0f);
+        input->setInput(io::PIYaw, 0.0f);
+        input->setInput(io::PISprint, 0.0f);
+        ok = true;
+        done = true;
+        return true;
+    }
     SensingAgent* sensing = bot->getSensingAgent();
     const Vec2 move = sensing->getMoveDirection();
     InformationManager* registry=informationManager; // ELF 001D3F4F precedes the equipment callback.

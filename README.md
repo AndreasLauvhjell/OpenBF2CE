@@ -1,3 +1,13 @@
+## Bot snipers: range-scaled aim, steady fire, neck/head aim (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bot snipers shoot with the normal bot spread at any distance, press fire while the scope is still coming up, fire while running or standing in the open, and aim at the middle of the body. Here a zoomed sniper-kit bot gets a spread that is normalised to a reference range (so a long shot has the same angular hit chance as a 30 m one), holds its fire press until the weapon is zoomed, stops and goes prone or crouched before it fires (with bounded timeouts so it never freezes), and aims at the neck or head of its target for the target's pose. A separate server setting makes snipers go for the head in every pose, and four range multipliers change the AI weapon ranges bots read. It is server-only AI with a small engine hook for the spread, changes no protocol, and is not retail behaviour; the values are [CHOSEN, not recovered]. The branch was not compiled on this base; the test logging of the original branch was removed.
+
+### How to use it
+
+On the dedicated server use the AI settings `aiSettings.sniperAccuracyFix` (1 = on, the default), `sniperReferenceRange` (30 m), `sniperAimChest` (1), `sniperAimStandOffset`, `sniperAimCrouchOffset`, `sniperAimProneOffset`, `sniperWaitForZoom`, `sniperZoomWaitMax`, `sniperSteadyShot`, `sniperFirePose`, `sniperStopTime`, `sniperStopCooldown`, `sniperPoseWaitMax`, `sniperStandFallbackTime` and `sniperZoomPressAfter`, and the console settings `openbf2.sv.botSnipersGoForHeadshots` (0) and `openbf2.sv.botWeaponMaxRangeMult`, `botWeaponOptimalRangeMult`, `botVehicleMaxRangeMult`, `botVehicleOptimalRangeMult` (all 1 = unchanged). Set `sniperAccuracyFix 0`, `sniperAimChest 0`, `sniperWaitForZoom 0` and `sniperSteadyShot 0` to return to vanilla sniper behaviour. Overlaps with other bot branches: `BAPWrapperAiming.cpp` with bot-sight and bot-grenade-tk, `EntryTrigger.cpp` with bot-mines, and `syntaxcheck.cmd` with all of them. The full guide is [docs/bot-sniper-tutorial.md](docs/bot-sniper-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

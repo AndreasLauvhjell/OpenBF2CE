@@ -14,6 +14,8 @@
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 
 #include "../../../Core/Debug.h"
+#include "../../../Core/BotRangeTuning.h"                     // [CHOSEN, not recovered] mod/bot-sniper
+#include "../../../Core/BotSniperSettings.h"                  // [CHOSEN, not recovered] mod/bot-sniper
 #include "../../../Core/Ids.h"
 #include "../../../Game/IGameLogic.h"                         // gameLogic->getTargetObject
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
@@ -57,6 +59,30 @@ WeaponObject::WeaponObject(WeaponTemplate* weaponTemplate)
     m_information[0] = kNoInformation;
     m_information[1] = kNoInformation;
     m_information[2] = kNoInformation;
+    // [CHOSEN, not recovered] Neutral sniper tuning: scale 1 leaves every deviation as retail.
+    m_sniperShot.scale = 1.0f;
+    m_sniperShot.distance = -1.0f;
+    m_sniperShot.holdDistance = -1.0f;
+    m_sniperShot.aimPose = 0;
+    m_sniperShot.aimHeight = 0.0f;
+    m_sniperShot.aimHead = false;
+    m_sniperShot.zoomed = false;
+    m_sniperShot.heldFires = 0;
+    m_sniperShot.zoomWaitSince = -1.0;
+    m_sniperShot.zoomTimeouts = 0;
+    m_sniperShot.zoomWaitCounted = false;
+    m_sniperShot.ownPose = 0;
+    m_sniperShot.forcedStopUntil = -1.0;
+    m_sniperShot.stopCooldownUntil = -1.0;
+    m_sniperShot.forcedStops = 0;
+    m_sniperShot.poseFallbacks = 0;
+    m_sniperShot.poseFallbackActive = false;
+    m_sniperShot.standFallbacks = 0;
+    m_sniperShot.standFallbackActive = false;
+    m_sniperShot.zoomOnlySince = -1.0;
+    m_sniperShot.lastZoomPress = -1.0e9;
+    m_sniperShot.zoomPressHeld = false;
+    m_sniperShot.zoomPresses = 0;
 }
 
 // the vptr store only - the information handles are not freed.
@@ -324,8 +350,35 @@ float WeaponObject::getDrag() const                  { return m_template->m_drag
 float WeaponObject::getGravityModifier() const       { return m_template->m_gravityModifier; }
 float WeaponObject::getExitVelocity() const          { return m_template->m_exitVelocity; }
 float WeaponObject::getMinRange() const              { return m_template->m_minRange; }
-float WeaponObject::getMaxRange() const              { return m_template->m_maxRange; }
-float WeaponObject::getOptimalRangePercentage() const{ return m_template->m_optimalRangePercentage; }
+// [CHOSEN, not recovered] mod/bot-sniper: both values are multiplied by the openbf2.sv.bot*Mult
+// console settings (Core/BotRangeTuning.h), hand weapons and vehicle weapons separately. With the
+// default 1 the template value is returned unchanged. The optimal percentage is capped at 100.
+float WeaponObject::getMaxRange() const
+{
+    if (botrange::weaponMaxRange() == 1.0f && botrange::vehicleMaxRange() == 1.0f)
+        return m_template->m_maxRange;
+    const float multiplier = isHandWeapon() ? botrange::weaponMaxRange() : botrange::vehicleMaxRange();
+    return m_template->m_maxRange * multiplier;
+}
+float WeaponObject::getOptimalRangePercentage() const
+{
+    if (botrange::weaponOptimalRange() == 1.0f && botrange::vehicleOptimalRange() == 1.0f)
+        return m_template->m_optimalRangePercentage;
+    const float multiplier =
+        isHandWeapon() ? botrange::weaponOptimalRange() : botrange::vehicleOptimalRange();
+    const float percentage = m_template->m_optimalRangePercentage * multiplier;
+    return percentage > 100.0f ? 100.0f : percentage;
+}
+
+// [CHOSEN, not recovered] mod/bot-sniper: a hand weapon is one whose root parent is a soldier
+// (carried in a kit); weapons on vehicles and emplacements have the vehicle as root.
+bool WeaponObject::isHandWeapon() const
+{
+    if (!m_object)
+        return false;
+    world::IObject* const root = world::getRootParent(m_object);
+    return root != 0 && root->queryInterface(world::IID_ISoldier) != 0;
+}
 SoldierPose WeaponObject::getFiringPose() const      { return m_template->m_firingPose; }
 float WeaponObject::getAllowedDeviation() const      { return m_template->m_allowedDeviation; }
 bool WeaponObject::getFiresThroughTransparent() const{ return m_template->m_firesThroughTransparent; }
@@ -468,7 +521,9 @@ void WeaponObject::setBotSkill(float skill, double since, float scale)
         ((((1.0 - t) + 1.0) * 0.5) * (1.0 - static_cast<double>(skill))) *
         static_cast<double>(m_template->m_deviation) * static_cast<double>(scale));
 #endif
-    m_weaponObject->setAIDeviation(deviation);                                         // +0xD0
+    // [CHOSEN, not recovered] Sniper range scale (mod/bot-sniper). It is exactly 1 for every
+    // other weapon, so their AI deviation stays bit-identical to retail.
+    m_weaponObject->setAIDeviation(deviation * m_sniperShot.scale);                    // +0xD0
 }
 
 // lock the firearm onto the object behind a target id.
@@ -498,6 +553,21 @@ const std::string& WeaponObject::getName() const
 {
     return static_cast<world::IObject*>(m_weaponObject->queryInterface(world::IID_IObject))
         ->getTemplate()->getName();
+}
+
+// [CHOSEN, not recovered] Stores the AI image's sniper tuning for the next shots of this weapon.
+// setBotSkill and DeviationComp::postFire read it.
+void WeaponObject::setSniperShotInfo(const SniperShotInfo& info)
+{
+    m_sniperShot = info;
+}
+
+// [CHOSEN, not recovered] The tuning last stored by setSniperShotInfo (scale 1 until then), with
+// aimHead refreshed from openbf2.sv.botSnipersGoForHeadshots (Core/BotSniperSettings.h).
+const SniperShotInfo& WeaponObject::getSniperShotInfo() const
+{
+    m_sniperShot.aimHead = botsniper::goForHeadshots();
+    return m_sniperShot;
 }
 
 } // namespace ai
