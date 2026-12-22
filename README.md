@@ -41,7 +41,7 @@ This branch adds a mod feature: name tags, the chat list and the chat input are 
 text stays sharp at every resolution. Names that would cover each other move to three lanes, and the font comes in the
 sizes 8, 12 and 16 with a matching rank icon. The 3D icons (soldier, vehicle, squad leader, flags, kit icons) and the rank
 icons can use 64 pixel art instead of 16 pixel art, all 3D icons can be scaled live, and more than 64 players can have a
-name tag. The flag icon stands over the highest point of the flag and the distance under it can be centred and resized.
+name tag. A friendly commander's name is yellow, and a yellow tag flashes blue on radio calls and help calls. The flag icon stands over the highest point of the flag and the distance under it can be centred and resized.
 Settings are live console commands under `openbf2.hud.3d.*` and `openbf2.hud.chatFontSize`, for example
 `openbf2.hud.3d.nametag.sdf 1`, `openbf2.hud.3d.nametag.fontSize 16`, `openbf2.hud.3d.nametag.lanes 1` and
 `openbf2.hud.3d.iconScale 1.25`. The art needs client zips for the shader, the fonts and the optional HD strips.

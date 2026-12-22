@@ -23,6 +23,7 @@ only involved through one `.con` file (see "Server file" below).
   HUD size. Rotated icons keep their shape on screens that are not 4:3.
 - **More than 64 players** can have a name tag. The flag icon stands over the highest point of the flag.
 - **Squad leader icons for squads 7 to 9** come from a second strip (`Objects2.dds`).
+- **Commander tag.** A friendly commander's name is yellow. When a yellow tag flashes (radio message, help call), it flashes blue instead of yellow, so the flash stays visible.
 
 ## Console commands
 
