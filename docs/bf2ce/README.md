@@ -64,6 +64,12 @@ Local builds compile the plugin DLLs (`RendDX9.dll`, `BF2Audio.dll`, `SwiffPlaye
 Set the environment variable `BF2_PLUGIN_OPT=/O2` to optimize them. The release workflow does that.
 The workflow `release-bf2cebase.yml` ran on GitHub on 2026-12-21 and made the program ZIP (reported by the owner; the ZIP itself was not tested here).
 
+## Requirements
+
+- 64-bit Windows and your own Battlefield 2 1.50.
+- Install the "DirectX End-User Runtime (June 2010)" from Microsoft. It gives the 64-bit `d3dx9_24.dll` and `d3dx9_25.dll`. Both 64-bit DLLs are needed.
+- If the game crashes right after you choose a map, this is the first thing to check (likely cause, not confirmed). Send `openbf2\client\RendDX9Rebuilt.log`, the `bf2_v*.dmp` file and the Event Viewer entry "Faulting module name".
+
 ## Run (with the GitHub release)
 
 You do not build anything. Two downloads go into your Battlefield 2 folder:
@@ -71,7 +77,7 @@ You do not build anything. Two downloads go into your Battlefield 2 folder:
 1. The program ZIP from the GitHub release (`bf2cebase-<version>-windows-x64-programs.zip`). It makes `openbf2\client` (BF2.exe, plugin DLLs, `BF2OpenAL.dll`) and `openbf2\server` (`bf2_w64ded.exe`). It has only program files.
 2. The ModDB package (the mod folder `mods\bf2ce-base`, `alsoft.ini` for HRTF, `README-BF2CE.txt`), made by hand.
 
-The client needs the 64-bit `d3dx9_25.dll` in `openbf2\client` (not in the ZIP).
+The client needs the 64-bit `d3dx9_24.dll` and `d3dx9_25.dll` (see Requirements). They are not in the ZIP.
 
 Start the client from the Battlefield 2 folder: `openbf2\client\BF2.exe +modPath mods/bf2ce-base`.
 Start the server: `openbf2\server\bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.

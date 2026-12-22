@@ -28,8 +28,11 @@ Use
   1. Unpack this ZIP into your Battlefield 2 folder (it makes the folder openbf2).
   2. Get the data files (mod folder bf2ce-base, HRTF settings) from the ModDB package (published separately on ModDB) and unpack them
      into the same folder.
-  3. The client needs the 64-bit d3dx9_25.dll (DirectX 9 files, April 2005). It is not in this ZIP.
-     Put it in openbf2\\client.
+  3. The client needs the 64-bit d3dx9_24.dll and d3dx9_25.dll. Install the "DirectX End-User Runtime
+     (June 2010)" from Microsoft. Both 64-bit DLLs are needed. They are not in this ZIP.
+     If the game crashes right after you choose a map, check this first (likely cause, not confirmed).
+     Send openbf2\\client\\RendDX9Rebuilt.log, the bf2_v*.dmp file and the Event Viewer entry
+     "Faulting module name".
   4. Start openbf2\\client\\BF2.exe or openbf2\\server\\bf2_w64ded.exe with +modPath mods/bf2ce-base.
 
 Licenses: bf2ce-licenses\\ and openbf2\\*\\licenses\\.
