@@ -19,6 +19,7 @@
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/OpenBF2AiGrenade.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIStrategic/SAI.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
@@ -965,6 +966,14 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
                 {
                     minRange = minRange - 1.0f;
                     maxRange = 1.0f + maxRange;
+                }
+                // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.grenadeMinRange keeps a thrown
+                // weapon out of the static-attack band closer than the switch (0 = vanilla band).
+                if (weapon->getIsThrown())
+                {
+                    const float grenadeMinRange = openbf2grenade::minRange(bot->getSide());
+                    if (minRange < grenadeMinRange)
+                        minRange = grenadeMinRange;
                 }
                 bool aboveTarget = false;   // -0x208
                 if (bot->getSpawnKit() != 1 && !weapon->getIsThrown() && heightDifference > 30.0f)

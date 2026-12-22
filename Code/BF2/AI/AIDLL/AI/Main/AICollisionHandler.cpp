@@ -23,6 +23,7 @@
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/OpenBF2AiGrenade.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIUtils/AIVectorMath.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
@@ -32,6 +33,10 @@
 #include "../../../../Math/Mat4.h"
 
 #include <cmath>
+#include <cstdio>
+#include <map>
+#include <utility>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -81,6 +86,230 @@ inline IAIPlayerFactory* aiPlayerFactory()
     return static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
 }
 
+// [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.grenadeLog. One [AI grenade] ev=detonate line
+// per bot hand grenade, from its fire event to its timeout (detonation), keyed by the round's object id.
+// Logging only: nothing here changes what any bot or round does.
+struct GrenadeThrow
+{
+    double time;
+    int side;
+    unsigned int botId;
+    int throwerPlayerId;
+    float radius;                                    // the weapon's AI explosion radius
+    Vec3 thrower;                                    // thrower position at the fire event
+    bool hasAim;                                     // a passed grenade check's aim point within 5 s
+    Vec3 aim;
+    openbf2grenade::AimRecord context;               // that check's throw context (path, target, friends)
+    bool hasHit1;                                    // first terrain hit (handleProjectileMiss) seen
+    Vec3 hit1;
+    int aimFriends;                                  // soldiers within `radius` of the aim point at the throw
+    int aimEnemies;
+    int warned;                                      // friendly bots warned by grenadeWarnFriendlies
+    std::vector<std::pair<int, Vec3> > friendsNear;  // friendly soldiers within 40 m of the aim point or
+                                                     // thrower at the throw (player id, position)
+};
+
+std::map<int, GrenadeThrow>& grenadeThrows()
+{
+    static std::map<int, GrenadeThrow> throws;
+    return throws;
+}
+
+float grenadeDistance(const Vec3& a, const Vec3& b)
+{
+    const float dx = a.x - b.x;
+    const float dy = a.y - b.y;
+    const float dz = a.z - b.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/// Calls `visit(player, position)` for every player whose current vehicle is a soldier (information
+/// looked up for `side`).
+template <class Visit> void forEachSoldier(int side, Visit visit)
+{
+    const std::vector<IAIPlayer*>& players = aiPlayerFactory()->getAllPlayers();
+    for (unsigned int i = 0; i < players.size(); ++i) {
+        IAIPlayer* const player = players[i];
+        if (!player)
+            continue;
+        IAIObject* const vehicle = player->getCurrentVehicle();
+        if (!vehicle)
+            continue;
+        Information* const info = informationManager->getInformation(vehicle->getInformation(side));
+        if (!info || !info->isOfType(ITSoldier))
+            continue;
+        visit(player, info->getPosition());
+    }
+}
+
+/// The record of the bot's last passed grenade check (BAPConOkToThrowGrenade or, with
+/// grenadeCheckAllThrows, BAPConOpenBF2GrenadeFriends), when it is less than 5 s old; else null.
+const openbf2grenade::AimRecord* recentGrenadeRecord(Bot* bot, double now)
+{
+    std::map<unsigned int, openbf2grenade::AimRecord>& aims = openbf2grenade::lastAims();
+    std::map<unsigned int, openbf2grenade::AimRecord>::iterator it = aims.find(bot->getBotId());
+    if (it == aims.end() || now - it->second.time >= 5.0)
+        return 0;
+    return &it->second;
+}
+
+/// The aim point of the bot's last passed grenade check, when it is less than 5 s old.
+bool recentGrenadeAim(Bot* bot, double now, Vec3& aim)
+{
+    const openbf2grenade::AimRecord* const record = recentGrenadeRecord(bot, now);
+    if (!record)
+        return false;
+    aim = record->aim;
+    return true;
+}
+
+/// [CHOSEN, not recovered] openbf2.sv.ai.bot.grenadeWarnFriendlies: gives every other live bot of the
+/// thrower's side whose soldier is within `radius` of the aim point the vanilla grenade warning
+/// (BotNavigation::setGrenadeWarning, not a flashbang), stamped now, so it flees from the aim point
+/// (BBAvoid / BBPAvoidCollisionInfantery) until the 2.8 s warning has run out. Returns the number warned.
+int warnFriendlyBots(Bot* thrower, const Vec3& aim, float radius, double now)
+{
+    int warned = 0;
+    const int side = thrower->getSide();
+    IBotManager* const bots = IBotManager::instance;
+    for (unsigned int i = 0; i < static_cast<unsigned int>(bots->getBotCount()); ++i) {
+        Bot* const bot = bots->getBot(i);
+        if (!bot || bot == thrower || bot->isDeactivated() || bot->isDead() || bot->getManDown())
+            continue;
+        if (bot->getSide() != side)
+            continue;
+        Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
+        if (!equipment || !equipment->isOfType(ITSoldier))
+            continue;
+        if (grenadeDistance(equipment->getPosition(), aim) >= radius)
+            continue;
+        bot->getBotNavigation()->setGrenadeWarning(aim, now, false);
+        ++warned;
+    }
+    return warned;
+}
+
+void trackGrenadeThrow(Bot* bot, int objectId, WeaponInfo* weapon, const Vec3& thrower, double now, int warned)
+{
+    const int side = bot->getSide();
+    std::map<int, GrenadeThrow>& throws = grenadeThrows();
+    for (std::map<int, GrenadeThrow>::iterator it = throws.begin(); it != throws.end();) {
+        if (now - it->second.time > 30.0)   // no timeout seen: drop it
+            throws.erase(it++);
+        else
+            ++it;
+    }
+    GrenadeThrow g;
+    g.time = now;
+    g.side = side;
+    g.botId = bot->getBotId();
+    g.throwerPlayerId = static_cast<int>(bot->getPlayerId());
+    g.radius = weapon->getExplosionRadius();
+    g.thrower = thrower;
+    g.hasAim = false;
+    g.aim = thrower;
+    g.aimFriends = 0;
+    g.aimEnemies = 0;
+    g.warned = warned;
+    const openbf2grenade::AimRecord noContext = { thrower, now, -1, -1, 0.0f, -1, 0.0f, -1.0f, 0, 0.0f, -1.0f, 0, 0, 0 };
+    const openbf2grenade::AimRecord* const record = recentGrenadeRecord(bot, now);
+    g.hasAim = record != 0;
+    g.context = record ? *record : noContext;
+    if (record)
+        g.aim = record->aim;
+    g.hasHit1 = false;
+    g.hit1 = thrower;
+    forEachSoldier(side, [&](IAIPlayer* player, const Vec3& p) {
+        const bool friendly = player->getSide() == side;
+        if (g.hasAim && grenadeDistance(p, g.aim) < g.radius) {
+            if (friendly)
+                ++g.aimFriends;
+            else
+                ++g.aimEnemies;
+        }
+        if (friendly && (grenadeDistance(p, g.aim) < 40.0f || grenadeDistance(p, thrower) < 40.0f))
+            g.friendsNear.push_back(std::make_pair(player->getId(), p));
+    });
+    throws[objectId] = g;
+}
+
+/// Notes the first terrain hit of a tracked round (hit1=).
+void noteGrenadeHit(int objectId, const Vec3& position)
+{
+    std::map<int, GrenadeThrow>& throws = grenadeThrows();
+    std::map<int, GrenadeThrow>::iterator it = throws.find(objectId);
+    if (it == throws.end() || it->second.hasHit1)
+        return;
+    it->second.hasHit1 = true;
+    it->second.hit1 = position;
+}
+
+/// Writes the ev=detonate line for a tracked round: flight time, miss (aim point to detonation), the
+/// thrower's throw position to the detonation, the aim-point counts at the throw, and the soldiers within
+/// the radius of the detonation: friends (the thrower not included, their player ids in fpids), walkedIn
+/// (friends inside it that were outside it at the throw), self (1 when the thrower is inside it) and
+/// enemies. p= is the thrower's player id ([EV] id space); path, tgt, tdy, seen, tmove, fmin, fclose and
+/// delay come from the passed grenade check (AimRecord); hit1 is the first terrain hit. shift / score / ehit /
+/// fhit: grenadeShiftAim's move of the aim point and its score at the throw (shift=-1 when it is off).
+void reportGrenadeDetonation(int objectId, const Vec3& position, double now)
+{
+    std::map<int, GrenadeThrow>& throws = grenadeThrows();
+    std::map<int, GrenadeThrow>::iterator it = throws.find(objectId);
+    if (it == throws.end())
+        return;
+    const GrenadeThrow& g = it->second;
+    int friends = 0;
+    int walkedIn = 0;
+    int enemies = 0;
+    int self = 0;
+    std::string fpids;
+    forEachSoldier(g.side, [&](IAIPlayer* player, const Vec3& p) {
+        if (grenadeDistance(p, position) >= g.radius)
+            return;
+        if (player->getSide() != g.side) {
+            ++enemies;
+            return;
+        }
+        if (player->getId() == g.throwerPlayerId) {
+            ++self;
+            return;
+        }
+        ++friends;
+        char id[16];
+        std::snprintf(id, sizeof(id), fpids.empty() ? "%d" : ",%d", player->getId());
+        fpids += id;
+        bool wasInside = false;
+        for (unsigned int i = 0; i < g.friendsNear.size(); ++i) {
+            if (g.friendsNear[i].first == player->getId()) {
+                wasInside = grenadeDistance(g.friendsNear[i].second, position) < g.radius;
+                break;
+            }
+        }
+        if (!wasInside)
+            ++walkedIn;
+    });
+    static const char* const kPathNames[3] = { "-", "static", "normal" };
+    static const char* const kSeenNames[4] = { "-", "direct", "indirect", "heard" };
+    const openbf2grenade::AimRecord& c = g.context;
+    char hit1[48];
+    if (g.hasHit1)
+        std::snprintf(hit1, sizeof(hit1), "%.0f,%.0f,%.0f", g.hit1.x, g.hit1.y, g.hit1.z);
+    else
+        std::snprintf(hit1, sizeof(hit1), "-");
+    std::fprintf(stderr,
+                 "[AI grenade] ev=detonate t=%.1f team=%d p=%d bot=%u path=%s flight=%.1f aim=%d miss=%.1f dist=%.1f "
+                 "radius=%.1f aimFriends=%d aimEnemies=%d warned=%d friends=%d fpids=%s walkedIn=%d self=%d enemies=%d "
+                 "tgt=%d tdy=%.1f seen=%s tmove=%.1f fmin=%.1f fclose=%d delay=%.1f shift=%.1f score=%d ehit=%d fhit=%d "
+                 "throw=%.0f,%.0f,%.0f hit1=%s det=%.0f,%.0f,%.0f\n",
+                 now, g.side, g.throwerPlayerId, g.botId, kPathNames[c.path + 1], now - g.time, g.hasAim ? 1 : 0,
+                 g.hasAim ? grenadeDistance(g.aim, position) : -1.0f, grenadeDistance(g.thrower, position), g.radius,
+                 g.aimFriends, g.aimEnemies, g.warned, friends, fpids.empty() ? "-" : fpids.c_str(), walkedIn, self,
+                 enemies, c.targetPid, c.targetDy, kSeenNames[c.seen + 1], c.targetMove, c.friendMin, c.friendClose,
+                 c.delay, c.shift, c.score, c.enemyHits, c.friendHits, g.thrower.x, g.thrower.y, g.thrower.z, hit1, position.x, position.y, position.z);
+    std::fflush(stderr);
+    throws.erase(it);
+}
+
 } // namespace
 
 // handleProjectileFire - libaidll.so (ia-32) 0x382340, 689 B (objdump listing, 2026-11-02; Ghidra
@@ -120,6 +349,19 @@ void AICollisionHandler::handleProjectileFire(const Vec3& from, world::IObject* 
         return;
     if (weapon->getExplosionRadius() > 0.0f && weapon->getWeaponGuidanceType() == 0)
         bot->setTimeOfLastGrenadeThrown(bfTimer()->getGameTime());                  // +0xF4
+    // [CHOSEN, not recovered] grenadeWarnFriendlies warns friendly bots around the aim point of a bot hand
+    // grenade; grenadeLog tracks the grenade to its detonation (logging only). Both default off.
+    if (weapon->getIsThrown() && weapon->getExplosionRadius() > 0.0f)
+    {
+        const double now = bfTimer()->getGameTime();
+        int warned = 0;
+        const float warnRadius = openbf2grenade::warnRadius(bot->getSide());
+        Vec3 aim;
+        if (warnRadius > 0.0f && recentGrenadeAim(bot, now, aim))
+            warned = warnFriendlyBots(bot, aim, warnRadius, now);
+        if (openbf2grenade::logEnabled(bot->getSide()))
+            trackGrenadeThrow(bot, objectId, weapon, equipment->getPosition(), now, warned);
+    }
 
     unsigned int target = bot->getFiringTarget();                                   // +0x80
     Information* targetInfo = informationManager->getInformation(target);
@@ -172,6 +414,9 @@ int AICollisionHandler::handleProjectileDamage(IAIObject* shooter, IAIObject* vi
 // [CHOSEN, not recovered] the return value: EAX is the void helper's leftover; the caller discards it.
 int AICollisionHandler::handleProjectileMiss(IAIObject* shooter, int playerId, int objectId, const Vec3& position)
 {
+    // [CHOSEN, not recovered] grenadeLog: the first terrain hit of a tracked bot grenade. Logging only.
+    if (!grenadeThrows().empty())
+        noteGrenadeHit(objectId, position);
     Bot* const bot = IBotManager::instance->getBotFromPlayerId(playerId);          // +0x1C
     if (bot && !bot->isDeactivated())                                               // +0xD0
         bot->event_shotMissed(objectId, position);                                  // +0x174
@@ -259,6 +504,9 @@ int AICollisionHandler::shooterUpdate(int playerId, int objectId, world::IObject
 // [CHOSEN, not recovered] the return value: the image sets none; both callers discard it.
 int AICollisionHandler::handleProjectileTimeout(int objectId, int playerId, const Vec3& position, bool sticky)
 {
+    // [CHOSEN, not recovered] grenadeLog: the ev=detonate line of a tracked bot grenade. Logging only.
+    if (!grenadeThrows().empty())
+        reportGrenadeDetonation(objectId, position, bfTimer()->getGameTime());
     Bot* const bot = IBotManager::instance->getBotFromPlayerId(playerId);          // +0x1C
     bool liveBot = false;
     if (bot && !bot->isDeactivated())

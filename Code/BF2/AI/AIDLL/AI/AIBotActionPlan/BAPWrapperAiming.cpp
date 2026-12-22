@@ -13,6 +13,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/OpenBF2AiGrenade.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/CommonSingletonServer.h"
@@ -256,6 +257,10 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
 
     if (explosive && !weapon->getIsThrown() && !indirect && target->isOfType(ITSoldier))
         point.y = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getHeight(point.x, point.z);
+    // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.grenadeShiftAim (0 = vanilla) moves a hand
+    // grenade's aim point to the nearby point with the best enemy-minus-friendly score.
+    if (weapon->getIsThrown() && weapon->getExplosionRadius() > 0.0f && openbf2grenade::shiftAimEnabled(bot->getSide()))
+        point = openbf2grenade::shiftGrenadeAim(bot, self, weapon, point);
     if (m_aimPoint)
         m_aimPoint->m_value = point;
 

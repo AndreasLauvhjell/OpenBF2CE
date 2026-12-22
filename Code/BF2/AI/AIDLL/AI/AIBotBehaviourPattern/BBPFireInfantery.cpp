@@ -34,6 +34,7 @@
 #include "../AIBotActionPlan/BAPConAllowFire.h"
 #include "../AIBotActionPlan/BAPConDistanceToProj.h"
 #include "../AIBotActionPlan/BAPConOkToThrowGrenade.h"
+#include "../AIBotActionPlan/BAPConOpenBF2GrenadeFriends.h"
 #include "../AIBotActionPlan/BAPConSplashDamage.h"
 #include "../AIBotActionPlan/BAPConWeaponHasLockOnTarget.h"
 #include "../AIBotActionPlan/BAPConWeaponHeat.h"
@@ -90,6 +91,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/OpenBF2AiGrenade.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIPlanInterpreter/BAPContext.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
@@ -1517,6 +1519,9 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         float minRange = weaponInfo->getMinRange();                                   // -0x5E8
         if (dy > 3.0f && grenadeChecks && weaponInfo->getIsThrown())
             minRange = 5.0f;   // 0x276D8C cmovne
+        // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.grenadeMinRange (0 = vanilla).
+        if (weaponInfo->getIsThrown() && minRange < openbf2grenade::minRange(bot->getSide()))
+            minRange = openbf2grenade::minRange(bot->getSide());
         block->addStatement(newOverrideSensingAgent(selfFlag, m_patternId));
 
         // The fire condition: the shared "can hit" And (valid aiming when the bot will fire,
@@ -2034,6 +2039,16 @@ BAPStatement* BBPFireInfantery::createFirePlan(Bot* bot, BBPFireInfantery::Firin
     {
         if (grenadeChecks)
             fireCondition->addCondition(checkPointer(new BAPConOkToThrowGrenade(target, aimOffsetVariable, aimVariable)));
+        // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.grenadeCheckAllThrows (0 = vanilla). The
+        // shipped plan checks friendlies only for static attacks; with the switch at 1 every other
+        // hand-grenade throw gets the friendly part of that check (BAPConOpenBF2GrenadeFriends.h). With
+        // only grenadeLog 1 the condition always holds and just records the aim point for the log. With
+        // grenadeShiftAim 1 it also holds the throw while no aim point scores at least +1.
+        else if (weaponInfo->getIsThrown() && weaponInfo->getExplosionRadius() > 0.0f
+                 && (openbf2grenade::checkAllThrows(bot->getSide()) || openbf2grenade::logEnabled(bot->getSide())
+                     || openbf2grenade::shiftAimEnabled(bot->getSide()) || openbf2grenade::traceAllThrows(bot->getSide())))
+            fireCondition->addCondition(
+                checkPointer(new BAPConOpenBF2GrenadeFriends(target, aimOffsetVariable, aimVariable)));
         fireCondition->addCondition(precision);
     }
 
