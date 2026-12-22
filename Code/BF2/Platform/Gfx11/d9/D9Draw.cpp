@@ -451,6 +451,9 @@ unsigned long long perfNow()
 PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post)
 {
     D9_DEVICE_LOCK();
+    const unsigned alphaBits = post.alphaFunc & 15, fogBits = post.fog & 15;
+    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastLayout == vertex.layout)
+        return pixel.lastLinked;
     // one key per draw: build it in a reused buffer, not in fresh strings
     static thread_local std::string key;
     key.assign(vertex.layout);
@@ -459,7 +462,11 @@ PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex,
     key += ',';
     key += static_cast<char>('0' + (post.fog & 15));
     auto found = pixel.linked.find(key);
-    if (found != pixel.linked.end()) return found->second.shader ? &found->second : nullptr;
+    if (found != pixel.linked.end()) {
+        if (!found->second.shader) return nullptr;
+        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
+        return &found->second;
+    }
     PixelShader::Linked& out = pixel.linked[key];
     bf2fx::Bytes code;
     std::string error;
@@ -469,7 +476,9 @@ PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex,
     }
     out.shader = gpu_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
     describePixel(code, out);
-    return out.shader ? &out : nullptr;
+    if (!out.shader) return nullptr;
+    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
+    return &out;
 }
 
 namespace {

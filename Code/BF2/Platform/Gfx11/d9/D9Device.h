@@ -59,6 +59,10 @@ public:
         bool usesDeviceRegisters = false;     // asm block: cbuffer bf2_c is c0..c7
     };
     std::map<std::string, Linked> linked;     // vertex layout + post process
+    // Last successful lookup of linked: the same vertex layout + alpha test + fog again costs one string compare, no key and no map search.
+    std::string lastLayout;
+    unsigned lastAlpha = 0, lastFog = 0;
+    Linked* lastLinked = nullptr;
     HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
 
