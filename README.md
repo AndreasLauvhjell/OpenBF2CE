@@ -23,16 +23,17 @@ Work in progress. State on 2026-12-23:
 - This public copy leaves out test code. The copy itself has not been compiled.
 - Cloud shadows, warm haze and depth of field: they ran in a crash test only. Tiers 2010 to 2020 in the game, Direct3D 11, expansion maps, long games.
 
-**Open faults** (found in these runs)
-- `volumetricFog` makes the picture 3 to 8 % brighter, and far things lose contrast.
-- Tier 2020 and 2026: hills at 50 to 150 m lose their fine pattern and look blurred.
-- `wind` is much too weak: a tree trunk 20 m away moves less than one pixel.
-- `effectLights`: for a moment, up to half of the grass near an explosion is at the top of the scale.
-- Leaves towards the sun get nearly white on maps with a bright sky.
-- Dark corners inside buildings are up to 25 % too dark; large dark patches on the ground are too strong.
+**Fixed after these runs, not run yet**
+- `volumetricFog` made the picture 3 to 8 % brighter. Hills at 50 to 150 m looked blurred in tier 2020 and 2026. Leaves towards the sun got nearly white.
+- Dark corners inside buildings were too dark, dark patches on the ground too strong, `wind` too weak to be seen, grass near an explosion too bright for a moment.
+
+**New, not built and not run**
+- `parallax` (depth in walls and ground from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
+
+**Good to know**
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
 
-**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `wind`, `surface`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
+**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `wind`, `surface`, `parallax`, `softShadows`, `waterMirror`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
 What each one does and needs: [feature page](docs/bf2ce/dx12-pimped.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-pimped.md).
 Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 

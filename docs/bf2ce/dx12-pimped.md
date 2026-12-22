@@ -55,6 +55,12 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.surface` | 0, 1 | 0 | tier 2020+ | the sun highlight of houses and vehicles follows roughness and metal. Without values for them the picture does not change |
 | `openbf2.gfx.pimped.surfaceRoughness` | 0 to 1 | 0 | `surface 1` | one roughness for all materials, for tests: 0.2 = smooth, 1 = rough, 0 = not known, as without the switch |
 | `openbf2.gfx.pimped.surfaceMetal` | 0 to 1 | 0 | `surface 1` | one value for all materials, for tests: 1 = the highlight has the colour of the surface |
+| `openbf2.gfx.pimped.parallax` | 0, 1 | 0 | tier 2020+, height maps, set it before the level loads | NOT BUILT YET. Depth in flat walls and in the ground. A wall needs `<normal map>_h.dds` (height in the alpha channel, white = high, with all mip levels) and a line `name,ratio` in `objects/heightmaps.csv` or `common/heightmaps.csv`; with the expansion the table is `heightmaps-xpack.csv`. Put them in a zip and mount it on `Objects` in `ClientArchives.con`. Without the zip nothing changes |
+| `openbf2.gfx.pimped.parallaxStrength` | 0 to 4 | 1 | `parallax 1` | 1 = the true height in the table |
+| `openbf2.gfx.pimped.softShadows` | 0, 1 | 0 | tier 2020+ | NOT BUILT YET. The edge of a sun shadow on ground and houses is sharp at the foot of a thing and gets wider with the distance to it, at most 0.3 m |
+| `openbf2.gfx.pimped.softShadowsStrength` | 0 to 2 | 1 | `softShadows 1` | width of the edge |
+| `openbf2.gfx.pimped.waterMirror` | 0, 1 | 0 | tier 2020+, `water 1`, MSAA off | NOT BUILT YET. Calm water mirrors what stands on its banks and is in the picture |
+| `openbf2.gfx.pimped.waterMirrorStrength` | 0 to 1 | 1 | `waterMirror 1` | how strong |
 | `openbf2.gfx.pimped.water` | 0, 1 | 0 | tier 2010+ | the water file of this branch for the original maps |
 | `openbf2.gfx.pimped.waterFresnel`, `.waterGlitter`, `.waterDepthColor` | 0, 1 | 0 | `water 1` | reflection by angle, sun glitter, colour by depth (the last one does nothing on the original maps). A change makes the game compile its effects again |
 
@@ -76,9 +82,10 @@ Values typed in the console are not saved. Put them in the [client settings file
 | List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/PimpedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
 | Explosions and fires | `Core/PimpedFxEvents.h`, `Game/Objects/Fx/EffectBundle.cpp`, `Geom/EffectFlashLights.cpp`, `Geom/HeatHazeSources.cpp` |
 | Passes over the scene | `RendDX9/PostProductionFrameWork.cpp` |
-| Readable depth, contact shadow, depth of field, warm haze, volumetric fog | `RendDX9/PimpedDepthEffects.cpp` |
+| Readable depth, contact shadow, depth of field, warm haze, volumetric fog, picture for the water mirror | `RendDX9/PimpedDepthEffects.cpp` |
 | Wind in plants | `Geom/PimpedTextures.cpp` (values), `Geom/EffectFlashLights.cpp` (explosions, helicopters), `Geom/StaticMesh.cpp` (shadow of a tree), `Geom/Overgrowth/OverGrowthCellRender.cpp` (distant trees), `Game/Main/BF2Render.cpp` (shared time) |
 | Water | `Geom/WaterShader.cpp`, `Geom/PimpedWaterDefines.cpp`, `Physics/Water*.cpp`, `Physics/PhysicsWind.cpp` |
+| Height maps for walls and ground | `Geom/PimpedHeightMaps.cpp`; calls in `Geom/StaticMeshMaterial.cpp`, `Geom/Terrain.cpp`, `Geom/QuadPatch.cpp`, `RendDX9/Ra/RaShader.cpp` |
 | Tree shadow | `Geom/Overgrowth/OvergrowthShadowReceiver.cpp` |
 
 The game thread writes plain data only. All Direct3D calls are made on the thread that draws.
@@ -125,12 +132,7 @@ The public copy of this branch (`wip/maple`) leaves out test code and has not be
 
 ## Known faults and limits
 
-- `volumetricFog`: the picture gets 3 to 8 % brighter, and far things lose contrast.
-- Tier 2020 and 2026: hills at 50 to 150 m lose their fine pattern and look blurred.
-- Tier 2015 to 2026: leaves towards the sun get nearly white on maps with a bright sky.
-- `wind`: much too weak to be seen on trees.
-- `effectLights`: the light of an explosion is limited, but the grass near it is still too bright for a moment.
-- Dark corners inside buildings are up to 25 % too dark (`postPolish`). Large dark patches on the ground are too strong.
+- Fixed after the runs of 2026-12-23, but not run yet: brightness of `volumetricFog`, blurred hills at 50 to 150 m, white leaves towards the sun, dark corners, dark patches on the ground, weak `wind`, light of explosions on grass.
 - The first start with a tier prepares about 1350 shaders in the loading screen. This took three to four minutes. Later starts take about one minute to the first picture. The same happens again after a change of a water switch.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix can crash.
 - The first explosion after start-up compiles a shader. The picture can stop for a moment.
