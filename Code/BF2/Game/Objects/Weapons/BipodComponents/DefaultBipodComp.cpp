@@ -208,7 +208,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false, false, true };
+                                                   true, 0.2f, false, false, false, true, true };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -221,7 +221,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 65;
+const int kSettingCount = 66;
 
 void packSettings(std::vector<float>& out)
 {
@@ -244,7 +244,7 @@ void packSettings(std::vector<float>& out)
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
         float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts),
-        float(s.anchorFoot) };
+        float(s.anchorFoot), float(s.springHold) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -321,6 +321,7 @@ void unpackSetting(int index, float value)
     case 62: s.turnRedeployCrouch = on; break;
     case 63: s.jumpSprintLifts = on; break;
     case 64: s.anchorFoot = on; break;
+    case 65: s.springHold = on; break;
     default: break;
     }
 }
@@ -848,6 +849,11 @@ void reachForGun(anim::Skeleton& skeleton, const std::vector<Mat4>& animated, co
 }
 
 } // anonymous namespace
+
+bool DefaultBipodComp::steadyFirstPerson() const
+{
+    return g_bipodExperimental.springHold && isDeployed() && !m_ducked;
+}
 
 bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
 {

@@ -181,6 +181,8 @@ struct BipodExperimentalSettings
                             // lift a deployed bipod; 0 (default) only WASD, prone and the safety ends do
     bool anchorFoot;        // openbf2.sv.bipod.anchorFoot (1): the foot stays on the point it had at the
                             // deploy while the eased pose camera moves; 0 = the old shift only
+    bool springHold;        // openbf2.bipod.springHold (1): first person, the camera spring look and move
+                            // offsets are off while deployed; the fire kick stays along the gun
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -244,6 +246,9 @@ public:
     // the aim line at the support and moves and turns the other bones with it. False when nothing
     // changed.
     virtual bool applyGunFit(anim::Skeleton& skeleton, int gunBone) = 0;
+    // First person camera spring: true while the look and move offsets must be dropped (deployed,
+    // not ducked, switch on). Client render only.
+    virtual bool steadyFirstPerson() const = 0;
     // Prone and pushing the view past the yaw arc: true while it lasts. `look` is the turn value
     // for the soldier's animation system (proneTurnAnim 1), `message` the trigger message to set on
     // it (proneTurnAnim 2); the soldier clears both messages first. Both 0 otherwise.
@@ -297,6 +302,7 @@ public:
     virtual void applyBodyPose(anim::Skeleton& skeleton);
     virtual bool getBodyOffset(Vec3& offset) const;
     virtual bool applyGunFit(anim::Skeleton& skeleton, int gunBone);
+    virtual bool steadyFirstPerson() const;
     virtual bool getProneTurn(IPlayer* player, float& look, unsigned int& message) const;
 
 private:
