@@ -1,5 +1,13 @@
 # OpenBF2
 
+## BF2CE feature: Blood pools and splatter
+
+Hits on soldiers leave blood stains on the terrain and dead bodies get a growing blood pool. Client only.
+
+- [Feature page](docs/bf2ce/blood-pools-and-splatter.md)
+- [Tutorial](docs/bf2ce/tutorial-blood-pools-and-splatter.md)
+
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
