@@ -10,14 +10,14 @@ namespace hfe {
 
 struct OpenBf2BotUnlockSettings
 {
-    int enabled;          // 0 = bots always carry the default weapon (retail)
+    int enabled;          // 0 = bots always carry the default weapon (vanilla, the default)
     int unlock1Percent;   // chance of unlock tier 1 per spawn
     int unlock2Percent;   // chance of unlock tier 2 per spawn
 };
 
 inline OpenBf2BotUnlockSettings& openBf2BotUnlockSettings()
 {
-    static OpenBf2BotUnlockSettings settings = { 1, 25, 25 };
+    static OpenBf2BotUnlockSettings settings = { 0, 25, 25 };
     return settings;
 }
 

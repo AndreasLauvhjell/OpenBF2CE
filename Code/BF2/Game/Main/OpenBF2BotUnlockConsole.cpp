@@ -1,7 +1,7 @@
 // [CHOSEN, not recovered] Personal mod: bot weapon unlock switches. No retail image defines them.
 // Dedicated server image only.
 //
-//   openbf2.sv.ai.bot.unlocks          0 / 1, default 1. 0 = default weapons only (retail)
+//   openbf2.sv.ai.bot.unlocks          0 / 1, default 0. 0 = default weapons only (vanilla)
 //   openbf2.sv.ai.bot.unlock1Percent   chance of unlock tier 1 per spawn, default 25
 //   openbf2.sv.ai.bot.unlock2Percent   chance of unlock tier 2 per spawn, default 25
 //

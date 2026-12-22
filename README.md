@@ -1,3 +1,20 @@
+**Branch `core/rf/feature/bot-use-weapon-unlocks`:** bots spawn with weapon unlocks.
+Tutorial: [Bot weapon unlocks](docs/bot-weapon-unlocks.md).
+
+In retail, a bot only picks a kit and always carries the default weapon of that kit. This branch lets
+a dedicated server give bots a weapon unlock tier as well. At every bot spawn the server draws tier 0
+(default weapon), tier 1 or tier 2, by default 50 %, 25 % and 25 %. A kit with fewer tiers than the
+draw gets its highest tier. Humans are not affected, and clients need no change. The feature is off
+by default, so the server stays vanilla until you switch it on. The branch is based on kr4uzi's
+OpenBF2 reconstruction and is not part of retail behaviour. It was tested in game on an earlier base;
+after the rebase it has not been compiled yet.
+
+How to use it: start a dedicated server with bots and run `rcon exec openbf2.sv.ai.bot.unlocks 1`.
+Change the chances with `openbf2.sv.ai.bot.unlock1Percent` and `openbf2.sv.ai.bot.unlock2Percent`.
+The tutorial lists all switches, a test plan and the limits (bots do not earn unlocks through rank).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
