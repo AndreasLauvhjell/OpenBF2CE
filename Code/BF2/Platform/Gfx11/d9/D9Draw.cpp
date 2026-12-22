@@ -361,9 +361,10 @@ bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
     static const bool noFast = std::getenv("BF2_DX_NOSAMPLERFAST") != nullptr;
     SamplerSlot* slotCache = nullptr;
     if (!noFast) {
-        const DWORD (*first)[14] = state.sampler;
-        if (&s >= first && &s < first + kStages) {
-            slotCache = &samplerSlot_[&s - first];
+        const DWORD* const base = &state.sampler[0][0];
+        const DWORD* const at = &s[0];
+        if (at >= base && at < base + kStages * 14 && static_cast<size_t>(at - base) % 14 == 0) {
+            slotCache = &samplerSlot_[static_cast<size_t>(at - base) / 14];
             if (slotCache->valid && std::memcmp(slotCache->key, s, sizeof s) == 0) return slotCache->ref;
         }
     }
