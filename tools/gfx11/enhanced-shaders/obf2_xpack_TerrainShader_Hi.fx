@@ -125,12 +125,19 @@ float3 obf2Sides(float3 nrm)
 // The low-detail map (6 to 16 cm per texel) without blurred streaks. Close to the camera one texel covers many pixels, and at a flat angle each one became a long soft stripe over
 // the sharp stones of the detail map. So where a texel is larger than a pixel, the map is read with a wider filter (2^OBF2_GROUND_SOFT texels, about half a metre): the large light and
 // dark patches stay, the detail map draws the stones. From the distance where a texel is as small as a pixel (about 60 m) it is the stock look-up. A filter keeps the average.
-float4 obf2LowSoft(float2 uv)
+// `soft` = how much the detail map can draw here (obf2SoftShare), 0 = the stock look-up: where the detail map is gone, the low-detail map is all there is, and it must stay sharp.
+float4 obf2LowSoft(float2 uv, float soft)
 {
 	float2 dx = ddx(uv), dy = ddy(uv);
 	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);          // short side of the pixel, in texels
-	float grow = texels < 1.0 ? exp2(OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75)) / texels : 1.0;
+	float grow = texels < 1.0 ? exp2(soft * (OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75) - log2(texels))) : 1.0;
 	return tex2Dgrad(sampler4Wrap, uv, dx * grow, dy * grow);
+}
+// 1 near the camera. 0 where the game has half faded out the detail map (`fade` = BlendValueAndFade.w), or where a pixel covers 16 texels of it (about 100 m): only its average is left there.
+float obf2SoftShare(float2 detailUv, float fade)
+{
+	float texels = min(length(ddx(detailUv)), length(ddy(detailUv))) * 1024.0;
+	return saturate(1.0 - 2.0 * fade) * saturate(2.0 - 0.5 * log2(max(texels, 1.0)));
 }
 // Mean of the low-detail map (its smallest mip level).
 float4 obf2LowMean(float2 uv) { return tex2Dlod(sampler4Wrap, float4(uv, 0, 16)); }
@@ -199,9 +206,10 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex6);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// The stock file mixes up the texture coordinates of the sides here: x got those of the near top view, z those of x. Now the same as in the far pass (Shared_PS_LowDetail).
-	vec4 yplaneLowDetailmap = obf2LowSoft(indata.Tex5);
-	vec4 xplaneLowDetailmap = obf2LowSoft(indata.Tex0.wz);
-	vec4 zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz);
+	float obf2Soft = obf2SoftShare(indata.Tex3.xy, indata.BlendValueAndFade.w);
+	vec4 yplaneLowDetailmap = obf2LowSoft(indata.Tex5, obf2Soft);
+	vec4 xplaneLowDetailmap = obf2LowSoft(indata.Tex0.wz, obf2Soft);
+	vec4 zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft);
 	indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
 #else
 	vec4 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex5);
@@ -294,7 +302,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 //;;return vec4( light.rgb*chartcontrib, chartcontrib );
 
 #if OBF2_TIER >= 2010
-	detailout *= clamp(1.0 + OBF2_GROUND_MACRO * obf2Macro, 0.7, 1.3);
+	detailout *= clamp(1.0 + OBF2_GROUND_MACRO * obf2Macro, 0.82, 1.18);
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	{
@@ -491,9 +499,10 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5
           // Rock (the layers with side projection come here, not to Hi_PS_FullDetail). Stripes on slopes came from two things: the stock blend uses the sides already on gentle slopes, and the
           // low-detail map lies over the stones as long soft streaks. See obf2Sides and obf2LowSoft.
-          yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy).rgb;
-          xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy).rgb;
-          zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz).rgb;
+          float obf2Soft = obf2SoftShare(indata.Tex6.xy, indata.BlendValueAndFade.w);
+          yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy, obf2Soft).rgb;
+          xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy, obf2Soft).rgb;
+          zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft).rgb;
 #endif
  
           vec3 lowComponent = tex2D(sampler5Clamp, indata.Tex7);

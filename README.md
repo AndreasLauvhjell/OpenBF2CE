@@ -1,6 +1,6 @@
 # OpenBF2
 
-**Last commit of this branch that was built and run without a crash:** `1789c3795`, 2026-12-23, 14 short runs on Songhua Stalemate, Fushe Pass, Mashtuur City and Dragon Valley (27 minutes). It ran with extra test code that this public copy leaves out.
+**Last commit of this branch that was built and run without a crash:** `1789c3795`, 2026-12-23, 14 short runs on Songhua Stalemate, Fushe Pass, Mashtuur City and Dragon Valley (27 minutes). It ran with extra test code that this public copy leaves out. Newer commits are not run yet, each one says so in its message.
 
 ## BF2CE feature: shader tiers for the DX11/DX12 renderer
 

@@ -25,7 +25,7 @@
 #define OBF2_GROUND_RELIEF       OBF2_PICK(  0.0,   0.0,   0.0,   0.009, 0.014 )   // height of the ground detail (in texture widths) for the sun side / shadow side of every stone
 #define OBF2_GROUND_RELIEF_STEP  0.006                                             // distance of the two height samples (3 texels of a 512 texture)
 #define OBF2_GROUND_MICRO        OBF2_PICK(  0.0,   0.0,   0.0,   0.35,  0.50  )   // fine grain within 3 m of the camera
-#define OBF2_GROUND_MACRO        OBF2_PICK(  0.0,   0.40,  0.55,  0.65,  0.80  )   // large light and dark patches that hide the repeating texture
+#define OBF2_GROUND_MACRO        OBF2_PICK(  0.0,   0.35,  0.45,  0.50,  0.55  )   // large light and dark patches that hide the repeating texture
 #define OBF2_GROUND_SIDES        OBF2_PICK(  0.0,   0.0,   0.0,   1.00,  1.00  )   // steep ground: detail texture from the sides, so stones are not pulled out into stripes. 0 = only from above (stock). Same texture, so the average stays
 #define OBF2_GROUND_SOFT         OBF2_PICK(  0.0,   0.0,   0.0,   2.0,   3.0   )   // near the camera the low-detail map is read 2^this texels wide, so it gives soft patches and not long streaks. A filter keeps the average
 #define OBF2_ROAD_CONTRAST       OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // roads: as OBF2_GROUND_CONTRAST
