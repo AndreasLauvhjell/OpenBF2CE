@@ -15,6 +15,7 @@
 #include <dxgi1_5.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -322,7 +323,7 @@ private:
     uint32_t viewStep_ = 0, samplerStep_ = 0;
     ComPtr<ID3D12DescriptorHeap> samplerHeap_;
     uint32_t samplerUsed_ = 0;
-    std::map<std::vector<uint64_t>, uint32_t> samplerTables_;
+    std::map<std::array<uint64_t, MaxTextures>, uint32_t> samplerTables_;   // one key per distinct set of samplers (no heap key)
     bool heapsChanged_ = true;
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
@@ -1048,7 +1049,8 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
 
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTable(Sampler* const* samplers)
 {
-    std::vector<uint64_t> key(TableSize);
+    std::array<uint64_t, MaxTextures> key = {};
+    static_assert(TableSize == MaxTextures, "the sampler table key holds one id per slot");
     for (uint32_t i = 0; i < TableSize; ++i) key[i] = samplers[i] ? samplers[i]->id : 0;
     auto found = samplerTables_.find(key);
     uint32_t at;
