@@ -766,6 +766,14 @@ HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
     setTarget(targets_[index], surface);
     if (index == 0) {
         const Level& l = targets_[0].image->at(targets_[0].face, targets_[0].level);
+        {   // [TEMP] BF2_DX_TARGETLOG=1: each distinct render target (format, size) the first time it is set
+            static const bool targetLog = std::getenv("BF2_DX_TARGETLOG") != nullptr;
+            static std::set<unsigned long long> seen;
+            const unsigned long long key = (unsigned long long(targets_[0].image->d3dFormat) << 48) ^ (unsigned long long(l.width) << 24) ^ l.height;
+            if (targetLog && seen.insert(key).second)
+                log("target set: D3DFORMAT %u %ux%u depth=%u", unsigned(targets_[0].image->d3dFormat), unsigned(l.width), unsigned(l.height),
+                    unsigned(depth_.image ? depth_.image->d3dFormat : 0));
+        }
         touch(state.viewport);
         touch(state.scissor);
         state.viewport = { 0, 0, l.width, l.height, 0.0f, 1.0f };
@@ -1019,6 +1027,42 @@ bool Device::init(HWND window, D3DPRESENT_PARAMETERS& parameters)
     return SUCCEEDED(Reset(&parameters));
 }
 
+// [TEMP] BF2_DX_SHOTAT=<n>[,<n>...] (frames) and BF2_DX_SHOTDIR=<folder>: writes the back buffer of those frames as shot-<n>.bmp, read back from the
+// GPU, so a picture can be taken without the desktop (a window capture of the legacy swap chain was black on this PC).
+void Device::dumpFrameIfAsked()
+{
+    static const char* const at = std::getenv("BF2_DX_SHOTAT");
+    if (!at || !backBuffer_ || !backBuffer_->image || !backBuffer_->image->texture) return;
+    static unsigned long long frame = 0;
+    ++frame;
+    const char* dir = std::getenv("BF2_DX_SHOTDIR");
+    for (const char* p = at; *p;) {
+        char* end = nullptr;
+        const unsigned long long want = std::strtoull(p, &end, 10);
+        if (end == p) break;
+        p = *end == ',' ? end + 1 : end;
+        if (want != frame) continue;
+        flush();
+        syncGpu();
+        std::vector<uint8_t> pixels;
+        if (!gpu_->readTexture(backBuffer_->image->texture, 0, 0, pixels)) { log("shot %llu: readback failed", frame); return; }
+        const uint32_t w = parameters_.BackBufferWidth, h = parameters_.BackBufferHeight;
+        if (pixels.size() < size_t(w) * h * 4) { log("shot %llu: unexpected size %zu", frame, pixels.size()); return; }
+        char name[512];
+        std::snprintf(name, sizeof name, "%s\\shot-%llu.bmp", dir ? dir : ".", frame);
+        if (FILE* f = std::fopen(name, "wb")) {
+            const uint32_t bytes = w * h * 4;
+            uint8_t head[54] = { 'B', 'M' };
+            auto put = [&](int at2, uint32_t v) { std::memcpy(head + at2, &v, 4); };
+            put(2, 54 + bytes); put(10, 54); put(14, 40); put(18, w); put(22, uint32_t(-int32_t(h))); head[26] = 1; head[28] = 32; put(34, bytes);
+            std::fwrite(head, 1, 54, f);
+            std::fwrite(pixels.data(), 1, bytes, f);
+            std::fclose(f);
+            log("shot %llu written: %s", frame, name);
+        }
+    }
+}
+
 HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
     D9_DEVICE_LOCK();
@@ -1026,6 +1070,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         bf2rhi::Region all;
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
     }
+    dumpFrameIfAsked();
     const UINT interval = parameters_.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1;
     const unsigned long long started = perfNow();
     bool presented = true;

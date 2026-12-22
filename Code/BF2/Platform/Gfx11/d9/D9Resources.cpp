@@ -2,6 +2,8 @@
 #include "D9Device.h"
 #include <algorithm>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 
 namespace bf2d9 {
 
@@ -147,6 +149,10 @@ void Image::upload(uint32_t sub, const RECT* rect)
             else convertRow(f.convert, source, out, width);
         }
     }
+    if (faces == 6 && std::getenv("BF2_DX_CUBELOG")) // [TEMP] cube uploads
+        std::fprintf(stderr, "[TEMP cube] fmt %u edge %u face %u level %u rect %ldx%ld first bytes %02x %02x %02x %02x\n", unsigned(d3dFormat),
+                     unsigned(data[0].width), unsigned(sub / levels), unsigned(sub % levels), long(width), long(height),
+                     l.memory[0], l.memory[1], l.memory[2], l.memory[3]);
     bf2rhi::Region region;
     region.face = sub / levels;
     region.level = sub % levels;

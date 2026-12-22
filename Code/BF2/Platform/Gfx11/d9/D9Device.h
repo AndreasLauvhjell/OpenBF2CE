@@ -323,6 +323,7 @@ private:
     bf2rhi::CommandList list_;
     struct Job { bf2rhi::CommandList list; bool present = false; uint32_t interval = 0; };
     void enqueue(bool present, uint32_t interval);
+    void dumpFrameIfAsked();
     void submitMain();
     std::mutex gpuMutex_;                 // held by whoever uses the device context
     std::mutex queueMutex_;

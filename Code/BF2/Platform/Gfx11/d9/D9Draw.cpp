@@ -79,6 +79,10 @@ bool declFormat(BYTE type, bf2rhi::Format& out, uint32_t& bytes)
     case D3DDECLTYPE_D3DCOLOR: out = Format::BGRA8Vertex; bytes = 4; return true;
     case D3DDECLTYPE_UBYTE4: out = Format::UByte4; bytes = 4; return true;
     case D3DDECLTYPE_UBYTE4N: out = Format::UByte4N; bytes = 4; return true;
+    // [CHOSEN, not recovered] D3D11 has no signed normalised 10:10:10:2 vertex format, so DEC3N/UDEC3 are read as a placeholder
+    // here and converted to four floats on the CPU together with the integer types (convertStream).
+    case D3DDECLTYPE_DEC3N:
+    case D3DDECLTYPE_UDEC3: out = Format::Float4; bytes = 4; return true;
     case D3DDECLTYPE_SHORT2: out = Format::Short2; bytes = 4; return true;
     case D3DDECLTYPE_SHORT4: out = Format::Short4; bytes = 8; return true;
     case D3DDECLTYPE_SHORT2N: out = Format::Short2N; bytes = 4; return true;
@@ -273,6 +277,12 @@ HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDire
     VertexDeclaration* d = new VertexDeclaration;
     d->device = this;
     for (; elements->Stream != 0xFF; ++elements) d->elements.push_back(*elements);
+    if (std::getenv("BF2_DX_DECLLOG")) { // [TEMP]
+        std::string text;
+        char b[64];
+        for (const D3DVERTEXELEMENT9& e : d->elements) { std::snprintf(b, sizeof b, " s%u+%u t%u u%u.%u", e.Stream, e.Offset, e.Type, e.Usage, e.UsageIndex); text += b; }
+        std::fprintf(stderr, "[TEMP decl]%s\n", text.c_str());
+    }
     *out = d;
     return D3D_OK;
 }
@@ -472,6 +482,15 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     const unsigned long long started = perfNow();
     ++perf.draws;
     if (::dice::hfe::dx9rend::drawListPlayDepth() > 0) ++perf.listDraws;
+    {   // [TEMP] BF2_DX_TARGETLOG=1: draws per frame by render target (size, D3DFORMAT), printed with the technique counts
+        static const bool targetLog = std::getenv("BF2_DX_TARGETLOG") != nullptr;
+        if (targetLog && targets_[0].image && !targets_[0].image->data.empty()) {
+            const Level& l = targets_[0].image->data[targets_[0].level];
+            char key[64];
+            std::snprintf(key, sizeof key, "RT_fmt%u_%ux%u", unsigned(targets_[0].image->d3dFormat), unsigned(l.width), unsigned(l.height));
+            ++perf.techniques[key];
+        }
+    }
     struct Done {
         PerfStats& p; unsigned long long t;
         ~Done() { p.prepare += perfNow() - t; }
@@ -547,7 +566,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             // values (device hung in the nametag draw, 2026-12-21); there it stays as before (integer bits, read as 0).
             static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();
             bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
-                                 element->Type == D3DDECLTYPE_UBYTE4;
+                                 element->Type == D3DDECLTYPE_UBYTE4 || element->Type == D3DDECLTYPE_DEC3N ||
+                                 element->Type == D3DDECLTYPE_UDEC3;
             // [CHOSEN, not recovered] D3D12 only: BLENDINDICES/UBYTE4 with real values hang the AMD GPU in the nametag draw
             // (device hung, 2026-12-21, cause not found); there they keep the old reading (integer bits, read as 0). The
             // positions and texture coordinates of trees, grass and undergrowth are converted on D3D12 too.
@@ -746,6 +766,18 @@ void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<u
             const uint8_t* src = from + c.source;
             if (c.type == D3DDECLTYPE_UBYTE4) {
                 for (int k = 0; k < 4; ++k) f[k] = static_cast<float>(src[k]);
+            } else if (c.type == D3DDECLTYPE_DEC3N || c.type == D3DDECLTYPE_UDEC3) {
+                uint32_t bits;
+                std::memcpy(&bits, src, 4);
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t raw = (bits >> (10 * k)) & 0x3FF;
+                    if (c.type == D3DDECLTYPE_UDEC3) f[k] = static_cast<float>(raw);
+                    else {
+                        const int32_t signedValue = static_cast<int32_t>(raw << 22) >> 22; // sign extend 10 bits
+                        f[k] = std::max(-1.0f, static_cast<float>(signedValue) / 511.0f);
+                    }
+                }
+                f[3] = 1.0f;
             } else {
                 const int n = c.type == D3DDECLTYPE_SHORT2 ? 2 : 4;
                 for (int k = 0; k < n; ++k) {
