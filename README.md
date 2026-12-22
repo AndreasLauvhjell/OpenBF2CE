@@ -5,7 +5,7 @@ Inspired by Codename Eagle, I decided to call this repo (BF2)CE.
 "Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements". The abbreviation can mean what you want it to be. 
 
 It is just a collection of stuff that I am dabbling with when it comes to the OpenBF2 project. Some fixes, some enhancements, some expansions. 
-Main branch is the original OpenBF2 project. BF2CE is built on the BF2CE base (`bf2cebase`: multithreading, tick rate up to 480 Hz, hit registration and more, on kr4uzi's fork at `f8cd6928e`, see [docs/bf2ce/README.md](docs/bf2ce/README.md)). Where BF2CE and the base overlap, the base version is used.
+Main branch is the original OpenBF2 project. BF2CE is built on the BF2CE base (`bf2cebase` 226556f65: multithreading, tick rate up to 480 Hz, hit registration and more, on kr4uzi's fork at `f8cd6928e`). The base has its own feature table with a page and a tutorial for every feature: see [docs/bf2ce/README.md](docs/bf2ce/README.md). Where BF2CE and the base overlap, the base version is used.
 BF2CE is the branch I use to create my own version of BF2 I want and has most of the individual branches that also lie here.
 The individual branches are fixes and features that I've made that lies individually so anyone can pick and choose if they want to adopt them. They have some prefixes, like
 - retail-friendly = signifies that it's compatible with vanilla BF2 and can be used to play on retail servers or create OpenBF2 servers that accepts retail clients
@@ -50,6 +50,7 @@ name tags with lanes.
   canvas, the gas mask and night vision overlays keep their shape (`openbf2.hud.maskAspect`), and chat
   and kill lines use the wider screen (`openbf2.hud.chatWidth`). `openbf2.hud.halfPixel` and
   `openbf2.hud.atlasInset` remove thin edge stripes and neighbouring icon pixels on magnified quads.
+  Black bars surround the commander screen on the wider canvas, and chat lines wrap with the width the list paints.
 - **Kill feed details**: Kill lines can show headshots, the shot distance and the destroyed vehicle
   through `#HEADSHOT#`, `#DISTANCE#` and `#VEHICLE#` in the localization, with server limits in
   `openbf2.sv.killfeed.*`; [docs/English.utxt](docs/English.utxt) is an example localization that uses
@@ -60,7 +61,12 @@ name tags with lanes.
   `Common/Material/OpenBf2_Helmets.con` - and kill feed icons are configurable), and destroying a manned
   enemy vehicle adds a "You destroyed" line below your kills. For statistics, server scripts get the
   destroyed vehicle with its weapon as the `OpenBF2VehicleDestroyed` event and every kill with its weapon,
-  headshot, distance, positions and wallbang/ricochet marks as `OpenBF2PlayerKilled`.
+  headshot, distance, positions and wallbang/ricochet marks as `OpenBF2PlayerKilled`. A vehicle explosion that
+  kills gets its own line with an icon per vehicle type (`#VEHICLEEXPLOSION#`, `openbf2.hud.killfeed.vehicleexplosion.show`,
+  server side `openbf2.sv.killfeed.vehicleexplosion.show`). `openbf2.hud.killfeed.testlines [1-4]` prints sample lines on
+  your own HUD and `openbf2.hud.killfeed.reloadlexicon` reads the lexicon files again. Two switches:
+  `openbf2.hud.killfeed.enemycommandercolor` and `openbf2.hud.killfeed.artillerydistance`. The destroyed-vehicle mark
+  also covers occupants of an already destroyed vehicle, and the list box no longer overruns on long colour-coded lines.
 - **Name indent fix**: Chat and kill feed lines show a player without a clan tag without the leading
   space the server puts in front of the name.
 - **Scoreboard letters fix**: Letters such as `ø` and `Æ` are no longer squeezed or cut in narrow
@@ -112,7 +118,7 @@ name tags with lanes.
 - **Flyby radius**: The server decides how many metres from a soldier a passing bullet plays the flyby
   sound (`openbf2.sv.flyBy.radius`, default 2, 0 turns it off) and sends it to OpenBF2 clients on the OpenBF2
   channel. `openbf2.flyBy.fromHead 1` on the client measures from the camera instead of the soldier origin.
-  Tracer rounds no longer play the flyby sound twice. Retail clients and servers are unaffected.
+  A tracer no longer plays a second flyby sound: a segment that already played one for the same soldier plays none again. Retail clients and servers are unaffected.
 - **Suppression**: Bullets that pass close to a soldier and close explosions fill a meter, and the victim gets a
   blurred tunnel view and a sound that grow with it. Both the server and the client need it, plus suppression
   values on the weapons in the mod data (`mods/lauvhjells`); it uses OpenBF2 channel 7, message 8. Tune it with
@@ -137,33 +143,11 @@ name tags with lanes.
 - **HUD logic fixes**: A human can take the squad lead from an AI leader, only one leader flag remains, and the
   friendly commander is yellow in name tags, lists and chat. Passengers show their vehicle icon, a picked player
   blinks on the map, and resigning as commander no longer fires the weapon. Squad 7-9 leader icons need an
-  `Objects2.dds` in your own client archive, which is not in this repository.
+  `Objects2.dds` in your own client archive, which is not in this repository. Four client switches turn these name tag
+  changes off again (0 = retail): `openbf2.hud.3d.nametag.commanderYellow`, `.commanderFlashBlue`, `.extraSquadIcons` and
+  `openbf2.hud.3d.flag.heightFix`.
 
 # OpenBF2
-
-## BF2CE features
-
-This branch is the BF2CE base: kr4uzi's rebuild plus a fixed set of client, server and network improvements.
-Every feature has a page and a tutorial. Start with the [BF2CE overview](docs/bf2ce/README.md).
-
-| Feature | Page | Tutorial |
-| --- | --- | --- |
-| Tick rate (30, 60, 120, 240, 480) | [tickrate](docs/bf2ce/tickrate.md) | steps inside the page |
-| Hit registration | [hit registration](docs/bf2ce/hit-registration.md) | [tutorial](docs/bf2ce/tutorial-hit-registration.md) |
-| Tracers | [tracers](docs/bf2ce/tracer-speed.md) | [tutorial](docs/bf2ce/tutorial-tracer-speed.md) |
-| Multithreading | [multithreading](docs/bf2ce/multithreading.md) | [tutorial](docs/bf2ce/tutorial-multithreading.md) |
-| Finer mouse steps | [finer mouse steps](docs/finer-mouse-steps.md) | guide and test list in the same page |
-| Raw Input mouse | [raw mouse input](docs/raw-mouse-input.md) | guide and test list in the same page |
-| HUD pointer | (see tutorial) | [tutorial](docs/bf2ce/tutorial-hud-pointer.md) |
-| Client console object `openbf2` | [console object](docs/bf2ce/client-console-object.md) | [tutorial](docs/bf2ce/tutorial-client-console-object.md) |
-| Crash and bug fixes | [crash and bug fixes](docs/bf2ce/crash-and-bug-fixes.md) | [tutorial](docs/bf2ce/tutorial-crash-and-bug-fixes.md) |
-| OpenAL Soft and HRTF | [OpenAL Soft and HRTF](docs/bf2ce/openal-soft-hrtf.md) | [tutorial](docs/bf2ce/tutorial-hrtf.md) |
-| Prone get-up fix | [prone get-up](docs/bf2ce/prone-get-up.md) | [tutorial](docs/bf2ce/tutorial-prone-get-up.md) |
-| Client settings file | [client settings file](docs/bf2ce/client-settings-file.md) | [tutorial](docs/bf2ce/tutorial-client-settings-file.md) |
-
-General tutorials: [settings files](docs/bf2ce/tutorial-settings-files.md), [running a server](docs/bf2ce/tutorial-running-a-server.md).
-
-Use it in another mod: [Use BF2CE in another mod](docs/bf2ce/README.md#use-bf2ce-in-another-mod).
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
