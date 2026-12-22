@@ -35,6 +35,8 @@ namespace dice {
 namespace hfe {
 
 namespace geom {
+bool objectDrawerGfxGetCollectPlanesDistance(float& out);          // Geom/ObjectGeometryConsole.cpp
+bool objectDrawerGfxSetCollectPlanesDistance(float value);
 void particleSystemGfxReapply();                                   // Geom/ParticleSystem/ParticleSystemManager.cpp
 extern IBase* g_UndergrowthSystem;
 extern IBase* g_DecalManager;
@@ -46,6 +48,7 @@ void terrainGfxTilingChanged();                                    // Geom/Terra
 }
 
 namespace dx9rend {
+extern IBase* g_ObjectDrawer;                                             // BF2Render.cpp
 extern void* g_OverGrowth;
 namespace gfx {
 
@@ -64,6 +67,7 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    float occlusionPlanesMult;
     float overgrowthDistMult;
     float particleLodMult;
     float particlePoolMult;
@@ -73,7 +77,7 @@ struct Settings
     float decalLifeMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -86,6 +90,7 @@ void*    g_seenCuller = 0;
 void*    g_seenUndergrowth = 0;
 void*    g_seenOvergrowth = 0;
 void*    g_seenLights = 0;
+void*    g_seenDrawer = 0;
 
 const float kMultMin = 0.1f;
 const float kMultMax = 32.0f;
@@ -139,7 +144,7 @@ void applyTracked(Track& t, float& cur, float mult)
     t.written = cur;
 }
 
-Track tLight;
+Track tLight, tPlanes;
 const float kOvergrowthDistCap = 4.0f;   // cells grow with the distance; instances per cell grow with the area
 float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
 #if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
@@ -202,6 +207,7 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "particlePoolMult") { s.particlePoolMult = clampMult(f, "particlePoolMult"); return true; }
     if (name == "particleLodMult") { s.particleLodMult = clampMult(f, "particleLodMult"); return true; }
     if (name == "overgrowthDistMult") { s.overgrowthDistMult = clampMult(f, "overgrowthDistMult"); return true; }
+    if (name == "occlusionPlanesMult") { s.occlusionPlanesMult = clampMult(f, "occlusionPlanesMult"); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -220,6 +226,7 @@ void logSettings(const char* why)
     gfxLog("[gfx] %s: particlePoolMult=%g", why, g_set.particlePoolMult);
     gfxLog("[gfx] %s: particleLodMult=%g", why, g_set.particleLodMult);
     gfxLog("[gfx] %s: overgrowthDistMult=%g", why, g_set.overgrowthDistMult);
+    gfxLog("[gfx] %s: occlusionPlanesMult=%g", why, g_set.occlusionPlanesMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -373,6 +380,16 @@ void applyAll()
     if (eff(g_set.particleDistMult) != g_particleDistApplied || eff(g_set.particleLodMult) != g_particleLodApplied)
         ::dice::hfe::geom::particleSystemGfxReapply();      // calls particleProfileAdjust, which records the values
 
+    // Occlusion: how far from the camera objects still count as occluders (vanilla 60 m).
+    {
+        float v = 0.0f;
+        if (::dice::hfe::geom::objectDrawerGfxGetCollectPlanesDistance(v))
+        {
+            applyTracked(tPlanes, v, eff(g_set.occlusionPlanesMult));
+            ::dice::hfe::geom::objectDrawerGfxSetCollectPlanesDistance(v);
+        }
+    }
+
     // Dynamic light distance (muzzle flash, explosion, vehicle lights): the far distance the light manager clips the
     // view frustum to. 0 means no dynamic lights at all (lighting quality 0) and stays 0.
     ::dice::hfe::geom::LightManager* const lights = ::dice::hfe::geom::g_LightManager;
@@ -417,9 +434,10 @@ void onFrame()
     void* const u = ::dice::hfe::geom::g_UndergrowthSystem;
     void* const o = g_OverGrowth;
     void* const l = ::dice::hfe::geom::g_LightManager;
-    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights)
+    void* const dr = g_ObjectDrawer;
+    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights || dr != g_seenDrawer)
     {
-        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l;
+        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l; g_seenDrawer = dr;
         applyAll();
     }
 }
@@ -573,6 +591,7 @@ GFX_FLOAT_SETTER(setParticleDist, particleDistMult, "particleDistMult")
 GFX_FLOAT_SETTER(setParticlePool, particlePoolMult, "particlePoolMult")
 GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
 GFX_FLOAT_SETTER(setOvergrowthDist, overgrowthDistMult, "overgrowthDistMult")
+GFX_FLOAT_SETTER(setOcclusion, occlusionPlanesMult, "occlusionPlanesMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -599,6 +618,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleDistMult", float, true, g_set.particl
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particlePoolMult", float, true, g_set.particlePoolMult, setParticlePool, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleLodMult", float, true, g_set.particleLodMult, setParticleLod, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthDistMult", float, true, g_set.overgrowthDistMult, setOvergrowthDist, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.occlusionPlanesMult", float, true, g_set.occlusionPlanesMult, setOcclusion, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace
