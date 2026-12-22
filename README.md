@@ -202,6 +202,7 @@ the new form are asked for. Fixes to the current tree remain welcome.
 - [Documentation index](docs/README.md): public engineering guides and contribution workflow.
 - [Reconstruction progress](docs/progress.md): generated function inventories and client review coverage.
 - [Tutorial: find a weapon's bipod foot](tools/bipod-geometry/README.md): read the bipod position from a weapon model.
+- [Bipod deploy: tutorial and switch reference](docs/bf2ce/bipod-deploy.md): every bipod property and switch, recipes and the weapon table.
 
 ## Contributing
 
