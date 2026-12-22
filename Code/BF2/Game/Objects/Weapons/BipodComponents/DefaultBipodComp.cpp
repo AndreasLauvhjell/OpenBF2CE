@@ -460,6 +460,7 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_snap(0.0f)
     , m_snapForward(0.0f)
     , m_snapBlend(0.0f)
+    , m_clearScale(1.0f)
     , m_pushFirstTick(0)
     , m_pushLastTick(-1000)
     , m_pushSign(1.0f)
@@ -1449,7 +1450,11 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
     // collision meshes and terrain, and shorten the shift to what is clear.
     const float length = std::sqrt(m_eyeShift.x * m_eyeShift.x + m_eyeShift.y * m_eyeShift.y
                                    + m_eyeShift.z * m_eyeShift.z);
-    if (soldier && length > 0.001f)
+    if (!(soldier && length > 0.001f))
+    {
+        m_clearScale = 1.0f;
+        return;
+    }
     {
         const Mat4& frame = soldier->getAbsoluteTransformation();
         const Vec3 eye = toWorld(frame, makeVec(camera.m[12], camera.m[13], camera.m[14]));
@@ -1462,15 +1467,27 @@ void DefaultBipodComp::keepEyeClear(IObject* soldier, const Mat4& camera)
                                        (shifted.z - eye.z) * reach);
         Vec3 point;
         Vec3 normal;
+        float scale = 1.0f;
         if (castRay(soldier, eye, direction, point, normal))
         {
             const float dx = point.x - eye.x;
             const float dy = point.y - eye.y;
             const float dz = point.z - eye.z;
-            float scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - clearance) / length;
+            scale = (std::sqrt(dx * dx + dy * dy + dz * dz) - clearance) / length;
             scale = clampTo(scale, 0.0f, 1.0f);
-            m_eyeShift = makeVec(m_eyeShift.x * scale, m_eyeShift.y * scale, m_eyeShift.z * scale);
         }
+        // clipGuard: the clear part of the shift changes in small steps, so turning the view along
+        // a wall or sill does not make the eye (and the body that follows it) jump in one frame.
+        // clipGuard 0 keeps the old instant cut.
+        if (g_bipodExperimental.clipGuard)
+        {
+            const float step = 0.08f;
+            m_clearScale = clampTo(scale, m_clearScale - step, m_clearScale + step);
+            scale = m_clearScale;
+        }
+        else
+            m_clearScale = scale;
+        m_eyeShift = makeVec(m_eyeShift.x * scale, m_eyeShift.y * scale, m_eyeShift.z * scale);
     }
 }
 
