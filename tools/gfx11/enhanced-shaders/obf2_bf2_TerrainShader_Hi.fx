@@ -121,6 +121,29 @@ float3 obf2DetailLod(float2 uv, float lod, float3 w, float2 o1, float2 o2, float
 #endif
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
+// Share of the three projections: x side, from above, z side. The stock blend takes stones from the sides already on ground of 15 degrees, where that picture is pulled out to
+// four times its length. Here everything comes from above up to about 35 degrees, and steeper ground takes the side it faces.
+float3 obf2Sides(float3 nrm)
+{
+	float3 w = pow(abs(normalize(nrm)), 4.0);
+	w = max(w - 0.10, 0.0) * float3(OBF2_GROUND_SIDES, 1.0, OBF2_GROUND_SIDES);
+	return w / max(w.x + w.y + w.z, 1e-4);
+}
+#if HIGHTERRAIN
+// The low-detail map (6 to 16 cm per texel) without blurred streaks. Close to the camera one texel covers many pixels, and at a flat angle each one became a long soft stripe over
+// the sharp stones of the detail map. So where a texel is larger than a pixel, the map is read with a wider filter (2^OBF2_GROUND_SOFT texels, about half a metre): the large light and
+// dark patches stay, the detail map draws the stones. From the distance where a texel is as small as a pixel (about 60 m) it is the stock look-up. A filter keeps the average.
+float4 obf2LowSoft(float2 uv)
+{
+	float2 dx = ddx(uv), dy = ddy(uv);
+	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);          // short side of the pixel, in texels
+	float grow = texels < 1.0 ? exp2(OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75)) / texels : 1.0;
+	return tex2Dgrad(sampler4Wrap, uv, dx * grow, dy * grow);
+}
+// Mean of the low-detail map (its smallest mip level).
+float4 obf2LowMean(float2 uv) { return tex2Dlod(sampler4Wrap, float4(uv, 0, 16)); }
+#endif
+
 // Terrain relief (2020+). Set per view by the engine side (Geom/PimpedTextures.cpp): direction FROM the sun TO the scene, as the engine's SunDirection.
 float4 OBF2SunDirection;
 #endif
@@ -197,9 +220,17 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 
 #if HIGHTERRAIN
 	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex6);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	// The stock file mixes up the texture coordinates of the sides here: x got those of the near top view, z those of x. Now the same as in the far pass (Shared_PS_LowDetail).
+	vec4 yplaneLowDetailmap = obf2LowSoft(indata.Tex5);
+	vec4 xplaneLowDetailmap = obf2LowSoft(indata.Tex0.wz);
+	vec4 zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz);
+	indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
+#else
 	vec4 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex5);
 	vec4 xplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.xy);
 	vec4 zplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex0.wz);
+#endif
 	scalar lowDetailmap = lerp(0.5, yplaneLowDetailmap.z, lowComponent.x*indata.FogAndFade2.y);
 #else
 	vec4 yplaneLowDetailmap = tex2D(ssampler4Wrap, indata.Tex5);
@@ -213,7 +244,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	// Macro variation against visible tiling. yplaneLowDetailmap.x is the low-detail map at the normal scale; the same map at 0.0713 of that
 	// frequency is the large-scale pattern. Their difference has mean ~0, so overall brightness is kept (mean preserved by construction).
 	// Costs one texture sample (ps_2_0 limit 32). Strength by tier. [CHOSEN values]
-	#if HIGHTERRAIN
+	#if HIGHTERRAIN && OBF2_TIER >= 2020 && OBF2_SM5
+		scalar obf2Macro = tex2D(sampler4Wrap, indata.Tex5 * 0.0713).x - obf2LowMean(indata.Tex5).x;      // against the plain average: the map at normal scale put its own grain on the ground
+	#elif HIGHTERRAIN
 		scalar obf2Macro = tex2D(sampler4Wrap, indata.Tex5 * 0.0713).x - yplaneLowDetailmap.x;
 	#else
 		scalar obf2Macro = tex2D(ssampler4Wrap, indata.Tex5 * 0.0713).x - yplaneLowDetailmap.x;
@@ -235,32 +268,31 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float3 obf2Mean = tex2Dlod(dsampler3Wrap, float4(obf2Uv, 0, 16)).rgb;   // the smallest mip level = the true average colour of the texture
 		float3 obf2Mix = obf2Detail(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3);
 		#if OBF2_TIER >= 2020
-			// Local contrast: the difference to a blurred copy (mip 5 = 1/16 of the texture width) grows. Both have the same average, so the ground keeps its brightness.
-			// Ends where the long side of a pixel covers 1/16 of the texture (about 40 m in front of a standing soldier): there is no detail left to strengthen.
-			float obf2Far = saturate(2.0 - obf2StepLong * 32.0);
-			float3 obf2Blur = obf2DetailLod(obf2Uv, 5.0, obf2W, obf2O1, obf2O2, obf2O3);
-			obf2Mix = obf2Blur + (obf2Mix - obf2Blur) * lerp(1.0, OBF2_GROUND_CONTRAST, obf2Far);
+			// Local contrast for SHAPES, not for grain: only the band between twice the size of the pixel (its long side, as a mip level of a 1024 texture) and 1/32 of the texture width
+			// (mip 5, about 17 cm) gets stronger. Single texels stay as they are, and what is smaller than a pixel goes to the average. All mip levels have the same average, so the
+			// ground keeps its brightness. The band is empty where the long side of a pixel covers 16 texels (about 12 m in front of a standing soldier).
+			float obf2Lod = log2(max(obf2StepLong * 1024.0, 1.0)) + 1.0;
+			float obf2Shape = saturate((5.0 - obf2Lod) * 0.5);
+			obf2Mix += (obf2DetailLod(obf2Uv, obf2Lod, obf2W, obf2O1, obf2O2, obf2O3) - obf2DetailLod(obf2Uv, 5.0, obf2W, obf2O1, obf2O2, obf2O3)) * ((OBF2_GROUND_CONTRAST - 1.0) * obf2Shape);
 		#endif
 		detailmap = saturate(obf2Mean + (obf2Mix - obf2Mean) * obf2Keep);
 		#if OBF2_TIER >= 2020
 			// Steep ground: see obf2SideDetail. Up to about 35 degrees everything comes from above. Scale of the sides = texture widths per metre of the top view.
-			float3 obf2Side = pow(abs(normalize(indata.Nrm)), 4.0);
-			obf2Side = max(obf2Side - 0.10, 0.0) * float3(OBF2_GROUND_SIDES, 1.0, OBF2_GROUND_SIDES);
-			obf2Side /= max(obf2Side.x + obf2Side.y + obf2Side.z, 1e-4);
+			float3 obf2Side = obf2Sides(indata.Nrm);
 			float2 obf2PerMetre = abs(float2(vTexScale.x / vScaleTransXZ.x, vTexScale.z / vScaleTransXZ.y) * vNearTexTiling.z);
 			float2 obf2UvX = indata.OBF2WPos.zy * obf2PerMetre.y, obf2UvZ = indata.OBF2WPos.xy * obf2PerMetre.x;
 			float2 obf2DxX = ddx(obf2UvX), obf2DyX = ddy(obf2UvX), obf2DxZ = ddx(obf2UvZ), obf2DyZ = ddy(obf2UvZ);
 			[branch] if (obf2Side.x + obf2Side.z > 0.01)
 			{
 				float3 obf2Sum = (detailmap - obf2Mean) * obf2Side.y;
-				float obf2Boost = lerp(1.0, OBF2_GROUND_CONTRAST, obf2Far);
-				if (obf2Side.x > 0.01) obf2Sum += obf2SideDetail(obf2UvX, obf2DxX, obf2DyX, obf2Mean) * (obf2Side.x * obf2Boost);
-				if (obf2Side.z > 0.01) obf2Sum += obf2SideDetail(obf2UvZ, obf2DxZ, obf2DyZ, obf2Mean) * (obf2Side.z * obf2Boost);
+				if (obf2Side.x > 0.01) obf2Sum += obf2SideDetail(obf2UvX, obf2DxX, obf2DyX, obf2Mean) * obf2Side.x;
+				if (obf2Side.z > 0.01) obf2Sum += obf2SideDetail(obf2UvZ, obf2DxZ, obf2DyZ, obf2Mean) * obf2Side.z;
 				detailmap = saturate(obf2Mean + obf2Sum / sqrt(dot(obf2Side, obf2Side)));    // three independent pictures mixed are flatter than one: this gives the contrast back
 			}
-			// Close to the camera a finer copy of the detail map adds a micro pattern (minus its average). Fades out where a pixel covers 1/256 of the texture.
+			// Close to the camera a finer copy of the detail map adds a micro pattern (minus its average). Fades out where a pixel covers 1/1024 of the texture (about
+			// 3 m away): farther out the finer copy is smaller than a pixel and would be noise.
 			{
-				float obf2Near = saturate(1.0 - obf2StepLong * 256.0) * obf2Side.y;
+				float obf2Near = saturate(1.0 - obf2StepLong * 1024.0) * obf2Side.y;
 				float3 obf2Micro = tex2D(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61)).rgb;
 				detailmap *= 1.0 + OBF2_GROUND_MICRO * obf2Near * (obf2Micro - obf2Mean);
 			}
@@ -299,7 +331,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float obf2Rise = dot(obf2Detail(obf2Uv + obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3) - obf2Detail(obf2Uv - obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3),
 		                     float3(0.299, 0.587, 0.114)) * obf2Keep / (2.0 * obf2E);
 		float obf2Flat = saturate(indata.BlendValueAndFade.y * 1.5);               // flat ground only: on a cliff these texture axes mean nothing
-		float obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.7, 0.7) * obf2Far * obf2Flat * obf2Side.y;
+		float obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y;   // ends where a pixel is longer than the step between the two samples (about 12 m)
 		light = max(light + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	}
 #endif
@@ -466,6 +498,14 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           vec3 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex5.xy);
           vec3 xplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.xy);
           vec3 zplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.wz);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+          // Rock (the layers with side projection come here, not to Hi_PS_FullDetail). Stripes on slopes came from two things: the stock blend uses the sides already on gentle slopes, and the
+          // low-detail map lies over the stones as long soft streaks. See obf2Sides and obf2LowSoft.
+          yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy).rgb;
+          xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy).rgb;
+          zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz).rgb;
+          indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
+#endif
  
           vec3 lowComponent = tex2D(sampler5Clamp, indata.Tex7);
  

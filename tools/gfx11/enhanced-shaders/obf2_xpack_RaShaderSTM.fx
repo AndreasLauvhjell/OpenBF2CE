@@ -823,13 +823,20 @@ vec4 psStaticMesh_BasePerPixel( VS_OUT indata ) : COLOR
 	scalar gloss = 0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		// Steeper bumps in the light of sun and sky. Slopes average to 0 over a normal map and z is kept, so the average brightness of the wall stays. Slopes that are
-		// steep already (0.5 and more) stay as they are.
+		// steep already (0.5 and more) stay as they are. Bumps and cavity end where a pixel covers 4 texels of a 512 texture: the joints of a brick wall 30 m away are then smaller
+		// than a pixel and gave hard dark lines.
+	#if _NDETAIL_ || _PARALLAXDETAIL_
+		vec2 obf2BumpUv = indata.Interpolated[__TEXDETAIL_INTER].xy * 512.0;
+	#else
+		vec2 obf2BumpUv = indata.Interpolated[__TEXBASE_INTER].xy * 512.0;
+	#endif
+		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
 		scalar obf2Slope = length(compNormals.xy);
-		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
+		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 		vec3 diffuse = getDiffusePixelLighting(indata, lightmap, obf2Bump, normLightVec);
 		// Cavity: slopes a little darker, flat parts a little lighter, around the average slope of the stock normal maps (0.04). This is NOT contact occlusion between
 		// objects (that needs the depth of the scene).
-		diffuse *= 1.0 - clamp(OBF2_WALL_CAVITY * (obf2Slope - 0.04), -0.04, 0.12);
+		diffuse *= 1.0 - clamp(OBF2_WALL_CAVITY * obf2Close * (obf2Slope - 0.04), -0.04, 0.12);
 #else
 	vec3 diffuse = getDiffusePixelLighting(indata, lightmap, compNormals.rgb, normLightVec);
 #endif

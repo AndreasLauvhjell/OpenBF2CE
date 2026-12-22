@@ -37,6 +37,16 @@ vv = x.index('Hi_VS2PS_FullDetail Hi_VS_FullDetail(')
 an = 'indata.Normal = indata.Normal * 2 - 1;'
 vi = x.index(an, vv); ve = x.index('\n', vi) + 1
 x = x[:ve] + '#if OBF2_TIER >= 2015 && OBF2_SM5\n\toutdata.Nrm = indata.Normal;\n\toutdata.OBF2WPos = wPos.xyz;\n\toutdata.OBF2Clip = outdata.Pos;\n#endif\n' + x[ve:]
+# 2020+ low-detail map: softer near the camera, right side coordinates and blend in the detail pass; in the pass for rock only the softer map (the xpack vertex shader hands no normal over there)
+low = between(v, '#if OBF2_TIER >= 2020 && OBF2_SM5\n\t// The stock file mixes up', '\tscalar lowDetailmap = lerp(0.5, yplaneLowDetailmap.z')
+stock_low = low[low.index('#else\n') + 6:low.rindex('#endif')]
+assert x.count(stock_low) >= 1
+x = x.replace(stock_low, low, 1)
+rock = between(v, '#if OBF2_TIER >= 2020 && OBF2_SM5\n          // Rock', ' \n          vec3 lowComponent')
+rock = '\n'.join(l for l in rock.split('\n') if 'obf2Sides(indata.Nrm)' not in l)
+k = '          vec3 zplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.wz);\n'
+assert x.count(k) == 1
+x = x.replace(k, k + rock, 1)
 a = '#if HIGHTERRAIN\n\tscalar mounten'
 assert a in x
 x = x.replace(a, macro + a, 1)

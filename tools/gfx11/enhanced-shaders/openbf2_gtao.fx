@@ -41,7 +41,10 @@
 #define OBF2_GTAO_LIFT 0.05          // a sample must stand this far above the surface (sine of the angle; full effect at twice the value). So open ground stays exactly as it was
 #define OBF2_GTAO_THIN 3.0           // things that lie in front of the surface (along the view) count less: grass blades, a soldier in front of a wall
 #define OBF2_GTAO_SUPPORT (OBF2_GTAO_SCALE > 1.0 ? float2(2.0, 9.0) : float2(4.0, 12.0))   // of the 16 filter samples: fewer on the same surface = grass, leaves, wires = no effect; from the second number on the full effect
-#define OBF2_GTAO_SUNKEEP 0.8        // share of the effect that goes away in direct sun
+#define OBF2_GTAO_SUNKEEP 0.85       // share of the effect that goes away in direct sun: grass, leaves, open ground
+#define OBF2_GTAO_SUNKEEP_SOLID 0.30 // the same at the foot of houses and vehicles, on their walls and in their corners (see applyPS)
+#define OBF2_GTAO_SOLID float2(11.0, 15.0)   // of the 16 filter samples on one plane: from the first number on a surface counts as solid, from the second fully
+#define OBF2_GTAO_DEEP float2(0.12, 0.32)    // occlusion of a corner between two solid things: a wall takes half the sky away at its foot; low grass takes a little everywhere
 #define OBF2_GTAO_DEPTH_RANGE 64.0   // metres in the 16 bit depth of the target; must be above OBF2_GTAO_FADE_END
 #define OBF2_PI 3.14159265
 
@@ -185,7 +188,10 @@ float4 applyPS(VS_OUT i) : COLOR
 	float2 fogVals = z * GtaoFog.xy + GtaoFog.zw;
 	float clear = saturate(max(fogVals.y, GtaoSun.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog. The fog itself is not darkened.
 	float fade = saturate((OBF2_GTAO_FADE_END - z) / (OBF2_GTAO_FADE_END - OBF2_GTAO_FADE_START));
-	float strength = OBF2_GTAO_STRENGTH * (1.0 - OBF2_GTAO_SUNKEEP * sunlit) * clear * fade;
+	// What kind of surface: there is no list of materials here, but the shape tells it. Walls, vehicles and bare ground are planes, so (almost) all filter samples lie on one plane; grass and
+	// leaves never do. And only a wall or a vehicle hides a large part of the sky from the ground beside it. Such corners keep most of their shade in the sun, all the rest loses it.
+	float solid = smoothstep(OBF2_GTAO_SOLID.x, OBF2_GTAO_SOLID.y, sum.y) * smoothstep(OBF2_GTAO_DEEP.x, OBF2_GTAO_DEEP.y, occlusion);
+	float strength = OBF2_GTAO_STRENGTH * (1.0 - lerp(OBF2_GTAO_SUNKEEP, OBF2_GTAO_SUNKEEP_SOLID, solid) * sunlit) * clear * fade;
 	return float4(scene.rgb * max(1.0 - occlusion * strength, OBF2_GTAO_FLOOR), scene.a);
 }
 

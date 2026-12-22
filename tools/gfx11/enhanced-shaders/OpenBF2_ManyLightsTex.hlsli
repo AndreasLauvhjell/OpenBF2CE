@@ -8,6 +8,10 @@
 #define OBF2_TEX_LIGHTS_WIDTH 769.0     // 1 + 3 * 256
 #define OBF2_TEX_MASKS_WIDTH  3840.0    // 4 * 960 tiles
 
+#ifndef OBF2_FLASH_LIMIT
+#define OBF2_FLASH_LIMIT 1.2            // see OpenBF2_Strength.fxh
+#endif
+
 texture OBF2LightsTexture;
 texture OBF2MasksTexture;
 sampler OBF2LightsSampler = sampler_state { Texture = (OBF2LightsTexture); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
@@ -45,7 +49,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	if (head.w < 0.5) return 0;                                      // no light published for this view: skip every mask fetch
 	float2 tile = min(floor(pixelXY / head.z), head.xy - 1.0);
 	float tileIndex = tile.y * head.x + tile.x;
-	float3 sum = 0;
+	float3 sum = 0, flash = 0;                                       // flash = the part of explosions and fires, limited at the end
 	// A mask texel holds 4 chunks of 16 lights = 64 lights. With 64 or fewer lights published only the first texel can hold bits: 1 fetch instead of 4 (same result).
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 4 texels per tile at most, 4 chunks (16 lights each) per texel
@@ -63,7 +67,8 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				if (id < skip || id >= head.w) continue;
 				float base = 1.0 + 3.0 * id;
 				float4 a = OBF2_FetchLights(base);                   // position, invRangeSq (negative = effect flash light)
-				if (flashOnly > 0.5 && a.w >= 0.0) continue;
+				bool isFlash = a.w < 0.0;
+				if (flashOnly > 0.5 && !isFlash) continue;
 				a.w = abs(a.w);
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
 				float3 toLight = a.xyz - worldPos;
@@ -78,22 +83,27 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				}
 				// a zero normal means "scatter" (smoke billboards: no surface, constant 0.6 instead of N.L)
 				bool scatter = dot(normal, normal) < 0.01;
+				float amount;
 #if defined(OBF2_TIER) && OBF2_TIER >= 2026
 				float ndl = scatter ? 0.6 : saturate((dot(normal, dir) + 0.2) * (1.0 / 1.2));
-				sum += b.xyz * (att * ndl);
+				amount = att * ndl;
 				if (!scatter && dot(OBF2_MLView, OBF2_MLView) > 0.5)
 				{
 					float nh = saturate(dot(normal, normalize(dir + OBF2_MLView)));
 					float nl = saturate(dot(normal, dir));
-					sum += b.xyz * (att * 0.12 * nl * pow(nh, 24.0));
+					amount += att * 0.12 * nl * pow(nh, 24.0);
 				}
 #else
 				float ndl = scatter ? 0.6 : saturate(dot(normal, dir));
-				sum += b.xyz * (att * ndl);
+				amount = att * ndl;
 #endif
+				if (isFlash) flash += b.xyz * amount;
+				else sum += b.xyz * amount;
 			}
 		}
 	}
-	return sum;
+	// Explosions: peaks of 5 to 9 added up made grass and walls white. Limit * (1 - exp(-x / limit)): unchanged when small, never above the limit. One factor for the three colours keeps the hue.
+	float most = max(flash.r, max(flash.g, flash.b));
+	return sum + flash * (most > 1e-4 ? OBF2_FLASH_LIMIT * (1.0 - exp(-most / OBF2_FLASH_LIMIT)) / most : 1.0);
 }
 #endif

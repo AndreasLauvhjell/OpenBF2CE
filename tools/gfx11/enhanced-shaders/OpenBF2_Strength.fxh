@@ -21,25 +21,26 @@
 #endif
 
 // ---- ground (TerrainShader_Hi, RoadCompiled) ----                 2005   2010   2015   2020   2026
-#define OBF2_GROUND_CONTRAST     OBF2_PICK(  1.00,  1.00,  1.00,  1.20,  1.35  )   // contrast of the detail texture around its own local average
-#define OBF2_GROUND_RELIEF       OBF2_PICK(  0.0,   0.0,   0.0,   0.012, 0.020 )   // height of the ground detail (in texture widths) for the sun side / shadow side of every stone
+#define OBF2_GROUND_CONTRAST     OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // contrast of the SHAPES in the detail texture (2 pixels up to 17 cm). 1.35 on everything gave black and white grain (seen 2026-12-22)
+#define OBF2_GROUND_RELIEF       OBF2_PICK(  0.0,   0.0,   0.0,   0.009, 0.014 )   // height of the ground detail (in texture widths) for the sun side / shadow side of every stone
 #define OBF2_GROUND_RELIEF_STEP  0.006                                             // distance of the two height samples (3 texels of a 512 texture)
-#define OBF2_GROUND_MICRO        OBF2_PICK(  0.0,   0.0,   0.0,   0.60,  0.80  )   // fine grain within a few metres of the camera
+#define OBF2_GROUND_MICRO        OBF2_PICK(  0.0,   0.0,   0.0,   0.35,  0.50  )   // fine grain within 3 m of the camera
 #define OBF2_GROUND_MACRO        OBF2_PICK(  0.0,   0.40,  0.55,  0.65,  0.80  )   // large light and dark patches that hide the repeating texture
 #define OBF2_GROUND_SIDES        OBF2_PICK(  0.0,   0.0,   0.0,   1.00,  1.00  )   // steep ground: detail texture from the sides, so stones are not pulled out into stripes. 0 = only from above (stock). Same texture, so the average stays
-#define OBF2_ROAD_CONTRAST       OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.30  )   // roads: as OBF2_GROUND_CONTRAST
+#define OBF2_GROUND_SOFT         OBF2_PICK(  0.0,   0.0,   0.0,   2.0,   3.0   )   // near the camera the low-detail map is read 2^this texels wide, so it gives soft patches and not long streaks. A filter keeps the average
+#define OBF2_ROAD_CONTRAST       OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // roads: as OBF2_GROUND_CONTRAST
 
 // ---- houses and other static meshes (RaShaderSTM) ----            2005   2010   2015   2020   2026
-#define OBF2_WALL_BUMP           OBF2_PICK(  1.00,  1.00,  1.00,  1.50,  2.00  )   // steepness of small bumps (z is kept, so the average of N.L stays); the stock maps are nearly flat: average slope 0.04. 3.00 gave waves on plaster (seen 2026-12-22)
+#define OBF2_WALL_BUMP           OBF2_PICK(  1.00,  1.00,  1.00,  1.40,  1.75  )   // steepness of small bumps (z is kept, so the average of N.L stays); the stock maps are nearly flat: average slope 0.04. 3.00 gave waves on plaster (seen 2026-12-22)
 #define OBF2_WALL_GLOSS          OBF2_PICK(  1.00,  1.00,  1.00,  1.30,  1.80  )   // sun gloss
 #define OBF2_WALL_GRAZING        OBF2_PICK(  0.0,   1.0,   2.0,   2.0,   3.0   )   // extra sun gloss at flat angles
-#define OBF2_WALL_CAVITY         OBF2_PICK(  0.0,   0.0,   0.0,   0.60,  1.00  )   // slopes of the normal map a little darker, flat parts a little lighter
+#define OBF2_WALL_CAVITY         OBF2_PICK(  0.0,   0.0,   0.0,   0.50,  0.75  )   // slopes of the normal map a little darker, flat parts a little lighter
 #define OBF2_WALL_SKY_DEPTH      OBF2_PICK(  0.0,   0.0,   0.0,   0.35,  0.70  )   // contact shade: more contrast in the baked sky light (under roofs, in corners)
 #define OBF2_WALL_MIRROR         OBF2_PICK(  0.0,   0.0,   0.0,   0.50,  1.00  )   // as OBF2_METAL_REFLECTION, for windows and metal of houses (switches mirror and manyLights)
 #define OBF2_WALL_SKY_CENTRE     0.80                                              // baked sky value that keeps its brightness (measured on the object light maps of dragon_valley)
 
 // ---- vehicles, weapons, crates (RaShaderBM) ----                  2005   2010   2015   2020   2026
-#define OBF2_METAL_BUMP          OBF2_PICK(  1.00,  1.00,  1.00,  1.50,  2.20  )   // as OBF2_WALL_BUMP
+#define OBF2_METAL_BUMP          OBF2_PICK(  1.00,  1.00,  1.00,  1.45,  1.90  )   // as OBF2_WALL_BUMP
 #define OBF2_METAL_GLOSS         OBF2_PICK(  1.00,  1.00,  1.00,  1.30,  1.70  )   // sun gloss
 #define OBF2_METAL_REFLECTION    OBF2_PICK(  0.0,   0.0,   0.0,   0.50,  1.00  )   // how clearly the surroundings show in shiny parts, most at flat angles (switch mirror). Sharp picture minus its own blur: the average stays, see OpenBF2_Mirror.hlsli
 
@@ -51,6 +52,9 @@
 #define OBF2_GRASS_ROOT          OBF2_PICK(  0.0,   0.0,   0.0,   0.05,  0.08  )   // roots this much darker, tips 0.6 of it lighter. 0.28 made the low grass of Dragon Valley 12 % darker than the ground round it (run 27)
 #define OBF2_GRASS_HEIGHT        0.22                                              // metres where the tip light is reached
 #define OBF2_GRASS_SUN           OBF2_PICK(  0.0,   0.0,   0.0,   0.35,  0.60  )   // sunlight through the blades, seen towards the sun
+
+// ---- light of explosions and fires (OpenBF2_ManyLightsTex.hlsli, switches manyLights and effectLights) ----
+#define OBF2_FLASH_LIMIT         1.20                                              // all flash lights of one place together never give more than this (0.5 = about the direct sun on the ground). Small amounts pass unchanged, so far light stays; near an explosion the ground gets bright, not white
 
 // ---- cloud shadows (OpenBF2_CloudShade.hlsli, switch cloudShade) ----  2005   2010   2015   2020   2026
 #define OBF2_CLOUD_SHADE         OBF2_PICK(  0.0,   0.0,   0.0,   0.12,  0.16  )   // the SUN light goes this much up and down. As much area gets lighter as darker, so the average stays. Same factor for ground and soldiers
@@ -81,9 +85,9 @@
 #define OBF2_SHAFTS              OBF2_PICK(  0.0,   0.0,   0.0,   0.22,  0.35  )   // sun rays between leaves and houses while the sun is in or near the picture (part of bloom); adds light only around the sun
 #define OBF2_SHAFT_LENGTH        0.55                                              // part of the way to the sun that is searched for bright sky
 #define OBF2_BLOOM_TINT          0.70                                              // 0 = white bloom, 1 = bloom keeps the colour of the bright spot
-#define OBF2_SHARPEN             OBF2_PICK(  0.11,  0.11,  0.08,  0.07,  0.06  )   // sharpening of single pixels
+#define OBF2_SHARPEN             OBF2_PICK(  0.11,  0.11,  0.08,  0.06,  0.04  )   // sharpening of single pixels. Low on purpose: many players let the graphics driver sharpen too
 #define OBF2_EDGE_SMOOTH         OBF2_PICK(  0.0,   0.0,   0.0,   0.70,  0.85  )   // smooth edges of leaves, fences and roofs (part of postPolish)
-#define OBF2_CLARITY             OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // local contrast: difference to the average of the surroundings
+#define OBF2_CLARITY             OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.14  )   // local contrast: difference to the average of the surroundings
 #define OBF2_CLARITY_RADIUS      0.030                                             // size of the surroundings, in picture heights (32 pixels at 1080): shapes, not grain
 #define OBF2_CLARITY_LIMIT       0.030                                             // most that local contrast may change a pixel (0..1), against bright edges around dark objects
 

@@ -151,9 +151,10 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	vec4 light = ((accumlights.w * vSunColor*2) + accumlights)*2;
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	// Local contrast as on the ground: the difference to a copy that is 4 mip levels blurrier grows, the average stays. Alpha (the edge of the road) is not touched.
-	t0.rgb = max(lerp(tex2Dbias(sampler0, float4(indata.Tex0, 0, 4)).rgb, t0.rgb, OBF2_ROAD_CONTRAST), 0.0);
-	t1.rgb = max(lerp(tex2Dbias(sampler1, float4(indata.Tex1*0.1, 0, 4)).rgb, t1.rgb, OBF2_ROAD_CONTRAST), 0.0);
+	// Local contrast as on the ground, for shapes and not for grain: the band between 2 and 16 pixels (1 and 4 mip levels blurrier than the look-up) grows, single pixels do not. The average
+	// stays. Alpha (the edge of the road) is not touched.
+	t0.rgb = max(t0.rgb + (tex2Dbias(sampler0, float4(indata.Tex0, 0, 1)).rgb - tex2Dbias(sampler0, float4(indata.Tex0, 0, 4)).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0);
+	t1.rgb = max(t1.rgb + (tex2Dbias(sampler1, float4(indata.Tex1*0.1, 0, 1)).rgb - tex2Dbias(sampler1, float4(indata.Tex1*0.1, 0, 4)).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0);
 #endif
 	vec4 final;
 	final.rgb = lerp(t1, t0, fTexBlendFactor);
