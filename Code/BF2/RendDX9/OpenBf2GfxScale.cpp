@@ -21,6 +21,7 @@
 #include "OpenBf2GfxScale.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -62,6 +63,7 @@ const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
 Settings g_set = kDefaults;
 bool     g_loaded = false;
 int      g_lastAnisoSeen = 0;          // the effective limit the shader defines were last built for
+std::atomic<bool> g_pending(false);     // a console setter stored a value; onFrame applies it
 float    g_poolScale = 1.0f;           // the grass scale the undergrowth pool was sized for
 void*    g_seenCuller = 0;
 void*    g_seenUndergrowth = 0;
@@ -301,6 +303,12 @@ void ensureLoaded()
 void onLevelLoad()
 {
     readFile();
+    // The pool is sized when UndergrowthSystem::load runs (it reads the file itself). If this level load event came
+    // after that and the file wants a bigger pool than was built, say so: the value is cut at apply.
+    const float want = std::max(eff(g_set.grassMult), eff(g_set.grassMaxMult));
+    if (want > g_poolScale && g_poolScale < kGrassPoolCap)
+        gfxLog("[gfx] level load: the file wants grass scale %g but the pool was built for %g (pool too small, value cut)",
+               want, g_poolScale);
 }
 
 void onVideoOptionsApplied()
@@ -311,6 +319,8 @@ void onVideoOptionsApplied()
 
 void onFrame()
 {
+    if (g_pending.exchange(false))
+        applyAll();
     // Objects the game creates after VideoOptions::apply (terrain, grass, overgrowth) get their multipliers here.
     void* const c = ::dice::hfe::geom::g_Terrain;
     void* const u = ::dice::hfe::geom::g_UndergrowthSystem;
@@ -340,7 +350,8 @@ int anisotropyLimit(AnisoGroup, int deviceMax, int retailClamp)
 
 int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
 {
-    ensureLoaded();
+    // Read the file here, so the pool never depends on the order of the level load events.
+    readFile();
     float scale = std::max(eff(g_set.grassMult), eff(g_set.grassMaxMult));
     if (g_set.enabled) scale = std::max(scale, g_set.grassMaxMult);
     scale = std::max(scale, 1.0f);
@@ -352,7 +363,8 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
     g_poolScale = scale;
     if (scale <= 1.0f || cellSize <= 0.0f)
         return retailRadius;
-    const int radius = static_cast<int>(std::ceil(static_cast<double>(viewDistance * scale / cellSize)));
+    // +1 ring: rebuildPatches computes its span from the reciprocal cell size, which can round one cell higher.
+    const int radius = static_cast<int>(std::ceil(static_cast<double>(viewDistance * scale / cellSize))) + 1;
     const int patches = (2 * radius + 1) * (2 * radius + 1) + 4;
     const int retailPatches = (2 * retailRadius + 1) * (2 * retailRadius + 1) + 4;
     gfxLog("[gfx] undergrowth pool: scale %g, radius %d -> %d, patches %d (retail %d)", scale, retailRadius, radius,
@@ -363,7 +375,9 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize)
 namespace {
 
 // ---- console ----------------------------------------------------------------------------------------------
-void reapply() { applyAll(); }
+// [CHOSEN] Console setters only store the value and raise the flag. applyAll() runs from gfx::onFrame() (game thread,
+// Renderer::cullStage, before the next draw and its list jobs start), never from the console call itself.
+void reapply() { g_pending.store(true); }
 
 void setEnabled(bool v)       { g_set.enabled = v; logSettings("console enabled"); reapply(); }
 void setAniso(int v)          { g_set.anisotropy = std::min(std::max(v, 0), 16); logSettings("console anisotropy"); }
