@@ -1,6 +1,6 @@
 # Content requirements: graphics maximizing
 
-Branch: `ce/feature/graphics-maximizing`. Built on `bf2cebase-mt` (multithreading, DX9 renderer).
+Collection: `experimental/ce/graphics-settings-expanded` (graphics settings expanded; source branch `ce/feature/graphics-maximizing`). Built on `bf2cebase-mt` (multithreading, DX9 renderer). **Not compiled or tested yet.**
 
 ## What you need
 

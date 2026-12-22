@@ -1,4 +1,6 @@
-## BF2CE collection: graphics maximizing
+## BF2CE collection: graphics settings expanded
+
+**Not compiled or tested yet.** Nothing in this branch was built or run by its author. The code was checked by reading only.
 
 `[CHOSEN, not recovered]` `experimental/ce/graphics-settings-expanded` puts three graphics branches into one build, so that a strong PC can try all the distance and detail settings together. It is built on `bf2cebase-mt` (multithreading, DX9), which stands on kr4uzi `f8cd6928e`. It adds no code of its own except the merge fixes and one link: the lines `openbf2.shadows.*` and `openbf2.physics.*` in `openbf2-graphics.con` are passed to the console commands of the two other branches. Nothing here was built or run by the author. Tutorial: [graphics maximizing tutorial](docs/bf2ce/tutorial-graphics-maximizing.md).
 

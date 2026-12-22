@@ -9,7 +9,7 @@
 // Distances beyond the far plane (map GSViewDistance times the view distance slider) have no effect for objects.
 // The level based view distance and the slider are never changed here.
 //
-// Port note: META\notes\graphics\graphics-maximizing-ghidra-check.md (evidence) and graphics-maximizing-commits.md.
+// Port note: evidence comes from Ghidra checks of retail RendDX9.dll and BF2.exe 1.50; the notes are not in this repository.
 // Log: openbf2-gfx.log (BF2_GFX_LOG names another file).
 
 #ifndef RENDDX9_OPENBF2GFXSCALE_H

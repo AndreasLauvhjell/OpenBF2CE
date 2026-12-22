@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] OpenBF2 graphics multipliers. See OpenBf2GfxScale.h.
 //
-// Evidence for every field written here: META\notes\graphics\graphics-maximizing-ghidra-check.md (retail
+// Evidence for every field written here: the author's Ghidra check notes, not in this repository (retail
 // RendDX9.dll 1.50 and BF2.exe, read through Ghidra). Summary:
 //   cull triple   m_fogOverride[0..2]  swapped into the ObjectManager by Renderer::cullStage; distance ~ constant
 //   static LOD    m_lodScale8B0        read by the static mesh draw as 0x84C * 0x8B0 (FUN_100fe130)

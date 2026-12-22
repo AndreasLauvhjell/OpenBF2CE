@@ -1,6 +1,6 @@
 # Graphics maximizing
 
-Branch: `ce/feature/graphics-maximizing`. Built on `bf2cebase-mt`. Content and example file: [content/graphics-maximizing](content/graphics-maximizing/requirements.md).
+Part of the collection `experimental/ce/graphics-settings-expanded` (graphics settings expanded; source branch `ce/feature/graphics-maximizing`). Built on `bf2cebase-mt`. **Not compiled or tested yet.** Content and example file: [content/graphics-maximizing](content/graphics-maximizing/requirements.md).
 
 `[CHOSEN, not recovered]` This feature lets a PC with spare power draw farther and finer than retail. Every setting is a multiplier on the
 retail value: 1 = retail, 2 = twice as far. It is meant for strong PCs and is not retail friendly. It does not touch the level view

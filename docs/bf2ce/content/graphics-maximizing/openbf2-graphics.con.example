@@ -84,7 +84,7 @@ rem Dynamic shadows (branch experimental/ce/feature/dynamic-shadow-improvements;
 rem Recommended for 4K / 165 fps: mapSize 4096, distance 40, softness 1.
 rem Shadow map size 256-16384, default 4096. The shadow pass costs about 0.63 ms CPU at both 4096 and 16384
 rem (measured at 2560x1600; GPU time and 4K not measured). VRAM estimate: 8192 about 640 MB, 16384 about 2.7 GB
-rem (calculated; 16384 worked in Andreas' tests).
+rem (calculated; 16384 worked in the author's tests).
 openbf2.shadows.mapSize 4096
 rem Shadow distance 5-300 m, default 40 (retail shadowDistance). Over about 100 m adds shadow casters and CPU
 rem (read in code, not measured). Casters come from the camera frustum clipped at this distance, not from the
