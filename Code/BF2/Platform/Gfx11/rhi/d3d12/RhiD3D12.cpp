@@ -99,7 +99,7 @@ const D3D12_RESOURCE_STATES kVertexRead = static_cast<D3D12_RESOURCE_STATES>(
 
 enum : uint32_t {
     TableSize = MaxTextures, ViewHeapSize = 65536, SamplerHeapSize = 2048, QueryHeapSize = 8192,
-    UploadPageSize = 4u << 20, DrawsPerExecute = 2000, SwapBuffers = 2
+    UploadPageSize = 4u << 20, DrawsPerExecute = 2000, SwapBuffers = 2, MaxSwapBuffers = 4
 };
 enum : uint32_t { // root parameters
     RootVertexConstants = 0, RootPixelConstants = 4, RootVertexViews = 8, RootPixelViews = 9,
@@ -195,8 +195,9 @@ struct D3D12Texture : Texture {
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> targets, depths; // face * levels + level
     // the swap chain's back buffer: resource and target view follow the current index
     bool swap = false;
-    ComPtr<ID3D12Resource> buffers[SwapBuffers];
-    D3D12_CPU_DESCRIPTOR_HANDLE bufferViews[SwapBuffers] = {};
+    ComPtr<ID3D12Resource> buffers[MaxSwapBuffers];
+    D3D12_CPU_DESCRIPTOR_HANDLE bufferViews[MaxSwapBuffers] = {};
+    uint32_t bufferCount = SwapBuffers;   // buffers and views in use
     GraveyardRef graveyard;
 
     ~D3D12Texture() override
@@ -205,7 +206,7 @@ struct D3D12Texture : Texture {
         if (graveyard && !swap) graveyard->bury(resource.Get());
         if (views) views->give(view);
         if (targetViews)
-            for (const auto& h : swap ? std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>(bufferViews, bufferViews + SwapBuffers)
+            for (const auto& h : swap ? std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>(bufferViews, bufferViews + bufferCount)
                                       : targets) targetViews->give(h);
         if (depthViews)
             for (const auto& h : depths) depthViews->give(h);
@@ -379,6 +380,9 @@ private:
 
     ComPtr<IDXGISwapChain3> chain_;
     HANDLE latency_ = nullptr;
+    // [CHOSEN, not recovered] Swap chain depth and the DXGI frame latency limit. Defaults are the old values (2 buffers, latency FramesInFlight).
+    // BF2_DX12_BUFFERS=<2..4> and BF2_DX12_LATENCY=<1..4> change them: a CPU limit on frames ahead alone does not limit the DXGI queue.
+    uint32_t swapBuffers_ = SwapBuffers, maxLatency_ = FramesInFlight;
     HWND window_ = nullptr;
     UINT chainFlags_ = 0;
     bool tearing_ = false, fullscreen_ = false;
@@ -2240,6 +2244,12 @@ TextureRef D3D12Device::createSwapChain(void* window, uint32_t width, uint32_t h
     for (Frame& f : frames_) f.retained.clear();
     releaseChain();
     window_ = static_cast<HWND>(window);
+    {
+        const char* buffers = std::getenv("BF2_DX12_BUFFERS");
+        const char* latency = std::getenv("BF2_DX12_LATENCY");
+        swapBuffers_ = buffers ? std::min<uint32_t>(MaxSwapBuffers, std::max<uint32_t>(2, static_cast<uint32_t>(std::atoi(buffers)))) : SwapBuffers;
+        maxLatency_ = latency ? std::min<uint32_t>(4, std::max<uint32_t>(1, static_cast<uint32_t>(std::atoi(latency)))) : FramesInFlight;
+    }
     ComPtr<IDXGIFactory5> factory5;
     BOOL tearing = FALSE;
     if (SUCCEEDED(factory_.As(&factory5)) &&
@@ -2255,7 +2265,7 @@ TextureRef D3D12Device::createSwapChain(void* window, uint32_t width, uint32_t h
     d.Format = DXGI_FORMAT_B8G8R8A8_UNORM; // no sRGB conversion, as D3D9
     d.SampleDesc.Count = 1;
     d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    d.BufferCount = SwapBuffers;
+    d.BufferCount = swapBuffers_;
     d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     d.Flags = chainFlags_;
     ComPtr<IDXGISwapChain1> chain;
@@ -2263,7 +2273,7 @@ TextureRef D3D12Device::createSwapChain(void* window, uint32_t width, uint32_t h
                "CreateSwapChainForHwnd") || !check(chain.As(&chain_), "IDXGISwapChain3")) return nullptr;
     factory_->MakeWindowAssociation(window_, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
     if (chainFlags_ & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) {
-        chain_->SetMaximumFrameLatency(FramesInFlight);
+        chain_->SetMaximumFrameLatency(maxLatency_);
         latency_ = chain_->GetFrameLatencyWaitableObject();
     }
     return resizeSwapChain(width, height, fullscreen);
@@ -2285,7 +2295,7 @@ TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
     if (fullscreen != fullscreen_) {
         if (SUCCEEDED(chain_->SetFullscreenState(fullscreen, nullptr))) fullscreen_ = fullscreen;
     }
-    if (!check(chain_->ResizeBuffers(SwapBuffers, width, height, DXGI_FORMAT_UNKNOWN, chainFlags_),
+    if (!check(chain_->ResizeBuffers(swapBuffers_, width, height, DXGI_FORMAT_UNKNOWN, chainFlags_),
                "ResizeBuffers (is an old back buffer still referenced?)")) return nullptr;
     auto out = std::make_shared<D3D12Texture>();
     out->width = width;
@@ -2295,7 +2305,8 @@ TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
     out->rest = D3D12_RESOURCE_STATE_PRESENT;
     out->swap = true;
     out->targetViews = targetViews_;
-    for (uint32_t i = 0; i < SwapBuffers; ++i) {
+    out->bufferCount = swapBuffers_;
+    for (uint32_t i = 0; i < swapBuffers_; ++i) {
         if (!check(chain_->GetBuffer(i, IID_PPV_ARGS(&out->buffers[i])), "GetBuffer")) return nullptr;
         out->bufferViews[i] = targetViews_->take();
         device_->CreateRenderTargetView(out->buffers[i].Get(), nullptr, out->bufferViews[i]);
