@@ -4061,7 +4061,21 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         stateManagerSetRenderStatePersistent(161, 1);
                     if (c->postPrepare)
                         postProductionPrepare();
+                    // A draw that throws must not leave drawInFlight set: every waitForDraw would spin to its 10 s limit and give up (the error
+                    // itself reaches the game thread at the next waitIdle).
+                    struct InFlightOnThrow
+                    {
+                        bool armed;
+                        ~InFlightOnThrow()
+                        {
+                            if (!armed)
+                                return;
+                            ::dice::hfe::mt::setDrawPhase(2);
+                            ::dice::hfe::mt::setDrawInFlight(false);
+                        }
+                    } inFlightOnThrow = { true };
                     c->self->drawStage(c->time, c->timeF, 0);
+                    inFlightOnThrow.armed = false;
                     ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                     c->self->presentTail(c->doPresent);
                     g_drawViewOverride = 0;
@@ -7878,6 +7892,10 @@ bool Renderer::getDesktopMode(unsigned int& width, unsigned int& height, unsigne
 
 void Renderer::shutdown()
 {
+    // [CHOSEN, not recovered] the last frame's present (render >= 3) and an extract job may still run; they use the fences
+    // and fonts released below. Exceptions there are moot at shutdown.
+    try { ::dice::hfe::mt::RenderThread::instance().waitIdle(); } catch (...) {}
+    try { ::dice::hfe::mt::RenderThread::extract().waitIdle(); } catch (...) {}
     ::dice::hfe::eventManager->unregisterEventHandler(
         ECCore, reinterpret_cast<IEventListener*>(&m_evHandlerVptr));             // +0x30
     if (m_consoleFont)                                                            // +0x5CC

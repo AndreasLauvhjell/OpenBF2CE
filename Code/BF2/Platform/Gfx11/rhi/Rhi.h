@@ -184,6 +184,10 @@ struct PassDesc {
     StoreOp depthStore = StoreOp::Store;
     float clearDepth = 1.0f;
     uint8_t clearStencil = 0;
+    // [CHOSEN, not recovered] Depth test only: the pass binds a read-only view of the depth texture (DX11 D3D11_DSV_READ_ONLY_DEPTH/STENCIL, DX12 DEPTH_READ state with a
+    // read-only view), so the same texture may be read by a shader in this pass (soft particles). No depth/stencil writes, no depth clear. Only for a
+    // single-sample depth texture created with both UsageDepthStencil and UsageSampled; a backend that cannot ignores it (the texture then reads as zero).
+    bool depthReadOnly = false;
 };
 
 class CommandList {

@@ -9,6 +9,8 @@ namespace bf2gfx11 {
 
 // True when the layer renders (D3D11 or D3D12).
 bool active();
+// "dx9" (the real Direct3D 9 path), "dx11" or "dx12": the renderer chosen at start. Names the shader cache folders.
+const char* rendererName();
 // Direct3DCreate9 of the chosen renderer.
 IDirect3D9* createDirect3D(unsigned sdkVersion);
 

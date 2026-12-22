@@ -31,6 +31,7 @@
 
 #include <stddef.h>
 #include <new>
+#include "../../RendDX9/ObjectPassJobs.h"   // LoadLock: texture loads beside the pass jobs
 #include <utility>
 #include <vector>
 
@@ -463,6 +464,7 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
 
     if (!::dice::hfe::dx9rend::atlasCacheHasAtlases())
     {
+        ::dice::hfe::dx9rend::passjobs::LoadLock loadLock;    // the texture map and the swapped knobs, beside the pass jobs
         const int savedClass   = ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(1);
         const int savedManaged = ::dice::hfe::dx9rend::textureManagerSwapManaged(1);
         if (!::dice::hfe::dx9rend::atlasCacheLoadAtlases(std::string("Menu/Atlas/")))
@@ -504,6 +506,7 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
     }
 
     // The fallback: the by-name loader, with both knobs forced to 1 for the duration.
+    ::dice::hfe::dx9rend::passjobs::LoadLock loadLock;    // the texture map and the swapped knobs, beside the pass jobs
     const int savedClass   = ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(1);
     const int savedManaged = ::dice::hfe::dx9rend::textureManagerSwapManaged(1);
     m_texture = ::dice::hfe::dx9rend::textureManagerGetTexture(full);
@@ -619,6 +622,7 @@ int MemeTexture::getPageHeight() const
 void MemeTexture::createTexture(unsigned int w, unsigned int h, unsigned int /*unread*/)
 {
     clearHiDpiFont();
+    ::dice::hfe::dx9rend::passjobs::LoadLock loadLock;    // the texture map and the swapped knobs, beside the pass jobs
     const int savedClass    = ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(1);
     const int savedManaged  = ::dice::hfe::dx9rend::textureManagerSwapManaged(0);
     const int savedRecreate = ::dice::hfe::dx9rend::textureManagerSwapRecreateMode(1);

@@ -11,6 +11,8 @@
 #include <set>
 #include <map>
 #include <thread>
+#include <chrono>
+#include <string>
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -401,6 +403,32 @@ Device::~Device()
     parent_->Release();
 }
 
+// Queue wait with a watchdog: after 2 s one log line says who waits for what, then the wait goes on unchanged.
+// [CHOSEN, not recovered] diagnostic only; it never gives up and never changes the result of the wait.
+namespace {
+template <class Pred, class State>
+void watchedWait(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, const char* stage, const char* waitsFor,
+                 Pred pred, State state)
+{
+    if (cv.wait_for(lock, std::chrono::seconds(2), pred)) return;
+    static std::atomic<int> reported{0};
+    if (reported.fetch_add(1) < 16)
+        log("[queue wait] %s has waited more than 2 s for %s; %s; thread %lu", stage, waitsFor, state().c_str(),
+            static_cast<unsigned long>(GetCurrentThreadId()));
+    cv.wait(lock, pred);
+}
+} // namespace
+
+// Called with queueMutex_ held.
+std::string Device::queueState() const
+{
+    char text[256];
+    std::snprintf(text, sizeof text, "queue_ %zu, ready_ %zu, framesQueued_ %u of %u, submitBusy_ %d, translateBusy_ %d, split %d",
+                  queue_.size(), ready_.size(), framesQueued_, static_cast<unsigned>(frameAhead_),
+                  submitBusy_ ? 1 : 0, translateBusy_ ? 1 : 0, split_ ? 1 : 0);
+    return text;
+}
+
 void Device::submitMain()
 {
     // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
@@ -410,7 +438,8 @@ void Device::submitMain()
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
-            queueCv_.wait(lock, [this, &source] { return !source.empty() || (submitStop_ && (!split_ || translateDone_)); });
+            watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread",
+                        [this, &source] { return !source.empty() || (submitStop_ && (!split_ || translateDone_)); }, [this] { return queueState(); });
             if (source.empty()) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
@@ -465,7 +494,8 @@ void Device::translateMain()
         std::unique_ptr<Job> job;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
-            queueCv_.wait(lock, [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && ready_.size() < 2); });
+            watchedWait(queueCv_, lock, "translate thread", "a job or room in ready_",
+                        [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && ready_.size() < 2); }, [this] { return queueState(); });
             if (queue_.empty()) { translateDone_ = true; queueCv_.notify_all(); return; }
             job = std::move(queue_.front());
             queue_.pop_front();
@@ -488,7 +518,11 @@ void Device::syncGpu()
 {
     if (!async_) return;
     std::unique_lock<std::mutex> lock(queueMutex_);
-    queueCv_.wait(lock, [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; });
+    const unsigned long long syncStart = perfNow();
+    watchedWait(queueCv_, lock, "syncGpu", "the queues to drain",
+                [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
+    syncTicks_ += perfNow() - syncStart;
+    ++syncCount_;
 }
 
 // Moves the recorded list to the submit thread; at most two frames wait there.
@@ -502,10 +536,12 @@ void Device::enqueue(bool present, uint32_t interval)
             queuedSum_ += framesQueued_;
             ++queuedSamples_;
             queuedMax_ = std::max(queuedMax_, framesQueued_);
-            queueCv_.wait(lock, [this] { return framesQueued_ < frameAhead_; });
+            watchedWait(queueCv_, lock, "draw thread (present)", "a frame slot",
+                        [this] { return framesQueued_ < frameAhead_; }, [this] { return queueState(); });
             ++framesQueued_;
         }
-        queueCv_.wait(lock, [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); });
+        watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
+                    [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
@@ -955,6 +991,23 @@ HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
     return D3D_OK;
 }
 
+bf2rhi::PassDesc Device::drawPass() const
+{
+    bf2rhi::PassDesc pass = targetPass();
+    static const bool off = std::getenv("BF2_DX_NOREADONLYDEPTH") != nullptr;
+    if (off || !pass.depth || pass.depth->samples > 1 || !(pass.depth->usage & bf2rhi::UsageSampled)) return pass;
+    const DWORD(&rs)[256] = state.render;
+    const bool stencilWrites = rs[D3DRS_STENCILENABLE] && rs[D3DRS_STENCILWRITEMASK] != 0;
+    if (rs[D3DRS_ZWRITEENABLE] || stencilWrites) return pass;
+    bool reads = list_.inPass() && pass_.depthReadOnly && pass_.depth == pass.depth;   // stay read-only: no pass break for a draw that writes nothing
+    for (uint32_t i = 0; i < kStages && !reads; ++i) {
+        const BaseTexture* t = fromInterface(state.textures[i]);
+        reads = t && t->image && t->image->texture == pass.depth;
+    }
+    pass.depthReadOnly = reads;
+    return pass;
+}
+
 bf2rhi::PassDesc Device::targetPass() const
 {
     D9_DEVICE_LOCK();
@@ -973,7 +1026,7 @@ bf2rhi::PassDesc Device::targetPass() const
 void Device::usePass(const bf2rhi::PassDesc& pass)
 {
     D9_DEVICE_LOCK();
-    bool same = list_.inPass() && pass.colorCount == pass_.colorCount && pass.depth == pass_.depth;
+    bool same = list_.inPass() && pass.colorCount == pass_.colorCount && pass.depth == pass_.depth && pass.depthReadOnly == pass_.depthReadOnly;
     for (uint32_t i = 0; same && i < pass.colorCount; ++i)
         same = pass.color[i].texture == pass_.color[i].texture && pass.color[i].face == pass_.color[i].face &&
                pass.color[i].level == pass_.color[i].level;
@@ -994,9 +1047,32 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
     resetEmittedTextures();   // a pass clears the texture bindings
 }
 
+// [CHOSEN, not recovered] Direct3D 9 requires the colour targets and the depth-stencil surface to have the same multisample type; a draw or clear with a
+// mismatch is refused (D3DERR_INVALIDCALL, nothing is drawn). The layer used to pass the mismatch on to the backend (a 1-sample full-screen pass such as the
+// gas mask with a multisampled depth buffer still bound). BF2_DX_MSAAMISMATCH=pass restores that. Logged: first 8, then a count per perf line.
+bool Device::msaaMismatch(const char* what)
+{
+    if (!depth_.image || !depth_.image->texture) return false;
+    const uint32_t depthSamples = depth_.image->texture->samples;
+    bool mismatch = false;
+    uint32_t colour = 1;
+    for (const Target& t : targets_) {
+        if (!t.image || !t.image->texture) continue;
+        if (t.image->texture->samples != depthSamples) { mismatch = true; colour = t.image->texture->samples; break; }
+    }
+    if (!mismatch) return false;
+    static const bool pass = [] { const char* v = std::getenv("BF2_DX_MSAAMISMATCH"); return v && !std::strcmp(v, "pass"); }();
+    if (pass) return false;
+    static std::atomic<unsigned> logged{ 0 };
+    if (logged.fetch_add(1) < 8)
+        log("MSAA mismatch: %s refused, colour target %u samples, depth buffer %u samples (as Direct3D 9; BF2_DX_MSAAMISMATCH=pass keeps it)", what, colour, depthSamples);
+    return true;
+}
+
 HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
     D9_DEVICE_LOCK();
+    if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && msaaMismatch("Clear")) return D3DERR_INVALIDCALL;   // a colour-only clear does not touch the depth buffer
     const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
                             (color >> 24) / 255.0f };
     // D3D9 rejects the whole clear when it names a buffer that is not there
@@ -1201,8 +1277,17 @@ bool Device::init(HWND window, D3DPRESENT_PARAMETERS& parameters)
 {
     D9_DEVICE_LOCK();
     window_ = window;
-    const std::vector<uint8_t> zeros(256);
-    zeros_ = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
+    std::vector<uint8_t> zeros(256);
+    {   // [CHOSEN, not recovered] BF2_DX_MISSING=w|one|zero: what a vertex shader input reads when the declaration has no such element.
+        // zero (default, as before) = 0,0,0,0; w = 0,0,0,1 (what a D3D9 vertex shader reads from an unbound input register);
+        // one = 1,1,1,1 (the fixed function colour default). Tests the far black tree trunks (a far LOD without vertex colour or normal).
+        // Every missing element reads offset 0 of this buffer with stride 0.
+        const char* mode = std::getenv("BF2_DX_MISSING");
+        const float one = 1.0f;
+        if (mode && !_stricmp(mode, "w")) std::memcpy(zeros.data() + 12, &one, 4);
+        else if (mode && !_stricmp(mode, "one")) for (int i = 0; i < 4; ++i) std::memcpy(zeros.data() + i * 4, &one, 4);
+    }
+    zeros_ =gpu_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
     bf2rhi::TextureDesc black;
     black.format = bf2rhi::Format::RGBA8;
     black_ = gpu_->createTexture(black);
@@ -1218,9 +1303,55 @@ namespace {
 std::atomic<unsigned long long> g_lastPresentTick{ 0 };
 }
 
+// [TEMP] BF2_DX_PIXEL=x,y,frame: in that frame (counted in Presents) every draw that changes the pixel (x,y) of the first colour target
+// logs one line: the draw index, the old and new colour, and the draw's diagnostic line (technique, vertex declaration, textures,
+// constants: needs BF2_DX_BLACKWATCH=1 for the line). Immediate mode only (not with DEFER/SPLIT). Slow on purpose: it reads the
+// target back after every draw of that one frame. RETIRE-WHEN: the black far trunks and the shade brightness are found.
+std::atomic<unsigned long long> g_presentCount{ 0 };
+
+void Device::pixelProbe()
+{
+    struct Config { bool on = false; uint32_t x = 0, y = 0; unsigned long long frame = 0; };
+    static const Config cfg = [] {
+        Config c;
+        if (const char* v = std::getenv("BF2_DX_PIXEL")) {
+            unsigned x = 0, y = 0; unsigned long long f = 0;
+            if (std::sscanf(v, "%u,%u,%llu", &x, &y, &f) == 3) { c.on = true; c.x = x; c.y = y; c.frame = f; }
+        }
+        return c;
+    }();
+    if (!cfg.on || g_presentCount.load() != cfg.frame) return;
+    if (deferred_) {
+        static bool said = false;
+        if (!said) { said = true; log("[pixel] BF2_DX_PIXEL needs immediate mode (no DEFER/SPLIT): off"); }
+        return;
+    }
+    const Target& t = targets_[0];
+    if (!t.image || !t.image->texture || t.image->data.empty()) return;
+    flush();
+    syncGpu();
+    std::vector<uint8_t> px;
+    if (!gpu_->readTexture(t.image->texture, t.level, t.face, px)) return;
+    const uint32_t w = t.image->data[0].width, h = t.image->data[0].height;
+    if (!w || !h || px.size() < size_t(w) * h * 4) return;
+    const uint32_t x = std::min(cfg.x, w - 1), y = std::min(cfg.y, h - 1);
+    const uint8_t* q = &px[(size_t(y) * w + x) * 4];
+    static uint32_t last = 0xFFFFFFFFu;
+    static unsigned shown = 0;
+    const uint32_t now = uint32_t(q[0]) | uint32_t(q[1]) << 8 | uint32_t(q[2]) << 16 | uint32_t(q[3]) << 24;
+    if (now == last) return;
+    const size_t index = diagDraws(0).empty() ? 0 : diagDraws(0).size() - 1;
+    std::fprintf(stderr, "[pixel] frame %llu draw #%zu target %ux%u (%u,%u): %02x%02x%02x%02x -> %02x%02x%02x%02x | %s\n", g_presentCount.load(), index, w, h, x, y,
+                 last & 255, (last >> 8) & 255, (last >> 16) & 255, last >> 24, q[0], q[1], q[2], q[3],
+                 diagDraws(0).empty() ? "(no BF2_DX_BLACKWATCH: no draw line)" : diagDraws(0).back().c_str());
+    last = now;
+    ++shown;
+}
+
 void Device::dumpFrameIfAsked()
 {
     diagDrawIndex() = 0;
+    g_presentCount.fetch_add(1);
     {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock)
         g_lastPresentTick.store(GetTickCount64());
         static const bool started = [] {
@@ -1398,6 +1529,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
             log("perf: run-ahead: frames queued at Present avg %.2f max %u (limit %u frames)",
                 queuedSamples_ ? double(queuedSum_) / double(queuedSamples_) : 0.0, queuedMax_, frameAhead_);
             log("perf: draw thread waited %.2f ms/frame for the submit thread", stallTicks_ * ms);
+            log("perf: syncGpu (read-backs, Reset): %.2f ms/frame waiting, %llu calls in this period", syncTicks_.load() * ms, syncCount_.load());
+            syncTicks_ = 0;
+            syncCount_ = 0;
             stallTicks_ = 0;
             queuedSum_ = queuedSamples_ = 0;
             queuedMax_ = 0;

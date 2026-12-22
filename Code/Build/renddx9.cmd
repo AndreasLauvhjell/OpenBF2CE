@@ -206,6 +206,7 @@ set SOURCES=^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^
  "%BF2%\RendDX9\RenderQueues.cpp" ^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
+ "%BF2%\RendDX9\Ra\ProfileTable.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^
  "%BF2%\RendDX9\Ra\RaShader.cpp" ^
  "%BF2%\RendDX9\Ra\RaDirect.cpp" ^

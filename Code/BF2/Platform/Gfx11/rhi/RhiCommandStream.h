@@ -19,7 +19,7 @@ struct Pass {
     uint32_t face[MaxTargets], level[MaxTargets], colorCount;
     int32_t depth;
     float clear[MaxTargets][4], clearDepth;
-    uint8_t load[MaxTargets], store[MaxTargets], depthLoad, depthStore, clearStencil;
+    uint8_t load[MaxTargets], store[MaxTargets], depthLoad, depthStore, clearStencil, depthReadOnly;
 };
 struct Clear { uint32_t flags; float rgba[4]; float depth; uint8_t stencil; };
 struct Bind { int32_t object; };
@@ -42,6 +42,7 @@ struct PassTargets {
     StoreOp depthStore;
     float clearDepth;
     uint8_t clearStencil;
+    bool depthReadOnly;
 };
 
 // The objects are those of the list and stay alive as long as it does.

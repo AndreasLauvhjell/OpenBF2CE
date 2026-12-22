@@ -26,7 +26,9 @@ Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device c
 
 ## Status
 - Built and run on one PC and one GPU (AMD RX 7900 XTX), one map, DX11 and DX12, 120 s per run. 10 runs (DX12 default, DEFER, SPLIT, PARALLELX 2 and 4, DX12 parallel lists, FLATPASS, fog clamp off) ended normally with no crash.
-- Known faults: black far tree trunks (distance 100 m and more; same in DX11 and DX12, not caused by the fog factor); shadowed ground and leaves are brighter than in Direct3D 9.
+- Fixed 2026-12-22: black far tree trunks and stumps (an unset texture parameter no longer overwrites the stage texture the engine set directly; `BF2_DX_OLDNULLTEX=1` = old), leaves twice too bright (the shader version of an asm block is read from its text; `BF2_DX_NOASMVERSION=1` = old), half sun on vehicles, weapons and soldiers (the engine starts its pixel-profile search at the Direct3D 9 result for the 1352 original effects: `ProfileTable.inc`; `BF2_DX_NOPROFILETABLE=1` = old). Mean leaf luminance in one picture: DX12 old 198.8, new 158.7, Direct3D 9 161.4.
+- Shader caches are one folder per renderer: `Documents\Battlefield 2\mods\dx9|dx11|dx12\bf2|xpack\cache` (effects) and `dx11-shader-cache`, `dx12-shader-cache` beside the executable. The first start with each renderer builds its cache (about 1350 effects), the second start builds nothing. Old folders are not touched.
+- Known faults: shadow edges, water and particles are not compared with Direct3D 9 in pictures yet; the vehicle and soldier light is checked by profile identity, not by a picture.
 - Test code marked `[TEMP]` is still in this snapshot (extra variables starting with `BF2_DX_`, for debugging). It will be removed.
 - Frame rate numbers are not measured yet.
 - Not covered: x86 client, server, Linux, MSAA with depth textures, other GPUs.

@@ -40,6 +40,7 @@ bool replay(const CommandList& list, CommandSink& sink)
             p.depthStore = static_cast<StoreOp>(a.depthStore);
             p.clearDepth = a.clearDepth;
             p.clearStencil = a.clearStencil;
+            p.depthReadOnly = a.depthReadOnly != 0;
             inPass = true;
             sink.beginPass(p);
             break;

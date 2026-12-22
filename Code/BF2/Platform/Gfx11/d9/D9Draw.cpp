@@ -672,6 +672,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         ~Done() { p.prepare += perfNow() - t; }
     } done{ perf, started };
     if (!declaration || !targets_[0].image) { ++perf.dropTarget; return false; }
+    if (msaaMismatch("draw")) { ++perf.dropTarget; return false; }
     const DWORD (&rs)[256] = state.render;
 
     VertexShader* vs = state.vertexShader;
@@ -708,7 +709,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     // targets
     if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty()) enqueue(false, 0);   // see chunkDraws_
-    const bf2rhi::PassDesc pass = targetPass();
+    const bf2rhi::PassDesc pass = drawPass();
     const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);
 
@@ -937,7 +938,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
             if (t && pass.color[i].texture == t) return nullptr;
-        return t == pass.depth ? nullptr : t;
+        return t == pass.depth && !pass.depthReadOnly ? nullptr : t;
     };
     auto bind = [this, &readable](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
         BaseTexture* t = fromInterface(state.textures[d3dStage]);
@@ -1223,10 +1224,11 @@ void Device::drawIndexedList(uint32_t indices, uint32_t first, int32_t base)
 // that ended the pass in between (a non-dynamic buffer update) is answered by opening the pass again before the draw.
 void Device::finishDraw()
 {
+    pixelProbe();   // [TEMP] BF2_DX_PIXEL
     if (!pending_) return;
     DrawPacket* const packet = pending_;
     pending_ = nullptr;
-    usePass(targetPass());
+    usePass(drawPass());
     DeferredItem item;
     item.kind = DeferredItem::Draw;
     item.inQuery = queriesOpen_ != 0;
@@ -1386,7 +1388,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
             if (t && pass.color[i].texture == t) return nullptr;
-        return t == pass.depth ? nullptr : t;
+        return t == pass.depth && !pass.depthReadOnly ? nullptr : t;
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;

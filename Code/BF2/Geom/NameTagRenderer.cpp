@@ -622,8 +622,10 @@ void NameTagRenderer::bufferItemNow(const NtTextJob& job)
         pen.x += iconWidth;
         pen.y += 3;
         if (!fields.m_arrowMode || ((fields.m_flags >> 3) & 1) != 0)
+        {
             dx9rend::passjobs::LoadLock loadLock;        // the first text loads the font texture
             fontPortedDrawToTexture(s_font, m_nameTexture, &pen, fields.m_name, true);   // result dropped
+        }
     }
 
     const float invHalfWidth =
@@ -726,6 +728,7 @@ void NameTagRenderer::setTexture(int key, int count, const std::string& textureN
 
     // var_14: written and read under the same test only. Initialised here to keep the compiler
     // quiet; the image leaves it as stack garbage on the other path, where nothing reads it.
+    dx9rend::passjobs::LoadLock loadLock;            // the texture map and the swapped knobs, beside the pass jobs
     int savedManaged = 0;
     if (key == kRankIconKey || key == kTargetIconKey)
         savedManaged = dx9rend::textureManagerSwapManaged(2);
@@ -809,6 +812,7 @@ void NameTagRenderer::createBar(int key, const std::string& fullTextureName,
                                 const std::string& emptyTextureName, int left, int top,
                                 int right, int bottom, int fillStart, int fillEnd)
 {
+    dx9rend::passjobs::LoadLock loadLock;            // the texture map and the swapped knobs, beside the pass jobs
     dx9rend::EngineTexture* const fullTexture =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(fullTextureName));
     dx9rend::EngineTexture* const emptyTexture =

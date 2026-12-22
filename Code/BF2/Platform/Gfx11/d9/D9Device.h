@@ -355,6 +355,7 @@ private:
     void setTarget(Target& target, IDirect3DSurface9* surface);
     void defaults();
     bool prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf);
+    bool msaaMismatch(const char* what);   // a colour target and the depth buffer with different sample counts (D3D9 refuses the draw/clear)
     VertexDeclaration* declarationForFvf(DWORD fvf);
     bf2rhi::SamplerRef samplerFor(const DWORD (&s)[14]);
     PixelShader::Linked* linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
@@ -470,6 +471,7 @@ private:
     void drawArrays(uint32_t vertices, uint32_t first);
     void drawIndexedList(uint32_t indices, uint32_t first, int32_t base);
     void finishDraw();
+    void pixelProbe();
     const ElementPlan& planFor(VertexShader& vs, const VertexDeclaration& declaration);
     ElementPlan scratchPlan_;
     struct SamplerSlot;
@@ -479,6 +481,7 @@ private:
 
     void enqueue(bool present, uint32_t interval);
     void dumpFrameIfAsked();
+    std::string queueState() const;
     void submitMain();
     std::mutex gpuMutex_;                 // held by whoever uses the device context
     std::mutex queueMutex_;
@@ -498,6 +501,7 @@ private:
     unsigned long long queuedSum_ = 0, queuedSamples_ = 0;   // measured at Present on the draw thread: frames still queued before the wait
     unsigned queuedMax_ = 0;
     unsigned long long stallTicks_ = 0;               // draw thread: time spent waiting inside enqueue() for the submit thread (frame or queue limit)
+    std::atomic<unsigned long long> syncTicks_{ 0 }, syncCount_{ 0 };   // time and count of syncGpu() waits that really had to wait (read-backs, Reset, queries of the picture)
     std::atomic<bool> lastPresentOk_{ true };         // result of the submit thread's last present(), reported by the next Present()
     std::atomic<unsigned long long> consumerTicks_{ 0 };   // time the submit thread spent in gpu_->submit()/present() since the last perf line
     HWND window_ = nullptr;
@@ -513,6 +517,9 @@ private:
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface
+    // The pass of a draw: targetPass(), with the read-only depth view when the draw writes no depth or stencil and (it reads the bound depth texture, or the open pass already is
+    // read-only). Otherwise exactly targetPass(). BF2_DX_NOREADONLYDEPTH=1 turns it off.
+    bf2rhi::PassDesc drawPass() const;
     bf2rhi::PassDesc pass_;              // the targets of the pass last opened
     std::map<std::string, bf2rhi::SamplerRef> samplers_;
     // [CHOSEN, not recovered] Last sampler state seen per D3D stage and its sampler: a draw that sets the same state again

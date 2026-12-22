@@ -34,6 +34,8 @@
 // by offset and no private member is touched.
 #include "RaShaderPermutator.h"
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
+#include "../../Geom/WaterShader.h"   // [CHOSEN, not recovered] openbf2.water.shader include redirect
+#include "ProfileTable.h"
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
 #include "../../IO/File/FileChangeManager.h"
@@ -1136,6 +1138,26 @@ renddx9abi::HostStream* raOpen(const std::string& path, int mode, int access)
                                           static_cast<renddx9abi::HostFileAccess>(access), 0);
 }
 
+// [CHOSEN, not recovered] The ONE place that names the compiled-effect cache folder: @HOME@/mods/<dx9|dx11|dx12>/<bf2|xpack>/cache/
+// (before: @HOME@/mods/<bf2|xpack>/cache/). One folder per renderer chosen at start, so a switch of renderer does not rebuild the cache and the
+// renderers never read each other's files. Old folders are left as they are. A shader edition (2005 ... 2026) is added here.
+std::string raEffectCacheFolder(const std::string& modPath)
+{
+    std::string name = modPath;                       // "mods/bf2" or "mods/xpack"
+    if (name.compare(0, 5, "mods/") == 0)
+        name.erase(0, 5);
+    std::string folder("@HOME@/mods/");
+    folder += ::bf2gfx11::rendererName();
+    folder += "/";
+    folder += name;
+    folder += "/cache/";
+    // dx12-pimped: one more folder per shader edition, "obf2_<tier>_<hash of the zip>/". Without a tier zip (and in the 2005 edition) there is none.
+    const std::string edition = ::dice::hfe::geom::pimpedEffectCacheTag();
+    if (!edition.empty())
+        folder += edition.substr(1) + "/";
+    return folder;
+}
+
 // Returns the basename without its final extension, accepting either path separator.
 void raCacheStem(std::string& out, const std::string& in)
 {
@@ -1949,15 +1971,14 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     // Retail BF2.exe expands @HOME@ to SHGetFolderPathW(CSIDL_PERSONAL) + "\Battlefield 2" (PE
     // 0x6C5A80), so Windows writes Documents\Battlefield 2\mods\bf2\cache\. The macOS client data
     // directory stands in for that folder (docs/macos-write-paths.md).
-    std::string cachePath("@HOME@/");
-    cachePath += modPath;
-    cachePath += "/cache/";
+    std::string cachePath = raEffectCacheFolder(modPath);
     {
         char suffix[64];
         ::sprintf_s(suffix, "_%d_%d", 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q
         cachePath += guidText;
         cachePath += suffix;
-        cachePath += ::dice::hfe::geom::pimpedEffectCacheTag();   // [CHOSEN, not recovered] dx12-pimped: "" without a tier zip
+        if (::bf2gfx11::active() && ::getenv("BF2_DX_NOPROFILETABLE") == 0)
+            cachePath += "_pt1";            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache
     }
     cachePath += "/";
     {
@@ -2121,6 +2142,14 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
         const int firstPs = quick ? 3 : 0;
 
+        // [CHOSEN, not recovered] ProfileTable.h: on the DX11/DX12 layer an effect starts at the pixel profile D3D9 ended in.
+        static const bool logProfiles = ::getenv("BF2_DX_PROFILELOG") != 0;
+        static const bool useTable = ::getenv("BF2_DX_NOPROFILETABLE") == 0;
+        const std::uint64_t profileId = (logProfiles || useTable) ? profileKey(name.c_str(), source, sourceLen) : 0;
+        int tablePs = 0;
+        if (useTable && ::bf2gfx11::active() && !profileTableLookup(profileId, tablePs))
+            tablePs = 0;
+
 #if defined(_WIN32)
         // [CHOSEN, not recovered] Failure diagnostics and profile hints (D3dxCompile.h). The family
         // is the MetaFx whose name prefixes this permutation, found as generateMissingShader does.
@@ -2160,6 +2189,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 if (skipPs2b && psIndex == 3) continue;
                 if (skipPs1x && psIndex < 2) continue;
                 if (psVersion < kMinPsVersion[psIndex]) continue;
+                if (psIndex < tablePs) continue;               // ProfileTable.h
 
                 // A device reset restarts both profile indices and immediately compiles index zero.
                 if (g_Renderer && rendererDeviceWasReset())
@@ -2235,6 +2265,8 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 if (technique)
                 {
                     g_anyEffectCompiled = 1;                  // byte_1023D950
+                    if (logProfiles)
+                        ::fprintf(stderr, "[PROFILE] %016llx %d %s\n", static_cast<unsigned long long>(profileId), psIndex, name.c_str());
                     writeEffectCache(blob, cachePath);
                     blob->Release();
 #if defined(_WIN32)
@@ -2569,6 +2601,10 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
     {
         std::string defines(owner->shaderDefines());
         defines += owner->debugDefines();
+        // [CHOSEN] Two lines are added at this place by different branches; keep both when merging: the next one is
+        // the real-water defines (openbf2.water.shaderPhases / shaderFoam, skipped for the foam while
+        // openbf2.gfx.pimped.water is 1); the DX12 water look (ce/feature/dx12-pimped) adds its own define line here too.
+        defines += ::dice::hfe::geom::waterShaderDefines();   // [CHOSEN] openbf2.water.shaderPhases / shaderFoam
         defines += ::dice::hfe::geom::pimpedWaterDefines();   // [CHOSEN] dx12-pimped: "" while the water switches are off
 
         const unsigned int size = static_cast<unsigned int>(defines.size());   // a few KB of text
@@ -2581,6 +2617,19 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
     else
     {
         std::string path(fileName);
+        // [CHOSEN, not recovered] openbf2.water.shader: the water base include is replaced by our file (the shipped
+        // one stays reachable as shaders/openbf2_orig_waterbase.fx). A missing replacement keeps the shipped file.
+        if (const char* const replacement = ::dice::hfe::geom::waterShaderInclude(fileName))
+        {
+            std::string candidate(replacement);
+            if (g_Renderer)
+                applyModPrefix(candidate);
+            RaFileInfo probe;
+            if (raGetFileInfo(candidate, probe))
+                path = replacement;
+            else
+                ::dice::hfe::geom::waterShaderMissing(replacement);
+        }
         {   // [CHOSEN] dx12-pimped: a mounted tier zip may carry obf2_bf2_X / obf2_xpack_X for X in the redirect table. Probe first; no file = stock path.
             std::string candidate;
             if (::bf2gfx11::active() && ::dice::hfe::geom::pimpedShaderCandidate(path, candidate))   // D3D9: never redirected, the stock file is read
