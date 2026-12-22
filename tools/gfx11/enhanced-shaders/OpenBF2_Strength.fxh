@@ -56,8 +56,9 @@
 // ---- real materials (switch surface): the shape of the sun highlight from roughness and metal ----
 #define OBF2_SURFACE_SMOOTHEST   0.22                                              // no surface is smoother: 0.22 is a highlight 5 degrees wide. The sun is 0.5 degrees wide, but such a small spot would flicker
 #define OBF2_SURFACE_PEAK        OBF2_PICK(  1.00,  1.00,  1.00,  3.0,   5.0   )   // a smooth surface gets a peak this much brighter at most. The light in all stays, or gets less
-#define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.55,  0.80,  1.30  )   // sunlight through the leaves, seen towards the sun
+#define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.45,  0.65,  0.90  )   // sunlight through the leaves, seen towards the sun
 #define OBF2_LEAF_SUN_FAR        0.35                                              // part of it that is left from 100 m on (full up to 30 m); distant trees use the same curve
+#define OBF2_LEAF_SUN_KEEP       0.80                                              // how much less of it a leaf gets that is bright already (1 = none for a white leaf)
 #define OBF2_LEAF_CENTRE         0.05                                              // sun factor that keeps the stock brightness (0.1 = average over all directions; 0.05: leaves with the sun behind you lose 6 % at most)
 
 // ---- grass and bushes (Undergrowth); the alpha is never touched ----  2005   2010   2015   2020   2026

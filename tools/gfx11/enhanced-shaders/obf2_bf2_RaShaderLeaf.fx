@@ -200,7 +200,13 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 		float obf2T = saturate(dot(VsOut.ViewObj, -Lights[0].dir.xyz) / max(obf2Dist, 0.01));
 		obf2T *= obf2T; obf2T *= obf2T;
 		float obf2Sun = OBF2_LEAF_SUN * lerp(1.0, OBF2_LEAF_SUN_FAR, saturate((obf2Dist - 30.0) / 70.0));
-		vertexColor.rgb *= max(1.0 + obf2Sun * (obf2T - OBF2_LEAF_CENTRE), 0.0);
+		float obf2Glow = obf2Sun * (obf2T - OBF2_LEAF_CENTRE);
+		// A leaf that is bright already gets less of it, and the light that comes through has the colour of the leaf. Without this, leaves towards the sun turned white and were lost
+		// against a bright sky (Songhua Stalemate, 2026-12-23).
+		vec3 obf2Lit = diffuseMap.rgb * vertexColor.rgb * 2;
+		float obf2Most = max(diffuseMap.r, max(diffuseMap.g, diffuseMap.b));
+		obf2Glow *= obf2Glow > 0.0 ? 1.0 - OBF2_LEAF_SUN_KEEP * saturate(max(obf2Lit.r, max(obf2Lit.g, obf2Lit.b))) : 1.0;
+		vertexColor.rgb *= max(1.0 + obf2Glow * (obf2Glow > 0.0 ? diffuseMap.rgb / max(obf2Most, 0.01) : 1.0), 0.0);
 	}
 #endif
 
