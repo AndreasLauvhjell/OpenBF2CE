@@ -974,7 +974,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         for (const auto& s : linked->slots) {
             BaseTexture* t = fromInterface(state.textures[s.first]);
             const bool ok = t && t->image->texture;
-            std::snprintf(b, sizeof b, " t%u=%s", unsigned(s.first), ok ? "ok" : (t ? "NOGPU" : "NULL"));
+            std::snprintf(b, sizeof b, " t%u=%s(%p)", unsigned(s.first), ok ? "ok" : (t ? "NOGPU" : "NULL"), t ? static_cast<const void*>(t->image.get()) : nullptr);   // image pointer = the [TEMP mip] line's "image"
             line += b;
         }
         auto zeros = [](const uint8_t* p, size_t n) { size_t z = 0; for (size_t i = 0; i + 3 < n; i += 4) { float f; std::memcpy(&f, p + i, 4); if (f == 0.0f) ++z; } return z; };
