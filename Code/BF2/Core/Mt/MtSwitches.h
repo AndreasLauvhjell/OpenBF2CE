@@ -130,6 +130,7 @@ enum Item
     CrushLean,          // 0|1  the vehicle crush test of a soldier does not copy the object list that its own search replaces at once; the same test (default 1)
     BspLoop,            // 0|1  Windows: a ray search in a collision mesh walks its tree in one loop, without a call per tree node; the same faces in the same order, the same hit (default 1)
     UnbuiltBones,       // 0|1  client, overlapped draw: an entry with bone matrices whose shader the draw builds first (its first use) is left out of that one frame, because its bones were not copied into the frame packet and the game thread may free them (default 1)
+    LightRetire,        // 0|1  client: an expansion pack light wrapper that the game removes is freed three light frames later, because the frame light lists of a draw in flight still point at it (default 1)
     ItemCount
 };
 
@@ -137,7 +138,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire" };
     return names[item];
 }
 
@@ -272,6 +273,7 @@ inline void initialise(Table& t)
     t.value[CrushLean] = 1;
     t.value[BspLoop] = 1;
     t.value[UnbuiltBones] = 1;
+    t.value[LightRetire] = 1;
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
     if (!start)
