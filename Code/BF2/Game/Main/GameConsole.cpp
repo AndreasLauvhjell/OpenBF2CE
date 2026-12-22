@@ -15,6 +15,13 @@
 #include <string>
 #include <utility>
 
+#if !DEDICATED
+namespace dice { namespace meme {
+bool minimapAmmoMarkSpareBitEnabled();                  // Menu/Bf2MenuMapNode.cpp
+void setMinimapAmmoMarkSpareBitEnabled(bool enabled);   // Menu/Bf2MenuMapNode.cpp
+} }
+#endif
+
 namespace dice {
 namespace hfe {
 
@@ -217,6 +224,17 @@ BF2_CONSOLE_METHOD_0_ACTIVE(shutdownGame, engineShutdownGame, ::dice::hfe::bf2En
 BF2_CONSOLE_METHOD_1_2_DISCARD_ACTIVE(hostServer, engineHostServer, bool, ::dice::hfe::bf2Engine != 0,
                               std::string, std::string, kGameConsoleTag)
 #endif
+#if !DEDICATED
+// [CHOSEN, not recovered] openbf2.hud.minimapAmmoMarkSpareBit <0|1>: client-only live switch, no retail
+// counterpart. 1 (default) = a teammate with count 2 ("has spare magazines" bit) gets no red ammo mark on
+// the minimap; 0 = retail behaviour. Registered on the first-dot object "openbf2" with a dotted name.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.minimapAmmoMarkSpareBit", bool, true,
+                              ::dice::meme::minimapAmmoMarkSpareBitEnabled(),
+                              ::dice::meme::setMinimapAmmoMarkSpareBitEnabled, kGameConsoleTag)
+BF2_CONSOLE_OBJECT("bf2Engine", 2, 0)
+#endif
+
 // Handed to the console registry by ModuleBF2::init, the way the original registers 0x8AD45A8.
 ConsoleObjectList& gameConsoleObjects()
 {

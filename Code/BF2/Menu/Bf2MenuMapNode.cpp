@@ -92,6 +92,15 @@ namespace hfe { extern IBase* spawnManager; }
 // defined in Core/Globals.cpp - declared here the way Bf2ObjectMarkerNode.cpp declares it.
 namespace hfe { namespace world { extern IBase* heightmapCluster; } }
 namespace meme {
+namespace {
+// [CHOSEN, not recovered] Live switch openbf2.hud.minimapAmmoMarkSpareBit (console binding in
+// Game/Main/GameConsole.cpp). Client-side HUD policy only; retail has no such switch.
+// Enabled by default: this experimental branch exists to remove the false red mark.
+bool g_minimapAmmoMarkSpareBit = true;
+} // namespace
+// Console accessors for the switch above.
+bool minimapAmmoMarkSpareBitEnabled() { return g_minimapAmmoMarkSpareBit; }
+void setMinimapAmmoMarkSpareBitEnabled(bool enabled) { g_minimapAmmoMarkSpareBit = enabled; }
 // BF2.exe 0x00772900
 void Bf2MenuMapNode::setMinimapTexture(std::string name)
 {
@@ -4373,6 +4382,14 @@ void Bf2MenuMapNode::collectIconFamily783440()
                                         (static_cast<float>(currentMags) - 1.0f)
                                         / static_cast<float>(maxMags);
                                     lowStatus = statusRatio < 0.5f;
+                                    // [CHOSEN, not recovered] A remote soldier's count is synthetic: the
+                                    // server sends one bit (more than one magazine) and the client stores
+                                    // 2 for it, 1 otherwise (Player::forceSetRemoteClientAmmo). 2 therefore
+                                    // means "has spare magazines", not a real count, so it is not low.
+                                    // Count 1 (no spare magazine) keeps the mark. Switch:
+                                    // openbf2.hud.minimapAmmoMarkSpareBit.
+                                    if (g_minimapAmmoMarkSpareBit && currentMags == 2)
+                                        lowStatus = false;
                                 }
                             }
                         }

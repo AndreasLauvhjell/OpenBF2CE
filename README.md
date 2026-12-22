@@ -136,6 +136,10 @@ setting per feature with values and defaults.
 
 # OpenBF2
 
+## Experimental: minimap ammo mark (switch)
+
+On this branch a support or ammo kit no longer paints a red mark under every teammate at round start. The server sends only one bit per weapon (has more than one magazine), and the client turns it into a count of 2 or 1. Retail then computes (count - 1) / max, which is below 0.5 for every soldier with a spare magazine. The branch treats count 2 as "has spare magazines" and draws no mark; count 1 (no spare magazine) keeps the mark. The change is client only and does not touch the network. Live switch: console command `openbf2.hud.minimapAmmoMarkSpareBit 1` (default, fix on) or `0` (retail behaviour); the command without an argument prints the current value. This is a non-retail choice, marked `[CHOSEN, not recovered]` in `Menu/Bf2MenuMapNode.cpp`; findings are in `META/notes/hud/minimap-red-ammo-mark-findings.md`.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
