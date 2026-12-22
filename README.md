@@ -1,5 +1,14 @@
 # OpenBF2
 
+## This branch: bullet fly-by improvements
+
+- [Feature description](docs/bullet-flyby-improvements.md)
+- [Tutorial](docs/bullet-flyby-improvements-tutorial.md)
+
+Based on kr4uzi's OpenBF2 fork (`f8cd6928e`). The server sets the radius of the bullet fly-by sound sphere
+(`openbf2.sv.flyBy.radius`, default 2 m as in retail), a player can centre it on the camera
+(`openbf2.flyBy.fromHead 1`), and a tracer no longer plays a second fly-by sound. Not compiled or run on this base.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
