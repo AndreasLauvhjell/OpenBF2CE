@@ -352,6 +352,17 @@ bool findNearEdge(IObject* soldier, const Vec3& rest, const Vec3& forward, Vec3&
     return false;
 }
 
+// A world point in the soldier frame (the inverse of toWorld for a frame without scale).
+Vec3 toLocal(const Mat4& frame, const Vec3& world)
+{
+    const float x = world.x - frame.m[12];
+    const float y = world.y - frame.m[13];
+    const float z = world.z - frame.m[14];
+    return makeVec(x * frame.m[0] + y * frame.m[1] + z * frame.m[2],
+                   x * frame.m[4] + y * frame.m[5] + z * frame.m[6],
+                   x * frame.m[8] + y * frame.m[9] + z * frame.m[10]);
+}
+
 // A point in the soldier frame placed in the world by the soldier's absolute transform.
 Vec3 toWorld(const Mat4& frame, const Vec3& local)
 {
@@ -469,7 +480,7 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_snapBlend(0.0f)
     , m_anchorEye(makeVec(0.0f, 0.0f, 0.0f))
     , m_anchorSet(false)
-    , m_anchorFacing(0.0f)
+    , m_anchorWorld(makeVec(0.0f, 0.0f, 0.0f))
     , m_footPlan(makeVec(0.0f, 0.0f, 0.0f))
     , m_footTarget(makeVec(0.0f, 0.0f, 0.0f))
     , m_footError(makeVec(0.0f, 0.0f, 0.0f))
@@ -1533,17 +1544,16 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
             if (!m_anchorSet)
             {
                 m_anchorEye = here;
-                m_anchorFacing = facingDegrees;
+                if (soldier)
+                    m_anchorWorld = toWorld(soldier->getAbsoluteTransformation(), here);
                 m_anchorSet = true;
                 footBase = here;
             }
             else
             {
-                Mat4 turn = Mat4::getIdentity();
-                setRotateYDeg(turn, -(facingDegrees - m_anchorFacing));
-                const Vec3 held = makeVec(m_anchorEye.x * turn.m[0] + m_anchorEye.z * turn.m[8],
-                                          m_anchorEye.y,
-                                          m_anchorEye.x * turn.m[2] + m_anchorEye.z * turn.m[10]);
+                // The anchor is a world point: the soldier turning or stepping does not move it.
+                const Vec3 held = soldier ? toLocal(soldier->getAbsoluteTransformation(), m_anchorWorld)
+                                          : m_anchorEye;
                 footBase = held;
                 const float limit = 0.15f;
                 m_eyeShift = makeVec(

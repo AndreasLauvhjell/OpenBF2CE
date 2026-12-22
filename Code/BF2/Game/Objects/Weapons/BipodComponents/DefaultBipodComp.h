@@ -377,7 +377,7 @@ private:
     float m_snapForward;    // sill snap: eye movement along the level deploy aim, metres
     float m_snapBlend;      // 0..1, how much of the snap is applied
     Vec3 m_anchorEye;       // the camera position (soldier frame) of the first deployed frame
-    float m_anchorFacing;   // the body facing at that frame (degrees)
+    Vec3 m_anchorWorld;     // the same point in the world (the soldier may turn or move under it)
     mutable Vec3 m_footPlan;    // foot minus unshifted eye that the eye shift aims for (soldier frame)
     Vec3 m_footTarget;      // the foot point the deploy fixed, soldier frame of this frame
     Vec3 m_footError;       // what the eye shift could not reach: target minus the foot it gives
