@@ -53,13 +53,20 @@ std::string compilerText(const Effect& fx,const std::string& text,uint32_t stage
 
 namespace {
 bool g_vertexColorClamp=false;
-bool isColorSemantic(const std::string& semantic) {
-    if(semantic.size()<5) return false;
-    for(size_t i=0;i<5;++i) if(std::toupper(static_cast<unsigned char>(semantic[i]))!="COLOR"[i]) return false;
+bool g_vertexFogClamp=false;
+bool hasPrefix(const std::string& semantic,const char* word,size_t n) {
+    if(semantic.size()<n) return false;
+    for(size_t i=0;i<n;++i) if(std::toupper(static_cast<unsigned char>(semantic[i]))!=word[i]) return false;
     return true;
+}
+bool isColorSemantic(const std::string& semantic) { return hasPrefix(semantic,"COLOR",5); }
+// The semantics the vertex stage clamps before interpolation: COLOR (BF2_DX_VSCOLORCLAMP) and FOG (default on, BF2_DX_NOFOGCLAMP=1 off).
+bool isClampedSemantic(const std::string& semantic) {
+    return (g_vertexColorClamp && isColorSemantic(semantic)) || (g_vertexFogClamp && hasPrefix(semantic,"FOG",3));
 }
 }
 void setVertexColorClamp(bool on) { g_vertexColorClamp=on; }
+void setVertexFogClamp(bool on) { g_vertexFogClamp=on; }
 
 bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32_t stage,ShaderJob& job,std::string& error) {
     job=ShaderJob();job.stage=stage;
@@ -77,14 +84,14 @@ bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32
     // they are interpolated. The Direct3D 11 translation clamps only after interpolation (pixel shader input). With the switch on,
     // the vertex stage gets a wrapper that saturates every COLOR output (struct member, out parameter or return value).
     std::string clampAfter,clampReturn;   // statements after the call; or the return expression wrapper
-    if(g_vertexColorClamp && stage==VertexShader && (job.profile.compare(0,4,"vs_1")==0 || job.profile.compare(0,4,"vs_2")==0)) {
+    if((g_vertexColorClamp || g_vertexFogClamp) && stage==VertexShader && (job.profile.compare(0,4,"vs_1")==0 || job.profile.compare(0,4,"vs_2")==0)) {
         bool isVoidFn=fn->returns.base==Base::Void;
         if(!fn->returns.structName.empty()) {
             for(const auto& st:fx.structs) if(st.name==fn->returns.structName)
-                for(const auto& m:st.members) if(isColorSemantic(m.semantic) && m.type.numeric() && !m.arraySize) clampAfter+="    bf2_o."+m.name+" = saturate(bf2_o."+m.name+");\n";
-        } else if(!isVoidFn && isColorSemantic(fn->semantic) && fn->returns.numeric()) clampReturn="saturate";
-        for(const auto& p:fn->params) if(p.output() && isColorSemantic(p.semantic) && p.type.numeric() && !p.arraySize) clampAfter+="    "+p.name+" = saturate("+p.name+");\n";
-        if(!clampAfter.empty()||!clampReturn.empty()) job.key+="|vscolorclamp";
+                for(const auto& m:st.members) if(isClampedSemantic(m.semantic) && m.type.numeric() && !m.arraySize) clampAfter+="    bf2_o."+m.name+" = saturate(bf2_o."+m.name+");\n";
+        } else if(!isVoidFn && isClampedSemantic(fn->semantic) && fn->returns.numeric()) clampReturn="saturate";
+        for(const auto& p:fn->params) if(p.output() && isClampedSemantic(p.semantic) && p.type.numeric() && !p.arraySize) clampAfter+="    "+p.name+" = saturate("+p.name+");\n";
+        if(!clampAfter.empty()||!clampReturn.empty()) job.key+=std::string("|vsclamp")+(g_vertexColorClamp?"c":"")+(g_vertexFogClamp?"f":"");
     }
     if(args.empty() && !uniforms && clampAfter.empty() && clampReturn.empty()) {job.entry=callee;return true;}
     if(args.size()>uniforms) {error="Too many compile arguments for "+job.function;return false;}

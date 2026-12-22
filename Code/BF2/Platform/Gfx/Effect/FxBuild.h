@@ -45,6 +45,9 @@ std::string compilerText(const src::Effect& effect, const std::string& text, uin
 // Shader job for a VertexShader/PixelShader value (compile expression or asm block).
 // Vertex stage: saturate every COLOR output in the generated wrapper (Direct3D 9 clamps them before interpolation). Default off.
 void setVertexColorClamp(bool on);
+// [CHOSEN, not recovered] D3D9 clamps the FOG output of a vs_1_x/vs_2_x vertex shader to 0..1 before interpolation; the translation did it
+// after interpolation (Sm5Link saturate). Default on in the d9 layer; BF2_DX_NOFOGCLAMP=1 turns it off.
+void setVertexFogClamp(bool on);
 bool shaderJob(const src::Effect& effect, const std::string& text, const src::Expr& value, uint32_t stage,
                ShaderJob& job, std::string& error);
 
