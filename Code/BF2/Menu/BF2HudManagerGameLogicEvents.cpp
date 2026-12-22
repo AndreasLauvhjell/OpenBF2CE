@@ -185,13 +185,6 @@ KillDetail readKillDetail(const void* data)
     detail.vehicleExplosion = openbf2_channel::clientTakeKillExplosion(victimId, killerId, explosionTemplateId)
         && killfeed_settings::killfeedVehicleExplosion();
     detail.explosionTemplateId = explosionTemplateId;
-    if (explosionTemplateId) {
-        // [TEMP killfeed] the vehicle explosion kill and its icon type; removed after the in-game test.
-        std::fprintf(stderr, "[TEMP killfeed] vehicleexplosion killer=%u victim=%u template=%u type=%s shown=%d\n",
-                     killerId, victimId, explosionTemplateId, vehicleTypeIconSuffix(explosionTemplateId).c_str(),
-                     detail.vehicleExplosion ? 1 : 0);
-        std::fflush(stderr);
-    }
     return detail;
 }
 
