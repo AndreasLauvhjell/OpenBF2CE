@@ -285,6 +285,40 @@ def tweak_pivots(path):
     return found
 
 
+def write_lines(path, archive, collected):
+    """The measured lines of every bipod weapon, ready to paste, as markdown."""
+    inside = {}
+    if archive:
+        with zipfile.ZipFile(archive) as z:
+            for name in z.namelist():
+                parts = name.split('/')
+                if name.endswith('.tweak') and len(parts) > 3 and parts[1].lower() == 'handheld':
+                    inside[parts[2].lower()] = name
+    out = ['# Bipod tweak lines (measured with tools/bipod-geometry/bipodgeo.py)', '',
+           'Add each block inside the weapon\'s `.tweak` (server archive%s) after a game build that knows',
+           '`gunCamForward`, `gunCamUp`, `legHeight`, `legPart`, `legPart2` (an unknown property can stop the',
+           'weapon from loading). `pivotDistance` / `pivotHeight` are already in the archive; they are listed',
+           'to compare.', '']
+    out[2] = out[2] % (' `%s`' % os.path.basename(archive) if archive else '')
+    for weapon, verdict, measured, leg, legs in collected:
+        out.append('## %s (%s)' % (weapon, verdict))
+        if weapon.lower() in inside:
+            out.append('File in the archive: `%s`' % inside[weapon.lower()])
+        out.append('')
+        out.append('```')
+        out.append('ObjectTemplate.bipod.pivotDistance %.2f' % measured[0])
+        out.append('ObjectTemplate.bipod.pivotHeight %.2f' % measured[1])
+        out.append('ObjectTemplate.bipod.gunCamForward %.3f' % measured[2])
+        out.append('ObjectTemplate.bipod.gunCamUp %.3f' % measured[3])
+        out.append('ObjectTemplate.bipod.legHeight %.3f' % leg)
+        for number, leg_part in zip(('legPart', 'legPart2'), legs):
+            out.append('ObjectTemplate.bipod.%s %d' % (number, leg_part))
+        out.append('```')
+        out.append('')
+    with open(path, 'w', encoding='utf-8', newline='\n') as handle:
+        handle.write('\n'.join(out))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('source', help="mod folder (with Objects_client.zip), the zip, or an "
@@ -294,6 +328,8 @@ def main():
     parser.add_argument('--estimate', action='store_true',
                         help='also estimate the foot of weapons whose legs do not move')
     parser.add_argument('--all', action='store_true', help='also list parts that are no bipod')
+    parser.add_argument('--lines', help='write the measured tweak lines of the bipod weapons as a '
+                        'markdown file (with --tweaks: with the .tweak path inside that archive)')
     args = parser.parse_args()
     source = Source(args.source)
     skeleton = 'soldiers/common/animations/3p_setup.ske'
@@ -307,6 +343,7 @@ def main():
     print('%-22s %-7s %15s %15s %6s %6s %8s %s' % ('weapon', 'verdict', 'gunFootForward',
                                                   'gunFootDown', 'leg', 'width', '1p leg',
                                                   'pivotDistance/Height (tweak)'))
+    collected = []
     for folder in folders:
         try:
             found = measure(source, names, folder)
@@ -347,6 +384,10 @@ def main():
                 print('%-22s   -> ObjectTemplate.bipod.legHeight %.3f' % ('', leg))
             for number, leg_part in zip(('legPart', 'legPart2'), legs[:2]):
                 print('%-22s   -> ObjectTemplate.bipod.%s %d' % ('', number, leg_part))
+            if not estimated:
+                collected.append((folder.split('/')[2], verdict, measured, leg, legs[:2]))
+    if args.lines:
+        write_lines(args.lines, args.tweaks, collected)
 
 
 if __name__ == '__main__':

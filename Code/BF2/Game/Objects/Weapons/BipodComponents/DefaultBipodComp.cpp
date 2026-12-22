@@ -95,6 +95,7 @@ const float kSillForward    = 0.35f;  // largest sill snap ahead or back
 const float kSillUp         = 0.3f;   // largest sill snap up or down
 const float kSnapBlendTime  = 0.3f;   // default bipod.snapTime
 const float kGunFootForward = 0.40f;  // default bipod.gunFootForward (M249 bipod legs)
+const float kLegFollowFree  = 45.0f;  // lockModel: the legs hold the deploy heading until the view is this far round
 const float kLegHeight      = 0.25f;  // default bipod.legHeight (foot to hinge)
 const float kGunFootDown    = 0.12f;  // default bipod.gunFootDown
 // The stationary MG's "look around" bundle. A bundle stores its animations last-added first, so
@@ -509,6 +510,7 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_lockFacing(0.0f)
     , m_lockCamValid(false)
     , m_lockEye(makeVec(0.0f, 0.0f, 0.0f))
+    , m_bodyBlocked(false)
     , m_blockHit(false)
     , m_lockStops(0)
     , m_lockActive(false)
@@ -927,7 +929,7 @@ void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, c
     // the gun bone's transform. Eased with the deploy time so the legs do not jump.
     const float time = clampTo(isDeployed() ? m_bipodTemplate->deployTime : m_bipodTemplate->undeployTime,
                                0.1f, 5.0f);
-    const float target = isDeployed() && g_bipodExperimental.openLegs1p ? 1.0f : 0.0f;
+    const float target = isDeployed() && (g_bipodExperimental.openLegs1p || lockOn()) ? 1.0f : 0.0f;
     const float step = dt / time;
     m_legWeight = m_legWeight < target ? std::min(target, m_legWeight + step)
                                        : std::max(target, m_legWeight - step);
@@ -941,8 +943,10 @@ void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, c
             continue;
         Mat4& bone = skeleton.m_transforms[gunBone + leg];
         const Mat4& gun = skeleton.m_transforms[gunBone];
+        // lockModel: the leg stands on the foot in the deploy heading, not with the gun.
+        const Mat4 wanted = lockOn() ? plantedLeg(gun) : gun;
         for (int k = 0; k < 16; ++k)
-            bone.m[k] += (gun.m[k] - bone.m[k]) * m_legWeight;
+            bone.m[k] += (wanted.m[k] - bone.m[k]) * m_legWeight;
     }
     }
 
@@ -1099,6 +1103,7 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
     }
     // clipGuard, lying: the body's level move stops short of a wall (probe from the soldier's
     // origin, a little above the ground, along the move).
+    m_bodyBlocked = false;
     if (m_fitProne && g_bipodExperimental.clipGuard && m_lastState.soldier)
     {
         const float dx = bodyX - gun.m[12];
@@ -1125,6 +1130,7 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
                 bodyX = gun.m[12] + dx * scale;
                 bodyZ = gun.m[14] + dz * scale;
                 turn *= scale;
+                m_bodyBlocked = lockOn() && scale < 0.999f;   // lockModel: limitLook stops the look
             }
         }
     }
@@ -1180,6 +1186,8 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
         const bool part = i >= gunBone && i < gunBone + kGunParts;
         skeleton.m_transforms[i].mult(animated[i], part ? weapon : body);
     }
+    if (lockOn())
+        plantLegs(skeleton, gunBone, weight);
     if (g_bipodExperimental.armIk)
     {
         reachForGun(skeleton, animated, weapon, "right_shoulder", "right_elbow", "R_wrist",
@@ -1573,6 +1581,57 @@ bool DefaultBipodComp::isZoomedNow() const
 // lockModel: would the eye be in a wall or the ground if the view looked here? The eye position is
 // built the way applyEyeShift builds it (hinge model, without the small anchor catch-up) and a ray
 // runs from the last clear eye position to it, plus the clearance.
+// lockModel: the leg part's matrix. The legs keep the deploy's orientation (pitch and yaw of the deploy
+// aim; yaw follows the view only beyond kLegFollowFree degrees) and the hinge, which the gun carries,
+// stays on the hinge: so the foot, straight below it, stays on its point while the gun turns.
+Mat4 DefaultBipodComp::plantedLeg(const Mat4& gun) const
+{
+    float ahead = 0.0f;
+    float down = 0.0f;
+    footData(ahead, down);
+    const float up = legHeightNow() - down;     // the hinge, up from the gun origin (negative: below)
+    const float turned = wrapDegrees(m_lastAimYaw - m_baseYaw);
+    const float extra = turned > kLegFollowFree ? turned - kLegFollowFree
+        : (turned < -kLegFollowFree ? turned + kLegFollowFree : 0.0f);
+    Mat4 pitchM = Mat4::getIdentity();
+    setRotateXDeg(pitchM, m_basePitch);
+    Mat4 yawM = Mat4::getIdentity();
+    setRotateYDeg(yawM, m_baseYaw + extra - m_lockFacing);
+    Mat4 leg = Mat4::getIdentity();
+    leg.rotMult(pitchM, yawM);
+    // The foot: the hinge the gun carries, the leg height down along the deploy's up.
+    Mat4 yawBase = Mat4::getIdentity();
+    setRotateYDeg(yawBase, m_baseYaw - m_lockFacing);
+    Mat4 deploy = Mat4::getIdentity();
+    deploy.rotMult(pitchM, yawBase);
+    const Vec3 hingeGun = footOffset(gun, ahead, up);
+    const float legHeight = legHeightNow();
+    const Vec3 foot = makeVec(gun.m[12] + hingeGun.x - deploy.m[4] * legHeight,
+                              gun.m[13] + hingeGun.y - deploy.m[5] * legHeight,
+                              gun.m[14] + hingeGun.z - deploy.m[6] * legHeight);
+    // The leg part's own foot point (ahead, down in its frame) goes on it.
+    const Vec3 footLeg = footOffset(leg, ahead, -down);
+    leg.m[12] = foot.x - footLeg.x;
+    leg.m[13] = foot.y - footLeg.y;
+    leg.m[14] = foot.z - footLeg.z;
+    return leg;
+}
+
+void DefaultBipodComp::plantLegs(anim::Skeleton& skeleton, int gunBone, float weight) const
+{
+    const float parts[2] = { m_bipodTemplate->legPart, m_bipodTemplate->legPart2 };
+    for (int i = 0; i < 2; ++i)
+    {
+        const int leg = parts[i] >= 0.0f ? static_cast<int>(parts[i] + 0.5f) : -1;
+        if (leg <= 0 || gunBone + leg >= skeleton.m_boneCount)
+            continue;
+        const Mat4 wanted = plantedLeg(skeleton.m_transforms[gunBone]);
+        Mat4& bone = skeleton.m_transforms[gunBone + leg];
+        for (int k = 0; k < 16; ++k)
+            bone.m[k] += (wanted.m[k] - bone.m[k]) * weight;
+    }
+}
+
 bool DefaultBipodComp::lockLookBlocked(float yaw, float pitch) const
 {
     if (!m_lockCamValid || !m_lastState.soldier)
@@ -1641,7 +1700,7 @@ void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& 
     // lockModel: a look that would put the eye in a wall or the ground is cut, per axis. A look
     // back toward the deploy's aim is always allowed, so the view never gets stuck.
     if (lockOn() && m_deployed && m_lockCamValid && (yawDelta != 0.0f || pitchDelta != 0.0f)
-        && lockLookBlocked(aimYaw + yawDelta, aimPitch + pitchDelta))
+        && (m_bodyBlocked || lockLookBlocked(aimYaw + yawDelta, aimPitch + pitchDelta)))
     {
         const float yawBack = wrapDegrees(aimYaw - m_baseYaw);
         tempbipod::lookStop(tick, yawDelta, pitchDelta);     // [TEMP]
@@ -1649,7 +1708,15 @@ void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& 
         const bool yawHome = (yawBack > 0.0f && yawDelta < 0.0f) || (yawBack < 0.0f && yawDelta > 0.0f);
         const bool pitchHome = (pitchBack > 0.0f && pitchDelta < 0.0f)
             || (pitchBack < 0.0f && pitchDelta > 0.0f);
-        if (!yawHome && !pitchHome)
+        if (m_bodyBlocked)
+        {
+            // Lying with the body against a wall: only a look back toward the deploy aim goes on.
+            if (!yawHome)
+                yawDelta = 0.0f;
+            if (!pitchHome)
+                pitchDelta = 0.0f;
+        }
+        else if (!yawHome && !pitchHome)
         {
             const float tryYaw = yawDelta;
             const float tryPitch = pitchDelta;
@@ -1765,9 +1832,9 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
     // then the camera is built, and only later the node is rotated), so the frame is built from the
     // facing that the camera uses. Position only comes from the node.
     m_frame = Mat4::getIdentity();
-    if (soldier && !g_bipodExperimental.lockModel)
+    if (soldier && !g_bipodExperimental.lockModel && !g_bipodExperimental.anchorFoot)
     {
-        m_frame = soldier->getAbsoluteTransformation();     // lockModel 0: exactly as before
+        m_frame = soldier->getAbsoluteTransformation();     // anchorFoot 0 and lockModel 0: as before
     }
     else
     {
