@@ -174,12 +174,14 @@ def measure(source, names, folder):
     feet = [p for p in points if p[1] < low + 0.01]
     top = [p for p in points if p[1] > high - 0.015]
     width = max(p[0] for p in feet) - min(p[0] for p in feet)
-    return (part, (mean(feet, 2), mean(feet, 1)), (mean(top, 2), mean(top, 1)), width)
+    legs = sorted(p for p, t in turns.items() if t >= 0.5 * turns[part] and t >= 0.05)
+    return (part, (mean(feet, 2), mean(feet, 1)), (mean(top, 2), mean(top, 1)), width, legs)
 
 
 def first_person_legs(source, names1, folder, part):
-    """True when the leg part is open in the last frame of the first-person zoom pose, False when it
-    is folded (the same rotation as the other parts), None when there is no such animation."""
+    """True when the leg part is turned away from the rest pose in the last frame of the first-person
+    zoom animation, False when it has the rotation of the other parts (rest: the mesh is modelled
+    with the legs down), None when there is no such animation."""
     anim = next((n for n in source.names if n.startswith(folder + '/animations/1p/')
                  and n.endswith('zoom_stand.baf')), None)
     if not anim:
@@ -303,7 +305,7 @@ def main():
     folders = sorted({'/'.join(n.split('/')[:3]) for n in source.names
                       if n.startswith('weapons/handheld/') and n.count('/') > 3})
     print('%-22s %-7s %15s %15s %6s %6s %8s %s' % ('weapon', 'verdict', 'gunFootForward',
-                                                  'gunFootDown', 'leg', 'width', '1p legs',
+                                                  'gunFootDown', 'leg', 'width', '1p leg',
                                                   'pivotDistance/Height (tweak)'))
     for folder in folders:
         try:
@@ -319,7 +321,8 @@ def main():
             if not foot:
                 continue
             found, estimated = (-1, (foot[0], foot[1]), (0, foot[1] + 0.2), 0.0), True
-        part, (foot_z, foot_y), (_, top_y), width = found
+        part, (foot_z, foot_y), (_, top_y), width = found[:4]
+        legs = found[4] if len(found) > 4 else []
         leg = top_y - foot_y
         verdict = 'estim' if estimated else 'no'
         if not estimated and foot_z > 0.1 and leg >= 0.1:
@@ -331,11 +334,13 @@ def main():
         pivot = pivots.get(folder.split('/')[2])
         print('%-22s %-7s %15.2f %15.2f %6.2f %6.2f %8s %s'
               % (folder.split('/')[2], verdict, foot_z, -foot_y, leg, width,
-                 {None: '?', True: 'open', False: 'folded'}[opened],
+                 {None: '?', True: 'rotated', False: 'rest'}[opened],
                  '%s / %s' % pivot if pivot else '-'))
         if measured:
             print('%-22s   -> ObjectTemplate.bipod.pivotDistance %.2f  ObjectTemplate.bipod.pivotHeight %.2f%s'
                   % ('', measured[0], measured[1], '  (estimated)' if estimated else ''))
+            for number, leg in zip(('legPart', 'legPart2'), legs[:2]):
+                print('%-22s   -> ObjectTemplate.bipod.%s %d' % ('', number, leg))
 
 
 if __name__ == '__main__':

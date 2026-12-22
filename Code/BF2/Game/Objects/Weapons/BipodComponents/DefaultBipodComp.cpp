@@ -4,6 +4,7 @@
 
 #include "DefaultBipodComp.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <vector>
@@ -210,7 +211,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false, false, true, true };
+                                                   true, 0.2f, false, false, false, true, true, true };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -223,7 +224,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 66;
+const int kSettingCount = 67;
 
 void packSettings(std::vector<float>& out)
 {
@@ -246,7 +247,7 @@ void packSettings(std::vector<float>& out)
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
         float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts),
-        float(s.anchorFoot), float(s.springHold) };
+        float(s.anchorFoot), float(s.springHold), float(s.openLegs1p) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -324,6 +325,7 @@ void unpackSetting(int index, float value)
     case 63: s.jumpSprintLifts = on; break;
     case 64: s.anchorFoot = on; break;
     case 65: s.springHold = on; break;
+    case 66: s.openLegs1p = on; break;
     default: break;
     }
 }
@@ -479,6 +481,7 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_footTarget(makeVec(0.0f, 0.0f, 0.0f))
     , m_footError(makeVec(0.0f, 0.0f, 0.0f))
     , m_footTargetValid(false)
+    , m_legWeight(0.0f)
     , m_clearScale(1.0f)
     , m_pushFirstTick(0)
     , m_pushLastTick(-1000)
@@ -877,6 +880,34 @@ void reachForGun(anim::Skeleton& skeleton, const std::vector<Mat4>& animated, co
 }
 
 } // anonymous namespace
+
+void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, const Mat4& camera, float dt)
+{
+    (void)camera;
+    if (gunBone < 0 || skeleton.m_boneCount <= gunBone)
+        return;
+    // Open legs: a leg part is a rigid part of the gun in its rest pose when it is open, so it takes
+    // the gun bone's transform. Eased with the deploy time so the legs do not jump.
+    const float time = clampTo(isDeployed() ? m_bipodTemplate->deployTime : m_bipodTemplate->undeployTime,
+                               0.1f, 5.0f);
+    const float target = isDeployed() && g_bipodExperimental.openLegs1p ? 1.0f : 0.0f;
+    const float step = dt / time;
+    m_legWeight = m_legWeight < target ? std::min(target, m_legWeight + step)
+                                       : std::max(target, m_legWeight - step);
+    if (m_legWeight <= 0.001f)
+        return;
+    const float parts[2] = { m_bipodTemplate->legPart, m_bipodTemplate->legPart2 };
+    for (int i = 0; i < 2; ++i)
+    {
+        const int leg = parts[i] >= 0.0f ? static_cast<int>(parts[i] + 0.5f) : -1;
+        if (leg <= 0 || gunBone + leg >= skeleton.m_boneCount)
+            continue;
+        Mat4& bone = skeleton.m_transforms[gunBone + leg];
+        const Mat4& gun = skeleton.m_transforms[gunBone];
+        for (int k = 0; k < 16; ++k)
+            bone.m[k] += (gun.m[k] - bone.m[k]) * m_legWeight;
+    }
+}
 
 bool DefaultBipodComp::steadyFirstPerson() const
 {
@@ -2143,6 +2174,8 @@ DefaultBipodCompTemplate::DefaultBipodCompTemplate()
     , snapTime(kSnapBlendTime)
     , gunFootForward(kGunFootForward)
     , gunFootDown(kGunFootDown)
+    , legPart(-1.0f)
+    , legPart2(-1.0f)
     , readyIcon(kReadyIcon)
     , deployedIcon(kDeployedIcon)
     , iconPosX(kIconPosX)
@@ -2227,6 +2260,8 @@ bool DefaultBipodCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "snapTime", snapTime, kSnapBlendTime);
     writeSetting(script, "gunFootForward", gunFootForward, kGunFootForward);
     writeSetting(script, "gunFootDown", gunFootDown, kGunFootDown);
+    writeSetting(script, "legPart", legPart, -1.0f);
+    writeSetting(script, "legPart2", legPart2, -1.0f);
     writeSetting(script, "readyIcon", readyIcon, std::string(kReadyIcon));
     writeSetting(script, "deployedIcon", deployedIcon, std::string(kDeployedIcon));
     writeSetting(script, "iconPosX", iconPosX, kIconPosX);
