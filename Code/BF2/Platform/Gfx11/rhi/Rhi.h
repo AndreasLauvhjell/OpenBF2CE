@@ -256,6 +256,10 @@ public:
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
 
     virtual void submit(const CommandList& list) = 0;
+    // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.
+    virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
+    // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
+    virtual uint32_t parallelWorkers() const { return 0; }
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.

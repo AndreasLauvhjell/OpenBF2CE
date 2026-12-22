@@ -380,30 +380,46 @@ Device::~Device()
 
 void Device::submitMain()
 {
+    // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
+    const uint32_t batchMax = std::min<uint32_t>(gpu_->parallelWorkers() ? 8u : 1u, 8u);
     for (;;) {
-        std::unique_ptr<Job> job;
+        std::vector<std::unique_ptr<Job>> batch;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             queueCv_.wait(lock, [this] { return submitStop_ || !queue_.empty(); });
             if (queue_.empty()) return;
-            job = std::move(queue_.front());
-            queue_.pop_front();
+            // a job with a present ends the batch: the present runs after the lists before it and itself
+            do {
+                batch.push_back(std::move(queue_.front()));
+                queue_.pop_front();
+            } while (batch.size() < batchMax && !batch.back()->present && !queue_.empty());
             submitBusy_ = true;
         }
         {
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
-            if (!job->list.empty()) gpu_->submit(job->list);
-            job->list.reset();
-            if (job->present) lastPresentOk_ = gpu_->present(job->interval);
+            if (batch.size() == 1) {
+                if (!batch[0]->list.empty()) gpu_->submit(batch[0]->list);
+            } else {
+                std::vector<const bf2rhi::CommandList*> lists;
+                for (auto& j : batch)
+                    if (!j->list.empty()) lists.push_back(&j->list);
+                if (!lists.empty()) gpu_->submitBatch(lists.data(), lists.size());
+            }
+            Job& last = *batch.back();
+            if (last.present) lastPresentOk_ = gpu_->present(last.interval);
             consumerTicks_ += perfNow() - busyStart;
         }
-        const bool presented = job->present;
-        job->present = false;
+        unsigned presents = 0;
+        for (auto& j : batch) {
+            j->list.reset();
+            if (j->present) ++presents;
+            j->present = false;
+        }
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
-            if (presented && framesQueued_) --framesQueued_;
-            free_.push_back(std::move(job));
+            for (unsigned i = 0; i < presents && framesQueued_; ++i) --framesQueued_;
+            for (auto& j : batch) free_.push_back(std::move(j));
             submitBusy_ = false;
         }
         queueCv_.notify_all();
@@ -1272,8 +1288,8 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
             queuedSum_ = queuedSamples_ = 0;
             queuedMax_ = 0;
         }
-        if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws; the draw thread's own submit above is then only the hand-off)",
-                        consumerTicks_.exchange(0) * ms, chunkDraws_);
+        if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws, %u parallel recorders; the draw thread's own submit above is then only the hand-off)",
+                        consumerTicks_.exchange(0) * ms, chunkDraws_, gpu_->parallelWorkers());
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
