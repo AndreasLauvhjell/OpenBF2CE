@@ -22,6 +22,10 @@ struct Varying {
 // The vertex shader's outputs in signature order.
 bool vertexOutputs(const bf2fx::Bytes& vertexBytecode, std::vector<Varying>& out, std::string& error);
 
+// The 16-byte rows of constant buffer 0 (the effect's $Globals) that the compiled shader reads, from its disassembly (cb0[N] operands).
+// rows: one bit per row. dynamic: some operand has a run time index, then the rows are not known and every row counts as read.
+bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, bool& dynamic, std::string& error);
+
 // Parameter list "float4 bf2_v0 : SV_Position, ..." for `varyings`.
 std::string linkParameters(const std::vector<Varying>& varyings);
 

@@ -110,6 +110,8 @@ public:
         std::vector<std::pair<uint32_t, uint32_t>> slots; // (D3D9 stage, texture register)
         uint32_t constantSize = 0;
         bool usesDeviceRegisters = false;     // asm block: cbuffer bf2_c is c0..c7
+        std::vector<uint32_t> usedRows;       // [CHOSEN, not recovered] rows of cb0 the pixel shader reads (bit per 16 bytes); filled with BF2_DX_ROWMASK=1
+        bool rowsDynamic = false;             // a read with a run time index: all rows count
     };
     std::map<std::string, Linked> linked;     // vertex layout + post process
     // Last successful lookup of linked: the same vertex layout + alpha test + fog again costs one string compare, no key and no map search.
@@ -497,6 +499,8 @@ private:
         std::vector<ConvertedElement> converted[kStreams];
     };
     std::unordered_map<std::string, ElementPlan> elementPlans_;
+    std::string lastPlanKey_;             // planFor: the last hit (draw thread only); lastPlan_ = null after elementPlans_.clear()
+    const ElementPlan* lastPlan_ = nullptr;
     void bindVertexStream(uint32_t stream);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);

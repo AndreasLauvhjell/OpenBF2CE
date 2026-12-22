@@ -547,6 +547,17 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     }
     out.shader = gpuRef_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
     describePixel(code, out);
+    {   // [TEMP] BF2_DX_ROWMASK=1: which cb0 rows each linked pixel shader reads (input of the draw merge key); one line per link, RETIRE-WHEN the merge code uses it
+        static const bool rowMask = std::getenv("BF2_DX_ROWMASK") != nullptr;
+        if (rowMask) {
+            std::string rowError;
+            if (bf2gfx11::usedConstantRows(code, out.usedRows, out.rowsDynamic, rowError)) {
+                uint32_t used = 0;
+                for (const uint32_t w : out.usedRows) for (uint32_t b = 0; b < 32; ++b) used += (w >> b) & 1u;
+                log("[TEMP rows] %s: cb0 %u rows (%u bytes), read %u%s", pixel.source->job.function.c_str(), out.constantSize / 16, out.constantSize, used, out.rowsDynamic ? ", dynamic index: all" : "");
+            } else log("[TEMP rows] %s: %s", pixel.source->job.function.c_str(), rowError.c_str());
+        }
+    }
     if (out.constantSize > pixel.linkedConstantMax.load(std::memory_order_relaxed)) pixel.linkedConstantMax.store(out.constantSize, std::memory_order_relaxed);
     if (!out.shader) return nullptr;
     pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
@@ -838,7 +849,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         d.elements.push_back(out);
     }
     if (!plan && !noPlan) {
-        if (elementPlans_.size() > 4096) elementPlans_.clear();   // shaders and declarations come and go; plans are cheap to rebuild
+        if (elementPlans_.size() > 4096) { elementPlans_.clear(); lastPlan_ = nullptr; }   // shaders and declarations come and go; plans are cheap to rebuild
         ElementPlan& made = elementPlans_[planKey];
         made.elements = d.elements;
         made.missing = missing;
@@ -1104,8 +1115,9 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
     planKey.append(reinterpret_cast<const char*>(&declaration.serial), sizeof declaration.serial);
     planKey.append(reinterpret_cast<const char*>(state.streamStride), sizeof state.streamStride);
     if (!noPlan) {
+        if (lastPlan_ && lastPlanKey_ == planKey) return *lastPlan_;   // consecutive draws mostly share vertex shader, declaration and strides: one compare, no hash
         auto found = elementPlans_.find(planKey);
-        if (found != elementPlans_.end()) return found->second;
+        if (found != elementPlans_.end()) { lastPlanKey_ = planKey; lastPlan_ = &found->second; return found->second; }
     }
     ElementPlan made;
     made.elements.reserve(vs.inputs.size());
@@ -1163,7 +1175,7 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
         scratchPlan_ = std::move(made);
         return scratchPlan_;
     }
-    if (elementPlans_.size() > 4096) elementPlans_.clear();
+    if (elementPlans_.size() > 4096) { elementPlans_.clear(); lastPlan_ = nullptr; }
     ElementPlan& stored = elementPlans_[planKey];
     stored = std::move(made);
     return stored;
