@@ -4,9 +4,11 @@
 
 This branch is work in progress and is not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer
 to the x64 Windows client, built on top of the BF2CE base. The default is still Direct3D 9, so the game looks and
-plays as before until you ask for another renderer. The code in this snapshot has been built and run, but it is
-not finished: some parts of the picture and some effects are still wrong or missing, and test logging is still in the code.
-Server code is not changed by the renderers. Nothing here has been tested on other GPUs than the author's.
+plays as before until you ask for another renderer. All new switches below are off by default. The code has been built
+and run on one map (dragon_valley, 120 s per run, DX11 and DX12, with each switch on its own and in combination)
+without a crash, on one PC and one GPU only. It is not finished: known faults are black far tree trunks (about 100 m and further),
+and shadowed ground and leaves that are brighter than in Direct3D 9. Test code marked `[TEMP]` is still in the code.
+Frame rate numbers are not measured yet. The server is not changed by the renderers.
 
 Build the x64 client as described in [docs/building.md](docs/building.md). To choose the renderer, add one option
 to the client command line, or set the matching environment variable before the start:
@@ -17,7 +19,10 @@ to the client command line, or set the matching environment variable before the 
 | Direct3D 11 | `+dx11 1` | `BF2_GFX_DX11=1` |
 | Direct3D 12 | `+dx12 1` | `BF2_GFX_DX12=1` |
 
-The command line option wins over the environment variable. More detail: [docs/bf2ce/dx11-dx12-renderer.md](docs/bf2ce/dx11-dx12-renderer.md).
+The command line option wins over the environment variable. Threading switches (set as environment variables before the start, all off by
+default): `BF2_DX_DEFER=1` (the draw thread only records, a submit thread translates), `BF2_DX_SPLIT=1` (translation and submit on two threads, includes DEFER),
+`BF2_DX_PARALLELX=2|4` (more translate workers, needs SPLIT or DEFER), `BF2_DX12_PARALLEL=2` (DX12: record command lists in parallel).
+More detail: [docs/bf2ce/dx11-dx12-renderer.md](docs/bf2ce/dx11-dx12-renderer.md).
 
 ## BF2CE features
 
