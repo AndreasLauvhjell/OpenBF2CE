@@ -81,6 +81,10 @@ The shipped files stay reachable under the names `openbf2_orig_waterbase.fx` (an
    Waves then fade per vertex along the shore. The two copies of the `.fxh` are identical.
    Summary of the files to copy: `shaders/openbf2_waterbase.fx`, `shaders/openbf2_waterwaves.fxh`,
    `mods/xpack/shaders/openbf2_waterbase_xpack.fx`, `mods/xpack/shaders/openbf2_waterwaves.fxh`.
+   Best: put all four files in the mod's zip/archive. The engine maps `shaders/X`, `mods/<mod>/shaders/X` and
+   `mods/xpack/shaders/X` to the same virtual path and the first mounted archive with the name wins, so one copy of
+   `openbf2_waterwaves.fxh` in a mounted archive is enough and the folder does not matter. A loose file in
+   `mods/xpack/shaders/` is not verified.
 3. In the client settings or the console: `openbf2.water.waves 1`, `openbf2.water.shader 1`, then
    `shadermanager.reloadAllEffects`. Use the same wave values as the server.
 4. Optional looks (reload effects after each change): `shaderPhases 1`, `shaderFoam 1`; tuning rows
@@ -88,8 +92,9 @@ The shipped files stay reachable under the names `openbf2_orig_waterbase.fx` (an
 5. Both `waves 1` and `shader 1` are needed for moving waves. Shader 1 alone gives no wave data (phases
    and foam still work). Waves 1 alone gives physics waves on a flat picture.
 6. DX12 water look (a separate branch): if the console row `openbf2.gfx.pimped.water` exists and is 1, the engine uses
-   `openbf2_waterbase_pimped.fx` (from that branch) instead of our file. The order is: pimped.water 1, else
-   `openbf2.water.shader 1` (ours), else stock. The row belongs to the other branch and is only read here; without it
+   `openbf2_waterbase_pimped.fx` (from that branch) instead of our file for the vanilla base. The order is:
+   pimped.water 1, else `openbf2.water.shader 1` (ours), else stock. The expansion-pack base ignores pimped.water
+   (their file is written for the vanilla form only): it follows `openbf2.water.shader 1` -> our xpack file, else stock. The row belongs to the other branch and is only read here; without it
    nothing changes. With pimped.water 1 our foam (`shaderFoam`) is skipped, their coastal foam replaces it. The wave
    constants are still written only while `openbf2.water.shader` is 1, so set both for moving waves.
 7. `shaderGridCells` 0 = automatic (128 cells per 256 m patch edge with the shader on, retail 64
