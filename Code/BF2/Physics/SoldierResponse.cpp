@@ -237,27 +237,48 @@ bool checkRayEntersSphere(Vec3* outPosition, Vec3* outNormal,
 }
 
 #if !DEDICATED
-// [CHOSEN, not recovered] A tracer is a second projectile that flies the same segment as its round,
-// so retail asks for the fly-by twice. The round gives the sound; its following tracer gives none.
-// See docs/retail-fixes.md, "A following tracer plays no second fly-by sound".
-bool isFollowingTracerObject(IObject* projectile)
+// [CHOSEN, not recovered] A tracer is a second projectile made from the round's template that flies
+// the same tick segment as its round, so retail asks for the fly-by sound twice for one bullet. A
+// segment whose end points lie within kSameSegment of a segment that already started a fly-by sound for
+// the same soldier starts none again. See docs/retail-fixes.md, "A tracer plays no second fly-by sound".
+bool repeatsRecentFlyBy(const Soldier* soldier, const Vec3& start, const Vec3& end)
 {
-    void* const face = projectile->queryInterface(IID_IProjectileObject);
-    return face
-        && static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face))->isFollowingTracer();
+    const float kSameSegment = 0.05f;   // metres, [CHOSEN]
+    struct Played { const Soldier* soldier; Vec3 start; Vec3 end; };
+    static Played recent[16];
+    static unsigned int next = 0;
+    for (unsigned int i = 0; i < 16u; ++i)
+    {
+        const Played& old = recent[i];
+        if (old.soldier != soldier)
+            continue;
+        const float sx = old.start.x - start.x, sy = old.start.y - start.y, sz = old.start.z - start.z;
+        const float ex = old.end.x - end.x, ey = old.end.y - end.y, ez = old.end.z - end.z;
+        if (sx * sx + sy * sy + sz * sz <= kSameSegment * kSameSegment
+            && ex * ex + ey * ey + ez * ez <= kSameSegment * kSameSegment)
+            return true;
+    }
+    recent[next].soldier = soldier;
+    recent[next].start = start;
+    recent[next].end = end;
+    next = (next + 1u) % 16u;
+    return false;
 }
 
 // [CHOSEN, not recovered] Fly-by settings: decides the fly-by sound of the local first-person
 // soldier (radius from the server, centre from openbf2.flyBy.fromHead). `retail` is the answer of the
 // unchanged retail sphere around `origin`, and `at` / `normal` hold its entry data; with other
 // settings they are replaced. Every other soldier keeps the retail answer (retail plays no sound for
-// them). The caller's hit test never sees these values. A following tracer never asks for the sound.
-bool clientFlyBy(Soldier* soldier, IObject* projectile, const Vec3& start, const Vec3& end,
+// them). The caller's hit test never sees these values. The same segment never asks twice.
+bool clientFlyBy(Soldier* soldier, const Vec3& start, const Vec3& end,
                  const Vec3& origin, bool retail, Vec3& at, Vec3& normal)
 {
     bool enters = retail;
-    IPlayer* const player = flyby::isRetail() ? 0 : soldier->getOccupingPlayer();
-    if (player && player->hasFirstPersonView())
+    if (!enters && flyby::isRetail())
+        return false;                                  // the common case: far from every soldier
+    IPlayer* const player = soldier->getOccupingPlayer();
+    const bool local = player && player->hasFirstPersonView();
+    if (local && !flyby::isRetail())
     {
         const flyby::ClientSettings& settings = flyby::client();
         Vec3 center = origin;
@@ -273,7 +294,7 @@ bool clientFlyBy(Soldier* soldier, IObject* projectile, const Vec3& start, const
             && checkRayEntersSphere(&at, &normal, start, end, center,
                                     static_cast<float>(settings.radius));
     }
-    return enters && !isFollowingTracerObject(projectile);
+    return enters && !(local && repeatsRecentFlyBy(soldier, start, end));
 }
 #endif
 
@@ -1508,7 +1529,7 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
     Vec3 flyByNormal = hitNormal;
 #if !DEDICATED
     // [CHOSEN, not recovered] fly-by settings; separate outputs keep the hit test's inputs retail.
-    flyBy = clientFlyBy(static_cast<Soldier*>(soldierObject), projectileObject, start, end,
+    flyBy = clientFlyBy(static_cast<Soldier*>(soldierObject), start, end,
                         soldierPosition, flyBy, flyByPosition, flyByNormal);
 #endif
     if (flyBy)
