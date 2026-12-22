@@ -46,7 +46,7 @@ Settings makeDefaults()
         0.0f,   // kVehicleSoldierSteer
         0.0f,   // kVehicleSoldierBrakeNoStuck
         0.0f,   // kAvoidInsideRadius
-        1.0f,   // kRunOverLog
+        0.0f,   // kRunOverLog: [AI runover] lines off by default
         0.0f,   // kAvoidHullBox
         0.0f,   // kAvoidKeepClear
         0.0f,   // kVehicleSoldierSweep

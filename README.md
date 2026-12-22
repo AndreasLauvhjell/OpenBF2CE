@@ -1,3 +1,15 @@
+## Bot run-over team-kill prevention (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In 240 logged vanilla rounds with 64 bots, about 6 soldiers per round were killed by their own team's jeeps, tanks and APCs. Vanilla drivers only honk at soldiers in their path. With this branch a driving bot limits its speed for friendly soldiers it would hit, can steer around them, and stops while a friendly soldier stands inside its hull box. Soldiers can also sidestep a honking or approaching friendly vehicle. Everything is server-only AI and changes no network protocol, so retail clients are unaffected, but it is a behaviour change and every switch is off by default. The values are [CHOSEN, not recovered]. The branch is untested in game on this base and was not compiled.
+
+### How to use it
+
+Start the dedicated server and set `openbf2.sv.ai.bot.vehicleSoldierBrake 1` to make driving bots brake for friendly soldiers. Add `openbf2.sv.ai.bot.vehicleSoldierSteer 1` to let them steer around soldiers, `openbf2.sv.ai.bot.vehicleSoldierSweep 0.5` to stop while a friendly is in the hull box ahead, and `openbf2.sv.ai.bot.avoidKeepClear 3` so soldiers step away from friendly vehicles. `openbf2.sv.ai.bot.runOverLog 1` writes `[AI runover]` lines to stderr. Each switch also exists per team as `.t1` / `.t2`.
+
+Requires: nothing. Overlaps with other bot branches: `BotNavigation.cpp` with the bot-driving branch, `CommunicationAgent.cpp` with bot-mines, and `syntaxcheck.cmd` with all other bot branches. The full guide is [docs/bot-runover-tutorial.md](docs/bot-runover-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
