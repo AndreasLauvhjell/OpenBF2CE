@@ -12,6 +12,8 @@
 #include "../ProjectileCompTemplates.h"
 #include "../GenericProjectile.h"
 #include "../ProjectileFrame.h"
+#include "../RicochetSettings.h"          // [CHOSEN, not recovered] openbf2.sv.ricochet.*
+#include "../../../IGameLogic.h"          // gameLogic - which side's rule applies
 #include "../../IObject.h"
 #include "../../ObjectLayoutAccess.h"
 #include "../../../../Core/Ids.h"
@@ -71,6 +73,40 @@ RandomSample ricochetRandomDeviation(int state)
 #else
     return (0.5f - raw * 5.9604645e-8f) * kRicochetConeScale;
 #endif
+}
+
+// [CHOSEN, not recovered] The least sine of the angle between a bounced round and its surface (0.3 degrees).
+const float kRicochetMinExitSine = 0.005f;
+
+// [CHOSEN, not recovered] Retail's cone can tip a shallow bounce back into the surface, and the round then
+// goes through it. Such a direction is mirrored out again, and no bounce leaves flatter than the minimum.
+// direction has unit length. The normal may point to either side: the incoming velocity picks the side.
+void keepOutOfSurface(Vec3& direction, const Vec3& incomingVelocity, const Vec3& surfaceNormal)
+{
+    const float lengthSq = surfaceNormal.x * surfaceNormal.x + surfaceNormal.y * surfaceNormal.y
+                           + surfaceNormal.z * surfaceNormal.z;
+    if (!(lengthSq >= FLT_EPSILON))
+        return;
+    const float along = incomingVelocity.x * surfaceNormal.x + incomingVelocity.y * surfaceNormal.y
+                        + incomingVelocity.z * surfaceNormal.z;
+    const float scale = (along > 0.0f ? -1.0f : 1.0f) / sqrtf(lengthSq);
+    const Vec3 out = { surfaceNormal.x * scale, surfaceNormal.y * scale, surfaceNormal.z * scale };
+
+    const float exitSine = direction.x * out.x + direction.y * out.y + direction.z * out.z;
+    const float wanted = fabsf(exitSine) > kRicochetMinExitSine ? fabsf(exitSine) : kRicochetMinExitSine;
+    if (exitSine >= wanted)
+        return;
+    direction.x += out.x * (wanted - exitSine);
+    direction.y += out.y * (wanted - exitSine);
+    direction.z += out.z * (wanted - exitSine);
+    const float length = sqrtf(direction.x * direction.x + direction.y * direction.y
+                               + direction.z * direction.z);
+    if (length > 0.0f)
+    {
+        direction.x /= length;
+        direction.y /= length;
+        direction.z /= length;
+    }
 }
 
 } // namespace
@@ -142,6 +178,21 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     const Vec3 here = projectile->getAbsolutePosition();
     currentDamage =
         static_cast<GenericProjectile*>(projectile)->getDamage(here) * retainedFraction;
+
+    // [CHOSEN, not recovered] Retail keeps the full speed. The server's rule takes some of it, and the
+    // damage follows the kinetic energy (RicochetSettings.h). 1.0 with the retail rule.
+    const float speeds = (incomingVelocity.x * incomingVelocity.x + incomingVelocity.y * incomingVelocity.y
+                          + incomingVelocity.z * incomingVelocity.z)
+                         * (surfaceNormal.x * surfaceNormal.x + surfaceNormal.y * surfaceNormal.y
+                            + surfaceNormal.z * surfaceNormal.z);
+    const float sine = speeds > 0.0f
+        ? (incomingVelocity.x * surfaceNormal.x + incomingVelocity.y * surfaceNormal.y
+           + incomingVelocity.z * surfaceNormal.z) / sqrtf(speeds)
+        : 0.0f;
+    const float kept = ricochet_settings::keptSpeed(
+        gameLogic->isServer() ? ricochet_settings::serverRule() : ricochet_settings::clientRule(),
+        sine);
+    currentDamage *= kept * kept;
 
     if (baseProjectileDamage * 0.1f > currentDamage)
         return false;
@@ -216,9 +267,9 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     // The speed the bounce keeps - taken from the unperturbed reflected vector, before the cone.
     const F::Registers d = F::load(direction);
 #if DEDICATED && !defined(_MSC_VER)
-    const float speed = F::speed(F::lengthZYX(d));
+    const float speed = F::speed(F::lengthZYX(d)) * kept;     // [CHOSEN, not recovered] kept = 1 with the retail rule
 #else
-    const float speed = F::speed(F::add(F::add(F::mul(d.x,d.x),F::mul(d.z,d.z)),F::mul(d.y,d.y)));
+    const float speed = F::speed(F::add(F::add(F::mul(d.x,d.x),F::mul(d.z,d.z)),F::mul(d.y,d.y))) * kept;
 #endif
 
     const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
@@ -251,6 +302,7 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     }
     F::normalisePe(row2);
 #endif
+    keepOutOfSurface(row2, incomingVelocity, surfaceNormal);     // [CHOSEN, not recovered]
     F::rebuild(row0,row1,row2,false);
 
     frame.m[0] = row0.x; frame.m[1] = row0.y; frame.m[2] = row0.z;

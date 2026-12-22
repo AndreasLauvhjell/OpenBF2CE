@@ -18,6 +18,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/IItemContainerObject.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"         // getHitPoints (+0x3C), getStatus (+0x5C), setSoldierIsRevived (+0x4C)
+#include "../Objects/Projectiles/RicochetSettings.h"         // [CHOSEN] openbf2.sv.ricochet.material
 #include "../Objects/Projectiles/GenericProjectile.h"      // the IProjectileObject slots, as ServerGameLogic/GameLogicCollision cast them
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // isAllowedToExit (+0xA4)
 #include "../../Scene/Object/PlayerManager.h"              // world::playerManager
@@ -375,6 +376,12 @@ bool ClientGameLogic::handleCollisionForProjectile(world::IObject* projectile, w
     {
         collisionType = world::GameLogicCollision::calculateCollisionType(normal, unitVelocity, materialA,
                                                                           materialB, ricochetFraction) ? 1 : 0;
+        // [CHOSEN, not recovered] openbf2.sv.ricochet.material, decided as the server decides it, from
+        // the rules the server sent.
+        collisionType = ricochet_settings::surfaceCollisionType(
+            ricochet_settings::clientSurfaces(), collisionType, materialA, materialB,
+            -(normal.x * unitVelocity.x + normal.y * unitVelocity.y + normal.z * unitVelocity.z),
+            contact.x, contact.y, contact.z, tick);
     }
     if (collisionType)
     {

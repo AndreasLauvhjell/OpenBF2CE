@@ -373,6 +373,12 @@ public:
     bool getDetonate() const;                        // detonation comp or 0
     void setDetonate(bool);                          // detonation comp or no-op
     void updateTracer();
+    // [CHOSEN, not recovered] openbf2.sv.ricochet.extraDrag (RicochetSettings.h): the drag a ricochet adds
+    // to this round, and the damage the round loses with the speed that drag takes.
+    void  addRicochetDrag();
+    void  removeRicochetDrag();
+    float speedAfterRicochetDrag(const Vec3& point) const;
+    float retailDamage(const Vec3& point);           // getDamage without the ricochet drag
     void stopEffects();
     void destroyTrailEffect();
     void playTrailEffect();                          // Restarts an existing trail effect.
@@ -474,6 +480,16 @@ private:
 
     // static init - dice::hfe::world::GenericProjectile::m_random, attested name.
     // [UNRESOLVED shape] - no recovered reader yet; deliberately NOT declared until one lands.
+
+
+    // [CHOSEN, not recovered] openbf2.sv.ricochet.extraDrag. m_ricochetSpeed is the speed at m_startPos
+    // after a ricochet added drag; 0 = no added drag.
+    float m_ricochetSpeed;
+    float m_ricochetSpeedLossPerMetre;   // m/s the added drag takes per metre
+    float m_dragBeforeRicochet;          // the physics node's drag to restore at the next launch
+
+    // [CHOSEN, not recovered] Set from the first ricochet to the next launch (retailDamage).
+    bool  m_ricocheted;
 };
 
 } // namespace world

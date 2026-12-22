@@ -35,6 +35,7 @@
 #include <list>                                           // giveDamage's assist-player list
 #include "../../Core/WeakPtr.h"
 #include "../Objects/ISoldier.h"                          // the man-down retraction's getOccupingPlayer
+#include "../Objects/Projectiles/RicochetSettings.h"         // [CHOSEN] openbf2.sv.ricochet.material
 #include "../Objects/Projectiles/GenericProjectile.h"     // the sole IProjectileObject implementor
 #include "../../Core/System.h"                            // WorldPref::getTickCount
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"   // the AI collision courier
@@ -925,6 +926,11 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
             // symmetric so the behaviour is identical, but the names do not match the caller.
             collisionType = calculateCollisionType(normal, unitVelocity, materialA, materialB,
                                                    ricochetFraction) ? 1 : 0;
+            // [CHOSEN, not recovered] openbf2.sv.ricochet.material: a chance instead of the angle rule.
+            collisionType = ricochet_settings::surfaceCollisionType(
+                ricochet_settings::serverSurfaces(), collisionType, materialA, materialB,
+                -(normal.x * unitVelocity.x + normal.y * unitVelocity.y + normal.z * unitVelocity.z),
+                contact.x, contact.y, contact.z, tick);
         }
     }
 

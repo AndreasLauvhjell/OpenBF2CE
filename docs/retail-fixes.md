@@ -1847,3 +1847,27 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A ricocheted round without `ObjectTemplate.minDamage` keeps its damage loss
+
+- **Retail:** `getDamage` returns the minimum damage when it is not below the round's damage. Without
+  `ObjectTemplate.minDamage` the minimum is the template's full damage, so after a ricochet such a round
+  deals its full damage again (Linux `bf2` and `BF2.exe`, as reconstructed in `getDamage`). In the retail
+  data this includes the 9 mm submachine gun rounds.
+- **OpenBF2:** From the first ricochet to the next launch, a round without the line keeps its reduced
+  damage. Penetration without a ricochet is unchanged.
+- **Applies to:** Client and server.
+- **Retail clients:** The server decides damage. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
+### A ricochet never leaves into the surface it bounces off
+
+- **Retail:** `DefaultRicochetComp::ricochet` reflects the velocity and then perturbs it with a fixed cone
+  of scale 0.2 (Linux `bf2` amd64 `0x00626ab0`, `BF2.exe` `0x0061a1f0`). Nothing checks the result. A shallow bounce
+  can point back into the surface, and the round continues through it.
+- **OpenBF2:** A perturbed direction that points into the surface is mirrored out again. The cone stays
+  random. No bounce leaves flatter than about 0.3 degrees.
+- **Applies to:** Client and server, from the same tick seed.
+- **Retail clients:** They keep their own cone, so their view of such a bounce differs. The server decides
+  hits.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp`
