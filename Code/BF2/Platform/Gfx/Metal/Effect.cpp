@@ -1328,7 +1328,14 @@ public:
         const auto object = shaders.find(shader.object);
         if (recording || object == shaders.end() || !object->second) return;
         static thread_local std::vector<std::uint8_t> packed; // swapped with the shader's buffer: no allocation per draw
+        const unsigned long long packStart = bf2d9::perfNow();
         bf2gfx11::packConstantBuffer(shader, r.f, packed);
+        {
+            bf2d9::PerfStats& ps = bf2d9::perfStats();
+            ps.effectPack += bf2d9::perfNow() - packStart;
+            ++ps.effectPacks;
+            ps.effectPackBytes += packed.size();
+        }
         if (packed.empty()) return; // an asm block reads the device registers
         if (vertex) {
             auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));

@@ -1241,6 +1241,10 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 perf.frames, (now - perf.lastWall) * ms, 1000.0 / ((now - perf.lastWall) * ms), perf.prepare * ms,
                 perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms, perf.effectSave * ms, perf.effectApply * ms, perf.effectRestore * ms, perf.effectCommit * ms, perf.effectCommits / perf.frames,
                 perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames);
+        if (perf.lastWall)
+            log("perf: constant packing %.2f ms/frame in the effect apply (%llu packs, %llu KB per frame; the rest of apply is parameter evaluation and state setters)",
+                perf.effectPack * ms, perf.effectPacks / perf.frames, perf.effectPackBytes / 1024 / perf.frames);
+        perf.effectPack = perf.effectPacks = perf.effectPackBytes = 0;
         if (perf.lastWall && (perf.dropTarget || perf.dropShader || perf.dropLink || perf.dropPipeline || perf.dropIndices ||
                               perf.effectFailed))
             log("perf: dropped draws per frame: no target/declaration %llu, no shader %llu, link failed %llu, "
