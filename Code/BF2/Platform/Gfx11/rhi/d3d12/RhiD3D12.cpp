@@ -1432,9 +1432,16 @@ struct Replayer final : CommandSink {
         const UINT inSub = subresource(*in, from.face, from.level), outSub = subresource(*out, to.face, to.level);
         if (out == in && (inSub == outSub || depthCopy)) return;
         if (in->samples > 1) { // multisampled source: resolve the whole surface into an equal-sized single-sample target
-            if (out->samples != 1 || from.width || out->width != in->width || out->height != in->height || depthCopy ||
+            const bool wholeSource = !from.width || (!from.x && !from.y && from.width == in->width && from.height == in->height && !to.x && !to.y);
+            if (out->samples != 1 || !wholeSource || out->width != in->width || out->height != in->height || depthCopy ||
                 out->format != in->format) {
-                device.check(E_INVALIDARG, "copyTexture from a multisampled texture needs a whole, equal-sized, same-format, single-sample target");
+                {
+                char why[200];
+                std::snprintf(why, sizeof why, "copyTexture from multisampled %ux%u fmt %d: out %ux%u fmt %d samples %u, region width %u, depth %d",
+                              in->width, in->height, static_cast<int>(in->format), out->width, out->height,
+                              static_cast<int>(out->format), out->samples, from.width, depthCopy ? 1 : 0);
+                device.check(E_INVALIDARG, why);
+            }
                 return;
             }
             device.barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);

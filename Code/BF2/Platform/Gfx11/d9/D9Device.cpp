@@ -1391,6 +1391,11 @@ HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
     if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
     touch(state.render[id]);
     state.render[id] = value;
+    // [TEMP] first few vendor alpha-to-coverage codes seen (D3DRS_ADAPTIVETESS_Y 'ATOC', D3DRS_POINTSIZE 'A2M0'/'A2M1')
+    if ((id == D3DRS_ADAPTIVETESS_Y || id == D3DRS_POINTSIZE) && value > 0x1000000u) {
+        static int shown = 0;
+        if (shown++ < 6) log("[TEMP a2c] SetRenderState(%d) = 0x%08X", static_cast<int>(id), static_cast<unsigned>(value));
+    }
     return D3D_OK;
 }
 
