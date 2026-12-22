@@ -25,7 +25,6 @@ extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void
 extern "C" __declspec(dllimport) unsigned long __stdcall GetTickCount(void);
 extern "C" __declspec(dllimport) int __stdcall SwitchToThread(void);
 extern "C" __declspec(dllimport) void __stdcall OutputDebugStringA(const char*);
-extern "C" __declspec(dllimport) void __stdcall ExitProcess(unsigned int);
 #else
 #  define BF2_MT_SHARED 0
 #  if defined(_WIN32)
@@ -326,7 +325,7 @@ inline void refuseWrongTable(const Table* t)
     std::fputs(text, stderr);
     std::fflush(stderr);
     OutputDebugStringA(text);
-    ExitProcess(3);
+    std::exit(3);   // [CHOSEN, not recovered] not a second ExitProcess declaration: <windows.h> (noreturn) conflicts with it in the TUs that include it first
 }
 #endif
 
