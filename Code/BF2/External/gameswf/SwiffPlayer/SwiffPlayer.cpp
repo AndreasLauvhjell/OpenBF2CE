@@ -5750,20 +5750,55 @@ static void listGender(const gameswf::fn_call& fn, ListResult& r)
     publishList(fn, r, 2);
 }
 
-// "modfilter" (1002DD11..1002DEE3): "bf2" always; "xpack" too when the mod directory setting
-// (+0x124) is "mods/xpack", case-insensitively. The window is not read.
+// "modfilter" (1002DD11..1002DEE3). Retail: "bf2" always; "xpack" too only when the mod directory
+// setting (+0x124) is "mods/xpack", so any other mod can never show the expansion's awards.
+//
+// [CHOSEN, not recovered] The mod lists "bf2" first and then every other mod tag the award
+// catalogue (PlayerAwards::getAllAwards, filled from awards.con) carries, in first-seen order,
+// whatever the running mod is called. The row id stays the tag matchModAward compares against.
+// Titles: bf2 and xpack keep their retail keys; any other tag uses MODDESC_<TAG>_TITLE and falls
+// back to the tag itself when the localisation has no line for it. The window is not read.
 static void listModFilter(const gameswf::fn_call& fn, ListResult& r, ListHost h)
 {
     r.begin();
     r.beginRowStr("bf2");
     pushLocalised(r, h, "MODDESC_BF2_TITLE");
     int total = 1;
-    const std::string directory = h->getModDirectorySetting();
-    if (::_stricmp(directory.c_str(), "mods/xpack") == 0)
+
+    IPlayerAwards::AwardList catalogue;
+    static_cast<IPlayerAwards*>(h->getPlayerAwards())->getAllAwards(catalogue);
+    std::vector<std::string> seen;
+    for (size_t i = 0; i < catalogue.awards.size(); ++i)
     {
-        r.beginRowStr("xpack");
-        pushLocalised(r, h, "MODDESC_XP_TITLE");
-        total = 2;
+        const std::string& tag = catalogue.awards[i].mod;
+        if (tag.empty() || ::_stricmp(tag.c_str(), "bf2") == 0)
+            continue;
+        bool known = false;
+        for (size_t k = 0; k < seen.size() && !known; ++k)
+            known = ::_stricmp(seen[k].c_str(), tag.c_str()) == 0;
+        if (known)
+            continue;
+        seen.push_back(tag);
+
+        r.beginRowStr(tag.c_str());
+        if (::_stricmp(tag.c_str(), "xpack") == 0)
+        {
+            pushLocalised(r, h, "MODDESC_XP_TITLE");
+        }
+        else
+        {
+            std::string key = "MODDESC_";
+            for (size_t c = 0; c < tag.size(); ++c)
+                key += static_cast<char>(::toupper(static_cast<unsigned char>(tag[c])));
+            key += "_TITLE";
+            HostWide title;
+            hostLocalise(h, key.c_str(), title);
+            const HostWide wideKey(key.begin(), key.end());
+            if (title.empty() || title == wideKey)
+                title.assign(tag.begin(), tag.end());
+            r.pushWide(title.c_str(), (int) title.size());
+        }
+        ++total;
     }
     publishList(fn, r, total);
 }

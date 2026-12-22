@@ -1,5 +1,11 @@
 # OpenBF2
 
+## BF2CE fix: BFHQ xpack medals visible in any mod
+
+The BFHQ awards screen has a mod filter. Retail lists `xpack` in it only when the running mod directory is exactly `mods/xpack`, so a custom mod never shows the Special Forces medals, even when its `awards.con` defines them. This fix fills the filter from the award catalogue instead. It lists `bf2` first and then every other mod tag the catalogue contains, in first-seen order. The title is the localised `MODDESC_<TAG>_TITLE` line, or the tag itself when there is none. The row id stays the tag that award matching compares against. There is no switch, and no game file or zip changes. Client only. This is not retail behaviour.
+
+- [Feature page](docs/bf2ce/bfhq-xpackmedals-visibility.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
