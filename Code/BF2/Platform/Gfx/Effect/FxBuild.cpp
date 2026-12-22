@@ -3,6 +3,7 @@
 #include "FxBuild.h"
 #include "FxStates.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -50,6 +51,16 @@ std::string compilerText(const Effect& fx,const std::string& text,uint32_t stage
     return out;
 }
 
+namespace {
+bool g_vertexColorClamp=false;
+bool isColorSemantic(const std::string& semantic) {
+    if(semantic.size()<5) return false;
+    for(size_t i=0;i<5;++i) if(std::toupper(static_cast<unsigned char>(semantic[i]))!="COLOR"[i]) return false;
+    return true;
+}
+}
+void setVertexColorClamp(bool on) { g_vertexColorClamp=on; }
+
 bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32_t stage,ShaderJob& job,std::string& error) {
     job=ShaderJob();job.stage=stage;
     if(value.kind==Expr::Asm) {job.asmText=value.text;job.key="asm|"+value.text;return true;}
@@ -62,7 +73,20 @@ bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32
     job.key=job.profile+"|"+job.function;for(const auto& a:args) job.key+="|"+a;
     size_t uniforms=0;for(const auto& p:fn->params) if(p.uniform()) ++uniforms;
     std::string callee=compilerName(job.function);
-    if(args.empty() && !uniforms) {job.entry=callee;return true;}
+    // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP: Direct3D 9 clamps the colour outputs of a vs_1_x/vs_2_x vertex shader to 0..1 BEFORE
+    // they are interpolated. The Direct3D 11 translation clamps only after interpolation (pixel shader input). With the switch on,
+    // the vertex stage gets a wrapper that saturates every COLOR output (struct member, out parameter or return value).
+    std::string clampAfter,clampReturn;   // statements after the call; or the return expression wrapper
+    if(g_vertexColorClamp && stage==VertexShader && (job.profile.compare(0,4,"vs_1")==0 || job.profile.compare(0,4,"vs_2")==0)) {
+        bool isVoidFn=fn->returns.base==Base::Void;
+        if(!fn->returns.structName.empty()) {
+            for(const auto& st:fx.structs) if(st.name==fn->returns.structName)
+                for(const auto& m:st.members) if(isColorSemantic(m.semantic) && m.type.numeric() && !m.arraySize) clampAfter+="    bf2_o."+m.name+" = saturate(bf2_o."+m.name+");\n";
+        } else if(!isVoidFn && isColorSemantic(fn->semantic) && fn->returns.numeric()) clampReturn="saturate";
+        for(const auto& p:fn->params) if(p.output() && isColorSemantic(p.semantic) && p.type.numeric() && !p.arraySize) clampAfter+="    "+p.name+" = saturate("+p.name+");\n";
+        if(!clampAfter.empty()||!clampReturn.empty()) job.key+="|vscolorclamp";
+    }
+    if(args.empty() && !uniforms && clampAfter.empty() && clampReturn.empty()) {job.entry=callee;return true;}
     if(args.size()>uniforms) {error="Too many compile arguments for "+job.function;return false;}
     // Uniform parameters take the compile arguments in order (then their defaults); the
     // varying parameters and return semantic are forwarded through a generated entry point.
@@ -79,10 +103,20 @@ bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32
         }
     }
     job.entry="bf2fx_entry";
+    const bool clamped=!clampAfter.empty()||!clampReturn.empty();
     // Return type text: from the declaration start up to the function name.
     std::string retType=slice(text,fn->begin,fn->nameBegin);
     for(const char* m:{"inline ","static "}) {size_t at;while((at=retType.find(m))!=std::string::npos) retType.erase(at,std::strlen(m));}
     bool isVoid=fn->returns.base==Base::Void;
+    if(clamped) {
+        const bool structRet=!fn->returns.structName.empty();
+        std::string body;
+        if(isVoid) body="    "+callee+"("+call+");\n"+clampAfter;
+        else if(structRet) body="    "+retType+" bf2_o = "+callee+"("+call+");\n"+clampAfter+"    return bf2_o;\n";
+        else body="    return "+clampReturn+"("+callee+"("+call+"));\n";
+        job.wrapper="\n"+retType+" "+job.entry+"("+params+")"+(fn->semantic.empty()?"":" : "+fn->semantic)+"\n{\n"+body+"}\n";
+        return true;
+    }
     job.wrapper="\n"+retType+" "+job.entry+"("+params+")"+(fn->semantic.empty()?"":" : "+fn->semantic)+
         "\n{\n    "+(isVoid?"":"return ")+callee+"("+call+");\n}\n";
     return true;
