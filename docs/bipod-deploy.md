@@ -13,7 +13,7 @@ machine; the server's values count and are sent to every client.
    the aim; the gun sits on the aim line, the feet stay on the ground, the arms reach for the gun.
 5. Prone, pushing past the arc plays the soldier's prone turn animation; other players see it.
 6. Crouched, the crouch key can be released (`crouchHold`); standing, crouch ducks behind cover.
-7. Leaving the sights does not lift the bipod (`stayDeployedAfterAds 1` is the default). Moving (WASD), the prone key, jumping, sprinting, changing weapon, dying or entering a vehicle lift it. `stayDeployedAfterAds 0` brings back "leaving the sights lifts it".
+7. Leaving the sights does not lift the bipod (`stayDeployedAfterAds 1` is the default). Moving (WASD, with or without sprint), the prone key, changing weapon, dying, entering a vehicle, being pushed away or losing the support lift it. The jump key and the sprint key alone do nothing (`jumpSprintLifts 0`, the default). `stayDeployedAfterAds 0` brings back "leaving the sights lifts it".
 
 ## 2. Where a value lives
 | Where | Names | Who sets it |
@@ -116,6 +116,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `clipGuard` | 1 | The shifted eye keeps `clipGuardRadius` from walls (standing, crouched, prone) and the lying body's level move stops that far from a wall. 0: only the old 0.1 m eye margin. |
 | `clipGuardRadius` | 0.2 | Metres of clearance for `clipGuard` (0.1 to 0.6). |
 | `turnRedeployStand` | 0 | Standing: pushing the view past the arc lifts the bipod, and it goes down again where the view stops. Under `experimental 1`. |
+| `jumpSprintLifts` | 0 | 0 (default): the jump key is ignored while deployed and the sprint key without WASD does nothing, so only WASD and prone lift the bipod. 1: jump and sprint lift it as before. |
 | `turnRedeployCrouch` | 0 | The same, crouched. Prone is `turnRedeploy`. |
 | `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
 | `coverBlend` | -2 | Look x of the cover animation: -2 follows the aim pitch, -1..1 fixed. |

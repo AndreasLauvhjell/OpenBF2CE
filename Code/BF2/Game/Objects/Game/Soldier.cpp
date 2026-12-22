@@ -4466,6 +4466,12 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
             strafeAxis = 0.0f;
             forwardAxis = 0.0f;
         }
+        // Only WASD and prone lift a deployed bipod: the jump key does nothing (jumpSprintLifts 0).
+        if (bipod->holdsJump(WorldPref::getTickCount()))
+        {
+            wantsJump = false;
+            jumpAxis = 0.0f;
+        }
     }
 
     // 10. mouse scaling, then recoil

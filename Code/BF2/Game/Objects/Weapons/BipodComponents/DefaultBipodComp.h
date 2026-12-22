@@ -177,6 +177,8 @@ struct BipodExperimentalSettings
     bool turnRedeployStand; // openbf2.sv.bipod.turnRedeployStand (0): standing, pushing the view past
                             // the arc lifts the bipod and it goes down again where the view stops
     bool turnRedeployCrouch;// openbf2.sv.bipod.turnRedeployCrouch (0): the same, crouched
+    bool jumpSprintLifts;   // openbf2.sv.bipod.jumpSprintLifts (0): 1 = the jump key and the sprint key
+                            // lift a deployed bipod; 0 (default) only WASD, prone and the safety ends do
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -206,6 +208,9 @@ public:
     // Experimental lock: true while deployed at `tick` (replayed ticks too); the soldier then drops
     // its move input.
     virtual bool locksMovement(int tick) const = 0;
+    // True while deployed at `tick` and the jump key must be ignored (jumpSprintLifts 0): the soldier
+    // stays on the ground.
+    virtual bool holdsJump(int tick) const = 0;
     // True while not deployed but the support probe would succeed now. Only the client sets it, for
     // the local player, for the HUD hint; aiming is not needed.
     virtual bool canDeploy() const = 0;
@@ -277,6 +282,7 @@ public:
     virtual bool onAimPress(int tick, bool zoomed);
     virtual bool blocksFire() const;
     virtual bool locksMovement(int tick) const;
+    virtual bool holdsJump(int tick) const;
     virtual bool canDeploy() const;
     virtual void getHudIcons(const char*& readyIcon, const char*& deployedIcon, int& x,
                              int& y) const;

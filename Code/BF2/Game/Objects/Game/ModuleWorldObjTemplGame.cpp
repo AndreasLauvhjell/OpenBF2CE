@@ -4289,6 +4289,7 @@ void setClipGuard(bool value) { bipodSettings().clipGuard = value; }
 void setClipGuardRadius(float value) { bipodSettings().clipGuardRadius = value; }
 void setTurnRedeployStand(bool value) { bipodSettings().turnRedeployStand = value; }
 void setTurnRedeployCrouch(bool value) { bipodSettings().turnRedeployCrouch = value; }
+void setJumpSprintLifts(bool value) { bipodSettings().jumpSprintLifts = value; }
 void setCoverAnim(bool value) { bipodSettings().coverAnim = value; }
 void setCoverBlend(float value) { bipodSettings().coverBlend = value; }
 void setCoverOffsetY(float value) { bipodSettings().coverOffsetY = value; }
@@ -4365,6 +4366,7 @@ BF2_BIPOD_SWITCH("clipGuard", bool, clipGuard, setClipGuard)
 BF2_BIPOD_SWITCH("clipGuardRadius", float, clipGuardRadius, setClipGuardRadius)
 BF2_BIPOD_SWITCH("turnRedeployStand", bool, turnRedeployStand, setTurnRedeployStand)
 BF2_BIPOD_SWITCH("turnRedeployCrouch", bool, turnRedeployCrouch, setTurnRedeployCrouch)
+BF2_BIPOD_SWITCH("jumpSprintLifts", bool, jumpSprintLifts, setJumpSprintLifts)
 BF2_BIPOD_SWITCH("coverAnim", bool, coverAnim, setCoverAnim)
 BF2_BIPOD_SWITCH("coverBlend", float, coverBlend, setCoverBlend)
 BF2_BIPOD_SWITCH("coverOffsetY", float, coverOffsetY, setCoverOffsetY)

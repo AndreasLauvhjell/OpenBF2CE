@@ -208,7 +208,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false };
+                                                   true, 0.2f, false, false, false };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -221,7 +221,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 63;
+const int kSettingCount = 64;
 
 void packSettings(std::vector<float>& out)
 {
@@ -243,7 +243,7 @@ void packSettings(std::vector<float>& out)
         float(s.sillRest), s.sillRestHeight, float(s.netTurn),
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
-        float(s.turnRedeployStand), float(s.turnRedeployCrouch) };
+        float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -318,6 +318,7 @@ void unpackSetting(int index, float value)
     case 60: s.clipGuardRadius = value; break;
     case 61: s.turnRedeployStand = on; break;
     case 62: s.turnRedeployCrouch = on; break;
+    case 63: s.jumpSprintLifts = on; break;
     default: break;
     }
 }
@@ -1204,6 +1205,11 @@ bool DefaultBipodComp::deployedAt(int tick) const
     return m_deployed ? isFresh(tick) : tick < m_leaveTick;
 }
 
+bool DefaultBipodComp::holdsJump(int tick) const
+{
+    return !g_bipodExperimental.jumpSprintLifts && deployedAt(tick);
+}
+
 bool DefaultBipodComp::locksMovement(int tick) const
 {
     return bipodExperimentOn(&BipodExperimentalSettings::lock) && deployedAt(tick);
@@ -1567,6 +1573,7 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         const bool holding = g_bipodExperimental.crouchHold && m_deployed
             && m_deployPose == SoldierPose_Crouch;
         bipodhold::setEnabled(g_bipodExperimental.crouchHold);
+        bipodhold::setJumpSprintLifts(g_bipodExperimental.jumpSprintLifts);
         bipodhold::report(holding);
         while (holding && bipodhold::takeDuckPress())
         {
@@ -1578,7 +1585,8 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
     const char* blocked = 0;
     if (!state.onFoot)
         blocked = "not on foot";
-    else if (state.sprinting)
+    else if (state.sprinting
+             && (!m_deployed || g_bipodExperimental.jumpSprintLifts || state.disturbed))
         blocked = "sprint";
     else if (state.disturbed)
         blocked = "move input";
