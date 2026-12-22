@@ -72,9 +72,9 @@ rem which can hitch once). Cost: GPU, water pass only (assumed). Not tested with
 openbf2.gfx.waterQualityMin 3
 
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
-rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
-rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as
-rem a reminder of the recommended values; set them where that branch reads its own settings.
+rem The reader keeps these lines and types them into the console (as if typed) when openbf2.gfx.enabled is 1 and the
+rem renderer is up. The answer goes to openbf2-gfx.log. If the owner's branch is not in the build, the log shows
+rem that the command does not exist. Nothing else happens.
 rem
 rem Vehicle physics distance. Owner: branch ce/improvement/vehicle-physics-distance (commit e013f2c6).
 rem 1 = vanilla, 0 = off, steps 0.5 / 2 / 4 / 10. Costs CPU: 25 m ~118 fps, 50 m ~109 fps, unlimited ~62 fps

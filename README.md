@@ -1,5 +1,11 @@
 # OpenBF2
 
+## BF2CE feature: graphics maximizing
+
+`[CHOSEN, not recovered]` This feature lets strong PCs draw farther and finer than retail. Every setting is a multiplier on the retail value: 1 is retail, 2 is twice as far. It covers anisotropic filtering up to 16, LOD, object, grass, overgrowth, light, decal, particle and road distances, terrain detail and tile size, and a minimum water quality. It is for players with spare power and is not retail friendly. It does not touch the level view distance or the video sliders. Master switch: `openbf2.gfx.enabled 1` (default 0 = vanilla). Settings live in their own file, `mods/<mod>/settings/openbf2-graphics.con`. Requires: `bf2cebase-mt`. Client only; not built or run yet.
+Guide: [graphics maximizing](docs/bf2ce/graphics-maximizing.md), [tutorial](docs/bf2ce/tutorial-graphics-maximizing.md), [content requirements](docs/bf2ce/content/graphics-maximizing/requirements.md).
+
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
