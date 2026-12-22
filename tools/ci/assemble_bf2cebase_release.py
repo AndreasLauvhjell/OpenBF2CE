@@ -30,8 +30,10 @@ Use
      or DLLs: that mixes 32-bit and 64-bit files (the retail 32-bit d3dx9_24/25.dll may be loaded by
      the 64-bit client instead of the 64-bit ones; likely, not confirmed). Keep the folder openbf2 as
      shipped. If you already overwrote retail files, repair or reinstall Battlefield 2.
-     Game data is found by relative paths (mods/...) from the working folder: start the client with the
-     Battlefield 2 folder as working folder. Other locations are not tested.
+     The client finds the game data (mods/..., levels) through the working folder, not the folder of
+     BF2.exe. Start it with the Battlefield 2 folder as working folder (shortcut: "Start in" = the
+     Battlefield 2 folder). Checked in test starts: cd to the Battlefield 2 folder, BF2.exe run from a
+     different folder: works. Not tested: starting without that working folder.
   2. Get the data files (mod folder bf2ce-base, HRTF settings) from the ModDB package (published separately on ModDB) and unpack them
      into the same folder.
   3. The client needs the 64-bit d3dx9_24.dll and d3dx9_25.dll. Install the "DirectX End-User Runtime
