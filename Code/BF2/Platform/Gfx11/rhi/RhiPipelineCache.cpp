@@ -23,6 +23,13 @@ void add(std::string& key, const StencilFace& f)
 std::string PipelineCache::key(const PipelineDesc& d)
 {
     std::string key;
+    build(key, d);
+    return key;
+}
+
+void PipelineCache::build(std::string& key, const PipelineDesc& d)
+{
+    key.clear();
     key.reserve(256);
     add(key, d.vertex ? d.vertex->id : uint64_t(0));
     add(key, d.pixel ? d.pixel->id : uint64_t(0));
@@ -61,17 +68,30 @@ std::string PipelineCache::key(const PipelineDesc& d)
     add(key, d.depthFormat);
     add(key, d.samples);
     add(key, d.blend.alphaToCoverage);
-    return key;
 }
 
 PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
 {
-    const std::string text = key(desc);
+    // [CHOSEN, not recovered] Per thread: the key buffer is reused (no allocation per draw) and the last hit is remembered, so
+    // consecutive draws with one description cost a string compare, no lock and no hash. A hit from before clear() is stale
+    // (generation), and a hit of another cache object is not reused (owner).
+    struct Last { const PipelineCache* owner = nullptr; uint64_t generation = 0; std::string key; PipelineRef ref; };
+    static thread_local std::string text;
+    static thread_local Last last;
+    build(text, desc);
+    const uint64_t generation = generation_.load(std::memory_order_acquire);
+    if (last.owner == this && last.generation == generation && last.ref && last.key == text) return last.ref;
     std::lock_guard<std::mutex> lock(lock_);
     const auto found = pipelines_.find(text);
-    if (found != pipelines_.end()) return found->second;
+    if (found != pipelines_.end()) {
+        last.owner = this; last.generation = generation; last.key = text; last.ref = found->second;
+        return found->second;
+    }
     PipelineRef out = device.createPipeline(desc);
-    if (out) pipelines_.emplace(text, out);
+    if (out) {
+        pipelines_.emplace(text, out);
+        last.owner = this; last.generation = generation; last.key = text; last.ref = out;
+    }
     return out;
 }
 
@@ -84,6 +104,7 @@ size_t PipelineCache::size() const
 void PipelineCache::clear()
 {
     std::lock_guard<std::mutex> lock(lock_);
+    generation_.fetch_add(1, std::memory_order_release);
     pipelines_.clear();
 }
 
