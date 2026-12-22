@@ -401,7 +401,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 
     publishWaterWindGust();
     if (world::water_waves::enabled() || g_waterWavesActive)
-        publishWaterWaves(m_renderer->getRenderView()->getInverseViewMatrixPtr()->m + 12);   // camera position
+        publishWaterWaves(m_renderer->getRenderView()->getViewMatrixPtr()->m + 12);   // camera position: row 3 of the camera-to-world matrix (BF2 names it the view matrix)
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4
