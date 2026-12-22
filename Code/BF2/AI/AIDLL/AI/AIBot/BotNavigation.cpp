@@ -15,6 +15,7 @@
 #include "../AIKnowledge/AIInformationGrid.h"
 #include "../AIKnowledge/BFInformationEnvironment.h"
 #include "../AIUtils/checkPointer.h"
+#include "../AIUtils/OpenBF2AiRunOver.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/IAIPathfinding.h"
 #include "../AIKnowledge/IPIMobile.h"
@@ -268,7 +269,18 @@ void BotNavigation::updateOccationally()
         if (hasIllegalPath())
             reset();
         else if (!checkProgress())
+        {
+            // [CHOSEN, not recovered] Personal mod: the stuckAfterBrake counter of the [AI runover]
+            // summary (a vehicle found stuck within 20 s of a soldier brake).
+            if (!m_flag192 && !m_updateSpaceLeftAndRight)
+            {
+                const openbf2runover::EventState* const state = openbf2runover::eventState(m_bot->getBotId());
+                const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+                if (state && now - state->lastBrakeTime < 20.0)
+                    ++openbf2runover::stats().stuckAfterBrake[openbf2runover::sideIndex(m_bot->getSide())];
+            }
             m_flag192 = true;
+        }
     }
     if (m_updateSpaceLeftAndRight)
         updateSpaceLeftAndRight();
@@ -1404,6 +1416,19 @@ bool BotNavigation::checkProgress()
     else
     {
         m_noThrottleTimer = now;
+    }
+    // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.vehicleSoldierBrakeNoStuck. A vehicle the
+    // soldier brake held within the last second is making progress (the same restamp as no input).
+    if (!m_updateSpaceLeftAndRight
+        && openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrakeNoStuck, m_bot->getSide(), 0.0f) > 0.0f)
+    {
+        const openbf2runover::EventState* const state = openbf2runover::eventState(m_bot->getBotId());
+        if (state && now - state->lastBrakeTime < 1.0)
+        {
+            m_noProgressTimer = now;
+            m_flag192 = false;
+            return true;
+        }
     }
     const float radius = m_updateSpaceLeftAndRight ? 2.0f : 4.0f;
     Information* const info = informationManager->getInformation(m_bot->getCurrentEquipment());

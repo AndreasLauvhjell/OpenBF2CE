@@ -18,10 +18,19 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
+#include "../AIUtils/OpenBF2AiRunOver.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
+#include "../Main/CommonSingletonServer.h"
+#include "../Main/IBotManager.h"
+#include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../../../../Math/LocalBoundingBox.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 
 #include <cmath>
+#include <cstdio>
+#include <string>
 #include <iostream>
 #include <vector>
 
@@ -34,6 +43,342 @@ namespace {
 inline Information* lookupInformation(unsigned int handle)
 {
     return informationManager->getInformation(handle);
+}
+
+// [CHOSEN, not recovered] Personal mod: the hull's half width and half length (LocalBoundingBox size
+// halved), measured from the object's position.
+void hullHalfExtents(IPIPhysical* physical, float& halfWidth, float& halfLength)
+{
+    LocalBoundingBox* const box = const_cast<LocalBoundingBox*>(physical->getLocalBoundingBox());
+    const Vec3& size = box->getSize();
+    halfWidth = size.x * 0.5f;
+    halfLength = size.z * 0.5f;
+}
+
+// [CHOSEN, not recovered] Personal mod: the limit for a soldier `gap` metres beside the hull:
+// sqrt(2 * decel * gap), 0 when touching.
+inline float sideLimit(float gap, float decel)
+{
+    return (gap > 0.0f) ? std::sqrt(2.0f * decel * gap) : 0.0f;
+}
+
+// [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.vehicleSoldierBrake. The speed limit for the
+// friendly (same side, alive) soldiers in the vehicle's path. The path runs along the facing, reversed
+// while the vehicle moves backwards (with vehicleSoldierBrakeSides also while the move status is a
+// reverse status, above 7). A soldier counts within the corridor (vehicleSoldierBrakeBoxWidth 1: the
+// hull's half width + his radius + 0.5 m; 0: both smallest radii) and within vehicleSoldierBrakeRange
+// of gap (0: the stopping distance v^2 / (2 * decel) + stopDist + 2 m). The gap is the distance to the
+// front of the hull (BoxWidth 1) or the centre distance minus both smallest radii (BoxWidth 0), and the
+// limit is sqrt(2 * decel * (gap - stopDist)), 0 inside stopDist. vehicleSoldierBrakeClosing adds the
+// soldier's speed along our path when he moves away from us. With vehicleSoldierBrakeSides and below
+// 3 m/s, soldiers beside the hull (in the corridor, not ahead of the front) are limited by their side
+// gap, sqrt(2 * decel * gap). `nearest` receives the counted soldier with the smallest gap (the horn
+// target) and `nearestGap` that gap. Returns 9999 when no soldier counts.
+float friendlySoldierSpeedLimit(Bot* bot, Information* info, const Vec3& velocity, float speed,
+                                const Vec3& position, Information*& nearest, float& nearestGap)
+{
+    nearest = 0;
+    nearestGap = 99999.0f;
+    const int side = bot->getSide();
+    const float stopDist = openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierStopDist, side, 4.0f);
+    float decel = openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrakeDecel, side, 4.0f);
+    if (!(decel > 0.1f))
+        decel = 0.1f;
+    const float rangeSwitch = openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrakeRange, side, 30.0f);
+    const bool boxWidth =
+        openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrakeBoxWidth, side, 0.0f) > 0.0f;
+    const bool closing =
+        openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrakeClosing, side, 0.0f) > 0.0f;
+    const bool sides = openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrakeSides, side, 0.0f) > 0.0f;
+    const float absSpeed = std::fabs(speed);
+    const float range = (rangeSwitch > 0.0f) ? rangeSwitch : absSpeed * absSpeed / (2.0f * decel) + stopDist + 2.0f;
+    const bool sideCheck = sides && 3.0f > absSpeed;
+    const Vec3 facing = info->getFaceing();
+    const float facingDot = facing.x * velocity.x + facing.y * velocity.y + facing.z * velocity.z;
+    float sign = (0.0f > facingDot) ? -1.0f : 1.0f;
+    if (sides && static_cast<BotMain*>(bot)->getMoveToStatus() > 7)
+        sign = -1.0f;
+    Vec3 heading;
+    heading.x = facing.x * sign;
+    heading.y = facing.y * sign;
+    heading.z = facing.z * sign;
+    IPIPhysical* const ownPhysical = info->getPhysical();
+    if (!ownPhysical)
+        return 9999.0f;
+    const float ownRadius = ownPhysical->getSmallestRadius();
+    float halfWidth = 0.0f;
+    float halfLength = 0.0f;
+    if (boxWidth || sides)
+        hullHalfExtents(ownPhysical, halfWidth, halfLength);
+    float lowest = 9999.0f;
+    const std::vector<unsigned int>& obstacles = bot->getBotNavigation()->getObstacles();
+    for (unsigned int i = 0; i < obstacles.size(); ++i)
+    {
+        Information* const other = lookupInformation(obstacles[i]);
+        if (other == 0 || other == info || !other->isOfType(ITSoldier) || other->getSide() != info->getSide())
+            continue;
+        IPIPhysical* const otherPhysical = other->getPhysical();
+        if (otherPhysical == 0 || !(otherPhysical->getHealth() > 0.0f))
+            continue;
+        const Vec3& otherPosition = other->getPosition();
+        Vec3 offset;
+        offset.x = otherPosition.x - position.x;
+        offset.y = otherPosition.y - position.y;
+        offset.z = otherPosition.z - position.z;
+        const float along = heading.x * offset.x + heading.y * offset.y + heading.z * offset.z;
+        const float soldierRadius = otherPhysical->getSmallestRadius();
+        Vec3 perpendicular;
+        perpendicular.x = offset.x - heading.x * along;
+        perpendicular.y = offset.y - heading.y * along;
+        perpendicular.z = offset.z - heading.z * along;
+        const float perpendicularSq =
+            perpendicular.x * perpendicular.x + perpendicular.y * perpendicular.y + perpendicular.z * perpendicular.z;
+        float gap;
+        float limit;
+        if (boxWidth)
+        {
+            const float corridor = halfWidth + soldierRadius + 0.5f;
+            if (perpendicularSq > corridor * corridor)
+                continue;
+            if (along > halfLength)
+            {
+                gap = along - halfLength - soldierRadius;
+                if (gap > range)
+                    continue;
+                limit = (gap > stopDist) ? std::sqrt(2.0f * decel * (gap - stopDist)) : 0.0f;
+            }
+            else if (sideCheck && along > -halfLength)
+            {
+                gap = std::sqrt(perpendicularSq) - halfWidth - soldierRadius;
+                limit = sideLimit(gap, decel);
+            }
+            else
+            {
+                continue;
+            }
+        }
+        else
+        {
+            const float radii = ownRadius + soldierRadius;
+            if (along > 0.0f && !(perpendicularSq > radii * radii))
+            {
+                gap = std::sqrt(offset.x * offset.x + offset.y * offset.y + offset.z * offset.z) - radii;
+                if (gap > range)
+                    continue;
+                limit = (gap > stopDist) ? std::sqrt(2.0f * decel * (gap - stopDist)) : 0.0f;
+            }
+            else if (sideCheck && !(along > 0.0f) && along > -halfLength)
+            {
+                const float corridor = halfWidth + soldierRadius + 0.5f;
+                if (perpendicularSq > corridor * corridor)
+                    continue;
+                gap = std::sqrt(perpendicularSq) - halfWidth - soldierRadius;
+                limit = sideLimit(gap, decel);
+            }
+            else
+            {
+                continue;
+            }
+        }
+        if (closing)
+        {
+            if (IPIMobile* const otherMobile = other->getMobile())
+            {
+                const Vec3& otherSpeed = otherMobile->getSpeed();
+                const float away = heading.x * otherSpeed.x + heading.y * otherSpeed.y + heading.z * otherSpeed.z;
+                if (away > 0.0f)
+                    limit += away;
+            }
+        }
+        if (lowest > limit)
+            lowest = limit;
+        if (nearestGap > gap)
+        {
+            nearestGap = gap;
+            nearest = other;
+        }
+    }
+    return lowest;
+}
+
+// [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.vehicleSoldierSteer. Whether checkCollisions
+// takes `other` as an obstacle: vanilla skips every soldier; with the switch a friendly, alive soldier
+// is kept.
+bool steerAroundSoldier(Bot* bot, Information* info, Information* other)
+{
+    if (!(openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierSteer, bot->getSide(), 0.0f) > 0.0f))
+        return false;
+    if (other->getSide() != info->getSide())
+        return false;
+    IPIPhysical* const otherPhysical = other->getPhysical();
+    return otherPhysical && otherPhysical->getHealth() > 0.0f;
+}
+
+// [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.vehicleSoldierSweep. Whether a friendly,
+// alive soldier will be inside the hull box (grown by his radius) at `sweep` / 2 or `sweep` seconds,
+// with the vehicle moved by its velocity and turned by `yawRate` (rad/s, positive = facing turns from
+// +X towards +Z) and the soldier moved by his own velocity. Returns the first such soldier, or null.
+Information* sweepSoldier(Bot* bot, Information* info, float sweep, float yawRate)
+{
+    IPIPhysical* const ownPhysical = info->getPhysical();
+    IPIMobile* const ownMobile = info->getMobile();
+    if (!ownPhysical || !ownMobile)
+        return 0;
+    float halfWidth;
+    float halfLength;
+    hullHalfExtents(ownPhysical, halfWidth, halfLength);
+    const Vec3 facing = info->getFaceing();
+    const float facingLength = std::sqrt(facing.x * facing.x + facing.z * facing.z);
+    if (!(facingLength > 1e-05f))
+        return 0;
+    const float fx0 = facing.x / facingLength;
+    const float fz0 = facing.z / facingLength;
+    const Vec3& position = info->getPosition();
+    const Vec3& velocity = ownMobile->getSpeed();
+    const std::vector<unsigned int>& obstacles = bot->getBotNavigation()->getObstacles();
+    for (unsigned int i = 0; i < obstacles.size(); ++i)
+    {
+        Information* const other = lookupInformation(obstacles[i]);
+        if (other == 0 || other == info || !other->isOfType(ITSoldier) || other->getSide() != info->getSide())
+            continue;
+        IPIPhysical* const otherPhysical = other->getPhysical();
+        if (otherPhysical == 0 || !(otherPhysical->getHealth() > 0.0f))
+            continue;
+        const float soldierRadius = otherPhysical->getSmallestRadius();
+        const Vec3& otherPosition = other->getPosition();
+        Vec3 otherVelocity;
+        otherVelocity.x = otherVelocity.y = otherVelocity.z = 0.0f;
+        if (IPIMobile* const otherMobile = other->getMobile())
+            otherVelocity = otherMobile->getSpeed();
+        for (int step = 1; step <= 2; ++step)
+        {
+            const float t = sweep * 0.5f * static_cast<float>(step);
+            const float angle = yawRate * t;
+            const float c = std::cos(angle);
+            const float sn = std::sin(angle);
+            const float fx = fx0 * c - fz0 * sn;
+            const float fz = fx0 * sn + fz0 * c;
+            const float dx = (otherPosition.x + otherVelocity.x * t) - (position.x + velocity.x * t);
+            const float dz = (otherPosition.z + otherVelocity.z * t) - (position.z + velocity.z * t);
+            const float along = fx * dx + fz * dz;
+            const float lateral = fz * dx - fx * dz;
+            if (halfLength + soldierRadius > std::fabs(along) && halfWidth + soldierRadius > std::fabs(lateral))
+                return other;
+        }
+    }
+    return 0;
+}
+
+// [CHOSEN, not recovered] Personal mod: the ev=contact line (runOverLog 1). A friendly, alive soldier
+// within 0.5 m of the hull box of a bot-driven vehicle moving faster than 2 m/s: the vehicle, its
+// speed, where the soldier is (front, side, rear), whether the soldier brake holds the vehicle and
+// its limit, the soldier's pose, the move status (above 7 = reverse), whether the vehicle steers
+// around a soldier (its collided object is a soldier: 1 this one, 2 another), whether the vehicle is
+// the victim bot's enter or repair target, and the victim's speed. At most one line per bot and
+// soldier per 5 s.
+void contactCheck(Bot* bot, Information* info, float speed, float soldierLimit, double now,
+                  openbf2runover::EventState* state, openbf2runover::TemplateStats* vehicleStats)
+{
+    IPIPhysical* const ownPhysical = info->getPhysical();
+    if (!ownPhysical || !state)
+        return;
+    float halfWidth;
+    float halfLength;
+    hullHalfExtents(ownPhysical, halfWidth, halfLength);
+    const Vec3 facing = info->getFaceing();
+    float fx = facing.x;
+    float fz = facing.z;
+    const float facingLength = std::sqrt(fx * fx + fz * fz);
+    if (!(facingLength > 1e-05f))
+        return;
+    fx /= facingLength;
+    fz /= facingLength;
+    const Vec3& position = info->getPosition();
+    const int side = bot->getSide();
+    const unsigned int ownPrimary = info->isPrimary() ? bot->getCurrentEquipment() : info->getPrimaryObject(side);
+    const unsigned int collided = static_cast<BotMain*>(bot)->getCollidedObject();
+    const std::vector<unsigned int>& obstacles = bot->getBotNavigation()->getObstacles();
+    for (unsigned int i = 0; i < obstacles.size(); ++i)
+    {
+        Information* const other = lookupInformation(obstacles[i]);
+        if (other == 0 || other == info || !other->isOfType(ITSoldier) || other->getSide() != info->getSide())
+            continue;
+        IPIPhysical* const otherPhysical = other->getPhysical();
+        if (otherPhysical == 0 || !(otherPhysical->getHealth() > 0.0f))
+            continue;
+        const Vec3& otherPosition = other->getPosition();
+        const float dx = otherPosition.x - position.x;
+        const float dz = otherPosition.z - position.z;
+        const float along = fx * dx + fz * dz;
+        const float lateral = fz * dx - fx * dz;
+        float outAlong = std::fabs(along) - halfLength;
+        float outLateral = std::fabs(lateral) - halfWidth;
+        if (0.0f > outAlong)
+            outAlong = 0.0f;
+        if (0.0f > outLateral)
+            outLateral = 0.0f;
+        const float gap = std::sqrt(outAlong * outAlong + outLateral * outLateral) - otherPhysical->getSmallestRadius();
+        if (!(0.5f > gap))
+            continue;
+        if (state->lastContact == obstacles[i] && now - state->lastContactTime < 5.0)
+            continue;
+        state->lastContact = obstacles[i];
+        state->lastContactTime = now;
+        ++openbf2runover::stats().contacts[openbf2runover::sideIndex(side)];
+        if (vehicleStats)
+            ++vehicleStats->contacts;
+        if (openbf2runover::Leg* const leg = openbf2runover::leg(bot->getBotId()))
+            ++leg->contacts;
+        int steering = 0;
+        if (collided != 0xFFFFFFFFu)
+        {
+            if (collided == obstacles[i])
+                steering = 1;
+            else if (Information* const collidedInfo = lookupInformation(collided))
+                steering = collidedInfo->isOfType(ITSoldier) ? 2 : 0;
+        }
+        int victimTarget = 0;
+        if (Bot* const victimBot = IBotManager::instance->getBotFromPlayerId(other->getPlayerId()))
+        {
+            const unsigned int targets[3] = { victimBot->getChangeTarget(), victimBot->getRepairTarget(),
+                                              victimBot->getWantedRepairTarget() };
+            for (unsigned int k = 0; k < 3 && !victimTarget; ++k)
+            {
+                Information* const targetInfo = lookupInformation(targets[k]);
+                if (!targetInfo)
+                    continue;
+                const unsigned int targetPrimary = targetInfo->isPrimary() ? targets[k] : targetInfo->getPrimaryObject(side);
+                if (targetPrimary == ownPrimary)
+                    victimTarget = static_cast<int>(k) + 1;   // 1 enter, 2 repair, 3 wanted repair
+            }
+        }
+        float victimSpeed = 0.0f;
+        if (IPIMobile* const otherMobile = other->getMobile())
+            victimSpeed = otherMobile->getSpeedMagnitude();
+        const char* where = "side";   // front / rear: the leading / trailing end of the travel
+        if (outAlong > 0.0f && along > 0.0f)
+            where = (speed < 0.0f) ? "rear" : "front";
+        else if (outAlong > 0.0f)
+            where = (speed < 0.0f) ? "front" : "rear";
+        int pose = 0;
+        if (other->getAIObject())
+            pose = static_cast<int>(other->getSoldierPose());
+        std::string victim("-");
+        IAIPlayer* const player =
+            static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getPlayerFromId(other->getPlayerId());
+        if (player)
+            victim = player->getName();
+        char details[320];
+        std::snprintf(details, sizeof(details),
+                      "veh=%s speed=%.1f where=%s gap=%.2f braking=%d limit=%.1f pose=%d moveStatus=%d steering=%d "
+                      "victimTarget=%d victimSpeed=%.1f victim=%s pos=%.0f,%.0f,%.0f",
+                      info->getName().c_str(), speed, where, gap, (soldierLimit < 9999.0f) ? 1 : 0,
+                      (soldierLimit < 9999.0f) ? soldierLimit : -1.0f, pose,
+                      static_cast<BotMain*>(bot)->getMoveToStatus(), steering, victimTarget, victimSpeed,
+                      victim.c_str(), position.x, position.y, position.z);
+        openbf2runover::event("contact", now, side, bot->getPlayer()->getName(), bot->getBotId(),
+                          bot->getPlayer()->getId(), details, 1);
+    }
 }
 
 } // namespace
@@ -127,6 +472,8 @@ void CommonControls::updateSpaceWithObstacles(Bot* bot, const Vec3& origin, cons
 // or, inside the avoid circle, the angle to the side's perpendicular (`tangentAngle` -666), and
 // `obstacle`. Returns whether an obstacle was chosen; when the desired direction already leads
 // away from it both handles are cleared and false is returned.
+// [CHOSEN, not recovered] With openbf2.sv.ai.bot.vehicleSoldierSteer friendly soldiers are candidates
+// too (steerAroundSoldier above).
 bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* physical, const Vec2& forward,
                                      float& dotForward, float& angleToObstacle, bool& outOfOurWay,
                                      const Vec2& velocity, const Vec2& direction, float speed, bool& passing,
@@ -284,7 +631,9 @@ bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* p
         if (info == other || other == 0)
             continue;
         IPIPhysical* const otherPhysical = other->getPhysical();
-        if (otherPhysical == 0 || other->isOfType(ITSoldier))
+        // [CHOSEN, not recovered] vehicleSoldierSteer keeps a friendly soldier (vanilla: every soldier
+        // is skipped).
+        if (otherPhysical == 0 || (other->isOfType(ITSoldier) && !steerAroundSoldier(bot, info, other)))
             continue;
         const float combinedRadius = otherPhysical->getRadius() + radius;
         const Vec3& ownPosition = info->getPosition();
@@ -344,6 +693,12 @@ bool CommonControls::checkCollisions(Bot* bot, Information* info, IPIPhysical* p
     Information* const target = lookupInformation(best);
     if (target == 0)
         return best != 0xFFFFFFFFu;
+    if (target->isOfType(ITSoldier))
+    {
+        const unsigned int team = openbf2runover::sideIndex(bot->getSide());
+        ++openbf2runover::stats().steerSoldier[team];
+        ++openbf2runover::templateStats(team)[info->getName()].steerSoldier;
+    }
     IPIPhysical* const targetPhysical = target->getPhysical();
     IPIMobile* const targetMobile = target->getMobile();
     if (targetMobile)
@@ -467,6 +822,8 @@ std::asin
 // when the relative speed is above 10 m/s, which also rates -20 and sets `stop` while the bot has
 // no move-to status. The lowest rating is returned and its handle stored as the bot's slow-down
 // target; a same-side object within 5 m (or a soldier ahead) is honked at when we carry a driver.
+// [CHOSEN, not recovered] With openbf2.sv.ai.bot.vehicleSoldierBrake the result is also capped by the
+// friendly soldier speed limit (friendlySoldierSpeedLimit above), at any speed.
 float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& velocity, float speed,
                                     const Vec3& position, bool& stop)
 {
@@ -477,8 +834,196 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
     static float maxDist = 8.0f;   // .data 0x4BCB90
 
     stop = false;
+    // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.vehicleSoldierBrake (0 = vanilla). It is
+    // checked before vanilla's 2 m/s return, so it also covers starting off and reversing; below that
+    // speed vanilla never horns, so the soldier brake horns at the nearest friendly soldier itself.
+    float soldierLimit = 9999.0f;
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    openbf2runover::report(now);
+    const int side = bot->getSide();
+    const unsigned int team = openbf2runover::sideIndex(side);
+    openbf2runover::EventState* const state = openbf2runover::eventState(bot->getBotId());
+    // The time since the previous call (at most 0.5 s) for the brakeSec / stopSec / steerSec counters.
+    double step = 0.0;
+    if (state)
+    {
+        step = now - state->lastSlowDown;
+        if (step > 0.5 || 0.0 > step)
+            step = 0.0;
+        state->lastSlowDown = now;
+    }
+    openbf2runover::TemplateStats* vehicleStats = 0;
+    if (openbf2runover::settings())
+    {
+        vehicleStats = &openbf2runover::templateStats(team)[info->getName()];
+        vehicleStats->driveSec += step;
+        const unsigned int collided = static_cast<BotMain*>(bot)->getCollidedObject();
+        Information* const collidedInfo = (collided != 0xFFFFFFFFu) ? lookupInformation(collided) : 0;
+        const bool steeringSoldier = collidedInfo && collidedInfo->isOfType(ITSoldier);
+        if (steeringSoldier)
+        {
+            vehicleStats->steerSec += step;
+            openbf2runover::stats().steerSec[team] += step;
+        }
+        // R1 drive leg: a new leg when the bot is in another vehicle than its open leg.
+        openbf2runover::sweepLegs(now);
+        if (openbf2runover::Leg* const leg = openbf2runover::leg(bot->getBotId()))
+        {
+            const unsigned int vehicle = info->isPrimary() ? bot->getCurrentEquipment() : info->getPrimaryObject(side);
+            const Vec3& legPosition = info->getPosition();
+            if (leg->vehicle != vehicle)
+            {
+                if (leg->vehicle != 0xFFFFFFFFu)
+                    openbf2runover::closeLeg(bot->getBotId(), "switch");
+                leg->vehicle = vehicle;
+                leg->vehicleName = info->getName();
+                leg->botName = bot->getPlayer()->getName();
+                leg->side = side;
+                leg->playerId = bot->getPlayer()->getId();
+                leg->start = now;
+                leg->startPos[0] = leg->lastPos[0] = legPosition.x;
+                leg->startPos[1] = leg->lastPos[1] = legPosition.y;
+                leg->startPos[2] = leg->lastPos[2] = legPosition.z;
+                leg->dist = leg->brakeSec = leg->stopSec = leg->steerSec = leg->otherSec = leg->sweepSec = 0.0;
+                leg->contacts = 0;
+            }
+            else
+            {
+                const float dx = legPosition.x - leg->lastPos[0];
+                const float dy = legPosition.y - leg->lastPos[1];
+                const float dz = legPosition.z - leg->lastPos[2];
+                leg->dist += std::sqrt(dx * dx + dy * dy + dz * dz);
+                leg->lastPos[0] = legPosition.x;
+                leg->lastPos[1] = legPosition.y;
+                leg->lastPos[2] = legPosition.z;
+                if (steeringSoldier)
+                    leg->steerSec += step;
+            }
+            leg->last = now;
+            leg->lastEv = openbf2runover::evTime(now);
+            if (leg->start == now)
+                leg->startEv = leg->lastEv;
+        }
+    }
+    if (openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierBrake, side, 0.0f) > 0.0f)
+    {
+        Information* nearestSoldier = 0;
+        float nearestGap = 99999.0f;
+        soldierLimit = friendlySoldierSpeedLimit(bot, info, velocity, speed, position, nearestSoldier, nearestGap);
+        const bool limited = soldierLimit < 9999.0f;
+        const bool stopped = limited && !(soldierLimit > 0.0f);
+        if (limited)
+        {
+            ++openbf2runover::stats().brakeLimited[team];
+            if (stopped)
+                ++openbf2runover::stats().brakeStopped[team];
+        }
+        if (limited && vehicleStats)
+        {
+            vehicleStats->brakeSec += step;
+            if (stopped)
+                vehicleStats->stopSec += step;
+            if (openbf2runover::Leg* const leg = openbf2runover::leg(bot->getBotId()))
+            {
+                if (stopped)
+                    leg->stopSec += step;
+                else
+                    leg->brakeSec += step;
+            }
+        }
+        if (state)
+        {
+            if (limited)
+            {
+                state->lastBrakeTime = now;
+                openbf2runover::stats().brakeSec[team] += step;
+                if (stopped)
+                    openbf2runover::stats().stopSec[team] += step;
+            }
+            // Event lines (runOverLog 2) when a brake episode starts, reaches 0 and ends.
+            if ((limited != state->braking || (stopped && !state->stopped)) && openbf2runover::logLevel() >= 2)
+            {
+                std::string victim("-");
+                if (nearestSoldier)
+                {
+                    IAIPlayer* const player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
+                                                  ->getPlayerFromId(nearestSoldier->getPlayerId());
+                    if (player)
+                        victim = player->getName();
+                }
+                const Vec3 ownPosition = info->getPosition();
+                char details[256];
+                if (!limited)
+                    std::snprintf(details, sizeof(details), "speed=%.1f dur=%.1f pos=%.0f,%.0f,%.0f", speed,
+                                  now - state->brakeStart, ownPosition.x, ownPosition.y, ownPosition.z);
+                else
+                    std::snprintf(details, sizeof(details),
+                                  "speed=%.1f limit=%.1f gap=%.1f victim=%s pos=%.0f,%.0f,%.0f", speed, soldierLimit,
+                                  nearestGap, victim.c_str(), ownPosition.x, ownPosition.y, ownPosition.z);
+                const char* const ev = !limited ? "brakeEnd" : (stopped && !state->stopped ? "stop" : "brake");
+                openbf2runover::event(ev, now, side, bot->getPlayer()->getName(), bot->getBotId(),
+                          bot->getPlayer()->getId(), details);
+            }
+            if (limited && !state->braking)
+                state->brakeStart = now;
+            state->braking = limited;
+            state->stopped = stopped;
+        }
+        if (2.0f >= speed && nearestSoldier && info->getUnit()->isOccupied())
+        {
+            ++openbf2runover::stats().brakeHorns[team];
+            bot->getCommunicationAgent()->honkHorn(nearestSoldier);
+        }
+    }
+    // [CHOSEN, not recovered] vehicleSoldierSweep: the yaw rate from the facing change since the previous
+    // call; a soldier in the predicted hull box stops the vehicle (limit 0).
+    const float sweep = openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleSoldierSweep, side, 0.0f);
+    {
+        const Vec3 facing = info->getFaceing();
+        const float facingLength = std::sqrt(facing.x * facing.x + facing.z * facing.z);
+        float yawRate = 0.0f;
+        if (state && facingLength > 1e-05f)
+        {
+            const float fx = facing.x / facingLength;
+            const float fz = facing.z / facingLength;
+            if (step > 0.0 && (state->lastFacingX != 0.0f || state->lastFacingZ != 0.0f))
+            {
+                const float crossY = state->lastFacingX * fz - state->lastFacingZ * fx;
+                const float dotXZ = state->lastFacingX * fx + state->lastFacingZ * fz;
+                yawRate = std::atan2(crossY, dotXZ) / static_cast<float>(step);
+            }
+            state->lastFacingX = fx;
+            state->lastFacingZ = fz;
+        }
+        if (sweep > 0.0f)
+        {
+            if (Information* const swept = sweepSoldier(bot, info, sweep, yawRate))
+            {
+                soldierLimit = 0.0f;
+                ++openbf2runover::stats().sweepStops[team];
+                if (openbf2runover::Leg* const leg = openbf2runover::leg(bot->getBotId()))
+                    leg->sweepSec += step;
+                if (info->getUnit()->isOccupied() && 2.0f >= std::fabs(speed))
+                    bot->getCommunicationAgent()->honkHorn(swept);
+                if (state && openbf2runover::logLevel() >= 2 && now - state->lastSweepLog >= 2.0)
+                {
+                    state->lastSweepLog = now;
+                    const Vec3 ownPosition = info->getPosition();
+                    char details[192];
+                    std::snprintf(details, sizeof(details), "veh=%s speed=%.1f yawRate=%.2f pos=%.0f,%.0f,%.0f",
+                                  info->getName().c_str(), speed, yawRate, ownPosition.x, ownPosition.y,
+                                  ownPosition.z);
+                    openbf2runover::event("sweep", now, side, bot->getPlayer()->getName(), bot->getBotId(),
+                                          bot->getPlayer()->getId(), details);
+                }
+            }
+        }
+    }
+    // ev=contact (runOverLog 1): also with every effect off, so a vanilla team can be measured.
+    if (std::fabs(speed) > 2.0f && openbf2runover::logLevel() >= 1)
+        contactCheck(bot, info, speed, soldierLimit, now, state, vehicleStats);
     if (2.0f >= speed)
-        return 9999.0f;
+        return soldierLimit;
     BotNavigation* const navigation = bot->getBotNavigation();
     const std::vector<unsigned int>& obstacles = navigation->getObstacles();
     const Vec3 facing = info->getFaceing();
@@ -688,7 +1233,15 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
     if (honkTarget && info->getUnit()->isOccupied())
         bot->getCommunicationAgent()->honkHorn(honkTarget);
     static_cast<BotMain*>(bot)->setSlowDownToTarget(lowestHandle);
-    return lowest;
+    // [CHOSEN, not recovered] Personal mod: R1 otherSec, the leg time vanilla's slow-down sets the limit.
+    if (lowest < 9999.0f && !(lowest > soldierLimit) && openbf2runover::settings())
+    {
+        if (openbf2runover::Leg* const leg = openbf2runover::leg(bot->getBotId()))
+            if (leg->vehicle != 0xFFFFFFFFu)
+                leg->otherSec += step;
+    }
+    // [CHOSEN, not recovered] Personal mod: the soldier brake limit (9999 = vanilla).
+    return (lowest > soldierLimit) ? soldierLimit : lowest;
 }
 
 } // namespace ai

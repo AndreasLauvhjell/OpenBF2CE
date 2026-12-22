@@ -27,6 +27,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"          // IAIPlayer::getIsAIPlayer
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"   // getPlayerFromId
 #include "../../../AIInterface/Module/BFConsole.h"   // IBFModuleCourier, AIRadioMessageSettings
+#include "../AIUtils/OpenBF2AiRunOver.h"
 
 namespace dice {
 namespace hfe {
@@ -295,7 +296,11 @@ void CommunicationAgent::honkHorn(Information* target)
                                   ->getPlayerFromId(target->getPlayerId());
     if (!player)
         return;
-    const float interval = player->getIsAIPlayer() ? 20.0f : 5.0f;
+    // [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.vehicleHornInterval replaces the 20 s
+    // towards AI players (vanilla 20); the 5 s towards humans is kept.
+    const float interval = player->getIsAIPlayer()
+        ? openbf2runover::value(OpenBF2AiRunOverSettings::kVehicleHornInterval, m_bot->getSide(), 20.0f)
+        : 5.0f;
 #if DEDICATED && !defined(_MSC_VER)
     if (decision_arithmetic::elapsedLess(now, m_lastHornHonkTime, interval))
 #else
@@ -316,6 +321,13 @@ void CommunicationAgent::honkHorn(Information* target)
         return;
     const double time = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     horned->getCommunicationAgent()->m_double96 = time;
+    // [CHOSEN, not recovered] Personal mod: remember who honked, for openbf2.sv.ai.bot.hornDodgeTime
+    // (BBAvoid). Without that switch nothing reads the record.
+    if (openbf2runover::HornRecord* const record = openbf2runover::hornRecord(horned->getBotId()))
+    {
+        record->equipment = m_bot->getCurrentEquipment();
+        record->time = time;
+    }
 }
 
 // ELF 0x1C4A50: `0.0 > now - m_lastSentTime[type]`.

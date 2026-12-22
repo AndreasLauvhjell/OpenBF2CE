@@ -18,9 +18,11 @@
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIPhysical.h"
+#include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/OpenBF2AiRunOver.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../Main/AIDllFrontier.h"
@@ -30,10 +32,12 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../../Game/Objects/IPlayer.h"
+#include "../../../../Math/LocalBoundingBox.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 namespace dice {
@@ -67,6 +71,95 @@ Vec3 sphereCentre(Information* information, IPIPhysical* physical)
 inline float dot(const Vec3& a, const Vec3& b)
 {
     return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// [CHOSEN, not recovered] Personal mod: one [AI runover] event line for an avoid effect the
+// openbf2.sv.ai.bot.* switches added: the vehicle's template name, distance (centre to centre), the
+// vehicle's speed, the relative speed and the bot's position.
+void runOverAvoidEvent(const char* ev, Bot* bot, Information* self, Information* obstacle, const Vec3& toObstacle,
+                       const Vec3& obstacleSpeed, const Vec3& relativeSpeed, const char* extra)
+{
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    const Vec3& position = self->getPosition();
+    char details[320];
+    std::snprintf(details, sizeof(details),
+                  "veh=%s dist=%.1f vehSpeed=%.1f relSpeed=%.1f %spos=%.0f,%.0f,%.0f", obstacle->getName().c_str(),
+                  std::sqrt(dot(toObstacle, toObstacle)), std::sqrt(dot(obstacleSpeed, obstacleSpeed)),
+                  std::sqrt(dot(relativeSpeed, relativeSpeed)), extra, position.x, position.y, position.z);
+    openbf2runover::event(ev, now, bot->getSide(), bot->getPlayer()->getName(), bot->getBotId(),
+                          bot->getPlayer()->getId(), details);
+}
+
+
+// [CHOSEN, not recovered] Personal mod: the soldier's position in the frame of a vehicle's hull box
+// (XZ): `along` its facing and `lateral` across it, from the vehicle's position, plus the box's half
+// length and half width (LocalBoundingBox size halved). False when the facing has no XZ length.
+bool hullFrame(Information* vehicle, IPIPhysical* vehiclePhysical, const Vec3& point, float& along, float& lateral,
+               float& halfLength, float& halfWidth, float& fx, float& fz)
+{
+    const Vec3 facing = vehicle->getFaceing();
+    const float length = std::sqrt(facing.x * facing.x + facing.z * facing.z);
+    if (!(length > 1e-05f))
+        return false;
+    fx = facing.x / length;
+    fz = facing.z / length;
+    const Vec3& origin = vehicle->getPosition();
+    const float dx = point.x - origin.x;
+    const float dz = point.z - origin.z;
+    along = fx * dx + fz * dz;
+    lateral = fz * dx - fx * dz;
+    LocalBoundingBox* const box = const_cast<LocalBoundingBox*>(vehiclePhysical->getLocalBoundingBox());
+    const Vec3& size = box->getSize();
+    halfWidth = size.x * 0.5f;
+    halfLength = size.z * 0.5f;
+    return true;
+}
+
+// [CHOSEN, not recovered] Personal mod: openbf2.sv.ai.bot.avoidHullBox. Whether the soldier at `self`
+// enters the vehicle's hull box grown by 1 m within `lookAhead` seconds, with `relativeSpeed` the
+// vehicle's velocity minus the soldier's (XZ slab test in the hull frame). `time` receives the entry
+// time (0 when already inside).
+bool hullBoxPredicted(Information* vehicle, IPIPhysical* vehiclePhysical, const Vec3& self,
+                      const Vec3& relativeSpeed, float lookAhead, float& time)
+{
+    float along, lateral, halfLength, halfWidth, fx, fz;
+    if (!hullFrame(vehicle, vehiclePhysical, self, along, lateral, halfLength, halfWidth, fx, fz))
+        return false;
+    const float a = halfLength + 1.0f;
+    const float b = halfWidth + 1.0f;
+    // The soldier moves against the vehicle with -relativeSpeed.
+    const float va = -(fx * relativeSpeed.x + fz * relativeSpeed.z);
+    const float vl = -(fz * relativeSpeed.x - fx * relativeSpeed.z);
+    float enter = 0.0f;
+    float leave = lookAhead;
+    const float position[2] = { along, lateral };
+    const float velocity[2] = { va, vl };
+    const float extent[2] = { a, b };
+    for (int k = 0; k < 2; ++k)
+    {
+        if (std::fabs(velocity[k]) < 1e-05f)
+        {
+            if (std::fabs(position[k]) > extent[k])
+                return false;
+            continue;
+        }
+        float t0 = (-extent[k] - position[k]) / velocity[k];
+        float t1 = (extent[k] - position[k]) / velocity[k];
+        if (t0 > t1)
+        {
+            const float swap = t0;
+            t0 = t1;
+            t1 = swap;
+        }
+        if (t0 > enter)
+            enter = t0;
+        if (leave > t1)
+            leave = t1;
+        if (enter > leave)
+            return false;
+    }
+    time = enter;
+    return true;
 }
 
 } // namespace
@@ -166,7 +259,37 @@ float BBAvoid::calculateUrgency(Bot* bot, bool update, float modifier)
         return 0.0f;
     }
 
+    // [CHOSEN, not recovered] Personal mod: the openbf2.sv.ai.bot.avoid* and hornDodgeTime switches
+    // (AIUtils/OpenBF2AiRunOver.h). Their defaults (2, 3, 0, 0, 0) keep the shipped gates below.
+    const int ownSide = bot->getSide();
+    const float minVehicleSpeed =
+        openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidMinVehicleSpeed, ownSide, 2.0f);
+    const float minRelSpeedSwitch = openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidMinRelSpeed, ownSide, 3.0f);
+    const float lookAheadSwitch = openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidLookAhead, ownSide, 0.0f);
+    const bool drivenTargets =
+        openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidDrivenTargets, ownSide, 0.0f) > 0.0f;
+    const float hornDodgeTime = openbf2runover::value(OpenBF2AiRunOverSettings::kHornDodgeTime, ownSide, 0.0f);
+    const bool insideRadius =
+        openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidInsideRadius, ownSide, 0.0f) > 0.0f;
+    const bool hullBox = openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidHullBox, ownSide, 0.0f) > 0.0f;
+    const float keepClear = openbf2runover::value(OpenBF2AiRunOverSettings::kAvoidKeepClear, ownSide, 0.0f);
+    // The vehicle that honked at this bot within hornDodgeTime, as a primary handle of the bot's side.
+    unsigned int hornPrimary = 0xFFFFFFFFu;
+    if (hornDodgeTime > 0.0f)
+    {
+        const openbf2runover::HornRecord* const record = openbf2runover::hornRecord(bot->getBotId());
+        const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+        if (record && record->equipment != 0xFFFFFFFFu && now - record->time < hornDodgeTime)
+        {
+            Information* const honker = informationManager->getInformation(record->equipment);
+            if (honker)
+                hornPrimary = honker->isPrimary() ? record->equipment : honker->getPrimaryObject(ownSide);
+        }
+    }
+
     float lookAhead = mobile->getAvoidCollisionLookAhead();
+    if (lookAheadSwitch > 0.0f)
+        lookAhead = lookAheadSwitch;   // [CHOSEN, not recovered] avoidLookAhead
     if (self->getAIObject())
     {
         if (self->getSoldierPose() == SPLying)
@@ -206,9 +329,19 @@ float BBAvoid::calculateUrgency(Bot* bot, bool update, float modifier)
         if (!obstacle->isPrimary())
             obstaclePrimary = obstacle->getPrimaryObject(bot->getSide());
         IPIPhysical* const obstaclePhysical = obstacle->getPhysical();
-        if (!obstaclePhysical || selfPrimary == obstaclePrimary || handle == repairTarget || handle == changeTarget
-            || handle == bot->getWantedRepairTarget() || obstacle->isOfType(ITSoldier))
+        bool drivenTarget = false;   // [CHOSEN, not recovered] kept only by avoidDrivenTargets
+        if (!obstaclePhysical || selfPrimary == obstaclePrimary || obstacle->isOfType(ITSoldier))
             continue;
+        if (handle == repairTarget || handle == changeTarget || handle == bot->getWantedRepairTarget())
+        {
+            // [CHOSEN, not recovered] avoidDrivenTargets: an occupied enter/repair target stays a
+            // threat (vanilla skips it always).
+            IPIUnit* const unit = drivenTargets ? obstacle->getUnit() : 0;
+            if (!unit || !unit->isOccupied())
+                continue;
+            ++openbf2runover::stats().drivenTargets[openbf2runover::sideIndex(ownSide)];
+            drivenTarget = true;
+        }
 
         // 0x1FC5DB: obstacle sphere centre minus own centre.
         const Vec3 obstacleCentre = sphereCentre(obstacle, obstaclePhysical);
@@ -248,7 +381,37 @@ float BBAvoid::calculateUrgency(Bot* bot, bool update, float modifier)
                     flee = true;
             }
         }
-        if (isSoldier && !flee && 4.0f > dot(obstacleSpeed, obstacleSpeed))
+        // [CHOSEN, not recovered] hornDodgeTime: the vehicle that honked at this bot is sidestepped
+        // for that many seconds, whatever its speed: urgency 100 (the flee value), a non-zero point so
+        // the pattern takes its sideways branch, and the dodge time as the plan's time limit.
+        if (isSoldier && !flee && hornPrimary != 0xFFFFFFFFu && hornPrimary == obstaclePrimary)
+        {
+            const float dodge = 100.0f;
+            total += dodge;
+            if (dodge > maxUrgency)
+            {
+                maxUrgency = dodge;
+                targets[bot->getBotId()] = handle;
+                Vec3 sidePoint = toObstacle;
+                if (0.0f == sidePoint.x && 0.0f == sidePoint.z)
+                    sidePoint.x = 1.0f;
+                pattern->init(bot, sidePoint, handle, relativeSpeed, hornDodgeTime);
+                ++openbf2runover::stats().hornDodges[openbf2runover::sideIndex(ownSide)];
+                openbf2runover::EventState* const state = openbf2runover::eventState(bot->getBotId());
+                const openbf2runover::HornRecord* const record = openbf2runover::hornRecord(bot->getBotId());
+                if (state && record && state->lastDodgeHorn != record->time && openbf2runover::logLevel() >= 2)
+                {
+                    state->lastDodgeHorn = record->time;
+                    char extra[48];
+                    std::snprintf(extra, sizeof(extra), "dodge=%.1f ", hornDodgeTime);
+                    runOverAvoidEvent("hornDodge", bot, self, obstacle, toObstacle, obstacleSpeed, relativeSpeed, extra);
+                }
+            }
+            continue;
+        }
+        // avoidMinVehicleSpeed (vanilla 2: `4.0f > |v|^2`).
+        const bool vanillaSpeedGate = 4.0f > dot(obstacleSpeed, obstacleSpeed);
+        if (isSoldier && !flee && minVehicleSpeed * minVehicleSpeed > dot(obstacleSpeed, obstacleSpeed))
             continue;
 
         const float distance = std::sqrt(dot(toObstacle, toObstacle));      // -0x268
@@ -277,15 +440,100 @@ float BBAvoid::calculateUrgency(Bot* bot, bool update, float modifier)
             continue;
         }
 
+        // [CHOSEN, not recovered] avoidKeepClear: within keepClear metres of a friendly moving vehicle's
+        // hull box (it passed the speed gate above) the bot steps away from it for 1 s: urgency 100 and a
+        // non-zero point, so the pattern flees sideways of the vehicle's motion, away from it.
+        if (keepClear > 0.0f && isSoldier && obstacle->getSide() == self->getSide())
+        {
+            float along, lateral, halfLength, halfWidth, fx, fz;
+            if (hullFrame(obstacle, obstaclePhysical, self->getPosition(), along, lateral, halfLength, halfWidth, fx,
+                          fz)
+                && halfLength + keepClear > std::fabs(along) && halfWidth + keepClear > std::fabs(lateral))
+            {
+                const float dodge = 100.0f;
+                total += dodge;
+                if (dodge > maxUrgency)
+                {
+                    maxUrgency = dodge;
+                    targets[bot->getBotId()] = handle;
+                    Vec3 sidePoint = toObstacle;
+                    if (0.0f == sidePoint.x && 0.0f == sidePoint.z)
+                        sidePoint.x = 1.0f;
+                    pattern->init(bot, sidePoint, handle, relativeSpeed, 1.0f);
+                    ++openbf2runover::stats().keepClears[openbf2runover::sideIndex(ownSide)];
+                    openbf2runover::EventState* const state = openbf2runover::eventState(bot->getBotId());
+                    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+                    if (state && now - state->lastKeepClear >= 2.0 && openbf2runover::logLevel() >= 2)
+                    {
+                        state->lastKeepClear = now;
+                        char extra[64];
+                        std::snprintf(extra, sizeof(extra), "along=%.1f lateral=%.1f ", along, lateral);
+                        runOverAvoidEvent("keepClear", bot, self, obstacle, toObstacle, obstacleSpeed, relativeSpeed,
+                                          extra);
+                    }
+                }
+                continue;
+            }
+        }
+
+        // [CHOSEN, not recovered] avoidInsideRadius: collisionPredicted answers 0 once the bot is inside
+        // the (tweaked) radius, so a vehicle that already reached the bot is never avoided. With the
+        // switch, a bot inside the vehicle's full collision radius (both smallest radii) whose vehicle
+        // moves (it passed the speed gate above) sidesteps it like a horn dodge, for 1.5 s.
+        if (insideRadius && isSoldier && radius + smallestRadius > distance)
+        {
+            const float dodge = 100.0f;
+            total += dodge;
+            if (dodge > maxUrgency)
+            {
+                maxUrgency = dodge;
+                targets[bot->getBotId()] = handle;
+                Vec3 sidePoint = toObstacle;
+                if (0.0f == sidePoint.x && 0.0f == sidePoint.z)
+                    sidePoint.x = 1.0f;
+                pattern->init(bot, sidePoint, handle, relativeSpeed, 1.5f);
+                ++openbf2runover::stats().insideDodges[openbf2runover::sideIndex(ownSide)];
+                openbf2runover::EventState* const state = openbf2runover::eventState(bot->getBotId());
+                const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+                if (state && now - state->lastInsideDodge >= 2.0 && openbf2runover::logLevel() >= 2)
+                {
+                    state->lastInsideDodge = now;
+                    runOverAvoidEvent("insideDodge", bot, self, obstacle, toObstacle, obstacleSpeed, relativeSpeed, "");
+                }
+            }
+            continue;
+        }
+
         float timeToCollision = 0.0f;   // -0x1EC; [CHOSEN] initialised, the image leaves it to collisionPredicted
-        const float predicted = collisionPredicted(toObstacle, relativeSpeed, predictMode, lookAhead, radii,
-                                                   collisionPoint, timeToCollision);
+        float predicted = collisionPredicted(toObstacle, relativeSpeed, predictMode, lookAhead, radii,
+                                             collisionPoint, timeToCollision);
+        // [CHOSEN, not recovered] avoidHullBox: the hull box + 1 m also predicts a collision; the point is
+        // the vehicle's offset at the entry time, as collisionPredicted gives it.
+        if (!(predicted > 0.0f) && hullBox && isSoldier)
+        {
+            float boxTime = 0.0f;
+            if (hullBoxPredicted(obstacle, obstaclePhysical, self->getPosition(), relativeSpeed, lookAhead, boxTime))
+            {
+                predicted = 1.0f;
+                timeToCollision = boxTime;
+                collisionPoint.x = relativeSpeed.x * boxTime + toObstacle.x;
+                collisionPoint.y = relativeSpeed.y * boxTime + toObstacle.y;
+                collisionPoint.z = relativeSpeed.z * boxTime + toObstacle.z;
+                if (0.0f == collisionPoint.x && 0.0f == collisionPoint.z)
+                    collisionPoint.x = 1.0f;
+                ++openbf2runover::stats().hullBoxPredicts[openbf2runover::sideIndex(ownSide)];
+            }
+        }
         if (!(predicted > 0.0f))
             continue;
         // 0x1FCB3C: the image squares 3.0f at run time (flds 3; fmul %st(0), %st).
-        const float minRelativeSpeed = 3.0f;
+        // [CHOSEN, not recovered] avoidMinRelSpeed replaces the 3.0f (vanilla default 3).
+        const float minRelativeSpeed = minRelSpeedSwitch;
         if (relativeSpeedSq < minRelativeSpeed * minRelativeSpeed)
             continue;
+        const bool gateBypass = vanillaSpeedGate || relativeSpeedSq < 3.0f * 3.0f;
+        if (gateBypass)
+            ++openbf2runover::stats().gateBypass[openbf2runover::sideIndex(ownSide)];
         float divisor;
         if (1.1920929e-07f > timeToCollision)                           // rodata 0x49CC7C (FLT_EPSILON)
             divisor = 1.0f;
@@ -299,6 +547,22 @@ float BBAvoid::calculateUrgency(Bot* bot, bool update, float modifier)
             maxUrgency = value;
             targets[bot->getBotId()] = handle;
             pattern->init(bot, collisionPoint, handle, relativeSpeed, timeToCollision);
+            // [CHOSEN, not recovered] Event lines when a switch-added threat is the bot's chosen one:
+            // once per target, again after 2 s.
+            if ((gateBypass || drivenTarget) && openbf2runover::logLevel() >= 2)
+            {
+                openbf2runover::EventState* const state = openbf2runover::eventState(bot->getBotId());
+                const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+                if (state && (state->lastBypass != handle || now - state->lastBypassTime >= 2.0))
+                {
+                    state->lastBypass = handle;
+                    state->lastBypassTime = now;
+                    char extra[48];
+                    std::snprintf(extra, sizeof(extra), "ttc=%.2f ", timeToCollision);
+                    runOverAvoidEvent(drivenTarget ? "drivenTarget" : "gateBypass", bot, self, obstacle, toObstacle,
+                                      obstacleSpeed, relativeSpeed, extra);
+                }
+            }
         }
     }
 
