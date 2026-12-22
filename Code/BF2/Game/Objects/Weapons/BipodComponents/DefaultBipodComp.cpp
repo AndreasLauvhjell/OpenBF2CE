@@ -208,7 +208,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false, false };
+                                                   true, 0.2f, false, false, false, true };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -221,7 +221,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 64;
+const int kSettingCount = 65;
 
 void packSettings(std::vector<float>& out)
 {
@@ -243,7 +243,8 @@ void packSettings(std::vector<float>& out)
         float(s.sillRest), s.sillRestHeight, float(s.netTurn),
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
-        float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts) };
+        float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts),
+        float(s.anchorFoot) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -319,6 +320,7 @@ void unpackSetting(int index, float value)
     case 61: s.turnRedeployStand = on; break;
     case 62: s.turnRedeployCrouch = on; break;
     case 63: s.jumpSprintLifts = on; break;
+    case 64: s.anchorFoot = on; break;
     default: break;
     }
 }
@@ -461,6 +463,8 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_snap(0.0f)
     , m_snapForward(0.0f)
     , m_snapBlend(0.0f)
+    , m_anchorEye(makeVec(0.0f, 0.0f, 0.0f))
+    , m_anchorSet(false)
     , m_clearScale(1.0f)
     , m_pushFirstTick(0)
     , m_pushLastTick(-1000)
@@ -1421,7 +1425,28 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
 {
     m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
     if (isDeployed() && m_bipodTemplate->pivotDistance > 0.0f)
+    {
         m_eyeShift = deployedEyeShift(facingDegrees, camera);
+        // The foot stays on its point: the eased pose camera (crouch, stand, follow) must not carry
+        // it along, so the camera position of the first deployed frame is held (soldier frame).
+        if (g_bipodExperimental.anchorFoot)
+        {
+            const Vec3 here = makeVec(camera.m[12], camera.m[13], camera.m[14]);
+            if (!m_anchorSet)
+            {
+                m_anchorEye = here;
+                m_anchorSet = true;
+            }
+            else
+            {
+                const float limit = 0.15f;
+                m_eyeShift = makeVec(
+                    m_eyeShift.x + clampTo(m_anchorEye.x - here.x, -limit, limit),
+                    m_eyeShift.y + clampTo(m_anchorEye.y - here.y, -limit, limit),
+                    m_eyeShift.z + clampTo(m_anchorEye.z - here.z, -limit, limit));
+            }
+        }
+    }
     else if (!m_deployed && m_releaseLeft > 0.0f && isFresh(WorldPref::getTickCount()))
     {
         // Lifted: ease the last shift out over the same time as the snap eases in.
@@ -1886,6 +1911,7 @@ void DefaultBipodComp::deploy(const BipodSoldierState& state, const Vec3& rest)
     else if (g_bipodExperimental.startLevel)
         m_pitchUp = clampTo(m_bipodTemplate->maxPitchUp, 0.0f, m_pitchArc);
     m_soldierAt = state.position;
+    m_anchorSet = false;
     m_rest = rest;
     m_eyeShift = makeVec(0.0f, 0.0f, 0.0f);
     m_releaseLeft = 0.0f;
@@ -1943,6 +1969,7 @@ void DefaultBipodComp::computeSnap(const BipodSoldierState& state, const Vec3& r
 void DefaultBipodComp::leave(int tick, bool undeploy)
 {
     m_sillRest = false;
+    m_anchorSet = false;
     m_deployed = false;
     m_deploying = false;
     m_leaveTick = tick;

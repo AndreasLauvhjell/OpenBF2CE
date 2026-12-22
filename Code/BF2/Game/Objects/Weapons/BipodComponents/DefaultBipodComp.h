@@ -179,6 +179,8 @@ struct BipodExperimentalSettings
     bool turnRedeployCrouch;// openbf2.sv.bipod.turnRedeployCrouch (0): the same, crouched
     bool jumpSprintLifts;   // openbf2.sv.bipod.jumpSprintLifts (0): 1 = the jump key and the sprint key
                             // lift a deployed bipod; 0 (default) only WASD, prone and the safety ends do
+    bool anchorFoot;        // openbf2.sv.bipod.anchorFoot (1): the foot stays on the point it had at the
+                            // deploy while the eased pose camera moves; 0 = the old shift only
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -359,6 +361,8 @@ private:
     float m_snap;           // snap: eye height change, metres up
     float m_snapForward;    // sill snap: eye movement along the level deploy aim, metres
     float m_snapBlend;      // 0..1, how much of the snap is applied
+    Vec3 m_anchorEye;       // the camera position (soldier frame) of the first deployed frame
+    bool m_anchorSet;       // m_anchorEye holds a value
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
     mutable int m_pushFirstTick;    // turn: first and last tick the view pushed past the yaw arc
     mutable int m_pushLastTick;

@@ -32,6 +32,7 @@ ussni_m82a1            check              0.11            0.04   0.14   0.02
 | `verdict` | `bipod`: legs found. `check`: short legs, look at the model before you use it. |
 
 `--all` also lists moving parts that are no bipod.
+`--tweaks <server archive>` also prints the `pivotDistance` / `pivotHeight` lines of the weapon `.tweak` files in that archive. These are not measured: the tool cannot derive them. The `1p legs` column says whether the legs are open in the first-person zoom pose: `folded` means the first-person model shows no open bipod foot, so no first-person foot can be locked to the support (M249, Type 95, Type 88, RPK-74 and M82A1 are folded; the M24 is open).
 
 ## 2. Try the numbers in the game
 This changes every weapon until you reset it. In the game console:

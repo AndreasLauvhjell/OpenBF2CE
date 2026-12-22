@@ -116,6 +116,7 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `clipGuard` | 1 | The shifted eye keeps `clipGuardRadius` from walls (standing, crouched, prone) and the lying body's level move stops that far from a wall. 0: only the old 0.1 m eye margin. |
 | `clipGuardRadius` | 0.2 | Metres of clearance for `clipGuard` (0.1 to 0.6). |
 | `turnRedeployStand` | 0 | Standing: pushing the view past the arc lifts the bipod, and it goes down again where the view stops. Under `experimental 1`. |
+| `anchorFoot` | 1 | The camera position of the first deployed frame is held, so the eased pose camera (crouch, stand, follow) does not carry the foot along; the foot stays on the point it had at the deploy. 0 = the old shift only. |
 | `jumpSprintLifts` | 0 | 0 (default): the jump key is ignored while deployed and the sprint key without WASD does nothing, so only WASD and prone lift the bipod. 1: jump and sprint lift it as before. |
 | `turnRedeployCrouch` | 0 | The same, crouched. Prone is `turnRedeploy`. |
 | `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
