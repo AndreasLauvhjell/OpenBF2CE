@@ -138,3 +138,44 @@ files. Settings follow the base template: `mods/<mod>/settings/openbf2-clientset
 All example files are examples (every line commented out). Every command is listed with its type in the [console reference](bf2ce/experimental-console-reference.md).
 Known deviation: the ricochet rules are read from `mods/<mod>/settings/openbf2-ricochet.con` by the core code (`GameServer.cpp`); that name is not the template name and
 is left as it is in this branch. Values are not saved between starts unless the settings loader (`base/rf/feature/client-settings-file`) is present.
+
+## Feature table
+
+Source: the 003 test build (`integration/003-testbuild`), unless the row says "core" or "shadow branch". One row per feature folder; the folder has the requirements and example settings.
+
+| Feature (content folder) | Source | What and which switches | Files and requirements |
+| --- | --- | --- | --- |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bf2ce | 003 test build | see folder | [requirements](bf2ce/content/bf2ce/requirements.md) |
+| bipod | 003 test build | bipod weapon block and server switches (examples) | [README](bf2ce/content/bipod/README.md) |

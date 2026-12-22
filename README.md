@@ -1,15 +1,28 @@
 # BF2CE
 
 In 1999 Codename Eagle was released by Refraction Games, before being acquired by Digital Illusions.
-Inspired by Codename Eagle, I decided to call this repo (BF2)CE.
+Inspired by Codename Eagle, I decided to call this repo (BF2)CE. 
 
-"Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements". The abbreviation can mean what you want it to be.
+"Codename Eagle", "Codebase Expansion" or "COOP Extended" or "Claude Excrements". The abbreviation can mean what you want it to be. 
 
-It is just a collection of stuff that I am dabbling with when it comes to the OpenBF2 project. Some fixes, some enhancements, some expansions.
+It is just a collection of stuff that I am dabbling with when it comes to the OpenBF2 project. Some fixes, some enhancements, some expansions. 
+Main branch is the original OpenBF2 project, Kr4uzi-fork is the fork that seems most advanced currently and the one I use as a base until OpenBF2's main repo becomes more mature.
+BF2CE is the branch I use to create my own version of BF2 I want and has most, if not all of the individual branches that also lies here.
+The individual branches are fixes and features that I've made that lies individually so anyone can pick and choose if they want to adopt them. They have some prefixes (base, core, delta, experimental, theoretical), and the feature names carry one of these marks:
+- retail-friendly = signifies that it's compatible with vanilla BF2 and can be used to play on retail servers or create OpenBF2 servers that accepts retail clients
+- ce = signifies that it's NOT compatible with vanilla BF2
 
-> **Status: this version is not built or tested yet.** The code was moved onto the newest BF2CE base on 2026-12-22 and has
-> not been compiled or played since. This README and the [tutorial](docs/bf2ce-tutorial.md) will be updated once the branch
-> has passed build and test.
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the features I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
+## BF2CE collection: all/bf2ce-experimental
+
+This branch collects every feature of `all/bf2ce-core` plus the experimental features of a long personal test build. It is built on kr4uzi's rebuild of OpenBF2 at `f8cd6928e`
+(through `bf2cebase`, `origin/bf2ce-base`, `226556f65`) and sits on `all/bf2ce-core` `c8b6679a6`. It is for people who want to read, test or copy single features.
+Requires: nothing else; it already contains the base and the core. Switches: every feature has live console commands, listed in the
+[console reference](docs/bf2ce/experimental-console-reference.md). Features and their files: [feature table](docs/bf2ce-experimental.md#feature-table).
+Not built and not tested; not included on purpose: the modern menu, `bf2ce-weapon-handling`, Maximizing / max players / real water.
 
 > **This branch is `all/bf2ce-experimental`: NOT BUILT, NOT TESTED.** It is `all/bf2ce-core` plus the experimental features of a long personal test build
 > (weapon handling, bipod, ragdoll, name tags, kill feed, minimap bake, shadows and more). Read the
