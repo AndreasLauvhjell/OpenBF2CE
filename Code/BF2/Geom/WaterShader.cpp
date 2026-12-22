@@ -88,6 +88,21 @@ void  setGridCells(int v)  { g_state.gridCells = v <= 0 ? 0 : (v >= 96 ? 128 : 6
 
 std::string getWaveData()  { return g_state.lastData; }
 
+// [CHOSEN, not recovered] openbf2.gfx.pimped.water belongs to the DX12 shader thread (branch dx12-pimped). It is only
+// READ here, by console name, and only while an include is opened or the shader defines are built (not per frame).
+// A missing row or an unreadable value counts as 0, so without that branch nothing changes.
+bool pimpedWater()
+{
+    if (!mainConsoleObjects)
+        return false;
+    ConsoleObject* const row = mainConsoleObjects->getConsoleObject("openbf2", "gfx.pimped.water");
+    if (!row)
+        return false;
+    std::string unused;
+    const std::string value = row->execute(&unused, 0);
+    return !value.empty() && (value[0] == '1' || value[0] == 't' || value[0] == 'T');
+}
+
 // "count (dirX dirZ k phi amp hor) x4", as written by BF2Render.cpp publishWaterWaves.
 void setWaveData(std::string text)
 {
@@ -177,14 +192,16 @@ const char* waterShaderInclude(const char* fileName)
         return "shaders/RaShaderWaterBase.fx";
     if (sameName(fileName, "mods/xpack/shaders/openbf2_orig_waterbase.fx"))
         return "mods/xpack/shaders/RaShaderWaterBase.fx";
-    if (!g_state.shader)
+    // Order: openbf2.gfx.pimped.water 1 -> the DX12 thread's file; else openbf2.water.shader 1 -> ours; else stock.
+    const bool pimped = pimpedWater();
+    if (!pimped && !g_state.shader)
         return 0;
     // The expansion-pack water files include the base by its full mods/xpack/ path and use a different base
     // (per-vertex depth input, depth transparency): they get their own file.
     if (sameName(fileName, "shaders/RaShaderWaterBase.fx"))
-        return "shaders/openbf2_waterbase.fx";
+        return pimped ? "shaders/openbf2_waterbase_pimped.fx" : "shaders/openbf2_waterbase.fx";
     if (sameName(fileName, "mods/xpack/shaders/RaShaderWaterBase.fx"))
-        return "mods/xpack/shaders/openbf2_waterbase_xpack.fx";
+        return pimped ? "mods/xpack/shaders/openbf2_waterbase_pimped.fx" : "mods/xpack/shaders/openbf2_waterbase_xpack.fx";
     return 0;
 }
 
@@ -211,7 +228,8 @@ std::string waterShaderDefines()
     if (!g_state.shader)
         return text;
     if (g_state.phases) text += "#define OPENBF2_WATER_PHASES 1\n";
-    if (g_state.foam)   text += "#define OPENBF2_WATER_FOAM 1\n";
+    // With openbf2.gfx.pimped.water 1 our foam term is skipped: the pimped file's coastal foam replaces it.
+    if (g_state.foam && !pimpedWater()) text += "#define OPENBF2_WATER_FOAM 1\n";
     return text;
 }
 
