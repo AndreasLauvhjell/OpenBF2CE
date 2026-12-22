@@ -84,6 +84,9 @@ inline bool applyPreset(const std::string& name)
         values.visible = true;
         values.kickScale = 0.0f;
         values.kickSmooth = 0.1f;
+        // The sway stays inside the zoomed free aim box (8 x 6 degrees at the hip view, 2.5 degrees high at
+        // 2x zoom); what a box cuts off would move the camera. 0 (openbf2.deviation.maxSway 0) removes the cap.
+        values.maxSway = 2.5f;
     }
     else if (name != "default")
         return false;

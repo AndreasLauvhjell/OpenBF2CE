@@ -195,9 +195,12 @@ const PresetValues kStill = { -1.0f, -1.0f, 1.0f, -1.0f,  8.0f, 6.0f, 1.0f, -1.0
 const PresetValues kTrueFreeAim = { 11.0f, 8.2f, 0.741f, 0.2f,  4.6f, 3.2f, 0.714f, 0.2f,
                                     0.0f, 0.0f, 0.0f, 0.0f,  0,  -1.0f };
 // Dream: the camera takes all of the mouse (hip and zoomed), sway stays on the weapon hip and zoomed, recoil
-// lifts the camera and the view does not counter it. The box sizes and glide times stay the weapon's (-1), so
-// the sway always has the weapon's own box to move in. Table: META/notes/weaponhandling/dream-weapon-spec.md section 7.
-const PresetValues kDream = { -1.0f, -1.0f, 1.0f, -1.0f,  -1.0f, -1.0f, 1.0f, -1.0f,
+// lifts the camera and the view does not counter it. The hip box stays the weapon's (-1). The zoomed box is 8 x 6
+// degrees at the hip view (as in still): the code default 4.6 x 3.2 is smaller than the sway the deviation can
+// give (a moving machine gun reaches 9 degrees), and what a box cuts off moves the camera. The dream deviation
+// preset caps the sway at 2.5 degrees, the zoomed box height at 2x zoom (6 degrees at the hip view shrinks to
+// 2.5). Table: META/notes/weaponhandling/dream-weapon-spec.md section 7 and docs/weapon-handling.md.
+const PresetValues kDream = { -1.0f, -1.0f, 1.0f, -1.0f,  8.0f, 6.0f, 1.0f, -1.0f,
                               1.0f, 0.0f, 1.0f, 0.0f,  -1,  0.0f };
 
 unsigned writtenLines(const world::FreeAimCompTemplate& comp)
