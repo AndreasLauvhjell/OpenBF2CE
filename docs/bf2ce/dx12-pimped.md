@@ -1,6 +1,6 @@
 # Shader tiers for the DX11/DX12 renderer
 
-Status, 2026-12-22: work in progress. Built, and run on one map. See [What was tested](#what-was-tested).
+Status, 2026-12-23: work in progress. Built, and run on four maps. See [What was tested](#what-was-tested).
 
 This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture.
 
@@ -85,7 +85,24 @@ The game thread writes plain data only. All Direct3D calls are made on the threa
 
 ## What was tested
 
-2026-12-22, one PC, Direct3D 12, 1920x1080, the map Dragon Valley with bots, driver sharpening on. `BF2.exe` and `RendDX9.dll` were built from the working branch, the server came from the base.
+### 2026-12-23, four maps
+
+One PC, Direct3D 12, 2560x1440, tier 2026, a fixed camera at several places for each map, one start for each row. The light level is the average of the picture without the map and the bars (0 to 255).
+
+| Map and switches | Result |
+| --- | --- |
+| Songhua Stalemate, the look and `volumetricFog` | no crash, 154 to 238 frames per second. Light level: Direct3D 9 137, 168, 154; the look alone 139, 168, 155; with the fog pass 143, 176, 166 (too bright) |
+| Fushe Pass, the look | no crash. Light level: Direct3D 9 123, 106, 119; tier 2026 124, 107, 115 |
+| Mashtuur City, the look | no crash. Light level: Direct3D 9 114, 129; tier 2026 112, 128. In a dark barn: 68 and 63 (too dark) |
+| Dragon Valley with bots, the look and `wind` | no crash, 111 and 109 frames per second (without `wind` 120 and 111). The light level is the same in every picture. The movement is much too weak: a tree trunk 20 m away moves less than one pixel |
+| Dragon Valley with bots, the look, `wind` and a test explosion every 2 seconds | no crash, 104 frames per second. Up to half of the grass near an explosion is at the top of the scale for a moment |
+| Fushe Pass, the look and `wind` | no crash, 179 to 244 frames per second. The light level is the same as without `wind` |
+| Mashtuur City, the look and `surface` with `surfaceRoughness 0.35` for every material | no crash, 185 to 279 frames per second. Light level 112, 128, dark barn 63: the same as without it (at most 1 step) |
+| Songhua Stalemate, Fushe Pass and Mashtuur City, tier 2005 | no crash. The light level is at most 2 steps from Direct3D 9 at every place that was measured |
+
+### 2026-12-22, Dragon Valley
+
+One PC, Direct3D 12, 1920x1080, the map Dragon Valley with bots, driver sharpening on. `BF2.exe` and `RendDX9.dll` were built from the working branch, the server came from the base.
 "The look" below means these switches together: manyLights, lightFalloff, effectLights, mirror, ssao, softParticles, shockwave, heatHaze, bloom, postPolish, shadowOvergrowth, water, waterFresnel, waterGlitter.
 
 | What | Result |
@@ -103,15 +120,17 @@ One crash was found in this round and fixed: the format of the readable depth bu
 
 Judged better than the original: ground near the camera, relief of brick walls close up, smoke at the ground, bands in the sky. Hardly any difference: leaves, roofs, vehicles, steep slopes.
 
-Not tested: every other map, tiers 2010 to 2020 in the game, expansion maps, Direct3D 11, a long game, MSAA. Water, cloud shadows and warm haze ran in the crash test only; nobody has judged the picture.
+Not tested: other maps, tiers 2010 to 2020 in the game, expansion maps, Direct3D 11, a long game, MSAA. Cloud shadows, warm haze and depth of field ran in the crash test only; nobody has judged the picture.
 The public copy of this branch (`wip/maple`) leaves out test code and has not been compiled by itself.
 
 ## Known faults and limits
 
-- `effectLights`: light from explosions is much too strong. Grass near one gets nearly white.
-- Steep slopes still show the ground texture pulled into stripes in some places, although tier 2020 and 2026 take it from the side.
-- Ground and brick are too grainy in tier 2026, also at a distance where the detail is smaller than a pixel.
-- `ssao`: too weak at walls. It was made weak so that sunlit grass does not get darker.
+- `volumetricFog`: the picture gets 3 to 8 % brighter, and far things lose contrast.
+- Tier 2020 and 2026: hills at 50 to 150 m lose their fine pattern and look blurred.
+- Tier 2015 to 2026: leaves towards the sun get nearly white on maps with a bright sky.
+- `wind`: much too weak to be seen on trees.
+- `effectLights`: the light of an explosion is limited, but the grass near it is still too bright for a moment.
+- Dark corners inside buildings are up to 25 % too dark (`postPolish`). Large dark patches on the ground are too strong.
 - The first start with a tier prepares about 1350 shaders in the loading screen. This took three to four minutes. Later starts take about one minute to the first picture. The same happens again after a change of a water switch.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix can crash.
 - The first explosion after start-up compiles a shader. The picture can stop for a moment.

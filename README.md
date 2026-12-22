@@ -8,25 +8,29 @@ New effects such as more lights, contact shadow, bloom and soft smoke are consol
 Direct3D 9 keeps its original picture. Requires: the DX11/DX12 renderer branch `wip/cedar`.
 The branch also holds the code of `theoretical/ce/feature/real-water` (wind, waves, water shader); all of it is off by default, see [real water](docs/bf2ce/real-water.md).
 
-Work in progress. State on 2026-12-22:
+Work in progress. State on 2026-12-23:
 
-**Tested** (one PC, Direct3D 12, 1920x1080, the map Dragon Valley with bots, shaders of this version)
-- `BF2.exe` and `RendDX9.dll` (64 bit) were built from the working branch. Tier 2005 and tier 2026 ran at three places, with the switches of the look and with all switches on. One crash at the first join was found and fixed (a depth buffer format without an entry in the size table); no crash after that.
-- All 16 changed shaders that the map can use were in use. The light level is close to Direct3D 9: 141 (Direct3D 9), 140 (tier 2005), 137 (tier 2026) at one place, on a scale of 0 to 255.
-- Frame rate at one place: 193 (tier 2005), 150 (tier 2026 with the look), 112 (all switches, with a test explosion every 2 seconds).
+**Tested** (one PC, Direct3D 12, 2560x1440, short runs with a fixed camera)
+- `BF2.exe` and `RendDX9.dll` (64 bit) were built from the working branch. No crash on Songhua Stalemate, Fushe Pass, Mashtuur City and Dragon Valley (14 short starts).
+- Tier 2026 with the switches of the look, side by side with Direct3D 9. The light level in the open is 0 to 4 % from Direct3D 9.
+- Tier 2005 on Songhua Stalemate, Fushe Pass and Mashtuur City: the light level is at most 2 steps (of 255) from Direct3D 9.
+- `volumetricFog` on Songhua Stalemate: 154 to 238 frames per second. `wind` and a test explosion every 2 seconds on Dragon Valley: no crash, the light level stays.
+- Better in this version: light from explosions has a limit, rock slopes near the camera have no stripes, ground and brick are less grainy, contact shadow at walls and vehicles.
 
 **Not tested**
 - This public copy leaves out test code. The copy itself has not been compiled.
-- Water, cloud shadows and warm haze: they ran in the crash test, but nobody has judged the picture. Every other map, tiers 2010 to 2020, Direct3D 11, expansion maps, and long games.
+- Cloud shadows, warm haze and depth of field: they ran in a crash test only. Tiers 2010 to 2020 in the game, Direct3D 11, expansion maps, long games.
 
-**Open faults**
-- Light from explosions is much too strong: grass next to one gets nearly white.
-- Steep slopes still show stretched stripes.
-- Ground and brick in tier 2026 are too grainy, also at a distance.
-- Contact shadow is too weak at walls.
+**Open faults** (found in these runs)
+- `volumetricFog` makes the picture 3 to 8 % brighter, and far things lose contrast.
+- Tier 2020 and 2026: hills at 50 to 150 m lose their fine pattern and look blurred.
+- `wind` is much too weak: a tree trunk 20 m away moves less than one pixel.
+- `effectLights`: for a moment, up to half of the grass near an explosion is at the top of the scale.
+- Leaves towards the sun get nearly white on maps with a bright sky.
+- Dark corners inside buildings are up to 25 % too dark; large dark patches on the ground are too strong.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
 
-**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
+**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `wind`, `surface`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
 What each one does and needs: [feature page](docs/bf2ce/dx12-pimped.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-pimped.md).
 Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 

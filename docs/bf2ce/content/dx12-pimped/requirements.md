@@ -13,4 +13,4 @@
 - Mount ONE zip, as the first line of `mods/<your mod>/ClientArchives.con`: `fileManager.mountArchive <zip name> Shaders`
 - The zips are made from `tools/gfx11/enhanced-shaders`. Do not edit them. How to make and check them: [folder README](../../../../tools/gfx11/enhanced-shaders/README.md).
 - Origin of the shaders and licences: [ORIGIN.md](../../../../tools/gfx11/enhanced-shaders/ORIGIN.md).
-- Status 2026-12-22: made from the present sources. Tier 2005 and tier 2026 ran on one map; the other tiers were not run in the game.
+- Status 2026-12-23: made from the present sources. Tier 2026 ran on four maps, tier 2005 on three maps; the other tiers were not run in the game.
