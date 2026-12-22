@@ -358,7 +358,9 @@ private:
     float fitHeightAt(float eyeY, float referencePitch, float pitchDegrees, int pose) const;
     // The pivot of this weapon with the switches' additions, and the pose's gun height addition.
     float pivotDistanceNow() const;
-    bool lockOn() const;                    // lockModel is in force for this deploy
+    bool lockOn() const;
+    Mat4 plantedLeg(const Mat4& gun) const;  // lockModel: leg part matrix that keeps the deploy heading on the foot
+    void plantLegs(anim::Skeleton& skeleton, int gunBone, float weight) const;                    // lockModel is in force for this deploy
     bool lockLookBlocked(float yaw, float pitch) const;    // the eye at this look would be in a wall
     float legHeightNow() const;
     void footData(float& ahead, float& down) const;
@@ -402,6 +404,7 @@ private:
     float m_lockFacing;     // facing of that update
     bool m_lockCamValid;
     Vec3 m_lockEye;         // the eye after the shift, world (the last clear position)
+    bool m_bodyBlocked;     // lying: the body's level move met a wall this frame (lockModel stops the look)
     bool m_blockHit;        // keepEyeClear found a wall on the way (lockModel does not shorten, it stops the look)
     int m_lockStops;        // [TEMP log] look stops so far
     bool m_lockActive;      // lockModel as it was when this deploy started (a change ends the deploy)

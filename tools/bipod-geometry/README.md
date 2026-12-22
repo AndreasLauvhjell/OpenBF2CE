@@ -31,6 +31,7 @@ python tools/bipod-geometry/bipodgeo.py --help
 | (none) | The weapons whose legs the third-person animation swings open: foot, hinge, pivot. |
 | `--tweaks <zip>` | The `pivotDistance` / `pivotHeight` found in that archive, so you can compare old and measured. |
 | `--estimate` | Weapons whose legs do not move (PKM, HK21, MG36, L96A1, M95): an estimate from the lowest vertices ahead of the receiver. Marked `estim` and `(estimated)`. Combine with `--tweaks` to list only the weapons the archive has. |
+| `--lines <file>` | Writes the measured tweak lines of the bipod weapons as a markdown file, ready to paste (with `--tweaks`: with the `.tweak` path inside that archive). |
 | `--all` | Also moving parts that are no bipod (grenade launchers, mines, ...). They show verdict `no`. |
 
 Example output for the vanilla M249 (`--tweaks` given):
