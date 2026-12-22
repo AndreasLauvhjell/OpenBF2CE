@@ -30,7 +30,11 @@ rem 1 = vanilla, 0 = off, steps 0.5 / 2 / 4 / 10. Costs CPU: 25 m ~118 fps, 50 m
 rem (measured before multithreading).
 rem openbf2.physics.vehicleDistanceScale 1
 rem Dynamic shadows (branch experimental/ce/feature/dynamic-shadow-improvements).
-rem distance 5-300 m, default 40. mapSize and softness: see that branch.
+rem distance 5-300 m, default 40 (retail shadowDistance). Distance over about 100 m costs more CPU.
+rem Shadow casters come from the camera frustum clipped at this distance, NOT from the object cull constants,
+rem so openbf2.gfx.cullMult does not limit them.
 rem openbf2.shadows.distance 40
-rem openbf2.shadows.mapSize
-rem openbf2.shadows.softness
+rem mapSize 256-16384, default 4096.
+rem openbf2.shadows.mapSize 4096
+rem softness 0.1-32, default 1.
+rem openbf2.shadows.softness 1
