@@ -611,8 +611,25 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     uint32_t missing = 0;
     uint32_t extra[kStreams] = {};
     for (uint32_t s = 0; s < kStreams; ++s) converted_[s].clear();
-    d.elements.reserve(vs->inputs.size());   // one allocation instead of several growth steps
-    for (const InputElement& input : vs->inputs) {
+    // BF2_DX_NOPLAN=1 builds the layout for every draw as before.
+    static const bool noPlan = std::getenv("BF2_DX_NOPLAN") != nullptr;
+    static thread_local std::string planKey;
+    planKey.clear();
+    planKey.append(reinterpret_cast<const char*>(&vs->serial), sizeof vs->serial);
+    planKey.append(reinterpret_cast<const char*>(&declaration->serial), sizeof declaration->serial);
+    planKey.append(reinterpret_cast<const char*>(state.streamStride), sizeof state.streamStride);
+    const ElementPlan* plan = nullptr;
+    if (!noPlan) {
+        auto found = elementPlans_.find(planKey);
+        if (found != elementPlans_.end()) plan = &found->second;
+    }
+    if (plan) {
+        d.elements = plan->elements;
+        missing = plan->missing;
+        for (uint32_t s = 0; s < kStreams; ++s) { extra[s] = plan->extra[s]; converted_[s] = plan->converted[s]; }
+    }
+    if (!plan) d.elements.reserve(vs->inputs.size());   // one allocation instead of several growth steps
+    if (!plan) for (const InputElement& input : vs->inputs) {
         const D3DVERTEXELEMENT9* element = nullptr;
         for (const D3DVERTEXELEMENT9& e : declaration->elements) {
             const bool position = input.semantic == "POSITION" && e.Usage == D3DDECLUSAGE_POSITIONT;
@@ -661,6 +678,13 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             ++missing; // D3D9 feeds zeros for data the vertex format does not have
         }
         d.elements.push_back(out);
+    }
+    if (!plan && !noPlan) {
+        if (elementPlans_.size() > 4096) elementPlans_.clear();   // shaders and declarations come and go; plans are cheap to rebuild
+        ElementPlan& made = elementPlans_[planKey];
+        made.elements = d.elements;
+        made.missing = missing;
+        for (uint32_t s = 0; s < kStreams; ++s) { made.extra[s] = extra[s]; made.converted[s] = converted_[s]; }
     }
     if (traceStates) {   // [TEMP dx alpha] distinct vertex input layouts: semantic/index:format@stream+offset (stride), RETIRE-WHEN RW-undergrowth-dx11
         std::string text;

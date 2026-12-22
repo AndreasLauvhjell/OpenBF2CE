@@ -9,6 +9,7 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 
 namespace bf2d9 {
 
@@ -31,8 +32,12 @@ inline HRESULT functionBytes(const bf2fx::Bytes& code, void* out, UINT* size)
     return D3D_OK;
 }
 
+// Unique per object for the life of the process (a pointer can be reused after a delete, a serial never is).
+inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; }
+
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
+    const uint64_t serial = nextSerial();
     bf2fx::Bytes code;                        // DXBC
     bf2rhi::ShaderRef shader;
     std::vector<bf2gfx11::Varying> outputs;
@@ -68,6 +73,7 @@ public:
 
 class VertexDeclaration final : public Com<Stub_IDirect3DVertexDeclaration9, IDirect3DVertexDeclaration9> {
 public:
+    const uint64_t serial = nextSerial();
     std::vector<D3DVERTEXELEMENT9> elements;  // without the end marker
     HRESULT STDMETHODCALLTYPE GetDeclaration(D3DVERTEXELEMENT9* out, UINT* count) override;
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
@@ -319,6 +325,14 @@ private:
     struct ConvertedElement { uint32_t source, target; BYTE type; };
     std::vector<ConvertedElement> converted_[kStreams];
     uint32_t convertedStride_[kStreams] = {};
+    // The vertex input layout of a draw depends only on the vertex shader, the declaration and the stream strides: built once.
+    struct ElementPlan {
+        std::vector<bf2rhi::VertexElement> elements;
+        uint32_t missing = 0;
+        uint32_t extra[kStreams] = {};
+        std::vector<ConvertedElement> converted[kStreams];
+    };
+    std::unordered_map<std::string, ElementPlan> elementPlans_;
     void bindVertexStream(uint32_t stream);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
