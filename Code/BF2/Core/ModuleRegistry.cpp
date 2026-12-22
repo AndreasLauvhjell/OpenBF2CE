@@ -21,6 +21,9 @@ std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
+#if !DEDICATED
+std::list<ConsoleObject*>& openBf2PhysicsConsoleObjects();  // Game/Main/OpenBF2PhysicsConsole.cpp [CHOSEN, not recovered]
+#endif
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
@@ -988,6 +991,10 @@ bool ModuleBF2::init()
     // addModDll in the dedicated image (B2BF/OpenBF2#39), the debug.log switch in the
     // client. Not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
+#if !DEDICATED
+    // [CHOSEN, not recovered] Client: openbf2.physics.* settings (branch ce/improvement/vehicle-physics-distance).
+    consoleObjects()->registerConsoleObjects(openBf2PhysicsConsoleObjects());
+#endif
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -996,6 +1003,9 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2PhysicsConsoleObjects());
+#endif
     return true;
 }
 
