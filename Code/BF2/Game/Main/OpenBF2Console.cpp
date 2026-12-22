@@ -851,6 +851,7 @@ BF2_MT_CONSOLE("mt.areaLean", AreaLean)
 BF2_MT_CONSOLE("mt.crushLean", CrushLean)
 BF2_MT_CONSOLE("mt.bspLoop", BspLoop)
 BF2_MT_CONSOLE("mt.unbuiltBones", UnbuiltBones)
+BF2_MT_CONSOLE("mt.lightRetire", LightRetire)
 
 // [CHOSEN, not recovered] openbf2.input.spreadMouseTicks <0|1> (IO/Input/MouseTickScale.h). Default 1.
 BF2_CONSOLE_PROPERTY_FN_NAMED("input.spreadMouseTicks", bool, true, ::dice::hfe::io::mousetick::spreadMouseTicks(),

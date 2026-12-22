@@ -2985,6 +2985,34 @@ void lmRegisterXpLight(world::LightSource* light)
 }
 
 // PE 0x100EF940 / 0x100EEE90: source lookup, then removal of the registered wrapper.
+// [CHOSEN, not recovered] openbf2.mt.lightRetire. The game thread removes a light during its tick, but the frame light lists
+// (dynamicFrame, staticFrame) of the draw in flight still hold the wrapper until the next light frame, and the terrain lists read
+// its source and its shadow records (TerrainDraw terrainCollectDynamicRecords) on bf2-extract and bf2-render. A removed wrapper
+// is kept whole (its source reference too) and freed by the light frame three frames later, on the game thread.
+struct RetiredXpLight
+{
+    XpLight*     light;
+    unsigned int frame;
+};
+std::vector<RetiredXpLight> g_retiredXpLights;
+unsigned int                g_xpLightFrame = 0;
+
+void xpFreeRetired(bool all)
+{
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < g_retiredXpLights.size(); ++i)
+    {
+        if (all || g_xpLightFrame - g_retiredXpLights[i].frame >= 3u)
+        {
+            destroyXpLight(g_retiredXpLights[i].light);
+            ::renddx9abi::engineFree(g_retiredXpLights[i].light);
+        }
+        else
+            g_retiredXpLights[kept++] = g_retiredXpLights[i];
+    }
+    g_retiredXpLights.resize(kept);
+}
+
 void lmRemoveXpLight(world::LightSource* light)
 {
     std::map<world::LightSource*, XpLight*>::iterator found =
@@ -3000,6 +3028,12 @@ void lmRemoveXpLight(world::LightSource* light)
                   g_xpCoordinator.iterationOrder.end(), xp);
     if (ordered != g_xpCoordinator.iterationOrder.end())
         g_xpCoordinator.iterationOrder.erase(ordered);
+    if (::dice::hfe::mt::value(::dice::hfe::mt::LightRetire) && ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 4)
+    {
+        const RetiredXpLight retired = { xp, g_xpLightFrame };
+        g_retiredXpLights.push_back(retired);
+        return;
+    }
     destroyXpLight(xp);
     ::renddx9abi::engineFree(xp);
 }
@@ -3208,6 +3242,9 @@ void dynamicCollectorTrimAndPrepare()
 // trim-and-prepare tail is dynamicCollectorTrimAndPrepare).
 void updateDynamicCollector(double time)
 {
+    ++g_xpLightFrame;                   // openbf2.mt.lightRetire
+    if (!g_retiredXpLights.empty())
+        xpFreeRetired(false);
     dynamicCollectorClearFrame();
     g_xpCoordinator.dynamicTime = time;
     for (std::set<XpLight*>::const_iterator it = g_xpCoordinator.dynamicLights.begin();
@@ -10790,6 +10827,7 @@ void simpleShadowMapStoreTexel(void* self, int x, int z, unsigned char value)
 // native-only and is emptied with it.
 void xpClearCoordinator()
 {
+    xpFreeRetired(true);                // openbf2.mt.lightRetire
     for (std::map<world::LightSource*, XpLight*>::iterator it = g_xpCoordinator.bySource.begin();
          it != g_xpCoordinator.bySource.end(); ++it)
     {
