@@ -57,6 +57,15 @@ rem GPU medium to high, memory per cell unverified (all assumed). The near / ful
 rem that). Cap 4, and at most 2 x the map width. Default 1.
 openbf2.gfx.overgrowthDistMult 1.5
 
+rem Occlusion occluder distance: how far from the camera static objects still count as occluders. 1 = vanilla 60 m, 2 = 120 m.
+rem Live. Cost: CPU rises with the distance (more occluder tests); the GPU can win by culling hidden objects earlier. The net
+rem effect at 4K is unknown: measure (assumed). Default 1.
+openbf2.gfx.occlusionPlanesMult 2
+
+rem Road draw distance. Roads draw out to the terrain LOD switch distance x 1.3, so terrainLodMult already moves them. This
+rem factor moves the roads on their own: 1 = vanilla (1.3), 2 = 2.6 x the switch distance. Live. Cost: GPU small (assumed). Default 1.
+openbf2.gfx.roadLodMult 1.5
+
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
 rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
 rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as

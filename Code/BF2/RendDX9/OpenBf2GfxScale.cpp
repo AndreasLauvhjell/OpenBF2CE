@@ -35,6 +35,9 @@ namespace dice {
 namespace hfe {
 
 namespace geom {
+bool roadCompiledRendererGfxGetLodDistanceModifier(float& out);    // Geom/RoadCompiledRenderer.cpp
+bool roadCompiledRendererGfxSetLodDistanceModifier(float value);
+extern IBase* g_RoadCompiledRenderer;
 bool objectDrawerGfxGetCollectPlanesDistance(float& out);          // Geom/ObjectGeometryConsole.cpp
 bool objectDrawerGfxSetCollectPlanesDistance(float value);
 void particleSystemGfxReapply();                                   // Geom/ParticleSystem/ParticleSystemManager.cpp
@@ -67,6 +70,7 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    float roadLodMult;
     float occlusionPlanesMult;
     float overgrowthDistMult;
     float particleLodMult;
@@ -77,7 +81,7 @@ struct Settings
     float decalLifeMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -91,6 +95,7 @@ void*    g_seenUndergrowth = 0;
 void*    g_seenOvergrowth = 0;
 void*    g_seenLights = 0;
 void*    g_seenDrawer = 0;
+void*    g_seenRoads = 0;
 
 const float kMultMin = 0.1f;
 const float kMultMax = 32.0f;
@@ -144,7 +149,7 @@ void applyTracked(Track& t, float& cur, float mult)
     t.written = cur;
 }
 
-Track tLight, tPlanes;
+Track tLight, tPlanes, tRoad;
 const float kOvergrowthDistCap = 4.0f;   // cells grow with the distance; instances per cell grow with the area
 float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
 #if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
@@ -208,6 +213,7 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "particleLodMult") { s.particleLodMult = clampMult(f, "particleLodMult"); return true; }
     if (name == "overgrowthDistMult") { s.overgrowthDistMult = clampMult(f, "overgrowthDistMult"); return true; }
     if (name == "occlusionPlanesMult") { s.occlusionPlanesMult = clampMult(f, "occlusionPlanesMult"); return true; }
+    if (name == "roadLodMult") { s.roadLodMult = clampMult(f, "roadLodMult"); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -227,6 +233,7 @@ void logSettings(const char* why)
     gfxLog("[gfx] %s: particleLodMult=%g", why, g_set.particleLodMult);
     gfxLog("[gfx] %s: overgrowthDistMult=%g", why, g_set.overgrowthDistMult);
     gfxLog("[gfx] %s: occlusionPlanesMult=%g", why, g_set.occlusionPlanesMult);
+    gfxLog("[gfx] %s: roadLodMult=%g", why, g_set.roadLodMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -380,6 +387,17 @@ void applyAll()
     if (eff(g_set.particleDistMult) != g_particleDistApplied || eff(g_set.particleLodMult) != g_particleLodApplied)
         ::dice::hfe::geom::particleSystemGfxReapply();      // calls particleProfileAdjust, which records the values
 
+    // Roads: draw distance = terrain LOD switch distance x this factor (vanilla 1.3). terrainLodMult already moves the road with
+    // the terrain; this one moves the road on its own.
+    {
+        float v = 0.0f;
+        if (::dice::hfe::geom::roadCompiledRendererGfxGetLodDistanceModifier(v))
+        {
+            applyTracked(tRoad, v, eff(g_set.roadLodMult));
+            ::dice::hfe::geom::roadCompiledRendererGfxSetLodDistanceModifier(v);
+        }
+    }
+
     // Occlusion: how far from the camera objects still count as occluders (vanilla 60 m).
     {
         float v = 0.0f;
@@ -435,9 +453,10 @@ void onFrame()
     void* const o = g_OverGrowth;
     void* const l = ::dice::hfe::geom::g_LightManager;
     void* const dr = g_ObjectDrawer;
-    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights || dr != g_seenDrawer)
+    void* const rd = ::dice::hfe::geom::g_RoadCompiledRenderer;
+    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth || l != g_seenLights || dr != g_seenDrawer || rd != g_seenRoads)
     {
-        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l; g_seenDrawer = dr;
+        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o; g_seenLights = l; g_seenDrawer = dr; g_seenRoads = rd;
         applyAll();
     }
 }
@@ -592,6 +611,7 @@ GFX_FLOAT_SETTER(setParticlePool, particlePoolMult, "particlePoolMult")
 GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
 GFX_FLOAT_SETTER(setOvergrowthDist, overgrowthDistMult, "overgrowthDistMult")
 GFX_FLOAT_SETTER(setOcclusion, occlusionPlanesMult, "occlusionPlanesMult")
+GFX_FLOAT_SETTER(setRoadLod, roadLodMult, "roadLodMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -619,6 +639,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particlePoolMult", float, true, g_set.particl
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleLodMult", float, true, g_set.particleLodMult, setParticleLod, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthDistMult", float, true, g_set.overgrowthDistMult, setOvergrowthDist, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.occlusionPlanesMult", float, true, g_set.occlusionPlanesMult, setOcclusion, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.roadLodMult", float, true, g_set.roadLodMult, setRoadLod, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace

@@ -813,6 +813,21 @@ float& roadCompiledRendererConsoleLodDistanceModifier(void* receiver)
     return static_cast<RoadCompiledRenderer*>(receiver)->m_viewDistanceScale;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.roadLodMult reads and writes the same field as the console's roadLodDistMod (vanilla
+// 1.3, a factor on the terrain LOD switch distance). False while the renderer does not exist.
+bool roadCompiledRendererGfxGetLodDistanceModifier(float& out)
+{
+    if (!g_RoadCompiledRenderer) return false;
+    out = roadCompiledRendererConsoleLodDistanceModifier(static_cast<void*>(g_RoadCompiledRenderer));
+    return true;
+}
+bool roadCompiledRendererGfxSetLodDistanceModifier(float value)
+{
+    if (!g_RoadCompiledRenderer) return false;
+    roadCompiledRendererConsoleLodDistanceModifier(static_cast<void*>(g_RoadCompiledRenderer)) = value;
+    return true;
+}
+
 // renderFrame's `g_RoadCompiledRenderer + 36`: the listener subobject whose +0x0C it calls with 0.
 void roadCompiledRendererDraw()
 {
