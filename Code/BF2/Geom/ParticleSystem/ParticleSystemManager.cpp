@@ -1329,10 +1329,6 @@ const void* const kVtable[18] =
 
 } // anonymous namespace
 
-// PE 0x100F7AB0: the out-of-line copy of the underwater test that the particle instances' reserved03
-// bodies call. `position` is `this` in ECX; true only when position.y is ordered below the Ra shader
-// constant +0x1BC (an unordered comparison answers false). The instance sources inline the same
-// comparison.
 // [CHOSEN, not recovered] openbf2.gfx.particle*Mult changed while the game runs: apply the last profile again, through the
 // same function the video options use. The pool counts stay as they are once the pools exist.
 void particleSystemGfxReapply()
@@ -1342,6 +1338,10 @@ void particleSystemGfxReapply()
     psm_applySettings(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager) RD9_THUNK_ARG, &g_gfxLastProfile);
 }
 
+// PE 0x100F7AB0: the out-of-line copy of the underwater test that the particle instances' reserved03
+// bodies call. `position` is `this` in ECX; true only when position.y is ordered below the Ra shader
+// constant +0x1BC (an unordered comparison answers false). The instance sources inline the same
+// comparison.
 bool particlePositionIsUnderwater(const Vec3& position)
 {
     return position.y < *reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(0x1BC));
