@@ -1,3 +1,15 @@
+## Bot grenade team-kill prevention (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In 240 logged vanilla rounds with 64 bots, own hand grenades killed team mates about 11 times per round and bots killed themselves with explosives about 6 times per round. Vanilla bots check for friends only on static attacks. With this branch a bot can apply the friendly check to every hand-grenade throw, widen the checked radius and height, hold the throw when too close, move the aim point to where the blast hits the most enemies minus friendlies, and warn friendly bots near the aim point. It is server-only AI and changes no protocol, so retail clients are unaffected. Every switch defaults to the vanilla value. The values are [CHOSEN, not recovered]. The branch was not compiled and is untested in game on this base.
+
+### How to use it
+
+Set `openbf2.sv.ai.bot.grenadeCheckAllThrows 1` to apply the friendly check to every throw, then tune `openbf2.sv.ai.bot.grenadeFriendlyRadius` (7 m), `grenadeFriendlyHeight` (2.5 m) and `grenadeMinRange`. `openbf2.sv.ai.bot.grenadeShiftAim 1` moves the aim point to the best nearby spot, and `grenadeWarnFriendlies 1` makes friendly bots near the aim point back off. `openbf2.sv.ai.bot.grenadeLog 1` writes `[AI grenade]` lines to stderr. Each switch also exists per team as `.t1` / `.t2`.
+
+Requires: nothing. Overlaps with other bot branches: `BBFire.cpp` and `BBPFireInfantery.cpp` with bot-mines, `BAPWrapperAiming.cpp` with bot-sight and bot-sniper, `syntaxcheck.cmd` with all other bot branches. The full guide is [docs/bot-grenade-tk-tutorial.md](docs/bot-grenade-tk-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
