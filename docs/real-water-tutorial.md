@@ -44,6 +44,7 @@ The wind speed swings over time. The swing is computed from the shared world tic
 (`WorldPref::getTickCount`), so server and clients agree. It feeds steps 1, 2 and 4.
 The client hands the current gust factor to the renderer once per frame
 (`openbf2.water.windGustFactor`, do not set it by hand).
+The clock and the gust lattice use `water_time::ticksPerSecond()`: 30 by default; a tick-rate source can call `water_time::setTicksPerSecond(rate)` once (same value on server and clients). Nothing calls it in this branch.
 
 ## 4. Waves for floating bodies (`openbf2.water.waves`)
 ```
@@ -51,7 +52,7 @@ openbf2.water.waves 1
 ```
 Boats and floaters heave with Gerstner waves (up to 4 waves, driven by wind speed and direction).
 Rows: `wavesCount`, `wavesAmplitude`, `wavesLength`, `wavesSteepness`, `wavesSpread`, `wavesMinWind`,
-`wavesShoreDepth`. Soldiers, camera, AI, effects and projectiles keep the flat water level.
+`wavesShoreDepth`, `wavesWindExponent` (0.5..3, default 1 = wave size linear in the wind below 12 m/s; 1.5 gives calmer small waves, fits lakes better than the open sea). Each wave is also limited to a steepness a*k <= 0.35 (only extreme values reach it). Soldiers, camera, AI, effects and projectiles keep the flat water level.
 Without the shader layer (below) the picture stays flat.
 
 ## 5. Currents and waterfalls (`openbf2.water.flow`)
@@ -67,7 +68,7 @@ A level can ship `openbf2-water-flow.con` with these lines. With `openbf2.water.
 Waterfalls without coordinates: in that file write
 `openbf2.waterFlowTemplate <objectTemplateName> <radius> <speed> <sink>`; every object of that template
 becomes a plunge pool (a side table, no template change; needs `flow 1` and `flowAutoLoad 1`).
-Tuning rows: `flowMax`, `flowScaleVehicle/Soldier/Other`, `flowRelax`, `flowMaxAccel`, `flowWakeSpeed`, `flowPulse`.
+Tuning rows: `flowMax`, `flowScaleVehicle/Soldier/Other`, `flowRelax`, `flowMaxAccel`, `flowWakeSpeed`, `flowPulse`, `flowSinkCap` (0/1, default 0; 1 limits the summed downward push of overlapping plunge pools to `flowMaxAccel`). The push relaxation is limited to the tick rate so a low tick rate cannot overshoot.
 
 ## 6. Shader layer: the picture follows the waves (`openbf2.water.shader`, client only)
 The renderer replaces the water base include (`RaShaderWaterBase.fx`) with an OpenBF2 file.
