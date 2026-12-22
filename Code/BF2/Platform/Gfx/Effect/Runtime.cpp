@@ -356,11 +356,61 @@ uint64_t Runtime::constantsStamp(const Shader& shader) const {
     }
     return stamp;
 }
+const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
+    auto found=copyPlans_.find(&shader);
+    if(found!=copyPlans_.end()) return found->second;
+    CopyPlan plan;plan.valid=shader.preshader.instructions.empty();
+    const auto& handles=handlesOf(shader);
+    for(size_t bi=0;plan.valid && bi<shader.bindings.size();++bi) if(shader.bindings[bi].set!=3) {
+        const auto& b=shader.bindings[bi];const auto& t=b.type;
+        const Handle h=handles[bi];
+        if(!h){plan.valid=false;break;}
+        const Value& v=*value(h);const Words& words=values_[h.parameter];
+        if(structType(v.type) || structType(t) || !numeric(v.type) || !numeric(t) || b.set!=2 || v.type.type!=Float){plan.valid=false;break;}
+        const bool columns=t.cls==3;
+        const uint32_t vectors=(t.cls==2 || t.cls==3)?(columns?t.columns:t.rows):t.rows;
+        const uint32_t width=columns?t.rows:t.columns;
+        const size_t first=size_t(b.index)*4,extent=size_t(b.count)*4;
+        if(first+extent>65536){plan.valid=false;break;}
+        if(plan.image.size()<first+extent){plan.image.resize(first+extent,0.0f);plan.known.resize(first+extent,0);}
+        std::fill(plan.known.begin()+first,plan.known.begin()+first+extent,1);
+        for(uint32_t e=0;e<elements(t) && plan.valid;++e) for(uint32_t r=0;r<vectors && plan.valid;++r) for(uint32_t c=0;c<width;++c) {
+            const size_t dst=first+(size_t(e)*vectors+r)*4+c;
+            const size_t src=(size_t(e)*v.type.rows+(columns?c:r))*4+(columns?r:c);
+            if(dst>=first+extent) continue;
+            if(src>=words.size()){plan.valid=false;break;}
+            if(!plan.runs.empty()) {
+                CopyRun& last=plan.runs.back();
+                if(last.parameter==h.parameter && last.source+last.count==src && last.target+last.count==dst){++last.count;continue;}
+            }
+            plan.runs.push_back({h.parameter,uint32_t(src),uint32_t(dst),1});
+        }
+    }
+    for(size_t ci=0;plan.valid && ci<shader.constants.size();++ci) {
+        const auto& c=shader.constants[ci];
+        if(c.value.type.type!=Float || c.value.words.size()<4){plan.valid=false;break;}
+        const size_t index=size_t(c.id)*4;
+        if(index>65536){plan.valid=false;break;}
+        if(plan.image.size()<index+4){plan.image.resize(index+4,0.0f);plan.known.resize(index+4,0);}
+        for(size_t i=0;i<4;++i){plan.known[index+i]=1;plan.statics.push_back({uint32_t(index+i),bits<float>(c.value.words[i])});}
+    }
+    return copyPlans_.emplace(&shader,std::move(plan)).first->second;
+}
 Registers Runtime::mapConstants(const Shader& shader) const {
     Registers regs;mapConstantsInto(shader,regs);return regs;
 }
 void Runtime::mapConstantsInto(const Shader& shader,Registers& regs) const {
     regs.f.clear();regs.i.clear();regs.b.clear();regs.knownF.clear();regs.knownI.clear();regs.knownB.clear();
+    static const bool noPlan=std::getenv("BF2_DX_NOCOPYPLAN")!=nullptr;
+    if(!noPlan) {
+        const CopyPlan& plan=copyPlanOf(shader);
+        if(plan.valid) {
+            regs.f=plan.image;regs.knownF=plan.known;
+            for(const CopyRun& run:plan.runs) std::memcpy(&regs.f[run.target],&values_[run.parameter][run.source],size_t(run.count)*4);
+            for(const auto& s:plan.statics) regs.f[s.first]=s.second;
+            return;
+        }
+    }
     const auto& handles=handlesOf(shader);
     for(size_t bi=0;bi<shader.bindings.size();++bi) if(shader.bindings[bi].set!=3) {
         const auto& b=shader.bindings[bi];

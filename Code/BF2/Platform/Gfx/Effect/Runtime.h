@@ -97,6 +97,19 @@ private:
     // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
     mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
     const std::vector<Handle>& handlesOf(const Shader&) const;
+    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
+    // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
+    // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
+    struct CopyRun { uint32_t parameter, source, target, count; };
+    struct CopyPlan {
+        bool valid = false;
+        std::vector<float> image;
+        std::vector<uint8_t> known;
+        std::vector<CopyRun> runs;
+        std::vector<std::pair<uint32_t, float>> statics;   // applied after the runs, as in the generic order
+    };
+    mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
+    const CopyPlan& copyPlanOf(const Shader&) const;
     mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;
