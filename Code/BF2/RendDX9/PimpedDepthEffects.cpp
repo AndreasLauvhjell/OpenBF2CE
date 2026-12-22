@@ -14,6 +14,8 @@
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendMisc/IRenderView.h"
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <string>
 
 namespace dice { namespace hfe {
@@ -33,6 +35,7 @@ namespace {
 EngineTexture*     g_texture = 0;              // the readable depth buffer (INTZ), 0 = not in use
 IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while g_texture is in use
 EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
+EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 
 bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
@@ -120,6 +123,48 @@ bool readView(ViewValues& out)
     return true;
 }
 
+// The world axes of the camera, the sun and the fog, as openbf2_sunhaze.fx and openbf2_fogvolume.fx read them. False when the level has no sun (menu).
+struct FogValues
+{
+    float right[4], up[4], forward[4], sun[4], range[4], color[4];
+};
+bool readFog(const ViewValues& view, FogValues& out)
+{
+    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu: getSunDirection would read a null pointer
+    if (!sky)
+        return false;
+    const Vec3 d = sky->getDirection();                                       // from the sun to the scene, world space
+    const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;    // camera to world: rows right, up, forward, position
+    // The ray of a pixel in world space is x * right + y * up + forward, x and y from -1 to 1. w carries the values that are left.
+    for (int i = 0; i < 3; ++i)
+    {
+        out.right[i] = c[i] * view.params[2];
+        out.up[i] = c[4 + i] * view.params[3];
+        out.forward[i] = c[8 + i];
+    }
+    out.right[3] = view.m22;
+    out.up[3] = view.m32;
+    out.forward[3] = 0.0f;
+    out.sun[0] = -d.x; out.sun[1] = -d.y; out.sun[2] = -d.z; out.sun[3] = 0.0f;
+    raShaderConstantsGetFog(out.range, out.color);
+    return true;
+}
+void setFog(Effect* effect, const FogValues& fog)
+{
+    setValue(effect, "HAZERIGHT", fog.right);
+    setValue(effect, "HAZEUP", fog.up);
+    setValue(effect, "HAZEFORWARD", fog.forward);
+    setValue(effect, "HAZESUN", fog.sun);
+    setValue(effect, "HAZEFOG", fog.range);
+    setValue(effect, "HAZEFOGCOLOR", fog.color);
+}
+
+void releaseFogTargets()
+{
+    for (EngineTexture*& target : g_fog)
+        textureReleaseRef(target);
+}
+
 // The scene copy falls back to a quarter-size target when its texture cannot be made. That is good enough for a haze, but here it would blur the picture.
 bool isFullSize(const EngineTexture* scene, const ViewValues& view)
 {
@@ -164,12 +209,13 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze);
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog);
     }
     if (!want)
     {
         handBack(true);
         textureReleaseRef(g_occlusion);
+        releaseFogTargets();
         g_failedWidth = g_failedHeight = 0;
         return;
     }
@@ -181,7 +227,7 @@ void pimpedSceneDepthBeginFrame()
     {
         static bool told = false;
         if (!told)
-            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke and warm haze are not drawn");
+            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze and volumetric fog are not drawn");
         told = true;
         handBack(true);
         return;
@@ -211,6 +257,7 @@ void pimpedSceneDepthRelease()
 {
     handBack(false);
     textureReleaseRef(g_occlusion);
+    releaseFogTargets();
     g_failedWidth = g_failedHeight = 0;
 }
 
@@ -299,39 +346,85 @@ void pimpedDrawSunHaze()
     static OptionalEffect file;
     if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().sunHaze))
         return;
-    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu
-    if (!sky)
-        return;
     Effect* const effect = file.get("shaders/openbf2_sunhaze.fx", "shaders/openbf2_sunhaze");
     ViewValues view;
-    if (!effect || !readView(view))
+    FogValues fog;
+    if (!effect || !readView(view) || !readFog(view, fog))
         return;
-    const Vec3 d = sky->getDirection();                                       // from the sun to the scene, world space
-    const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;    // camera to world: rows right, up, forward, position
-    // The ray of a pixel in world space is x * right + y * up + forward, x and y from -1 to 1. w carries the values that are left.
-    const float right[4]   = { c[0] * view.params[2], c[1] * view.params[2], c[2] * view.params[2], view.m22 };
-    const float up[4]      = { c[4] * view.params[3], c[5] * view.params[3], c[6] * view.params[3], view.m32 };
-    const float forward[4] = { c[8], c[9], c[10], 0.0f };
-    const float sun[4]     = { -d.x, -d.y, -d.z, 0.0f };
-    float fogRange[4], fogColor[4];
-    raShaderConstantsGetFog(fogRange, fogColor);
 
     const SceneBracket bracket;
     EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
     if (!isFullSize(scene, view))
         return;
     stateManagerSetDepthStencilSurface(0);
-    setValue(effect, "HAZERIGHT", right);
-    setValue(effect, "HAZEUP", up);
-    setValue(effect, "HAZEFORWARD", forward);
-    setValue(effect, "HAZESUN", sun);
-    setValue(effect, "HAZEFOG", fogRange);
-    setValue(effect, "HAZEFOGCOLOR", fogColor);
+    setFog(effect, fog);
     setValue(effect, "TEXLAYER0", g_texture);
     setValue(effect, "TEXLAYER1", scene);
     drawPass(effect, "OpenBF2SunHaze");
     setValue(effect, "TEXLAYER0", 0);
     setValue(effect, "TEXLAYER1", 0);
+}
+
+void pimpedDrawVolumetricFog()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().volumetricFog))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_fogvolume.fx", "shaders/openbf2_fogvolume");
+    ViewValues view;
+    FogValues fog;
+    if (!effect || !readView(view) || !readFog(view, fog))
+        return;
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (g_fog[0] && (g_fog[0]->width != width || g_fog[0]->height != height))
+        releaseFogTargets();
+    if (!g_fog[0])
+    {
+        if (failedWidth == width)
+            return;
+        for (EngineTexture*& target : g_fog)
+            target = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        const bool made = g_fog[0] && g_fog[1];
+        failedWidth = made ? 0u : width;
+        ::renddx9abi::logf("[pimped depth] volumetric fog targets %ux%u %s", width, height, made ? "created" : "FAILED");
+        if (!made)
+        {
+            for (EngineTexture*& target : g_fog)
+                if (target)
+                    textureReleaseRef(target);
+            return;
+        }
+    }
+    const float size[4] = { view.params[0], view.params[1], 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
+    // Seconds that the beams have wandered. Client only and only a picture. Starts again after 64000 s: at the speeds in the shader that is a whole number of noise periods, so nothing jumps.
+    static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;
+    const float camera[4] = { c[12], c[13], c[14], static_cast<float>(std::fmod(seconds, 64000.0)) };
+
+    const SceneBracket bracket;
+    setFog(effect, fog);
+    setValue(effect, "FOGVSIZE", size);
+    setValue(effect, "FOGVCAMERA", camera);
+    setValue(effect, "TEXLAYER0", g_texture);
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_fog[0]);
+    drawPass(effect, "OpenBF2FogDepth");
+    setValue(effect, "TEXLAYER2", g_fog[0]);
+    geom::lightManagerSetRenderTargetTexture(0, g_fog[1]);
+    drawPass(effect, "OpenBF2FogLight");
+
+    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    if (isFullSize(scene, view))
+    {
+        stateManagerSetDepthStencilSurface(0);                                // the copy may have selected the depth buffer again
+        setValue(effect, "TEXLAYER1", scene);
+        setValue(effect, "TEXLAYER3", g_fog[1]);
+        drawPass(effect, "OpenBF2FogApply");
+    }
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 }
 
 void pimpedDrawDepthOfField()

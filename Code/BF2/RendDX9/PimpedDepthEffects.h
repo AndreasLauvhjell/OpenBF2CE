@@ -6,6 +6,7 @@
 //   openbf2.gfx.pimped.dof    very light depth of field (openbf2_dof.fx, tier 2020 and 2026)
 //   openbf2.gfx.pimped.softParticles   soft smoke (OpenBF2_SoftSmoke.hlsli in the particle shader; Geom/PimpedTextures.cpp hands the depth over)
 //   openbf2.gfx.pimped.sunHaze   warmer fog towards the sun (openbf2_sunhaze.fx, tier 2020 and 2026)
+//   openbf2.gfx.pimped.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Not built yet
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
 // draw is under way (the two release calls).
 #pragma once
@@ -30,6 +31,8 @@ IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4]);
 void pimpedDrawContactShadow();
 /// Warm haze: at the same place, after the contact shadow. Changes only the colour that the fog already gave to the pixels, never the amount of fog.
 void pimpedDrawSunHaze();
+/// Volumetric fog: at the same place, after the warm haze. Changes the light of the fog, never the amount of fog.
+void pimpedDrawVolumetricFog();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void pimpedDrawDepthOfField();
 

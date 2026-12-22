@@ -1348,6 +1348,8 @@ bool getGfx_cloudShade() { return ::bf2gfx11::pimped::get().cloudShade.load() !=
 void setGfx_cloudShade(bool v) { ::bf2gfx11::pimped::get().cloudShade.store(v ? 1 : 0); }
 bool getGfx_sunHaze() { return ::bf2gfx11::pimped::get().sunHaze.load() != 0; }
 void setGfx_sunHaze(bool v) { ::bf2gfx11::pimped::get().sunHaze.store(v ? 1 : 0); }
+bool getGfx_volumetricFog() { return ::bf2gfx11::pimped::get().volumetricFog.load() != 0; }
+void setGfx_volumetricFog(bool v) { ::bf2gfx11::pimped::get().volumetricFog.store(v ? 1 : 0); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1384,6 +1386,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shockwave", bool, true, getGfx_shockwa
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.mirror", bool, true, getGfx_mirror(), setGfx_mirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
