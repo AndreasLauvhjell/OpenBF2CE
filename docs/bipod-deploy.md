@@ -1,0 +1,172 @@
+# Bipod deploy: tutorial and switch reference
+
+`DefaultBipodComp` lets a soldier rest a bipod weapon on a sill, ledge, wall or the ground. It is
+`[CHOSEN, not recovered]` mod code, not retail behaviour. Client and server run the same state
+machine; the server's values count and are sent to every client.
+
+## 1. What it does
+1. Press aim at a valid support: after `deployTime` the weapon is deployed and the view zooms.
+2. Deployed, the view stays inside a yaw and pitch arc around the deploy aim.
+3. The weapon snaps to the sill edge (`sillSnap`). Where the bipod cannot stand but the weapon can lie
+   on the support, the gun itself rests on it (`sillRest`).
+4. Third person: the soldier uses the stationary machine gun animation, blended from sit to stand by
+   the aim; the gun sits on the aim line, the feet stay on the ground, the arms reach for the gun.
+5. Prone, pushing past the arc plays the soldier's prone turn animation; other players see it.
+6. Crouched, the crouch key can be released (`crouchHold`); standing, crouch ducks behind cover.
+7. Leaving the sights (or moving, jumping, sprinting) lifts the bipod, unless `stayDeployedAfterAds`.
+
+## 2. Where a value lives
+| Where | Names | Who sets it |
+|---|---|---|
+| Weapon `.tweak` in the server archive | `ObjectTemplate.bipod.<name>` | Per weapon, at load. Console too, while a weapon template is active. |
+| Server console (rcon) | `openbf2.sv.bipod.<name>` | Global, all weapons. The server sends it to every client. |
+| Client console | `openbf2.bipod.<name>` | Global. The server overwrites it on the next change or resend. Only `crouchHold` is the client's own. |
+| Old global names | `ObjectTemplate.bipodExperimental`, `bipodSnap`, `bipodSnapMax`, `bipodLock`, `bipodDuck`, `bipodTurnRedeploy`, `bipodSillSnap` | Same values as the matching `openbf2.*` ones below. |
+| HUD script | `Menu/HUD/HudSetup/OpenBF2/BipodIcons.con` | A mod that ships the file shows the icons. |
+
+Test on a server with `rcon login admin`, then `rcon exec openbf2.sv.bipod.<name> <value>`. Set a
+switch to its default (or `-1` where the default is "the weapon's own") to reset it.
+
+## 3. Weapon properties (`ObjectTemplate.bipod.*`)
+| Property | Default | Meaning |
+|---|---|---|
+| `deviationModifier` | 0.8 | Factor on the prone deviation while deployed and zoomed (ADS). |
+| `deviationModifierHip` | 0.9 | The same, deployed but not zoomed (right mouse left the sights). |
+| `recoilModifier` | 0.4 | Factor on the recoil force while deployed and zoomed. |
+| `recoilModifierHip` | 0.6 | The same, deployed but not zoomed. |
+| `yawArc` | 45 | Degrees to each side on a ledge. |
+| `yawArcProne` | 30 | Degrees to each side when prone. |
+| `pitchArc` | 20 | Degrees down (and the window size) from the deploy aim. |
+| `deployTime` | 0.4 | Seconds from the press to deployed. |
+| `pivotDistance` | 0.5 | Metres from the eye to the bipod foot, along the aim. Also the view pivot. 0 = no foot: any support under the eye line works. |
+| `pivotHeight` | -0.2 | Metres up from the aim line to the foot (negative = below). |
+| `footRadius` | 0.25 | Radius of the ball around the foot that must touch a support. |
+| `maxPitchUp` | 30 | Degrees up the aim may be at the press, and the room up. |
+| `undeployTime` | 0.3 | Seconds the lift takes (no deploy during it). |
+| `snapTime` | 0.3 | Seconds to ease the eye into and out of the sill snap. |
+| `gunFootForward` | 0.40 | Metres from the gun's origin forward to the foot (third-person gun fit). |
+| `gunFootDown` | 0.12 | Metres from the gun's origin down to the foot. |
+| `startAds` | 1 | 1: deploy from the aim press and zoom. 0: no zoom; moving lifts. |
+| `stayDeployedAfterAds` | 0 | 1: zooming out keeps it deployed. |
+| `readyIcon`, `deployedIcon` | `Ingame/Bipod/bipod_ready.tga`, `bipod_deployed.tga` | HUD icons. |
+| `iconPosX`, `iconPosY` | 384, 380 | HUD icon position on the 800x600 HUD canvas. |
+
+`gunFootForward` and `gunFootDown` can be read from the weapon model: see
+[tools/bipod-geometry/README.md](../tools/bipod-geometry/README.md).
+
+## 4. Global switches (`openbf2.bipod.*` client, `openbf2.sv.bipod.*` server)
+Order is the order the server sends them. `-1` means "the weapon's own value".
+
+| Switch | Default | Meaning |
+|---|---|---|
+| `experimental` | 1 | Master for `snap`, `lock`, `duck`, `turnRedeploy`. |
+| `snap` | 1 | Under `experimental`: the eye moves up or down so the foot sits on the support. |
+| `snapMax` | 0.15 | Largest `snap`, metres. |
+| `lock` | 0 | Under `experimental`: deployed, the move keys do nothing. |
+| `duck` | 1 | Under `experimental`: crouch while deployed standing ducks behind cover. |
+| `turnRedeploy` | 1 | Under `experimental`: prone, turning past the arc lifts the bipod and it goes down when the view stops. |
+| `sillSnap` | 1 | The foot goes to the near edge of the support. Not under `experimental`. |
+| `snapTime` | -1 | Seconds of the eye shift; -1 the weapon's own. |
+| `groundGrace` | 0.25 | Seconds not grounded that are ignored. |
+| `stayDeployedAfterAds` | -1 | -1 the weapon's own, 0 or 1 for all. |
+| `pose` | 2 | Third-person body: 0 off, 1 hips and legs of the stationary MG animation, 2 whole body. Standing and crouched. |
+| `bodyFollow` | 1 | The body follows the eye shift: 0 off, 1 level, 2 level and height. |
+| `poseBlend` | -3 | Sit-to-stand blend: -1 sit .. 1 stand fixed; -2 follows the gun height; -3 the stationary MG rule (pitch and height mixed). |
+| `poseTurn` | -2 | Turn frame: -1 .. 1 fixed; -2 follows the look yaw from the deploy. |
+| `poseOffsetY` | 0 | Metres up for the animated body. |
+| `poseOffsetZ` | 0 | Metres forward for the animated body. |
+| `gunFit` | 1 | 1: third-person gun on the aim line, foot on the support, body moves with it. 0 off. |
+| `gunFootForward` | -1 | Same as the weapon property, for all weapons. |
+| `gunFootDown` | -1 | Same. |
+| `stationaryThirdPerson` | 1 | Stationary MGs allow the chase camera views. |
+| `poseSitHeight` | -0.10 | Metres: the gun's height in the soldier frame with the sit animation. |
+| `poseStandHeight` | 0.25 | The same with the stand animation. |
+| `proneDrop` | 0 | Lying, the gun fit may lower the body to the aim line. |
+| `fitLimit` | 2 | 0 off; 1 the body moves at most `fitLiftMax` up and `fitDropMax` down for the fit; 2 also a hard pitch window. |
+| `fitLiftMax` | 0.10 | Metres up. |
+| `fitDropMax` | 0.10 | Metres down. |
+| `fitSlack` | 0.05 | Metres added to both ends of the window. |
+| `soldierHeight` | 1.80 | Metres; scales the sit and stand heights. |
+| `poseBlendCurve` | 1.0 | Above 1 pushes the follow toward the sit and stand ends (`poseBlend` -2). |
+| `deployCheck` | 1 | 0 off; 1 no deploy when the gun would lie below the window; 2 also above it. |
+| `turnPushTicks` | 8 | Prone turn redeploy: ticks pushing past the arc before the lift. |
+| `turnStillTime` | 0.3 | Seconds still before it goes down again. |
+| `proneTurnAnim` | 1 | Prone, pushing past the arc: 0 off, 1 the soldier's turn animation, 2 trigger messages 1024 (left) and 2048 (right) for a modder's trigger. |
+| `proneTurnAnimSpeed` | 1.0 | Turn value for mode 1. |
+| `proneTurnAnimFlip` | 0 | Swaps left and right. |
+| `poseBlendPitchWeight` | 0.5 | `poseBlend -3`: weight of the pitch term. |
+| `poseBlendHeightWeight` | 0.5 | `poseBlend -3`: weight of the height term. |
+| `poseBlendPitchRange` | 30 | Degrees of pitch for the full stand (down +). |
+| `poseBlendHeightRange` | 1.5 | Times the sit-to-stand window for the height term. |
+| `pitchUpLimit` | -1 | Degrees up from the deploy level; -1 the weapon's own. |
+| `pitchDownLimit` | -1 | Degrees down; -1 the weapon's own. |
+| `yawLimit` | -1 | Degrees to each side; -1 the weapon's own. |
+| `startLevel` | 0 | The limits count from the level view, not from the deploy pitch. |
+| `pivotDistanceAdd` | 0 | Metres added to the weapon's `pivotDistance`. |
+| `pivotHeightAdd` | 0 | Metres added to `pivotHeight`. |
+| `gunHeightStand` | 0 | Metres added to the fitted gun, standing. |
+| `gunHeightCrouch` | 0 | The same, crouched. |
+| `deployMargin` | 0.10 | Metres the deploy check allows below the window, on top of `fitSlack`. |
+| `proneMoveMax` | 0.30 | Metres the lying body may move level for the fit; -1 off. |
+| `fitEase` | 12 | Ticks the fit takes to come in and go out; 0 off. |
+| `armIk` | 1 | The third-person arms reach for the fitted gun. |
+| `sillRest` | 1 | Where the bipod cannot stand, the gun rests on the support. |
+| `sillRestHeight` | -0.08 | Metres: the gun's underside below the aim line when it rests. |
+| `netTurn` | 1 | The server tells other players about the prone turn and the rest without bipod. |
+| `clipGuard` | 1 | The shifted eye keeps `clipGuardRadius` from walls (standing, crouched, prone) and the lying body's level move stops that far from a wall. 0: only the old 0.1 m eye margin. |
+| `clipGuardRadius` | 0.2 | Metres of clearance for `clipGuard` (0.1 to 0.6). |
+| `turnRedeployStand` | 0 | Standing: pushing the view past the arc lifts the bipod, and it goes down again where the view stops. Under `experimental 1`. |
+| `turnRedeployCrouch` | 0 | The same, crouched. Prone is `turnRedeploy`. |
+| `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
+| `coverBlend` | -2 | Look x of the cover animation: -2 follows the aim pitch, -1..1 fixed. |
+| `coverOffsetY` | 0 | Metres up for the body in cover. |
+| `turnAnimStand` | 0 | Deployed standing: 1 lets the legs of the stationary gun animation turn with the view yaw (the sideways shuffle). 0 keeps them still. |
+| `turnAnimCrouch` | 0 | The same, deployed crouched. Prone has its own: `proneTurnAnim`. |
+| `crouchHold` | 1 | Client only, not sent: a bipod deployed crouched stays crouched while the crouch key is released. A new crouch press ducks behind the support. Works for hold and toggle crouch players (it reads the physical key before any crouch toggle). Only moving or the prone key ends the deploy; crouch never does. |
+
+### Quick answers
+| I want | Full command (admin: `rcon login admin`, then `rcon exec ...`) |
+| --- | --- |
+| Stay deployed after leaving the sights, all weapons, all stances | `rcon exec openbf2.sv.bipod.stayDeployedAfterAds 1` (0 lifts as before, -1 the weapon's own). The server sends it to every client. Per weapon: `ObjectTemplate.bipod.stayDeployedAfterAds 1`. |
+| Cover animation off | `rcon exec openbf2.sv.bipod.coverAnim 0` |
+| Legs shuffle when I look sideways, standing or crouched | `rcon exec openbf2.sv.bipod.turnAnimStand 0` and `rcon exec openbf2.sv.bipod.turnAnimCrouch 0` (they are 0 by default). The prone crawl: `rcon exec openbf2.sv.bipod.proneTurnAnim 0` |
+| Crouch release must not lift the bipod | `openbf2.bipod.crouchHold 1` (client, default 1) |
+
+## 5. HUD variables
+Registered in `HudInformationLayer`, used by `BipodIcons.con`: `BipodCanDeployShow` (blinks while
+aiming at a valid support), `BipodDeployedShow`, `BipodReadyIconString`, `BipodDeployedIconString`,
+`BipodIconPosX`, `BipodIconPosY`. They come from the weapon's `readyIcon`, `deployedIcon`, `iconPosX`,
+`iconPosY`.
+
+## 6. Network
+No new message id. The server sends the body pose and the switches in the existing
+`PlayerTearGassedEvent`, in the range of its first float: below 1000 the eye shift, 1000 "not posed",
+2000 and above switch `n-2000`, 3000 prone turn (second float -1, 0, 1) and rest without bipod (third).
+
+## 7. Example files
+**Example files were added so you can see what it should look like**, in [examples/bipod/](../examples/bipod/README.md):
+- [USLMG_M249SAW.tweak.example](../examples/bipod/USLMG_M249SAW.tweak.example): a weapon with a full `ObjectTemplate.bipod.*` block (foot values, arcs, `deviationModifierHip`, `recoilModifierHip`, `stayDeployedAfterAds`).
+- [bipod-server-switches.con.example](../examples/bipod/bipod-server-switches.con.example): the `openbf2.sv.bipod.*` server switches with their defaults.
+They are documentation only (the `.example` ending stops the engine from loading them).
+
+## 8. Recipes
+- Weapon feels too far forward on the sill: `gunFootForward`, `gunFootDown` (read them with the
+  geometry tool).
+- Legs float or sink: `poseOffsetY`, `gunHeightStand`, `gunHeightCrouch`, `soldierHeight`.
+- Hands leave the gun: check `armIk 1`; reduce `fitLiftMax` and `fitDropMax`.
+- Limits too tight or loose: `yawLimit`, `pitchUpLimit`, `pitchDownLimit`, `startLevel`.
+- No deploy on a high sill: `sillRest 1`, `sillRestHeight`, `deployCheck 0` to test.
+
+## Measured foot values (vanilla weapons)
+
+`bipodgeo.py` gives these values for `ObjectTemplate.bipod.gunFootForward` / `gunFootDown`. Other bipod weapons (PKM, HK21, MG36, L96A1, M95) have no rotating leg part in their deploy animation, so the tool cannot measure them; they keep the default 0.40 / 0.12. M82A1 needs a manual check.
+
+| Weapon | gunFootForward | gunFootDown |
+| --- | --- | --- |
+| M249 SAW | 0.29 | 0.21 |
+| RPK-74 | 0.57 | 0.24 |
+| Type 95 LMG | 0.43 | 0.26 |
+| Type 88 | 0.30 | 0.25 |
+| M24 | 0.25 | 0.25 |
+
+In the lauvhjells test mod these values are already in the weapon tweaks (`ObjectTemplate.bipod.gunFootForward` / `gunFootDown`), in `openbf2_zoom_server.zip` and `openbf2_weapons_server.zip` (both hold the same weapon tweaks, so both were changed; backups `*.bak-20261221-bipodfeet`).

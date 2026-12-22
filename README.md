@@ -24,6 +24,15 @@ Based on kr4uzi's OpenBF2 fork. Adds an optional `DefaultSwayComp` weapon compon
 > (`freeAim.adsRecoilLimit`). Every value is a `freeAim.*` tweak line. Further
 > `openbf2.renderer.freeAim*` and `openbf2.hud.freeAim*` commands change the values live. The view is changed on the client only. This is a new feature, not recovered
 > Battlefield 2 behaviour. A retail game skips the lines.
+## Bipod deploy branch
+
+This branch adds a bipod deploy feature for machine guns and sniper rifles. Press aim at a sill, ledge, wall or the ground and the weapon deploys: the view zooms and stays inside a yaw and pitch arc, and the weapon snaps to the edge. Where the bipod cannot stand, the gun itself rests on the support. In third person the soldier uses the stationary machine gun animation, with the feet on the ground and the hands on the gun. Prone, pushing past the arc plays the turn animation, and other players see it. Crouched, you can release the crouch key and duck into cover. Every part has a live switch for the server console (`openbf2.sv.bipod.*`) and the client console (`openbf2.bipod.*`), and per-weapon properties (`ObjectTemplate.bipod.*`).
+
+- **[Bipod deploy: tutorial and every switch, property and variable](docs/bipod-deploy.md)**
+- [Find a weapon's bipod foot from its model](tools/bipod-geometry/README.md) (`tools/bipod-geometry/bipodgeo.py`)
+- **Example files were added so you can see what a bipod setup should look like:** [examples/bipod/](examples/bipod/README.md) (a weapon `.tweak` block and the server switches). They are documentation only.
+
+---
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.

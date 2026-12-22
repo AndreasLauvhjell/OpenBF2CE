@@ -28,6 +28,8 @@
 #include "Objects/IItemTemplate.h"
 #include "Objects/IControlPoint.h"
 #include "Objects/Game/KitTemplate.h"
+#include "Objects/Game/Soldier.h"                           // [CHOSEN, not recovered] bipod icons
+#include "Objects/Weapons/BipodComponents/DefaultBipodComp.h"
 #include "Objects/VehicleHudCompTemplate.h"
 #include "Objects/WeaponHudCompTemplate.h"
 #include "GameLogic/CombatAreaManager.h"
@@ -665,6 +667,60 @@ void HudInformationLayer::refreshServerFavorite() // PE464360
 
 
 // PE4668D0..467725; complete instructions read.
+// [CHOSEN, not recovered] Bipod deploy: the HUD variables used by
+// Menu/HUD/HudSetup/OpenBF2/BipodIcons.con. Kept outside State, whose layout is retail's.
+namespace {
+
+const float kBipodBlinkPeriod = 0.8f;   // seconds
+const float kBipodBlinkOn     = 0.5f;   // visible part of each period
+
+bool s_bipodCanDeployShow = false;      // "BipodCanDeployShow", blinks
+bool s_bipodDeployedShow = false;       // "BipodDeployedShow"
+float s_bipodBlinkTime = 0.0f;
+// The held weapon's icons and their position. The picture nodes keep the string pointers and load a
+// texture again when the text changes.
+char s_bipodReadyIcon[260] = "Ingame/Bipod/bipod_ready.tga";
+char s_bipodDeployedIcon[260] = "Ingame/Bipod/bipod_deployed.tga";
+const char* s_bipodReadyIconPath = s_bipodReadyIcon;       // "BipodReadyIconString"
+const char* s_bipodDeployedIconPath = s_bipodDeployedIcon; // "BipodDeployedIconString"
+int s_bipodIconX = 384;                                    // "BipodIconPosX"
+int s_bipodIconY = 380;                                    // "BipodIconPosY"
+
+void copyIconName(char (&destination)[260], const char* name)
+{
+    std::strncpy(destination, name, sizeof(destination) - 1);
+    destination[sizeof(destination) - 1] = '\0';
+}
+
+void updateBipodIcons(world::IPlayer* player, float dt)
+{
+    world::IWeaponBipodComp* bipod = 0;
+    world::IObject* const vehicle = player && player->getIsAlive() ? player->getVehicle() : 0;
+    if (vehicle && vehicle->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+        bipod = world::findBipodComp(static_cast<world::Soldier*>(vehicle)->getActiveWeapon(0));
+
+    if (bipod)
+    {
+        const char* readyIcon = 0;
+        const char* deployedIcon = 0;
+        bipod->getHudIcons(readyIcon, deployedIcon, s_bipodIconX, s_bipodIconY);
+        copyIconName(s_bipodReadyIcon, readyIcon);
+        copyIconName(s_bipodDeployedIcon, deployedIcon);
+    }
+
+    s_bipodDeployedShow = bipod && bipod->isDeployed();
+    if (!bipod || !bipod->canDeploy())
+    {
+        s_bipodCanDeployShow = false;
+        s_bipodBlinkTime = 0.0f;
+        return;
+    }
+    s_bipodBlinkTime = std::fmod(s_bipodBlinkTime + dt, kBipodBlinkPeriod);
+    s_bipodCanDeployShow = s_bipodBlinkTime < kBipodBlinkOn;
+}
+
+} // anonymous namespace
+
 // BF2.exe 0x004668D0.
 void HudInformationLayer::update(float dt)
 {
@@ -675,6 +731,7 @@ void HudInformationLayer::update(float dt)
     }
     m_state.MapFullSizeAndSpawnShow = m_state.MapFullSize && m_state.SpawnShow;
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
+    updateBipodIcons(player, dt);                           // [CHOSEN, not recovered] bipod icons
     if (hudManager->getMap()) {
         m_state.MapFullSize = hudManager->getMap()->m_field68c;
         m_state.MapMinSize = hudManager->getMap()->m_field68d;
@@ -1106,6 +1163,12 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
     registerBool("RepairInRadius", &m_state.RepairInRadius);
     registerBool("AmmoInRadius", &m_state.AmmoInRadius);
     registerBool("CloseToMine", &m_state.CloseToMine);
+    registerBool("BipodCanDeployShow", &s_bipodCanDeployShow);  // [CHOSEN, not recovered]
+    registerBool("BipodDeployedShow", &s_bipodDeployedShow);    // [CHOSEN, not recovered]
+    registerString("BipodReadyIconString", &s_bipodReadyIconPath);       // [CHOSEN, not recovered]
+    registerString("BipodDeployedIconString", &s_bipodDeployedIconPath); // [CHOSEN, not recovered]
+    registerInt("BipodIconPosX", &s_bipodIconX);                         // [CHOSEN, not recovered]
+    registerInt("BipodIconPosY", &s_bipodIconY);                         // [CHOSEN, not recovered]
     registerBool("ShowRankUpIcon", &m_state.ShowRankUpIcon);
     registerString("RankUpIconPathString", &m_state.RankUpIconPathString);
     registerBool("ShowMedalIcon", &m_state.ShowMedalIcon);

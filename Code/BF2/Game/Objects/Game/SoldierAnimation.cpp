@@ -42,6 +42,7 @@
 #include "../IAnimatedBundle.h"
 #include "../ICameraObject.h"
 #include "../IWeaponObject.h"
+#include "../Weapons/BipodComponents/DefaultBipodComp.h"       // [CHOSEN, not recovered] 3P body
 #include "../IPlayer.h"
 #include "../IObjectTemplate.h"
 #include "../ObjectLayoutAccess.h"
@@ -656,6 +657,23 @@ void Soldier::updateAnimationSystems(float dt)
     {
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
     };
+    // [CHOSEN, not recovered] bipod deploy, prone: pushing the view past the yaw arc plays the
+    // soldier's prone turn animation (a turn value for its TurnTrigger) or sets a message for a
+    // modder's trigger (openbf2.bipod.proneTurnAnim). The body does not move.
+    activeSystem()->clearTriggerMessage(1024u | 2048u);
+    IWeaponBipodComp* const turnBipod = m_characterMode != 0 ? findBipodComp(getActiveWeapon(0)) : 0;   // third person only
+    if (turnBipod)
+    {
+        float turnLook = 0.0f;
+        unsigned int turnMessage = 0;
+        if (turnBipod->getProneTurn(getOccupingPlayer(), turnLook, turnMessage))
+        {
+            if (turnLook != 0.0f)
+                rotation.y = turnLook;
+            if (turnMessage != 0)
+                activeSystem()->setTriggerMessage(turnMessage);
+        }
+    }
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
     activeSystem()->setTriggerPose(static_cast<unsigned int>(m_pose));                     // +0x2C
 
@@ -725,6 +743,17 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     activeSystem()->update(this, dt);                                        // +0x10
+
+    // [CHOSEN, not recovered] bipod deploy: the third-person body of a deployed soldier.
+    if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+    {
+        const bool onFootDrawn = m_characterMode == 1 && !L::parent(this);
+        // Seated and swimming soldiers have no camera position of their own here.
+        const Vec3& eye = getPoseCameraPosition(m_pose <= SoldierPose_Prone ? m_pose
+                                                                             : SoldierPose_Stand);
+        bipod->updateBodyPose(this, getOccupingPlayer(), onFootDrawn, m_pose, eye,
+                              m_lookLeftRightAngle, m_lookUpDownAngle, dt);
+    }
 }
 
 // Evaluates soldier, item and vehicle animation layers onto the active skeleton over dt.
@@ -809,6 +838,12 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
     {
         if (*anim_playSoldierPostAnimations)
             m_animationSystem3P->applyOnSkeleton(skeleton, true);            // +0x260 the post layer
+        // [CHOSEN, not recovered] bipod deploy: the stationary MG animation over the soldier's own.
+        if (m_characterMode == 1 && *anim_playSoldierAnimations)
+        {
+            if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+                bipod->applyBodyPose(*skeleton);
+        }
         if (m_characterMode == 1)
             updateThirdPersonAnimations(dt, updateGeometry);
         else
@@ -1125,6 +1160,17 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     root.m[12] = 0.0f;
     root.m[13] = -1.0f;
     root.m[14] = 0.0f;
+    // [CHOSEN, not recovered] bipod deploy: the body goes where the eye went (hit boxes too).
+    if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+    {
+        Vec3 offset;
+        if (bipod->getBodyOffset(offset))
+        {
+            root.m[12] += offset.x;
+            root.m[13] += offset.y;
+            root.m[14] += offset.z;
+        }
+    }
     if (updateGeometry)
     {
         if (void* const geometry = L::geometry(this))
@@ -1175,6 +1221,12 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     {
         skeleton->transform(&root, -1);
     }
+
+    // [CHOSEN, not recovered] bipod deploy: the third-person gun goes onto the aim line at the
+    // support, and the body with it (hit boxes too). The caller places the gun object and its parts
+    // from these bones afterwards.
+    if (IWeaponBipodComp* const bipod = findBipodComp(getActiveWeapon(0)))
+        bipod->applyGunFit(*skeleton, 64);                       // the third-person weapon bone
 }
 
 // Leaves output untouched when disabled or when a living soldier uses third-person mode.

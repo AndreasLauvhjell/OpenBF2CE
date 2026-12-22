@@ -1,4 +1,5 @@
 #include "PlayerTearGassedEvent.h"
+#include "../Objects/Weapons/BipodComponents/DefaultBipodComp.h"   // setRemoteBipodPose
 
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
 #include "../GameLogic/Player.h"                 // setBlurryVision - the +0x2B4 slot
@@ -29,10 +30,16 @@ int PlayerTearGassedEvent::getType() const
     return GEPlayerTearGassedEvent;
 }
 
-// empty. The client that sends this already applied the effect to itself inside
-// Player::setBlurryVision before raising the event; there is nothing for it to do on receipt.
+// Retail: empty. The client that sends this already applied the effect to itself inside
+// Player::setBlurryVision before raising the event, and the server never sends it.
+// [CHOSEN, not recovered] Own mod: the server sends it to carry a deployed bipod's body pose
+// (playerId, eye shift x/y/z in the soldier frame) to the clients, and the server's bipod
+// switches (x >= kBipodSetting). A retail client ignores it.
 void PlayerTearGassedEvent::executeClient()
 {
+#if !DEDICATED
+    world::setRemoteBipodPose(m_playerId, m_gasDamage, m_field14, m_field18);
+#endif
 }
 
 // Applies tear gas to the packet's player ID; connectionId is ignored. This does

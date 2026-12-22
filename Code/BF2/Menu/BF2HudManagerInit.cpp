@@ -192,6 +192,8 @@ bool BF2HudManager::init()
         ref2System->loadMenu("Menu/InGame",nullptr);
         runHudScript("Menu/HUD/HudSetup/HudSetupMain.con");
         runHudScript("Menu/Nametag/nametags.con");
+        // [CHOSEN, not recovered] bipod deploy icons; only a mod that has the file shows them.
+        runHudScript("Menu/HUD/HudSetup/OpenBF2/BipodIcons.con");
         const meme::TextureHandle texture=ref2System->loadTexture("Ingame/GeneralIcons/full.tga",true);
         ref2System->setDefaultTexture(texture);
         hudMap=m_field0fc->m_field008;

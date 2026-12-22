@@ -12,6 +12,7 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../BipodComponents/DefaultBipodComp.h"   // [CHOSEN, not recovered] bipod deploy
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
 #include "../../IPlayer.h"
@@ -254,6 +255,10 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
                 << "Unknown pose type";
             break;
         }
+
+        // [CHOSEN, not recovered] bipod deploy: a deployed weapon is as steady as prone, and more.
+        if (IWeaponBipodComp* const bipod = findDeployedBipodComp(m_initObject))
+            m_poseModifier = m_soldierTemplate->getDevModLie() * bipod->getDeviationModifier();
 
         m_zoomModifier = m_zoomed ? m_soldierTemplate->getDevModZoom() : 1.0f;
     }

@@ -1,0 +1,39 @@
+rem EXAMPLE FILE, added to the repository only to show what the bipod server switches look like.
+rem Run a file like this from your server start (or type each line after `rcon login admin`
+rem as `rcon exec <line>`). Every value below is the default, so this file changes nothing.
+rem The server sends these to every client. The object name is always "openbf2".
+
+rem Master switches
+openbf2.sv.bipod.experimental 1
+openbf2.sv.bipod.lock 0
+openbf2.sv.bipod.sillSnap 1
+openbf2.sv.bipod.stayDeployedAfterAds -1
+
+rem Position tuning (see docs/bipod-deploy.md, "Recipes")
+openbf2.sv.bipod.pivotDistanceAdd 0
+openbf2.sv.bipod.pivotHeightAdd 0
+openbf2.sv.bipod.gunFootForward -1
+openbf2.sv.bipod.gunFootDown -1
+openbf2.sv.bipod.gunHeightStand 0
+openbf2.sv.bipod.gunHeightCrouch 0
+
+rem Body, cover and animation
+openbf2.sv.bipod.pose 2
+openbf2.sv.bipod.coverAnim 1
+openbf2.sv.bipod.turnAnimStand 0
+openbf2.sv.bipod.turnAnimCrouch 0
+openbf2.sv.bipod.proneTurnAnim 1
+openbf2.sv.bipod.armIk 1
+
+rem Limits and safety
+openbf2.sv.bipod.fitLimit 2
+openbf2.sv.bipod.clipGuard 1
+openbf2.sv.bipod.clipGuardRadius 0.2
+
+rem Live sideways redeploy: prone on, standing and crouched off
+openbf2.sv.bipod.turnRedeploy 1
+openbf2.sv.bipod.turnRedeployStand 0
+openbf2.sv.bipod.turnRedeployCrouch 0
+
+rem Client only (type it in the client console): crouch key can be released while deployed crouched
+rem openbf2.bipod.crouchHold 1

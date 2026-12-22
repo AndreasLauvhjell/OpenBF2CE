@@ -10,6 +10,7 @@
 #include "FireComponents/FireComp.h"
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
+#include "BipodComponents/DefaultBipodComp.h"   // IWeaponBipodComp: bipod deploy hooks
 #include "RecoilComponents/WeaponBasedRecoilComp.h"
 #include "RecoilComponents/SoldierBasedRecoilComp.h"
 #include <typeinfo>
@@ -1159,7 +1160,11 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
         if (m_zoomComp && m_zoomComp->canZoom()
             && m_zoomComp->getInput() == firingButton)
         {
-            toggleCamera(message);
+            // [CHOSEN, not recovered] bipod deploy: the bipod may take the aim press (deploy
+            // without zoom, or lift the bipod); only the press (7), not the held button (8).
+            IWeaponBipodComp* const bipod = messageValue == 7 ? findBipodComp(this) : 0;
+            if (!bipod || !bipod->onAimPress(WorldPref::getTickCount(), getZoom() >= 1))
+                toggleCamera(message);
         }
         updateAcceptStateSyncAtTick(false);
         break;
@@ -1242,6 +1247,14 @@ bool GenericFireArm::requestFire(bool continuing, bool alternate)
         accepted = false;
     else if (m_animationComp && !m_animationComp->requestFire(continuing, alternate))
         accepted = false;
+
+    // [CHOSEN, not recovered] bipod deploy: no fire while the bipod goes down or comes up.
+    if (accepted)
+    {
+        IWeaponBipodComp* const bipod = findBipodComp(this);
+        if (bipod && bipod->blocksFire())
+            accepted = false;
+    }
 
     Soldier* soldier = 0;
     if (m_parent->getTemplate()->getClassID() == CID_SoldierTemplate)
