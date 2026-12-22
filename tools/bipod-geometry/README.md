@@ -30,7 +30,7 @@ python tools/bipod-geometry/bipodgeo.py --help
 |---|---|
 | (none) | The weapons whose legs the third-person animation swings open: foot, hinge, pivot. |
 | `--tweaks <zip>` | The `pivotDistance` / `pivotHeight` found in that archive, so you can compare old and measured. |
-| `--estimate` | Weapons whose legs do not move (PKM, HK21, MG36, L96A1, M95): an estimate from the lowest vertices ahead of the receiver. Marked `estim` and `(estimated)`. Combine with `--tweaks` to list only the weapons the archive has. |
+| `--estimate` | Weapons whose legs do not move in the animation (PKM, HK21, MG36, L96A1, M95, M82A1): the foot from the lowest vertices ahead of the receiver, the hinge from the top of that leg part. Marked `estim` and `(estimated)`; check them with `bipodview.py`. Combine with `--tweaks` to list only the weapons the archive has. |
 | `--lines <file>` | Writes the measured tweak lines of the bipod weapons as a markdown file, ready to paste (with `--tweaks`: with the `.tweak` path inside that archive). |
 | `--all` | Also moving parts that are no bipod (grenade launchers, mines, ...). They show verdict `no`. |
 
@@ -50,7 +50,7 @@ All numbers are metres.
 
 | Column | Meaning |
 |---|---|
-| `verdict` | `bipod`: legs found. `check`: short legs, look at the model before you trust it. `estim`: estimated (see below). `no`: a moving part that is no bipod (`--all`). |
+| `verdict` | `bipod`: legs found. `check`: short legs, look at the model (`bipodview.py`) before you trust it. `estim`: estimated (see below). `no`: a moving part that is no bipod (`--all`). |
 | `gunFootForward` | From the gun's origin forward to the foot. |
 | `gunFootDown` | From the gun's origin down to the foot. |
 | `leg` | Foot to the top of the legs, the hinge (pintle) where the legs join the gun. |
@@ -95,7 +95,15 @@ rcon exec openbf2.sv.bipod.gunFootDown 0.21
 
 Deploy on a sill and check that the legs stand on the edge. Reset both with the value `-1`.
 
-## Weapons that are only estimated, and why
+## Drawing a weapon: bipodview.py
+`tools/bipod-geometry/bipodview.py` (needs Pillow) draws a weapon's mesh as a side and a front view with a centimetre grid, so you can see where the legs are:
+
+```
+python -I tools/bipod-geometry/bipodview.py "<BF2 folder>/mods/bf2" uslmg_m249saw <out folder> --foot 0.29 0.21 --leg 0.26
+```
+Parts have different colours (numbers in the legend). The black ring is the gun origin, red the foot, blue the hinge. Use it for weapons whose legs do not move in the animation: find the leg part, read off the foot and the hinge, and compare with the `--estimate` numbers.
+
+## Weapons with fixed legs (`estim` rows)
 PKM, HK21, MG36, L96A1 and M95 have no leg part that the third-person deploy animation moves: their
 legs are part of the receiver mesh, or they lie along the barrel. The tool then takes the lowest
 vertices ahead of the receiver. The result is an estimate. HK21 and PKM look too far forward
@@ -114,6 +122,6 @@ has short legs (verdict `check`).
 
 ## Limits
 - A weapon without a `standDeploy` animation is not listed unless you give `--estimate`.
-- A weapon whose legs are welded to the receiver is only estimated.
+- A weapon whose legs are welded to the receiver (L96A1) is only estimated; draw it with `bipodview.py`.
 - The pivot is exact for the pose it is measured in (first-person zoom); the engine's own extra
   offset for the first-person weapon, if any, is not included.
