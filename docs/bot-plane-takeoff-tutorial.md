@@ -1,6 +1,6 @@
 # Bot jet take-off phase (BF2CE branch): tutorial
 
-This guide covers the take-off switches of the `theoretical/rf/feature/bot-plane-takeoff` branch. They replace the vanilla take-off steering of bot jets with a straight roll, a rotate, a climb and an optional afterburner, and then hand over to the normal AI.
+This guide covers the take-off switches of the `experimental/rf/feature/bot-plane-takeoff` branch. They replace the vanilla take-off steering of bot jets with a straight roll, a rotate, a climb and an optional afterburner, and then hand over to the normal AI.
 
 Labels: **recovered** means taken from the original binaries, **chosen** means a decision of this branch
 (`[CHOSEN, not recovered]` in the source). Everything this branch adds is chosen. Every switch defaults to the
@@ -47,4 +47,4 @@ Every switch also exists per team as `<name>.t1` / `<name>.t2`; a negative team 
 
 ## Status
 
-Cherry-picked onto kr4uzi's fork commit `f8cd6928e` from a branch based on an older commit; one conflict in `PlaneControl.cpp` (the new `#endif` before the take-off block) was resolved by hand. The `[AI takeoff]` lines are now gated by the new switch `planeTakeoffLog` (default 0); before they were written whenever the phase ran. Not compiled and not tested in game on this base. Layer reasoning: server-only bot AI without protocol change (rf), never tested (theoretical).
+Cherry-picked onto kr4uzi's fork commit `f8cd6928e` from a branch based on an older commit; one conflict in `PlaneControl.cpp` (the new `#endif` before the take-off block) was resolved by hand. The `[AI takeoff]` lines are now gated by the new switch `planeTakeoffLog` (default 0); before they were written whenever the phase ran. Not compiled and not tested in game on this base. Layer reasoning: server-only bot AI without protocol change (rf), exercised in earlier test runs but not finished (experimental), as decided by the owner.
