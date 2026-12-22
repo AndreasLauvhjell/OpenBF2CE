@@ -20,7 +20,7 @@ Every feature has a page and a tutorial. Start with the [BF2CE overview](docs/bf
 | Prone get-up fix | [prone get-up](docs/bf2ce/prone-get-up.md) | [tutorial](docs/bf2ce/tutorial-prone-get-up.md) |
 | Client settings file | [client settings file](docs/bf2ce/client-settings-file.md) | [tutorial](docs/bf2ce/tutorial-client-settings-file.md) |
 
-**Requirements:** 64-bit Windows and your own Battlefield 2 1.50. Install the "DirectX End-User Runtime (June 2010)" from Microsoft (64-bit `d3dx9_24.dll` and `d3dx9_25.dll`, both needed). If the game crashes right after you choose a map, check this first (likely cause, not confirmed). Details: [Requirements](docs/bf2ce/README.md#requirements).
+**Requirements:** 64-bit Windows and your own Battlefield 2 1.50. Install the "DirectX End-User Runtime (June 2010)" from Microsoft (64-bit `d3dx9_24.dll` and `d3dx9_25.dll`, both needed). If the game crashes right after you choose a map, check this first (likely cause, not confirmed). Do NOT copy these files into the Battlefield 2 root folder and do not overwrite your own BF2.exe or DLLs. Leave everything inside the folder `openbf2` and start `openbf2\client\BF2.exe` from there. Details: [Requirements](docs/bf2ce/README.md#requirements).
 
 General tutorials: [settings files](docs/bf2ce/tutorial-settings-files.md), [running a server](docs/bf2ce/tutorial-running-a-server.md).
 
