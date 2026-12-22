@@ -363,6 +363,7 @@ private:
     float m_snapBlend;      // 0..1, how much of the snap is applied
     Vec3 m_anchorEye;       // the camera position (soldier frame) of the first deployed frame
     bool m_anchorSet;       // m_anchorEye holds a value
+    int m_tempAnchorTick;   // [TEMP] bipod anchor log
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
     mutable int m_pushFirstTick;    // turn: first and last tick the view pushed past the yaw arc
     mutable int m_pushLastTick;

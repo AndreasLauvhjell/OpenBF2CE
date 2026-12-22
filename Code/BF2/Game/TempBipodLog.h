@@ -262,6 +262,17 @@ inline void remotePose(int tick, int player, bool posed, float x, float y, float
     }
 }
 
+// Once per second while deployed: how far the anchor holds the camera (cm) and the state.
+inline void anchor(int tick, float shiftCm, float compCm, bool zoomed, int pose, const char* weapon)
+{
+    if (std::FILE* const out = file())
+    {
+        std::fprintf(out, "tick=%d anchor eyeShift=%.1fcm compensation=%.1fcm zoomed=%d pose=%d weapon=%s\n",
+                     tick, shiftCm, compCm, zoomed ? 1 : 0, pose, weapon);
+        std::fflush(out);
+    }
+}
+
 inline void left(const char* reason, int tick)
 {
     if (std::FILE* const out = file())

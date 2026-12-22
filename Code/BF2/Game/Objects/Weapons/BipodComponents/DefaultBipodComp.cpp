@@ -472,6 +472,7 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_snapBlend(0.0f)
     , m_anchorEye(makeVec(0.0f, 0.0f, 0.0f))
     , m_anchorSet(false)
+    , m_tempAnchorTick(0)
     , m_clearScale(1.0f)
     , m_pushFirstTick(0)
     , m_pushLastTick(-1000)
@@ -1492,6 +1493,18 @@ void DefaultBipodComp::applyEyeShift(float facingDegrees, IObject* soldier, Mat4
             else
             {
                 const float limit = 0.15f;
+                const int tick = WorldPref::getTickCount();      // [TEMP] bipod anchor log
+                if (tick - m_tempAnchorTick >= 120 || tick < m_tempAnchorTick)
+                {
+                    m_tempAnchorTick = tick;
+                    const float dx = m_anchorEye.x - here.x;
+                    const float dy = m_anchorEye.y - here.y;
+                    const float dz = m_anchorEye.z - here.z;
+                    tempbipod::anchor(tick, 100.0f * std::sqrt(m_eyeShift.x * m_eyeShift.x
+                                          + m_eyeShift.y * m_eyeShift.y + m_eyeShift.z * m_eyeShift.z),
+                                      100.0f * std::sqrt(dx * dx + dy * dy + dz * dz),
+                                      isZoomedNow(), m_deployPose, "bipod");
+                }
                 m_eyeShift = makeVec(
                     m_eyeShift.x + clampTo(m_anchorEye.x - here.x, -limit, limit),
                     m_eyeShift.y + clampTo(m_anchorEye.y - here.y, -limit, limit),
