@@ -14,6 +14,8 @@
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
+#include "../Core/ConsoleObject.h"
+#include "../IO/Console/Console.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../Geom/UndergrowthSystem.h"
 #include "../Geom/Overgrowth/OverGrowth.h"
@@ -30,9 +32,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace dice {
 namespace hfe {
+
+extern IBase* mainConsole;   // the host console, BF2Render.cpp declares it the same way
 
 namespace geom {
 void terrainGfxWaterQualityChanged();                              // Geom/TerrainCullerConsole.cpp
@@ -97,6 +103,9 @@ const Settings kDefaults = {
 };
 
 Settings g_set = kDefaults;
+// Lines of the settings file that belong to other branches (openbf2.shadows.*, openbf2.physics.*): key after `openbf2.`
+// and value. They are typed into the console by forwardOtherSettings().
+std::vector<std::pair<std::string, std::string> > g_forward;
 bool     g_loaded = false;
 int      g_lastAnisoSeen = 0;          // the effective limit the shader defines were last built for
 std::atomic<float> g_tileNear(1.0f);     // the multipliers the game thread applied last (read by the terrain draw)
@@ -278,6 +287,7 @@ void readFile()
     while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
     std::fclose(f);
     int line = 0, used = 0;
+    std::vector<std::pair<std::string, std::string> > fwd;
     size_t pos = 0;
     while (pos <= text.size())
     {
@@ -297,6 +307,12 @@ void readFile()
         {
             // Settings of other features (openbf2.shadows.*, openbf2.physics.*) may stand in this file as a
             // reminder. They belong to their own branches and are not read here: one log line, no warning.
+            // The setting of a known other feature goes to that feature's own console command (forwardOtherSettings).
+            if (key.compare(0, 16, "openbf2.shadows.") == 0 || key.compare(0, 16, "openbf2.physics.") == 0)
+            {
+                fwd.push_back(std::make_pair(key.substr(8), value));
+                continue;
+            }
             gfxLog("[gfx] %s:%d: %s belongs to another feature, ignored here", path.c_str(), line, key.c_str());
             continue;
         }
@@ -304,15 +320,36 @@ void readFile()
         else gfxLog("[gfx] %s:%d: unknown setting or bad value '%s %s'", path.c_str(), line, key.c_str(), value.c_str());
     }
     g_set = s;
-    gfxLog("[gfx] read %s: %d settings", path.c_str(), used);
+    g_forward = fwd;                   // the file wins over values typed before, like the gfx settings
+    gfxLog("[gfx] read %s: %d settings, %d lines for other features", path.c_str(), used, static_cast<int>(fwd.size()));
     logSettings("after file");
 }
 
 // ---- apply ------------------------------------------------------------------------------------------------
 int effectiveAnisotropy() { return (g_set.enabled && g_set.anisotropy > 0) ? g_set.anisotropy : 0; }
 
+// Settings of other branches in the same file. Each is typed into the main console as `openbf2.<key> <value>`, so the
+// owner's own setter runs (openbf2.shadows.* in the light manager, openbf2.physics.* in the game image). One try per line:
+// the console answer goes to the gfx log, so a command that does not exist in this build shows up there. Only while the
+// master switch is on, and only once the renderer exists (the shadow commands need the light manager).
+void forwardOtherSettings()
+{
+    if (!g_set.enabled || g_forward.empty() || !mainConsole)
+        return;
+    io::Console* const console = reinterpret_cast<io::Console*>(mainConsole);
+    const std::vector<std::pair<std::string, std::string> > lines = g_forward;
+    g_forward.clear();                 // before the calls: a command that triggers an apply must not run the lines twice
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        std::string answer;
+        console->executeLine("openbf2." + lines[i].first + " " + lines[i].second, answer, false, false, false, false, false);
+        gfxLog("[gfx] forwarded openbf2.%s %s -> %s", lines[i].first.c_str(), lines[i].second.c_str(), answer.c_str());
+    }
+}
+
 void applyAll()
 {
+    forwardOtherSettings();
     if (!rendererPublishedForGfx())
         return;
 
