@@ -4,6 +4,7 @@
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/RhiPipelineCache.h"
 #include <array>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -339,6 +340,7 @@ private:
     // sent to the submit thread every <draws> draws, so the replay runs while the draw thread records the rest of the frame.
     // Off by default. A chunk ends at a draw boundary; the next chunk starts with a new pass (usePass sees no open pass).
     uint32_t chunkDraws_ = 0, chunkCount_ = 0;
+    std::atomic<unsigned long long> consumerTicks_{ 0 };   // time the submit thread spent in gpu_->submit()/present() since the last perf line
     HWND window_ = nullptr;
     D3DPRESENT_PARAMETERS parameters_ = {};
     Surface* backBuffer_ = nullptr;

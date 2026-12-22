@@ -390,9 +390,11 @@ void Device::submitMain()
         }
         {
             std::lock_guard<std::mutex> gpu(gpuMutex_);
+            const unsigned long long busyStart = perfNow();
             if (!job->list.empty()) gpu_->submit(job->list);
             job->list.reset();
             if (job->present) gpu_->present(job->interval);
+            consumerTicks_ += perfNow() - busyStart;
         }
         job->present = false;
         {
@@ -1244,6 +1246,8 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         perf.dropTarget = perf.dropShader = perf.dropLink = perf.dropPipeline = perf.dropIndices = perf.effectFailed = 0;
         perf.lastWall = now;
         perf.frames = 0;
+        if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws; the draw thread's own submit above is then only the hand-off)",
+                        consumerTicks_.exchange(0) * ms, chunkDraws_);
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
