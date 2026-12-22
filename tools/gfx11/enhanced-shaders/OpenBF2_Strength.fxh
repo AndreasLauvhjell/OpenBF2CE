@@ -80,12 +80,12 @@
 
 // ---- volumetric fog (openbf2_fogvolume, switch volumetricFog) ----  2005   2010   2015   2020   2026
 // All in shares of the light that the fog of the map has. The amount of fog never changes, see the head of openbf2_fogvolume.fx.
-#define OBF2_FOG_TOWARDS         OBF2_PICK(  0.0,   0.0,   0.0,   0.12,  0.18  )   // brighter towards the sun, darker away from it; 0 on average round the horizon
-#define OBF2_FOG_SHADE           OBF2_PICK(  0.0,   0.0,   0.0,   0.20,  0.30  )   // darker where trees and houses keep the sun away
-#define OBF2_FOG_SHADE_USUAL     0.25                                              // share of shaded fog that keeps the average: open fog gets a little lighter, shaded fog darker
-#define OBF2_FOG_BEAMS           OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // beams of light along the rays of the sun; 0 on average
-#define OBF2_FOG_BEAM_SIZE       11.0                                              // metres between two beams, about
-#define OBF2_FOG_MOST            0.60                                              // largest value the half-size target can hold; must be above the sum of the strengths
+#define OBF2_FOG_TOWARDS         OBF2_PICK(  0.0,   0.0,   0.0,   0.07,  0.10  )   // brighter towards the sun, darker away from it; 0 on average round the horizon
+#define OBF2_FOG_SHADE           OBF2_PICK(  0.0,   0.0,   0.0,   0.28,  0.40  )   // darker where trees and houses keep the sun away
+#define OBF2_FOG_SHADE_USUAL     0.06                                              // share of shaded fog that keeps the average: open fog gets a little lighter, shaded fog darker
+#define OBF2_FOG_BEAMS           OBF2_PICK(  0.0,   0.0,   0.0,   0.15,  0.22  )   // beams of light along the rays of the sun; 0 on average
+#define OBF2_FOG_BEAM_SIZE       16.0                                              // metres between two beams, about
+#define OBF2_FOG_MOST            0.70                                              // largest value the half-size target can hold; must be above the sum of the strengths
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026
 #define OBF2_SKY_HALO            OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // soft bright area around the sun (needs manyLights 1: it uses the same camera values)
