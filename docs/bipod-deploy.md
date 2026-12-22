@@ -65,6 +65,9 @@ switch to its default (or `-1` where the default is "the weapon's own") to reset
 | `snapTime` | 0.3 | Seconds to ease the eye into and out of the sill snap. |
 | `gunFootForward` | 0.40 | Metres from the gun's origin forward to the foot (third-person gun fit). |
 | `gunFootDown` | 0.12 | Metres from the gun's origin down to the foot. |
+| `gunCamForward` | -99 (unset) | **EXPERIMENTAL (lockModel 1).** Metres: where the first person gun origin is seen from the camera, ahead, in the zoom pose. `bipodgeo.py` prints it. Unset: derived as `pivotDistance - gunFootForward`. |
+| `gunCamUp` | -99 (unset) | **EXPERIMENTAL (lockModel 1).** Same, up. Unset: derived as `pivotHeight + gunFootDown`. |
+| `legHeight` | -1 (0.25) | **EXPERIMENTAL (lockModel 1).** Metres from the foot up to the hinge (the pintle the gun turns about). `bipodgeo.py` prints it as `leg height`. |
 | `startAds` | 1 | 1: deploy from the aim press and zoom. 0: no zoom; moving lifts. |
 | `stayDeployedAfterAds` | 0 | Per weapon. The global switch below (default 1) overrides it unless it is -1. |
 | `readyIcon`, `deployedIcon` | `Ingame/Bipod/bipod_ready.tga`, `bipod_deployed.tga` | HUD icons. |
@@ -141,11 +144,10 @@ Order is the order the server sends them. `-1` means "the weapon's own value".
 | `anchorFoot` | 1 | The camera position of the first deployed frame is held, so the eased pose camera (crouch, stand, follow) does not carry the foot along; the foot stays on the point it had at the deploy. 0 = the old shift only. |
 | `jumpSprintLifts` | 0 | 0 (default): the jump key is ignored while deployed and the sprint key without WASD does nothing, so only WASD and prone lift the bipod. 1: jump and sprint lift it as before. |
 | `turnRedeployCrouch` | 0 | The same, crouched. Prone is `turnRedeploy`. |
-| `lockModel` | 0 | **EXPERIMENTAL, off by default.** 1 turns on the whole new lock model with this one switch: the eye swings on the hinge at the top of the legs (foot + `legHeight`) instead of the foot, the pivot comes from the weapon data (`gunCamForward/Up` + `gunFootForward/Down`, or from `pivotDistance/Height` when a weapon has none), snap-in uses `lockSnapTime`, and the sights blend into the not-zoomed eye offset. 0 = the old model, unchanged. Changing it while deployed ends the deploy cleanly; deploy again. Look limiting at walls and planted leg parts in the new model are not done yet. |
+| `lockModel` | 0 | **EXPERIMENTAL, off by default.** 1 turns on the whole new model with this one switch. The eye swings on the hinge at the top of the legs (foot + `legHeight`), not on the foot. The pivot comes from the weapon data (`gunCamForward/Up` + `gunFootForward/Down`, or derived from `pivotDistance/Height`, so old tweaks work). The gun stays on the hinge, also unzoomed (only the eye moves up and back a little). Snap-in uses `lockSnapTime`, then the hold is rigid. The clip guard never shortens the eye shift: a look that would put the eye in a wall or the ground is stopped instead (yaw and pitch separately; a look back toward the deploy aim always works), and a deploy with the eye already in a wall is lifted at once. Changing the switch while deployed ends the deploy cleanly; deploy again. 0 = the old model, unchanged. Not done yet: leg parts planted in the deploy heading (the legs still follow the gun), lying-body wall test. |
 | `lockSnapTime` | 0.15 | lockModel 1: seconds the snap-in eases, then the foot is rigid. |
 | `lockEyeUp` | 0.04 | lockModel 1: not zoomed, the eye sits this far up (m) from the sights; zoomed it is exactly at the sights. |
 | `lockEyeBack` | 0.05 | lockModel 1: not zoomed, the eye sits this far back (m). |
-| `lockLegFollow` | 0 | lockModel 1: reserved (legs follow the view). Not used yet. |
 | `coverAnim` | 1 | Deployed and ducked (crouch press): the stationary gun's cover animation (duck behind the support), no eye shift, no gun fit. 0: the plain soldier pose. Others see the plain pose. |
 | `coverBlend` | -2 | Look x of the cover animation: -2 follows the aim pitch, -1..1 fixed. |
 | `coverOffsetY` | 0 | Metres up for the body in cover. |

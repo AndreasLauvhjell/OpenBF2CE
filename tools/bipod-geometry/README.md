@@ -64,6 +64,7 @@ The lines under a weapon:
 | `pivotDistance`, `pivotHeight` | The foot seen from the camera in the first-person zoom pose: forward and up from the eye. This is the gun's place in the camera (`gunCam...`) plus the foot in gun space. Paste into the `.tweak`. |
 | `gunCamForward`, `gunCamUp` | Where the first-person gun origin is seen from the camera, zoom pose. |
 | `hinge ... forward / down / leg height` | The hinge (top of the legs) from the gun's origin, and the leg height. Down is negative above the origin. |
+| `legHeight` | The leg height (foot to hinge) again as a tweak line, for the experimental `lockModel`. |
 | `legPart`, `legPart2` | Mesh part numbers of the legs (one or two). |
 
 ## 3. Put the numbers into the weapon
