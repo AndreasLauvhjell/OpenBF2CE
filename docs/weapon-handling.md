@@ -109,10 +109,23 @@ the aim centred and is not affected. With `still` and `truefreeaim` the sway is 
 The channel ids in use here: messages 8, 15, 16 and capability bits 8, 15, 16 on category 7 (see
 `META\notes\net\channel-registry.md`). Deviation uses no channel message in this tree.
 
+## Name tags in the PiP lens (`openbf2.renderer.pipScopeTags`)
+
+A client console switch, default **0** (off). With 0 the PiP scope works as before and needs no SDF name tag code.
+
+| Value | Effect | Needs |
+|---|---|---|
+| 0 | tags stay where the main view draws them (default) | nothing |
+| 1 | a soldier tag that falls on the lens disc moves to where the lens shows that soldier, or is hidden if the lens does not show him | the PiP scope; hook in `NametagManager::update` (ported from 003 `2a9f71045`) |
+| 2 | like 1 for every name tag and 3D icon | same |
+| 3 | PiP leaves the tags alone; the name tag code draws its own lens copy from `pipScopeGetLens` (003 `e9b3a6152`, `10a031db4`) | the SDF name tag code (`3a772d58e`, `NametagDrawFrame.h`, `NametagLens.h` from `bc5f03099`). Without it, setting 3 logs one line and does nothing |
+
+The guard is `__has_include("../Geom/NametagDrawFrame.h")` in `RendDX9/PipScope.cpp`. Not taken: `bc5f03099` and `fee11b7e4` (the lens copy inside the SDF tag renderer). The switch is not part of any preset.
+
 ## What 003 has that this branch does not (checked 2026-12-22)
 
 | Item | 003 commits | Why it is not here | What is needed |
 |---|---|---|---|
-| `openbf2.renderer.pipScopeTags` (name tags follow the lens, mode 3 = second copy of the tags in the lens) | `2a9f71045`, `e9b3a6152`, `10a031db4`, `bc5f03099`, `fee11b7e4` (+ `[TEMP]` `2dec75565`) | The patches do not apply. They need the SDF name tag code (`NameTagRendererSdf.inl`, `NametagManagerLanes.inl`, from `3a772d58e`) and the draw frame (`NametagDrawFrame.h`, from `7e742b756`, `openbf2.mt.nametagFrame`). Neither exists on `f8cd6928e`. | The SDF name tag branch first, then these commits. The PiP side (`PipScopeGetLens`) is only a few lines and can follow. |
+| Mode 3 of `openbf2.renderer.pipScopeTags` (second copy of the tags in the lens) | `bc5f03099`, `fee11b7e4` (+ `[TEMP]` `2dec75565`); the PiP side `2a9f71045`, `e9b3a6152`, `10a031db4` IS taken | The tag renderer part does not apply. They need the SDF name tag code (`NameTagRendererSdf.inl`, `NametagManagerLanes.inl`, from `3a772d58e`) and the draw frame (`NametagDrawFrame.h`, from `7e742b756`, `openbf2.mt.nametagFrame`). Neither exists on `f8cd6928e`. | The SDF name tag branch first, then these commits. The PiP side (`PipScopeGetLens`) is only a few lines and can follow. |
 | Sway axis step fix | `943f82f60` | Nothing to fix here. This tree has no fine mouse axis, so the sway delivers retail steps (100 per unit), the same as the base. | When the fine axis input (`67363b28b`, channel switches `clientFineAxisEnabled`, `hostFineAxis`) lands, apply `943f82f60`: the sway step follows `clientFineAxisEnabled() \|\| hostFineAxis()`. |
 | `openbf2.drop.bipodStand`, `drop.bipodWeapons` | `c354c1489` (helmet-and-weapon-drops; also in squash `13d59d04d`), `DroppedGear.h`, `Particle.cpp` | These switches belong to the falling weapon feature (dropped weapons), not to the aim chain. `DroppedGear.h` does not exist on the base. | the helmet-and-weapon-drops branch. Not part of the weapon handling branch. |

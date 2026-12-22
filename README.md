@@ -37,6 +37,7 @@
 - Dedicated server: `rcon login <password>`, then `rcon exec openbf2.sv.weapon.preset dream`.
 - A single value typed afterwards wins over the preset; a weapon's `.tweak` line wins over the preset too.
 - Fire rate, suppression and PiP switches are not part of any preset.
+- PiP name tags in the lens: `openbf2.renderer.pipScopeTags` 0 (default, off) or 1/2; 3 needs the SDF name tag code and does nothing without it.
 
 
 ## This branch: weapon sway
