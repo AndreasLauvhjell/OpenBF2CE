@@ -41,15 +41,18 @@ struct State
     bool previousJump;
     bool previousSprint;
     int  duckPresses;       // crouch presses the bipod component has not read yet
+    bool jumpSprintLifts;   // openbf2.sv.bipod.jumpSprintLifts: a jump or sprint press ends the latch
 };
 
 inline State& state()
 {
-    static State s = { false, 0, false, false, false, false, false, 0 };
+    static State s = { false, 0, false, false, false, false, false, 0, false };
     return s;
 }
 
 inline bool enabled() { return state().enabled; }
+
+inline void setJumpSprintLifts(bool on) { state().jumpSprintLifts = on; }
 
 inline void setEnabled(bool on)
 {
@@ -108,8 +111,8 @@ inline void sampleKeys(const io::PlayerInput& input, bool hasSample)
     {
         if (crouch && !s.previousCrouch)
             ++s.duckPresses;
-        if ((lie && !s.previousLie) || (jump && !s.previousJump)
-            || (sprint && !s.previousSprint))
+        if ((lie && !s.previousLie)
+            || (s.jumpSprintLifts && ((jump && !s.previousJump) || (sprint && !s.previousSprint))))
             s.released = true;
     }
     s.previousCrouch = crouch;

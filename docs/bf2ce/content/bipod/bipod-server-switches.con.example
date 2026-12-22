@@ -35,5 +35,8 @@ openbf2.sv.bipod.turnRedeploy 1
 openbf2.sv.bipod.turnRedeployStand 0
 openbf2.sv.bipod.turnRedeployCrouch 0
 
+rem Only WASD and prone lift a deployed bipod; 1 lets jump and sprint lift it too
+openbf2.sv.bipod.jumpSprintLifts 0
+
 rem Client only (type it in the client console): crouch key can be released while deployed crouched
 rem openbf2.bipod.crouchHold 1
