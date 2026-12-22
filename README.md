@@ -5,7 +5,7 @@
 This branch adds a bipod deploy feature for machine guns and sniper rifles. Press aim at a sill, ledge, wall or the ground and the weapon deploys: the view zooms and stays inside a yaw and pitch arc, and the weapon snaps to the edge. Where the bipod cannot stand, the gun itself rests on the support. In third person the soldier uses the stationary machine gun animation, with the feet on the ground and the hands on the gun. Prone, pushing past the arc plays the turn animation, and other players see it. Crouched, you can release the crouch key and duck into cover. Every part has a live switch for the server console (`openbf2.sv.bipod.*`) and the client console (`openbf2.bipod.*`), and per-weapon properties (`ObjectTemplate.bipod.*`).
 
 - **[Bipod deploy: tutorial and every switch, property and variable](docs/bipod-deploy.md)**
-- [Find a weapon's bipod foot from its model](tools/bipod-geometry/README.md) (`tools/bipod-geometry/bipodgeo.py`)
+- **[Measure a weapon's bipod: `tools/bipod-geometry/bipodgeo.py`](tools/bipod-geometry/README.md)** is a Python program that reads a weapon's model, skeleton and animations from the game archives and prints its bipod foot, hinge and pivot values, ready to paste into the weapon's `.tweak`. The tutorial tells what it does and how to run it.
 - **Example files were added so you can see what a bipod setup should look like:** [examples/bipod/](examples/bipod/README.md) (a weapon `.tweak` block and the server switches). They are documentation only.
 
 ---

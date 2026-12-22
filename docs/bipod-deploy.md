@@ -4,6 +4,25 @@
 `[CHOSEN, not recovered]` mod code, not retail behaviour. Client and server run the same state
 machine; the server's values count and are sent to every client.
 
+## Measure your weapon: bipodgeo.py
+The program [`tools/bipod-geometry/bipodgeo.py`](../tools/bipod-geometry/README.md) (Python 3, no
+extra packages, changes no file) reads the weapon mesh, the soldier skeletons and the weapon
+animations from the mod archives and prints, per weapon, the foot (`gunFootForward`, `gunFootDown`),
+the leg height and hinge, the leg parts, and the foot seen from the camera (`pivotDistance`,
+`pivotHeight`). Run it from the repository root:
+
+```
+python tools/bipod-geometry/bipodgeo.py "<BF2 folder>/mods/bf2"
+python tools/bipod-geometry/bipodgeo.py "<BF2 folder>/mods/bf2" --tweaks "<BF2 folder>/mods/<yourmod>/openbf2_weapons_server.zip" --estimate
+```
+
+Paste the printed `ObjectTemplate.bipod.*` lines into the weapon's `.tweak` in the server archive
+(section 3 lists them). `--tweaks` shows the values that are there today beside the measured ones,
+`--estimate` adds the weapons whose legs do not move (PKM, HK21, MG36, L96A1, M95), which are only
+estimated, `--all` also lists parts that are no bipod. The columns and the options are explained in
+[tools/bipod-geometry/README.md](../tools/bipod-geometry/README.md). The M249 reads, for example,
+`pivotDistance 0.43`, `pivotHeight -0.31`, `gunFootForward 0.29`, `gunFootDown 0.21`.
+
 ## 1. What it does
 1. Press aim at a valid support: after `deployTime` the weapon is deployed and the view zooms.
 2. Deployed, the view stays inside a yaw and pitch arc around the deploy aim.
