@@ -314,7 +314,8 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
     d.raster.cull = bf2rhi::Cull::None;
     d.depth.test = d.depth.write = false;
     d.colorFormats[0] = to.image->texture->format;
-    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpu_, d);
+    bf2rhi::PipelineRef pipeline;
+    { std::lock_guard<std::mutex> lock(pipelineMutex_); pipeline = pipelines_.get(*gpu_, d); }
     if (!pipeline) return false;
     const Level& source = from->data[fromSub];
     const float constants[8] = {
@@ -333,7 +334,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
     v.y = static_cast<float>(toRect.top);
     v.width = static_cast<float>(toRect.right - toRect.left);
     v.height = static_cast<float>(toRect.bottom - toRect.top);
-    resetEmitted();   // the blit writes its own state into the list
+    invalidateEmitted();   // the blit writes its own state into the list
     list_.setViewport(v);
     list_.setPipeline(pipeline);
     list_.setConstants(bf2rhi::Stage::Vertex, 0, constants, sizeof constants);

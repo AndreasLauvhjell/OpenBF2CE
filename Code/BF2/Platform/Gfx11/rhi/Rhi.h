@@ -202,6 +202,12 @@ public:
     void beginPass(const PassDesc& pass);
     void endPass();
     bool inPass() const { return inPass_; }
+    // [CHOSEN, not recovered] Splicing support for the d9 layer's deferred draws (BF2_DX_DEFER): the submit thread builds the final list from raw
+    // byte ranges of the draw thread's list plus commands it records itself. The objects of the source list move over first, so every
+    // object index in the copied bytes stays valid; the pass flag is set by the caller to what the draw thread recorded at that point.
+    void takeObjects(CommandList& source) { objects_.swap(source.objects_); }
+    void appendBytes(const uint8_t* bytes, size_t size) { data_.insert(data_.end(), bytes, bytes + size); }
+    void setInPass(bool open) { inPass_ = open; }
     void setViewport(const Viewport& viewport);
     void setScissor(const Rect& rect);
     // Clears the targets of the pass completely, restricted by nothing.

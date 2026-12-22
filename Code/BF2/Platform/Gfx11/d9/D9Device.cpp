@@ -358,7 +358,9 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
-    async_ = chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
+    // [CHOSEN, not recovered] BF2_DX_DEFER=1: the draw thread records draw packets and the submit thread translates them (DrawPacket). Needs the submit thread.
+    deferred_ = std::getenv("BF2_DX_DEFER") != nullptr;
+    async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
 }
 
@@ -370,6 +372,9 @@ Device::~Device()
         queueCv_.notify_all();
         submitThread_.join();
     }
+    for (Held* h : held_) h->drop();
+    held_.clear();
+    for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }
     holdAll(state, false);
     state = State();
     list_.reset();
@@ -401,15 +406,21 @@ void Device::submitMain()
             } while (batch.size() < batchMax && !batch.back()->present && !queue_.empty());
             submitBusy_ = true;
         }
+        if (deferred_) {   // the translation of the draw packets runs here, before the context is used
+            const unsigned long long expandStart = perfNow();
+            for (auto& j : batch) expand(*j);
+            consumerTicks_ += perfNow() - expandStart;
+        }
         {
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
+            auto listOf = [this](Job& j) -> bf2rhi::CommandList& { return deferred_ ? j.expanded : j.list; };
             if (batch.size() == 1) {
-                if (!batch[0]->list.empty()) gpu_->submit(batch[0]->list);
+                if (!listOf(*batch[0]).empty()) gpu_->submit(listOf(*batch[0]));
             } else {
                 std::vector<const bf2rhi::CommandList*> lists;
                 for (auto& j : batch)
-                    if (!j->list.empty()) lists.push_back(&j->list);
+                    if (!listOf(*j).empty()) lists.push_back(&listOf(*j));
                 if (!lists.empty()) gpu_->submitBatch(lists.data(), lists.size());
             }
             Job& last = *batch.back();
@@ -419,6 +430,7 @@ void Device::submitMain()
         unsigned presents = 0;
         for (auto& j : batch) {
             j->list.reset();
+            j->expanded.reset();
             if (j->present) ++presents;
             j->present = false;
         }
@@ -458,9 +470,19 @@ void Device::enqueue(bool present, uint32_t interval)
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
     if (!job) job.reset(new Job);
+    if (deferred_) {
+        // The shaders of the finished job are not needed any more: only this thread may drop them (the reference counts are plain integers).
+        for (Held* h : job->held) h->drop();
+        job->held.clear();
+        job->items.swap(items_);
+        job->passes.swap(passes_);
+        job->packets.swap(packets_);
+        std::swap(job->packetCount, packetCount_);
+        job->held.swap(held_);
+    }
     job->list.swap(list_);
     list_.reset();
-    resetEmitted();
+    if (!deferred_) resetEmitted();
     chunkCount_ = 0;
     job->present = present;
     job->interval = interval;
@@ -907,6 +929,17 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
                pass.color[i].level == pass_.color[i].level;
     if (same) return;
     pass_ = pass;
+    if (deferred_) {   // the submit thread opens the pass (Device::expand); this list only notes that one is open
+        DeferredItem item;
+        item.kind = DeferredItem::Pass;
+        item.passOpenBefore = list_.inPass();
+        item.offset = static_cast<uint32_t>(list_.data().size());
+        item.index = static_cast<uint32_t>(passes_.size());
+        passes_.push_back(pass);
+        items_.push_back(item);
+        list_.setInPass(true);
+        return;
+    }
     list_.beginPass(pass);
     resetEmittedTextures();   // a pass clears the texture bindings
 }
@@ -985,7 +1018,9 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
             uint32_t offset;
             const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, quad, sizeof quad, offset);
             list_.setVertexBuffer(0, buffer, offset, sizeof(Vertex));
+            const size_t mark = drawMark();
             list_.draw(4, 0);
+            drawDone(mark);
         }
     }
     holdAll(state, false);
@@ -1052,6 +1087,17 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     flush();
     syncGpu();
     resetEmitted();
+    if (deferred_) {   // nothing recorded may keep the old back buffer alive through the resize
+        items_.clear();
+        passes_.clear();
+        for (size_t i = 0; i < packetCount_; ++i)
+            for (bf2rhi::TextureRef& t : packets_[i].texture) t.reset();
+        packetCount_ = 0;
+        for (Held* h : held_) h->drop();
+        held_.clear();
+        for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }
+        list_.reset();
+    }
     for (Target& t : targets_) setTarget(t, nullptr);
     setTarget(depth_, nullptr);
     if (backBuffer_) backBuffer_->Release();

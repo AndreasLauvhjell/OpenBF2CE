@@ -169,6 +169,39 @@ public:
 
 class SwapChain;
 
+// [CHOSEN, not recovered] Deferred draws (BF2_DX_DEFER=1, needs and switches on the submit thread). The draw thread records a draw as a
+// DrawPacket: a copy of everything the translation reads (render states, samplers, textures, constant blocks, vertex layout) plus the
+// pointers of the two shaders, which it holds until the frame is done. The submit thread does the rest (pixel shader link, pipeline lookup,
+// state, constants, textures) while it builds the list: the draw thread's own list holds only what depends on live data (vertex and index
+// buffer binds, the draws themselves, buffer and texture updates, queries, copies). Items say where in that list the submit thread inserts
+// what; see Device::expand.
+struct DrawPacket {
+    VertexShader* vs = nullptr;
+    PixelShader* ps = nullptr;
+    D3DPRIMITIVETYPE type = D3DPT_TRIANGLELIST;
+    bf2gfx11::PostProcess post;
+    uint32_t missing = 0;
+    uint8_t x8Mask = 0;                       // bit i: colour target i is an X8R8G8B8 image
+    std::vector<bf2rhi::VertexElement> elements;
+    DWORD render[256];
+    DWORD sampler[kStages][14];
+    bf2rhi::TextureRef texture[kStages];      // empty when the stage has no GPU texture
+    bool vertexStageBound[4] = {};            // vertex texture stages that have a texture bound at all
+    D3DVIEWPORT9 viewport = {};
+    RECT scissor = {};
+    std::vector<uint8_t> vertexData;          // what goes to vertex constant slot 0
+    std::vector<uint8_t> pixelEffect;         // the pixel shader's effect block (when it has one)
+    std::vector<uint8_t> pixelRegisters;      // the device registers c0.. the pixel shader may read
+    bool pixelEffectBlock = false;
+};
+struct DeferredItem {
+    enum Kind : uint8_t { Draw, Pass, Invalidate } kind = Draw;
+    bool passOpenBefore = false;              // the draw thread's list had an open pass at this point
+    uint32_t offset = 0;                      // byte position in the draw thread's list
+    uint32_t index = 0;                       // DrawPacket (Draw) or PassDesc (Pass)
+    uint32_t skipBegin = 0, skipEnd = 0;      // the draw command in the list; dropped when the translation fails
+};
+
 class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9> {
 public:
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
@@ -372,7 +405,42 @@ private:
     void emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size);
     void emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture);
     void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
-    struct Job { bf2rhi::CommandList list; bool present = false; uint32_t interval = 0; };
+    struct Job {
+        bf2rhi::CommandList list;             // what the draw thread recorded
+        bool present = false;
+        uint32_t interval = 0;
+        // deferred draws
+        std::vector<DeferredItem> items;
+        std::vector<bf2rhi::PassDesc> passes;
+        std::vector<DrawPacket> packets;      // the first packetCount are in use; the elements are reused
+        size_t packetCount = 0;
+        std::vector<Held*> held;              // dropped by the draw thread once the job is done
+        bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
+    };
+    // Deferred draw state. The draw thread owns items_/passes_/packets_/held_ until enqueue() hands them to a job. emitted_, xlPass_,
+    // pipelines_ and samplers_ belong to whoever translates: the submit thread when deferred_, else the draw thread.
+    bool deferred_ = false;
+    std::vector<DeferredItem> items_;
+    std::vector<bf2rhi::PassDesc> passes_;
+    std::vector<DrawPacket> packets_;
+    size_t packetCount_ = 0;
+    std::vector<Held*> held_;
+    bf2rhi::PassDesc xlPass_;                 // pass of the translated list
+    bf2rhi::CommandList* emitList_ = &list_;  // where emit*() writes
+    std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
+    bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
+    bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out);
+    void expand(Job& job);
+    void invalidateEmitted();                 // raw commands changed state behind the translation's back
+    size_t drawMark() const { return list_.data().size(); }
+    void drawDone(size_t begin);
+    const ElementPlan& planFor(VertexShader& vs, const VertexDeclaration& declaration);
+    ElementPlan scratchPlan_;
+    struct SamplerSlot;
+    bf2rhi::SamplerRef samplerCached(uint32_t stage, const DWORD (&s)[14]);
+    bf2rhi::SamplerRef samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache);
+    PixelShader::Linked* linkPixelUnlocked(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
+
     void enqueue(bool present, uint32_t interval);
     void dumpFrameIfAsked();
     void submitMain();
