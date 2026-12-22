@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 
@@ -144,6 +145,10 @@ private:
     ComPtr<ID3D11InfoQueue> messages_;
     ComPtr<ID3D11Buffer> constants_[2][MaxConstantSlots];
     uint32_t constantSize_[2][MaxConstantSlots] = {};
+    // [CHOSEN, not recovered] Constant upload filter: the bytes last written into each per-slot buffer, and whether that buffer
+    // is bound in the current submit() (ClearState unbinds everything). Identical bytes cost no Map; BF2_DX11_NOSTATECACHE=1 off.
+    std::vector<uint8_t> constantData_[2][MaxConstantSlots];
+    bool constantBound_[2][MaxConstantSlots] = {};
     // All constants go into one buffer when the driver can bind a range of it (D3D11.1).
     ComPtr<ID3D11DeviceContext1> context1_;
     ComPtr<ID3D11Buffer> ringBuffer_;
@@ -506,6 +511,29 @@ struct Replayer final : CommandSink {
     UINT stencil = 0;
     float factor[4] = { 1, 1, 1, 1 };
 
+    // [CHOSEN, not recovered] Shadow of the context state set during this submit(): a call that would set what is already set
+    // is not made (the bf2rhi stream repeats the full state with every draw). submit() starts from ClearState(), so a fresh
+    // Replayer matches an empty context. BF2_DX11_NOSTATECACHE=1 turns the filter off (every call is made as before).
+    const bool filter = std::getenv("BF2_DX11_NOSTATECACHE") == nullptr;
+    ID3D11InputLayout* haveLayout = nullptr;
+    D3D11_PRIMITIVE_TOPOLOGY haveTopology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    ID3D11VertexShader* haveVs = nullptr;
+    ID3D11PixelShader* havePs = nullptr;
+    ID3D11RasterizerState* haveRaster = nullptr;
+    ID3D11DepthStencilState* haveDepth = nullptr;
+    UINT haveStencil = 0;
+    ID3D11BlendState* haveBlend = nullptr;
+    float haveFactor[4] = { 1, 1, 1, 1 };
+    bool haveViewport = false, haveScissor = false;
+    D3D11_VIEWPORT viewportNow = {};
+    D3D11_RECT scissorNow = {};
+    struct { ID3D11Buffer* buffer; UINT offset, stride; } haveStream[MaxStreams + 1] = {};
+    ID3D11Buffer* haveIndex = nullptr;
+    DXGI_FORMAT haveIndexFormat = DXGI_FORMAT_UNKNOWN;
+    UINT haveIndexOffset = 0;
+    ID3D11ShaderResourceView* haveView[2][MaxTextures] = {};
+    ID3D11SamplerState* haveSampler[2][MaxTextures] = {};
+
     explicit Replayer(D3D11Device& d) : device(d), c(d.context_.Get()) {}
 
     static UINT subresource(const D3D11Texture& t, const Region& r) { return r.face * t.levels + r.level; }
@@ -544,6 +572,7 @@ struct Replayer final : CommandSink {
         ID3D11ShaderResourceView* none[MaxTextures] = {};
         c->PSSetShaderResources(0, MaxTextures, none);
         c->VSSetShaderResources(0, MaxTextures, none);
+        std::memset(haveView, 0, sizeof haveView);
         c->OMSetRenderTargets(targetCount, targets, depth);
         for (uint32_t i = 0; i < targetCount; ++i)
             if (targets[i] && pass.color[i].load == LoadOp::Clear)
@@ -556,11 +585,17 @@ struct Replayer final : CommandSink {
     void viewport(const Viewport& v) override
     {
         const D3D11_VIEWPORT out = { v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth };
+        if (filter && haveViewport && !std::memcmp(&out, &viewportNow, sizeof out)) return;
+        viewportNow = out;
+        haveViewport = true;
         c->RSSetViewports(1, &out);
     }
     void scissor(const Rect& r) override
     {
         const D3D11_RECT out = { r.left, r.top, r.right, r.bottom };
+        if (filter && haveScissor && !std::memcmp(&out, &scissorNow, sizeof out)) return;
+        scissorNow = out;
+        haveScissor = true;
         c->RSSetScissorRects(1, &out);
     }
     void clear(uint32_t flags, const float rgba[4], float z, uint8_t s) override
@@ -573,38 +608,69 @@ struct Replayer final : CommandSink {
         if (flags & ClearStencil) what |= D3D11_CLEAR_STENCIL;
         if (what && depth) c->ClearDepthStencilView(depth, what, z, s);
     }
+    // Depth-stencil and blend state go together with the stencil reference and the blend factor.
+    void applyOutputMerger()
+    {
+        if (!bound) return;
+        ID3D11DepthStencilState* d = bound->depth.Get();
+        if (!filter || d != haveDepth || stencil != haveStencil) {
+            c->OMSetDepthStencilState(d, stencil);
+            haveDepth = d;
+            haveStencil = stencil;
+        }
+        ID3D11BlendState* b = bound->blend.Get();
+        if (!filter || b != haveBlend || std::memcmp(factor, haveFactor, sizeof factor)) {
+            c->OMSetBlendState(b, factor, 0xFFFFFFFF);
+            haveBlend = b;
+            std::memcpy(haveFactor, factor, sizeof factor);
+        }
+    }
     void pipeline(Pipeline* p) override
     {
         bound = static_cast<D3D11Pipeline*>(p);
         if (!bound) return;
         auto* vs = static_cast<D3D11Shader*>(bound->vertexShader.get());
         auto* ps = static_cast<D3D11Shader*>(bound->pixelShader.get());
-        c->IASetInputLayout(bound->layout.Get());
-        c->IASetPrimitiveTopology(bound->topology);
-        c->VSSetShader(vs->vertex.Get(), nullptr, 0);
-        c->PSSetShader(ps ? ps->pixel.Get() : nullptr, nullptr, 0);
-        c->RSSetState(bound->raster.Get());
-        c->OMSetDepthStencilState(bound->depth.Get(), stencil);
-        c->OMSetBlendState(bound->blend.Get(), factor, 0xFFFFFFFF);
+        ID3D11InputLayout* layout = bound->layout.Get();
+        if (!filter || layout != haveLayout) { c->IASetInputLayout(layout); haveLayout = layout; }
+        if (!filter || bound->topology != haveTopology) { c->IASetPrimitiveTopology(bound->topology); haveTopology = bound->topology; }
+        ID3D11VertexShader* v = vs->vertex.Get();
+        if (!filter || v != haveVs) { c->VSSetShader(v, nullptr, 0); haveVs = v; }
+        ID3D11PixelShader* pixel = ps ? ps->pixel.Get() : nullptr;
+        if (!filter || pixel != havePs) { c->PSSetShader(pixel, nullptr, 0); havePs = pixel; }
+        ID3D11RasterizerState* r = bound->raster.Get();
+        if (!filter || r != haveRaster) { c->RSSetState(r); haveRaster = r; }
+        applyOutputMerger();
     }
     void stencilReference(uint8_t value) override
     {
         stencil = value;
-        if (bound) c->OMSetDepthStencilState(bound->depth.Get(), stencil);
+        applyOutputMerger();
     }
     void blendFactor(const float rgba[4]) override
     {
         std::memcpy(factor, rgba, sizeof factor);
-        if (bound) c->OMSetBlendState(bound->blend.Get(), factor, 0xFFFFFFFF);
+        applyOutputMerger();
     }
     void vertexBuffer(uint32_t stream, Buffer* buffer, uint32_t offset, uint32_t stride) override
     {
         ID3D11Buffer* b = native(buffer);
+        if (filter && stream <= MaxStreams) {
+            auto& have = haveStream[stream];
+            if (have.buffer == b && have.offset == offset && have.stride == stride) return;
+            have = { b, offset, stride };
+        }
         c->IASetVertexBuffers(stream, 1, &b, &stride, &offset);
     }
     void indexBuffer(Buffer* buffer, bool wide, uint32_t offset) override
     {
-        c->IASetIndexBuffer(native(buffer), wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT, offset);
+        ID3D11Buffer* b = native(buffer);
+        const DXGI_FORMAT format = wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
+        if (filter && b == haveIndex && format == haveIndexFormat && offset == haveIndexOffset) return;
+        haveIndex = b;
+        haveIndexFormat = format;
+        haveIndexOffset = offset;
+        c->IASetIndexBuffer(b, format, offset);
     }
     void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) override
     {
@@ -613,12 +679,22 @@ struct Replayer final : CommandSink {
     void texture(Stage stage, uint32_t slot, Texture* t) override
     {
         ID3D11ShaderResourceView* view = t ? static_cast<D3D11Texture*>(t)->view.Get() : nullptr;
+        if (slot < MaxTextures) {
+            ID3D11ShaderResourceView*& have = haveView[stage == Stage::Vertex ? 0 : 1][slot];
+            if (filter && have == view) return;
+            have = view;
+        }
         if (stage == Stage::Vertex) c->VSSetShaderResources(slot, 1, &view);
         else c->PSSetShaderResources(slot, 1, &view);
     }
     void sampler(Stage stage, uint32_t slot, Sampler* s) override
     {
         ID3D11SamplerState* state = s ? static_cast<D3D11Sampler*>(s)->state.Get() : nullptr;
+        if (slot < MaxTextures) {
+            ID3D11SamplerState*& have = haveSampler[stage == Stage::Vertex ? 0 : 1][slot];
+            if (filter && have == state) return;
+            have = state;
+        }
         if (stage == Stage::Vertex) c->VSSetSamplers(slot, 1, &state);
         else c->PSSetSamplers(slot, 1, &state);
     }
@@ -741,15 +817,27 @@ void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uin
     ComPtr<ID3D11Buffer>& cb = constants_[static_cast<int>(stage)][slot];
     uint32_t& have = constantSize_[static_cast<int>(stage)][slot];
     const uint32_t rounded = (size + 15u) & ~15u;
+    bool recreated = false;
     if (have < rounded) {
+        recreated = true;
         const D3D11_BUFFER_DESC d = { rounded, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE,
                                       0, 0 };
         if (!check(device_->CreateBuffer(&d, nullptr, cb.ReleaseAndGetAddressOf()), "constant buffer")) return;
         have = rounded;
     }
-    if (!check(c->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map), "Map constants")) return;
-    std::memcpy(map.pData, data, size);
-    c->Unmap(cb.Get(), 0);
+    static const bool filter = std::getenv("BF2_DX11_NOSTATECACHE") == nullptr;
+    std::vector<uint8_t>& last = constantData_[static_cast<int>(stage)][slot];
+    bool& bound = constantBound_[static_cast<int>(stage)][slot];
+    if (last.size() == size && std::memcmp(last.data(), data, size) == 0 && filter && !recreated) {
+        // same bytes: the renamed buffer still holds them (DISCARD keeps the last written content)
+        if (bound) return;
+    } else {
+        if (!check(c->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map), "Map constants")) return;
+        std::memcpy(map.pData, data, size);
+        c->Unmap(cb.Get(), 0);
+        last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+    }
+    bound = true;
     if (vertex) c->VSSetConstantBuffers(slot, 1, cb.GetAddressOf());
     else c->PSSetConstantBuffers(slot, 1, cb.GetAddressOf());
 }
@@ -758,6 +846,7 @@ void D3D11Device::submit(const CommandList& list)
 {
     if (validate_) validate(list, invalid_);
     context_->ClearState();
+    std::memset(constantBound_, 0, sizeof constantBound_);
     Replayer replayer(*this);
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
 }
