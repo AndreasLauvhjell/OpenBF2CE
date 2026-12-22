@@ -358,11 +358,23 @@ bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uin
 bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
 {
     D9_DEVICE_LOCK();
+    static const bool noFast = std::getenv("BF2_DX_NOSAMPLERFAST") != nullptr;
+    SamplerSlot* slotCache = nullptr;
+    if (!noFast) {
+        const DWORD (*first)[14] = state.sampler;
+        if (&s >= first && &s < first + kStages) {
+            slotCache = &samplerSlot_[&s - first];
+            if (slotCache->valid && std::memcmp(slotCache->key, s, sizeof s) == 0) return slotCache->ref;
+        }
+    }
     std::string key(reinterpret_cast<const char*>(s), sizeof s);
     static const bool noSamplerCache = std::getenv("BF2_DX_B_NOSAMPLERCACHE") != nullptr; // [TEMP bisect] sampler cache off
     if (noSamplerCache) samplers_.erase(key);
     auto& out = samplers_[key];
-    if (out) return out;
+    if (out) {
+        if (slotCache) { std::memcpy(slotCache->key, s, sizeof s); slotCache->ref = out; slotCache->valid = true; }
+        return out;
+    }
     bf2rhi::SamplerState d;
     auto filter = [](DWORD v) {
         if (v == D3DTEXF_ANISOTROPIC) return bf2rhi::Filter::Anisotropic;
@@ -393,6 +405,7 @@ bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
     d.border[2] = (c & 255) / 255.0f;
     d.border[3] = (c >> 24) / 255.0f;
     out = gpu_->createSampler(d);
+    if (slotCache && out) { std::memcpy(slotCache->key, s, sizeof s); slotCache->ref = out; slotCache->valid = true; }
     return out;
 }
 

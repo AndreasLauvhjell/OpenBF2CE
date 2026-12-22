@@ -350,6 +350,10 @@ private:
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface
     bf2rhi::PassDesc pass_;              // the targets of the pass last opened
     std::map<std::string, bf2rhi::SamplerRef> samplers_;
+    // [CHOSEN, not recovered] Last sampler state seen per D3D stage and its sampler: a draw that sets the same state again
+    // costs one memcmp instead of a string key and a map lookup. BF2_DX_NOSAMPLERFAST=1 turns it off.
+    struct SamplerSlot { DWORD key[14]; bf2rhi::SamplerRef ref; bool valid = false; };
+    SamplerSlot samplerSlot_[kStages];
     std::map<std::string, std::unique_ptr<VertexDeclaration>> fvfDeclarations_;
     std::map<std::string, VertexShader*> fixedVertex_;
     std::map<std::string, PixelShader*> fixedPixel_;
