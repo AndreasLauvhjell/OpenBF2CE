@@ -7,6 +7,7 @@
 #if ((defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)) || \
     defined(BF2_FX_FACADE_D3D11)
 #if defined(BF2_FX_FACADE_D3D11)
+#include <atomic>
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../Unsupported.h"
@@ -71,7 +72,7 @@ const GUID kIidBuffer = {0x8ba5fb08, 0x5195, 0x40e2, {0xac, 0x58, 0x0d, 0x98, 0x
 // Private ID3DXBuffer: compiled FX2 bytes and diagnostics. D3DXCreateBuffer belongs to g3c.
 class Blob final : public ID3DXBuffer {
 public:
-    ULONG refs = 1;
+    std::atomic<ULONG> refs{1};
     std::vector<std::uint8_t> bytes;
     explicit Blob(std::vector<std::uint8_t> b) : bytes(std::move(b)) {}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
@@ -114,6 +115,9 @@ struct PoolStore {
     std::map<std::string, Shared> parameters;
     std::uint64_t version = 1;
     std::vector<PoolTextureClient*> clients; // Borrowed, in registration order.
+    // [CHOSEN, not recovered] Effect objects are created, used and destroyed on several threads (job threads release the last reference of some). One recursive
+    // lock guards the pool's values, version and client list; every effect that touches them takes it first.
+    std::recursive_mutex mutex;
     void refreshTextures() {
         // A lost participant must not read an old DEFAULT texture back from the pool.
         // Object indices in Microsoft's pool map into each effect's own object table.
@@ -133,7 +137,7 @@ struct PoolStore {
 const GUID kIidEffectPool = {0x9537ab04, 0x3250, 0x412e, {0x82, 0x13, 0xfc, 0xd2, 0xf8, 0x67, 0x79, 0x33}};
 class Pool final : public ID3DXEffectPool {
 public:
-    ULONG refs = 1;
+    std::atomic<ULONG> refs{1};
     std::shared_ptr<PoolStore> store = std::make_shared<PoolStore>();
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (!out) return static_cast<HRESULT>(0x80004003u); // E_POINTER
@@ -469,7 +473,7 @@ struct Annotated { std::uint32_t first = 0, count = 0; };
 
 template<class I> class EffectBase : public I, public PoolTextureClient {
 public:
-    ULONG refs = 1;
+    std::atomic<ULONG> refs{1};
     bf2fx::Runtime runtime;
     std::shared_ptr<const bf2fx::Description> shared; // shader records referenced by the device
     std::vector<std::uint8_t> fx2;
@@ -544,6 +548,7 @@ public:
     }
     virtual ~EffectBase() {
         if (pool) {
+            std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
             auto& clients = pool->clients;
             clients.erase(std::remove(clients.begin(), clients.end(), this), clients.end());
             pool->refreshTextures();
@@ -585,6 +590,7 @@ public:
     }
     void publishTexture(bf2fx::Handle h, const std::shared_ptr<void>& value) {
         if (!pool || std::find(sharedParameters.begin(), sharedParameters.end(), h.parameter) == sharedParameters.end()) return;
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
         const auto& name = runtime.description().parameters[h.parameter].value.type.name;
         const unsigned e = h.element == UINT32_MAX ? 0 : h.element;
         pool->parameters.at(name).textures[e] = value;
@@ -623,6 +629,7 @@ public:
     // its exact HRESULT is not reproduced, E_FAIL is answered).
     HRESULT joinPool(std::shared_ptr<PoolStore> store) {
         pool = std::move(store);
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
         const auto& d = runtime.description();
         for (std::uint32_t i = 0; i < d.parameters.size(); ++i) {
             if (!(d.parameters[i].flags & kParameterShared)) continue;
@@ -652,7 +659,9 @@ public:
     }
     // Brings this effect's shared parameters up to the pool's current values.
     void pullShared() {
-        if (!pool || poolSeen == pool->version) return;
+        if (!pool) return;
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
+        if (poolSeen == pool->version) return;
         for (auto i : sharedParameters) {
             // Shared texture setters update local object tables immediately. Loss must
             // not be undone by an unrelated numeric pool write or OnResetDevice.
@@ -666,6 +675,7 @@ public:
     // `only` limits the check to the parameter just written (every write calls parameter(h) first); UINT32_MAX checks all.
     void pushShared(std::uint32_t only = UINT32_MAX) {
         if (!pool) return;
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
         for (auto i : sharedParameters) {
             if (only != UINT32_MAX && i != only) continue; // the other shared parameters did not change
             if (textureType(runtime.description().parameters[i].value.type)) continue;
@@ -1196,7 +1206,7 @@ public:
 #endif
     }
     ~Effect() override {
-        unsettledEffects().erase(this);
+        if (deferred) unsettledEffects().erase(this);   // only effects with a pending native build are in the set (render thread only)
         saved.reset();
         if (poolObject) poolObject->Release();
         for (auto& s : shaders) if (s.second) s.second->Release();
@@ -1756,7 +1766,7 @@ public:
                 if (SUCCEEDED(hr) && poolType == D3DPOOL_DEFAULT) runtime.setTexture(h, {});
             }
         }
-        if (pool) pool->refreshTextures();
+        if (pool) { std::lock_guard<std::recursive_mutex> poolLock(pool->mutex); pool->refreshTextures(); }
         touch();
         return D3D_OK;
     }

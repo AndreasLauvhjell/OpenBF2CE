@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] D3DX texture operations over G3b resources.
 #if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
+#include <atomic>
 #include "D3DXHelpers.h"
 #if defined(__APPLE__)
 #include "RefTrace.h" // [TEMP] [RETIRE-WHEN: rend-deinit-reftrace]
@@ -142,7 +143,7 @@ static HRESULT loadTexture(IDirect3DDevice9* device,const Image& im,UINT w,UINT 
     if(FAILED(hr)) { texture->Release(); *out=nullptr; } return hr;
 }
 class RenderToSurface final : public ID3DXRenderToSurface {
-    ULONG refs=1;
+    std::atomic<ULONG> refs{1};
     IDirect3DDevice9* device;
     D3DXRTS_DESC desc;
     IDirect3DSurface9 *depth=nullptr,*target=nullptr,*oldTarget=nullptr,*oldDepth=nullptr,*output=nullptr;

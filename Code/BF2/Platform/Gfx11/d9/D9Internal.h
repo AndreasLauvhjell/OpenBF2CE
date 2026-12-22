@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #include <atomic>
+#include <cstdlib>
 #include <map>
 #include <mutex>
 #include <string>
@@ -87,15 +88,44 @@ unsigned stubCount();
 #include "D9Stubs.inc"
 
 // Device state keeps bound objects alive without changing the reference count the application sees.
+// [CHOSEN, not recovered] One 64-bit atomic holds both counts (low 32 bits: references the application sees, high 32 bits: holds of the device
+// state and the recorded packets), so that "both are zero" is decided once, by exactly one thread, like Direct3D 9 (interlocked counts).
+// Job threads (openbf2.mt.objectJobs, texture refs) add and release references of the same textures as the render thread; plain counters lost
+// updates there and freed a texture that was still bound (use after free in SetRenderTarget, 2026-12-22).
+// BF2_DX_UAFMARK=1: the destructor writes a poison value, and every later count change on that memory logs loudly ([TEMP], retire with the fault).
 class Held {
 public:
-    virtual ~Held() = default;
-    void hold() { ++holds_; }
-    void drop() { if (!--holds_ && !references_) delete this; }
+    virtual ~Held() { rc_.store(kPoison, std::memory_order_relaxed); }
+    void hold() { check(rc_.fetch_add(kHold, std::memory_order_relaxed), "hold"); }
+    void drop()
+    {
+        const uint64_t before = rc_.fetch_sub(kHold, std::memory_order_acq_rel);   // release on the decrement, acquire before the delete
+        check(before, "drop");
+        if (before == kHold) delete this;
+    }
 
 protected:
-    ULONG references_ = 1;
-    ULONG holds_ = 0;
+    static constexpr uint64_t kHold = uint64_t(1) << 32;
+    static constexpr uint64_t kPoison = 0xDEADDEADDEADDEADull;
+    static bool uafMark() { static const bool on = std::getenv("BF2_DX_UAFMARK") != nullptr; return on; }
+    static void check(uint64_t before, const char* what)
+    {
+        if (before == kPoison && uafMark()) ::bf2d9::log("[UAF] %s on a destroyed D3D9 object (count word is the destructor's poison value)", what);
+    }
+    ULONG addReference()
+    {
+        const uint64_t before = rc_.fetch_add(1, std::memory_order_relaxed);
+        check(before, "AddRef");
+        return static_cast<ULONG>((before & 0xFFFFFFFFull) + 1);
+    }
+    ULONG releaseReference()
+    {
+        const uint64_t before = rc_.fetch_sub(1, std::memory_order_acq_rel);
+        check(before, "Release");
+        if (before == 1) delete this;   // no references and no holds left: only this thread saw the word reach zero
+        return static_cast<ULONG>((before & 0xFFFFFFFFull) - 1);
+    }
+    std::atomic<uint64_t> rc_{ 1 };     // references 1, holds 0
 };
 
 template<class T> void bindHeld(T*& slot, T* value)
@@ -129,13 +159,8 @@ public:
         *out = nullptr;
         return E_NOINTERFACE;
     }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-        const ULONG left = --references_;
-        if (!left && !holds_) delete this;
-        return left;
-    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return addReference(); }
+    ULONG STDMETHODCALLTYPE Release() override { return releaseReference(); }
 };
 
 template<class T> void assignRef(T*& slot, T* value)

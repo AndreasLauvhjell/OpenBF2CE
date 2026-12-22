@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Native D3DX line subset over the device's programmable draw path.
 #if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
+#include <atomic>
 #include "../D3DX9Subset.h"
 #include "../Effect/D3DAsm.h"
 #if defined(BF2_D3DX_PORT)
@@ -33,7 +34,7 @@ const std::pair<unsigned,DWORD> lineStates[] = {
     {52,0},{152,0},{168,15},{174,0},{175,0},{176,0},{185,0},{194,0},{195,0},{206,0},{209,1}
 };
 class Line final : public ID3DXLine {
-    ULONG refs=1;
+    std::atomic<ULONG> refs{1};
     IDirect3DDevice9* device;
     IDirect3DVertexShader9 *vertexShader=nullptr,*savedVertexShader=nullptr;
     IDirect3DPixelShader9 *pixelShader=nullptr,*savedPixelShader=nullptr;

@@ -904,7 +904,8 @@ HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
     {   // D3D9 refuses a surface that has no image behind it (a released or foreign surface) instead of dereferencing it
         const Surface* const s = static_cast<const Surface*>(surface);
         if (s && (!s->image || s->face >= s->image->faces || s->level >= s->image->levels)) {
-            log("SetRenderTarget(%lu): surface without a usable image refused", static_cast<unsigned long>(index));
+            log("[UAF?] SetRenderTarget(%lu): surface %p without a usable image refused (a released or destroyed surface; set BF2_DX_UAFMARK=1 to name the use after free)",
+                static_cast<unsigned long>(index), static_cast<const void*>(s));
             return D3DERR_INVALIDCALL;
         }
     }

@@ -239,6 +239,10 @@ HRESULT surfaceOf(BaseTexture& base, IUnknown* owner, uint32_t face, uint32_t le
     Image& image = *base.image;
     if (!out || face >= image.faces || level >= image.levels) return D3DERR_INVALIDCALL;
     const size_t at = static_cast<size_t>(face) * image.levels + level;
+    // GetSurfaceLevel is called from job threads too: the lazily created surface objects need one narrow lock (two threads could both create and one would free
+    // the object the other returned).
+    static std::mutex surfaceMutex;
+    std::lock_guard<std::mutex> surfaceLock(surfaceMutex);
     if (base.surfaces.size() <= at) base.surfaces.resize(static_cast<size_t>(image.faces) * image.levels);
     if (!base.surfaces[at]) base.surfaces[at].reset(new Surface(base.image, face, level, owner));
     base.surfaces[at]->AddRef();

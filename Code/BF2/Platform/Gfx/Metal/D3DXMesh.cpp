@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Native mesh utilities backed by G3b vertex/index buffers.
 #if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
+#include <atomic>
 #include "D3DXHelpers.h"
 #include "D3DXMesh.h"
 #if defined(__APPLE__)
@@ -69,7 +70,7 @@ static void vertexWrite(unsigned char* p,unsigned type,const Color& c) {
     }
 }
 class Mesh final : public ID3DXMesh {
-    ULONG refs=1;
+    std::atomic<ULONG> refs{1};
 public:
     IDirect3DDevice9* device;
     IDirect3DVertexBuffer9* vb=nullptr;
