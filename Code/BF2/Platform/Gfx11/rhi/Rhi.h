@@ -92,6 +92,7 @@ struct Texture : Object {
     Format format = Format::Unknown;
     bool cube = false;
     uint32_t usage = UsageSampled;
+    uint32_t samples = 1; // multisampled render target or depth buffer (no mips, not sampled); copyTexture from it resolves
 };
 // The registers a shader reads, one bit per slot. A D3D12 backend builds its descriptor tables from this.
 struct ShaderBindings {
@@ -139,6 +140,7 @@ struct TextureDesc {
     Format format = Format::RGBA8;
     bool cube = false;
     uint32_t usage = UsageSampled;
+    uint32_t samples = 1; // 2..8: multisampled render target / depth buffer; a backend that cannot do it ignores this (see supportedSamples)
 };
 struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
 struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
@@ -231,6 +233,8 @@ public:
     virtual TextureRef createTexture(const TextureDesc& desc) = 0;
     // Presented frames so far. A backend keeps FramesInFlight frames of transient data apart.
     virtual uint64_t frameNumber() const = 0;
+    // The sample count a back buffer of `format` can really use: `requested` or the next lower supported one, 1 = none.
+    virtual uint32_t supportedSamples(Format format, uint32_t requested) { (void)format; (void)requested; return 1; }
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;

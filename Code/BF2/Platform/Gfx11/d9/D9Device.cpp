@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <map>
@@ -159,8 +160,11 @@ HRESULT Direct3D::CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD usage, D3
 HRESULT Direct3D::CheckDeviceMultiSampleType(UINT, D3DDEVTYPE, D3DFORMAT, BOOL, D3DMULTISAMPLE_TYPE type, DWORD* quality)
 {
     if (quality) *quality = 1;
-    // Multisampling is not implemented yet: only "none" is offered.
-    return type == D3DMULTISAMPLE_NONE ? D3D_OK : D3DERR_NOTAVAILABLE;
+    // Multisampling applies to the back buffer and its auto depth buffer only (the device clamps the count to what the GPU
+    // supports; a backend without it renders without AA and logs that). BF2_DX_MSAA=0 offers "none" only.
+    static const bool off = [] { const char* v = std::getenv("BF2_DX_MSAA"); return v && v[0] == '0' && !v[1]; }();
+    if (type == D3DMULTISAMPLE_NONE) return D3D_OK;
+    return !off && type >= D3DMULTISAMPLE_2_SAMPLES && type <= D3DMULTISAMPLE_8_SAMPLES ? D3D_OK : D3DERR_NOTAVAILABLE;
 }
 
 HRESULT Direct3D::CheckDepthStencilMatch(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT, D3DFORMAT) { return D3D_OK; }
@@ -477,6 +481,7 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
         d.levels = levels;
         d.format = f->rhi;
         d.cube = faces == 6;
+        if (creatingSamples_ > 1 && (usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))) d.samples = creatingSamples_;
         if (usage & D3DUSAGE_RENDERTARGET) d.usage |= bf2rhi::UsageRenderTarget;
         if (usage & D3DUSAGE_DEPTHSTENCIL) d.usage |= bf2rhi::UsageDepthStencil;
         // StretchRect may need to draw into an image that was not created as a target (none so far).
@@ -702,7 +707,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     if (toRect) w = *toRect;
     const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
     const bool depth = (from->image->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
-    if (sameSize && from->image->texture->format == to->image->texture->format) {
+    if (sameSize && from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
         bf2rhi::Region src, dst;
         src.face = from->face;
         src.level = from->level;
@@ -718,6 +723,10 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
         }
         list_.copyTexture(to->image->texture, dst, from->image->texture, src);
         return D3D_OK;
+    }
+    if (from->image->texture->samples > 1) { // a scaled copy out of a multisampled image needs a resolve first (not implemented: fail visibly)
+        log("StretchRect: scaled copy from a multisampled surface is not supported");
+        return D3DERR_INVALIDCALL;
     }
     Target target;
     target.image = to->image;
@@ -993,14 +1002,24 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
 
     // The back buffer is an image of ours; Present copies it to the window. That keeps GetRenderTargetData and
     // StretchRect from the back buffer working as on D3D9.
+    // MSAA (D3D9 profile "setAntialiasing" -> PresentParameters.MultiSampleType): the back buffer and auto depth buffer are
+    // multisampled; Present and StretchRect resolve. BF2_DX_MSAA=<2..8> forces a count, =0 disables. [CHOSEN, not recovered]
+    {
+        uint32_t want = p->MultiSampleType >= D3DMULTISAMPLE_2_SAMPLES ? static_cast<uint32_t>(p->MultiSampleType) : 1u;
+        if (const char* v = std::getenv("BF2_DX_MSAA")) want = static_cast<uint32_t>(std::atoi(v));
+        creatingSamples_ = want > 1 ? gpu_->supportedSamples(bf2rhi::Format::BGRA8, want) : 1u;
+        if (want > 1 && creatingSamples_ < 2) log("MSAA %ux requested but the backend offers none: rendering without AA", want);
+        else if (creatingSamples_ > 1) log("MSAA: back buffer and auto depth use %u samples (requested %u)", creatingSamples_, want);
+    }
     backBuffer_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->BackBufferFormat,
                                     D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
-    if (!backBuffer_) return D3DERR_INVALIDCALL;
+    if (!backBuffer_) { creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
     if (p->EnableAutoDepthStencil) {
         autoDepth_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->AutoDepthStencilFormat,
                                        D3DUSAGE_DEPTHSTENCIL, D3DPOOL_DEFAULT);
-        if (!autoDepth_) return D3DERR_INVALIDCALL;
+        if (!autoDepth_) { creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
     }
+    creatingSamples_ = 1;
     if (window_) {
         swapTexture_ = gpu_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
         if (!swapTexture_) {

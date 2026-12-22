@@ -400,6 +400,7 @@ std::vector<std::string>& diagDraws(int slot)
     return v[slot];
 }
 
+static bool& dumpedFlag() { static bool f = false; return f; }
 std::string& diagTechnique()
 {
     static std::string name;
@@ -804,8 +805,21 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             }
             static std::map<const void*, int> shownVs;
             const size_t vecs = (vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF)) / 16;
-            if (want && (byCount ? (vecs == size_t(std::atoi(want + 1)) && declaration->elements.size() >= 2 && declaration->elements[0].Type == D3DDECLTYPE_SHORT4 && declaration->elements[1].Type == D3DDECLTYPE_D3DCOLOR && shownVs[vs]++ < 3)
-                                 : (diagTechnique().find(want) != std::string::npos && shown[diagTechnique()]++ < 4))) {
+            bool byValue = false;   // '@r,g,b': first 3 draws per vertex shader whose constants hold a vec4 close to (r,g,b)
+            if (want && want[0] == '@') {
+                float k[3] = {};
+                std::sscanf(want + 1, "%f,%f,%f", &k[0], &k[1], &k[2]);
+                const uint8_t* vc0 = vs->effectConstants ? vs->constants.data() : reinterpret_cast<const uint8_t*>(state.vertexF);
+                const size_t vcn = vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF);
+                for (size_t i = 0; i + 15 < vcn && !byValue; i += 16) {
+                    float f[3]; std::memcpy(f, vc0 + i, 12);
+                    byValue = std::fabs(f[0] - k[0]) < 0.003f && std::fabs(f[1] - k[1]) < 0.003f && std::fabs(f[2] - k[2]) < 0.003f;
+                }
+                byValue = byValue && shownVs[vs]++ < 3;
+            }
+            if (byValue) { /* falls through to the dump below via the condition */ }
+            if (want && (byValue || (want[0] != '@' && (byCount ? (vecs == size_t(std::atoi(want + 1)) && declaration->elements.size() >= 2 && declaration->elements[0].Type == D3DDECLTYPE_SHORT4 && declaration->elements[1].Type == D3DDECLTYPE_D3DCOLOR && shownVs[vs]++ < 3)
+                                 : (diagTechnique().find(want) != std::string::npos && shown[diagTechnique()]++ < 4))))) {
                 const uint8_t* v0 = vs->effectConstants ? vs->constants.data() : reinterpret_cast<const uint8_t*>(state.vertexF);
                 const size_t vn0 = vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF);
                 const uint8_t* p0 = linked->usesDeviceRegisters ? reinterpret_cast<const uint8_t*>(state.pixelF) : (ps->effectConstants ? ps->constants.data() : reinterpret_cast<const uint8_t*>(state.pixelF));
@@ -815,6 +829,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                 text += " | ps:";
                 for (size_t i = 0; i + 3 < pn0; i += 4) { float f; std::memcpy(&f, p0 + i, 4); char t[32]; std::snprintf(t, sizeof t, " %g", f); text += t; }
                 std::fprintf(stderr, "%s\n", text.c_str());
+                dumpedFlag() = true;
             }
         }
         std::snprintf(b, sizeof b, " vsConst %zu floats %zu zero, psConst %zu floats %zu zero%s", vn / 4, zeros(vc, vn), pn / 4, zeros(pc, pn), vs->effectConstants ? " (effect)" : "");
@@ -828,6 +843,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                           f(rs[D3DRS_FOGSTART]), f(rs[D3DRS_FOGEND]), f(rs[D3DRS_FOGDENSITY]), rs[D3DRS_FOGCOLOR], rs[D3DRS_ALPHABLENDENABLE]);
             line += b;
         }
+        if (dumpedFlag()) { dumpedFlag() = false; std::fprintf(stderr, "[CONSTDUMP-LINE] %s\n", line.c_str()); }
         diagDraws(0).push_back(line);
     }
     return true;

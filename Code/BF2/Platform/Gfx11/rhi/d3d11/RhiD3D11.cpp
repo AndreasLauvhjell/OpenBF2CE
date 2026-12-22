@@ -113,6 +113,7 @@ public:
     BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) override;
     TextureRef createTexture(const TextureDesc& desc) override;
     uint64_t frameNumber() const override { return frame_; }
+    uint32_t supportedSamples(Format format, uint32_t requested) override;
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     SamplerRef createSampler(const SamplerState& state) override;
@@ -236,7 +237,9 @@ bool D3D11Device::createViews(D3D11Texture& t)
     const FormatInfo f = formatInfo(t.format);
     const uint32_t faces = t.cube ? 6 : 1;
     ComPtr<ID3D11Texture3D> volume;
-    if (t.depth <= 1) {
+    if (t.samples > 1) {
+        // no shader resource view: the buffer is only rendered to and resolved by copyTexture / readTexture
+    } else if (t.depth <= 1) {
         D3D11_SHADER_RESOURCE_VIEW_DESC v = {};
         v.Format = f.view;
         v.ViewDimension = t.cube ? D3D11_SRV_DIMENSION_TEXTURECUBE : D3D11_SRV_DIMENSION_TEXTURE2D;
@@ -255,6 +258,8 @@ bool D3D11Device::createViews(D3D11Texture& t)
                     v.Texture2DArray.MipSlice = level;
                     v.Texture2DArray.FirstArraySlice = face;
                     v.Texture2DArray.ArraySize = 1;
+                } else if (t.samples > 1) {
+                    v.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DMS;
                 } else {
                     v.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
                     v.Texture2D.MipSlice = level;
@@ -271,6 +276,8 @@ bool D3D11Device::createViews(D3D11Texture& t)
                     v.Texture2DArray.MipSlice = level;
                     v.Texture2DArray.FirstArraySlice = face;
                     v.Texture2DArray.ArraySize = 1;
+                } else if (t.samples > 1) {
+                    v.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
                 } else {
                     v.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
                     v.Texture2D.MipSlice = level;
@@ -282,6 +289,16 @@ bool D3D11Device::createViews(D3D11Texture& t)
         }
     }
     return true;
+}
+
+uint32_t D3D11Device::supportedSamples(Format format, uint32_t requested)
+{
+    const FormatInfo f = formatInfo(format);
+    for (uint32_t n = std::min<uint32_t>(requested, 8); n > 1; --n) {
+        UINT quality = 0;
+        if (SUCCEEDED(device_->CheckMultisampleQualityLevels(f.resource, n, &quality)) && quality > 0) return n;
+    }
+    return 1;
 }
 
 TextureRef D3D11Device::createTexture(const TextureDesc& desc)
@@ -299,7 +316,11 @@ TextureRef D3D11Device::createTexture(const TextureDesc& desc)
     out->format = desc.format;
     out->cube = desc.cube;
     out->usage = desc.usage;
-    UINT bind = D3D11_BIND_SHADER_RESOURCE;
+    const uint32_t samples = (desc.samples > 1 && desc.depth <= 1 && !desc.cube && desc.levels == 1 &&
+                              (desc.usage & (UsageRenderTarget | UsageDepthStencil))) ? desc.samples : 1;
+    out->samples = samples;
+    UINT bind = samples > 1 ? 0 : D3D11_BIND_SHADER_RESOURCE; // a multisampled texture is not sampled by our shaders
+    if (samples > 1) bind = 0;
     if (desc.usage & UsageRenderTarget) bind |= D3D11_BIND_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) bind |= D3D11_BIND_DEPTH_STENCIL;
     if (desc.depth > 1) {
@@ -315,7 +336,7 @@ TextureRef D3D11Device::createTexture(const TextureDesc& desc)
         d.MipLevels = desc.levels;
         d.ArraySize = desc.cube ? 6 : 1;
         d.Format = f.resource;
-        d.SampleDesc.Count = 1;
+        d.SampleDesc.Count = samples;
         d.BindFlags = bind;
         d.MiscFlags = desc.cube ? D3D11_RESOURCE_MISC_TEXTURECUBE : 0;
         ComPtr<ID3D11Texture2D> t;
@@ -366,6 +387,7 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
                : desc.raster.cull == Cull::Front ? D3D11_CULL_FRONT : D3D11_CULL_BACK;
     r.ScissorEnable = desc.raster.scissor;
     r.DepthClipEnable = TRUE;
+    r.MultisampleEnable = TRUE; // D3D9 behaviour with a multisampled target; no effect on single-sample ones
     // D3D9 bias is a fraction of the depth range; D3D11 counts 24-bit depth steps.
     r.DepthBias = static_cast<INT>(desc.raster.depthBias * 16777216.0f);
     r.SlopeScaledDepthBias = desc.raster.slopeBias;
@@ -637,6 +659,29 @@ struct Replayer final : CommandSink {
         auto* out = static_cast<D3D11Texture*>(destination);
         auto* in = static_cast<D3D11Texture*>(source);
         if (!out || !in) return;
+        if (in->samples > 1) {   // multisampled source: resolve (whole surface, equal size) into a single-sample target
+            if (out->samples == 1 && out->width == in->width && out->height == in->height && !from.width) {
+                c->ResolveSubresource(out->resource.Get(), subresource(*out, to), in->resource.Get(), 0, formatInfo(in->format).view);
+            } else if (out->samples == 1) {   // partial or scaled: resolve to a temporary, then copy the box
+                D3D11_TEXTURE2D_DESC td = {};
+                td.Width = in->width; td.Height = in->height; td.MipLevels = 1; td.ArraySize = 1;
+                td.Format = formatInfo(in->format).view; td.SampleDesc.Count = 1; td.BindFlags = 0;
+                ComPtr<ID3D11Texture2D> tmp;
+                if (SUCCEEDED(device.device_->CreateTexture2D(&td, nullptr, &tmp))) {
+                    c->ResolveSubresource(tmp.Get(), 0, in->resource.Get(), 0, td.Format);
+                    if (!from.width) {
+                        c->CopySubresourceRegion(out->resource.Get(), subresource(*out, to), to.x, to.y, to.z, tmp.Get(), 0, nullptr);
+                    } else {
+                        const D3D11_BOX box = { from.x, from.y, from.z, from.x + from.width, from.y + from.height, from.z + from.depth };
+                        c->CopySubresourceRegion(out->resource.Get(), subresource(*out, to), to.x, to.y, to.z, tmp.Get(), 0, &box);
+                    }
+                }
+            } else if (out->samples == in->samples && !from.width) {
+                c->CopySubresourceRegion(out->resource.Get(), 0, 0, 0, 0, in->resource.Get(), 0, nullptr);
+            }
+            return;
+        }
+        if (out->samples > 1) return;   // single-sample into multisampled: not supported (a draw would be needed)
         if (!from.width) {
             c->CopySubresourceRegion(out->resource.Get(), subresource(*out, to), 0, 0, 0, in->resource.Get(),
                                      subresource(*in, from), nullptr);
@@ -723,6 +768,15 @@ bool D3D11Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
     if (!t || FAILED(t->resource.As(&source))) return false;
     D3D11_TEXTURE2D_DESC d;
     source->GetDesc(&d);
+    if (d.SampleDesc.Count > 1) {   // resolve first
+        D3D11_TEXTURE2D_DESC rd = d;
+        rd.SampleDesc.Count = 1; rd.BindFlags = 0; rd.MiscFlags = 0; rd.CPUAccessFlags = 0; rd.Usage = D3D11_USAGE_DEFAULT;
+        ComPtr<ID3D11Texture2D> resolved;
+        if (!check(device_->CreateTexture2D(&rd, nullptr, &resolved), "resolve texture")) return false;
+        context_->ResolveSubresource(resolved.Get(), 0, source.Get(), 0, d.Format);
+        source = resolved;
+        source->GetDesc(&d);
+    }
     d.Width = std::max(1u, t->width >> level);
     d.Height = std::max(1u, t->height >> level);
     d.MipLevels = d.ArraySize = 1;

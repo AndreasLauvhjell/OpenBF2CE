@@ -294,6 +294,7 @@ public:
     PixelShader* createPixel(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
 
 private:
+    uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
     Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);
     ImageRef createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage, D3DFORMAT format,
