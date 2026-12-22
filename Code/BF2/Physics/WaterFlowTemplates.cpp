@@ -72,7 +72,8 @@ void noteObject(const IObject* object)
     {
         if (g_entry[i].name == name)
         {
-            g_pending.push_back(object);
+            if (std::find(g_pending.begin(), g_pending.end(), object) == g_pending.end())   // added to the grid twice: one volume
+                g_pending.push_back(object);
             return;
         }
     }
