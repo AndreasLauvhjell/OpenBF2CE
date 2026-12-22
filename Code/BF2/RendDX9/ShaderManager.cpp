@@ -8,6 +8,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // render 4: locked reference counts
+#include "OpenBf2GfxScale.h"   // [CHOSEN] openbf2.gfx.anisotropy
 #include "../Core/StringUtil.h"         // extractFileExt (sub_10075180)
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
@@ -422,8 +423,9 @@ void updateShaderDefines(void* shaderManager, void* base)
     else if (filterQuality == 3)
     {
         // THE TWO clamps ARE different AND that IS NOT A slip: terrain caps at 2, road at 4.
-        const int trnAniso  = aniso >= 2 ? 2 : aniso;
-        const int roadAniso = aniso >= 4 ? 4 : aniso;
+        // [CHOSEN, not recovered] openbf2.gfx.anisotropy replaces the two clamps when it is set.
+        const int trnAniso  = gfx::anisotropyLimit(gfx::AnisoTerrain, aniso, 2);
+        const int roadAniso = gfx::anisotropyLimit(gfx::AnisoRoad, aniso, 4);
 
         pushDefine(sm, "FILTER_TRN_DIFF_MIN");
         pushDefine(sm, minAnisoOk() ? "ANISOTROPIC" : "LINEAR");

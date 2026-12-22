@@ -699,6 +699,15 @@ unsigned char&     rendererTailByte(unsigned int retailOffset);
 int&               rendererTailInt(unsigned int retailOffset);
 float&             rendererTailFloat(unsigned int retailOffset);
 double&            rendererTailDouble(unsigned int retailOffset);
+// [CHOSEN, not recovered] Named members for OpenBF2 graphics multipliers (OpenBf2GfxScale.cpp).
+bool   rendererPublishedForGfx();
+float& rendererGfxCullConst();        // retail +0x6C0
+float& rendererGfxCullConstPCO();     // retail +0x6C4
+float& rendererGfxMinCullDistance();  // retail +0x6C8
+float& rendererGfxLodScaleStatic();   // retail +0x8B0
+float& rendererGfxLodScaleBundled();  // retail +0x8B4
+float& rendererGfxLodScaleSkinned();  // retail +0x8B8
+float* rendererGfxShaderLodTable(int group);   // 0 static (+0x70C), 2 bundled (+0x72C), four floats
 unsigned int       rendererRaPath();                    // +0x6CC, the RAPATH shader define
 void*              rendererFrameTimer();                // +0x5DC, the 48-byte QPC frame timer
 double             rendererPostTime();                  // PE 0x100286E0, the frame timer's seconds

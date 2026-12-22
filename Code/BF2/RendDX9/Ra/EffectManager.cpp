@@ -4,6 +4,7 @@
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "../AtomicRef.h"      // render 4: locked reference counts
+#include "../OpenBf2GfxScale.h"   // [CHOSEN] openbf2.gfx.anisotropy
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
 #include "../../../RendDX9Abi/BfMemory.h"
@@ -557,8 +558,11 @@ void EffectManager::rebuildShaderDefines()
     case 3:
     {
         // Bundled and static meshes use anisotropy limits of four and two respectively.
-        unsigned int anisoBm  = maxAnisotropy(); if (anisoBm  >= 4) anisoBm  = 4;
-        unsigned int anisoStm = maxAnisotropy(); if (anisoStm >= 2) anisoStm = 2;
+        // [CHOSEN, not recovered] openbf2.gfx.anisotropy replaces the two clamps when it is set.
+        const unsigned int anisoBm  = static_cast<unsigned int>(::dice::hfe::dx9rend::gfx::anisotropyLimit(
+            ::dice::hfe::dx9rend::gfx::AnisoBundled, static_cast<int>(maxAnisotropy()), 4));
+        const unsigned int anisoStm = static_cast<unsigned int>(::dice::hfe::dx9rend::gfx::anisotropyLimit(
+            ::dice::hfe::dx9rend::gfx::AnisoStatic, static_cast<int>(maxAnisotropy()), 2));
 
         const char* minF = minAniso() ? "ANISOTROPIC" : "LINEAR";
         const char* magF = magAniso() ? "ANISOTROPIC" : "LINEAR";

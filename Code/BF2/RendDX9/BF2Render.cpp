@@ -83,6 +83,7 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/IObjectTemplate.h"  // the performance-analysis row names
 #include "RendDX9Base.h"
+#include "OpenBf2GfxScale.h"   // [CHOSEN] openbf2.gfx multipliers
 #include "Texture.h"
 #include "QueueProfiler.h"
 #include "ResourceTracker.h"
@@ -2586,6 +2587,7 @@ namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0
 // [CHOSEN, not recovered] render 6: renderFrame calls it first, before it waits for the previous draw.
 void Renderer::cullStage(float timeF)
 {
+    gfx::onFrame();   // [CHOSEN, not recovered] openbf2.gfx: multipliers for objects created after VideoOptions::apply
     // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
     // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
     // the shipped behaviour and runs.
@@ -5191,6 +5193,21 @@ double& rendererTailDouble(unsigned int retailOffset)
 {
     return *static_cast<double*>(
         requireTailField(retailOffset, Renderer::TailDouble, 8, "rendererTailDouble"));
+}
+
+// [CHOSEN, not recovered] OpenBF2 graphics multipliers (RendDX9/OpenBf2GfxScale.cpp): the object cull triple
+// and the mesh LOD scales by name. Each is a member the retail apply path writes; see the static_asserts above.
+bool rendererPublishedForGfx() { return g_Renderer != 0; }
+float& rendererGfxCullConst()      { return publishedRenderer()->m_fogOverride[0]; }   // +0x6C0
+float& rendererGfxCullConstPCO()   { return publishedRenderer()->m_fogOverride[1]; }   // +0x6C4
+float& rendererGfxMinCullDistance(){ return publishedRenderer()->m_fogOverride[2]; }   // +0x6C8
+float& rendererGfxLodScaleStatic() { return publishedRenderer()->m_lodScale8B0; }      // +0x8B0
+float& rendererGfxLodScaleBundled(){ return publishedRenderer()->m_lodScale8B4; }      // +0x8B4
+float& rendererGfxLodScaleSkinned(){ return publishedRenderer()->m_lodScale8B8; }      // +0x8B8
+float* rendererGfxShaderLodTable(int group)   // 0 = static (+0x70C), 2 = bundled (+0x72C); four entries
+{
+    Renderer* const r = publishedRenderer();
+    return group == 0 ? r->m_lodDistances70C : group == 2 ? r->m_lodDistances72C : 0;
 }
 
 unsigned int rendererRaPath()
@@ -7993,6 +8010,7 @@ bool DX9RendModule::init()
 
     // Register bindings only for the matching native string/container ABI.
     registerRendererConsoleObjects();
+    gfx::registerConsoleObjects();   // [CHOSEN, not recovered] openbf2.gfx.*
 
     ::renddx9abi::logf("DX9RendModule::init: PostProductionFrameWork published at 0x%08X "
                        "(owner 0x%08X + 8)",
@@ -8015,6 +8033,7 @@ bool DX9RendModule::close()
 
     // the list at 0x10241668 leaves the registry first (0x1007B6D0), before the
     // 20-byte object and the owner are torn down.
+    gfx::unregisterConsoleObjects();
     unregisterRendererConsoleObjects();
 
     // PE 0x10051A50..0x10051A6B: the mode selector (0x1004DEE0, then its storage).

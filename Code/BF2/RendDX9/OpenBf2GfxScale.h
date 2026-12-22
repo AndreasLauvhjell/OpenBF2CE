@@ -1,0 +1,61 @@
+// [CHOSEN, not recovered] OpenBF2 graphics multipliers (client only, RendDX9 image).
+//
+// Every value is a multiplier against the retail "High" value the game would use anyway: 1 gives exactly the
+// vanilla behaviour, 2 doubles it. The values come from `mods/<mod>/settings/openbf2-graphics.con` (read at start and
+// again on every level load) and can be changed live with `openbf2.gfx.<name>`. The master switch is
+// `openbf2.gfx.enabled`. The multipliers are applied AFTER VideoOptions::apply, which writes the retail values
+// again at every level load and every video menu change.
+//
+// Distances beyond the far plane (map GSViewDistance times the view distance slider) have no effect for objects.
+// The level based view distance and the slider are never changed here.
+//
+// Port note: META\notes\graphics\graphics-maximizing-ghidra-check.md (evidence) and graphics-maximizing-commits.md.
+// Log: openbf2-gfx.log (BF2_GFX_LOG names another file).
+
+#ifndef RENDDX9_OPENBF2GFXSCALE_H
+#define RENDDX9_OPENBF2GFXSCALE_H
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+namespace gfx {
+
+// The four sampler groups that read a MAX_ANISOTROPY shader define (terrain, road, static mesh, bundled mesh).
+enum AnisoGroup
+{
+    AnisoTerrain = 0,
+    AnisoRoad,
+    AnisoStatic,
+    AnisoBundled
+};
+
+// Reads the settings file when it has not been read yet. Safe to call often.
+void ensureLoaded();
+
+// Level load (ECCore id 2): reads the settings file again. The file wins over console values typed before.
+void onLevelLoad();
+
+// End of VideoOptions::apply: the retail values are in place; take them as the base and apply the multipliers.
+void onVideoOptionsApplied();
+
+// Once per frame (Renderer::cullStage): re-applies when the terrain, grass or overgrowth object changed.
+void onFrame();
+
+// True once after a setting changed that only reaches the game through a shader define rebuild (anisotropy).
+// The level load arm sets the effect reload flag of VideoOptions when this returns true.
+bool consumeShaderDefinesDirty();
+
+// The anisotropy limit one sampler group gets. `deviceMax` is the adapter MaxAnisotropy, `retailClamp` the retail
+// limit of the group (2, 4, 2, 4). Without an override the answer is retail's own: min(deviceMax, retailClamp).
+int anisotropyLimit(AnisoGroup group, int deviceMax, int retailClamp);
+
+// Console object registration (openbf2.gfx.*), called next to the renderer console registration.
+bool registerConsoleObjects();
+bool unregisterConsoleObjects();
+
+} // namespace gfx
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif // RENDDX9_OPENBF2GFXSCALE_H

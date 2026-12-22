@@ -1,0 +1,328 @@
+// [CHOSEN, not recovered] OpenBF2 graphics multipliers. See OpenBf2GfxScale.h.
+//
+// Evidence for every field written here: META\notes\graphics\graphics-maximizing-ghidra-check.md (retail
+// RendDX9.dll 1.50 and BF2.exe, read through Ghidra). Summary:
+//   cull triple   m_fogOverride[0..2]  swapped into the ObjectManager by Renderer::cullStage; distance ~ constant
+//   static LOD    m_lodScale8B0        read by the static mesh draw as 0x84C * 0x8B0 (FUN_100fe130)
+//   bundled LOD   m_lodScale8B4        0x84C * 0x8B4 (FUN_10104ae0); shader LOD table +0x72C
+//   skinned LOD   m_lodScale8B8        0x84C * 0x8B8 (FUN_101a7180)
+//   terrain LOD   TerrainCuller::param18, lodDistance = max(64, round(zoom * param18 * 0.75)) (FUN_100e7080)
+//   grass         UndergrowthSystem view distance scale (retail setter clamps 0..1)
+//   overgrowth    OverGrowth quality scale (+0xF4, raw store), the near / full model reach
+#ifdef BF2_IMAGE_RENDDX9
+
+#include "../../RendDX9Abi/PluginAbi.h"
+#include "../Core/ConsoleObjectMacro.h"
+#include "../Core/ConsoleObjects.h"
+#include "../../RendDX9Abi/Frontier.h"
+#include "../Geom/UndergrowthSystem.h"
+#include "../Geom/Overgrowth/OverGrowth.h"
+#include "RendDX9Base.h"
+#include "OpenBf2GfxScale.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+namespace dice {
+namespace hfe {
+
+namespace geom {
+extern IBase* g_UndergrowthSystem;
+extern IBase* g_Terrain;
+bool terrainCullerGetLodSwitchDistance(int& out);                 // Geom/TerrainCullerConsole.cpp
+bool terrainCullerSetLodSwitchDistanceUnclamped(int value);       // Geom/TerrainCullerConsole.cpp
+}
+
+namespace dx9rend {
+extern void* g_OverGrowth;
+namespace gfx {
+
+namespace {
+
+const char kGfxConsoleTag[] = "openbf2.gfx";
+
+struct Settings
+{
+    bool  enabled;
+    int   anisotropy;      // 0 = vanilla clamps, 1..16 = one limit for all four groups
+    float lodMult, lodMultStatic, lodMultVehicle, lodMultSoldier;
+    float cullMult, clutterMult, pcoCullMult;
+    float terrainLodMult;
+    float grassMult, grassMaxMult;
+    float overgrowthMult;
+};
+
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+
+Settings g_set = kDefaults;
+bool     g_loaded = false;
+int      g_lastAnisoSeen = 0;          // the effective limit the shader defines were last built for
+float    g_poolScale = 1.0f;           // the grass scale the undergrowth pool was sized for
+void*    g_seenCuller = 0;
+void*    g_seenUndergrowth = 0;
+void*    g_seenOvergrowth = 0;
+
+const float kMultMin = 0.1f;
+const float kMultMax = 32.0f;
+#if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
+const float kGrassPoolCap = 6.0f;      // x64
+#else
+const float kGrassPoolCap = 3.0f;      // x86: 2 GB address space
+#endif
+
+// ---- log ------------------------------------------------------------------------------------------------
+void gfxLog(const char* fmt, ...)
+{
+    static const char* path = 0;
+    if (!path)
+    {
+        const char* env = std::getenv("BF2_GFX_LOG");
+        path = (env && *env) ? env : "openbf2-gfx.log";
+    }
+    FILE* f = std::fopen(path, "ab");
+    if (!f) return;
+    va_list args;
+    va_start(args, fmt);
+    std::vfprintf(f, fmt, args);
+    va_end(args);
+    std::fputc('\n', f);
+    std::fclose(f);
+}
+
+float clampMult(float v, const char* name)
+{
+    const float c = std::min(std::max(v, kMultMin), kMultMax);
+    if (c != v)
+        gfxLog("[gfx] %s %g is outside %g..%g, using %g", name, v, kMultMin, kMultMax, c);
+    return c;
+}
+
+// The multiplier that counts: 1 while the master switch is off.
+float eff(float m) { return g_set.enabled ? m : 1.0f; }
+
+// ---- base value tracking ----------------------------------------------------------------------------------
+// VideoOptions::apply rewrites some of the fields (cull triple, +0x8B0, overgrowth, grass scale) and leaves others
+// alone (+0x8B4, +0x8B8, shader LOD tables, terrain LOD while no quality change). `base` is the value the game would
+// use without us. A current value that differs from what we wrote last was changed by someone else (apply, a
+// renderer.* console command, a new object): that value is the new base. Multiplier 1 writes the base back.
+struct Track { float base; float written; bool have; };
+
+void applyTracked(Track& t, float& cur, float mult)
+{
+    if (!t.have || cur != t.written) { t.base = cur; t.have = true; }
+    cur = t.base * mult;
+    t.written = cur;
+}
+
+Track tCull, tPco, tMin, tLodStatic, tLodBundled, tLodSkinned, tOver, tGrass, tTerrain;
+Track tTabStatic[4], tTabBundled[4];
+
+// ---- file reader ------------------------------------------------------------------------------------------
+std::string trim(const std::string& s)
+{
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+    return s.substr(a, b - a);
+}
+
+bool parseBool(const std::string& v, bool& out)
+{
+    if (v == "1" || v == "true" || v == "on")  { out = true;  return true; }
+    if (v == "0" || v == "false" || v == "off") { out = false; return true; }
+    return false;
+}
+
+bool assignByName(Settings& s, const std::string& name, const std::string& value)
+{
+    char* end = 0;
+    const double d = std::strtod(value.c_str(), &end);
+    const bool number = end != value.c_str();
+    const float f = static_cast<float>(d);
+    if (name == "enabled")       { bool b; if (!parseBool(value, b)) return false; s.enabled = b; return true; }
+    if (!number) return false;
+    if (name == "anisotropy")    { s.anisotropy = std::min(std::max(static_cast<int>(d), 0), 16); return true; }
+    if (name == "lodMult")        { s.lodMult = clampMult(f, "lodMult"); return true; }
+    if (name == "lodMultStatic")  { s.lodMultStatic = clampMult(f, "lodMultStatic"); return true; }
+    if (name == "lodMultVehicle") { s.lodMultVehicle = clampMult(f, "lodMultVehicle"); return true; }
+    if (name == "lodMultSoldier") { s.lodMultSoldier = clampMult(f, "lodMultSoldier"); return true; }
+    if (name == "cullMult")       { s.cullMult = clampMult(f, "cullMult"); return true; }
+    if (name == "clutterMult")    { s.clutterMult = clampMult(f, "clutterMult"); return true; }
+    if (name == "pcoCullMult")    { s.pcoCullMult = clampMult(f, "pcoCullMult"); return true; }
+    if (name == "terrainLodMult") { s.terrainLodMult = clampMult(f, "terrainLodMult"); return true; }
+    if (name == "grassMult")      { s.grassMult = clampMult(f, "grassMult"); return true; }
+    if (name == "grassMaxMult")   { s.grassMaxMult = clampMult(f, "grassMaxMult"); return true; }
+    if (name == "overgrowthMult") { s.overgrowthMult = clampMult(f, "overgrowthMult"); return true; }
+    return false;
+}
+
+void logSettings(const char* why)
+{
+    gfxLog("[gfx] %s: enabled=%d anisotropy=%d lodMult=%g static=%g vehicle=%g soldier=%g cullMult=%g clutterMult=%g "
+           "pcoCullMult=%g terrainLodMult=%g grassMult=%g grassMaxMult=%g overgrowthMult=%g",
+           why, g_set.enabled ? 1 : 0, g_set.anisotropy, g_set.lodMult, g_set.lodMultStatic, g_set.lodMultVehicle,
+           g_set.lodMultSoldier, g_set.cullMult, g_set.clutterMult, g_set.pcoCullMult, g_set.terrainLodMult,
+           g_set.grassMult, g_set.grassMaxMult, g_set.overgrowthMult);
+}
+
+// Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
+void readFile()
+{
+    std::string mod;
+    readStringSettingDefault("GSModDirectory", "mods/bf2", mod);
+    const std::string path = mod + "/settings/openbf2-graphics.con";
+    FILE* f = std::fopen(path.c_str(), "rb");
+    g_loaded = true;
+    if (!f)
+    {
+        gfxLog("[gfx] no settings file %s: values stay as they are (console only)", path.c_str());
+        return;
+    }
+    Settings s = g_set;
+    std::string text;
+    char buf[512];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
+    std::fclose(f);
+    int line = 0, used = 0;
+    size_t pos = 0;
+    while (pos <= text.size())
+    {
+        size_t e = text.find('\n', pos);
+        if (e == std::string::npos) e = text.size();
+        const std::string raw = trim(text.substr(pos, e - pos));
+        pos = e + 1;
+        ++line;
+        if (raw.empty() || raw[0] == '#' || raw.compare(0, 2, "//") == 0 || raw.compare(0, 3, "rem") == 0)
+            continue;
+        size_t sp = raw.find_first_of(" \t");
+        if (sp == std::string::npos) { gfxLog("[gfx] %s:%d: no value", path.c_str(), line); continue; }
+        std::string key = raw.substr(0, sp);
+        const std::string value = trim(raw.substr(sp));
+        if (key.compare(0, 12, "openbf2.gfx.") == 0) key = key.substr(12);
+        if (assignByName(s, key, value)) ++used;
+        else gfxLog("[gfx] %s:%d: unknown setting or bad value '%s %s'", path.c_str(), line, key.c_str(), value.c_str());
+    }
+    g_set = s;
+    gfxLog("[gfx] read %s: %d settings", path.c_str(), used);
+    logSettings("after file");
+}
+
+// ---- apply ------------------------------------------------------------------------------------------------
+int effectiveAnisotropy() { return (g_set.enabled && g_set.anisotropy > 0) ? g_set.anisotropy : 0; }
+
+void applyAll()
+{
+    if (!rendererPublishedForGfx())
+        return;
+
+}
+
+} // anonymous namespace
+
+void ensureLoaded()
+{
+    if (!g_loaded) readFile();
+}
+
+void onLevelLoad()
+{
+    readFile();
+}
+
+void onVideoOptionsApplied()
+{
+    ensureLoaded();
+    applyAll();
+}
+
+void onFrame()
+{
+    // Objects the game creates after VideoOptions::apply (terrain, grass, overgrowth) get their multipliers here.
+    void* const c = ::dice::hfe::geom::g_Terrain;
+    void* const u = ::dice::hfe::geom::g_UndergrowthSystem;
+    void* const o = g_OverGrowth;
+    if (c != g_seenCuller || u != g_seenUndergrowth || o != g_seenOvergrowth)
+    {
+        g_seenCuller = c; g_seenUndergrowth = u; g_seenOvergrowth = o;
+        applyAll();
+    }
+}
+
+bool consumeShaderDefinesDirty()
+{
+    const int now = effectiveAnisotropy();
+    if (now == g_lastAnisoSeen) return false;
+    g_lastAnisoSeen = now;
+    gfxLog("[gfx] anisotropy limit is now %d: shader defines and effects are rebuilt", now);
+    return true;
+}
+
+int anisotropyLimit(AnisoGroup, int deviceMax, int retailClamp)
+{
+    const int over = effectiveAnisotropy();
+    const int limit = over > 0 ? over : retailClamp;
+    return deviceMax < limit ? deviceMax : limit;
+}
+
+namespace {
+
+// ---- console ----------------------------------------------------------------------------------------------
+void reapply() { applyAll(); }
+
+void setEnabled(bool v)       { g_set.enabled = v; logSettings("console enabled"); reapply(); }
+void setAniso(int v)          { g_set.anisotropy = std::min(std::max(v, 0), 16); logSettings("console anisotropy"); }
+#define GFX_FLOAT_SETTER(fn, field, name) \
+    void fn(float v) { g_set.field = clampMult(v, name); logSettings("console " name); reapply(); }
+GFX_FLOAT_SETTER(setLodMult, lodMult, "lodMult")
+GFX_FLOAT_SETTER(setLodStatic, lodMultStatic, "lodMultStatic")
+GFX_FLOAT_SETTER(setLodVehicle, lodMultVehicle, "lodMultVehicle")
+GFX_FLOAT_SETTER(setLodSoldier, lodMultSoldier, "lodMultSoldier")
+GFX_FLOAT_SETTER(setCull, cullMult, "cullMult")
+GFX_FLOAT_SETTER(setClutter, clutterMult, "clutterMult")
+GFX_FLOAT_SETTER(setPco, pcoCullMult, "pcoCullMult")
+GFX_FLOAT_SETTER(setTerrainLod, terrainLodMult, "terrainLodMult")
+GFX_FLOAT_SETTER(setGrass, grassMult, "grassMult")
+GFX_FLOAT_SETTER(setGrassMax, grassMaxMult, "grassMaxMult")
+GFX_FLOAT_SETTER(setOvergrowth, overgrowthMult, "overgrowthMult")
+#undef GFX_FLOAT_SETTER
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enabled", bool, true, g_set.enabled, setEnabled, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.anisotropy", int, true, g_set.anisotropy, setAniso, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodMult", float, true, g_set.lodMult, setLodMult, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodMultStatic", float, true, g_set.lodMultStatic, setLodStatic, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodMultVehicle", float, true, g_set.lodMultVehicle, setLodVehicle, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodMultSoldier", float, true, g_set.lodMultSoldier, setLodSoldier, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.cullMult", float, true, g_set.cullMult, setCull, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.clutterMult", float, true, g_set.clutterMult, setClutter, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pcoCullMult", float, true, g_set.pcoCullMult, setPco, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainLodMult", float, true, g_set.terrainLodMult, setTerrainLod, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMult", float, true, g_set.grassMult, setGrass, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.grassMaxMult", float, true, g_set.grassMaxMult, setGrassMax, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthMult", float, true, g_set.overgrowthMult, setOvergrowth, kGfxConsoleTag)
+
+} // anonymous namespace
+
+bool registerConsoleObjects()
+{
+    return mainConsoleObjects->registerConsoleObjects(consoleBindingList(kGfxConsoleTag));
+}
+
+bool unregisterConsoleObjects()
+{
+    return mainConsoleObjects->unregisterConsoleObjects(consoleBindingList(kGfxConsoleTag));
+}
+
+} // namespace gfx
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif // BF2_IMAGE_RENDDX9

@@ -29,6 +29,7 @@
 #include "../Geom/Terrain.h"             // apply's lighting-dirty store
 #include "../Geom/GeometryTemplateManager.h"   // the ECCore arm's template clear and re-arm
 #include "RendDX9Base.h"
+#include "OpenBf2GfxScale.h"   // [CHOSEN] openbf2.gfx multipliers
 #include "../Core/Mt/MtSwitches.h"      // fastStart
 #include "../RendMisc/IRenderer.h"     // sub_1000F8D0's typed Renderer calls
 #include "../RendMisc/IRenderView.h"   //   (+0x10 setDisplayMode, +0x48 / +0x50 and the views' +0x40 / +0x10)
@@ -704,6 +705,12 @@ void videoOptionsApplyCore(VideoOptions* vo)
                        mip, vo->quality[0], vo->quality[1], vo->quality[2], vo->quality[3],
                        vo->quality[4], vo->quality[5], vo->quality[6], vo->quality[7],
                        ::renddx9abi::addr(roads));
+
+    // [CHOSEN, not recovered] openbf2.gfx.*: the multipliers go on top of the retail values written above. Anisotropy
+    // reaches the shaders through the define rebuild right below.
+    gfx::onVideoOptionsApplied();
+    if (gfx::consumeShaderDefinesDirty())
+        vo->dirty118 = 1;
 
     // The return expression: one more updateShaderDefines.
     rendererUpdateShaderDefines(renderer);
@@ -1856,6 +1863,7 @@ void RD9_THUNK videoOptions_handleECCoreEvent(void* self RD9_THUNK_EDX, EventCat
         static_cast<unsigned char*>(self) - offsetof(VideoOptions, vptrEventHandler));
     if (id == 2)
     {
+        gfx::onLevelLoad();   // [CHOSEN, not recovered] openbf2.gfx: read openbf2-graphics.con again
         vo->gameLoaded = 1;
         videoOptionsApplyCore(vo);
         IBase* const gtm = ::dice::hfe::geom::g_GeometryTemplateManager;
