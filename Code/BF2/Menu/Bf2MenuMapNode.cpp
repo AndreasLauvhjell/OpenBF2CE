@@ -5,6 +5,9 @@
 #include "HudWidescreen.h"
 #include "LabelMove.h"                        // [CHOSEN, not recovered]
 #include <list>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #if !DEDICATED
 #include "../Game/IGameLogic.h"
 #include "../Game/IGame.h"
@@ -2132,6 +2135,27 @@ void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
 void Bf2MenuMapNode::paintMapIcons(System* system, const Rect* adjusted,
                                    const Rect* bounds, RenderContext* context)
 {
+    // [TEMP] BF2_MINIMAP_LOG=1: every ~5 s of wall clock, one line per drawn icon quad (category = icon type,
+    // red = r > 0.6 and g,b < 0.45), with seconds since the first paint. Read-only diagnostics.
+    static const bool logIcons = std::getenv("BF2_MINIMAP_LOG") != nullptr;
+    static const auto startTick = std::chrono::steady_clock::now();
+    static long long lastLog = 0;
+    bool logNow = false;
+    if (logIcons) {
+        const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTick).count();
+        if (now - lastLog >= 5000 || lastLog == 0) { lastLog = now ? now : 1LL; logNow = true; }
+        if (logNow) {
+            int total = 0, reds = 0;
+            for (int c = 0; c != 43; ++c)
+                for (const MapIconRecord& r : m_icons[c]) { ++total; if (r.color.r > 0.6f && r.color.g < 0.45f && r.color.b < 0.45f) ++reds; }
+            std::fprintf(stderr, "[MINIMAP t=%.1fs self=%p] quads=%d red=%d pulse=%g blink=%d timedMarkers=%d\n", lastLog / 1000.0, static_cast<void*>(this),
+                         total, reds, m_fielda14, m_fielda18 ? 1 : 0, static_cast<int>(m_timedMarkers.size()));
+            for (int c = 0; c != 43; ++c)
+                for (const MapIconRecord& r : m_icons[c])
+                    std::fprintf(stderr, "[MINIMAP]   cat=%d tex=%#llx size=%.0fx%.0f col=%.2f,%.2f,%.2f,%.2f pos=%.3f,%.3f\n", c,
+                                 static_cast<unsigned long long>(r.texture), r.size.x, r.size.y, r.color.r, r.color.g, r.color.b, r.color.a, r.position.x, r.position.y);
+        }
+    }
     for (int category = 0; category != 43; ++category) {
         for (std::vector<MapIconRecord>::const_iterator it = m_icons[category].begin();
              it != m_icons[category].end(); ++it) {
@@ -2836,6 +2860,9 @@ void Bf2MenuMapNode::addTimedMarker(int networkId,
             if (it->networkId == networkId) return;
     }
 
+    if (std::getenv("BF2_MINIMAP_LOG"))   // [TEMP] read-only diagnostics
+        std::fprintf(stderr, "[MINIMAP] addTimedMarker kind=%d net=%d duration=%g f18=%g f20=%g f24=%g tex=%#llx\n", kind, networkId, duration, field18, field20, field24,
+                     static_cast<unsigned long long>(icon.texture));
     MapTimedMarker* const marker = new MapTimedMarker;
     marker->texture = icon.texture;
     marker->networkId = networkId;
@@ -4050,6 +4077,7 @@ void Bf2MenuMapNode::collectIconFamily783440()
         const bool localCanResupply = localKitCanResupply;
         bool lowStatus = false;
         float statusRatio = 0.0f;
+        int dbgBranch = 0, dbgMags = -9, dbgMax = -9; float dbgHp = -1, dbgMaxHp = -1; // [TEMP] BF2_MINIMAP_LOG
 
         if (!player->getIsAlive())
             continue;
@@ -4238,6 +4266,7 @@ void Bf2MenuMapNode::collectIconFamily783440()
                             const float maxHitPoints = armor->getMaxHitPoints();
                             statusRatio = hitPoints / maxHitPoints;
                             lowStatus = statusRatio < 0.5f;
+                            dbgBranch = 1; dbgHp = hitPoints; dbgMaxHp = maxHitPoints;
                         } else if (localCanResupply) {
                             hfe::world::IPlayerControlObject* const pco =
                                 hfe::world::findOwningPlayerControlObject(
@@ -4261,6 +4290,7 @@ void Bf2MenuMapNode::collectIconFamily783440()
                                         (static_cast<float>(currentMags) - 1.0f)
                                         / static_cast<float>(maxMags);
                                     lowStatus = statusRatio < 0.5f;
+                                    dbgBranch = 2; dbgMags = currentMags; dbgMax = maxMags;
                                 }
                             }
                         }
@@ -4305,6 +4335,14 @@ void Bf2MenuMapNode::collectIconFamily783440()
                     clampedRatio = 1.0f;
                 else if (clampedRatio < 0.0f)
                     clampedRatio = 0.0f;
+                if (std::getenv("BF2_MINIMAP_LOG")) {   // [TEMP] read-only diagnostics
+                    static int calls = 0;
+                    if (calls < 60 || calls % 400 == 0)
+                        std::fprintf(stderr, "[MINIMAP] status player=%u inVehicleSoldier=%d branch=%d (1=heal hp/max, 2=resupply mags) hp=%g/%g mags=%d/%d ratio=%g localHeal=%d localResupply=%d alive=%d\n",
+                                     static_cast<unsigned>(player->getId()), player->getVehicle() ? 1 : 0, dbgBranch, dbgHp, dbgMaxHp, dbgMags, dbgMax,
+                                     statusRatio, localCanHeal ? 1 : 0, localCanResupply ? 1 : 0, player->getIsAlive() ? 1 : 0);
+                    ++calls;
+                }
                 statusIcon.position = icon.position;
                 statusIcon.color = Color{
                     1.0f, clampedRatio, 0.0f, icon.color.a};
