@@ -93,13 +93,6 @@ bool serverActive(world::IPlayer* player)
         && isAdminName(player->getName());
 }
 
-void logServer(const char* what, world::IPlayer* player)
-{
-    std::fprintf(stderr, "[openbf2] admin freecam: %s (player %d '%s')\n", what, player->getId(),
-                 player->getName().c_str());
-    std::fflush(stderr);
-}
-
 } // namespace
 
 const std::string& adminList()
@@ -144,18 +137,15 @@ void handleServerRequest(world::IPlayer* player)
     {
         serverGranted().erase(player->getId());
         player->setFreeCameraEnabled(false);
-        logServer("off", player);
         return;
     }
 
     if (!isAdminName(player->getName()))
     {
-        logServer("refused, not in openbf2.sv.adminFreecam", player);
         return;
     }
     if (player->getIsAlive())
     {
-        logServer("refused, player is alive", player);
         return;
     }
 
@@ -166,7 +156,6 @@ void handleServerRequest(world::IPlayer* player)
     if (world::IObject* camera = player->getFreeCamera())
         static_cast<world::FreeCamera*>(camera)->pinTraceView();
     player->setFreeCameraEnabled(true);          // view mode 1; replicated to the client
-    logServer("on", player);
 }
 
 bool isActive(world::IPlayer* player)
