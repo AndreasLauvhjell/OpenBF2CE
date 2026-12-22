@@ -51,6 +51,12 @@ rem Particle LOD steps: the distance where each cheaper tier starts, as a part o
 rem 1.5 = 0.45 / 0.9 / 1.0 (a tier never goes past the view distance). Live. More detail at range costs CPU and GPU (assumed). Default 1.
 openbf2.gfx.particleLodMult 1.5
 
+rem Overgrowth (bushes, small trees) OUTER distance. 1 = the map's Overgrowth.viewDistance (about 500 m), 2 = 1000 m. Read
+rem when the level loads, not live. Cell size grows with it (10 x 10 grid stays), so each cell holds more instances: CPU and
+rem GPU medium to high, memory per cell unverified (all assumed). The near / full-model reach is kept (use overgrowthMult for
+rem that). Cap 4, and at most 2 x the map width. Default 1.
+openbf2.gfx.overgrowthDistMult 1.5
+
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
 rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
 rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as

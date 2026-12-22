@@ -35,6 +35,7 @@
 #include "../../../RendDX9Abi/HostFileAbi.h"
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "../../../RendDX9Abi/PluginEntry.h"  // classManager, fileManager
+#include "../../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.overgrowthDistMult
 #include <string>
 #include <cmath>
 #include <cstdio>
@@ -563,6 +564,11 @@ void OverGrowth::initialize()
                      bytes, bytesRead);
     }
 
+    // [CHOSEN, not recovered] openbf2.gfx.overgrowthDistMult: 1 leaves both values as the map gave them.
+    {
+        const float extent = (m_extentX < m_extentZ) ? m_extentX : m_extentZ;
+        ::dice::hfe::dx9rend::gfx::overgrowthLoadAdjust(m_viewDistance, m_closeDistPercentage, extent);
+    }
     setViewDistance(m_viewDistance);                                                  // vtable +0x0C
 
     std::vector<OverGrowthMaterial>& layers = m_materials;

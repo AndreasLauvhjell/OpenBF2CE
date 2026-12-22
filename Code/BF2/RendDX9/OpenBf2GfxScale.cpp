@@ -64,6 +64,7 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    float overgrowthDistMult;
     float particleLodMult;
     float particlePoolMult;
     float particleDistMult;
@@ -72,7 +73,7 @@ struct Settings
     float decalLifeMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -139,6 +140,7 @@ void applyTracked(Track& t, float& cur, float mult)
 }
 
 Track tLight;
+const float kOvergrowthDistCap = 4.0f;   // cells grow with the distance; instances per cell grow with the area
 float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
 #if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
 const float kParticlePoolCap = 8.0f;
@@ -199,6 +201,7 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "particleDistMult") { s.particleDistMult = clampMult(f, "particleDistMult"); return true; }
     if (name == "particlePoolMult") { s.particlePoolMult = clampMult(f, "particlePoolMult"); return true; }
     if (name == "particleLodMult") { s.particleLodMult = clampMult(f, "particleLodMult"); return true; }
+    if (name == "overgrowthDistMult") { s.overgrowthDistMult = clampMult(f, "overgrowthDistMult"); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -216,6 +219,7 @@ void logSettings(const char* why)
     gfxLog("[gfx] %s: particleDistMult=%g", why, g_set.particleDistMult);
     gfxLog("[gfx] %s: particlePoolMult=%g", why, g_set.particlePoolMult);
     gfxLog("[gfx] %s: particleLodMult=%g", why, g_set.particleLodMult);
+    gfxLog("[gfx] %s: overgrowthDistMult=%g", why, g_set.overgrowthDistMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -471,6 +475,33 @@ void particleProfileAdjust(float& distanceFactor, float (&lodScales)[3], int& po
     }
 }
 
+void overgrowthLoadAdjust(float& viewDistance, float& closeDistPercentage, float extent)
+{
+    ensureLoaded();
+    float m = eff(g_set.overgrowthDistMult);
+    static float s_lastOut = 0.0f;       // a reload of the same overgrowth must not scale the value twice
+    if (m == 1.0f || viewDistance == s_lastOut)
+        return;
+    if (m > kOvergrowthDistCap)
+    {
+        gfxLog("[gfx] overgrowthDistMult %g capped to %g", m, kOvergrowthDistCap);
+        m = kOvergrowthDistCap;
+    }
+    float want = viewDistance * m;
+    // The cell size is viewDistance / 4 and must stay below the map extent (the cell count is floor(extent / cell size)).
+    if (extent > 0.0f && want > extent * 2.0f)
+        want = extent * 2.0f;
+    if (want <= viewDistance)
+        return;
+    const float used = want / viewDistance;
+    gfxLog("[gfx] overgrowth outer distance %g -> %g m (x%g, cell size about %g m, same 10 x 10 cell grid); near reach unchanged",
+           viewDistance, want, used, want / 4.0f);
+    // The near / full-model reach is zoom * quality * closeDistPercentage * viewDistance: keep it as it was.
+    closeDistPercentage /= used;
+    viewDistance = want;
+    s_lastOut = want;
+}
+
 unsigned int decalPoolCount(unsigned int retailCount)
 {
     readFile();                              // the manager is built before the level load events
@@ -541,6 +572,7 @@ GFX_FLOAT_SETTER(setDecalPool, decalPoolMult, "decalPoolMult")
 GFX_FLOAT_SETTER(setParticleDist, particleDistMult, "particleDistMult")
 GFX_FLOAT_SETTER(setParticlePool, particlePoolMult, "particlePoolMult")
 GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
+GFX_FLOAT_SETTER(setOvergrowthDist, overgrowthDistMult, "overgrowthDistMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -566,6 +598,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalPoolMult", float, true, g_set.decalPoolM
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleDistMult", float, true, g_set.particleDistMult, setParticleDist, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particlePoolMult", float, true, g_set.particlePoolMult, setParticlePool, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleLodMult", float, true, g_set.particleLodMult, setParticleLod, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.overgrowthDistMult", float, true, g_set.overgrowthDistMult, setOvergrowthDist, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace

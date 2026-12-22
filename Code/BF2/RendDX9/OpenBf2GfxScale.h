@@ -60,6 +60,11 @@ int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize);
 // Decal pool size (retail 2048 records) for openbf2.gfx.decalPoolMult; the pool is built once, at construction.
 unsigned int decalPoolCount(unsigned int retailCount);
 
+// Overgrowth outer distance for openbf2.gfx.overgrowthDistMult, applied once when the level's overgrowth loads. Raises the
+// view distance (the outer limit), lowers closeDistPercentage by the same factor so the near reach stays, and keeps the cell
+// size below the map extent. Multiplier 1 changes nothing.
+void overgrowthLoadAdjust(float& viewDistance, float& closeDistPercentage, float extent);
+
 // Particle profile for openbf2.gfx.particle*Mult. Called by ParticleSystemManager::applySettings on a copy of the profile.
 // Multiplier 1 leaves every value as it is. The pool counts count only while the pools are not built.
 void particleProfileAdjust(float& distanceFactor, float (&lodScales)[3], int& pool04, int& pool08, int& pool0C, int& pool30);
