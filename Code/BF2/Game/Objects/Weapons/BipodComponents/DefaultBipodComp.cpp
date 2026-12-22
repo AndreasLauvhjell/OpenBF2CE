@@ -209,7 +209,7 @@ BipodExperimentalSettings g_bipodExperimental = { true, true, kSnapMax, false, t
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
                                                    0.30f, 12, true, true, -0.08f, true,
                                                    true, -2.0f, 0.0f, true, true,
-                                                   true, 0.2f, false, false, false, true, true, true };
+                                                   true, 0.2f, false, false, false, true, true, true, true };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -222,7 +222,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 67;
+const int kSettingCount = 68;
 
 void packSettings(std::vector<float>& out)
 {
@@ -245,7 +245,7 @@ void packSettings(std::vector<float>& out)
         float(s.coverAnim), s.coverBlend, s.coverOffsetY, float(s.turnAnimStand),
         float(s.turnAnimCrouch), float(s.clipGuard), s.clipGuardRadius,
         float(s.turnRedeployStand), float(s.turnRedeployCrouch), float(s.jumpSprintLifts),
-        float(s.anchorFoot), float(s.springHold), float(s.openLegs1p) };
+        float(s.anchorFoot), float(s.springHold), float(s.openLegs1p), float(s.footLock1p) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -324,6 +324,7 @@ void unpackSetting(int index, float value)
     case 64: s.anchorFoot = on; break;
     case 65: s.springHold = on; break;
     case 66: s.openLegs1p = on; break;
+    case 67: s.footLock1p = on; break;
     default: break;
     }
 }
@@ -473,6 +474,10 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_footTarget(makeVec(0.0f, 0.0f, 0.0f))
     , m_footError(makeVec(0.0f, 0.0f, 0.0f))
     , m_footTargetValid(false)
+    , m_lockApplied(makeVec(0.0f, 0.0f, 0.0f))
+    , m_visibleFoot(makeVec(0.0f, 0.0f, 0.0f))
+    , m_lockWanted(makeVec(0.0f, 0.0f, 0.0f))
+    , m_lockSeen(false)
     , m_legWeight(0.0f)
     , m_clearScale(1.0f)
     , m_pushFirstTick(0)
@@ -855,7 +860,7 @@ void reachForGun(anim::Skeleton& skeleton, const std::vector<Mat4>& animated, co
 
 void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, const Mat4& camera, float dt)
 {
-    (void)camera;
+    m_lockSeen = false;
     if (gunBone < 0 || skeleton.m_boneCount <= gunBone)
         return;
     // Open legs: a leg part is a rigid part of the gun in its rest pose when it is open, so it takes
@@ -866,8 +871,8 @@ void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, c
     const float step = dt / time;
     m_legWeight = m_legWeight < target ? std::min(target, m_legWeight + step)
                                        : std::max(target, m_legWeight - step);
-    if (m_legWeight <= 0.001f)
-        return;
+    if (m_legWeight > 0.001f)
+    {
     const float parts[2] = { m_bipodTemplate->legPart, m_bipodTemplate->legPart2 };
     for (int i = 0; i < 2; ++i)
     {
@@ -878,6 +883,52 @@ void DefaultBipodComp::applyFirstPerson(anim::Skeleton& skeleton, int gunBone, c
         const Mat4& gun = skeleton.m_transforms[gunBone];
         for (int k = 0; k < 16; ++k)
             bone.m[k] += (gun.m[k] - bone.m[k]) * m_legWeight;
+    }
+    }
+
+    // Foot lock: the foot of the first person gun (gun space, ahead and down) goes through the gun
+    // bone into the soldier frame and is compared with the point the deploy fixed. The remaining
+    // error moves every first person bone, so the hands stay on the gun. Zoomed, only the part along
+    // the view moves, so the sights stay on the aim line. No aim or bullet reads these bones.
+    Vec3 wanted = makeVec(0.0f, 0.0f, 0.0f);
+    if (g_bipodExperimental.footLock1p && m_footTargetValid && isDeployed())
+    {
+        const BipodExperimentalSettings& settings = g_bipodExperimental;
+        const float ahead = settings.gunFootForward >= 0.0f ? settings.gunFootForward
+                                                           : m_bipodTemplate->gunFootForward;
+        const float down = settings.gunFootDown >= 0.0f ? settings.gunFootDown
+                                                        : m_bipodTemplate->gunFootDown;
+        const Mat4& gun = skeleton.m_transforms[gunBone];
+        m_visibleFoot = makeVec(gun.m[12] + gun.m[8] * ahead - gun.m[4] * down,
+                                gun.m[13] + gun.m[9] * ahead - gun.m[5] * down,
+                                gun.m[14] + gun.m[10] * ahead - gun.m[6] * down);
+        wanted = makeVec(m_footTarget.x - m_visibleFoot.x, m_footTarget.y - m_visibleFoot.y,
+                         m_footTarget.z - m_visibleFoot.z);
+        if (isZoomedNow())
+        {
+            const float along = wanted.x * camera.m[8] + wanted.y * camera.m[9] + wanted.z * camera.m[10];
+            wanted = makeVec(camera.m[8] * along, camera.m[9] * along, camera.m[10] * along);
+        }
+        const float length = std::sqrt(wanted.x * wanted.x + wanted.y * wanted.y + wanted.z * wanted.z);
+        const float limit = 0.35f;
+        if (length > limit)
+            wanted = makeVec(wanted.x * limit / length, wanted.y * limit / length,
+                             wanted.z * limit / length);
+        m_lockWanted = wanted;
+        m_lockSeen = true;
+    }
+    const float ease = clampTo(dt * 12.0f, 0.0f, 1.0f);
+    m_lockApplied = makeVec(m_lockApplied.x + (wanted.x - m_lockApplied.x) * ease,
+                            m_lockApplied.y + (wanted.y - m_lockApplied.y) * ease,
+                            m_lockApplied.z + (wanted.z - m_lockApplied.z) * ease);
+    if (std::fabs(m_lockApplied.x) + std::fabs(m_lockApplied.y) + std::fabs(m_lockApplied.z) > 0.0005f)
+    {
+        for (int i = 0; i < skeleton.m_boneCount; ++i)
+        {
+            skeleton.m_transforms[i].m[12] += m_lockApplied.x;
+            skeleton.m_transforms[i].m[13] += m_lockApplied.y;
+            skeleton.m_transforms[i].m[14] += m_lockApplied.z;
+        }
     }
 }
 
