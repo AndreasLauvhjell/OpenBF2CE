@@ -46,10 +46,10 @@
 
 // ---- leaves of trees (RaShaderLeaf) ----                          2005   2010   2015   2020   2026
 // ---- wind (switch wind). Average movement 0, so no plant leans for good ----
-#define OBF2_WIND_GRASS_CIRCLE   0.80                                              // part of the circle of the original game that stays
-#define OBF2_WIND_GRASS_SWING    0.70                                              // swing along the wind, in circle radii. 0.8^2 + 0.7^2 * 0.19 (mean square of the gust) = 0.73: less movement than before on average
-#define OBF2_WIND_TREE_BEND      0.020                                             // bend at the top in parts of the tree size: 12 m = 24 cm in a full gust, about 1 cm at 2 m height
-#define OBF2_WIND_LEAF           0.035                                             // flutter of the leaves in metres
+#define OBF2_WIND_GRASS_CIRCLE   0.60                                              // part of the circle of the original game that stays
+#define OBF2_WIND_GRASS_SWING    1.00                                              // swing along the wind, in circle radii. 0.6^2 + 1.0^2 * 0.19 (mean square of the gust) = 0.55: less movement than before on average, but all plants lean the same way
+#define OBF2_WIND_TREE_BEND      0.055                                             // bend at the top in parts of the tree size: 12 m = 66 cm in a full gust, about 2 cm at 2 m height. 0.020 moved a trunk 20 m away by less than one pixel (measured 2026-12-23)
+#define OBF2_WIND_LEAF           0.045                                             // flutter of the leaves in metres
 #define OBF2_WIND_PUSH_GRASS     1.5                                              // push of an explosion or a helicopter on grass, in circle radii (0.03 m for low grass, 0.15 m for normal, 0.45 m for thick grass)
 #define OBF2_WIND_PUSH_TREE      1.5                                              // ... on trees, in full gusts
 
