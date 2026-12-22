@@ -3,7 +3,7 @@
 // Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
 // DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
-// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
 #pragma once
 #include <atomic>
 #include <cstdlib>
@@ -48,6 +48,8 @@ struct Switches {
     std::atomic<float> surfaceMetal{0.0f};      // ... 0..1, same
     std::atomic<int> parallax{0};          // depth in flat walls from height maps (tier 2020 and up). The height maps are loaded with a level: turn it on before
     std::atomic<float> parallaxStrength{1.0f};  // ... 1 = the height that the table gives, 0..4
+    std::atomic<int> softShadows{0};       // edges of sun shadows on ground and houses get wider with the distance to the thing that throws them (tier 2020 and up)
+    std::atomic<float> softShadowsStrength{1.0f};  // ... 1 = the width in OpenBF2_Strength.fxh, 0..2
 };
 
 inline int envFlag(const char* name) {
@@ -100,6 +102,8 @@ inline Switches::Switches() {
     surfaceMetal = envFloat("BF2_GFX_PIMPED_SURFACEMETAL", 0.0f);
     parallax = envFlag("BF2_GFX_PIMPED_PARALLAX");
     parallaxStrength = envFloat("BF2_GFX_PIMPED_PARALLAXSTRENGTH", 1.0f);
+    softShadows = envFlag("BF2_GFX_PIMPED_SOFTSHADOWS");
+    softShadowsStrength = envFloat("BF2_GFX_PIMPED_SOFTSHADOWSSTRENGTH", 1.0f);
 }
 
 inline Switches& get() {

@@ -36,12 +36,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotCount };   // 0, 1, 6 and 8 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotCount };   // 0, 1, 6 and 8 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -61,6 +61,7 @@ struct Values
     float pushState[4] = { 0, 0, 0, 0 };
     float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
+    float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
     unsigned serial = 1;
 };
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; };
@@ -117,6 +118,7 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotWindPushState]) a.effect->SetFloatArray(a.handle[SlotWindPushState], v.pushState, 4);
     if (a.handle[SlotSurface]) a.effect->SetFloatArray(a.handle[SlotSurface], v.surface, 4);
     if (a.handle[SlotParallax]) a.effect->SetFloatArray(a.handle[SlotParallax], v.parallax, 4);
+    if (a.handle[SlotSoftShadow]) a.effect->SetFloatArray(a.handle[SlotSoftShadow], v.softShadow, 4);
 }
 
 // The rows the shaders use to get a pixel's position back from its clip position (OpenBF2_ManyLightsApply.hlsli). `m` = viewProj, row-major, column vectors.
@@ -317,6 +319,14 @@ void fillValues(Values& v, unsigned width, unsigned height)
     fillWind(v);
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
     if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed)) v.parallax[0] = ::bf2gfx11::pimped::get().parallaxStrength.load(std::memory_order_relaxed);
+    // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)
+    if (::bf2gfx11::pimped::get().softShadows.load(std::memory_order_relaxed) && g_LightManager && g_LightManager->getShadowMapSize() > 0)
+    {
+        v.softShadow[0] = ::bf2gfx11::pimped::get().softShadowsStrength.load(std::memory_order_relaxed);
+        v.softShadow[1] = 1.0f / static_cast<float>(g_LightManager->getShadowMapSize());
+        v.softShadow[2] = static_cast<float>(width);
+        v.softShadow[3] = static_cast<float>(height);
+    }
     if (::bf2gfx11::pimped::get().surface.load(std::memory_order_relaxed))
     {
         v.surface[0] = 1.0f;
@@ -360,7 +370,7 @@ bool sameValues(const Values& a, const Values& b)
         && a.mirror[0] == b.mirror[0] && a.mirrorCube == b.mirrorCube
         && std::memcmp(a.soft, b.soft, sizeof(a.soft)) == 0 && a.depth == b.depth
         && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0
-        && std::memcmp(a.wind, b.wind, sizeof(a.wind)) == 0 && std::memcmp(a.push, b.push, sizeof(a.push)) == 0 && std::memcmp(a.pushState, b.pushState, sizeof(a.pushState)) == 0 && std::memcmp(a.surface, b.surface, sizeof(a.surface)) == 0 && std::memcmp(a.parallax, b.parallax, sizeof(a.parallax)) == 0;
+        && std::memcmp(a.wind, b.wind, sizeof(a.wind)) == 0 && std::memcmp(a.push, b.push, sizeof(a.push)) == 0 && std::memcmp(a.pushState, b.pushState, sizeof(a.pushState)) == 0 && std::memcmp(a.surface, b.surface, sizeof(a.surface)) == 0 && std::memcmp(a.parallax, b.parallax, sizeof(a.parallax)) == 0 && std::memcmp(a.softShadow, b.softShadow, sizeof(a.softShadow)) == 0;
 }
 
 }

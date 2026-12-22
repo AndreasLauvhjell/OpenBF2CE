@@ -44,6 +44,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
 #include "shaders/OpenBF2_Parallax.hlsli"
+#include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
 #include "shaders/RaShaderSTMCommon.fx"
 
@@ -614,6 +615,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 #endif
 		
 		#if _SHADOW_
+#if OBF2_TIER >= 2020 && OBF2_SM5
+			if (OBF2SoftShadowParams.x > 0.0)   // openbf2.gfx.pimped.softShadows
+				lightmap.g *= OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
+			else
+#endif
 			lightmap.g *= getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3);
 		#endif
 	
@@ -688,6 +694,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 #endif
 	
 		#if _SHADOW_
+#if OBF2_TIER >= 2020 && OBF2_SM5
+			if (OBF2SoftShadowParams.x > 0.0)   // openbf2.gfx.pimped.softShadows
+				lightmap.g *= OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
+			else
+#endif
 			lightmap.g *= getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3);		
 		#endif
 

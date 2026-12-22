@@ -100,6 +100,11 @@
 
 // ---- post passes (openbf2_bloom, openbf2_polish) ----             2005   2010   2015   2020   2026
 // Cost switches (whole numbers): the light versions look the same in the offline checks. Set 1 to compare them in the game.
+#define OBF2_SHADOW_SUN          OBF2_PICK(  0.0,   0.0,   0.0,   0.03,  0.035 )   // soft sun shadows (off by default): metres of softness per metre between the thing and its shadow. The real sun gives 0.009
+#define OBF2_SHADOW_WIDEST       OBF2_PICK(  0.0,   0.0,   0.0,   0.20,  0.30  )   // ... and never softer than this radius in metres
+#define OBF2_SHADOW_SEARCH       OBF2_PICK(  0,     0,     0,     6,     8     )   // ... reads that look for what stands in the light. A place without any shadow near it needs only these
+#define OBF2_SHADOW_TAPS         OBF2_PICK(  0,     0,     0,     10,    16    )   // ... reads for the edge itself
+#define OBF2_SHADOW_CONE         1.0                                               // ... slope of the surface that is allowed for (1 = 45 degrees), against spots on slopes
 #define OBF2_CONTACT_FULL        OBF2_PICK(  0,     0,     0,     0,     0     )   // contact shadow: 1 = worked out at full size (75 reads per pixel), 0 = at half size (35). The picture itself always stays at full size
 #define OBF2_BLOOM_FULL          OBF2_PICK(  1,     1,     1,     1,     0     )   // bloom and sun rays: 1 = every read (2026: 61), 0 = fewer reads in better places (19 to 47, about 33)
 #define OBF2_BLOOM_STRENGTH      OBF2_PICK(  0.60,  0.60,  0.60,  0.70,  0.90  )   // light that bright spots give to the darker pixels around them (an evenly bright sky stays)

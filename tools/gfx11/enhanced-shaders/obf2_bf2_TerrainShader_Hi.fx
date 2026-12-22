@@ -163,6 +163,7 @@ float4 OBF2SunDirection;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 // Far ground: the stock pass with the cloud shadows. vSunColor is used for the baked sunlight only.
@@ -903,6 +904,29 @@ vec4 Hi_PS_DirectionalLightShadows(Shared_VS2PS_DirectionalLightShadows indata) 
 	return light; 
 }
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+// The stock pass with soft edges (openbf2.gfx.pimped.softShadows).
+struct Hi_VS2PS_SoftShadow
+{
+	Shared_VS2PS_DirectionalLightShadows Stock;
+	float4 OBF2Clip : TEXCOORD8;
+};
+Hi_VS2PS_SoftShadow Hi_VS_SoftShadow(Shared_APP2VS_Default indata)
+{
+	Hi_VS2PS_SoftShadow outdata;
+	outdata.Stock = Shared_VS_DirectionalLightShadows(indata);
+	outdata.OBF2Clip = outdata.Stock.Pos;
+	return outdata;
+}
+vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
+{
+	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
+	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
+	float lit = OBF2_SoftShadow(ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
+	return vec4(saturate(lightmap.z * vGIColor.rgb * 2) * 0.5, min(lit, lightmap.y));       // as the stock pass: the darker one of baked and moving shadow
+}
+#endif
+
 
 
 
@@ -1188,8 +1212,13 @@ mul r0.xyz, r1.z, c0
 		StencilFail			= KEEP;
 #endif
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+		VertexShader = compile vs_1_1 Hi_VS_SoftShadow();
+		PixelShader = compile SHADOWPSMODEL Hi_PS_SoftShadow();
+#else
 		VertexShader = compile vs_1_1 Shared_VS_DirectionalLightShadows();
 		PixelShader = compile SHADOWPSMODEL Hi_PS_DirectionalLightShadows();
+#endif
 	}
 
 	pass {} // DirectionalLightShadowsNV (removed)	//p8
