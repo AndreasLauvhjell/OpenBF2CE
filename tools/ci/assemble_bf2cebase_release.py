@@ -26,8 +26,12 @@ This project is not made or approved by EA or DICE. The programs are not signed.
 
 Use
   1. Unpack this ZIP into your Battlefield 2 folder (it makes the folder openbf2).
-     Do NOT copy the files into the Battlefield 2 root folder and do not overwrite your own BF2.exe
-     or DLLs. Leave everything inside the folder openbf2 and start openbf2\\client\\BF2.exe from there.
+     DO NOT OVERWRITE YOUR BATTLEFIELD 2 FOLDER. Never copy these x64 files over your retail BF2.exe
+     or DLLs: that mixes 32-bit and 64-bit files (the retail 32-bit d3dx9_24/25.dll may be loaded by
+     the 64-bit client instead of the 64-bit ones; likely, not confirmed). Keep the folder openbf2 as
+     shipped. If you already overwrote retail files, repair or reinstall Battlefield 2.
+     Game data is found by relative paths (mods/...) from the working folder: start the client with the
+     Battlefield 2 folder as working folder. Other locations are not tested.
   2. Get the data files (mod folder bf2ce-base, HRTF settings) from the ModDB package (published separately on ModDB) and unpack them
      into the same folder.
   3. The client needs the 64-bit d3dx9_24.dll and d3dx9_25.dll. Install the "DirectX End-User Runtime

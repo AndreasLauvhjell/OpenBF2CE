@@ -67,7 +67,7 @@ The workflow `release-bf2cebase.yml` ran on GitHub on 2026-12-21 and made the pr
 ## Requirements
 
 - 64-bit Windows and your own Battlefield 2 1.50.
-- Do NOT copy these files into the Battlefield 2 root folder and do not overwrite your own BF2.exe or DLLs. Leave everything inside the folder `openbf2` and start `openbf2\client\BF2.exe` from there.
+- **Do not overwrite your Battlefield 2 folder.** Never copy the x64 files over your retail `BF2.exe` or DLLs: that mixes 32-bit and 64-bit files (the retail root has 32-bit `d3dx9_24.dll`/`d3dx9_25.dll` that a 64-bit client may load instead of the 64-bit ones; likely, not confirmed). Keep the folder `openbf2` as shipped and start `openbf2\client\BF2.exe` with `+modPath mods/<mod>`. If you already overwrote retail files, repair or reinstall Battlefield 2. Game data is found through relative paths (`mods/...`) from the working folder, so start it with the Battlefield 2 folder as working folder; other locations are not tested.
 - Install the "DirectX End-User Runtime (June 2010)" from Microsoft. It gives the 64-bit `d3dx9_24.dll` and `d3dx9_25.dll`. Both 64-bit DLLs are needed.
 - If the game crashes right after you choose a map, this is the first thing to check (likely cause, not confirmed). Send `openbf2\client\RendDX9Rebuilt.log`, the `bf2_v*.dmp` file and the Event Viewer entry "Faulting module name".
 
