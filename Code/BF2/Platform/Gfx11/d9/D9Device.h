@@ -426,6 +426,15 @@ private:
     // Deferred draw state. The draw thread owns items_/passes_/packets_/held_ until enqueue() hands them to a job. emitted_, xlPass_,
     // pipelines_ and samplers_ belong to whoever translates: the submit thread when deferred_, else the draw thread.
     bool deferred_ = false;
+    // [CHOSEN, not recovered] BF2_DX_SPLIT=1 (implies BF2_DX_DEFER): two submit stages. The translate thread expands a job (queue_ -> ready_), the
+    // submit thread records it into the graphics API and presents (ready_ -> GPU). ready_ holds at most two jobs; the frame-ahead limit still
+    // counts frames over both stages, so the delay is the same as with one thread.
+    bool split_ = false;
+    bool translateBusy_ = false;
+    std::deque<std::unique_ptr<Job>> ready_;
+    std::thread translateThread_;
+    void translateMain();
+    std::atomic<unsigned long long> translateTicks_{ 0 };   // time the translate thread spent expanding since the last perf line
     std::vector<DeferredItem> items_;
     std::vector<bf2rhi::PassDesc> passes_;
     std::vector<DrawPacket> packets_;

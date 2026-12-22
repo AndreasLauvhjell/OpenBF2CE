@@ -359,9 +359,11 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
     // [CHOSEN, not recovered] BF2_DX_DEFER=1: the draw thread records draw packets and the submit thread translates them (DrawPacket). Needs the submit thread.
-    deferred_ = std::getenv("BF2_DX_DEFER") != nullptr;
+    split_ = std::getenv("BF2_DX_SPLIT") != nullptr;
+    deferred_ = split_ || std::getenv("BF2_DX_DEFER") != nullptr;
     async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
+    if (split_) translateThread_ = std::thread([this] { translateMain(); });
 }
 
 Device::~Device()
@@ -370,6 +372,7 @@ Device::~Device()
         syncGpu();
         { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }
         queueCv_.notify_all();
+        if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
     }
     for (Held* h : held_) h->drop();
@@ -397,16 +400,18 @@ void Device::submitMain()
         std::vector<std::unique_ptr<Job>> batch;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
-            queueCv_.wait(lock, [this] { return submitStop_ || !queue_.empty(); });
-            if (queue_.empty()) return;
+            std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
+            queueCv_.wait(lock, [this, &source] { return submitStop_ || !source.empty(); });
+            if (source.empty()) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
-                batch.push_back(std::move(queue_.front()));
-                queue_.pop_front();
-            } while (batch.size() < batchMax && !batch.back()->present && !queue_.empty());
+                batch.push_back(std::move(source.front()));
+                source.pop_front();
+            } while (batch.size() < batchMax && !batch.back()->present && !source.empty());
             submitBusy_ = true;
         }
-        if (deferred_) {   // the translation of the draw packets runs here, before the context is used
+        queueCv_.notify_all();   // room in ready_ for the translate thread
+        if (deferred_ && !split_) {   // the translation of the draw packets runs here, before the context is used
             const unsigned long long expandStart = perfNow();
             for (auto& j : batch) expand(*j);
             consumerTicks_ += perfNow() - expandStart;
@@ -444,11 +449,37 @@ void Device::submitMain()
     }
 }
 
+// Stage 1 of BF2_DX_SPLIT: expands the draw thread's lists (see expand) and hands them to the submit thread.
+void Device::translateMain()
+{
+    for (;;) {
+        std::unique_ptr<Job> job;
+        {
+            std::unique_lock<std::mutex> lock(queueMutex_);
+            queueCv_.wait(lock, [this] { return submitStop_ || (!queue_.empty() && ready_.size() < 2); });
+            if (queue_.empty()) return;
+            job = std::move(queue_.front());
+            queue_.pop_front();
+            translateBusy_ = true;
+        }
+        queueCv_.notify_all();   // room in queue_ for the draw thread
+        const unsigned long long started = perfNow();
+        expand(*job);
+        translateTicks_ += perfNow() - started;
+        {
+            std::lock_guard<std::mutex> lock(queueMutex_);
+            ready_.push_back(std::move(job));
+            translateBusy_ = false;
+        }
+        queueCv_.notify_all();
+    }
+}
+
 void Device::syncGpu()
 {
     if (!async_) return;
     std::unique_lock<std::mutex> lock(queueMutex_);
-    queueCv_.wait(lock, [this] { return queue_.empty() && !submitBusy_; });
+    queueCv_.wait(lock, [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; });
 }
 
 // Moves the recorded list to the submit thread; at most two frames wait there.
@@ -1354,6 +1385,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         }
         if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws, %u parallel recorders; the draw thread's own submit above is then only the hand-off)",
                         consumerTicks_.exchange(0) * ms, chunkDraws_, gpu_->parallelWorkers());
+        if (split_) log("perf: translate thread busy %.2f ms/frame (stage 1 of BF2_DX_SPLIT)", translateTicks_.exchange(0) * ms);
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
