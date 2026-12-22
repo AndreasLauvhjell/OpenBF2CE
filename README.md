@@ -1,5 +1,35 @@
 # OpenBF2
 
+## BF2CE feature: shader tiers for the DX11/DX12 renderer
+
+This branch adds changed shaders and a few new passes to the DX11/DX12 renderer of the client.
+You choose one of five tiers (2005, 2010, 2015, 2020, 2026) by mounting one zip in your own mod; 2005 is the original look.
+New effects such as more lights, contact shadow, bloom and soft smoke are console switches, `openbf2.gfx.pimped.*`, and are off by default.
+Direct3D 9 keeps its original picture. Requires: the DX11/DX12 renderer branch `wip/cedar`.
+The branch also holds the code of `theoretical/ce/feature/real-water` (wind, waves, water shader); all of it is off by default, see [real water](docs/bf2ce/real-water.md).
+
+Work in progress. State on 2026-12-22:
+
+**Tested** (one PC, Direct3D 12, 1920x1080, the map Dragon Valley with bots, shaders of this version)
+- `BF2.exe` and `RendDX9.dll` (64 bit) were built from the working branch. Tier 2005 and tier 2026 ran at three places, with the switches of the look and with all switches on. One crash at the first join was found and fixed (a depth buffer format without an entry in the size table); no crash after that.
+- All 16 changed shaders that the map can use were in use. The light level is close to Direct3D 9: 141 (Direct3D 9), 140 (tier 2005), 137 (tier 2026) at one place, on a scale of 0 to 255.
+- Frame rate at one place: 193 (tier 2005), 150 (tier 2026 with the look), 112 (all switches, with a test explosion every 2 seconds).
+
+**Not tested**
+- This public copy leaves out test code. The copy itself has not been compiled.
+- Water, cloud shadows and warm haze: they ran in the crash test, but nobody has judged the picture. Every other map, tiers 2010 to 2020, Direct3D 11, expansion maps, and long games.
+
+**Open faults**
+- Light from explosions is much too strong: grass next to one gets nearly white.
+- Steep slopes still show stretched stripes.
+- Ground and brick in tier 2026 are too grainy, also at a distance.
+- Contact shadow is too weak at walls.
+- `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
+
+**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
+What each one does and needs: [feature page](docs/bf2ce/dx12-pimped.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-pimped.md).
+Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
+
 ## Work in progress: DX11 and DX12 renderer
 
 This branch is work in progress and is not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer

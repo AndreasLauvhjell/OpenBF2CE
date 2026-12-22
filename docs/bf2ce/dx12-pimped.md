@@ -1,0 +1,113 @@
+# Shader tiers for the DX11/DX12 renderer
+
+Status, 2026-12-22: work in progress. Built, and run on one map. See [What was tested](#what-was-tested).
+
+This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture.
+
+- Requires: the DX11/DX12 renderer (branch `wip/cedar`). It does not work without it.
+- Side: client only. No change to the network, the server or saved data.
+- Steps to use it: [tutorial](tutorial-dx12-pimped.md). Files: [requirements](content/dx12-pimped/requirements.md).
+- Where each shader comes from, and licences: [ORIGIN.md](../../tools/gfx11/enhanced-shaders/ORIGIN.md).
+
+## Two parts
+
+1. **The tier zip** changes the shaders of the ground, roads, houses, vehicles, soldiers, trees and sky. It works as soon as the zip is mounted. It has no console switch. To turn it off, mount the 2005 zip or none.
+2. **The console switches** `openbf2.gfx.pimped.*` turn on new things: more lights, bloom, haze and so on. All are off by default. With all of them off and the 2005 zip, the renderer takes the original path.
+
+## Tiers
+
+| Tier | Zip | What it changes |
+| --- | --- | --- |
+| 2005 | `openbf2_shaders_2005_vanilla_client.zip` | nothing, original shaders |
+| 2010 | `openbf2_shaders_2010_vanillaplus_client.zip` | less visible repeating of the ground texture, sun gloss at flat angles on houses |
+| 2015 | `openbf2_shaders_2015_vanillaplusplus_client.zip` | also: sunlight through leaves, and the shaders for more lights (also on smoke, trails and grass), bloom, polish, heat haze and tree shadows |
+| 2020 | `openbf2_shaders_2020_modern_client.zip` | also: relief on the ground, ground texture from the side on steep slopes, stronger bumps and contact shade on houses and vehicles, smoke and dust with a sun side and a shadow side, grass with sun through the blades, a sky without bands, local contrast, and the shaders for shock wave, reflections, contact shadow, soft smoke, depth of field, cloud shadows and warm haze |
+| 2026 | `openbf2_shaders_2026_overkill_client.zip` | the same effects as 2020, stronger; no frame rate goal |
+
+All strengths stand in one table: `tools/gfx11/enhanced-shaders/OpenBF2_Strength.fxh`. Rule for every value: the average brightness and colour of the scene stay close to the original.
+Soldiers get no extra contrast, and the transparency of grass, bushes and smoke is never changed, so that nobody becomes easier or harder to see. The HUD, the menus and the name tags are not touched.
+
+## Console commands
+
+Type `openbf2.gfx.pimped.<name> <value>`. A change works at once. `0` always gives the original path.
+At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, for example `BF2_GFX_PIMPED_BLOOM=1`.
+
+| Command | Values | Default | Needs | What it does |
+| --- | --- | --- | --- | --- |
+| `openbf2.gfx.pimped.manyLights` | 0, 1 | 0 | tier 2015+ | up to 256 lights on all surfaces instead of the few of the original; also a soft bright area around the sun at 2020+ |
+| `openbf2.gfx.pimped.effectLights` | 0, 1 | 0 | `manyLights 1` | explosions and fires give light |
+| `openbf2.gfx.pimped.lightFalloff` | 0, 1 | 0 | `manyLights 1` | softer edge of each light |
+| `openbf2.gfx.pimped.lightLimit` | 1 to 256 | 256 | `manyLights 1` | most lights in one picture; 256 = no limit |
+| `openbf2.gfx.pimped.lightFadeMeters` | 0 or metres | 0 | `manyLights 1` | lights fade out at this distance; 0 = no fade |
+| `openbf2.gfx.pimped.shadowOvergrowth` | 0, 1 | 0 | tier 2015+ | trees get the moving sun shadow |
+| `openbf2.gfx.pimped.bloom` | 0, 1 | 0 | tier 2015+ | bright spots glow a little |
+| `openbf2.gfx.pimped.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+ |
+| `openbf2.gfx.pimped.heatHaze` | 0, 1 | 0 | tier 2015+ | hot air over explosions and fires |
+| `openbf2.gfx.pimped.shockwave` | 0, 1 | 0 | tier 2020+ | a ring that bends the picture after a large explosion |
+| `openbf2.gfx.pimped.mirror` | 0, 1 | 0 | tier 2020+; houses also `manyLights 1` | shiny vehicles, windows and metal show the surroundings more clearly |
+| `openbf2.gfx.pimped.ssao` | 0, 1 | 0 | tier 2020+, MSAA off | contact shadow: soft dark shade where things touch the ground or a wall |
+| `openbf2.gfx.pimped.softParticles` | 0, 1 | 0 | tier 2020+, MSAA off | smoke, dust and fire end softly at the ground and at walls. A soldier in smoke is hidden as before (calculated: 1.5 points of 100 less to 0.1 points more visible) |
+| `openbf2.gfx.pimped.dof` | 0, 1 | 0 | tier 2020+, MSAA off | very light depth of field |
+| `openbf2.gfx.pimped.cloudShade` | 0, 1 | 0 | tier 2020+, not on expansion maps, terrain quality above Low | slow cloud shadows over the land |
+| `openbf2.gfx.pimped.sunHaze` | 0, 1 | 0 | tier 2020+, MSAA off | the fog is a little warmer towards the sun and cooler away from it; the amount of fog does not change |
+| `openbf2.gfx.pimped.water` | 0, 1 | 0 | tier 2010+ | the water file of this branch for the original maps |
+| `openbf2.gfx.pimped.waterFresnel`, `.waterGlitter`, `.waterDepthColor` | 0, 1 | 0 | `water 1` | reflection by angle, sun glitter, colour by depth (the last one does nothing on the original maps). A change makes the game compile its effects again |
+
+The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openbf2.physics.wind*`) come from the real water branch. They are all off by default: [real water](real-water.md).
+
+These commands exist, but nothing uses them yet. They have no effect:
+`openbf2.gfx.pimped.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeBarrel`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
+
+Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md).
+
+## Where it is in the code
+
+| Part | Files |
+| --- | --- |
+| Switches and console names | `Platform/Gfx11/PimpedSwitches.h`, `RendDX9/RendererConsole.cpp` |
+| Use of the changed shaders, own cache folder per zip | `Geom/PimpedShaderRedirect.cpp`; calls in `RendDX9/ShaderManager.cpp`, `RendDX9/Ra/EffectManager.cpp`, `RendDX9/Ra/RaShader.cpp` |
+| List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/PimpedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
+| Explosions and fires | `Core/PimpedFxEvents.h`, `Game/Objects/Fx/EffectBundle.cpp`, `Geom/EffectFlashLights.cpp`, `Geom/HeatHazeSources.cpp` |
+| Passes over the scene | `RendDX9/PostProductionFrameWork.cpp` |
+| Readable depth, contact shadow, depth of field, warm haze | `RendDX9/PimpedDepthEffects.cpp` |
+| Water | `Geom/WaterShader.cpp`, `Geom/PimpedWaterDefines.cpp`, `Physics/Water*.cpp`, `Physics/PhysicsWind.cpp` |
+| Tree shadow | `Geom/Overgrowth/OvergrowthShadowReceiver.cpp` |
+
+The game thread writes plain data only. All Direct3D calls are made on the thread that draws.
+
+## What was tested
+
+2026-12-22, one PC, Direct3D 12, 1920x1080, the map Dragon Valley with bots, driver sharpening on. `BF2.exe` and `RendDX9.dll` were built from the working branch, the server came from the base.
+"The look" below means these switches together: manyLights, lightFalloff, effectLights, mirror, ssao, softParticles, shockwave, heatHaze, bloom, postPolish, shadowOvergrowth, water, waterFresnel, waterGlitter.
+
+| What | Result |
+| --- | --- |
+| Build of `BF2.exe` and `RendDX9.dll`, 64 bit, optimized | no errors |
+| All shaders of all tiers outside the game | all compile. Tier 2005 gives the same instructions as the original (houses, vehicles, soldiers: a sample of the variants) |
+| Tier 2005, tier 2026 with the look, Direct3D 9 as the reference | run at three places. All 16 changed shaders that the map can use were in use |
+| Light level (0 to 255) at the houses | Direct3D 9 141, tier 2005 140, tier 2026 137 |
+| Light level at the vehicles | Direct3D 9 105, tier 2005 103, tier 2026 103 |
+| Frames per second at the houses | tier 2005 193, tier 2026 with the look 150, all switches with a test explosion every 2 seconds 112 |
+| All switches on | runs, no crash |
+| Smoke of a grenade, visible part of a wall behind it after 6 s | tier 2005 17 %, tier 2026 13 %. One puff each, so only a hint |
+
+One crash was found in this round and fixed: the format of the readable depth buffer had no entry in the size table, and the client stopped at the first join. No crash in the runs after it.
+
+Judged better than the original: ground near the camera, relief of brick walls close up, smoke at the ground, bands in the sky. Hardly any difference: leaves, roofs, vehicles, steep slopes.
+
+Not tested: every other map, tiers 2010 to 2020 in the game, expansion maps, Direct3D 11, a long game, MSAA. Water, cloud shadows and warm haze ran in the crash test only; nobody has judged the picture.
+The public copy of this branch (`wip/maple`) leaves out test code and has not been compiled by itself.
+
+## Known faults and limits
+
+- `effectLights`: light from explosions is much too strong. Grass near one gets nearly white.
+- Steep slopes still show the ground texture pulled into stripes in some places, although tier 2020 and 2026 take it from the side.
+- Ground and brick are too grainy in tier 2026, also at a distance where the detail is smaller than a pixel.
+- `ssao`: too weak at walls. It was made weak so that sunlit grass does not get darker.
+- The first start with a tier prepares about 1350 shaders in the loading screen. This took three to four minutes. Later starts take about one minute to the first picture. The same happens again after a change of a water switch.
+- `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix can crash.
+- The first explosion after start-up compiles a shader. The picture can stop for a moment.
+- Expansion maps (`xpack`): only the flash lights of `effectLights` are added there; leaves, vehicles and soldiers stay original.
+- Turning an effect switch off and on again while a fire burns can leave its light for up to 10 minutes.
+- Mount one tier zip at a time. Two give a mix.
+- The macOS and Linux clients, and the option `BF2_GFX_SEAM=ON`, do not build from this branch.
