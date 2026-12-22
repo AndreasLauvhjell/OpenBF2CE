@@ -4,8 +4,8 @@ rem as `rcon exec <line>`). Every value below is the default, so this file chang
 rem The server sends these to every client. The object name is always "openbf2".
 
 rem Master switches
-openbf2.sv.bipod.experimental 1
-openbf2.sv.bipod.lock 0
+openbf2.sv.bipod.experimental 0
+openbf2.sv.bipod.lock 1
 openbf2.sv.bipod.sillSnap 1
 openbf2.sv.bipod.stayDeployedAfterAds -1
 
