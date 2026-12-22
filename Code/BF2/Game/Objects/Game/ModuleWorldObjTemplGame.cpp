@@ -3218,6 +3218,9 @@ BF2_BIPOD_PROPERTY(bipod.undeployTime,      undeployTime)
 BF2_BIPOD_PROPERTY(bipod.snapTime,          snapTime)
 BF2_BIPOD_PROPERTY(bipod.gunFootForward,    gunFootForward)
 BF2_BIPOD_PROPERTY(bipod.gunFootDown,       gunFootDown)
+// The same two values under their plain name: the snap point on the weapon.
+BF2_BIPOD_PROPERTY(bipod.snapPointForward,  gunFootForward)
+BF2_BIPOD_PROPERTY(bipod.snapPointDown,     gunFootDown)
 BF2_BIPOD_PROPERTY(bipod.gunCamForward,     gunCamForward)
 BF2_BIPOD_PROPERTY(bipod.gunCamUp,          gunCamUp)
 BF2_BIPOD_PROPERTY(bipod.legHeight,         legHeight)
@@ -4399,7 +4402,9 @@ BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)
 #endif
 BF2_BIPOD_SWITCH("gunFit", int, gunFit, setGunFit)
 BF2_BIPOD_SWITCH("gunFootForward", float, gunFootForward, setGunFootForward)
+BF2_BIPOD_SWITCH("snapPointForward", float, gunFootForward, setGunFootForward)
 BF2_BIPOD_SWITCH("gunFootDown", float, gunFootDown, setGunFootDown)
+BF2_BIPOD_SWITCH("snapPointDown", float, gunFootDown, setGunFootDown)
 BF2_BIPOD_SWITCH("stationaryThirdPerson", bool, stationaryThirdPerson, setStationaryThirdPerson)
 
 #undef BF2_BIPOD_SWITCH
