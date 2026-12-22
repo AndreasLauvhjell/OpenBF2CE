@@ -36,6 +36,7 @@
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"          // the draw wrappers' profiler scopes
 #include "ParticleTemplateResources.h"
+#include "../../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.particle*Mult
 #include "ParticleRendererCallbacks.h"
 #include "MeshParticleMesh/MeshParticleMesh.h"          // G1: the mesh renderer draws through it
 #include "MeshParticleMesh/MeshParticleMeshTemplate.h"  // G1: g_meshParticleMeshEffectState
@@ -645,9 +646,23 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
 // +0x3C applySettings, 0x100D37A0. Copies all fifteen profile words, computes the effective view
 // through Renderer +0x74 / VideoOptions +0x28, conditionally updates the five pool capacities, then
 // runs 0x100D3460 above and sets +0x8C93. Requires the LightManager singleton.
-void RD9_THUNK psm_applySettings(void* rawSelf RD9_THUNK_EDX, const ParticleSystemSettings* config)
+
+// [CHOSEN, not recovered] openbf2.gfx.particle*Mult: the profile as the game gave it, so a live change can apply it again.
+ParticleSystemSettings g_gfxLastProfile;
+bool                   g_gfxHaveProfile = false;
+
+void RD9_THUNK psm_applySettings(void* rawSelf RD9_THUNK_EDX, const ParticleSystemSettings* profile)
 {
     ParticleSystemManager* const self = static_cast<ParticleSystemManager*>(rawSelf);
+    g_gfxLastProfile = *profile;
+    g_gfxHaveProfile = true;
+    // [CHOSEN, not recovered] Multiplier 1 leaves the profile as it is. The pool counts only matter before the pools are
+    // built (m_poolsInitialized), exactly like the profile's own counts.
+    ParticleSystemSettings adjusted = *profile;
+    ::dice::hfe::dx9rend::gfx::particleProfileAdjust(adjusted.distanceFactor, adjusted.lodScales,
+                                                     adjusted.poolCount04, adjusted.poolCount08, adjusted.poolCount0C,
+                                                     adjusted.poolCount30);
+    const ParticleSystemSettings* const config = &adjusted;
     self->m_distanceFactor = config->distanceFactor;                       // +0x8CA8
 
     const int gsViewDistance = dx9rend::readIntSetting("GSViewDistance", 500);
@@ -1318,6 +1333,15 @@ const void* const kVtable[18] =
 // bodies call. `position` is `this` in ECX; true only when position.y is ordered below the Ra shader
 // constant +0x1BC (an unordered comparison answers false). The instance sources inline the same
 // comparison.
+// [CHOSEN, not recovered] openbf2.gfx.particle*Mult changed while the game runs: apply the last profile again, through the
+// same function the video options use. The pool counts stay as they are once the pools exist.
+void particleSystemGfxReapply()
+{
+    if (!g_gfxHaveProfile || !g_ParticleSystemManager)
+        return;
+    psm_applySettings(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager) RD9_THUNK_ARG, &g_gfxLastProfile);
+}
+
 bool particlePositionIsUnderwater(const Vec3& position)
 {
     return position.y < *reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(0x1BC));

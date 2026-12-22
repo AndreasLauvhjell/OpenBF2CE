@@ -35,6 +35,7 @@ namespace dice {
 namespace hfe {
 
 namespace geom {
+void particleSystemGfxReapply();                                   // Geom/ParticleSystem/ParticleSystemManager.cpp
 extern IBase* g_UndergrowthSystem;
 extern IBase* g_DecalManager;
 extern IBase* g_Terrain;
@@ -63,12 +64,15 @@ struct Settings
     float overgrowthMult;
     float lightCullMult;
     float terrainTileNearMult, terrainTileFarMult;
+    float particleLodMult;
+    float particlePoolMult;
+    float particleDistMult;
     float decalPoolMult;
     float decalDistMult;
     float decalLifeMult;
 };
 
-const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const Settings kDefaults = { false, 0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
 Settings g_set = kDefaults;
 bool     g_loaded = false;
@@ -135,6 +139,12 @@ void applyTracked(Track& t, float& cur, float mult)
 }
 
 Track tLight;
+float g_particleDistApplied = 1.0f, g_particleLodApplied = 1.0f;   // what the particle manager last got
+#if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
+const float kParticlePoolCap = 8.0f;
+#else
+const float kParticlePoolCap = 4.0f;   // x86: 4000+ records of 148-200 bytes plus their vertex buffers
+#endif
 Track tDecalLife, tDecalFade;
 const unsigned int kDecalPoolRetail = 2048;
 #if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__)
@@ -186,6 +196,9 @@ bool assignByName(Settings& s, const std::string& name, const std::string& value
     if (name == "decalLifeMult") { s.decalLifeMult = clampMult(f, "decalLifeMult"); return true; }
     if (name == "decalDistMult") { s.decalDistMult = clampMult(f, "decalDistMult"); return true; }
     if (name == "decalPoolMult") { s.decalPoolMult = clampMult(f, "decalPoolMult"); return true; }
+    if (name == "particleDistMult") { s.particleDistMult = clampMult(f, "particleDistMult"); return true; }
+    if (name == "particlePoolMult") { s.particlePoolMult = clampMult(f, "particlePoolMult"); return true; }
+    if (name == "particleLodMult") { s.particleLodMult = clampMult(f, "particleLodMult"); return true; }
     if (name == "lightCullMult")  { s.lightCullMult = clampMult(f, "lightCullMult"); return true; }
     return false;
 }
@@ -200,6 +213,9 @@ void logSettings(const char* why)
     gfxLog("[gfx] %s: decalLifeMult=%g", why, g_set.decalLifeMult);
     gfxLog("[gfx] %s: decalDistMult=%g", why, g_set.decalDistMult);
     gfxLog("[gfx] %s: decalPoolMult=%g", why, g_set.decalPoolMult);
+    gfxLog("[gfx] %s: particleDistMult=%g", why, g_set.particleDistMult);
+    gfxLog("[gfx] %s: particlePoolMult=%g", why, g_set.particlePoolMult);
+    gfxLog("[gfx] %s: particleLodMult=%g", why, g_set.particleLodMult);
 }
 
 // Lines: `openbf2.gfx.<name> <value>` (or `<name> <value>`). `rem`, `//` and `#` start a comment line.
@@ -348,6 +364,11 @@ void applyAll()
         if (fade != decals->getFadeDistance()) decals->setFadeDistance(fade);
     }
 
+    // Particles: the multipliers go into the profile the manager applies (particleProfileAdjust). A live change applies the
+    // last profile again; pool counts stay (they are built once).
+    if (eff(g_set.particleDistMult) != g_particleDistApplied || eff(g_set.particleLodMult) != g_particleLodApplied)
+        ::dice::hfe::geom::particleSystemGfxReapply();      // calls particleProfileAdjust, which records the values
+
     // Dynamic light distance (muzzle flash, explosion, vehicle lights): the far distance the light manager clips the
     // view frustum to. 0 means no dynamic lights at all (lighting quality 0) and stays 0.
     ::dice::hfe::geom::LightManager* const lights = ::dice::hfe::geom::g_LightManager;
@@ -427,6 +448,29 @@ int anisotropyLimit(AnisoGroup, int deviceMax, int retailClamp)
     return deviceMax < limit ? deviceMax : limit;
 }
 
+void particleProfileAdjust(float& distanceFactor, float (&lodScales)[3], int& pool04, int& pool08, int& pool0C, int& pool30)
+{
+    ensureLoaded();
+    const float dist = eff(g_set.particleDistMult), lod = eff(g_set.particleLodMult), pool = eff(g_set.particlePoolMult);
+    g_particleDistApplied = dist;
+    g_particleLodApplied = lod;
+    distanceFactor *= dist;
+    if (lod != 1.0f)
+        for (int i = 0; i < 3; ++i)
+            lodScales[i] = std::min(1.0f, lodScales[i] * lod);   // a tier cannot reach past the view distance
+    if (pool != 1.0f)
+    {
+        float scale = std::min(pool, kParticlePoolCap);
+        if (scale != pool)
+            gfxLog("[gfx] particle pool scale %g capped to %g for this build", pool, kParticlePoolCap);
+        int* const counts[4] = { &pool04, &pool08, &pool0C, &pool30 };
+        for (int i = 0; i < 4; ++i)
+            *counts[i] = static_cast<int>(static_cast<float>(*counts[i]) * scale + 0.5f);
+        gfxLog("[gfx] particle pools (used if the pools are not built yet): %d / %d / %d / %d (scale %g)", pool04, pool08,
+               pool0C, pool30, scale);
+    }
+}
+
 unsigned int decalPoolCount(unsigned int retailCount)
 {
     readFile();                              // the manager is built before the level load events
@@ -494,6 +538,9 @@ GFX_FLOAT_SETTER(setTileFar, terrainTileFarMult, "terrainTileFarMult")
 GFX_FLOAT_SETTER(setDecalLife, decalLifeMult, "decalLifeMult")
 GFX_FLOAT_SETTER(setDecalDist, decalDistMult, "decalDistMult")
 GFX_FLOAT_SETTER(setDecalPool, decalPoolMult, "decalPoolMult")
+GFX_FLOAT_SETTER(setParticleDist, particleDistMult, "particleDistMult")
+GFX_FLOAT_SETTER(setParticlePool, particlePoolMult, "particlePoolMult")
+GFX_FLOAT_SETTER(setParticleLod, particleLodMult, "particleLodMult")
 #undef GFX_FLOAT_SETTER
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -516,6 +563,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.terrainTileFarMult", float, true, g_set.terra
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalLifeMult", float, true, g_set.decalLifeMult, setDecalLife, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalDistMult", float, true, g_set.decalDistMult, setDecalDist, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.decalPoolMult", float, true, g_set.decalPoolMult, setDecalPool, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleDistMult", float, true, g_set.particleDistMult, setParticleDist, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particlePoolMult", float, true, g_set.particlePoolMult, setParticlePool, kGfxConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleLodMult", float, true, g_set.particleLodMult, setParticleLod, kGfxConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lightCullMult", float, true, g_set.lightCullMult, setLightCull, kGfxConsoleTag)
 
 } // anonymous namespace

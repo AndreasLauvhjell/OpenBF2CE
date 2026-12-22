@@ -41,6 +41,16 @@ rem Decal pool size. 1 = vanilla 2048 records, 2 = 4096 (88 bytes each). Read wh
 rem Cap 4 on x86 (0.7 MB), 8 on x64. Needed when decalLifeMult is raised and the pool fills. Default 1.
 openbf2.gfx.decalPoolMult 2
 
+rem Particle (smoke, dust, explosion) view distance. 1 = vanilla, 1.5 = 50 % farther. Live. Cost: CPU medium (more systems
+rem alive and updated), GPU overdraw cost grows at 4K (both assumed). Default 1.
+openbf2.gfx.particleDistMult 1.5
+rem Particle pool size (all five pools). 1 = vanilla (Effects High: 1000 / 700 / 600 records). Applies only when the pools are
+rem built, so set it before the first level loads. Cap 4 on x86, 8 on x64. CPU low until the pool fills (assumed). Default 1.
+openbf2.gfx.particlePoolMult 2
+rem Particle LOD steps: the distance where each cheaper tier starts, as a part of the view distance (vanilla 0.3 / 0.6 / 1.0).
+rem 1.5 = 0.45 / 0.9 / 1.0 (a tier never goes past the view distance). Live. More detail at range costs CPU and GPU (assumed). Default 1.
+openbf2.gfx.particleLodMult 1.5
+
 rem ---- Related settings owned by OTHER branches (not part of this feature) ----
 rem Our reader does not read the lines below. It logs one line per key ("belongs to another feature, ignored") and
 rem goes on, also when that branch is not in the build and the console object does not exist. They stand here as
