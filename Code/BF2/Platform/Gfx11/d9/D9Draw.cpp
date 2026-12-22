@@ -407,6 +407,8 @@ bf2rhi::SamplerRef Device::samplerBuild(const DWORD (&s)[14], SamplerSlot* slotC
     d.lodBias = asFloat(s[D3DSAMP_MIPMAPLODBIAS]);
     d.minLod = static_cast<float>(s[D3DSAMP_MAXMIPLEVEL]);
     d.noMips = s[D3DSAMP_MIPFILTER] == D3DTEXF_NONE;
+    static const bool forceMip0 = std::getenv("BF2_DX_FORCEMIP0") != nullptr;   // [TEMP] every sampler reads level 0 only (trunk test); RETIRE-WHEN: trunk mip fault closed
+    if (forceMip0) d.noMips = true;
     const DWORD c = s[D3DSAMP_BORDERCOLOR];
     d.border[0] = ((c >> 16) & 255) / 255.0f;
     d.border[1] = ((c >> 8) & 255) / 255.0f;
@@ -937,6 +939,20 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     };
     auto bind = [this, &readable](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
         BaseTexture* t = fromInterface(state.textures[d3dStage]);
+        if (t && t->image->texture && !t->image->mipLogged) {   // [TEMP] BF2_DX_MIPLOG
+            static const bool mipLog = std::getenv("BF2_DX_MIPLOG") != nullptr;
+            t->image->mipLogged = true;
+            if (mipLog) {
+                const Image& im = *t->image;
+                const uint32_t total = im.faces * im.levels;
+                const uint64_t full = total >= 64 ? ~0ull : (1ull << total) - 1;
+                std::fprintf(stderr, "[TEMP mip] image %p fmt %u %ux%u levels %u faces %u usage 0x%lx uploaded mask 0x%llx of 0x%llx%s\n",
+                             static_cast<const void*>(&im), unsigned(im.d3dFormat), unsigned(im.data.empty() ? 0 : im.data[0].width),
+                             unsigned(im.data.empty() ? 0 : im.data[0].height), unsigned(im.levels), unsigned(im.faces),
+                             static_cast<unsigned long>(im.usage), static_cast<unsigned long long>(im.uploadedMask),
+                             static_cast<unsigned long long>(full), im.uploadedMask == full ? "" : "  MISSING LEVELS");
+            }
+        }
         const bf2rhi::TextureRef texture = t && t->image->texture ? t->image->texture : nullptr;
         emitTexture(stage, slot, readable(texture));
         emitSampler(stage, slot, samplerFor(state.sampler[d3dStage]));

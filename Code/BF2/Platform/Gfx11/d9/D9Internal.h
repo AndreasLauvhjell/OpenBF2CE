@@ -183,6 +183,9 @@ struct Image {
     RECT lockRect = {};
     uint32_t lockSub = 0;
     DWORD lockFlags = 0;
+    // [TEMP] BF2_DX_MIPLOG=1: which sub-resources upload() wrote, and whether the first draw has been logged. RETIRE-WHEN: the trunk mip fault is closed.
+    uint64_t uploadedMask = 0;
+    bool mipLogged = false;
 
     Level& at(uint32_t face, uint32_t level) { return data[face * levels + level]; }
     void memoryFor(uint32_t sub);

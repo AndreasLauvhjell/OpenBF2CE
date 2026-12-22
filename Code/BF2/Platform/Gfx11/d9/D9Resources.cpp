@@ -134,6 +134,7 @@ void Image::upload(uint32_t sub, const RECT* rect)
         r.bottom = std::min<LONG>(l.height, (r.bottom + 3) & ~3);
     }
     if (r.right <= r.left || r.bottom <= r.top) return;
+    if (sub < 64) uploadedMask |= 1ull << sub;
     const uint32_t width = r.right - r.left, height = r.bottom - r.top;
     const uint32_t columns = rowBytes(f, width), rows = rowCount(f, height);
     const size_t skip = static_cast<size_t>(f.block ? r.top / 4 : r.top) * l.pitch +
