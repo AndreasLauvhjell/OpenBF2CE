@@ -205,6 +205,20 @@ RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFile
 // shaders/rashader<name>.fx is not on disk".
 RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool skipFileCheck);
 
+/// [CHOSEN, not recovered] openbf2.mt.shaderTableLock: held while the shader table (its map and its two queue collections) is
+/// searched or grown, and while a shader is built. Object pass workers look shaders up by name, the game thread may create one
+/// for a template loaded late, and the draw thread builds a shader at its first RaShader::begin. Recursive; nothing is taken
+/// when the switch is 0.
+struct RaShaderTableLock
+{
+    RaShaderTableLock();
+    ~RaShaderTableLock();
+private:
+    bool m_locked;
+    RaShaderTableLock(const RaShaderTableLock&);
+    RaShaderTableLock& operator=(const RaShaderTableLock&);
+};
+
 // sub_10042150, the table's full "load every shaders/* file" pass.  Lives in
 // Ra/EffectManager.cpp because every other call it makes is a member of the EffectManager.
 // Bit 0 registers the .mfx metaShaders, bit 1 creates an Ra shader per rashader*.fx, bit 2
