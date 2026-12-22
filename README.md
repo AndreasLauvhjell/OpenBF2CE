@@ -1,5 +1,21 @@
 # OpenBF2
 
+## BF2CE feature: shader tiers for the DX11/DX12 renderer
+
+This branch adds changed shaders and a few new passes to the DX11/DX12 renderer of the client.
+You choose one of five tiers (2005, 2010, 2015, 2020, 2026) by mounting one zip in your own mod; 2005 is the original look.
+New effects such as more lights, bloom and heat haze are console switches, `openbf2.gfx.pimped.*`, and are off by default.
+Direct3D 9 and the server are not changed. Requires: the DX11/DX12 renderer branch `wip/cedar`.
+Work in progress. State on 2026-12-22:
+- `RendDX9.dll` (64 bit) was built without errors and ran with Direct3D 12 on one map. Tier 2026 ran three times for less than a minute each. In one of these runs all 13 changed shaders were in use; in the others one or two of them had nothing to draw.
+- Result: the goal is not reached yet. Walls look better close up, but at normal size tier 2026 is close to 2005, and the leaves of near trees are too dark.
+- `BF2.exe` and the server were not built from this branch. All switches together were not tested.
+- `BF2.exe` and `RendDX9.dll` must come from the same base commit of the DX11/DX12 renderer. A mix of old and new files can crash.
+- The public copy `wip/maple` leaves out test code. That copy itself has not been compiled.
+
+Read the [feature page](docs/bf2ce/dx12-pimped.md) and the [tutorial](docs/bf2ce/tutorial-dx12-pimped.md).
+Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
+
 ## Work in progress: DX11 and DX12 renderer
 
 This branch is work in progress and is not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer

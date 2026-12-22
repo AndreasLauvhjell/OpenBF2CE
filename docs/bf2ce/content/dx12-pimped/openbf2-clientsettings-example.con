@@ -1,0 +1,14 @@
+rem Shader tiers for the DX11/DX12 renderer. Copy into mods/<your mod>/settings/openbf2-clientsettings.con.
+rem Every line is off. Remove "rem " in front of a line to use it. 0 = original path.
+rem Tier 2015 or higher:
+rem openbf2.gfx.pimped.manyLights 1
+rem openbf2.gfx.pimped.effectLights 1
+rem openbf2.gfx.pimped.lightFalloff 1
+rem openbf2.gfx.pimped.lightLimit 256
+rem openbf2.gfx.pimped.lightFadeMeters 0
+rem openbf2.gfx.pimped.shadowOvergrowth 1
+rem openbf2.gfx.pimped.bloom 1
+rem openbf2.gfx.pimped.postPolish 1
+rem openbf2.gfx.pimped.heatHaze 1
+rem Tier 2020 or higher:
+rem openbf2.gfx.pimped.shockwave 1

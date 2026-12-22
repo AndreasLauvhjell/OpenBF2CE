@@ -30,6 +30,21 @@ shown is the default.
 | `openbf2.anim.proneTransitionFix 0\|1` | 1 | No pose flash when getting up from prone. |
 | `openbf2.input.spreadMouseTicks 0\|1` | 1 | Spreads mouse movement evenly over ticks. Not in the example file; the command exists. |
 
+Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature page](dx12-pimped.md); 0 = original path):
+
+| Command | Default | What it does |
+| --- | --- | --- |
+| `openbf2.gfx.pimped.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
+| `openbf2.gfx.pimped.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
+| `openbf2.gfx.pimped.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
+| `openbf2.gfx.pimped.lightLimit <1-256>` | 256 | Most lights in one picture. 256 = no limit. |
+| `openbf2.gfx.pimped.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
+| `openbf2.gfx.pimped.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
+| `openbf2.gfx.pimped.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
+| `openbf2.gfx.pimped.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
+| `openbf2.gfx.pimped.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
+| `openbf2.gfx.pimped.shockwave 0\|1` | 0 | A ring that bends the picture after a large explosion. Tier 2020+. |
+
 ## Server file: `openbf2-serversettings.con`
 
 The shipped file has two active lines:
