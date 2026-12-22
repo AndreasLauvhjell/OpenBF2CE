@@ -465,6 +465,11 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FireComponents\ThrownFireComp.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FireComponents\ExplosivesFireComp.cpp"
 if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] bullet fly-by settings: server radius, extension channel.
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2FlyByConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Core\Random.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\Core\Random.cpp"
@@ -1001,6 +1006,11 @@ if errorlevel 1 goto :renderer_tus_no_dxsdk
 if defined BF2_D3DX_FALLBACK set FLAGS0=%FLAGS0% /I"%~dp0..\RendDX9Abi\D3dxFallbackInclude"
 @rem Bundled meshes and their reflection dependency are renderer-owned client sources.
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\BundledMesh.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] bullet fly-by settings, client image: openbf2.flyBy.fromHead is client-only.
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2FlyByConsole.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\BundledMeshDraw.cpp"
 if errorlevel 1 set /a RC+=1
