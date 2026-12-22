@@ -480,6 +480,7 @@ private:
 
     void enqueue(bool present, uint32_t interval);
     void dumpFrameIfAsked();
+    std::string queueState() const;
     void submitMain();
     std::mutex gpuMutex_;                 // held by whoever uses the device context
     std::mutex queueMutex_;

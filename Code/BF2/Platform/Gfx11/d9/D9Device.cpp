@@ -11,6 +11,8 @@
 #include <set>
 #include <map>
 #include <thread>
+#include <chrono>
+#include <string>
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -401,6 +403,32 @@ Device::~Device()
     parent_->Release();
 }
 
+// Queue wait with a watchdog: after 2 s one log line says who waits for what, then the wait goes on unchanged.
+// [CHOSEN, not recovered] diagnostic only; it never gives up and never changes the result of the wait.
+namespace {
+template <class Pred, class State>
+void watchedWait(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, const char* stage, const char* waitsFor,
+                 Pred pred, State state)
+{
+    if (cv.wait_for(lock, std::chrono::seconds(2), pred)) return;
+    static std::atomic<int> reported{0};
+    if (reported.fetch_add(1) < 16)
+        log("[queue wait] %s has waited more than 2 s for %s; %s; thread %lu", stage, waitsFor, state().c_str(),
+            static_cast<unsigned long>(GetCurrentThreadId()));
+    cv.wait(lock, pred);
+}
+} // namespace
+
+// Called with queueMutex_ held.
+std::string Device::queueState() const
+{
+    char text[256];
+    std::snprintf(text, sizeof text, "queue_ %zu, ready_ %zu, framesQueued_ %u of %u, submitBusy_ %d, translateBusy_ %d, split %d",
+                  queue_.size(), ready_.size(), framesQueued_, static_cast<unsigned>(frameAhead_),
+                  submitBusy_ ? 1 : 0, translateBusy_ ? 1 : 0, split_ ? 1 : 0);
+    return text;
+}
+
 void Device::submitMain()
 {
     // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
@@ -410,7 +438,8 @@ void Device::submitMain()
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
-            queueCv_.wait(lock, [this, &source] { return !source.empty() || (submitStop_ && (!split_ || translateDone_)); });
+            watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread",
+                        [this, &source] { return !source.empty() || (submitStop_ && (!split_ || translateDone_)); }, [this] { return queueState(); });
             if (source.empty()) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
@@ -465,7 +494,8 @@ void Device::translateMain()
         std::unique_ptr<Job> job;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
-            queueCv_.wait(lock, [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && ready_.size() < 2); });
+            watchedWait(queueCv_, lock, "translate thread", "a job or room in ready_",
+                        [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && ready_.size() < 2); }, [this] { return queueState(); });
             if (queue_.empty()) { translateDone_ = true; queueCv_.notify_all(); return; }
             job = std::move(queue_.front());
             queue_.pop_front();
@@ -488,7 +518,8 @@ void Device::syncGpu()
 {
     if (!async_) return;
     std::unique_lock<std::mutex> lock(queueMutex_);
-    queueCv_.wait(lock, [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; });
+    watchedWait(queueCv_, lock, "syncGpu", "the queues to drain",
+                [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
 }
 
 // Moves the recorded list to the submit thread; at most two frames wait there.
@@ -502,10 +533,12 @@ void Device::enqueue(bool present, uint32_t interval)
             queuedSum_ += framesQueued_;
             ++queuedSamples_;
             queuedMax_ = std::max(queuedMax_, framesQueued_);
-            queueCv_.wait(lock, [this] { return framesQueued_ < frameAhead_; });
+            watchedWait(queueCv_, lock, "draw thread (present)", "a frame slot",
+                        [this] { return framesQueued_ < frameAhead_; }, [this] { return queueState(); });
             ++framesQueued_;
         }
-        queueCv_.wait(lock, [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); });
+        watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
+                    [this] { return queue_.size() < (chunkDraws_ ? 8u : 2u); }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
