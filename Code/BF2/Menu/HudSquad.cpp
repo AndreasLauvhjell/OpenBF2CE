@@ -5,6 +5,7 @@
 #include "BfListBoxData.h"
 #include "HudKitSelection.h"
 #include "HudColors.h"                              // Row palettes.
+#include "../Geom/NametagOptions.h"               // openbf2.hud.3d.nametag.commanderYellow
 #include "../Game/Common/ClientVoteManager.h"       // voteIssueAllowed - the commander heading's mutiny
 #include "../External/BFMeme/System.h"
 #include "../Core/EventManager.h"
@@ -680,7 +681,7 @@ void HudSquad::paintPlayerRow(world::IPlayer* player, int)
         text = scoreboardDeadColors[2];
     else if (player->getId() == m_field090)                                     // the selection
         text = mapWhiteColors[2];
-    else if (player->getIsCommander())          // [CHOSEN, not recovered] commander name in yellow
+    else if (player->getIsCommander() && nametag_options::commanderYellow())   // [CHOSEN, not recovered] commander name in yellow
         text = commanderChatColor;
     else if ((player->getSquadId() == m_squadId && m_squadId > 0)               // signed here
              || (player == world::playerManager->getLocalHumanPlayer() && m_isCommander))

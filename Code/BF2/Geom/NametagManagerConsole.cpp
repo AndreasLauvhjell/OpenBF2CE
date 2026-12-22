@@ -10,6 +10,7 @@
 #include "NametagManager.h"
 #include "../Core/StringUtil.h"              // equalsIgnoreCase (sub_10075080)
 #include "NameTagRenderer.h"      // openbf2.hud.3d.iconScale [CHOSEN, not recovered]
+#include "NametagOptions.h"       // openbf2.hud.3d.nametag.commanderYellow and the other live switches
 
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginEntry.h"
@@ -356,6 +357,22 @@ void setFlagDistanceFontSizeAndRebuffer(float size)
         manager->rebufferAll();
 }
 
+// The commander colour and the squad leader icon are chosen when a tag is evaluated. A change of switch
+// makes every tag evaluate again; rebufferAll redraws them.
+void setCommanderYellowAndRebuffer(bool on)
+{
+    nametag_options::setCommanderYellow(on);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
+void setExtraSquadIconsAndRebuffer(bool on)
+{
+    nametag_options::setExtraSquadIcons(on);
+    if (NametagManager* const manager = nametagManager())
+        manager->rebufferAll();
+}
+
 void setFlagDistanceCenterAndRebuffer(bool center)
 {
     setFlagDistanceCenter(center);
@@ -441,6 +458,15 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.distanceFontSize", float, true, flagD
                               setFlagDistanceFontSizeAndRebuffer, kNametagsConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.distanceCenter", bool, true, flagDistanceCenter(),
                               setFlagDistanceCenterAndRebuffer, kNametagsConsoleTag)
+// Switches for the mod's visible tag changes (Geom/NametagOptions.h): 1 = the mod, 0 = retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.commanderYellow", bool, true, nametag_options::commanderYellow(),
+                              setCommanderYellowAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.commanderFlashBlue", bool, true, nametag_options::commanderFlashBlue(),
+                              nametag_options::setCommanderFlashBlue, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.nametag.extraSquadIcons", bool, true, nametag_options::extraSquadIcons(),
+                              setExtraSquadIconsAndRebuffer, kNametagsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.flag.heightFix", bool, true, nametag_options::flagHeightFix(),
+                              nametag_options::setFlagHeightFix, kNametagsConsoleTag)
 // Icons that belong to neither: openbf2.hud.3d.miscicons.*
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.3d.miscicons.kitScale", float, true, kitIconScale(),
                               setKitIconScale, kNametagsConsoleTag)

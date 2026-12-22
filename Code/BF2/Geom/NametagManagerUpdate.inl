@@ -146,6 +146,7 @@ void NametagManager::update()
     // time, the cross-fade pulse, the local player's own call timers
     const double frameDelta = nametagFrameDelta();                           // [ebp-10h]
     m_time = frameDelta + m_time;
+    nametag_options::tickFlagHeight(frameDelta);                             // [CHOSEN] flag icon height cache
     const float phase = static_cast<float>(m_time * s_pulseRate);            // [ebp-8] - dead
     s_pulse = static_cast<float>(0.5f - std::cos(std::fmod(static_cast<double>(phase),
                                                            6.2831854820251465)) * 0.5f);   // dbl_1020AAE8

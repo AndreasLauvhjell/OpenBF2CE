@@ -12,6 +12,7 @@
 #include "../Math/PortableX87.h"
 #endif
 #include "NametagManager.h"
+#include "NametagOptions.h"                 // the live switches for the mod's tag changes
 #include "../RendDX9/QueueProfiler.h"
 #include "NameTagRenderer.h"                  // nt_renderer - the per-TagType batch renderer
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
@@ -154,15 +155,17 @@ const int kLastExtraSquadLeaderSquad  = 9;
 // [CHOSEN, not recovered] the flash colour of a player tag (radio message, help calls). Retail
 // always flashes yellow (4), or white for a tag that is already yellow. A friendly commander's tag is
 // yellow in this mod, so it flashes to the friendly blue (2) instead - the reverse of a teammate.
-int playerFlashColor(const NametagItem* item)
+int playerFlashColor(const NametagItem* item, bool radioMessage)
 {
+    if (!nametag_options::commanderFlashBlue())
+        return radioMessage && item->m_colorIndex == 4 ? 0 : 4;   // retail: help calls 4, radio 4 or 0
     return item->m_colorIndex == 4 ? 2 : 4;
 }
 
 // The icon id of a squad leader's tag: retail's id for squads up to 6, the extra ids for 7-9.
 int squadLeaderIcon(int squadId)
 {
-    if (squadId >= kFirstExtraSquadLeaderSquad && squadId <= kLastExtraSquadLeaderSquad)
+    if (nametag_options::extraSquadIcons() && squadId >= kFirstExtraSquadLeaderSquad && squadId <= kLastExtraSquadLeaderSquad)
         return kIconExtraSquadLeaderBase + squadId - kFirstExtraSquadLeaderSquad;
     return squadId + kIconSquadLeaderBase;
 }
@@ -357,6 +360,12 @@ inline float controlPointIconHeight(world::ControlPoint* cp)
     const float top = boxTop > poleHeight ? boxTop : poleHeight;
     const float hoistMax = controlPointFlagHoistMax(cp);
     return (hoistMax > 1.0f ? top * hoistMax : top) + 1.0f;
+}
+// The height in use: the mod's (openbf2.hud.3d.flag.heightFix 1) or retail's pole height + 1 m (flt_101DDDE4).
+inline float controlPointIconHeightFor(world::ControlPoint* cp)
+{
+    return nametag_options::flagHeightFix() ? controlPointIconHeight(cp)
+                                            : controlPointFlagPoleHeight(cp) + 1.0f;
 }
 inline bool supplyVisibleOn3dMap(void* supplyTemplate)
 {
@@ -620,8 +629,11 @@ const Vec3& ObjectNametagItem::updatePosition()
             position = object->getAbsolutePosition();                   // PE +0x68
         }
         // [CHOSEN, not recovered] A control point's icon height follows the pole height and hoist limit.
-        if ((m_flags & NIF_ControlPoint) != 0)
-            m_offset.y = controlPointIconHeight(static_cast<world::ControlPoint*>(object));
+        // Read again only when nametag_options::tickFlagHeight says so (every 500 ms), not on every tick.
+        // With openbf2.hud.3d.flag.heightFix 0 it is not touched here: retail reads it once, when the tag is made.
+        if ((m_flags & NIF_ControlPoint) != 0 && nametag_options::flagHeightFix()
+            && nametag_options::flagHeightRefreshDue())
+            m_offset.y = controlPointIconHeightFor(static_cast<world::ControlPoint*>(object));
     }
 
     m_position.x = position.x + m_offset.x;
@@ -1022,7 +1034,7 @@ bool NametagManager::addTouchItem(world::ControlPoint* controlPoint)
     item->m_colorIndex = 0;
     item->m_offset.x = 0.0f;
     item->m_offset.z = 0.0f;
-    item->m_offset.y = controlPointIconHeight(controlPoint);             // retail: pole height + 1 (flt_101DDDE4)
+    item->m_offset.y = controlPointIconHeightFor(controlPoint);          // retail: pole height + 1 (flt_101DDDE4)
     item->m_flags = (item->m_flags & ~0x420u) | 0x4001Du;
     item->m_viewDistance = s_cullDistances[TTObject].y;                  // flt_10239A94
     return true;
@@ -1538,7 +1550,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                     item->m_timer = s_callIconTime;
                 item->m_flags |= 0x26808u;
                 item->m_callIcon = ICMedic;
-                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
+                item->m_flashColorIndex = playerFlashColor(item, false);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1552,7 +1564,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                     item->m_timer = s_callIconTime;
                 item->m_flags |= 0x26808u;
                 item->m_callIcon = ICAmmo;
-                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
+                item->m_flashColorIndex = playerFlashColor(item, false);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1566,7 +1578,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                     item->m_timer = s_callIconTime;
                 item->m_flags |= 0x26808u;
                 item->m_callIcon = ICRepair;
-                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
+                item->m_flashColorIndex = playerFlashColor(item, false);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1580,7 +1592,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                 item->m_flags |= 0x26808u;
                 item->m_timer = 30.0f;                                   // unconditional here
                 item->m_callIcon = ICRevive;
-                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
+                item->m_flashColorIndex = playerFlashColor(item, false);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1614,7 +1626,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
         NametagItem* const item = found->second;
         if (item->m_timer <= 0.0f)
             item->m_timer = s_callIconTime;
-        item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: != 4 ? 4 : 0
+        item->m_flashColorIndex = playerFlashColor(item, true);   // [CHOSEN] retail: != 4 ? 4 : 0
         item->m_dirty = true;
     }
 }
@@ -1876,10 +1888,11 @@ bool NametagManager::refreshPlayerItem(PlayerNametagItem* item)
             else if (player->getIsCommander())
             {
                 // [CHOSEN, not recovered] a friendly commander's tag is yellow (colour 4); retail uses
-                // the friendly blue (2).
-                if (item->m_colorIndex != 4)
+                // the friendly blue (2). openbf2.hud.3d.nametag.commanderYellow 0 keeps retail's.
+                const int commanderColor = nametag_options::commanderYellow() ? 4 : 2;
+                if (item->m_colorIndex != commanderColor)
                 {
-                    item->m_colorIndex = 4;
+                    item->m_colorIndex = commanderColor;
                     changed = true;
                 }
                 item->m_flags &= ~NIF_SquadMember;
