@@ -7,7 +7,7 @@ rem Master switches
 openbf2.sv.bipod.experimental 1
 openbf2.sv.bipod.lock 0
 openbf2.sv.bipod.sillSnap 1
-openbf2.sv.bipod.stayDeployedAfterAds -1
+openbf2.sv.bipod.stayDeployedAfterAds 1
 
 rem Position tuning (see docs/bipod-deploy.md, "Recipes")
 openbf2.sv.bipod.pivotDistanceAdd 0
