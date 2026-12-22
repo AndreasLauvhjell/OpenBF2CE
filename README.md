@@ -1,3 +1,13 @@
+## Latin-1 names and chat (delta/ce/feature/latin-1-names-chat)
+
+This branch lets chat, menu text fields and profile names use Latin-1 characters (0xA0-0xFF).
+Windows-1252 bytes 0x80-0x9F, such as the euro sign, are drawn with their glyphs.
+The server keeps player names up to 31 characters (base 27, retail 23).
+Scoreboard and list-box text measures bytes above 0x7F with the right glyph.
+Untested against retail clients with names longer than 23 characters.
+
+Tutorial: [docs/tutorials/latin1-names-chat.md](docs/tutorials/latin1-names-chat.md)
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
