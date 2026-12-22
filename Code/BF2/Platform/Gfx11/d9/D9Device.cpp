@@ -1066,34 +1066,51 @@ void Device::dumpFrameIfAsked()
     if (watch && backBuffer_ && backBuffer_->image && backBuffer_->image->texture) {
         // [TEMP] BF2_DX_BLACKWATCH=1: reads every frame back, counts near black pixels in the lower 60 % of the picture and writes
         // the frame as black-<frame>.bmp when the count jumps (black flashing ground squares hunt). Slow on purpose.
+        // A one frame flash: blocks (8x8) that are black in frame n-1 but bright in frames n-2 and n. Frame n-1 is written.
         static unsigned long long n = 0;
-        static double average = 0;
+        static std::vector<uint8_t> prevFull, small2, small1;
         ++n;
         flush();
         syncGpu();
         std::vector<uint8_t> px;
         const uint32_t w = parameters_.BackBufferWidth, h = parameters_.BackBufferHeight;
         if (n > 600 && gpu_->readTexture(backBuffer_->image->texture, 0, 0, px) && px.size() >= size_t(w) * h * 4) {
-            size_t black = 0;
-            for (uint32_t y = h * 2 / 5; y < h; y += 2)
-                for (uint32_t x = 0; x < w; x += 2) {
-                    const uint8_t* q = &px[(size_t(y) * w + x) * 4];
-                    if (q[0] < 10 && q[1] < 10 && q[2] < 10) ++black;
+            const uint32_t bw = w / 8, bh = h / 8;
+            std::vector<uint8_t> now(size_t(bw) * bh);
+            for (uint32_t by = 0; by < bh; ++by)
+                for (uint32_t bx = 0; bx < bw; ++bx) {
+                    const uint8_t* q = &px[(size_t(by * 8 + 4) * w + bx * 8 + 4) * 4];
+                    now[size_t(by) * bw + bx] = uint8_t(std::max(q[0], std::max(q[1], q[2])));
                 }
-            if (n > 700 && black > average + 1500) {
-                const char* dir = std::getenv("BF2_DX_SHOTDIR");
-                char name[512];
-                std::snprintf(name, sizeof name, "%s\\black-%llu.bmp", dir ? dir : ".", n);
-                if (FILE* f = std::fopen(name, "wb")) {
-                    const uint32_t bytes = w * h * 4;
-                    uint8_t head[54] = { 'B', 'M' };
-                    auto put = [&](int at2, uint32_t v) { std::memcpy(head + at2, &v, 4); };
-                    put(2, 54 + bytes); put(10, 54); put(14, 40); put(18, w); put(22, uint32_t(-int32_t(h))); head[26] = 1; head[28] = 32; put(34, bytes);
-                    std::fwrite(head, 1, 54, f); std::fwrite(px.data(), 1, bytes, f); std::fclose(f);
+            if (small2.size() == now.size() && small1.size() == now.size()) {
+                size_t flash = 0;
+                for (uint32_t by = bh * 2 / 5; by < bh; ++by)
+                    for (uint32_t bx = 0; bx < bw; ++bx) {
+                        const size_t k = size_t(by) * bw + bx;
+                        if (small1[k] < 10 && small2[k] > 40 && now[k] > 40) ++flash;
+                    }
+                static unsigned saved = 0;
+                if (flash >= 40 && saved < 40) {
+                    ++saved;
+                    const char* dir = std::getenv("BF2_DX_SHOTDIR");
+                    char name[512];
+                    std::snprintf(name, sizeof name, "%s\\\\black-%llu.bmp", dir ? dir : ".", n - 1);
+                    if (FILE* f = std::fopen(name, "wb")) {
+                        const uint32_t bytes = w * h * 4;
+                        uint8_t head[54] = { 'B', 'M' };
+                        auto put = [&](int at2, uint32_t v) { std::memcpy(head + at2, &v, 4); };
+                        put(2, 54 + bytes); put(10, 54); put(14, 40); put(18, w); put(22, uint32_t(-int32_t(h))); head[26] = 1; head[28] = 32; put(34, bytes);
+                        std::fwrite(head, 1, 54, f); std::fwrite(prevFull.data(), 1, bytes, f); std::fclose(f);
+                    }
+                    log("blackwatch: one frame black flash in frame %llu, %zu blocks of 8x8 (%zu draws, lines follow)", n - 1, flash, diagDraws(1).size());
+                    if (flash >= 150) for (const std::string& line : diagDraws(1)) std::fprintf(stderr, "[blackwatch draw %llu] %s\n", n - 1, line.c_str());
                 }
-                log("blackwatch frame %llu: %zu near black samples (average %.0f)", n, black, average);
             }
-            average = average < 1 ? double(black) : average * 0.98 + double(black) * 0.02;
+            diagDraws(1).swap(diagDraws(0));
+            diagDraws(0).clear();
+            small2.swap(small1);
+            small1 = now;
+            prevFull.swap(px);
         }
     }
     static const char* const at = std::getenv("BF2_DX_SHOTAT");

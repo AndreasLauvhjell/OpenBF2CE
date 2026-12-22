@@ -41,6 +41,9 @@ struct PerfStats {
     unsigned long long lastWall = 0;
 };
 PerfStats& perfStats();
+// [TEMP] BF2_DX_BLACKWATCH: one line per draw of the frame being built (slot 0) and of the one before (slot 1)
+std::vector<std::string>& diagDraws(int slot);
+bool diagEnabled();
 unsigned long long perfNow();
 void stub(const char* method); // logs a missing method once
 // Called by the offline test to fail on any missing method.

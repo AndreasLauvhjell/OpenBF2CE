@@ -392,6 +392,18 @@ bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
     return out;
 }
 
+std::vector<std::string>& diagDraws(int slot)
+{
+    static std::vector<std::string> v[2];
+    return v[slot];
+}
+
+bool diagEnabled()
+{
+    static const bool on = std::getenv("BF2_DX_BLACKWATCH") != nullptr;
+    return on;
+}
+
 PerfStats& perfStats()
 {
     static PerfStats stats;
@@ -732,6 +744,26 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     }
     for (uint32_t i = 0; i < 4; ++i)
         if (state.textures[kVertexStage0 + i]) bind(bf2rhi::Stage::Vertex, i, kVertexStage0 + i);
+    if (diagEnabled()) {   // [TEMP] what this draw binds: shaders, textures (null = black), constant blocks, vertex buffer cache state
+        std::string line;
+        char b[160];
+        std::snprintf(b, sizeof b, "draw %u vs %p ps %p", unsigned(diagDraws(0).size()), static_cast<void*>(vs), static_cast<void*>(ps));
+        line += b;
+        for (const auto& s : linked->slots) {
+            BaseTexture* t = fromInterface(state.textures[s.first]);
+            const bool ok = t && t->image->texture;
+            std::snprintf(b, sizeof b, " t%u=%s", unsigned(s.first), ok ? "ok" : (t ? "NOGPU" : "NULL"));
+            line += b;
+        }
+        auto zeros = [](const uint8_t* p, size_t n) { size_t z = 0; for (size_t i = 0; i + 3 < n; i += 4) { float f; std::memcpy(&f, p + i, 4); if (f == 0.0f) ++z; } return z; };
+        const uint8_t* vc = vs->effectConstants ? vs->constants.data() : reinterpret_cast<const uint8_t*>(state.vertexF);
+        const size_t vn = vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF);
+        const uint8_t* pc = linked->usesDeviceRegisters ? reinterpret_cast<const uint8_t*>(state.pixelF) : (ps->effectConstants ? ps->constants.data() : reinterpret_cast<const uint8_t*>(state.pixelF));
+        const size_t pn = linked->usesDeviceRegisters ? 8 * 16 : (ps->effectConstants ? ps->constants.size() : std::min<size_t>(linked->constantSize, sizeof state.pixelF));
+        std::snprintf(b, sizeof b, " vsConst %zu floats %zu zero, psConst %zu floats %zu zero%s", vn / 4, zeros(vc, vn), pn / 4, zeros(pc, pn), vs->effectConstants ? " (effect)" : "");
+        line += b;
+        diagDraws(0).push_back(line);
+    }
     return true;
 }
 
@@ -799,6 +831,8 @@ void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<u
 bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift)
 {
     D9_DEVICE_LOCK();
+    static const bool noRanged = std::getenv("BF2_DX_B_NORANGED") != nullptr; // [TEMP bisect] ranged dynamic stream path off
+    if (noRanged) return false;
     bool any = false;
     for (uint32_t i = 0; i < kStreams; ++i) any = any || (state.streams[i] && !converted_[i].empty());
     if (!any || !vertexCount) return false;
@@ -856,7 +890,8 @@ void Device::bindVertexStream(uint32_t i)
         key += ';' + std::to_string(c.source) + ',' + std::to_string(c.target) + ',' + std::to_string(c.type);
     BufferData::Converted& slot = data.converted[key];
     const uint32_t target = convertedStride_[i];
-    if (!slot.buffer || slot.generation != data.generation) {
+    static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
+    if (!slot.buffer || slot.generation != data.generation || noConvCache) {
         {   // [TEMP dx conv] RETIRE-WHEN RW-undergrowth-dx11
             static unsigned n = 0, total = 0;
             ++total;

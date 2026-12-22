@@ -670,7 +670,8 @@ void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uin
     const bool vertex = stage == Stage::Vertex;
     D3D11_MAPPED_SUBRESOURCE map;
     // a shader sees at most 4096 constants of 16 bytes
-    if (ringBuffer_ && size <= 65536) {
+    static const bool cbFresh = std::getenv("BF2_DX_B_CBFRESH") != nullptr; // [TEMP bisect] one renamed (DISCARD) buffer per slot and stage, no ring
+    if (ringBuffer_ && size <= 65536 && !cbFresh) {
         uint32_t offset = 0;
         if (!ring_.allocate(size, offset)) {
             ring_.reset();
