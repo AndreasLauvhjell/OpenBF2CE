@@ -35,72 +35,16 @@
 #undef defaultTechnique
 #undef waterVertexShader
 
-vec4 OpenBF2WaveA[4];    // dirX, dirZ, k (rad/m), phi: phase - omega*t reduced to -pi..pi on the CPU (double)
-vec4 OpenBF2WaveU[4];    // amplitude (m), horizontal displacement (m), NOT multiplied by any fade
-vec4 OpenBF2Fade;        // x camera fade (smoothed), y open-water share at the camera, z 1 / shoreDepth (1/m)
+// Wave vertex code (constants OpenBF2WaveA/U/Fade, OPENBF2_WAVE, the per-vertex shore fade, openbf2WaterVertexShader)
+// lives in the shared include; the DX12 water look uses the same file. Install it next to this file.
+#define OPENBF2_WAVES_XPACK 1
+#include "mods/xpack/shaders/openbf2_waterwaves.fxh"
 
-#define OPENBF2_WAVE(I) \
-{ \
-	vec4 wa = OpenBF2WaveA[I]; \
-	vec4 wb = OpenBF2WaveU[I]; \
-	scalar th = wa.z * dot(wa.xy, p) + wa.w; \
-	scalar s, c; \
-	sincos(th, s, c); \
-	disp.xz += wa.xy * (wb.y * vf * c); \
-	disp.y += wb.x * vf * s; \
-}
-
-#ifdef XPACK__WATER_ON
-VS_OUTPUT_WATER openbf2WaterVertexShader
-(
-vec4 Pos0 : POSITION0,
-vec4 Pos1 : POSITION1
-)
-#else
-VS_OUTPUT_WATER openbf2WaterVertexShader
-(
-vec4 inPos : POSITION0,
-vec2 lmtex : TEXCOORD1
-)
-#endif
-{
-#ifdef XPACK__WATER_ON
-	VS_OUTPUT_WATER Out = OpenBF2_ShippedWaterVS(Pos0, Pos1);
-	// the same depth the shipped shader reads from the vertex (metres of water over the terrain)
-	scalar depth = WaterHeight - Pos1.x * NormalUnpack.x;
-	scalar vf = smoothstep(0, 1, depth * OpenBF2Fade.z) * OpenBF2Fade.y;
-#else
-	VS_OUTPUT_WATER Out = OpenBF2_ShippedWaterVS(inPos, lmtex);
-	scalar vf = OpenBF2Fade.x;
-#endif
-
-	// world position from the shipped outputs (the shipped shader forces CameraToWater to 1, so the eye vector
-	// is not flipped)
-	vec3 wp = WorldSpaceCamPos - Out.ToEyeW.xyz * Out.ToEyeW.w;
-	vec2 p = wp.xz;
-	vec3 disp = vec3(0, 0, 0);
-	OPENBF2_WAVE(0)
-	OPENBF2_WAVE(1)
-	OPENBF2_WAVE(2)
-	OPENBF2_WAVE(3)
-	wp += disp;
-
-	vec4 wPos = vec4(wp, 1);
-	Out.Pos = mul(wPos, ViewProjection);
-	vec3 toEye = WorldSpaceCamPos - wp;
-	Out.ToEyeW.xyz = normalize(toEye);
-	Out.ToEyeW.w = length(toEye);
-	vec3 tex;
-	tex.xy = (wp.xz / vec2(29.13, 31.81));
-	tex.xy += (WaterScroll.xy * WaterCycleTime);
-	tex.z = WaterCycleTime*10 + (tex.x*0.7 + tex.y*1.13);
-	Out.Tex = tex;
-#ifdef USE_SHADOWS
-	Out.TexShadow = calcShadowProjection(wPos);
-#endif
-	Out.FogValue.w = calcFog(Out.ToEyeW.w);
-	return Out;
-}
+// ---- Public interface (read by the DX12 water look, keep names and meaning) ----------------------------------
+//   depthHint  the scalar `depth` in openbf2WaterVertexShader (XPACK__WATER_ON form): metres of water over the
+//              terrain, WaterHeight - Pos1.x * NormalUnpack.x, from the POSITION1 vertex input
+// This file has no pixel shader of its own; the shipped Water() pixel shader (its TN, lookup, lightmap, shadFac,
+// envcol, specular) is unchanged. Our foam term and phases do not exist in this form.
 
 technique defaultTechnique
 {

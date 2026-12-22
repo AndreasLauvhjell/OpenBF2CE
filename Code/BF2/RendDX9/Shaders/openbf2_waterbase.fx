@@ -37,86 +37,27 @@
 #undef defaultShader
 
 // ---- constants set by the game by name (not listed in the parameter blocks) ------------------------------
-vec4 OpenBF2WaveA[4];    // dirX, dirZ, k (rad/m), phi: phase - omega*t reduced to -pi..pi on the CPU (double)
-vec4 OpenBF2WaveB[4];    // amplitude (m), horizontal displacement (m); both already multiplied by the fade
 vec4 OpenBF2PsCtl;       // x normal strength of the wave slope, y foam threshold (Jacobian), z foam gain, w 0
 vec4 OpenBF2Phase;       // x phase 0..1 of the flow cycle, y cycle counter, zw uv displacement over one cycle
 vec4 OpenBF2FoamColor;   // rgb foam colour
 
-struct OPENBF2_VS_OUT
-{
-	vec4 Pos		: POSITION;
-	scalar Fog		: FOG;
-	vec3 Tex		: TEXCOORD0;
-#ifndef NO_LIGHTMAP
-	vec2 lmtex		: TEXCOORD1;
-#endif
-	vec3 Position	: TEXCOORD2;
-#ifdef USE_SHADOWS
-	vec4 TexShadow	: TEXCOORD3;
-#endif
-	vec3 Wave		: TEXCOORD4;	// slope x, slope z, Jacobian of the horizontal displacement
-};
+// Wave vertex code (constants OpenBF2WaveA/B, the OPENBF2_VS_OUT interpolants with the Wave slope/Jacobian,
+// OPENBF2_WAVE, openbf2WaterVertexShader) lives in the shared include; the DX12 water look uses the same file.
+#define OPENBF2_WAVES_VANILLA 1
+#include "shaders/openbf2_waterwaves.fxh"
 
-// One wave: displacement, slope and compression sums. th is reduced by the compiler's sincos expansion.
-#define OPENBF2_WAVE(I) \
-{ \
-	vec4 wa = OpenBF2WaveA[I]; \
-	vec4 wb = OpenBF2WaveB[I]; \
-	scalar th = wa.z * dot(wa.xy, p) + wa.w; \
-	scalar s, c; \
-	sincos(th, s, c); \
-	disp.xz += wa.xy * (wb.y * c); \
-	disp.y += wb.x * s; \
-	slope -= wa.xy * (wa.z * wb.x * c); \
-	scalar hk = wb.y * wa.z * s; \
-	jxx += hk * wa.x * wa.x; \
-	jzz += hk * wa.y * wa.y; \
-	jxz += hk * wa.x * wa.y; \
-}
-
-OPENBF2_VS_OUT openbf2WaterVertexShader
-(
-vec4 inPos	: POSITION0,
-vec2 lmtex	: TEXCOORD1
-)
-{
-	OPENBF2_VS_OUT Out;
-
-	vec4 wPos = mul(inPos, World);
-
-	vec2 p = wPos.xz;
-	vec3 disp = vec3(0, 0, 0);
-	vec2 slope = vec2(0, 0);
-	scalar jxx = 0, jzz = 0, jxz = 0;
-	OPENBF2_WAVE(0)
-	OPENBF2_WAVE(1)
-	OPENBF2_WAVE(2)
-	OPENBF2_WAVE(3)
-	wPos.xyz += disp;
-
-	scalar ny = max(1 - jxx - jzz, 0.2);
-	Out.Wave.xy = slope / ny;
-	Out.Wave.z = (1 - jxx) * (1 - jzz) - jxz * jxz;
-
-	Out.Pos = mul(wPos, ViewProjection);
-	Out.Position = wPos;
-
-	vec3 tex;
-	tex.xy = (wPos.xz / vec2(29.13, 31.81));
-	tex.xy += (WaterScroll.xy * WaterCycleTime);
-	tex.z = WaterCycleTime*10 + (tex.x*0.7 + tex.y*1.13);
-	Out.Tex = tex;
-
-#ifndef NO_LIGHTMAP
-	Out.lmtex.xy = lmtex.xy * LightMapOffset.xy + LightMapOffset.zw;
-#endif
-	Out.Fog = calcFog(Out.Pos.w);
-#ifdef USE_SHADOWS
-	Out.TexShadow = calcShadowProjection(wPos);
-#endif
-	return Out;
-}
+// ---- Public interface of the pixel shader (read by the DX12 water look, keep names and meaning) -------------
+//   TN         normal after TN.xz += Wave.xy * OpenBF2PsCtl.x and, with OPENBF2_WATER_PHASES, the two-phase blend
+//              (the flow blend); the wave slope is in VsData.Wave.xy, the Jacobian in VsData.Wave.z
+//   lookup     -(WorldSpaceCamPos - VsData.Position), the view ray used for reflect()
+//   lightmap   baked lightmap sample (r = alpha mask, g = baked sun shadow) or PointColor with NO_LIGHTMAP
+//   shadFac    lightmap.g times the dynamic sun shadow factor
+//   foam       saturate((OpenBF2PsCtl.y - VsData.Wave.z) * OpenBF2PsCtl.z), only with OPENBF2_WATER_FOAM; the
+//              foam mask. Skipped when openbf2.gfx.pimped.water is 1 (the engine then does not define
+//              OPENBF2_WATER_FOAM and the pimped file's coastal foam replaces it)
+//   envcol     texCUBE(CubeMapSampler, reflection), reflection = reflect(lookup, TN)
+//   specular   pow(saturate(dot(-Lights[0].dir, normalize(reflection))), SpecularPower) * SpecularColor.a
+//              (USE_SPECULAR only)
 
 vec4 openbf2Water
 (
