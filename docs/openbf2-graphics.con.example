@@ -1,0 +1,36 @@
+rem Copy to mods/<mod>/settings/openbf2-graphics.con
+rem Master switch. 0 = everything below counts as 1 (vanilla). Default 0.
+openbf2.gfx.enabled 1
+rem Anisotropic filtering. 0 = retail limits (2/4), 1-16 = one limit for terrain, road, static and bundled meshes. Default 0.
+openbf2.gfx.anisotropy 16
+rem LOD switch distance, all meshes (detail only, not visibility). 1 = vanilla, 2 = twice as far. Default 1.
+openbf2.gfx.lodMult 2
+rem Extra factor per class: static objects, vehicles (bundled meshes), soldiers (skinned meshes). Default 1.
+openbf2.gfx.lodMultStatic 1
+openbf2.gfx.lodMultVehicle 2
+openbf2.gfx.lodMultSoldier 2
+rem Object cull distance. 1 = vanilla. Distances beyond the far plane (map view distance * slider) have no effect. Default 1.
+openbf2.gfx.cullMult 1.5
+rem Minimum cull distance (small objects, clutter). Same far plane limit. Default 1.
+openbf2.gfx.clutterMult 1.5
+rem Extra factor for player-controlled objects (vehicles). Far plane limit applies. Default 1.
+openbf2.gfx.pcoCullMult 1
+rem Terrain LOD switch distance. Default 1.
+openbf2.gfx.terrainLodMult 2
+rem Grass draw radius. Pool is sized at level load for max(grassMult, grassMaxMult). Default 1.
+openbf2.gfx.grassMult 1.5
+openbf2.gfx.grassMaxMult 2
+rem Overgrowth near / full-model reach. Outer limit is the map's value. Default 1.
+openbf2.gfx.overgrowthMult 1.5
+
+rem ---- Related settings owned by OTHER branches (not part of this feature) ----
+rem They only work when that branch is in the build. Without it the console says the command is unknown.
+rem Vehicle physics distance (branch ce/improvement/vehicle-physics-distance, commit e013f2c6).
+rem 1 = vanilla, 0 = off, steps 0.5 / 2 / 4 / 10. Costs CPU: 25 m ~118 fps, 50 m ~109 fps, unlimited ~62 fps
+rem (measured before multithreading).
+rem openbf2.physics.vehicleDistanceScale 1
+rem Dynamic shadows (branch experimental/ce/feature/dynamic-shadow-improvements).
+rem distance 5-300 m, default 40. mapSize and softness: see that branch.
+rem openbf2.shadows.distance 40
+rem openbf2.shadows.mapSize
+rem openbf2.shadows.softness
