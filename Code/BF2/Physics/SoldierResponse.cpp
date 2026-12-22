@@ -231,11 +231,39 @@ bool checkRayEntersSphere(Vec3* outPosition, Vec3* outNormal,
 }
 
 #if !DEDICATED
+// [CHOSEN, not recovered] A tracer is a second projectile made from the round's template that flies
+// the same tick segment as its round, so retail asks for the fly-by sound twice for one bullet. A
+// segment whose end points lie within kSameSegment of a segment that already started a fly-by sound for
+// the same soldier starts none again. See docs/retail-fixes.md, "A tracer plays no second fly-by sound".
+bool repeatsRecentFlyBy(const Soldier* soldier, const Vec3& start, const Vec3& end)
+{
+    const float kSameSegment = 0.05f;   // metres, [CHOSEN]
+    struct Played { const Soldier* soldier; Vec3 start; Vec3 end; };
+    static Played recent[16];
+    static unsigned int next = 0;
+    for (unsigned int i = 0; i < 16u; ++i)
+    {
+        const Played& old = recent[i];
+        if (old.soldier != soldier)
+            continue;
+        const float sx = old.start.x - start.x, sy = old.start.y - start.y, sz = old.start.z - start.z;
+        const float ex = old.end.x - end.x, ey = old.end.y - end.y, ez = old.end.z - end.z;
+        if (sx * sx + sy * sy + sz * sz <= kSameSegment * kSameSegment
+            && ex * ex + ey * ey + ez * ez <= kSameSegment * kSameSegment)
+            return true;
+    }
+    recent[next].soldier = soldier;
+    recent[next].start = start;
+    recent[next].end = end;
+    next = (next + 1u) % 16u;
+    return false;
+}
+
 // [CHOSEN, not recovered] Fly-by settings: decides the fly-by sound of the local first-person
 // soldier (radius from the server, centre from openbf2.flyBy.fromHead). `retail` is the answer of the
 // unchanged retail sphere around `origin`, and `at` / `normal` hold its entry data; with other
 // settings they are replaced. Every other soldier keeps the retail answer (retail plays no sound for
-// them). The caller's hit test never sees these values.
+// them). The caller's hit test never sees these values. The same segment never asks twice.
 bool clientFlyBy(Soldier* soldier, const Vec3& start, const Vec3& end,
                  const Vec3& origin, bool retail, Vec3& at, Vec3& normal)
 {
@@ -260,7 +288,7 @@ bool clientFlyBy(Soldier* soldier, const Vec3& start, const Vec3& end,
             && checkRayEntersSphere(&at, &normal, start, end, center,
                                     static_cast<float>(settings.radius));
     }
-    return enters;
+    return enters && !(local && repeatsRecentFlyBy(soldier, start, end));
 }
 #endif
 

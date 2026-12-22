@@ -1847,3 +1847,19 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A tracer plays no second fly-by sound
+
+- **Retail:** `SoldierResponsePhysics::checkSoldierVsPoint` calls the soldier's `bulletFlyBy` for every
+  projectile whose tick segment enters the fly-by sphere (`BF2.exe` `0x6ED830`; `bf2_w32ded.exe`
+  `0x6A2050`; Linux ia-32 `0x08379AF0`). No tracer test precedes the call. A tracer is a second projectile
+  made from the round's template (`FireComp`), so a round with a tracer can start the fly-by sound twice.
+  [INFERRED] from the code; measured in OpenBF2 logs on a tree where tracer and round flew equal segments,
+  not on retail.
+- **OpenBF2:** A segment whose end points are within 5 cm of a segment that already started a fly-by sound
+  for the local soldier starts none again (the last 16 segments are remembered). Round and tracer fly the
+  same segment, so only one sound plays. The hit test is unchanged. [UNRESOLVED] whether a tracer and its
+  round stay within 5 cm of each other on every weapon in this tree; a tracer that drifts further still
+  plays its own sound.
+- **Applies to:** Client; all platforms. Sound only.
+- **Source:** `Code/BF2/Physics/SoldierResponse.cpp`
