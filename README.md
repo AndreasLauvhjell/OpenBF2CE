@@ -1,3 +1,13 @@
+## Bot sight: body parts, smoke and leaves (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bots see a soldier through one sense point and nothing blocks their sight except the world ray, so smoke grenades and foliage do nothing against them. Here a bot tests head, chest and thigh of a target (and tries the vanilla point first), aims at the part it sees, loses targets behind smoke clouds from hand smoke and vehicle smoke rounds, and cannot see through thick see-through leaf materials unless the target is close or has just attacked it. It is server-only AI and changes no protocol, but it is not retail behaviour and all three parts are on by default, so each has a switch to return to vanilla. The values are [CHOSEN, not recovered]. The branch was not compiled and is untested in game on this base.
+
+### How to use it
+
+On the dedicated server the three parts are `openbf2.sv.ai.sight.multiPoint`, `openbf2.sv.ai.sight.smoke` and `openbf2.sv.ai.sight.foliage` (1 = on, the default; 0 = vanilla). Tuning switches: `openbf2.sv.ai.sight.smokeRadius`, `smokeGrowTime`, `smokeGrenadeTime`, `smokeVehicleTime`, `smokeBlockLength`, `smokeInsideRange`, `foliageDepth`, `foliageRevealRange` and `foliageRevealTime`. Requires: nothing. Overlaps with other bot branches: `BAPWrapperAiming.cpp` with bot-grenade-tk and bot-sniper, `BotSenses.cpp` with bot-mines, and `syntaxcheck.cmd` with all other bot branches. The full guide is [docs/bot-sight-tutorial.md](docs/bot-sight-tutorial.md).
+
+---
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

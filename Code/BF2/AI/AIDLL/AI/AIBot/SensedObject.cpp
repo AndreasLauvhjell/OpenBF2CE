@@ -38,6 +38,7 @@ SensedObject::SensedObject(unsigned int handle, bool seen, bool sided)
     m_lastPositionTime = 0.0f;
     m_flags = flags;
     m_hasContact = false;
+    m_sightPart = 0;   // [CHOSEN, not recovered] personal mod, bot sight multi-point
 }
 
 // ELF 0x1A2980 (D1; D2 0x1A2990): `push ebp; mov ebp,esp; pop ebp; ret`.

@@ -49,6 +49,11 @@
 #include "../../../Physics/Material.h"
 #include "../../../Scene/Object/ObjectPredicator.h"
 #include <cfloat>
+#include <cctype>                                                      // [CHOSEN] bot sight: leaf material names
+#include <string>
+#include <utility>
+#include <vector>
+#include "../../../Core/BotSmokeVolumes.h"                             // [CHOSEN] bot sight: smoke clouds
 
 namespace dice {
 namespace hfe {
@@ -267,6 +272,66 @@ public:
     /* +0x0C */ world::IObject* m_object;          // left unset until predicate takes an object
     /* +0x10 */ float m_nearestSeeThroughSq;
     /* +0x14 */ Vec3 m_from;
+};
+
+// [CHOSEN, not recovered] Personal mod (bot sight foliage, Core/BotSightSettings.h): a leaf
+// material is see-through, not barbed wire, and its name names no wire or invisible surface
+// (vanilla: Bushes_leaves; Chicken_Wire_Thin, Barbed_Wire and XpackInvisible_material stay clear).
+// The answer is cached per surface id with the material pointer it was made for.
+bool isFoliageSurface(int surface)
+{
+    static std::vector<std::pair<const world::Material*, signed char> > cache;
+    if (surface < 0)
+        return false;
+    world::Material* const material = static_cast<world::MaterialManager*>(world::materialManager)
+        ->getMaterialPtr(static_cast<unsigned int>(surface));
+    if (!material)
+        return false;
+    const std::size_t index = static_cast<std::size_t>(surface);
+    if (index < cache.size() && cache[index].first == material && cache[index].second >= 0)
+        return cache[index].second != 0;
+    bool foliage = false;
+    if (material->getIsSeeThrough() && !material->getIsBarbwire())
+    {
+        std::string name = material->getName();
+        for (std::string::iterator it = name.begin(); it != name.end(); ++it)
+            *it = static_cast<char>(std::tolower(static_cast<unsigned char>(*it)));
+        foliage = name.find("wire") == std::string::npos && name.find("invisible") == std::string::npos;
+    }
+    if (index >= cache.size())
+        cache.resize(index + 1, std::make_pair(static_cast<const world::Material*>(0), static_cast<signed char>(-1)));
+    cache[index] = std::make_pair(static_cast<const world::Material*>(material), static_cast<signed char>(foliage ? 1 : 0));
+    return foliage;
+}
+
+// [CHOSEN, not recovered] Personal mod: the leaf line test's filter. Every object except those in
+// `ignore` is considered; only leaf surfaces stop the line, everything else is passed through, so
+// the first hit is the first leaf surface on the line.
+class FoliageStopPredicate : public world::ObjectPredicator
+{
+public:
+    explicit FoliageStopPredicate(const std::vector<IAIObject*>& ignore)
+        : m_ignore(&ignore)
+    {
+    }
+
+    virtual bool predicate(world::IObject* object)
+    {
+        IAIObject* const aiObject = getIAIObject(object);
+        if (aiObject)
+        {
+            for (std::vector<IAIObject*>::const_iterator it = m_ignore->begin(); it != m_ignore->end(); ++it)
+                if (aiObject == *it)
+                    return false;
+        }
+        return true;
+    }
+    virtual unsigned int getFlags() const { return 0x1000000; }
+    virtual bool performCulling(world::IObject*) { return true; }
+    virtual bool predicateSurface(int surface) { return isFoliageSurface(surface); }
+
+private:
+    const std::vector<IAIObject*>* m_ignore;
 };
 
 // bf2 0x840B280 (vtable 0x88D75C8): the sphere pass's filter. Objects without an AI object pass;
@@ -1575,6 +1640,74 @@ bool BFObjectEnvironment::hasOnlyInfantryCollMesh(world::IObject* object) const
     if (!collision || object->hasCollisionLod(1) || !object->hasCollisionLod(2))
         return false;
     return !collision->sameInstance(0, 2, 0, 3);
+}
+
+// [CHOSEN, not recovered] Personal mod: appended slot. The engine's bot sight settings
+// (openbf2.sv.ai.sight.*).
+void BFObjectEnvironment::getBotSightSettings(botsight::Settings& out) const
+{
+    out = botsight::hostSettings();
+}
+
+// [CHOSEN, not recovered] Personal mod: appended slot. Smoke (Core/BotSmokeVolumes.h) and leaf
+// occlusion of one sight line. Smoke: the metres of cloud on the line, blocked above
+// smokeBlockLength, or from inside a cloud beyond smokeInsideRange. Leaves: a second object line
+// test whose filter stops only on leaf surfaces; the answer is how far `to` lies behind the first
+// one. Terrain is not tested (the caller's ordinary sight ray already did).
+void BFObjectEnvironment::testBotSightOcclusion(const Vec3& from, const Vec3& to,
+                                                const std::vector<IAIObject*>& ignore,
+                                                botsight::Occlusion& out)
+{
+    out.smokeBlocked = false;
+    out.eyeInSmoke = false;
+    out.smokeLength = 0.0f;
+    out.smokeClouds = 0;
+    out.foliageHit = false;
+    out.foliageDepth = 0.0f;
+
+    const botsight::Settings& settings = botsight::hostSettings();
+    const float dx = to.x - from.x;
+    const float dy = to.y - from.y;
+    const float dz = to.z - from.z;
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+
+    if (settings.smoke && !botsmoke::clouds().empty())
+    {
+        const float a[3] = { from.x, from.y, from.z };
+        const float b[3] = { to.x, to.y, to.z };
+        botsmoke::chord(a, b, settings, out.smokeLength, out.eyeInSmoke, out.smokeClouds);
+        out.smokeBlocked = out.smokeLength > settings.smokeBlockLength
+                        || (out.eyeInSmoke && distance > settings.smokeInsideRange);
+    }
+
+    if (settings.foliage && distance > 0.01f)
+    {
+        FoliageStopPredicate leaves(ignore);
+        Vec3 hitPoint;
+        hitPoint.x = 0.0f;
+        hitPoint.y = 0.0f;
+        hitPoint.z = 0.0f;
+        Vec3 hitNormal = hitPoint;
+        Vec3 direction;
+        direction.x = dx;
+        direction.y = dy;
+        direction.z = dz;
+        world::IObject* hitObject = 0;
+        int hitPart = 0;
+        if (world::objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart, from,
+                                                direction, &leaves, true, false, false, true, 0))
+        {
+            const float hx = hitPoint.x - from.x;
+            const float hy = hitPoint.y - from.y;
+            const float hz = hitPoint.z - from.z;
+            const float toLeaf = std::sqrt(hx * hx + hy * hy + hz * hz);
+            if (toLeaf < distance)
+            {
+                out.foliageHit = true;
+                out.foliageDepth = distance - toLeaf;
+            }
+        }
+    }
 }
 
 } // namespace ai

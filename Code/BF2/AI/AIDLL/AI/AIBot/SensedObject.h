@@ -60,6 +60,10 @@ public:
     /* +0x54 */ double m_lastSeenTime;        // ctor 0
     /* +0x5C */ double m_lastPositionTime;    // ctor 0; when +0x1C was written
     /* +0x64 */ bool   m_hasContact;          // Information::addContact was called for this record
+    // [CHOSEN, not recovered] Personal mod (bot sight multi-point, Core/BotSightSettings.h): the body
+    // part the last multi-point sight test found visible (botsight::Part; 0 = retail sense point).
+    // Fits the padding after +0x64; the record stays 0x68 bytes and is private to the AI DLL.
+    /* +0x65 */ unsigned char m_sightPart;
 };
 
 } // namespace ai

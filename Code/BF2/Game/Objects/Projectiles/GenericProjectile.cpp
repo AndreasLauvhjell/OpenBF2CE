@@ -56,6 +56,13 @@
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Fx/FxTrace.h"                  // [TEMP] BF2_TRACE_FX - detonate's three trace lines
+#include "../../../Core/BotSmokeVolumes.h"  // [CHOSEN, not recovered] bot sight smoke clouds
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <map>
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -65,6 +72,78 @@ namespace world {
 extern IBase* materialManager;      // ds:0x8AD2820, defined in Core/Globals.cpp
 
 namespace {
+
+// [CHOSEN, not recovered] Personal mod (Core/BotSmokeVolumes.h): how a projectile template makes
+// smoke for the bot sight model. Cached per template, so the name tests run once per template.
+enum BotSmokeKind
+{
+    BotSmokeNone = 0,
+    BotSmokeOnDetonation = 1,    // detonation end effect is a smoke effect (hand smoke)
+    BotSmokeCarried = 2          // the round itself is the smoke source (vehicle smoke)
+};
+
+bool nameHasSmoke(const std::string& name)
+{
+    std::string lower(name);
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower.find("smoke") != std::string::npos;
+}
+
+int botSmokeKind(const IObjectTemplate* objectTemplate, IProjectileDetonationComp* detonation)
+{
+    static std::map<const IObjectTemplate*, int> cache;
+    const std::map<const IObjectTemplate*, int>::const_iterator found = cache.find(objectTemplate);
+    if (found != cache.end())
+        return found->second;
+    int kind = BotSmokeNone;
+    IObjectTemplate* const endEffect = detonation ? detonation->getEndEffect() : 0;
+    if (endEffect && nameHasSmoke(endEffect->getName()))
+        kind = BotSmokeOnDetonation;
+    else if (nameHasSmoke(objectTemplate->getName()))
+        kind = BotSmokeCarried;
+    cache[objectTemplate] = kind;
+    return kind;
+}
+
+// [CHOSEN, not recovered] Vehicle smoke rounds (BotSmokeCarried) whose fixed cloud is already
+// registered (by detonate or a destroy message), so a later destroy message does not add a second
+// one. Entries older than 30 s are dropped, so a reused address (pooled allocator) starts fresh;
+// a vehicle smoke round lives 20 s.
+std::vector<std::pair<const void*, double> >& botSmokeLanded()
+{
+    static std::vector<std::pair<const void*, double> > landed;
+    const double now = botsmoke::now();
+    for (std::size_t i = 0; i < landed.size();)
+    {
+        if (now - landed[i].second > 30.0)
+        {
+            landed[i] = landed.back();
+            landed.pop_back();
+        }
+        else
+        {
+            ++i;
+        }
+    }
+    return landed;
+}
+
+void markBotSmokeLanded(const void* key)
+{
+    botSmokeLanded().push_back(std::make_pair(key, botsmoke::now()));
+}
+
+// True when `key` already has its cloud; otherwise marks it and returns false.
+bool takeBotSmokeLanded(const void* key)
+{
+    std::vector<std::pair<const void*, double> >& landed = botSmokeLanded();
+    for (std::size_t i = 0; i < landed.size(); ++i)
+        if (landed[i].first == key)
+            return true;
+    markBotSmokeLanded(key);
+    return false;
+}
 
 float unitRandom(Random& random)
 {
@@ -706,6 +785,16 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
             }
         }
         (void)seekTickOffset;
+
+        // [CHOSEN, not recovered] Personal mod: a vehicle smoke round carries its cloud for the
+        // bot sight model (Core/BotSmokeVolumes.h). Server only; no effect on the simulation.
+        if (gameLogic->isServer() && botsight::hostSettings().smoke
+            && botSmokeKind(m_template, m_detonationComp) == BotSmokeCarried)
+        {
+            const Vec3& here = getAbsolutePosition();
+            botsmoke::touchMoving(this, here.x, here.y, here.z,
+                                  botsight::hostSettings().smokeVehicleTime);
+        }
     }
 
     if (m_localPredict && m_collisionComp)
@@ -972,6 +1061,15 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
         return;
 
     case 32:
+        // [CHOSEN, not recovered] Personal mod: a vehicle smoke round that ends without detonating
+        // (time to live) leaves its cloud where it is. Once per round: detonate marks the landed ones.
+        if (gameLogic->isServer() && botsight::hostSettings().smoke
+            && botSmokeKind(m_template, m_detonationComp) == BotSmokeCarried
+            && !takeBotSmokeLanded(this))
+        {
+            const Vec3& here = getAbsolutePosition();
+            botsmoke::addFixed(here.x, here.y, here.z, botsight::hostSettings().smokeVehicleTime);
+        }
         if (!m_byte1FC)
         {
             // Clients hide networked rounds; ghost removal owns their destruction.
@@ -1154,6 +1252,23 @@ void GenericProjectile::detonate(bool forced)
         else if (m_tick1C8 != -1000)
         {
             setAbsolutePosition(m_vec1D8);
+        }
+
+        // [CHOSEN, not recovered] Personal mod: hand smoke pops a fixed cloud for the bot sight
+        // model (Core/BotSmokeVolumes.h). Server only; no effect on the simulation.
+        if (gameLogic->isServer() && botsight::hostSettings().smoke
+            && botSmokeKind(m_template, m_detonationComp) == BotSmokeOnDetonation)
+        {
+            botsmoke::addFixed(position.x, position.y, position.z,
+                               botsight::hostSettings().smokeGrenadeTime);
+        }
+        // [CHOSEN, not recovered] A vehicle smoke round leaves its cloud where it detonates.
+        else if (gameLogic->isServer() && botsight::hostSettings().smoke
+                 && botSmokeKind(m_template, m_detonationComp) == BotSmokeCarried)
+        {
+            botsmoke::addFixed(position.x, position.y, position.z,
+                               botsight::hostSettings().smokeVehicleTime);
+            markBotSmokeLanded(this);
         }
 
         if (m_detonationComp)

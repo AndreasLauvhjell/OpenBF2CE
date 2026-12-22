@@ -161,6 +161,137 @@ SensedObject* BotSenses::getSensedObjectFromHandle(unsigned int handle) const
 
 namespace {
 
+// [CHOSEN, not recovered] Personal mod: bot sight (Core/BotSightSettings.h, settings from the engine
+// through IAIObjectEnvironment::getBotSightSettings). Retail tests a soldier at one point only: an
+// active bot at its centre, anyone else at the camera (head). With multiPoint a soldier is tested
+// at head, chest and thigh in that order and the first clear one is the sense point, so the aim
+// (BAPWrapperAiming, through SensedObject::m_seenPosition) goes to the best visible part. Every
+// sight line, multi-point or retail, can also be hidden by smoke or leaves (testBotSightOcclusion).
+
+// Sight line outcomes.
+enum SightResult
+{
+    SightClear = 0,
+    SightWorld = 1,      // the retail ray hit something
+    SightSmoke = 2,
+    SightFoliage = 3
+};
+
+// One sight line: the retail world ray first (same arguments as the caller's retail ray), then
+// smoke and leaves. `revealed` lets leaves pass (close, or the target attacked the bot lately).
+int sightLine(IAIObjectEnvironment* environment, const botsight::Settings& settings, const Vec3& eye,
+              const Vec3& point, const std::vector<IAIObject*>& ignore, bool activeBot, float width,
+              bool revealed, bool& hit, botsight::Occlusion& occlusion)
+{
+    hit = false;
+    occlusion.smokeBlocked = false;
+    occlusion.eyeInSmoke = false;
+    occlusion.smokeLength = 0.0f;
+    occlusion.smokeClouds = 0;
+    occlusion.foliageHit = false;
+    occlusion.foliageDepth = 0.0f;
+    if (environment->collideLineWithWorld(eye, point, ignore, activeBot, width, true, hit))
+        return SightWorld;
+    if (settings.smoke || settings.foliage)
+    {
+        environment->testBotSightOcclusion(eye, point, ignore, occlusion);
+        if (settings.smoke && occlusion.smokeBlocked)
+        {
+            return SightSmoke;
+        }
+        if (settings.foliage && occlusion.foliageHit && occlusion.foliageDepth > settings.foliageDepth)
+        {
+            if (!revealed)
+            {
+                return SightFoliage;
+            }
+        }
+    }
+    return SightClear;
+}
+
+// Head, chest and thigh of a soldier, in that order; returns how many points were filled (1 for a
+// pose without a body model, 0 without a soldier camera). The head is the soldier's camera, the
+// same point retail senses humans at. Standing / crouching: chest and thigh straight below the
+// camera at the soldier's position; lying: along the body behind the head.
+int soldierSightPoints(IAIObjectEnvironment* environment, IAIObject* targetObject, Information* target,
+                       Vec3 points[3])
+{
+    Vec3 head;
+    Vec3 local;
+    if (!environment->getSoldierSensePosition(head, local, targetObject, 0))
+        return 0;
+    points[0] = head;
+    const SoldierPose pose = target->getSoldierPose();
+    const Vec3& position = target->getPosition();
+    if (pose == SPLying)
+    {
+        const Mat4& m = target->getTransformation();
+        float fx = m.m[8];
+        float fz = m.m[10];
+        const float length = std::sqrt(fx * fx + fz * fz);
+        if (length < 0.001f)
+            return 1;
+        fx /= length;
+        fz /= length;
+        points[1].x = head.x - fx * 0.45f;
+        points[1].y = head.y - 0.05f;
+        points[1].z = head.z - fz * 0.45f;
+        points[2].x = head.x - fx * 1.0f;
+        points[2].y = head.y - 0.1f;
+        points[2].z = head.z - fz * 1.0f;
+        return 3;
+    }
+    float chestDrop;
+    float thighDrop;
+    if (pose == SPStanding)
+    {
+        chestDrop = 0.35f;
+        thighDrop = 0.9f;
+    }
+    else if (pose == SPCrouching)
+    {
+        chestDrop = 0.3f;
+        thighDrop = 0.65f;
+    }
+    else
+    {
+        return 1;
+    }
+    points[1].x = position.x;
+    points[1].y = head.y - chestDrop;
+    points[1].z = position.z;
+    points[2].x = position.x;
+    points[2].y = head.y - thighDrop;
+    points[2].z = position.z;
+    return 3;
+}
+
+// A world point in the target's frame: the inverse of BAPWrapperAiming's sensedWorldPoint.
+Vec3 toTargetLocal(Information* target, const Vec3& point)
+{
+    const Mat4& m = target->getTransformation();
+    const float dx = point.x - m.m[12];
+    const float dy = point.y - m.m[13];
+    const float dz = point.z - m.m[14];
+    Vec3 local;
+    local.x = dx * m.m[0] + dy * m.m[1] + dz * m.m[2];
+    local.y = dx * m.m[4] + dy * m.m[5] + dz * m.m[6];
+    local.z = dx * m.m[8] + dy * m.m[9] + dz * m.m[10];
+    return local;
+}
+
+const char* sightResultName(int result)
+{
+    switch (result)
+    {
+    case SightWorld:   return "world";
+    case SightSmoke:   return "smoke";
+    case SightFoliage: return "foliage";
+    default:           return "clear";
+    }
+}
+
 // ELF data 0x4B6CA0 (BotSenses.cpp's anonymous namespace): two rows (m_viewMode) of three
 // {angle, threshold} pairs. see() takes the frustum angle from a row's first pair only, and the
 // frustum-step threshold from pair m_frustumStep. The thresholds are initialized with cosf.
@@ -339,6 +470,9 @@ void BotSenses::see(const double& slice)
 
     IAIObjectEnvironment* const environment =
         static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment);
+    // [CHOSEN, not recovered] Personal mod: bot sight settings from the engine.
+    botsight::Settings sight;
+    environment->getBotSightSettings(sight);
     switch (m_seeState)
     {
     case 0:
@@ -534,6 +668,16 @@ void BotSenses::see(const double& slice)
                 samples = 10;
             unsigned int part = static_cast<unsigned int>(-1);
             const bool soldier = target->isOfType(ITSoldier);
+            // [CHOSEN, not recovered] Personal mod: bot sight. A soldier is sampled at head, chest
+            // and thigh (in that order) instead of the camera point `samples` times; every sample
+            // line can also be hidden by smoke or leaves. With every switch off this is retail.
+            Vec3 bodyPoints[3];
+            int bodyCount = 0;
+            if (soldier && sight.multiPoint)
+                bodyCount = soldierSightPoints(environment, targetObject, target, bodyPoints);
+            if (bodyCount > 0)
+                samples = bodyCount + 1;   // sample 0 = the vanilla point, then head, chest, thigh
+            const bool leafRevealed = distance < sight.foliageRevealRange;
             for (int k = 0; k < samples; ++k)
             {
                 Vec3 point;
@@ -541,19 +685,41 @@ void BotSenses::see(const double& slice)
                 point.y = 0.0f;
                 point.z = 0.0f;
                 Vec3 normal = point;
-                if (!soldier && k == 0 && samples != 1)
+                Vec3 tested;
+                if (bodyCount > 0 && k == 0)
+                {
+                    // The vanilla sense point (soldier camera), tested where the retail aim goes.
+                    environment->pickSoldierRandomSensePosition(point, normal, targetObject, part);
+                    tested = point;
+                    if (target->getSoldierPose() == SPStanding)
+                        tested.y -= 0.3f;
+                }
+                else if (bodyCount > 0)
+                {
+                    point = bodyPoints[k - 1];
+                    normal = toTargetLocal(target, point);
+                }
+                else if (!soldier && k == 0 && samples != 1)
                     point = targetObject->getPosition();
                 else if (!soldier)
                     environment->pickRandomSensePosition(point, normal, eye, targetObject);
                 else
                     environment->pickSoldierRandomSensePosition(point, normal, targetObject, part);
+                if (!(bodyCount > 0 && k == 0))
+                    tested = point;
                 bool hitFlag;
-                const bool blocked =
-                    environment->collideLineWithWorld(eye, point, ignore, activeBot, 0.8f, true, hitFlag);
+                botsight::Occlusion occlusion;
+                const int cause = sightLine(environment, sight, eye, tested, ignore, activeBot, 0.8f,
+                                            leafRevealed, hitFlag, occlusion);
+                const bool blocked = cause != SightClear;
                 if (render)
                     renderUtil->addSensingLine(eye, point, side, !blocked);
                 if (blocked)
+                {
                     continue;
+                }
+                // Sample 0 is the vanilla point; samples 1..3 are head, chest, thigh.
+                const int seenPart = bodyCount > 0 ? (k == 0 ? botsight::PartVanilla : k) : botsight::PartNone;
                 Information* self = equipment;
                 if (!equipment->isPrimary())
                     self = informationManager->getInformation(equipment->getPrimaryObject(m_bot->getSide()));
@@ -570,6 +736,10 @@ void BotSenses::see(const double& slice)
                         viewer->getSensingAgent()->getSenses()->event_seenObject(
                             handle, normal, part, target, viewer == m_bot, hitFlag);
                 }
+                // [CHOSEN, not recovered] Personal mod: remember the visible body part for the aim.
+                if (SensedObject* const record = getSensedObjectFromHandle(handle))
+                    record->m_sightPart = static_cast<unsigned char>(
+                        seenPart == botsight::PartVanilla ? botsight::PartNone : seenPart);
                 break;
             }
         }
@@ -1273,6 +1443,9 @@ void BotSenses::updateSeeing(const double& slice)
     const double start = timer->getUpdateTime();
 #endif
     const double now = timer->getGameTime();
+    // [CHOSEN, not recovered] Personal mod: bot sight settings from the engine.
+    botsight::Settings sight;
+    environment->getBotSightSettings(sight);
     if (m_list56.empty())
         return;
 
@@ -1384,6 +1557,86 @@ void BotSenses::updateSeeing(const double& slice)
                     }
                 }
 
+                // [CHOSEN, not recovered] Personal mod: bot sight. Leaves never hide a close target
+                // or one that attacked this bot lately; every ray below also checks smoke / leaves
+                // (sightLine), which with the switches off is exactly the retail ray.
+                const bool leafRevealed =
+                    distSq < sight.foliageRevealRange * sight.foliageRevealRange
+                    || now - object->m_lastAttackTime < static_cast<double>(sight.foliageRevealTime);
+                const int previousPart = object->m_sightPart;
+                int cause = SightClear;
+                botsight::Occlusion occlusion = {};
+                Vec3 bodyPoints[3];
+                const int bodyCount = soldier && sight.multiPoint
+                    ? soldierSightPoints(environment, target, information, bodyPoints) : 0;
+                const auto ray = [&](const Vec3& to, bool active) -> bool
+                {
+                    botsight::Occlusion tested;
+                    const int result = sightLine(environment, sight, eye, to, ignore, active, 0.75f,
+                                                 leafRevealed, hit, tested);
+                    if (result == SightSmoke || result == SightFoliage)
+                    {
+                        cause = result;
+                        occlusion = tested;
+                    }
+                    return result == SightClear;
+                };
+
+                if (bodyCount > 0)
+                {
+                    // Multi-point: the vanilla aim point first (the retail sense point, tested
+                    // where the retail aim goes: 0.3 m lower on a standing target); only when it
+                    // is hidden head, chest, thigh. The first clear one is the sense point.
+                    visible = false;
+                    int chosen = botsight::PartNone;
+                    {
+                        Vec3 vanillaPoint = point;
+                        Vec3 vanillaSense = sense;
+                        bool haveVanilla = true;
+                        if (activeBot)
+                            soldierHack_getSoldierCentre(vanillaPoint, vanillaSense, information);
+                        else
+                            haveVanilla = environment->getSoldierSensePosition(vanillaPoint, vanillaSense,
+                                                                              target, object->m_seenPart);
+                        if (haveVanilla)
+                        {
+                            Vec3 aimed = vanillaPoint;
+                            if (information->getSoldierPose() == SPStanding)
+                                aimed.y -= 0.3f;
+                            if (ray(aimed, activeBot))
+                            {
+                                visible = true;
+                                chosen = botsight::PartVanilla;
+                                point = vanillaPoint;
+                                sense = vanillaSense;
+                            }
+                        }
+                    }
+                    for (int k = 0; k < bodyCount && !visible; ++k)
+                    {
+                        if (ray(bodyPoints[k], activeBot))
+                        {
+                            visible = true;
+                            chosen = k + 1;
+                            point = bodyPoints[k];
+                        }
+                    }
+                    if (visible)
+                    {
+                        if (chosen != botsight::PartVanilla)
+                            sense = toTargetLocal(information, point);
+                        part = object->m_seenPart;
+                        // Vanilla keeps 0: retail sense point, retail aim offset (and sniper aim).
+                        object->m_sightPart = static_cast<unsigned char>(
+                            chosen == botsight::PartVanilla ? botsight::PartNone : chosen);
+                        const SoldierPose pose = equipment->getSoldierPose();
+                        const int requested = m_bot->getRequestedSolderPose();
+                        if (pose != requested && pose != SPSwimming && m_bot->getFiringTarget() == handle)
+                            probePose(m_bot, environment, eye, point, ignore, activeBot, 0.75f, pose, requested, handle);
+                    }
+                }
+                else
+                {
                 // First ray: an active bot target at its centre (soldier) or any target at its
                 // position (non-soldier); a soldier that is not an active bot gets no first ray.
                 if (soldier)
@@ -1395,7 +1648,7 @@ void BotSenses::updateSeeing(const double& slice)
                     else
                     {
                         soldierHack_getSoldierCentre(point, sense, information);
-                        visible = !environment->collideLineWithWorld(eye, point, ignore, activeBot, 0.75f, true, hit);
+                        visible = ray(point, activeBot);
                         const SoldierPose pose = equipment->getSoldierPose();
                         const int requested = m_bot->getRequestedSolderPose();
                         if (visible && pose != requested && pose != SPSwimming
@@ -1409,7 +1662,7 @@ void BotSenses::updateSeeing(const double& slice)
                     sense.y = 0.0f;
                     sense.z = 0.0f;
                     point = target->getPosition();
-                    visible = !environment->collideLineWithWorld(eye, point, ignore, activeBot, 0.75f, true, hit);
+                    visible = ray(point, activeBot);
                 }
 
                 // Second ray (not for an active bot): the stored sense point.
@@ -1422,7 +1675,7 @@ void BotSenses::updateSeeing(const double& slice)
                         point.x = matrix.m[8] * sense.z + matrix.m[0] * sense.x + matrix.m[4] * sense.y + matrix.m[12];
                         point.y = matrix.m[1] * sense.x + matrix.m[5] * sense.y + matrix.m[9] * sense.z + matrix.m[13];
                         point.z = sense.y * matrix.m[6] + matrix.m[2] * sense.x + sense.z * matrix.m[10] + matrix.m[14];
-                        visible = !environment->collideLineWithWorld(eye, point, ignore, false, 0.75f, true, hit);
+                        visible = ray(point, false);
                     }
                     else
                     {
@@ -1430,7 +1683,7 @@ void BotSenses::updateSeeing(const double& slice)
                         part = object->m_seenPart;
                         if (sensed)
                         {
-                            visible = !environment->collideLineWithWorld(eye, point, ignore, false, 0.75f, true, hit);
+                            visible = ray(point, false);
                             const SoldierPose pose = equipment->getSoldierPose();
                             const int requested = m_bot->getRequestedSolderPose();
                             if (visible && pose != requested && m_bot->getFiringTarget() == handle)
@@ -1451,11 +1704,17 @@ void BotSenses::updateSeeing(const double& slice)
                     {
                         environment->pickRandomSensePosition(point, sense, eye, target);
                     }
-                    visible = !environment->collideLineWithWorld(eye, point, ignore, false, 0.75f, true, hit);
+                    visible = ray(point, false);
                     const SoldierPose pose = equipment->getSoldierPose();
                     const int requested = m_bot->getRequestedSolderPose();
                     if (visible && requested != pose && m_bot->getFiringTarget() == handle)
                         probePose(m_bot, environment, eye, point, ignore, false, 0.8f, pose, requested, handle);
+                }
+
+                if (visible)
+                {
+                    object->m_sightPart = botsight::PartNone;
+                }
                 }
             }
 

@@ -12,6 +12,7 @@
 
 #include "AIAdapterTypes.h"
 #include "../../AIDLL/AI/Main/IAIPathfinding.h" // Complete triple elements in the mesh face lists.
+#include "../../../Core/BotSightSettings.h"     // [CHOSEN, not recovered] appended bot sight slots
 
 namespace dice {
 namespace hfe {
@@ -105,6 +106,14 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const = 0;
     virtual void damageSeverelyDamagedVehicles() = 0;
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
+
+    // [CHOSEN, not recovered] Personal mod slots, appended after the retail table (no retail image
+    // has them; our AI DLL therefore needs our engine). Core/BotSightSettings.h.
+    // The engine's current bot sight settings; `log` already includes the global debug-log switch.
+    virtual void getBotSightSettings(botsight::Settings& out) const = 0;
+    // Smoke and leaf occlusion of the sight line from -> to (objects in `ignore` do not count as
+    // leaves). Only the parts switched on in the settings are tested; the rest stay cleared.
+    virtual void testBotSightOcclusion(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, botsight::Occlusion& out) = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -148,6 +157,8 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const;
     virtual void damageSeverelyDamagedVehicles();
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit);
+    virtual void getBotSightSettings(botsight::Settings& out) const;
+    virtual void testBotSightOcclusion(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, botsight::Occlusion& out);
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;

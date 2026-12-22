@@ -169,6 +169,11 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
     if (!sensed)
         return true;   // ok/done untouched (0x1F91EA)
 
+    // [CHOSEN, not recovered] Personal mod (bot sight multi-point, AIBot/BotSenses.cpp): the sensed
+    // point is already the visible head, chest or thigh, so it is aimed at as it is.
+    if (sensed->m_sightPart != 0)
+        yOffset = 0.0f;
+
     Vec3 point = sensedWorldPoint(target, sensed);
     const double now2 = bapinline::gameTime();
     const Vec3& from = self->getPosition();
