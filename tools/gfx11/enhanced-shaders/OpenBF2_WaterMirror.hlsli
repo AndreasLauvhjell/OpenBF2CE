@@ -1,0 +1,70 @@
+// OpenBF2: calm water mirrors what stands on its banks (openbf2.gfx.pimped.waterMirror, off by default). Own code from the usual "screen space reflection" method.
+// Include after OpenBF2_Tier.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
+//
+// The mirrored ray of a water pixel is followed through the picture that openbf2_watersource.fx made just before the water. Where it meets something, the water shows that
+// colour; everywhere else it shows the sky map of the original game. So the water can only mirror what is in the picture already: nobody sees round a corner with it.
+// Only the mirrored COLOUR changes. How much the water mirrors (openbf2.gfx.pimped.waterFresnel) stays.
+//
+//   OBF2WaterSource      texture: rgb = the scene without water, a = distance along the view in metres
+//   OBF2WaterMirror[4]   0..2: rows x, y, w of the view-projection, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the texture, w free
+#ifndef OBF2_WATERMIRROR_HLSLI
+#define OBF2_WATERMIRROR_HLSLI
+
+texture OBF2WaterSource;
+sampler OBF2WaterSourceSampler = sampler_state { Texture = (OBF2WaterSource); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+float4 OBF2WaterMirror[4];
+
+// Place in the texture (xy) and distance along the view (z) of a point on the ray.
+float3 obf2MirrorAt(float3 start, float3 along, float metres)
+{
+	float3 c = start + along * metres;
+	float w = max(c.z, 0.05);
+	return float3(c.x / w * 0.5 + 0.5, 0.5 - c.y / w * 0.5, c.z);
+}
+
+// envcol = the colour from the sky map. world = position of the water, view = from the camera to it, normal = with ripples, slope = slope of the sea waves (0 = calm).
+float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 normal, float2 slope)
+{
+	float strength = OBF2WaterMirror[3].x * saturate(1.0 - 4.0 * length(slope));
+	if (strength <= 0.0) return envcol;
+	// The ripples of the original normal map are high and would break the picture into dots. A part of them is enough to let it move.
+	float3 n = normalize(float3(normal.x * OBF2_MIRROR_RIPPLE, max(normal.y, 0.2), normal.z * OBF2_MIRROR_RIPPLE));
+	float3 dir = reflect(normalize(view), n);
+	dir.y = max(dir.y, 0.02);                                               // never into the water
+	dir = normalize(dir);
+	float3 start = float3(dot(OBF2WaterMirror[0], float4(world, 1)), dot(OBF2WaterMirror[1], float4(world, 1)), dot(OBF2WaterMirror[2], float4(world, 1)));
+	float3 along = float3(dot(OBF2WaterMirror[0].xyz, dir), dot(OBF2WaterMirror[1].xyz, dir), dot(OBF2WaterMirror[2].xyz, dir));
+
+	// Steps that grow: near the bank a post is thin, far away a tree is large.
+	float before = 0.0, metres = 0.4, hit = 0.0;
+	float3 at = float3(0, 0, 0);
+	[loop] for (int i = 0; i < OBF2_MIRROR_STEPS; ++i)
+	{
+		at = obf2MirrorAt(start, along, metres);
+		if (at.z < 0.1 || any(abs(at.xy - 0.5) > 0.5)) break;                 // left the picture
+		float scene = tex2Dlod(OBF2WaterSourceSampler, float4(at.xy, 0, 0)).a;
+		if (at.z > scene)
+		{
+			// Behind something. A real hit only when the ray was before it one step ago: things have no known thickness, so allow the way of one step and half a metre.
+			hit = at.z - scene < (metres - before) * max(abs(along.z), 0.25) + 0.5 ? 1.0 : 0.0;
+			if (hit > 0.0) break;
+		}
+		before = metres;
+		metres *= OBF2_MIRROR_GROW;
+	}
+	if (hit < 0.5) return envcol;
+	float low = before, high = metres;
+	[loop] for (int k = 0; k < 5; ++k)                                       // halve the last step until the edge is sharp
+	{
+		float middle = 0.5 * (low + high);
+		at = obf2MirrorAt(start, along, middle);
+		if (at.z > tex2Dlod(OBF2WaterSourceSampler, float4(at.xy, 0, 0)).a) high = middle; else low = middle;
+	}
+	at = obf2MirrorAt(start, along, high);
+	float4 found = tex2Dlod(OBF2WaterSourceSampler, float4(at.xy, 0, 0));
+	// Soft end at the sides of the picture, and for what is seen from behind (the mirrored ray comes back to the camera).
+	float2 side = saturate((0.5 - abs(at.xy - 0.5)) * float2(10.0, 8.0));
+	float sure = side.x * side.y * saturate(along.z * 4.0 + 1.0) * saturate(1.5 - abs(at.z - found.a) / (0.5 + 0.02 * found.a));
+	return lerp(envcol, found.rgb, sure * strength);
+}
+#endif

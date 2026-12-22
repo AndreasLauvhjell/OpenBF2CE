@@ -1368,6 +1368,10 @@ bool getGfx_softShadows() { return ::bf2gfx11::pimped::get().softShadows.load() 
 void setGfx_softShadows(bool v) { ::bf2gfx11::pimped::get().softShadows.store(v ? 1 : 0); }
 float getGfx_softShadowsStrength() { return ::bf2gfx11::pimped::get().softShadowsStrength.load(); }
 void setGfx_softShadowsStrength(float v) { ::bf2gfx11::pimped::get().softShadowsStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_waterMirror() { return ::bf2gfx11::pimped::get().waterMirror.load() != 0; }
+void setGfx_waterMirror(bool v) { ::bf2gfx11::pimped::get().waterMirror.store(v ? 1 : 0); }
+float getGfx_waterMirrorStrength() { return ::bf2gfx11::pimped::get().waterMirrorStrength.load(); }
+void setGfx_waterMirrorStrength(float v) { ::bf2gfx11::pimped::get().waterMirrorStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1415,6 +1419,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.parallax", bool, true, getGfx_parallax
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.parallaxStrength", float, true, getGfx_parallaxStrength(), setGfx_parallaxStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.softShadows", bool, true, getGfx_softShadows(), setGfx_softShadows, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.softShadowsStrength", float, true, getGfx_softShadowsStrength(), setGfx_softShadowsStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterMirror", bool, true, getGfx_waterMirror(), setGfx_waterMirror, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterMirrorStrength", float, true, getGfx_waterMirrorStrength(), setGfx_waterMirrorStrength, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

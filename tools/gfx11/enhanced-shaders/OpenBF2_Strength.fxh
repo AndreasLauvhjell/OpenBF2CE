@@ -105,6 +105,9 @@
 #define OBF2_SHADOW_SEARCH       OBF2_PICK(  0,     0,     0,     6,     8     )   // ... reads that look for what stands in the light. A place without any shadow near it needs only these
 #define OBF2_SHADOW_TAPS         OBF2_PICK(  0,     0,     0,     10,    16    )   // ... reads for the edge itself
 #define OBF2_SHADOW_CONE         1.0                                               // ... slope of the surface that is allowed for (1 = 45 degrees), against spots on slopes
+#define OBF2_MIRROR_STEPS        OBF2_PICK(  0,     0,     0,     18,    22    )   // calm water mirrors its banks (off by default): steps of the ray, each longer than the one before
+#define OBF2_MIRROR_GROW         OBF2_PICK(  1.0,   1.0,   1.0,   1.42,  1.35  )   // ... how much longer. 18 steps reach 155 m, 22 steps reach 218 m
+#define OBF2_MIRROR_RIPPLE       OBF2_PICK(  0.0,   0.0,   0.0,   0.15,  0.15  )   // ... share of the ripples that bend the mirrored picture
 #define OBF2_CONTACT_FULL        OBF2_PICK(  0,     0,     0,     0,     0     )   // contact shadow: 1 = worked out at full size (75 reads per pixel), 0 = at half size (35). The picture itself always stays at full size
 #define OBF2_BLOOM_FULL          OBF2_PICK(  1,     1,     1,     1,     0     )   // bloom and sun rays: 1 = every read (2026: 61), 0 = fewer reads in better places (19 to 47, about 33)
 #define OBF2_BLOOM_STRENGTH      OBF2_PICK(  0.60,  0.60,  0.60,  0.70,  0.90  )   // light that bright spots give to the darker pixels around them (an evenly bright sky stays)

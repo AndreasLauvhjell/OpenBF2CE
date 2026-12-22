@@ -36,6 +36,7 @@ EngineTexture*     g_texture = 0;              // the readable depth buffer (INT
 IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while g_texture is in use
 EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
+EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 
 bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
@@ -209,13 +210,16 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog);
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror);
+        if (!switchedOn(on.waterMirror))
+            textureReleaseRef(g_water);
     }
     if (!want)
     {
         handBack(true);
         textureReleaseRef(g_occlusion);
         releaseFogTargets();
+        textureReleaseRef(g_water);
         g_failedWidth = g_failedHeight = 0;
         return;
     }
@@ -227,11 +231,13 @@ void pimpedSceneDepthBeginFrame()
     {
         static bool told = false;
         if (!told)
-            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze and volumetric fog are not drawn");
+            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog and the water mirror are not drawn");
         told = true;
         handBack(true);
         return;
     }
+    if (g_water && (g_water->width != (desc.Width + 1u) / 2u || g_water->height != (desc.Height + 1u) / 2u))
+        textureReleaseRef(g_water);
     if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
         return;
     handBack(true);
@@ -258,6 +264,7 @@ void pimpedSceneDepthRelease()
     handBack(false);
     textureReleaseRef(g_occlusion);
     releaseFogTargets();
+    textureReleaseRef(g_water);
     g_failedWidth = g_failedHeight = 0;
 }
 
@@ -427,6 +434,60 @@ void pimpedDrawVolumetricFog()
     }
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+}
+
+void pimpedDrawWaterSource()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !switchedOn(::bf2gfx11::pimped::get().waterMirror))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
+    EngineTexture* const scene = rendererPostSceneTexture();
+    ViewValues view;
+    if (!effect || !readView(view) || !isFullSize(scene, view))
+        return;
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (g_water && (g_water->width != width || g_water->height != height))
+        return;                                // the shaders of this view may hold it: pimpedSceneDepthBeginFrame frees it
+    if (!g_water)
+    {
+        if (failedWidth == width)
+            return;
+        g_water = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        failedWidth = g_water ? 0u : width;
+        ::renddx9abi::logf("[pimped depth] water mirror source %ux%u %s", width, height, g_water ? "created" : "FAILED");
+        if (!g_water)
+            return;
+    }
+    const float size[4] = { view.params[0], view.params[1], view.m22, view.m32 };
+
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_water);
+    setValue(effect, "WATERSIZE", size);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2WaterSource");
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+IDirect3DBaseTexture9* pimpedWaterSource(float values[16])
+{
+    ViewValues view;
+    if (!g_texture || !g_water || !readView(view) || g_water->width != (view.width + 1u) / 2u || g_water->height != (view.height + 1u) / 2u)
+        return 0;
+    const float* const m = rendererGetRenderView()->getViewProjectionMatrixPtr()->m;       // row vectors: the rows for column vectors are its columns
+    const int rows[3] = { 0, 1, 3 };
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 4; ++c)
+            values[4 * r + c] = m[4 * c + rows[r]];
+    values[12] = ::bf2gfx11::pimped::get().waterMirrorStrength.load(std::memory_order_relaxed);
+    values[13] = static_cast<float>(g_water->width);
+    values[14] = static_cast<float>(g_water->height);
+    values[15] = 0.0f;
+    return g_water->baseTexture;
 }
 
 void pimpedDrawDepthOfField()

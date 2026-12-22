@@ -44,6 +44,10 @@
 // in the vanilla vertex form. The xpack form carries terrain height in POSITION1 (depthHint); a pimped xpack file would enable it there.
 #undef OBF2_WATER_DEPTHCOLOR
 #include "shaders/OpenBF2_WaterLook.fxh"
+#include "shaders/OpenBF2_Tier.fxh"
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_WaterMirror.hlsli"
+#endif
 
 #ifdef OPENBF2_WATER
 #undef defaultShader
@@ -114,6 +118,9 @@ in OPENBF2_VS_OUT VsData
 	vec3 lookup = -(WorldSpaceCamPos - VsData.Position);
 	vec3 reflection = reflect(lookup, TN);
 	vec3 envcol = texCUBE(CubeMapSampler, reflection);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	envcol = OBF2_WaterMirrorColour(envcol, VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x);   // what stands on the bank, 0 change while the switch is off
+#endif
 
 #ifdef USE_SPECULAR
 	scalar specular = saturate(dot(-Lights[0].dir, normalize(reflection)));

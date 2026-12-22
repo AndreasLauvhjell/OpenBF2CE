@@ -3028,6 +3028,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
             }
+            // dx12-pimped: the picture that calm water mirrors.
+            if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner && !isCameraUnderWater()
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+                pimpedDrawWaterSource();
             renderQueueFlush(0x28, -1);                      // RSMTWater
             if (sw(1693))
             {

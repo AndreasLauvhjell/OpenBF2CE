@@ -7,6 +7,7 @@
 //   openbf2.gfx.pimped.softParticles   soft smoke (OpenBF2_SoftSmoke.hlsli in the particle shader; Geom/PimpedTextures.cpp hands the depth over)
 //   openbf2.gfx.pimped.sunHaze   warmer fog towards the sun (openbf2_sunhaze.fx, tier 2020 and 2026)
 //   openbf2.gfx.pimped.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Not built yet
+//   openbf2.gfx.pimped.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Not built yet
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
 // draw is under way (the two release calls).
 #pragma once
@@ -33,6 +34,11 @@ void pimpedDrawContactShadow();
 void pimpedDrawSunHaze();
 /// Volumetric fog: at the same place, after the warm haze. Changes the light of the fog, never the amount of fog.
 void pimpedDrawVolumetricFog();
+/// The picture that calm water mirrors: just before the water queue. Copies the scene and its distances into a half-size texture; the scene itself does not change.
+void pimpedDrawWaterSource();
+/// That texture, 0 when there is none for the current view (switch off, first frame). No reference is counted; it is made and freed as the depth is.
+/// values: rows x, y, w of the view-projection for column vectors, then strength, width, height of the texture, 0.
+IDirect3DBaseTexture9* pimpedWaterSource(float values[16]);
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void pimpedDrawDepthOfField();
 
