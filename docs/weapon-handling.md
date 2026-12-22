@@ -108,3 +108,11 @@ the aim centred and is not affected. With `still` and `truefreeaim` the sway is 
 
 The channel ids in use here: messages 8, 15, 16 and capability bits 8, 15, 16 on category 7 (see
 `META\notes\net\channel-registry.md`). Deviation uses no channel message in this tree.
+
+## What 003 has that this branch does not (checked 2026-12-22)
+
+| Item | 003 commits | Why it is not here | What is needed |
+|---|---|---|---|
+| `openbf2.renderer.pipScopeTags` (name tags follow the lens, mode 3 = second copy of the tags in the lens) | `2a9f71045`, `e9b3a6152`, `10a031db4`, `bc5f03099`, `fee11b7e4` (+ `[TEMP]` `2dec75565`) | The patches do not apply. They need the SDF name tag code (`NameTagRendererSdf.inl`, `NametagManagerLanes.inl`, from `3a772d58e`) and the draw frame (`NametagDrawFrame.h`, from `7e742b756`, `openbf2.mt.nametagFrame`). Neither exists on `f8cd6928e`. | The SDF name tag branch first, then these commits. The PiP side (`PipScopeGetLens`) is only a few lines and can follow. |
+| Sway axis step fix | `943f82f60` | Nothing to fix here. This tree has no fine mouse axis, so the sway delivers retail steps (100 per unit), the same as the base. | When the fine axis input (`67363b28b`, channel switches `clientFineAxisEnabled`, `hostFineAxis`) lands, apply `943f82f60`: the sway step follows `clientFineAxisEnabled() \|\| hostFineAxis()`. |
+| `openbf2.drop.bipodStand`, `drop.bipodWeapons` | in `13d59d04d` (squash) with `DroppedGear.h`, `Particle.cpp` | These switches belong to the falling weapon feature (dropped weapons), not to the aim chain. `DroppedGear.h` does not exist on the base. | `ce/feature/falling-weapon` (old fork point) first. |
