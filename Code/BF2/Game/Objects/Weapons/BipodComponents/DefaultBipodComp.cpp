@@ -1598,13 +1598,13 @@ Mat4 DefaultBipodComp::plantedLeg(const Mat4& gun) const
     // The foot: the hinge the gun carries, the leg height down along the deploy's up.
     Mat4 yawBase = Mat4::getIdentity();
     setRotateYDeg(yawBase, m_baseYaw - m_lockFacing);
-    Mat4 deploy = Mat4::getIdentity();
-    deploy.rotMult(pitchM, yawBase);
+    Mat4 deployLook = Mat4::getIdentity();
+    deployLook.rotMult(pitchM, yawBase);
     const Vec3 hingeGun = footOffset(gun, ahead, up);
     const float legHeight = legHeightNow();
-    const Vec3 foot = makeVec(gun.m[12] + hingeGun.x - deploy.m[4] * legHeight,
-                              gun.m[13] + hingeGun.y - deploy.m[5] * legHeight,
-                              gun.m[14] + hingeGun.z - deploy.m[6] * legHeight);
+    const Vec3 foot = makeVec(gun.m[12] + hingeGun.x - deployLook.m[4] * legHeight,
+                              gun.m[13] + hingeGun.y - deployLook.m[5] * legHeight,
+                              gun.m[14] + hingeGun.z - deployLook.m[6] * legHeight);
     // The leg part's own foot point (ahead, down in its frame) goes on it.
     const Vec3 footLeg = footOffset(leg, ahead, -down);
     leg.m[12] = foot.x - footLeg.x;
