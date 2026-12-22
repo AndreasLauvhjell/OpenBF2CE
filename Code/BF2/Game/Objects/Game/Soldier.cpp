@@ -1933,6 +1933,9 @@ Soldier::~Soldier()
 // BF2.exe 0x0061C9D0; bf2_w32ded.exe 0x005BC150; ELF 0x081B25C0.
 void Soldier::releaseAnimation()
 {
+#if !DEDICATED
+    releaseShadowProxy();                                    // [CHOSEN, not recovered]
+#endif
     if (m_ragDoll)
     {
         delete m_ragDoll;                                   // ~RagDoll + operator delete
@@ -1973,6 +1976,9 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     }
 
     applyAnimationsOnSkeleton(deltaTime, true);                           // tail call, 0x81B5D60
+#if !DEDICATED
+    updateShadowProxy(deltaTime);                            // [CHOSEN, not recovered]
+#endif
 }
 
 // Updates ragdoll presentation, animation, device deployment and movement cooldowns.

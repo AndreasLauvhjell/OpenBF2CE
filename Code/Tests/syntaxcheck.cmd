@@ -482,6 +482,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\SoldierTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\SoldierAnimation.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\SoldierShadowProxy.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Persistence\PlayerStats.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\SpawnSystem\SpawnManager.cpp"

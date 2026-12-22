@@ -630,6 +630,11 @@ void Soldier::updateAnimationSystems(float dt)
         }
     }
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] The own-shadow stand-in needs the inputs before the 1P rescale.
+    captureShadowProxyMotion(movement, horizontalSpeed, rotation, syncItemMovement);
+#endif
+
     if (m_characterMode == 0)                                               // +0x284
     {
         const int pose = m_pose;                                             // +0x1FC

@@ -21,6 +21,8 @@
 #include "XpLightManager.h"
 #include "../Math/PortableX87.h"
 #include <cstdint>
+#include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include "LightMerger.h"
 #include "Terrain.h"
@@ -59,6 +61,7 @@
 // order is the contract we need, while STL-bearing arguments are bridged explicitly at the few
 // cross-compiler call sites.
 #include "../Game/Objects/ObjectLayoutAccess.h"
+#include "../Game/Objects/GeometryPartAccess.h"   // geometry_part::getSubgeomCount
 #include "../Game/Objects/IPlayer.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Game/Objects/Visual/LightSource.h"
@@ -71,6 +74,7 @@
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Core/SettingsRepostitory.h"
+#include "../Game/Objects/Game/SoldierShadowProxy.h"   // [CHOSEN] own-shadow service
 
 #include <algorithm>
 #include <mutex>
@@ -903,7 +907,10 @@ bool createShadowResourcesBody(void* self)
     const int requested = lm(self).shadowMapSize;
     // PE uses signed `jl`: negative configured sizes survive this clamp and are passed onward as
     // their raw dword bit pattern. Do not turn them into the unsigned minimum's 2048.
-    const int clampedSize = requested < 2048 ? requested : 2048;
+    // [CHOSEN, not recovered] Retail clamps the size to 2048 here (signed `jl`). OpenBF2 allows up to 16384 (the player console tops out there; 8192 is about 640 MB and 16384 about 2.5 GB for the maps alone, plus the depth surface). A failed creation releases the resources and the caller restores the previous size
+    // (about 160 MB with the two maps and the depth surface). Entry: docs/retail-fixes.md is not needed:
+    // this is an improvement under the owner's shadow-quality goal, not a defect fix.
+    const int clampedSize = requested < 16384 ? requested : 16384;
     const unsigned int primarySize = static_cast<unsigned int>(clampedSize);
     const unsigned int secondarySize = static_cast<unsigned int>(clampedSize);
     lm(self).shadowMap =
@@ -4666,6 +4673,189 @@ struct ShadowReceiverFrustum
     }
 };
 
+bool g_shadowOwnVehicle = true;   // [CHOSEN, not recovered] openbf2.shadows.ownVehicle
+int g_shadowCropMode = 4;   // [CHOSEN, not recovered] default: stable orthographic map (mode 4)
+float g_shadowNearCropRadius = 30.0f;   // metres; casters farther than this do not shape the crop (mode 3)
+// [CHOSEN, not recovered] Edge softness of receiver shadows in shadow-map texels. The retail receiver
+// shaders smooth the edge with four samples at a fixed UV offset of 0.5/1024 or 1/1024, so the blur width
+// in texels grows with the map size. Scaling the x, y and w columns of the receiver ShadowTrapMat by
+// mapSize / (2048 * softness) leaves the projected UV unchanged and divides that offset by the same factor.
+// 1.0 gives the retail look at 2048 and a constant 1 texel (0.5 texel variants: 0.5) at any size.
+float g_shadowSoftness = 1.0f;
+float g_shadowMinCropSize = 0.25f;      // smallest crop edge in clip units (2.0 = whole map); caps the zoom at 2 / this; also the grid step of mode 3
+
+// Distance from the camera (the origin of the view-space caster boxes) to the box, 0 inside it.
+float shadowAabbDistanceFromOrigin(const ShadowAabb& box)
+{
+    const float dx = (std::max)((std::max)(box.minimum.x, -box.maximum.x), 0.0f);
+    const float dy = (std::max)((std::max)(box.minimum.y, -box.maximum.y), 0.0f);
+    const float dz = (std::max)((std::max)(box.minimum.z, -box.maximum.z), 0.0f);
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// Mode 3: the crop edges are rounded outwards to a grid of minCropSize clip units and change in whole
+// grid steps only: they grow at once and shrink after the smaller crop has held for 1 s. The crop edges
+// therefore stay fixed while the camera moves, which removes the vibrating shadow edges.
+bool gridShadowCrop(ShadowAabb& crop)
+{
+    const float step = g_shadowMinCropSize;
+    const float snapped[4] = {
+        (std::max)(-1.0f, std::floor(crop.minimum.x / step) * step),
+        (std::min)(1.0f, std::ceil(crop.maximum.x / step) * step),
+        (std::max)(-1.0f, std::floor(crop.minimum.y / step) * step),
+        (std::min)(1.0f, std::ceil(crop.maximum.y / step) * step) };
+    static bool valid = false;
+    static float held[4];
+    static bool shrinking = false;
+    static std::chrono::steady_clock::time_point shrinkSince, last;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const bool stale = !valid || now - last > std::chrono::milliseconds(500);
+    last = now;
+    if (stale)
+    {
+        valid = true;
+        shrinking = false;
+        for (int i = 0; i < 4; ++i) held[i] = snapped[i];
+    }
+    else
+    {
+        bool grows = false;
+        bool differs = false;
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool lower = (i % 2) == 0;
+            if (lower ? snapped[i] < held[i] : snapped[i] > held[i]) grows = true;
+            if (snapped[i] != held[i]) differs = true;
+        }
+        if (grows)
+        {
+            for (int i = 0; i < 4; ++i)
+                held[i] = ((i % 2) == 0) ? (std::min)(held[i], snapped[i]) : (std::max)(held[i], snapped[i]);
+            shrinking = false;
+        }
+        else if (differs)
+        {
+            if (!shrinking) { shrinking = true; shrinkSince = now; }
+            else if (now - shrinkSince > std::chrono::seconds(1))
+            {
+                for (int i = 0; i < 4; ++i) held[i] = snapped[i];
+                shrinking = false;
+            }
+        }
+        else
+            shrinking = false;
+    }
+    crop.minimum.x = held[0]; crop.maximum.x = held[1];
+    crop.minimum.y = held[2]; crop.maximum.y = held[3];
+    return true;
+}
+
+// [CHOSEN, not recovered] Steadies the caster crop of the directional shadow fit.
+// Retail rebuilds the crop from the caster list every frame, so the shadow map zooms in and out
+// whenever a caster enters or leaves the list (shadow sharpness "waves"). The crop now grows at
+// once, so every caster stays covered, and shrinks at a limited rate. An empty or inverted crop
+// (all casters outside the fitted map) is dropped instead of producing a mirrored map.
+// Entry: docs/retail-fixes.md, "Directional shadow crop pumps and can invert".
+// Console openbf2.shadows.cropMode: 0 restores the retail crop, 1 = this steady crop, 2 = no caster crop, 3 (default) = steady crop of the near casters with a size floor.
+// [RETIRE-WHEN: tag] the owner accepts the result and the env switch is removed.
+// Returns false when the crop must be skipped.
+bool steadyShadowCrop(ShadowAabb& crop)
+{
+    const int enabled = shadowCropModeGet();
+    if (!(crop.maximum.x > crop.minimum.x) || !(crop.maximum.y > crop.minimum.y))
+        return false;
+    if (enabled == 2)
+        return false;   // no caster crop: the fit depends on the camera only
+    if (!enabled)
+        return true;
+    if (enabled == 3)
+        return gridShadowCrop(crop);
+
+    static bool valid = false;
+    static float held[4];   // min x, max x, min y, max y
+    static std::chrono::steady_clock::time_point last;
+    const float kShrinkPerSecond = 0.5f;    // clip-space units per second, per edge
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - last).count();
+    last = now;
+    if (!valid || dt > 0.5f || dt < 0.0f)
+    {
+        valid = true;
+        held[0] = crop.minimum.x; held[1] = crop.maximum.x;
+        held[2] = crop.minimum.y; held[3] = crop.maximum.y;
+        return true;
+    }
+    const float step = kShrinkPerSecond * dt;
+    // Lower edges: follow the target down at once, up only by `step`.
+    held[0] = crop.minimum.x <= held[0] ? crop.minimum.x : (std::min)(held[0] + step, crop.minimum.x);
+    held[2] = crop.minimum.y <= held[2] ? crop.minimum.y : (std::min)(held[2] + step, crop.minimum.y);
+    // Upper edges: follow the target up at once, down only by `step`.
+    held[1] = crop.maximum.x >= held[1] ? crop.maximum.x : (std::max)(held[1] - step, crop.maximum.x);
+    held[3] = crop.maximum.y >= held[3] ? crop.maximum.y : (std::max)(held[3] - step, crop.maximum.y);
+    crop.minimum.x = held[0]; crop.maximum.x = held[1];
+    crop.minimum.y = held[2]; crop.maximum.y = held[3];
+    return true;
+}
+
+// [CHOSEN, not recovered] Mode 4 of openbf2.shadows.cropMode: a sun-aligned orthographic shadow map centred
+// on the camera. Retail fits a trapezoidal map to the camera frustum every frame in view space, so the map
+// turns with the camera and its texels slide over the ground (shimmering). Here the light axes are fixed
+// in world space, the half-width is the shadow distance, and the centre is snapped to whole texels, so a
+// texel keeps its place on the ground while the camera moves. The receiver shaders multiply by
+// ShadowTrapMat and divide by w (tex2Dproj; RaCommon.fx calcShadowProjection), and the depth comes from the
+// separate caster matrix, so an orthographic matrix (w = 1) is valid there.
+// Returns the matrix that takes world positions to shadow-map clip space (the trapezoid path returns
+// inverseView * shadow with the same meaning).
+Mat4 calculateStableOrthoShadowMatrix(void* manager, const Vec3& sunWorld, const Mat4& worldToView)
+{
+    Vec3 light = sunWorld;
+    const float lightLength = std::sqrt(dot3(light, light));
+    if (lightLength > 0.0f)
+    {
+        light.x /= lightLength; light.y /= lightLength; light.z /= lightLength;
+    }
+    // Horizontal axis across the light (world up is the reference; a vertical sun uses world x).
+    Vec3 reference = { 0.0f, 1.0f, 0.0f };
+    if (std::fabs(light.y) > 0.99f)
+    {
+        reference.x = 1.0f;
+        reference.y = 0.0f;
+    }
+    Vec3 axis = { light.y * reference.z - light.z * reference.y,
+                  light.z * reference.x - light.x * reference.z,
+                  light.x * reference.y - light.y * reference.x };
+    const float axisLength = std::sqrt(dot3(axis, axis));
+    axis.x /= axisLength; axis.y /= axisLength; axis.z /= axisLength;
+
+    Mat4 basis = Mat4::getZero();
+    basis.m[0] = axis.x;
+    basis.m[1] = axis.z * light.y - light.z * axis.y;
+    basis.m[2] = -light.x;
+    basis.m[4] = axis.y;
+    basis.m[5] = light.z * axis.x - axis.z * light.x;
+    basis.m[6] = -light.y;
+    basis.m[8] = axis.z;
+    basis.m[9] = axis.y * light.x - light.y * axis.x;
+    basis.m[10] = -light.z;
+    basis.m[15] = 1.0f;
+
+    Mat4 viewToWorld;
+    viewToWorld.setInverse(worldToView);
+    const Vec3 origin = { 0.0f, 0.0f, 0.0f };
+    const Vec3 cameraWorld = transformShadowCoord(origin, viewToWorld);
+    const Vec3 cameraLight = transformShadowCoord(cameraWorld, basis);
+
+    float radius = lm(manager).shadowDistance;
+    radius = radius < 2.0f ? 2.0f : (radius > 300.0f ? 300.0f : radius);
+    const int mapSize = lm(manager).shadowMapSize > 0 ? lm(manager).shadowMapSize : 1024;
+    const float texel = 2.0f * radius / static_cast<float>(mapSize);
+    const float centreX = std::floor(cameraLight.x / texel + 0.5f) * texel;
+    const float centreY = std::floor(cameraLight.y / texel + 0.5f) * texel;
+    const Mat4 ortho = makeShadowOrthoOffCenter(centreX - radius, centreX + radius,
+        centreY - radius, centreY + radius, cameraLight.z - 1000.0f, cameraLight.z + 1000.0f);
+    return multiplyShadowMatrices(basis, ortho);
+}
+
 // Fits the directional shadow matrix using the sun direction; requires a live sun.
 // PE 0x101626B0.
 Mat4 calculateDirectionalShadowMatrix(void* manager)
@@ -4674,6 +4864,11 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
         lm(manager).sunLight->getDirection();       // 0x101653C7, sun +0x17C
     dx9rend::IRenderView* const view = lm(manager).renderView;
     const Mat4 inverseView = *view->getInverseViewMatrixPtr();
+
+    if (shadowCropModeGet() == 4)
+    {
+        return calculateStableOrthoShadowMatrix(manager, sunWorld, inverseView);
+    }
 
     std::vector<ShadowAabb> casterBoxes;
     collectDirectionalCasterBounds(manager, inverseView, casterBoxes);
@@ -4891,7 +5086,6 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
     Mat4 shear = Mat4::getIdentity();
     shear.m[1] = shearValue;
     fitted = multiplyShadowMatrices(fitted, shear);
-
     const float p = q + width;
     // The trapezoid-to-square step: x' = (p x - p q) / ((p - q) x), so the -pq/(p-q) term is the
     // x translation +0x30 (m[12]); PE 0x101639A3..0x101639AD stores it to [ebp-0x180], the base
@@ -4927,9 +5121,13 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
 
     // Stock byte 0x1023A0B0 crops the fitted projection to the transformed caster bounds.
     ShadowAabb crop = emptyShadowAabb(1.0e33f);
+    const bool nearOnly = shadowCropModeGet() == 3;
     for (std::vector<ShadowAabb>::const_iterator it = casterBoxes.begin();
          it != casterBoxes.end(); ++it)
     {
+        // Mode 3: only casters near the camera shape the crop; far casters fall outside it.
+        if (nearOnly && shadowAabbDistanceFromOrigin(*it) > g_shadowNearCropRadius)
+            continue;
         for (unsigned int corner = 0; corner < 8; ++corner)
             expandShadowAabb(crop, transformShadowCoord(
                 shadowAabbCorner(*it, 7u - corner), shadow));
@@ -4938,9 +5136,10 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
     if (crop.minimum.x <= -1.0f) crop.minimum.x = -1.0f;
     if (crop.maximum.y > 1.0f) crop.maximum.y = 1.0f;
     if (crop.minimum.y <= -1.0f) crop.minimum.y = -1.0f;
+    const bool cropUsable = steadyShadowCrop(crop);
     const float cropWidth = crop.maximum.x - crop.minimum.x;
     const float cropHeight = crop.maximum.y - crop.minimum.y;
-    if (shadowFloatHasExponent(cropWidth) && shadowFloatHasExponent(cropHeight))
+    if (cropUsable && shadowFloatHasExponent(cropWidth) && shadowFloatHasExponent(cropHeight))
     {
         Mat4 cropMatrix = Mat4::getIdentity();
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -5348,6 +5547,19 @@ void directionalCasterViewProjection(const Frustum& casterFrustum, Mat4& output)
     output.fullMult(view, projection);
 }
 
+// [CHOSEN, not recovered] openbf2.shadows.ownSoldier. The retail path below leaves the local
+// first-person caster out of the draw list; the game may offer third-person stand-in geometry.
+// The service is absent until the console property is first set.
+unsigned int collectOwnSoldierShadowCasters(world::IObject* object, void** casters,
+                                            unsigned int capacity)
+{
+    const openbf2::SoldierShadowService* const service =
+        static_cast<const openbf2::SoldierShadowService*>(
+            classManager->getSimpleSingleton(
+                renddx9abi::HostString(openbf2::soldierShadowServiceName)));
+    return service ? service->collect(object, casters, capacity) : 0;
+}
+
 // Appends a directional-shadow record for an object with geometry and gathers its children.
 // First-person records can remain partially initialized when their draw flag is disabled.
 // Fits the light frustum to grown bounds and excludes seated first-person geometry from drawing.
@@ -5364,14 +5576,36 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
     record->geometry = rootGeometry;
     record->source = lm(manager).skyLight;
     record->flags448[0] = 0;
+    record->flags448[1] = 0;                 // [CHOSEN] set before the early return below
     void* const player = localHumanPlayerRaw();                            // [ebp-8], per candidate
     if (player)
         record->flags448[0] = (playerHasFirstPersonViewRaw(player)
                                && playerVehicleRaw(player) == object) ? 1 : 0;
+    // [CHOSEN, not recovered] openbf2.shadows.ownVehicle: the driver in first person does not lose the
+    // vehicle's own shadow. Retail flags the vehicle the local player drives, so the vehicle neither casts
+    // (drawn = !flags448[0]) nor projects on the terrain. A BundledMesh with three subgeometries
+    // (cockpit, exterior, wreck) is drawn into the shadow map as its exterior (BundledMesh::drawShadowMap,
+    // PE 0x101066B0..0x101066C3), so the cockpit does not shade itself. The player's soldier is a
+    // SkinnedMesh and stays excluded. Entry: docs/retail-fixes.md, "Driver sees the vehicle's shadow".
+    if (record->flags448[0] && shadowOwnVehicleGet()
+        && geometryReflectionType(rootGeometry) == kBundledMeshReflectionType
+        && world::geometry_part::getSubgeomCount(rootGeometry) == 3)
+        record->flags448[0] = 0;
     if (record->flags448[0] && !lm(manager).firstPersonShadows)
         return;
 
-    geometryPrepareShadow(rootGeometry, rendererShadowToken());            // +0xAC
+    // [CHOSEN, not recovered] Own-shadow stand-ins. With them in the record, the terrain receives
+    // it (flags448[1], QuadPatch::gatherShadowRecord) and the first-person geometry does not: the
+    // root keeps a stale shadow frame and nothing is attached, so the arms and weapon cannot be
+    // darkened by the third-person body, which does not sit where they are drawn.
+    void* ownCasters[openbf2::kSoldierShadowMaxCasters];
+    const unsigned int ownCasterCount = record->flags448[0]
+        ? collectOwnSoldierShadowCasters(object, ownCasters, openbf2::kSoldierShadowMaxCasters)
+        : 0;
+    record->flags448[1] = ownCasterCount ? 1 : 0;
+
+    if (!ownCasterCount)
+        geometryPrepareShadow(rootGeometry, rendererShadowToken());        // +0xAC
 
     BoxCorners box;                                                        // [ebp-0x18C], zeroed
     void* const collision = objectCollisionMesh(object);                   // [ebp-0xC]
@@ -5442,9 +5676,16 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
                 && controlOccupyingObject(control) == owner)               // PCO +0x14
                 drawn = false;
         }
-        geometryAttachShadowRecord(geometry, record);                      // +0x24
+        if (!ownCasterCount)
+            geometryAttachShadowRecord(geometry, record);                  // +0x24
         if (drawn)
             appendDirectionalGeometry(manager, geometry);
+    }
+
+    for (unsigned int i = 0; i < ownCasterCount; ++i)
+    {
+        geometryAttachShadowRecord(ownCasters[i], record);
+        appendDirectionalGeometry(manager, ownCasters[i]);
     }
 }
 
@@ -5753,6 +5994,18 @@ void finalizeShadowRecords(void* manager)
         record.matrices[3] = multiplyShadowMatrices(
             objectAbsoluteTransformation(firstObject), record.matrices[4]);
         record.matrices[7] = multiplyShadowMatrices(record.matrices[2], bias);
+        // [CHOSEN, not recovered] keep the receivers' fixed-UV PCF offset a constant number of texels at any
+        // map size: scale the x, y and w columns (row-vector convention). The projected UV does not change.
+        {
+            const float scale = static_cast<float>(lm(manager).shadowMapSize) / (2048.0f * g_shadowSoftness);
+            if (scale != 1.0f && scale > 0.0f)
+                for (int row = 0; row < 4; ++row)
+                {
+                    record.matrices[7].m[row * 4 + 0] *= scale;
+                    record.matrices[7].m[row * 4 + 1] *= scale;
+                    record.matrices[7].m[row * 4 + 3] *= scale;
+                }
+        }
         world::IObject* const secondObject = geometryFinalizerObject(record.geometry);
         record.matrices[6] = multiplyShadowMatrices(
             objectAbsoluteTransformation(secondObject), record.matrices[7]);
@@ -7797,6 +8050,26 @@ float LightManager::getAlphaShadowThreshold() const
     return lm(this).alphaShadowThreshold;
 }
 
+bool shadowOwnVehicleGet() { return g_shadowOwnVehicle; }
+void shadowOwnVehicleSet(bool on) { g_shadowOwnVehicle = on; }
+
+int shadowCropModeGet()
+{
+    return g_shadowCropMode;
+}
+
+void shadowCropModeSet(int mode)
+{
+    g_shadowCropMode = mode < 0 ? 0 : (mode > 4 ? 4 : mode);
+}
+
+float shadowNearCropRadiusGet() { return g_shadowNearCropRadius; }
+void shadowNearCropRadiusSet(float metres) { g_shadowNearCropRadius = metres < 1.0f ? 1.0f : metres; }
+float shadowMinCropSizeGet() { return g_shadowMinCropSize; }
+float shadowSoftnessGet() { return g_shadowSoftness; }
+void shadowSoftnessSet(float softness) { g_shadowSoftness = softness < 0.1f ? 0.1f : (softness > 32.0f ? 32.0f : softness); }
+void shadowMinCropSizeSet(float size) { g_shadowMinCropSize = size < 0.05f ? 0.05f : (size > 2.0f ? 2.0f : size); }
+
 // PE 0x1015BFC0. Resource failure restores the size but does not recreate the old resources.
 void LightManager::setShadowMapSize(int size)
 {
@@ -9158,7 +9431,8 @@ void constructLightManager(void* self)
     // +0x1E0 and the +0x1F0 tree - are constructed as members.
     d.lightMapAmbientAlphaCutoffRange.x = 0.1f;
     d.lightMapAmbientAlphaCutoffRange.y = 0.5f;
-    d.shadowMapSize = 1024;
+    // [CHOSEN, not recovered] 4096 instead of retail 1024; the video-quality tiers stay as they are.
+    d.shadowMapSize = 4096;
     d.shadowTileSize = 256;
     d.shadowDistance = 40.0f;
     d.unresolved218 = 40.0f;

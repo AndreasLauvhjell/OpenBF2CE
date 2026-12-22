@@ -406,6 +406,46 @@ BF2_CONSOLE_PROPERTY(shadowUseSweepTest, bool, lightManager(),
 BF2_CONSOLE_PROPERTY(occludedSkyNightIntensity, float, lightManager(),
                      setOccludedSkyNightIntensity, getOccludedSkyNightIntensity, kShadowManagerConsoleTag)
 
+// openbf2.shadows.mapSize / openbf2.shadows.distance - [CHOSEN, not recovered] player-console access to the
+// shadow map size (texels, 256-16384; 8192 = Very High, 16384 = ULTRA) and the shadow distance (metres, 5-300) that retail only exposes on
+// the access-2 shadowManager object. They call the same setters. Retail values: 1024 and 40.
+void shadowMapSizeCommand(int size)
+{
+    if (!lightManager())
+        return;
+    lightManager()->setShadowMapSize(size < 256 ? 256 : (size > 16384 ? 16384 : size));
+}
+void shadowDistanceCommand(float metres)
+{
+    if (!lightManager())
+        return;
+    lightManager()->setShadowDistance(metres < 5.0f ? 5.0f : (metres > 300.0f ? 300.0f : metres));
+}
+int shadowMapSizeValue() { return lightManager() ? lightManager()->getShadowMapSize() : 0; }
+float shadowDistanceValue() { return lightManager() ? lightManager()->getShadowDistance() : 0.0f; }
+
+// openbf2.shadows.cropMode - [CHOSEN, not recovered] caster crop of the directional shadow fit:
+// 0 = retail crop, 1 = steady crop, 2 = no caster crop, 3 = near-caster crop with a size floor, 4 = stable orthographic map centred on the camera (default). No argument prints the value.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.mapSize", int, lightManager() != 0, shadowMapSizeValue(),
+                              shadowMapSizeCommand, kShadowManagerConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.distance", float, lightManager() != 0, shadowDistanceValue(),
+                              shadowDistanceCommand, kShadowManagerConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.ownVehicle", bool, true, shadowOwnVehicleGet(),
+                              shadowOwnVehicleSet, kShadowManagerConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.cropMode", int, true, shadowCropModeGet(),
+                              shadowCropModeSet, kShadowManagerConsoleTag)
+// openbf2.shadows.nearCropRadius (metres, default 30) and openbf2.shadows.minCropSize (clip units, default 0.25,
+// 2.0 = whole map): mode 3 only; also the grid step of the crop. Smaller = sharper near shadows, more cut shadows.
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.nearCropRadius", float, true, shadowNearCropRadiusGet(),
+                              shadowNearCropRadiusSet, kShadowManagerConsoleTag)
+// openbf2.shadows.softness (texels, 0.1-32, default 1): width of the receiver shadow-edge smoothing. 1 = the retail
+// look at 2048 and the same number of texels at every map size; larger = softer edges.
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.softness", float, true, shadowSoftnessGet(),
+                              shadowSoftnessSet, kShadowManagerConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("shadows.minCropSize", float, true, shadowMinCropSizeGet(),
+                              shadowMinCropSizeSet, kShadowManagerConsoleTag)
+
 } // anonymous namespace
 
 bool registerLightManagerConsoleObjects()

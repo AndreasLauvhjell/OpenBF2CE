@@ -523,6 +523,16 @@ Each entry is a heading that names the fix, followed by these fields:
   has no mixer, so the allocation is not reached there.
 - **Source:** `Code/BF2/Game/VoipClient/VoipMixer.cpp`
 
+### Shadow edge smoothing grows with the shadow map size
+
+- **Retail behavior:** the receiver shaders smooth the shadow edge with four samples at a fixed UV offset of
+  `0.5/1024` or `1/1024` (RaCommon.fx `getShadowFactorExactOther`, SkinnedMesh.fx, StaticMesh_dx9.dfx). The offset
+  does not depend on the map size. Retail never exceeds 2048, where the offset is 1 texel.
+- **Corrected behavior:** the receiver `ShadowTrapMat` x, y and w columns are scaled by `mapSize / (2048 * softness)`.
+  The projected UV is unchanged and the fixed offset shrinks by the same factor, so the smoothing stays `softness`
+  texels at any size (`openbf2.shadows.softness`, default 1). At 2048 and softness 1 the matrices are identical to retail.
+- **Retail clients:** client-only; nothing is sent.
+
 ### Server logo URLs cannot leave the logo cache
 
 - **Retail:** `ServerLogoManager::parseUrl` (`BF2.exe` `0x4C3550`) splits a logo URL at `/` and
@@ -588,6 +598,35 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
+
+### Directional shadow crop pumps and can invert
+
+- **Retail:** The directional shadow fit crops the shadow map to the bounds of the current caster list
+  (RendDX9 `0x101626B0`, crop block after the trapezoid fit). The list changes every frame, so the crop
+  jumps between about 0.04 and 2.0 of the map in a few seconds and the shadow sharpness comes and goes
+  (measured with a temporary client log, Daqing run of 2026-12-05). When all casters lie outside the fitted
+  map, the clamped bounds are inverted and the crop matrix mirrors and scales the map (logged widths of -10).
+- **OpenBF2:** An empty or inverted crop is skipped. The crop grows at once and shrinks at 0.5 clip-space
+  units per second, so every caster stays covered and the map no longer snaps. `[CHOSEN, not recovered]`
+  The shrink rate is a chosen policy. Console `openbf2.shadows.cropMode` selects 0 = retail crop,
+  1 = this steady crop, 2 = no caster crop, 3 = crop of casters within 30 m, rounded outwards to a 0.25 grid and changed in whole steps,
+  4 = a sun-aligned orthographic map centred on the camera, snapped to whole texels
+  (default): the map no longer turns with the camera. `openbf2.shadows.mapSize` and `.distance` set the shadow map size
+  and the half-width of the mode 4 map.
+- **Applies to:** Client; all platforms. Render only, no network or file effect.
+- **Source:** `Code/BF2/Geom/XpLightManager.cpp` (`steadyShadowCrop`)
+
+### Driver sees the vehicle's shadow
+
+- **Retail:** The directional shadow pass flags the vehicle that the local player drives in first person
+  (RendDX9 `0x10165B5B..0x10165B99`, record byte `+0x448`). A flagged record is not drawn into the shadow
+  map (`0x10166190..0x10166265`) and the terrain skips it (`0x1018AC21`), so the driver sees no shadow of
+  the own vehicle in cockpit view, while passengers and bystanders do. In third person the shadow shows.
+- **OpenBF2:** For a BundledMesh vehicle with three subgeometries (cockpit, exterior, wreck) the flag is not set.
+  The shadow pass draws such a mesh as its exterior (`0x101066B0..0x101066C3`), so the cockpit does not shade
+  itself. `[CHOSEN, not recovered]` Console `openbf2.shadows.ownVehicle 0` restores the retail rule.
+- **Applies to:** Client; all platforms. Render only.
+- **Source:** `Code/BF2/Geom/XpLightManager.cpp` (`buildDirectionalRecord`)
 
 ## Server
 

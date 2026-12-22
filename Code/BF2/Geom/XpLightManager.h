@@ -350,7 +350,7 @@ struct LightShadowRecord
     // [8] +0x3F8 the atlas transform.
     Mat4                      matrices[9];
     float                     atlasBounds[4];       // +0x438
-    unsigned char             flags448[8];          // +0x448  [0] the first-person caster flag
+    unsigned char             flags448[8];          // +0x448  [0] the first-person caster flag; [1] [CHOSEN] own-shadow stand-ins
     void*                     geometry;             // +0x450  the directional record's root geometry
     world::LightSource*       source;               // +0x454
     unsigned char             pad458[0x30];         // +0x458
@@ -441,6 +441,19 @@ void lightManagerRestoreRendererTarget0();
 // Binds `surface` as the renderer's depth stencil; null binds the renderer's own (+0x770).
 // Published for LightmapGeneration.cpp.
 void lightManagerSetDepthStencil(IDirect3DSurface9* surface);
+
+// [CHOSEN, not recovered] Caster-crop mode of the directional shadow fit, console
+// `openbf2.shadows.cropMode`: 0 = retail crop, 1 = steady crop, 2 = no caster crop, 3 = near-caster crop with a size floor, 4 = stable orthographic map centred on the camera (default).
+int shadowCropModeGet();
+void shadowCropModeSet(int mode);
+bool shadowOwnVehicleGet();
+void shadowOwnVehicleSet(bool on);
+float shadowNearCropRadiusGet();
+void shadowNearCropRadiusSet(float metres);
+float shadowSoftnessGet();
+void shadowSoftnessSet(float softness);
+float shadowMinCropSizeGet();
+void shadowMinCropSizeSet(float size);
 
 #endif // BF2_IMAGE_RENDDX9
 

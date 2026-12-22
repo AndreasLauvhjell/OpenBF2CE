@@ -3529,7 +3529,9 @@ void QuadPatch::gatherShadowRecord(unsigned short* indices, int* cursor, LightSh
     const unsigned int capacity = terrain->m_indexBufferCount;
     const float scaleX = terrain->m_primaryWorldScale.x;
     const float scaleZ = terrain->m_primaryWorldScale.z;
-    if (shadow->flags448[0])
+    // PE 0x1018AC21: the terrain skips the first-person record. [CHOSEN, not recovered] It is kept
+    // when it holds own-shadow stand-ins (flags448[1], buildDirectionalRecord).
+    if (shadow->flags448[0] && !shadow->flags448[1])
         return;
 
     Frustum frustum(shadow->frustum);
