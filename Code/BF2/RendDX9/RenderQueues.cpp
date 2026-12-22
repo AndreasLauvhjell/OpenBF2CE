@@ -36,6 +36,7 @@
 #include <unordered_set>
 #include <memory>
 #include <mutex>
+#include <atomic>
 #include <stdexcept>
 #include <stddef.h>
 #include <stdlib.h>
@@ -1450,6 +1451,7 @@ QueueProfiler* g_currentQueueProfiler = &g_queueProfilerOther;  // PE 0x10238430
 // [CHOSEN, not recovered] entries added after the packet extract get their object block copy in RenderQueue::add.
 extern bool g_renderPacketActiveSide[2];   // render 6: one flag per ring side
 void renderPacketLateEntry(RenderQueueEntry* entry);
+bool renderPacketSkipUnbuilt(const RenderQueueEntry* entry);   // openbf2.mt.unbuiltBones
 void renderPacketExtractWaitIfOwner();
 
 namespace {
@@ -1719,7 +1721,8 @@ void RenderQueue::drawWalkDefault()
                     draw = materialApplyStreams(e->material, shader);   // material +0x04
                 }
 
-                if (draw)
+                // openbf2.mt.unbuiltBones: its bones were left live by the extract; it is left out of this one frame.
+                if (draw && !renderPacketSkipUnbuilt(e))
                 {
                     shader->applyTemplateParameters(e);            // +0x14
                     shader->applyInstanceParameters(e);            // +0x10
@@ -1803,7 +1806,7 @@ void RenderQueue::drawWalkNear()
                         std::string("default"), false);
                     queueAddThroughTable(fallback->queue(), e);    // its queue's +0x04
                 }
-                else
+                else if (!renderPacketSkipUnbuilt(e))         // openbf2.mt.unbuiltBones
                 {
                     shader->applyInstanceParameters(e);            // +0x10
                     shader->draw(e);                               // +0x18
@@ -3101,8 +3104,42 @@ struct PacketBoneUse
     bool        geom;
     bool        mat;
     unsigned    frame;      // g_packetFrame of the last signature check
+    bool        unbuilt;    // the shader is not built yet: its parameter lists are unknown (see packetNoteUnbuilt)
 };
 std::unordered_map<const Ra::RaShader*, PacketBoneUse> g_packetBoneUse;
+
+// [CHOSEN, not recovered] openbf2.mt.unbuiltBones. A Ra shader is built by its first RaShader::begin, and that is the draw: the
+// skinned mesh shaders are made unbuilt (findOrCreateShader) and the draw finds them by their define bits, never through
+// getShader again. Before that build the shader has no parameter lists, so the extract cannot see that it binds MatBones or
+// GeomBones and leaves the bone pointers live. In that one frame the draw would read the bone matrices of the live mesh, which
+// the game thread frees when the object goes (0xC0000005 in raApplyMatrixPointerArray, 003, 2026-12-22). Such entries are noted
+// per packet arena and the draw leaves them out of that frame; the next frame finds the shader built and copies the bones.
+std::mutex                              g_unbuiltMutex;
+std::vector<const RenderQueueEntry*>    g_unbuiltEntries[2];
+std::atomic<unsigned int>               g_unbuiltCount[2];
+
+void packetClearUnbuilt(unsigned int arena)
+{
+    if (!g_unbuiltCount[arena & 1u].load(std::memory_order_relaxed))
+        return;
+    std::lock_guard<std::mutex> lock(g_unbuiltMutex);
+    g_unbuiltEntries[arena & 1u].clear();
+    g_unbuiltCount[arena & 1u].store(0, std::memory_order_relaxed);
+}
+
+void packetNoteUnbuilt(const RenderQueueEntry* entry, unsigned int arena)
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::UnbuiltBones) || ::dice::hfe::mt::value(::dice::hfe::mt::Render) < 4)
+        return;
+    const Ra::RaObjectParameters* const block = static_cast<const Ra::RaObjectParameters*>(entry->objectParameters);
+    const bool bones = (entry->lighting.matBones.a && entry->lighting.matBones.b)
+                    || (block && block->geomBones.a && block->geomBones.b);
+    if (!bones)
+        return;
+    std::lock_guard<std::mutex> lock(g_unbuiltMutex);
+    g_unbuiltEntries[arena & 1u].push_back(entry);
+    g_unbuiltCount[arena & 1u].fetch_add(1, std::memory_order_relaxed);
+}
 
 bool packetBlockUses(const void* block, const std::vector<Ra::RaBoundParameter>& parameters, int wanted)
 {
@@ -3121,10 +3158,15 @@ typedef std::unordered_map<const Ra::RaShader*, PacketBoneUse> PacketBoneUseMap;
 
 const PacketBoneUse& packetBoneUse(const RenderQueueEntry* entry, PacketBoneUseMap& kept)
 {
-    static const PacketBoneUse none = { 0, 0, false, false, 0 };
+    static const PacketBoneUse none = { 0, 0, false, false, 0, false };
+    static const PacketBoneUse unbuilt = { 0, 0, false, false, 0, true };
     const Ra::RaShader* const shader = entry->shader;
     if (!shader || !entry->objectParameters)
         return none;
+    // openbf2.mt.unbuiltBones: an unbuilt shader's lists are filled by the draw thread (RaShader::begin); they are not read here.
+    if (!shader->m_built)
+        return ::dice::hfe::mt::value(::dice::hfe::mt::UnbuiltBones) ? unbuilt : none;
+    std::atomic_thread_fence(std::memory_order_acquire);
     PacketBoneUse& use = kept[shader];
     // The signature sums 15 list sizes: once per shader and packet frame is enough, entries share shaders.
     if (use.frame == g_packetFrame && use.signature && use.effect == shader->m_effect)
@@ -3187,6 +3229,8 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
         entry->materialParameters = sweep ? arena.materials.copyOf(entry->materialParameters) : arena.materials.copyNew(entry->materialParameters);
     }
     const PacketBoneUse& use = packetBoneUse(entry, g_packetBoneUse);
+    if (use.unbuilt)
+        packetNoteUnbuilt(entry, packetArenaIndex());
     if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
     {
         void* copy = 0;
@@ -3255,6 +3299,18 @@ void passJobsNewPacketFrame(unsigned int arena);
 
 } // anonymous namespace
 
+// openbf2.mt.unbuiltBones: true for an entry of the drawn frame whose bones were left live because its shader was not built at the
+// extract (packetNoteUnbuilt). One relaxed load when there is none.
+bool renderPacketSkipUnbuilt(const RenderQueueEntry* entry)
+{
+    const unsigned int arena = t_ringArena >= 0 ? static_cast<unsigned int>(t_ringArena) & 1u : (g_packetFrame & 1u);
+    if (!g_unbuiltCount[arena].load(std::memory_order_relaxed))
+        return false;
+    std::lock_guard<std::mutex> lock(g_unbuiltMutex);
+    const std::vector<const RenderQueueEntry*>& noted = g_unbuiltEntries[arena];
+    return std::find(noted.begin(), noted.end(), entry) != noted.end();
+}
+
 void renderPacketExtractQueues()
 {
     PacketLock packetLock;
@@ -3271,6 +3327,7 @@ void renderPacketExtractQueues()
     g_packetArena[g_packetFrame & 1u].shadowBlocks.clear();
     g_packetArena[g_packetFrame & 1u].materials.clear();
     passJobsNewPacketFrame(g_packetFrame & 1u);
+    packetClearUnbuilt(g_packetFrame & 1u);         // openbf2.mt.unbuiltBones
     // Serial packet: the previous frame is finished, so its bone arrays are no longer packet copies in use.
     // (A render thread will need a per-arena set instead.)
     g_packetBonePointers.clear();
@@ -3586,6 +3643,8 @@ void finishObject(Context& c, unsigned int firstOp)
         if (!entry->shader || !entry->objectParameters)
             continue;
         const PacketBoneUse& use = packetBoneUse(entry, c.boneUse);
+        if (use.unbuilt)
+            packetNoteUnbuilt(entry, c.arena);
         BlockCopy* found = 0;
         for (std::size_t k = 0; k < c.blocks.size() && !found; ++k)
             if (c.blocks[k].live == entry->objectParameters)
