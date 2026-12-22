@@ -1,6 +1,6 @@
 # Content requirements: geometry
 
-> **NOT BUILT, NOT TESTED.** The example files in this folder are **examples only**. Every line is commented out; remove the leading `//` to use one.
+> **BUILT (x86 server + client, 2026-12-22), NOT PLAY-TESTED.** The example files in this folder are **examples only**. Every line is commented out; remove the leading `//` to use one.
 
 ## Files and mod content
 

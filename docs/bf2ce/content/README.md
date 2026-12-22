@@ -1,6 +1,6 @@
 # Content requirements and examples
 
-> **NOT BUILT, NOT TESTED.** Everything here is an example. Each folder has `requirements.md` (which game files and mod content the feature needs, where the settings go) and, where the feature has commands, example settings files.
+> **BUILT (x86 server + client, 2026-12-22), NOT PLAY-TESTED.** Everything here is an example. Each folder has `requirements.md` (which game files and mod content the feature needs, where the settings go) and, where the feature has commands, example settings files.
 
 Whole-branch example settings: [client](settings/openbf2-clientsettings.con.example), [server](settings/openbf2-serversettings.con.example). File names follow the base template: `mods/<mod>/settings/openbf2-clientsettings.con` and `openbf2-serversettings.con`. The settings loader is `base/rf/feature/client-settings-file`; this branch does not copy it.
 

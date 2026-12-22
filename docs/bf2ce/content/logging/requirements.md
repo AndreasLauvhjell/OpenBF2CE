@@ -1,6 +1,6 @@
 # Content requirements: test logging
 
-> **NOT BUILT, NOT TESTED.**
+> **BUILT (x86 server + client, 2026-12-22), NOT PLAY-TESTED.**
 
 All test logs are **off by default**. Turn them on with `BF2_LOG_ALL=1` (environment, read once at start) or live with `openbf2.debug.log 1` (client) / `rcon openbf2.sv.debug.log 1` (server).
 Settings files do not hold log switches: logs are console and environment only.

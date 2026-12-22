@@ -24,7 +24,7 @@ Requires: nothing else; it already contains the base and the core. Switches: eve
 [console reference](docs/bf2ce/experimental-console-reference.md). Features and their files: [feature table](docs/bf2ce-experimental.md#feature-table).
 Not built and not tested; not included on purpose: the modern menu, `bf2ce-weapon-handling`, Maximizing / max players / real water.
 
-> **This branch is `all/bf2ce-experimental`: NOT BUILT, NOT TESTED.** It is `all/bf2ce-core` plus the experimental features of a long personal test build
+> **This branch is `all/bf2ce-experimental`: BUILT, NOT PLAY-TESTED. The x86 server and client compile and link (Visual Studio, 2026-12-22, tree `c2e51e640` plus documentation); the newest additions have not been played yet.** It is `all/bf2ce-core` plus the experimental features of a long personal test build
 > (weapon handling, bipod, ragdoll, name tags, kill feed, minimap bake, shadows and more). Read the
 > [experimental feature list](docs/bf2ce-experimental.md), the [experimental tutorial](docs/bf2ce/tutorial-experimental.md) and the
 > [console command reference](docs/bf2ce/experimental-console-reference.md). **All test logs are off by default**; set `BF2_LOG_ALL=1` or type
