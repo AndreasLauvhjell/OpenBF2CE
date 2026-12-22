@@ -221,6 +221,21 @@ void applyAll()
     if (!rendererPublishedForGfx())
         return;
 
+    // Mesh LOD switch distance, per class. The shader LOD tables move with the class.
+    const float mStatic = eff(g_set.lodMult) * eff(g_set.lodMultStatic);
+    const float mVehicle = eff(g_set.lodMult) * eff(g_set.lodMultVehicle);
+    const float mSoldier = eff(g_set.lodMult) * eff(g_set.lodMultSoldier);
+    applyTracked(tLodStatic, rendererGfxLodScaleStatic(), mStatic);
+    applyTracked(tLodBundled, rendererGfxLodScaleBundled(), mVehicle);
+    applyTracked(tLodSkinned, rendererGfxLodScaleSkinned(), mSoldier);
+    float* const tabStatic = rendererGfxShaderLodTable(0);
+    float* const tabBundled = rendererGfxShaderLodTable(2);
+    for (int i = 0; i < 4; ++i)
+    {
+        applyTracked(tTabStatic[i], tabStatic[i], mStatic);
+        applyTracked(tTabBundled[i], tabBundled[i], mVehicle);
+    }
+
 }
 
 } // anonymous namespace
