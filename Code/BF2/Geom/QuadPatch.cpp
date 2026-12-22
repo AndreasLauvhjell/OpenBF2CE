@@ -52,6 +52,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.terrainTile*Mult
 
 namespace dice {
 namespace hfe {
@@ -3310,9 +3311,11 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                             else
                                 pass = 4;
                             float tiling[4];                                      // neartextiling
-                            tiling[0] = record->sideTiling.x;
-                            tiling[1] = record->sideTiling.y;
+                            // [CHOSEN, not recovered] openbf2.gfx.terrainTileNearMult: 1 returns the stored values.
+                            tiling[0] = ::dice::hfe::dx9rend::gfx::terrainTileNear(record->sideTiling.x);
+                            tiling[1] = ::dice::hfe::dx9rend::gfx::terrainTileNear(record->sideTiling.y);
                             ::memcpy(&tiling[2], &record->topTiling, 4);          // the word as stored
+                            tiling[2] = ::dice::hfe::dx9rend::gfx::terrainTileNear(tiling[2]);
                             ::memcpy(&tiling[3], &record->yOffset, 4);
                             param(t->m_hNearTexTiling)->setValue(tiling, 0);
                             param(t->m_hTexLayer[3])->setValue(record->texture, 0);

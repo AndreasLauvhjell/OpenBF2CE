@@ -58,6 +58,17 @@ bool terrainCullerSetLodSwitchDistanceUnclamped(int value)
     return true;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.terrainTile*Mult changed: the terrain uploads the far tiling constants again
+// (applyFrameConstants, behind m_lightingDirty) and the near tiling of the layer it draws first (the layer cache is
+// cleared).
+void terrainGfxTilingChanged()
+{
+    Terrain* const t = g_Terrain ? static_cast<Terrain*>(g_Terrain) : 0;
+    if (!t) return;
+    t->m_lightingDirty = 1;
+    t->m_currentDetailLayer = -1;
+}
+
 namespace {
 
 // PE 0x100E2F10.

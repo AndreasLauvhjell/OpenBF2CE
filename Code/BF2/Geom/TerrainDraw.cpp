@@ -42,6 +42,7 @@
 #include <new>
 #include <cstdint>
 #include "../GeomMisc/FSQuadDrawer.h"   // textureHalfTexelSize, PE 0x100846A0
+#include "../RendDX9/OpenBf2GfxScale.h"   // openbf2.gfx.terrainTile*Mult
 
 namespace dice {
 namespace hfe {
@@ -645,9 +646,12 @@ void Terrain::applyFrameConstants()
         texScale[2] = texScale[0];
         texScale[3] = 0.0f;
         param(m_hTexScale)->setValue(texScale, 0);
-        const float farTop = (m_lowQualityB == 0) ? m_farTopTilingHi : m_farTopTilingLow;
+        // [CHOSEN, not recovered] openbf2.gfx.terrainTileFarMult: 1 returns the file values, else whole tile counts.
+        const float farTop = ::dice::hfe::dx9rend::gfx::terrainTileFar((m_lowQualityB == 0) ? m_farTopTilingHi : m_farTopTilingLow);
+        const float farSideX = ::dice::hfe::dx9rend::gfx::terrainTileFar(m_farSideTiling.x);
+        const float farSideY = ::dice::hfe::dx9rend::gfx::terrainTileFar(m_farSideTiling.y);
         {
-            float farTiling[4] = { m_farSideTiling.x, m_farSideTiling.y, farTop, m_farYOffset };
+            float farTiling[4] = { farSideX, farSideY, farTop, m_farYOffset };
             param(m_hFarTexTiling)->setValue(farTiling, 0);
         }
         {
@@ -697,8 +701,10 @@ void Terrain::applyFrameConstants()
         {
             float stFar[4];
             terrainarith::surroundingFarTiling(m_patchCount, m_secondaryWorldScale.x,
-                m_farSideTiling.x, m_farSideTiling.y,
-                (m_lowQualityB == 0) ? m_farTopTilingHi : m_farTopTilingLow, m_farYOffset, stFar);
+                ::dice::hfe::dx9rend::gfx::terrainTileFar(m_farSideTiling.x),
+                ::dice::hfe::dx9rend::gfx::terrainTileFar(m_farSideTiling.y),
+                ::dice::hfe::dx9rend::gfx::terrainTileFar((m_lowQualityB == 0) ? m_farTopTilingHi : m_farTopTilingLow),
+                m_farYOffset, stFar);
             param(m_hStFarTexTiling)->setValue(stFar, 0);
         }
         int s = 0;

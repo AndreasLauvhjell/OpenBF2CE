@@ -53,6 +53,13 @@ int anisotropyLimit(AnisoGroup group, int deviceMax, int retailClamp);
 // unchanged when grassMult <= 1. Logs the pool size. Capped so the pool stays within a fixed patch count on x86.
 int undergrowthPoolRadius(int retailRadius, float viewDistance, float cellSize);
 
+// Terrain texture tile counts per patch (openbf2.gfx.terrainTileNearMult / FarMult). `count` is the value the map file
+// gave; the answer is the same value when the multiplier is 1 (exact vanilla), else round(count * mult), at least 1, so
+// the texture still repeats a whole number of times per patch and has no seam at the patch edges. Reads the multiplier
+// the game thread applied last, so the draw never sees a half-applied change.
+float terrainTileNear(float count);
+float terrainTileFar(float count);
+
 // Console object registration (openbf2.gfx.*), called next to the renderer console registration.
 bool registerConsoleObjects();
 bool unregisterConsoleObjects();
