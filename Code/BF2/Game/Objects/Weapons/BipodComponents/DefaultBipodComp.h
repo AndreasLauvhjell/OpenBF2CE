@@ -360,7 +360,7 @@ private:
     float pivotDistanceNow() const;
     bool lockOn() const;
     Mat4 plantedLeg(const Mat4& gun) const;  // lockModel: leg part matrix that keeps the deploy heading on the foot
-    void plantLegs(anim::Skeleton& skeleton, int gunBone, float weight) const;                    // lockModel is in force for this deploy
+    void plantLegs(anim::Skeleton& skeleton, int gunBone, float weight) const;
     bool lockLookBlocked(float yaw, float pitch) const;    // the eye at this look would be in a wall
     float legHeightNow() const;
     void footData(float& ahead, float& down) const;
@@ -406,13 +406,9 @@ private:
     Vec3 m_lockEye;         // the eye after the shift, world (the last clear position)
     bool m_bodyBlocked;     // lying: the body's level move met a wall this frame (lockModel stops the look)
     bool m_blockHit;        // keepEyeClear found a wall on the way (lockModel does not shorten, it stops the look)
-    int m_lockStops;        // [TEMP log] look stops so far
     bool m_lockActive;      // lockModel as it was when this deploy started (a change ends the deploy)
     float m_zoomBlend;      // 0..1, the sights are up (eased, same maths on client and server)
     mutable Vec3 m_zoomTerm;    // the eye offset of not being zoomed, soldier frame
-    float m_lastFacing;     // body facing at the last eye shift (degrees)
-    float m_hingeError3p;   // [TEMP log] cm
-    float m_hingeError1p;
     bool m_lockSeen;        // m_visibleFoot / m_lockWanted hold this frame's values
     float m_legWeight;      // 0..1, the first person legs eased open (deploy / undeploy time)
     float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
