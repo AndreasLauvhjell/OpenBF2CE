@@ -20,8 +20,8 @@ openbf2.sv.bipod.gunHeightCrouch 0
 rem Body, cover and animation
 openbf2.sv.bipod.pose 2
 openbf2.sv.bipod.coverAnim 1
-openbf2.sv.bipod.turnAnimStand 0
-openbf2.sv.bipod.turnAnimCrouch 0
+openbf2.sv.bipod.turnAnimStand 1
+openbf2.sv.bipod.turnAnimCrouch 1
 openbf2.sv.bipod.proneTurnAnim 1
 openbf2.sv.bipod.armIk 1
 
