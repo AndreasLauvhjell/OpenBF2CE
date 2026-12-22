@@ -29,6 +29,10 @@ int  templateCount();
 // Called for each object added to the grid (server and client). Cheap when the table is empty.
 void noteObject(const IObject* object);
 
+// Called when an object is unregistered (it is about to be freed): a waiting object is dropped, so the next flow query
+// never reads a freed object. One count test when idle.
+void forgetObject(const IObject* object);
+
 // Turns waiting objects into volumes. Called at the start of every flow query; one count test when idle.
 void resolvePendingObjects();
 

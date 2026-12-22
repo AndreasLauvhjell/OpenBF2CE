@@ -5,6 +5,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -75,6 +76,12 @@ void noteObject(const IObject* object)
             return;
         }
     }
+}
+
+void forgetObject(const IObject* object)
+{
+    if (!g_pending.empty())
+        g_pending.erase(std::remove(g_pending.begin(), g_pending.end(), object), g_pending.end());
 }
 
 void resolvePendingObjects()

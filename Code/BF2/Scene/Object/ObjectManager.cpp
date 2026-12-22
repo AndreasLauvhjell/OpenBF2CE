@@ -592,6 +592,7 @@ void ObjectManager::registerObject(IObject* object)
 
 void ObjectManager::unregisterObject(IObject* object)
 {
+    world::water_flow::forgetObject(object);   // [CHOSEN] openbf2.waterFlowTemplate; one count test when nothing waits
     removeObjectFromCuller(object);
     m_frameUpdateObjects.erase(object_detail::LayoutAccess::objectId(object)); // +0x50
     m_allRegisteredObjects.erase(object_detail::LayoutAccess::objectId(object)); // +0x94
