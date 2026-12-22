@@ -1,3 +1,14 @@
+## Real water and wind (theoretical branch)
+
+This branch (`theoretical/ce/feature/real-water`) adds optional wind, wave, current and water-shader features on top of
+`f8cd6928e`. Everything is off by default and controlled by `openbf2.*` console switches.
+**It is theoretical:** it was never run in the game and never compiled on this base. Only text checks were done here.
+Earlier revisions were syntax-checked on an older base, the shader files were compile-checked with the legacy
+`d3dx9_31` path, and the maths was checked with offline simulations.
+
+Read the [real water and wind tutorial](docs/real-water-tutorial.md) for the switches, defaults, step dependencies,
+the two `.fx` files to copy, test blocks and known limits.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
