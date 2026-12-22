@@ -892,6 +892,13 @@ HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
 {
     D9_DEVICE_LOCK();
     if (index >= 4 || (index == 0 && !surface)) return D3DERR_INVALIDCALL;
+    {   // D3D9 refuses a surface that has no image behind it (a released or foreign surface) instead of dereferencing it
+        const Surface* const s = static_cast<const Surface*>(surface);
+        if (s && (!s->image || s->face >= s->image->faces || s->level >= s->image->levels)) {
+            log("SetRenderTarget(%lu): surface without a usable image refused", static_cast<unsigned long>(index));
+            return D3DERR_INVALIDCALL;
+        }
+    }
     setTarget(targets_[index], surface);
     if (index == 0) {
         const Level& l = targets_[0].image->at(targets_[0].face, targets_[0].level);
