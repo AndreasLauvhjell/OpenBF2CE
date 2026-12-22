@@ -13,7 +13,9 @@ namespace bf2d9 {
 
 // ------------------------------------------------------------------------------------------------ shaders
 
-struct InputElement { std::string semantic; uint32_t index; };
+// `integer`: the vertex shader declares this input as int/uint (the nametag's int4 BLENDINDICES): D3D9 UBYTE4 data must then reach it as
+// integers, not converted to floats.
+struct InputElement { std::string semantic; uint32_t index; bool integer = false; };
 
 // GetFunction of the shader interfaces: the D3D11 byte code.
 inline HRESULT functionBytes(const bf2fx::Bytes& code, void* out, UINT* size)

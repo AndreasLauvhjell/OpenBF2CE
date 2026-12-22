@@ -169,7 +169,9 @@ VertexShader* Device::createVertex(const bf2fx::Bytes& code)
         for (UINT i = 0; i < desc.InputParameters; ++i) {
             D3D11_SIGNATURE_PARAMETER_DESC p = {};
             r->GetInputParameterDesc(i, &p);
-            if (p.SystemValueType == D3D_NAME_UNDEFINED) v->inputs.push_back({ p.SemanticName, p.SemanticIndex });
+            if (p.SystemValueType == D3D_NAME_UNDEFINED)
+                v->inputs.push_back({ p.SemanticName, p.SemanticIndex,
+                                      p.ComponentType == D3D_REGISTER_COMPONENT_UINT32 || p.ComponentType == D3D_REGISTER_COMPONENT_SINT32 });
         }
         D3D11_SHADER_BUFFER_DESC buffer = {};
         if (SUCCEEDED(r->GetConstantBufferByIndex(0)->GetDesc(&buffer))) v->constantSize = buffer.Size;
@@ -615,6 +617,10 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             static const char* const convertMode = std::getenv("BF2_DX12_CONVERT");
             if (d3d12 && !(convertMode && convertMode[0] == 'a') &&
                 (element->Type == D3DDECLTYPE_UBYTE4 || element->Usage == D3DDECLUSAGE_BLENDINDICES)) integer = false;
+            // A vertex shader that declares the input as int/uint (nametag BLENDINDICES) gets the UBYTE4 bytes as integers (UINT
+            // vertex format). Converting them to floats would make it read float bit patterns as huge indices (an out-of-range
+            // constant read: zeros on D3D11, a GPU hang on D3D12). Elements it declares as float are still converted.
+            if (input.integer && element->Type == D3DDECLTYPE_UBYTE4) integer = false;
             static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
             if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
                 const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
