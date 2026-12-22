@@ -353,6 +353,7 @@ private:
     float m_snap;           // snap: eye height change, metres up
     float m_snapForward;    // sill snap: eye movement along the level deploy aim, metres
     float m_snapBlend;      // 0..1, how much of the snap is applied
+    float m_clearScale;     // 0..1, how much of the eye shift the wall clearance leaves (eased)
     mutable int m_pushFirstTick;    // turn: first and last tick the view pushed past the yaw arc
     mutable int m_pushLastTick;
     mutable float m_pushSign;       // the side of the last push past the yaw arc, +1 or -1
