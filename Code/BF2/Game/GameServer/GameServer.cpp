@@ -2798,6 +2798,12 @@ bool GameServer::update(int steps, float dt)
             ::dice::hfe::mt::SendOverlap& overlap = ::dice::hfe::mt::SendOverlap::instance();
             SendStage stage = { this, elapsed, masksInStage };
             overlap.start(&SendStage::run, &stage);
+            // An exception in the AI pass must not unwind `stage` while bf2-send still uses it.
+            struct WaitOnUnwind
+            {
+                ::dice::hfe::mt::SendOverlap& overlap;
+                ~WaitOnUnwind() { overlap.wait(); }
+            } waitOnUnwind = { overlap };
             {
                 ai::aiInstance()->update(static_cast<double>(dt));
             }
