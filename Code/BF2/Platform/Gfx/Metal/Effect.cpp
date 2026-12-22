@@ -1587,6 +1587,7 @@ public:
         begun = true; active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
         ++bf2d9::perfStats().techniques[runtime.description().techniques[std::size_t(current)].name];
+        bf2d9::diagTechnique() = runtime.description().techniques[std::size_t(current)].name;
         {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
             static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;
             if (trace) std::fprintf(stderr, "[TEMP dx trace] %s\n", runtime.description().techniques[std::size_t(current)].name.c_str());

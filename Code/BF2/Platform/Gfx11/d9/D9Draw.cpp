@@ -400,6 +400,12 @@ std::vector<std::string>& diagDraws(int slot)
     return v[slot];
 }
 
+std::string& diagTechnique()
+{
+    static std::string name;
+    return name;
+}
+
 unsigned& diagDrawIndex()
 {
     static unsigned n = 0;
@@ -781,10 +787,42 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const size_t vn = vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF);
         const uint8_t* pc = linked->usesDeviceRegisters ? reinterpret_cast<const uint8_t*>(state.pixelF) : (ps->effectConstants ? ps->constants.data() : reinterpret_cast<const uint8_t*>(state.pixelF));
         const size_t pn = linked->usesDeviceRegisters ? 8 * 16 : (ps->effectConstants ? ps->constants.size() : std::min<size_t>(linked->constantSize, sizeof state.pixelF));
+        line += " tech=" + diagTechnique();
+        {   // [TEMP] BF2_DX_CONSTDUMP=<technique substring>: all constants of the first 4 draws of each matching technique
+            static const char* const want = std::getenv("BF2_DX_CONSTDUMP");
+            static std::map<std::string, int> shown;
+            // '#N' = every distinct vertex shader whose constant block holds N float4 (first 3 draws each), else a technique substring
+            const bool byCount = want && want[0] == '#';
+            if (want && want[0] == '*') {   // one line per distinct vertex shader: technique and constant block size
+                static std::set<const void*> listed;
+                if (listed.insert(vs).second) {
+                    std::string t = "[CONSTLIST] tech=" + diagTechnique() + " vsVec4=" + std::to_string((vs->effectConstants ? vs->constants.size() : vs->constantSize) / 16) +
+                                    " psVec4=" + std::to_string((ps->effectConstants ? ps->constants.size() : 0) / 16) + " decl=";
+                    for (const auto& e : declaration->elements) t += std::to_string(e.Type) + "/" + std::to_string(e.Usage) + "/" + std::to_string(e.UsageIndex) + " ";
+                    std::fprintf(stderr, "%s\n", t.c_str());
+                }
+            }
+            static std::map<const void*, int> shownVs;
+            const size_t vecs = (vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF)) / 16;
+            if (want && (byCount ? (vecs == size_t(std::atoi(want + 1)) && declaration->elements.size() >= 2 && declaration->elements[0].Type == D3DDECLTYPE_SHORT4 && declaration->elements[1].Type == D3DDECLTYPE_D3DCOLOR && shownVs[vs]++ < 3)
+                                 : (diagTechnique().find(want) != std::string::npos && shown[diagTechnique()]++ < 4))) {
+                const uint8_t* v0 = vs->effectConstants ? vs->constants.data() : reinterpret_cast<const uint8_t*>(state.vertexF);
+                const size_t vn0 = vs->effectConstants ? vs->constants.size() : std::min<size_t>(vs->constantSize, sizeof state.vertexF);
+                const uint8_t* p0 = linked->usesDeviceRegisters ? reinterpret_cast<const uint8_t*>(state.pixelF) : (ps->effectConstants ? ps->constants.data() : reinterpret_cast<const uint8_t*>(state.pixelF));
+                const size_t pn0 = linked->usesDeviceRegisters ? 8 * 16 : (ps->effectConstants ? ps->constants.size() : std::min<size_t>(linked->constantSize, sizeof state.pixelF));
+                std::string text = "[CONSTDUMP " + diagTechnique() + "] vs:";
+                for (size_t i = 0; i + 3 < vn0; i += 4) { float f; std::memcpy(&f, v0 + i, 4); char t[32]; std::snprintf(t, sizeof t, " %g", f); text += t; }
+                text += " | ps:";
+                for (size_t i = 0; i + 3 < pn0; i += 4) { float f; std::memcpy(&f, p0 + i, 4); char t[32]; std::snprintf(t, sizeof t, " %g", f); text += t; }
+                std::fprintf(stderr, "%s\n", text.c_str());
+            }
+        }
         std::snprintf(b, sizeof b, " vsConst %zu floats %zu zero, psConst %zu floats %zu zero%s", vn / 4, zeros(vc, vn), pn / 4, zeros(pc, pn), vs->effectConstants ? " (effect)" : "");
         line += b;
         {   // post-process state the shader link emulates: alpha test and fog (a NaN or end==start here darkens a whole draw)
             auto f = [](DWORD v) { float x; std::memcpy(&x, &v, 4); return x; };
+            std::snprintf(b, sizeof b, " | fogTable=%lu fogVertex=%lu", rs[D3DRS_FOGTABLEMODE], rs[D3DRS_FOGVERTEXMODE]);
+            line += b;
             std::snprintf(b, sizeof b, " | post none=%d alphaTest=%lu ref=%lu func=%lu fog=%lu start=%g end=%g dens=%g color=%08lx blend=%lu",
                           post.none() ? 1 : 0, rs[D3DRS_ALPHATESTENABLE], rs[D3DRS_ALPHAREF], rs[D3DRS_ALPHAFUNC], rs[D3DRS_FOGENABLE],
                           f(rs[D3DRS_FOGSTART]), f(rs[D3DRS_FOGEND]), f(rs[D3DRS_FOGDENSITY]), rs[D3DRS_FOGCOLOR], rs[D3DRS_ALPHABLENDENABLE]);
