@@ -1,5 +1,24 @@
 # OpenBF2
 
+## Work in progress: DX11 and DX12 renderer
+
+This branch is work in progress and is not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer
+to the x64 Windows client, built on top of the BF2CE base. The default is still Direct3D 9, so the game looks and
+plays as before until you ask for another renderer. The code in this snapshot has been built and run, but it is
+not finished: some parts of the picture and some effects are still wrong or missing, and test logging is still in the code.
+Server code is not changed by the renderers. Nothing here has been tested on other GPUs than the author's.
+
+Build the x64 client as described in [docs/building.md](docs/building.md). To choose the renderer, add one option
+to the client command line, or set the matching environment variable before the start:
+
+| Renderer | Command line | Environment variable |
+| --- | --- | --- |
+| Direct3D 9 (default) | nothing | nothing |
+| Direct3D 11 | `+dx11 1` | `BF2_GFX_DX11=1` |
+| Direct3D 12 | `+dx12 1` | `BF2_GFX_DX12=1` |
+
+The command line option wins over the environment variable. More detail: [docs/bf2ce/dx11-dx12-renderer.md](docs/bf2ce/dx11-dx12-renderer.md).
+
 ## BF2CE features
 
 This branch is the BF2CE base: kr4uzi's rebuild plus a fixed set of client, server and network improvements.
