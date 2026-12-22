@@ -8,6 +8,7 @@
     defined(BF2_FX_FACADE_D3D11)
 #if defined(BF2_FX_FACADE_D3D11)
 #include <atomic>
+#include <thread>
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../Unsupported.h"
@@ -106,6 +107,8 @@ struct PoolTextureClient {
     virtual bool poolTexture(const std::string& name, unsigned element, std::shared_ptr<void>& out) const = 0;
     virtual void poolTexture(const std::string& name, unsigned element, const std::shared_ptr<void>& value) = 0;
 };
+// [CHOSEN, not recovered] M13: BF2_DX_PASSPLAN or BF2_DX_PLANCHECK set = compiled pass plan and the lock-free pool checks (default off).
+static bool passPlanEnabled() { static const bool on = std::getenv("BF2_DX_PASSPLAN") != nullptr || std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
 struct PoolStore {
     struct Shared {
         bf2fx::Type type;                            // the type every sharing effect declares
@@ -113,7 +116,7 @@ struct PoolStore {
         std::vector<std::shared_ptr<void>> textures; // texture parameters, one per element
     };
     std::map<std::string, Shared> parameters;
-    std::uint64_t version = 1;
+    std::atomic<std::uint64_t> version{1};   // [CHOSEN, not recovered] M13: raised under the lock by every pool write, read without it by pullShared (BF2_DX_PASSPLAN)
     std::vector<PoolTextureClient*> clients; // Borrowed, in registration order.
     // [CHOSEN, not recovered] Effect objects are created, used and destroyed on several threads (job threads release the last reference of some). One recursive
     // lock guards the pool's values, version and client list; every effect that touches them takes it first.
@@ -660,6 +663,9 @@ public:
     // Brings this effect's shared parameters up to the pool's current values.
     void pullShared() {
         if (!pool) return;
+        if (passPlanEnabled()) {   // M13: no shared parameter = nothing to pull; same version as last time = nothing new, no lock
+            if (sharedParameters.empty() || (poolSeen && poolSeen == pool->version.load(std::memory_order_acquire))) return;
+        }
         std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
         if (poolSeen == pool->version) return;
         for (auto i : sharedParameters) {
@@ -675,6 +681,7 @@ public:
     // `only` limits the check to the parameter just written (every write calls parameter(h) first); UINT32_MAX checks all.
     void pushShared(std::uint32_t only = UINT32_MAX) {
         if (!pool) return;
+        if (passPlanEnabled() && (sharedParameters.empty() || (only != UINT32_MAX && std::find(sharedParameters.begin(), sharedParameters.end(), only) == sharedParameters.end()))) return;   // M13: not a shared parameter, no lock
         std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
         for (auto i : sharedParameters) {
             if (only != UINT32_MAX && i != only) continue; // the other shared parameters did not change
@@ -1366,6 +1373,10 @@ public:
             if (it == shaders.end()) refuse("ID3DXEffect::BeginPass", "shader object was not created (none bound)");
             else object = it->second;
         }
+        bindShader(stage, object);
+    }
+    // The device call of a shader assignment (the plan binds its stored device object through here).
+    void bindShader(std::uint32_t stage, IUnknown* object) {
         if (capture) { capture->add(8, stage, reinterpret_cast<std::uintptr_t>(object), 0); return; }
         if (stage == bf2fx::VertexShader) {
             auto* vs = static_cast<IDirect3DVertexShader9*>(object);

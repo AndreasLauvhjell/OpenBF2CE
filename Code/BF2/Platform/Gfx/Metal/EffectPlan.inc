@@ -43,6 +43,7 @@
         std::vector<DirectRun> runs;
         std::uint64_t stamp = 0;            // the stamp of the bytes last written
         std::uint64_t seenGeneration = 0;   // the effect generation at which the bytes were last known current: equal again = nothing was written (one compare)
+        std::thread::id thread;             // the thread that wrote the memory above: another thread (a draw-list context) never trusts it, the bytes are repacked
         const void* object = nullptr;       // device shader they were written to
         IUnknown* deviceObject = nullptr;
         std::vector<std::uint32_t> samplers;   // indices into PassPlan::samplers (shader sampler bindings)
@@ -55,7 +56,7 @@
     };
     std::vector<std::vector<PassPlan>> plans;   // [technique][pass]
 
-    static bool planEnabled() { static const bool on = std::getenv("BF2_DX_PASSPLAN") != nullptr || std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
+    static bool planEnabled() { return passPlanEnabled(); }
     static bool planChecking() { static const bool on = std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
 
     // A sampler value as the plan holds it. False: something dynamic or unknown, the old path keeps the pass.
@@ -278,7 +279,7 @@
                 ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
                 : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants;
             bool upToDate = false;
-            if (!forceConstants && ps.object == static_cast<const void*>(ps.deviceObject) && held) {
+            if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held) {
                 if (ps.seenGeneration == generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
                     stamp = 1;
@@ -303,7 +304,7 @@
                     }
                 }
                 held = true;
-                ps.stamp = stamp; ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
+                ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
                 ++bf2d9::perfStats().effectPlanPacks;
             }
             if (capture) capture->add(9, ps.shader->object, Capture::hash(bytes.data(), bytes.size()), 0);
@@ -317,7 +318,7 @@
             const bool vertex = ps.vertex;
             const bool held = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
                                      : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants;
-            if (!forceConstants && held && ps.object == static_cast<const void*>(ps.deviceObject) && ps.seenGeneration == generation) {
+            if (!forceConstants && held && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && ps.seenGeneration == generation) {
                 ++bf2d9::perfStats().effectPlanFast;
             } else
 #endif
@@ -329,7 +330,7 @@
                     applyConstants(*ps.shader, scratch);
                 }
 #if defined(BF2_FX_FACADE_D3D11)
-                ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
+                ps.thread = std::this_thread::get_id(); ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
 #endif
             }
         }
@@ -353,14 +354,7 @@
             }
             case PlanOp::Shader:
                 if (!commit) {
-                    if (capture) { capture->add(8, op.a, reinterpret_cast<std::uintptr_t>(op.object), 0); break; }
-                    if (op.a == bf2fx::VertexShader) {
-                        auto* vs = static_cast<IDirect3DVertexShader9*>(op.object);
-                        manager ? manager->SetVertexShader(vs) : device->SetVertexShader(vs);
-                    } else {
-                        auto* ps = static_cast<IDirect3DPixelShader9*>(op.object);
-                        manager ? manager->SetPixelShader(ps) : device->SetPixelShader(ps);
-                    }
+                        bindShader(op.a, op.object);
                 }
                 break;
             case PlanOp::Sampler:      planSamplerRun(plan.samplers[op.sampler], commit); break;
