@@ -1423,7 +1423,8 @@ public:
         if (hasTexture && !tex) {   // [TEMP] BF2_DX_NULLTEXLOG=1: a sampler whose texture parameter is unset overwrites the device texture with NULL
             static const bool log = std::getenv("BF2_DX_NULLTEXLOG") != nullptr;
             static std::set<std::string> seen;
-            if (log && seen.insert(s.type.name + "/" + std::to_string(index)).second) std::fprintf(stderr, "[TEMP nulltex] sampler '%s' stage %lu: texture parameter unset, SetTexture(NULL)\n", s.type.name.c_str(), static_cast<unsigned long>(index));
+            std::string sig; if (log) for (const auto& pr : runtime.description().parameters) { if (sig.size() < 400) sig += pr.value.type.name + ","; }
+            if (log && seen.insert(s.type.name + "/" + std::to_string(index) + "/" + sig).second) std::fprintf(stderr, "[TEMP nulltex] sampler '%s' stage %lu: texture parameter unset, SetTexture(NULL); effect params: %s\n", s.type.name.c_str(), static_cast<unsigned long>(index), sig.c_str());
         }
         if (hasTexture) texture(index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
         for (std::size_t i = 0; i < s.stateIds.size(); ++i) {
