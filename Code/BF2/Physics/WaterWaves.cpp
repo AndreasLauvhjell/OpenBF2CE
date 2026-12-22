@@ -33,6 +33,7 @@ float g_length = 40.0f;
 float g_steepness = 0.5f;
 float g_spread = 40.0f;
 float g_minWind = 3.0f;
+float g_windExponent = 1.0f;           // [CHOSEN] 1 = linear in wind (default); 1.5 = closer to the physical Hs ~ U..U^2
 float g_shoreDepth = 6.0f;
 unsigned int g_generation = 1;         // bumped by every setter; invalidates the per-thread wave set
 
@@ -155,6 +156,8 @@ float directionSpread() { return g_spread; }
 void  setDirectionSpread(float v) { g_spread = clampf(v, 0.0f, 90.0f); ++g_generation; }
 float minWind() { return g_minWind; }
 void  setMinWind(float v) { g_minWind = clampf(v, 0.0f, 30.0f); ++g_generation; }
+float windExponent() { return g_windExponent; }
+void  setWindExponent(float v) { g_windExponent = clampf(v, 0.5f, 3.0f); ++g_generation; }
 float shoreDepth() { return g_shoreDepth; }
 void  setShoreDepth(float v) { g_shoreDepth = clampf(v, 1.0f, 50.0f); ++g_generation; }
 
@@ -181,7 +184,9 @@ void buildWaveSet(WaveSet& set, float windX, float windZ)
         dirZ = static_cast<double>(windZ) / static_cast<double>(speed);
     }
     const float effective = speed > g_minWind ? speed : g_minWind;
-    const float scale = effective >= kFullWind ? 1.0f : effective / kFullWind;
+    float scale = effective >= kFullWind ? 1.0f : effective / kFullWind;
+    if (g_windExponent != 1.0f && scale > 0.0f && scale < 1.0f)   // exponent 1 keeps today's value bit for bit
+        scale = static_cast<float>(std::pow(static_cast<double>(scale), static_cast<double>(g_windExponent)));
     double total = static_cast<double>(g_amplitude) * static_cast<double>(scale);
 
     // Wavelengths: geometric, centred on the median (half steps of sqrt(ratio) from the middle).

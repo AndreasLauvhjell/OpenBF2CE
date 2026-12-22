@@ -46,6 +46,8 @@ void  setWaveSteepness(float v) { world::water_waves::setSteepness(v); }
 float getWaveSpread() { return world::water_waves::directionSpread(); }
 void  setWaveSpread(float v) { world::water_waves::setDirectionSpread(v); }
 float getWaveMinWind() { return world::water_waves::minWind(); }
+float getWaveWindExponent() { return world::water_waves::windExponent(); }
+void  setWaveWindExponent(float v) { world::water_waves::setWindExponent(v); }
 void  setWaveMinWind(float v) { world::water_waves::setMinWind(v); }
 float getWaveShoreDepth() { return world::water_waves::shoreDepth(); }
 void  setWaveShoreDepth(float v) { world::water_waves::setShoreDepth(v); }
@@ -155,6 +157,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.wavesSpread", float, true, getWaveSpread(),
 // Wind speed in m/s used for the wave size when the real wind is lower, 0..30. Default 3 (maps without wind still get waves).
 // openbf2.water.wavesMinWind <m/s>
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.wavesMinWind", float, true, getWaveMinWind(), setWaveMinWind, kWindConsoleTag)
+// Exponent of the wave size against the wind: size = full size * (wind / 12 m/s)^exponent below 12 m/s, 0.5..3.
+// Default 1 = linear (the earlier behaviour). 1.5 = proposed: calmer small waves at 3-8 m/s, same size at 12 m/s and above.
+// Set the same value on the server and on every client.
+// openbf2.water.wavesWindExponent <0.5..3>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.wavesWindExponent", float, true, getWaveWindExponent(), setWaveWindExponent, kWindConsoleTag)
 // Water depth in metres at which waves reach full size, 1..50. Default 6. Waves fade to 0 at the shore.
 // openbf2.water.wavesShoreDepth <m>
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.wavesShoreDepth", float, true, getWaveShoreDepth(), setWaveShoreDepth,

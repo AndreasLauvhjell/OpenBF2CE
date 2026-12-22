@@ -42,6 +42,7 @@ float wavelengthMedian(); void setWavelengthMedian(float metres);      // 8..400
 float steepness();       void setSteepness(float q);                   // 0..0.8, default 0.5 (Q, sum of Q_i*k_i*A_i)
 float directionSpread(); void setDirectionSpread(float degrees);       // 0..90, default 40
 float minWind();         void setMinWind(float metersPerSecond);       // 0..30, default 3: wind speed used when the real wind is lower
+float windExponent();     void setWindExponent(float exponent);         // 0.5..3, default 1: wave size grows with (wind / 12 m/s)^exponent
 float shoreDepth();      void setShoreDepth(float metres);             // 1..50, default 6: depth at which waves are full size
 
 // One wave of the set (after settings, wind and fade).
