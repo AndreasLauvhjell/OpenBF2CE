@@ -241,6 +241,19 @@ void applyAll()
         applyTracked(tTabBundled[i], tabBundled[i], mVehicle);
     }
 
+    // Terrain LOD distance (param18 only; the 64 floor and the retail 64..1000 setter range do not apply here).
+    int cur = 0;
+    if (::dice::hfe::geom::terrainCullerGetLodSwitchDistance(cur))
+    {
+        float v = static_cast<float>(cur);
+        applyTracked(tTerrain, v, eff(g_set.terrainLodMult));
+        const int out = std::min(static_cast<int>(v + 0.5f), 100000);
+        if (out != cur)
+            ::dice::hfe::geom::terrainCullerSetLodSwitchDistanceUnclamped(out);
+        // [CHOSEN] keep the tracked value in step with the rounded store, so the next pass does not see a change.
+        tTerrain.written = static_cast<float>(out);
+    }
+
 }
 
 } // anonymous namespace

@@ -39,6 +39,25 @@ void RD9_THUNK setCullerLodSwitchDistance(TerrainCuller* self RD9_THUNK_EDX, int
     self->param18 = value;
 }
 
+// [CHOSEN, not recovered] OpenBF2 graphics multipliers (RendDX9/OpenBf2GfxScale.cpp). The retail setter above ignores
+// values outside 64..1000; these two read and write the LOD distance without that range. The culler turns it
+// into lodDistance = max(floor, round(zoom * value * 0.75)) every frame.
+bool terrainCullerGetLodSwitchDistance(int& out)
+{
+    TerrainCuller* const culler = g_Terrain ? static_cast<Terrain*>(g_Terrain)->m_culler : 0;
+    if (!culler) return false;
+    out = culler->param18;
+    return true;
+}
+bool terrainCullerSetLodSwitchDistanceUnclamped(int value)
+{
+    TerrainCuller* const culler = g_Terrain ? static_cast<Terrain*>(g_Terrain)->m_culler : 0;
+    if (!culler || value < culler->param14) return false;
+    culler->terrain->m_lightingDirty = 1;
+    culler->param18 = value;
+    return true;
+}
+
 namespace {
 
 // PE 0x100E2F10.
