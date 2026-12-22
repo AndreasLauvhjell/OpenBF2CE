@@ -89,7 +89,14 @@ All commands start with `openbf2.hud.killfeed.`. Switches take `0` or `1` unless
 
 ### Icons
 
-Icons are textures that the mod supplies; this branch ships none. Put them under `Menu/HUD/Texture/Ingame/Killfeed/` in the
+### Example icons (added to this branch)
+
+The icons made by the project owner were **ADDED to this branch as examples** in
+[`docs/killfeed-handling/example-icons/`](docs/killfeed-handling/example-icons/README.md). Copy
+`docs/killfeed-handling/example-icons/HUD/Texture/Ingame/Killfeed/` into the `HUD/Texture/Ingame/Killfeed/` folder of your
+menu client archive to use them. The game does not load them from `docs/`.
+
+Icons are textures that the mod supplies; the example icons above are the only ones on this branch. Put them under `Menu/HUD/Texture/Ingame/Killfeed/` in the
 mod. Use 48x48 or 64x64 `.dds` files with mipmaps. Point a setting at a file in `Menu/HUD/HudSetup/OpenBF2/Killfeed.con`,
 for example `openbf2.hud.killfeed.icon.wallbang Ingame/Killfeed/icon_wallbang.dds`.
 

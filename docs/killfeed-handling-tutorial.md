@@ -6,6 +6,13 @@
 
 This tutorial belongs to the branch `core/rt/feature/killfeed-handling`. The README has the full command list.
 
+## Example icons (added to this branch)
+
+The icons made by the project owner were **ADDED to this branch as examples**, so you can see them and use them. They are in
+`docs/killfeed-handling/example-icons/HUD/Texture/Ingame/Killfeed/` (five 64x64 DDS files: headshot, vehicle destroyed,
+vehicle explosion, wallbang, ricochet). To install them, copy that `Killfeed` folder into `HUD/Texture/Ingame/Killfeed/` of your
+menu client archive (for example `openbf2_menu_client.zip`). See `docs/killfeed-handling/example-icons/README.md`.
+
 ## 1. Install
 
 1. Use a client and a server built from this branch. A client that does not have it shows the plain retail kill feed.
@@ -31,7 +38,7 @@ This tutorial belongs to the branch `core/rt/feature/killfeed-handling`. The REA
 ## 3. Icons
 
 1. Make 48x48 or 64x64 `.dds` files with mipmaps.
-2. Put them under `Menu/HUD/Texture/Ingame/Killfeed/` in your mod. This branch ships no icons.
+2. Put them under `Menu/HUD/Texture/Ingame/Killfeed/` in your mod. This branch only ships the example icons described at the top.
 3. In `Menu/HUD/HudSetup/OpenBF2/Killfeed.con` set the icon settings, for example
    `openbf2.hud.killfeed.icon.headshot Ingame/Killfeed/icon_headshot.dds`. The path is relative to `Menu/HUD/Texture/`.
    The same file can set `openbf2.hud.killfeedIcons` (0 text, 1 weapon and headshot icons, 2 headshot icon only).
