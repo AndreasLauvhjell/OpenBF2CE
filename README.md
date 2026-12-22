@@ -1,3 +1,5 @@
+Bot commander feature: [README](docs/bot-commander/README.md) | [Tutorial](docs/bot-commander/TUTORIAL.md)
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
