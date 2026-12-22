@@ -28,6 +28,8 @@ std::list<ConsoleObject*>& menuViewportConsoleObjects();    // Menu/MainMenuLogi
 std::list<ConsoleObject*>& openBf2CrouchToggleConsoleObjects(); // Game/Main/OpenBF2CrouchToggleConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2ChatFontConsoleObjects(); // Game/Main/OpenBF2ChatFontConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2PhysicsConsoleObjects();  // Game/Main/OpenBF2PhysicsConsole.cpp [CHOSEN, not recovered]
+#else
+std::list<ConsoleObject*>& openBf2MinimapBakeConsoleObjects();  // Game/Main/OpenBF2MinimapBakeConsole.cpp [CHOSEN, not recovered]
 #endif
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
@@ -1055,6 +1057,9 @@ bool ModuleBF2::init()
 #if !DEDICATED
     // [CHOSEN, not recovered] openbf2.physics.restGravityComp* settings, client only.
     consoleObjects()->registerConsoleObjects(openBf2RestContactConsoleObjects());
+#else
+    // [CHOSEN, not recovered] openbf2.hud.minimapBake* (Menu/MinimapBake.h), client only.
+    consoleObjects()->registerConsoleObjects(openBf2MinimapBakeConsoleObjects());
 #endif
     return true;
 }
@@ -1087,6 +1092,8 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2PortholeConsoleObjects());
 #if !DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2RestContactConsoleObjects());
+#else
+    consoleObjects()->unregisterConsoleObjects(openBf2MinimapBakeConsoleObjects());
 #endif
     return true;
 }

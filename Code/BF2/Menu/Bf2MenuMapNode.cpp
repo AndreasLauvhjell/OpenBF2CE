@@ -4,6 +4,7 @@
 #include "../GeomMisc/MenuRend/IQuadDrawer.h"   // [CHOSEN, not recovered] label quads
 #include "HudWidescreen.h"
 #include "LabelMove.h"                        // [CHOSEN, not recovered]
+#include "MinimapBake.h"   // [CHOSEN, not recovered] openbf2.hud.minimapBake
 #include <list>
 #if !DEDICATED
 #include "HudCanvasAnchor.h"
@@ -96,6 +97,9 @@ void Bf2MenuMapNode::setMinimapTexture(std::string name)
 {
     m_minimapTexture = m_system->loadTexture(name.c_str(), false);
     if (!m_minimapTexture) m_minimapTexture = m_defaultMinimapTexture;
+    // [CHOSEN, not recovered] openbf2.hud.minimapBake hook, runs after the retail lines above. Answers the
+    // handle it was given unless the switch is on and the baked top-down map loads (Menu/MinimapBake.h).
+    m_minimapTexture = hfe::hud::minimap_bake::textureFor(m_system, m_minimapTexture);
 }
 // Sets static-map mode and clears the related transition state.
 // BF2.exe 0x007728C0

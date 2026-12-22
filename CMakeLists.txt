@@ -301,6 +301,8 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Menu/BF2HudManagerInput.cpp" # native input copy and pointer movement
     "${BF2_ROOT}/Menu/HudScoreboard.cpp" # scoreboard lifetime, lists and mute events
     "${BF2_ROOT}/Menu/Bf2MenuMapNode.cpp"     # native map storage and bounded helpers, unpublished
+    "${BF2_ROOT}/Menu/MinimapBake.cpp"        # [CHOSEN, not recovered] openbf2.hud.minimapBake: baked top-down minimap
+    "${BF2_ROOT}/Game/Main/OpenBF2MinimapBakeConsole.cpp" # [CHOSEN, not recovered] its console properties
     "${BF2_ROOT}/Menu/HudBlinker.cpp"       # inferred path; recovered HUD blink controller and owner
     "${BF2_ROOT}/Menu/Bf2HudBuilder.cpp"    # attested path; split-node commands and lifetime
     "${BF2_ROOT}/Menu/Bf2SplitNode.cpp"

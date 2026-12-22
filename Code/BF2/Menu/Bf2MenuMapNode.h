@@ -22,6 +22,7 @@ namespace geom { class IMemeTexture; }
 namespace meme { class Bf2MenuMapNode; }
 namespace hfe { namespace hud {
 void dispatchHudMapApplyVehicleZoom(::dice::meme::Bf2MenuMapNode*);
+namespace minimap_bake { void rebindMapTexture(::dice::meme::Bf2MenuMapNode*, const std::string&); } // [CHOSEN, not recovered] MinimapBake.cpp
 } }
 namespace meme {
 // Native map drawing records. Names are [INFERRED]; unresolved fields retain their layout placeholders.
@@ -143,6 +144,7 @@ private:
     friend class hfe::hud::HudVehicleInformation; // 78B1E0 reads772870 / overhead zoom flag
     friend struct Bf2MenuMapNodeFixture;
     friend void ::dice::hfe::hud::dispatchHudMapApplyVehicleZoom(::dice::meme::Bf2MenuMapNode*);
+    friend void ::dice::hfe::hud::minimap_bake::rebindMapTexture(::dice::meme::Bf2MenuMapNode*, const std::string&);
     // The [CHOSEN] +F8 forwarder at the foot of this header reaches the private virtual.
     friend void dispatchMapSetSelectionWord(Bf2MenuMapNode*, int, unsigned int);
     friend class Bf2MiniMenuMapNode;
