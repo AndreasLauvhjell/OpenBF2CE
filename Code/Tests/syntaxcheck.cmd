@@ -1495,6 +1495,9 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Menu\MinimapBake.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2MinimapBakeConsole.cpp"
+cl %FLAGS0% "%~dp0..\BF2\Menu\HudExtrasSettings.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2HudExtrasConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Menu\HudBlinker.cpp"
 if errorlevel 1 set /a RC+=1

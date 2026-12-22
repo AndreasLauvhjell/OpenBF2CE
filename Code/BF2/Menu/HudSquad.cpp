@@ -6,6 +6,7 @@
 #include "HudKitSelection.h"
 #include "HudColors.h"                              // Row palettes.
 #include "../Geom/NametagOptions.h"               // openbf2.hud.3d.nametag.commanderYellow
+#include "HudExtrasSettings.h"                       // [CHOSEN] openbf2.hud.squad.vehicleIcon
 #include "../Game/Common/ClientVoteManager.h"       // voteIssueAllowed - the commander heading's mutiny
 #include "../External/BFMeme/System.h"
 #include "../Core/EventManager.h"
@@ -657,7 +658,7 @@ void HudSquad::paintPlayerRow(world::IPlayer* player, int)
     const meme::TextureHandle kitIcon = hudManager->getPlayerKitIcon(player, false, false); // +64
     hudManager->getPlayerRankIcon(player);                                      // +68, discarded
     meme::TextureHandle vehicleIcon = hudManager->getPlayerVehicleIcon(player, true); // +60
-    if (!vehicleIcon)
+    if (!vehicleIcon && ::dice::hfe::menu::hud_extras::passengerVehicleIcon())   // switch off = retail empty column
         vehicleIcon = passengerVehicleIcon(player);   // [CHOSEN, not recovered] passenger seat
     if (!vehicleIcon)
         vehicleIcon = m_textures[2];                                            // empty.tga
