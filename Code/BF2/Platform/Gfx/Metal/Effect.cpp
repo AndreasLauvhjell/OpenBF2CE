@@ -1061,6 +1061,7 @@ struct Applier final : bf2fx::Callbacks {
     void state(std::uint32_t id, std::uint32_t index, const bf2fx::Value& value) override;
     void shader(std::uint32_t stage, const bf2fx::Shader* shader) override;
     void constants(const bf2fx::Shader& shader, const bf2fx::Registers& registers) override;
+    bool constantsCurrent(const bf2fx::Shader& shader, std::uint64_t stamp) override;
     void sampler(std::uint32_t stage, std::uint32_t slot, const bf2fx::Value& sampler,
                  const std::shared_ptr<void>& texture) override;
     bool validate(const bf2fx::Pass&, const bf2fx::Description&) override { return true; }
@@ -1100,6 +1101,27 @@ public:
     IDirect3DDevice9* device;
     ID3DXEffectStateManager* manager = nullptr;
     std::map<std::uint32_t, IUnknown*> shaders; // FX2 object -> device shader
+    // [CHOSEN, not recovered] D3D11 facade: for each shader, the Runtime::constantsStamp of the constants last packed into its device shader and that
+    // device shader. An apply whose stamp is unchanged keeps the block (no parameter mapping, no packing). BF2_DX_NOCONSTSKIP=1 packs every time.
+    std::map<std::uint32_t, std::pair<std::uint64_t, const void*>> constantStamps;
+    bool constantsCurrent(const bf2fx::Shader& shader, std::uint64_t stamp) {
+#if defined(BF2_FX_FACADE_D3D11)
+        static const bool off = std::getenv("BF2_DX_NOCONSTSKIP") != nullptr;
+        if (off || recording) return false;
+        const auto object = shaders.find(shader.object);
+        if (object == shaders.end() || !object->second) return false;
+        const auto known = constantStamps.find(shader.object);
+        if (known == constantStamps.end() || known->second.first != stamp || known->second.second != static_cast<const void*>(object->second)) return false;
+        const bool vertex = shader.stage == bf2fx::VertexShader;
+        const bool held = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->effectConstants
+                                 : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->effectConstants;
+        if (held) ++bf2d9::perfStats().effectPackSkips;
+        return held;
+#else
+        (void)shader; (void)stamp;
+        return false;
+#endif
+    }
     int current = -1;
     bool begun = false;
     int active = -1;
@@ -1336,7 +1358,7 @@ public:
             ++ps.effectPacks;
             ps.effectPackBytes += packed.size();
         }
-        if (packed.empty()) return; // an asm block reads the device registers
+        if (packed.empty()) { constantStamps.erase(shader.object); return; } // an asm block reads the device registers
         if (vertex) {
             auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
             target->constants.swap(packed);
@@ -1346,6 +1368,7 @@ public:
             target->constants.swap(packed);
             target->effectConstants = true;
         }
+        constantStamps[shader.object] = { runtime.constantsStamp(shader), static_cast<const void*>(object->second) };
         return;
 #endif
         // Whole float4/int4 registers in contiguous runs; undeclared components are zero.
@@ -1731,6 +1754,7 @@ void Applier::shader(std::uint32_t stage, const bf2fx::Shader* s)
     effect.applyShader(stage, s);
 }
 void Applier::constants(const bf2fx::Shader& s, const bf2fx::Registers& r) { effect.applyConstants(s, r); }
+bool Applier::constantsCurrent(const bf2fx::Shader& s, std::uint64_t stamp) { return effect.constantsCurrent(s, stamp); }
 void Applier::sampler(std::uint32_t stage, std::uint32_t slot, const bf2fx::Value& s, const std::shared_ptr<void>& t)
 {
     if (cursor < pass.states.size()) ++cursor; // Sampler[n] pass state; its texture is always reissued.

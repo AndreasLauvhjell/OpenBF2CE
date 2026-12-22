@@ -36,6 +36,9 @@ public:
     virtual void sampler(uint32_t stage,uint32_t slot,const Value& sampler,
                          const std::shared_ptr<void>& texture) = 0;
     virtual bool validate(const Pass& pass,const Description& effect) = 0;
+    // [CHOSEN, not recovered] True when the constants last delivered for `shader` were built from the same parameter values (`stamp` is
+    // Runtime::constantsStamp): applyPass then skips mapConstants and constants() for it. Default: always rebuild.
+    virtual bool constantsCurrent(const Shader&,uint64_t) { return false; }
 };
 // [CHOSEN, not recovered] Effect data outside the executable subset (malformed or unsupported
 // IR; no shipped effect selects any) is refused: refuse()
@@ -81,6 +84,8 @@ public:
     bool applyPass(uint32_t technique,uint32_t pass,Callbacks&) const;
     Value evaluate(const Value&) const;
     std::vector<float> evaluate(const Program&,std::vector<float> output={}) const;
+    // The newest write (a counter) to any parameter the constants of `shader` are built from: equal stamps = equal constants.
+    uint64_t constantsStamp(const Shader&) const;
     Registers mapConstants(const Shader&) const;
     void mapConstantsInto(const Shader&,Registers&) const; // reuses the vectors of `regs` (the draw path keeps one scratch per thread)
     // Packs MojoShader's dense MSL buffer(0) float4/int4/bool arrays, in reflection order.
@@ -98,6 +103,8 @@ private:
     bool valid_ = true;
     Description data_;
     std::vector<Words> values_;
+    std::vector<uint64_t> versions_;   // per parameter: the value of clock_ at its last write
+    uint64_t clock_ = 1;
     std::vector<std::vector<std::shared_ptr<void>>> textures_;
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };

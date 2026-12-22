@@ -44,7 +44,7 @@ static size_t memberWords(const Type& m) {return size_t(m.rows)*4*elements(m);}
 static size_t structWords(const Type& t) {size_t n=0;for(const auto& m:t.members)n+=memberWords(m);return n;}
 Runtime::Runtime(Description description):data_(std::move(description)) {
     for(const auto& p:data_.parameters) {
-        values_.push_back(p.value.words); textures_.emplace_back(texture(p.value.type)?elements(p.value.type):0);
+        values_.push_back(p.value.words); versions_.push_back(1); textures_.emplace_back(texture(p.value.type)?elements(p.value.type):0);
         if(structType(p.value.type)) try {
             checkStruct(p.value.type);
             if(p.value.words.size()!=structWords(p.value.type)*elements(p.value.type))
@@ -193,7 +193,7 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
     if(!numeric(viewShape(h))) return false;
     auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
-    auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];
+    auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
     for(size_t i=0;i<n;++i) {uint32_t w;std::memcpy(&w,p+i*4,4);dst[indices[i].word]=word(number(w,type),indices[i].type);}return true;
 }
 bool Runtime::getNumeric(Handle h,uint32_t type,void* data,size_t n) const {
@@ -249,6 +249,7 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
     auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
+    versions_[h.parameter]=++clock_;
     for(size_t i=0;i<indices.size();++i) {
         uint32_t w;std::memcpy(&w,static_cast<const uint8_t*>(data)+i*4,4);
         values_[h.parameter][indices[i].word]=indices[i].type==Bool?uint32_t(w!=0):w;
@@ -339,6 +340,21 @@ const std::vector<Handle>& Runtime::handlesOf(const Shader& shader) const {
     std::vector<Handle> handles;handles.reserve(shader.bindings.size());
     for(const auto& b:shader.bindings) handles.push_back(getParameterByName(b.type.name));
     return bindingHandles_.emplace(&shader,std::move(handles)).first->second;
+}
+uint64_t Runtime::constantsStamp(const Shader& shader) const {
+    uint64_t stamp=1;
+    const auto& handles=handlesOf(shader);
+    for(size_t bi=0;bi<handles.size();++bi) if(shader.bindings[bi].set!=3 && handles[bi] && versions_[handles[bi].parameter]>stamp) stamp=versions_[handles[bi].parameter];
+    if(!shader.preshader.instructions.empty()) {
+        auto cached=programHandles_.find(&shader.preshader);
+        if(cached==programHandles_.end()) {
+            std::vector<Handle> inputs;inputs.reserve(shader.preshader.bindings.size());
+            for(const auto& b:shader.preshader.bindings) inputs.push_back(getParameterByName(b.type.name));
+            cached=programHandles_.emplace(&shader.preshader,std::move(inputs)).first;
+        }
+        for(const Handle& h:cached->second) if(h && versions_[h.parameter]>stamp) stamp=versions_[h.parameter];
+    }
+    return stamp;
 }
 Registers Runtime::mapConstants(const Shader& shader) const {
     Registers regs;mapConstantsInto(shader,regs);return regs;
@@ -521,8 +537,10 @@ bool Runtime::applyPass(uint32_t technique,uint32_t pass,Callbacks& callbacks) c
     }
     for(auto* shader:shaders) {
         static thread_local Registers scratch; // the register vectors keep their capacity from draw to draw
-        mapConstantsInto(*shader,scratch);
-        callbacks.constants(*shader,scratch);
+        if(!callbacks.constantsCurrent(*shader,constantsStamp(*shader))) {
+            mapConstantsInto(*shader,scratch);
+            callbacks.constants(*shader,scratch);
+        }
         const auto& handles=handlesOf(*shader);
         for(size_t bi=0;bi<shader->bindings.size();++bi) if(shader->bindings[bi].set==3) {
             const auto& b=shader->bindings[bi];
