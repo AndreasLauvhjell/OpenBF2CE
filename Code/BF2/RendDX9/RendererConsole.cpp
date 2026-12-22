@@ -1350,6 +1350,16 @@ bool getGfx_sunHaze() { return ::bf2gfx11::pimped::get().sunHaze.load() != 0; }
 void setGfx_sunHaze(bool v) { ::bf2gfx11::pimped::get().sunHaze.store(v ? 1 : 0); }
 bool getGfx_volumetricFog() { return ::bf2gfx11::pimped::get().volumetricFog.load() != 0; }
 void setGfx_volumetricFog(bool v) { ::bf2gfx11::pimped::get().volumetricFog.store(v ? 1 : 0); }
+bool getGfx_wind() { return ::bf2gfx11::pimped::get().wind.load() != 0; }
+void setGfx_wind(bool v) { ::bf2gfx11::pimped::get().wind.store(v ? 1 : 0); }
+float getGfx_windTime() { return ::bf2gfx11::pimped::get().windTime.load(); }
+void setGfx_windTime(float v) { ::bf2gfx11::pimped::get().windTime.store(v >= 0.0f && v <= 512.0f ? v : -1.0f); }
+bool getGfx_surface() { return ::bf2gfx11::pimped::get().surface.load() != 0; }
+void setGfx_surface(bool v) { ::bf2gfx11::pimped::get().surface.store(v ? 1 : 0); }
+float getGfx_surfaceRoughness() { return ::bf2gfx11::pimped::get().surfaceRoughness.load(); }
+void setGfx_surfaceRoughness(float v) { ::bf2gfx11::pimped::get().surfaceRoughness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_surfaceMetal() { return ::bf2gfx11::pimped::get().surfaceMetal.load(); }
+void setGfx_surfaceMetal(float v) { ::bf2gfx11::pimped::get().surfaceMetal.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1387,6 +1397,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.mirror", bool, true, getGfx_mirror(), 
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
+// Written by the game from the shared world tick; do not set by hand.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.windTime", float, true, getGfx_windTime(), setGfx_windTime, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.surface", bool, true, getGfx_surface(), setGfx_surface, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.surfaceRoughness", float, true, getGfx_surfaceRoughness(), setGfx_surfaceRoughness, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.surfaceMetal", float, true, getGfx_surfaceMetal(), setGfx_surfaceMetal, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

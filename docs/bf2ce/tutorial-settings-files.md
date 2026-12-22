@@ -50,6 +50,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.pimped.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
 | `openbf2.gfx.pimped.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |
 | `openbf2.gfx.pimped.sunHaze 0\|1` | 0 | Warmer fog towards the sun. Tier 2020+, MSAA off. |
+| `openbf2.gfx.pimped.volumetricFog 0\|1` | 0 | Light and shade from the sun in the fog. Tier 2020+, MSAA off. |
 | `openbf2.gfx.pimped.water 0\|1` | 0 | The water file of the tier zip. Tier 2010+. |
 | `openbf2.gfx.pimped.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
 

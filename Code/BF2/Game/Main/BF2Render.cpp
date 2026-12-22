@@ -130,6 +130,18 @@ void publishWaterWindGust()
     g_waterGustPublished = gust;
 }
 
+// [CHOSEN, not recovered] Hands the shared time (world tick) to openbf2.gfx.pimped.windTime, for the wind in grass and trees. Seconds, starts again after 512.
+// Once per tick, not per frame. The renderer uses it only while openbf2.gfx.pimped.wind is 1.
+unsigned int g_windTickPublished = 0xFFFFFFFFu;
+void publishPlantWindTime()
+{
+    const unsigned int tick = world::water_time::tick();
+    if (tick == g_windTickPublished)
+        return;
+    g_windTickPublished = tick;
+    water_link::writeFloat("gfx.pimped.windTime", static_cast<float>(std::fmod(world::water_time::now(), 512.0)));
+}
+
 // [CHOSEN, not recovered] openbf2.water.waves with openbf2.water.shader: hands the wave constants of the physics
 // wave set (shore fade taken at the camera, smoothed) to openbf2.water.shaderWaveData as one text line per frame.
 // One final all-zero line is sent when the waves are switched off.
@@ -454,6 +466,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     }
 
     publishWaterWindGust();
+    publishPlantWindTime();
     if (world::water_waves::enabled() || g_waterWavesActive)
         publishWaterWaves(m_renderer->getRenderView()->getViewMatrixPtr()->m + 12);   // camera position: row 3 of the camera-to-world matrix
 

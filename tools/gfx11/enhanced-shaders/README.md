@@ -13,8 +13,10 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `obf2_bf2_*.fx`, `obf2_xpack_*.fx` | changed copies of original game shaders, used in place of `shaders/<name>.fx` (and `mods/xpack/shaders/<name>.fx`) |
 | `RaShaderLeafOGShadowed.fx`, `RaShaderTrunkOGShadowed.fx` | trees far away with the sun shadow |
 | `openbf2_bloom.fx`, `openbf2_polish.fx`, `openbf2_heathaze.fx`, `openbf2_shockwave.fx`, `openbf2_dof.fx` | passes over the finished scene |
-| `openbf2_gtao.fx`, `openbf2_sunhaze.fx` | contact shadow and warm haze: passes over the scene before smoke and water |
+| `openbf2_gtao.fx`, `openbf2_sunhaze.fx`, `openbf2_fogvolume.fx` | contact shadow, warm haze and volumetric fog: passes over the scene before smoke and water |
 | `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |
+| `OpenBF2_Wind.hlsli` | wind in grass, trees and tree shadows, push from explosions and helicopters |
+| `OpenBF2_Surface.hlsli` | roughness and metal for the sun highlight |
 | `openbf2_waterbase_pimped.fx`, `OpenBF2_WaterLook.fxh` | water look; it includes `openbf2_waterwaves.fxh` from `Code/BF2/RendDX9/Shaders` |
 | `OpenBF2_Strength.fxh` | all strengths, one column per tier |
 | `OpenBF2_ManyLightsApply.hlsli`, `OpenBF2_ManyLightsTex.hlsli` | the light list for all shaders |

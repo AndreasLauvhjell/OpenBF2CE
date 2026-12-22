@@ -45,7 +45,19 @@
 #define OBF2_METAL_REFLECTION    OBF2_PICK(  0.0,   0.0,   0.0,   0.50,  1.00  )   // how clearly the surroundings show in shiny parts, most at flat angles (switch mirror). Sharp picture minus its own blur: the average stays, see OpenBF2_Mirror.hlsli
 
 // ---- leaves of trees (RaShaderLeaf) ----                          2005   2010   2015   2020   2026
+// ---- wind (switch wind). Average movement 0, so no plant leans for good ----
+#define OBF2_WIND_GRASS_CIRCLE   0.80                                              // part of the circle of the original game that stays
+#define OBF2_WIND_GRASS_SWING    0.70                                              // swing along the wind, in circle radii. 0.8^2 + 0.7^2 * 0.19 (mean square of the gust) = 0.73: less movement than before on average
+#define OBF2_WIND_TREE_BEND      0.020                                             // bend at the top in parts of the tree size: 12 m = 24 cm in a full gust, about 1 cm at 2 m height
+#define OBF2_WIND_LEAF           0.035                                             // flutter of the leaves in metres
+#define OBF2_WIND_PUSH_GRASS     1.5                                              // push of an explosion or a helicopter on grass, in circle radii (0.03 m for low grass, 0.15 m for normal, 0.45 m for thick grass)
+#define OBF2_WIND_PUSH_TREE      1.5                                              // ... on trees, in full gusts
+
+// ---- real materials (switch surface): the shape of the sun highlight from roughness and metal ----
+#define OBF2_SURFACE_SMOOTHEST   0.22                                              // no surface is smoother: 0.22 is a highlight 5 degrees wide. The sun is 0.5 degrees wide, but such a small spot would flicker
+#define OBF2_SURFACE_PEAK        OBF2_PICK(  1.00,  1.00,  1.00,  3.0,   5.0   )   // a smooth surface gets a peak this much brighter at most. The light in all stays, or gets less
 #define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.55,  0.80,  1.30  )   // sunlight through the leaves, seen towards the sun
+#define OBF2_LEAF_SUN_FAR        0.35                                              // part of it that is left from 100 m on (full up to 30 m); distant trees use the same curve
 #define OBF2_LEAF_CENTRE         0.05                                              // sun factor that keeps the stock brightness (0.1 = average over all directions; 0.05: leaves with the sun behind you lose 6 % at most)
 
 // ---- grass and bushes (Undergrowth); the alpha is never touched ----  2005   2010   2015   2020   2026

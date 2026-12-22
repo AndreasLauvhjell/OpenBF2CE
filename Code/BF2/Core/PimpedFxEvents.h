@@ -97,15 +97,24 @@ inline bool isFireBundleName(const char* n)
     return false;
 }
 
+// Wind under a helicopter near the ground (e_ade_helidraft_*, started by AirDraftEffectBundle at the point on the ground). It ends and moves like a fire.
+inline bool isDraftBundleName(const char* n)
+{
+    const char* const p = "e_ade_helidraft_";
+    for (int i = 0; p[i]; ++i) if (((n[i] >= 'A' && n[i] <= 'Z') ? char(n[i] + 32) : n[i]) != p[i]) return false;
+    return true;
+}
+inline bool isKeptBundleName(const char* n) { return isFireBundleName(n) || isDraftBundleName(n); }
+
 // A bundle ended (stopEffects or destructor). The renderer side ends the light that carries the same key.
-// Only fire bundles sent a start that the renderer keeps, so only they send a stop (name filter; `name` may be null).
-inline void pushStop(const char* name, unsigned long long key) { if (name && isFireBundleName(name)) push("", 0.0f, 0.0f, 0.0f, key, 1); }
+// Only fires and helicopter winds sent a start that the renderer keeps, so only they send a stop (name filter; `name` may be null).
+inline void pushStop(const char* name, unsigned long long key) { if (name && isKeptBundleName(name)) push("", 0.0f, 0.0f, 0.0f, key, 1); }
 
 // Where the bundle is now (a fire on a moving vehicle). Only for fire bundles; a no-op while no switch wants events.
 inline void pushMove(const char* name, float x, float y, float z, unsigned long long key)
 {
     Ring& r = ring();
-    if (!r.wanted.load(std::memory_order_relaxed) || !isFireBundleName(name)) return;
+    if (!r.wanted.load(std::memory_order_relaxed) || !isKeptBundleName(name)) return;
     while (r.lock.test_and_set(std::memory_order_acquire)) {}
     unsigned i = 0;
     while (i < r.moveCount && r.moves[i].key != key) ++i;

@@ -8,6 +8,10 @@ int OBF2_Active_bf2_RaShaderTrunkSTMDetail = OBF2_TIER;   // proof marker, read 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
+#if OBF2_TIER >= 2015 && OBF2_SM5
+#include "shaders/OpenBF2_Wind.hlsli"
+scalar	ObjRadius = 2;
+#endif
 
 #ifndef _HASSHADOW_
 #define _HASSHADOW_ 0
@@ -81,6 +85,10 @@ VS_OUTPUT basicVertexShader
 	VS_OUTPUT Out = (VS_OUTPUT)0;
 
 	inPos *= PosUnpack;
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	if (OBF2WindParams.x > 0.0)
+		inPos.xyz += OBF2_WindTree(inPos.y, ObjRadius, World);
+#endif
 	Out.Pos		= mul(vec4(inPos.xyz, 1), WorldViewProjection);
 
 	Out.Fog		= calcFog(Out.Pos.w);
@@ -142,6 +150,9 @@ string TemplateParameters[] =
 	"PosUnpack",
 	"NormalUnpack",
 	"TexUnpack",
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	"ObjRadius",
+#endif
 	"DiffuseMap"
 #ifndef BASEDIFFUSEONLY
 	,"DetailMap"
@@ -155,6 +166,9 @@ string InstanceParameters[] =
 	"ShadowTrapMat",
 #endif
 	"WorldViewProjection",
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	"World",
+#endif
 	"Transparency",
 	"Lights",
 	"OverGrowthAmbient"

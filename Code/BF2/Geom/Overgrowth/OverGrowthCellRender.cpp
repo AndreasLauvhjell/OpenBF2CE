@@ -8,6 +8,7 @@
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #include "../../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
 #include "OverGrowth.h"
+#include "../MeshTemplate.h"                      // MeshBounds, meshBoundsFinalize
 #include "../StaticMesh.h"                        // staticMeshPackVec4 - sub_1008DD80
 #include "../StaticMeshTemplate.h"                // StaticMeshTemplate / StaticMeshMaterial / ShaderMaterial
 #include "../Terrain.h"                           // terrainSkyLightDirection - the host LightSource +0x17C
@@ -50,6 +51,7 @@ namespace {
 // and flt_10219550 (0x42FF0000) = 127.5. Each literal below is the float's exact value.
 const float kPositionEncode = 109.22333526611328f;
 const float kPositionDecode = 0.009155552834272385f;
+const float kWindLiftRange = 32.0f;     // [CHOSEN, not recovered] OBF2_WIND_FAR_LIFT in OpenBF2_Wind.hlsli
 const float kShortScale     = 32767.0f;
 const float kNormalScale    = 127.5f;
 
@@ -69,7 +71,7 @@ struct OverGrowthCellVertex
 {
     short         position[4];     // +0x00 x, y, z = (world - cell centre) * 109.22334; w = shadow * 32767
     unsigned char normal[4];       // +0x08 D3DCOLOR bytes: [0] z, [1] y, [2] x = (n + 1) * 127.5;
-                                   //       [3] (var_17D) is never written by the shipped body
+                                   //       [3] (var_17D) is never written by the shipped body; [CHOSEN] here it holds the bend in the wind
     short         texCoord[2];     // +0x0C u, v = (clamp(t, -1, 1) * atlas scale + atlas offset) * 32767
 };
 
@@ -168,6 +170,7 @@ void submitCellStream(OverGrowthCellMesh*& stream, const Mat4& world, const Vec3
         *reinterpret_cast<dx9rend::Ra::RaObjectParameters*>(stream->m_objectParameters);
     geometryRendererMatrixProduct(*reinterpret_cast<Mat4*>(op.worldViewProjection.value),
                                   world, *viewProjection);                       // 0x10077A30
+    std::memcpy(op.world.value, world.m, sizeof(op.world.value));                // [CHOSEN, not recovered] for the wind in our distant tree shaders; no original overgrowth shader asks for "World"
     dx9rend::Ra::RaObjectParameters& currentOp =
         *reinterpret_cast<dx9rend::Ra::RaObjectParameters*>(stream->m_objectParameters);
     // x, y, z (w keeps the block's 1): 0x10031130 at 0x100D1183 / 0x100D12DF.
@@ -258,6 +261,16 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
 
     const short shadowWord = static_cast<short>(ftol2(shadow * kShortScale));
     OverGrowthCellVertex vertex;                                                 // [esp+0x50] - one slot
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.wind: the free byte normal[3] says how far a vertex bends (OBF2_WindFar in OpenBF2_Wind.hlsli). The original game leaves
+    // it unwritten and no original shader reads it. Same bend as OBF2_WindTree: (scale * height over the root)^2 / (2 * radius), in metres.
+    float liftScale = 0.0f;
+    {
+        MeshBounds& bounds = static_cast<StaticMeshTemplate*>(geometryTemplate)->m_bounds;
+        if (bounds.dirty)
+            meshBoundsFinalize(bounds);
+        const float width = bounds.radius * 2.0f;
+        liftScale = (world.m[0] * world.m[0] + world.m[1] * world.m[1] + world.m[2] * world.m[2]) / (width > 1.0f ? width : 1.0f) / kWindLiftRange;
+    }
     for (unsigned int materialIndex = 0; remaining != 0; ++materialIndex, --remaining)
     {
         const std::string unusedName;                                           // var_9C
@@ -329,6 +342,9 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
             vertex.normal[2] = static_cast<unsigned char>(ftol2((normal.x + 1.0f) * kNormalScale));
             vertex.normal[1] = static_cast<unsigned char>(ftol2((normal.y + 1.0f) * kNormalScale));
             vertex.normal[0] = static_cast<unsigned char>(ftol2((normal.z + 1.0f) * kNormalScale));
+            const float height = source[1] > 0.0f ? source[1] : 0.0f;            // over the root of the tree
+            const float lift = std::sqrt(height * height * liftScale);
+            vertex.normal[3] = static_cast<unsigned char>((lift < 1.0f ? lift : 1.0f) * 255.0f + 0.5f);
             s_vertices.push_back(vertex);
         }
 

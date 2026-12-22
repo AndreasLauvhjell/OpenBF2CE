@@ -30,6 +30,8 @@
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../Math/Plane3.h"
 #include "../Math/Vec3.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/PimpedSwitches.h"
 #include "../Platform/X87Compat.h"
 #include "../RendDX9/Ra/RaShader.h"           // raObjectParametersConstruct, RenderQueueEntry
 #include "../RendDX9/DrawList.h"
@@ -3678,6 +3680,24 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
         staticMeshShadowParameter(effect, "POSUNPACK")->setValue(packed, 0);
     }
     staticMeshShadowParameter(effect, "TEXUNPACK")->setValue(&t->m_uvDecompress, 0);  // +0x150
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.wind: the shadow of a tree moves as the tree does (obf2_bf2_StaticMesh.fx). 0 = no tree. One more write
+    // after the switch goes off sets the last value back to 0.
+    {
+        static std::atomic<bool> treeValueSet{false};
+        const bool windOn = ::bf2gfx11::active() && ::bf2gfx11::pimped::get().wind.load(std::memory_order_relaxed) != 0;
+        if (windOn || treeValueSet)
+        {
+            float treeSize = 0.0f;
+            if (windOn && t->m_isVegetation)
+            {
+                if (t->m_bounds.dirty)
+                    meshBoundsFinalize(t->m_bounds);
+                treeSize = t->m_bounds.radius;
+            }
+            staticMeshShadowParameter(effect, "OBF2WINDTREESIZE")->setValue(&treeSize, 0);
+            treeValueSet = windOn;
+        }
+    }
 
     if (casterRecord && casterRecord->tail494[1])                             // +0x495
     {

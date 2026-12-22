@@ -26,6 +26,9 @@ void effectFlashLightsMove(unsigned long long key, float x, float y, float z);  
 // Drains the effect start events pushed by the game image (Core/PimpedFxEvents.h). Call once per frame, also while manyLights is off.
 void effectFlashLightsPumpEvents();
 
+// The four pushes on the plants that are nearest to the camera, for OBF2WindPush and OBF2WindPushState (OpenBF2_Wind.hlsli). Unused places are 0. Once per view while the wind is on.
+void effectPlantPushes(const float camera[3], float places[16], float state[4]);
+
 struct FlashItem { ::bf2gfx11::lights::SceneLight light; float range; float importance; };
 // Appends the live flashes (and drops finished ones). Call once per frame from the many-lights feed.
 void effectFlashLightsCollect(std::vector<FlashItem>& out);

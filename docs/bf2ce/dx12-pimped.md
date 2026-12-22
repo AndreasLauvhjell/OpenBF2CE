@@ -20,7 +20,7 @@ This branch adds changed shaders and some new passes on top of the DX11/DX12 ren
 | --- | --- | --- |
 | 2005 | `openbf2_shaders_2005_vanilla_client.zip` | nothing, original shaders |
 | 2010 | `openbf2_shaders_2010_vanillaplus_client.zip` | less visible repeating of the ground texture, sun gloss at flat angles on houses |
-| 2015 | `openbf2_shaders_2015_vanillaplusplus_client.zip` | also: sunlight through leaves, and the shaders for more lights (also on smoke, trails and grass), bloom, polish, heat haze and tree shadows |
+| 2015 | `openbf2_shaders_2015_vanillaplusplus_client.zip` | also: sunlight through leaves, and the shaders for more lights (also on smoke, trails and grass), wind in grass and trees, bloom, polish, heat haze and tree shadows |
 | 2020 | `openbf2_shaders_2020_modern_client.zip` | also: relief on the ground, ground texture from the side on steep slopes, stronger bumps and contact shade on houses and vehicles, smoke and dust with a sun side and a shadow side, grass with sun through the blades, a sky without bands, local contrast, and the shaders for shock wave, reflections, contact shadow, soft smoke, depth of field, cloud shadows and warm haze |
 | 2026 | `openbf2_shaders_2026_overkill_client.zip` | the same effects as 2020, stronger; no frame rate goal |
 
@@ -50,10 +50,17 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.dof` | 0, 1 | 0 | tier 2020+, MSAA off | very light depth of field |
 | `openbf2.gfx.pimped.cloudShade` | 0, 1 | 0 | tier 2020+, not on expansion maps, terrain quality above Low | slow cloud shadows over the land |
 | `openbf2.gfx.pimped.sunHaze` | 0, 1 | 0 | tier 2020+, MSAA off | the fog is a little warmer towards the sun and cooler away from it; the amount of fog does not change |
+| `openbf2.gfx.pimped.volumetricFog` | 0, 1 | 0 | tier 2020+, MSAA off, a map with fog | the fog gets light and shade from the sun: brighter towards the sun, darker where houses, hills and trees stand in the light, soft beams between them. The amount of fog does not change, and a soldier stands out from the background as before (calculated: 5 % less to 2 % more). Water, smoke and decals keep the plain fog |
+| `openbf2.gfx.pimped.wind` | 0, 1 | 0 | tier 2015+, distant trees 2020+ | gusts move over the grass and the trees, and the shadow of a tree moves with it. Explosions and helicopters near the ground push the plants. All players see nearly the same gusts. With a wind on the map (`openbf2.wind.*`) the plants follow it. A soldier in grass is hidden as before (calculated: at most 1.5 points of 100 less on average, in thin grass) |
+| `openbf2.gfx.pimped.surface` | 0, 1 | 0 | tier 2020+ | the sun highlight of houses and vehicles follows roughness and metal. Without values for them the picture does not change |
+| `openbf2.gfx.pimped.surfaceRoughness` | 0 to 1 | 0 | `surface 1` | one roughness for all materials, for tests: 0.2 = smooth, 1 = rough, 0 = not known, as without the switch |
+| `openbf2.gfx.pimped.surfaceMetal` | 0 to 1 | 0 | `surface 1` | one value for all materials, for tests: 1 = the highlight has the colour of the surface |
 | `openbf2.gfx.pimped.water` | 0, 1 | 0 | tier 2010+ | the water file of this branch for the original maps |
 | `openbf2.gfx.pimped.waterFresnel`, `.waterGlitter`, `.waterDepthColor` | 0, 1 | 0 | `water 1` | reflection by angle, sun glitter, colour by depth (the last one does nothing on the original maps). A change makes the game compile its effects again |
 
 The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openbf2.physics.wind*`) come from the real water branch. They are all off by default: [real water](real-water.md).
+
+`openbf2.gfx.pimped.windTime` is written by the game itself. Do not set it.
 
 These commands exist, but nothing uses them yet. They have no effect:
 `openbf2.gfx.pimped.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeBarrel`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
@@ -69,7 +76,8 @@ Values typed in the console are not saved. Put them in the [client settings file
 | List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/PimpedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
 | Explosions and fires | `Core/PimpedFxEvents.h`, `Game/Objects/Fx/EffectBundle.cpp`, `Geom/EffectFlashLights.cpp`, `Geom/HeatHazeSources.cpp` |
 | Passes over the scene | `RendDX9/PostProductionFrameWork.cpp` |
-| Readable depth, contact shadow, depth of field, warm haze | `RendDX9/PimpedDepthEffects.cpp` |
+| Readable depth, contact shadow, depth of field, warm haze, volumetric fog | `RendDX9/PimpedDepthEffects.cpp` |
+| Wind in plants | `Geom/PimpedTextures.cpp` (values), `Geom/EffectFlashLights.cpp` (explosions, helicopters), `Geom/StaticMesh.cpp` (shadow of a tree), `Geom/Overgrowth/OverGrowthCellRender.cpp` (distant trees), `Game/Main/BF2Render.cpp` (shared time) |
 | Water | `Geom/WaterShader.cpp`, `Geom/PimpedWaterDefines.cpp`, `Physics/Water*.cpp`, `Physics/PhysicsWind.cpp` |
 | Tree shadow | `Geom/Overgrowth/OvergrowthShadowReceiver.cpp` |
 

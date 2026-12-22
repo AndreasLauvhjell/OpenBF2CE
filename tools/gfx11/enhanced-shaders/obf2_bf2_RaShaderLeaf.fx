@@ -1,5 +1,5 @@
 // bf2ce-pimped override of the retail 1.50 (bf2) RaShaderLeaf.fx, for all leaf variants (LeafOG, LeafPointLight, LeafShadowed ... include this file by the stock name and get
-// it through the redirect in Code/BF2/Geom/PimpedShaderRedirect.cpp). Changes: (1) sunlight through the leaves, tier 2015+, not for overgrowth; (2) with OVERGROWTH && _HASSHADOW_ the ambient that the vertex shader scaled by the baked shadow
+// it through the redirect in Code/BF2/Geom/PimpedShaderRedirect.cpp). Changes: (1) sunlight through the leaves, tier 2015+, weaker with the distance; (2) with OVERGROWTH && _HASSHADOW_ the ambient that the vertex shader scaled by the baked shadow
 // is passed to the pixel shader (TEXCOORD2) instead of the unscaled uniform. Everything else, and every other user of this file, is unchanged.
 
 // Speed to always add to wind, decrease for less movement
@@ -20,9 +20,12 @@ int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the ren
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
-// [review 2026-12-22] Not for OVERGROWTH batches: ObjectSpaceCamPos is bound per object instance, and an overgrowth patch is drawn without one (unverified), which would give a view vector
-// from the patch origin, not the camera. Re-enable only after the overgrowth draw path is read.
-#if OBF2_TIER >= 2015 && OBF2_SM5 && !defined(_POINTLIGHT_) && !defined(OVERGROWTH)
+#if OBF2_TIER >= 2015 && OBF2_SM5
+#include "shaders/OpenBF2_Wind.hlsli"
+#endif
+// Also for distant trees (OVERGROWTH): OverGrowthCell's draw sets ObjectSpaceCamPos = camera - middle of the cell, in metres, and PosUnpack = metres per packed unit
+// (submitCellStream in Geom/Overgrowth/OverGrowthCellRender.cpp). The vertices themselves stay packed there, so the view vector unpacks them.
+#if OBF2_TIER >= 2015 && OBF2_SM5 && !defined(_POINTLIGHT_)
 #define OBF2_LEAF_TRANSLUCENT 1
 vec4 ObjectSpaceCamPos;   // object space camera position (bound like the Ra static meshes; listed in InstanceParameters below)
 #endif
@@ -43,6 +46,11 @@ vec4	PosUnpack;
 vec2	NormalUnpack;
 scalar	TexUnpack;
 scalar	ObjRadius = 2;
+#if OBF2_TIER >= 2015 && OBF2_SM5
+#define OBF2_LEAF_SIZE 2.0          // the original file never asks for ObjRadius (it is in no list below), so its movement always used this start value. Our wind reads the real one
+#else
+#define OBF2_LEAF_SIZE ObjRadius
+#endif
 
 // If we are not rendering the far away trees we don't need/want 2_0 shaders
 #ifndef OVERGROWTH
@@ -95,20 +103,38 @@ string reqVertexElement[] =
 VS_OUTPUT basicVertexShader
 (
 	vec4 inPos: POSITION0,
+#if OBF2_TIER >= 2020 && OBF2_SM5 && defined(OVERGROWTH)
+	vec4 normalLift: NORMAL,     // w = how far this point bends in the wind (OBF2_WindFar)
+#else
 	vec3 normal: NORMAL,
+#endif
 	vec2 tex0	: TEXCOORD0
 )
 {
 	VS_OUTPUT Out = (VS_OUTPUT)0;
+#if OBF2_TIER >= 2020 && OBF2_SM5 && defined(OVERGROWTH)
+	vec3 normal = normalLift.xyz;
+	if (OBF2WindParams.x > 0.0)
+		inPos.xyz += OBF2_WindFar(normalLift.w, inPos.xyz, World);
+#endif
 
 #ifndef OVERGROWTH
 	inPos *= PosUnpack;
 	WindSpeed += WIND_ADD;
-	inPos.xyz +=  sin((GlobalTime / (ObjRadius + inPos.y)) * WindSpeed) * (ObjRadius + inPos.y) * (ObjRadius + inPos.y) / LEAF_MOVEMENT;// *  WindSpeed / 16384;//clamp(abs(inPos.z * inPos.x), 0, WindSpeed);
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	if (OBF2WindParams.x > 0.0)
+		inPos.xyz += OBF2_WindTree(inPos.y, ObjRadius, World) + OBF2_WindLeaf(inPos.xyz, World);   // the same bend as the trunk, so leaves stay on their branches
+	else
+#endif
+	inPos.xyz +=  sin((GlobalTime / (OBF2_LEAF_SIZE + inPos.y)) * WindSpeed) * (OBF2_LEAF_SIZE + inPos.y) * (OBF2_LEAF_SIZE + inPos.y) / LEAF_MOVEMENT;// *  WindSpeed / 16384;//clamp(abs(inPos.z * inPos.x), 0, WindSpeed);
 #endif
 	Out.Pos		= mul(vec4(inPos.xyz, 1), WorldViewProjection);
 #if OBF2_LEAF_TRANSLUCENT
+#ifdef OVERGROWTH
+	Out.ViewObj = inPos.xyz * PosUnpack.xyz - ObjectSpaceCamPos.xyz;
+#else
 	Out.ViewObj = inPos.xyz - ObjectSpaceCamPos.xyz;
+#endif
 #endif
 
 	Out.Fog		= calcFog(Out.Pos.w);
@@ -164,14 +190,17 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	vec4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0);
 
 	// texture * (sun + ambient), as the stock asm "mul_x4" in Direct3D 9 (see "Light level" above). No brightness factor belongs here.
+	// The same for LeafOG, whose asm was always ps_1_3 with the halved light: CEXP follows whatever pair the engine takes for this HLSL.
 
 #if OBF2_LEAF_TRANSLUCENT
 	{	// Sunlight through the leaves: seen towards the sun the foliage glows (T = 1 when the view ray points at the sun). OBF2_LEAF_CENTRE is the value of T that keeps the
 		// stock brightness.
-		float3 obf2R = normalize(VsOut.ViewObj);
-		float obf2T = saturate(dot(obf2R, -Lights[0].dir.xyz));
+		// Weaker with the distance: a whole crown lets less light through than one twig. Near and distant trees use the same curve, so nothing changes where one takes over from the other.
+		float obf2Dist = length(VsOut.ViewObj);
+		float obf2T = saturate(dot(VsOut.ViewObj, -Lights[0].dir.xyz) / max(obf2Dist, 0.01));
 		obf2T *= obf2T; obf2T *= obf2T;
-		vertexColor.rgb *= max(1.0 + OBF2_LEAF_SUN * (obf2T - OBF2_LEAF_CENTRE), 0.0);
+		float obf2Sun = OBF2_LEAF_SUN * lerp(1.0, OBF2_LEAF_SUN_FAR, saturate((obf2Dist - 30.0) / 70.0));
+		vertexColor.rgb *= max(1.0 + obf2Sun * (obf2T - OBF2_LEAF_CENTRE), 0.0);
 	}
 #endif
 
@@ -214,6 +243,9 @@ string InstanceParameters[] =
 	"ShadowTrapMat",
 #endif
 	"WorldViewProjection",
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	"World",
+#endif
 	"Transparency",
 	"WindSpeed",
 	"Lights",
@@ -230,6 +262,9 @@ string TemplateParameters[] =
 	"DiffuseMap",
 	"PosUnpack",
 	"NormalUnpack",
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	"ObjRadius",
+#endif
 	"TexUnpack"
 };
 

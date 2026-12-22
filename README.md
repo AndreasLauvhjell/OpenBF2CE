@@ -26,7 +26,7 @@ Work in progress. State on 2026-12-22:
 - Contact shadow is too weak at walls.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
 
-**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
+**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
 What each one does and needs: [feature page](docs/bf2ce/dx12-pimped.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-pimped.md).
 Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 

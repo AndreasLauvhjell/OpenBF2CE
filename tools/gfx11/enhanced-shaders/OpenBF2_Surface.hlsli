@@ -1,0 +1,53 @@
+// OpenBF2: real material of a surface (roughness and metal) for the sun highlight (openbf2.gfx.pimped.surface, tier 2020 and up). Own code, text book formulas (GGX, Schlick).
+// Include only inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
+//
+// What it changes: the SHAPE of the highlight, not how much light the surface sends back. Smooth = small and bright, rough = large and weak. The light of a GGX highlight, summed over all
+// directions, is about its peak times a2 (a2 = roughness to the power of 4), so the peak is scaled by a2 of the old shape divided by a2 of the new one.
+// The gloss picture of the artists still says HOW MUCH shines and where. Metal shines in its own colour, and does not get stronger at flat angles, since it is strong already.
+//
+// Safe without data: roughness 0 = "not known" keeps the shape of the old highlight, and metal 0 keeps its colour. Both are the default, and then every pixel is as without the switch.
+//
+// Constants and texture (one set per material; who sets them: note 21):
+//   OBF2SurfaceParams : x = 1 when the switch is on, y = roughness 0.05..1 (0 = not known), z = metal 0..1, w = 1 when the map below belongs to this material
+//   OBF2SurfaceMap    : red = roughness, green = metal, same coordinates as the detail texture (houses) or the colour texture (vehicles). Never read without the flag
+#ifndef OBF2_SURFACE_HLSLI
+#define OBF2_SURFACE_HLSLI
+
+float4 OBF2SurfaceParams;
+texture OBF2SurfaceMap;
+sampler OBF2SurfaceMapSampler = sampler_state { Texture = (OBF2SurfaceMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
+
+struct OBF2Surface { float a2; float metal; };      // a2 = roughness to the power of 4, 0 = as the old highlight
+
+// uv = coordinates of the map. n = normal of the pixel, in any space.
+OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
+{
+	OBF2Surface s; s.a2 = 0.0; s.metal = 0.0;
+	if (OBF2SurfaceParams.x < 0.5) return s;
+	float2 rm = OBF2SurfaceParams.yz;
+	float2 dx = ddx(uv), dy = ddy(uv);
+	float3 nx = ddx(n), ny = ddy(n);
+	if (OBF2SurfaceParams.w > 0.5) rm = tex2Dgrad(OBF2SurfaceMapSampler, uv, dx, dy).rg;
+	s.metal = saturate(rm.y);
+	if (rm.x < 0.01) return s;
+	float r = clamp(rm.x, OBF2_SURFACE_SMOOTHEST, 1.0);
+	// Bumps that turn within one pixel make the surface rougher for the eye. Without this, smooth walls sparkle at a distance.
+	s.a2 = min(r * r * r * r + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18), 1.0);
+	return s;
+}
+
+// The highlight, 1 at the peak of the old shape. nh = normal . half vector, oldA2 = a2 of the shape that the shader had before.
+float OBF2_SurfaceLobe(float nh, float oldA2, OBF2Surface s)
+{
+	float a2 = s.a2 > 0.0 ? s.a2 : oldA2;
+	float d = nh * nh * (a2 - 1.0) + 1.0;
+	return min(oldA2 / a2, OBF2_SURFACE_PEAK) * a2 * a2 / (d * d);
+}
+
+// Colour of the highlight. albedo = colour of the surface without light. Metal takes the hue of the surface, with the brightness of the highlight kept.
+float3 OBF2_SurfaceTint(float3 albedo, OBF2Surface s)
+{
+	float grey = dot(albedo, float3(0.299, 0.587, 0.114));
+	return lerp(float3(1.0, 1.0, 1.0), clamp(albedo / max(grey, 0.02), 0.0, 1.6), s.metal * saturate(grey * 20.0));
+}
+#endif

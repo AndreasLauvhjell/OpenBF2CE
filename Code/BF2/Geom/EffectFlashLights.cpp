@@ -67,6 +67,16 @@ bool isFireName(const std::string& n)
     return (n.compare(0, 7, "e_samb_") == 0 || n.compare(0, 9, "e_dstate_") == 0) && n.find("fire") != std::string::npos;
 }
 
+// [CHOSEN] Pushes on the plants (openbf2.gfx.pimped.wind). Explosions: one entry each, 3 s. Helicopters: from the start to the stop of their wind effect, at the point on the ground.
+struct Push { float pos[3]; float reach; double start; };
+struct Draft { unsigned long long key; float pos[3]; double start; double stopAt; };    // stopAt < 0: still there
+std::vector<Push> g_pushes;
+std::vector<Draft> g_drafts;
+const size_t kMaxPushes = 16;
+const float kDraftReach = 18.0f, kDraftPower = 0.5f;
+bool isDraftName(const std::string& n) { return n.compare(0, 16, "e_ade_helidraft_") == 0; }
+bool pushesPlants(const FlashKind& k) { return std::strncmp(k.name, "e_muzz_", 7) != 0 && std::strcmp(k.name, "e_exp_flashbang") != 0; }
+
 std::mutex g_lock;
 std::vector<Flash> g_flashes;
 const size_t kMaxFlashes = 48;
@@ -88,7 +98,8 @@ std::string lower(std::string s)
 void effectFlashLightsStart(const std::string& effectName, float x, float y, float z)
 {
     const auto& sw = ::bf2gfx11::pimped::get();
-    if (!sw.effectLights.load(std::memory_order_relaxed) && !sw.heatHaze.load(std::memory_order_relaxed) && !sw.shockwave.load(std::memory_order_relaxed))
+    if (!sw.effectLights.load(std::memory_order_relaxed) && !sw.heatHaze.load(std::memory_order_relaxed) && !sw.shockwave.load(std::memory_order_relaxed)
+        && !sw.wind.load(std::memory_order_relaxed))
         return;
     const std::string name = lower(effectName);
     for (const FlashKind& k : kKinds) {
@@ -107,6 +118,12 @@ void effectFlashLightsStart(const std::string& effectName, float x, float y, flo
                 g_flashes.erase(g_flashes.begin());           // oldest goes first
             Flash f; f.kind = &k; f.pos[0] = x; f.pos[1] = y; f.pos[2] = z; f.start = now;
             g_flashes.push_back(f);   // also with the lights off: the test above needs it for haze and shock wave (only Collect turns it into a light)
+            if (sw.wind.load(std::memory_order_relaxed) && pushesPlants(k))
+            {
+                if (g_pushes.size() >= kMaxPushes) g_pushes.erase(g_pushes.begin());
+                Push p; p.pos[0] = x; p.pos[1] = y; p.pos[2] = z; p.reach = 0.7f * k.range; p.start = now;      // 10 m small, 13 m grenade, 22 m large, 31 m xlarge
+                g_pushes.push_back(p);
+            }
         }
         if (k.hazeRadius > 0.0f)
             heatHazeAddSource(x, y + 1.0f, z, k.hazeRadius, k.hazeStrength, k.hazeSeconds);   // no-op while openbf2.gfx.pimped.heatHaze is off
@@ -120,6 +137,17 @@ void effectFlashLightsStart(const std::string& effectName, float x, float y, flo
 void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long long key, float x, float y, float z)
 {
     const std::string name = lower(effectName);
+    if (isDraftName(name))
+    {
+        if (!::bf2gfx11::pimped::get().wind.load(std::memory_order_relaxed)) return;
+        std::lock_guard<std::mutex> guard(g_lock);
+        for (Draft& d : g_drafts)
+            if (d.key == key) { d.stopAt = -1.0; d.pos[0] = x; d.pos[1] = y; d.pos[2] = z; return; }
+        if (g_drafts.size() >= kMaxPushes) g_drafts.erase(g_drafts.begin());
+        Draft d; d.key = key; d.pos[0] = x; d.pos[1] = y; d.pos[2] = z; d.start = nowSeconds(); d.stopAt = -1.0;
+        g_drafts.push_back(d);
+        return;
+    }
     if (!isFireName(name))
     {
         effectFlashLightsStart(effectName, x, y, z);   // one-shot flashes and haze: its own switch checks
@@ -141,6 +169,8 @@ void effectFlashLightsStop(unsigned long long key)
     std::lock_guard<std::mutex> guard(g_lock);
     for (Fire& f : g_fires)
         if (f.key == key && f.stopAt < 0.0) f.stopAt = nowSeconds();
+    for (Draft& d : g_drafts)
+        if (d.key == key && d.stopAt < 0.0) d.stopAt = nowSeconds();
 }
 
 void effectFlashLightsMove(unsigned long long key, float x, float y, float z)
@@ -148,13 +178,16 @@ void effectFlashLightsMove(unsigned long long key, float x, float y, float z)
     std::lock_guard<std::mutex> guard(g_lock);
     for (Fire& f : g_fires)
         if (f.key == key) { f.pos[0] = x; f.pos[1] = y; f.pos[2] = z; return; }
+    for (Draft& d : g_drafts)
+        if (d.key == key) { d.pos[0] = x; d.pos[1] = y; d.pos[2] = z; return; }
 }
 
 void effectFlashLightsPumpEvents()
 {
     namespace P = ::dice::hfe::pimpedfx;
     const auto& sw = ::bf2gfx11::pimped::get();
-    const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed);
+    const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed)
+        || sw.wind.load(std::memory_order_relaxed);
     P::want(wanted);
     static bool wasWanted = false;
     if (!wanted && !wasWanted) return;      // nothing was pushed: no lock while every switch is off
@@ -172,6 +205,35 @@ void effectFlashLightsPumpEvents()
     {
         reported = true;
         std::fprintf(stderr, "[pimped fx] event ring overflowed %u time(s): start/stop events were dropped (logged once)\n", P::ring().dropped.load(std::memory_order_relaxed));
+    }
+}
+
+void effectPlantPushes(const float camera[3], float places[16], float state[4])
+{
+    std::memset(places, 0, 16 * sizeof(float));
+    std::memset(state, 0, 4 * sizeof(float));
+    struct Near { float gap; const float* pos; float reach; float state; };
+    std::vector<Near> list;
+    const double now = nowSeconds();
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_pushes.erase(std::remove_if(g_pushes.begin(), g_pushes.end(), [now](const Push& p) { return now - p.start > 3.0; }), g_pushes.end());
+    g_drafts.erase(std::remove_if(g_drafts.begin(), g_drafts.end(), [now](const Draft& d) { return (d.stopAt >= 0.0 && now - d.stopAt > 1.0) || now - d.start > 1800.0; }), g_drafts.end());
+    if (g_pushes.empty() && g_drafts.empty()) return;
+    const auto gap = [camera](const float* p) { const float x = p[0] - camera[0], y = p[1] - camera[1], z = p[2] - camera[2]; return std::sqrt(x * x + y * y + z * z); };
+    for (const Push& p : g_pushes) list.push_back(Near{ gap(p.pos) - p.reach, p.pos, p.reach, static_cast<float>(now - p.start) });
+    for (const Draft& d : g_drafts)
+    {
+        double level = (std::min)(1.0, now - d.start);                              // one second to grow, one second to fade
+        if (d.stopAt >= 0.0) level *= 1.0 - (now - d.stopAt);
+        if (level > 0.001) list.push_back(Near{ gap(d.pos) - kDraftReach, d.pos, kDraftReach, -kDraftPower * static_cast<float>(level) });
+    }
+    const size_t n = (std::min)(list.size(), static_cast<size_t>(4));
+    std::partial_sort(list.begin(), list.begin() + n, list.end(), [](const Near& a, const Near& b) { return a.gap < b.gap; });
+    for (size_t i = 0; i < n; ++i)
+    {
+        for (int c = 0; c < 3; ++c) places[i * 4 + c] = list[i].pos[c];
+        places[i * 4 + 3] = list[i].reach;
+        state[i] = list[i].state;
     }
 }
 

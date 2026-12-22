@@ -7,6 +7,7 @@ int OBF2_Active_bf2_RaShaderTrunkOG = OBF2_TIER;   // proof marker, read by the 
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#include "shaders/OpenBF2_Wind.hlsli"
 #endif
  
 Light Lights[1];
@@ -43,11 +44,20 @@ string reqVertexElement[] =
 VS_OUTPUT basicVertexShader
 (
 float4 inPos: POSITION0,
+#if OBF2_TIER >= 2020 && OBF2_SM5
+float4 normalLift: NORMAL,     // w = how far this point bends in the wind (OBF2_WindFar)
+#else
 float3 normal: NORMAL,
+#endif
 float2 tex0	: TEXCOORD0
 )
 {
 	VS_OUTPUT Out = (VS_OUTPUT)0;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float3 normal = normalLift.xyz;
+	if (OBF2WindParams.x > 0.0)
+		inPos.xyz += OBF2_WindFar(normalLift.w, inPos.xyz, World);
+#endif
 
 	Out.Pos		= mul(float4(inPos.xyz, 1), WorldViewProjection);
 
@@ -92,6 +102,9 @@ string TemplateParameters[] =
 string InstanceParameters[] =
 {
 	"WorldViewProjection",
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	"World",
+#endif
 	"Lights",
 	"OverGrowthAmbient",
 	"Transparency"

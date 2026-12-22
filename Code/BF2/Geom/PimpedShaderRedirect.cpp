@@ -68,7 +68,7 @@ bool pimpedShaderCandidate(const std::string& fileName, std::string& target)
 
 bool pimpedTopLevelCandidate(const std::string& path, std::string& target)
 {
-    static const char* const kTop[] = { "particles.fx", "skydome.fx", "roadcompiled.fx", "decals.fx", "undergrowth.fx", "meshparticlemesh.fx", "nonscreenalignedparticles.fx", "trail.fx" };
+    static const char* const kTop[] = { "particles.fx", "skydome.fx", "roadcompiled.fx", "decals.fx", "undergrowth.fx", "staticmesh.fx", "meshparticlemesh.fx", "nonscreenalignedparticles.fx", "trail.fx" };
     const char* const prefix = "mods/bf2/shaders/";
     const std::string low = lower(path);
     if (low.compare(0, std::strlen(prefix), prefix) != 0) return false;

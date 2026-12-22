@@ -4,6 +4,10 @@
 #if OBF2_TIER > 2005
 int OBF2_Active_xpack_RaShaderSTM = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_Surface.hlsli"
+static OBF2Surface obf2Surf = (OBF2Surface)0;     // no roughness and metal here yet: the highlight as before
+#endif
 #include "mods/xpack/shaders/RaShaderSTMCommon.fx"
 #include "mods/xpack/shaders/XPack_Shadows.hlsl"
 
@@ -695,12 +699,8 @@ getSpecularPixelLighting(VS_OUT indata, vec3 lightmap, vec3 compNormals, vec3 no
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// GGX (Trowbridge-Reitz) lobe in place of the pow(nh, 32) lobe, normalised to 1.0 at nh = 1 so the peak equals the retail peak and only the tail
 	// changes (longer, softer). alpha^2 = 0.0576 (alpha 0.24) corresponds to the retail exponent of about 32. [CHOSEN] Uses the halfVec above.
-	{
-		scalar obf2Nh = saturate(dot(compNormals.xyz, halfVec));
-		scalar obf2A2 = 0.0576;
-		scalar obf2D = obf2Nh * obf2Nh * (obf2A2 - 1.0) + 1.0;
-		specular = obf2A2 * obf2A2 / (obf2D * obf2D);
-	}
+	// With known roughness (OpenBF2_Surface.hlsli) the shape follows it.
+	specular = OBF2_SurfaceLobe(saturate(dot(compNormals.xyz, halfVec)), 0.0576, obf2Surf);
 #endif
 #if OBF2_TIER >= 2010
 	// Schlick-style grazing boost: 1 at normal incidence (so head-on surfaces keep the retail value), up to 1 + K at grazing angles.
@@ -708,6 +708,9 @@ getSpecularPixelLighting(VS_OUT indata, vec3 lightmap, vec3 compNormals, vec3 no
 	{
 		scalar obf2Facing = 1.0 - saturate(dot(compNormals.xyz, eyeVec));
 		scalar obf2F2 = obf2Facing * obf2Facing;
+	#if OBF2_TIER >= 2020 && OBF2_SM5
+		obf2F2 *= sqrt(saturate(1.0 - obf2Surf.metal));   // metal is strong from the front already
+	#endif
 		specular *= OBF2_WALL_GLOSS * (1.0 + OBF2_WALL_GRAZING * obf2F2 * obf2F2);
 	}
 #endif

@@ -2,6 +2,8 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "PimpedTextures.h"
 #include "PimpedShaderRedirect.h"
+#include "WaterWind.h"
+#include "EffectFlashLights.h"   // effectPlantPushes
 #include "../RendDX9/RendDX9Base.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -34,12 +36,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotCount };   // 0, 1, 6 and 8 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotCount };   // 0, 1, 6 and 8 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
-// SlotCloud = float4 (OpenBF2_CloudShade.hlsli)
+// SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -54,6 +56,10 @@ struct Values
     float soft[4] = { 0, 0, 0, 0 };             // all zero = switch off or no readable depth
     IDirect3DBaseTexture9* depth = 0;           // borrowed from PimpedDepthEffects.cpp, which makes or frees it only just before BeginView
     float cloud[4] = { 0, 0, 0, 0 };            // all zero = no cloud shadows
+    float wind[4] = { 0, 0, 0, 0 };             // all zero = the plants move as in the original game
+    float push[16] = {};                        // explosions and helicopters that push the plants; reach 0 = not used
+    float pushState[4] = { 0, 0, 0, 0 };
+    float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
     unsigned serial = 1;
 };
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; };
@@ -105,6 +111,10 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotSoftParams]) a.effect->SetFloatArray(a.handle[SlotSoftParams], v.soft, 4);
     if (a.handle[SlotSceneDepth]) a.effect->SetTexture(a.handle[SlotSceneDepth], v.depth);
     if (a.handle[SlotCloud]) a.effect->SetFloatArray(a.handle[SlotCloud], v.cloud, 4);
+    if (a.handle[SlotWind]) a.effect->SetFloatArray(a.handle[SlotWind], v.wind, 4);
+    if (a.handle[SlotWindPush]) a.effect->SetFloatArray(a.handle[SlotWindPush], v.push, 16);
+    if (a.handle[SlotWindPushState]) a.effect->SetFloatArray(a.handle[SlotWindPushState], v.pushState, 4);
+    if (a.handle[SlotSurface]) a.effect->SetFloatArray(a.handle[SlotSurface], v.surface, 4);
 }
 
 // The rows the shaders use to get a pixel's position back from its clip position (OpenBF2_ManyLightsApply.hlsli). `m` = viewProj, row-major, column vectors.
@@ -251,6 +261,39 @@ void fillClouds(Values& v)
     v.cloud[3] = v.sun[2] / down;
 }
 
+// Wind for the plants: only a picture, nothing is read from or sent to the server here. The time comes from the shared world tick (windTime), so all players see
+// nearly the same gusts. It arrives 30 times a second or less; between two values this clock runs on by itself and is pulled softly to the shared one.
+void fillWind(Values& v)
+{
+    if (!::bf2gfx11::pimped::get().wind.load(std::memory_order_relaxed)) return;
+    typedef std::chrono::steady_clock Clock;
+    static Clock::time_point last = Clock::now();           // draw thread only
+    static double seconds = 0.0;
+    const double period = 512.0;                            // OBF2_WIND_TURN in OpenBF2_Wind.hlsli: every wave starts again after 512 s
+    const Clock::time_point now = Clock::now();
+    const double step = std::chrono::duration<double>(now - last).count();
+    last = now;
+    seconds = std::fmod(seconds + step, period);
+    const float shared = ::bf2gfx11::pimped::get().windTime.load(std::memory_order_relaxed);
+    if (shared >= 0.0f)                                     // below 0: an older game program that does not send the time
+    {
+        const double error = std::remainder(shared - seconds, period);
+        seconds += std::fabs(error) > 1.0 ? error : error * (std::min)(1.0, step * 2.0);     // a new round or a long stop: jump
+        seconds = std::fmod(seconds + period, period);
+    }
+    // No map sets a wind, so plants have a light wind of their own. With a wind on the map they follow its direction, and the gusts of openbf2.wind.gusts are in its speed.
+    float x = 0.0f, z = 0.0f;
+    waterWindVector(x, z);
+    const float speed = std::sqrt(x * x + z * z);
+    v.wind[0] = speed > 0.1f ? (std::min)(1.0f, 0.4f + speed / 12.0f) : 0.7f;
+    v.wind[1] = static_cast<float>(seconds);
+    v.wind[2] = speed > 0.1f ? x / speed : 0.6f;
+    v.wind[3] = speed > 0.1f ? z / speed : 0.8f;
+    if (dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView())
+        if (const Mat4* const camera = view->getViewMatrixPtr())
+            effectPlantPushes(&camera->m[12], v.push, v.pushState);
+}
+
 // Fills `v` for a view of this size. Constant values stay constant, so a view with many lights and cloud shadows off changes nothing after the first one.
 void fillValues(Values& v, unsigned width, unsigned height)
 {
@@ -269,6 +312,13 @@ void fillValues(Values& v, unsigned width, unsigned height)
     if (::bf2gfx11::pimped::get().softParticles.load(std::memory_order_relaxed)) v.depth = dx9rend::pimpedSceneDepthSource(v.soft);
     fillLights(v, width, height);
     fillClouds(v);
+    fillWind(v);
+    if (::bf2gfx11::pimped::get().surface.load(std::memory_order_relaxed))
+    {
+        v.surface[0] = 1.0f;
+        v.surface[1] = ::bf2gfx11::pimped::get().surfaceRoughness.load(std::memory_order_relaxed);
+        v.surface[2] = ::bf2gfx11::pimped::get().surfaceMetal.load(std::memory_order_relaxed);      // w stays 0: no texture with roughness and metal yet
+    }
 }
 
 void fillLights(Values& v, unsigned width, unsigned height)
@@ -305,7 +355,8 @@ bool sameValues(const Values& a, const Values& b)
         && std::memcmp(a.rows, b.rows, sizeof(a.rows)) == 0 && a.texture[0] == b.texture[0] && a.texture[1] == b.texture[1]
         && a.mirror[0] == b.mirror[0] && a.mirrorCube == b.mirrorCube
         && std::memcmp(a.soft, b.soft, sizeof(a.soft)) == 0 && a.depth == b.depth
-        && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0;
+        && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0
+        && std::memcmp(a.wind, b.wind, sizeof(a.wind)) == 0 && std::memcmp(a.push, b.push, sizeof(a.push)) == 0 && std::memcmp(a.pushState, b.pushState, sizeof(a.pushState)) == 0 && std::memcmp(a.surface, b.surface, sizeof(a.surface)) == 0;
 }
 
 }

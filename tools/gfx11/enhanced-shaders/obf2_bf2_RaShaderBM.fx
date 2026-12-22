@@ -23,6 +23,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_Mirror.hlsli"
+#include "shaders/OpenBF2_Surface.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
 
@@ -392,7 +393,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#endif
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	vec3 specular = obf2Ggx(saturate(dot(halfVec, normal)), SpecularPower);   // replaces the SpecLUT64 lookup (same peak, longer tail)
+	OBF2Surface obf2Surf = OBF2_ReadSurface(input.TexDiffuse, normal);          // roughness and metal, all 0 = the highlight as before
+	vec3 specular = OBF2_SurfaceLobe(saturate(dot(halfVec, normal)), 2.0 / (SpecularPower + 2.0), obf2Surf);   // replaces the SpecLUT64 lookup (same peak, longer tail)
+	specular *= OBF2_SurfaceTint(texDiffuse.rgb, obf2Surf);
 #else
 	vec3 specular = tex2D(SpecLUT64Sampler, dot(halfVec, normal));
 #endif
