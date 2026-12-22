@@ -47,6 +47,7 @@ float flowMax();           void setFlowMax(float metersPerSecond); // 0..10, def
 float scale(Consumer c);   void setScale(Consumer c, float v);     // 0..4; vehicle 1, soldier 0.3, other 1
 float relax();             void setRelax(float perSecond);         // 0..4, default 0.8: strength of the relative-velocity pull
 float maxAcceleration();   void setMaxAcceleration(float v);       // 0..10, default 3 m/s^2: bound of the push
+bool  sinkCap();           void setSinkCap(bool on);               // default off: 1 bounds the summed vertical push by maxAcceleration
 float wakeSpeed();         void setWakeSpeed(float v);             // 0..5, default 0.3: flow speed that wakes a sleeping floater
 float pulse();             void setPulse(float v);                 // 0..0.5, default 0.1: relative breathing of the flow
 

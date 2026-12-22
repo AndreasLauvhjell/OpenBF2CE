@@ -65,6 +65,8 @@ float getFlowRelax() { return world::water_flow::relax(); }
 void  setFlowRelax(float v) { world::water_flow::setRelax(v); }
 float getFlowMaxAccel() { return world::water_flow::maxAcceleration(); }
 void  setFlowMaxAccel(float v) { world::water_flow::setMaxAcceleration(v); }
+bool  getFlowSinkCap() { return world::water_flow::sinkCap(); }
+void  setFlowSinkCap(bool v) { world::water_flow::setSinkCap(v); }
 float getFlowWake() { return world::water_flow::wakeSpeed(); }
 void  setFlowWake(float v) { world::water_flow::setWakeSpeed(v); }
 float getFlowPulse() { return world::water_flow::pulse(); }
@@ -192,6 +194,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowRelax", float, true, getFlowRelax(), se
 // Upper bound of the push in m/s^2, 0..10. Default 3.
 // openbf2.water.flowMaxAccel <m/s^2>
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowMaxAccel", float, true, getFlowMaxAccel(), setFlowMaxAccel, kWindConsoleTag)
+// 1 = bound the summed vertical push of waterfall plunge pools (and its sign) by flowMaxAccel, so overlapping pools do
+// not stack without limit. Default 0 = the sum is applied as it is (earlier behaviour). Same value on server and clients.
+// openbf2.water.flowSinkCap <0|1>
+BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowSinkCap", bool, true, getFlowSinkCap(), setFlowSinkCap, kWindConsoleTag)
 // Flow speed in m/s that wakes a sleeping floater sitting in the current, 0..5. Default 0.3.
 // openbf2.water.flowWakeSpeed <m/s>
 BF2_CONSOLE_PROPERTY_FN_NAMED("water.flowWakeSpeed", float, true, getFlowWake(), setFlowWake, kWindConsoleTag)

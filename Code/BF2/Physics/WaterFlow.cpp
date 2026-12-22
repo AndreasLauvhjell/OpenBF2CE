@@ -33,6 +33,7 @@ float g_flowMax = 3.0f;
 float g_scale[ConsumerCount] = { 1.0f, 0.3f, 1.0f };
 float g_relax = 0.8f;
 float g_maxAccel = 3.0f;
+bool  g_sinkCap = false;     // [CHOSEN] default off = the summed vertical push is not bounded (earlier behaviour)
 float g_wakeSpeed = 0.3f;
 float g_pulse = 0.1f;
 Volume g_volume[kMaxVolumes];
@@ -67,6 +68,8 @@ void  setScale(Consumer c, float v) { if (c >= 0 && c < ConsumerCount) g_scale[c
 float relax() { return g_relax; }
 void  setRelax(float v) { g_relax = clampf(v, 0.0f, 4.0f); }
 float maxAcceleration() { return g_maxAccel; }
+bool  sinkCap() { return g_sinkCap; }
+void  setSinkCap(bool on) { g_sinkCap = on; }
 void  setMaxAcceleration(float v) { g_maxAccel = clampf(v, 0.0f, 10.0f); }
 float wakeSpeed() { return g_wakeSpeed; }
 void  setWakeSpeed(float v) { g_wakeSpeed = clampf(v, 0.0f, 5.0f); }
@@ -201,7 +204,10 @@ bool acceleration(Consumer c, float x, float z, float bodyVx, float bodyVz, floa
         const float m = g_maxAccel / std::sqrt(a2);
         ax *= m; az *= m;
     }
-    out.x = ax; out.z = az; out.y = s.ay * k;
+    float ay = s.ay * k;
+    if (g_sinkCap)                                    // [CHOSEN] openbf2.water.flowSinkCap: overlapping pools no longer stack
+        ay = ay > g_maxAccel ? g_maxAccel : (ay < -g_maxAccel ? -g_maxAccel : ay);
+    out.x = ax; out.z = az; out.y = ay;
     return true;
 }
 
