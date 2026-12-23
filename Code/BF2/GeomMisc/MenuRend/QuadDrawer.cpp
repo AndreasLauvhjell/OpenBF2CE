@@ -30,6 +30,9 @@
 #include <stddef.h>
 #include <string.h>
 #include <new>
+#include <chrono>                            // [TEMP] flush counter
+#include <cstdio>
+#include <cstdlib>
 #include <vector>                             // [CHOSEN, not recovered] HUD geometry recordings
 
 namespace dice {
@@ -1359,6 +1362,22 @@ void QuadDrawer::flush()
 
     static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
     profiler.begin();
+
+    // [TEMP] BF2_DX_STAGETIMES: how many flushes (each one = state push, technique lookup, state upload, Begin/End, one draw, state pop) and vertices per second of wall time
+    {
+        static const bool on = std::getenv("BF2_DX_STAGETIMES") != nullptr;
+        static unsigned long long flushes = 0, vertices = 0;
+        static std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
+        if (on) {
+            ++flushes; vertices += m_vertexCount;
+            const auto now = std::chrono::steady_clock::now();
+            const double s = std::chrono::duration<double>(now - since).count();
+            if (s >= 10.0) {
+                std::fprintf(stderr, "[TEMP quad] QuadDrawer::flush: %.1f flushes per second, %.1f vertices per flush (period %.1f s)\n", flushes / s, flushes ? double(vertices) / flushes : 0.0, s);
+                flushes = vertices = 0; since = now;
+            }
+        }
+    }
 
     const unsigned int count = m_vertexCount;
     if (!count || count >= 0x6000)

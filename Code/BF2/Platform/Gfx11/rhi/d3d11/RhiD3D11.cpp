@@ -1050,7 +1050,8 @@ bool D3D11Device::present(uint32_t interval)
 {
     ++frame_;
     const bool ok = chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
-    if (ok && fence_ && context4_) {   // [TEMP] BF2_DX_INPUTLAT: the GPU passes this value when it has done everything up to this Present
+    static const bool inputLat = std::getenv("BF2_DX_INPUTLAT") != nullptr;   // a Signal can flush the context: only when the frames-in-flight line is asked for
+    if (inputLat && ok && fence_ && context4_) {   // [TEMP] BF2_DX_INPUTLAT: the GPU passes this value when it has done everything up to this Present
         const uint64_t number = ++fenceValue_;
         context4_->Signal(fence_.Get(), number);
         std::lock_guard<std::mutex> lock(presentLock_);

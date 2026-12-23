@@ -2526,7 +2526,8 @@ bool D3D12Device::present(uint32_t interval)
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     if (!check(chain_->Present(interval, flags), "Present")) return false;
     signal();
-    {   // [TEMP] BF2_DX_INPUTLAT: the signal value of this present; entries the GPU has passed are counted and dropped here too, so the list stays short when nobody asks
+    static const bool inputLat = std::getenv("BF2_DX_INPUTLAT") != nullptr;
+    if (inputLat) {   // [TEMP] BF2_DX_INPUTLAT: the signal value of this present; entries the GPU has passed are counted and dropped here too, so the list stays short when nobody asks
         std::lock_guard<std::mutex> lock(presentLock_);
         presentFences_.push_back(signalled_);
         const uint64_t done = fence_->GetCompletedValue();
