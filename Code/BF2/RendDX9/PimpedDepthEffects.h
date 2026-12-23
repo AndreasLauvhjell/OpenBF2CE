@@ -89,7 +89,7 @@ void pimpedNoteOwnView();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void pimpedDrawDepthOfField();
 
-/// PostProductionFrameWork.cpp: the D3DFORMAT of the scene target: 8 bits as in the original game, or half float (openbf2.gfx.pimped.floatScene, DX11/DX12 without multisampling).
+/// PostProductionFrameWork.cpp: the D3DFORMAT that the scene target must have now: 8 bits as in the original game, or half float (openbf2.gfx.pimped.floatScene, DX11/DX12 without multisampling).
 unsigned int pimpedSceneFormat();
 
 /// BF2Render.cpp: puts `surface` into the renderer's depth-stencil reference (+0x770) and returns the old one. No reference is counted: the caller hands

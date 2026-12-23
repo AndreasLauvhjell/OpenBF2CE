@@ -44,6 +44,8 @@ bool rendererPostMultisampleActive();
 EngineTexture* rendererPostSceneTexture();
 /// dx12-pimped: always the full-size one, also while the world is drawn smaller.
 EngineTexture* rendererPostFullSceneTexture();
+/// ... puts another one in its place and returns the old one. No reference is counted: the caller hands one over and gets one back. Draw thread, before the scene target is selected.
+EngineTexture* rendererPostReplaceFullSceneTexture(EngineTexture* texture);
 EngineTexture* rendererPostHistoryTexture(unsigned index);
 double rendererPostTime();
 void rendererPostSelectBackBuffer();

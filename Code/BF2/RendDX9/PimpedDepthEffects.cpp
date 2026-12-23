@@ -89,6 +89,11 @@ struct WorldSize
 WorldSize g_world;
 constexpr unsigned int kSizeWait = 6;          // more frames than the renderer has under way
 
+// The scene target before openbf2.gfx.pimped.floatScene changed, kept until no frame under way can use it.
+EngineTexture*     g_oldScene = 0;
+unsigned int       g_oldSceneWait = 0;
+unsigned int       g_failedSceneFormat = 0;    // there was no memory for a target of this format
+
 void worldGiveGroundBack()
 {
     if (!g_world.ownGround)
@@ -426,6 +431,26 @@ struct SceneBracket
 
 } // anonymous namespace
 
+namespace {
+// Makes the scene target anew when it has not the format that floatScene asks for now. The renderer makes it at start-up, before the settings file of the mod is read.
+void matchSceneFormat()
+{
+    if (g_oldScene && --g_oldSceneWait == 0)
+        textureReleaseRef(g_oldScene);         // nulls the slot
+    const EngineTexture* const scene = rendererPostFullSceneTexture();
+    const unsigned int wanted = pimpedSceneFormat();
+    if (!scene || scene->format == wanted || g_oldScene || g_failedSceneFormat == wanted)
+        return;
+    EngineTexture* const other = createTarget(scene->width, scene->height, wanted, D3DUSAGE_RENDERTARGET);
+    ::renddx9abi::logf("[pimped post] the scene target %ux%u with %s %s", scene->width, scene->height, wanted == D3DFMT_A16B16G16R16F ? "half floats" : "8 bits", other ? "created" : "FAILED");
+    g_failedSceneFormat = other && other->format == wanted ? 0u : wanted;      // not again in each frame
+    if (!other)
+        return;
+    g_oldScene = rendererPostReplaceFullSceneTexture(other);
+    g_oldSceneWait = kSizeWait;
+}
+}
+
 EngineTexture* pimpedSmallScene()
 {
     return g_world.now ? g_world.scene : 0;
@@ -437,6 +462,7 @@ void pimpedSmallSceneBegin(bool mainPicture)
     world.now = world.prepared = false;
     if (!mainPicture || !::bf2gfx11::active())
         return;
+    matchSceneFormat();
     const EngineTexture* const whole = rendererPostFullSceneTexture();
     const float* const viewport = rendererGetRenderView()->getViewport();
     if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
@@ -454,7 +480,7 @@ void pimpedSmallSceneBegin(bool mainPicture)
     case WorldSize::Off:
         if (!width)
             break;
-        world.scene = createTarget(width, height, pimpedSceneFormat(), D3DUSAGE_RENDERTARGET);
+        world.scene = createTarget(width, height, whole->format, D3DUSAGE_RENDERTARGET);
         world.ground = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         ::renddx9abi::logf("[pimped depth] world picture %ux%u for a screen of %ux%u %s", width, height, whole->width, whole->height,
                            world.scene && world.ground ? "created" : "FAILED, the world keeps full size");
@@ -474,7 +500,7 @@ void pimpedSmallSceneBegin(bool mainPicture)
         break;
     case WorldSize::Starting:
     case WorldSize::On:
-        if (width != world.width || height != world.height)
+        if (width != world.width || height != world.height || world.scene->format != whole->format)
         {
             worldGiveGroundBack();
             world.step = WorldSize::Stopping;
@@ -599,6 +625,9 @@ void pimpedSceneDepthRelease()
 {
     releaseWorldTargets();                     // first: the renderer frees its textures next and must have its own ones
     g_world.failedWidth = 0;
+    if (g_oldScene)
+        textureReleaseRef(g_oldScene);
+    g_failedSceneFormat = 0;
     handBack(false);
     textureReleaseRef(g_occlusion);
     releaseHand();

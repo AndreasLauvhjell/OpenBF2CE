@@ -2394,8 +2394,6 @@ bool drawPostProduction(PostProductionOwner* o)
 unsigned int pimpedSceneFormat()
 {
     const bool wide = ::bf2gfx11::active() && ::bf2gfx11::pimped::get().floatScene.load(std::memory_order_relaxed) != 0 && !rendererPostMultisampleActive();
-    if (wide)
-        ::renddx9abi::logf("[pimped post] the scene target is half float");
     return wide ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8;
 }
 

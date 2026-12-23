@@ -6280,6 +6280,14 @@ EngineTexture* rendererPostFullSceneTexture()
     return pathTarget(publishedRenderer(), 0x788);
 }
 
+EngineTexture* rendererPostReplaceFullSceneTexture(EngineTexture* texture)
+{
+    EngineTexture*& slot = pathTarget(publishedRenderer(), 0x788);
+    EngineTexture* const before = slot;
+    slot = texture;
+    return before;
+}
+
 // The render-path target `index` slots past +0x778; the tinnitus history uses 17..20 (+0x7BC..).
 EngineTexture* rendererPostHistoryTexture(unsigned int index)
 {
