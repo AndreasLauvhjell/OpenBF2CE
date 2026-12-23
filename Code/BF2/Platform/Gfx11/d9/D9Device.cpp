@@ -115,6 +115,8 @@ void releaseArenaHeader(ArenaHeader* header)
 static std::atomic<uint64_t> g_epochCounter{ 0 };
 uint64_t contextEpoch() { Device* const c = Device::boundContext(); return c ? c->epoch() : 0; }
 uint64_t currentContextEpoch() { return g_epochCounter.load(std::memory_order_acquire); }
+static std::atomic<uint64_t> g_openGeneration{ 0 };
+uint64_t contextOpenGeneration() { return g_openGeneration.load(std::memory_order_acquire); }
 ContextLocal* contextLocal(const void* key)
 {
     Device* const c = Device::boundContext();
@@ -791,8 +793,14 @@ void Device::beginChildFrame(bool ordered)
     finished_.reset();
     childDone_ = false;
     childActive_ = true;
-    o.activeChildren_.fetch_add(1, std::memory_order_acq_rel);
+    if (o.activeChildren_.fetch_add(1, std::memory_order_acq_rel) == 0) g_openGeneration.fetch_add(1, std::memory_order_acq_rel);   // a new set of open contexts: the stamps of the last set are stale
     g_recordingContexts.fetch_add(1, std::memory_order_acq_rel);
+    {   // what the owner had bound when the context opened is bound in the context too
+        const uint64_t gen = g_openGeneration.load(std::memory_order_acquire);
+        for (IDirect3DBaseTexture9* t : state.textures) if (BaseTexture* b = fromInterface(t)) if (b->image) b->image->ctxStamp.v.store(gen, std::memory_order_release);
+        for (VertexBuffer* v : state.streams) if (v) v->data.ctxStamp.v.store(gen, std::memory_order_release);
+        if (state.indices) state.indices->data.ctxStamp.v.store(gen, std::memory_order_release);
+    }
     o.ordered_ = ordered;
     if (ordered) {   // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the place of this recording in the owner's queue is fixed now, what the owner queues later goes behind it
         reserved->pending = true;
@@ -1242,10 +1250,44 @@ void Device::enqueue(bool present, uint32_t interval)
     queueCv_.notify_all();
 }
 
-void Device::flush()
+bool Device::uploadsGoEarly(const CtxStamp& stamp)
+{
+    static const bool off = std::getenv("BF2_DX_CTXEARLY") && std::getenv("BF2_DX_CTXEARLY")[0] == '0';
+    if (off || owner_ || !ordered_ || !activeChildren_.load(std::memory_order_acquire)) return false;
+    if (!list_.empty() || !items_.empty()) {   // the owner has recorded since the contexts opened: its own commands may read the old contents, so the write keeps the normal order
+        static std::atomic<int> noted{0};
+        if (noted.fetch_add(1) < 4) log("[ctx] an upload while contexts are open stays in the owner's order (the owner has recorded already)");
+        return false;
+    }
+    if (stamp.v.load(std::memory_order_acquire) == g_openGeneration.load(std::memory_order_acquire)) {   // an open context bound it: the context job has to see the old contents
+        static std::atomic<int> noted{0};
+        if (noted.fetch_add(1) < 4) log("[ctx] an upload to a resource that an open context uses stays behind that context's place");
+        return false;
+    }
+    return true;
+}
+
+void Device::queueEarly(bf2rhi::CommandList& list)
+{
+    if (list.empty()) return;
+    std::unique_ptr<Job> job = takeJob();
+    job->list.swap(list);
+    job->present = false;
+    job->interval = 0;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        auto at = std::find_if(queue_.begin(), queue_.end(), [](const std::unique_ptr<Job>& j) { return j->pending; });   // the first place a context has not filled yet
+        queue_.insert(at, std::move(job));
+    }
+    queueCv_.notify_all();
+    static std::atomic<int> noted{0};
+    if (noted.fetch_add(1) < 4) log("[ctx] an upload went in front of the open contexts' places");
+}
+
+void Device::flush(const char* reason)
 {
     if (t_context_) { refuseInContext("flush"); return; }   // a recorded list never sends itself
-    if (activeChildren_.load(std::memory_order_acquire)) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes first"); }
+    if (activeChildren_.load(std::memory_order_acquire)) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush (%s) with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes %s", reason ? reason : "?", ordered_ ? "behind the places of the open contexts" : "first"); }
     D9_DEVICE_LOCK();
     if (list_.empty()) return;
     const unsigned long long started = perfNow();
@@ -1936,7 +1978,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     joinPending();      // audit G: a reset waits for every recording context first
     D9_DEVICE_LOCK();
     if (!p) return D3DERR_INVALIDCALL;
-    flush();
+    flush("debug read-back");
     syncGpu();
     for (auto& c : contexts_) if (c) c->releaseForReset();   // audit G: idle contexts let go of the old back buffer and bound objects
     resetEmitted();
@@ -2495,6 +2537,7 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     const int i = stageIndex(stage);
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
+    if (owner_) if (BaseTexture* b = fromInterface(texture)) if (b->image) b->image->ctxStamp.v.store(g_openGeneration.load(std::memory_order_acquire), std::memory_order_release);   // a context binds it: the owner's later write to it keeps its order
     if (state.textures[i] == texture) return D3D_OK;   // the same object: hold and drop would cancel
     ++textureVersion_;
     if (Held* h = heldOfTexture(texture)) h->hold();
@@ -2562,6 +2605,7 @@ HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UIN
     touch(state.streams[stream]);
     touch(state.streamOffset[stream]);
     touch(state.streamStride[stream]);
+    if (owner_ && buffer) static_cast<VertexBuffer*>(buffer)->data.ctxStamp.v.store(g_openGeneration.load(std::memory_order_acquire), std::memory_order_release);
     bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
     state.streamOffset[stream] = offset;
     state.streamStride[stream] = stride;
@@ -2599,6 +2643,7 @@ HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)
 {
     D9_STATE_LOCK();
     touch(state.indices);
+    if (owner_ && indices) static_cast<IndexBuffer*>(indices)->data.ctxStamp.v.store(g_openGeneration.load(std::memory_order_acquire), std::memory_order_release);
     bindHeld(state.indices, static_cast<IndexBuffer*>(indices));
     return D3D_OK;
 }
@@ -2754,7 +2799,7 @@ HRESULT Query::Issue(DWORD flags)
 HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
 {
     const bool flush = (flags & D3DGETDATA_FLUSH) != 0;
-    if (!flushed) device->flush(); // the query must have reached the GPU before it can be answered
+    if (!flushed) device->flush("query GetData"); // the query must have reached the GPU before it can be answered
     flushed = true;
     // [CHOSEN, not recovered] BF2_DX_FASTQUERY=1: an Event query is answered from the backend's atomic numbers, with no device lock and no try_lock; while it is
     // not done the thread spins briefly with a pause, then waits on an OS event, so it does not take cache and power from the submit thread it waits for.

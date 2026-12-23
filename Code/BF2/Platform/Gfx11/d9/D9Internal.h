@@ -282,8 +282,19 @@ struct Level {
     std::vector<uint8_t> memory; // the D3D9 format; allocated at the first lock
 };
 
+// [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the open generation of the contexts that last bound this resource (written by a context thread, read by the owner).
+// Copying a resource does not copy the stamp.
+struct CtxStamp {
+    std::atomic<uint64_t> v{ 0 };
+    CtxStamp() = default;
+    CtxStamp(const CtxStamp&) {}
+    CtxStamp& operator=(const CtxStamp&) { return *this; }
+};
+uint64_t contextOpenGeneration();   // the number of the current set of open contexts (changes when the first context of a frame opens)
+
 // Storage shared by a texture and its surfaces.
 struct Image {
+    CtxStamp ctxStamp;
     Device* device = nullptr;
     const FormatMap* format = nullptr;
     D3DFORMAT d3dFormat = D3DFMT_UNKNOWN;
@@ -394,6 +405,7 @@ public:
 
 // Vertex and index buffers: a copy in system memory, uploaded at Unlock.
 struct BufferData {
+    CtxStamp ctxStamp;
     Device* device = nullptr;
     bf2rhi::BufferRef buffer;
     uint64_t refStamp = 0;         // BF2_DX_PACKREF: as Image::refStamp

@@ -402,7 +402,12 @@ public:
     void releaseForReset();                     // context (owner thread, no worker active): drop targets, bound objects and the recording, so a reset can free the back buffer (audit G)
     bool resetting() const { return resetting_.load(std::memory_order_acquire); }   // owner: a Reset is running, no context may open
     uint32_t recordedPackets() const { return packetCount_; }   // [TEMP] counter for the per-list log
-    void flush(); // sends the recorded commands to the GPU
+    void flush(const char* reason = "other"); // sends the recorded commands to the GPU; the reason is only for the log
+    // Ordered contexts (openbf2.mt.drawContexts 3): an upload the owner makes while contexts are open must not run behind a context job that reads the resource.
+    // True when the owner may put the write into a job before the first open place: no open context bound the resource in this set, and the owner has recorded nothing yet
+    // (so no earlier owner command can see the new contents). BF2_DX_CTXEARLY=0 turns it off.
+    bool uploadsGoEarly(const CtxStamp& stamp);
+    void queueEarly(bf2rhi::CommandList& list);   // owner thread: the list becomes a job in front of the first unfilled place
 
     // For the effect layer: bind shaders and their constant blocks.
     State state;
