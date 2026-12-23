@@ -8,12 +8,21 @@
 //
 //   OBF2ParallaxParams : per view.     x = strength, 0 = off   y = how dark the small shadows of the relief are and how dark its joints are (0..1, "2026 realistic" only), 0 = none
 //   OBF2HeightParams   : per material. x, y = full height of the relief in texture coordinates (u, v; not the same on a long strip), z = 1 when OBF2HeightMap belongs to this material
-//   OBF2HeightMap      : <normal map>_h.dds, height in the alpha channel, white = high. Never read without the flag
+//   OBF2HeightMap      : <normal map>_h.dds, height in the alpha channel, white = high, open sky in the green channel (0 = not in the file). Never read without the flag
 // The ground (define OBF2_PARALLAX_GROUND before the include) has the same three for its near detail map, set for each layer that is drawn: OBF2GroundHeightMap, OBF2GroundHeightParams.
 #ifndef OBF2_PARALLAX_HLSLI
 #define OBF2_PARALLAX_HLSLI
 
 float4 OBF2ParallaxParams;
+#if OBF2_REALISM
+// Open sky over a point of the relief from the green channel of the height map, for the depth that the switch parallaxStrength gives it, with the light that the sides of the hole throw on. The map holds
+// it for the true depth, d deep in the middle of a hole: green = 1 / (1 + d * d). 0 in the map = not in the file.
+float obf2OpenOf(float green)
+{
+	float open = 1.0 / (1.0 + OBF2ParallaxParams.x * OBF2ParallaxParams.x * (1.0 / max(green, 0.02) - 1.0));
+	return lerp(1.0, open / (0.65 + 0.35 * open), OBF2ParallaxParams.y);
+}
+#endif
 #ifndef OBF2_PARALLAX_GROUND
 float4 OBF2HeightParams;
 texture OBF2HeightMap;
@@ -71,14 +80,16 @@ float OBF2_ParallaxSun(sampler2D heights, float2 uv, float2 dx, float2 dy, float
 // How much light of the sky and of the surroundings reaches a point of the relief, 1 = as much as the flat wall: a point that lies lower than the wall round it sees less. This is what
 // makes the joints of a wall dark that is seen straight on or that stands in the shade, where the move and the sun show nothing.
 // `around` = mean height of an area about two heights of the relief wide, from a smaller level of the map: the same area at every distance. d deep in the middle of it, the open part of the sky
-// is about 1 / (1 + d * d) (light by the cosine), with d in widths of the hole.
+// is about 1 / (1 + d * d) (light by the cosine), with d in widths of the hole. A height map with the open sky in its green channel needs none of this.
 float OBF2_ParallaxSky(sampler2D heights, float2 uv, float2 dx, float2 dy, float2 full)
 {
 	if (OBF2ParallaxParams.y <= 0.0) return 1.0;
+	float2 here = tex2Dgrad(heights, uv, dx, dy).ga;
+	[branch] if (here.x > 0.02) return obf2OpenOf(here.x);
 	float fade = saturate((OBF2ParallaxParams.x / max(min(length(dx / full), length(dy / full)), 1e-6) - 1.0) * 0.5);
 	[branch] if (fade <= 0.0) return 1.0;
 	float around = tex2Dgrad(heights, uv, max(abs(dx), float2(2.0 * full.x, 0.0)), max(abs(dy), float2(0.0, 2.0 * full.y))).a;
-	float deep = max(around - tex2Dgrad(heights, uv, dx, dy).a, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
+	float deep = max(around - here.y, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
 	return lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
 }
 #endif
@@ -105,6 +116,18 @@ float obf2GroundHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, flo
 	[branch] if (w.z > 0.02) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).a * w.z;
 	return h;
 }
+
+#if OBF2_REALISM
+// The green channel in the same way, see obf2OpenOf. 0 = not in the file
+float obf2GroundOpen(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
+{
+	float g = 0.0;
+	[branch] if (w.x > 0.02) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).g * w.x;
+	[branch] if (w.y > 0.02) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).g * w.y;
+	[branch] if (w.z > 0.02) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).g * w.z;
+	return g;
+}
+#endif
 
 // As OBF2_ParallaxShift. eye = direction to the eye in the world, axis = sign of the texture axes against the world x and z axes, normal = of the ground. The map lies on the world from
 // above, so the height goes straight up, and on a slope the ray meets the ground after a longer or shorter way.
@@ -145,12 +168,16 @@ float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float
 	float up = dot(sun, normal) / max(normal.y, 0.25);
 	if (OBF2ParallaxParams.y <= 0.0) return float2(1.0, 1.0);
 	float fade = saturate((OBF2ParallaxParams.x / max(sqrt(length(dx / full) * length(dy / full)), 1e-6) - 1.0) * 0.5);
-	[branch] if (fade <= 0.0) return float2(1.0, 1.0);
+	float green = obf2GroundOpen(uv, dx, dy, w, o1, o2, o3), sky = green > 0.02 ? obf2OpenOf(green) : 1.0;
+	[branch] if (fade <= 0.0) return float2(1.0, sky);
 	float2 way = sun.xz * axis / max(up, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;
 	float start = obf2GroundHeight(uv, dx, dy, w, o1, o2, o3), shade = 0.0;
-	float around = obf2GroundHeight(uv, max(abs(dx), float2(2.0 * full.x, 0.0)), max(abs(dy), float2(0.0, 2.0 * full.y)), w, o1, o2, o3);
-	float deep = max(around - start, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
-	float sky = lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
+	[branch] if (green <= 0.02)
+	{
+		float around = obf2GroundHeight(uv, max(abs(dx), float2(2.0 * full.x, 0.0)), max(abs(dy), float2(0.0, 2.0 * full.y)), w, o1, o2, o3);
+		float deep = max(around - start, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
+		sky = lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
+	}
 	[branch] if (up <= 0.0) return float2(1.0, sky);
 	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
