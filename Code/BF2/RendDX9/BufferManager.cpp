@@ -15,6 +15,7 @@
 #include "../Core/StringUtil.h"     // formatString
 
 #define WIN32_LEAN_AND_MEAN
+#include <mutex>
 #include <windows.h>
 #include <d3d9.h>
 #include <cstdlib>
@@ -507,6 +508,10 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
                       static void run(const void* p)
                       {
                           const Call& c = *static_cast<const Call*>(p);
+                          // [CHOSEN, not recovered] Lists on several context workers (the three particle lists share one vertex buffer) play this at the same moment: lock, copy and unlock of
+                          // one buffer must not interleave (nested locks upload into the wrong list; the lock count is a plain int). One leaf mutex, no other lock is taken while it is held but the device's.
+                          static std::mutex s_playLock;
+                          std::lock_guard<std::mutex> guard(s_playLock);
                           if (void* const target = vertexBufferLock(c.wrapper, c.offset, c.count, c.flags))
                           {
                               std::memcpy(target, drawListData<Call>(p), c.bytes);
