@@ -2,7 +2,7 @@
 
 `bf2cebase` is a clean starting point for OpenBF2: kr4uzi's rebuild at `f8cd6928e` plus a fixed set of
 client, server and network improvements. Every improvement can be switched off with a console command, so
-the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` (not in the repository; it ships only inside the ModDB zip made by `tools/make-moddb-zip.ps1`) holds only the OpenBF2 settings
+the game can behave like Battlefield 2 1.50 again. The mod `mods/bf2ce-base` (not in the repository; it ships only inside the data ZIP published separately on ModDB) holds only the OpenBF2 settings
 files and the retail English text; everything else falls back to `mods/bf2`.
 
 `[CHOSEN, not recovered]` means the behaviour is an OpenBF2 decision, not a recovered retail one. Statements
@@ -36,7 +36,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
 [client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
-[ModDB package tool](moddb-package.md) ([tutorial](tutorial-moddb-package.md)).
+[Use BF2CE in another mod](use-in-another-mod.md).
 [Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md)); mouse and tickrate have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
 [multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).
@@ -69,7 +69,7 @@ The workflow `release-bf2cebase.yml` has never run on GitHub **(unverified)**.
 
 Put the build output next to your Battlefield 2 installation. Start the client with
 `BF2.exe +modPath mods/bf2ce-base`, the server with `bf2_w64ded.exe +modPath mods/bf2ce-base +config mods/bf2ce-base/Settings/ServerSettings.con +mapList mods/bf2ce-base/Settings/maplist.con`.
-The GitHub release ZIP (`bf2cebase-<version>-windows-x64-programs.zip`) holds only the Windows x64 program files (client, server, OpenAL Soft, licenses). The data files (the mod folder `bf2ce-base`, HRTF settings, start files) are in the ModDB package, made locally with `tools/make-moddb-zip.ps1`.
+The GitHub release ZIP (`bf2cebase-<version>-windows-x64-programs.zip`) holds only the Windows x64 program files (client, server, OpenAL Soft, licenses). The data files (the mod folder `bf2ce-base`, HRTF settings, start files) are in the data ZIP, published separately on ModDB.
 See the [server tutorial](tutorial-running-a-server.md).
 
 ## Retail compatibility
