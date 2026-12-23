@@ -63,6 +63,7 @@ float3 obf2SmoothEdge(float2 uv, float2 px, float3 c)
 	float own = dot(c, lum);
 	float low = min(own, min(min(a, b), min(d, e))), high = max(own, max(max(a, b), max(d, e)));
 	float edge = saturate(((high - low) - max(0.04, high * 0.10)) * 12.0);        // 0 on a flat surface, 1 on a clear edge
+	[branch] if (edge <= 0.0) return c;                                           // most of the picture
 	float2 along = float2((d + e) - (a + b), (a + d) - (b + e));                  // at a right angle to the change of brightness
 	along /= max(min(abs(along.x), abs(along.y)) + (a + b + d + e) * 0.03, 0.008);
 	along = clamp(along, -6.0, 6.0) * px;
