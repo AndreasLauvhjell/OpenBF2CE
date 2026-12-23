@@ -438,6 +438,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.grassGround = dx9rend::enhancedGrassGround(v.grass);     // obf2_bf2_Undergrowth.fx
     v.groundLook[0] = ::bf2gfx11::enhanced::get().groundTiling.load(std::memory_order_relaxed) ? 1.0f : 0.0f;                       // OpenBF2_GroundPattern.hlsli
     v.groundLook[1] = ::bf2gfx11::enhanced::get().rockRelief.load(std::memory_order_relaxed);
+    v.groundLook[3] = ::bf2gfx11::enhanced::get().wetGround.load(std::memory_order_relaxed);                                       // OpenBF2_WetGround.hlsli
     v.groundLook[2] = v.groundLook[0] > 0.0f && enhancedFarMapMoves() ? 1.0f : 0.0f;
     enhancedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
     v.waterSource = dx9rend::enhancedWaterSource(v.water);     // OpenBF2_WaterMirror.hlsli, OpenBF2_WaterDepth.hlsli; 0 while both are off

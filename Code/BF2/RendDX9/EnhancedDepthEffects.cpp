@@ -400,11 +400,13 @@ bool waterPictureWanted()
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
     return switchedOn(on.waterMirror) || (switchedOn(on.water) && switchedOn(on.waterDepthColor));
 }
-bool streetWanted()                            // the mirror picture replaces a part of the sky that shows in things, so it needs that
+bool wetWanted() { return ::bf2gfx11::enhanced::get().wetGround.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }      // puddles mirror the same picture (OpenBF2_WetGround.hlsli)
+bool thingsMirror()                            // the mirror picture replaces a part of the sky that shows in things, so it needs that
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
     return on.streetMirror.load(std::memory_order_relaxed) > 0.0f && on.skyShine.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.realLight) && geom::enhancedTierRealism() != 0;
 }
+bool streetWanted() { return thingsMirror() || wetWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
@@ -1129,7 +1131,7 @@ IDirect3DBaseTexture9* enhancedStreetSource(float values[24])
     std::copy(picture.rows, picture.rows + 12, values);
     std::copy(fog.range, fog.range + 4, values + 16);        // the picture holds the fog of the map
     std::copy(fog.color, fog.color + 4, values + 20);
-    values[12] = (std::min)(::bf2gfx11::enhanced::get().streetMirror.load(std::memory_order_relaxed), 1.0f);
+    values[12] = thingsMirror() ? (std::min)(::bf2gfx11::enhanced::get().streetMirror.load(std::memory_order_relaxed), 1.0f) : 0.0f;
     values[13] = static_cast<float>(picture.texture->width);
     values[14] = static_cast<float>(picture.texture->height);
     values[15] = 0.0f;

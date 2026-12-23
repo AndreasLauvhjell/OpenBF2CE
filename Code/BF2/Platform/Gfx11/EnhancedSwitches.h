@@ -76,6 +76,7 @@ struct Switches {
     std::atomic<float> grassBlend{0.0f};           // ... the foot of the grass gets the colour of the ground, and its shade goes with the height, not with each card (tier 2020 and up). 0 = off, 1 = full
     std::atomic<int> groundTiling{0};      // the ground without a pattern that repeats: textures of the list common/groundpattern.csv are moved in cells, large light and dark patches, ragged edges between layers (tier 2020 and up)
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
+    std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
     std::atomic<float> skyShine{0.0f};             // the sky shows in roads, metal and walls at a flat angle (only with realLight). 0 = off, 1 = as in nature
@@ -173,6 +174,7 @@ inline Switches::Switches() {
     grassBlend = envFloat("BF2_GFX_ENHANCED_GRASSBLEND", 0.0f);
     groundTiling = envFlag("BF2_GFX_ENHANCED_GROUNDTILING");
     rockRelief = envFloat("BF2_GFX_ENHANCED_ROCKRELIEF", 0.0f);
+    wetGround = envFloat("BF2_GFX_ENHANCED_WETGROUND", 0.0f);
     exposure = envFlag("BF2_GFX_ENHANCED_EXPOSURE");
     exposureStrength = envFloat("BF2_GFX_ENHANCED_EXPOSURESTRENGTH", 1.0f);
     skyShine = envFloat("BF2_GFX_ENHANCED_SKYSHINE", 0.0f);

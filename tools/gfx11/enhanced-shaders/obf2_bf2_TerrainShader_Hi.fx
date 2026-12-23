@@ -233,6 +233,7 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #include "shaders/OpenBF2_ShoreWet.hlsli"
+#include "shaders/OpenBF2_WetGround.hlsli"
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_GroundShadow.hlsli"
 #endif
@@ -458,7 +459,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float obf2StepShort = min(length(obf2Dx), length(obf2Dy));
 		float3 obf2W; float2 obf2O1, obf2O2, obf2O3;
 		#if OBF2_TIER >= 2020
-			obf2CellsOn = OBF2GroundLook.x < 0.5 || obf2LayerMoved();               // switch groundTiling: only textures of the list, and without a cut between two pieces of the ground
+			obf2CellsOn = OBF2GroundLook.x < 0.5 || obf2LayerMoved() || OBF2GroundPattern.y > 0.5;               // switch groundTiling: only textures of the list, and without a cut between two pieces of the ground
 			OBF2Cells obf2Near3 = obf2CellsOf(obf2Uv + (OBF2GroundLook.x < 0.5 ? float2(0.0, 0.0) : obf2TopTiles(vNearTexTiling)), obf2CellsOn);
 			obf2W = obf2Near3.w; obf2O1 = obf2Near3.o1; obf2O2 = obf2Near3.o2; obf2O3 = obf2Near3.o3;
 		#else
@@ -994,12 +995,33 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	clip(chartcontrib > 0.0 ? 1.0 : -1.0);   // this layer is not used here, see Hi_PS_FullDetail
 #endif
 	vec4 detailmap = tex2D(dsampler3Wrap, indata.Tex3.xy);
+#if HIGHTERRAIN && OBF2_TIER >= 2020 && OBF2_SM5
+	float2 obf2Uv = indata.Tex3.xy, obf2Dx = ddx(indata.Tex3.xy), obf2Dy = ddy(indata.Tex3.xy), obf2Wet = float2(0.0, 0.0);
+	OBF2Cells obf2Cells = obf2CellsOf(obf2Uv + obf2TopTiles(vNearTexTiling), OBF2GroundLook.x > 0.5 && obf2LayerMoved());      // switch groundTiling
+	[branch] if (OBF2GroundLook.x > 0.5 && obf2LayerMoved()) detailmap = obf2CellRead(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy, obf2Cells);
+	[branch] if (OBF2GroundLook.w > 0.0)
+	{
+		// Switch wetGround: puddles (alpha of the detail texture) and the mud round them
+		float obf2Lod = log2(max(max(length(obf2Dx), length(obf2Dy)) * 512.0, 1.0));
+		float4 obf2Wide = obf2CellReadLod(dsampler3Wrap, obf2Uv, max(obf2Lod, 4.0), obf2Cells);
+		obf2Wet = obf2WetMask(detailmap.w, obf2Wide.w) * (1.0 - saturate(indata.BlendValueAndFade.w));
+		detailmap.rgb = lerp(detailmap.rgb, obf2Wide.rgb * OBF2_WET_BOTTOM, obf2Wet.x);            // the painted grey away: dark mud under water
+	}
+#endif
 
 #if HIGHTERRAIN
 	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex6);
 	vec4 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex5);
 	vec4 xplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.xy);
 	vec4 zplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex0.wz);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	OBF2FarUv obf2LowUv = obf2FarUv(indata.Tex0.wz, indata.Tex5, indata.Tex3.wz);
+	[branch] if (OBF2GroundLook.x > 0.5)      // switch groundTiling: the far map as in the other passes
+	{
+		OBF2FarMap obf2Far = obf2FarMap(obf2LowUv, indata.BlendValueAndFade.xyz, 0.0, 0.0, normalize(indata.Nrm));
+		yplaneLowDetailmap = obf2Far.y; xplaneLowDetailmap = obf2Far.x; zplaneLowDetailmap = obf2Far.z;
+	}
+#endif
 	scalar lowDetailmap = lerp(0.5, yplaneLowDetailmap.z, lowComponent.x*indata.FogAndFade2.y);
 #else
 	vec4 yplaneLowDetailmap = tex2D(ssampler4Wrap, indata.Tex5);
@@ -1017,6 +1039,9 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 
 	vec3 bothDetailmap = detailmap * lowDetailmap;
 	vec3 detailout = lerp(2*bothDetailmap, lowDetailmap, indata.BlendValueAndFade.w);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	detailout *= obf2PatchLight(obf2LowUv);
+#endif
 #else
 	//tl: lerp optimized to handle 2*c*low + (2-2c)*detail, factors sent from vs
 	vec3 detailout = lowDetailmap*indata.BlendValueAndFade.x + 2*detailmap*indata.BlendValueAndFade.z;
@@ -1043,7 +1068,15 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 
 	vec4 envmapColor = texCUBE(sampler6Cube, indata.EnvMap);
 #if HIGHTERRAIN
-	outColor = lerp(outColor, envmapColor, detailmap.w * (1-indata.BlendValueAndFade.w));
+	scalar obf2Mirror = detailmap.w * (1-indata.BlendValueAndFade.w);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	[branch] if (obf2Wet.y > 0.0)
+	{
+		obf2Mirror *= 1.0 - saturate(OBF2GroundLook.w);
+		outColor = 0.5 * obf2WetColour(2.0 * outColor, obf2Wet, indata.OBF2WPos, normalize(vCamerapos.xyz - indata.OBF2WPos), FogColor.rgb);
+	}
+#endif
+	outColor = lerp(outColor, envmapColor, obf2Mirror);
 #else
 	outColor = lerp(outColor, envmapColor, detailmap.w * (1-indata.FogAndFade2.y));
 #endif

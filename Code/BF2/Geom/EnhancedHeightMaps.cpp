@@ -42,6 +42,7 @@ bool g_tableRead = false;
 std::unordered_map<std::string, float> g_table;     // small letters, no path, no extension -> full height / width of one tile
 bool g_patternRead = false;
 std::unordered_map<std::string, int> g_patterns;    // ... -> how a texture of the ground may be moved: 0 = not at all, 1 = moved (EnhancedHeightMaps.h)
+std::atomic<bool> g_listMissing{false};
 std::atomic<bool> g_farMoves{false};                // the far map of the present level may be moved
 std::set<std::string> g_reported;
 
@@ -112,7 +113,8 @@ void readPatterns()
     std::string text;
     if (!enhancedReadText("common/groundpattern.csv", text))
     {
-        ::renddx9abi::logf("[enhanced ground] no common/groundpattern.csv: no texture of the ground is moved");
+        g_listMissing.store(true, std::memory_order_relaxed);
+        ::renddx9abi::logf("[enhanced ground] no common/groundpattern.csv: the near ground stays as without groundTiling");
         return;
     }
     unsigned moved = 0;
@@ -188,7 +190,7 @@ void enhancedDropReference(dx9rend::EngineTexture* texture)
 
 namespace {
 
-struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; float pattern[4]; };       // pattern[0] = 1: may be moved
+struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; float pattern[4]; };       // pattern: [0] = 1: may be moved, [1] = 1: there is no list
 std::mutex g_groundLock;                                        // guards g_ground; never held while a texture is loaded
 std::unordered_map<const void*, GroundHeight> g_ground;         // detail map of a ground layer -> its height map
 std::atomic<bool> g_groundUsed{false};                          // a level had layers: the effect can hold values that must be set back
@@ -372,7 +374,7 @@ void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
     if (!texture || !::bf2gfx11::active()) return;
     dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
     const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, enhancedSizeCode(texture) },         // detail maps of the ground are square
-                                 { patternOf(enhancedBaseName(detailMap)) > 0 ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f } };
+                                 { patternOf(enhancedBaseName(detailMap)) > 0 ? 1.0f : 0.0f, g_listMissing.load(std::memory_order_relaxed) ? 1.0f : 0.0f, 0.0f, 0.0f } };
     dx9rend::EngineTexture* old = 0;
     {
         std::lock_guard<std::mutex> guard(g_groundLock);

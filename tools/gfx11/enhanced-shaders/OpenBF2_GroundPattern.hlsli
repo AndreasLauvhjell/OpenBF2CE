@@ -8,8 +8,8 @@
 //   * Where two layers meet, the edge is ragged as in nature, not one soft fade. The share of all layers together stays the same at every place.
 // rockRelief: the far map of a level holds the light and dark of rock in red (from above) and green (from the side). It is read as a height map: where the rock rises towards the sun it gets more light,
 // where it falls away it gets less. The mean stays. The shape of the ground does not change, so feet and bullet holes stay where they are.
-float4 OBF2GroundLook;                          // x = groundTiling, y = rockRelief, z = 1: the far map of this level may be moved
-float4 OBF2GroundPattern : OBF2GROUNDPATTERN;   // of the layer that is drawn. x = 1: may be moved
+float4 OBF2GroundLook;                          // x = groundTiling, y = rockRelief, z = 1: the far map of this level may be moved, w = wetGround (OpenBF2_WetGround.hlsli)
+float4 OBF2GroundPattern : OBF2GROUNDPATTERN;   // of the layer that is drawn. x = 1: may be moved, y = 1: there is no list, so the near ground goes through the cells as without the switch
 
 struct OBF2Cells
 {

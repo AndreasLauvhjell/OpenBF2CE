@@ -72,6 +72,8 @@ openbf2.gfx.enhanced.waterFoam 1
 rem ---- Ground ----
 rem Ground without a pattern that repeats. Needs common/groundpattern.csv for the textures that may be moved. 0 or 1. Default 0.
 openbf2.gfx.enhanced.groundTiling 1
+rem Puddles mirror the sky and the houses, and the mud round them is wet. 0 to 1. Default 0.
+openbf2.gfx.enhanced.wetGround 1
 rem Light and shade on the stones of rock. 0 to 2. Default 0.
 openbf2.gfx.enhanced.rockRelief 0.6
 

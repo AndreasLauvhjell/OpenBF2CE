@@ -37,6 +37,7 @@ Work in progress. State on 2026-12-23:
 - `waterFoam`: waves break on the shore and leave foam. Full waves on levels at the sea, a thin line of foam on lakes and rivers.
 - `vehicleShade`: soft dark shade on the ground under and beside vehicles, also under a grey sky.
 - `groundTiling`: ground without a pattern that repeats. Fields, wheel tracks and paving stay as they are.
+- `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
 - Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.

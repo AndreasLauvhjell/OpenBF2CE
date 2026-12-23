@@ -49,6 +49,12 @@
 #define OBF2_GROUND_SOFT         OBF2_PICK(  0.0,   0.0,   0.0,   2.0,   3.0   )   // near the camera the low-detail map is read 2^this texels wide, so it gives soft patches and not long streaks. A filter keeps the average
 #define OBF2_LAYER_GRAIN         0.35                                              // switch groundTiling: where two layers of the ground meet, metres of the smallest bays of the edge
 #define OBF2_LAYER_EDGE          0.90                                              // ... how ragged the edge is, 0 = the soft fade of the original
+#define OBF2_WET_FROM            0.10                                              // switch wetGround: alpha of a ground texture with an environment map where the water of a puddle starts ...
+#define OBF2_WET_TO              0.35                                              // ... and where it is all water
+#define OBF2_WET_MUD             0.35                                              // ... how wet the ground of such a layer is far from its puddles, 1 = as beside the water
+#define OBF2_WET_MUD_SHINE       0.35                                              // ... how much of the mirror of water is left on wet mud
+#define OBF2_WET_BOTTOM          0.55                                              // ... brightness of the mud under the water of a puddle, against the mean of the texture
+#define OBF2_WET_STEPS           20                                                // ... steps of the mirrored ray, each 1.35 times the one before: 45 metres. Behind that only the direction counts
 #define OBF2_ROCK_HEIGHT         2.5                                               // switch rockRelief: metres of height between the darkest and the lightest place of the rock on the far map
 #define OBF2_ROAD_CONTRAST       OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // roads: as OBF2_GROUND_CONTRAST
 
