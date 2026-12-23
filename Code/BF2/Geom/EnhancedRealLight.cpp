@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedRealLight.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedRealLight.h"
+#include "EnhancedObjectBreak.h"
 #include "EnhancedObjectLight.h"
 #include "EnhancedRoofShade.h"
 #include "EnhancedShaderRedirect.h"
@@ -372,6 +373,7 @@ void enhancedGroundShadeReady(bool ready)
 {
     g_mapOwner.store(ready ? static_cast<const void*>(g_LightManager) : 0, std::memory_order_release);
     g_levelNumber.fetch_add(1, std::memory_order_acq_rel);
+    if (!ready) enhancedBreakNewLevel();
 }
 
 dx9rend::EngineTexture* enhancedGroundShade(float& extent)

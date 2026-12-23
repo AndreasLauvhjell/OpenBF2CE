@@ -19,6 +19,9 @@ typedef std::unordered_map<std::string, std::vector<int>> EnhancedBreakNames;
 void enhancedBreakLevel(const std::string& level, const std::string& file, const EnhancedBreakNames& names, dx9rend::EngineTexture* const* pages, int pageCount);
 void enhancedBreakClear();
 
+// A level starts to load: everything is whole again. The same level can come twice in a row, and then its files are not read anew. Any thread.
+void enhancedBreakNewLevel();
+
 // A mesh with more than one geometry got another one. objectName as in enhancedObjectLight: its key is 10 or more for a wreck. Any thread; keeps only the name.
 void enhancedBreakState(const std::string& objectName);
 

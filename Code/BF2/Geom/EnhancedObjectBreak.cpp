@@ -287,6 +287,14 @@ void enhancedBreakClear()
     forget();
 }
 
+void enhancedBreakNewLevel()
+{
+    std::lock_guard<std::mutex> lock(g_breaks.mutex);
+    g_breaks.stateLevel.clear();
+    g_breaks.broken.clear();
+    g_breaks.changed = true;            // tiles that are still changed go back
+}
+
 void enhancedBreakState(const std::string& objectName)
 {
     if (!::bf2gfx11::active() || ::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0) return;
