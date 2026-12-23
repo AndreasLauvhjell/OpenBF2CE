@@ -42,6 +42,8 @@
 #include "../ICameraObject.h"
 #include "../IObject.h"
 #include "../IAnimatedBundle.h"         // getCollisionSkeleton restores the active item's rig
+#include "VisualUpdateBatch.h"              // openbf2.mt.collisionPoseOwner
+#include "../../../Core/Mt/MtSwitches.h"
 #include "../IWeaponObject.h"
 #include "../IObjectTemplate.h"
 #include "../IPlayerControlObjectTemplate.h"
@@ -2744,6 +2746,15 @@ void Soldier::removeWeapon(IObject* weapon)
 // Restores the live pose, character mode and held item's animation selection before returning.
 anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.mt.collisionPoseOwner: a ray search off the game thread (object pass workers, the
+    // spare thread, the draw thread) reaches this for every soldier its line passes. The body below switches the live
+    // character mode to third person for a moment; the game thread reads that mode twice in updateFirstPersonAnimations
+    // and got the third-person system, whose template has no camera spring (null read, Sharqi 2026-12-23). On a client
+    // the body does not pose the skeleton (that is the server arm), so such a caller gets the same skeleton without it.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::CollisionPoseOwner) != 0 && visualbatch::offGameThread())
+        return m_collisionSkeleton;
+#endif
     const int savedPose = m_pose;
     m_byte27F[1] = true;
     if (static_cast<unsigned int>(pose) < 4u)
