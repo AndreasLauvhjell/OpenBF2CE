@@ -93,6 +93,27 @@ bool textureType(const std::string& word)
 
 const char* textureName(Kind kind) { return kind == Kind::Cube ? "TextureCube" : kind == Kind::Volume ? "Texture3D" : "Texture2D"; }
 
+// half, half3, half4x4 ... become float. ps_5_1 takes no global variable of the type half (error X3650); from shader model 4 on both have 32 bits, so nothing changes.
+std::string withoutHalf(const std::string& text)
+{
+    const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    const auto digit = [](char c) { return c >= '1' && c <= '4'; };
+    std::string out;
+    size_t at = 0;
+    for (size_t i = text.find("half"); i != std::string::npos; i = text.find("half", i + 4)) {
+        size_t end = i + 4;
+        if (end < text.size() && digit(text[end])) {
+            ++end;
+            if (end + 1 < text.size() && text[end] == 'x' && digit(text[end + 1])) end += 2;
+        }
+        if ((i && letter(text[i - 1])) || (end < text.size() && letter(text[end]))) continue;      // part of a longer name
+        out.append(text, at, i - at);
+        out += "float";
+        at = i + 4;
+    }
+    return out.append(text, at, std::string::npos);
+}
+
 // Words of the text. Comments, strings and lines that begin with # are left out: they stay in the text as they are.
 bool split(const std::string& text, std::vector<Word>& out, std::string& error)
 {
@@ -508,7 +529,8 @@ private:
 
 bool sm51PixelText(const std::string& text, const Sm51Options& options, std::string& out, std::string& error)
 {
-    return Rewriter(text, options, error).run(out);
+    const std::string wide = withoutHalf(text);      // Rewriter keeps a reference
+    return Rewriter(wide, options, error).run(out);
 }
 
 } // namespace bf2gfx11
