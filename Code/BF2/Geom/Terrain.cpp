@@ -776,6 +776,7 @@ void Terrain::init()
     TERRAIN_PARAM(m_hTexLayer[4],               "TEXLAYER4");
     TERRAIN_PARAM(m_hTexLayer[5],               "TEXLAYER5");
     TERRAIN_PARAM(m_hTexLayer[6],               "TEXLAYER6");
+    m_hTexLayer[3] = pimpedGroundLayerHandle(m_hTexLayer[3], fx);                 // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
     TERRAIN_PARAM(m_hComponentSelector,         "COMPONENTSELECTOR");
     TERRAIN_PARAM(m_hTexProjOffset,             "TEXPROJOFFSET");
     TERRAIN_PARAM(m_hTexProjScale,              "TEXPROJSCALE");
@@ -1164,7 +1165,7 @@ void Terrain::loadDetailTextures(TerrainRawReader& reader)
             {
                 const int savedClass = dx9rend::textureManagerSwapDefaultMipClass(5);
                 record->texture = dx9rend::textureManagerGetTexture(name);
-                pimpedGroundHeightLoad(record, name);                             // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
+                pimpedGroundHeightLoad(record->texture, name);                    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
                 if (detailTextureCompanionExists(name, "_normal"))
                     record->normalTexture = dx9rend::textureManagerGetTexture(
                         std::string(name).append("_normal"));

@@ -9,6 +9,7 @@
 #include "../RendDX9/ShaderParameter.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginAbi.h"
+#include "../../RendDX9Abi/BfMemory.h"         // engineAlloc, engineFree
 #include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
 #include "../../RendDX9Abi/PluginEntry.h"       // fileManager
@@ -16,6 +17,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <mutex>
+#include <new>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -132,12 +134,56 @@ void dropReference(dx9rend::EngineTexture* texture)
 }
 
 struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; };
-std::mutex g_groundLock;                                        // guards the three below; never held while a texture is loaded
-std::unordered_map<const void*, GroundHeight> g_ground;
+std::mutex g_groundLock;                                        // guards g_ground; never held while a texture is loaded
+std::unordered_map<const void*, GroundHeight> g_ground;         // detail map of a ground layer -> its height map
 std::atomic<bool> g_groundUsed{false};                          // a level had at least one: the effect can hold a flag that must be set back
-void* g_groundEffect = 0;                                       // draw thread only, with the two handles
-dx9rend::ShaderParameter* g_groundMap = 0;
-dx9rend::ShaderParameter* g_groundParams = 0;
+
+// Stands in front of the parameter TEXLAYER3 of the ground effect (the detail map of the layer that is drawn next) and gives the effect the height map of the same layer with it.
+// Everything goes on to the engine's own parameter, which stays the one that a new or reset effect fills again, so draws are recorded and replayed as before.
+class GroundLayerParameter final : public dx9rend::ParameterOwner
+{
+public:
+    // Takes over the reference of the caller to `layer`. A shader without the two names (stock files) gives parameters that do nothing.
+    GroundLayerParameter(dx9rend::ShaderParameter* layer, dx9rend::Effect* effect)
+        : m_layer(layer)
+        , m_map(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDHEIGHTMAP"))))
+        , m_params(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDHEIGHTPARAMS"))))
+    {
+    }
+    int          getRef() const { return m_refCount.load(); }
+    int          addRef() { return ++m_refCount; }
+    int          release() { const int left = --m_refCount; if (left == 0) delete this; return left; }
+    void*        getD3DXParam() const { return m_layer->getD3DXParam(); }
+    void         setD3DXParam(void* handle) { m_layer->setD3DXParam(handle); }
+    bool         isParameterUsed() const { return m_layer->isParameterUsed(); }
+    void         setValue(const void* data, unsigned int count);
+    void         setBool(unsigned char value) { m_layer->setBool(value); }
+    void         setInt(int value) { m_layer->setInt(value); }
+    void         setFloat(float value) { m_layer->setFloat(value); }
+    void         setMatrixPointerArray(const void* const* matrices, unsigned int count) { m_layer->setMatrixPointerArray(matrices, count); }
+    unsigned int getTypeCode() const { return m_layer->getTypeCode(); }
+
+private:
+    ~GroundLayerParameter() { m_layer->release(); m_map->release(); m_params->release(); }
+    std::atomic<int>          m_refCount{1};
+    dx9rend::ShaderParameter* m_layer;
+    dx9rend::ShaderParameter* m_map;
+    dx9rend::ShaderParameter* m_params;
+};
+
+void GroundLayerParameter::setValue(const void* data, unsigned int count)
+{
+    m_layer->setValue(data, count);
+    if (!g_groundUsed.load(std::memory_order_acquire)) return;
+    GroundHeight entry = { 0, { 0.0f, 0.0f, 0.0f, 0.0f } };     // no height map: the flag goes back to 0, so the layer stays flat
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        const std::unordered_map<const void*, GroundHeight>::const_iterator found = g_ground.find(data);
+        if (found != g_ground.end()) entry = found->second;
+    }
+    if (entry.texture) m_map->setValue(entry.texture, 0);
+    m_params->setValue(entry.params, 0);
+}
 
 } // namespace
 
@@ -158,16 +204,27 @@ void pimpedBindHeightMap(RaMaterialParameters& material)
     material.heightParams.value[2] = 1.0f;
 }
 
-void pimpedGroundHeightLoad(const void* record, const std::string& detailMap)
+void* pimpedGroundLayerHandle(void* handle, void* effect)
+{
+    if (!handle || !effect || !::bf2gfx11::active()) return handle;
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(dx9rend::ShaderParameter));        // its release() gives the memory back with engineFree
+    if (!storage) return handle;
+    GroundLayerParameter* const front = new GroundLayerParameter(static_cast<dx9rend::ShaderParameter*>(handle), static_cast<dx9rend::Effect*>(effect));
+    dx9rend::ShaderParameter* const wrapped = new (storage) dx9rend::ShaderParameter(front);  // counts its own reference
+    front->release();
+    return wrapped;
+}
+
+void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap)
 {
     float ratio = 0.0f;
-    dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
+    dx9rend::EngineTexture* const heights = texture ? loadHeights(detailMap, ratio) : 0;
     if (!heights) return;
     const GroundHeight entry = { heights, { ratio, ratio, 1.0f, 0.0f } };       // detail maps of the ground are square
     dx9rend::EngineTexture* old = 0;
     {
         std::lock_guard<std::mutex> guard(g_groundLock);
-        GroundHeight& slot = g_ground[record];
+        GroundHeight& slot = g_ground[texture];                 // a new entry starts with zeros
         old = slot.texture;
         slot = entry;
     }
@@ -183,28 +240,6 @@ void pimpedGroundHeightsClear()
         old.swap(g_ground);
     }
     for (const std::pair<const void* const, GroundHeight>& entry : old) dropReference(entry.second.texture);
-}
-
-void pimpedGroundHeightSet(void* effect, const void* record)
-{
-    if (!g_groundUsed.load(std::memory_order_acquire) || !effect) return;
-    if (effect != g_groundEffect)
-    {
-        if (g_groundMap) g_groundMap->release();
-        if (g_groundParams) g_groundParams->release();
-        g_groundEffect = effect;
-        // Both answer always: a shader without the name (stock files) gives a parameter that does nothing.
-        g_groundMap = static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(static_cast<dx9rend::Effect*>(effect), std::string("OBF2GROUNDHEIGHTMAP")));
-        g_groundParams = static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(static_cast<dx9rend::Effect*>(effect), std::string("OBF2GROUNDHEIGHTPARAMS")));
-    }
-    GroundHeight entry = { 0, { 0.0f, 0.0f, 0.0f, 0.0f } };
-    {
-        std::lock_guard<std::mutex> guard(g_groundLock);
-        const std::unordered_map<const void*, GroundHeight>::const_iterator found = g_ground.find(record);
-        if (found != g_ground.end()) entry = found->second;
-    }
-    if (entry.texture) g_groundMap->setValue(entry.texture, 0);
-    g_groundParams->setValue(entry.params, 0);
 }
 
 } } }

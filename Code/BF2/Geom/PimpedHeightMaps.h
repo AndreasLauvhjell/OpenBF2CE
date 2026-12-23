@@ -15,11 +15,11 @@ namespace dice { namespace hfe { namespace geom {
 // game thread, like every texture of the material); no Direct3D call. The holder takes its own reference, as for the other textures of the block.
 void pimpedBindHeightMap(RaMaterialParameters& material);
 
-// Ground layers. `record` = the TerrainDetailTexture of the layer; it is only a key and is never read.
-void pimpedGroundHeightLoad(const void* record, const std::string& detailMap);  // level load, after the detail map of the layer
-void pimpedGroundHeightsClear();                                                // before the records are deleted or loaded again
-// Draw: gives the ground effect (Terrain::m_effect) the height map of the layer, or says that it has none. Goes through the engine's shader parameters like every other value
-// of the layer, so it is recorded and replayed with them. One flag test while no level had a height map.
-void pimpedGroundHeightSet(void* effect, const void* record);
+// Ground layers. The height map is found by the detail map of the layer, so the code that draws the ground needs no change.
+// `handle` = the counted TEXLAYER3 parameter of the ground effect. Gives back a handle that is used and released in the same way and also sets the height map of the layer, or says
+// that it has none (one flag test while no level had a height map). With Direct3D 9 it gives `handle` back.
+void* pimpedGroundLayerHandle(void* handle, void* effect);
+void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap); // level load, after the detail map of the layer; `texture` is only a key and is never read
+void pimpedGroundHeightsClear();                                                // before the detail maps are released or loaded again
 
 } } }
