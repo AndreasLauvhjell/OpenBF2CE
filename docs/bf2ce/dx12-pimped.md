@@ -50,10 +50,10 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.ssao` | 0, 1 | 0 | tier 2020+, MSAA off | contact shadow: soft dark shade where things touch the ground or a wall |
 | `openbf2.gfx.pimped.softParticles` | 0, 1 | 0 | tier 2020+, MSAA off | smoke, dust and fire end softly at the ground and at walls. A soldier in smoke is hidden as before (calculated: 1.5 points of 100 less to 0.1 points more visible) |
 | `openbf2.gfx.pimped.dof` | 0, 1 | 0 | tier 2020+, MSAA off | very light depth of field |
-| `openbf2.gfx.pimped.cloudShade` | 0, 1 | 0 | tier 2020+, not on expansion maps, terrain quality above Low | slow cloud shadows over the land |
+| `openbf2.gfx.pimped.cloudShade` | 0, 1 | 0 | tier 2020+, not on night maps, terrain quality above Low | slow cloud shadows over the land |
 | `openbf2.gfx.pimped.sunHaze` | 0, 1 | 0 | tier 2020+, MSAA off | the fog is a little warmer towards the sun and cooler away from it; the amount of fog does not change |
 | `openbf2.gfx.pimped.volumetricFog` | 0, 1 | 0 | tier 2020+, MSAA off, a map with fog | the fog gets light and shade from the sun: brighter towards the sun, darker where houses, hills and trees stand in the light, soft beams between them. The amount of fog does not change, and a soldier stands out from the background as before (calculated: 5 % less to 2 % more). Water, smoke and decals keep the plain fog |
-| `openbf2.gfx.pimped.realLight` | 0, 1 | 0 | 2026 realistic, not on expansion maps | NOT BUILT YET. Sun and sky get the strength and the colour of the real weather of each map, with the white balance of a camera: shade is bluer and darker, a shed is dark inside. Night maps do not change |
+| `openbf2.gfx.pimped.realLight` | 0, 1 | 0 | 2026 realistic, not on night maps | NOT BUILT YET. Sun and sky get the strength and the colour of the real weather of each map, with the white balance of a camera: shade is bluer and darker, a shed is dark inside. Night maps do not change |
 | `openbf2.gfx.pimped.realLightStrength` | 0 to 1 | 1 | `realLight 1` | 0.5 = half of the way from the original light |
 | `openbf2.gfx.pimped.realLightContrast` | 1 to 2.5 | 1.5 | `realLight 1` | From light to picture. Higher = darker shade. 1.0 = the plain eye, 1.8 = slide film |
 | `openbf2.gfx.pimped.bounceLight` | 0, 1 | 0 | `realLight 1`, 2026 realistic, MSAA off | NOT BUILT YET. Light goes from one surface to the next: a sunny road lights the shaded wall beside it. Corners get a little darker. Grass, bushes, stones and boxes throw a short sun shadow (up to 2 m). Only things that are in the picture count. Takes the place of `ssao` |
@@ -193,7 +193,7 @@ The public copy of this branch (`wip/maple`) leaves out test code and has not be
 - The first start with a tier prepares about 1350 shaders in the loading screen. This took three to four minutes. Later starts take about one minute to the first picture. The same happens again after a change of a water switch.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix can crash.
 - The first explosion after start-up compiles a shader. The picture can stop for a moment.
-- Expansion maps (`xpack`): only the flash lights of `effectLights` are added there; leaves, vehicles and soldiers stay original.
+- The three night maps of the expansion (Devil's Perch, Leviathan, Night Flight) use the shaders of the expansion: only the flash lights of `effectLights`, the look of walls and the ground, and no new light. Leaves, vehicles and soldiers stay original there. The five day maps (Ghost Town, Iron Gator, Mass Destruction, Surge, Warlord) use the shaders of the original game, so they get everything, with light values of their own. Not tested yet.
 - Turning an effect switch off and on again while a fire burns can leave its light for up to 10 minutes.
 - Mount one tier zip at a time. Two give a mix.
 - The macOS and Linux clients, and the option `BF2_GFX_SEAM=ON`, do not build from this branch.

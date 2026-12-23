@@ -138,7 +138,7 @@ bool pimpedRealSurfaces(float out[12])
 {
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
     if (on.realLight.load(std::memory_order_relaxed) == 0 || pimpedTierRealism() == 0) return false;
-    if (!dx9rend::g_Renderer || static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack()) return false;      // the shaders of the expansion do not have it yet
+    if (!dx9rend::g_Renderer || static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack()) return false;      // = a night map: moonlight stays as it is, and its shaders do not have this
     Vec3 direction;
     if (!level(direction)) return false;
     const float* const v = g_level.light->v;

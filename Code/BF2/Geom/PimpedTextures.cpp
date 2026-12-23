@@ -269,7 +269,7 @@ bool viewRows(Values& v)
 }
 
 // Slow shadows of clouds. The value is the same for everything that is drawn in this view, so ground, houses and soldiers at one place get the same shade.
-// Not on xpack maps: vehicles, soldiers and trees have no pimped version there and would not follow the ground.
+// Not on night maps (isExpansionPack; they use the shaders of the expansion): vehicles, soldiers and trees have no pimped version there and would not follow the ground.
 void fillClouds(Values& v)
 {
     if (!::bf2gfx11::pimped::get().cloudShade.load(std::memory_order_relaxed)) return;

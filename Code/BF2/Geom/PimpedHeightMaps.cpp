@@ -4,7 +4,6 @@
 #include "PimpedShaderRedirect.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"
-#include "../RendMisc/IRenderer.h"              // isExpansionPack
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -27,7 +26,6 @@ namespace dice { namespace hfe {
 namespace dx9rend
 {
     class Effect;
-    extern IBase* g_Renderer;                                                   // BF2Render.cpp
     void* textureManagerGetTexture(const std::string& name);                    // TextureManager.cpp
     void* effectGetShaderParameter(Effect* effect, const std::string& name);    // Effect.cpp
 }
@@ -73,10 +71,10 @@ void readTable()
     if (g_tableRead || !::dice::hfe::fileManager) return;
     g_tableRead = true;
     unsigned files = 0, bad = 0;
-    // The expansion has other normal maps under the names of the original game (common_02, common_rock, military_obj_01), so it has a table of its own.
-    const bool xpack = dx9rend::g_Renderer && static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack();
-    const char* const places[2][2] = { { "objects/heightmaps.csv", "common/heightmaps.csv" }, { "objects/heightmaps-xpack.csv", "common/heightmaps-xpack.csv" } };
-    for (const char* const place : places[xpack ? 1 : 0])                                       // the archive with the height maps can be mounted at either
+    // The same names for every map. The expansion has other normal maps under some names of the original game (common_02, common_rock, military_obj_01): an archive with height maps made for
+    // its objects brings a table of its own. Not chosen by IRenderer::isExpansionPack: that only says that the present level is a night map.
+    const char* const places[2] = { "objects/heightmaps.csv", "common/heightmaps.csv" };          // the archive with the height maps can be mounted at either
+    for (const char* const place : places)
     {
         std::string text;
         if (!pimpedReadText(place, text)) continue;
@@ -96,10 +94,10 @@ void readTable()
     }
     if (!files)
     {
-        ::renddx9abi::logf("[pimped parallax] no %s: only walls with a height of their own from the original game get depth", places[xpack ? 1 : 0][0]);
+        ::renddx9abi::logf("[pimped parallax] no %s: only walls with a height of their own from the original game get depth", places[0]);
         return;
     }
-    ::renddx9abi::logf("[pimped parallax] %s: %u height map(s), %u line(s) without a usable height (the heading is one)", places[xpack ? 1 : 0][0], static_cast<unsigned int>(g_table.size()), bad);
+    ::renddx9abi::logf("[pimped parallax] %s: %u height map(s), %u line(s) without a usable height (the heading is one)", places[0], static_cast<unsigned int>(g_table.size()), bad);
 }
 
 // The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table.

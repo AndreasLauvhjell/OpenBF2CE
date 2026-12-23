@@ -2,7 +2,7 @@
 //
 // A height map belongs to a normal map: <normal map>_h.dds beside it (DXT5, height in the alpha channel, white = high), and one line in heightmaps.csv:
 //   <name of the normal map without path and extension>,<full height / width of one tile>
-// With the expansion the table is heightmaps-xpack.csv: it has other textures under the same names.
+// An archive made for the objects of the expansion brings a table of its own: the expansion has other textures under some of the same names.
 // The ground has no normal maps: there the name of the detail map is used in both places.
 // Only listed files are opened. Without the table, or with the switch off when a level loads, nothing is opened and every wall is drawn as before.
 #pragma once
