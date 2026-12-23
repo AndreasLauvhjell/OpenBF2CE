@@ -25,7 +25,7 @@ struct Switches {
     std::atomic<int> water{0};             // master for the pimped water file (reserved; the Real-water thread reads it for the redirect order)
     std::atomic<int> waterFresnel{0};      // water: Schlick Fresnel mix (compile define OBF2_WATER_FRESNEL)
     std::atomic<int> waterGlitter{0};      // water: sun glitter on a two-scale normal (OBF2_WATER_GLITTER)
-    std::atomic<int> waterDepthColor{0};   // water: shallow to deep colour (OBF2_WATER_DEPTHCOLOR; disabled in the vanilla water form)
+    std::atomic<int> waterDepthColor{0};   // water gets darker with its depth and ends softly on the bank (tier 2020 and up, needs water; OpenBF2_WaterDepth.hlsli)
     std::atomic<int> heatHaze{0};          // local heat haze (post pass over a scene copy)
     std::atomic<int> heatHazeBarrel{0};    // ... on hot weapon barrels (weak)
     std::atomic<int> heatHazeScreen{0};    // ... screen-wide desert haze (needs depth as texture: WAITING)

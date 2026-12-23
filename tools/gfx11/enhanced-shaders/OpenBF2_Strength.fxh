@@ -209,6 +209,18 @@
 #define OBF2_MIRROR_STEPS        OBF2_PICK(  0,     0,     0,     18,    22    )   // calm water mirrors its banks (off by default): steps of the ray, each longer than the one before
 #define OBF2_MIRROR_GROW         OBF2_PICK(  1.0,   1.0,   1.0,   1.42,  1.35  )   // ... how much longer. 18 steps reach 155 m, 22 steps reach 218 m
 #define OBF2_MIRROR_RIPPLE       OBF2_PICK(  0.0,   0.0,   0.0,   0.15,  0.15  )   // ... share of the ripples that bend the mirrored picture
+#define OBF2_WATER_CLEAR         3.0                                               // colour by depth (off by default): metres of water where 1/10 of the bottom is left. The light maps of the original game end there too
+#define OBF2_WATER_BEND          0.25                                              // ... how far a slope of the surface moves what is 1 metre under it: 1 - 1 / 1.33
+#define OBF2_WATER_RIPPLE        0.40                                              // ... share of the ripples that do it. The normal map of the original water is taken as steeper than real ripples (a guess)
+#if OBF2_REALISM
+#define OBF2_WATER_SKY           0.22                                              // ... light of the sky in deep water, seen from above. The original game: 0.4 at every angle
+#else
+#define OBF2_WATER_SKY           0.40
+#endif
+#define OBF2_WATER_SLOPE_NEAR    0.05                                              // how much the water mirrors (switch waterFresnel): slope of the ripples that the normal map does not show, beside the player ...
+#define OBF2_WATER_SLOPE_FAR     0.15                                              // ... and at 150 metres. 0.12 to 0.15 is a light wind
+#define OBF2_WATER_SUNLINES      0.60                                              // ... strength of the bright lines on a shallow bottom (2026 realistic)
+#define OBF2_WATER_THINNEST      0.05                                              // ... metres on the bottom for two pixels where these lines start to go away
 #define OBF2_CONTACT_FULL        OBF2_PICK(  0,     0,     0,     0,     0     )   // contact shadow: 1 = worked out at full size (75 reads per pixel), 0 = at half size (35). The picture itself always stays at full size
 #define OBF2_BLOOM_FULL          OBF2_PICK(  1,     1,     1,     1,     0     )   // bloom and sun rays: 1 = every read (2026: 61), 0 = fewer reads in better places (19 to 47, about 33)
 #define OBF2_BLOOM_STRENGTH      OBF2_PICK(  0.60,  0.60,  0.60,  0.70,  0.90  )   // light that bright spots give to the darker pixels around them (an evenly bright sky stays)

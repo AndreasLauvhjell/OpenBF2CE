@@ -421,7 +421,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.closeDetail[0] = ::bf2gfx11::pimped::get().closeDetail.load(std::memory_order_relaxed);                                    // OpenBF2_CloseDetail.hlsli
     v.closeDetail[1] = ::bf2gfx11::pimped::get().skyDetail.load(std::memory_order_relaxed);                                      // obf2_bf2_SkyDome.fx
     pimpedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
-    if (::bf2gfx11::pimped::get().waterMirror.load(std::memory_order_relaxed)) v.waterSource = dx9rend::pimpedWaterSource(v.water);      // OpenBF2_WaterMirror.hlsli
+    v.waterSource = dx9rend::pimpedWaterSource(v.water);     // OpenBF2_WaterMirror.hlsli, OpenBF2_WaterDepth.hlsli; 0 while both are off
     // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)
     if (::bf2gfx11::pimped::get().softShadows.load(std::memory_order_relaxed) && g_LightManager && g_LightManager->getShadowMapSize() > 0)
     {

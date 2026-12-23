@@ -385,6 +385,12 @@ void releaseMirror()
         textureReleaseRef(picture.texture);
     }
 }
+// What lies under the water: for the mirror (openbf2.gfx.pimped.waterMirror) and for the colour by depth (openbf2.gfx.pimped.waterDepthColor).
+bool waterPictureWanted()
+{
+    const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
+    return switchedOn(on.waterMirror) || (switchedOn(on.water) && switchedOn(on.waterDepthColor));
+}
 bool streetWanted()                            // the mirror picture replaces a part of the sky that shows in things, so it needs that
 {
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
@@ -528,11 +534,11 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
-        if (!switchedOn(on.waterMirror) && !streetWanted())
+        if (!waterPictureWanted() && !streetWanted())
             releaseMirror();
         if (streetWanted() && g_mirror[g_mirrorNow].stage)
         {
@@ -961,7 +967,7 @@ void pimpedDrawWaterSource()
 {
     static OptionalEffect file;
     static unsigned int failedWidth = 0;
-    if (!g_texture || (!switchedOn(::bf2gfx11::pimped::get().waterMirror) && !streetWanted()))
+    if (!g_texture || (!waterPictureWanted() && !streetWanted()))
         return;
     MirrorPicture& picture = g_mirror[g_mirrorNow];
     Effect* const effect = file.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
@@ -1002,13 +1008,14 @@ IDirect3DBaseTexture9* pimpedWaterSource(float values[16])
 {
     ViewValues view;
     const EngineTexture* const map = g_mirror[g_mirrorNow].texture;
-    if (!g_texture || !map || !switchedOn(::bf2gfx11::pimped::get().waterMirror) || !readView(view) || map->width != (view.width + 1u) / 2u || map->height != (view.height + 1u) / 2u)
+    if (!g_texture || !map || !waterPictureWanted() || !readView(view) || map->width != (view.width + 1u) / 2u || map->height != (view.height + 1u) / 2u)
         return 0;
     mirrorRows(values);
-    values[12] = ::bf2gfx11::pimped::get().waterMirrorStrength.load(std::memory_order_relaxed);
+    const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
+    values[12] = switchedOn(on.waterMirror) ? on.waterMirrorStrength.load(std::memory_order_relaxed) : 0.0f;
     values[13] = static_cast<float>(map->width);
     values[14] = static_cast<float>(map->height);
-    values[15] = 0.0f;
+    values[15] = switchedOn(on.waterDepthColor) ? 1.0f : 0.0f;
     return map->baseTexture;
 }
 

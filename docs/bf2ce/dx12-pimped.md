@@ -92,7 +92,8 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.waterMirror` | 0, 1 | 0 | tier 2020+, `water 1`, MSAA off | NOT BUILT YET. Calm water mirrors what stands on its banks and is in the picture |
 | `openbf2.gfx.pimped.waterMirrorStrength` | 0 to 1 | 1 | `waterMirror 1` | how strong |
 | `openbf2.gfx.pimped.water` | 0, 1 | 0 | tier 2010+ | the water file of this branch for the original maps |
-| `openbf2.gfx.pimped.waterFresnel`, `.waterGlitter`, `.waterDepthColor` | 0, 1 | 0 | `water 1` | reflection by angle, sun glitter, colour by depth (the last one does nothing on the original maps). A change makes the game compile its effects again |
+| `openbf2.gfx.pimped.waterFresnel`, `.waterGlitter` | 0, 1 | 0 | `water 1` | reflection by angle, sun glitter. In the 2026 zips the share of the reflection is the mean over ripples, so far water is not a mirror (NOT BUILT YET). A change makes the game compile its effects again |
+| `openbf2.gfx.pimped.waterDepthColor` | 0, 1 | 0 | tier 2020+, `water 1`, MSAA off | NOT BUILT YET. Each pixel knows how much water lies over the bottom. The bottom takes the colour of the water and is gone at about 3 metres, the same depth as in the light maps of the original game. The water ends softly on the bank and round poles, and ripples bend the picture of the bottom. 2026 realistic: the ripples draw bright lines of sunlight on a shallow bottom. Deep water keeps a colour near the one of the map. A change makes the game compile its effects again |
 
 The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openbf2.physics.wind*`) come from the real water branch. They are all off by default: [real water](real-water.md).
 

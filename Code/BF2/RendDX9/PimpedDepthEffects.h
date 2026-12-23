@@ -9,6 +9,7 @@
 //   openbf2.gfx.pimped.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Not built yet
 //   openbf2.gfx.pimped.bounceLight   light from one surface to the next, corners, short sun shadows of small things (openbf2_bounce.fx, "2026 realistic" only). Not built yet
 //   openbf2.gfx.pimped.handShade   the weapon throws shadows on itself (openbf2_handdepth.fx and OpenBF2_HandShade.hlsli, "2026 realistic" only). Not built yet
+//   openbf2.gfx.pimped.waterDepthColor   water gets darker with its depth (the same picture, OpenBF2_WaterDepth.hlsli). Not built yet
 //   openbf2.gfx.pimped.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Not built yet
 //   openbf2.gfx.pimped.streetMirror   windows, roads and metal mirror the street (the picture of the water mirror, one frame old, and OpenBF2_StreetMirror.hlsli, "2026 realistic" only). Not built yet
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
@@ -59,10 +60,10 @@ void pimpedDrawSunHaze();
 void pimpedDrawVolumetricFog();
 /// After the passes above, before anything else is drawn into the scene.
 void pimpedDrawWorldEnd();
-/// The picture that calm water mirrors: just before the water queue. Copies the scene and its distances into a half-size texture; the scene itself does not change.
+/// The picture that calm water mirrors and that lies under it: just before the water queue. Copies the scene and its distances into a half-size texture; the scene itself does not change.
 void pimpedDrawWaterSource();
 /// That texture, 0 when there is none for the current view (switch off, first frame). No reference is counted; it is made and freed as the depth is.
-/// values: rows x, y, w of the view-projection for column vectors, then strength, width, height of the texture, 0.
+/// values: rows x, y, w of the view-projection for column vectors, then strength of the mirror, width, height of the texture, 1 = colour by depth.
 IDirect3DBaseTexture9* pimpedWaterSource(float values[16]);
 /// The picture of the frame before, for windows, roads and metal (openbf2.gfx.pimped.streetMirror, "2026 realistic"), and the rows of the camera that it was drawn with; the rest as above.
 IDirect3DBaseTexture9* pimpedStreetSource(float values[16]);

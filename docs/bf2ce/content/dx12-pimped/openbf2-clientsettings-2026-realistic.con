@@ -86,6 +86,8 @@ rem Water: glitter of the sun. 0 or 1. Default 0. Needs water.
 openbf2.gfx.pimped.waterGlitter 1
 rem Calm water mirrors its banks. 0 or 1. Default 0. Needs water.
 openbf2.gfx.pimped.waterMirror 1
+rem Water gets darker with its depth and ends softly on the bank. 0 or 1. Default 0. Needs water.
+openbf2.gfx.pimped.waterDepthColor 1
 
 rem ---- Plants and effects ----
 rem Gusts in grass and trees, plants react to explosions. 0 or 1. Default 0.

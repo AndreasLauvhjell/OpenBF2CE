@@ -6,7 +6,7 @@
 // Only the mirrored COLOUR changes. How much the water mirrors (openbf2.gfx.pimped.waterFresnel) stays.
 //
 //   OBF2WaterSource      texture: rgb = the scene without water, a = distance along the view in metres
-//   OBF2WaterMirror[4]   0..2: rows x, y, w of the view-projection, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the texture, w free
+//   OBF2WaterMirror[4]   0..2: rows x, y, w of the view-projection, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the texture, w = 1: colour by depth (OpenBF2_WaterDepth.hlsli)
 #ifndef OBF2_WATERMIRROR_HLSLI
 #define OBF2_WATERMIRROR_HLSLI
 

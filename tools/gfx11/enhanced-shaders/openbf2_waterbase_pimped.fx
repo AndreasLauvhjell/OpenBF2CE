@@ -39,12 +39,11 @@
 #endif
 
 #include "shaders/openbf2_orig_waterbase.fx"
-// waterDepthColor is DISABLED in this vanilla form: lightmap.r is real water depth (0..3 m -> 0..1) only for water-plane MESHES (LightmapGeneration.cpp:3220),
-// but the sea grid is drawn with the TERRAIN patch lightmap, whose r is not known to be depth, and this one shader serves both. No other height source exists
-// in the vanilla vertex form. The xpack form carries terrain height in POSITION1 (depthHint); a pimped xpack file would enable it there.
-#undef OBF2_WATER_DEPTHCOLOR
-#include "shaders/OpenBF2_WaterLook.fxh"
 #include "shaders/OpenBF2_Tier.fxh"
+#if !(OBF2_TIER >= 2020 && OBF2_SM5)
+#undef OBF2_WATER_DEPTHCOLOR                             // it needs the picture of what lies under the water. The light map does not help: its r is the depth on lakes only, not on the sea
+#endif
+#include "shaders/OpenBF2_WaterLook.fxh"
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_WaterMirror.hlsli"
 #endif
@@ -62,19 +61,28 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 #define OPENBF2_WAVES_VANILLA 1
 #include "shaders/openbf2_waterwaves.fxh"
 
+#ifdef OBF2_WATER_DEPTHCOLOR
+#include "shaders/OpenBF2_WaterDepth.hlsli"
+#endif
+
 #if OBF2_REALISM && OBF2_SM5
 // "2026 realistic": the fog in front of the water gets the same light as the fog in front of the land (openbf2_fogvolume.fx). The fixed fog of the pass has one colour for all directions, so the
 // vertex shader turns it off (1 = no fog) and the pixel shader does it. Without the switch volumetricFog the colour is the one of the map, as before.
 #include "shaders/OpenBF2_FogLight.hlsli"
 float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values
 #include "shaders/OpenBF2_LampAir.hlsli"
+#endif
+#if (OBF2_REALISM && OBF2_SM5) || defined(OBF2_WATER_DEPTHCOLOR)
+#define OBF2_WATER_PLACE 1                               // the pixel shader knows its place in the picture
 struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float3 Far : TEXCOORD9; };      // z = distance along the view, xy = place in the picture * z
 OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
 {
 	OBF2_WATER_OUT Out;
 	Out.Base = openbf2WaterVertexShader(inPos, lmtex);
 	Out.Far = Out.Base.Pos.xyw;
+#if OBF2_REALISM
 	Out.Base.Fog = 1.0;
+#endif
 	return Out;
 }
 #endif
@@ -157,9 +165,13 @@ in OPENBF2_VS_OUT VsData
 	vec3 TN2 = vec3(0,0,0);
 #endif
 #ifdef USE_SPECULAR
-	finalColor = OBF2_WaterLook(envcol, _WaterColor, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, lightmap.r);
+	finalColor = OBF2_WaterLook(envcol, _WaterColor, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac);
 #else
-	finalColor = OBF2_WaterLook(envcol, _WaterColor, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, lightmap.r);
+	finalColor = OBF2_WaterLook(envcol, _WaterColor, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac);
+#endif
+#ifdef OBF2_WATER_DEPTHCOLOR
+	[branch] if (OBF2_WaterDepthOn(lookup))
+		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(shadFac));
 #endif
 #else
 #ifdef USE_SPECULAR
@@ -177,17 +189,28 @@ in OPENBF2_VS_OUT VsData
 	finalColor.a = max(finalColor.a, foam * lightmap.r);
 #endif
 
+#if OBF2_SM5
+	finalColor.a = saturate(finalColor.a);               // the sum above goes over 1 in deep water. A target of 8 bits stops it, a float target (openbf2.gfx.pimped.floatScene) does not
+#endif
 	return finalColor;
 }
 
-#if OBF2_REALISM && OBF2_SM5
+#ifdef OBF2_WATER_PLACE
 vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 {
 	vec3 fog = FogColor.rgb;
 	scalar f = calcFog(In.Far.z);
+	vec3 toWater = In.Base.Position - WorldSpaceCamPos.xyz;
+#ifdef OBF2_WATER_DEPTHCOLOR
+	OBF2_WaterDepthPrepare(toWater, In.Far);
+#endif
+#if !OBF2_REALISM
+	OBF2WaterFogAway = vec4(fog, f);                     // the fixed fog of the pass comes after this shader
+	return openbf2Water(In.Base);
+#else
 	if (OBF2FogLight[2].w > 0.5)
 	{
-		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos);
+		vec3 view = normalize(toWater);
 		fog = OBF2_FogGlow(OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0), FogColor.rgb);
 	}
 #if OBF2_TIER >= 2020
@@ -195,8 +218,7 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 #endif
 	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
-	vec3 toWater = In.Base.Position - WorldSpaceCamPos;    // the same dust in the air as over the land
-	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f));
+	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f));       // the same dust in the air as over the land
 	[branch] if (OBF2_LampAirOn())                         // and the same lamps
 	{
 		scalar metres = length(toWater);
@@ -204,6 +226,7 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 		water.rgb = OBF2_LampAirOnScreen(water.rgb, OBF2_LampsInAir(WorldSpaceCamPos, toWater / metres, metres, pixel, FogRange, FogColor.w, In.Far.z / metres, OBF2FogLight[3].w));
 	}
 	return water;
+#endif
 }
 #endif
 
@@ -211,7 +234,7 @@ technique defaultTechnique
 {
 	pass P0
 	{
-#if OBF2_REALISM && OBF2_SM5
+#ifdef OBF2_WATER_PLACE
 		vertexshader	= compile vs_2_0 obf2WaterVS();
 		pixelshader		= compile PSMODEL obf2WaterPS();
 #else
