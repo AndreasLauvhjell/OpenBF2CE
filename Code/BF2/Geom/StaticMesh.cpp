@@ -48,7 +48,6 @@
 #include "XpLightManager.h"                   // the light gather and the five colour getters
 
 #include <atomic>
-#include <unordered_map>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1878,28 +1877,24 @@ unsigned objectStepTenthsMm()
 }
 inline unsigned objectStepMix(unsigned x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 // Steps (0..3) for one object. The seed was picked against the 1925 overlapping object pairs of the z-fighting study (14.6 % of those pairs still get the same step).
-unsigned objectStepNameHash(const void* key, const std::string& name)
+// No cache: the name is hashed every time (a cache keyed by the template address would give a wrong value when a new template reuses the address after a map change).
+unsigned objectStepNameHash(const std::string& name)
 {
-    // per thread cache: the key is only a lookup key (a template lives as long as the map), the value comes from the name alone
-    static thread_local std::unordered_map<const void*, unsigned> cache;
-    const std::unordered_map<const void*, unsigned>::const_iterator at = cache.find(key);
-    if (at != cache.end()) return at->second;
     unsigned n = 2166136261u;
     for (std::string::const_iterator c = name.begin(); c != name.end(); ++c) n = (n ^ static_cast<unsigned char>(*c)) * 16777619u;
-    cache[key] = n;
     return n;
 }
-unsigned objectStepLevel(const void* key, const std::string& name, const float* translation)
+unsigned objectStepLevel(const std::string& name, const float* translation)
 {
     unsigned x = 67u;
     for (int i = 0; i < 3; ++i)
         x = objectStepMix(x ^ static_cast<unsigned>(static_cast<int>(std::floor(translation[i] * 100.0f + 0.5f))));
-    return objectStepMix(x ^ objectStepNameHash(key, name)) % 4u;
+    return objectStepMix(x ^ objectStepNameHash(name)) % 4u;
 }
-void applyObjectStep(float* wvp, const float* projection, const void* key, const std::string& name, const float* translation)
+void applyObjectStep(float* wvp, const float* projection, const std::string& name, const float* translation)
 {
     if (std::fabs(projection[11] - 1.0f) > 1.0e-4f) return;            // not a perspective view (shadow map)
-    const unsigned level = objectStepLevel(key, name, translation);
+    const unsigned level = objectStepLevel(name, translation);
     if (!level) return;
     const float delta = 0.0001f * static_cast<float>(objectStepTenthsMm()) * static_cast<float>(level);   // tenths of mm -> metres
     wvp[12] -= delta * projection[8];
@@ -1926,7 +1921,7 @@ void StaticMesh::updateObjectParameters()
     const Mat4* const viewProjection = view->getViewProjectionMatrixPtr();    // +0x84
     reinterpret_cast<Mat4*>(op.worldViewProjection.value)->fullMult(*m_transform, *viewProjection);
     if (objectStepTenthsMm())   // BF2_DX_OBJSTEP: the same push in every pass of this object (see above)
-        applyObjectStep(op.worldViewProjection.value, view->getProjectionMatrixPtr()->m, m_template, static_cast<StaticMeshTemplate*>(m_template)->getName(), &m_transform->m[12]);
+        applyObjectStep(op.worldViewProjection.value, view->getProjectionMatrixPtr()->m, static_cast<StaticMeshTemplate*>(m_template)->getName(), &m_transform->m[12]);
     std::memcpy(op.world.value, m_transform->m, sizeof(op.world.value));
 
     const Mat4* const camera = view->getViewMatrixPtr();                      // +0x64
