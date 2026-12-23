@@ -1799,8 +1799,10 @@ struct Replayer final : CommandSink {
                 const Allocation a = device.allocate(need, 256);
                 device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
-                std::memset(a.cpu, 0, need);
-                if (k.size) std::memcpy(a.cpu, k.data, k.size);
+                // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
+                const uint32_t used = std::min(k.size, need);
+                if (used) std::memcpy(a.cpu, k.data, used);
+                std::memset(static_cast<uint8_t*>(a.cpu) + used, 0, need - used);
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
@@ -1889,8 +1891,10 @@ struct Replayer final : CommandSink {
                 const Allocation a = device.allocate(need, 256);
                 device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
-                std::memset(a.cpu, 0, need);
-                if (k.size) std::memcpy(a.cpu, k.data, k.size);
+                // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
+                const uint32_t used = std::min(k.size, need);
+                if (used) std::memcpy(a.cpu, k.data, used);
+                std::memset(static_cast<uint8_t*>(a.cpu) + used, 0, need - used);
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }

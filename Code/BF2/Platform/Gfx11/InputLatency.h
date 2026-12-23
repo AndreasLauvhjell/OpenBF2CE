@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <atomic>
+#include <mutex>
+#include <thread>
 
 namespace bf2inputlat {
 
@@ -28,45 +30,58 @@ inline long long qpcNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return
 inline long long tickNs() { static long long v = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return 1000000000LL / x.QuadPart; }(); return v ? v : 1; }   // nanoseconds per tick, at least 1
 inline double toMs(long long ticks) { static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }(); return 1000.0 * double(ticks) / double(f.QuadPart); }
 
-// [TEMP] BF2_DX_FRAMETIMES=<file>: every measured time of every frame goes into memory (16 bytes each, no file access while the game runs) and is written when the
-// process ends, or when the buffer is full, to <file>.<module>.csv (one file per image: BF2.exe and RendDX9.dll each keep their own buffer). Columns: frame stamp
+// [TEMP] BF2_DX_FRAMETIMES=<file>: every measured time of every frame goes into memory (16 bytes each) and is appended every 5 seconds by a side thread (and at exit) to <file>.<module>.csv (one file per image: BF2.exe and RendDX9.dll each keep their own buffer). Columns: frame stamp
 // (QueryPerformanceCounter ticks of the frame top: the same number in every file, so the files join on it), kind, milliseconds. Kinds: 0 = frame top to the next frame top
 // (engine), 1 = frame top to the Present call, 2 = frame top to Present returned, 3 = frame top to present returned on the submit thread. Needs BF2_DX_INPUTLAT=1.
-struct Rec { long long stamp; float ms; int kind; };
+// A ring of 2^20 entries. The frame threads only claim a slot (one atomic add) and write it; the stamp is written last and is the "slot is full" mark. A side thread of low priority
+// (started with the first record, one per image) appends every full slot to the file every 5 seconds and frees it, so a run that is killed loses at most the last 5 seconds.
+// Needs no lock on the frame threads. The rest is flushed at a normal exit.
+struct Rec { std::atomic<long long> stamp; float ms; int kind; };
+constexpr unsigned recSize = 1u << 20;
 inline const char* recPath() { static const char* p = std::getenv("BF2_DX_FRAMETIMES"); return p && p[0] ? p : nullptr; }
-inline void recFlush();
-inline Rec* recBuffer() { static Rec* b = recPath() ? new Rec[1u << 20] : nullptr; return b; }
+inline Rec* recBuffer() { static Rec* b = [] { Rec* r = recPath() ? new Rec[recSize] : nullptr; if (r) for (unsigned i = 0; i < recSize; ++i) r[i].stamp.store(0); return r; }(); return b; }
 inline std::atomic<unsigned>& recCount() { static std::atomic<unsigned> n{ 0 }; return n; }
 inline void recFlush()
 {
     Rec* b = recBuffer();
     if (!b) return;
-    static std::atomic<int> flushing{ 0 };
-    if (flushing.exchange(1)) return;
-    unsigned n = recCount().exchange(0);
-    if (n > (1u << 20)) n = 1u << 20;
-    char name[512];
+    static std::mutex flushLock;
+    std::lock_guard<std::mutex> lock(flushLock);
+    static unsigned flushed = 0;
+    const unsigned end = recCount().load();
+    if (end == flushed) return;
     HMODULE module = nullptr;
-    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(&recFlush), &module);
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(&recCount), &module);
     char moduleFile[MAX_PATH] = "";
     GetModuleFileNameA(module, moduleFile, MAX_PATH);
     const char* base = moduleFile; for (const char* c = moduleFile; *c; ++c) if (*c == 0x5C || *c == 0x2F) base = c + 1;   // the file name of the image
+    char name[512];
     std::snprintf(name, sizeof name, "%s.%s.csv", recPath(), base);
-    if (FILE* f = std::fopen(name, "ab")) {
-        for (unsigned i = 0; i < n; ++i) std::fprintf(f, "%lld,%d,%.4f\n", b[i].stamp, b[i].kind, double(b[i].ms));
-        std::fclose(f);
+    FILE* f = std::fopen(name, "ab");
+    if (!f) return;
+    while (flushed != end) {
+        Rec& r = b[flushed & (recSize - 1)];
+        const long long stamp = r.stamp.load(std::memory_order_acquire);
+        if (!stamp) break;   // claimed, not written yet: the next round takes it
+        std::fprintf(f, "%lld,%d,%.4f\n", stamp, r.kind, double(r.ms));
+        r.stamp.store(0, std::memory_order_release);
+        ++flushed;
     }
-    flushing.store(0);
+    std::fclose(f);
 }
 inline void record(long long stamp, int kind, double ms)
 {
     Rec* b = recBuffer();
     if (!b || !stamp) return;
-    static const bool registered = [] { std::atexit([] { recFlush(); }); return true; }();
-    (void)registered;
-    const unsigned i = recCount().fetch_add(1);
-    if (i < (1u << 20)) { b[i].stamp = stamp; b[i].kind = kind; b[i].ms = float(ms); }
-    if (i + 1 == (1u << 20)) recFlush();   // the buffer is full: the next record starts again at 0
+    static const bool started = [] {
+        std::atexit([] { recFlush(); });
+        std::thread([] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); for (;;) { Sleep(5000); recFlush(); } }).detach();
+        return true;
+    }();
+    (void)started;
+    Rec& r = b[recCount().fetch_add(1) & (recSize - 1)];
+    r.ms = float(ms); r.kind = kind;
+    r.stamp.store(stamp, std::memory_order_release);
 }
 
 // engine: called at the top of every frame
