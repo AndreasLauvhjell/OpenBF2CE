@@ -410,20 +410,25 @@ DWORD colorByte(float value)
     return DWORD(rounded);
 }
 // D3D state DWORD from an FX2 value: packed color, float bits, or an integer.
+// The state word of a value given as its type and its words (at least one).
+DWORD stateWord(const bf2fx::Type& type, const std::uint32_t* words, std::size_t count, bool floatState, bool colorState)
+{
+    // [CHOSEN, not recovered] Public D3DX9_25 state-manager goldens, issue #36:
+    // TextureFactor/FogColor float4 expressions supply RGBA, packed as D3DCOLOR ARGB.
+    // FX2 and native expression descriptions use 1x4 and 4x1 respectively.
+    if (colorState && type.type == bf2fx::Float && type.elements <= 1 &&
+        ((type.rows == 1 && type.columns == 4) || (type.rows == 4 && type.columns == 1)) &&
+        count == 4)
+        return (colorByte(bitsFloat(words[3])) << 24) | (colorByte(bitsFloat(words[0])) << 16) |
+               (colorByte(bitsFloat(words[1])) << 8) | colorByte(bitsFloat(words[2]));
+    const double n = number(words[0], type.type);
+    return floatState ? floatBits(float(n)) : DWORD(toInt(n));
+}
 DWORD stateWord(const bf2fx::Value& v, bool floatState, bool colorState = false)
 {
     // [CHOSEN, not recovered] A state value without data (no shipped pass has one, E16) sets 0.
     if (v.words.empty()) { refuse("ID3DXEffect::BeginPass", "state value without data (0 used): " + v.type.name); return 0; }
-    // [CHOSEN, not recovered] Public D3DX9_25 state-manager goldens, issue #36:
-    // TextureFactor/FogColor float4 expressions supply RGBA, packed as D3DCOLOR ARGB.
-    // FX2 and native expression descriptions use 1x4 and 4x1 respectively.
-    if (colorState && v.type.type == bf2fx::Float && v.type.elements <= 1 &&
-        ((v.type.rows == 1 && v.type.columns == 4) || (v.type.rows == 4 && v.type.columns == 1)) &&
-        v.words.size() == 4)
-        return (colorByte(bitsFloat(v.words[3])) << 24) | (colorByte(bitsFloat(v.words[0])) << 16) |
-               (colorByte(bitsFloat(v.words[1])) << 8) | colorByte(bitsFloat(v.words[2]));
-    const double n = number(v.words[0], v.type.type);
-    return floatState ? floatBits(float(n)) : DWORD(toInt(n));
+    return stateWord(v.type, v.words.data(), v.words.size(), floatState, colorState);
 }
 bool numericType(const bf2fx::Type& t) { return t.type >= bf2fx::Bool && t.type <= bf2fx::Float && t.cls <= 3; }
 std::vector<std::size_t> valueComponents(const bf2fx::Value& v)

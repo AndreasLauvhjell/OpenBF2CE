@@ -1581,7 +1581,7 @@ struct Device::RunCheck {
     const uint8_t* block[2]; uint32_t size[2];
     const void* texture[kStages];
     struct Stream { const void* buffer; uint32_t offset, stride; bool set; } stream[kStreams];
-    const void* index; bool wide;
+    const void* index; bool wide, indexed;
     uint32_t count, first; int32_t base;
     const void* vs; const void* ps;
     DWORD render[256], sampler[kStages][14];
@@ -1597,7 +1597,7 @@ bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], co
     const DeferredItem& last = items_.back();
     if (last.kind != DeferredItem::Draw || last.index != packetCount_ - 1 || last.offset != list_.data().size()) return false;
     DrawPacket& k = packets_[packetCount_ - 1];
-    if (!k.indexed || !k.indexSet || k.runCount || k.type == D3DPT_TRIANGLEFAN) return false;
+    if (k.indexed != k.indexSet || k.runCount || k.type == D3DPT_TRIANGLEFAN) return false;
     if (shader[0] != static_cast<IUnknown*>(static_cast<IDirect3DVertexShader9*>(k.vs)) || shader[1] != static_cast<IUnknown*>(static_cast<IDirect3DPixelShader9*>(k.ps))) return false;   // not the shaders of the open pass
     // The records name whole blocks in the arena. A packet that carries its constants as a copy (the owner thread while contexts record, frameMemDevice) gets them put there now.
     auto intoArena = [this](const std::vector<uint8_t>& bytes, const uint8_t*& ptr, uint32_t& bytesOut) {
@@ -1617,6 +1617,7 @@ bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], co
         if (state.streams[i] && !converted_[i].empty() && (state.streams[i]->data.usage & D3DUSAGE_DYNAMIC)) return false;   // converted for each draw (bindRangedStream)
     run_.packet = packetCount_ - 1;
     run_.type = k.type;
+    run_.indexed = k.indexed;
     run_.most = std::min<uint32_t>(draws, kMost);
     run_.count = 0;
     run_.size[0] = k.vertexBlock ? k.vertexBlockSize : 0;
@@ -1632,7 +1633,7 @@ bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], co
     c.block[0] = k.vertexBlock; c.block[1] = k.pixelBlock; c.size[0] = run_.size[0]; c.size[1] = run_.size[1];
     for (uint32_t s = 0; s < kStages; ++s) c.texture[s] = packetTexture(k, s, texRefs_).get();
     for (uint32_t s = 0; s < kStreams; ++s) c.stream[s] = { packetStream(k, s, bufRefs_).get(), k.stream[s].offset, k.stream[s].stride, k.stream[s].set };
-    c.index = packetIndexBuffer(k, bufRefs_).get(); c.wide = k.indexWide;
+    c.index = packetIndexBuffer(k, bufRefs_).get(); c.wide = k.indexWide; c.indexed = k.indexed;
     c.vs = k.vs; c.ps = k.ps;
     std::memcpy(c.render, packetRender(k, renderSnaps_), sizeof c.render);
     for (uint32_t s = 0; s < kStages; ++s) std::memcpy(c.sampler[s], packetSampler(k, samplerSnaps_, s), sizeof c.sampler[s]);
@@ -1642,7 +1643,7 @@ bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], co
 
 bool Device::runDraw(const bf2drawrun::Draw& draw)
 {
-    if (!run_.open || (!run_.check && run_.count == run_.most) || draw.type != static_cast<unsigned>(run_.type) || !draw.primitives) return false;
+    if (!run_.open || (!run_.check && run_.count == run_.most) || draw.type != static_cast<unsigned>(run_.type) || draw.indexed != run_.indexed || !draw.primitives) return false;
     D9_DEVICE_LOCK();   // the textures and buffers are read as captureDraw reads them
     const uint64_t generation = owner_ ? contextOpenGeneration() : 0;
     DrawPacket* const k = run_.check ? nullptr : &packets_[run_.packet];
@@ -1670,7 +1671,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
         if (owner_) data.ctxStamp.v.store(generation, std::memory_order_release);   // as SetStreamSource
     }
     IndexBuffer* const indices = static_cast<IndexBuffer*>(draw.indices);
-    if (indices && !indices->data.buffer) return false;
+    if (indices && (!indices->data.buffer || !draw.indexed)) return false;
     if (c) {   // =2: what the packet of the normal path must hold
         for (int s = 0; s < 2; ++s) if (draw.block[s]) c->block[s] = draw.block[s];
         for (uint32_t i = 0; i < draw.textures; ++i) {
@@ -1737,7 +1738,7 @@ void Device::runCompare()
         if (k.vs != c.vs || k.ps != c.ps) what = "shader";
         else if ((k.vertexBlock ? k.vertexBlockSize : 0) != c.size[0] || (c.size[0] && std::memcmp(k.vertexBlock, c.block[0], c.size[0]))) what = "vertex constants";
         else if ((k.pixelBlock ? k.pixelBlockSize : 0) != c.size[1] || (c.size[1] && std::memcmp(k.pixelBlock, c.block[1], c.size[1]))) what = "pixel constants";
-        else if (k.count != c.count || k.first != c.first || k.base != c.base || !k.indexed) what = "index range";
+        else if (k.count != c.count || k.first != c.first || k.base != c.base || k.indexed != c.indexed) what = "index range";
         else if (packetIndexBuffer(k, bufRefs_).get() != c.index || k.indexWide != c.wide) what = "index buffer";
         else if (std::memcmp(packetRender(k, renderSnaps_), c.render, sizeof c.render)) what = "render states";
         else if (std::memcmp(&k.viewport, &c.viewport, sizeof c.viewport) || std::memcmp(&k.scissor, &c.scissor, sizeof c.scissor)) what = "viewport or scissor";
@@ -1978,7 +1979,8 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
         }
         for (uint32_t t = 0; t < r.streamCount; ++t) out.setVertexBuffer(r.streams[t].stream, packet.runBuffers[r.streams[t].ref], r.streams[t].offset, r.streams[t].stride);
         if (r.indexBuffer != DrawPacket::kNoRef) out.setIndexBuffer(packet.runBuffers[r.indexBuffer], r.indexWide != 0, 0);
-        out.drawIndexed(r.count, r.first, r.base);
+        if (v.indexed) out.drawIndexed(r.count, r.first, r.base);
+        else out.draw(r.count, r.first);
     }
     return true;
 }

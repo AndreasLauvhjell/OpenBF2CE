@@ -32,6 +32,19 @@
         IUnknown* object = nullptr;         // Shader
         const bf2fx::Value* value = nullptr;   // Generic
         std::uint32_t sampler = 0;          // Sampler: index into PassPlan::samplers
+        std::uint32_t dynamic = 0;          // Dynamic: index into PassPlan::dynamics
+    };
+    // [CHOSEN, not recovered] BF2_DX_DYNSTATE: what a state with an expression reads and what it gave last. Most of them are one parameter, such as `ZFunc = (dwZFunc)`, but Runtime::evaluate
+    // looks the parameter up by name and builds a whole Value (type, texts, words) for it, for each such state of a pass and again for each CommitChanges.
+    struct PlanDynamic {
+        enum Target : std::uint8_t { Other, Render, Stage, SamplerState, Constants } target = Other;
+        bool known = false;                 // `inputs` is complete
+        bool reference = false;             // the value of the one input as it is
+        bool asFloat = false, asColor = false, made = false;
+        DWORD state = 0, word = 0;
+        std::uint64_t stamp = 0;            // the newest write to an input when `word` / `value` was made
+        std::vector<std::uint32_t> inputs;  // parameters
+        bf2fx::Value value;                 // Constants
     };
     struct DirectRun { std::uint32_t parameter, source, byteOffset, words, srcType, dstKind; };   // raw copy when srcType and dstKind are both Float, else per word through the same conversion as the register image
     struct PlanShader {
@@ -55,6 +68,7 @@
         std::vector<PlanOp> ops;
         std::vector<std::uint32_t> commitOps;   // BF2_DX_COMMITOPS: the indices in `ops` that a CommitChanges runs (Dynamic and Sampler); the rest only run in BeginPass
         std::vector<PlanSampler> samplers;
+        std::vector<PlanDynamic> dynamics;
         std::vector<PlanShader> shaders;
         std::uint64_t serial = 0;               // BF2_DX_DRAWRUN: names this plan, never used twice
         int runs = 0;                           // BF2_DX_DRAWRUN: 0 not looked at, 1 a draw of this pass can be recorded as a change to the draw before, 2 not
@@ -161,11 +175,33 @@
     }
 #endif
 
+    PlanDynamic planDynamic(std::uint32_t id, const bf2fx::Value& v) const {
+        PlanDynamic d;
+        if (id < 103) { d.target = PlanDynamic::Render; d.state = kRenderStates[id]; d.asFloat = floatRenderState(d.state); d.asColor = d.state == 34 || d.state == 60; }
+        else if (id < 121) { d.target = PlanDynamic::Stage; d.state = kStageStates[id - 103]; d.asFloat = floatStageState(d.state); }
+        else if (id >= 165 && id <= 177) { d.target = PlanDynamic::SamplerState; d.state = id - 164; d.asFloat = d.state == 8; }
+        else if (id >= 148 && id <= 163) d.target = PlanDynamic::Constants;
+        // The inputs as Runtime::evaluate finds them.
+        const auto& runtime = live().runtime;
+        if (v.expressionType == 1) {
+            const auto h = runtime.getParameterByName(v.reference);
+            d.known = d.reference = h && runtime.parameterWordCount(h.parameter) != 0;
+            if (d.known) d.inputs.push_back(h.parameter);
+        } else if (v.expressionType == 0 && !v.program.instructions.empty()) {
+            d.known = true;
+            for (const auto& b : v.program.bindings) {
+                const auto h = runtime.getParameterByName(b.type.name);
+                if (h) d.inputs.push_back(h.parameter); else d.known = false;
+            }
+        }
+        return d;
+    }
+
     // Makes the plan of the current technique pass. Returns false (and the reason) when the old path has to keep it.
     bool planBuild(PassPlan& plan, std::string& why) {
         const auto& desc = live().runtime.description();
         const auto& pass = desc.techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
-        plan.ops.clear(); plan.commitOps.clear(); plan.samplers.clear(); plan.shaders.clear();
+        plan.ops.clear(); plan.commitOps.clear(); plan.samplers.clear(); plan.dynamics.clear(); plan.shaders.clear();
         std::vector<const bf2fx::Shader*> order;
         for (const auto& st : pass.states) {
             const bf2fx::Value& v = st.value;
@@ -221,6 +257,8 @@
             if (dynamicValue) {
                 if (!(st.id < 121 || (st.id >= 148 && st.id <= 177))) { why = "state id " + std::to_string(st.id); return false; }
                 op.kind = PlanOp::Dynamic; op.a = st.id; op.b = st.index; op.value = &v;
+                op.dynamic = std::uint32_t(plan.dynamics.size());
+                plan.dynamics.push_back(planDynamic(st.id, v));
                 plan.ops.push_back(op);
                 continue;
             }
@@ -272,14 +310,14 @@
 
 #if defined(BF2_FX_FACADE_D3D11)
     // [CHOSEN, not recovered] BF2_DX_DRAWRUN. A pass takes draw runs when a commit of it only copies parameter words into the constant blocks and sets textures: every shader has the direct
-    // constant copy, no state is computed per commit, and no texture stage is written by two samplers with different textures (the last one would win, which a single change does not know).
+    // constant copy, the inputs of every computed state are known (a run may not change them), and no texture stage is written by two samplers with different textures (the last one would win, which a single change does not know).
     static bool planTakesRuns(const PassPlan& plan) {
         if (plan.shaders.empty()) return false;
-        for (const PlanOp& op : plan.ops) if (op.kind == PlanOp::Dynamic) return false;
+        for (const PlanDynamic& d : plan.dynamics) if (!d.known || d.target == PlanDynamic::Other) return false;   // runParameter answers for the inputs of the others
         bool seen[2] = { false, false };
         for (const PlanShader& ps : plan.shaders) {
             const int kind = ps.vertex ? 0 : 1;
-            if (!ps.direct || seen[kind]) return false;
+            if ((!ps.direct && (!ps.params.empty() || !ps.shader->preshader.instructions.empty())) || seen[kind]) return false;   // a shader without parameters has the same constants in every draw
             seen[kind] = true;
         }
         for (std::size_t i = 0; i < plan.samplers.size(); ++i)
@@ -318,6 +356,8 @@
         if (pool && std::find(sharedParameters.begin(), sharedParameters.end(), i->a) != sharedParameters.end()) return false;   // a pool value has other readers
         PassPlan* const plan = planFor();
         if (!plan || plan->runs != 1) return false;
+        for (const PlanDynamic& d : plan->dynamics)
+            if (std::find(d.inputs.begin(), d.inputs.end(), i->a) != d.inputs.end()) return false;   // changes a state, not only constants
         const auto& type = live().runtime.description().parameters[i->a].value.type;
         if (textureType(type)) {
             out.texture = true;
@@ -502,6 +542,47 @@
     // Runs a plan: the same device calls, in the same order, as the old walk.
     // [CHOSEN, not recovered] BF2_DX_COMMITOPS=1|2 (off by default; 2 = every commit also runs the full op list on a capture and compares the events with the short list). A CommitChanges
     // runs only the Dynamic and Sampler ops, so it walks plan.commitOps (usually 2-6 entries) and not every render/stage/sampler state and shader op of the pass (often 20-40, all skipped).
+    // [CHOSEN, not recovered] BF2_DX_DYNSTATE=1|2 (off by default; 2 = also evaluates the old way and compares): a state with an expression is computed only when one of its inputs was written since
+    // the last time; the device call is still made on every apply and commit, as before.
+    void planDynamicRun(PassPlan& plan, const PlanOp& op) {
+#if defined(BF2_FX_FACADE_D3D11)
+        static const int mode = [] { const char* e = std::getenv("BF2_DX_DYNSTATE"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("DYNSTATE"); return v; }();
+        PlanDynamic& d = plan.dynamics[op.dynamic];
+        if (mode && d.known && d.target != PlanDynamic::Other) {
+            const auto& runtime = live().runtime;
+            std::uint64_t stamp = 0;
+            for (const std::uint32_t p : d.inputs) stamp = std::max(stamp, runtime.parameterVersion(p));
+            if (!d.made || d.stamp != stamp) {
+                if (d.reference && d.target != PlanDynamic::Constants)
+                    d.word = stateWord(runtime.description().parameters[d.inputs[0]].value.type, runtime.parameterWords(d.inputs[0]), runtime.parameterWordCount(d.inputs[0]), d.asFloat, d.asColor);
+                else {
+                    d.value = runtime.evaluate(*op.value);
+                    if (d.target != PlanDynamic::Constants) d.word = stateWord(d.value, d.asFloat, d.asColor);
+                }
+                d.stamp = stamp;
+                d.made = true;
+                ++bf2d9::perfStats().effectPlanDynamic;
+            }
+            if (mode == 2) {
+                static bf2selfcheck::Counter& chk = bf2selfcheck::get("DYNSTATE");
+                const bf2fx::Value computed = runtime.evaluate(*op.value);
+                const bool differs = d.target == PlanDynamic::Constants ? computed.words != d.value.words : stateWord(computed, d.asFloat, d.asColor) != d.word;
+                chk.note(differs);
+                if (differs) { static unsigned shown = 0; if (shown++ < 8) std::fprintf(stderr, "[DYNSTATE check] state id %u[%u]: the kept value differs from a new evaluation\n", op.a, op.b); }
+            }
+            switch (d.target) {
+            case PlanDynamic::Render:       renderState(d.state, d.word); break;
+            case PlanDynamic::Stage:        stageState(op.b, d.state, d.word); break;
+            case PlanDynamic::SamplerState: samplerState(op.b, d.state, d.word); break;
+            default:                        applyState(op.a, op.b, d.value); break;
+            }
+            return;
+        }
+        ++bf2d9::perfStats().effectPlanDynamic;
+#endif
+        const bf2fx::Value computed = live().runtime.evaluate(*op.value);
+        applyState(op.a, op.b, computed);
+    }
     static int commitOpsMode() { static const int m = [] { const char* e = std::getenv("BF2_DX_COMMITOPS"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("COMMITOPS"); return v; }(); return m; }
     void planRunOp(PassPlan& plan, const PlanOp& op, bool commit) {
         switch (op.kind) {
@@ -509,14 +590,7 @@
         case PlanOp::Stage:        if (!commit) stageState(op.a, op.b, op.word); break;
         case PlanOp::SamplerState: if (!commit) samplerState(op.a, op.b, op.word); break;
         case PlanOp::Generic:      if (!commit) applyState(op.a, op.b, *op.value); break;
-        case PlanOp::Dynamic: {   // a state with an expression: the old walk evaluates it every time (commit too)
-            const bf2fx::Value computed = live().runtime.evaluate(*op.value);
-            applyState(op.a, op.b, computed);
-#if defined(BF2_FX_FACADE_D3D11)
-            ++bf2d9::perfStats().effectPlanDynamic;
-#endif
-            break;
-        }
+        case PlanOp::Dynamic:      planDynamicRun(plan, op); break;   // a state with an expression: the old walk evaluates it every time (commit too)
         case PlanOp::Shader:       if (!commit) bindShader(op.a, op.object); break;
         case PlanOp::Sampler:      planSamplerRun(plan.samplers[op.sampler], commit); break;
         }
@@ -544,14 +618,7 @@
             case PlanOp::Stage:        if (!commit) stageState(op.a, op.b, op.word); break;
             case PlanOp::SamplerState: if (!commit) samplerState(op.a, op.b, op.word); break;
             case PlanOp::Generic:      if (!commit) applyState(op.a, op.b, *op.value); break;
-            case PlanOp::Dynamic: {   // a state with an expression: the old walk evaluates it every time (commit too)
-                const bf2fx::Value computed = live().runtime.evaluate(*op.value);
-                applyState(op.a, op.b, computed);
-#if defined(BF2_FX_FACADE_D3D11)
-                ++bf2d9::perfStats().effectPlanDynamic;
-#endif
-                break;
-            }
+            case PlanOp::Dynamic:      planDynamicRun(plan, op); break;   // a state with an expression: the old walk evaluates it every time (commit too)
             case PlanOp::Shader:
                 if (!commit) {
                         bindShader(op.a, op.object);

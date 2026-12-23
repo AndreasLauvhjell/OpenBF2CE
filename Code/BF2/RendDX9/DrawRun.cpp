@@ -34,6 +34,8 @@ unsigned int vertexBufferStride(void* wrapper);
 IDirect3DIndexBuffer9* indexBufferD3D(void* wrapper);
 void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int baseVertex, unsigned int minIndex, unsigned int numVertices, unsigned int startIndex);   // StateManager.cpp
 void rendererCountIndexedDraw(unsigned int primCount);
+void rendererCountDraw(unsigned int primCount);
+void* shaderParameterTarget(void* parameter);                      // Effect.cpp
 void* shaderManagerOnlyCurrentEffect();                            // ShaderManager.cpp
 void parameterEffectAndHandle(const void* parameter, void*& effect, const void*& handle);   // FXParameter.cpp
 extern void* g_rendererBase;
@@ -47,6 +49,10 @@ bool drawRunTexture(DrawList&, void*, const void*, unsigned int) { return false;
 bool drawRunStream(DrawList&, void*, unsigned int) { return false; }
 bool drawRunIndices(DrawList&, void*) { return false; }
 bool drawRunDraw(DrawList&, unsigned int, unsigned int, int, unsigned int, unsigned int, unsigned int) { return false; }
+bool drawRunOpen(unsigned int) { return false; }
+DrawRunAnswer drawRunPlain(void* const*, const void* const*, unsigned int, unsigned int, unsigned int, unsigned int) { return DrawRunNormal; }
+void drawRunCompare() {}
+void drawRunClose() {}
 
 #else
 
@@ -140,13 +146,12 @@ struct KnownParameter
 class Player
 {
 public:
-    explicit Player(const Head& head) : m_head(head) {}
-
-    void run()
+    // The recorded calls behind a Head.
+    void run(const Head& head)
     {
-        const char* at = reinterpret_cast<const char*>(&m_head) + sizeof(Head);
-        const char* const end = at + m_head.bytes;
-        unsigned int left = m_head.draws;
+        const char* at = reinterpret_cast<const char*>(&head) + sizeof(Head);
+        const char* const end = at + head.bytes;
+        unsigned int left = head.draws;
         const bool enough = left >= 3;
         if (statisticsOn())
         {
@@ -174,7 +179,7 @@ public:
                 continue;
             }
             --left;
-            if (open && left && draw(*static_cast<const DrawArguments*>(opData(op))))
+            if (open && left && draw(*static_cast<const DrawArguments*>(opData(op)), true))
             {
                 if (drawRunMode() == 2)
                 {
@@ -195,6 +200,46 @@ public:
             open = !refused && left >= 2 && begin(left, refused);
         }
     }
+
+    // The same for draws that are not recorded (drawRunOpen ... drawRunClose).
+    bool open(unsigned int draws)
+    {
+        if (statisticsOn())
+        {
+            statistics().sequences.fetch_add(1, std::memory_order_relaxed);
+            statistics().draws.fetch_add(draws + 1, std::memory_order_relaxed);
+        }
+        bool refused = false;
+        return begin(draws, refused);
+    }
+    DrawRunAnswer plain(void* const* parameters, const void* const* textures, unsigned int count, const DrawArguments& d)
+    {
+        bool taken = count <= kDirect;
+        for (unsigned int i = 0; taken && i < count; ++i)
+        {
+            void* const target = shaderParameterTarget(parameters[i]);
+            Op& op = *static_cast<Op*>(static_cast<void*>(m_direct[i]));
+            if (m_values > i && m_value[i] == &op && op.object != target)
+                taken = false;          // another parameter in this place: its last value is not in the effect yet
+            else
+            {
+                op = Op();
+                op.kind = Op::Texture;
+                op.object = target;
+                std::memcpy(m_direct[i] + kOpBytes, &textures[i], sizeof(textures[i]));
+                taken = target && change(op);
+            }
+        }
+        if (!taken || !draw(d, false))
+        {
+            note(taken ? WhyLayer : WhyParameter);
+            close();
+            return DrawRunNormal;
+        }
+        return drawRunMode() == 2 ? DrawRunCheck : DrawRunDone;
+    }
+    void compare() { m_recorder->runCompare(); }
+    void close() { flushValues(); }
 
 private:
     // After a normal draw: can the next ones be changes to it?
@@ -219,7 +264,7 @@ private:
         }
         m_recorder = ::bf2gfx11::drawRunRecorder(static_cast<RendDX9Base*>(g_rendererBase)->device);
         unsigned int size[2] = { 0, 0 };
-        if (!m_recorder || !m_recorder->runOpen(left, drawRunMode() == 2, m_layout.shader, m_block, size) || size[0] != m_layout.bytes[0] || size[1] != m_layout.bytes[1])
+        if (!m_recorder || !m_recorder->runOpen(left, drawRunMode() == 2, m_layout.shader, m_block, size) || (m_layout.bytes[0] && size[0] != m_layout.bytes[0]) || (m_layout.bytes[1] && size[1] != m_layout.bytes[1]))
         {
             refused = true;
             note(WhyPacket);
@@ -331,8 +376,9 @@ private:
         return false;
     }
 
-    bool draw(const DrawArguments& d)
+    bool draw(const DrawArguments& d, bool indexed)
     {
+        m_next.indexed = indexed;
         m_next.block[0] = m_own[0];
         m_next.block[1] = m_own[1];
         m_next.type = d.type;
@@ -346,7 +392,10 @@ private:
         m_own[0] = m_own[1] = 0;
         if (drawRunMode() != 2)
         {
-            rendererCountIndexedDraw(d.primCount);
+            if (indexed)
+                rendererCountIndexedDraw(d.primCount);
+            else
+                rendererCountDraw(d.primCount);
             if (statisticsOn())
                 statistics().changes.fetch_add(1, std::memory_order_relaxed);
         }
@@ -378,10 +427,9 @@ private:
             playNormal(*m_value[i]);
         m_values = 0;
     }
-    void close() { flushValues(); }
 
     static const unsigned int kMostValues = 32;
-    const Head&                m_head;
+    static const unsigned int kDirect = 2;
     ID3DXEffect*               m_effect = 0;
     bf2fastparams::Api*        m_api = 0;
     bf2fastparams::RunLayout   m_layout;
@@ -392,9 +440,11 @@ private:
     bf2drawrun::Draw           m_next;
     const Op*                  m_value[kMostValues];
     unsigned int               m_values = 0;
+    alignas(8) unsigned char   m_direct[kDirect][kOpBytes + sizeof(void*)];   // the values of drawRunPlain
 };
+Player& directPlayer() { static thread_local Player player; return player; }
 
-void play(const void* arguments) { Player(*static_cast<const Head*>(arguments)).run(); }
+void play(const void* arguments) { Player().run(*static_cast<const Head*>(arguments)); }
 
 // Room for an op at the end of the list: behind the last one when nothing else was recorded since, else in a new call.
 Op* record(DrawList& list, Op::Kind kind, void* object, std::size_t dataBytes)
@@ -480,6 +530,15 @@ bool drawRunDraw(DrawList& list, unsigned int primCount, unsigned int type, int 
     std::memcpy(recordData(record(list, Op::Draw, 0, sizeof(d))), &d, sizeof(d));
     return true;
 }
+
+bool drawRunOpen(unsigned int draws) { return drawRunMode() && draws && directPlayer().open(draws); }
+DrawRunAnswer drawRunPlain(void* const* parameters, const void* const* textures, unsigned int count, unsigned int primCount, unsigned int type, unsigned int startVertex)
+{
+    const DrawArguments d = { primCount, type, 0, 0, 0, startVertex };
+    return directPlayer().plain(parameters, textures, count, d);
+}
+void drawRunCompare() { directPlayer().compare(); }
+void drawRunClose() { directPlayer().close(); }
 
 #endif // BF2_GFX_DX11
 

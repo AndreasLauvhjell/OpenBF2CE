@@ -6,6 +6,8 @@
 // before (Platform/Gfx11/DrawRunApi.h), without setters, CommitChanges, StateManager and draw packets. What a record cannot say ends the sequence: it is played
 // the normal way and the next draw starts a new one. The effect and the StateManager hold the same values at the end as without runs.
 //
+// Code that draws at once (the HUD batches of QuadDrawer) uses the second group of functions: open after a normal draw, then one call per draw.
+//
 // BF2_DX_DRAWRUN=2: every draw takes the normal path and its packet is compared with the record ("[DRAWRUN check]" must show 0 differences).
 #ifndef BF2_RENDDX9_DRAWRUN_H
 #define BF2_RENDDX9_DRAWRUN_H
@@ -31,6 +33,20 @@ bool drawRunTexture(DrawList& list, void* parameter, const void* texture, unsign
 bool drawRunStream(DrawList& list, void* vertexBuffer, unsigned int stream);
 bool drawRunIndices(DrawList& list, void* indexBuffer);
 bool drawRunDraw(DrawList& list, unsigned int primCount, unsigned int type, int baseVertex, unsigned int minIndex, unsigned int numVertices, unsigned int startIndex);
+
+/// Right after a normal rendererDrawPrimitive with the effect pass still open: may up to `draws` draws that follow be changes to it? One run at a time per thread.
+bool drawRunOpen(unsigned int draws);
+enum DrawRunAnswer
+{
+    DrawRunNormal,      ///< the run has ended (its values are in the effect): draw the normal way
+    DrawRunDone,        ///< drawn
+    DrawRunCheck        ///< BF2_DX_DRAWRUN=2: draw the normal way, then call drawRunCompare
+};
+/// One rendererDrawPrimitive of an open run that changes at most these textures: `parameters` are ShaderParameters of the open effect, `textures` engine wrappers (not null).
+DrawRunAnswer drawRunPlain(void* const* parameters, const void* const* textures, unsigned int count, unsigned int primCount, unsigned int type, unsigned int startVertex);
+void drawRunCompare();
+/// Ends an open run before anything else is set or drawn: the effect gets the values of the last draw.
+void drawRunClose();
 
 } // namespace dx9rend
 } // namespace hfe

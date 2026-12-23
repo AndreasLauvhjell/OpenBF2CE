@@ -26,13 +26,14 @@ struct Draw {
     unsigned streams = 0;
     struct Stream { unsigned stream; IDirect3DVertexBuffer9* buffer; unsigned offset, stride; } stream[kMaxStreams] = {};
     IDirect3DIndexBuffer9* indices = nullptr;
+    bool indexed = true;                                    // false: DrawPrimitive, `start` is the first vertex. The same for all draws of a run
     unsigned type = 0, primitives = 0, start = 0;
     int base = 0;
 };
 
 class Recorder {
 public:
-    // Right after a DrawIndexedPrimitive on this thread: true when the draws that follow may be recorded as changes to it. Gives the constant blocks of that draw
+    // Right after a DrawIndexedPrimitive or DrawPrimitive on this thread: true when the draws that follow may be recorded as changes to it. Gives the constant blocks of that draw
     // (vertex, pixel; size 0 = the shader has none). `shader`: the vertex and pixel shader (IUnknown) that draw must have used. `draws`: how many may follow at most.
     // `check`: BF2_DX_DRAWRUN=2, records are compared and not drawn.
     virtual bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) = 0;

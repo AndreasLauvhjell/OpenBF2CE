@@ -237,6 +237,13 @@ void ShaderParameter::setOwner(ParameterOwner* owner)
     m_owner->addRef();
 }
 
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (DrawRun.cpp): the effect's own parameter behind a ShaderParameter; null when the effect has no parameter of that name.
+void* shaderParameterTarget(void* parameter)
+{
+    ParameterOwner* const owner = parameter ? static_cast<ShaderParameter*>(parameter)->owner() : 0;
+    return owner != g_parameterOwner ? owner : 0;
+}
+
 // One queued value of the write queue at Effect +0x60 (0x830-byte node: the 28-byte semantic key,
 // then 0x800 value bytes and their size at +0x800, as sub_1001E570 writes and sub_1001E2E0 reads).
 struct EffectPendingValue

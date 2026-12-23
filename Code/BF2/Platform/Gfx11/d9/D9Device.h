@@ -758,7 +758,7 @@ private:
     void invalidateEmitted();                 // raw commands changed state behind the translation's back
     DrawPacket* pending_ = nullptr;           // the packet prepareDraw has filled and finishDraw has not queued yet (draw thread)
     // BF2_DX_DRAWRUN: the run that takes records now (the thread that records into this device)
-    struct RunState { bool open = false, check = false; size_t packet = 0; D3DPRIMITIVETYPE type = D3DPT_TRIANGLELIST; RunDraw* draws = nullptr; uint32_t count = 0, most = 0; uint32_t size[2] = {}; } run_;
+    struct RunState { bool open = false, check = false, indexed = true; size_t packet = 0; D3DPRIMITIVETYPE type = D3DPT_TRIANGLELIST; RunDraw* draws = nullptr; uint32_t count = 0, most = 0; uint32_t size[2] = {}; } run_;
     struct RunCheck;                          // =2: what the records say a draw is, compared with the packet of the normal path
     std::shared_ptr<RunCheck> runCheck_;
     void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host = nullptr);   // host: whose refStamp names the entry (BF2_DX_PACKREF)

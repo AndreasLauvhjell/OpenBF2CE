@@ -1648,6 +1648,18 @@ void stateManagerSetVertexShaderConstantF(unsigned int reg, const float* data, u
 // enable byte +644; DIP counters +452/+456, DP counters +460/+464, shared prim total +448 -
 // sub_1000D5B0 / sub_1000D620). A zero primitive count skips everything, wrappers included.
 
+// The statistics of a plain draw, on its own for the draws of a draw run (DrawRun.cpp).
+void rendererCountDraw(unsigned int primCount)
+{
+    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
+    if (stats[644])
+    {
+        ++*reinterpret_cast<unsigned int*>(stats + 460);
+        *reinterpret_cast<unsigned int*>(stats + 464) += primCount;
+        *reinterpret_cast<unsigned int*>(stats + 448) += primCount;
+    }
+}
+
 // PE 0x1000D620 statistics helper is inlined in this draw wrapper.
 void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned int startVertex)
 {
@@ -1662,13 +1674,7 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
     }
     preDrawApply(sm());
     rendererDevice()->DrawPrimitive(static_cast<D3DPRIMITIVETYPE>(type), startVertex, primCount);
-    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
-    if (stats[644])
-    {
-        ++*reinterpret_cast<unsigned int*>(stats + 460);
-        *reinterpret_cast<unsigned int*>(stats + 464) += primCount;
-        *reinterpret_cast<unsigned int*>(stats + 448) += primCount;
-    }
+    rendererCountDraw(primCount);
 }
 
 // The statistics of an indexed draw (PE 0x1000D5B0), on its own for the draws of a draw run (DrawRun.cpp), which do not pass rendererDrawIndexedPrimitive.
