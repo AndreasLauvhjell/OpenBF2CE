@@ -151,8 +151,25 @@ unsigned stubCount() { return g_stubCalls; }
 
 // ------------------------------------------------------------------------------------------------ factory
 
+// [CHOSEN, not recovered] BF2_DX_FAST=1: one switch for the set of frame-chain and per-call switches that were measured together
+// (dx12 SPLIT, dragon_valley: about 430 fps default, about 620-650 fps with this set). Every single switch still wins: a variable that is
+// already set is left alone, so BF2_DX_FAST=1 plus BF2_DX_FRAMEAHEAD=2 keeps frames-ahead at 2. The set trades input delay for speed:
+// up to 3 frames wait in the chain (about 5 ms at 600 fps). Must run before the device reads any of the switches.
+static void applyFastSet()
+{
+    const char* fast = std::getenv("BF2_DX_FAST");
+    if (!fast || fast[0] == '0') return;
+    static const char* const set[][2] = {
+        { "BF2_DX_SPLIT", "1" }, { "BF2_DX_PASSPLAN", "1" }, { "BF2_DX_FASTQUERY", "1" }, { "BF2_DX_FRAMEMEM", "1" },
+        { "BF2_DX_FENCERING", "4" }, { "BF2_DX_FRAMEAHEAD", "3" }, { "BF2_DX12_LATENCY", "3" }, { "BF2_DX12_BUFFERS", "4" },
+    };
+    for (const auto& e : set)
+        if (!std::getenv(e[0])) _putenv_s(e[0], e[1]);
+}
+
 IDirect3D9* createDirect3D9(bool debugLayer, bool d3d12, bool gpuValidation)
 {
+    applyFastSet();
     Direct3D* d3d = new Direct3D;
     d3d->debugLayer = debugLayer;
     d3d->d3d12 = d3d12;

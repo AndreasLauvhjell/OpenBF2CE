@@ -252,6 +252,7 @@ struct Frame {
     std::vector<std::shared_ptr<Object>> retained;
     std::vector<ComPtr<ID3D12DescriptorHeap>> retiredHeaps;
     std::vector<uint32_t> gpuSlots; // [TEMP] BF2_DX_GPUTIME: first timestamp slot of each list of the frame
+    std::vector<uint64_t> gpuSubmitted; // [TEMP] BF2_DX_GPUTIME: QueryPerformanceCounter when each of those lists went to the queue
 };
 
 struct Allocation { ID3D12Resource* resource = nullptr; uint32_t offset = 0; uint8_t* cpu = nullptr; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; };
@@ -384,6 +385,7 @@ private:
     uint32_t gpuTimeNext_ = 0;
     uint64_t gpuPrevEnd_ = 0, gpuFrequency_ = 0;
     double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
+    double gpuDelay_ = 0, gpuDelayMax_ = 0;   // ms from the submit of a list to the end of its GPU work (queue wait + work)
     uint64_t gpuLists_ = 0, gpuReports_ = 0;
     static constexpr uint32_t GpuTimeSlots = 512;
     uint32_t occlusionNext_ = 0, timestampNext_ = 0;
@@ -773,6 +775,7 @@ void D3D12Device::execute()
         list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_ + 1);
         list_->ResolveQueryData(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_, 2, gpuTimeData_.Get(), gpuTimeNext_ * 8ull);
         frames_[frameNumber_ % FramesInFlight].gpuSlots.push_back(gpuTimeNext_);
+        { LARGE_INTEGER now; QueryPerformanceCounter(&now); frames_[frameNumber_ % FramesInFlight].gpuSubmitted.push_back(static_cast<uint64_t>(now.QuadPart)); }
         gpuTimeNext_ = (gpuTimeNext_ + 2) % GpuTimeSlots;
     }
     if (!check(list_->Close(), "command list Close")) return;
@@ -821,10 +824,20 @@ void D3D12Device::reclaim(Frame& f)
         const uint64_t* t = nullptr;
         D3D12_RANGE all = { 0, GpuTimeSlots * 8ull };
         if (SUCCEEDED(gpuTimeData_->Map(0, &all, reinterpret_cast<void**>(const_cast<uint64_t**>(&t))))) {
+            uint64_t gpuClock = 0, cpuClock = 0;
+            LARGE_INTEGER qpcFrequency; QueryPerformanceFrequency(&qpcFrequency);
+            const bool calibrated = SUCCEEDED(queue_->GetClockCalibration(&gpuClock, &cpuClock));
+            size_t at = 0;
             for (uint32_t slot : f.gpuSlots) {
                 const uint64_t a = t[slot], e = t[slot + 1];
                 if (e < a) continue;
                 const double ms = 1000.0 * double(e - a) / double(gpuFrequency_);
+                if (calibrated && at < f.gpuSubmitted.size()) {
+                    const double endCpu = double(cpuClock) + double(int64_t(e) - int64_t(gpuClock)) / double(gpuFrequency_) * double(qpcFrequency.QuadPart);
+                    const double delay = 1000.0 * (endCpu - double(f.gpuSubmitted[at])) / double(qpcFrequency.QuadPart);
+                    gpuDelay_ += delay; gpuDelayMax_ = std::max(gpuDelayMax_, delay);
+                }
+                ++at;
                 gpuBusy_ += ms;
                 gpuLongest_ = std::max(gpuLongest_, ms);
                 if (gpuPrevEnd_ && a > gpuPrevEnd_) gpuGap_ += 1000.0 * double(a - gpuPrevEnd_) / double(gpuFrequency_);
@@ -834,13 +847,14 @@ void D3D12Device::reclaim(Frame& f)
             D3D12_RANGE none = { 0, 0 };
             gpuTimeData_->Unmap(0, &none);
             if (++gpuReports_ % 120 == 0) {
-                std::fprintf(stderr, "[TEMP gputime] per frame over 120: %.3f ms GPU busy in command lists, longest list %.3f ms, idle between lists %.3f ms, %.1f lists\n",
-                             gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0);
+                std::fprintf(stderr, "[TEMP gputime] per frame over 120: %.3f ms GPU busy in command lists, longest list %.3f ms, idle between lists %.3f ms, %.1f lists; submit to GPU done: %.3f ms average, %.3f ms longest\n",
+                             gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0, gpuLists_ ? gpuDelay_ / double(gpuLists_) : 0.0, gpuDelayMax_);
                 std::fflush(stderr);
-                gpuBusy_ = gpuLongest_ = gpuGap_ = 0; gpuLists_ = 0;
+                gpuBusy_ = gpuLongest_ = gpuGap_ = gpuDelay_ = gpuDelayMax_ = 0; gpuLists_ = 0;
             }
         }
         f.gpuSlots.clear();
+        f.gpuSubmitted.clear();
     }
     const size_t frameIndex = static_cast<size_t>(&f - frames_);
     for (Recorder& r : recorders_)

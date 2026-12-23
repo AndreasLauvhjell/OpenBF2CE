@@ -74,6 +74,11 @@ public:
     bool setInt(Handle,int32_t); bool getInt(Handle,int32_t&) const;
     bool setBool(Handle,bool); bool getBool(Handle,bool&) const;
     bool setFloatArray(Handle,const float*,size_t); bool getFloatArray(Handle,float*,size_t) const;
+    // [CHOSEN, not recovered] BF2_DX_RADIRECT (Platform/Gfx11/FastParams.h): a whole float parameter (scalar, vector, or an array of them) takes `n` floats in the order of
+    // setFloatArray with no handle, shape or type conversion work. floatParameterFits says whether a parameter can be written this way; setFloatsDirect writes the words
+    // exactly as setNumeric does for a Float parameter and bumps the version. False (nothing written) when it does not fit.
+    bool floatParameterFits(uint32_t parameter) const;
+    bool setFloatsDirect(uint32_t parameter,const float* data,size_t n);
     bool setIntArray(Handle,const int32_t*,size_t); bool getIntArray(Handle,int32_t*,size_t) const;
     bool setBoolArray(Handle,const int32_t*,size_t); bool getBoolArray(Handle,int32_t*,size_t) const;
     bool setVector(Handle,const std::array<float,4>&); bool getVector(Handle,std::array<float,4>&) const;

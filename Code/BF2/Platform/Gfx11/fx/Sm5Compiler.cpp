@@ -370,6 +370,13 @@ void packConstantBufferInto(const bf2fx::Shader& shader, const std::vector<float
 {
     std::memset(out, 0, constantBufferSize(shader));
     for (const bf2fx::Uniform& u : shader.uniforms) {
+        if (u.kind == bf2fx::Float) {   // [CHOSEN, not recovered] one copy per float uniform (the loop below does it 4 bytes at a time); same bytes, same clamp at the end of the register file
+            const size_t first = static_cast<size_t>(u.constant) * 4;
+            if (first >= registers.size()) continue;
+            const size_t bytes = std::min<size_t>(static_cast<size_t>(u.count) & ~3u, (registers.size() - first) * 4);
+            std::memcpy(out + u.index, &registers[first], bytes);
+            continue;
+        }
         for (uint32_t at = 0; at + 4 <= u.count; at += 4) {
             const size_t source = static_cast<size_t>(u.constant) * 4 + at / 4;
             if (source >= registers.size()) break;

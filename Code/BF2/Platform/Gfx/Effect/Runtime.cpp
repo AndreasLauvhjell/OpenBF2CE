@@ -239,6 +239,24 @@ bool Runtime::setBool(Handle h,bool v) {int32_t i=v;return setNumeric(h,Bool,&i,
 bool Runtime::getBool(Handle h,bool& v) const {int32_t i;if(!getNumeric(h,Bool,&i,1))return false;v=i!=0;return true;}
 bool Runtime::setFloatArray(Handle h,const float* p,size_t n) {return setNumeric(h,Float,p,n);}
 bool Runtime::getFloatArray(Handle h,float* p,size_t n) const {return getNumeric(h,Float,p,n);}
+bool Runtime::floatParameterFits(uint32_t parameter) const {
+    if(parameter>=data_.parameters.size() || parameter>=values_.size()) return false;
+    const auto& t=data_.parameters[parameter].value.type;
+    return !structType(t) && numeric(t) && t.type==Float;
+}
+bool Runtime::setFloatsDirect(uint32_t parameter,const float* data,size_t n) {
+    if(!data || !n || !floatParameterFits(parameter)) return false;
+    const auto& t=data_.parameters[parameter].value.type;
+    const size_t per=size_t(t.rows)*t.columns,count=size_t(elements(t))*per;
+    auto& dst=values_[parameter];
+    if(!per || n>count || ((size_t(elements(t)-1)*t.rows+t.rows-1)*4+t.columns-1)>=dst.size()) return false;
+    versions_[parameter]=++clock_;
+    for(size_t i=0;i<n;++i) {
+        const size_t e=i/per,rc=i%per;
+        std::memcpy(&dst[(e*t.rows+rc/t.columns)*4+rc%t.columns],&data[i],4);
+    }
+    return true;
+}
 bool Runtime::setIntArray(Handle h,const int32_t* p,size_t n) {return setNumeric(h,Int,p,n);}
 bool Runtime::getIntArray(Handle h,int32_t* p,size_t n) const {return getNumeric(h,Int,p,n);}
 bool Runtime::setBoolArray(Handle h,const int32_t* p,size_t n) {return setNumeric(h,Bool,p,n);}

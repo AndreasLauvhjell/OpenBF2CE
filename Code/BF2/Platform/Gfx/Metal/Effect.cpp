@@ -17,6 +17,9 @@
 #include "../../macOS/Warmup.h"   // [CHOSEN] +warmupLevel progress (port addition)
 #include "../D3DX9Subset.h"
 #include "../Effect/Runtime.h"
+#if defined(BF2_FX_FACADE_D3D11)
+#include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
+#endif
 #if defined(__APPLE__)
 #include "../../Host/ClientHost.h" // [CHOSEN, not recovered] macOS main-thread busy service
 #include "EffectShaders.h"
@@ -501,8 +504,20 @@ bool contextEffectsOn()
     static const bool on = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
     return on;
 }
+#if defined(BF2_FX_FACADE_D3D11)
+// [CHOSEN, not recovered] BF2_DX_RADIRECT: 0 off (default), 1 fast parameter writes, 2 fast writes checked against the normal setter.
+int fastParamsMode()
+{
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); return e ? std::atoi(e) : 0; }();
+    return mode;
+}
+#endif
 
-template<class I> class EffectBase : public I, public PoolTextureClient {
+template<class I> class EffectBase : public I, public PoolTextureClient
+#if defined(BF2_FX_FACADE_D3D11)
+    , public bf2fastparams::Api
+#endif
+{
 public:
     using Live = EffectLive;
     std::atomic<ULONG> refs{1};
@@ -841,6 +856,9 @@ public:
         *out = nullptr;
         // [CHOSEN, not recovered] No image holds an effect IID (E3): only IUnknown is answered,
         // every other interface gets the COM refusal.
+#if defined(BF2_FX_FACADE_D3D11)
+        if (fastParamsMode() && !std::memcmp(&id, bf2fastparams::kIid, sizeof(GUID))) { *out = static_cast<bf2fastparams::Api*>(this); AddRef(); return S_OK; }
+#endif
         if (!sameGuid(id, kIidUnknown)) return refuse("ID3DXBaseEffect::QueryInterface", "interface other than IUnknown", E_NOINTERFACE);
         *out = static_cast<I*>(this); AddRef(); return S_OK;
     }
@@ -1006,6 +1024,42 @@ public:
         if (ok && write) { touch(); pushShared(live().lastParameter); }
         return ok ? D3D_OK : D3DERR_INVALIDCALL;
     }
+#if defined(BF2_FX_FACADE_D3D11)
+    // [CHOSEN, not recovered] BF2_DX_RADIRECT=1|2 (off by default; 2 = every fast write is repeated through the normal setter and the words are compared, the first difference is logged
+    // with the parameter name). See Platform/Gfx11/FastParams.h. What the normal setter does that this path leaves out, and why it does not matter here:
+    // checkout / ownerWillWrite (contexts: refused below), pullShared and pushShared (only for parameters of an effect pool: refused in bind; the pass apply pulls),
+    // the handle lookup and the shape and type conversion (done once in bind: a Float parameter takes the words as they are).
+    struct FastToken { std::uint32_t parameter = 0; };
+    std::unordered_map<std::uint32_t, FastToken> fastTokens;
+    void* bind(const void* d3dxHandle) override {
+        if (!fastParamsMode() || contextEffectsOn()) return nullptr;
+        const HandleInfo* const i = info(reinterpret_cast<D3DXHANDLE>(const_cast<void*>(d3dxHandle)));
+        if (!i || i->kind != HandleInfo::Parameter || i->b != UINT32_MAX || i->c != UINT32_MAX || i->d != UINT32_MAX) return nullptr;
+        if (pool && std::find(sharedParameters.begin(), sharedParameters.end(), i->a) != sharedParameters.end()) return nullptr;
+        if (!live().runtime.floatParameterFits(i->a)) return nullptr;
+        FastToken& t = fastTokens[i->a];
+        t.parameter = i->a;
+        return &t;
+    }
+    bool setFloats(void* token, const float* values, unsigned count) override {
+        if (!token || !values || !count) return false;
+        if (bf2d9::contextBound() || bf2d9::contextsRecording()) return false;
+        const std::uint32_t parameter = static_cast<FastToken*>(token)->parameter;
+        if (!live().runtime.setFloatsDirect(parameter, values, count)) return false;
+        if (fastParamsMode() == 2) {
+            const bf2fx::Handle h{ parameter, UINT32_MAX, UINT32_MAX, UINT32_MAX };
+            const std::size_t words = live().runtime.parameterWordCount(parameter);
+            std::vector<std::uint32_t> fast(live().runtime.parameterWords(parameter), live().runtime.parameterWords(parameter) + words);
+            live().runtime.setFloatArray(h, values, count);
+            if (std::memcmp(fast.data(), live().runtime.parameterWords(parameter), words * 4) != 0) {
+                static std::atomic<int> noted{ 0 };
+                if (noted.fetch_add(1) < 8) std::fprintf(stderr, "[RADIRECT check] parameter '%s' (%u floats): the fast write and the normal setter differ\n", parameterName(parameter).c_str(), count);
+            }
+        }
+        touch();
+        return true;
+    }
+#endif
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
         const auto p = parameter(h); bf2fx::ParameterDesc d;
