@@ -6,8 +6,7 @@ Only Windows x64 program files are packed (no mod folder, no start files, no gam
   openbf2/server/         x64 dedicated server and AI library
   bf2ce-licenses/, README-BF2CE.txt
 Beside the ZIP: the OpenAL Soft source tarball (LGPL) and a .sha256 for each file.
-The ModDB ZIP (data files: HRTF settings and the mod folder bf2ce-base) is made locally with
-tools/make-moddb-zip.ps1; it is not part of this script.
+The data files (HRTF settings and the mod folder bf2ce-base) are not part of this script.
 The script builds and signs nothing and contacts no server."""
 
 import argparse
@@ -26,8 +25,7 @@ This project is not made or approved by EA or DICE. The programs are not signed.
 
 Use
   1. Unpack this ZIP into your Battlefield 2 folder (it makes the folder openbf2).
-  2. Get the data files (mod folder bf2ce-base, HRTF settings) from the ModDB package and unpack them
-     into the same folder.
+  2. Put the data files (mod folder bf2ce-base, HRTF settings) into the same folder.
   3. The client needs the 64-bit d3dx9_25.dll (DirectX 9 files, April 2005). It is not in this ZIP.
      Put it in openbf2\\client.
   4. Start openbf2\\client\\BF2.exe or openbf2\\server\\bf2_w64ded.exe with +modPath mods/bf2ce-base.
