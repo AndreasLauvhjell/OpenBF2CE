@@ -794,7 +794,8 @@ template <unsigned int N>
 inline bool cellRedundant(const StateMirrorBlock<N>& b, unsigned int index, StateValue value)
 {
     const StateCell& cell = b.cells[index];
-    return (cell.flags & 2u) == 0 && cell.f0Device == value;
+    // not pending and the device has it; or pending with the same wanted value (a pass reopened with no draw between)
+    return (cell.flags & 2u) ? cell.f2Wanted == value : cell.f0Device == value;
 }
 bool stateWouldBeRedundant(void* manager, unsigned int kind, unsigned int a, unsigned int b, uintptr_t value)
 {
