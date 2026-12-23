@@ -469,6 +469,15 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
     values[3] = sea ? 1.0f : 0.0f;
     values[4] = sun.x; values[5] = sun.y; values[6] = sun.z; values[7] = 0.0f;
     values[8] = light.x; values[9] = light.y; values[10] = light.z; values[11] = 0.0f;
+    float real[kRealSurfaceFloats];
+    if (enhancedRealSurfaces(real))
+        for (int i = 0; i < 3; ++i)
+        {   // the same light as on the ground beside the water. The colours of the map give blue foam in the shade
+            const float shade = std::pow((std::max)(real[4 + i], 0.0f), real[9]);
+            const float open = std::pow((std::max)(real[i] * real[7] + real[4 + i], 0.0f), real[9]);
+            values[8 + i] += (shade - values[8 + i]) * real[3];
+            values[4 + i] += (open - shade - values[4 + i]) * real[3];
+        }
     world::IHeightmapCluster* const heights = cluster();     // not 0: the map was made from it
     values[12] = heights ? heights->getSeaWaterLevel() : 0.0f;
     values[13] = sea ? 0.45f : 0.15f;                        // [CHOSEN] metres over the water that waves keep wet
