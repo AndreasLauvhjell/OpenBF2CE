@@ -536,7 +536,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		const scalar obf2Fixed = 0.0;
 	#endif
 	dot3Light *= obf2Free;
-	specular *= obf2Free;
+	#if !_HASPERPIXELLIGHTING_
+		specular *= obf2Free;           // only the vertex shader gives the highlight the colour of the sun. The highlight per pixel never had the shade in it, and became up to 1000 times too bright
+	#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
 	dirOccShadow *= obf2Lit.x;       // small shadows of the relief
