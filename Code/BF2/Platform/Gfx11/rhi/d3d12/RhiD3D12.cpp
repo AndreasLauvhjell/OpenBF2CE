@@ -113,8 +113,9 @@ uint32_t align(uint32_t value, uint32_t to) { return (value + to - 1) / to * to;
 
 // [CHOSEN, not recovered] BF2_DX12_KEEPALIVE=<frames> (default 0 = off): to find out whether a device loss is a lifetime fault. Everything that would be released or reused (destroyed resources and pipelines
 // after their fence, CPU descriptor slots, retired dynamic upload memory) is kept for that many more presented frames. If the loss goes away with 8, something was released too early. The memory that is kept
-// is capped (BF2_DX12_KEEPALIVE_MB, default 1024): over the cap the oldest go at once and a line says so. Not covered: the per-frame upload pages and descriptor heaps (they are reused every
-// FramesInFlight frames by design). BF2_DX12_KEEPALIVE_LOG=1: a ring of the last 8192 created resources (name, size, GPU address of buffers, create frame, thread, release frame); on a device loss the
+// is capped (BF2_DX12_KEEPALIVE_MB, default 1024): over the cap the oldest go at once and a line says so. Also routed through the graveyard: surplus retired dynamic upload buffers, the large uploads of a
+// frame slot, retired sampler heaps. Not covered (reused, never released while the device lives): the per-frame upload pages, the shader-visible view heaps and the command lists, allocators and recorders
+// (they are reused every FramesInFlight frames by design; keeping them longer needs more frame slots). BF2_DX12_KEEPALIVE_LOG=1: a ring of the last 8192 created resources (name, size, GPU address of buffers, create frame, thread, release frame); on a device loss the
 // entries at the page fault address (when DRED is on) and the most recently released ones are printed.
 struct KeepRing {
     struct Entry { const void* key; uint64_t va, size, createFrame, releaseFrame; uint32_t thread, releaseThread; char name[64]; };
@@ -1023,11 +1024,13 @@ void D3D12Device::reclaim(Frame& f)
     check(f.allocator->Reset(), "allocator Reset");
     f.page = 0;
     f.pageUsed = 0;
+    for (const Upload& u : f.large) graveyard_->bury(u.resource.Get());   // BF2_DX12_KEEPALIVE: not a plain release
     f.large.clear();
     f.uploaded = 0;
     f.viewHeap = 0;
     f.viewUsed = 0;
     f.retained.clear();
+    for (const auto& h : f.retiredHeaps) graveyard_->bury(h.Get());
     f.retiredHeaps.clear();
     if (gpuTime_ && !f.gpuSlots.empty()) {
         const uint64_t* t = nullptr;
@@ -1589,7 +1592,7 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
         if (!next.map) return false;
         // [CHOSEN, not recovered] keep a few spare buffers; finished surplus ones are released
         for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
-            if (b.retired[i].fence <= done) b.retired.erase(b.retired.begin() + i); else ++i;
+            if (b.retired[i].fence <= done) { graveyard_->bury(b.retired[i].resource.Get()); b.retired.erase(b.retired.begin() + i); } else ++i;   // through the graveyard: BF2_DX12_KEEPALIVE holds it, counts it and the ring log sees the release
         b.current.fence = signalled_ + 1; // the open list may still read it
         b.current.frame = keepAlive().frame.load(); b.retired.push_back(b.current);
         b.current = next;
@@ -2846,7 +2849,7 @@ bool D3D12Device::submitRecorded(RecordedList& recorded, uint64_t frame)
         for (AheadUpload& u : a.uploads.list) {
             D3D12Buffer& b = *u.buffer;
             for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
-                if (b.retired[i].fence <= done) b.retired.erase(b.retired.begin() + i); else ++i;
+                if (b.retired[i].fence <= done) { graveyard_->bury(b.retired[i].resource.Get()); b.retired.erase(b.retired.begin() + i); } else ++i;   // through the graveyard: BF2_DX12_KEEPALIVE holds it, counts it and the ring log sees the release
             b.current.fence = signalled_ + 1;   // this list (and the ones sent before it) may still read it: it is free after the signal that follows this list
             b.current.frame = keepAlive().frame.load(); b.retired.push_back(b.current);
             b.current = u.next;
@@ -3135,9 +3138,9 @@ bool D3D12Device::present(uint32_t interval)
             }
         }
         std::lock_guard<std::mutex> shared(resourceLock_);   // sampler heaps retired three frames ago are not used by any list any more
-        aheadRetired_.erase(std::remove_if(aheadRetired_.begin(), aheadRetired_.end(),
-                                           [number](const std::pair<ComPtr<ID3D12DescriptorHeap>, uint64_t>& r) { return r.second + 3 <= number; }),
-                            aheadRetired_.end());
+        for (size_t i = 0; i < aheadRetired_.size();)
+            if (aheadRetired_[i].second + 3 <= number) { graveyard_->bury(aheadRetired_[i].first.Get()); aheadRetired_.erase(aheadRetired_.begin() + i); }   // through the graveyard: BF2_DX12_KEEPALIVE
+            else ++i;
     }
     if (latency_) WaitForSingleObjectEx(latency_, 1000, TRUE);
     const UINT current = chain_->GetCurrentBackBufferIndex();
