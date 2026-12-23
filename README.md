@@ -29,12 +29,13 @@ Work in progress. State on 2026-12-23:
 
 **Newest: shader-checked, NOT BUILT, NOT RUN**
 - 2026 realistic: light of the sky and shade in the houses, lit smoke, marks with the light of their place, trees and grass towards the sun, exposure that keeps sunny ground from getting white, and `closeDetail`, `skyDetail`, `streetMirror`, `waterDepthColor`.
+- Depth in compiled roads and on vehicles (`parallax`). The outline of a vehicle stays the same: this is not tessellation.
 - Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
 - The depth effects were not drawn in a window that does not fit on the screen (3840x2160 on a 4K screen). Repaired, not run yet.
 - The three zip files hold exactly these sources. Every shader and every permutation of the three mesh shaders went through the compiler check (FXC) without a fault. The zip files that ran in the game are in the commit that is named at the top.
 
 **New, not built and not run**
-- `parallax` (depth in walls and ground from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
+- `parallax` (depth in walls, ground, roads and vehicles from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
 
 **Good to know**
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
