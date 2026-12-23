@@ -14,10 +14,17 @@
 // and dark places beside a bright sky stay as dark as they were. So the sun, a glint on metal and a door seen from a dark room glow, a white wall does not.
 //   3. OpenBF2GlareFirst, OpenBF2GlareNext   the five small pictures, LIGHT (not gamma), after the exposure
 //
+// Each part of the picture for itself (openbf2.gfx.pimped.localExposure). One exposure for the whole picture cannot show a dark shed and the sunny street outside its door. The eye can: it looks from one
+// to the other. So the brightness of the surroundings of a pixel is measured, a very bright part gets a little darker and a very dark part a little lighter, and the detail inside each part stays. A
+// blurred picture would give grey edges round the door. This is a bilateral grid (Chen, Paris, Durand 2007): 48 x 27 places times 16 steps of brightness, so the dark wall and the bright street beside it
+// lie in different layers and do not mix. The 16 layers lie side by side in one picture of 768 x 27.
+//   4. OpenBF2LocalFill   768 x 27: each texel reads 8 x 8 places of its part of the scene. x = sum of the logarithm of the brightness, y = how many belong to this layer
+//   5. OpenBF2LocalBlur   768 x 27: soft between neighbours, 5 x 5 places and 3 layers
+//
 // The pictures of the game are gamma values. exposure is a factor for LIGHT, so it goes to the power 1 / 2.2 on the picture.
 // Inputs by SEMANTIC:
 //   TEXLAYER0 scene copy   TEXLAYER1 the pixel of the last frame
-//   TEXLAYER2 to 6 the five small pictures of the glare
+//   TEXLAYER2 to 6 the five small pictures of the glare      TEXLAYER7 the grid      LOCALPARAMS x = strength of localExposure, 0 = off
 //   GLAREPARAMS  xy = size of a texel of the picture that is drawn (0..1), w = strength, 0 = no glare      GLARESIZES, GLARESIZESFAR, GLARESIZESLAST  width and height of the five in texels
 //   EXPOSUREPARAMS  x = share of the way to the new value for getting used to the dark, y = the same for bright light (1 = at once), z = 1 the scene is a float target, w = strength 0..1
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -32,6 +39,7 @@ float4 GlareParams : GLAREPARAMS;
 float4 GlareSizes : GLARESIZES;
 float4 GlareSizesFar : GLARESIZESFAR;
 float4 GlareSizesLast : GLARESIZESLAST;
+float4 LocalParams : LOCALPARAMS;
 texture SceneTex : TEXLAYER0;
 texture LastTex : TEXLAYER1;
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -48,6 +56,9 @@ sampler GlareSampler1 = sampler_state { Texture = (GlareTex1); MinFilter = Linea
 sampler GlareSampler2 = sampler_state { Texture = (GlareTex2); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler GlareSampler3 = sampler_state { Texture = (GlareTex3); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler GlareSampler4 = sampler_state { Texture = (GlareTex4); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+
+texture LocalTex : TEXLAYER7;
+sampler LocalSampler = sampler_state { Texture = (LocalTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT exposureVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
@@ -132,10 +143,70 @@ void glareRead(float2 uv, float2 size, out float4 at, out float2 part)
 	  result = lerp(lerp(tex2Dlod(map, float4(at.zw, 0, 0)).rgb, tex2Dlod(map, float4(at.xw, 0, 0)).rgb, part.x), \
 	                lerp(tex2Dlod(map, float4(at.zy, 0, 0)).rgb, tex2Dlod(map, float4(at.xy, 0, 0)).rgb, part.x), part.y); }
 
+// The grid of localExposure. Brightness as a logarithm of the light, in stops.
+static const float2 kLocalPlaces = float2(48.0, 27.0);
+#define OBF2_LOCAL_LAYERS 16
+#define OBF2_LOCAL_FIRST (-10.0)          // stops of the first layer, white = 0
+#define OBF2_LOCAL_STEP 0.8125            // stops from one layer to the next: the last one is at 2.2
+float localStops(float3 colour) { return clamp(log2(pow(dot(max(colour, 0.0), float3(0.299, 0.587, 0.114)), 2.2) + 0.001), OBF2_LOCAL_FIRST, OBF2_LOCAL_FIRST + OBF2_LOCAL_STEP * (OBF2_LOCAL_LAYERS - 1)); }
+
+float4 localFillPS(VS_OUT i) : COLOR
+{
+	float2 at = floor(i.Tex * kLocalPlaces * float2(OBF2_LOCAL_LAYERS, 1.0));
+	float layer = floor((at.x + 0.5) / kLocalPlaces.x);
+	at.x -= layer * kLocalPlaces.x;
+	float2 sum = 0.0;
+	[loop] for (int k = 0; k < 64; ++k)
+	{
+		float2 place = (at + (float2(k % 8, k / 8) + 0.5) / 8.0) / kLocalPlaces;
+		float stops = localStops(tex2Dlod(SceneSampler, float4(place, 0, 0)).rgb);
+		float part = max(1.0 - abs((stops - OBF2_LOCAL_FIRST) / OBF2_LOCAL_STEP - layer), 0.0);        // it belongs to the two layers next to it
+		sum += float2(stops, 1.0) * part;
+	}
+	return float4(sum / 64.0, 0.0, 1.0);
+}
+
+float4 localBlurPS(VS_OUT i) : COLOR
+{
+	const float weight[5] = { 0.0625, 0.25, 0.375, 0.25, 0.0625 };
+	float2 at = floor(i.Tex * kLocalPlaces * float2(OBF2_LOCAL_LAYERS, 1.0));
+	float layer = floor((at.x + 0.5) / kLocalPlaces.x);
+	at.x -= layer * kLocalPlaces.x;
+	float2 sum = 0.0;
+	[loop] for (int k = 0; k < 75; ++k)
+	{
+		int x = k % 5, y = (k / 5) % 5, z = k / 25;
+		float from = layer + (float)z - 1.0;
+		float2 place = clamp(at + float2(x, y) - 2.0, 0.0, kLocalPlaces - 1.0);
+		float share = weight[x] * weight[y] * (z == 1 ? 0.5 : 0.25) * (from >= 0.0 && from <= OBF2_LOCAL_LAYERS - 1.0 ? 1.0 : 0.0);
+		sum += tex2Dlod(PixelSampler, float4((place.x + from * kLocalPlaces.x + 0.5) / (kLocalPlaces.x * OBF2_LOCAL_LAYERS), (place.y + 0.5) / kLocalPlaces.y, 0, 0)).xy * share;
+	}
+	return float4(sum, 0.0, 1.0);
+}
+
+// Factor on a gamma value for the surroundings of this pixel. exposure = the one of the whole picture, for a gamma value.
+float localExposure(float2 uv, float3 colour, float exposure)
+{
+	float own = localStops(colour);
+	float layer = min((own - OBF2_LOCAL_FIRST) / OBF2_LOCAL_STEP, OBF2_LOCAL_LAYERS - 1.001), low = floor(layer);
+	float x = clamp(uv.x * kLocalPlaces.x, 0.5, kLocalPlaces.x - 0.5);
+	float2 a = tex2Dlod(LocalSampler, float4((x + low * kLocalPlaces.x) / (kLocalPlaces.x * OBF2_LOCAL_LAYERS), uv.y, 0, 0)).xy;
+	float2 b = tex2Dlod(LocalSampler, float4((x + (low + 1.0) * kLocalPlaces.x) / (kLocalPlaces.x * OBF2_LOCAL_LAYERS), uv.y, 0, 0)).xy;
+	float2 found = lerp(a, b, layer - low);
+	float around = found.y > 1e-5 ? found.x / found.y : own;
+	float above = around + 2.2 * log2(max(exposure, 0.05)) - log2(OBF2_EXPOSURE_MIDDLE);              // stops above an open sunny place
+	float less = OBF2_LOCAL_BRIGHT * max(above - OBF2_LOCAL_BRIGHT_FROM, 0.0);
+	float more = OBF2_LOCAL_DARK * max(-above - OBF2_LOCAL_DARK_FROM, 0.0);
+	more = OBF2_LOCAL_DARK_MOST * (1.0 - exp(-more / OBF2_LOCAL_DARK_MOST));
+	return exp2((more - less) * LocalParams.x / 2.2);
+}
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float3 c = max(tex2D(PixelSampler, i.Tex).rgb, 0.0);
 	float exposure = exposureNow();
+	[branch] if (LocalParams.x > 0.0)
+		exposure *= localExposure(i.Tex, c, exposure);
 	c *= exposure;
 	[branch] if (GlareParams.w > 0.0)
 	{
@@ -170,6 +241,28 @@ technique OpenBF2ExposureMeasure
 	{
 		VertexShader = compile vs_2_0 exposureVS();
 		PixelShader  = compile ps_3_0 measurePS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2LocalFill
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 exposureVS();
+		PixelShader  = compile ps_3_0 localFillPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2LocalBlur
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 exposureVS();
+		PixelShader  = compile ps_3_0 localBlurPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}

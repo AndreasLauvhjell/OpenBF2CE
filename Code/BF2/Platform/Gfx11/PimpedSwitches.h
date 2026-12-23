@@ -67,6 +67,7 @@ struct Switches {
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
+    std::atomic<float> localExposure{0.0f};        // ... each part of the picture for itself: a dark room and the sunny street outside its door show at the same time. 0 = off, 1 = as tuned
     std::atomic<int> glare{0};             // the sun is a real, very bright disc, and light that is too bright for the screen spreads as in the eye (only with the zip "2026 realistic"; takes the place of bloom)
     std::atomic<float> glareStrength{1.0f};        // ... 1 = as measured for the eye, 0..2
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
@@ -146,6 +147,7 @@ inline Switches::Switches() {
     grassShade = envInt("BF2_GFX_PIMPED_GRASSSHADE", 1);
     exposure = envFlag("BF2_GFX_PIMPED_EXPOSURE");
     exposureStrength = envFloat("BF2_GFX_PIMPED_EXPOSURESTRENGTH", 1.0f);
+    localExposure = envFloat("BF2_GFX_PIMPED_LOCALEXPOSURE", 0.0f);
     timing = envFlag("BF2_GFX_PIMPED_TIMING");
     temporalAA = envFlag("BF2_GFX_PIMPED_TEMPORALAA");
     temporalScale = envFloat("BF2_GFX_PIMPED_TEMPORALSCALE", 1.0f);

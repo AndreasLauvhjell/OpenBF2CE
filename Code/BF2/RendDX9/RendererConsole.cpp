@@ -1414,6 +1414,8 @@ bool getGfx_floatScene() { return ::bf2gfx11::pimped::get().floatScene.load() !=
 void setGfx_floatScene(bool v) { ::bf2gfx11::pimped::get().floatScene.store(v ? 1 : 0); }
 float getGfx_exposureStrength() { return ::bf2gfx11::pimped::get().exposureStrength.load(); }
 void setGfx_exposureStrength(float v) { ::bf2gfx11::pimped::get().exposureStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_localExposure() { return ::bf2gfx11::pimped::get().localExposure.load(); }
+void setGfx_localExposure(float v) { ::bf2gfx11::pimped::get().localExposure.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1478,6 +1480,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLightStrength", float, true, get
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.grassShade", int, true, getGfx_grassShade(), setGfx_grassShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposure", bool, true, getGfx_exposure(), setGfx_exposure, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposureStrength", float, true, getGfx_exposureStrength(), setGfx_exposureStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glare", bool, true, getGfx_glare(), setGfx_glare, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glareStrength", float, true, getGfx_glareStrength(), setGfx_glareStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.timing", bool, true, getGfx_timing(), setGfx_timing, kRendererConsoleTag)

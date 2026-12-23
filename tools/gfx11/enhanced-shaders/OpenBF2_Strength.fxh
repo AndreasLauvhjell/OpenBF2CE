@@ -144,6 +144,12 @@
 #define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
 #define OBF2_GLARE_SHARE         0.0210                                            // part of the light that goes into each of the five rings (Stiles and Holladay, CIE)
 #define OBF2_GLARE_FROM          0.75                                              // brightness (light, not gamma) from which light spreads: 1 = the white of the screen
+// ... each part of the picture for itself (switch localExposure). Stops: 1 = twice the light. Tuned on pictures of the game: a shed with its door open, a shaded meadow before a sunny hill.
+#define OBF2_LOCAL_BRIGHT_FROM   0.80                                              // up to this many stops above an open sunny place nothing changes
+#define OBF2_LOCAL_BRIGHT        0.70                                              // ... of what is above it, this part is taken away: the street seen through the door of a dark shed
+#define OBF2_LOCAL_DARK_FROM     2.00                                              // up to this many stops below nothing changes either: the shade in the street keeps its mood
+#define OBF2_LOCAL_DARK          0.45                                              // ... of what is below it, this part is given back
+#define OBF2_LOCAL_DARK_MOST     1.50                                              // ... but never more than this many stops
 #define OBF2_EXPOSURE_KNEE       0.80                                              // brightness (gamma) where bright colours start to bend towards white
 
 // Smooth edges over time (openbf2_taa.fx, switch temporalAA). Tuned on a made-up yard with leaves, wires and a running soldier against pictures with 64 samples per pixel.

@@ -1870,6 +1870,8 @@ void drawShockwave(PostProductionOwner*)
 //
 // openbf2.gfx.pimped.glare is drawn here too: what is brighter than the screen can show spreads over the picture before the bright colours bend to white. Five small pictures (360 rows and four more
 // steps to a third each) take the place of the many reads of the bloom pass. It works without `exposure`, also at night.
+//
+// openbf2.gfx.pimped.localExposure: two small draws make a grid of the brightness of each part of the picture, for the last draw. Only with `exposure`.
 bool pimpedGlareOn() { return ::bf2gfx11::active() && ::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) != 0 && geom::pimpedTierRealism() != 0; }
 
 struct GlareLevels
@@ -1906,6 +1908,8 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     static GlareLevels levels;
     static bool tried = false;
     static EngineTexture* pixel[2] = { 0, 0 };                                          // the value of this frame and of the frame before
+    static EngineTexture* grid[2] = { 0, 0 };                                           // localExposure: 48 x 27 places in 16 layers side by side, as in openbf2_exposure.fx
+    static bool gridTried = false;
     static int newest = 0;
     static std::chrono::steady_clock::time_point last;
     float real[geom::kRealSurfaceFloats];
@@ -1964,6 +1968,28 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         draw(pixel[newest], "OpenBF2ExposureMeasure");
         value->setValue(pixel[newest], 0);
     }
+    float parts[4] = { eye ? ::bf2gfx11::pimped::get().localExposure.load(std::memory_order_relaxed) : 0.0f, 0.0f, 0.0f, 0.0f };
+    ShaderParameter* const gridValue = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER7"));
+    if (parts[0] > 0.0f && !gridTried)
+    {
+        gridTried = true;
+        const int oldManaged = textureManagerSwapManaged(0);
+        for (EngineTexture*& g : grid)
+            g = static_cast<EngineTexture*>(textureManagerCreateEmpty(48 * 16, 27, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+        textureManagerSwapManaged(oldManaged);
+        ::renddx9abi::logf("[pimped post] local exposure %s", grid[0] && grid[1] ? "ready" : "FAILED, not drawn");
+    }
+    if (!grid[0] || !grid[1]) parts[0] = 0.0f;
+    if (parts[0] > 0.0f)
+    {
+        ShaderParameter* const source = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"));
+        draw(grid[0], "OpenBF2LocalFill");
+        source->setValue(grid[0], 0);
+        draw(grid[1], "OpenBF2LocalBlur");
+        source->setValue(picture, 0);
+        gridValue->setValue(grid[1], 0);
+    }
+    effectGetShaderParameterBorrowedTyped(effect, std::string("LOCALPARAMS"))->setValue(parts, 0);
     static const char* const kLevelNames[GlareLevels::kCount] = { "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" };
     ShaderParameter* const glareParams = effectGetShaderParameterBorrowedTyped(effect, std::string("GLAREPARAMS"));
     glare = glare && levels.prepare(*picture);
@@ -1995,6 +2021,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     postProductionPassSelect();
     draw(0, "OpenBF2ExposureApply");
     value->setValue(0, 0);
+    gridValue->setValue(0, 0);
     if (glare)
         for (const char* const name : kLevelNames)
             effectGetShaderParameterBorrowedTyped(effect, std::string(name))->setValue(0, 0);
