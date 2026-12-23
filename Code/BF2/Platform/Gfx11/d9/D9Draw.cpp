@@ -1001,11 +1001,12 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     // textures. One that is a target of the pass cannot be read at the same time and reads as zero.
     static const bool noReadable = std::getenv("BF2_DX_B_NOREADABLE") != nullptr; // [TEMP bisect] bind the texture even if it is a pass target
-    auto readable = [&pass](const bf2rhi::TextureRef& t) -> bf2rhi::TextureRef {
+    auto readable = [&pass](const bf2rhi::TextureRef& t) -> const bf2rhi::TextureRef& {   // by reference: no reference-count pair per texture slot per draw
+        static const bf2rhi::TextureRef none;
         if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
-            if (t && pass.color[i].texture == t) return nullptr;
-        return t == pass.depth && !pass.depthReadOnly ? nullptr : t;
+            if (t && pass.color[i].texture == t) return none;
+        return t == pass.depth && !pass.depthReadOnly ? none : t;
     };
     auto bind = [this, &readable](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
         BaseTexture* t = fromInterface(state.textures[d3dStage]);
@@ -1539,11 +1540,12 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     }
 
     static const bool noReadable = std::getenv("BF2_DX_B_NOREADABLE") != nullptr;
-    auto readable = [&pass](const bf2rhi::TextureRef& t) -> bf2rhi::TextureRef {
+    auto readable = [&pass](const bf2rhi::TextureRef& t) -> const bf2rhi::TextureRef& {   // by reference: no reference-count pair per texture slot per draw
+        static const bf2rhi::TextureRef none;
         if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
-            if (t && pass.color[i].texture == t) return nullptr;
-        return t == pass.depth && !pass.depthReadOnly ? nullptr : t;
+            if (t && pass.color[i].texture == t) return none;
+        return t == pass.depth && !pass.depthReadOnly ? none : t;
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
