@@ -856,7 +856,7 @@ void Device::submitMain()
             else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
-            if (last.present && last.inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to present returned on the submit thread", bf2inputlat::toMs(bf2inputlat::qpcNow() - last.inputStamp)); }   // [TEMP] BF2_DX_INPUTLAT
+            if (last.present && last.inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to present returned on the submit thread", bf2inputlat::toMs(bf2inputlat::qpcNow() - last.inputStamp), last.inputStamp, 3); }   // [TEMP] BF2_DX_INPUTLAT
             consumerTicks_ += perfNow() - busyStart;
         }
         unsigned presents = 0;

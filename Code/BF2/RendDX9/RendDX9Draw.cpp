@@ -315,11 +315,11 @@ bool rendererPresent(unsigned int mode)
     // [TEMP dx inputlat] BF2_DX_INPUTLAT=1: frame top to the Present call, and to its return (all renderers), RETIRE-WHEN the DX frame work is done
 #if defined(_WIN32)
     const long long inputStamp = bf2inputlat::enabled() ? bf2inputlat::frameStamp() : 0;
-    if (inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to Present call", bf2inputlat::toMs(bf2inputlat::qpcNow() - inputStamp)); }
+    if (inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to Present call", bf2inputlat::toMs(bf2inputlat::qpcNow() - inputStamp), inputStamp, 1); }
 #endif
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
 #if defined(_WIN32)
-    if (inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to Present returned", bf2inputlat::toMs(bf2inputlat::qpcNow() - inputStamp)); }
+    if (inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to Present returned", bf2inputlat::toMs(bf2inputlat::qpcNow() - inputStamp), inputStamp, 2); }
 #endif
     while (hr)
     {
