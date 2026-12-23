@@ -131,19 +131,19 @@ float4 obf2LayerNoise(float2 p)
 	f = f * f * (3.0 - 2.0 * f);
 	return lerp(lerp(obf2LayerHash(whole), obf2LayerHash(whole + float2(1.0, 0.0)), f.x), lerp(obf2LayerHash(whole + float2(0.0, 1.0)), obf2LayerHash(whole + float2(1.0, 1.0)), f.x), f.y);
 }
-// Share of the layer that is drawn. component = shares of the layers in this map of layers. All layers of the map see the same numbers here, so what one layer wins the others lose.
-float obf2LayerShare(float4 component, float4 chosen, float3 world)
+// Share of the layer that is drawn. component = shares of the three layers in this map of layers (red, green, blue; the original reads no more). All layers of the map see the same numbers here, so what one layer wins the others lose.
+float obf2LayerShare(float3 component, float3 chosen, float3 world)
 {
-	float whole = dot(component, float4(1.0, 1.0, 1.0, 1.0)), share = dot(component, chosen);
+	float whole = dot(component, float3(1.0, 1.0, 1.0)), share = dot(component, chosen);
 	float pixel = max(length(ddx(world)), length(ddy(world)));
 	float much = saturate(2.0 - pixel / OBF2_LAYER_GRAIN);                  // from the distance where a pixel is as large as the grains: the soft fade of the original
 	[branch] if (OBF2GroundLook.x > 0.5 && much > 0.0 && share > 0.004 && share < whole - 0.004)
 	{
-		float4 part = component / whole;
-		float4 noise = 0.6 * obf2LayerNoise(world.xz / (3.0 * OBF2_LAYER_GRAIN)) + 0.4 * obf2LayerNoise(world.xz / OBF2_LAYER_GRAIN + 17.0);
-		float4 now = max(part + (noise - 0.5) * (4.0 * OBF2_LAYER_EDGE) * part * (1.0 - part), 0.0);
+		float3 part = component / whole;
+		float3 noise = 0.6 * obf2LayerNoise(world.xz / (3.0 * OBF2_LAYER_GRAIN)).xyz + 0.4 * obf2LayerNoise(world.xz / OBF2_LAYER_GRAIN + 17.0).xyz;
+		float3 now = max(part + (noise - 0.5) * (4.0 * OBF2_LAYER_EDGE) * part * (1.0 - part), 0.0);
 		now *= now;
-		now /= max(dot(now, float4(1.0, 1.0, 1.0, 1.0)), 1e-4);
+		now /= max(dot(now, float3(1.0, 1.0, 1.0)), 1e-4);
 		share = lerp(share, whole * dot(now, chosen), much);
 	}
 	return share;

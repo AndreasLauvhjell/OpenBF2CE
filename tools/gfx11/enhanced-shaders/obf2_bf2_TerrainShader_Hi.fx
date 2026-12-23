@@ -388,7 +388,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
 	scalar chartcontrib = dot(vComponentsel, component);
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	chartcontrib = obf2LayerShare(component, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
+	chartcontrib = obf2LayerShare(component.xyz, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// The ground is drawn once per layer of the detail map and added up. Where this layer is not used the result is 0 and the alpha test throws the pixel away: leave
@@ -736,7 +736,7 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           vec4 component = tex2D(sampler2Clamp, indata.Tex7);
           scalar chartcontrib = dot(vComponentsel, component); 
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	chartcontrib = obf2LayerShare(component, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
+	chartcontrib = obf2LayerShare(component.xyz, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	clip(chartcontrib > 0.0 ? 1.0 : -1.0);   // this layer is not used here, see Hi_PS_FullDetail
@@ -988,7 +988,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
 	scalar chartcontrib = dot(vComponentsel, component); 
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	chartcontrib = obf2LayerShare(component, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
+	chartcontrib = obf2LayerShare(component.xyz, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	clip(chartcontrib > 0.0 ? 1.0 : -1.0);   // this layer is not used here, see Hi_PS_FullDetail
