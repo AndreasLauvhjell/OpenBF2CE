@@ -108,11 +108,15 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
 
 void PipelineCache::sweep()
 {
+    const size_t before = pipelines_.size();
     for (auto it = pipelines_.begin(); it != pipelines_.end();) {
         const Entry& e = it->second;
         const bool dead = (e.hasVertex && e.vertex.expired()) || (e.hasPixel && e.pixel.expired());
         if (dead) it = pipelines_.erase(it); else ++it;
     }
+    ++sweeps_;
+    lastBefore_ = before;
+    dropped_ += before - pipelines_.size();
     nextSweep_ = std::max<size_t>(512, pipelines_.size() * 2);
 }
 

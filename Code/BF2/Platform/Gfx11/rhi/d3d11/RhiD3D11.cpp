@@ -101,7 +101,9 @@ struct D3D11Shader : Shader {
     std::vector<uint8_t> code;
 };
 struct D3D11Pipeline : Pipeline {
-    ShaderRef vertexShader, pixelShader;
+    // The native shader objects, not the bf2rhi Shader: the pipeline cache watches the bf2rhi shaders to drop the pipelines of a map that is gone; a strong ShaderRef here would keep them alive for ever.
+    ComPtr<ID3D11VertexShader> vertexShader;
+    ComPtr<ID3D11PixelShader> pixelShader;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11DepthStencilState> depth;
@@ -406,8 +408,8 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     auto vertex = std::static_pointer_cast<D3D11Shader>(desc.vertex);
     if (!vertex) return nullptr;
     auto out = std::make_shared<D3D11Pipeline>();
-    out->vertexShader = desc.vertex;
-    out->pixelShader = desc.pixel;
+    out->vertexShader = vertex->vertex;
+    if (desc.pixel) out->pixelShader = std::static_pointer_cast<D3D11Shader>(desc.pixel)->pixel;
     out->vertexBindings = desc.vertex->bindings;
     if (desc.pixel) out->pixelBindings = desc.pixel->bindings;
     std::memcpy(out->colorFormats, desc.colorFormats, sizeof out->colorFormats);
@@ -694,14 +696,12 @@ struct Replayer final : CommandSink {
     {
         bound = static_cast<D3D11Pipeline*>(p);
         if (!bound) return;
-        auto* vs = static_cast<D3D11Shader*>(bound->vertexShader.get());
-        auto* ps = static_cast<D3D11Shader*>(bound->pixelShader.get());
         ID3D11InputLayout* layout = bound->layout.Get();
         if (!filter || layout != haveLayout) { c->IASetInputLayout(layout); haveLayout = layout; }
         if (!filter || bound->topology != haveTopology) { c->IASetPrimitiveTopology(bound->topology); haveTopology = bound->topology; }
-        ID3D11VertexShader* v = vs->vertex.Get();
+        ID3D11VertexShader* v = bound->vertexShader.Get();
         if (!filter || v != haveVs) { c->VSSetShader(v, nullptr, 0); haveVs = v; }
-        ID3D11PixelShader* pixel = ps ? ps->pixel.Get() : nullptr;
+        ID3D11PixelShader* pixel = bound->pixelShader.Get();
         if (!filter || pixel != havePs) { c->PSSetShader(pixel, nullptr, 0); havePs = pixel; }
         ID3D11RasterizerState* r = bound->raster.Get();
         if (!filter || r != haveRaster) { c->RSSetState(r); haveRaster = r; }

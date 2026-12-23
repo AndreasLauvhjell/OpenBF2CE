@@ -13,6 +13,8 @@ public:
     // Empty if the device refuses the description (Device::lastError says why); that is not cached.
     PipelineRef get(Device& device, const PipelineDesc& desc);
     size_t size() const;
+    // Sweeps so far, the size before the last one and the entries dropped in total (the perf line shows them: a map change must make 'dropped' grow).
+    void sweepStats(size_t& sweeps, size_t& lastBefore, size_t& dropped) const { std::lock_guard<std::mutex> l(lock_); sweeps = sweeps_; lastBefore = lastBefore_; dropped = dropped_; }
     void clear();
 
     // The bytes that identify a description: every field, objects by id.
@@ -28,7 +30,7 @@ private:
     // cache grew with every map change).
     struct Entry { PipelineRef ref; std::weak_ptr<Shader> vertex, pixel; bool hasVertex = false, hasPixel = false; };
     void sweep();   // lock_ held
-    size_t nextSweep_ = 512;
+    size_t nextSweep_ = 512, sweeps_ = 0, lastBefore_ = 0, dropped_ = 0;
     std::unordered_map<std::string, Entry> pipelines_;
 };
 
