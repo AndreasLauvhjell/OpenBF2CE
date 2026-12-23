@@ -709,7 +709,17 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     // [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1: constant blocks in per-job memory (needs deferred draws; use it with BF2_MT=drawContexts=0, a recording context reads the shader's own vector).
     frameMem_ = deferred_ && std::getenv("BF2_DX_FRAMEMEM") != nullptr;
     frameMemPoison_ = std::getenv("BF2_DX_FRAMEMEM_POISON") != nullptr;
-    if (frameMem_) { arena_.reset(new FrameArena); log("BF2_DX_FRAMEMEM: constant blocks in per-job memory%s", frameMemPoison_ ? " (poison on)" : ""); }
+    {
+        const char* direct = std::getenv("BF2_DX_CBDIRECT");
+        constDirect_ = frameMem_ && direct && direct[0] == '1';
+    }
+    if (frameMem_) {
+        arena_ = newArena();
+        uint64_t address = 0;
+        if (constDirect_) arena_->locate(arena_->allocBlock(256), address);
+        log("BF2_DX_FRAMEMEM: constant blocks in per-job memory%s%s", frameMemPoison_ ? " (poison on)" : "",
+            !constDirect_ ? "" : address ? "; BF2_DX_CBDIRECT: the shaders read them in place" : "; BF2_DX_CBDIRECT: the submit thread copies them (this backend has no shared memory)");
+    }
     async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
     // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
     if (!deferred_ && std::getenv("BF2_DX_PARALLELX")) log("BF2_DX_PARALLELX refused: it needs BF2_DX_DEFER=1 or BF2_DX_SPLIT=1");
@@ -750,6 +760,7 @@ Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&o
     elide_ = owner.elide_;
     frameMem_ = owner.frameMem_;   // [CHOSEN, not recovered] BF2_DX_FRAMEMEM with contexts: a context takes an arena from the owner at each open and hands it to its job at the end
     frameMemPoison_ = owner.frameMemPoison_;
+    constDirect_ = owner.constDirect_;
     window_ = owner.window_;
     parameters_ = owner.parameters_;
     zeros_ = owner.zeros_;
@@ -786,12 +797,13 @@ void Device::recycleJob(Job& job)
         job.held.clear();
         if (frameMem_ && job.arena) {
             const size_t bytes = job.arena->capacity();
-            limbo_.push_back({ std::move(job.arena), frameCount(), bytes });   // the owner's frame count, also on a context
+            limbo_.push_back({ std::move(job.arena), frameCount(), bytes, job.gpuTicket });   // the owner's frame count, also on a context
             limboBytes_ += bytes;
             trimLimbo();
         }
     }
     job.pending = false;
+    job.gpuTicket = 0;
     job.expandedDone = false;
     job.recorded.reset();
     job.recordedFrame = 0;
@@ -818,9 +830,10 @@ void Device::trimLimbo()
         e.arena->reset(frameMemPoison_);
         spare_.push_back(std::move(e.arena));
     };
-    while (!limbo_.empty() && limbo_.front().frame + 3 <= frames) release();
+    auto gpuDone = [this] { const uint64_t ticket = limbo_.front().ticket; return !ticket || gpuRef_->ticketDone(ticket); };   // BF2_DX_CBDIRECT: shaders may still read the blocks
+    while (!limbo_.empty() && limbo_.front().frame + 3 <= frames && gpuDone()) release();
     if (activeChildren_.load() == 0)
-        while (limbo_.size() > 1 && limboBytes_ > size_t(256) * 1024 * 1024) release();
+        while (limbo_.size() > 1 && limboBytes_ > size_t(256) * 1024 * 1024 && gpuDone()) release();
 }
 
 
@@ -878,7 +891,7 @@ void Device::beginChildFrame(bool ordered)
     setTarget(depth_, o.depth_.surface);
     if (frameMem_) {   // owner thread: an arena from the owner's spare ones (or a new one) for this recording
         if (!o.spare_.empty()) { arena_ = std::move(o.spare_.front()); o.spare_.pop_front(); }
-        else if (!arena_) arena_.reset(new FrameArena);
+        else if (!arena_) arena_ = newArena();
         ++frameEpoch_;
     }
     list_.reset();
@@ -1035,7 +1048,7 @@ void Device::contextPiece()
     job->arena = std::move(arena_);
     if (frameMem_) {
         if (!arenaStock_.empty()) { arena_ = std::move(arenaStock_.back()); arenaStock_.pop_back(); }
-        else arena_.reset(new FrameArena);
+        else arena_ = newArena();
         ++frameEpoch_;
     }
     // [CHOSEN, not recovered] the slots are KEPT (found 2026-12-23): a terrain patch sends many draws with no setValue/CommitChanges between them, so the first draws after a piece border found no
@@ -1376,7 +1389,9 @@ void Device::submitMain()
             consumerTicks_ += perfNow() - busyStart;
         }
         unsigned presents = 0;
+        const uint64_t ticket = constDirect_ ? gpuRef_->submittedTicket() : 0;
         for (auto& j : batch) {
+            j->gpuTicket = ticket;
             j->list.reset();
             j->expanded.reset();
             j->parts.clear();
@@ -1498,7 +1513,7 @@ void Device::enqueue(bool present, uint32_t interval)
         if (frameMem_) {   // the arena of this chunk goes with the job
             job->arena = std::move(arena_);
             if (!spare_.empty()) { arena_ = std::move(spare_.front()); spare_.pop_front(); }
-            else arena_.reset(new FrameArena);
+            else arena_ = newArena();
             ++frameEpoch_;
         }
         job->items.swap(items_);

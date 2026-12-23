@@ -89,6 +89,8 @@ struct Object {
     Object& operator=(const Object&) = delete;
     const uint64_t id;
 };
+// [CHOSEN, not recovered] BF2_DX_CBDIRECT: ordinary (cached) memory of the process that the GPU can read too, see Device::createHostMemory. `gpu`: the address of its first byte for the GPU.
+struct HostMemory : Object { uint8_t* cpu = nullptr; uint64_t gpu = 0; uint32_t size = 0; };
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
@@ -277,6 +279,9 @@ public:
     void setVertexBuffer(uint32_t stream, const BufferRef& buffer, uint32_t offset, uint32_t stride);
     void setIndexBuffer(const BufferRef& buffer, bool wide, uint32_t offset);
     void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
+    // [CHOSEN, not recovered] BF2_DX_CBDIRECT: the same without a copy into the list. `data` must stay as it is until the list was submitted; with a `gpu` address (0: none, else a multiple of 256
+    // inside a HostMemory) until the GPU is done with it (Device::submittedTicket).
+    void setConstantsAt(Stage stage, uint32_t slot, const void* data, uint64_t gpu, uint32_t size);
     void setTexture(Stage stage, uint32_t slot, const TextureRef& texture);
     void setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler);
     // Compute (see ComputeBindings). The pipeline must come from Device::createComputePipeline. Ends an open pass.
@@ -334,6 +339,13 @@ public:
     // Compute and Storage buffers: false/null where the backend has none (D3D11): the caller must refuse its switch, never go on without.
     virtual bool supportsCompute() const { return false; }
     virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
+
+    // [CHOSEN, not recovered] BF2_DX_CBDIRECT. Memory the draw thread writes like any other and shaders read in place as constant buffers. Null: the backend has none (D3D11), the caller uses
+    // ordinary memory. Any thread. Dropping the last reference is safe at any time; writing over data that a submitted list names is not before ticketDone().
+    virtual std::shared_ptr<HostMemory> createHostMemory(uint32_t size) { (void)size; return nullptr; }
+    // Submit thread, after a submit: stands for everything given to the backend so far. ticketDone (any thread): the GPU has finished all of it. 0 is always done.
+    virtual uint64_t submittedTicket() { return 0; }
+    virtual bool ticketDone(uint64_t ticket) { (void)ticket; return true; }
 
     virtual void submit(const CommandList& list) = 0;
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.

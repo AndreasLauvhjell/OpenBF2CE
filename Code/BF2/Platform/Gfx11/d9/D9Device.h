@@ -55,30 +55,26 @@ struct FrameBlock {
     bool readable() const { return header && header->generation.load(std::memory_order_acquire) == generation; }
 };
 // Bump memory in pages that never move: a pointer stays valid until reset(). Written by the draw thread only; read by the thread that consumes the job.
+// [CHOSEN, not recovered] BF2_DX_CBDIRECT=1: with `gpu` set the pages are memory that shaders read in place (Device::createHostMemory), so a constant block is written once and never copied again.
+// The arena may then be reset only when the GPU is done with the job (LimboEntry::ticket).
 class FrameArena {
 public:
-    FrameArena() : header_(acquireArenaHeader()) {}
+    explicit FrameArena(bf2rhi::Device* gpu = nullptr) : gpu_(gpu), header_(acquireArenaHeader()) {}
     ~FrameArena() { releaseArenaHeader(header_); }
     FrameArena(const FrameArena&) = delete;
     FrameArena& operator=(const FrameArena&) = delete;
     const ArenaHeader* header() const { return header_; }
     uint64_t generation() const { return header_->generation.load(std::memory_order_acquire); }
-    uint8_t* alloc(size_t bytes)
+    uint8_t* alloc(size_t bytes) { return take(bytes, 64); }
+    // A block that a constant buffer slot may point at: the GPU wants multiples of 256.
+    uint8_t* allocBlock(size_t bytes) { return take(bytes, gpu_ ? 256 : 64); }
+    // True when `at` lies in this arena. `gpu`: its address for shaders, 0 when the page is ordinary memory.
+    bool locate(const uint8_t* at, uint64_t& gpu) const
     {
-        const size_t need = (bytes + 63) & ~size_t(63);
-        while (cursor_ < pages_.size()) {
-            Page& p = pages_[cursor_];
-            if (p.size - p.used >= need) { uint8_t* r = p.base + p.used; p.used += need; return r; }
-            ++cursor_;
-        }
-        Page p;
-        p.size = need > kPage ? need : kPage;
-        p.mem.reset(new uint8_t[p.size + 64]);
-        p.base = reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(p.mem.get()) + 63) & ~uintptr_t(63));
-        p.used = need;
-        pages_.push_back(std::move(p));
-        cursor_ = pages_.size() - 1;
-        return pages_.back().base;
+        for (const Page& p : pages_)
+            if (at >= p.base && at < p.base + p.size) { gpu = p.host ? p.host->gpu + static_cast<uint64_t>(at - p.base) : 0; return true; }
+        gpu = 0;
+        return false;
     }
     // All pointers handed out so far become invalid. BF2_DX_FRAMEMEM_POISON=1 fills the memory with 0xDD first, so a late reader shows itself.
     void reset(bool poison)
@@ -90,7 +86,31 @@ public:
     size_t capacity() const { size_t n = 0; for (const Page& p : pages_) n += p.size; return n; }
 private:
     static const size_t kPage = size_t(256) * 1024;
-    struct Page { std::unique_ptr<uint8_t[]> mem; uint8_t* base = nullptr; size_t size = 0, used = 0; };
+    struct Page { std::unique_ptr<uint8_t[]> mem; std::shared_ptr<bf2rhi::HostMemory> host; uint8_t* base = nullptr; size_t size = 0, used = 0; };
+    uint8_t* take(size_t bytes, size_t alignment)   // alignment: a power of two
+    {
+        const size_t need = (bytes + alignment - 1) & ~(alignment - 1);
+        while (cursor_ < pages_.size()) {
+            Page& p = pages_[cursor_];
+            const size_t from = (p.used + alignment - 1) & ~(alignment - 1);
+            if (from <= p.size && p.size - from >= need) { p.used = from + need; return p.base + from; }
+            ++cursor_;
+        }
+        Page p;
+        p.size = need > kPage ? need : kPage;
+        if (gpu_) p.host = gpu_->createHostMemory(static_cast<uint32_t>(p.size));
+        if (p.host) {
+            p.base = p.host->cpu;
+        } else {   // no such memory in this backend: the translation copies the blocks as before
+            p.mem.reset(new uint8_t[p.size + 64]);
+            p.base = reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(p.mem.get()) + 63) & ~uintptr_t(63));
+        }
+        p.used = need;
+        pages_.push_back(std::move(p));
+        cursor_ = pages_.size() - 1;
+        return pages_.back().base;
+    }
+    bf2rhi::Device* gpu_;
     std::vector<Page> pages_;
     size_t cursor_ = 0;
     ArenaHeader* header_;
@@ -380,7 +400,7 @@ class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9>, public
 public:
     // BF2_DX_DRAWRUN, see DrawRunApi.h
     bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) override;
-    unsigned char* runMemory(unsigned bytes) override { return arena_->alloc(bytes); }
+    unsigned char* runMemory(unsigned bytes) override { return arena_->allocBlock(bytes); }
     bool runDraw(const bf2drawrun::Draw& draw) override;
     void runCompare() override;
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
@@ -405,7 +425,7 @@ public:
     uint64_t frameCount() const { return (owner_ ? owner_->frameCount_ : frameCount_).load(std::memory_order_relaxed); }
     // The block the effect just packed at `block` (in this device's arena).
     FrameBlock frameMake(const uint8_t* block, uint32_t bytes) const { FrameBlock b; b.data = block; b.size = bytes; b.epoch = frameEpoch_; b.header = arena_->header(); b.generation = arena_->generation(); return b; }
-    uint8_t* frameAlloc(size_t bytes) { return arena_->alloc(bytes); }
+    uint8_t* frameAlloc(size_t bytes) { return arena_->allocBlock(bytes); }   // constant blocks
     // A block the effect may keep using at the next apply: written in this chunk or the one before.
     bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.readable(); }
     bool frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
@@ -666,6 +686,7 @@ private:
         bf2rhi::Rect scissorValue;
         std::vector<uint8_t> constants[2][bf2rhi::MaxConstantSlots];
         bool constantsSet[2][bf2rhi::MaxConstantSlots] = {};
+        const uint8_t* constBlock[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CBDIRECT: the block a slot points at (null: the constants were copied into the list)
         uint32_t constAt[2][bf2rhi::MaxConstantSlots] = {}, constSize[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CONSTREF: where the last constants of a slot stand in the emit list (an offset: the list memory moves when it grows)
         bf2rhi::TextureRef textures[2][bf2rhi::MaxTextures];
         bool texturesSet[2][bf2rhi::MaxTextures] = {};
@@ -681,6 +702,7 @@ private:
     void emitViewport(const bf2rhi::Viewport& viewport);
     void emitScissor(const bf2rhi::Rect& rect);
     void emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void emitConstantBlock(bf2rhi::Stage stage, uint32_t slot, const uint8_t* block, uint32_t size);   // a block in the arena of the job being translated
     void emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture);
     void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
     struct Job {
@@ -700,6 +722,7 @@ private:
         std::vector<RenderSnap> renderSnaps;       // BF2_DX_PACKSTATE
         std::vector<SamplerSnap> samplerSnaps;
         size_t packetCount = 0;
+        uint64_t gpuTicket = 0;               // BF2_DX_CBDIRECT: the GPU is done with the job when this ticket is (set by the submit thread)
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
         bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
         std::vector<std::unique_ptr<bf2rhi::CommandList>> parts;   // BF2_DX_PARALLELX: lists that follow `expanded`, replayed in order
@@ -729,11 +752,13 @@ private:
     bf2rhi::PassDesc xlPass_;                 // pass of the translated list
     bf2rhi::CommandList* emitList_ = &list_;  // where emit*() writes
     // BF2_DX_PARALLELX: a worker translating a range of draws uses its own emitted state, pass and list (thread-local override).
-    struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; };
+    struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; const FrameArena* arena; };
     static thread_local TranslateScope* scope_;
     Emitted& em() { return scope_ ? *scope_->emitted : emitted_; }
     bf2rhi::CommandList& el() { return scope_ ? *scope_->list : *emitList_; }
     bf2rhi::PassDesc& xp() { return scope_ ? *scope_->pass : xlPass_; }
+    const FrameArena*& xa() { return scope_ ? scope_->arena : xlArena_; }
+    const FrameArena* xlArena_ = nullptr;     // the arena of the job being translated: the memory its packets point at
     uint32_t queriesOpen_ = 0;                // draw thread: Begin issued without End
   public:
     void noteQuery(bool begin) { if (begin) ++queriesOpen_; else if (queriesOpen_) --queriesOpen_; }
@@ -797,11 +822,13 @@ private:
     // job's arena waits two more enqueues in limbo_ before it is reset, because a shader may still hold a block of the previous chunks (the effect re-packs a block older than one chunk).
     bool frameMem_ = false;
     bool frameMemPoison_ = false;
+    bool constDirect_ = false;                // [CHOSEN, not recovered] BF2_DX_CBDIRECT=1 (needs BF2_DX_FRAMEMEM): the lists name the constant blocks where they stand; D3D12 shaders read them there
+    std::unique_ptr<FrameArena> newArena() { return std::unique_ptr<FrameArena>(new FrameArena(constDirect_ ? gpuRef_ : nullptr)); }
     uint64_t frameEpoch_ = 1;
     std::atomic<uint64_t> frameCount_{ 0 };   // owner: ++ at Present
     size_t limboBytes_ = 0;                   // owner: the bytes of the arenas in limbo_ (cap, see trimLimbo)
     std::unique_ptr<FrameArena> arena_;
-    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame; size_t bytes; };
+    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame; size_t bytes; uint64_t ticket; };   // ticket: see Job::gpuTicket
     std::deque<LimboEntry> limbo_;   // arena + the frame count and epoch at its push: released when 3 frames were presented since (or at once past the cap, see trimLimbo)
     std::deque<std::unique_ptr<FrameArena>> spare_;
     std::vector<std::unique_ptr<Job>> stock_;   // context: clean jobs for the pieces of one recording (filled by the owner at open, so the worker never touches free_)

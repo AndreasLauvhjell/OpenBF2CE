@@ -106,6 +106,11 @@ void CommandList::setConstants(Stage stage, uint32_t slot, const void* data, uin
     put(OpConstants, Slot{ static_cast<uint8_t>(stage), slot, -1 }, data, size);
 }
 
+void CommandList::setConstantsAt(Stage stage, uint32_t slot, const void* data, uint64_t gpu, uint32_t size)
+{
+    put(OpConstantsAt, ConstantsAt{ static_cast<uint8_t>(stage), slot, size, gpu, data });
+}
+
 void CommandList::setTexture(Stage stage, uint32_t slot, const TextureRef& texture)
 {
     put(OpTexture, Slot{ static_cast<uint8_t>(stage), slot, keep(texture) });

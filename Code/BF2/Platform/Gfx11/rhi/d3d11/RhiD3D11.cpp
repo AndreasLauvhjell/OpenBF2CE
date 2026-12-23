@@ -140,7 +140,7 @@ public:
 
 private:
     friend struct Replayer;
-    void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size, bool changed);
     bool check(HRESULT hr, const char* what);
     TextureRef wrap(ID3D11Texture2D* texture, const TextureDesc& desc);
     bool createViews(D3D11Texture& texture);
@@ -751,7 +751,11 @@ struct Replayer final : CommandSink {
     }
     void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) override
     {
-        device.setConstants(stage, slot, data, size);
+        device.setConstants(stage, slot, data, size, false);
+    }
+    void constantsAt(Stage stage, uint32_t slot, const void* data, uint64_t, uint32_t size) override
+    {
+        device.setConstants(stage, slot, data, size, true);
     }
     void texture(Stage stage, uint32_t slot, Texture* t) override
     {
@@ -874,7 +878,8 @@ struct Replayer final : CommandSink {
     }
 };
 
-void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size)
+// `changed`: the caller compared the block with the last one already (BF2_DX_CBDIRECT), so no copy is kept here for the next comparison.
+void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size, bool changed)
 {
     if (slot >= MaxConstantSlots || !size) return;
     ID3D11DeviceContext* c = context_.Get();
@@ -917,14 +922,16 @@ void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uin
     static const bool filter = std::getenv("BF2_DX11_NOSTATECACHE") == nullptr;
     std::vector<uint8_t>& last = constantData_[static_cast<int>(stage)][slot];
     bool& bound = constantBound_[static_cast<int>(stage)][slot];
-    if (last.size() == size && std::memcmp(last.data(), data, size) == 0 && filter && !recreated) {
+    if (!changed && last.size() == size && std::memcmp(last.data(), data, size) == 0 && filter && !recreated) {
         // same bytes: the renamed buffer still holds them (DISCARD keeps the last written content)
         if (bound) return;
     } else {
         if (!check(c->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map), "Map constants")) return;
         std::memcpy(map.pData, data, size);
         c->Unmap(cb.Get(), 0);
-        last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        if (changed) last.clear();
+        else last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        if (changed && bound && filter && !recreated) return;   // the renamed buffer is still the bound one
     }
     bound = true;
     if (vertex) c->VSSetConstantBuffers(slot, 1, cb.GetAddressOf());

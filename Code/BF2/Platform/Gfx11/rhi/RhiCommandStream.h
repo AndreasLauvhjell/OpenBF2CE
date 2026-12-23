@@ -10,7 +10,8 @@ namespace stream {
 enum : uint8_t {
     OpBeginPass, OpEndPass, OpViewport, OpScissor, OpClear, OpPipeline, OpStencilReference, OpBlendFactor,
     OpVertexBuffer, OpIndexBuffer, OpConstants, OpTexture, OpSampler, OpDraw, OpDrawIndexed, OpUpdateBuffer,
-    OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch, OpDrawIndexedIndirect, OpDrawIndexedInstanced
+    OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch, OpDrawIndexedIndirect, OpDrawIndexedInstanced,
+    OpConstantsAt
 };
 
 // Objects are stored as indices into CommandList::objects(); -1 is "none".
@@ -26,6 +27,7 @@ struct Bind { int32_t object; };
 struct VertexBuffer { uint32_t stream, offset, stride; int32_t object; };
 struct IndexBuffer { uint32_t wide, offset; int32_t object; };
 struct Slot { uint8_t stage; uint32_t slot; int32_t object; };
+struct ConstantsAt { uint8_t stage; uint32_t slot, size; uint64_t gpu; const void* data; };
 struct Draw { uint32_t count, first; int32_t baseVertex; };
 struct UpdateBuffer { int32_t object; uint32_t offset, discard; };
 struct UpdateTexture { int32_t object; Region region; uint32_t rowPitch, slicePitch; };
@@ -62,6 +64,8 @@ struct CommandSink {
     virtual void vertexBuffer(uint32_t stream, Buffer* buffer, uint32_t offset, uint32_t stride) = 0;
     virtual void indexBuffer(Buffer* buffer, bool wide, uint32_t offset) = 0;
     virtual void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) = 0;
+    // BF2_DX_CBDIRECT: constants that stand outside the list. A sink that has no use for the address takes them like any others.
+    virtual void constantsAt(Stage stage, uint32_t slot, const void* data, uint64_t gpu, uint32_t size) { (void)gpu; constants(stage, slot, data, size); }
     virtual void texture(Stage stage, uint32_t slot, Texture* texture) = 0;
     virtual void sampler(Stage stage, uint32_t slot, Sampler* sampler) = 0;
     virtual void draw(uint32_t vertices, uint32_t firstVertex) = 0;

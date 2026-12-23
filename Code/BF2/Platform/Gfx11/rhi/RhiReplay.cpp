@@ -89,6 +89,12 @@ bool replay(const CommandList& list, CommandSink& sink)
             sink.constants(static_cast<Stage>(a.stage), a.slot, payload, length);
             break;
         }
+        case OpConstantsAt: {
+            ConstantsAt a;
+            read(a);
+            sink.constantsAt(static_cast<Stage>(a.stage), a.slot, a.data, a.gpu, a.size);
+            break;
+        }
         case OpTexture: {
             Slot a;
             read(a);

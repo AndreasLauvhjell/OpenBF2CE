@@ -642,6 +642,7 @@ void Device::resetEmitted()
     em().pipeline = em().stencil = em().blendFactor = em().viewport = em().scissor = false;
     em().pipelineRef.reset();
     for (auto& stage : em().constantsSet) for (bool& b : stage) b = false;
+    for (auto& stage : em().constBlock) for (const uint8_t*& b : stage) b = nullptr;
     resetEmittedTextures();
     for (int s = 0; s < 2; ++s)
         for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().samplersSet[s][i] = false; em().samplers[s][i].reset(); }
@@ -697,6 +698,7 @@ void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data,
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
     if (slot >= bf2rhi::MaxConstantSlots) { el().setConstants(stage, slot, data, size); return; }
+    if (em().constBlock[s][slot]) { em().constBlock[s][slot] = nullptr; em().constantsSet[s][slot] = false; }   // BF2_DX_CBDIRECT: the last constants of the slot are not in the list
     // [CHOSEN, not recovered] BF2_DX_CONSTREF=1|2 (off by default; 2 = also compares with the old copy): the bytes of the constants already stand in the list (setConstants copied them there),
     // so the emitted state remembers where (offset, size) and compares against the list instead of keeping a copy of its own: one copy less per changed block. The memory is valid while
     // the emit list is the same and the emitted state was not reset (resetEmitted does that whenever the list is new or emptied); the bounds check keeps a stale entry from reading outside.
@@ -724,6 +726,22 @@ void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data,
     el().setConstants(stage, slot, data, size);
     last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
     em().constantsSet[s][slot] = true;
+}
+
+// [CHOSEN, not recovered] BF2_DX_CBDIRECT=1 (off by default, needs BF2_DX_FRAMEMEM): the list names the block in the job's arena instead of holding a copy of it. The arena stays with the job until the
+// lists were submitted, and on D3D12, where the shaders read the block there, until the GPU is done with them (Job::gpuTicket).
+void Device::emitConstantBlock(bf2rhi::Stage stage, uint32_t slot, const uint8_t* block, uint32_t size)
+{
+    uint64_t address = 0;
+    if (!constDirect_ || slot >= bf2rhi::MaxConstantSlots || !xa() || !xa()->locate(block, address)) { emitConstants(stage, slot, block, size); return; }
+    const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
+    Emitted& e = em();
+    const uint8_t* const last = e.constBlock[s][slot];
+    if (elide_ && e.constantsSet[s][slot] && last && e.constSize[s][slot] == size && (last == block || !std::memcmp(last, block, size))) return;
+    el().setConstantsAt(stage, slot, block, address, size);
+    e.constBlock[s][slot] = block;
+    e.constSize[s][slot] = size;
+    e.constantsSet[s][slot] = true;
 }
 
 void Device::emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture)
@@ -1601,7 +1619,7 @@ bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], co
     if (shader[0] != static_cast<IUnknown*>(static_cast<IDirect3DVertexShader9*>(k.vs)) || shader[1] != static_cast<IUnknown*>(static_cast<IDirect3DPixelShader9*>(k.ps))) return false;   // not the shaders of the open pass
     // The records name whole blocks in the arena. A packet that carries its constants as a copy (the owner thread while contexts record, frameMemDevice) gets them put there now.
     auto intoArena = [this](const std::vector<uint8_t>& bytes, const uint8_t*& ptr, uint32_t& bytesOut) {
-        uint8_t* const to = arena_->alloc(bytes.size());
+        uint8_t* const to = arena_->allocBlock(bytes.size());
         std::memcpy(to, bytes.data(), bytes.size());
         ptr = to; bytesOut = static_cast<uint32_t>(bytes.size());
     };
@@ -1913,7 +1931,7 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     if (rs[D3DRS_SCISSORTESTENABLE]) emitScissor({ v.scissor.left, v.scissor.top, v.scissor.right, v.scissor.bottom });
 
     if (vs->constantSize) {
-        if (v.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, v.vertexBlock, v.vertexBlockSize);
+        if (v.vertexBlock) emitConstantBlock(bf2rhi::Stage::Vertex, 0, v.vertexBlock, v.vertexBlockSize);
         else emitConstants(bf2rhi::Stage::Vertex, 0, v.vertexData.data(), static_cast<uint32_t>(v.vertexData.size()));
     }
     if (instance) emitConstants(bf2rhi::Stage::Vertex, 3, instance->rows, instance->bytes);   // cbuffer OBF2Inst : register(b3) of the variant
@@ -1921,7 +1939,7 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, v.pixelRegisters.data(), 8 * 16);
         } else if (v.pixelEffectBlock) {
-            if (v.pixelBlock) emitConstants(bf2rhi::Stage::Pixel, 0, v.pixelBlock, v.pixelBlockSize);
+            if (v.pixelBlock) emitConstantBlock(bf2rhi::Stage::Pixel, 0, v.pixelBlock, v.pixelBlockSize);
             else emitConstants(bf2rhi::Stage::Pixel, 0, v.pixelEffect.data(), static_cast<uint32_t>(v.pixelEffect.size()));
         } else {
             emitConstants(bf2rhi::Stage::Pixel, 0, v.pixelRegisters.data(),
@@ -1969,8 +1987,8 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     // [CHOSEN, not recovered] BF2_DX_DRAWRUN: the draws that were recorded as changes to this one. Pipeline, states, samplers, targets, viewport and everything a record does not name stay as they are.
     for (uint32_t d = 0; d < packet.runCount; ++d) {
         const RunDraw& r = packet.run[d];
-        if (r.block[0] && vs->constantSize) emitConstants(bf2rhi::Stage::Vertex, 0, r.block[0], v.vertexBlockSize);
-        if (r.block[1] && linked->constantSize && !linked->usesDeviceRegisters) emitConstants(bf2rhi::Stage::Pixel, 0, r.block[1], v.pixelBlockSize);
+        if (r.block[0] && vs->constantSize) emitConstantBlock(bf2rhi::Stage::Vertex, 0, r.block[0], v.vertexBlockSize);
+        if (r.block[1] && linked->constantSize && !linked->usesDeviceRegisters) emitConstantBlock(bf2rhi::Stage::Pixel, 0, r.block[1], v.pixelBlockSize);
         for (uint32_t t = 0; t < r.textureCount; ++t) {
             static const bf2rhi::TextureRef none;
             const bf2rhi::TextureRef& texture = r.textures[t].ref < packet.runTextures.size() ? packet.runTextures[r.textures[t].ref] : none;
@@ -2207,7 +2225,7 @@ bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, b
         Range& r = ranges[w];
         r.pass = cont;
         r.list.reset(new bf2rhi::CommandList());
-        TranslateScope scope{ &r.emitted, &r.pass, r.list.get() };
+        TranslateScope scope{ &r.emitted, &r.pass, r.list.get(), job.arena.get() };
         scope_ = &scope;
         if (open) r.list->beginPass(r.pass);
         const size_t begin = first + count * w / workers, end = first + count * (w + 1) / workers;
@@ -2236,7 +2254,7 @@ void Device::expandStandalone(Job& job)
 {
     Emitted emitted = Emitted();   // every flag false; expand() resets it again at the start
     bf2rhi::PassDesc pass;
-    TranslateScope scope{ &emitted, &pass, &job.expanded };
+    TranslateScope scope{ &emitted, &pass, &job.expanded, job.arena.get() };
     TranslateScope* const previous = scope_;
     scope_ = &scope;
     try { expand(job, true); } catch (...) { scope_ = previous; throw; }
@@ -2255,6 +2273,7 @@ void Device::expand(Job& job, bool standalone)
     setEmitList(out);
     resetEmitted();
     xp() = bf2rhi::PassDesc();
+    xa() = job.arena.get();
     size_t at = 0;
     auto copyTo = [&](size_t end) {
         if (end > bytes.size()) end = bytes.size();
