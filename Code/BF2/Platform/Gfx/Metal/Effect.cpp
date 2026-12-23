@@ -583,6 +583,7 @@ public:
 #endif
     }
     Live& live() const {
+        if (!contextEffectsOn()) return const_cast<Live&>(ownerLive);   // no effect instances per context: the one test, no calls (what contextLive() answers first)
         if (Live* const own = contextLive()) return *own;
         return const_cast<Live&>(ownerLive);
     }
@@ -795,8 +796,10 @@ public:
     mutable std::timed_mutex useMutex;
     void checkout() const {
 #if defined(BF2_FX_FACADE_D3D11)
-        const_cast<EffectBase*>(this)->ownerWillWrite();
-        if (contextLive()) return;   // own instance in this context: no lock
+        if (contextEffectsOn()) {   // (ownerWillWrite and contextLive answer nothing at once when contexts have no effect instances of their own)
+            const_cast<EffectBase*>(this)->ownerWillWrite();
+            if (contextLive()) return;   // own instance in this context: no lock
+        }
         if (!bf2d9::contextBound() && bf2d9::contextsRecording() && !contextEffectsOn()) {   // Q1 check, not a lock: the draw thread has no effect instance of its own yet
             static std::atomic<int> noted{ 0 };
             if (noted.fetch_add(1) < 8) std::fprintf(stderr, "[ctx] CONFLICT: the draw thread touches effect %p while drawing contexts record; its values and technique are shared\n", static_cast<const void*>(this));
@@ -827,7 +830,8 @@ public:
         bf2fx::Handle found;
         if (const auto* i = info(h)) found = i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
         else found = h ? namedParameter(h) : bf2fx::Handle{};
-        live().lastParameter = found ? found.parameter : UINT32_MAX;
+        Live& l = live();
+        l.lastParameter = found ? found.parameter : UINT32_MAX;
         return found;
     }
     int technique(D3DXHANDLE h) const {
