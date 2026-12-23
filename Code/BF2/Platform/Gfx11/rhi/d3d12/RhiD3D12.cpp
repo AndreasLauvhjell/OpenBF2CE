@@ -2274,10 +2274,12 @@ void D3D12Device::submit(const CommandList& list)
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
         if (sync) {
+            const unsigned long long seq = listSeq_, at = frameNumber_;
+            const unsigned drawsOfList = draws_;
             execute();
             waitIdle();
             const HRESULT r = device_ ? device_->GetDeviceRemovedReason() : S_OK;
-            if (FAILED(r)) std::fprintf(stderr, "[TEMP dx sync] device removed (0x%08lx) by the list just run\n", static_cast<unsigned long>(r));
+            if (FAILED(r)) std::fprintf(stderr, "[TEMP dx sync] device removed (0x%08lx) by the list just run: serial list %llu, frame %llu, %u draws, %zu objects, thread %lu\n", static_cast<unsigned long>(r), seq, at, drawsOfList, list.objects().size(), static_cast<unsigned long>(GetCurrentThreadId()));
         }
     }
 }
