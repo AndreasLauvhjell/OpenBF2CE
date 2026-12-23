@@ -69,6 +69,11 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 	// Soft end at the sides of the picture, and for what is seen from behind (the mirrored ray comes back to the camera).
 	float2 side = saturate((0.5 - abs(at.xy - 0.5)) * float2(10.0, 8.0));
 	float sure = side.x * side.y * saturate(along.z * 4.0 + 1.0) * saturate(1.5 - abs(at.z - found.a) / (0.5 + 0.02 * found.a));
+	// Soft end of the way that the steps can reach. Without it a straight line lay across the water: the bank in front of it, only the waves behind it.
+	const float reach = 0.4 * pow(OBF2_MIRROR_GROW, OBF2_MIRROR_STEPS - 1);
+	sure *= 1.0 - smoothstep(0.30 * reach, 0.95 * reach, high);
+	// Far water has more ripples in one pixel than the normal map shows. Most of them face the sky above a low bank, so the bank becomes weak there (the same slopes as OBF2_WATER_SLOPE_*).
+	sure *= lerp(1.0, OBF2_MIRROR_FAR, saturate(length(view) / 150.0));
 	return lerp(envcol, found.rgb, sure * strength);
 }
 #endif
