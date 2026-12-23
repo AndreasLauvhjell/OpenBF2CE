@@ -73,7 +73,7 @@ void readTable()
     unsigned files = 0, bad = 0;
     // The same names for every map. The expansion has other normal maps under some names of the original game (common_02, common_rock, military_obj_01): an archive with height maps made for
     // its objects brings a table of its own. Not chosen by IRenderer::isExpansionPack: that only says that the present level is a night map.
-    const char* const places[2] = { "objects/heightmaps.csv", "common/heightmaps.csv" };          // the archive with the height maps can be mounted at either
+    const char* const places[3] = { "objects/heightmaps.csv", "common/heightmaps.csv", "objects/heightmaps-vehicles.csv" };          // the archive with the height maps can be mounted at either
     for (const char* const place : places)
     {
         std::string text;
@@ -199,13 +199,20 @@ void GroundLayerParameter::setValue(const void* data, unsigned int count)
     m_params->setValue(entry.params, 0);
 }
 
+struct RoadHeight { dx9rend::EngineTexture* texture; float ratio; int users; };
+const float kLowestRoad = 0.0005f;                              // 4 mm on a road of 8 m. Less than this (only the grain of the asphalt) is never seen, so it costs nothing
+std::mutex g_roadLock;                                          // guards g_road; never held while a texture is loaded or freed
+std::unordered_map<const void*, RoadHeight> g_road;             // picture of a road -> its height map; roads of one kind share both
+
 class SizedLayerParameter final : public dx9rend::ParameterOwner
 {
 public:
-    // Takes over the reference of the caller to `layer`.
-    SizedLayerParameter(dx9rend::ShaderParameter* layer, dx9rend::Effect* effect, const char* semantic)
+    // Takes over the reference of the caller to `layer`. `heightMap` and `height`: for roads, else null.
+    SizedLayerParameter(dx9rend::ShaderParameter* layer, dx9rend::Effect* effect, const char* semantic, const char* heightMap, const char* height)
         : m_layer(layer)
         , m_size(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string(semantic))))
+        , m_map(heightMap ? static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string(heightMap))) : 0)
+        , m_ratio(height ? static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string(height))) : 0)
     {
     }
     int          getRef() const { return m_refCount.load(); }
@@ -214,7 +221,7 @@ public:
     void*        getD3DXParam() const { return m_layer->getD3DXParam(); }
     void         setD3DXParam(void* handle) { m_layer->setD3DXParam(handle); }
     bool         isParameterUsed() const { return m_layer->isParameterUsed(); }
-    void         setValue(const void* data, unsigned int count) { m_layer->setValue(data, count); m_size->setFloat(enhancedSizeCode(data)); }
+    void         setValue(const void* data, unsigned int count);
     void         setBool(unsigned char value) { m_layer->setBool(value); }
     void         setInt(int value) { m_layer->setInt(value); }
     void         setFloat(float value) { m_layer->setFloat(value); }
@@ -222,11 +229,28 @@ public:
     unsigned int getTypeCode() const { return m_layer->getTypeCode(); }
 
 private:
-    ~SizedLayerParameter() { m_layer->release(); m_size->release(); }
+    ~SizedLayerParameter() { m_layer->release(); m_size->release(); if (m_map) m_map->release(); if (m_ratio) m_ratio->release(); }
     std::atomic<int>          m_refCount{1};
     dx9rend::ShaderParameter* m_layer;
     dx9rend::ShaderParameter* m_size;
+    dx9rend::ShaderParameter* m_map;
+    dx9rend::ShaderParameter* m_ratio;
 };
+
+void SizedLayerParameter::setValue(const void* data, unsigned int count)
+{
+    m_layer->setValue(data, count);
+    m_size->setFloat(enhancedSizeCode(data));
+    if (!m_map || !m_ratio) return;
+    RoadHeight entry = { 0, 0.0f, 0 };                          // no height map: the height goes back to 0, so the road stays flat
+    {
+        std::lock_guard<std::mutex> guard(g_roadLock);
+        const std::unordered_map<const void*, RoadHeight>::const_iterator found = g_road.find(data);
+        if (found != g_road.end()) entry = found->second;
+    }
+    if (entry.texture) m_map->setValue(entry.texture, 0);
+    m_ratio->setFloat(entry.ratio);
+}
 
 // The counted handle of the engine round one of the two classes above. With Direct3D 9, or without memory, it gives `handle` back.
 template<class Front, class... Names>
@@ -262,7 +286,41 @@ void enhancedBindHeightMap(RaMaterialParameters& material)
 
 void* enhancedGroundLayerHandle(void* handle, void* effect) { return wrapLayer<GroundLayerParameter>(handle, effect); }
 
-void* enhancedSizedLayerHandle(void* handle, void* effect, const char* semantic) { return wrapLayer<SizedLayerParameter>(handle, effect, semantic); }
+void* enhancedSizedLayerHandle(void* handle, void* effect, const char* semantic) { return wrapLayer<SizedLayerParameter>(handle, effect, semantic, static_cast<const char*>(0), static_cast<const char*>(0)); }
+
+void* enhancedRoadLayerHandle(void* handle, void* effect, const char* size, const char* heightMap, const char* height)
+{
+    return wrapLayer<SizedLayerParameter>(handle, effect, size, heightMap, height);
+}
+
+void enhancedRoadHeightLoad(const void* texture, const std::string& picture)
+{
+    if (!texture) return;
+    {
+        std::lock_guard<std::mutex> guard(g_roadLock);
+        const std::unordered_map<const void*, RoadHeight>::iterator found = g_road.find(texture);
+        if (found != g_road.end()) { ++found->second.users; return; }
+    }
+    float ratio = 0.0f;
+    dx9rend::EngineTexture* const heights = loadHeights(picture, ratio);
+    if (!heights) return;
+    if (ratio < kLowestRoad) { enhancedDropReference(heights); return; }
+    std::lock_guard<std::mutex> guard(g_roadLock);
+    g_road[texture] = { heights, ratio, 1 };                    // roads are loaded by one thread, so nobody else has put it in since the look above
+}
+
+void enhancedRoadHeightRelease(const void* texture)
+{
+    dx9rend::EngineTexture* old = 0;
+    {
+        std::lock_guard<std::mutex> guard(g_roadLock);
+        const std::unordered_map<const void*, RoadHeight>::iterator found = g_road.find(texture);
+        if (found == g_road.end() || --found->second.users > 0) return;
+        old = found->second.texture;
+        g_road.erase(found);
+    }
+    enhancedDropReference(old);
+}
 
 void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
 {

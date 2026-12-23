@@ -102,6 +102,22 @@ float2 OBF2_ParallaxFollow(float2 shift, float2 dx, float2 dy, float2 otherDx, f
 	float2 ab = float2(shift.x * dy.y - shift.y * dy.x, dx.x * shift.y - dx.y * shift.x) / det;
 	return dot(ab, ab) < 4096.0 ? ab.x * otherDx + ab.y * otherDy : float2(0.0, 0.0);      // never more than 64 pixels
 }
+
+// For a surface without tangents in its vertices (roads): the axes come from the picture itself. place = place relative to the camera, right and below = its ddx and ddy, dx and dy = ddx and ddy of uv, ratio = height of the relief / width
+// of the tile. alongU, alongV, up = the axes of the tangent space of the functions above in the world (v goes down in it). full = height of the relief in texture coordinates, 0 = no axes here.
+void OBF2_ParallaxAxes(float3 place, float3 right, float3 below, float2 dx, float2 dy, float ratio, out float3 alongU, out float3 alongV, out float3 up, out float2 full)
+{
+	float3 n = cross(right, below);
+	float area = max(dot(n, n), 1e-24);
+	float3 a = cross(below, n) / area, b = cross(n, right) / area;
+	float3 gradU = a * dx.x + b * dy.x, gradV = a * dx.y + b * dy.y;         // texture coordinates per metre
+	float perU = length(gradU), perV = length(gradV);
+	up = n * (dot(n, place) > 0.0 ? -1.0 : 1.0) / sqrt(area);                 // to the side of the eye
+	alongU = gradU / max(perU, 1e-6);
+	alongV = -gradV / max(perV, 1e-6);
+	float high = min(ratio / max(perU, 1e-6), OBF2_PARALLAX_ROAD_HIGHEST);     // metres. A road that is pulled wide does not get deeper holes
+	full = perU > 1e-6 && perV > 1e-6 ? high * float2(perU, perV) : float2(0.0, 0.0);
+}
 #else
 float4 OBF2GroundHeightParams : OBF2GROUNDHEIGHTPARAMS;
 texture OBF2GroundHeightMap : OBF2GROUNDHEIGHTMAP;

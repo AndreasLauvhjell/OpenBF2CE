@@ -30,6 +30,11 @@ float enhancedSizeCode(const void* engineTexture);
 // used and released in the same way and also sets the size of the picture (enhancedSizeCode). With Direct3D 9 it gives `handle` back.
 void* enhancedSizedLayerHandle(void* handle, void* effect, const char* semantic);
 
+// Roads. As enhancedSizedLayerHandle, and the effect gets the height map of the picture too: `heightMap` = its texture, `height` = the float with its line in the table (0 = none, the road is flat).
+void* enhancedRoadLayerHandle(void* handle, void* effect, const char* size, const char* heightMap, const char* height);
+void enhancedRoadHeightLoad(const void* texture, const std::string& picture);     // level load, once for each picture of each kind of road; `picture` = its file
+void enhancedRoadHeightRelease(const void* texture);                              // before the road gives the picture back, once for each load
+
 // Shared with EnhancedSurface.cpp.
 std::string enhancedBaseName(const std::string& path);                            // small letters, no path, no extension
 bool enhancedReadText(const char* enginePath, std::string& out);                  // a whole file out of the mounted archives

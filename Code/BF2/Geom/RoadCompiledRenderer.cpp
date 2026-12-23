@@ -400,8 +400,8 @@ void RoadCompiledRenderer::bindEffect()
     m_paramTexLayer4      = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER4"));
     m_paramTexLayer2      = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER2"));
     // [CHOSEN, not recovered] openbf2.gfx.enhanced.closeDetail: the two pictures of the road also hand over their size.
-    m_paramTexLayer3 = static_cast<dx9rend::ShaderParameter*>(enhancedSizedLayerHandle(m_paramTexLayer3, m_effect, "OBF2ROADSIZE0"));
-    m_paramTexLayer4 = static_cast<dx9rend::ShaderParameter*>(enhancedSizedLayerHandle(m_paramTexLayer4, m_effect, "OBF2ROADSIZE1"));
+    m_paramTexLayer3 = static_cast<dx9rend::ShaderParameter*>(enhancedRoadLayerHandle(m_paramTexLayer3, m_effect, "OBF2ROADSIZE0", "OBF2ROADHEIGHTMAP0", "OBF2ROADHEIGHT0"));
+    m_paramTexLayer4 = static_cast<dx9rend::ShaderParameter*>(enhancedRoadLayerHandle(m_paramTexLayer4, m_effect, "OBF2ROADSIZE1", "OBF2ROADHEIGHTMAP1", "OBF2ROADHEIGHT1"));
     m_paramScaleY         = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("SCALEY"));
     m_paramSunColor       = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("SUNCOLOR"));
     m_paramGIColor        = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("GICOLOR"));

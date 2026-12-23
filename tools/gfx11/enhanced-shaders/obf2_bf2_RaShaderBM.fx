@@ -25,6 +25,8 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
+#define OBF2_THINGRELIEF (_HASNORMALMAP_ && _HASPERPIXELLIGHTING_ && !_POINTLIGHT_ && !_HASDOT3ALPHATEST_)     // dents, plates and bolts with depth (switch parallax)
+#include "shaders/OpenBF2_Parallax.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #define OBF2_SKYSHINE 1
@@ -351,13 +353,40 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 	vec4 outColor = (vec4)1;
 
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
+	// Depth from a height map (switch parallax, OpenBF2_Parallax.hlsli). Mirrored halves of a vehicle need nothing special: the axes come from the picture as it lies on the screen.
+	float2 obf2RawDx = ddx(input.TexDiffuse.xy), obf2RawDy = ddy(input.TexDiffuse.xy), obf2Lit = float2(1.0, 1.0);
+	float3 obf2Place = float3(dot(OBF2ClipToWorld[0].xyz, input.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, input.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, input.OBF2Clip.xyw));      // from the camera
+	float3 obf2Right = ddx(obf2Place), obf2Below = ddy(obf2Place);
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
+	{
+		float3 alongU, alongV, up;
+		float2 full;
+		OBF2_ParallaxAxes(obf2Place, obf2Right, obf2Below, obf2RawDx, obf2RawDy, OBF2HeightParams.x, alongU, alongV, up, full);
+		[branch] if (full.x > 0.0)
+		{
+			float3 eye = -normalize(obf2Place);
+			input.TexDiffuse.xy += OBF2_ParallaxShift(OBF2HeightMapSampler, input.TexDiffuse.xy, obf2RawDx, obf2RawDy, full, tex2Dlod(OBF2HeightMapSampler, float4(0.5, 0.5, 0.0, 16.0)).a, float3(dot(eye, alongU), dot(eye, alongV), dot(eye, up)));
+	#if OBF2_REALISM
+			float3 sun = -OBF2SunDirection.xyz;
+			obf2Lit.x = OBF2_ParallaxSun(OBF2HeightMapSampler, input.TexDiffuse.xy, obf2RawDx, obf2RawDy, full, float3(dot(sun, alongU), dot(sun, alongV), dot(sun, up)));
+			obf2Lit.y = OBF2_ParallaxSky(OBF2HeightMapSampler, input.TexDiffuse.xy, obf2RawDx, obf2RawDy, full);
+			obf2Relief *= obf2Lit.y;      // the light of the sky, switch realLight
+	#endif
+		}
+	}
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && (_HASNORMALMAP_ || _HASCOLORMAPGLOSS_)
 	{	// not where the alpha is transparency: glass and the marks of a sight stay as they are
 		float2 obf2Dx = ddx(input.TexDiffuse.xy), obf2Dy = ddy(input.TexDiffuse.xy);
 		input.TexDiffuse.xy += OBF2_CloseMove(input.TexDiffuse.xy, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4));      // switch closeDetail. Only where a texel covers more than two pixels, so the finest mip level stays the right one
 	}
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
+	vec4 texDiffuse = tex2Dgrad(DiffuseMapSampler, input.TexDiffuse.xy, obf2RawDx, obf2RawDy);      // the size of the pixel from before the move: no blurred line at the edge of a dent
+#else
 	vec4 texDiffuse = tex2D(DiffuseMapSampler, input.TexDiffuse);
+#endif
 #ifdef	DIFFUSE_CHANNEL
 	return texDiffuse;
 #endif
@@ -365,7 +394,11 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if _HASPERPIXELLIGHTING_
 	vec3 normal = 0;
 	#if _HASNORMALMAP_
+	#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
+		vec4 tanNormal = tex2Dgrad(NormalMapSampler, input.TexDiffuse.xy, obf2RawDx, obf2RawDy);
+	#else
 		vec4 tanNormal = tex2D(NormalMapSampler, input.TexDiffuse);
+	#endif
 		tanNormal.xyz = tanNormal.xyz * 2 - 1;
 		#if _USERENORMALIZEDTEXTURES_
 			tanNormal.xyz = normalize(tanNormal.xyz);
@@ -490,6 +523,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#endif
 	dot3Light *= obf2Free;
 	specular *= obf2Free;
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
+	dirOccShadow *= obf2Lit.x;       // small shadows of the relief
 #endif
 	// killing both spec and dot3 if we are in shadows
 	dot3Light *= dirShadow * dirOccShadow;

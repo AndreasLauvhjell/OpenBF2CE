@@ -55,7 +55,7 @@ The original text belongs to DICE / Electronic Arts. Only our changes are ours. 
 | `obf2_bf2_RaShaderLeaf.fx` | bf2 `RaShaderLeaf.fx` | 250 | 93 | 3 | |
 | `obf2_bf2_RaShaderSM.fx` | bf2 `RaShaderSM.fx` | 452 | 43 | 0 | F5 |
 | `obf2_bf2_RaShaderSTM.fx` | bf2 `RaShaderSTM.fx` | 587 | 104 | 1 | F5 |
-| `obf2_bf2_RoadCompiled.fx` | bf2 `RoadCompiled.fx` | 262 | 32 | 0 | |
+| `obf2_bf2_RoadCompiled.fx` | bf2 `RoadCompiled.fx` | 262 | 32 | 0 | relief from a height map (switch `parallax`, own code) |
 | `obf2_bf2_SkinnedMesh.fx` | bf2 `SkinnedMesh.fx` | 2187 | 30 | 4 | F5 |
 | `obf2_bf2_SkyDome.fx` | bf2 `SkyDome.fx` | 339 | 123 | 14 | F2 |
 | `obf2_bf2_StaticMesh.fx` | bf2 `StaticMesh.fx` | 723 | 18 | 0 | made by `gen-staticmesh.py` |

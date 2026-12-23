@@ -89,6 +89,14 @@ float2 OBF2_CloseRoad(float2 uv, float sizes, float weight, inout float3 grain)
 	obf2Grain = float3(0.0, 0.0, 0.0);
 	return move;
 }
+// The same with the size of the pixel from the caller, for coordinates that jump from pixel to pixel (parallax)
+float2 OBF2_CloseRoadGrad(float2 uv, float2 dx, float2 dy, float sizes, float weight, inout float3 grain)
+{
+	float2 move = OBF2_CloseMove(uv, dx, dy, sizes, 1.0);
+	grain += obf2Grain * weight;
+	obf2Grain = float3(0.0, 0.0, 0.0);
+	return move;
+}
 
 // ... and the factor for the colour. sun = share of the sun 0..1. The side the light comes from is a fixed one: on grains this small nobody can tell.
 float OBF2_CloseRoadTone(float3 grain, float sun)
