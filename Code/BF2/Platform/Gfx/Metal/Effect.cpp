@@ -11,15 +11,13 @@
 #include <thread>
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
+#include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
 #include "../Unsupported.h"
 #else
 #include "../../macOS/HitchTrace.h" // [CHOSEN] BF2_HITCH_TRACE (port addition, measurement)
 #include "../../macOS/Warmup.h"   // [CHOSEN] +warmupLevel progress (port addition)
 #include "../D3DX9Subset.h"
 #include "../Effect/Runtime.h"
-#if defined(BF2_FX_FACADE_D3D11)
-#include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
-#endif
 #if defined(__APPLE__)
 #include "../../Host/ClientHost.h" // [CHOSEN, not recovered] macOS main-thread busy service
 #include "EffectShaders.h"

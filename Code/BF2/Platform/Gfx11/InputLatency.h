@@ -90,7 +90,7 @@ struct Acc {
     double sum = 0, worst = 0; unsigned n = 0;
     void add(const char* what, double ms, long long stamp = 0, int kind = -1)
     {
-        sum += ms; worst = std::max(worst, ms);
+        sum += ms; worst = (std::max)(worst, ms);
         if (kind >= 0) record(stamp, kind, ms);
         if (++n >= 600) {
             std::fprintf(stderr, "[TEMP inputlat] %s: mean %.2f ms, worst %.2f ms over %u frames\n", what, sum / n, worst, n);
