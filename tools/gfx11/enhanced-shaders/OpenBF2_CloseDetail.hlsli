@@ -8,7 +8,7 @@
 //   - the grains tilt the surface a little in the light and change its tone a little
 // The grains lie still on the surface. A size that is smaller than two pixels is not drawn. The mean of the grains is 0, so the brightness stays.
 //
-//   OBF2CloseDetail : per view. x = strength 0..1, 0 = off
+//   OBF2CloseDetail : per view. x = strength 0..1, 0 = off, y = the same for the sky (switch skyDetail, obf2_bf2_SkyDome.fx)
 //   sizes           : size of the texture, a quarter of the width + 4096 * a quarter of the height (OBF2SurfaceRow.w, OBF2GroundHeightParams.w, OBF2RoadSize0/1, pimpedSizeCode in Geom/PimpedHeightMaps.cpp).
 //                     0 = not known, the surface stays as it is
 #ifndef OBF2_CLOSEDETAIL_HLSLI
@@ -28,8 +28,8 @@ float4 obf2GrainCorners(float2 cell)
 	return float4(n >> 8u) * (2.0 / 16777215.0) - 1.0;
 }
 
-// pixel = cells of the largest grain that one pixel covers
-float3 obf2Grains(float2 place, float pixel)
+// pixel = cells of the largest grain that one pixel covers, fall = strength of each size against the one before
+float3 obf2Grains(float2 place, float pixel, float fall)
 {
 	float3 sum = float3(0.0, 0.0, 0.0);
 	float size = 1.0, high = 1.0;
@@ -47,25 +47,31 @@ float3 obf2Grains(float2 place, float pixel)
 		float2 slope = float2(d.x * lerp(across.x, across.y, s.y), d.y * (row.y - row.x));
 		sum += float3(lerp(row.x, row.y, s.y), turn.x * slope.x + turn.y * slope.y, turn.x * slope.y - turn.y * slope.x) * (high * part);
 		size *= 2.0;
-		high *= 0.8;
+		high *= fall;
 		turn = float2(turn.x * 0.7986 - turn.y * 0.6018, turn.x * 0.6018 + turn.y * 0.7986);
 	}
 	return sum;
+}
+
+// Width and height of a texture from the number that the renderer hands over
+float2 obf2SizeOf(float sizes)
+{
+	float high = floor(sizes / 4096.0);
+	return 4.0 * float2(sizes - 4096.0 * high, high);
 }
 
 // How far the texture coordinates move here. uv, dx, dy = coordinates and size of the pixel in them, amount = 0 smooth .. 1 rough: straight lines on a smooth thing stay straight. Fills obf2Grain.
 float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount)
 {
 	float2 move = float2(0.0, 0.0);
-	float high = floor(sizes / 4096.0);
-	float2 size = 4.0 * float2(sizes - 4096.0 * high, high);
+	float2 size = obf2SizeOf(sizes);
 	float texels = max(length(dx * size), length(dy * size));            // that one pixel covers
 	float close = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.x : 0.0;
 	[branch] if (close > 0.0)
 	{
 		float2 at = uv * size - 0.5;
 		float2 f = frac(at);
-		obf2Grain = obf2Grains(uv * size * 0.5, 0.5 * texels) * close;
+		obf2Grain = obf2Grains(uv * size * 0.5, 0.5 * texels, 0.8) * close;
 		float2 steep = f * f * f * (f * (f * 6.0 - 15.0) + 10.0) - f;
 		move = (obf2Grain.yz * (OBF2_CLOSE_WARP * amount) + steep * (OBF2_CLOSE_STEEP * close)) / size;
 	}

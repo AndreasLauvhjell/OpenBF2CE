@@ -85,7 +85,7 @@ struct Values
     IDirect3DBaseTexture9* handDepth = 0;       // borrowed from PimpedDepthEffects.cpp, like the depth
     float street[16] = {};                      // all zero = windows, roads and metal mirror only the sky (OpenBF2_StreetMirror.hlsli)
     IDirect3DBaseTexture9* streetSource = 0;    // borrowed from PimpedDepthEffects.cpp, like the depth
-    float closeDetail[4] = { 0, 0, 0, 0 };      // all zero = near walls are as sharp as their textures (OpenBF2_CloseDetail.hlsli)
+    float closeDetail[4] = { 0, 0, 0, 0 };      // all zero = near walls and the sky are as sharp as their textures (OpenBF2_CloseDetail.hlsli)
     unsigned serial = 1;
     unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
 };
@@ -419,6 +419,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
         else std::memset(v.street, 0, sizeof(v.street));
     }
     v.closeDetail[0] = ::bf2gfx11::pimped::get().closeDetail.load(std::memory_order_relaxed);                                    // OpenBF2_CloseDetail.hlsli
+    v.closeDetail[1] = ::bf2gfx11::pimped::get().skyDetail.load(std::memory_order_relaxed);                                      // obf2_bf2_SkyDome.fx
     pimpedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
     if (::bf2gfx11::pimped::get().waterMirror.load(std::memory_order_relaxed)) v.waterSource = dx9rend::pimpedWaterSource(v.water);      // OpenBF2_WaterMirror.hlsli
     // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)

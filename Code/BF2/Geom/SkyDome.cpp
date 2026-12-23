@@ -15,6 +15,7 @@
 #include "StaticMeshTemplate.h"
 #include "XpLightManager.h"
 #include "PimpedRealLight.h"               // pimpedSunDisc
+#include "PimpedHeightMaps.h"              // pimpedSizedLayerHandle
 #include "../Platform/Gfx11/PimpedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Game/Objects/Visual/LightSource.h"   // skyLightGetDirection - typed (RW-266)
@@ -394,6 +395,10 @@ SkyDome::SkyDome()
     m_paramTexLayer0 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER0"));
     m_paramTexLayer1 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER1"));
     m_paramTexLayer2 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER2"));
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.skyDetail: the pictures of the sky also hand over their size.
+    m_paramTexLayer0 = static_cast<dx9rend::ShaderParameter*>(pimpedSizedLayerHandle(m_paramTexLayer0, m_effect, "OBF2SKYSIZE"));
+    m_paramTexLayer1 = static_cast<dx9rend::ShaderParameter*>(pimpedSizedLayerHandle(m_paramTexLayer1, m_effect, "OBF2CLOUDSIZE0"));
+    m_paramTexLayer2 = static_cast<dx9rend::ShaderParameter*>(pimpedSizedLayerHandle(m_paramTexLayer2, m_effect, "OBF2CLOUDSIZE1"));
     m_paramTexOffset = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXOFFSET"));
     m_paramTexOffset2 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXOFFSET2"));
     m_paramCloudsFadeOutDist =

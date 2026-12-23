@@ -1422,6 +1422,8 @@ float getGfx_streetMirror() { return ::bf2gfx11::pimped::get().streetMirror.load
 void setGfx_streetMirror(float v) { ::bf2gfx11::pimped::get().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_closeDetail() { return ::bf2gfx11::pimped::get().closeDetail.load(); }
 void setGfx_closeDetail(float v) { ::bf2gfx11::pimped::get().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_skyDetail() { return ::bf2gfx11::pimped::get().skyDetail.load(); }
+void setGfx_skyDetail(float v) { ::bf2gfx11::pimped::get().skyDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_handShade() { return ::bf2gfx11::pimped::get().handShade.load(); }
 void setGfx_handShade(float v) { ::bf2gfx11::pimped::get().handShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_localExposure() { return ::bf2gfx11::pimped::get().localExposure.load(); }
@@ -1493,6 +1495,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposureStrength", float, true, getGfx
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.skyShine", float, true, getGfx_skyShine(), setGfx_skyShine, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.streetMirror", float, true, getGfx_streetMirror(), setGfx_streetMirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.closeDetail", float, true, getGfx_closeDetail(), setGfx_closeDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.skyDetail", float, true, getGfx_skyDetail(), setGfx_skyDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.handShade", float, true, getGfx_handShade(), setGfx_handShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glare", bool, true, getGfx_glare(), setGfx_glare, kRendererConsoleTag)

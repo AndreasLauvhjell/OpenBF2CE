@@ -1,6 +1,7 @@
 #line 2 "SkyDome.fx"
 // bf2ce-pimped override of retail 1.50 (bf2) SkyDome.fx (not xpack). 2010+, SM5 only: removes the banding of the smooth sky gradient with a
 // +-0.5/255 dither (mean 0, so brightness and colour stay the retail look). 2020+: a soft halo around the sun. Below that tier / on D3D9 the wrappers return the retail result unchanged.
+// 2020+, switch skyDetail: clouds with fine edges.
 // The sky has no gameplay meaning.
 #include "shaders/datatypes.fx"
 #include "shaders/RaDefines.fx"
@@ -132,6 +133,7 @@ struct VS_OUTPUT {
 	vec4 FadeOut: COLOR0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 OBF2Clip : TEXCOORD4;
+	float OBF2Up : TEXCOORD5;      // height over the horizon, 0..1
 #endif
 };
 
@@ -140,6 +142,7 @@ struct VS_OUTPUTNoClouds {
 	vec2 Tex0	: TEXCOORD0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 OBF2Clip : TEXCOORD4;
+	float OBF2Up : TEXCOORD5;      // height over the horizon, 0..1
 #endif
 };
 
@@ -164,6 +167,7 @@ struct VS_OUTPUTDualClouds {
 	vec4 FadeOut: COLOR0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 OBF2Clip : TEXCOORD4;
+	float OBF2Up : TEXCOORD5;      // height over the horizon, 0..1
 #endif
 };
 
@@ -178,6 +182,7 @@ VS_OUTPUT vsSkyDome(appdata input)
 	Out.FadeOut *= input.Pos.y > 0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Clip = Out.HPos;
+	Out.OBF2Up = normalize(input.Pos.xyz).y;
 #endif
 	return Out;
 }
@@ -190,6 +195,7 @@ VS_OUTPUTNoClouds vsSkyDomeNoClouds(appdataNoClouds input)
 	Out.Tex0 = input.TexCoord;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Clip = Out.HPos;
+	Out.OBF2Up = normalize(input.Pos.xyz).y;
 #endif
 	return Out;
 }
@@ -206,16 +212,72 @@ VS_OUTPUTDualClouds vsSkyDomeDualClouds(appdata input)
 	Out.FadeOut *= input.Pos.y > 0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Clip = Out.HPos;
+	Out.OBF2Up = normalize(input.Pos.xyz).y;
 #endif
 	return Out;
 }
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+// Switch skyDetail (both versions of 2026). One texel of the sky covers 8 pixels on a 4K screen, 40 in a rifle scope: a cloud is a soft stain. Here the place where the picture is read moves by up to a
+// texel, another way in each eddy, large eddies more than small ones. The soft edge of a cloud gets the torn edge of a real one. Clear sky stays clear: moving a plain colour changes nothing.
+#include "shaders/OpenBF2_CloseDetail.hlsli"
+scalar OBF2SkySize : OBF2SKYSIZE;             // sizes of the pictures (pimpedSizeCode in Geom/PimpedHeightMaps.cpp): sky, first and second layer of clouds
+scalar OBF2CloudSize0 : OBF2CLOUDSIZE0;
+scalar OBF2CloudSize1 : OBF2CLOUDSIZE1;
+
+// strength 0..1. much = 0 where a texel is not larger than two pixels. around = this picture goes once round the dome: its right side must meet its left side
+float2 obf2SkyMove(float2 uv, float sizes, float strength, bool around, out float much)
+{
+	float2 size = obf2SizeOf(sizes), move = float2(0.0, 0.0);
+	float texels = max(length(ddx(uv) * size), length(ddy(uv) * size));
+	much = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.y : 0.0;
+	[branch] if (much > 0.0)
+	{
+		float3 eddy = obf2Grains(uv * size * OBF2_SKY_EDDY, texels * OBF2_SKY_EDDY, 0.7);
+		float seam = around ? smoothstep(0.95, 1.0, uv.x) : 0.0;
+		[branch] if (seam > 0.0) eddy = lerp(eddy, obf2Grains(float2(uv.x - 1.0, uv.y) * size * OBF2_SKY_EDDY, texels * OBF2_SKY_EDDY, 0.7), seam);
+		move = eddy.yz * (OBF2_SKY_TEAR * much * strength) / size;
+	}
+	return move;
+}
+
+// Clouds that drift: the eddies drift with them
+float2 obf2CloudPlace(float2 uv, float sizes)
+{
+	float much;
+	return uv + obf2SkyMove(uv, sizes, 1.0, false, much);
+}
+#define OBF2_SKY_UP(i) (i).OBF2Up
+#define OBF2_CLOUD0(uv) obf2CloudPlace(uv, OBF2CloudSize0)
+#define OBF2_CLOUD1(uv) obf2CloudPlace(uv, OBF2CloudSize1)
+
+// Reads four by four texels with a round weight (B-spline), so the squares of the straight filter do not show
+float3 obf2SkyRound(float2 uv, float2 size)
+{
+	float2 at = uv * size - 0.5, f = frac(at), g = 1.0 - f, i = at - f;
+	float2 w0 = g * g * g / 6.0, w3 = f * f * f / 6.0, w1 = 2.0 / 3.0 - f * f * (1.0 - 0.5 * f), w2 = 1.0 - w0 - w1 - w3;
+	float2 left = w0 + w1, right = w2 + w3, a = (i - 0.5 + w1 / left) / size, b = (i + 1.5 + w3 / right) / size;
+	return (tex2Dlod(samplerClamp, float4(a, 0, 0)).rgb * left.x + tex2Dlod(samplerClamp, float4(b.x, a.y, 0, 0)).rgb * right.x) * left.y
+	     + (tex2Dlod(samplerClamp, float4(a.x, b.y, 0, 0)).rgb * left.x + tex2Dlod(samplerClamp, float4(b, 0, 0)).rgb * right.x) * right.y;
+}
+#else
+#define OBF2_SKY_UP(i) 0
+#define OBF2_CLOUD0(uv) (uv)
+#define OBF2_CLOUD1(uv) (uv)
+#endif
+
 // The sky pictures are 2048 x 512 with DXT compression, so on the screen every block of 4 texels is a square of about 10 pixels. 2020+: twelve samples around the pixel
 // smooth those squares away. Only small steps (up to about 4 of 100) are smoothed: the edges of clouds stay, and the average stays. The alpha (cloud mask) is untouched.
-vec4 obf2SkyPicture(vec2 uv)
+// up = height over the horizon. Many skies have painted hills there: they keep nearly straight edges.
+vec4 obf2SkyPicture(vec2 uv, scalar up)
 {
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float much;
+	uv += obf2SkyMove(uv, OBF2SkySize, lerp(0.25, 1.0, smoothstep(0.05, 0.2, up)), true, much);
+#endif
 	vec4 c = tex2D(samplerClamp, uv);
 #if OBF2_TIER >= 2020 && OBF2_SM5
+	[branch] if (much > 0.0) c.rgb = lerp(c.rgb, obf2SkyRound(uv, obf2SizeOf(OBF2SkySize)), much);
 	static const float2 kPlace[12] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1), float2(-2.5, 0), float2(2.5, 0), float2(0, -2.5), float2(0, 2.5),
 	                                   float2(-3, -3), float2(3, -3), float2(-3, 3), float2(3, 3) };
 	float3 sum = c.rgb; float weight = 1.0;
@@ -233,8 +295,8 @@ vec4 obf2SkyPicture(vec2 uv)
 
 vec4 psSkyDome_Retail(VS_OUTPUT indata) : COLOR
 {
-	vec4 sky = obf2SkyPicture(indata.Tex0);
-	vec4 cloud = tex2D(samplerWrap1, indata.Tex1) * indata.FadeOut;
+	vec4 sky = obf2SkyPicture(indata.Tex0, OBF2_SKY_UP(indata));
+	vec4 cloud = tex2D(samplerWrap1, OBF2_CLOUD0(indata.Tex1)) * indata.FadeOut;
 	return vec4(lerp(sky.rgb,cloud.rgb,cloud.a), 1);
 }
 vec4 psSkyDome(VS_OUTPUT indata) : COLOR
@@ -244,10 +306,10 @@ vec4 psSkyDome(VS_OUTPUT indata) : COLOR
 
 vec4 psSkyDomeLit_Retail(VS_OUTPUT indata) : COLOR
 {
-	vec4 sky = obf2SkyPicture(indata.Tex0);
+	vec4 sky = obf2SkyPicture(indata.Tex0, OBF2_SKY_UP(indata));
 	sky.rgb += lightingColor.rgb * (sky.a * lightingBlend);
 
-	vec4 cloud = tex2D(samplerWrap1, indata.Tex1) * indata.FadeOut;
+	vec4 cloud = tex2D(samplerWrap1, OBF2_CLOUD0(indata.Tex1)) * indata.FadeOut;
 	return vec4(lerp(sky.rgb,cloud.rgb,cloud.a), 1);
 }
 vec4 psSkyDomeLit(VS_OUTPUT indata) : COLOR
@@ -262,7 +324,7 @@ vec4 psSkyDomeUnderWater(VS_OUTPUT indata) : COLOR
 
 vec4 psSkyDomeNoClouds_Retail(VS_OUTPUTNoClouds indata) : COLOR
 {
-	return obf2SkyPicture(indata.Tex0);
+	return obf2SkyPicture(indata.Tex0, OBF2_SKY_UP(indata));
 }
 vec4 psSkyDomeNoClouds(VS_OUTPUTNoClouds indata) : COLOR
 {
@@ -271,7 +333,7 @@ vec4 psSkyDomeNoClouds(VS_OUTPUTNoClouds indata) : COLOR
 
 vec4 psSkyDomeNoCloudsLit_Retail(VS_OUTPUTNoClouds indata) : COLOR
 {
-	vec4 sky = obf2SkyPicture(indata.Tex0);
+	vec4 sky = obf2SkyPicture(indata.Tex0, OBF2_SKY_UP(indata));
 	sky.rgb += lightingColor.rgb * (sky.a * lightingBlend);
 	return sky;
 }
@@ -282,9 +344,9 @@ vec4 psSkyDomeNoCloudsLit(VS_OUTPUTNoClouds indata) : COLOR
 
 vec4 psSkyDomeDualClouds_Retail(VS_OUTPUTDualClouds indata) : COLOR
 {
-	vec4 sky = obf2SkyPicture(indata.Tex0);
-	vec4 cloud = tex2D(samplerWrap1, indata.Tex1);
-	vec4 cloud2 = tex2D(samplerWrap2, indata.Tex2);
+	vec4 sky = obf2SkyPicture(indata.Tex0, OBF2_SKY_UP(indata));
+	vec4 cloud = tex2D(samplerWrap1, OBF2_CLOUD0(indata.Tex1));
+	vec4 cloud2 = tex2D(samplerWrap2, OBF2_CLOUD1(indata.Tex2));
 	vec4 tmp = cloud * cloudLerpFactors.x + cloud2 * cloudLerpFactors.y;
 	tmp *=  indata.FadeOut;
 	return lerp(sky, tmp, tmp.a);

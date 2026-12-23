@@ -66,6 +66,8 @@ rem The relief throws small shadows. 0 to 1. Default 0.8.
 openbf2.gfx.pimped.parallaxShadow 0.8
 rem Fine grains on walls, ground and weapons close to the eye. 0 to 1. Default 0.
 openbf2.gfx.pimped.closeDetail 1
+rem Clouds with fine edges. 0 to 1. Default 0.
+openbf2.gfx.pimped.skyDetail 1
 rem The sky shows in roads, metal and windows. 0 to 2. Default 0. 1 = as in nature.
 openbf2.gfx.pimped.skyShine 1
 rem Houses and cars show there too. 0 to 1. Default 0. Needs skyShine.

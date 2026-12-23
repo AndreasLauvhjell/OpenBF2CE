@@ -141,6 +141,8 @@
 #define OBF2_CLOSE_WALL          0.05                                              // ... slope of the grains in the light: walls
 #define OBF2_CLOSE_GROUND        0.06                                              // ... ground
 #define OBF2_CLOSE_THING         0.03                                              // ... vehicles and weapons
+#define OBF2_SKY_EDDY            0.33                                              // clouds with fine edges (switch skyDetail): largest eddy, in parts of 1 / texel
+#define OBF2_SKY_TEAR            0.55                                              // ... how far the picture moves, in texels for a slope of 1
 #define OBF2_SHINE_PALE          0.35                                              // the sky at the horizon: 0 = as blue as the mean of the sky, 1 = grey
 #define OBF2_REAL_OWN_SHADE      0.6                                               // part of the ground before a wall that lies in the shadow of the wall, when it looks away from the sun
 #define OBF2_REAL_GROUND         float3(1.10, 1.00, 0.76)                          // colour of soil and grass for the light that they throw back: less blue. Brightness 1
