@@ -386,6 +386,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		                     float3(0.299, 0.587, 0.114)) * obf2Keep / (2.0 * obf2E);
 		float obf2Flat = saturate(indata.BlendValueAndFade.y * 1.5);               // flat ground only: on a cliff these texture axes mean nothing
 		float obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y;   // ends where a pixel is longer than the step between the two samples (about 12 m)
+	#if OBF2_REALISM
+		if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5) obf2Delta = 0.0;      // the height map gives the depth and its shadows
+	#endif
 		light = max(light + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	#if OBF2_REALISM
 		light = OBF2_RealGround(light, obf2SunPart + accumlights.w * obf2Delta, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight

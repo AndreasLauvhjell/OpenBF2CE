@@ -277,6 +277,9 @@ bool pimpedSceneDepthReady()
     return g_texture != 0;
 }
 
+bool pimpedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::pimped::get().volumetricFog) && geom::pimpedTierRealism() != 0; }
+bool pimpedContactOwnsCorners() { return g_texture && switchedOn(::bf2gfx11::pimped::get().ssao) && geom::pimpedTierRealism() != 0; }
+
 IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4])
 {
     ViewValues view;
@@ -357,7 +360,7 @@ void pimpedDrawContactShadow()
 void pimpedDrawSunHaze()
 {
     static OptionalEffect file;
-    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().sunHaze))
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().sunHaze) || pimpedFogOwnsGlow())
         return;
     Effect* const effect = file.get("shaders/openbf2_sunhaze.fx", "shaders/openbf2_sunhaze");
     ViewValues view;

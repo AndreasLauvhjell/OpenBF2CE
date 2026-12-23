@@ -47,6 +47,7 @@
 #include "../Geom/HeatHazeSources.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"          // dx12-pimped
+#include "PimpedDepthEffects.h"                          // dx12-pimped: pimpedFogOwnsGlow, pimpedContactOwnsCorners
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
 #include "../Menu/HudVehicleInformation.h"
@@ -1867,7 +1868,7 @@ void drawBloom(PostProductionOwner*)
         const float right = -(d.x * c[0] + d.y * c[1] + d.z * c[2]);
         const float up = -(d.x * c[4] + d.y * c[5] + d.z * c[6]);
         const float forward = -(d.x * c[8] + d.y * c[9] + d.z * c[10]);
-        if (forward > 0.1f)
+        if (forward > 0.1f && !pimpedFogOwnsGlow())
         {
             shape[0] = 0.5f + 0.5f * right / forward * p[0];
             shape[1] = 0.5f - 0.5f * up / forward * p[5];
@@ -1911,7 +1912,7 @@ void drawPolish(PostProductionOwner*)
     if (!polishEffect)
         return;
     const float* const viewport = rendererGetRenderView()->getViewport();
-    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], 0.0f, 0.0f };
+    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], pimpedContactOwnsCorners() ? 1.0f : 0.0f, 0.0f };      // z = 1: no local contrast
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();

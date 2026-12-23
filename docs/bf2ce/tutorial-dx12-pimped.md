@@ -10,12 +10,12 @@ What it is: [feature page](dx12-pimped.md). You need your own Battlefield 2 1.50
 
 ## 2. Install a tier
 
-1. Copy the five zips from [content/dx12-pimped](content/dx12-pimped/requirements.md) into your mod folder.
+1. Copy the three zips from [content/dx12-pimped](content/dx12-pimped/requirements.md) into your mod folder.
 2. Open `ClientArchives.con` in that folder.
 3. Write this as the FIRST line. Use the zip of the tier that you want:
 
    ```
-   fileManager.mountArchive openbf2_shaders_2026_overkill_client.zip Shaders
+   fileManager.mountArchive openbf2_shaders_2026_realistic_client.zip Shaders
    ```
 
 4. Mount only one tier zip. To change the tier, change the name in this line and start the game again.

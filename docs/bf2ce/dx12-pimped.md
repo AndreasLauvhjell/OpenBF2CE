@@ -19,12 +19,14 @@ This branch adds changed shaders and some new passes on top of the DX11/DX12 ren
 | Tier | Zip | What it changes |
 | --- | --- | --- |
 | 2005 | `openbf2_shaders_2005_vanilla_client.zip` | nothing, original shaders |
-| 2010 | `openbf2_shaders_2010_vanillaplus_client.zip` | less visible repeating of the ground texture, sun gloss at flat angles on houses |
-| 2015 | `openbf2_shaders_2015_vanillaplusplus_client.zip` | also: sunlight through leaves, and the shaders for more lights (also on smoke, trails and grass), wind in grass and trees, bloom, polish, heat haze and tree shadows |
-| 2020 | `openbf2_shaders_2020_modern_client.zip` | also: relief on the ground, ground texture from the side on steep slopes, stronger bumps and contact shade on houses and vehicles, smoke and dust with a sun side and a shadow side, grass with sun through the blades, a sky without bands, local contrast, and the shaders for shock wave, reflections, contact shadow, soft smoke, depth of field, cloud shadows and warm haze |
-| 2026 | `openbf2_shaders_2026_overkill_client.zip` | the same effects as 2020, stronger; no frame rate goal |
+| 2010 | on hold, no zip | less visible repeating of the ground texture, sun gloss at flat angles on houses |
+| 2015 | on hold, no zip | also: sunlight through leaves, and the shaders for more lights (also on smoke, trails and grass), wind in grass and trees, bloom, polish, heat haze and tree shadows |
+| 2020 | on hold, no zip | also: relief on the ground, ground texture from the side on steep slopes, stronger bumps and contact shade on houses and vehicles, smoke and dust with a sun side and a shadow side, grass with sun through the blades, a sky without bands, local contrast, and the shaders for shock wave, reflections, contact shadow, soft smoke, depth of field, cloud shadows and warm haze |
+| 2026 faithful | `openbf2_shaders_2026_faithful_client.zip` | the effects of 2020, stronger; no frame rate goal. On average as bright as Direct3D 9 |
+| 2026 realistic | `openbf2_shaders_2026_realistic_client.zip` | the main version: the same effects, and light, shade and fog that may differ from the original picture (`realLight`, `volumetricFog`, `parallaxShadow`) |
 
 All strengths stand in one table: `tools/gfx11/enhanced-shaders/OpenBF2_Strength.fxh`. Rule for every value: the average brightness and colour of the scene stay close to the original.
+This rule does not hold for 2026 realistic with `realLight` or `volumetricFog`: there the light follows the real weather of the map. The amount of fog is always that of the map.
 Soldiers get no extra contrast, and the transparency of grass, bushes and smoke is never changed, so that nobody becomes easier or harder to see. The HUD, the menus and the name tags are not touched.
 
 ## Console commands
@@ -51,12 +53,15 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.cloudShade` | 0, 1 | 0 | tier 2020+, not on expansion maps, terrain quality above Low | slow cloud shadows over the land |
 | `openbf2.gfx.pimped.sunHaze` | 0, 1 | 0 | tier 2020+, MSAA off | the fog is a little warmer towards the sun and cooler away from it; the amount of fog does not change |
 | `openbf2.gfx.pimped.volumetricFog` | 0, 1 | 0 | tier 2020+, MSAA off, a map with fog | the fog gets light and shade from the sun: brighter towards the sun, darker where houses, hills and trees stand in the light, soft beams between them. The amount of fog does not change, and a soldier stands out from the background as before (calculated: 5 % less to 2 % more). Water, smoke and decals keep the plain fog |
+| `openbf2.gfx.pimped.realLight` | 0, 1 | 0 | 2026 realistic, not on expansion maps | NOT BUILT YET. Sun and sky get the strength and the colour of the real weather of each map: shade is bluer and darker, a shed is dark inside. Night maps do not change |
+| `openbf2.gfx.pimped.realLightStrength` | 0 to 1 | 1 | `realLight 1` | 0.5 = half of the way from the original light |
 | `openbf2.gfx.pimped.wind` | 0, 1 | 0 | tier 2015+, distant trees 2020+ | gusts move over the grass and the trees, and the shadow of a tree moves with it. Explosions and helicopters near the ground push the plants. All players see nearly the same gusts. With a wind on the map (`openbf2.wind.*`) the plants follow it. A soldier in grass is hidden as before (calculated: at most 1.5 points of 100 less on average, in thin grass) |
 | `openbf2.gfx.pimped.surface` | 0, 1 | 0 | tier 2020+ | the sun highlight of houses and vehicles follows roughness and metal. Without values for them the picture does not change |
 | `openbf2.gfx.pimped.surfaceRoughness` | 0 to 1 | 0 | `surface 1` | one roughness for all materials, for tests: 0.2 = smooth, 1 = rough, 0 = not known, as without the switch |
 | `openbf2.gfx.pimped.surfaceMetal` | 0 to 1 | 0 | `surface 1` | one value for all materials, for tests: 1 = the highlight has the colour of the surface |
 | `openbf2.gfx.pimped.parallax` | 0, 1 | 0 | tier 2020+, height maps, set it before the level loads | NOT BUILT YET. Depth in flat walls and in the ground. A wall needs `<normal map>_h.dds` (height in the alpha channel, white = high, with all mip levels) and a line `name,ratio` in `objects/heightmaps.csv` or `common/heightmaps.csv`; with the expansion the table is `heightmaps-xpack.csv`. Put them in a zip and mount it on `Objects` in `ClientArchives.con`. Without the zip nothing changes |
 | `openbf2.gfx.pimped.parallaxStrength` | 0 to 4 | 1 | `parallax 1` | 1 = the true height in the table |
+| `openbf2.gfx.pimped.parallaxShadow` | 0 to 1 | 0.8 | `parallax 1`, 2026 realistic | NOT BUILT YET. The relief of walls and ground throws small shadows of its own |
 | `openbf2.gfx.pimped.softShadows` | 0, 1 | 0 | tier 2020+ | NOT BUILT YET. The edge of a sun shadow on ground and houses is sharp at the foot of a thing and gets wider with the distance to it, at most 0.3 m |
 | `openbf2.gfx.pimped.softShadowsStrength` | 0 to 2 | 1 | `softShadows 1` | width of the edge |
 | `openbf2.gfx.pimped.waterMirror` | 0, 1 | 0 | tier 2020+, `water 1`, MSAA off | NOT BUILT YET. Calm water mirrors what stands on its banks and is in the picture |

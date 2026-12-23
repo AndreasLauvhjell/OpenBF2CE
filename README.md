@@ -5,7 +5,7 @@
 ## BF2CE feature: shader tiers for the DX11/DX12 renderer
 
 This branch adds changed shaders and a few new passes to the DX11/DX12 renderer of the client.
-You choose one of five tiers (2005, 2010, 2015, 2020, 2026) by mounting one zip in your own mod; 2005 is the original look.
+You choose one of three versions by mounting one zip in your own mod: 2005 (the original look), 2026 faithful (as bright as the original) and 2026 realistic (light and fog may differ). Tiers 2010, 2015 and 2020 are on hold: the sources hold them, there is no zip.
 New effects such as more lights, contact shadow, bloom and soft smoke are console switches, `openbf2.gfx.pimped.*`, and are off by default.
 Direct3D 9 keeps its original picture. Requires: the DX11/DX12 renderer branch `wip/cedar`.
 The branch also holds the code of `theoretical/ce/feature/real-water` (wind, waves, water shader); all of it is off by default, see [real water](docs/bf2ce/real-water.md).

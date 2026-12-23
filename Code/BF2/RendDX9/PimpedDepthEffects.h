@@ -23,6 +23,11 @@ void pimpedSceneDepthBeginFrame();
 void pimpedSceneDepthRelease();
 /// True when the scene of this frame has a readable depth.
 bool pimpedSceneDepthReady();
+/// "2026 realistic" only: two effects must not count the same light twice. True while the volumetric fog draws the glow round the sun: the warm haze, the sun
+/// rays of the bloom and the halo in the sky then stay away.
+bool pimpedFogOwnsGlow();
+/// ... true while the contact shadow darkens the corners: the extra contrast of the baked sky light and the local contrast then stay away.
+bool pimpedContactOwnsCorners();
 /// The readable depth of the scene for shaders that draw INTO the scene, 0 when there is none for the current view. No reference is counted.
 /// params: projection m22, m32 (view z = m32 / (depth - m22)), width, height.
 IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4]);

@@ -48,6 +48,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
 #include "shaders/OpenBF2_RealLight.hlsli"
+float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/PimpedTextures.cpp)
 #endif
 #endif
 #include "shaders/RaShaderSTMCommon.fx"
@@ -437,7 +438,7 @@ getLightmap(VS_OUT indata)
 		// Contact shade: more contrast in the baked sky light (blue channel; darker under roofs and in corners, a little lighter in the open). Sun (g) and lamps (r) stay.
 		vec3 obf2Lm = tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
 	#if OBF2_REALISM
-		if (OBF2RealLight[0].w <= 0.0)          // OBF2_RealWall reads the light map as it is
+		if (OBF2RealLight[0].w <= 0.0 && OBF2SwitchState.x < 0.5)      // OBF2_RealWall reads the light map as it is, and the contact shadow draws the corners itself
 	#endif
 		obf2Lm.b *= 1.0 + OBF2_WALL_SKY_DEPTH * (obf2Lm.b - OBF2_WALL_SKY_CENTRE);
 		return obf2Lm;
@@ -636,6 +637,9 @@ psStaticMesh(VS_OUT indata) : COLOR
 		
 		// directional light + lightmap etc	
 		vec3 lightmap = getLightmap(indata);
+#if OBF2_REALISM && OBF2_SM5
+		scalar obf2Baked = lightmap.g;
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
 #endif
@@ -646,12 +650,21 @@ psStaticMesh(VS_OUT indata) : COLOR
 #endif
 		
 		#if _SHADOW_
+#if OBF2_REALISM && OBF2_SM5
+			{	// The light map and the moving shadow map both hold the shadow of a house: the darker one counts, not the product of the two.
+				scalar obf2Moving;
+				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.pimped.softShadows
+				else obf2Moving = getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
+				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
+			}
+#else
 #if OBF2_TIER >= 2020 && OBF2_SM5
 			if (OBF2SoftShadowParams.x > 0.0)   // openbf2.gfx.pimped.softShadows
 				lightmap.g *= OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
 			else
 #endif
 			lightmap.g *= getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3);
+#endif
 		#endif
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -669,7 +682,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
 	#endif
 		scalar obf2Slope = length(compNormals.xy);
-		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
+		scalar obf2Bumps = 1.0;
+	#if OBF2_PARALLAX && OBF2_REALISM
+		if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) obf2Bumps = 0.0;      // the height map gives the depth: no stronger bumps and no dark slopes on top
+	#endif
+		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);
 #else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, compNormals.rgb, normLightVec, indata);
@@ -695,7 +712,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		// Cavity: slopes a little darker, flat parts a little lighter, around the average slope of the stock normal maps (0.04). This is NOT contact occlusion between
 		// objects (that needs the depth of the scene).
-		FinalColor.rgb *= 1.0 - clamp(OBF2_WALL_CAVITY * obf2Close * (obf2Slope - 0.04), -0.04, 0.12);
+		FinalColor.rgb *= 1.0 - clamp(OBF2_WALL_CAVITY * obf2Bumps * obf2Close * (obf2Slope - 0.04), -0.04, 0.12);
 #endif
 		
 		#if _USESPECULAR_
@@ -722,17 +739,29 @@ psStaticMesh(VS_OUT indata) : COLOR
 		#endif
 		
 		vec3 lightmap = getLightmap(indata);
+#if OBF2_REALISM && OBF2_SM5
+		scalar obf2Baked = lightmap.g;
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
 #endif
 	
 		#if _SHADOW_
+#if OBF2_REALISM && OBF2_SM5
+			{	// The light map and the moving shadow map both hold the shadow of a house: the darker one counts, not the product of the two.
+				scalar obf2Moving;
+				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.pimped.softShadows
+				else obf2Moving = getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
+				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
+			}
+#else
 #if OBF2_TIER >= 2020 && OBF2_SM5
 			if (OBF2SoftShadowParams.x > 0.0)   // openbf2.gfx.pimped.softShadows
 				lightmap.g *= OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
 			else
 #endif
 			lightmap.g *= getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3);		
+#endif
 		#endif
 
 		vec3 diffuse = getDiffuseVertexLighting(lightmap, indata);

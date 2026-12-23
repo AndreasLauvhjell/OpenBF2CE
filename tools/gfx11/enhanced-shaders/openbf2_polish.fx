@@ -11,7 +11,7 @@
 // Strengths: OpenBF2_Strength.fxh.
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
-float4 PolishParams : POLISHPARAMS;   // x = 1/width, y = 1/height
+float4 PolishParams : POLISHPARAMS;   // x = 1/width, y = 1/height, z = 1: the contact shadow draws the corners, so no local contrast on top (2026 realistic)
 texture SceneCopy : TEXLAYER0;
 sampler SceneCopySampler = sampler_state
 {
@@ -99,6 +99,9 @@ float4 polishPS(VS_OUT i) : COLOR
 	col = max(obf2SmoothEdge(i.Tex, px, c) + (col - c), 0.0);                 // the sharpening is added to the smooth picture
 	{
 		float own = max(dot(c, float3(0.299, 0.587, 0.114)), 0.02);
+#if OBF2_REALISM
+		[branch] if (PolishParams.z < 0.5)
+#endif
 		col *= 1.0 + obf2Clarity(i.Tex, px, c) / own;                     // scales the colour, so hue and saturation stay
 	}
 #endif
