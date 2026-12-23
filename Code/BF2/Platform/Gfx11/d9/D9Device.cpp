@@ -425,6 +425,62 @@ void holdAll(State& s, bool hold)
     one(static_cast<Held*>(s.pixelShader));
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXOPENFAST=1 (off by default): a context open takes over the owner's state with less work on the owner thread. Same result as the plain copy:
+// (1) objects that the context and the owner both have bound in the same slot are neither held nor dropped (net zero); (2) the three maps are copied only when they differ;
+// (3) the stamps are stored only when the value changes (the shared cache lines are not dirtied again by every open of one set).
+bool openFast()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXOPENFAST"); return e && e[0] == '1'; }();
+    return on;
+}
+
+// Moves the holds of the context's state `from` to the owner's state `to` slot by slot: the new object is held before the old one is dropped. The pointers themselves are copied afterwards by the caller.
+void holdMove(const State& from, const State& to)
+{
+    auto swap1 = [](Held* oldOne, Held* newOne) {
+        if (oldOne == newOne) return;
+        if (newOne) newOne->hold();
+        if (oldOne) oldOne->drop();
+    };
+    for (size_t i = 0; i < kStages; ++i)
+        if (from.textures[i] != to.textures[i]) swap1(heldOfTexture(from.textures[i]), heldOfTexture(to.textures[i]));
+    for (size_t i = 0; i < kStreams; ++i) swap1(static_cast<Held*>(from.streams[i]), static_cast<Held*>(to.streams[i]));
+    swap1(static_cast<Held*>(from.indices), static_cast<Held*>(to.indices));
+    swap1(static_cast<Held*>(from.declaration), static_cast<Held*>(to.declaration));
+    swap1(static_cast<Held*>(from.vertexShader), static_cast<Held*>(to.vertexShader));
+    swap1(static_cast<Held*>(from.pixelShader), static_cast<Held*>(to.pixelShader));
+}
+
+template <class Map>
+bool sameMap(const Map& a, const Map& b)
+{
+    if (a.size() != b.size()) return false;
+    auto i = a.begin();
+    auto j = b.begin();
+    for (; i != a.end(); ++i, ++j)
+        if (i->first != j->first || std::memcmp(&i->second, &j->second, sizeof i->second) != 0) return false;
+    return true;
+}
+
+// state = owner, but a map that is equal is kept. The owner's maps are swapped out for the copy and back after it (owner thread, owner lock held: nothing else reads them).
+void copyStateFast(State& state, State& owner)
+{
+    std::map<DWORD, D3DMATRIX> ownT; std::map<DWORD, D3DLIGHT9> ownL; std::map<DWORD, BOOL> ownE;
+    std::map<DWORD, D3DMATRIX> keepT; std::map<DWORD, D3DLIGHT9> keepL; std::map<DWORD, BOOL> keepE;
+    const bool sameT = sameMap(state.transforms, owner.transforms);
+    const bool sameL = sameMap(state.lights, owner.lights);
+    const bool sameE = sameMap(state.lightEnabled, owner.lightEnabled);
+    if (sameT) keepT.swap(state.transforms);
+    if (sameL) keepL.swap(state.lights);
+    if (sameE) keepE.swap(state.lightEnabled);
+    ownT.swap(owner.transforms); ownL.swap(owner.lights); ownE.swap(owner.lightEnabled);   // the copy below sees empty maps
+    state = owner;
+    ownT.swap(owner.transforms); ownL.swap(owner.lights); ownE.swap(owner.lightEnabled);
+    if (sameT) state.transforms.swap(keepT); else state.transforms = owner.transforms;
+    if (sameL) state.lights.swap(keepL); else state.lights = owner.lights;
+    if (sameE) state.lightEnabled.swap(keepE); else state.lightEnabled = owner.lightEnabled;
+}
+
 } // namespace
 
 // ------------------------------------------------------------------------------------------------ device
@@ -753,10 +809,15 @@ void Device::beginChildFrame(bool ordered)
     constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
     locals_.clear();            // the effect instances of the last recording end with it
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
-    holdAll(state, false);
-    state = o.state;
+    if (openFast()) {
+        holdMove(state, o.state);
+        copyStateFast(state, o.state);
+    } else {
+        holdAll(state, false);
+        state = o.state;
+        holdAll(state, true);
+    }
     stateReplaced();
-    holdAll(state, true);
     for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
     setTarget(depth_, o.depth_.surface);
     if (frameMem_) {   // owner thread: an arena from the owner's spare ones (or a new one) for this recording
@@ -809,9 +870,11 @@ void Device::beginChildFrame(bool ordered)
     g_recordingContexts.fetch_add(1, std::memory_order_acq_rel);
     {   // what the owner had bound when the context opened is bound in the context too
         const uint64_t gen = g_openGeneration.load(std::memory_order_acquire);
-        for (IDirect3DBaseTexture9* t : state.textures) if (BaseTexture* b = fromInterface(t)) if (b->image) b->image->ctxStamp.v.store(gen, std::memory_order_release);
-        for (VertexBuffer* v : state.streams) if (v) v->data.ctxStamp.v.store(gen, std::memory_order_release);
-        if (state.indices) state.indices->data.ctxStamp.v.store(gen, std::memory_order_release);
+        const bool fast = openFast();   // stores only when the value changes
+        auto stamp = [gen, fast](std::atomic<uint64_t>& v) { if (fast && v.load(std::memory_order_acquire) == gen) return; v.store(gen, std::memory_order_release); };
+        for (IDirect3DBaseTexture9* t : state.textures) if (BaseTexture* b = fromInterface(t)) if (b->image) stamp(b->image->ctxStamp.v);
+        for (VertexBuffer* v : state.streams) if (v) stamp(v->data.ctxStamp.v);
+        if (state.indices) stamp(state.indices->data.ctxStamp.v);
     }
     o.ordered_ = ordered;
     placeFrame_ = o.presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame this place belongs to (the owner thread opens it)
