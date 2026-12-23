@@ -18,6 +18,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
+#include "../../RendDX9/Texture.h"                // textureAddRef / textureReleaseRef (BF2_DX_CTXHUDLATE)
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
 #include "../../Core/PerfCache.h"
@@ -459,7 +460,7 @@ void QuadDrawer::initialize()
     for (int i = 0; i < 14; ++i)
         m_params[i] = m_effect
             ? ::dice::hfe::dx9rend::effectGetShaderParameter(
-                  static_cast<::dice::hfe::dx9rend::Effect*>(m_effect), std::string(kParamNames[i]))
+                  static_cast< ::dice::hfe::dx9rend::Effect*>(m_effect), std::string(kParamNames[i]))
             : 0;
 
     const int savedPool = ::dice::hfe::dx9rend::bufferManagerSwapPool(0);   // default
@@ -516,13 +517,13 @@ void QuadDrawer::dtor()
     {
         if (m_params[i])
         {
-            static_cast<::dice::hfe::dx9rend::ShaderParameter*>(m_params[i])->release();
+            static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(m_params[i])->release();
         }
     }
     if (m_effect)
     {
         ::dice::hfe::dx9rend::effectRelease(
-            static_cast<::dice::hfe::dx9rend::Effect*>(m_effect));
+            static_cast< ::dice::hfe::dx9rend::Effect*>(m_effect));
     }
     if (m_contextVertexBuffer)
         ::dice::hfe::dx9rend::vertexBufferRelease(m_contextVertexBuffer);
@@ -1480,8 +1481,8 @@ void QuadDrawer::flushDeferred()
     frame.vertices.insert(frame.vertices.end(), &m_vertices[0], &m_vertices[0] + count);
     if (hudHold())
     {
-        if (batch.texture) ::dice::hfe::dx9rend::textureAddRef(static_cast<::dice::hfe::dx9rend::EngineTexture*>(batch.texture));
-        if (batch.texture2) ::dice::hfe::dx9rend::textureAddRef(static_cast<::dice::hfe::dx9rend::EngineTexture*>(batch.texture2));
+        if (batch.texture) ::dice::hfe::dx9rend::textureAddRef(static_cast< ::dice::hfe::dx9rend::EngineTexture*>(batch.texture));
+        if (batch.texture2) ::dice::hfe::dx9rend::textureAddRef(static_cast< ::dice::hfe::dx9rend::EngineTexture*>(batch.texture2));
     }
     frame.batches.push_back(batch);
 }
@@ -1589,7 +1590,7 @@ void quadDrawerReleaseHeld()
     }
     for (void* p : take)
     {
-        ::dice::hfe::dx9rend::EngineTexture* tex = static_cast<::dice::hfe::dx9rend::EngineTexture*>(p);
+        ::dice::hfe::dx9rend::EngineTexture* tex = static_cast< ::dice::hfe::dx9rend::EngineTexture*>(p);
         ::dice::hfe::dx9rend::textureReleaseRef(tex);
     }
 }

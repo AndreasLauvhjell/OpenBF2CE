@@ -63,10 +63,6 @@ private:
     // (the arms of PE 0x10021A10 / 0x10021620 below stay as they are). =2: after the fast write the value is read back, the normal call is made too and both read-backs are compared.
     bool fastSet(void* fxPointer, const void* data, unsigned int count);
     void fastCheck(void* fxPointer, const void* data, unsigned int count, unsigned int floats, bool scalarCall);
-    bf2fastparams::Api* m_fast = 0;
-    void*         m_fastToken = 0;
-    void*         m_fastFx = 0;      // the effect the token was made for (a reloaded effect binds again)
-    bool          m_noFast = false;  // =2: the normal call of the check
     int           m_refCount;     // +0x04
     void*         m_effect;       // +0x08
     void*         m_handle;       // +0x0C
@@ -80,6 +76,11 @@ private:
     unsigned char m_sparseArray;  // +0x44
     unsigned char m_pad45[3];
     unsigned int  m_arrayStart;   // +0x48
+    // BF2_DX_TERRFAST members come after the retail layout above
+    bf2fastparams::Api* m_fast = 0;
+    void*         m_fastToken = 0;
+    void*         m_fastFx = 0;      // the effect the token was made for (a reloaded effect binds again)
+    bool          m_noFast = false;  // =2: the normal call of the check
 };
 
 // Effect.cpp - the owning effect's compiled ID3DXEffect, or null before bind.
