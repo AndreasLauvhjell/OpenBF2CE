@@ -54,9 +54,11 @@ float3 obf2BounceLight(float3 at, float3 n)
 {
 	float4 sky = float4(0.0, 0.0, 0.0, 0.0), back = obf2BounceAt(1.0, at);
 	float2 turn = float2(0.0, 0.0);
-	[branch] if (obf2SkyKnown < 0.0) sky = obf2BounceAt(0.0, at);                                // a new light map has the sky, and the brightness of the light that comes back:
-	[branch] if (obf2BackKnown < 0.0) turn = obf2BounceAt(2.0, at).xy;                           // then these reads would be thrown away below
-	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
+	[branch] if (abs(obf2SkyKnown) > 0.002) sky = obf2BounceAt(0.0, at);                         // a new light map knows how much sky is seen, but not where in the sky. 0 = no sky: nothing to read
+	[branch] if (obf2BackKnown < 0.0) turn = obf2BounceAt(2.0, at).xy;                           // a new light map has the brightness of the light that comes back: this would be thrown away below
+	sky.rgb = sky.rgb * 2.0 - 1.0;
+	obf2SkyWay = obf2SkyThere(sky.rgb, n);
+	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb, n), 0.0);
 	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb;
 	if (obf2BackKnown >= 0.0)                                                                    // a new light map has the brightness: only the colour is taken from here
 	{
@@ -65,7 +67,7 @@ float3 obf2BounceLight(float3 at, float3 n)
 	}
 	else light *= max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
 	if (obf2SkyKnown >= 0.0) seen = obf2SkyKnown;                                                // a new light map knows it better: no leaks through walls
-	seen *= 1.0 - 0.5 * OBF2RealLight[2].w;                                                      // skyDirection, see OBF2_RealLight
+	seen *= obf2SkyWay;
 	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
 	return max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside());
 }

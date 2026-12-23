@@ -14,7 +14,7 @@
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
 // Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
-constexpr int kRealSurfaceFloats = 24;      // OBF2RealLight in OpenBF2_RealLight.hlsli
+constexpr int kRealSurfaceFloats = 28;      // OBF2RealLight in OpenBF2_RealLight.hlsli
 bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats]);
 // Name of the folder of the level that is loaded, in small letters. Any thread that may read settings.
 std::string enhancedLevelName();

@@ -11,19 +11,21 @@
 //   [1] rgb = sky, on open flat ground                w = height of the sun (sine)
 //   [2] x   = what the baked light maps of this level hold in blue where no sky is seen (objects), see [5]
 //       y   = contrast / 2.2 (realLightContrast)      z = part of the sunlight that the ground throws back
-//       w   = part of the light of the sky that comes from close to the sun (skyDirection, 0 = off)
+//       w   free
 //   [3] rgb = sky for a face that looks to the side   w = 1 when skyDirection is on
 //   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)      y, z see OpenBF2_Crown.hlsli      w = strength of skyShine
 //   [5] x   = blue of the light maps on an open roof      y, z = blue on the ground where no sky is seen, and in the open      w free
+//   [6] xyz = direction to the sun                     w = how clear the sky is (skyDirection, 0 = off or clouds), see obf2SkyThere
 #ifndef OBF2_REALLIGHT_HLSLI
 #define OBF2_REALLIGHT_HLSLI
 
-float4 OBF2RealLight[6];
+float4 OBF2RealLight[7];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
 static float obf2BakedWall = 0.0;                           // 1 = `seen` of OBF2_RealWall comes from a light map: then it holds the light of the file of the level in its place
 static float obf2SkyKnown = -1.0;                           // light of the sky on this wall, 1 = open level ground, from a new light map (OpenBF2_ObjectLight.hlsli). Below 0 = not known
 static float obf2BackKnown = -1.0;                          // ... and brightness of the light that comes back from ground and walls
+static float obf2SkyWay = 1.0;                              // brightness of the part of the sky that is seen here (obf2SkyThere)
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 static float3 obf2Shine = float3(0.0, 0.0, 0.0);            // sky that shows in the surface at a flat angle (OpenBF2_SkyShine.hlsli) ...
@@ -55,6 +57,19 @@ float obf2BakedOpenWall(float blue) { return obf2BakedOpen(blue, OBF2RealLight[2
 
 float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
+// How bright a clear sky is where this surface sees it, 1 = the light on open level ground. A clear sky is bright low down and round the sun, and dark high up on the other side (CIE standard sky 12 and
+// 13, ISO 15469). So a wall under arches, that sees only the low sky, gets more light than its share of the sky says, and a wall that looks away from the sun a little less. way = mean direction of the sky
+// that is seen here (the file of the level), n = normal. The numbers are a fit to 9000 traced places in Mashtuur City with 8 suns. With it, shaded walls there are 0.03 stops off the traced light
+// in place of 0.11, and have its colour: without it they had too little blue light of the sky and were brown (2026-12-23).
+float obf2SkyThere(float3 way, float3 n)
+{
+	float3 to = way + 0.35 * n;
+	to *= rsqrt(max(dot(to, to), 1e-6));
+	float low = 1.0 - saturate(to.y);
+	float2 bright = 20.0 * exp(1.7 * (float2(dot(to, OBF2RealLight[6].xyz), OBF2RealLight[6].y) - 1.0)) + 1.0;       // here, and over open level ground
+	return lerp(1.0, (bright.x + 12.5 * pow(max(low, 1e-4), 1.64)) / bright.y, OBF2RealLight[6].w);
+}
+
 // Light to picture: contrast of film, with a soft toe below 0.1 (there the power would run into black). For brightness only.
 float3 obf2FilmTone(float3 light)
 {
@@ -85,20 +100,16 @@ float obf2BumpGain(float stock, float light, float flatLight)
 // stock = the light of the original game here. sun = N.L times all shadows. sky = how much of the sky is seen, 1 = open ground. Lamps are added after this.
 float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 {
-	// skyDirection: what hides the sun hides half of the bright sky round it too. On open flat ground (sun = height of the sun, sky = 1) the sum stays the same.
-	// obf2Around has its part of this in OBF2_BounceMap.
-	const float ring = 0.5 * OBF2RealLight[2].w;
-	float3 skyLight = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, obf2Upright * OBF2RealLight[3].w) * max(sky, 0.0) * (1.0 - ring);
-	float3 nearSun = OBF2RealLight[1].rgb * ring * min(max(sun, 0.0) / max(OBF2RealLight[1].w, 1e-3), 2.0);
+	float3 skyLight = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, obf2Upright * OBF2RealLight[3].w) * (max(sky, 0.0) * obf2SkyWay);
 	float3 around = lerp(skyLight, obf2Around.rgb, obf2Around.w) + obf2GroundLight;
-	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + nearSun + around * obf2Relief;
+	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + around * obf2Relief;
 #ifdef OBF2_GREY
 	obf2LightHere = light;
 #endif
 	float3 shown = obf2Lum(open) * obf2Film(light);
 	if (obf2FlatSun >= 0.0)
 	{
-		float flatLight = obf2Lum(OBF2RealLight[0].rgb) * obf2FlatSun + obf2Lum(OBF2RealLight[1].rgb) * ring * min(obf2FlatSun / max(OBF2RealLight[1].w, 1e-3), 2.0) + obf2Lum(around);
+		float flatLight = obf2Lum(OBF2RealLight[0].rgb) * obf2FlatSun + obf2Lum(around);
 		shown *= obf2BumpGain(obf2Lum(stock), obf2Lum(light), flatLight);
 	}
 #ifdef OBF2_SKYSHINE
@@ -171,7 +182,7 @@ float3 OBF2_RealWall(float3 stock, float sun, float seen, float3 n, float3 open,
 	// With a new light map (obf2BackKnown) the file gives only the colour, and nothing has to be held.
 	[branch] if (obf2BakedWall * obf2Around.w > 0.0 && obf2BackKnown < 0.0)
 	{
-		float known = obf2Lum(OBF2RealLight[1].rgb) * sky * (1.0 - 0.5 * OBF2RealLight[2].w) + obf2Lum(obf2GroundLight), file = max(obf2Lum(obf2Around.rgb), 1e-4);
+		float known = obf2Lum(OBF2RealLight[1].rgb) * sky * obf2SkyWay + obf2Lum(obf2GroundLight), file = max(obf2Lum(obf2Around.rgb), 1e-4);
 		obf2Around.rgb *= clamp(file, known / OBF2_REAL_FILE_HOLD, known * OBF2_REAL_FILE_HOLD) / file;
 	}
 	obf2GroundLight *= 1.0 - obf2Around.w;

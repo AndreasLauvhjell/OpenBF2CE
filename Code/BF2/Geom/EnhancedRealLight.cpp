@@ -147,18 +147,19 @@ void whiteBalance(const float* v, float height, float gain[3])
 }
 
 // [CHOSEN] The sky is not the same on all sides (switch skyDirection). side = colour for a face that looks to the side: the middle of its half of the sky is low, where the air is whiter than overhead.
-// Its hue comes from the light 5 and 20 degrees up in the study; the brightness there follows the painted sky, so it is not used. A grey sky is darker low down (79 % on an upright face, CIE overcast
-// sky), a clear one is about even. Returns the part of the sky light that comes from close to the sun: half of it on the clearest day, none under a grey sky (tables of Perez, 1990: 0.4 to 0.5).
+// Its hue comes from the light 5 and 20 degrees up in the study. A grey sky is darker low down (79 % on an upright face, CIE overcast sky); under a clear one obf2SkyThere (OpenBF2_RealLight.hlsli) works
+// out the brightness, from the direction in which the surface sees the sky. Returns how clear the sky is: 1 on every clear day, also with a low sun, 0 with clouds, by the part of the direct sun in the light.
 float skySide(const float* v, const float gain[3], float height, float side[3])
 {
     const Vec3 low = { (v[14] + 2.0f * v[17]) * gain[0], (v[15] + 2.0f * v[18]) * gain[1], (v[16] + 2.0f * v[19]) * gain[2] };
     const Vec3 sun = { v[0] * gain[0] * height, v[1] * gain[1] * height, v[2] * gain[2] * height }, sky = { v[3] * gain[0], v[4] * gain[1], v[5] * gain[2] };
-    const float clear = brightness(sun) / (std::max)(brightness(sun) + brightness(sky), 1e-4f);         // part of the light on open ground that is direct sun
+    const float direct = brightness(sun) / (std::max)(brightness(sun) + brightness(sky), 1e-4f);
+    const float clear = (std::min)((std::max)((direct - 0.3f) / 0.2f, 0.0f), 1.0f);
     const float level = brightness(sky) * (0.79f + 0.21f * clear), scale = brightness(sky) / (std::max)(brightness(low), 1e-4f);
     const Vec3 mixed = { 0.6f * low.x * scale + 0.4f * sky.x, 0.6f * low.y * scale + 0.4f * sky.y, 0.6f * low.z * scale + 0.4f * sky.z };
     const float even = level / (std::max)(brightness(mixed), 1e-4f);
     side[0] = mixed.x * even; side[1] = mixed.y * even; side[2] = mixed.z * even;
-    return 0.5f * clear * clear;
+    return clear;
 }
 
 // obf2FogDroplets of OpenBF2_FogLight.hlsli at right angles to the sun.
@@ -210,7 +211,9 @@ bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
     out[9] = (std::min)((std::max)(on.realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f) / 2.2f;
     out[10] = 0.25f;                  // [CHOSEN] what the ground throws back of the sunlight: soil and grass 0.15 to 0.30
     std::fill(out + 11, out + kRealSurfaceFloats, 0.0f);
-    if (on.skyDirection.load(std::memory_order_relaxed)) { out[11] = skySide(v, gain, out[7], out + 12); out[15] = 1.0f; }
+    if (on.skyDirection.load(std::memory_order_relaxed)) { out[27] = skySide(v, gain, out[7], out + 12); out[15] = 1.0f; }
+    const float size = (std::max)(std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z), 1e-3f);
+    out[24] = -direction.x / size; out[25] = -direction.y / size; out[26] = -direction.z / size;
     // With `exposure` the eye opens in a dark house, so the dark there can be real.
     if (on.exposure.load(std::memory_order_relaxed)) out[16] = (std::min)((std::max)(on.exposureStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
     // Shade inside the crowns of trees (OpenBF2_Crown.hlsli): strength, and 1 = the far trees carry it in their shadow value.
