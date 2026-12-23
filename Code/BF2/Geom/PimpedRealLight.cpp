@@ -115,7 +115,7 @@ float greenOfLevel(float height)
     Vec3 sun, sky;
     terrain->getSunColor(&sun);
     terrain->getGIColorTimes2(&sky);
-    const float red = 1.5f * sun.x * height + sky.x, green = 1.5f * sun.y * height + sky.y, blue = 1.5f * sun.z * height + sky.z;
+    const float red = 0.75f * sun.x * height + sky.x, green = 0.75f * sun.y * height + sky.y, blue = 0.75f * sun.z * height + sky.z;      // the ground shader halves both numbers of the console
     if (!(red > 0.05f && blue > 0.05f)) return 1.0f;
     const float contrast = (std::min)((std::max)(::bf2gfx11::pimped::get().realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f);
     const float more = (std::min)(1.016f * green / red, green / std::sqrt(red * blue));           // the second one: a blue evening has more green than red too, but it is not green
