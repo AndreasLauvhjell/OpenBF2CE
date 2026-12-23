@@ -952,18 +952,27 @@ void Device::contextPiece()
 
 void Device::retireCarried(uint32_t slot)
 {
-    if (owner_ || carriedSlot_ != static_cast<int>(slot) || slot >= contexts_.size() || !contexts_[slot]) return;
+    // Any slot that is opened again before the frame's join (BF2_DX_CTXHUDLATE carries slot 15 over; BF2_DX_CTXSTEAL and the queue ranges reuse slots 13 and 14 inside one frame): the last recording of
+    // the slot is finished and counted as joined first, else beginChildFrame counts the slot twice and activeChildren_ / g_recordingContexts never get back to 0.
+    if (owner_ || slot >= contexts_.size() || !contexts_[slot]) return;
     Device& c = *contexts_[slot];
+    bool active;
     {
-        std::unique_lock<std::mutex> lock(c.childMutex_);
-        if (c.childActive_) {
+        std::lock_guard<std::mutex> lock(c.childMutex_);
+        active = c.childActive_;
+    }
+    if (active) {
+        if (ordered_ || carriedSlot_ == static_cast<int>(slot)) {   // ordered: the content is in the reserved place of the queue already, nothing to hand over
+            std::unique_lock<std::mutex> lock(c.childMutex_);
             c.childCv_.wait(lock, [&c] { return c.childDone_; });
             c.childActive_ = false;
             activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
             g_recordingContexts.fetch_sub(1, std::memory_order_acq_rel);
         }
+        else
+            joinChildren(false);   // not ordered: its finished job may not be queued yet and must keep the slot order of the others, so all of them are joined
     }
-    carriedSlot_ = -1;
+    if (carriedSlot_ == static_cast<int>(slot)) carriedSlot_ = -1;
 }
 
 uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
@@ -987,6 +996,10 @@ uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
         if (c->finished_) ready.push_back(std::move(c->finished_));
     }
     if (keepSlot < 0) carriedSlot_ = -1;   // everything was waited for
+    if (keepSlot < 0 && activeChildren_.load(std::memory_order_acquire) != 0) {   // every slot was joined: nothing may be counted as active any more
+        static std::atomic<int> noted{ 0 };
+        if (noted.fetch_add(1) < 6) log("[ctx] COUNT: %u contexts still counted as active after a full join", activeChildren_.load());
+    }
     if (ready.empty()) return 0;
     if (flushOwnerFirst) {
         D9_DEVICE_LOCK();
