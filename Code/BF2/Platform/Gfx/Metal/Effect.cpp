@@ -2243,6 +2243,9 @@ extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffect)(IDirect3DDevice9* pDevi
     if (!effect->deferred) {
         const HRESULT created = effect->createShaders();
         if (FAILED(created)) { effect->Release(); return created; }
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2gfx11::linkAhead(*effect->shaderOwner);   // threads compile the linked pixel shaders before the first draw
+#endif
     }
     *ppEffect = effect;
     return D3D_OK;

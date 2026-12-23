@@ -6,6 +6,7 @@
 #include "Sm5Link.h"
 #include <map>
 #include <memory>
+#include <mutex>
 
 namespace bf2gfx11 {
 
@@ -15,8 +16,17 @@ const char* sm5Profile(uint32_t stage);
 // Folder for compiled byte code, so that a shader is compiled once per machine. Empty (the default) turns the
 // cache off. Call before the first compile.
 void setShaderCache(const std::string& folder);
+// True when a folder is set.
+bool hasShaderCache();
+const std::string& shaderCacheFolder();
 
-// Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log.
+// Since the start of the process: compiler runs, shaders answered by the store, times a thread waited for another one
+// that compiled the same shader, and differences found by BF2_SHADER_SHARE=2.
+struct CompileCounts { unsigned compiled, stored, waited, differences; };
+CompileCounts compileCounts();
+
+// Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log. Any thread; two threads
+// never compile the same shader at the same time.
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error);
 
@@ -37,8 +47,10 @@ void packConstantBufferInto(const bf2fx::Shader& shader, const std::vector<float
 struct PixelSource {
     std::shared_ptr<const std::string> text; // the effect text; null for an asm block
     bf2fx::ShaderJob job;
-    mutable std::shared_ptr<bf2fx::src::Effect> parsed;
+    mutable std::shared_ptr<const bf2fx::src::Effect> parsed; // made at the first link, under parseLock
+    mutable std::mutex parseLock;
 };
+// Any thread.
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
                      bf2fx::Bytes& linked, std::string& error);
 
@@ -53,6 +65,9 @@ struct InstanceVariant {
     uint32_t maxInstances = 0;
 };
 bool buildInstancedVertex(const PixelSource& source, const bf2fx::Bytes& original, const std::vector<uint32_t>& diffRows, InstanceVariant& out, std::string& error);
+
+// First bytes of a compiled effect of this layer (what CompileEffect returns and the .cfx files hold); the preprocessed text follows.
+extern const char kEffectEnvelope[8];
 
 // ShaderBackend for bf2fx::build. asm vertex shaders are not translated yet and report an error.
 class Sm5Backend : public bf2fx::ShaderBackend {

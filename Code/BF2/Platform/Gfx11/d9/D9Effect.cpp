@@ -3,9 +3,11 @@
 // route and the shader constants differ. Entry points: bf2d9_D3DXCreateEffect and friends (D9.h).
 #include "D9Device.h"
 #include "../fx/Sm5Compiler.h"
+#include "LinkAhead.h"
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <cstdint>
+#include <mutex>
 
 // The parts of the native route the facade mentions outside it.
 namespace bf2hitch {

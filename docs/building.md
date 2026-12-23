@@ -711,6 +711,8 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   and releases the effect again; with a full cache it only compares timestamps. The loading screen
   waits for it. Progress and totals are logged as `[WARMUP]`; a permutation compiled later in play is
   logged once as `[WARMUP-MISS]`. `BF2_SHADER_WARMUP=0` turns it off. Windows renderer only.
+  On the DX11/DX12 layer the same effects are first built on several threads (`BF2_SHADER_THREADS`, 0 = off),
+  and the loop then finds them finished (`docs/bf2ce/dx11-dx12-renderer.md`, "Shader compiling").
 - **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
   `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
 

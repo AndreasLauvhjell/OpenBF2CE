@@ -209,6 +209,7 @@ set SOURCES=^
  "%BF2%\RendDX9\RenderQueues.cpp" ^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
  "%BF2%\RendDX9\Ra\ProfileTable.cpp" ^
+ "%BF2%\RendDX9\Ra\ShaderPrecompile.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^
  "%BF2%\RendDX9\Ra\RaShader.cpp" ^
  "%BF2%\RendDX9\Ra\RaDirect.cpp" ^
@@ -355,6 +356,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\LinkAhead.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
@@ -363,6 +365,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d12\RhiD3D12.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\ShaderKey.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^

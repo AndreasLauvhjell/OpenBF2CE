@@ -117,6 +117,17 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 | `BF2_DX12_RECWORKERS` | 0-3 | 0 | CTXRECORD, `BF2_DX_SPLIT` | not built yet | Threads that record the owner's own pieces the same way. |
 | `BF2_DX_CTXLOG` | 1 | off | `drawContexts` | older, not checked at 11:00 | Log: what the draw thread does around the contexts (open, wait, join). Not for frame rates. |
 
+### Shader compiling
+With a new shader text the first level load compiles about 1330 effects. Before, one core did that in 16 minutes, and pixel shaders were compiled once more in the middle of play.
+
+| Switch | Values | Default | Status | What it does |
+| --- | --- | --- | --- | --- |
+| `BF2_SHADER_THREADS` | 0-6 | a quarter of the logical processors, 1 to 6 | not built yet | Threads of the lowest priority for shader compiling. The warm-up of a level load reads and preprocesses the effects on the main thread and compiles them on these threads (`RendDX9/Ra/ShaderPrecompile.h`). In play, half as many threads make the pixel shaders of a new effect ready before its first draw (`Gfx11/d9/LinkAhead.h`). 0 = one core, as before. |
+| `BF2_SHADER_SHARE` | 0, 1, 2 | 1 | not built yet | 1 = two effects that need the same shader compile it once. The store is addressed by the part of the text that the shader depends on (`Gfx11/fx/ShaderKey.h`). In a measured warm-up only 719 of 2700 shaders were different. 0 = the whole text is the key, as before. 2 = check: compiles every shared shader all the same and compares (`[shader share] DIFFERENCE`, must never appear; slow). |
+
+The store is the folder `dx11-shader-cache` or `dx12-shader-cache` beside the game. Two text files in it are learned while playing: `links.txt` (the alpha test and fog each pixel function is drawn with) and `effects.txt` (effects that the warm-up did not know). Keep both when you replace the shaders: they make the next first start complete. Older stores still work.
+The renderer log says what happened: `[WARMUP] N shader thread(s): ...` after a warm-up, and `shader links since the last level: ...` at the next level load.
+
 ### Measuring and fault finding
 Each of these costs time. Do not read frame rates from a run that has one on.
 `BF2_DX_PERF=1` (per-frame cost lines), `BF2_STAGETIMES=1` (time and, since the last commit, device call counts per part of the frame), `BF2_DX_INPUTLAT=1`, `BF2_DX_FRAMETIMES=<file>`, `BF2_DX_SAMPLE=1` (thread sampler), `BF2_DX_GPUTIME=1` (graphics card time), `BF2_RENDDX9_LOG=<file>`, `BF2_GFX_DX12_DEBUG=1`, `BF2_GFX_DX12_GBV=1` (debug layer, GPU validation), `BF2_GFX_DX12_DRED=1` (device removed report; since the last commit it names the command list and the memory at the fault), `BF2_DX12_SYNC=1` (run every list to its end), `BF2_DX_LOCKFPS=<n>` (frame cap for tests), `BF2_DX_UAFMARK` (poison released objects).

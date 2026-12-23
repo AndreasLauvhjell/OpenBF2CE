@@ -4,6 +4,7 @@
 #endif
 #include "Sm5Compiler.h"
 #include "Ps1Translate.h"
+#include "ShaderKey.h"
 #include "../../Gfx/Effect/D3DAsm.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -12,25 +13,32 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <mutex>
+#include <set>
 
 namespace bf2gfx11 {
+
+const char kEffectEnvelope[8] = { 'B', 'F', '2', 'F', 'X', '1', '1', '\0' };
 
 const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
 
 namespace {
 
 std::string g_cache;
+std::atomic<unsigned> g_compiled{0}, g_shared{0}, g_waited{0}, g_differences{0};
 const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
 
-// Two FNV-1a runs with different offsets: the file name of one compile.
-std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage)
+// Two FNV-1a runs with different offsets: the file name of one compile. `kind` is empty for the whole text.
+std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage, const char* kind = "")
 {
-    const std::string key = std::string(sm5Profile(stage)) + ' ' + entry + ' ' + std::to_string(kCompileFlags) + ' ' +
+    const std::string key = std::string(kind) + sm5Profile(stage) + ' ' + entry + ' ' + std::to_string(kCompileFlags) + ' ' +
                             std::to_string(D3D_COMPILER_VERSION) + '\n' + source;
     uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
     for (unsigned char c : key) {
@@ -59,8 +67,10 @@ bool readCached(const std::string& path, bf2fx::Bytes& bytecode)
 
 void writeCached(const std::string& path, const bf2fx::Bytes& bytecode)
 {
-    // written under another name first: a killed game leaves no half file behind
-    const std::string temporary = path + "." + std::to_string(GetCurrentProcessId());
+    // written under another name first: a killed game leaves no half file behind; one name per thread, because
+    // shaders are compiled on several (RendDX9/Ra/ShaderPrecompile.h)
+    const std::string temporary = path + "." + std::to_string(GetCurrentProcessId()) + "." +
+                                  std::to_string(GetCurrentThreadId());
     {
         std::ofstream file(temporary, std::ios::binary);
         file.write(reinterpret_cast<const char*>(bytecode.data()), static_cast<std::streamsize>(bytecode.size()));
@@ -77,11 +87,16 @@ void setShaderCache(const std::string& folder)
     if (!g_cache.empty()) CreateDirectoryA(g_cache.c_str(), nullptr);
 }
 
-bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error)
+bool hasShaderCache() { return !g_cache.empty(); }
+const std::string& shaderCacheFolder() { return g_cache; }
+
+CompileCounts compileCounts() { return { g_compiled.load(), g_shared.load(), g_waited.load(), g_differences.load() }; }
+
+namespace {
+
+bool runCompiler(const std::string& source, const std::string& entry, uint32_t stage, bf2fx::Bytes& bytecode,
+                 std::string& error)
 {
-    const std::string cached = g_cache.empty() ? std::string() : cacheName(source, entry, stage);
-    if (!cached.empty() && readCached(cached, bytecode)) return true;
     ID3DBlob* code = nullptr;
     ID3DBlob* log = nullptr;
     // Backwards compatibility lets the SM1-SM3 source (tex2D, COLOR/POSITION semantics) compile as SM5.
@@ -98,7 +113,81 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     const uint8_t* begin = static_cast<const uint8_t*>(code->GetBufferPointer());
     bytecode.assign(begin, begin + code->GetBufferSize());
     code->Release();
-    if (!cached.empty()) writeCached(cached, bytecode);
+    ++g_compiled;
+    return true;
+}
+
+// Marks one store entry as "being compiled". A second thread that wants the same one waits for the file.
+class Claim {
+public:
+    explicit Claim(const std::string& name) : name_(name)
+    {
+        std::unique_lock<std::mutex> lock(mutex());
+        while (!busy().insert(name_).second) { waited_ = true; done().wait(lock); }
+    }
+    ~Claim()
+    {
+        { std::lock_guard<std::mutex> lock(mutex()); busy().erase(name_); }
+        done().notify_all();
+    }
+    Claim(const Claim&) = delete;
+    Claim& operator=(const Claim&) = delete;
+    bool waited() const { return waited_; }
+
+private:
+    // never destroyed: a thread may still compile while the process ends
+    static std::mutex& mutex() { static std::mutex& m = *new std::mutex; return m; }
+    static std::condition_variable& done() { static std::condition_variable& c = *new std::condition_variable; return c; }
+    static std::set<std::string>& busy() { static std::set<std::string>& s = *new std::set<std::string>; return s; }
+    const std::string name_;
+    bool waited_ = false;
+};
+
+// BF2_SHADER_SHARE: 1 (default) = shaders with the same key text (ShaderKey.h) are compiled once; 0 = the whole text is the
+// key, as before; 2 = check: every shader found by its key text is compiled all the same and compared.
+int shareMode()
+{
+    static const int mode = [] {
+        const char* const v = std::getenv("BF2_SHADER_SHARE");
+        return v && v[0] >= '0' && v[0] <= '2' ? v[0] - '0' : 1;
+    }();
+    return mode;
+}
+
+void compareShared(const std::string& source, const std::string& entry, uint32_t stage, const bf2fx::Bytes& shared)
+{
+    bf2fx::Bytes own;
+    std::string error;
+    const bool ok = runCompiler(source, entry, stage, own, error);
+    if (ok && own == shared) return;
+    ++g_differences;
+    std::fprintf(stderr, "[shader share] DIFFERENCE %s %s: %u bytes shared, %u bytes alone %s\n", sm5Profile(stage),
+                 entry.c_str(), static_cast<unsigned>(shared.size()), static_cast<unsigned>(own.size()), error.c_str());
+    std::fflush(stderr);
+}
+
+} // namespace
+
+bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
+                bf2fx::Bytes& bytecode, std::string& error)
+{
+    if (g_cache.empty()) return runCompiler(source, entry, stage, bytecode, error);
+    const int share = shareMode();
+    const std::string path = share ? cacheName(shaderKeyText(source, entry), entry, stage, "share1 ")
+                                   : cacheName(source, entry, stage);
+    if (!readCached(path, bytecode)) {
+        const Claim claim(path);
+        if (claim.waited()) ++g_waited;
+        if (!readCached(path, bytecode)) {
+            // a store from before the shared key names its files by the whole text
+            const bool old = share && readCached(cacheName(source, entry, stage), bytecode);
+            if (!old && !runCompiler(source, entry, stage, bytecode, error)) return false;
+            writeCached(path, bytecode);
+            return true;
+        }
+    }
+    ++g_shared;
+    if (share == 2) compareShared(source, entry, stage, bytecode);
     return true;
 }
 
@@ -225,21 +314,26 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         return compileSm5(hlsl + postWrapper(post, varyings, "main", "float4", ""), "bf2_post", job.stage, linked,
                           error);
     }
-    if (!source.parsed) {
-        source.parsed = std::make_shared<bf2fx::src::Effect>();
-        bf2fx::src::Error parseError;
-        if (!bf2fx::src::parse(*source.text, *source.parsed, parseError)) {
-            error = "link: " + parseError.message;
-            source.parsed.reset();
-            return false;
+    std::shared_ptr<const bf2fx::src::Effect> parsed;
+    {
+        std::lock_guard<std::mutex> lock(source.parseLock);
+        if (!source.parsed) {
+            const auto effect = std::make_shared<bf2fx::src::Effect>();
+            bf2fx::src::Error parseError;
+            if (!bf2fx::src::parse(*source.text, *effect, parseError)) {
+                error = "link: " + parseError.message;
+                return false;
+            }
+            source.parsed = effect;
         }
+        parsed = source.parsed;
     }
     std::string wrapper;
-    if (!linkWrapper(*source.parsed, job, varyings, wrapper, error)) return false;
+    if (!linkWrapper(*parsed, job, varyings, wrapper, error)) return false;
     std::string entry = "bf2_link";
     if (!post.none()) {
         std::string returns, member;
-        if (!colorOutput(*source.parsed, job, returns, member)) {
+        if (!colorOutput(*parsed, job, returns, member)) {
             error = "link: no colour output in " + job.function;
             return false;
         }
