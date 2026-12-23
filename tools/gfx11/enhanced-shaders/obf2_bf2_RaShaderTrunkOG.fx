@@ -84,7 +84,12 @@ float2 tex0	: TEXCOORD0
 #if OBF2_REALISM && OBF2_SM5
 	float3 obf2Far = OBF2_CrownFar(inPos.w);      // shade of the crown, 1 with the switch realLight off
 	inPos.w = obf2Far.x * 32767;
+	#if OBF2_SHARP_SUN
+		obf2Far.y = lerp(obf2Far.y, 1.0, OBF2_SunMapCovers(OBF2_SunMapWorld(Out.Pos)));      // where the sun map knows the leaves over the trunk, their shade is in it already
+	#endif
 	LdotN *= obf2Far.y;
+	obf2Far.z *= OBF2_TRUNK_SKY;
+	OBF2_TrunkGround();
 #endif
 
 	Out.Color.rgb = CEXP(Lights[0].color) * LdotN * (inPos.w / 32767) * (inPos.w / 32767);

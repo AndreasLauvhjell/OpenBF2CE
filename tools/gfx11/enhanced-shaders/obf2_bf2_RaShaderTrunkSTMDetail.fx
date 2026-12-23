@@ -124,7 +124,12 @@ VS_OUTPUT basicVertexShader
 	scalar LdotN	= saturate( dot(normal, -Lights[0].dir ));
 #if OBF2_REALISM && OBF2_SM5
 	float2 obf2Crown = OBF2_Crown(inPos.xyz, -normalize(Lights[0].dir));      // shade of the crown, 1 with the switch realLight off
+	#if OBF2_SHARP_SUN
+		obf2Crown.x = lerp(obf2Crown.x, 1.0, OBF2_SunMapCovers(Out.OBF2World));      // where the sun map knows the leaves over the trunk, their shade is in it already
+	#endif
 	LdotN *= obf2Crown.x;
+	obf2Crown.y *= OBF2_TRUNK_SKY;
+	OBF2_TrunkGround();
 	#if _HASSHADOW_
 		Out.OBF2Sky = obf2Crown.y;
 	#endif
@@ -178,6 +183,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	#endif
 	vertexColor.rgb += OverGrowthAmbient/2;
 	#if OBF2_REALISM && OBF2_SM5
+		OBF2_TrunkGround();
 		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart, VsOut.OBF2Sky, obf2SunFull * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
 	#endif
 #endif

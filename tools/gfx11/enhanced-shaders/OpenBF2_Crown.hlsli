@@ -26,6 +26,11 @@ void OBF2_CrownGround(float up, float baked, float on)
 	if (on > 0.0) OBF2_GroundBounce(0.3 * on * saturate(0.5 - 0.5 * up) * exp(-0.5 * (1.0 + up)), baked);
 }
 
+// Trunks. Call it before OBF2_RealLight. They stand upright: they see half of the sky (multiply the sky part with OBF2_TRUNK_SKY) and the sunny ground, part of it in the shade of the tree. Without the
+// light from the ground, and with the whole sky, trunks were dark and blue in the shade (Karkand, 2026-12-23).
+#define OBF2_TRUNK_SKY 0.5
+void OBF2_TrunkGround() { OBF2_GroundBounce(0.5, 0.6); }
+
 #if defined(OVERGROWTH) || defined(OBF2_CROWN_FAR)      // the trunks of distant trees define OBF2_CROWN_FAR
 // Distant trees. w = the fourth value of the position: 6 bits baked shade, 5 bits sun, 4 bits sky. x = baked shade, y = sun, z = sky.
 float3 OBF2_CrownFar(float w)

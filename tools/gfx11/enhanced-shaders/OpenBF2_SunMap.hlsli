@@ -215,6 +215,9 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 	return sun;
 }
 
+// How much the pictures count at this place, 0..1. No read, so it works in a vertex shader too.
+float OBF2_SunMapCovers(float3 world) { return max(obf2SunMapKnown(world, 0), obf2SunMapKnown(world, OBF2_SUNMAP_WIDE)); }
+
 // Leaves and trunks: they lie over each other many times, so four reads and one picture only. lift = metres of the tree itself before this place: what is closer than that throws no shadow here.
 // The crown does that part (OpenBF2_Crown.hlsli), and the leaves move in the wind while the picture stands still.
 float OBF2_SunMapPlant(float3 world, float lift)

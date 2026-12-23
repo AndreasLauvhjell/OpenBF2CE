@@ -96,6 +96,9 @@ float2 tex0	: TEXCOORD0
 #if OBF2_REALISM && OBF2_SM5
 	float3 obf2Far = OBF2_CrownFar(inPos.w);      // shade of the crown, 1 with the switch realLight off
 	inPos.w = obf2Far.x * 32767;
+	#if OBF2_SHARP_SUN
+		obf2Far.y = lerp(obf2Far.y, 1.0, OBF2_SunMapCovers(Out.OBF2World));      // where the sun map knows the leaves over the trunk, their shade is in it already
+	#endif
 	LdotN *= obf2Far.y;
 #endif
 
@@ -123,8 +126,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	if (OBF2RealLight[0].w > 0.0)      // switch realLight
 	{
 		float3 sunFull = CEXP(Lights[0].color.rgb), skyFull = OverGrowthAmbient.rgb;
+		OBF2_TrunkGround();
 		color = diffuseMap.rgb * OBF2_RealLight(saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb), shadow * obf2Lum(VsOut.Color.rgb) / max(obf2Lum(sunFull), 0.004),
-			obf2Lum(VsOut.Ambient.rgb) / max(obf2Lum(skyFull), 0.004), sunFull * OBF2RealLight[1].w + skyFull);
+			OBF2_TRUNK_SKY * obf2Lum(VsOut.Ambient.rgb) / max(obf2Lum(skyFull), 0.004), sunFull * OBF2RealLight[1].w + skyFull);
 	}
 #endif
 	return float4(color, Transparency.a);
