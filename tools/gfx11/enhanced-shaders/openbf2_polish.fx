@@ -43,7 +43,6 @@ float obf2Clarity(float2 uv, float2 px, float3 c)
 	float own = dot(c, lum);
 	float change = (own - sum / 13.0) * OBF2_CLARITY;
 	change *= saturate(own * 4.0) * saturate((1.0 - own) * 4.0);          // none in black and white, where it could only clip
-	if (change < 0.0) change *= saturate((own - 0.05) * 4.0);             // dark corners do not get darker: a soldier in there stays as visible as before (full from 0.30 on)
 	return clamp(change, -OBF2_CLARITY_LIMIT, OBF2_CLARITY_LIMIT);
 }
 #endif

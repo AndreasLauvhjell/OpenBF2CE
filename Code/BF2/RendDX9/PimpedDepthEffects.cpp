@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace dice { namespace hfe {
 
@@ -209,6 +210,7 @@ void pimpedSceneDepthBeginFrame()
     bool want = false;
     if (::bf2gfx11::active())
     {
+        testStepsTick();
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
         want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror);
         if (!switchedOn(on.waterMirror))
