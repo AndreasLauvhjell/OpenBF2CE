@@ -1245,6 +1245,23 @@ int shaderManagerLoadD3DXEffect(const std::string& path, unsigned int)
     return 0;
 }
 
+// [CHOSEN, not recovered] openbf2.mt.drawContexts: the three active-effect pointers of the one shared ShaderManager are written by RaShader::begin/end and the set-current calls and read before every
+// draw. A recording thread that has a context state manager bound uses its own set (cleared at its stateManagerContextBegin); every other thread, and every run without contexts, uses the members
+// exactly as before. All readers and writers go through effectSlots().
+extern thread_local void* t_contextManager;   // StateManager.cpp
+namespace {
+struct ThreadEffects { void* current98 = 0; DiceEffect* states9C = 0; void* rawA0 = 0; };
+thread_local ThreadEffects t_threadEffects;
+struct EffectSlots { void** current98; DiceEffect** states9C; void** rawA0; };
+EffectSlots effectSlots(ShaderManager* sm)
+{
+    if (t_contextManager) { ThreadEffects& t = t_threadEffects; EffectSlots r = { &t.current98, &t.states9C, &t.rawA0 }; return r; }
+    EffectSlots r = { &sm->currentEffect98, &sm->statesEffect9C, &sm->rawEffectA0 };
+    return r;
+}
+}
+void shaderManagerContextReset() { t_threadEffects = ThreadEffects(); }   // stateManagerContextBegin: a recording starts with no active effect
+
 // setCurrentEffect - sub_100227A0, the call Effect::begin makes with the effect and Effect::end
 // makes with null. Replacing a still-current effect emits the filtered Error diagnostic;
 // if filtered, the replacement still becomes current.
@@ -1252,25 +1269,27 @@ int shaderManagerLoadD3DXEffect(const std::string& path, unsigned int)
 void shaderManagerSetCurrentEffect(void* effect)
 {
     ShaderManager* sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->currentEffect98 && effect)
+    const EffectSlots slots = effectSlots(sm);
+    if (*slots.current98 && effect)
     {
         ::renddx9abi::Debug diagnostic(DebugTypeError,
             "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\RendDX9\\ShaderManager.cpp",
             110, "");
-        const std::string& previousName = effectName(sm->currentEffect98);
+        const std::string& previousName = effectName(*slots.current98);
         diagnostic << "Previous effect: " << previousName << " not ended.";
     }
-    sm->currentEffect98 = effect;
+    *slots.current98 = effect;
 }
 
 // PE 0x10022880.
 void shaderManagerSetCurrentDiceEffect(void* effect)
 {
     ShaderManager* const sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->statesEffect9C && effect)
+    const EffectSlots slots = effectSlots(sm);
+    if (*slots.states9C && effect)
         ::renddx9abi::logf("ShaderManager.cpp:130 Previous effect: %s not ended.",
-                           sm->statesEffect9C->name.c_str());
-    sm->statesEffect9C = static_cast<DiceEffect*>(effect);
+                           (*slots.states9C)->name.c_str());
+    *slots.states9C = static_cast<DiceEffect*>(effect);
 }
 
 
@@ -1285,22 +1304,25 @@ namespace Ra { bool raDirectCommitNeeded(); }        // Ra/RaDirect.cpp
 void shaderManagerCommitCurrentEffects()
 {
     ShaderManager* sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->rawEffectA0 && Ra::raDirectCommitNeeded())      // [CHOSEN, not recovered] openbf2.mt.directParams
+    EffectSlots slots = effectSlots(sm);
+    if (*slots.rawA0 && Ra::raDirectCommitNeeded())      // [CHOSEN, not recovered] openbf2.mt.directParams
     {
-        ID3DXEffect* fx = static_cast<ID3DXEffect*>(sm->rawEffectA0);
+        ID3DXEffect* fx = static_cast<ID3DXEffect*>(*slots.rawA0);
         fx->CommitChanges();
     }
     sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->currentEffect98)
+    slots = effectSlots(sm);
+    if (*slots.current98)
     {
         ID3DXEffect* fx = static_cast<ID3DXEffect*>(
-            effectD3dxHandle(sm->currentEffect98));                       // wrapper+0x08
+            effectD3dxHandle(*slots.current98));                       // wrapper+0x08
         fx->CommitChanges();
     }
     sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->statesEffect9C)
+    slots = effectSlots(sm);
+    if (*slots.states9C)
     {
-        sm->statesEffect9C->currentEffect()->CommitChanges();
+        (*slots.states9C)->currentEffect()->CommitChanges();
     }
 }
 
@@ -1313,9 +1335,10 @@ void shaderManagerCommitCurrentEffects()
 void shaderManagerSetActiveRaEffect(void* effect)
 {
     ShaderManager* const sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->rawEffectA0 && effect)
+    const EffectSlots slots = effectSlots(sm);
+    if (*slots.rawA0 && effect)
         ::renddx9abi::logf("ShaderManager.cpp:119 Previous effect not ended in RaShader.");
-    sm->rawEffectA0 = effect;
+    *slots.rawA0 = effect;
 }
 
 } // namespace dx9rend

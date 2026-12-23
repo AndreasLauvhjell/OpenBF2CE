@@ -1738,8 +1738,10 @@ void* stateManagerContextCreate(void* contextDevice)
 }
 
 // Worker thread: from here on sm() and the constant files of this thread are the context's. Re-seeds the defaults (issued to the context's device).
+void shaderManagerContextReset();   // ShaderManager.cpp
 void stateManagerContextBegin(void* handle)
 {
+    shaderManagerContextReset();
     ContextManager* const c = static_cast<ContextManager*>(handle);
     t_contextManager = c->manager;
     t_vsSentBound = c->vsSent;
