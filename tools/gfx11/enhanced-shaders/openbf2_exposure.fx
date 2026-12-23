@@ -82,18 +82,23 @@ float4 measurePS(VS_OUT i) : COLOR
 		count[whole + 1] += weight * part;
 		all += weight;
 	}
-	float2 sum = float2(0.0, 0.0);
+	float2 sum = float2(0.0, 0.0), top = float2(0.0, 0.0);
 	float before = 0.0;
 	[loop] for (int s = 0; s < 33; ++s)
 	{
 		float after = before + count[s];
 		float counts = max(min(after, OBF2_EXPOSURE_TO * all) - max(before, OBF2_EXPOSURE_FROM * all), 0.0);
 		sum += float2(OBF2_EXPOSURE_FIRST + OBF2_EXPOSURE_STEP * (float)s, 1.0) * counts;
+		top += float2(OBF2_EXPOSURE_FIRST + OBF2_EXPOSURE_STEP * (float)s, 1.0) * max(min(after, OBF2_EXPOSURE_TO * all) - max(before, OBF2_EXPOSURE_TOP * all), 0.0);
 		before = after;
 	}
 	float mean = exp(sum.x / max(sum.y, 1e-4));
 	float low = ExposureParams.z > 0.5 ? OBF2_EXPOSURE_LEAST : 1.0;                        // an 8-bit scene has lost what is above white: closing the eye would only make it grey
 	float wanted = clamp(pow(OBF2_EXPOSURE_MIDDLE / mean, OBF2_EXPOSURE_POWER), low, OBF2_EXPOSURE_MOST);
+	// A shady wall that fills half of the view opens the eye, and the sunny ground beside it gets nearly white (Fushe Pass: 202 of 255). So the bright part sets a limit. A small bright window in a dark
+	// room is less than this part and does not count.
+	float limit = max(OBF2_EXPOSURE_BRIGHT / exp(top.x / max(top.y, 1e-4)), 1.0);
+	if (wanted > limit) wanted = limit * pow(wanted / limit, 0.3);                           // soft: a room with a wide door must not get black
 	float last = tex2Dlod(LastSampler, float4(0.5, 0.5, 0, 0)).x;
 	last = (last >= 0.05 && last <= 20.0) ? last : wanted;                                    // first picture
 	float now = last * pow(wanted / last, wanted > last ? ExposureParams.x : ExposureParams.y);

@@ -160,6 +160,8 @@
 // The eye gets used to the light (openbf2_exposure.fx, switch exposure), realistic only.
 #define OBF2_EXPOSURE_FROM       0.40                                              // the darkest 40 % of the picture do not count: sandbags before the eye must not make the sunny ground behind them white
 #define OBF2_EXPOSURE_TO         0.95                                              // the brightest 5 % do not count either: the sun, a lamp, a glint
+#define OBF2_EXPOSURE_TOP        0.75                                              // from here to OBF2_EXPOSURE_TO is the bright part of the picture
+#define OBF2_EXPOSURE_BRIGHT     0.32                                              // ... the eye opens little further than up to this mean brightness (light, not gamma) of it
 #define OBF2_EXPOSURE_MIDDLE     0.27                                              // mean brightness (light, not gamma) of the part that counts, in a picture that stays as it is: an open sunny place
 #define OBF2_EXPOSURE_POWER      0.60                                              // 0 = no change, 1 = every place gets the same brightness. A dark place must stay darker than the street
 #define OBF2_EXPOSURE_LEAST      0.65                                              // most that the eye closes (needs the float scene)
