@@ -79,7 +79,9 @@ float2 OBF2_ParallaxShiftGround(float2 uv, float2 dx, float2 dy, float3 w, float
 	float2 full = OBF2GroundHeightParams.xy;
 	float across = length(dx / full), down = length(dy / full);              // size of the pixel on the wall, in heights of the relief
 	float pixels = OBF2ParallaxParams.x / max(max(across, down), 1e-6);      // along the long side of the pixel, for the steps
-	float fade = saturate((OBF2ParallaxParams.x / max(min(across, down), 1e-6) - 1.0) * 0.5);      // the short side: a flat view alone does not make the relief smaller
+	// Between the short and the long side: ground is seen flat, and a pixel that is longer than a stone would flicker when the camera moves. For 8 cm of height and standing eyes: full
+	// depth up to about 13 m, none from about 28 m.
+	float fade = saturate((OBF2ParallaxParams.x / max(sqrt(across * down), 1e-6) - 1.0) * 0.5);
 	if (fade <= 0.0) return float2(0.0, 0.0);
 	float flatPart = tex2Dlod(OBF2GroundHeightSampler, float4(0.5, 0.5, 0.0, 15.0)).a;
 	float up = dot(eye, normal) / max(normal.y, 0.25);

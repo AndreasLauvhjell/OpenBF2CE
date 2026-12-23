@@ -526,6 +526,14 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy, obf2Soft).rgb;
           xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy, obf2Soft).rgb;
           zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft).rgb;
+          // Depth from a height map (openbf2.gfx.pimped.parallax), for the view from above only: see Hi_PS_FullDetail. This pass repeats the texture without the cells, so there is one sample.
+          [branch] if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5)
+          {
+              float2 obf2Uv = indata.Tex6.xy, obf2Dx = ddx(obf2Uv), obf2Dy = ddy(obf2Uv);
+              float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
+              obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
+              yplaneDetailmap = tex2Dgrad(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy).rgb;
+          }
           indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
 #endif
  
