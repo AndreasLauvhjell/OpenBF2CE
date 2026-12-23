@@ -415,9 +415,10 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
     // [CHOSEN] Levels at the open sea. The others have lakes, rivers and harbours: a thin line of foam only.
     static const char* const kSea[] = { "wake_island_2007", "operation_clean_sweep", "gulf_of_oman" };
     static const void* seenSky = 0;                          // draw thread only
+    static unsigned int counter = 0;
     static bool sea = false;
     const void* const sky = g_LightManager->getSkyLight();   // enhancedGroundShade gives no map without a light manager
-    if (sky != seenSky)
+    if (sky != seenSky || (++counter & 63u) == 0)            // the next level can have its sky at the same address
     {
         const std::string name = levelName();
         seenSky = sky;
