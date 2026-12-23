@@ -317,6 +317,7 @@ public:
     Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
     void beginChildFrame(bool ordered = false);                     // owner thread: the context starts from a copy of the owner's state and targets
     void endChildFrame();                       // worker thread: the recording becomes a job waiting for joinChildren
+    void contextPiece();                        // worker thread (ordered contexts, BF2_DX_CTXCHUNK): the draws so far become a job in the reserved place; a new place follows it
     // Owner thread, never under a device lock: waits for every active context (slot order = the order of the engine's play sites) and queues their jobs
     // for translation and submission. flushOwnerFirst: what the owner has recorded so far goes first (a list that plays in the middle of the owner's
     // draws, such as sky or decals); false: the contexts come before the owner's draws of this chunk (shadows, which play first). The owner's next

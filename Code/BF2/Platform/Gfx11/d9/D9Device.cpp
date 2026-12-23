@@ -557,6 +557,13 @@ Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&o
     parameters_ = owner.parameters_;
     zeros_ = owner.zeros_;
     black_ = owner.black_;
+    // [CHOSEN, not recovered] BF2_DX_CTXCHUNK=<draws> (off by default; ordered contexts only, openbf2.mt.drawContexts 3): a context hands its draws over in pieces, so the owner's translate
+    // and submit threads start on the first piece while the worker still records the rest. The pieces take the place the context reserved, in order.
+    if (const char* piece = std::getenv("BF2_DX_CTXCHUNK")) {
+        chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(piece)));
+        chunkFirst_ = std::max(8u, chunkDraws_ / 3);
+        chunkTicks_ = owner.chunkTicks_;
+    }
     defaults();
 }
 
@@ -599,6 +606,7 @@ void Device::beginChildFrame(bool ordered)
     pending_ = nullptr;
     queriesOpen_ = 0;
     chunkCount_ = 0;
+    firstPiece_ = true;
     std::lock_guard<std::mutex> lock(childMutex_);
     finished_.reset();
     childDone_ = false;
@@ -668,6 +676,58 @@ void Device::endChildFrame()
         childDone_ = true;
     }
     childCv_.notify_all();
+}
+
+// Worker thread, in the middle of a recording (ordered contexts only). Same hand-over as endChildFrame, but the context goes on: a new place is put into the owner's queue right behind
+// the one that is filled now (under the queue lock, before the filled one can be taken), the context starts a new list in a new pass (the pass state is kept: it opens with Load, not Clear),
+// a new frame arena and no constant slots (they pointed into the arena that went away with the job).
+void Device::contextPiece()
+{
+    Device& o = *owner_;
+    if (!placeholder_ || queriesOpen_ || list_.empty()) { chunkCount_ = 0; return; }   // not ordered, or a query is open across the border: no piece
+    std::unique_ptr<Job> job(new Job);
+    job->items.swap(items_);
+    job->passes.swap(passes_);
+    job->packets.swap(packets_);
+    std::swap(job->packetCount, packetCount_);
+    job->held.swap(held_);
+    job->list.swap(list_);
+    list_.reset();
+    job->arena = std::move(arena_);
+    if (frameMem_) { arena_.reset(new FrameArena); ++frameEpoch_; }
+    constantSlots_.clear();
+    resetEmitted();
+    chunkCount_ = 0;
+    firstPiece_ = false;
+    std::unique_ptr<Job> next(new Job);
+    next->pending = true;
+    Job* const following = next.get();
+    {
+        std::lock_guard<std::mutex> queueLock(o.queueMutex_);
+        auto at = std::find_if(o.queue_.begin(), o.queue_.end(), [this](const std::unique_ptr<Job>& j) { return j.get() == placeholder_; });
+        if (at == o.queue_.end()) {   // the place is gone: the owner has taken it. Cannot happen while it is pending; keep the draws for the end of the frame instead of losing them
+            std::fprintf(stderr, "[ctx] piece: the reserved place is not in the queue\n");
+            job->items.swap(items_); job->passes.swap(passes_); job->packets.swap(packets_); std::swap(job->packetCount, packetCount_); job->held.swap(held_);
+            job->list.swap(list_); arena_ = std::move(job->arena);
+            return;
+        }
+        o.queue_.insert(at + 1, std::move(next));
+        ++o.pendingJobs_;   // the new place; the filled one leaves the count below
+        Job& place = *placeholder_;
+        place.items.swap(job->items);
+        place.passes.swap(job->passes);
+        place.packets.swap(job->packets);
+        std::swap(place.packetCount, job->packetCount);
+        place.held.swap(job->held);
+        place.list.swap(job->list);
+        place.arena = std::move(job->arena);
+        place.present = false;
+        place.interval = 0;
+        place.pending = false;
+        --o.pendingJobs_;
+    }
+    placeholder_ = following;
+    o.queueCv_.notify_all();
 }
 
 uint32_t Device::joinChildren(bool flushOwnerFirst)

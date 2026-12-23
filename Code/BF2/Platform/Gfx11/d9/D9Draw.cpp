@@ -1211,7 +1211,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         converted_[s] = plan.converted[s];
         convertedStride_[s] = state.streamStride[s] + plan.extra[s];
     }
-    if (chunkDue()) enqueue(false, 0);   // see chunkDraws_
+    if (chunkDue()) { if (owner_) contextPiece(); else enqueue(false, 0); }   // see chunkDraws_
     if (packetCount_ == packets_.size()) packets_.emplace_back();
     DrawPacket& k = packets_[packetCount_];
     for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; }
