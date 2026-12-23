@@ -49,6 +49,7 @@
 #include "../Geom/HeatHazeSources.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"          // dx12-pimped
+#include "PimpedTiming.h"                                // dx12-pimped
 #include "PimpedDepthEffects.h"                          // dx12-pimped: pimpedFogOwnsGlow, pimpedContactOwnsCorners
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
@@ -2217,15 +2218,30 @@ bool drawPostProduction(PostProductionOwner* o)
     if (F<0xE0>(o) > 0.0f)
         drawGasMask(o);                                               // sub_1004E970
     if (::dice::hfe::geom::heatHazeActive())                          // dx12-pimped
+    {
+        const PimpedTimed timed(PassHeatHaze);
         drawHeatHaze(o);
+    }
     if (::dice::hfe::geom::shockwaveActive())                         // dx12-pimped
+    {
+        const PimpedTimed timed(PassShockwave);
         drawShockwave(o);
+    }
     if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().exposure.load(std::memory_order_relaxed))     // dx12-pimped (before the bloom)
+    {
+        const PimpedTimed timed(PassExposure);
         drawExposure(o);
+    }
     if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped (before the polish pass)
+    {
+        const PimpedTimed timed(PassBloom);
         drawBloom(o);
+    }
     if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().postPolish.load(std::memory_order_relaxed))   // dx12-pimped
+    {
+        const PimpedTimed timed(PassPolish);
         drawPolish(o);
+    }
     if (o->tinnitus.state == 1)
     {
         if (rendererPostMultisampleActive())

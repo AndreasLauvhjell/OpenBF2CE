@@ -10,6 +10,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"    // dice::hfe::fileManager (dword_10244AC4)
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "RendDX9Base.h"
+#include "PimpedTiming.h"             // dx12-pimped
 #include "../Geom/PimpedTextures.h"   // dx12-pimped
 #include "../RendMisc/IRenderView.h"
 #include "../RendMisc/IRenderer.h"
@@ -523,6 +524,7 @@ bool rendererEndScene()
     {
         geom::debugTextWriterManagerDraw(geom::g_DebugTextWriterManager);
     }
+    pimpedTimingEndFrame();             // dx12-pimped: openbf2.gfx.pimped.timing
 
     bool tempEndSceneFailed;
     {

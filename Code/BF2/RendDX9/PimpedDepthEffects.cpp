@@ -3,6 +3,7 @@
 #include "../../RendDX9Abi/Frontier.h"                 // logf
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "PimpedDepthEffects.h"
+#include "PimpedTiming.h"
 #include "PostProductionFrameWork.h"
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
@@ -354,6 +355,7 @@ void pimpedDrawContactShadow()
     raShaderConstantsGetFog(fogRange, fogColor);
     sun[3] = fogColor[3];
 
+    const PimpedTimed timed(PassContactShadow);
     const SceneBracket bracket;
     setValue(effect, "GTAOPARAMS", view.params);
     setValue(effect, "GTAODEPTH", depth);
@@ -412,6 +414,7 @@ bool pimpedDrawBounceLight()
     const float size[4] = { view.params[0], view.params[1], 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
     const float sky[4] = { real[4], real[5], real[6], real[3] * (std::min)((std::max)(::bf2gfx11::pimped::get().bounceLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f) };
 
+    const PimpedTimed timed(PassBounceLight);
     const SceneBracket bracket;
     EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
     if (!isFullSize(scene, view))
@@ -453,6 +456,7 @@ void pimpedDrawSunHaze()
     if (!effect || !readView(view) || !readFog(view, fog))
         return;
 
+    const PimpedTimed timed(PassSunHaze);
     const SceneBracket bracket;
     EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
     if (!isFullSize(scene, view))
@@ -504,6 +508,7 @@ void pimpedDrawVolumetricFog()
     const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;
     const float camera[4] = { c[12], c[13], c[14], static_cast<float>(std::fmod(seconds, 64000.0)) };
 
+    const PimpedTimed timed(PassFog);
     const SceneBracket bracket;
     setFog(effect, fog);
     setValue(effect, "FOGVSIZE", size);
@@ -570,6 +575,7 @@ void pimpedDrawWaterSource()
     }
     const float size[4] = { view.params[0], view.params[1], view.m22, view.m32 };
 
+    const PimpedTimed timed(PassWaterSource);
     const SceneBracket bracket;
     stateManagerSetDepthStencilSurface(0);
     geom::lightManagerSetRenderTargetTexture(0, g_water);
@@ -612,6 +618,7 @@ void pimpedDrawDepthOfField()
         return;
     const float params[4] = { view.params[0], view.params[1], view.m22, view.m32 };
 
+    const PimpedTimed timed(PassDepthOfField);
     const SceneBracket bracket;
     EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
     if (!isFullSize(scene, view))

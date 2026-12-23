@@ -70,6 +70,7 @@
 #include "../RendMisc/IRenderView.h"
 #include "../Math/Frustum.h"
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
+#include "PimpedTiming.h"                   // dx12-pimped
 #include "PimpedDepthEffects.h"             // dx12-pimped: contact shadow, depth of field
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
@@ -1320,6 +1321,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 {
     Renderer* const self = rendererFromRenderPathListener(listener);
     dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped: the reference below must be the device's own depth buffer
+    dx9rend::pimpedTimingRelease();
     self->m_currentRenderPath = path;                                      // +0x544
 
     RendDX9Base* const renderer = reinterpret_cast<RendDX9Base*>(self);
@@ -1337,6 +1339,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
     dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
+    dx9rend::pimpedTimingRelease();
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
 
@@ -1435,6 +1438,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
     dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
+    dx9rend::pimpedTimingRelease();
     releaseRendererPathResources(renderer);
 }
 
@@ -2728,6 +2732,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
+        pimpedTimingBeginFrame();                        // dx12-pimped: openbf2.gfx.pimped.timing
         pimpedSceneDepthBeginFrame();                    // dx12-pimped: a readable depth buffer while an effect needs one
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
