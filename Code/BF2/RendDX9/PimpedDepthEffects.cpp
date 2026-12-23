@@ -48,6 +48,11 @@ bool               g_noGrassUsable = false;    // ... our shader files can fill 
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
 EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
 EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
+EngineTexture*     g_hand = 0;                 // distances of the first person weapon, for the next frame
+unsigned int       g_handStage = 0;            // ... the draw stage that filled it (g_stage), 0 = never
+float              g_handView[2] = { 1.0f, 1.0f };     // ... tangent of half its field of view
+std::atomic<unsigned int> g_stage{ 1 };        // counts the draw stages
+std::atomic<unsigned int> g_ownViewStage{ 0 }; // the last one in which a mesh had a field of view of its own
 EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
 EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
 EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
@@ -353,6 +358,14 @@ void prepareNoGrass(Effect* effect, const ViewValues& view)
     ::renddx9abi::logf("[pimped depth] depth without grass %ux%u %s", view.width, view.height, g_noGrass ? "created" : "FAILED, the grass darkens the ground");
 }
 EngineTexture* depthWithoutGrass() { return g_noGrassNow && g_noGrass ? g_noGrass : g_texture; }
+void releaseHand()
+{
+    g_handStage = 0;
+    textureReleaseRef(g_hand);
+}
+bool handWanted() { return ::bf2gfx11::pimped::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::pimpedTierRealism() != 0; }
+// Each side of a pixel of that texture, in pixels of the depth buffer.
+unsigned int handStep(unsigned int height) { return height > 1200u ? 2u : 1u; }
 void releaseNoGrass()
 {
     g_noGrassNow = false;
@@ -463,15 +476,18 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
         stateManagerSetDetailBias(g_world.now ? -std::log2(g_world.stretch) : 0.0f);
     bool want = false;
+    g_stage.fetch_add(1u, std::memory_order_relaxed);
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight) || switchedOn(on.temporalAA);
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
         if (!switchedOn(on.waterMirror))
             textureReleaseRef(g_water);
+        if (!handWanted())
+            releaseHand();
         if (!switchedOn(on.bounceLight))
             releaseBounceTargets();
         if (!switchedOn(on.bounceLight) && !switchedOn(on.ssao))
@@ -482,6 +498,7 @@ void pimpedSceneDepthBeginFrame()
     {
         handBack(true);
         textureReleaseRef(g_occlusion);
+        releaseHand();
         releaseNoGrass();
         releaseFogTargets();
         releaseBounceTargets();
@@ -498,7 +515,7 @@ void pimpedSceneDepthBeginFrame()
     {
         static bool told = false;
         if (!told)
-            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light, temporal anti-aliasing and the water mirror are not drawn");
+            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light, temporal anti-aliasing, the shadows of the weapon on itself and the water mirror are not drawn");
         told = true;
         handBack(true);
         return;
@@ -518,6 +535,9 @@ void pimpedSceneDepthBeginFrame()
             return;
         }
     }
+    const unsigned int step = handStep(desc.Height);
+    if (g_hand && (g_hand->width != (desc.Width + step - 1u) / step || g_hand->height != (desc.Height + step - 1u) / step))
+        releaseHand();
     if (g_water && (g_water->width != (desc.Width + 1u) / 2u || g_water->height != (desc.Height + 1u) / 2u))
         textureReleaseRef(g_water);
     if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
@@ -550,6 +570,7 @@ void pimpedSceneDepthRelease()
     g_world.failedWidth = 0;
     handBack(false);
     textureReleaseRef(g_occlusion);
+    releaseHand();
     releaseNoGrass();
     releaseFogTargets();
     releaseBounceTargets();
@@ -918,6 +939,69 @@ IDirect3DBaseTexture9* pimpedWaterSource(float values[16])
     values[14] = static_cast<float>(g_water->height);
     values[15] = 0.0f;
     return g_water->baseTexture;
+}
+
+void pimpedNoteOwnView()
+{
+    const unsigned int stage = g_stage.load(std::memory_order_relaxed);
+    if (g_ownViewStage.load(std::memory_order_relaxed) != stage)
+        g_ownViewStage.store(stage, std::memory_order_relaxed);
+}
+
+void pimpedKeepHandDepth()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !handWanted())
+        return;
+    // A weapon has a view of its own, a cockpit has that of the world. The mesh may be handed over a few stages before it is drawn here.
+    const unsigned int stage = g_stage.load(std::memory_order_relaxed);
+    IRenderView* const own = stage - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
+    ViewValues view;
+    Effect* const effect = file.get("shaders/openbf2_handdepth.fx", "shaders/openbf2_handdepth");
+    if (!effect || !readView(view))
+        return;
+    const float* const p = (own ? own : rendererGetRenderView())->getProjectionMatrixPtr()->m;
+    if (!(p[0] > 0.0f) || !(p[5] > 0.0f) || !(p[11] > 0.5f))
+        return;
+    const unsigned int step = handStep(view.height), width = (view.width + step - 1u) / step, height = (view.height + step - 1u) / step;
+    if (g_hand && (g_hand->width != width || g_hand->height != height))
+        return;                                // the shaders of this view may hold it: pimpedSceneDepthBeginFrame frees it
+    if (!g_hand)
+    {
+        if (failedWidth == width)
+            return;
+        g_hand = createTarget(width, height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+        failedWidth = g_hand ? 0u : width;
+        ::renddx9abi::logf("[pimped depth] distances of the weapon %ux%u %s", width, height, g_hand ? "created" : "FAILED");
+        if (!g_hand)
+            return;
+    }
+    const float values[4] = { p[10], p[14], step > 1u ? view.params[0] : 0.0f, step > 1u ? view.params[1] : 0.0f };
+
+    const PimpedTimed timed(PassHandDepth);
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_hand);
+    setValue(effect, "HANDSIZE", values);
+    setValue(effect, "TEXLAYER0", g_texture);
+    drawPass(effect, "OpenBF2HandDepth");
+    setValue(effect, "TEXLAYER0", 0);
+    g_handView[0] = 1.0f / p[0];
+    g_handView[1] = 1.0f / p[5];
+    g_handStage = stage;
+}
+
+IDirect3DBaseTexture9* pimpedHandDepth(float values[4])
+{
+    // A small picture (camera screen, spawn map) between two frames is normal. After a longer stop the picture is old.
+    if (!g_hand || !g_handStage || !handWanted() || g_stage.load(std::memory_order_relaxed) - g_handStage > 4u)
+        return 0;
+    values[0] = g_handView[0];
+    values[1] = g_handView[1];
+    values[2] = (std::min)(::bf2gfx11::pimped::get().handShade.load(std::memory_order_relaxed), 1.0f);
+    values[3] = 1.0f / static_cast<float>(g_hand->height);
+    return g_hand->baseTexture;
 }
 
 void pimpedJitterBegin()

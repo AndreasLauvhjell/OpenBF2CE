@@ -510,9 +510,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#endif
 	#if _HASPERPIXELLIGHTING_
 		#if _USEHEMIMAP_
-			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 2.0 * input.Interpolated[__HEMINTERPIDX].z - 1.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), texDiffuse.rgb);      // switch skyShine
+			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 2.0 * input.Interpolated[__HEMINTERPIDX].z - 1.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor) * obf2Relief, texDiffuse.rgb);      // switch skyShine
 		#else
-			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 0.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), texDiffuse.rgb);
+			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 0.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor) * obf2Relief, texDiffuse.rgb);
 		#endif
 	#endif
 	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen) - obf2Stock + obf2Fixed;

@@ -42,6 +42,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.pimped.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
 | `openbf2.gfx.pimped.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
 | `openbf2.gfx.pimped.skyShine 0..2` | 0 | The sky shows in roads, sheet iron, windows, vehicles and weapons at a flat angle. 1 = as in nature. Needs `realLight 1`. Tier 2026 realistic. |
+| `openbf2.gfx.pimped.handShade 0..1` | 0 | The weapon in your hands throws shadows on itself and on the hands. Tier 2026 realistic. |
 | `openbf2.gfx.pimped.localExposure 0..1` | 0 | A dark room and the sunny street outside its door show at the same time. Needs `exposure 1`. Tier 2026 realistic. |
 | `openbf2.gfx.pimped.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
 | `openbf2.gfx.pimped.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and trees on everything within 280 m. Tier 2026 realistic, there also inside smoke and dust; tier 2026 faithful: on houses, ground, grass and trees. |

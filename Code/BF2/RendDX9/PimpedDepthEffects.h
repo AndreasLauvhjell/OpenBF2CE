@@ -8,6 +8,7 @@
 //   openbf2.gfx.pimped.sunHaze   warmer fog towards the sun (openbf2_sunhaze.fx, tier 2020 and 2026)
 //   openbf2.gfx.pimped.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Not built yet
 //   openbf2.gfx.pimped.bounceLight   light from one surface to the next, corners, short sun shadows of small things (openbf2_bounce.fx, "2026 realistic" only). Not built yet
+//   openbf2.gfx.pimped.handShade   the weapon throws shadows on itself (openbf2_handdepth.fx and OpenBF2_HandShade.hlsli, "2026 realistic" only). Not built yet
 //   openbf2.gfx.pimped.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Not built yet
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
 // draw is under way (the two release calls).
@@ -75,6 +76,13 @@ void pimpedKeepWorldDepth();
 void pimpedDrawTemporal();
 /// True when that was drawn in this frame: the polish pass then leaves most of the edges alone.
 bool pimpedTemporalDrawn();
+/// The distances of the first person weapon or the cockpit: after their solid parts, when the depth was cleared before them. Copies them into a texture for the next frame; the scene does not change.
+void pimpedKeepHandDepth();
+/// That texture, 0 when there is none (switch off, first frame, no first person pass in the last frame). No reference is counted; it is made and freed as the depth is.
+/// values: tangent of half the field of view across and up, strength, height of a texel as a share of the picture.
+IDirect3DBaseTexture9* pimpedHandDepth(float values[4]);
+/// Any thread: a first person mesh with a field of view of its own (a weapon, not a cockpit) is drawn in this frame. The depth buffer does not tell which projection it was drawn with.
+void pimpedNoteOwnView();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void pimpedDrawDepthOfField();
 

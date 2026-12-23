@@ -7,6 +7,7 @@
 #ifndef OBF2_THINGSHADE_HLSLI
 #define OBF2_THINGSHADE_HLSLI
 #include "shaders/OpenBF2_GroundShadow.hlsli"
+#include "shaders/OpenBF2_HandShade.hlsli"
 
 float4 OBF2SunDirection;       // from the sun to the scene, world space
 
@@ -18,8 +19,8 @@ float obf2ThingShadowAt(float2 place)
 	return all(abs(uv - 0.5) < 0.5) ? obf2GroundShadowNear(uv * OBF2GroundShadow[1].xy) : 1.0;
 }
 
-// Share of the sun at this pixel, without the shadow that the thing throws on itself. stock = the same from the original game. ground = Lights[0].pos, clip = the interpolated clip position.
-float OBF2_ThingSun(float4 clip, float3 ground, float stock)
+// Share of the sun at this pixel from the shades of the level. stock = the same from the original game. ground = Lights[0].pos, clip = the interpolated clip position.
+float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 {
 	if (OBF2GroundShadow[1].z <= 0.0 && OBF2RealLight[0].w <= 0.0 && !OBF2_SunMapOn()) return stock;
 	float3 place = OBF2_SunMapWorld(clip);
@@ -39,5 +40,14 @@ float OBF2_ThingSun(float4 clip, float3 ground, float stock)
 	}
 	// The sun map (switch sunMap) knows the shadows of houses at each height. A dark value from the ground under the thing does not count then, when a house gave it.
 	return OBF2_SunMapThing(share, place, float3(place.x, place.y - clamp(above, 0.0, 30.0), place.z), 1.0);
+}
+
+// Share of the sun at this pixel, without the shadow that the thing throws on itself in the shadow map of the game. Call it before OBF2_RealLight: the weapon in your hands also hides the sky from its own
+// parts and from the hands (switch handShade), and that goes into obf2Relief.
+float OBF2_ThingSun(float4 clip, float3 ground, float stock)
+{
+	float2 hand = OBF2_HandShade(clip, -OBF2SunDirection.xyz);
+	obf2Relief *= hand.y;
+	return hand.x * obf2ThingSunLevel(clip, ground, stock);
 }
 #endif

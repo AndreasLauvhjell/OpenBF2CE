@@ -3164,6 +3164,14 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x4C, -1);                      // RSMTAux0Person
             renderQueueFlush(0x1C, m_clearDepthBeforeFirstPerson);              // RSMTDelta1Person
             renderQueueFlush(0x5C, -1);                      // RSMTAux1Person
+            // dx12-pimped: handShade. The depth buffer holds only the weapon or the cockpit now.
+            if (m_clearDepthBeforeFirstPerson && pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+            {
+                pimpedJitterPause();
+                pimpedKeepHandDepth();
+                pimpedJitterResume();
+            }
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;
             // Aux1PersonTransparency is flushed once, last (0x100306BE).
             if (particleLists)

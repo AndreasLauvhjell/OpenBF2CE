@@ -28,6 +28,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../RendDX9/Texture.h"
+#include "../RendDX9/PimpedDepthEffects.h"   // pimpedNoteOwnView
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "BoxCorners.h"                    // worldHeight's eight-corner box
 #include <cmath>
@@ -442,6 +443,8 @@ void BundledMesh::draw(void*,void*,void*)
         unsigned int currentFovBits;std::memcpy(&currentFovBits,&m_fov,4);
         void* const projectionView=slot<void*>(dx9rend::g_rendererBase,
                                                 currentFovBits==0xBF800000u?0x50:0xD4);
+        if(currentFovBits!=0xBF800000u)
+            dx9rend::pimpedNoteOwnView();                                           // [CHOSEN, not recovered] dx12-pimped: handShade
         // A pointer in the holder's first word: RaParamPair must be pointer-sized on x64.
         m_parameters.geomBones.a=reinterpret_cast<uintptr_t>(m_partTransforms);
         m_parameters.geomBones.b=m_lodRecord->partCount;
