@@ -13,6 +13,7 @@
 #include <d3d9.h>
 #include <list>
 #include <map>
+#include <mutex>
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -238,6 +239,7 @@ struct DeclarationElementsGreater
 typedef std::map<std::vector<D3DVERTEXELEMENT9>, IDirect3DVertexDeclaration9*,
                  DeclarationElementsGreater> DeclarationCache;
 DeclarationCache s_cache;
+std::mutex s_cacheLock;   // [CHOSEN, not recovered] openbf2.mt.drawContexts: a recording thread can draw a mesh with a new declaration while the draw thread does
 } // anonymous namespace
 
 // Returns the cached vertex declaration, creating it on a miss.
@@ -249,6 +251,7 @@ IDirect3DVertexDeclaration9* raVertexDeclarationCached(const std::vector<D3DVERT
 {
     typedef DeclarationCache Cache;
 
+    std::lock_guard<std::mutex> cacheGuard(s_cacheLock);
     const Cache::iterator found = s_cache.find(elements);
     if (found != s_cache.end())
         return found->second;

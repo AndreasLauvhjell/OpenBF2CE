@@ -47,6 +47,7 @@ namespace hfe {
 namespace dx9rend {
 
 extern void* g_raShaderConstants;    // RenderQueues.cpp - dword_1023DDBC, the process-wide block
+void* raShaderConstantsRead();         // RenderQueues.cpp: the calling thread's image while it plays a draw list, else the block (see raShaderConstantsRead)
 
 // RendDX9Init.cpp - dword_1023B970, the base object.  Two bytes of it are read from this file:
 // +0x0C (the D3D device the shader constructor copies) and +0x102 (the [UNRESOLVED] flag
@@ -463,7 +464,7 @@ void* raHolderLightRecordPointer()  { return holderTable(kRaHolderLightRecordPoi
 // Returns borrowed static storage, overwritten by the next call.
 void* RD9_THUNK raLightArrayUpdate(void* lightsValue RD9_THUNK_EDX)
 {
-    static float s_lights1x[17] =
+    static thread_local float s_lights1x[17] =   // [CHOSEN, not recovered] per thread: recording threads call this too
     {
         0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 1.0f
@@ -1244,6 +1245,14 @@ bool RaShader::selectTechnique(unsigned int key)
     return true;
 }
 
+// [CHOSEN, not recovered] openbf2.mt.drawContexts 2 or more: one shader (its technique map, m_activeTechnique and its D3DX effect) is used by one thread from begin to end. A draw-list recording
+// thread and the draw thread (or two recording threads) can draw with the same shader in the same moment; the shader takes a lock from a striped table (recursive: a thread may nest) at begin and
+// gives it back at end. Without contexts nothing is locked and begin/end are exactly as before. The shader class keeps its retail layout: the held locks are listed per thread.
+namespace {
+std::recursive_mutex g_shaderUseLocks[64];
+thread_local std::vector<std::recursive_mutex*> t_shaderUseHeld;
+bool shaderUseLocksOn() { static const bool on = ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2; return on; }
+}
 // +0x08, sub_1004B410 (0xC9 B).
 unsigned int RaShader::begin(RenderQueueEntry* entry)
 {
@@ -1257,6 +1266,12 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
     unsigned int passes = 0;
     if (m_effect)
     {
+        if (shaderUseLocksOn())
+        {
+            std::recursive_mutex* const use = &g_shaderUseLocks[(reinterpret_cast<uintptr_t>(this) >> 4) % 64];
+            use->lock();
+            t_shaderUseHeld.push_back(use);
+        }
         if (entry->techniqueKey)
         {
             if (!selectTechnique(entry->techniqueKey))
@@ -1288,6 +1303,12 @@ void RaShader::end()
     static_cast<ID3DXEffect*>(m_effect)->End();
     shaderManagerSetActiveRaEffect(0);
     stateManagerPop();
+    if (!t_shaderUseHeld.empty())   // the lock of the begin that this end closes
+    {
+        std::recursive_mutex* const use = t_shaderUseHeld.back();
+        t_shaderUseHeld.pop_back();
+        use->unlock();
+    }
 }
 
 
@@ -1352,7 +1373,7 @@ void RaShader::applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueue
 {
     applyParameterVector(entry->materialParameters, set[0], bindings ? &bindings[0] : 0);
     applyParameterVector(entry->objectParameters,   set[1], bindings ? &bindings[1] : 0);
-    applyParameterVector(g_raShaderConstants,       set[2], bindings ? &bindings[2] : 0);      // dword_1023DDBC
+    applyParameterVector(raShaderConstantsRead(),   set[2], bindings ? &bindings[2] : 0);      // dword_1023DDBC
     applyParameterVector(&entry->lightArray,        set[4], bindings ? &bindings[4] : 0);
     applyParameterVector(&entry->lighting,          set[3], bindings ? &bindings[3] : 0);
 }

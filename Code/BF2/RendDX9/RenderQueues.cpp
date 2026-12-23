@@ -2406,6 +2406,12 @@ unsigned char* raShaderConstantsAt(unsigned int retailByteOffset)
     return raBytes(g_raShaderConstants, retailByteOffset);
 }
 
+// [CHOSEN, not recovered] The block the calling thread reads: its image while a recording thread plays a list, else the process-wide block.
+void* raShaderConstantsRead()
+{
+    return t_raConstantsImage ? t_raConstantsImage : g_raShaderConstants;
+}
+
 // [CHOSEN, not recovered] RaConstantsImage, DrawList.h.
 static std::vector<double> s_constantsCapture((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
 void RaConstantsImage::capture()
@@ -2524,6 +2530,11 @@ void raShaderConstantsSetEngineTexture(unsigned int holderOffset, EngineTexture*
             *reinterpret_cast<EngineTexture**>(raShaderConstantsAt(holderOffset + 4)) = texture;
         return;
     }
+    if (t_raConstantsImage)         // [CHOSEN, not recovered] a list played on a recording thread works on its image: the process-wide block belongs to the draw thread
+    {
+        *reinterpret_cast<EngineTexture**>(raShaderConstantsAt(holderOffset + 4)) = texture;
+        return;
+    }
     setEngineTextureRecord(
         static_cast<RaShaderConstants*>(g_raShaderConstants), holderOffset, texture);
 }
@@ -2574,7 +2585,7 @@ static void setConstantFloats(unsigned int retailByteOffset, const float* values
             ::memcpy(raSpan(t_raConstantsImage, retailByteOffset, count * sizeof(float)), values, count * sizeof(float));
         return;
     }
-    ::memcpy(raSpan(g_raShaderConstants, retailByteOffset, count * sizeof(float)), values, count * sizeof(float));
+    ::memcpy(raSpan(t_raConstantsImage ? t_raConstantsImage : g_raShaderConstants, retailByteOffset, count * sizeof(float)), values, count * sizeof(float));   // an image on a recording thread, see raShaderConstantsRead
 }
 
 // Updates shader fog color and persistent fixed-function fog state.

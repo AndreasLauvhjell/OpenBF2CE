@@ -2982,7 +2982,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             stageMark("07 pre-detail terrain, roads");   // [TEMP] BF2_STAGETIMES
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (terrainLists)
+            {
+                playListWait(1);   // [CHOSEN, not recovered] both terrain lists draw with the one TerrainShader effect (technique and pass state live in the Effect object): one after the other
                 playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
+            }
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
 
