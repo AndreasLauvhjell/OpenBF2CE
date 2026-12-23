@@ -298,6 +298,8 @@ public:
     bf2rhi::Device& gpu() { return *gpuRef_; }
     // BF2_DX_FRAMEMEM: true when effect constants of this device are packed into the job's arena (deferred draws, not a recording context, switch on).
     bool frameMemOn() const { return frameMem_; }
+    bool onDrawThread() const { return drawThreadId_.load(std::memory_order_relaxed) == GetCurrentThreadId(); }   // the thread that last presented this device
+    void markPresentThread() { drawThreadId_.store(GetCurrentThreadId(), std::memory_order_relaxed); }
     bool hasFrameArena() const { return arena_ != nullptr; }
     ContextConstants* constantSlotIfAny(const void* shader) { const auto it = constantSlots_.find(shader); return it == constantSlots_.end() ? nullptr : &it->second; }
     uint64_t frameEpoch() const { return frameEpoch_; }
@@ -695,6 +697,7 @@ private:
     // [CHOSEN, not recovered] Run-ahead limit in FRAMES (BF2_DX_FRAMEAHEAD=1..3, default 1): the draw thread may hand over the end of frame N
     // only when at most (limit - 1) earlier frames are still queued, so it is at most `limit` frames ahead of the submit thread (input delay).
     uint32_t frameAhead_ = 1;
+    std::atomic<DWORD> drawThreadId_{ 0 };   // set at every Present; the arena of the draw thread (frameAlloc) may only be used from this thread
     unsigned framesQueued_ = 0;                       // frames handed over and not yet presented; guarded by queueMutex_
     unsigned long long queuedSum_ = 0, queuedSamples_ = 0;   // measured at Present on the draw thread: frames still queued before the wait
     unsigned queuedMax_ = 0;

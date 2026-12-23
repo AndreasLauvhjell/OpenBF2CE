@@ -33,7 +33,8 @@ IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner);
 void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool ordered = false);
 // Worker thread: records into the context until contextClose; `effectStateManager` is the engine StateManager made for the context (effects use it
 // instead of the one they were created with). Close ends the recording (it becomes a job for the owner).
-void contextBind(void* handle, void* effectStateManager);
+// sharedManager: the engine's shared StateManager. Only an effect that has exactly that one installed uses the context's own; a private manager (RaShader::build, raDirectBindings) stays. null = every manager is replaced (old rule).
+void contextBind(void* handle, void* effectStateManager, void* sharedManager = nullptr);
 unsigned contextClose(void* handle);   // returns the number of draw packets the context recorded
 IDirect3DDevice9* contextDeviceOf(void* handle);
 // Owner thread, outside every lock: waits for the open contexts and queues their jobs ahead of the owner's next ones. Present and Reset do it too.

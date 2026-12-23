@@ -122,7 +122,9 @@ void contextCheckinAll() { for (std::timed_mutex* m : t_checkedOut) m->unlock();
 Device* frameMemDevice(IDirect3DDevice9* device)
 {
     Device* const d = static_cast<Device*>(device);
-    return (d && d->frameMemOn() && !contextBound() && !contextsRecording()) ? d : nullptr;
+    // [CHOSEN, not recovered] FrameArena::alloc has no lock: only the thread that presents the device may pack into its arena. A draw-list recording thread without a bound context (RaShader::build, raDirectBindings)
+    // gets null and packs into the vector, as it always did when frame memory is off.
+    return (d && d->frameMemOn() && !contextBound() && !contextsRecording() && d->onDrawThread()) ? d : nullptr;
 }
 Device* frameMemContext()
 {
@@ -2150,6 +2152,7 @@ void Device::dumpFrameIfAsked()
 HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
     markDrawThread();   // the thread that presents (BF2_DX_LOCKSTATS classes, BF2_DX_NOSTATELOCK)
+    markPresentThread();
     joinPending();
     D9_DEVICE_LOCK();
     if (swapTexture_) {
@@ -2756,7 +2759,8 @@ HRESULT Device::CreateQuery(D3DQUERYTYPE type, IDirect3DQuery9** out)
 // (a context), the owner joins the finished recording in slot order before anything the owner queues later. See h1-h2-proposal.md.
 namespace bf2d9 {
 static thread_local void* t_effectManager = nullptr;
-void* threadEffectManager(void* installed) { return (t_effectManager && installed) ? t_effectManager : installed; }
+static thread_local void* t_sharedManager = nullptr;   // the engine's shared StateManager (null: replace any installed manager)
+void* threadEffectManager(void* installed) { return (t_effectManager && installed && (!t_sharedManager || installed == t_sharedManager)) ? t_effectManager : installed; }
 } // namespace bf2d9
 
 namespace bf2gfx11 {
@@ -2782,10 +2786,11 @@ void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, 
     return c;
 }
 
-void contextBind(void* handle, void* effectStateManager)
+void contextBind(void* handle, void* effectStateManager, void* sharedManager)
 {
     bf2d9::Device::bindContext(static_cast<bf2d9::Device*>(handle));
     bf2d9::t_effectManager = effectStateManager;
+    bf2d9::t_sharedManager = sharedManager;
 }
 
 unsigned contextClose(void* handle)
@@ -2795,6 +2800,7 @@ unsigned contextClose(void* handle)
     c->endChildFrame();                 // while still bound: the recording is taken under the context's own lock
     bf2d9::Device::bindContext(nullptr);
     bf2d9::t_effectManager = nullptr;
+    bf2d9::t_sharedManager = nullptr;
     return draws;
 }
 

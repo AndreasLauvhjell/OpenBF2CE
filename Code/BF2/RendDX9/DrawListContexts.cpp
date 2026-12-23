@@ -17,6 +17,7 @@ namespace hfe {
 namespace dx9rend {
 
 extern void* g_rendererBase;
+extern void* g_stateManager;   // StateManager.cpp: the engine's shared StateManager
 void* stateManagerContextCreate(void* contextDevice);      // StateManager.cpp
 void  stateManagerContextBegin(void* handle);
 void  stateManagerContextEnd(void* handle);
@@ -108,7 +109,7 @@ void run(Worker* w)
         if (w->manager)
         {
             stateManagerContextBegin(w->manager);
-            ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager));
+            ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager), g_stateManager);
             try {   // [CHOSEN, not recovered] Q8: an exception in a list must not leave the reserved place in the owner's queue empty (the submit thread would wait for it for ever)
                 DrawThreadState threadCopy = state; threadCopy.worker = true;
                 const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
