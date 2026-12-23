@@ -7,7 +7,8 @@ add-radial-fog.py --stock <folder with the shaders of the original game> --game 
     makes the overrides that exist only for this change (STOCK below) from the files of that game. Run add-active-markers.py afterwards."""
 import argparse, glob, os, re
 here = os.path.dirname(os.path.abspath(__file__))
-STOCK = ['TerrainShader_Shared.fx', 'RaShaderBMadditive.fx', 'RaShader1Dif.fx', 'RaShader1Dif1BoneSkinned.fx', 'RaShader2DifDet.fx']
+# Not RaShader2DifDet.fx: only the expansion pack has it, and it calls calcFog with two arguments, which no shader file has, so it never compiled.
+STOCK = ['TerrainShader_Shared.fx', 'RaShaderBMadditive.fx', 'RaShader1Dif.fx', 'RaShader1Dif1BoneSkinned.fx']
 CALL = re.compile(r'(?<!scalar )(?<!half )(?<!float )\bcalcFog\(\s*(\w+)\s*\.\s*(H?Pos)\s*\.\s*w\s*\)')
 INCLUDE = '#include "shaders/OpenBF2_RadialFog.hlsli"'
 
