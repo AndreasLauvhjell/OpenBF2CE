@@ -41,5 +41,8 @@ IDirect3DDevice9* contextDeviceOf(void* handle);
 bool onContextThread();
 // Owner thread, outside every lock: waits for the open contexts and queues their jobs ahead of the owner's next ones. Present and Reset do it too.
 void contextJoin(IDirect3DDevice9* owner);
+// BF2_DX_CTXHUDLATE=1 (drawContexts 3): the same, but the ordered context of `keepSlot` is not waited for. Its place stays in the owner's queue, Present is queued behind it, and the owner
+// waits for it only when it opens that slot again (contextOpen), at Reset, or at the next full join. Anything else joins as before.
+void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepSlot);
 
 } // namespace bf2gfx11

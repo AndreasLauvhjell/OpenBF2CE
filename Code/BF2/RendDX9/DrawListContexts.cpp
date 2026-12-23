@@ -237,19 +237,38 @@ void playListWait(unsigned slot)
     if (ctxLog()) g_owner.waitMs += msSince(waitStart);
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXHUDLATE=1 (drawContexts 3, off by default): the HUD context (slot 15) is not waited for at the end of the frame. Present is queued behind its
+// place; the draw thread waits for it when it plays the HUD again (playListWait(15)), before the hud job fills the same deferred list (hudJobWait), and at Reset.
+bool hudLate()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXHUDLATE"); return e && e[0] == '1'; }();
+    return on && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3;
+}
+
+void hudJobWait()
+{
+    if (hudLate()) playListWait(15);
+}
+
 void playListsJoin()
 {
     const auto joinStart = std::chrono::steady_clock::now();
+    const bool late = hudLate();
     for (unsigned slot = 0; slot < kSlots; ++slot)
     {
         Worker* const w = g_worker[slot];
         if (!w)
             continue;
+        if (late && slot == 15)
+            continue;
         std::unique_lock<std::mutex> lock(w->mutex);
         w->cv.wait(lock, [w] { return !w->busy; });
     }
     if (g_rendererBase)
-        ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
+    {
+        if (late) ::bf2gfx11::contextJoinKeep(static_cast<RendDX9Base*>(g_rendererBase)->device, 15);
+        else ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
+    }
     if (ctxLog())
     {
         g_owner.joinMs += msSince(joinStart);
@@ -278,6 +297,7 @@ namespace dx9rend {
 void playList(const DrawList& list, unsigned, bool, unsigned) { list.play(); }
 void playListWait(unsigned) {}
 void playListsJoin() {}
+void hudJobWait() {}
 
 } // namespace dx9rend
 } // namespace hfe

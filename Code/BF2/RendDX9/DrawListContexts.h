@@ -20,6 +20,8 @@ void playList(const DrawList& list, unsigned slot, bool world = false, unsigned 
 void playListsJoin();
 /// Draw thread: waits until the worker of `slot` has finished the list it was given (the list memory of that slot may be reused afterwards).
 void playListWait(unsigned slot);
+/// Hud job thread: with BF2_DX_CTXHUDLATE=1 waits for the HUD context of the last frame before the deferred HUD list of two frames ago is cleared and filled again. Otherwise nothing.
+void hudJobWait();
 
 } // namespace dx9rend
 } // namespace hfe

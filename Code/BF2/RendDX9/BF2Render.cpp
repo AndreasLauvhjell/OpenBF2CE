@@ -2983,6 +2983,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (terrainLists)
             {
+                static const bool terrainParallel = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '1' && b && b[0] == '1'; }();
+                // BF2_DX_CTXTERRPAR=1 with BF2_DX_CTXEFFECT=1 (off by default): no wait. The effect state is per context then. The calls of both lists were recorded one after the other by one thread (the engine's
+                // pass cache and the dynamic index buffer lock run at record time); at play only list 0 locks the dynamic index buffer.
+                if (!terrainParallel)
                 playListWait(1);   // [CHOSEN, not recovered] both terrain lists draw with the one TerrainShader effect (technique and pass state live in the Effect object): one after the other
                 playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
             }
@@ -3676,6 +3680,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     ::dice::hfe::mt::onHudJob() = true;
                     // setRenderView of the paint changes this thread's view only.
                     g_drawViewOverride = static_cast<IRenderView*>(static_cast<RendDX9Base*>(g_rendererBase)->renderView);
+                    hudJobWait();                                       // BF2_DX_CTXHUDLATE: the HUD context of the last frame may still read the list that is cleared now
                     geom::quadDrawerBeginDeferred(c.list);
                     hostCalls::hudPaint(c.hud);                         // +0x1C
                     geom::quadDrawerEndDeferred();

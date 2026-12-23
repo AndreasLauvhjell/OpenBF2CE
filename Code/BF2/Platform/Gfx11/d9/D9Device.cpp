@@ -934,20 +934,43 @@ void Device::contextPiece()
     if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again: it holds the small vectors the filled place had
 }
 
-uint32_t Device::joinChildren(bool flushOwnerFirst)
+void Device::retireCarried(uint32_t slot)
+{
+    if (owner_ || carriedSlot_ != static_cast<int>(slot) || slot >= contexts_.size() || !contexts_[slot]) return;
+    Device& c = *contexts_[slot];
+    {
+        std::unique_lock<std::mutex> lock(c.childMutex_);
+        if (c.childActive_) {
+            c.childCv_.wait(lock, [&c] { return c.childDone_; });
+            c.childActive_ = false;
+            activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
+            g_recordingContexts.fetch_sub(1, std::memory_order_acq_rel);
+        }
+    }
+    carriedSlot_ = -1;
+}
+
+uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
 {
     if (owner_ || contexts_.empty()) return 0;
     std::vector<std::unique_ptr<Job>> ready;
-    for (auto& c : contexts_) {   // fixed order: slot 0, 1, 2 ...
+    for (size_t index = 0; index < contexts_.size(); ++index) {   // fixed order: slot 0, 1, 2 ...
+        auto& c = contexts_[index];
         if (!c) continue;
         std::unique_lock<std::mutex> lock(c->childMutex_);
         if (!c->childActive_) continue;
+        if (keepSlot >= 0 && static_cast<int>(index) == keepSlot && ordered_ && !c->childDone_) {   // still recording, ordered: its job is in the queue already, the owner does not need its end
+            carriedSlot_ = keepSlot;
+            continue;
+        }
         c->childCv_.wait(lock, [&c] { return c->childDone_; });
         c->childActive_ = false;
+        if (static_cast<int>(index) == carriedSlot_) carriedSlot_ = -1;
         activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
         g_recordingContexts.fetch_sub(1, std::memory_order_acq_rel);
         if (c->finished_) ready.push_back(std::move(c->finished_));
     }
+    if (keepSlot < 0) carriedSlot_ = -1;   // everything was waited for
     if (ready.empty()) return 0;
     if (flushOwnerFirst) {
         D9_DEVICE_LOCK();
@@ -962,10 +985,10 @@ uint32_t Device::joinChildren(bool flushOwnerFirst)
     return count;
 }
 
-void Device::joinPending()
+void Device::joinPending(bool keepCarried)
 {
     if (owner_ || !activeChildren_.load(std::memory_order_acquire)) return;
-    joinChildren(false);        // a context only starts while the owner has recorded nothing, so its job goes first
+    joinChildren(false, keepCarried ? carriedSlot_ : -1);        // a context only starts while the owner has recorded nothing, so its job goes first
 }
 
 bool Device::ownerIdle()
@@ -1253,7 +1276,7 @@ void Device::enqueue(bool present, uint32_t interval)
 bool Device::uploadsGoEarly(const CtxStamp& stamp)
 {
     static const bool off = std::getenv("BF2_DX_CTXEARLY") && std::getenv("BF2_DX_CTXEARLY")[0] == '0';
-    if (off || owner_ || !ordered_ || !activeChildren_.load(std::memory_order_acquire)) return false;
+    if (off || owner_ || !ordered_ || carriedSlot_ >= 0 || !activeChildren_.load(std::memory_order_acquire)) return false;   // a carried context of the last frame holds the first place: nothing may go in front of it
     if (!list_.empty() || !items_.empty()) {   // the owner has recorded since the contexts opened: its own commands may read the old contents, so the write keeps the normal order
         static std::atomic<int> noted{0};
         if (noted.fetch_add(1) < 4) log("[ctx] an upload while contexts are open stays in the owner's order (the owner has recorded already)");
@@ -2244,7 +2267,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
     markDrawThread();   // the thread that presents (BF2_DX_LOCKSTATS classes, BF2_DX_NOSTATELOCK)
     markPresentThread();
-    joinPending();
+    joinPending(true);   // BF2_DX_CTXHUDLATE: a carried context stays; its place keeps the order
     D9_DEVICE_LOCK();
     frameCount_.fetch_add(1, std::memory_order_relaxed);   // arena lifetimes (trimLimbo)
     if (swapTexture_) {
@@ -2888,6 +2911,7 @@ void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, 
         if (refused.fetch_add(1) < 4) bf2d9::log("[ctx] no recording context: the owner has recorded commands already (the list plays on the draw thread)");
         return nullptr;
     }
+    o->retireCarried(slot);   // the same slot from the last frame (BF2_DX_CTXHUDLATE) has to be finished before it records again
     Device* const c = o->context(slot);
     if (!c) return nullptr;
     c->beginChildFrame(ordered);
@@ -2919,6 +2943,11 @@ IDirect3DDevice9* contextDeviceOf(void* handle) { return static_cast<bf2d9::Devi
 void contextJoin(IDirect3DDevice9* ownerDevice)
 {
     if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinPending();
+}
+
+void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepSlot)
+{
+    if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinChildren(false, static_cast<int>(keepSlot));
 }
 
 } // namespace bf2gfx11

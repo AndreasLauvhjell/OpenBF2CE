@@ -390,11 +390,12 @@ public:
     // for translation and submission. flushOwnerFirst: what the owner has recorded so far goes first (a list that plays in the middle of the owner's
     // draws, such as sky or decals); false: the contexts come before the owner's draws of this chunk (shadows, which play first). The owner's next
     // draws open a new pass (the chunk hand-off of BF2_DX_CHUNK does the same). Returns the number of jobs queued.
-    uint32_t joinChildren(bool flushOwnerFirst);
+    uint32_t joinChildren(bool flushOwnerFirst, int keepSlot = -1);   // keepSlot: an ordered context of this slot is left recording (BF2_DX_CTXHUDLATE), see carriedSlot_
+    void retireCarried(uint32_t slot);   // owner thread: waits for the carried context of this slot and counts it as joined (before the slot opens again)
     // Owner thread: how many contexts have started and are not joined yet. While it is above 0 the owner hands nothing to the submit thread (no chunk
     // hand-off); flush, syncGpu, Present and Reset join first, outside every device lock. ownerIdle(): the owner has recorded nothing since its last hand-off.
     uint32_t activeChildren() const { return activeChildren_.load(std::memory_order_acquire); }
-    void joinPending();
+    void joinPending(bool keepCarried = false);   // keepCarried: a context carried over from the last frame stays (Present only)
     bool ownerIdle();
     // Owner thread, before a context opens while the owner has recorded draws: the contexts that are still open go first, then what the owner has recorded so
     // goes to the submit thread as a job of its own. False when the owner has no submit thread (a context only works with one).
@@ -553,6 +554,7 @@ private:
     Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
+    int carriedSlot_ = -1;                      // owner: slot of an ordered context that was not joined at the end of the frame (BF2_DX_CTXHUDLATE); -1 none
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
     Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);
