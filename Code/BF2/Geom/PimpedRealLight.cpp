@@ -118,8 +118,8 @@ void whiteBalance(const float* v, float height, float gain[3])
 // obf2FogDroplets of OpenBF2_FogLight.hlsli at right angles to the sun.
 float dropletsSide(float k, float size)
 {
-    const bool small = size < 7.5f;
-    const float gh = (small ? 0.970678f : 0.988177f) * k, gd = (small ? 0.508342f : 0.555671f) * k, alpha = small ? 17.0681f : 21.9955f, w = small ? 0.447829f : 0.481955f;
+    const bool fine = size < 7.5f;                 // not "small": a header of Windows makes that word "char"
+    const float gh = (fine ? 0.970678f : 0.988177f) * k, gd = (fine ? 0.508342f : 0.555671f) * k, alpha = fine ? 17.0681f : 21.9955f, w = fine ? 0.447829f : 0.481955f;
     const auto lobe = [](float g) { return (1.0f - g * g) * 0.0795775f * std::pow(1.0f + g * g, -1.5f); };
     return (1.0f - w) * lobe(gh) + w * lobe(gd) / (1.0f + alpha * (1.0f + 2.0f * gd * gd) / 3.0f);
 }
