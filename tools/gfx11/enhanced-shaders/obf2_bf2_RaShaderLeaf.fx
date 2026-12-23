@@ -201,12 +201,28 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 		obf2T *= obf2T; obf2T *= obf2T;
 		float obf2Sun = OBF2_LEAF_SUN * lerp(1.0, OBF2_LEAF_SUN_FAR, saturate((obf2Dist - 30.0) / 70.0));
 		float obf2Glow = obf2Sun * (obf2T - OBF2_LEAF_CENTRE);
-		// A leaf that is bright already gets less of it, and the light that comes through has the colour of the leaf. Without this, leaves towards the sun turned white and were lost
-		// against a bright sky (Songhua Stalemate, 2026-12-23).
-		vec3 obf2Lit = diffuseMap.rgb * vertexColor.rgb * 2;
-		float obf2Most = max(diffuseMap.r, max(diffuseMap.g, diffuseMap.b));
-		obf2Glow *= obf2Glow > 0.0 ? 1.0 - OBF2_LEAF_SUN_KEEP * saturate(max(obf2Lit.r, max(obf2Lit.g, obf2Lit.b))) : 1.0;
-		vertexColor.rgb *= max(1.0 + obf2Glow * (obf2Glow > 0.0 ? diffuseMap.rgb / max(obf2Most, 0.01) : 1.0), 0.0);
+		if (obf2Glow > 0.0)
+		{
+			// The light that comes through has the colour of the leaf, and the leaf bends softly towards OBF2_LEAF_SUN_TOP: it glows green and never turns white (bamboo towards the
+			// sun, Songhua Stalemate, 2026-12-23). It is never darker than without this light.
+			vec3 obf2Ambient = 0.0;                                  // what the lines below add
+#if _HASSHADOW_
+#if defined(OVERGROWTH)
+			obf2Ambient = CEXP(VsOut.BakedAmbient.rgb)/2;
+#else
+			obf2Ambient = CEXP(OverGrowthAmbient).rgb/2;
+#endif
+#endif
+			vec3 obf2Tint = diffuseMap.rgb / max(max(diffuseMap.r, max(diffuseMap.g, diffuseMap.b)), 0.01);
+			vec3 obf2Light = vertexColor.rgb * (1.0 + obf2Glow * obf2Tint) + obf2Ambient;
+			vec3 obf2Lit = diffuseMap.rgb * obf2Light * 2;
+			float obf2Peak = max(obf2Lit.r, max(obf2Lit.g, obf2Lit.b)), obf2Room = OBF2_LEAF_SUN_TOP - OBF2_LEAF_SUN_KNEE;
+			if (obf2Peak > OBF2_LEAF_SUN_KNEE)
+				obf2Light *= (OBF2_LEAF_SUN_KNEE + obf2Room * (1.0 - exp((OBF2_LEAF_SUN_KNEE - obf2Peak) / obf2Room))) / obf2Peak;
+			vertexColor.rgb = max(obf2Light - obf2Ambient, vertexColor.rgb);
+		}
+		else
+			vertexColor.rgb *= max(1.0 + obf2Glow, 0.0);
 	}
 #endif
 
