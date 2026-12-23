@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] Own feature, no part of the original game: the shade of a house or a tree falls on a soldier, a vehicle or a weapon where it really falls. Only with the zip
-// "2026 realistic" and openbf2.gfx.enhanced.groundShadows or realLight.
+// [CHOSEN, not recovered] Own feature, no part of the original game: the shade of a house or a tree falls on a soldier, a vehicle or a weapon where it really falls. Only with a zip
+// of 2026 and openbf2.gfx.enhanced.groundShadows or sunMap; in "2026 realistic" also with realLight.
 // The original game has one value for the whole thing: the colour of the sun gets darker. So a soldier in the shade still has a sunny side, and a tank is all dark or all bright.
 // The shader now gets the place where the thing stands and looks up the sun for each pixel (OpenBF2_ThingShade.hlsli).
 // It travels in two values of the light of the sun that a sun has no use for: the position and the range (Lights[0].pos and Lights[0].attenuation).

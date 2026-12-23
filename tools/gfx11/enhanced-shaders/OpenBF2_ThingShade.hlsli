@@ -1,4 +1,5 @@
-// OpenBF2: the sun on soldiers, vehicles and weapons ("2026 realistic"). Own code. Include after OpenBF2_RealLight.hlsli and OpenBF2_CloudShade.hlsli (it uses OBF2ClipToWorld).
+// OpenBF2: the sun on soldiers, vehicles and weapons (both versions of 2026). Own code. Include after OpenBF2_CloudShade.hlsli (it uses OBF2ClipToWorld), in "2026 realistic" also after
+// OpenBF2_RealLight.hlsli, inside `#if OBF2_SHARP_SUN && OBF2_SM5`. "2026 faithful" takes the shade of the level only: the light of the sky stays, so a full shade is as bright as in the original game.
 //
 // The original game darkens the whole thing when it stands in a shade. Here the shade of a house or a tree falls over it where it really falls: the edge that lies on the ground runs on over the legs
 // of a soldier and the side of a tank. The light of the sun has two values that a sun does not need. Geom/EnhancedStand.h puts this into them:
@@ -7,7 +8,9 @@
 #ifndef OBF2_THINGSHADE_HLSLI
 #define OBF2_THINGSHADE_HLSLI
 #include "shaders/OpenBF2_GroundShadow.hlsli"
+#if OBF2_REALISM
 #include "shaders/OpenBF2_HandShade.hlsli"
+#endif
 
 float4 OBF2SunDirection;       // from the sun to the scene, world space
 
@@ -22,7 +25,11 @@ float obf2ThingShadowAt(float2 place)
 // Share of the sun at this pixel from the shades of the level. stock = the same from the original game. ground = Lights[0].pos, clip = the interpolated clip position.
 float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 {
+#if OBF2_REALISM
 	if (OBF2GroundShadow[1].z <= 0.0 && OBF2RealLight[0].w <= 0.0 && !OBF2_SunMapOn()) return stock;
+#else
+	if (OBF2GroundShadow[1].z <= 0.0 && !OBF2_SunMapOn()) return stock;
+#endif
 	float3 place = OBF2_SunMapWorld(clip);
 	float above = place.y - ground.y - dot(ground.xz, place.xz);
 	if (above > 1.0e5) return OBF2_SunMapThing(stock, place, place, 1.0);                        // it stands on an object
@@ -46,8 +53,12 @@ float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 // parts and from the hands (switch handShade), and that goes into obf2Relief.
 float OBF2_ThingSun(float4 clip, float3 ground, float stock)
 {
+#if OBF2_REALISM
 	float2 hand = OBF2_HandShade(clip, -OBF2SunDirection.xyz);
 	obf2Relief *= hand.y;
 	return hand.x * obf2ThingSunLevel(clip, ground, stock);
+#else
+	return obf2ThingSunLevel(clip, ground, stock);
+#endif
 }
 #endif

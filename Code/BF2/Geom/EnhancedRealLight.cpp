@@ -186,7 +186,9 @@ bool enhancedCrownPacked()                                                      
 bool enhancedThingShadeOn()                                                                                                                                                       // EnhancedStand.h
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-    return (on.realLight.load(std::memory_order_relaxed) != 0 || on.groundShadows.load(std::memory_order_relaxed) != 0 || on.sunMap.load(std::memory_order_relaxed) != 0) && enhancedTierRealism() != 0;
+    const bool sharp = on.groundShadows.load(std::memory_order_relaxed) != 0 || on.sunMap.load(std::memory_order_relaxed) != 0;
+    if (enhancedTierRealism() != 0) return sharp || on.realLight.load(std::memory_order_relaxed) != 0;
+    return sharp && enhancedTierYear() >= 2026;             // 2026 faithful: OBF2_SHARP_SUN in OpenBF2_Strength.fxh
 }
 
 bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])

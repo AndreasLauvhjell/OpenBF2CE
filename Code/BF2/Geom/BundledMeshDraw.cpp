@@ -421,7 +421,7 @@ void BundledMesh::draw(void*,void*,void*)
                 for(unsigned int i=0;i<4;++i)sun->unread28[i]*=hemiFactor;
             }
         }
-        m_stand.toSun(*sun,(mask&0x1000)?1.0f:hemiFactor,!(staticSun && state->m_cockpit));      // [CHOSEN, not recovered] dx12-enhanced, no retail shader reads it
+        m_stand.toSun(*sun,(mask&0x1000)||(staticSun && state->m_cockpit)?1.0f:hemiFactor,!(staticSun && state->m_cockpit));      // [CHOSEN, not recovered] dx12-enhanced, no retail shader reads it
         configureAlpha(material,mask);
         RaMaterialParameters& params=materialParams(material);
         dx9rend::Ra::RaShader* const materialShader=bundledMeshShaderForBits(mask);

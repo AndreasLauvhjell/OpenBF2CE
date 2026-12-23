@@ -33,7 +33,11 @@ scalar obf2Ggx(scalar nh, scalar power)
 #define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#endif
+#if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#endif
+#if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SkyShine.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
@@ -515,9 +519,12 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !_POINTLIGHT_
 	dirShadow *= OBF2_CloudShadeClip(input.OBF2Clip);   // cloud shadows
 #endif
-#if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
+#if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun can be darker when the vehicle stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
 	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+	#if !OBF2_REALISM
+		const scalar obf2FixedShade = dirShadow * dirOccShadow;         // what the original game darkens the light from all sides with
+	#endif
 	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free);
 	#if !_HASPERPIXELLIGHTING_ && !_USEHEMIMAP_
 		const scalar obf2Fixed = Lights[0].color.w;                     // light from all sides for a part without a hemi map. The vertex shader added it to the sun, but no shade takes it away
@@ -583,6 +590,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		outColor.rgb = hemicolor + dot3Light + obf2More;
 	#else
 	outColor.rgb = hemicolor + dot3Light;
+		#if OBF2_SHARP_SUN && OBF2_SM5
+			outColor.rgb += obf2Fixed * obf2FixedShade;
+		#endif
 	#endif
 #endif
 
