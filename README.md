@@ -33,6 +33,7 @@ Work in progress. State on 2026-12-23:
 - `waterFoam`: waves break on the shore and leave foam. Full waves on levels at the sea, a thin line of foam on lakes and rivers.
 - Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
 - The depth effects were not drawn in a window that does not fit on the screen (3840x2160 on a 4K screen). Repaired, not run yet.
+- The multithreading work of `wip/cedar` up to `862c10f74` is merged. Its switches are environment variables (`BF2_DX_*`), off by default. Leave `openbf2.mt.drawContexts` at 0 with the 2026 versions.
 - The three zip files hold exactly these sources. Every shader and every permutation of the three mesh shaders went through the compiler check (FXC) without a fault. The zip files that ran in the game are in the commit that is named at the top.
 
 **New, not built and not run**

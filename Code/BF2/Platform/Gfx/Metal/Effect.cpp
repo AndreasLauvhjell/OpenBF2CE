@@ -12,6 +12,7 @@
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
+#include "../../Gfx11/SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include "../Unsupported.h"
 #else
 #include "../../macOS/HitchTrace.h" // [CHOSEN] BF2_HITCH_TRACE (port addition, measurement)
@@ -489,6 +490,7 @@ struct EffectLive {
     // Switch BF2_DX_NONAMECACHE=1 = the old path. Names never change their handle inside one runtime.
     struct NameSlot { const char* address = nullptr; std::string text; bf2fx::Handle handle; };
     NameSlot nameSlots[16];
+    ID3DXEffectStateManager* contextManager = nullptr;   // [CHOSEN, not recovered] SetStateManager from a thread with a bound context: a private manager (a probe) seen by that context only; null = the context's own
     int current = -1;
     bool begun = false;
     int active = -1;
@@ -506,7 +508,7 @@ bool contextEffectsOn()
 // [CHOSEN, not recovered] BF2_DX_RADIRECT: 0 off (default), 1 fast parameter writes, 2 fast writes checked against the normal setter.
 int fastParamsMode()
 {
-    static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); return e ? std::atoi(e) : 0; }();
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("RADIRECT"); return v; }();
     return mode;
 }
 #endif
@@ -582,6 +584,7 @@ public:
 #endif
     }
     Live& live() const {
+        if (!contextEffectsOn()) return const_cast<Live&>(ownerLive);   // no effect instances per context: the one test, no calls (what contextLive() answers first)
         if (Live* const own = contextLive()) return *own;
         return const_cast<Live&>(ownerLive);
     }
@@ -794,8 +797,10 @@ public:
     mutable std::timed_mutex useMutex;
     void checkout() const {
 #if defined(BF2_FX_FACADE_D3D11)
-        const_cast<EffectBase*>(this)->ownerWillWrite();
-        if (contextLive()) return;   // own instance in this context: no lock
+        if (contextEffectsOn()) {   // (ownerWillWrite and contextLive answer nothing at once when contexts have no effect instances of their own)
+            const_cast<EffectBase*>(this)->ownerWillWrite();
+            if (contextLive()) return;   // own instance in this context: no lock
+        }
         if (!bf2d9::contextBound() && bf2d9::contextsRecording() && !contextEffectsOn()) {   // Q1 check, not a lock: the draw thread has no effect instance of its own yet
             static std::atomic<int> noted{ 0 };
             if (noted.fetch_add(1) < 8) std::fprintf(stderr, "[ctx] CONFLICT: the draw thread touches effect %p while drawing contexts record; its values and technique are shared\n", static_cast<const void*>(this));
@@ -826,7 +831,8 @@ public:
         bf2fx::Handle found;
         if (const auto* i = info(h)) found = i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
         else found = h ? namedParameter(h) : bf2fx::Handle{};
-        live().lastParameter = found ? found.parameter : UINT32_MAX;
+        Live& l = live();
+        l.lastParameter = found ? found.parameter : UINT32_MAX;
         return found;
     }
     int technique(D3DXHANDLE h) const {
@@ -1051,6 +1057,7 @@ public:
             const std::size_t words = live().runtime.parameterWordCount(parameter);
             std::vector<std::uint32_t> fast(live().runtime.parameterWords(parameter), live().runtime.parameterWords(parameter) + words);
             live().runtime.setFloatArray(h, values, count);
+            { static bf2selfcheck::Counter& chk = bf2selfcheck::get("RADIRECT"); chk.note(std::memcmp(fast.data(), live().runtime.parameterWords(parameter), words * 4) != 0); }
             if (std::memcmp(fast.data(), live().runtime.parameterWords(parameter), words * 4) != 0) {
                 static std::atomic<int> noted{ 0 };
                 if (noted.fetch_add(1) < 8) std::fprintf(stderr, "[RADIRECT check] parameter '%s' (%u floats): the fast write and the normal setter differ\n", parameterName(parameter).c_str(), count);
@@ -1192,6 +1199,10 @@ public:
     HRESULT STDMETHODCALLTYPE SetTexture(D3DXHANDLE h, IDirect3DBaseTexture9* t) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetTexture")) return D3DERR_INVALIDCALL;
         const auto p = parameter(h);
+        // [CHOSEN, not recovered] The same texture again: nothing to store (a new owner would AddRef and Release the same object and allocate a control block for it); the answer is the one the full path gives.
+        void* current = nullptr;
+        if (!live().runtime.getTextureRaw(p, current)) return D3DERR_INVALIDCALL;
+        if (current == static_cast<void*>(t)) return result(true, true);
         std::shared_ptr<void> previous;
         if (!live().runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
         std::shared_ptr<void> owner;
@@ -1294,7 +1305,11 @@ public:
     // M12c: the state manager this thread uses (a recording context has its own engine StateManager); the installed one otherwise.
     ID3DXEffectStateManager* mgr() const {
 #if defined(BF2_FX_FACADE_D3D11)
-        return static_cast<ID3DXEffectStateManager*>(bf2d9::threadEffectManager(manager));
+        if (bf2d9::contextBound()) {   // a recording context: the private manager it installed, else its own engine manager in place of the installed one
+            if (ID3DXEffectStateManager* const own = live().contextManager) return own;
+            return static_cast<ID3DXEffectStateManager*>(bf2d9::threadEffectManager(manager));
+        }
+        return manager;
 #else
         return manager;
 #endif
@@ -1918,8 +1933,9 @@ public:
 #endif
         live().begun = true; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
-        ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
-        bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
+        // [CHOSEN, not recovered] a map lookup by string and a string copy per Begin only when somebody reads them: the per-technique count is a PERF line, the technique name is for the diag dumps
+        if (bf2d9::perfOn()) ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
+        if (bf2d9::diagEnabled()) bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
         {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
             static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;
             if (trace) std::fprintf(stderr, "[TEMP dx trace] %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str());
@@ -2035,6 +2051,16 @@ public:
     // [CHOSEN, not recovered] d3dx9_25.dll 0x00543CCE returns S_OK; it restores no values.
     HRESULT STDMETHODCALLTYPE OnResetDevice() override { return D3D_OK; }
     HRESULT STDMETHODCALLTYPE SetStateManager(ID3DXEffectStateManager* m) override {
+#if defined(BF2_FX_FACADE_D3D11)
+        if (bf2d9::contextBound()) {   // [CHOSEN, not recovered] a context must not change what the other threads see in `manager`: the pointer stays on the instance this thread uses
+            Live& l = live();
+            ID3DXEffectStateManager* const keep = bf2d9::threadManagerIsShared(m) ? nullptr : m;
+            if (keep) keep->AddRef();
+            if (l.contextManager) l.contextManager->Release();
+            l.contextManager = keep;
+            return D3D_OK;
+        }
+#endif
         if (m) m->AddRef();
         if (manager) manager->Release();
         manager = m; return D3D_OK;

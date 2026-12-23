@@ -3,6 +3,7 @@
 #include "Runtime.h"
 #include "../Unsupported.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -196,6 +197,16 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
         if(valid) return int(i);
     } return -1;
 }
+// [CHOSEN, not recovered] BF2_DX_SAMEVALUE=1|2 (off by default): a write that stores the words already there does not note a write (no new version, so the packed constants stay valid).
+// Every reader of versions_/the write log asks only "did the value change since" (shader stamps, BF2_DX_CHANGELOG), see META\notes\graphics\dx12\samevalue-2026-12-23.md.
+// 2 = the old behaviour (every write noted) and a count of the identical ones, printed every 200000 writes: how many packs the switch would save.
+static int sameValueMode() { static const int m=[]{const char* e=std::getenv("BF2_DX_SAMEVALUE");return e?std::atoi(e):0;}(); return m; }
+static void sameValueCount(bool same) {
+    static std::atomic<unsigned long long> writes{0},identical{0};
+    const unsigned long long n=writes.fetch_add(1)+1; if(same) identical.fetch_add(1);
+    if(n==1) std::fprintf(stderr,"[SAMEVALUE check] on (mode 2: counts identical writes, every write is still noted)\n");
+    if(n%200000==0) std::fprintf(stderr,"[SAMEVALUE check] %llu writes, %llu identical\n",n,identical.load());
+}
 // Typed scalar/array/vector/matrix access. D3DX9_25 refuses it on a whole struct or struct
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
@@ -212,12 +223,19 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             const size_t per=size_t(t.rows)*t.columns,count=(last-first)*per;
             if(!count || n>count || (!data && n)) return false;
             if(((size_t(last-1)*t.rows+t.rows-1)*4+t.columns-1)>=values_[h.parameter].size()) return false;
-            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];noteWrite(h.parameter);
+            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];
+            const int same=sameValueMode();
+            if(!same) noteWrite(h.parameter);
+            bool changed=false;
             for(size_t i=0;i<n;++i) {
                 const size_t e=first+i/per,rc=i%per;
                 const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
-                uint32_t w;std::memcpy(&w,p+i*4,4);dst[slot]=word(number(w,type),t.type);
+                uint32_t w;std::memcpy(&w,p+i*4,4);
+                const uint32_t nw=(type==t.type && type!=Bool)?w:word(number(w,type),t.type);   // Float to Float, Int to Int: the word as it is, no trip through double (a Bool is made 0 or 1)
+                if(dst[slot]!=nw) {dst[slot]=nw;changed=true;}
             }
+            if(same==1) {if(changed) noteWrite(h.parameter);}
+            else if(same==2) {noteWrite(h.parameter);sameValueCount(!changed);}
             return true;
         }
     }
@@ -250,11 +268,17 @@ bool Runtime::setFloatsDirect(uint32_t parameter,const float* data,size_t n) {
     const size_t per=size_t(t.rows)*t.columns,count=size_t(elements(t))*per;
     auto& dst=values_[parameter];
     if(!per || n>count || ((size_t(elements(t)-1)*t.rows+t.rows-1)*4+t.columns-1)>=dst.size()) return false;
-    noteWrite(parameter);
+    const int same=sameValueMode();
+    if(!same) noteWrite(parameter);
+    bool changed=false;
     for(size_t i=0;i<n;++i) {
         const size_t e=i/per,rc=i%per;
-        std::memcpy(&dst[(e*t.rows+rc/t.columns)*4+rc%t.columns],&data[i],4);
+        uint32_t& slot=dst[(e*t.rows+rc/t.columns)*4+rc%t.columns];
+        uint32_t w;std::memcpy(&w,&data[i],4);
+        if(slot!=w) {slot=w;changed=true;}
     }
+    if(same==1) {if(changed) noteWrite(parameter);}
+    else if(same==2) {noteWrite(parameter);sameValueCount(!changed);}
     return true;
 }
 bool Runtime::setIntArray(Handle h,const int32_t* p,size_t n) {return setNumeric(h,Int,p,n);}
@@ -267,32 +291,35 @@ bool Runtime::setVector(Handle h,const std::array<float,4>& v) {
 bool Runtime::getVector(Handle h,std::array<float,4>& v) const {
     auto t=viewShape(h);if(!value(h) || t.rows!=1 || t.columns>4) return false;v={};return getNumeric(h,Float,v.data(),t.columns);
 }
+// [CHOSEN, not recovered] The packed copy of a vector or matrix array lives on the stack up to 64 floats (one matrix, one vector, a few of them) and in one heap block above:
+// the std::vector that grew by push_back made about 8 heap blocks for one SetMatrix.
+namespace { struct PackBuf { float small[64]; std::vector<float> big; float* data; size_t size; explicit PackBuf(size_t n):size(n){ if(n<=64) data=small; else {big.resize(n); data=big.data();} } }; }
 bool Runtime::setVectorArray(Handle h,const float* p,size_t n) {
     auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
-    std::vector<float> packed;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.push_back(p[i*4+c]);
-    return setNumeric(h,Float,packed.data(),packed.size());
+    PackBuf packed(n*t.columns);size_t at=0;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.data[at++]=p[i*4+c];
+    return setNumeric(h,Float,packed.data,packed.size);
 }
 bool Runtime::getVectorArray(Handle h,float* p,size_t n) const {
     auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
-    std::vector<float> packed(n*t.columns);if(!getNumeric(h,Float,packed.data(),packed.size()))return false;
-    std::fill(p,p+n*4,0);for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)p[i*4+c]=packed[i*t.columns+c];return true;
+    PackBuf packed(n*t.columns);if(!getNumeric(h,Float,packed.data,packed.size))return false;
+    std::fill(p,p+n*4,0);for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)p[i*4+c]=packed.data[i*t.columns+c];return true;
 }
 bool Runtime::setMatrix(Handle h,const float* m,bool transpose) {return setMatrixArray(h,m,1,transpose);}
 bool Runtime::getMatrix(Handle h,float* m,bool transpose) const {return getMatrixArray(h,m,1,transpose);}
 bool Runtime::setMatrixArray(Handle h,const float* m,size_t n,bool transpose) {
     auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
-    std::vector<float> packed;for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
-        packed.push_back(m[e*16+(transpose?c*4+r:r*4+c)]);
-    return setNumeric(h,Float,packed.data(),packed.size());
+    PackBuf packed(n*t.rows*t.columns);size_t at=0;for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
+        packed.data[at++]=m[e*16+(transpose?c*4+r:r*4+c)];
+    return setNumeric(h,Float,packed.data,packed.size);
 }
 bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
     auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
-    std::vector<float> packed(n*t.rows*t.columns);if(!getNumeric(h,Float,packed.data(),packed.size()))return false;
+    PackBuf packed(n*t.rows*t.columns);if(!getNumeric(h,Float,packed.data,packed.size))return false;
     std::fill(m,m+n*16,0);size_t i=0;
     for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
-        m[e*16+(transpose?c*4+r:r*4+c)]=packed[i++];return true;
+        m[e*16+(transpose?c*4+r:r*4+c)]=packed.data[i++];return true;
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
     auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
@@ -311,6 +338,10 @@ bool Runtime::setTexture(Handle h,std::shared_ptr<void> ptr) {
 }
 bool Runtime::getTexture(Handle h,std::shared_ptr<void>& ptr) const {
     auto* v=value(h);if(!v || !texture(v->type))return false;ptr=textures_[h.parameter][h.element==UINT32_MAX?0:h.element];return true;
+}
+
+bool Runtime::getTextureRaw(Handle h,void*& ptr) const {
+    auto* v=value(h);if(!v || !texture(v->type))return false;ptr=textures_[h.parameter][h.element==UINT32_MAX?0:h.element].get();return true;
 }
 
 static void markKnown(uint32_t set,size_t first,size_t extent,Registers& regs);

@@ -216,7 +216,7 @@ namespace {
 // unk_1023C6D0 - the sparse-matrix staging buffer, file-scope in the shipped image. Its extent is
 // [INFERRED] from the .bss gap to the next named global (0x1023D08C), 2492 bytes = 51 matrices of
 // 12 floats; nothing recovered establishes the declared size.
-float s_sparseMatrixStaging[624];
+thread_local float s_sparseMatrixStaging[624];   // [CHOSEN, not recovered] per thread: a recording thread stages its own matrices
 
 void parameterValueError(int line, const char* message)
 {

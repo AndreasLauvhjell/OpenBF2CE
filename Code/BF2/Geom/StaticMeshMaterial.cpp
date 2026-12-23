@@ -18,6 +18,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include "../../RendDX9Abi/HostFileAbi.h"
 #include <string>
+#include <mutex>
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"   // the twenty vertex-element descriptors
 #include "StaticMeshTemplate.h"
@@ -708,12 +709,15 @@ void* StaticMeshMaterial::destroy(unsigned char flags)
 // Caches bindings by shader build serial. A cache miss with missing elements returns
 // false after insertion; later hits bind the partial record and return true.
 // PE 0x10118E10
+namespace { std::mutex g_streamDeclarationLock; }   // [CHOSEN, not recovered] openbf2.mt.drawContexts: the lazy per-shader record map is filled by whichever thread draws the material first
+
 bool StaticMeshMaterial::applyStreams(void* shaderState)
 {
     namespace Ra = ::dice::hfe::dx9rend::Ra;
     Ra::RaShader* const shader = static_cast<Ra::RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);        // +0x174
 
+    std::unique_lock<std::mutex> declarationGuard(g_streamDeclarationLock);
     // Nearly every material is drawn with one shader, so the first node is the one ([CHOSEN, not recovered]).
     StreamDeclarationMap::iterator node = m_map1F8.begin();
     if (node == m_map1F8.end() || node->first != key)
@@ -762,6 +766,7 @@ bool StaticMeshMaterial::applyStreams(void* shaderState)
             return false;
     }
 
+    declarationGuard.unlock();   // map nodes keep their place: the record stays valid
     const StaticMeshStreamDeclaration& record = node->second;
     ::dice::hfe::dx9rend::stateManagerSetVertexDeclaration(record.declaration);      // +0x5C
     const unsigned int count = static_cast<unsigned int>(record.streams.size());

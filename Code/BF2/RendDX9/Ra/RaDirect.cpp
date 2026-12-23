@@ -547,7 +547,8 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
 
 RaTechniqueBindings* raDirectBindings(RaShader* shader)
 {
-    static std::map<std::pair<RaShader*, void*>, CachedBindings> s_cache;
+    // [CHOSEN, not recovered] openbf2.mt.drawContexts: the cache is per thread (the draw thread and every recording thread build and use their own bindings: steps, ready flags and the last values are written without a lock)
+    static thread_local std::map<std::pair<RaShader*, void*>, CachedBindings> s_cache;
     CachedBindings& cached = s_cache[std::make_pair(shader, shader->m_activeTechnique)];
     if (cached.bindings && cached.serial == shader->m_buildSerial)
     {

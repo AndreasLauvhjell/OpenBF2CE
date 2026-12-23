@@ -95,6 +95,7 @@ DeviceLock& sharedMutex();
 DeviceLock& deviceMutex();
 // The device an effect (created on `owner`) sets state on from this thread: the thread's recording context of that owner, else the owner itself.
 IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner);
+bool threadManagerIsShared(void* manager);   // this thread has a bound context and `manager` is the engine's shared StateManager
 void* threadEffectManager(void* installed);   // the effect state manager of this thread (a recording context has its own), else `installed`
 // [TEMP] BF2_DX_DRAWSTATS=1 (D9Draw.cpp): draws per kind and how many follow each other with the same mesh and material (possible instances), printed with the perf line.
 bool drawStatsOn();
@@ -125,6 +126,19 @@ void contextCheckout(std::timed_mutex& use);
 void contextCheckin(std::timed_mutex& use);
 void contextCheckinAll();   // this thread's context lock (null: none)
 #define D9_DEVICE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
+// [CHOSEN, not recovered] BF2_DX_NOSTATELOCK=1 (off by default): the setters that only write the owner's `state` skip the device lock when the calling thread is the one that presents (set at Present)
+// and the device is not a context. Only that thread writes `state`; a context copies it on that thread (beginChildFrame); the other threads work on resources, not on `state`.
+bool stateLockSkipped(bool isContext);
+class StateLock {
+public:
+    explicit StateLock(bool isContext) : lock_(stateLockSkipped(isContext) ? nullptr : &deviceMutex()) { if (lock_) lock_->lock(); }
+    ~StateLock() { if (lock_) lock_->unlock(); }
+    StateLock(const StateLock&) = delete;
+    StateLock& operator=(const StateLock&) = delete;
+private:
+    DeviceLock* lock_;
+};
+#define D9_STATE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); ::bf2d9::StateLock d9StateLock_(owner_ != nullptr)
 #define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
@@ -146,6 +160,7 @@ PerfStats& perfStats();
 // [TEMP] BF2_DX_BLACKWATCH: one line per draw of the frame being built (slot 0) and of the one before (slot 1)
 std::vector<std::string>& diagDraws(int slot);
 bool diagEnabled();
+bool perfOn();   // BF2_DX_PERF is on (and not BF2_DX_NOPERF): the counters that cost per draw run
 std::string& diagTechnique(); // [TEMP] technique of the last effect Begin (this thread)
 unsigned& diagDrawIndex(); // [TEMP bisect] draws seen so far in this frame (reset at Present)
 unsigned long long perfNow();
@@ -197,10 +212,13 @@ protected:
     std::atomic<uint64_t> rc_{ 1 };     // references 1, holds 0
 };
 
+template<class T> Held* heldOf(T* object, std::true_type) { return static_cast<Held*>(object); }   // a class of this layer: a static cast
+template<class T> Held* heldOf(T* object, std::false_type) { return dynamic_cast<Held*>(object); }
 template<class T> void bindHeld(T*& slot, T* value)
 {
-    if (Held* h = dynamic_cast<Held*>(value)) h->hold();
-    if (Held* h = dynamic_cast<Held*>(slot)) h->drop();
+    if (slot == value) return;   // hold and drop would cancel
+    if (Held* h = heldOf(value, std::is_base_of<Held, T>())) h->hold();
+    if (Held* h = heldOf(slot, std::is_base_of<Held, T>())) h->drop();
     slot = value;
 }
 
@@ -273,6 +291,8 @@ struct Image {
     uint32_t faces = 1, levels = 1;
     std::vector<Level> data;       // face * levels + level
     bf2rhi::TextureRef texture;    // empty for system memory images
+    uint64_t refStamp = 0;         // BF2_DX_PACKREF: the draw thread's reference list (Device::texRefs_) this image was last put into, and where; draw thread only
+    uint32_t refIndex = 0;
     bool locked = false;
     RECT lockRect = {};
     uint32_t lockSub = 0;
@@ -375,6 +395,8 @@ public:
 struct BufferData {
     Device* device = nullptr;
     bf2rhi::BufferRef buffer;
+    uint64_t refStamp = 0;         // BF2_DX_PACKREF: as Image::refStamp
+    uint32_t refIndex = 0;
     std::vector<uint8_t> memory;
     DWORD usage = 0;
     D3DPOOL pool = D3DPOOL_DEFAULT;

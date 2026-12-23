@@ -10,6 +10,7 @@
 #include "../RhiCommandStream.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
+#include "../../SelfCheck.h"
 #include <d3d12.h>
 #include <d3d12sdklayers.h>
 #include <dxgi1_5.h>
@@ -23,6 +24,7 @@
 #include <condition_variable>
 #include <functional>
 #include <map>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -285,6 +287,13 @@ public:
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
+    uint64_t presentsFinished() override
+    {
+        std::lock_guard<std::mutex> lock(presentLock_);
+        const uint64_t done = fence_->GetCompletedValue();
+        while (!presentFences_.empty() && presentFences_.front() <= done) { presentFences_.pop_front(); ++presentsDone_; }
+        return presentsDone_;
+    }
     uint32_t framesNotFinished() override
     {
         const uint64_t done = fence_->GetCompletedValue();
@@ -344,6 +353,9 @@ private:
     uint64_t signalled_ = 0;
     ComPtr<ID3D12GraphicsCommandList> list_;
     bool open_ = false;
+    std::mutex presentLock_;                 // [TEMP] BF2_DX_INPUTLAT: the signal values taken after each Present (submit thread writes, draw thread reads)
+    std::deque<uint64_t> presentFences_;
+    uint64_t presentsDone_ = 0;
     uint32_t draws_ = 0;
 
     // Parallel recording: one command list and one allocator per frame in flight for each bf2rhi list of a batch, a worker
@@ -383,6 +395,13 @@ private:
     uint32_t samplerUsed_ = 0;
     std::map<std::array<uint64_t, MaxTextures>, uint32_t> samplerTables_;   // one key per distinct set of samplers (no heap key)
     bool heapsChanged_ = true;
+    // [CHOSEN, not recovered] BF2_DX12_VIEWCACHE=1|2 (off by default): a texture table with the same list of source descriptors as an earlier one of this frame and heap is not copied again, the earlier slice is bound.
+    // The key is the list itself (compared word for word, the hash only picks the entry), the slice stays valid until the frame ends. =2 counts the hits and the hash matches that differ.
+    // The handle of a view is not its content: viewGeneration_ counts every shader resource view written into the CPU heap (texture creation), an entry is served only while it is unchanged.
+    struct ViewCacheEntry { uint64_t stamp = 0, generation = 0; D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize] = {}; D3D12_GPU_DESCRIPTOR_HANDLE out = {}; };
+    ViewCacheEntry viewCache_[128];
+    std::atomic<uint64_t> viewGeneration_{ 0 };
+    std::atomic<uint64_t> viewStatHits_{ 0 }, viewStatMisses_{ 0 }, viewStatCollisions_{ 0 }, viewStatStale_{ 0 };
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
     ComPtr<ID3D12Resource> occlusionData_, timestampData_;
@@ -954,6 +973,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         v.Texture2D.MipLevels = desc.levels;
     }
     device_->CreateShaderResourceView(out->resource.Get(), &v, out->view);
+    viewGeneration_.fetch_add(1, std::memory_order_acq_rel);   // BF2_DX12_VIEWCACHE: a view was (re)written into the CPU heap
 
     for (uint32_t face = 0; face < faces; ++face) {
         for (uint32_t level = 0; level < desc.levels; ++level) {
@@ -1175,11 +1195,6 @@ bool D3D12Device::newSamplerHeap()
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
 {
     Frame& f = frames_[frameNumber_ % FramesInFlight];
-    ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
-    D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
-    D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
-    to.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
-    out.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
     // One CopyDescriptors call for the whole table (one destination range, TableSize single sources) instead of TableSize calls.
     D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize];
     UINT sourceSizes[TableSize];
@@ -1188,9 +1203,52 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
         sources[i] = t && t->view.ptr ? t->view : nullView_;
         sourceSizes[i] = 1;
     }
+    static const int cacheMode = [] { const char* e = std::getenv("BF2_DX12_VIEWCACHE"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("VIEWCACHE"); return v; }();
+    ViewCacheEntry* cacheEntry = nullptr;
+    uint64_t cacheStamp = 0, cacheGeneration = 0;
+    if (cacheMode) {
+        cacheStamp = ((static_cast<uint64_t>(frameNumber_) << 8) | (f.viewHeap & 0xFFu)) + 1;
+        uint64_t hash = 1469598103934665603ull;
+        for (uint32_t i = 0; i < TableSize; ++i) hash = (hash ^ static_cast<uint64_t>(sources[i].ptr)) * 1099511628211ull;
+        cacheEntry = &viewCache_[(hash ^ (hash >> 29)) & 127];
+        cacheGeneration = viewGeneration_.load(std::memory_order_acquire);
+        bool served = false;
+        if (cacheEntry->stamp == cacheStamp) {
+            const bool same = std::memcmp(cacheEntry->sources, sources, sizeof sources) == 0;
+            if (!same) viewStatCollisions_.fetch_add(1, std::memory_order_relaxed);   // another list in this entry: normal in a table of 128
+            else if (cacheEntry->generation != cacheGeneration) viewStatStale_.fetch_add(1, std::memory_order_relaxed);   // a view was written since: copy again
+            else served = true;
+        }
+        if (served) {
+            viewStatHits_.fetch_add(1, std::memory_order_relaxed);
+            if (cacheMode == 1) return cacheEntry->out;
+            // =2: copy as in the old way below; the check is that the kept slice lies inside what this heap has used so far
+            ID3D12DescriptorHeap* const kept = f.viewHeaps[f.viewHeap].Get();
+            const UINT64 base = kept->GetGPUDescriptorHandleForHeapStart().ptr;
+            static bf2selfcheck::Counter& check = bf2selfcheck::get("VIEWCACHE");
+            check.note(!(cacheEntry->out.ptr >= base && cacheEntry->out.ptr < base + static_cast<UINT64>(f.viewUsed) * viewStep_));
+        } else {
+            viewStatMisses_.fetch_add(1, std::memory_order_relaxed);
+        }
+        const uint64_t lookups = viewStatHits_.load(std::memory_order_relaxed) + viewStatMisses_.load(std::memory_order_relaxed);
+        if (lookups % 200000 == 0)
+            std::fprintf(stderr, "[VIEWCACHE stat] %llu hits, %llu misses, %llu collisions, %llu stale (view written since)\n", static_cast<unsigned long long>(viewStatHits_.load()),
+                         static_cast<unsigned long long>(viewStatMisses_.load()), static_cast<unsigned long long>(viewStatCollisions_.load()), static_cast<unsigned long long>(viewStatStale_.load()));
+    }
+    ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
+    D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
+    D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
+    to.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
+    out.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
     const UINT destinationSize = TableSize;
     device_->CopyDescriptors(1, &to, &destinationSize, TableSize, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     f.viewUsed += TableSize;
+    if (cacheEntry) {
+        cacheEntry->stamp = cacheStamp;
+        cacheEntry->generation = cacheGeneration;
+        std::memcpy(cacheEntry->sources, sources, sizeof sources);
+        cacheEntry->out = out;
+    }
     return out;
 }
 
@@ -1565,9 +1623,33 @@ struct Replayer final : CommandSink {
         }
     }
 
+    // [CHOSEN, not recovered] BF2_DX12_CUT=<draws> (off by default): the open command list goes to the GPU in the middle of a replay once it holds that many draws: before a pass begins, and
+    // inside a pass before a draw. Without it the GPU gets the list when the whole bf2rhi list (a whole frame, unless the draw thread sends pieces) has been recorded, so the recording
+    // and the GPU work follow each other. Serial path only (the parallel path has its own lists). Buffers go back to COMMON with explicit barriers first (no reliance on decay), the
+    // textures stay where the pass has them (their state belongs to the texture, not to the list), then everything this list had set is set again on the new list.
+    static uint32_t cutDraws()
+    {
+        static const uint32_t v = [] { const char* e = std::getenv("BF2_DX12_CUT"); return e ? static_cast<uint32_t>(std::max(0, std::atoi(e))) : 0u; }();
+        return v;
+    }
+    uint32_t packedNow = 0;   // the colour targets bound in the open pass
+    void cutList()
+    {
+        for (const auto& s : device.bufferStates_) barrier(s.first, s.second, D3D12_RESOURCE_STATE_COMMON);
+        device.execute();
+        device.open();
+        if (!device.open_) return;
+        pipelineDirty = buffersDirty = scissorDirty = factorDirty = stencilDirty = true;
+        if (view.Width > 0) viewDirty = true;   // a viewport that was never set stays unset
+        if (inPass) c->OMSetRenderTargets(packedNow, targets, FALSE, depth.ptr ? &depth : nullptr);
+        static std::atomic<unsigned> cuts{ 0 };
+        if (cuts.fetch_add(1) == 0) std::fprintf(stderr, "bf2rhi: BF2_DX12_CUT: the command list is cut every %u draws\n", cutDraws());
+    }
+
     void beginPass(const PassTargets& p) override
     {
         endPass();
+        if (!plan && cutDraws() && device.draws_ >= cutDraws()) cutList();   // between two passes: nothing of this list is open
         device.statPasses_.fetch_add(1, std::memory_order_relaxed);
         pass = p;
         inPass = true;
@@ -1602,6 +1684,7 @@ struct Replayer final : CommandSink {
         // holes need a descriptor too: a null target view would be required, the layer never leaves one
         uint32_t packed = 0;
         while (packed < count && targets[packed].ptr) ++packed;
+        packedNow = packed;
         c->OMSetRenderTargets(packed, targets, FALSE, depth.ptr ? &depth : nullptr);
         for (uint32_t i = 0; i < count; ++i)
             if (targets[i].ptr && p.color[i].load == LoadOp::Clear)
@@ -1799,8 +1882,10 @@ struct Replayer final : CommandSink {
                 const Allocation a = device.allocate(need, 256);
                 device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
-                std::memset(a.cpu, 0, need);
-                if (k.size) std::memcpy(a.cpu, k.data, k.size);
+                // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
+                const uint32_t used = std::min(k.size, need);
+                if (used) std::memcpy(a.cpu, k.data, used);
+                std::memset(static_cast<uint8_t*>(a.cpu) + used, 0, need - used);
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
@@ -1821,6 +1906,7 @@ struct Replayer final : CommandSink {
     {
         if (plan) return prepareParallel();
         if (!bound || !inPass) return false;
+        if (cutDraws() && device.draws_ >= cutDraws()) cutList();   // inside a pass: the targets are bound again on the new list
         Frame& f = device.frames_[device.frameNumber_ % FramesInFlight];
         if (f.viewUsed + 2 * TableSize > ViewHeapSize) {
             ++f.viewHeap;
@@ -1889,8 +1975,10 @@ struct Replayer final : CommandSink {
                 const Allocation a = device.allocate(need, 256);
                 device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
-                std::memset(a.cpu, 0, need);
-                if (k.size) std::memcpy(a.cpu, k.data, k.size);
+                // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
+                const uint32_t used = std::min(k.size, need);
+                if (used) std::memcpy(a.cpu, k.data, used);
+                std::memset(static_cast<uint8_t*>(a.cpu) + used, 0, need - used);
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
@@ -2105,7 +2193,12 @@ void D3D12Device::submit(const CommandList& list)
     frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
     // [CHOSEN, not recovered] BF2_DX12_EXECUTE=<draws> (default DrawsPerExecute): the open list goes to the GPU once it holds that many draws. With BF2_DX_CHUNK a value of 1 sends every piece of a
     // frame at once (one ExecuteCommandLists per piece), so the GPU starts while the draw thread still records the rest of the frame.
-    static const uint32_t executeDraws = [] { const char* e = std::getenv("BF2_DX12_EXECUTE"); return e ? static_cast<uint32_t>(std::max(1, std::atoi(e))) : static_cast<uint32_t>(DrawsPerExecute); }();
+    static const uint32_t executeDraws = [] {
+        const char* e = std::getenv("BF2_DX12_EXECUTE");
+        if (e) return static_cast<uint32_t>(std::max(1, std::atoi(e)));
+        const char* chunk = std::getenv("BF2_DX_CHUNK");   // pieces of a frame are only worth it when each piece goes to the GPU at once: 1 unless set
+        return chunk && std::atoi(chunk) > 0 ? 1u : static_cast<uint32_t>(DrawsPerExecute);
+    }();
     if (draws_ >= executeDraws) execute();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
@@ -2480,6 +2573,13 @@ bool D3D12Device::present(uint32_t interval)
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     if (!check(chain_->Present(interval, flags), "Present")) return false;
     signal();
+    static const bool inputLat = std::getenv("BF2_DX_INPUTLAT") != nullptr;
+    if (inputLat) {   // [TEMP] BF2_DX_INPUTLAT: the signal value of this present; entries the GPU has passed are counted and dropped here too, so the list stays short when nobody asks
+        std::lock_guard<std::mutex> lock(presentLock_);
+        presentFences_.push_back(signalled_);
+        const uint64_t done = fence_->GetCompletedValue();
+        while (presentFences_.size() > 8 && presentFences_.front() <= done) { presentFences_.pop_front(); ++presentsDone_; }
+    }
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;
     Frame& next = frames_[frameNumber_ % FramesInFlight];

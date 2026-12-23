@@ -30,6 +30,8 @@
 #include <stddef.h>
 #include <string.h>
 #include <new>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>                             // [CHOSEN, not recovered] HUD geometry recordings
 
 namespace dice {
@@ -556,8 +558,19 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 
 // +14/+1C (1008AED0/1008AF10): the lookup belongs to the member Effect's
 // technique map, not ShaderManager's effect cache. No null-effect guard exists.
+// [TEMP] BF2_STAGETIMES (same switch as the stage timers): flushes and vertices per frame; each flush = state push, technique lookup, state upload, Begin/End, one draw, state pop
+static const bool g_quadStatsOn = std::getenv("BF2_STAGETIMES") != nullptr;
+static unsigned long long g_quadFlushes = 0, g_quadVertices = 0, g_quadFrames = 0;
+static void quadStatsFrame()
+{
+    if (++g_quadFrames < 600) return;
+    std::fprintf(stderr, "[TEMP quad] QuadDrawer::flush: %.2f flushes per frame, %.1f vertices per flush (%llu frames)\n", double(g_quadFlushes) / g_quadFrames, g_quadFlushes ? double(g_quadVertices) / g_quadFlushes : 0.0, g_quadFrames);
+    g_quadFlushes = g_quadVertices = g_quadFrames = 0;
+}
+
 void QuadDrawer::beginFrame()
 {
+    if (g_quadStatsOn) quadStatsFrame();
     if (g_deferredWrite >= 0)
         return;                                                         // openbf2.mt.hudJob: playDeferred does it
     forgetUploadedParams();                                             // every frame starts from nothing
@@ -1359,6 +1372,8 @@ void QuadDrawer::flush()
 
     static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
     profiler.begin();
+
+    if (g_quadStatsOn) { ++g_quadFlushes; g_quadVertices += m_vertexCount; }   // [TEMP] BF2_STAGETIMES
 
     const unsigned int count = m_vertexCount;
     if (!count || count >= 0x6000)
