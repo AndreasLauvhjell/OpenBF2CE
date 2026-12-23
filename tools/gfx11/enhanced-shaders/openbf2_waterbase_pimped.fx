@@ -182,7 +182,6 @@ in OPENBF2_VS_OUT VsData
 #if OBF2_REALISM && OBF2_SM5
 vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 {
-	vec4 water = openbf2Water(In.Base);
 	vec3 fog = FogColor.rgb;
 	scalar f = calcFog(In.Far);
 	if (OBF2FogLight[2].w > 0.5)
@@ -190,6 +189,10 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos);
 		fog = OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0);
 	}
+#if OBF2_TIER >= 2020
+	OBF2WaterFogAway = vec4(fog, f);                     // read by OBF2_WaterMirrorColour
+#endif
+	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
 	return water;
 }

@@ -517,6 +517,9 @@ void pimpedDrawDepthOfField()
     ViewValues view;
     if (!effect || !readView(view))
         return;
+    // Not through a scope or binoculars: the player looks at far things there. [CHOSEN] tan(half the vertical field of view) under 0.417 = less than 45 degrees; on foot it is about 57.
+    if (view.params[3] < 0.417f)
+        return;
     const float params[4] = { view.params[0], view.params[1], view.m22, view.m32 };
 
     const SceneBracket bracket;

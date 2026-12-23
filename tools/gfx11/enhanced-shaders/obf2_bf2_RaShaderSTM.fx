@@ -534,6 +534,9 @@ getSpecularPixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVe
 	#if OBF2_TIER >= 2020 && OBF2_SM5
 		obf2F2 *= sqrt(saturate(1.0 - obf2Surf.metal));   // metal is strong from the front already
 	#endif
+	#if OBF2_REALISM && OBF2_SM5
+		if (obf2Surf.a2 <= 0.0)      // with known roughness the shape is right already
+	#endif
 		specular *= OBF2_WALL_GLOSS * (1.0 + OBF2_WALL_GRAZING * obf2F2 * obf2F2);
 	}
 #endif

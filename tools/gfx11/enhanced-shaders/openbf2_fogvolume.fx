@@ -229,6 +229,8 @@ float4 applyPS(VS_OUT i) : COLOR
 #else   // ---------------------------------------------------------------- realistic ----------------------------------------------------------------
 #define OBF2_FOGR_STEPS 16            // along the view ray
 #include "shaders/OpenBF2_FogLight.hlsli"
+#include "shaders/OpenBF2_CloudShade.hlsli"
+#define OBF2_FOGR_LIT_MOST 1.25       // largest part of the sun that the target holds: a light place between two clouds has more than 1
 
 float2 groundAt(float2 place) { return tex2Dlod(GroundSampler, float4(place * FogvGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
 // 1 = the sun reaches this place. The ray of the sun goes on to the ground, and what stands in it throws its shadow there. High over the ground the thing can stand below the place, so there
@@ -263,11 +265,11 @@ float4 lightPS(VS_OUT i) : COLOR
 		float a = float(k) / OBF2_FOGR_STEPS, b = float(k + 1) / OBF2_FOGR_STEPS;
 		float za = end * a * sqrt(a), zb = end * b * sqrt(b);                              // short steps close to the camera
 		float3 place = ray * lerp(za, zb, jitter) + FogvCamera.xyz;
-		float sun = 1.0;
+		float sun = OBF2_CloudShade(place);                                                // the same clouds as on the ground below (openbf2.gfx.pimped.cloudShade); 1 = off
 		if (FogvGround.y > 0.5)
 		{
 			float height = groundAt(place.xz).y;
-			sun = sunAt(place, height);
+			sun *= sunAt(place, height);
 			float2 p = place.xz / OBF2_FOGR_MIST_SIZE + float2(drift, drift * 0.5);
 			float patch = saturate(0.5 + 0.35 * fogNoise(p) + 0.25 * fogNoise(p * 2.7 + 3.1));      // 0..1: thicker and thinner places, never below none
 			through *= exp(-mist * 2.0 * patch * exp(-max(place.y - height, 0.0) / OBF2_FOGR_MIST_HEIGHT) * (zb - za) * metres);
@@ -279,7 +281,7 @@ float4 lightPS(VS_OUT i) : COLOR
 		weights += amount;
 		lit += amount * sun;
 	}
-	return float4(pack16(saturate(lit / weights)), pack16(through));
+	return float4(pack16(lit / weights / OBF2_FOGR_LIT_MOST), pack16(through));
 }
 
 float4 applyPS(VS_OUT i) : COLOR
@@ -309,6 +311,7 @@ float4 applyPS(VS_OUT i) : COLOR
 		}
 	}
 	float2 value = sum.z > 0.5 ? sum.xy / sum.z : loose.xy / loose.z;                     // part of the fog in the sun, part of the picture that gets through the mist
+	value.x *= OBF2_FOGR_LIT_MOST;
 	float3 direction = normalize(viewRay(uv));
 	// Things up to 12 m away get the light of the fog in front of THEM. From 25 m on a small thing (soldier, pole) gets that of the background beside it, see the head of this file.
 	float own = lerp(z, back, smoothstep(12.0, 25.0, z));

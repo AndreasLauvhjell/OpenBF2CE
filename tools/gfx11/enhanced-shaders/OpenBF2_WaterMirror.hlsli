@@ -13,6 +13,7 @@
 texture OBF2WaterSource;
 sampler OBF2WaterSourceSampler = sampler_state { Texture = (OBF2WaterSource); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2WaterMirror[4];
+static float4 OBF2WaterFogAway = float4(0, 0, 0, 1);     // "2026 realistic": colour and clear part (1 = no fog) of the fog that the water gets after this. 1 = the picture is used as it is
 
 // Place in the texture (xy) and distance along the view (z) of a point on the ray.
 float3 obf2MirrorAt(float3 start, float3 along, float metres)
@@ -62,6 +63,9 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 	}
 	at = obf2MirrorAt(start, along, high);
 	float4 found = tex2Dlod(OBF2WaterSourceSampler, float4(at.xy, 0, 0));
+	// The picture holds the fog up to the thing on the bank, and the water adds the fog up to the water. That part is taken out here, or it would count twice.
+	float clear = max(OBF2WaterFogAway.w, 0.25);
+	found.rgb = max((found.rgb - OBF2WaterFogAway.rgb * (1.0 - clear)) / clear, 0.0);
 	// Soft end at the sides of the picture, and for what is seen from behind (the mirrored ray comes back to the camera).
 	float2 side = saturate((0.5 - abs(at.xy - 0.5)) * float2(10.0, 8.0));
 	float sure = side.x * side.y * saturate(along.z * 4.0 + 1.0) * saturate(1.5 - abs(at.z - found.a) / (0.5 + 0.02 * found.a));
