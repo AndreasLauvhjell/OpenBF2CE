@@ -634,6 +634,9 @@ void stateManagerPop();
 void stateManagerSetRenderState(unsigned int state, unsigned int value);
 // [CHOSEN, not recovered] the deferred +0x28 SetSamplerState (HiDPI console font, FontSystem.cpp).
 void stateManagerSetSamplerState(unsigned int stage, unsigned int type, unsigned int value);
+// [CHOSEN, not recovered] dx12-pimped (openbf2.gfx.pimped.temporalScale): this much is added to the texture level of all samplers, below 0 = the finer copy of a texture. A world that is
+// drawn smaller than the screen would take too coarse copies. 0 = as the original game.
+void stateManagerSetDetailBias(float bias);
 // sub_10025BA0 - the persistent set: device mirror AND base value, issued at once (StateManager.cpp).
 void stateManagerSetRenderStatePersistent(unsigned int state, unsigned int value);
 // sub_10026880 - the pre-draw apply, published for the Ra shader's draw (RaShader::draw calls it

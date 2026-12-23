@@ -17,7 +17,8 @@ void postProductionSetTVColor(const float rgb[3]);
 bool postProductionGetTVEnabled();
 void postProductionSetTVEnabled(bool enabled);
 
-void postProductionPrepare();
+/// mainPicture: the picture of a frame, not one that is drawn for a texture (renderScene). dx12-pimped: only the main picture can have a smaller world.
+void postProductionPrepare(bool mainPicture = true);
 // [CHOSEN, not recovered] openbf2.mt.frameRest. HandOver: the state of this frame for the overlapped draw; HandBack: the draw
 // uses the published owner again. Game thread, while no draw reads post-processing state.
 void postProductionHandOver();
@@ -41,6 +42,8 @@ void postProductionModeSelectorFrameStart(void* selector);
 // when the requested texture differs from the retained one.
 bool rendererPostMultisampleActive();
 EngineTexture* rendererPostSceneTexture();
+/// dx12-pimped: always the full-size one, also while the world is drawn smaller.
+EngineTexture* rendererPostFullSceneTexture();
 EngineTexture* rendererPostHistoryTexture(unsigned index);
 double rendererPostTime();
 void rendererPostSelectBackBuffer();

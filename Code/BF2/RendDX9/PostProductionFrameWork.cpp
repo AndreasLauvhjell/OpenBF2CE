@@ -1520,11 +1520,12 @@ void postProductionHandBack()
     g_drawOwnerNotes = 0;
 }
 
-void postProductionPrepare()
+void postProductionPrepare(bool mainPicture)
 {
     PostProductionOwner* const o = drawOwner();
     Bt<0xF8>(o) = 0;
     Bt<0x25>(o) = 0;
+    pimpedSmallSceneBegin(mainPicture);                                                 // dx12-pimped: openbf2.gfx.pimped.temporalScale
     rendererPostSetTarget(rendererPostMultisampleActive() ? 0 : rendererPostSceneTexture());
     stateManagerClear(D3DCLEAR_TARGET, 0, 1.0f, 0);                          // sub_100057E0
 }
@@ -1558,7 +1559,7 @@ namespace {
 template<unsigned int Off> EngineTexture* target()
 {
     static_assert(Off >= 0x778 && (Off - 0x778) % 4 == 0, "not a render-path target slot");
-    return rendererPostHistoryTexture((Off - 0x778) / 4);
+    return Off == 0x788 ? rendererPostSceneTexture() : rendererPostHistoryTexture((Off - 0x778) / 4);      // the scene can be the smaller one of dx12-pimped
 }
 
 // sub_1004EC30 - the glow source: unless the distortion pass already built it this frame (+0xF8),
@@ -1710,20 +1711,23 @@ void pimpedRestoreTarget(IDirect3DSurface9* saved)
 // only for the quarter-size fallback. Returns the copy with the scene target selected (pimpedSelectScene); the caller ends with pimpedRestoreTarget.
 EngineTexture* pimpedSceneCopy()
 {
-    static EngineTexture* copy = 0;
-    static EngineTexture* sourceSeen = 0;
-    static int widthSeen = 0, heightSeen = 0;
+    // Two copies: with openbf2.gfx.pimped.temporalScale the scene is smaller until pimpedDrawTemporal and full size after it, in the same frame.
+    struct Copy { EngineTexture* texture = 0; EngineTexture* source = 0; int width = 0, height = 0; };
+    static Copy copies[2];
     EngineTexture* const scene = target<0x788>();
+    const bool smaller = scene && scene == pimpedSmallScene();
+    Copy& kept = copies[smaller ? 1 : 0];
+    EngineTexture*& copy = kept.texture;
     const float* const viewport = rendererGetRenderView()->getViewport();
-    const int width = static_cast<int>(viewport[2]);
-    const int height = static_cast<int>(viewport[3]);
+    const int width = smaller ? static_cast<int>(scene->width) : static_cast<int>(viewport[2]);
+    const int height = smaller ? static_cast<int>(scene->height) : static_cast<int>(viewport[3]);
     if (!scene || width < 16 || height < 16)
     {
         geom::fsQuadDrawerTexturePass(9, target<0x788>(), target<0x7B8>(), false, 0);
         pimpedSelectScene(scene);
         return target<0x7B8>();
     }
-    if (copy && (scene != sourceSeen || width != widthSeen || height != heightSeen))
+    if (copy && (scene != kept.source || width != kept.width || height != kept.height))
         textureReleaseRef(copy);   // nulls the slot
     if (!copy)
     {
@@ -1731,7 +1735,7 @@ EngineTexture* pimpedSceneCopy()
         copy = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height),
                                                                      scene->format, 1, D3DUSAGE_RENDERTARGET, 0));        // as the scene: 8 bits or half float
         textureManagerSwapManaged(oldManaged);
-        sourceSeen = scene; widthSeen = width; heightSeen = height;
+        kept.source = scene; kept.width = width; kept.height = height;
         ::renddx9abi::logf("[pimped post] scene copy %dx%d %s", width, height, copy ? "created" : "FAILED, using the retail quarter-size copy");
     }
     if (!copy)

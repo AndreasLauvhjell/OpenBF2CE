@@ -149,6 +149,9 @@
 #define OBF2_TAA_MOVED           0.02                                              // search for the movement of soldiers, vehicles and leaves where the old picture is off by this much brightness
 #define OBF2_TAA_SURE            0.70                                              // ... and believe the result only when it fits this much better than "nothing moved"
 #define OBF2_TAA_EDGE            0.30                                              // share of the edge smoothing of the polish pass that stays on top. More = softer texture
+#define OBF2_TAA_SAMPLED         4.0                                               // smaller scene (temporalScale) only: how much a sample near the middle of the pixel is worth. Lower = steadier, but slower to get sharp
+#define OBF2_TAA_USUAL           0.75                                              // ... how much of the usual change of a place is allowed before old colours are limited. More = steadier wires, longer trails
+#define OBF2_TAA_USUAL_NEW       0.10                                              // ... and how fast that usual change is learned
 #define OBF2_TAA_SHARPEN         0.80                                             // sharpness given back afterwards. No rims: the result stays within the range of its neighbours
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026

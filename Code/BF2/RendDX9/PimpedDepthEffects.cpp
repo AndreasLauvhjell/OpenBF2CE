@@ -38,7 +38,8 @@ extern void* g_raShaderConstants;              // RenderQueues.cpp
 namespace {
 
 EngineTexture*     g_texture = 0;              // the readable depth buffer (INTZ), 0 = not in use
-IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while g_texture is in use
+IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while the renderer uses g_texture
+IDirect3DSurface9* g_ourDepth = 0;             // the reference of g_texture, kept while the renderer uses its own one again (temporalScale: after the world)
 EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
 EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
@@ -50,12 +51,58 @@ unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask ag
 
 bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
 
+// A world that is drawn smaller than the screen (openbf2.gfx.pimped.temporalScale). The renderer gets a smaller scene target, a smaller depth buffer and a smaller texture for the light of
+// the ground (its "hemi scratch"). The device sets the viewport to the size of the target that is selected, so the world fits without another change. pimpedDrawTemporal makes the
+// full-size picture; the passes after it, the nametags and the HUD never see the smaller one.
+struct WorldSize
+{
+    enum Step { Off, Starting, On, Stopping };
+    Step           step = Off;
+    unsigned int   wait = 0;                   // frames left in Starting and Stopping: draws that were recorded before the change still use the other textures
+    unsigned int   width = 0, height = 0;
+    unsigned int   failedWidth = 0;            // no targets for a screen of this width
+    float          stretch = 1.0f;             // width of the screen / width of the world picture
+    EngineTexture* scene = 0;
+    EngineTexture* ground = 0;                 // ours, in the renderer from Starting until Stopping
+    EngineTexture* ownGround = 0;              // the renderer's own one, kept meanwhile
+    bool           prepared = false;           // postProductionPrepare selected `scene` for the next draw stage
+    bool           now = false;                // between that and the full-size picture
+};
+WorldSize g_world;
+constexpr unsigned int kSizeWait = 6;          // more frames than the renderer has under way
+
+void worldGiveGroundBack()
+{
+    if (!g_world.ownGround)
+        return;
+    rendererSetHemiScratchTexture(g_world.ownGround);
+    g_world.ownGround = 0;
+}
+
+void releaseWorldTargets()
+{
+    worldGiveGroundBack();
+    if (g_world.scene)
+        textureReleaseRef(g_world.scene);
+    if (g_world.ground)
+        textureReleaseRef(g_world.ground);
+    g_world.step = WorldSize::Off;
+    g_world.now = g_world.prepared = false;
+}
+
 // Gives the renderer its own reference back. Between frames (`betweenFrames`) it is selected through the state manager. On a render path change or a lost device
 // it goes straight to the device: the renderer asks the device for its depth buffer next, and at shutdown the state manager may be gone already.
 void handBack(bool betweenFrames)
 {
     if (!g_texture)
         return;
+    if (g_ourDepth)                            // the renderer has its own one already
+    {
+        g_ourDepth->Release();
+        g_ourDepth = 0;
+        textureReleaseRef(g_texture);
+        return;
+    }
     IDirect3DSurface9* const ours = rendererExchangeDepthStencilSurface(g_ownDepth);
     if (betweenFrames)
         stateManagerSetDepthStencilSurface(g_ownDepth);
@@ -65,6 +112,24 @@ void handBack(bool betweenFrames)
         ours->Release();
     g_ownDepth = 0;
     textureReleaseRef(g_texture);              // nulls the slot
+}
+
+// The renderer changes between our depth buffer and its own one while both stay alive.
+void selectOwnDepth()
+{
+    if (!g_texture || g_ourDepth)
+        return;
+    g_ourDepth = rendererExchangeDepthStencilSurface(g_ownDepth);
+    g_ownDepth = 0;
+    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+}
+void selectOurDepth()
+{
+    if (!g_texture || !g_ourDepth)
+        return;
+    g_ownDepth = rendererExchangeDepthStencilSurface(g_ourDepth);
+    g_ourDepth = 0;
+    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
 }
 
 EngineTexture* createTarget(unsigned int width, unsigned int height, unsigned int format, unsigned int usage)
@@ -109,7 +174,7 @@ void drawPass(Effect* effect, const char* technique)
 // The view values that both effects need. False for a view without perspective.
 struct ViewValues
 {
-    unsigned int width, height;
+    unsigned int width, height;                // of the picture that the world is drawn into
     float        params[4];                    // 1/width, 1/height, tan(half fov x), tan(half fov y)
     float        m22, m32;                     // view z = m32 / (depth - m22)
 };
@@ -118,9 +183,10 @@ bool readView(ViewValues& out)
     IRenderView* const view = rendererGetRenderView();
     const float* const viewport = view->getViewport();
     const float* const p = view->getProjectionMatrixPtr()->m;
-    out.width = static_cast<unsigned int>(viewport[2]);
-    out.height = static_cast<unsigned int>(viewport[3]);
-    if (out.width != g_texture->width || out.height != g_texture->height)
+    out.width = g_texture->width;
+    out.height = g_texture->height;
+    const EngineTexture* const whole = g_world.now ? rendererPostFullSceneTexture() : g_texture;           // the view has the size of the screen, also for a smaller world
+    if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
         return false;                          // the passes compare the scene with the depth pixel by pixel
     if (!(p[0] > 0.0f) || !(p[5] > 0.0f) || !(p[11] > 0.5f))
         return false;
@@ -296,8 +362,77 @@ struct SceneBracket
 
 } // anonymous namespace
 
+EngineTexture* pimpedSmallScene()
+{
+    return g_world.now ? g_world.scene : 0;
+}
+
+void pimpedSmallSceneBegin(bool mainPicture)
+{
+    WorldSize& world = g_world;
+    world.now = world.prepared = false;
+    if (!mainPicture || !::bf2gfx11::active())
+        return;
+    const EngineTexture* const whole = rendererPostFullSceneTexture();
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
+        return;                                // a capture or the fixed 512 x 512 targets of an old card: drawn as always
+    const float scale = (std::max)(::bf2gfx11::pimped::get().temporalScale.load(std::memory_order_relaxed), 0.5f);
+    unsigned int width = 0, height = 0;
+    if (scale < 0.999f && switchedOn(::bf2gfx11::pimped::get().temporalAA) && !rendererPostMultisampleActive() && g_raShaderConstants
+        && world.failedWidth != whole->width && temporalEffect())
+    {
+        width = static_cast<unsigned int>(static_cast<float>(whole->width) * scale + 0.5f) & ~1u;       // even, because some passes work in half size
+        height = static_cast<unsigned int>(static_cast<float>(whole->height) * scale + 0.5f) & ~1u;
+    }
+    switch (world.step)
+    {
+    case WorldSize::Off:
+        if (!width)
+            break;
+        world.scene = createTarget(width, height, pimpedSceneFormat(), D3DUSAGE_RENDERTARGET);
+        world.ground = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        ::renddx9abi::logf("[pimped depth] world picture %ux%u for a screen of %ux%u %s", width, height, whole->width, whole->height,
+                           world.scene && world.ground ? "created" : "FAILED, the world keeps full size");
+        if (!world.scene || !world.ground)
+        {
+            releaseWorldTargets();
+            world.failedWidth = whole->width;
+            break;
+        }
+        world.width = width;
+        world.height = height;
+        world.stretch = static_cast<float>(whole->width) / static_cast<float>(width);
+        world.ownGround = rendererGetHemiScratchTexture();
+        rendererSetHemiScratchTexture(world.ground);
+        world.step = WorldSize::Starting;
+        world.wait = kSizeWait;
+        break;
+    case WorldSize::Starting:
+    case WorldSize::On:
+        if (width != world.width || height != world.height)
+        {
+            worldGiveGroundBack();
+            world.step = WorldSize::Stopping;
+            world.wait = kSizeWait;
+        }
+        else if (world.step == WorldSize::Starting && --world.wait == 0)
+            world.step = WorldSize::On;
+        break;
+    case WorldSize::Stopping:
+        if (--world.wait == 0)
+            releaseWorldTargets();
+        break;
+    }
+    world.now = world.prepared = world.step == WorldSize::On && g_temporalState.failedWidth != world.width;
+}
+
 void pimpedSceneDepthBeginFrame()
 {
+    g_world.now = g_world.prepared;            // a draw stage without postProductionPrepare is drawn as always
+    g_world.prepared = false;
+    if (::bf2gfx11::active())
+        stateManagerSetDetailBias(g_world.now ? -std::log2(g_world.stretch) : 0.0f);
     bool want = false;
     if (::bf2gfx11::active())
     {
@@ -322,7 +457,7 @@ void pimpedSceneDepthBeginFrame()
         g_failedWidth = g_failedHeight = 0;
         return;
     }
-    IDirect3DSurface9* const own = g_texture ? g_ownDepth : rendererDepthStencilSurface();
+    IDirect3DSurface9* const own = g_ownDepth ? g_ownDepth : rendererDepthStencilSurface();
     D3DSURFACE_DESC desc;
     if (!own || FAILED(own->GetDesc(&desc)))
         return;
@@ -335,10 +470,28 @@ void pimpedSceneDepthBeginFrame()
         handBack(true);
         return;
     }
+    if (g_world.now)
+    {
+        desc.Width = g_world.width;
+        desc.Height = g_world.height;
+    }
+    else if (g_world.step == WorldSize::On && g_texture && g_texture->width == g_world.width)
+    {
+        // A camera screen between two pictures of the world: our depth buffer is large enough and stays, else it would be made again in each frame.
+        const float* const viewport = rendererGetRenderView()->getViewport();
+        if (static_cast<unsigned int>(viewport[2]) <= g_texture->width && static_cast<unsigned int>(viewport[3]) <= g_texture->height)
+        {
+            selectOurDepth();
+            return;
+        }
+    }
     if (g_water && (g_water->width != (desc.Width + 1u) / 2u || g_water->height != (desc.Height + 1u) / 2u))
         textureReleaseRef(g_water);
     if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
+    {
+        selectOurDepth();
         return;
+    }
     handBack(true);
     if (desc.Width == g_failedWidth && desc.Height == g_failedHeight)
         return;
@@ -360,6 +513,8 @@ void pimpedSceneDepthBeginFrame()
 
 void pimpedSceneDepthRelease()
 {
+    releaseWorldTargets();                     // first: the renderer frees its textures next and must have its own ones
+    g_world.failedWidth = 0;
     handBack(false);
     textureReleaseRef(g_occlusion);
     releaseFogTargets();
@@ -694,7 +849,9 @@ void pimpedJitterBegin()
     if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().temporalAA) || !temporalEffect() || !readView(view) || state.failedWidth == view.width)
         return;
     ++state.frame;                                                                      // not before: a camera screen in between is no frame of this picture
-    const unsigned int step = static_cast<unsigned int>(state.frame % 8u) + 1u;         // eight places inside the pixel, spread evenly
+    // Eight places inside the pixel, spread evenly. A smaller world needs more, so that each pixel of the screen gets its own: 18 for two thirds of the width.
+    const unsigned int places = static_cast<unsigned int>(8.0f * (g_world.now ? g_world.stretch * g_world.stretch : 1.0f) + 0.5f);
+    const unsigned int step = static_cast<unsigned int>(state.frame % places) + 1u;
     state.shift[0] = halton(step, 2u) - 0.5f;
     state.shift[1] = halton(step, 3u) - 0.5f;
     state.shifted = true;
@@ -751,24 +908,31 @@ void pimpedKeepWorldDepth()
     state.kept = true;
 }
 
-void pimpedDrawTemporal()
+namespace {
+
+// Puts the frames together into `whole`, the scene of full size.
+void drawTemporal(EngineTexture* whole)
 {
     TemporalState& state = g_temporalState;
-    if (!state.shifted)
-        return;
-    state.shifted = false;
     Effect* const effect = temporalEffect();
     ViewValues view;
     if (!g_texture || !effect || !state.kept || !g_worldDepth || !readView(view))
         return;
     const unsigned int tilesX = (view.width + 7u) / 8u, tilesY = (view.height + 7u) / 8u;
+    if (g_temporal[0] && (g_temporal[0]->width != whole->width || g_temporal[0]->height != whole->height || g_movement->width != tilesX || g_movement->height != tilesY))
+    {
+        for (EngineTexture*& target : g_temporal)
+            textureReleaseRef(target);
+        textureReleaseRef(g_movement);
+        state.last = 0;
+    }
     if (!g_temporal[0])
     {
         g_movement = createTarget(tilesX, tilesY, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         for (EngineTexture*& target : g_temporal)
-            target = createTarget(view.width, view.height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+            target = createTarget(whole->width, whole->height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         const bool made = g_movement && g_temporal[0] && g_temporal[1];
-        ::renddx9abi::logf("[pimped depth] temporal anti-aliasing targets %ux%u %s", view.width, view.height, made ? "created" : "FAILED, the edges stay as they are");
+        ::renddx9abi::logf("[pimped depth] temporal anti-aliasing targets %ux%u %s", whole->width, whole->height, made ? "created" : "FAILED, the edges stay as they are");
         if (!made)
         {
             releaseTemporalTargets();
@@ -796,6 +960,7 @@ void pimpedDrawTemporal()
     const bool usable = state.last != 0 && state.last + 1 == state.frame && state.stage - state.lastStage <= 8 && step[0] * step[0] + step[1] * step[1] + step[2] * step[2] < 100.0f;
     const float viewValues[4] = { view.m22, view.m32, state.shift[0], state.shift[1] };
     const float size[4] = { view.params[0], view.params[1], static_cast<float>(view.width), static_cast<float>(view.height) };
+    const float finished[4] = { 1.0f / static_cast<float>(whole->width), 1.0f / static_cast<float>(whole->height), static_cast<float>(whole->width), static_cast<float>(whole->height) };
     const float use[4] = { usable ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
     const float tiles[4] = { 1.0f / static_cast<float>(tilesX), 1.0f / static_cast<float>(tilesY), static_cast<float>(tilesX), static_cast<float>(tilesY) };
     float fogRange[4], fogColor[4];
@@ -810,7 +975,6 @@ void pimpedDrawTemporal()
         return;
     }
     stateManagerSetDepthStencilSurface(0);                                    // the copy may have selected the depth buffer again
-    IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);         // the bracket holds a reference
     EngineTexture* const old = g_temporal[state.newest];
     EngineTexture* const fresh = g_temporal[state.newest ^ 1u];
     setValue(effect, "TAAX", place[0]);
@@ -818,6 +982,7 @@ void pimpedDrawTemporal()
     setValue(effect, "TAAZ", place[2]);
     setValue(effect, "TAAVIEW", viewValues);
     setValue(effect, "TAASIZE", size);
+    setValue(effect, "TAAOUT", finished);
     setValue(effect, "TAAUSE", use);
     setValue(effect, "TAATILES", tiles);
     setValue(effect, "HAZEFOG", fogRange);
@@ -832,7 +997,7 @@ void pimpedDrawTemporal()
     geom::lightManagerSetRenderTargetTexture(0, fresh);
     drawPass(effect, "OpenBF2TaaResolve");
     setValue(effect, "TEXLAYER2", 0);
-    stateManagerSetRenderTarget(0, target);
+    geom::lightManagerSetRenderTargetTexture(0, whole);
     setValue(effect, "TEXLAYER2", fresh);
     drawPass(effect, "OpenBF2TaaApply");
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
@@ -845,6 +1010,28 @@ void pimpedDrawTemporal()
     std::copy(now, now + 16, state.axes);
     state.tangent[0] = view.params[2];
     state.tangent[1] = view.params[3];
+}
+
+} // anonymous namespace
+
+void pimpedDrawTemporal()
+{
+    EngineTexture* const whole = rendererPostFullSceneTexture();
+    if (whole && g_temporalState.shifted)
+        drawTemporal(whole);
+    g_temporalState.shifted = false;
+    if (!g_world.now)
+        return;
+    // From here on everything has full size again: the scene target, the depth buffer and the sharpness of textures.
+    EngineTexture* const smaller = g_world.scene;
+    g_world.now = false;
+    stateManagerSetDetailBias(0.0f);
+    rendererPostSetTarget(whole);
+    selectOwnDepth();
+    flushRenderTargetsSeam();
+    static_cast<IDirect3DDevice9*>(renderDevice())->Clear(0, 0, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
+    if (!g_temporalState.drawn)
+        geom::fsQuadDrawerTexturePass(0, smaller, whole, false, 0);           // no picture over time in this frame: the smaller one, stretched
 }
 
 void pimpedDrawDepthOfField()

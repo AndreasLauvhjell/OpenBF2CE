@@ -6164,7 +6164,14 @@ bool rendererPostMultisampleActive()
 }
 
 // +0x788, the full-size render-path target the scene is drawn into while post-production is active.
+// dx12-pimped: while the world is drawn smaller (openbf2.gfx.pimped.temporalScale) this is the smaller target, until pimpedDrawTemporal has made the full-size picture.
 EngineTexture* rendererPostSceneTexture()
+{
+    EngineTexture* const smaller = pimpedSmallScene();
+    return smaller ? smaller : rendererPostFullSceneTexture();
+}
+
+EngineTexture* rendererPostFullSceneTexture()
 {
     return pathTarget(publishedRenderer(), 0x788);
 }
@@ -6627,7 +6634,7 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
 
     if (m_fullSizeRenderTargets && postProduction && g_PostProductionFrameWorkOwner)
     {
-        postProductionPrepare();                                                  // sub_1004F210
+        postProductionPrepare(false);                                             // sub_1004F210
     }
     else
     {

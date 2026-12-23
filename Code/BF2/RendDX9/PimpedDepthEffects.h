@@ -18,6 +18,13 @@ struct IDirect3DBaseTexture9;
 
 namespace dice { namespace hfe { namespace dx9rend {
 
+struct EngineTexture;
+
+/// A smaller world picture for more frames per second (openbf2.gfx.pimped.temporalScale, needs temporalAA). Called by postProductionPrepare before it selects the scene target:
+/// decides if the next draw stage draws the world into the smaller target. mainPicture: false for pictures inside the game such as the spawn map, which always have full size.
+void pimpedSmallSceneBegin(bool mainPicture);
+/// That target from there until pimpedDrawTemporal has made the full-size picture, else 0. rendererPostSceneTexture() hands it to all passes.
+EngineTexture* pimpedSmallScene();
 /// Start of the draw stage, before the first clear of the frame: takes the readable depth buffer into use or out of use as the switches ask.
 void pimpedSceneDepthBeginFrame();
 /// Before the renderer gives up its depth-stencil reference (render path change, lost device): gives it its own one back and frees the texture.

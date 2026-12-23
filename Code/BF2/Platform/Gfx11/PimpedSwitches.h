@@ -63,6 +63,7 @@ struct Switches {
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
+    std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
     std::atomic<int> floatScene{0};        // the scene is drawn into a float target, so light above white is not lost before `exposure`. Read when the render path starts: set it at startup
 };
 
@@ -131,6 +132,7 @@ inline Switches::Switches() {
     exposureStrength = envFloat("BF2_GFX_PIMPED_EXPOSURESTRENGTH", 1.0f);
     timing = envFlag("BF2_GFX_PIMPED_TIMING");
     temporalAA = envFlag("BF2_GFX_PIMPED_TEMPORALAA");
+    temporalScale = envFloat("BF2_GFX_PIMPED_TEMPORALSCALE", 1.0f);
     floatScene = envFlag("BF2_GFX_PIMPED_FLOATSCENE");
 }
 

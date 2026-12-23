@@ -307,13 +307,28 @@ void RD9_THUNK texIssue(void* RD9_THUNK_EDX, unsigned int stage, StateValue valu
     rendererDevice()->SetTexture(stage, reinterpret_cast<IDirect3DBaseTexture9*>(value));
 }
 
+// [CHOSEN, not recovered] dx12-pimped: see stateManagerSetDetailBias. The mirror keeps the value that the shader asked for; only the device gets the sum.
+float g_detailBias = 0.0f;
+
+DWORD withDetailBias(DWORD bits)
+{
+    if (g_detailBias == 0.0f)
+        return bits;
+    float level;
+    std::memcpy(&level, &bits, sizeof(level));
+    level += g_detailBias;
+    std::memcpy(&bits, &level, sizeof(bits));
+    return bits;
+}
+
 // Sampler issue, the stage rides in the block's own tail dword.
 // PE 0x10027740.
 void RD9_THUNK samplerIssue(void* self RD9_THUNK_EDX, unsigned int type, StateValue value)
 {
+    const DWORD bits = static_cast<DWORD>(value);
     rendererDevice()->SetSamplerState(static_cast<SamplerBlock*>(self)->stage,
                                       static_cast<D3DSAMPLERSTATETYPE>(type),
-                                      static_cast<DWORD>(value));
+                                      type == D3DSAMP_MIPMAPLODBIAS ? withDetailBias(bits) : bits);
 }
 
 // Texture-transform issue, always D3DTSS 24 (texturetransformflags), index ignored.
@@ -1409,6 +1424,17 @@ void stateManagerSetSamplerState(unsigned int stage, unsigned int type, unsigned
         return;
     }
     smSetSamplerState(sm(), stage, type, value);
+}
+
+// [CHOSEN, not recovered] dx12-pimped (openbf2.gfx.pimped.temporalScale). Draw thread, not while a draw list is recorded. All stages get their present value again.
+void stateManagerSetDetailBias(float bias)
+{
+    if (bias == g_detailBias || !g_stateManager)
+        return;
+    g_detailBias = bias;
+    StateManager* const self = static_cast<StateManager*>(g_stateManager);
+    for (unsigned int stage = 0; stage < kSamplerStages; ++stage)
+        samplerIssue(&self->samplers[stage] RD9_THUNK_ARG, D3DSAMP_MIPMAPLODBIAS, self->samplers[stage].cells[D3DSAMP_MIPMAPLODBIAS].f0Device);
 }
 
 // PE 0x10025A90 / +0x60 and 0x10025AE0 / +0x64.  The mirror owns COM references and defers the

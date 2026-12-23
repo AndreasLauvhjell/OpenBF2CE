@@ -3,9 +3,9 @@
 //
 // Why: leaves, grass, wires and roof edges have steps and flicker when the camera moves. More samples per pixel (MSAA) cost much in this renderer and do not help cut-out leaves.
 // Four draws. The first one after the whole world with smoke and water, the others after the first person weapon, before exposure, bloom, polish and the HUD:
-//   0. OpenBF2TaaKeepDepth  full size, R32F: the depth of the world, because the weapon clears the depth buffer
-//   1. OpenBF2TaaMotion   one pixel for each 8 x 8 pixels, A16B16G16R16F: how far things moved by themselves since the last frame
-//   2. OpenBF2TaaResolve  full size, A16B16G16R16F: old picture and new picture together. This is also the old picture of the next frame
+//   0. OpenBF2TaaKeepDepth  size of the scene, R32F: the depth of the world, because the weapon clears the depth buffer
+//   1. OpenBF2TaaMotion   one pixel for each 8 x 8 pixels of the scene, A16B16G16R16F: how far things moved by themselves since the last frame
+//   2. OpenBF2TaaResolve  size of the finished picture, A16B16G16R16F: old picture and new picture together. This is also the old picture of the next frame
 //   3. OpenBF2TaaApply    puts it into the scene and gives back the sharpness that the mixing took
 // The game does not tell how soldiers, vehicles and leaves in the wind moved. The first draw finds it from the pictures: where the old picture does not fit, it looks for the place
 // where it does, as a video encoder does. Our own vehicle, which goes with the camera, is one of the places that it tries first. The weapon in our hands goes with the camera too. What still does not fit is limited to the colours
@@ -17,7 +17,9 @@
 //   TAAX, TAAY, TAAZ  place on the old screen: with s = (x, y, 1), x and y from -1 to 1, and z the distance along the view, the old place is (X, Y) / Z,
 //                     each = dot(row.xyz, s) * z + row.w. The w part is the step that the camera made
 //   TAAVIEW    projection m22 and m32 (view z = m32 / (depth - m22)), zw = shift of this frame in pixels, right and down
-//   TAASIZE    1/width, 1/height, width, height
+//   TAASIZE    1/width, 1/height, width, height of the scene
+//   TAAOUT     the same for the finished picture. It is larger than the scene when the world is drawn smaller (openbf2.gfx.pimped.temporalScale): then each frame brings samples at other places,
+//              and after some frames the finished picture has more detail than any single frame. HUD and text are drawn later, in full size
 //   TAAUSE     x = 1 when the old picture can be used
 //   TAATILES   1/width, 1/height, width, height of draw 1
 //   HAZEFOG, HAZEFOGCOLOR  FogRange and FogColor of the engine (calcFog in RaCommon.fx)
@@ -29,6 +31,7 @@ float4 TaaY        : TAAY;
 float4 TaaZ        : TAAZ;
 float4 TaaView     : TAAVIEW;
 float4 TaaSize     : TAASIZE;
+float4 TaaOut      : TAAOUT;
 float4 TaaUse      : TAAUSE;
 float4 TaaTiles    : TAATILES;
 float4 TaaFog      : HAZEFOG;
@@ -90,10 +93,10 @@ float2 stepOfStill(float2 pixel, float raw)
 // The old picture between its pixels, with a filter that keeps it sharp (Catmull-Rom, five fetches).
 float3 oldPicture(float2 uv)
 {
-	float2 at = uv * TaaSize.zw, middle = floor(at - 0.5) + 0.5, f = at - middle;
+	float2 at = uv * TaaOut.zw, middle = floor(at - 0.5) + 0.5, f = at - middle;
 	float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
 	float2 w12 = w1 + w2;
-	float2 p0 = (middle - 1.0) * TaaSize.xy, p12 = (middle + w2 / w12) * TaaSize.xy, p3 = (middle + 2.0) * TaaSize.xy;
+	float2 p0 = (middle - 1.0) * TaaOut.xy, p12 = (middle + w2 / w12) * TaaOut.xy, p3 = (middle + 2.0) * TaaOut.xy;
 	float up = w12.x * w0.y, left = w0.x * w12.y, centre = w12.x * w12.y, right = w3.x * w12.y, down = w12.x * w3.y;
 	float3 sum = tex2Dlod(OldSampler, float4(p12.x, p0.y, 0, 0)).rgb * up + tex2Dlod(OldSampler, float4(p0.x, p12.y, 0, 0)).rgb * left
 	           + tex2Dlod(OldSampler, float4(p12.x, p12.y, 0, 0)).rgb * centre + tex2Dlod(OldSampler, float4(p3.x, p12.y, 0, 0)).rgb * right
@@ -161,7 +164,9 @@ float4 motionPS(VS_OUT i) : COLOR
 
 float4 resolvePS(VS_OUT i) : COLOR
 {
-	float2 pixel = floor(i.Tex * TaaSize.zw);
+	float2 middleUv = (floor(i.Tex * TaaOut.zw) + 0.5) * TaaOut.xy;
+	float2 centre = middleUv * TaaSize.zw, pixel = floor(centre);                          // this place and its pixel in the scene
+	float2 stretch = TaaOut.zw * TaaSize.xy;                                               // pixels of the finished picture in one pixel of the scene
 	float2 last = TaaSize.zw - 2.0;                                                        // the shift can leave the outermost row and column undrawn: they take their neighbour
 	float3 sum = 0.0, square = 0.0, low = 10.0, high = -10.0, fresh = 0.0;
 	float weights = 0.0, nearest = 2.0;
@@ -178,7 +183,7 @@ float4 resolvePS(VS_OUT i) : COLOR
 			low = min(low, c);
 			high = max(high, c);
 			// Pixel q shows the point q - shift of the picture without shift. The nearer to the middle of our pixel, the more it counts.
-			float2 d = q - TaaView.zw - pixel;
+			float2 d = (q + 0.5 - TaaView.zw - centre) * stretch;
 			float w = exp(-OBF2_TAA_FILTER * dot(d, d));
 			fresh += c * w;
 			weights += w;
@@ -186,13 +191,14 @@ float4 resolvePS(VS_OUT i) : COLOR
 			if (raw < nearest) { nearest = raw; place = q; }                               // an edge moves with the thing in front
 		}
 	}
-	fresh /= weights;
-	float2 middleUv = (pixel + 0.5) * TaaSize.xy;
+	fresh /= max(weights, 1e-6);
+	// A smaller scene does not have a sample in every pixel of the finished picture in every frame. Then the new picture counts less there, and the old one keeps its detail.
+	float sampled = stretch.x > 1.01 ? saturate(weights * OBF2_TAA_SAMPLED) : 1.0;
 	float2 from = middleUv + stepOfStill(place, nearest);
 
 	// Did something here move by itself? Then one of the four tiles round this pixel knows how far. The one that fits best at this pixel is taken.
 	float2 own = 0.0;
-	float2 corner = floor((pixel + 0.5) / 8.0 - 0.5);
+	float2 corner = floor(centre / 8.0 - 0.5);
 	float4 tile[4];
 	float moved = 0.0;
 	for (int k = 0; k < 4; ++k)
@@ -223,10 +229,14 @@ float4 resolvePS(VS_OUT i) : COLOR
 		}
 	}
 	from += own * TaaSize.xy;
-	if (TaaUse.x < 0.5 || min(from.x, from.y) < 0.0 || max(from.x, from.y) > 1.0) return float4(fromMix(fresh), 1.0);
+	if (TaaUse.x < 0.5 || min(from.x, from.y) < 0.0 || max(from.x, from.y) > 1.0) return float4(fromMix(fresh), 0.0);
 
 	float3 mean = sum / 9.0, spread = sqrt(max(square / 9.0 - mean * mean, 0.0)) * OBF2_TAA_SPREAD + 0.0005;
-	float3 most = min(mean + spread, high), least3 = max(mean - spread, low);
+	// Alpha of the old picture = how much the brightness of this place usually differs between frames. A wire or a joint in a wall that only some frames hit may differ that much, so it is not
+	// taken for something wrong. Where a thing went away, the old place did not flicker, and the limit stays narrow. Only for a smaller scene: a full-size one hits everything in each frame.
+	float usual = tex2Dlod(OldSampler, float4(from, 0, 0)).a;
+	float3 extra = usual * OBF2_TAA_USUAL * saturate(stretch.x * 2.0 - 2.0) * float3(1.0, 0.5, 0.5);
+	float3 most = min(mean + spread, high) + extra, least3 = max(mean - spread, low) - extra;
 	float3 middle = 0.5 * (most + least3), room = max(0.5 * (most - least3), 0.0005);
 	float3 before = toMix(oldPicture(from));
 	float3 off = (before - middle) / room;
@@ -234,15 +244,15 @@ float4 resolvePS(VS_OUT i) : COLOR
 	float3 kept = outside > 1.0 ? middle + (before - middle) / outside : before;
 	// How much of the old picture had to go, in brightness that one can see. Much = something moved here, or the light changed: then take more of the new picture.
 	float wrong = saturate((abs(before.x - kept.x) - 0.01) / OBF2_TAA_WRONG);
-	float speed = saturate(length((from - middleUv) * TaaSize.zw) * 0.25);
-	float fraction = lerp(lerp(OBF2_TAA_NEW, OBF2_TAA_NEW_MOVING, speed), OBF2_TAA_NEW_WRONG, wrong);
-	return float4(fromMix(lerp(kept, fresh, fraction)), 1.0);
+	float speed = saturate(length((from - middleUv) * TaaOut.zw) * 0.25);
+	float fraction = lerp(lerp(OBF2_TAA_NEW, OBF2_TAA_NEW_MOVING, speed) * sampled, OBF2_TAA_NEW_WRONG, wrong);
+	return float4(fromMix(lerp(kept, fresh, fraction)), lerp(usual, min(abs(before.x - fresh.x), 0.25), lerp(OBF2_TAA_USUAL_NEW * sampled, 0.5, wrong)));
 }
 
 // Gives edges and texture back what the mixing took. The result never leaves the range of the five pixels, so there are no dark or bright rims.
 float4 applyPS(VS_OUT i) : COLOR
 {
-	float2 px = TaaSize.xy;
+	float2 px = TaaOut.xy;
 	float3 c = tex2Dlod(OldSampler, float4(i.Tex, 0, 0)).rgb;
 	float3 l = tex2Dlod(OldSampler, float4(i.Tex - float2(px.x, 0), 0, 0)).rgb, r = tex2Dlod(OldSampler, float4(i.Tex + float2(px.x, 0), 0, 0)).rgb;
 	float3 u = tex2Dlod(OldSampler, float4(i.Tex - float2(0, px.y), 0, 0)).rgb, d = tex2Dlod(OldSampler, float4(i.Tex + float2(0, px.y), 0, 0)).rgb;
