@@ -13,16 +13,19 @@
 //       y   = contrast / 2.2 (realLightContrast)      z = part of the sunlight that the ground throws back
 //       w   = part of the light of the sky that comes from close to the sun (skyDirection, 0 = off)
 //   [3] rgb = sky for a face that looks to the side   w = 1 when skyDirection is on
+//   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)
 #ifndef OBF2_REALLIGHT_HLSLI
 #define OBF2_REALLIGHT_HLSLI
 
-float4 OBF2RealLight[4];
+float4 OBF2RealLight[5];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 
 static float obf2Upright = 0.0;                             // 0 = looks up, 1 = looks to the side or down: which part of the sky it sees (skyDirection)
+
+float obf2Inside() { return lerp(OBF2_REAL_INSIDE, OBF2_REAL_INSIDE_EYE, OBF2RealLight[4].x); }     // smallest part of the sky light in a house
 
 float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
@@ -83,7 +86,7 @@ float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open)
 	float sky = lerp(0.30 * pow(x, 1.8), 0.40 * x * x + 0.55 * pow(x, 16.0), up) * (1.0 - down) + lerp(0.04 + 0.07 * x, 0.02 + 0.04 * x, up);
 	float bounce = lerp(0.015 + 0.07 * x, 0.010 + 0.01 * x, up);                                // light of the sun that comes from the ground and the walls around
 	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (OBF2RealLight[1].w * bounce * (1.0 - obf2Around.w));
-	return OBF2_RealLight(stock, sun, max(sky, OBF2_REAL_INSIDE), open);
+	return OBF2_RealLight(stock, sun, max(sky, obf2Inside()), open);
 }
 #endif
 #endif

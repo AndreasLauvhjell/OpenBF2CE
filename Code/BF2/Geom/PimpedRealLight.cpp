@@ -149,7 +149,7 @@ float fogLightOf(float v)
 
 } // namespace
 
-bool pimpedRealSurfaces(float (&out)[16])
+bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
 {
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
     if (on.realLight.load(std::memory_order_relaxed) == 0 || pimpedTierRealism() == 0) return false;
@@ -165,8 +165,10 @@ bool pimpedRealSurfaces(float (&out)[16])
     out[8] = g_level.lift;
     out[9] = (std::min)((std::max)(on.realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f) / 2.2f;
     out[10] = 0.25f;                  // [CHOSEN] what the ground throws back of the sunlight: soil and grass 0.15 to 0.30
-    out[11] = out[12] = out[13] = out[14] = out[15] = 0.0f;
+    std::fill(out + 11, out + kRealSurfaceFloats, 0.0f);
     if (on.skyDirection.load(std::memory_order_relaxed)) { out[11] = skySide(v, gain, out[7], out + 12); out[15] = 1.0f; }
+    // With `exposure` the eye opens in a dark house, so the dark there can be real.
+    if (on.exposure.load(std::memory_order_relaxed)) out[16] = (std::min)((std::max)(on.exposureStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
     return out[3] > 0.0f;
 }
 

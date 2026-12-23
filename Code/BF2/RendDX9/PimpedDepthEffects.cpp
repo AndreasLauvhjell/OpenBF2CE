@@ -319,7 +319,7 @@ void framePattern(float values[4])
 }
 
 // "2026 realistic" with the real light of sun and sky: the shader needs their values.
-bool bounceWanted(float (&light)[16])
+bool bounceWanted(float (&light)[geom::kRealSurfaceFloats])
 {
     return g_texture && switchedOn(::bf2gfx11::pimped::get().bounceLight) && geom::pimpedTierRealism() != 0 && geom::pimpedRealSurfaces(light);
 }
@@ -532,7 +532,7 @@ bool pimpedSceneDepthReady()
 bool pimpedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::pimped::get().volumetricFog) && geom::pimpedTierRealism() != 0; }
 bool pimpedContactOwnsCorners()
 {
-    float light[16];
+    float light[geom::kRealSurfaceFloats];
     return g_texture && geom::pimpedTierRealism() != 0 && (switchedOn(::bf2gfx11::pimped::get().ssao) || bounceWanted(light));
 }
 
@@ -618,7 +618,7 @@ bool pimpedDrawBounceLight()
 {
     static OptionalEffect file;
     static unsigned int failedWidth = 0;
-    float real[16];
+    float real[geom::kRealSurfaceFloats];
     if (!g_raShaderConstants || !bounceWanted(real))
         return false;
     Effect* const effect = file.get("shaders/openbf2_bounce.fx", "shaders/openbf2_bounce");

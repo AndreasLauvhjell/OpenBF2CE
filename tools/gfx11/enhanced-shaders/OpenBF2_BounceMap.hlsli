@@ -83,7 +83,7 @@ float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
 	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
 	seen *= 1.0 - 0.5 * OBF2RealLight[2].w;                                                      // skyDirection, see OBF2_RealLight
 	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
-	return float4(max(skyThere * seen + light, OBF2RealLight[1].rgb * OBF2_REAL_INSIDE), share);
+	return float4(max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside()), share);
 }
 
 // Side of the triangle that is seen, from the interpolated clip position. Pixel shader only.

@@ -63,7 +63,7 @@ struct Values
     float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
     float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
-    float realLight[16] = {};                   // all zero = sun and sky as in the original game
+    float realLight[kRealSurfaceFloats] = {};                   // all zero = sun and sky as in the original game
     float fogLight[16] = {};                    // all zero = the water has the fog colour of the map
     float switches[4] = { 0, 0, 0, 0 };         // "2026 realistic": x = 1 the contact shadow draws the corners, y = 1 the volumetric fog draws the glow round the sun
     float water[16] = {};                       // all zero = the water mirrors only the sky map
@@ -73,7 +73,7 @@ struct Values
     IDirect3DBaseTexture9* bounceAtlas = 0;     // borrowed from PimpedRealLight.cpp, which changes it only here, in fillValues
     unsigned serial = 1;
 };
-struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; };
+struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
     IDirect3DTexture9* texture[2] = { 0, 0 };
@@ -101,10 +101,19 @@ bool findHandles(ID3DXEffect* effect, Attached& a)
     bool any = false;
     for (int i = 0; i < SlotCount; ++i)
     {
+        D3DXPARAMETER_DESC desc = {};
         a.handle[i] = effect->GetParameterByName(0, kNames[i]);
+        a.floats[i] = a.handle[i] && SUCCEEDED(effect->GetParameterDesc(a.handle[i], &desc)) ? desc.Bytes / static_cast<UINT>(sizeof(float)) : 0u;
         any = any || a.handle[i] != 0;
     }
     return any;
+}
+
+// The effect refuses more values than its file declares. Then the shader zip is older than the program: it gets the ones that it knows.
+template <UINT Count>
+void setFloats(Attached& a, Slot slot, const float (&values)[Count])
+{
+    if (a.handle[slot]) a.effect->SetFloatArray(a.handle[slot], values, (std::min)(Count, a.floats[slot]));
 }
 
 // Gives the effect the values of this view when it does not hold them yet. The effect sends them with its next BeginPass.
@@ -112,29 +121,29 @@ void setValues(Attached& a, const Values& v)
 {
     if (a.serial == v.serial) return;
     a.serial = v.serial;
-    if (a.handle[SlotSun]) a.effect->SetFloatArray(a.handle[SlotSun], v.sun, 4);
-    if (a.handle[SlotParams]) a.effect->SetFloatArray(a.handle[SlotParams], v.params, 4);
-    if (a.handle[SlotClipToWorld]) a.effect->SetFloatArray(a.handle[SlotClipToWorld], v.rows, 12);
+    setFloats(a, SlotSun, v.sun);
+    setFloats(a, SlotParams, v.params);
+    setFloats(a, SlotClipToWorld, v.rows);
     for (int i = 0; i < 2; ++i)
         if (a.handle[i] && v.texture[i]) a.effect->SetTexture(a.handle[i], v.texture[i]);
-    if (a.handle[SlotMirrorParams]) a.effect->SetFloatArray(a.handle[SlotMirrorParams], v.mirror, 4);
+    setFloats(a, SlotMirrorParams, v.mirror);
     if (a.handle[SlotMirrorCube]) a.effect->SetTexture(a.handle[SlotMirrorCube], v.mirrorCube);        // also 0: the map of the last level must go
-    if (a.handle[SlotSoftParams]) a.effect->SetFloatArray(a.handle[SlotSoftParams], v.soft, 4);
+    setFloats(a, SlotSoftParams, v.soft);
     if (a.handle[SlotSceneDepth]) a.effect->SetTexture(a.handle[SlotSceneDepth], v.depth);
-    if (a.handle[SlotCloud]) a.effect->SetFloatArray(a.handle[SlotCloud], v.cloud, 4);
-    if (a.handle[SlotWind]) a.effect->SetFloatArray(a.handle[SlotWind], v.wind, 4);
-    if (a.handle[SlotWindPush]) a.effect->SetFloatArray(a.handle[SlotWindPush], v.push, 16);
-    if (a.handle[SlotWindPushState]) a.effect->SetFloatArray(a.handle[SlotWindPushState], v.pushState, 4);
-    if (a.handle[SlotSurface]) a.effect->SetFloatArray(a.handle[SlotSurface], v.surface, 4);
-    if (a.handle[SlotParallax]) a.effect->SetFloatArray(a.handle[SlotParallax], v.parallax, 4);
-    if (a.handle[SlotSoftShadow]) a.effect->SetFloatArray(a.handle[SlotSoftShadow], v.softShadow, 4);
-    if (a.handle[SlotRealLight]) a.effect->SetFloatArray(a.handle[SlotRealLight], v.realLight, 16);
-    if (a.handle[SlotFogLight]) a.effect->SetFloatArray(a.handle[SlotFogLight], v.fogLight, 16);
-    if (a.handle[SlotSwitchState]) a.effect->SetFloatArray(a.handle[SlotSwitchState], v.switches, 4);
-    if (a.handle[SlotWaterMirror]) a.effect->SetFloatArray(a.handle[SlotWaterMirror], v.water, 16);
+    setFloats(a, SlotCloud, v.cloud);
+    setFloats(a, SlotWind, v.wind);
+    setFloats(a, SlotWindPush, v.push);
+    setFloats(a, SlotWindPushState, v.pushState);
+    setFloats(a, SlotSurface, v.surface);
+    setFloats(a, SlotParallax, v.parallax);
+    setFloats(a, SlotSoftShadow, v.softShadow);
+    setFloats(a, SlotRealLight, v.realLight);
+    setFloats(a, SlotFogLight, v.fogLight);
+    setFloats(a, SlotSwitchState, v.switches);
+    setFloats(a, SlotWaterMirror, v.water);
     if (a.handle[SlotWaterSource]) a.effect->SetTexture(a.handle[SlotWaterSource], v.waterSource);     // also 0
-    if (a.handle[SlotGroundSky]) a.effect->SetFloatArray(a.handle[SlotGroundSky], v.groundSky, 4);
-    if (a.handle[SlotBouncePlace]) a.effect->SetFloatArray(a.handle[SlotBouncePlace], v.bounce, 16);
+    setFloats(a, SlotGroundSky, v.groundSky);
+    setFloats(a, SlotBouncePlace, v.bounce);
     if (a.handle[SlotBounceAtlas]) a.effect->SetTexture(a.handle[SlotBounceAtlas], v.bounceAtlas);     // also 0
 }
 
