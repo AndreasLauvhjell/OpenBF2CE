@@ -163,6 +163,26 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 	return sun;
 }
 
+// Leaves and trunks: they lie over each other many times, so four reads and one picture only. lift = metres of the tree itself before this place: what is closer than that throws no shadow here.
+// The crown does that part (OpenBF2_Crown.hlsli), and the leaves move in the wind while the picture stands still.
+float OBF2_SunMapPlant(float3 world, float lift)
+{
+	if (!OBF2_SunMapOn()) return 1.0;
+	float sharp = obf2SunMapKnown(world, 0);
+	int m = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
+	float known = sharp > 0.5 ? 1.0 : obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), lit = 1.0;
+	[branch] if (known > 0.0)
+	{
+		float3 place = obf2SunMapPlace(world, m);
+		float2 first = floor(place.xy - 0.5), part = place.xy - 0.5 - first;
+		float need = place.z - lift;
+		float a = obf2SunMapWay(first, m) >= need ? 1.0 : 0.0, b = obf2SunMapWay(first + float2(1, 0), m) >= need ? 1.0 : 0.0;
+		float c = obf2SunMapWay(first + float2(0, 1), m) >= need ? 1.0 : 0.0, d = obf2SunMapWay(first + float2(1, 1), m) >= need ? 1.0 : 0.0;
+		lit = lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
+	}
+	return lerp(1.0, lit, known);
+}
+
 // A place in the air (fog, dust), one read. x = 1: the sun gets there. y = how much x counts. toGround = metres along the light from the place down to the terrain. The light maps know only the
 // terrain, and under a house that is dark, so they would close every window. Where the light meets a thing of the picture on its way to the terrain, the picture counts, else the light map:
 // then a dark terrain comes from a hill or a tree.

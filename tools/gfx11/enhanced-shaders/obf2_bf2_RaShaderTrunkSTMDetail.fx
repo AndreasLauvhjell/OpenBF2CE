@@ -10,6 +10,7 @@ int OBF2_Active_bf2_RaShaderTrunkSTMDetail = OBF2_TIER;   // proof marker, read 
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_Crown.hlsli"
+#include "shaders/OpenBF2_SunMap.hlsli"
 #endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
@@ -20,6 +21,7 @@ scalar	ObjRadius = 2;
 #ifndef _HASSHADOW_
 #define _HASSHADOW_ 0
 #endif
+#define OBF2_TRUNK_THICK 0.6      // metres: a trunk throws no shadow on itself, also when the wind bends it
  
 //vec3	TreeSkyColor;
 vec4 	OverGrowthAmbient;
@@ -40,6 +42,12 @@ struct VS_OUTPUT
 	scalar Fog	: FOG;
 #if OBF2_REALISM && OBF2_SM5 && _HASSHADOW_
 	scalar OBF2Sky : TEXCOORD3;   // sky that is left under the crown (OpenBF2_Crown.hlsli)
+#endif
+#if OBF2_REALISM && OBF2_SM5
+	float3 OBF2World : TEXCOORD4;    // place in the world (OpenBF2_SunMap.hlsli)
+#if !_HASSHADOW_
+	float3 OBF2Shade : TEXCOORD5;    // as Color, but without the sun
+#endif
 #endif
 };
 
@@ -97,6 +105,9 @@ VS_OUTPUT basicVertexShader
 		inPos.xyz += OBF2_WindTree(inPos.y, ObjRadius, World);
 #endif
 	Out.Pos		= mul(vec4(inPos.xyz, 1), WorldViewProjection);
+#if OBF2_REALISM && OBF2_SM5
+	Out.OBF2World = OBF2_SunMapWorld(Out.Pos);
+#endif
 
 	Out.Fog		= calcFog(Out.Pos.w);
 	Out.Tex0	= tex0 * TexUnpack;
@@ -126,6 +137,7 @@ VS_OUTPUT basicVertexShader
 #else
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
 	#if OBF2_REALISM && OBF2_SM5
+		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
 		// Switch realLight. The trunk has no light map: the sky is what the crown leaves.
 		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * OBF2_CloudShadeClip(Out.Pos), obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
 	#endif
@@ -138,6 +150,14 @@ VS_OUTPUT basicVertexShader
 
 vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
+#if OBF2_REALISM && OBF2_SM5
+	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_THICK);      // shade of houses and of the leaves over it, 1 with the switch sunMap off
+	#if !_HASSHADOW_
+		VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);
+	#endif
+#else
+	const float obf2Open = 1.0;
+#endif
 	vec3 vertexColor = CEXP(VsOut.Color);
 #ifdef BASEDIFFUSEONLY
 	vec4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0);
@@ -146,7 +166,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #endif
 
 #if _HASSHADOW_
-	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, PSVERSION);
+	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, PSVERSION) * obf2Open;
 	#if OBF2_REALISM && OBF2_SM5
 		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
 		scalar obf2SunPart = 2 * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004);

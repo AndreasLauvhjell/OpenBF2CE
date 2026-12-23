@@ -17,11 +17,20 @@
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
+// Switch sunMap: shade of houses and walls on the leaves, pixel by pixel. Not for distant trees: the renderer gives each of them one shade value.
+#if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5 && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
+#define OBF2_SUNMAP_LEAF 1
+#else
+#define OBF2_SUNMAP_LEAF 0
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_Crown.hlsli"
+#if OBF2_SUNMAP_LEAF
+#include "shaders/OpenBF2_SunMap.hlsli"
+#endif
 #endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
@@ -78,6 +87,12 @@ struct VS_OUTPUT
 #endif
 #if OBF2_LEAF_TRANSLUCENT
 	float3 ViewObj : TEXCOORD3;   // [bf2ce-pimped 2015+] object space vector camera -> vertex (sun is also in object space: Lights[0].dir)
+#endif
+#if OBF2_SUNMAP_LEAF
+	float3 OBF2World : TEXCOORD5;    // place in the world (OpenBF2_SunMap.hlsli)
+#if !_HASSHADOW_
+	float3 OBF2Shade : TEXCOORD6;    // as Color, but without the sun
+#endif
 #endif
 };
 
@@ -144,6 +159,10 @@ VS_OUTPUT basicVertexShader
 #endif
 #endif
 
+#if OBF2_SUNMAP_LEAF
+	Out.OBF2World = OBF2_SunMapWorld(Out.Pos);
+#endif
+
 	Out.Fog		= calcFog(Out.Pos.w);
 	Out.Tex0	= tex0;
 
@@ -204,6 +223,9 @@ VS_OUTPUT basicVertexShader
 #endif
 #elif !defined(_POINTLIGHT_)
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
+	#if OBF2_SUNMAP_LEAF
+		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Baked * obf2Crown.y, obf2Open) / CEXP(1);
+	#endif
 	#if OBF2_REALISM && OBF2_SM5
 		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Baked * obf2Crown.y, obf2Open) / CEXP(1);
 	#endif
@@ -221,6 +243,14 @@ VS_OUTPUT basicVertexShader
 
 vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
+#if OBF2_SUNMAP_LEAF
+	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_CrownDepth());       // 1 with the switch sunMap off
+	#if !_HASSHADOW_
+		VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);
+	#endif
+#else
+	const float obf2Open = 1.0;
+#endif
 	vec4 vertexColor = vec4(CEXP(VsOut.Color.rgb), VsOut.Color.a*2);
 	vec4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0);
 
@@ -236,7 +266,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	#else
 		vec3 obf2Sky = CEXP(OverGrowthAmbient.rgb);
 	#endif
-	float obf2Sunlit = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20).x;
+	float obf2Sunlit = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20).x * obf2Open;
 	if (obf2IsReal)
 	{
 		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
@@ -259,6 +289,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 		float obf2Glow = obf2Sun * (obf2T - OBF2_LEAF_CENTRE);
 		if (obf2Glow > 0.0)
 		{
+			obf2Glow *= obf2Open;                                    // a leaf in the shade of a house does not glow
 			// The light that comes through has the colour of the leaf, and the leaf bends softly towards OBF2_LEAF_SUN_TOP: it glows green and never turns white (bamboo towards the
 			// sun, Songhua Stalemate, 2026-12-23). It is never darker than without this light.
 			vec3 obf2Ambient = 0.0;                                  // what the lines below add
@@ -271,7 +302,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #endif
 #if OBF2_LEAF_REAL
 			if (obf2IsReal) obf2Ambient = 0.0;                       // it is in the light already
-			obf2Glow *= obf2Sunlit;                                  // no sun, no light through the leaf
+			if (obf2IsReal) obf2Glow *= obf2Sunlit;                  // no sun, no light through the leaf
 #endif
 			vec3 obf2Tint = diffuseMap.rgb / max(max(diffuseMap.r, max(diffuseMap.g, diffuseMap.b)), 0.01);
 			vec3 obf2Light = vertexColor.rgb * (1.0 + obf2Glow * obf2Tint) + obf2Ambient;
@@ -291,7 +322,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	if (!obf2IsReal)
 #endif
 	{
-	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
+	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20) * obf2Open;
 #if defined(OVERGROWTH)
 	// Only our RaShaderLeafOGShadowed.fx comes here (PSVERSION 20, full light): texture * (sun * shadow + ambient), the stock LeafOG result at shadow factor 1.
 	vertexColor.rgb += CEXP(VsOut.BakedAmbient.rgb)/2;

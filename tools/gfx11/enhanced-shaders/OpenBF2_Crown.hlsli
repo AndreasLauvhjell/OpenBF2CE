@@ -32,6 +32,9 @@ float3 OBF2_CrownFar(float w)
 float4 OBF2CrownCentre;      // place in the tree, w = density for each metre
 float4 OBF2CrownSize;        // 1 / half size, w = thickness, 0 = no crown
 
+// Metres of its own leaves that can lie before a leaf: the mean half size of the crown. For the reader of the sun map.
+float OBF2_CrownDepth() { return OBF2CrownSize.w > 0.0 ? max(1.2 * OBF2CrownSize.w / max(OBF2CrownCentre.w, 1e-3), 0.5) : 0.5; }
+
 // Part of the sun (x) and of the sky (y) that is left at a point of the tree. toSun has the length 1.
 float2 OBF2_Crown(float3 p, float3 toSun)
 {
