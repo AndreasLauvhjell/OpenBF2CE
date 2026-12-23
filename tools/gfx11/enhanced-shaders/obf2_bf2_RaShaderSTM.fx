@@ -296,18 +296,27 @@ calculateParallaxCoordinatesFromAlpha(vec2 inHeightTexCoords, sampler2D inHeight
 #define OBF2_HEIGHT_INTER __TEXBASE_INTER
 #endif
 static float2 obf2Dx, obf2Dy;      // size of the pixel in these coordinates before the move. Read with them: at the edge of a brick the move jumps, and the picture there would get blurred
+static float2 obf2BaseDx, obf2BaseDy, obf2DirtDx, obf2DirtDy, obf2CrackDx, obf2CrackDy, obf2OwnDx, obf2OwnDy;      // the same for the other coordinates that move with the relief
 #define OBF2_TEX(s, uv) tex2Dgrad(s, uv, obf2Dx, obf2Dy)
+#define OBF2_TEXBASE(s, uv) tex2Dgrad(s, uv, obf2BaseDx, obf2BaseDy)
+#define OBF2_TEXDIRT(s, uv) tex2Dgrad(s, uv, obf2DirtDx, obf2DirtDy)
+#define OBF2_TEXCRACK(s, uv) tex2Dgrad(s, uv, obf2CrackDx, obf2CrackDy)
+#define OBF2_TEXOWN(s, uv) tex2Dgrad(s, uv, obf2OwnDx, obf2OwnDy)
+#define OBF2_DETAIL_FOLLOWS (_DETAIL_ && !_NDETAIL_ && !_PARALLAXDETAIL_)      // the height belongs to the base texture, and the detail texture lies on the same wall
 
 void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 {
 	float2 uv = indata.Interpolated[OBF2_HEIGHT_INTER].xy;
 	obf2Dx = ddx(uv); obf2Dy = ddy(uv);
-	float2 baseDx = ddx(indata.Interpolated[__TEXBASE_INTER].xy), baseDy = ddy(indata.Interpolated[__TEXBASE_INTER].xy);
+	obf2BaseDx = ddx(indata.Interpolated[__TEXBASE_INTER].xy); obf2BaseDy = ddy(indata.Interpolated[__TEXBASE_INTER].xy);
 #if _DIRT_
-	float2 dirtDx = ddx(indata.Interpolated[__TEXDIRT_INTER].xy), dirtDy = ddy(indata.Interpolated[__TEXDIRT_INTER].xy);
+	obf2DirtDx = ddx(indata.Interpolated[__TEXDIRT_INTER].xy); obf2DirtDy = ddy(indata.Interpolated[__TEXDIRT_INTER].xy);
 #endif
 #if _CRACK_ || _NCRACK_
-	float2 crackDx = ddx(indata.Interpolated[__TEXCRACK_INTER].xy), crackDy = ddy(indata.Interpolated[__TEXCRACK_INTER].xy);
+	obf2CrackDx = ddx(indata.Interpolated[__TEXCRACK_INTER].xy); obf2CrackDy = ddy(indata.Interpolated[__TEXCRACK_INTER].xy);
+#endif
+#if OBF2_DETAIL_FOLLOWS
+	obf2OwnDx = ddx(indata.Interpolated[__TEXDETAIL_INTER].xy); obf2OwnDy = ddy(indata.Interpolated[__TEXDETAIL_INTER].xy);
 #endif
 	if (OBF2ParallaxParams.x <= 0.0) return;
 	float2 shift = float2(0.0, 0.0);
@@ -317,18 +326,25 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #endif
 	indata.Interpolated[OBF2_HEIGHT_INTER].xy = uv + shift;
 #if _BASE_ && (_NDETAIL_ || _PARALLAXDETAIL_)
-	indata.Interpolated[__TEXBASE_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, baseDx, baseDy);
+	indata.Interpolated[__TEXBASE_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2BaseDx, obf2BaseDy);
 #endif
 #if _DIRT_
-	indata.Interpolated[__TEXDIRT_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, dirtDx, dirtDy);
+	indata.Interpolated[__TEXDIRT_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2DirtDx, obf2DirtDy);
 #endif
 #if _CRACK_ || _NCRACK_
-	indata.Interpolated[__TEXCRACK_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, crackDx, crackDy);
+	indata.Interpolated[__TEXCRACK_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2CrackDx, obf2CrackDy);
+#endif
+#if OBF2_DETAIL_FOLLOWS
+	indata.Interpolated[__TEXDETAIL_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2OwnDx, obf2OwnDy);
 #endif
 }
 #else
 #define OBF2_PARALLAX 0
 #define OBF2_TEX(s, uv) tex2D(s, uv)
+#define OBF2_TEXBASE(s, uv) tex2D(s, uv)
+#define OBF2_TEXDIRT(s, uv) tex2D(s, uv)
+#define OBF2_TEXCRACK(s, uv) tex2D(s, uv)
+#define OBF2_TEXOWN(s, uv) tex2D(s, uv)
 #endif
 
 vec4 
@@ -339,7 +355,7 @@ getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 	gloss = StaticGloss;
 	
 #if _BASE_
-	totalDiffuse = tex2D(DiffuseMapSampler, indata.Interpolated[__TEXBASE_INTER].xy);
+	totalDiffuse = OBF2_TEXBASE(DiffuseMapSampler, indata.Interpolated[__TEXBASE_INTER].xy);
 #endif
 
 #if _PARALLAXDETAIL_
@@ -353,7 +369,7 @@ getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 #if _NDETAIL_
 	vec4 detail = OBF2_TEX(DetailMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
 #else
-	vec4 detail = tex2D(DetailMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
+	vec4 detail = OBF2_TEXOWN(DetailMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy);
 #endif
 #endif
 
@@ -372,11 +388,11 @@ getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 #endif		
 
 #if _DIRT_
-	totalDiffuse.rgb *= tex2D(DirtMapSampler, indata.Interpolated[__TEXDIRT_INTER].xy).rgb;
+	totalDiffuse.rgb *= OBF2_TEXDIRT(DirtMapSampler, indata.Interpolated[__TEXDIRT_INTER].xy).rgb;
 #endif
 		
 #if _CRACK_
-	vec4 crack = tex2D(CrackMapSampler, indata.Interpolated[__TEXCRACK_INTER].xy);
+	vec4 crack = OBF2_TEXCRACK(CrackMapSampler, indata.Interpolated[__TEXCRACK_INTER].xy);
 	totalDiffuse.rgb = lerp(totalDiffuse.rgb, crack.rgb, crack.a);
 #endif
 	
@@ -401,7 +417,7 @@ getCompositeNormals(VS_OUT indata, vec3 normTanEyeVec)
 	vec3 totalNormal = 0;
 	
 	#if	_NBASE_
-		totalNormal = tex2D(NormalMapSampler, indata.Interpolated[__TEXBASE_INTER].xy);
+		totalNormal = OBF2_TEXBASE(NormalMapSampler, indata.Interpolated[__TEXBASE_INTER].xy);
 	#endif
 
 	#if _PARALLAXDETAIL_
@@ -416,8 +432,8 @@ getCompositeNormals(VS_OUT indata, vec3 normTanEyeVec)
 	#endif
 
 	#if _NCRACK_
-		vec4 cracknormal = tex2D(CrackNormalMapSampler, indata.Interpolated[__TEXCRACK_INTER].xy);
-		scalar crackmask = tex2D(CrackMapSampler, indata.Interpolated[__TEXCRACK_INTER].xy).a;
+		vec4 cracknormal = OBF2_TEXCRACK(CrackNormalMapSampler, indata.Interpolated[__TEXCRACK_INTER].xy);
+		scalar crackmask = OBF2_TEXCRACK(CrackMapSampler, indata.Interpolated[__TEXCRACK_INTER].xy).a;
 		totalNormal = lerp(totalNormal, cracknormal.rgb, crackmask);
 	#endif
 
