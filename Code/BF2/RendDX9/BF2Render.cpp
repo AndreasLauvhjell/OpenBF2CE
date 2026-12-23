@@ -3008,6 +3008,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     pimpedDrawContactShadow();
                 pimpedDrawSunHaze();
                 pimpedDrawVolumetricFog();
+                pimpedDrawWorldEnd();
             }
 
             if (sw(1693) && isCameraUnderWater())

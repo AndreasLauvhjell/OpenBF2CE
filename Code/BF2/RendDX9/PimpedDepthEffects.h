@@ -49,6 +49,8 @@ bool pimpedDrawBounceLight();
 void pimpedDrawSunHaze();
 /// Volumetric fog: at the same place, after the warm haze. Changes the light of the fog, never the amount of fog.
 void pimpedDrawVolumetricFog();
+/// After the passes above, before anything else is drawn into the scene.
+void pimpedDrawWorldEnd();
 /// The picture that calm water mirrors: just before the water queue. Copies the scene and its distances into a half-size texture; the scene itself does not change.
 void pimpedDrawWaterSource();
 /// That texture, 0 when there is none for the current view (switch off, first frame). No reference is counted; it is made and freed as the depth is.

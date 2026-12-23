@@ -602,13 +602,13 @@ void pimpedDrawContactShadow()
     geom::lightManagerSetRenderTargetTexture(0, g_occlusion);
     drawPass(effect, full ? "OpenBF2GtaoFull" : "OpenBF2GtaoHalf");
 
-    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    EngineTexture* const scene = postProductionPassSource();
     if (isFullSize(scene, view))
     {
-        stateManagerSetDepthStencilSurface(0);                                // the copy may have selected the depth buffer again
         setValue(effect, "TEXLAYER1", scene);
         setValue(effect, "TEXLAYER2", g_occlusion);
         drawPass(effect, "OpenBF2GtaoApply");
+        postProductionPassDone();
     }
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
@@ -650,11 +650,9 @@ bool pimpedDrawBounceLight()
 
     const PimpedTimed timed(PassBounceLight);
     const SceneBracket bracket;
-    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    EngineTexture* const scene = postProductionPassSource();
     if (!isFullSize(scene, view))
         return false;
-    stateManagerSetDepthStencilSurface(0);                                    // the copy may have selected the depth buffer again
-    IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);         // the bracket holds a reference
     setFog(effect, fog);
     setValue(effect, "FOGVSIZE", size);
     setValue(effect, "BOUNCESKY", sky);
@@ -675,8 +673,9 @@ bool pimpedDrawBounceLight()
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
     drawPass(effect, "OpenBF2BounceSun");
     setValue(effect, "TEXLAYER4", g_bounce[2]);
-    stateManagerSetRenderTarget(0, target);
+    postProductionPassSelect();
     drawPass(effect, "OpenBF2BounceApply");
+    postProductionPassDone();
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
     return true;
@@ -695,14 +694,14 @@ void pimpedDrawSunHaze()
 
     const PimpedTimed timed(PassSunHaze);
     const SceneBracket bracket;
-    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    EngineTexture* const scene = postProductionPassSource();
     if (!isFullSize(scene, view))
         return;
-    stateManagerSetDepthStencilSurface(0);
     setFog(effect, fog);
     setValue(effect, "TEXLAYER0", g_texture);
     setValue(effect, "TEXLAYER1", scene);
     drawPass(effect, "OpenBF2SunHaze");
+    postProductionPassDone();
     setValue(effect, "TEXLAYER0", 0);
     setValue(effect, "TEXLAYER1", 0);
 }
@@ -776,16 +775,25 @@ void pimpedDrawVolumetricFog()
     geom::lightManagerSetRenderTargetTexture(0, g_fog[1]);
     drawPass(effect, "OpenBF2FogLight");
 
-    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    EngineTexture* const scene = postProductionPassSource();
     if (isFullSize(scene, view))
     {
-        stateManagerSetDepthStencilSurface(0);                                // the copy may have selected the depth buffer again
         setValue(effect, "TEXLAYER1", scene);
         setValue(effect, "TEXLAYER3", g_fog[1]);
         drawPass(effect, "OpenBF2FogApply");
+        postProductionPassDone();
     }
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+}
+
+void pimpedDrawWorldEnd()
+{
+    if (!postProductionPictureElsewhere())
+        return;
+    const PimpedTimed timed(PassCopy);
+    const SceneBracket bracket;
+    postProductionPictureSettle();
 }
 
 void pimpedDrawWaterSource()
@@ -970,13 +978,13 @@ void drawTemporal(EngineTexture* whole)
 
     const PimpedTimed timed(PassTemporal);
     const SceneBracket bracket;
-    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    EngineTexture* const scene = rendererPostSceneTexture();                  // nothing is drawn into it before the last draw, which reads only the finished picture
     if (!isFullSize(scene, view))
     {
         state.failedWidth = view.width;
         return;
     }
-    stateManagerSetDepthStencilSurface(0);                                    // the copy may have selected the depth buffer again
+    stateManagerSetDepthStencilSurface(0);
     EngineTexture* const old = g_temporal[state.newest];
     EngineTexture* const fresh = g_temporal[state.newest ^ 1u];
     setValue(effect, "TAAX", place[0]);
