@@ -613,6 +613,12 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     }
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
     if (split_) translateThread_ = std::thread([this] { translateMain(); });
+    if (split_ && gpuRef_ && gpuRef_->recordsAhead()) {   // BF2_DX12_RECWORKERS: recording threads for the owner's pieces
+        const char* e = std::getenv("BF2_DX12_RECWORKERS");
+        const int n = e ? std::min(3, std::max(0, std::atoi(e))) : 0;
+        for (int i = 0; i < n; ++i) recThreads_.emplace_back([this] { recordMain(); });
+        if (n) log("BF2_DX12_RECWORKERS=%d: %d thread(s) record the owner's pieces", n, n);
+    }
 }
 
 thread_local Device* Device::t_context_ = nullptr;
@@ -682,6 +688,7 @@ void Device::recycleJob(Job& job)
     job.expandedDone = false;
     job.recorded.reset();
     job.recordedFrame = 0;
+    job.recPhase = 0;
     job.present = false;
     job.interval = 0;
     job.inputStamp = 0;
@@ -1056,6 +1063,9 @@ Device::~Device()
         queueCv_.notify_all();
         if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
+        { std::lock_guard<std::mutex> lock(recMutex_); recStop_ = true; }
+        recCv_.notify_all();
+        for (auto& t : recThreads_) t.join();
     }
     for (Held* h : held_) h->drop();
     held_.clear();
@@ -1114,6 +1124,45 @@ std::string Device::queueState() const
     return text;
 }
 
+void Device::recordMain()
+{
+    for (;;) {
+        Job* job = nullptr;
+        {
+            std::unique_lock<std::mutex> lock(recMutex_);
+            recCv_.wait(lock, [this] { return recStop_ || !recQueue_.empty(); });
+            if (recQueue_.empty()) return;
+            job = recQueue_.front();
+            recQueue_.pop_front();
+            job->recPhase = 2;
+        }
+        std::shared_ptr<bf2rhi::RecordedList> recorded;
+        const uint64_t frame = job->frameId;
+        try { recorded = gpuRef_->recordAhead(job->expanded, frame); }
+        catch (...) { std::fprintf(stderr, "[ctx] recording ahead threw; the submit thread records this job\n"); recorded.reset(); }
+        {
+            std::lock_guard<std::mutex> lock(recMutex_);
+            job->recorded = std::move(recorded);
+            job->recordedFrame = frame;
+            job->recPhase = 3;
+        }
+        recCv_.notify_all();
+    }
+}
+
+void Device::claimRecord(Job& job)
+{
+    if (recThreads_.empty()) return;
+    std::unique_lock<std::mutex> lock(recMutex_);
+    if (job.recPhase == 1) {   // not started: it goes the serial way
+        auto at = std::find(recQueue_.begin(), recQueue_.end(), &job);
+        if (at != recQueue_.end()) recQueue_.erase(at);
+    } else if (job.recPhase == 2) {
+        recCv_.wait(lock, [&job] { return job.recPhase == 3; });
+    }
+    job.recPhase = 0;
+}
+
 void Device::submitMain()
 {
     // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
@@ -1139,6 +1188,7 @@ void Device::submitMain()
             submitBusy_ = true;
         }
         queueCv_.notify_all();   // room in ready_ for the translate thread
+        for (auto& j : batch) claimRecord(*j);   // BF2_DX12_RECWORKERS: a piece nobody started on is recorded here, the serial way; a piece in the middle of recording is waited for
         if (deferred_ && !split_) {   // the translation of the draw packets runs here, before the context is used
             const unsigned long long expandStart = perfNow();
             for (auto& j : batch) expand(*j);
@@ -1176,6 +1226,7 @@ void Device::submitMain()
             j->parts.clear();
             j->recorded.reset();   // gives the native recorder back
             j->recordedFrame = 0;
+            j->recPhase = 0;
             if (j->present) ++presents;
             j->present = false;
             j->expandedDone = false;   // a job translated on a context thread is translated again when the owner reuses it
@@ -1215,7 +1266,12 @@ void Device::translateMain()
         expand(*job);
         // BF2_DX12_CTXRECORD: the owner's pieces are recorded into a native list here too, on the translate thread, so the submit thread only executes them (D3D12; the same scan keeps lists with
         // uploads, queries or dynamic buffers without a discard in front on the serial way)
-        if (!translatedBefore && gpuRef_->recordsAhead() && job->parts.empty() && !job->expanded.empty()) {
+        if (!translatedBefore && gpuRef_->recordsAhead() && job->parts.empty() && !job->expanded.empty() && !recThreads_.empty()) {
+            std::lock_guard<std::mutex> lock(recMutex_);   // a recording thread takes it; the piece keeps its place in ready_
+            job->recPhase = 1;
+            recQueue_.push_back(job.get());
+            recCv_.notify_one();
+        } else if (!translatedBefore && gpuRef_->recordsAhead() && job->parts.empty() && !job->expanded.empty()) {
             try { job->recorded = gpuRef_->recordAhead(job->expanded, job->frameId); job->recordedFrame = job->frameId; }
             catch (...) { std::fprintf(stderr, "[ctx] recording ahead threw; the submit thread records this job\n"); job->recorded.reset(); }
         }

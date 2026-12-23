@@ -652,6 +652,7 @@ private:
         std::vector<std::unique_ptr<bf2rhi::CommandList>> parts;   // BF2_DX_PARALLELX: lists that follow `expanded`, replayed in order
         std::shared_ptr<bf2rhi::RecordedList> recorded;   // BF2_DX12_CTXRECORD: `expanded` as a native list that the context worker recorded; the submit thread only sends it (expanded stays for the case it cannot)
         uint64_t recordedFrame = 0;           // the frame (presents queued before the place) that list was recorded for
+        int recPhase = 0;                     // BF2_DX12_RECWORKERS (recMutex_): 0 none, 1 waits for a recording thread, 2 recording, 3 done
         uint64_t frameId = 0;                 // the owner's pieces: presents queued before this job (set by enqueue); the translate thread records ahead for that frame
     };
     // Deferred draw state. The draw thread owns items_/passes_/packets_/held_ until enqueue() hands them to a job. emitted_, xlPass_,
@@ -747,6 +748,15 @@ private:
     std::vector<std::unique_ptr<FrameArena>> arenaStock_;   // context: arenas for the pieces (from the owner's spare_ at open)
     size_t lastPieces_ = 0;                     // context: pieces the last recording used
     std::thread submitThread_;
+    // [CHOSEN, not recovered] BF2_DX12_RECWORKERS=<0-3> (default 0, needs BF2_DX12_CTXRECORD=1 and SPLIT): threads that record the owner's translated pieces into native lists. The translate thread hands a piece over
+    // (it keeps its place in ready_); the submit thread takes a piece that no thread has started on and records it the serial way, and waits only for a piece that is being recorded.
+    std::mutex recMutex_;
+    std::condition_variable recCv_;
+    std::deque<Job*> recQueue_;
+    std::vector<std::thread> recThreads_;
+    bool recStop_ = false;
+    void recordMain();
+    void claimRecord(Job& job);                 // submit thread
     bool submitStop_ = false, submitBusy_ = false, async_ = false;
     // [CHOSEN, not recovered] Chunked hand-off (BF2_DX_CHUNK=<draws>, needs the submit thread, which it switches on): a list is
     // sent to the submit thread every <draws> draws, so the replay runs while the draw thread records the rest of the frame.

@@ -350,6 +350,9 @@ private:
     ID3D12DescriptorHeap* currentViewHeapShared();
     ID3D12DescriptorHeap* samplerHeapShared();
     bool updateDynamic(D3D12Buffer& b, uint32_t offset, const void* data, uint32_t size, bool discard);
+    // BF2_DX12_CTXRECORD: a recording thread takes descriptor tables in blocks (the lock once per block, the CopyDescriptors outside it), so several recorders do not queue on resourceLock_ for every draw.
+    struct ViewBlock { ID3D12DescriptorHeap* heap = nullptr; D3D12_CPU_DESCRIPTOR_HANDLE cpu = {}; D3D12_GPU_DESCRIPTOR_HANDLE gpu = {}; uint32_t left = 0; };
+    D3D12_GPU_DESCRIPTOR_HANDLE viewTableBlock(ViewBlock& block, Texture* const* textures, ID3D12DescriptorHeap*& heap);
     Upload takeDynamicUpload(D3D12Buffer& b);   // BF2_DX12_CTXRECORD: memory for a discard that a recording thread does (a retired one the GPU is done with, or a new one)
     void recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart);
     bool ensureRecorders(size_t count);
@@ -1483,6 +1486,44 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
     return renamed;
 }
 
+D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTableBlock(ViewBlock& block, Texture* const* textures, ID3D12DescriptorHeap*& heap)
+{
+    static const uint32_t blockTables = 16;   // 256 descriptors at a time
+    if (!block.left) {
+        std::lock_guard<std::mutex> shared(resourceLock_);
+        Frame& f = workingSlot();
+        const uint32_t want = blockTables * TableSize;
+        if (f.viewUsed + want > ViewHeapSize) {
+            ++f.viewHeap;
+            f.viewUsed = 0;
+        }
+        ID3D12DescriptorHeap* const h = currentViewHeap();
+        if (!h) { heap = nullptr; return {}; }
+        block.heap = h;
+        block.cpu = h->GetCPUDescriptorHandleForHeapStart();
+        block.cpu.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
+        block.gpu = h->GetGPUDescriptorHandleForHeapStart();
+        block.gpu.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
+        block.left = blockTables;
+        f.viewUsed += want;
+    }
+    heap = block.heap;
+    D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize];
+    UINT sourceSizes[TableSize];
+    for (uint32_t i = 0; i < TableSize; ++i) {
+        D3D12Texture* t = static_cast<D3D12Texture*>(textures[i]);
+        sources[i] = t && t->view.ptr ? t->view : nullView_;
+        sourceSizes[i] = 1;
+    }
+    const UINT destinationSize = TableSize;
+    device_->CopyDescriptors(1, &block.cpu, &destinationSize, TableSize, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    const D3D12_GPU_DESCRIPTOR_HANDLE out = block.gpu;
+    block.cpu.ptr += static_cast<SIZE_T>(TableSize) * viewStep_;
+    block.gpu.ptr += static_cast<UINT64>(TableSize) * viewStep_;
+    --block.left;
+    return out;
+}
+
 Upload D3D12Device::takeDynamicUpload(D3D12Buffer& b)
 {
     {
@@ -1722,6 +1763,7 @@ struct Replayer final : CommandSink {
 
     // Parallel recording (plan set): the shared state is not read or changed here; the pre-pass found out what this list needs.
     ListPlan* plan = nullptr;
+    D3D12Device::ViewBlock viewBlock;   // BF2_DX12_CTXRECORD: the descriptor block of this list (ahead mode)
     AheadUploads* ahead = nullptr;   // BF2_DX12_CTXRECORD: dynamic buffers are renamed here (the scan allowed them), not taken from the plan
     size_t addressAt = 0, stagedAt = 0;
     std::unordered_map<Buffer*, uint64_t> dynamicAddress;     // dynamic buffers: the address as of this point of the list
@@ -2001,7 +2043,7 @@ struct Replayer final : CommandSink {
             for (uint32_t stage = 0; stage < 2; ++stage) {
                 if (texturesDirty[stage]) {
                     ID3D12DescriptorHeap* h = nullptr;
-                    viewTables[stage] = device.viewTableShared(textures[stage], h);
+                    viewTables[stage] = ahead ? device.viewTableBlock(viewBlock, textures[stage], h) : device.viewTableShared(textures[stage], h);
                     if (!h) return false;
                     consistent = consistent && h == boundViewHeap;
                     lastView = h;
