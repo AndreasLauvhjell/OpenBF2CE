@@ -1291,6 +1291,7 @@ class Effect;
 // Effects whose native build was still running when they were created and whose device shaders
 // do not exist yet (render thread only).
 std::set<Effect*>& unsettledEffects() { static std::set<Effect*> effects; return effects; }
+std::mutex& unsettledEffectsLock() { static std::mutex lock; return lock; }   // constructor/destructor can run on any thread
 
 class Effect final : public EffectBase<ID3DXEffect> {
 public:
@@ -1394,7 +1395,7 @@ public:
 #endif
         shaderOwner = shared;
         if (!live().runtime.description().techniques.empty()) live().current = 0;
-        if (deferred) unsettledEffects().insert(this);
+        if (deferred) { std::lock_guard<std::mutex> guard(unsettledEffectsLock()); unsettledEffects().insert(this); }
     }
     // The background build has finished: ensureShaders() will not wait.
     bool buildFinished() const {
@@ -1405,7 +1406,7 @@ public:
     void ensureShaders() override {
 #if !defined(BF2_FX_FACADE_D3D11)
         if (!deferred) return;
-        unsettledEffects().erase(this);
+        { std::lock_guard<std::mutex> guard(unsettledEffectsLock()); unsettledEffects().erase(this); }
         bf2fx::Entry full;
         {
             bf2hitch::Scope timed(bf2hitch::FxWait, deferred.key.c_str());
@@ -1424,7 +1425,7 @@ public:
 #endif
     }
     ~Effect() override {
-        if (deferred) unsettledEffects().erase(this);   // only effects with a pending native build are in the set (render thread only)
+        if (deferred) { std::lock_guard<std::mutex> guard(unsettledEffectsLock()); unsettledEffects().erase(this); }   // only effects with a pending native build are in the set (render thread only)
         saved.reset();
         if (poolObject) poolObject->Release();
         for (auto& s : shaders) if (s.second) s.second->Release();

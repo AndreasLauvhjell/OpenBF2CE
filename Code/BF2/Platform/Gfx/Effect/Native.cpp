@@ -400,7 +400,8 @@ private:
                 if (job->started) continue;
                 job->started = true;
             }
-            run(job);
+            try { run(job); }
+            catch (...) { try { reject(job, std::current_exception()); } catch (...) {} }   // a throwing compile must not end the process or leave its waiters hanging
         }
     }
     void run(const std::shared_ptr<Job>& job) {
