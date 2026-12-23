@@ -2496,9 +2496,17 @@ void D3D12Device::releaseAhead(Recorder* recorder)
 // the frame's shared pages under resourceLock_, buffer states are local and end in COMMON, textures follow their rest state.
 std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, uint64_t frame)
 {
-    if (!aheadOn_ || list.empty() || frameReady_.load(std::memory_order_acquire) != frame) return nullptr;
+    static std::atomic<unsigned long long> recorded{ 0 }, wrongFrame{ 0 }, serialList{ 0 };   // [TEMP] counted for the log line below. RETIRE-WHEN the switch is settled
+    auto note = [&] {
+        const unsigned long long total = recorded + wrongFrame + serialList;
+        if (total == 1 || total % 2000 == 0)
+            std::fprintf(stderr, "[ctx] CTXRECORD: %llu lists recorded ahead, %llu refused (the submit thread was in another frame), %llu serial (dynamic buffer, upload, copy, query or no draw)\n",
+                         recorded.load(), wrongFrame.load(), serialList.load());
+    };
+    if (!aheadOn_ || list.empty()) return nullptr;
+    if (frameReady_.load(std::memory_order_acquire) != frame) { ++wrongFrame; note(); return nullptr; }
     AheadScan scan;
-    if (!replay(list, scan) || scan.reject || !scan.draws) return nullptr;
+    if (!replay(list, scan) || scan.reject || !scan.draws) { ++serialList; note(); return nullptr; }
     {   // the same size limits as the serial path; here the list simply stays serial
         std::lock_guard<std::mutex> shared(resourceLock_);
         const Frame& f = frames_[frame % FramesInFlight];
@@ -2522,6 +2530,8 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     if (!check(closed, "ahead Close")) return nullptr;
     out->objects = list.objects();
     out->draws = rep.draws;
+    ++recorded;
+    note();
     return out;
 }
 
