@@ -271,6 +271,7 @@ std::uint16_t half(float v)             // for values that are 0 or between 0.00
 {
     std::uint32_t bits;
     std::memcpy(&bits, &v, 4);
+    bits += 0x1000u;                    // to the nearest value: always down made the ground 3 cm too low at a height of 100 m, and the shore of the water too deep
     const std::uint32_t sign = (bits >> 16) & 0x8000u;
     const int exponent = static_cast<int>((bits >> 23) & 255u) - 112;
     if (exponent <= 0) return static_cast<std::uint16_t>(sign);
