@@ -56,7 +56,7 @@ VS_OUT taaVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = 
 // The mixing works in brightness and two colour differences. Very bright values are pressed together first, else one bright pixel flickers through all frames.
 float3 toMix(float3 c)
 {
-	c = max(c, 0.0);
+	c = min(max(c, 0.0), 1000.0);            // a float scene can hold an invalid number or one without end: max gives 0 for the first, min stops the second
 	c /= 1.0 + max(c.r, max(c.g, c.b));
 	return float3(dot(c, float3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), 0.5 * c.g - 0.25 * (c.r + c.b));
 }

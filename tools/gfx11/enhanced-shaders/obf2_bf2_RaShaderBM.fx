@@ -595,6 +595,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 
 	outColor.a *= Transparency.a;
+#if OBF2_SM5
+	outColor.a = saturate(outColor.a);       // glass seen from inside goes over 1. A target of 8 bits stops that, a float target (openbf2.gfx.pimped.floatScene) does not
+#endif
 	return outColor;
 }
 
