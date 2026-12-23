@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>                             // [CHOSEN, not recovered] HUD geometry recordings
+#include <mutex>
 
 namespace dice {
 namespace hfe {
@@ -373,6 +374,17 @@ struct DeferredFrame
 };
 
 static DeferredFrame g_deferred[2];
+
+// [CHOSEN, not recovered] BF2_DX_CTXHUDLATE=1: the HUD context may still play the list of the last frame while the draw thread starts the next one. A deferred batch then holds a counted
+// reference on its engine textures (taken by the hud job when the batch is recorded, thread safe count) until its list is cleared; the list gives them to g_heldRelease and the DRAW thread
+// lets go of them (quadDrawerReleaseHeld), so a texture is never destroyed on another thread or while the worker reads it. Off: nothing is held.
+namespace {
+bool hudHold() { static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXHUDLATE"); return e && e[0] == '1'; }(); return on; }
+std::mutex            g_heldLock;
+std::vector<void*>    g_heldRelease;                 // EngineTexture*, one entry per reference
+void                (*g_hudWait)() = 0;              // set by the renderer: waits for the HUD context of the last frame (BF2_DX_CTXHUDLATE), else does nothing
+inline void hudWaitIfAny() { if (g_hudWait) g_hudWait(); }
+}
 static int           g_deferredWrite = -1;  // the list that a flush writes to. Only the painting thread uses it between begin and end
 
 // dword_10247C38 - ModuleGeomMisc's singleton instance slot. Now non-null: the class registers.
@@ -573,6 +585,7 @@ void QuadDrawer::beginFrame()
     if (g_quadStatsOn) quadStatsFrame();
     if (g_deferredWrite >= 0)
         return;                                                         // openbf2.mt.hudJob: playDeferred does it
+    hudWaitIfAny();                                                     // BF2_DX_CTXHUDLATE: this path uses m_effect on the calling thread, the HUD context of the last frame may still use it
     forgetUploadedParams();                                             // every frame starts from nothing
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
@@ -600,7 +613,10 @@ void QuadDrawer::resetState()
     m_halfTexelU1 = 0.0f;
     m_halfTexelV1 = 0.0f;
     if (g_deferredWrite < 0)
+    {
+        hudWaitIfAny();
         uploadStateParams();
+    }
 }
 
 namespace {
@@ -1382,6 +1398,7 @@ void QuadDrawer::flush()
         flushDeferred();
         return;
     }
+    hudWaitIfAny();                                                     // BF2_DX_CTXHUDLATE: the direct path uses m_effect on this thread
 
     static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
     profiler.begin();
@@ -1461,6 +1478,11 @@ void QuadDrawer::flushDeferred()
     batch.first    = static_cast<unsigned int>(frame.vertices.size());
     batch.count    = count;
     frame.vertices.insert(frame.vertices.end(), &m_vertices[0], &m_vertices[0] + count);
+    if (hudHold())
+    {
+        if (batch.texture) ::dice::hfe::dx9rend::textureAddRef(static_cast<::dice::hfe::dx9rend::EngineTexture*>(batch.texture));
+        if (batch.texture2) ::dice::hfe::dx9rend::textureAddRef(static_cast<::dice::hfe::dx9rend::EngineTexture*>(batch.texture2));
+    }
     frame.batches.push_back(batch);
 }
 
@@ -1542,10 +1564,39 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
 void quadDrawerBeginDeferred(int slot)
 {
     DeferredFrame& frame = g_deferred[slot & 1];
+    if (hudHold())
+    {
+        std::lock_guard<std::mutex> lock(g_heldLock);
+        for (const DeferredBatch& old : frame.batches)
+        {
+            if (old.texture) g_heldRelease.push_back(old.texture);
+            if (old.texture2) g_heldRelease.push_back(old.texture2);
+        }
+    }
     frame.batches.clear();
     frame.vertices.clear();
     frame.matrices = false;
     g_deferredWrite = slot & 1;
+}
+
+// Draw thread (BF2_DX_CTXHUDLATE): lets go of the textures of lists that were cleared.
+void quadDrawerReleaseHeld()
+{
+    std::vector<void*> take;
+    {
+        std::lock_guard<std::mutex> lock(g_heldLock);
+        take.swap(g_heldRelease);
+    }
+    for (void* p : take)
+    {
+        ::dice::hfe::dx9rend::EngineTexture* tex = static_cast<::dice::hfe::dx9rend::EngineTexture*>(p);
+        ::dice::hfe::dx9rend::textureReleaseRef(tex);
+    }
+}
+
+void quadDrawerSetHudWait(void (*wait)())
+{
+    g_hudWait = wait;
 }
 
 void quadDrawerEndDeferred()

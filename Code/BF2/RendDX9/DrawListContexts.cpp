@@ -81,9 +81,20 @@ unsigned maxBusyWorkers()
 #else
         allowed = std::thread::hardware_concurrency();
 #endif
+        unsigned inSet = 0;   // [CHOSEN, not recovered] the processors of the CPU set that openbf2.mt.domain 1 chose (the affinity mask does not show it: it still names every processor)
+#if defined(_WIN32)
+        {
+            typedef BOOL (WINAPI* Query)(HANDLE, PULONG, ULONG, PULONG);
+            const Query query = reinterpret_cast<Query>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetProcessDefaultCpuSets"));
+            ULONG need = 0;
+            if (query) { query(GetCurrentProcess(), 0, 0, &need); inSet = static_cast<unsigned>(need); }   // ids of the default set, 0 = none chosen (every processor)
+        }
+#endif
+        static const bool useSet = [] { const char* e = std::getenv("BF2_DX_CTXCPUSET"); return e && e[0] == '1'; }();   // off by default: counts the CPU set, not the affinity mask
+        if (useSet && inSet && inSet < allowed) allowed = inSet;
         const unsigned free = allowed > base ? allowed - base : 0;
         const unsigned n = free > 6 ? 6 : free;
-        std::fprintf(stderr, "[ctx] %u processor(s) allowed, %u busy threads assumed, at most %u context worker(s) record at the same time (BF2_DX_CTXMAX to change)\n", allowed, base, n);
+        std::fprintf(stderr, "[ctx] %u processor(s) allowed (CPU set of the process: %u%s), %u busy threads assumed, at most %u context worker(s) record at the same time (BF2_DX_CTXMAX to change, BF2_DX_CTXCPUSET=1 counts the CPU set)\n", allowed, inSet, useSet ? ", counted" : ", not counted", base, n);
         return n;
     }();
     return limit;

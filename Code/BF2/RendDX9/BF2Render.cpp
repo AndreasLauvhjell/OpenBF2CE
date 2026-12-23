@@ -261,7 +261,7 @@ void roadCompiledRendererDraw();             // the same file
 
 namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
 namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // Geom/NametagManager.cpp
-namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferredOnContext(int); void quadDrawerPlayDeferred(int); }   // openbf2.mt.hudJob, QuadDrawer.cpp
+namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferredOnContext(int); void quadDrawerPlayDeferred(int); void quadDrawerReleaseHeld(); void quadDrawerSetHudWait(void (*)()); }   // openbf2.mt.hudJob, QuadDrawer.cpp
 
 namespace dx9rend {
 
@@ -3188,6 +3188,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             stageMark("13 hud manager");   // [TEMP] BF2_STAGETIMES
             if (sw(1713) && m_hudManager)
             {
+                {   // BF2_DX_CTXHUDLATE: the QuadDrawer's direct paths wait for the HUD context of the last frame; textures of cleared HUD lists are let go here, on the draw thread
+                    static const bool hookSet = (geom::quadDrawerSetHudWait(&hudJobWait), true);
+                    (void)hookSet;
+                    geom::quadDrawerReleaseHeld();
+                }
                 if (g_drawHudList >= 0)
                 {
                     // [CHOSEN, not recovered] Q3 (BF2_DX_CTXLISTS bit 0x400, drawContexts 3): the recorded HUD list is translated on a context (slot 15) while this thread goes on
