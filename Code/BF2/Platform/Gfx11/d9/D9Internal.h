@@ -28,6 +28,24 @@ void log(const char* format, ...);
 // runs on the render thread while the game thread creates and locks resources, and the layer's command list is not thread safe.
 // [CHOSEN, not recovered] The lock is taken ~60-100 times per draw (every state setter). The owner thread's repeat calls cost one thread-id
 // compare; the first call of a thread takes a plain (non-recursive) mutex. BF2_DX_OLDLOCK=1 uses the std::recursive_mutex as before.
+// [TEMP] BF2_DX_LOCKSTATS=1: how long the draw thread (the one that presents) and every other thread (game, extract, workers) wait for a device lock and hold it, per frame.
+// RETIRE-WHEN the frame-time gap to D3D9 is explained. Two classes: 0 = other threads, 1 = the presenting thread.
+struct LockStats { std::atomic<unsigned long long> waitTicks[2], holdTicks[2], waits[2], takes[2]; };
+LockStats& lockStats();
+bool lockStatsOn();
+bool fastQueryOn();   // BF2_DX_FASTQUERY=1
+void markDrawThread();   // the calling thread presents: class 1 from now on
+void lockStatsReport(unsigned frames);
+unsigned long long lockStatsNow();
+unsigned lockStatsClass();
+// [TEMP] BF2_DX_LOCKSTATS=1: every device-locked D3D9 call of a thread that does not present: calls and time (lock wait included) per function, per frame.
+struct CallTimer {
+    explicit CallTimer(const char* name) : name_(nullptr), start_(0) { if (lockStatsOn() && !lockStatsClass()) { name_ = name; start_ = lockStatsNow(); } }
+    ~CallTimer() { if (name_) callNote(name_, lockStatsNow() - start_); }
+    const char* name_;
+    unsigned long long start_;
+    static void callNote(const char* name, unsigned long long ticks);
+};
 class DeviceLock {
 public:
     DeviceLock();
@@ -36,7 +54,18 @@ public:
         if (legacy_) { old_.lock(); return; }
         const DWORD me = GetCurrentThreadId();
         if (owner_.load(std::memory_order_relaxed) == me) { ++depth_; return; }   // only this thread can have stored its own id
-        gate_.lock();
+        if (lockStatsOn()) {
+            const unsigned c = lockStatsClass();
+            if (!gate_.try_lock()) {
+                const unsigned long long t0 = lockStatsNow();
+                gate_.lock();
+                lockStats().waitTicks[c].fetch_add(lockStatsNow() - t0, std::memory_order_relaxed);
+                lockStats().waits[c].fetch_add(1, std::memory_order_relaxed);
+            }
+            lockStats().takes[c].fetch_add(1, std::memory_order_relaxed);
+            holdStart_ = lockStatsNow();
+            holdClass_ = c;
+        } else gate_.lock();
         owner_.store(me, std::memory_order_relaxed);
         depth_ = 1;
         ++takes_;
@@ -44,7 +73,7 @@ public:
     void unlock()
     {
         if (legacy_) { old_.unlock(); return; }
-        if (--depth_ == 0) { owner_.store(0, std::memory_order_relaxed); gate_.unlock(); }
+        if (--depth_ == 0) { if (holdStart_) { lockStats().holdTicks[holdClass_].fetch_add(lockStatsNow() - holdStart_, std::memory_order_relaxed); holdStart_ = 0; } owner_.store(0, std::memory_order_relaxed); gate_.unlock(); }
     }
     // calls by the owner thread and first takes since the last call (for the perf line)
     unsigned long long takes() const { return takes_; }
@@ -52,18 +81,58 @@ private:
     bool legacy_;
     std::atomic<DWORD> owner_{ 0 };
     unsigned depth_ = 0;
+    unsigned long long holdStart_ = 0;   // lock stats: set while this thread holds the gate
+    unsigned holdClass_ = 0;
     unsigned long long takes_ = 0;
     std::mutex gate_;
     std::recursive_mutex old_;
 };
+// [CHOSEN, not recovered] M12c lock split. sharedMutex() is the one process-wide lock (what deviceMutex() always was): resource objects (images, buffers,
+// their lock/unlock/upload) and everything the owner device does use it. A thread bound to a recording context (Device::bindContext) takes the
+// context's own DeviceLock in deviceMutex() for the calls on the context's state, so two contexts record in parallel. Order: context lock, then shared.
+// The owner never takes a context lock; joinChildren waits on a condition variable, not under a device lock.
+DeviceLock& sharedMutex();
 DeviceLock& deviceMutex();
-#define D9_DEVICE_LOCK() std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
+// The device an effect (created on `owner`) sets state on from this thread: the thread's recording context of that owner, else the owner itself.
+IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner);
+void* threadEffectManager(void* installed);   // the effect state manager of this thread (a recording context has its own), else `installed`
+// [TEMP] BF2_DX_DRAWSTATS=1 (D9Draw.cpp): draws per kind and how many follow each other with the same mesh and material (possible instances), printed with the perf line.
+bool drawStatsOn();
+void drawLabelSet(const char* label);
+void drawStatsReport(uint32_t frames);
+void drawStatsFrame();
+void setContextLock(DeviceLock* lock);
+// M12c effect check-out: a thread bound to a recording context takes an effect's use lock at its first parameter access or Begin and keeps it until End (or the
+// end of the context's frame), so two contexts never write one effect's values at the same time. Waits at most 50 ms (then goes on and logs), so two
+// contexts that each hold an effect the other wants cannot deadlock. Not a context thread: no-op.
+bool contextBound();
+bool contextsRecording();   // Q1 check: some drawing context is open (the owner thread asks it before it uses an effect)
+// [CHOSEN, not recovered] Q1: the constant block an effect packs for a device shader, per recording context. A thread bound to a context gets its own block (cleared when the context opens), so two contexts that
+// use one effect never write the same bytes; the owner thread (null) keeps the block inside the shader object. The stamp belongs to the bytes, so it is kept here.
+struct ContextConstants { std::vector<uint8_t> bytes; const uint8_t* fdata = nullptr; uint32_t fsize = 0; /* BF2_DX_FRAMEMEM in a context: the block is in the context's arena (fsize 0: `bytes` is the source) */ bool held = false; uint64_t stamp = 0; const void* stampObject = nullptr; };
+ContextConstants* contextConstants(const void* shaderObject);
+// BF2_DX_FRAMEMEM with contexts: the context device bound to this thread when it records into a frame arena of its own (null: the owner thread or no frame memory).
+class Device;
+Device* frameMemContext();
+// Q1 step 3: one object per (recording context, key) for the effect facade (its own state instance of an effect). Null: the thread is not a context. Dropped when the context opens again.
+struct ContextLocal { std::shared_ptr<void> object; };
+// Q1 step 3 exact order: every contextOpen takes the next epoch number on the owner thread. A context knows the epoch of its open; the owner knows the latest one.
+// The owner saves an effect's values before its first write in an epoch while a context is open (EffectBase::ownerWillWrite), a context copies the snapshot of its epoch.
+uint64_t contextEpoch();          // the thread is bound to a context: the epoch of its open, else 0
+uint64_t currentContextEpoch();   // the latest epoch (owner thread)
+ContextLocal* contextLocal(const void* key);
+void contextCheckout(std::timed_mutex& use);
+void contextCheckin(std::timed_mutex& use);
+void contextCheckinAll();   // this thread's context lock (null: none)
+#define D9_DEVICE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
+#define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
 struct PerfStats {
     static constexpr unsigned PerfFrames = 600;
     unsigned frames = 0;
-    unsigned long long effectPack = 0, effectPacks = 0, effectPackBytes = 0, effectPackSkips = 0; // packConstantBuffer inside the effect apply (item 8 profile)
+    unsigned long long effectPack = 0, effectPacks = 0, effectPackBytes = 0, effectPackSkips = 0; unsigned long long effectPlanPacks = 0, effectPlanApplies = 0, effectOldApplies = 0, effectPlanFast = 0, effectPlanDynamic = 0; /* M13 plan: constants written straight from the parameters */ // packConstantBuffer inside the effect apply (item 8 profile)
+    unsigned long long effectDirect = 0, effectDirects = 0, effectMap = 0, effectMaps = 0;   // [TEMP] split of the constant work: direct block fill vs mapConstants+apply (BF2_DX_PERF=1)
     unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
     // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;

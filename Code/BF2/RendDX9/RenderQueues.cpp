@@ -18,6 +18,9 @@
 #include "RendDX9Base.h"
 #include "Texture.h"
 #include "QueueProfiler.h"
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"   // setDrawLabel ([TEMP] BF2_DX_DRAWSTATS)
+#endif
 #include "Ra/RaDirect.h"
 #include "Ra/RaShader.h"
 #include "../RendMisc/IRenderer.h"
@@ -32,6 +35,8 @@
 #include <cstring>
 #include <cstdint>
 #include <set>
+#include <map>
+#include <tlhelp32.h>   // [TEMP] BF2_DX_SAMPLER module list
 #include <unordered_map>   // [CHOSEN, not recovered] Q2: packet bookkeeping lookups (lookup only, order never used)
 #include <unordered_set>
 #include <memory>
@@ -40,6 +45,7 @@
 #include <stdexcept>
 #include <stddef.h>
 #include <stdlib.h>
+#include "DrawListContexts.h"   // Q2: playList, playListWait
 #if !defined(_WIN32)
 #include <strings.h>
 #endif
@@ -52,6 +58,7 @@
 namespace dice {
 namespace hfe {
 namespace dx9rend {
+bool rendererWorldBeside();   // BF2Render.cpp
 
 // dword_1023E408 / dword_1023DE08 / dword_1023DDBC / dword_1023F3D8.
 // The last pointer owns the post-production mode selector, constructed in BF2Render.cpp.
@@ -70,6 +77,7 @@ void* g_renderEntryPool      = 0;
 void* g_renderEntryPoolSide1 = 0;
 thread_local unsigned int t_ringSide = 0;
 thread_local int t_ringArena = -1;
+thread_local bool t_drawWorker = false;   // Q2: a drawing context worker is playing: QueueProfiler::begin/end do nothing
 void* g_raShaderConstants  = 0;
 void* g_renderTargetSystem = 0;
 
@@ -1196,9 +1204,279 @@ void QueueProfiler::reset()
     }
 }
 
+// [TEMP] BF2_STAGETIMES=1: where the draw thread's frame goes, by engine stage, the same for every renderer (D3D9, DX11, DX12) so the tables can be subtracted.
+// RETIRE-WHEN the gap to D3D9 is explained. Stages = the QueueProfiler brackets (one per render queue kind); the frame totals come from Renderer::drawStage and
+// Renderer::presentTail. Only the thread that runs drawStage is timed. Printed every 600 frames to stderr as "[TEMP stage]".
+namespace {
+struct StageAcc { std::string name; long long ticks; unsigned long long calls; };
+std::vector<StageAcc> g_stageAcc;
+std::unordered_map<const void*, size_t> g_stageIndex;
+unsigned long g_stageThread = 0;
+long long g_stageStart = 0;
+long long g_stageFrameStart = 0, g_stageLastFrameStart = 0, g_stageDrawTicks = 0, g_stageTailTicks = 0, g_stageIntervalTicks = 0, g_stageNamedTicks = 0;
+unsigned g_stageFrames = 0;
+long long g_stageFenceTicks = 0; unsigned long long g_stageFencePolls = 0, g_stageFenceWaits = 0;
+size_t g_stageCur = static_cast<size_t>(-1);
+struct MarkAcc { std::string name; long long ticks; long long named; unsigned long long calls; };   // drawStage sections: ticks = all, named = the part inside queue stages
+std::vector<MarkAcc> g_markAcc;
+size_t g_markCur = static_cast<size_t>(-1);
+long long g_markStart = 0, g_markNamed0 = 0;
+bool stageOn() { static const bool on = std::getenv("BF2_STAGETIMES") != nullptr; return on; }
+long long stageNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
+void stageReport()
+{
+    LARGE_INTEGER hz;
+    QueryPerformanceFrequency(&hz);
+    const double ms = 1000.0 / static_cast<double>(hz.QuadPart) / g_stageFrames;
+    std::vector<StageAcc> sorted(g_stageAcc);
+    std::sort(sorted.begin(), sorted.end(), [](const StageAcc& a, const StageAcc& b) { return a.ticks > b.ticks; });
+    const double draw = g_stageDrawTicks * ms, tail = g_stageTailTicks * ms, interval = g_stageIntervalTicks * ms, named = g_stageNamedTicks * ms;
+    std::fprintf(stderr, "[TEMP stage] %u frames: draw thread frame-to-frame %.3f ms = drawStage %.3f (queue stages %.3f, rest %.3f) + presentTail %.3f + idle/other %.3f\n",
+                 g_stageFrames, interval, draw, named, draw - named, tail, interval - draw - tail);
+    for (size_t i = 0; i < sorted.size() && i < 16; ++i)
+        std::fprintf(stderr, "[TEMP stage]   %-36s %8.3f ms/frame  %8.1f calls/frame\n", sorted[i].name.c_str(), sorted[i].ticks * ms, sorted[i].calls / static_cast<double>(g_stageFrames));
+    std::fflush(stderr);
+    for (StageAcc& a : g_stageAcc) { a.ticks = 0; a.calls = 0; }
+    {
+        std::vector<MarkAcc> marks(g_markAcc);
+        std::sort(marks.begin(), marks.end(), [](const MarkAcc& a, const MarkAcc& b) { return a.ticks - a.named > b.ticks - b.named; });
+        for (size_t i = 0; i < marks.size() && i < 12; ++i)
+            std::fprintf(stderr, "[TEMP stage]   section %-34s %8.3f ms/frame outside queues (%.3f with queue stages inside)\n", marks[i].name.c_str(), (marks[i].ticks - marks[i].named) * ms, marks[i].ticks * ms);
+        for (MarkAcc& m : g_markAcc) { m.ticks = 0; m.named = 0; m.calls = 0; }
+    }
+    std::fprintf(stderr, "[TEMP stage]   fence ring wait (inside presentTail)    %8.3f ms/frame  %8.2f polls/frame  %5.2f waits that needed a poll/frame\n", g_stageFenceTicks * ms, g_stageFencePolls / static_cast<double>(g_stageFrames), g_stageFenceWaits / static_cast<double>(g_stageFrames));
+    g_stageFenceTicks = 0; g_stageFencePolls = 0; g_stageFenceWaits = 0;
+    g_stageDrawTicks = g_stageTailTicks = g_stageIntervalTicks = g_stageNamedTicks = 0;
+    g_stageFrames = 0;
+}
+}
+// [TEMP] BF2_DX_SAMPLER=1: a sampling profiler of our own, for the draw thread (the thread that runs drawStage). RETIRE-WHEN the gap to D3D9 is explained.
+// A small thread stops the draw thread about 1000 times per second, stores the instruction pointer and the first three words of its stack that point into
+// a loaded module, and lets it go at once. While it is stopped nothing is allocated, locked or looked up (arrays are made before; the stack read is
+// guarded by SEH). Every 20 s the counts are written to stderr as "[TEMP sampler]" lines with module+offset (resolve them with
+// tools\gfx11\resolve-samples.ps1 and the PDB of the module). Same code in every renderer, so D3D9 and DX12 can be compared.
+namespace {
+struct SamplerSample { unsigned long long ip, ret[3]; };
+struct SamplerRange { unsigned long long lo, hi; char name[40]; };
+SamplerRange g_samplerRanges[96];
+int g_samplerRangeCount = 0;
+std::vector<SamplerSample> g_samplerStore;
+size_t g_samplerCount = 0;
+unsigned long long g_samplerSkipped = 0;
+
+void samplerScanModules()
+{
+    SamplerRange found[96];
+    int count = 0;
+    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
+    if (snap == INVALID_HANDLE_VALUE) return;
+    MODULEENTRY32 e;
+    e.dwSize = sizeof e;
+    for (BOOL ok = Module32First(snap, &e); ok && count < 96; ok = Module32Next(snap, &e)) {
+        found[count].lo = reinterpret_cast<unsigned long long>(e.modBaseAddr);
+        found[count].hi = found[count].lo + e.modBaseSize;
+        std::strncpy(found[count].name, e.szModule, sizeof found[count].name - 1);
+        found[count].name[sizeof found[count].name - 1] = 0;
+        ++count;
+    }
+    CloseHandle(snap);
+    std::memcpy(g_samplerRanges, found, sizeof(SamplerRange) * count);
+    g_samplerRangeCount = count;   // published last; a reader at worst sees the shorter old count
+}
+bool samplerInModule(unsigned long long a)
+{
+    for (int i = 0; i < g_samplerRangeCount; ++i) if (a >= g_samplerRanges[i].lo && a < g_samplerRanges[i].hi) return true;
+    return false;
+}
+int samplerModuleOf(unsigned long long a)
+{
+    for (int i = 0; i < g_samplerRangeCount; ++i) if (a >= g_samplerRanges[i].lo && a < g_samplerRanges[i].hi) return i;
+    return -1;
+}
+// The first words above the stack pointer that point into a module: not exact (no unwind tables), good enough to see the caller.
+bool samplerReadStack(unsigned long long sp, SamplerSample& out)
+{
+    __try {
+        const unsigned long long* words = reinterpret_cast<const unsigned long long*>(sp);
+        int found = 0;
+        for (int i = 0; i < 48 && found < 3; ++i)
+            if (samplerInModule(words[i])) out.ret[found++] = words[i];
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+void samplerDump()
+{
+    struct Key { int module; unsigned long long offset; bool operator<(const Key& o) const { return module != o.module ? module < o.module : offset < o.offset; } };
+    std::map<Key, unsigned> byIp, byCaller;
+    for (size_t i = 0; i < g_samplerCount; ++i) {
+        const SamplerSample& s = g_samplerStore[i];
+        const int m = samplerModuleOf(s.ip);
+        Key k = { m, m >= 0 ? s.ip - g_samplerRanges[m].lo : s.ip };
+        ++byIp[k];
+        for (int r = 0; r < 3; ++r) {
+            const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
+            if (cm < 0) continue;
+            Key c = { cm, s.ret[r] - g_samplerRanges[cm].lo };
+            ++byCaller[c];
+            break;   // only the first word that points into a module
+        }
+    }
+    auto top = [&](const char* title, std::map<Key, unsigned>& m) {
+        std::vector<std::pair<unsigned, Key>> v;
+        for (auto it = m.begin(); it != m.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
+        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, Key>& a, const std::pair<unsigned, Key>& b) { return a.first > b.first; });
+        for (size_t i = 0; i < v.size() && i < 60; ++i)
+            std::fprintf(stderr, "[TEMP sampler] %s %6u  %s+0x%llx\n", title, v[i].first, v[i].second.module >= 0 ? g_samplerRanges[v[i].second.module].name : "(unknown)", v[i].second.offset);
+    };
+    std::fprintf(stderr, "[TEMP sampler] %zu samples of the draw thread (%llu failed reads)\n", g_samplerCount, g_samplerSkipped);
+    // per module totals first: which DLL the time is in
+    std::map<int, unsigned> perModule;
+    for (size_t i = 0; i < g_samplerCount; ++i) ++perModule[samplerModuleOf(g_samplerStore[i].ip)];
+    for (auto it = perModule.begin(); it != perModule.end(); ++it)
+        std::fprintf(stderr, "[TEMP sampler] module %6u  %s\n", it->second, it->first >= 0 ? g_samplerRanges[it->first].name : "(unknown)");
+    top("ip    ", byIp);
+    top("caller", byCaller);
+    // The samples whose ip is in ntdll (heap, locks, clock): the three module addresses above the stack pointer, as one chain, so the callers can be named.
+    {
+        std::map<std::string, unsigned> chains;
+        for (size_t i = 0; i < g_samplerCount; ++i) {
+            const SamplerSample& s = g_samplerStore[i];
+            const int m = samplerModuleOf(s.ip);
+            if (m < 0 || std::strcmp(g_samplerRanges[m].name, "ntdll.dll") != 0) continue;
+            char text[320];
+            int at = std::snprintf(text, sizeof text, "ip ntdll+0x%llx", s.ip - g_samplerRanges[m].lo);
+            for (int r = 0; r < 3 && at < 280; ++r) {
+                const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
+                if (cm >= 0) at += std::snprintf(text + at, sizeof text - at, " <- %s+0x%llx", g_samplerRanges[cm].name, s.ret[r] - g_samplerRanges[cm].lo);
+            }
+            ++chains[text];
+        }
+        std::vector<std::pair<unsigned, std::string>> v;
+        for (auto it = chains.begin(); it != chains.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
+        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, std::string>& a, const std::pair<unsigned, std::string>& b) { return a.first > b.first; });
+        for (size_t i = 0; i < v.size() && i < 40; ++i) std::fprintf(stderr, "[TEMP sampler] chain  %6u  %s\n", v[i].first, v[i].second.c_str());
+    }
+    std::fflush(stderr);
+    g_samplerCount = 0;   // every block is its own 20 s window (the menu and loading frames of the first blocks stay out of the last one)
+    g_samplerSkipped = 0;
+}
+DWORD WINAPI samplerMain(LPVOID parameter)
+{
+    const HANDLE target = static_cast<HANDLE>(parameter);
+    LARGE_INTEGER hz, now, next, lastDump, lastScan;
+    QueryPerformanceFrequency(&hz);
+    QueryPerformanceCounter(&now);
+    next = lastDump = lastScan = now;
+    for (;;) {
+        // wait for the next millisecond without sleeping through it (Sleep(1) rounds to the timer tick)
+        next.QuadPart += hz.QuadPart / 1000;
+        do { QueryPerformanceCounter(&now); if (next.QuadPart - now.QuadPart > hz.QuadPart / 500) Sleep(1); else YieldProcessor(); } while (now.QuadPart < next.QuadPart);
+        if (g_samplerCount < g_samplerStore.size() && SuspendThread(target) != static_cast<DWORD>(-1)) {
+            CONTEXT context;
+            context.ContextFlags = CONTEXT_CONTROL;
+            SamplerSample s = {};
+            bool ok = GetThreadContext(target, &context) != 0;
+#if defined(_M_X64)
+            if (ok) { s.ip = context.Rip; ok = samplerReadStack(context.Rsp, s); }
+#else
+            ok = false;   // the x86 client is not sampled
+#endif
+            ResumeThread(target);
+            if (ok) g_samplerStore[g_samplerCount++] = s; else ++g_samplerSkipped;
+        }
+        QueryPerformanceCounter(&now);
+        if (now.QuadPart - lastScan.QuadPart > 5 * hz.QuadPart) { samplerScanModules(); lastScan = now; }
+        if (now.QuadPart - lastDump.QuadPart > 20 * hz.QuadPart) { samplerDump(); lastDump = now; }
+    }
+}
+void samplerStart(unsigned long threadId)
+{
+    static bool started = false;
+    static const bool on = std::getenv("BF2_DX_SAMPLER") != nullptr;
+    if (started || !on) return;
+    started = true;
+    const HANDLE target = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, threadId);
+    if (!target) return;
+    g_samplerStore.resize(300000);   // 5 minutes at 1000 per second
+    samplerScanModules();
+    CreateThread(nullptr, 0, samplerMain, target, 0, nullptr);
+}
+}
+
+void stageTimeEnter(const void* key, const char* name)
+{
+    if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
+    const long long now = stageNow();
+    if (g_stageCur != static_cast<size_t>(-1)) { g_stageAcc[g_stageCur].ticks += now - g_stageStart; g_stageNamedTicks += now - g_stageStart; }
+    auto found = g_stageIndex.find(key);
+    if (found == g_stageIndex.end()) { g_stageAcc.push_back({ name, 0, 0 }); found = g_stageIndex.emplace(key, g_stageAcc.size() - 1).first; }
+    g_stageCur = found->second;
+    ++g_stageAcc[g_stageCur].calls;
+    g_stageStart = now;
+}
+void stageMark(const char* name)
+{
+    if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
+    const long long now = stageNow();
+    if (g_markCur != static_cast<size_t>(-1)) {
+        g_markAcc[g_markCur].ticks += now - g_markStart;
+        g_markAcc[g_markCur].named += g_stageNamedTicks - g_markNamed0;
+        g_markCur = static_cast<size_t>(-1);
+    }
+    if (!name) return;
+    size_t i = 0;
+    while (i < g_markAcc.size() && g_markAcc[i].name != name) ++i;
+    if (i == g_markAcc.size()) g_markAcc.push_back({ name, 0, 0, 0 });
+    g_markCur = i;
+    ++g_markAcc[i].calls;
+    g_markStart = now;
+    g_markNamed0 = g_stageNamedTicks;
+}
+void stageTimeLeave()
+{
+    if (!stageOn() || g_stageCur == static_cast<size_t>(-1) || GetCurrentThreadId() != g_stageThread) return;
+    const long long now = stageNow();
+    g_stageAcc[g_stageCur].ticks += now - g_stageStart;
+    g_stageNamedTicks += now - g_stageStart;
+    g_stageCur = static_cast<size_t>(-1);
+}
+void stageFrameEnter()
+{
+    if (!stageOn()) { samplerStart(GetCurrentThreadId()); return; }   // the sampler works without the stage timers
+    g_stageThread = GetCurrentThreadId();   // the thread that runs drawStage
+    samplerStart(g_stageThread);   // [TEMP] BF2_DX_SAMPLER
+    g_stageFrameStart = stageNow();
+    if (g_stageLastFrameStart) g_stageIntervalTicks += g_stageFrameStart - g_stageLastFrameStart;
+    g_stageLastFrameStart = g_stageFrameStart;
+}
+void stageFrameLeave()
+{
+    if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
+    stageMark(0);
+    stageTimeLeave();
+    g_stageDrawTicks += stageNow() - g_stageFrameStart;
+    if (++g_stageFrames >= 600) stageReport();
+}
+void stageFenceNote(long long ticks, unsigned polls) { if (!stageOn() || GetCurrentThreadId() != g_stageThread) return; g_stageFenceTicks += ticks; g_stageFencePolls += polls; if (polls) ++g_stageFenceWaits; }
+long long stageFenceNow() { return stageOn() ? stageNow() : 0; }
+void stageTailEnter() { if (stageOn() && GetCurrentThreadId() == g_stageThread) g_stageStart = stageNow(); }
+void stageTailLeave() { if (stageOn() && GetCurrentThreadId() == g_stageThread) g_stageTailTicks += stageNow() - g_stageStart; }
+
 // PE 0x10046EE0 / 0x10046EF0.
-void QueueProfiler::begin() { g_currentQueueProfiler = this; }
-void QueueProfiler::end() { g_currentQueueProfiler = g_defaultQueueProfiler; }
+void QueueProfiler::begin() { if (t_drawWorker) return; g_currentQueueProfiler = this;
+    stageTimeEnter(this, name.c_str());   // [TEMP] BF2_STAGETIMES
+#if defined(BF2_GFX_DX11)
+    ::bf2gfx11::setDrawLabel(name.c_str());   // [TEMP] BF2_DX_DRAWSTATS: the layer counts draws per kind
+#endif
+}
+void QueueProfiler::end() { if (t_drawWorker) return; g_currentQueueProfiler = g_defaultQueueProfiler;
+    stageTimeLeave();   // [TEMP] BF2_STAGETIMES
+#if defined(BF2_GFX_DX11)
+    ::bf2gfx11::setDrawLabel(0);
+#endif
+}
 
 // PE 0x10046E50; the index is unchecked.
 unsigned int QueueProfiler::counter(unsigned int index) const { return untouched20[index]; }
@@ -1572,7 +1850,10 @@ inline int entryDistanceBand(float distance)
     int bits;
     std::memcpy(&bits, &distance, sizeof(bits));
     const int octave = (bits >> 23) - 127;       // negative distances and NaN only change the group, not the set
-    return octave < 3 ? 3 : octave;
+    const int octaveClamped = octave < 3 ? 3 : octave;
+    // [CHOSEN, not recovered] BF2_DX_BANDSHIFT=N (test switch, default 0 = the shipped octave bands): 2^N octaves per band, so more equal objects stand together; near objects still come before far ones.
+    static const int shift = [] { const char* v = std::getenv("BF2_DX_BANDSHIFT"); const int n = v ? std::atoi(v) : 0; return n < 0 ? 0 : (n > 8 ? 8 : n); }();
+    return octaveClamped >> shift;
 }
 
 struct RenderEntryGrouped
@@ -2142,6 +2423,20 @@ RaConstantsImage::RaConstantsImage() : m_previous(t_raConstantsImage)
 }
 
 RaConstantsImage::~RaConstantsImage() { t_raConstantsImage = m_previous; }
+
+RaConstantsImage::RaConstantsImage(const void* source) : m_previous(t_raConstantsImage)
+{
+    static thread_local std::vector<double> image((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
+    std::memcpy(image.data(), source, sizeof(RaShaderConstants));
+    t_raConstantsImage = image.data();
+}
+
+std::vector<double> RaConstantsImage::snapshot()
+{
+    std::vector<double> copy((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
+    std::memcpy(copy.data(), g_raShaderConstants, sizeof(RaShaderConstants));
+    return copy;
+}
 
 void RaConstantsImage::recordValue(DrawList& list, unsigned int retailByteOffset)
 {
@@ -2760,6 +3055,67 @@ void RenderQueueTable::flushWorldPass()
             if (filled[i]->worldRank && filled[i]->enabled && !filled[i]->entriesNow().empty())
                 order.push_back(std::make_pair(filled[i]->worldRank, filled[i]));
         std::sort(order.begin(), order.end());
+        // [CHOSEN, not recovered] Q2 (openbf2.mt.drawContexts 3, BF2_DX_CTXQUEUES=2|3): the opaque world queues are cut at queue borders (one queue = one shader/effect) into ranges
+        // with about the same number of entries. All but the last range are recorded on contexts (slots 13, 14), the last one by this thread; the layer keeps the order.
+        // Not when the world pass runs beside the lists or is recorded into a list: those flush the queues again after late adds.
+        static const unsigned wantedRanges = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > 3u ? 3u : n; }();
+        const bool rangesAllowed = wantedRanges >= 2 && order.size() >= 2 * wantedRanges && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3
+            && !drawListRecording() && !rendererWorldBeside();
+        if (rangesAllowed)
+        {
+            static DrawList s_rangeLists[2];
+            struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
+            std::size_t total = 0;
+            for (std::size_t i = 0; i < order.size(); ++i) total += order[i].second->entriesNow().size();
+            // Two queues that draw entries of one RaShader must not be on two threads: begin() writes the shader's active technique and its profiler.
+            // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
+            std::vector<std::size_t> reach(order.size());
+            {
+                std::unordered_map<const void*, std::size_t> lastQueueOf;
+                for (std::size_t i = 0; i < order.size(); ++i)
+                {
+                    const std::vector<RenderQueueEntry*>& entries = order[i].second->entriesNow();
+                    for (std::size_t k = 0; k < entries.size(); ++k) lastQueueOf[entries[k]->shader] = i;
+                }
+                std::size_t running = 0;
+                for (std::size_t i = 0; i < order.size(); ++i)
+                {
+                    const std::vector<RenderQueueEntry*>& entries = order[i].second->entriesNow();
+                    running = (std::max)(running, i);
+                    for (std::size_t k = 0; k < entries.size(); ++k) running = (std::max)(running, lastQueueOf[entries[k]->shader]);
+                    reach[i] = running;
+                }
+            }
+            std::size_t at = 0, done = 0;
+            for (unsigned int range = 0; range + 1 < wantedRanges; ++range)
+            {
+                const std::size_t goal = total * (range + 1) / wantedRanges;
+                std::size_t end = at;
+                while (end < order.size() && (done < goal || end == at))
+                {
+                    done += order[end].second->entriesNow().size();
+                    ++end;
+                }
+                while (end < order.size() && reach[end - 1] >= end)       // not a place where no shader is shared with the rest
+                {
+                    done += order[end].second->entriesNow().size();
+                    ++end;
+                }
+                if (end >= order.size()) break;                         // nothing left for the next range: the draw thread plays the rest
+                playListWait(13 + range);                  // the list of this slot from an earlier flush is still being recorded
+                DrawList& list = s_rangeLists[range];
+                list.clear();
+                for (; at < end; ++at)
+                {
+                    const QueueFlushCall call = { order[at].second, t_ringSide };
+                    drawListAdd(list, call);
+                }
+                playList(list, 13 + range, true, 3);
+            }
+            for (; at < order.size(); ++at)
+                order[at].second->flushWithArg(1);
+        }
+        else
         for (std::size_t i = 0; i < order.size(); ++i)
             order[i].second->flushWithArg(1);
     }

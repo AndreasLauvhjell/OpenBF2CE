@@ -19,6 +19,9 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
+#endif
 
 #include <cstring>
 #include <stddef.h>
@@ -43,6 +46,9 @@ void shaderManagerCommitCurrentEffects();
 
 // dword_1023B984. Everything below publishes and consumes it through this name.
 void* g_stateManager = 0;
+// [CHOSEN, not recovered] openbf2.mt.drawContexts: the StateManager of the drawing context this thread records for (null: the shared one above).
+thread_local void* t_contextManager = 0;
+void* stateManagerCurrent();                          // below: the manager of this thread
 
 // dword_1023D08C, char[4] at 0x1023D090, char[4] at all zero until the vendor probe
 // runs (see the header note). The on/off buffers are adjacent in the shipped image. Declared in
@@ -217,7 +223,12 @@ namespace {
 
 inline IDirect3DDevice9* rendererDevice()
 {
-    return static_cast<RendDX9Base*>(g_rendererBase)->device;
+    IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
+#if defined(BF2_GFX_DX11)
+    return ::bf2gfx11::contextDevice(device);          // openbf2.mt.drawContexts: a worker that plays a list records into its context
+#else
+    return device;
+#endif
 }
 
 // A thread that records a list (DrawList.h) must not reach the device: each place that does is named once in the log.
@@ -238,9 +249,9 @@ void noteDeviceCallWhileRecording(const void* caller)
                        static_cast<unsigned int>(static_cast<const char*>(caller) - reinterpret_cast<const char*>(module)));
 }
 #if defined(_MSC_VER)
-#define sm() (drawListRecording() ? noteDeviceCallWhileRecording(_ReturnAddress()) : (void)0, static_cast<StateManager*>(g_stateManager))
+#define sm() (drawListRecording() ? noteDeviceCallWhileRecording(_ReturnAddress()) : (void)0, static_cast<StateManager*>(t_contextManager ? t_contextManager : g_stateManager))
 #else
-inline StateManager* sm() { return static_cast<StateManager*>(g_stateManager); }
+inline StateManager* sm() { return static_cast<StateManager*>(t_contextManager ? t_contextManager : g_stateManager); }
 #endif
 
 
@@ -658,10 +669,17 @@ void resetToDefaults(StateManager* self)
 unsigned char s_vsConstSent[256];
 unsigned char s_psConstSent[224];
 
+// [CHOSEN, not recovered] openbf2.mt.drawContexts: a thread that records for a drawing context (stateManagerBindContext) has the context manager and its
+// own sent-register files; every other thread keeps the shared ones above.
+thread_local unsigned char* t_vsSentBound = 0;
+thread_local unsigned char* t_psSentBound = 0;
+inline unsigned char* vsSentFile() { return t_vsSentBound ? t_vsSentBound : s_vsConstSent; }
+inline unsigned char* psSentFile() { return t_psSentBound ? t_psSentBound : s_psConstSent; }
+
 void forgetSentConstants()
 {
-    ::memset(s_vsConstSent, 0, sizeof(s_vsConstSent));
-    ::memset(s_psConstSent, 0, sizeof(s_psConstSent));
+    ::memset(vsSentFile(), 0, 256);
+    ::memset(psSentFile(), 0, 224);
 }
 
 /// True when the whole write equals the mirror and each register is either sent or waiting to be sent.
@@ -720,7 +738,7 @@ void constFileFlush(StateManager* self, float (*data)[4], unsigned char* dirty,
             const unsigned int runStart = cursor;
             while (cursor < *maxReg && dirty[cursor])
             {
-                (pixel ? s_psConstSent : s_vsConstSent)[cursor] = 1;
+                (pixel ? psSentFile() : vsSentFile())[cursor] = 1;
                 dirty[cursor++] = 0;
             }
             (pixel ? self->psConstIssueFn : self->vsConstIssueFn)(
@@ -864,7 +882,7 @@ int __stdcall smSetVertexShaderConstantF(StateManager* self, unsigned int reg, c
                                          unsigned int count)
 {
     constFileWrite(self->vsConst, self->vsConstDirty, &self->vsConstMin, &self->vsConstMax,
-                   reg, data, count, s_vsConstSent);
+                   reg, data, count, vsSentFile());
     return 0;
 }
 // PE 0x10026A80.
@@ -872,7 +890,7 @@ int __stdcall smSetPixelShaderConstantF(StateManager* self, unsigned int reg, co
                                         unsigned int count)
 {
     constFileWrite(self->psConst, self->psConstDirty, &self->psConstMin, &self->psConstMax,
-                   reg, data, count, s_psConstSent);
+                   reg, data, count, psSentFile());
     return 0;
 }
 
@@ -1265,15 +1283,20 @@ void* const kStateManagerListenerVtable[3] =
 // allocate 0x3EA0, run the constructor, publish dword_1023B984, log the failure line on null).
 
 // PE 0x10026AB0 constructor inlined in the allocation wrapper.
-bool createStateManager(void* device)
+// forContext (openbf2.mt.drawContexts): the manager of a drawing context. It is not published, takes no device-lost listener (the context's recording is dropped
+// by Device::Reset) and is not logged; everything else is the constructor above.
+static StateManager* constructStateManager(void* device, bool forContext)
 {
     StateManager* self = static_cast<StateManager*>(
         ::renddx9abi::engineAlloc(sizeof(StateManager)));
     if (!self)
     {
-        g_stateManager = 0;
-        ::renddx9abi::logf("RendDX9Init.cpp:232 Failed to create StateManager.");
-        return false;
+        if (!forContext)
+        {
+            g_stateManager = 0;
+            ::renddx9abi::logf("RendDX9Init.cpp:232 Failed to create StateManager.");
+        }
+        return 0;
     }
 
     self->vptr = kStateManagerVtable;
@@ -1327,6 +1350,8 @@ bool createStateManager(void* device)
     // i.e. RendDX9_registerDeviceLostResetListener(this + 4, 2). Priority 2 puts the StateManager's
     // loss after every priority-3..5 listener has let go of its resources (so the texture / RT / DS
     // references its mirrors still hold are the last to drop) and its reset re-issue before them.
+    if (forContext)
+        return self;
     registerDeviceLostResetListener(static_cast<void*>(&self->listenerVptr), 2);
     g_stateManager = self;
 
@@ -1340,7 +1365,12 @@ bool createStateManager(void* device)
                        "0x%p, defaults seeded and reissued", static_cast<void*>(self),
                        static_cast<unsigned int>(sizeof(StateManager)), device);
 #endif
-    return true;
+    return self;
+}
+
+bool createStateManager(void* device)
+{
+    return constructStateManager(device, false) != 0;
 }
 
 
@@ -1566,7 +1596,7 @@ void flushRenderTargetsSeam()
 // For RaShader::verifyDirect: 256 vertex and 224 pixel constants, and the wanted texture of each stage.
 void stateManagerCopyMirrors(float (*constants)[4], void** textures)
 {
-    StateManager* const self = static_cast<StateManager*>(g_stateManager);
+    StateManager* const self = static_cast<StateManager*>(stateManagerCurrent());
     ::memcpy(constants, self->vsConst, sizeof(self->vsConst));
     ::memcpy(constants + 256, self->psConst, sizeof(self->psConst));
     for (unsigned int i = 0; i < 16; ++i)
@@ -1576,10 +1606,10 @@ void stateManagerCopyMirrors(float (*constants)[4], void** textures)
 // [CHOSEN, not recovered] For Ra/RaDirect.cpp, which writes a register file as constFileWrite does.
 void stateManagerConstantMirror(bool pixel, Ra::ConstantMirror& out)
 {
-    StateManager* const self = static_cast<StateManager*>(g_stateManager);
+    StateManager* const self = static_cast<StateManager*>(stateManagerCurrent());
     out.data   = pixel ? self->psConst : self->vsConst;
     out.dirty  = pixel ? self->psConstDirty : self->vsConstDirty;
-    out.sent   = pixel ? s_psConstSent : s_vsConstSent;
+    out.sent   = pixel ? psSentFile() : vsSentFile();
     out.minReg = pixel ? &self->psConstMin : &self->vsConstMin;
     out.maxReg = pixel ? &self->psConstMax : &self->vsConstMax;
 }
@@ -1709,6 +1739,84 @@ void rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
     }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// [CHOSEN, not recovered] openbf2.mt.drawContexts: a StateManager per drawing context.
+// A list that plays on a worker thread (DrawListContexts.cpp) calls the same wrappers as the draw thread, and they reach the manager through sm().
+// The worker answers with its own manager, made for the context's device, so the mirrors, the push stack and the pending lists of the shared manager
+// are never touched by two threads. A context starts every list from the retail defaults (resetToDefaults, the state the frame start requires:
+// "render states not completely restored at beginning of rendering of the frame"), and drops its texture and target references at the end.
+// The manager is not published, takes no device-lost listener and is never destroyed (a few KB per context).
+
+void* stateManagerCurrent()
+{
+    return t_contextManager ? t_contextManager : g_stateManager;
+}
+
+namespace {
+struct ContextManager
+{
+    StateManager*  manager;
+    unsigned char  vsSent[256];
+    unsigned char  psSent[224];
+};
+}
+
+// Worker thread bound to the context: makes the manager (once) for the context's device. Returns the handle, null on failure.
+void* stateManagerContextCreate(void* contextDevice)
+{
+    ContextManager* const c = static_cast<ContextManager*>(::renddx9abi::engineAlloc(sizeof(ContextManager)));
+    if (!c)
+        return 0;
+    ::memset(c, 0, sizeof(*c));
+    t_vsSentBound = c->vsSent;      // forgetSentConstants() inside the constructor clears these, not the shared files
+    t_psSentBound = c->psSent;
+    c->manager = constructStateManager(contextDevice, true);
+    t_vsSentBound = 0;
+    t_psSentBound = 0;
+    if (!c->manager)
+    {
+        ::renddx9abi::engineFree(c);
+        return 0;
+    }
+    return c;
+}
+
+// Worker thread: from here on sm() and the constant files of this thread are the context's. Re-seeds the defaults (issued to the context's device).
+void stateManagerContextBegin(void* handle)
+{
+    ContextManager* const c = static_cast<ContextManager*>(handle);
+    t_contextManager = c->manager;
+    t_vsSentBound = c->vsSent;
+    t_psSentBound = c->psSent;
+    forgetSentConstants();
+    resetToDefaults(c->manager);
+    c->manager->pushDepth = 0;
+    c->manager->maxStreamTouched = 0;
+    c->manager->maxStageTouched = 0;
+    c->manager->vsConstMin = 0xFFFFFFFFu;
+    c->manager->vsConstMax = 0;
+    ::memset(c->manager->vsConstDirty, 0, sizeof(c->manager->vsConstDirty));
+    c->manager->psConstMin = 0xFFFFFFFFu;
+    c->manager->psConstMax = 0;
+    ::memset(c->manager->psConstDirty, 0, sizeof(c->manager->psConstDirty));
+}
+
+// Worker thread, after the list: drops the held texture, target and depth references (what a device loss does) and detaches the thread.
+void stateManagerContextEnd(void* handle)
+{
+    ContextManager* const c = static_cast<ContextManager*>(handle);
+    listenerOnDeviceLost(static_cast<void*>(&c->manager->listenerVptr) RD9_THUNK_ARG);
+    t_contextManager = 0;
+    t_vsSentBound = 0;
+    t_psSentBound = 0;
+}
+
+// The object effects call (ID3DXEffectStateManager) for this handle.
+void* stateManagerContextInterface(void* handle)
+{
+    return static_cast<void*>(static_cast<ContextManager*>(handle)->manager);
+}
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice

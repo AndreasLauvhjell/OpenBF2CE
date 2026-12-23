@@ -1,0 +1,249 @@
+#include "DrawListContexts.h"
+#include "../Core/Mt/MtSwitches.h"
+
+#if defined(BF2_GFX_DX11) && defined(BF2_IMAGE_RENDDX9)
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <cstdio>
+#include <cstdlib>
+#include <chrono>
+#include "RendDX9Base.h"
+#include "../Platform/Gfx11/Switch.h"
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+
+extern void* g_rendererBase;
+void* stateManagerContextCreate(void* contextDevice);      // StateManager.cpp
+void  stateManagerContextBegin(void* handle);
+void  stateManagerContextEnd(void* handle);
+void* stateManagerContextInterface(void* handle);
+
+namespace {
+
+const unsigned kSlots = 16;
+
+// One thread per slot, so the context's StateManager and its thread-local constant files stay with one thread. Never destroyed: a thread that waits
+// on its condition variable at process exit must not find the object gone.
+struct Worker
+{
+    std::mutex              mutex;
+    std::condition_variable cv;
+    const DrawList*         list = 0;       // the job
+    DrawThreadState         state{};        // the owner thread's per-thread engine values at the call (BF2Render.cpp)
+    void*                   context = 0;
+    bool                    busy = false;   // a job is posted or running
+    void*                   manager = 0;    // the context's StateManager handle (made on the worker, once)
+    std::thread             thread;
+    unsigned                slot = 0;
+    std::vector<double>     constants;      // world lists: the shader constants of the draw thread at the call
+    // [TEMP] per-list counters (BF2_DX_CTXLOG=1): lists, draw packets and record time on the worker; printed every 300 lists
+    unsigned long long      lists = 0, draws = 0, ticks = 0;
+    double                  maxMs = 0;
+};
+
+Worker* g_worker[kSlots];
+
+// [CHOSEN, not recovered] Q11: how many context workers may record at the same time. A worker that has no processor of its own makes the frame slower than no context.
+// Busy threads of the client with everything on (estimate, see META\notes\graphics\dx12\contexts-threads-2026-12-22.md): game, draw, extract, HUD job, 3 job pool workers, DX submit, DX translate, audio and
+// network threads ~ 8 beside the context workers. The limit is the processors the process may use (affinity mask) minus that, 0..6. BF2_DX_CTXMAX=<n> sets it by hand; BF2_DX_CTXBASE=<n> changes the 8.
+unsigned maxBusyWorkers()
+{
+    static const unsigned limit = [] {
+        if (const char* e = std::getenv("BF2_DX_CTXMAX")) return static_cast<unsigned>(std::strtoul(e, 0, 10));
+        unsigned base = 8;
+        if (const char* b = std::getenv("BF2_DX_CTXBASE")) base = static_cast<unsigned>(std::strtoul(b, 0, 10));
+        unsigned allowed = 1;
+#if defined(_WIN32)
+        DWORD_PTR processMask = 0, systemMask = 0;
+        if (GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
+        {
+            allowed = 0;
+            for (DWORD_PTR m = processMask; m; m >>= 1) allowed += static_cast<unsigned>(m & 1);
+        }
+#else
+        allowed = std::thread::hardware_concurrency();
+#endif
+        const unsigned free = allowed > base ? allowed - base : 0;
+        const unsigned n = free > 6 ? 6 : free;
+        std::fprintf(stderr, "[ctx] %u processor(s) allowed, %u busy threads assumed, at most %u context worker(s) record at the same time (BF2_DX_CTXMAX to change)\n", allowed, base, n);
+        return n;
+    }();
+    return limit;
+}
+unsigned busyWorkers()
+{
+    unsigned n = 0;
+    for (unsigned s = 0; s < kSlots; ++s)
+    {
+        Worker* const w = g_worker[s];
+        if (!w) continue;
+        std::lock_guard<std::mutex> lock(w->mutex);
+        if (w->busy) ++n;
+    }
+    return n;
+}
+
+void run(Worker* w)
+{
+    for (;;)
+    {
+        const DrawList* list = 0;
+        void* context = 0;
+        DrawThreadState state{};
+        {
+            std::unique_lock<std::mutex> lock(w->mutex);
+            w->cv.wait(lock, [w] { return w->list != 0; });
+            list = w->list;
+            context = w->context;
+            state = w->state;
+        }
+        ::bf2gfx11::contextBind(context, 0);
+        if (!w->manager)
+            w->manager = stateManagerContextCreate(::bf2gfx11::contextDeviceOf(context));
+        const auto t0 = std::chrono::steady_clock::now();
+        if (w->manager)
+        {
+            stateManagerContextBegin(w->manager);
+            ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager));
+            try {   // [CHOSEN, not recovered] Q8: an exception in a list must not leave the reserved place in the owner's queue empty (the submit thread would wait for it for ever)
+                DrawThreadState threadCopy = state; threadCopy.worker = true;
+                const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
+
+                std::vector<double> mine;
+                { std::lock_guard<std::mutex> lock(w->mutex); mine.swap(w->constants); }
+                if (mine.empty())
+                {
+                    RaConstantsImage image;             // the shader constant block this list writes is private to this thread
+                    list->play();
+                }
+                else
+                {
+                    RaConstantsImage image(mine.data());   // world list: starts from the draw thread's constants at the call
+                    list->play();
+                }
+            } catch (...) {
+                std::fprintf(stderr, "[ctx] slot %u: the list threw; what it recorded so far is kept\n", w->slot);
+            }
+            stateManagerContextEnd(w->manager);
+        }
+        else
+            std::fprintf(stderr, "[ctx] no StateManager for slot %u: the list is dropped\n", w->slot);
+        const unsigned drawn = ::bf2gfx11::contextClose(context);
+        {
+            static const bool log = std::getenv("BF2_DX_CTXLOG") != nullptr;
+            if (log)
+            {
+                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                ++w->lists; w->draws += drawn; w->ticks += static_cast<unsigned long long>(ms * 1000.0);
+                if (ms > w->maxMs) w->maxMs = ms;
+                if (w->lists % 300 == 0)
+                {
+                    std::fprintf(stderr, "[ctx] slot %u: %llu lists, %.0f draws per list, %.3f ms per list (max %.3f ms)\n", w->slot, w->lists,
+                                 double(w->draws) / double(w->lists), double(w->ticks) / 1000.0 / double(w->lists), w->maxMs);
+                    w->lists = w->draws = w->ticks = 0; w->maxMs = 0;
+                }
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lock(w->mutex);
+            w->list = 0;
+            w->busy = false;
+        }
+        w->cv.notify_all();
+    }
+}
+
+} // namespace
+
+void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
+{
+    namespace mt = ::dice::hfe::mt;
+    if (mt::value(mt::DrawContexts) < (world ? level : 1u) || mt::value(mt::Render) < 4 || slot >= kSlots || !::bf2gfx11::active())   // [CHOSEN, not recovered] openbf2.mt.drawContexts 1: the shadow list, 2: also the world lists
+    {
+        list.play();
+        return;
+    }
+    // [CHOSEN, not recovered] Q6: a list with fewer recorded calls than BF2_DX_CTXMIN plays on the draw thread (a context start costs more than it saves). Default 0: every list goes.
+    static const unsigned minCalls = [] { const char* e = std::getenv("BF2_DX_CTXMIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
+    if (list.calls() < minCalls)
+    {
+        list.play();
+        return;
+    }
+    if (busyWorkers() >= maxBusyWorkers())   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
+    {
+        list.play();
+        return;
+    }
+    IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
+    void* const context = ::bf2gfx11::contextOpen(device, slot, world, mt::value(mt::DrawContexts) >= 3);
+    if (!context)
+    {
+        list.play();                    // the layer refused (the owner has recorded commands already): same as before
+        return;
+    }
+    Worker*& slotWorker = g_worker[slot];
+    if (!slotWorker)
+    {
+        slotWorker = new Worker;
+        slotWorker->slot = slot;
+        slotWorker->thread = std::thread(run, slotWorker);
+        slotWorker->thread.detach();
+    }
+    Worker& w = *slotWorker;
+    {
+        std::lock_guard<std::mutex> lock(w.mutex);
+        w.context = context;
+        w.state = drawThreadStateCapture();
+        if (world) w.constants = RaConstantsImage::snapshot(); else w.constants.clear();
+        w.list = &list;
+        w.busy = true;
+    }
+    w.cv.notify_all();
+}
+
+void playListWait(unsigned slot)
+{
+    if (slot >= kSlots || !g_worker[slot]) return;
+    Worker* const w = g_worker[slot];
+    std::unique_lock<std::mutex> lock(w->mutex);
+    w->cv.wait(lock, [w] { return !w->busy; });
+}
+
+void playListsJoin()
+{
+    for (unsigned slot = 0; slot < kSlots; ++slot)
+    {
+        Worker* const w = g_worker[slot];
+        if (!w)
+            continue;
+        std::unique_lock<std::mutex> lock(w->mutex);
+        w->cv.wait(lock, [w] { return !w->busy; });
+    }
+    if (g_rendererBase)
+        ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
+}
+
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#else
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+
+void playList(const DrawList& list, unsigned, bool, unsigned) { list.play(); }
+void playListWait(unsigned) {}
+void playListsJoin() {}
+
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif

@@ -8,6 +8,7 @@
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
 #include <d3d11_1.h>
+#include <d3d11_4.h>   // BF2_DX_FASTQUERY: ID3D11Fence
 #include <dxgi1_2.h>
 #include <dxgi1_5.h>
 #include <wrl/client.h>
@@ -106,7 +107,7 @@ struct D3D11Pipeline : Pipeline {
     D3D11_PRIMITIVE_TOPOLOGY topology;
 };
 struct D3D11Sampler : Sampler { ComPtr<ID3D11SamplerState> state; };
-struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; };
+struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; std::atomic<uint64_t> fence{ 0 }; /* BF2_DX_FASTQUERY: Event queries, the fence value signalled at End (0: not signalled yet) */ };
 
 class D3D11Device final : public Device {
 public:
@@ -122,6 +123,8 @@ public:
     void submit(const CommandList& list) override;
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
+    int queryPoll(const QueryRef& query) override;
+    void queryWait(const QueryRef& query, uint32_t milliseconds) override;
     bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) override;
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
@@ -140,6 +143,9 @@ private:
 
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
+    ComPtr<ID3D11DeviceContext4> context4_;   // [CHOSEN, not recovered] BF2_DX_FASTQUERY: an Event query is a fence value (D3D11.4); the draw thread reads the completed value without the context
+    ComPtr<ID3D11Fence> fence_;
+    uint64_t fenceValue_ = 0;   // submit thread only
     ComPtr<IDXGISwapChain> chain_;
     UINT chainFlags_ = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
     bool tearing_ = false;
@@ -209,6 +215,16 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
     }
     validate_ = desc.debugLayer;
     if (desc.debugLayer) device_.As(&messages_);
+    // [CHOSEN, not recovered] BF2_DX12_LATENCY=1..4 (set by BF2_DX_FRAMES) also limits the DXGI queue of the DX11 device: frames the driver may queue ahead of the present. Unset: the driver default.
+    if (const char* latency = std::getenv("BF2_DX12_LATENCY")) {
+        ComPtr<IDXGIDevice1> dxgi;
+        if (SUCCEEDED(device_.As(&dxgi))) dxgi->SetMaximumFrameLatency(static_cast<UINT>(std::min(4, std::max(1, std::atoi(latency)))));
+    }
+    if (std::getenv("BF2_DX_FASTQUERY")) {   // optional: without D3D11.4 queryPoll answers -1 and the old path runs
+        ComPtr<ID3D11Device5> device5;
+        if (SUCCEEDED(device_.As(&device5)) && SUCCEEDED(context_.As(&context4_)) && SUCCEEDED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)))) {}
+        else { context4_.Reset(); fence_.Reset(); }
+    }
     D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
     if (SUCCEEDED(context_.As(&context1_)) &&
         SUCCEEDED(device_->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options, sizeof options)) &&
@@ -496,7 +512,7 @@ QueryRef D3D11Device::createQuery(QueryKind kind)
 bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, bool flush)
 {
     auto q = std::static_pointer_cast<D3D11Query>(query);
-    if (!q || !q->ended) return false;
+    if (!q || !q->ended || q->unplayed()) return false;
     const UINT flags = flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH;
     uint64_t data[2] = {};
     UINT expected = sizeof(uint64_t);
@@ -507,7 +523,31 @@ bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, boo
     return true;
 }
 
+// [CHOSEN, not recovered] BF2_DX_FASTQUERY on D3D11 (needs D3D11.4): ID3D11Fence::GetCompletedValue may be called from any thread.
+int D3D11Device::queryPoll(const QueryRef& query)
+{
+    const D3D11Query* q = static_cast<const D3D11Query*>(query.get());
+    if (!q || q->kind != QueryKind::Event || !fence_) return -1;
+    if (q->unplayed()) return 0;   // End recorded, not played yet: the number below is the one of the round before
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number) return -1;   // not replayed yet: the slow path decides
+    return fence_->GetCompletedValue() >= number ? 1 : 0;
+}
+
+void D3D11Device::queryWait(const QueryRef& query, uint32_t milliseconds)
+{
+    const D3D11Query* q = static_cast<const D3D11Query*>(query.get());
+    if (!q || q->kind != QueryKind::Event || !fence_) return;
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number || fence_->GetCompletedValue() >= number) return;
+    static thread_local HANDLE own = CreateEventW(nullptr, FALSE, FALSE, nullptr);   // an event of the waiting thread
+    if (own && SUCCEEDED(fence_->SetEventOnCompletion(number, own))) WaitForSingleObject(own, milliseconds);
+}
+
 // Turns the commands of one list into immediate context calls.
+// [TEMP] BF2_DX_SKIPDRAWS=1 (FPS test only, no picture): the replay does all its work but the draw calls themselves. RETIRE-WHEN the GPU-versus-CPU question is answered.
+static bool skipDraws() { static const bool on = std::getenv("BF2_DX_SKIPDRAWS") != nullptr; return on; }
+
 struct Replayer final : CommandSink {
     D3D11Device& device;
     ID3D11DeviceContext* c;
@@ -708,10 +748,10 @@ struct Replayer final : CommandSink {
         if (stage == Stage::Vertex) c->VSSetSamplers(slot, 1, &state);
         else c->PSSetSamplers(slot, 1, &state);
     }
-    void draw(uint32_t vertices, uint32_t firstVertex) override { c->Draw(vertices, firstVertex); }
+    void draw(uint32_t vertices, uint32_t firstVertex) override { if (!skipDraws()) c->Draw(vertices, firstVertex); }
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex) override
     {
-        c->DrawIndexed(indices, firstIndex, baseVertex);
+        if (!skipDraws()) c->DrawIndexed(indices, firstIndex, baseVertex);
     }
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
     {
@@ -790,8 +830,16 @@ struct Replayer final : CommandSink {
     {
         auto* q = static_cast<D3D11Query*>(query);
         if (!q) return;
+        q->fence.store(0, std::memory_order_release);   // the draw thread's poll answers "cannot tell" until the signal below
+        q->played.fetch_add(1, std::memory_order_release);   // see Query::unplayed
         c->End(q->query.Get());
         q->ended = true;
+        if (q->kind == QueryKind::Event && device.fence_ && device.context4_) {   // BF2_DX_FASTQUERY
+            const uint64_t number = ++device.fenceValue_;
+            device.context4_->Signal(device.fence_.Get(), number);
+            c->Flush();   // the signal must reach the GPU even when nothing else is submitted soon
+            q->fence.store(number, std::memory_order_release);
+        }
     }
 };
 

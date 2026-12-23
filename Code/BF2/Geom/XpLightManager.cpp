@@ -88,6 +88,9 @@
 #include <unordered_set>
 #include <string.h>
 #include <vector>
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
+#endif
 
 namespace dice {
 namespace hfe {
@@ -841,6 +844,16 @@ bool releaseShadowResources(void* self, bool result)
 
 // PE 0x100057A0: substitutes Renderer +0x770 when passed null (this is not equivalent to handing a
 // literal null to StateManager +0x64), then calls StateManager +0x64 and returns true (al = 1);
+// openbf2.mt.drawContexts: a list that plays on a worker records into the context of that thread, not into the owner device captured at record time.
+static IDirect3DDevice9* shadowDevice(IDirect3DDevice9* device)
+{
+#if defined(BF2_GFX_DX11)
+    return ::bf2gfx11::contextDevice(device);
+#else
+    return device;
+#endif
+}
+
 // every caller discards the result.
 // [CHOSEN, not recovered] The viewport (may be null) and the scissor of a shadow target, as a call a DrawList can take.
 void setShadowDeviceArea(IDirect3DDevice9* device, const D3DVIEWPORT9* viewport, const RECT& scissor)
@@ -856,8 +869,8 @@ void setShadowDeviceArea(IDirect3DDevice9* device, const D3DVIEWPORT9* viewport,
         return;
     }
     if (viewport)
-        device->SetViewport(viewport);
-    device->SetScissorRect(&scissor);
+        shadowDevice(device)->SetViewport(viewport);
+    shadowDevice(device)->SetScissorRect(&scissor);
 }
 
 // A null surface means the renderer's own one, read when the call is carried out.

@@ -162,13 +162,14 @@ void Image::upload(uint32_t sub, const RECT* rect)
     region.width = width;
     region.height = height;
     region.depth = l.depth;
-    device->commands().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
+    device->active().commands().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
                                      static_cast<uint32_t>(packed.size()));
 }
 
 bool Image::download(uint32_t sub)
 {
     if (!texture || format->convert != Convert::None || data[sub].depth > 1) return false;
+    if (Device::boundContext()) { Device::refuseInContext("texture read-back"); return false; }
     device->flush();
     device->syncGpu();
     std::vector<uint8_t> pixels;
@@ -187,7 +188,7 @@ bool Image::download(uint32_t sub)
 
 HRESULT Image::lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags)
 {
-    D9_DEVICE_LOCK();
+    D9_SHARED_LOCK();
     if (!out || face >= faces || level >= levels || locked) return D3DERR_INVALIDCALL;
     const uint32_t sub = face * levels + level;
     Level& l = data[sub];
@@ -210,7 +211,7 @@ HRESULT Image::lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RE
 
 HRESULT Image::unlock(uint32_t face, uint32_t level)
 {
-    D9_DEVICE_LOCK();
+    D9_SHARED_LOCK();
     if (!locked || lockSub != face * levels + level) return D3DERR_INVALIDCALL;
     locked = false;
     if (!(lockFlags & D3DLOCK_READONLY)) upload(lockSub, &lockRect);
@@ -322,7 +323,7 @@ HRESULT VolumeTexture::GetLevelDesc(UINT level, D3DVOLUME_DESC* out)
 
 HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box, DWORD flags)
 {
-    D9_DEVICE_LOCK();
+    D9_SHARED_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
     D3DLOCKED_RECT rect;
     const HRESULT hr = base.image->lock(0, level, &rect, nullptr, flags);
@@ -344,7 +345,7 @@ HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box
 
 HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 {
-    D9_DEVICE_LOCK();
+    D9_SHARED_LOCK();
     if (!out || offset > memory.size()) return D3DERR_INVALIDCALL;
     if (!size) size = static_cast<UINT>(memory.size()) - offset;
     if (static_cast<size_t>(offset) + size > memory.size()) return D3DERR_INVALIDCALL;
@@ -365,17 +366,17 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 
 HRESULT BufferData::unlock()
 {
-    D9_DEVICE_LOCK();
+    D9_SHARED_LOCK();
     if (!locks) return D3DERR_INVALIDCALL;
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
     if (usage & D3DUSAGE_DYNAMIC) {
         // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
-        device->commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
+        device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
                                         (lockFlags & D3DLOCK_DISCARD) != 0);
     } else {
-        device->commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
+        device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
     }
     return D3D_OK;
 }

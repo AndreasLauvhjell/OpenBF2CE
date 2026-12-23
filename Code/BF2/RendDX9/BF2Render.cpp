@@ -1,5 +1,6 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../Platform/NumericPolicyCheck.h"
+#include "../Platform/Gfx11/InputLatency.h"   // [TEMP dx inputlat]
 #endif
 
 // Path: attested by RendDX9.dll __FILE__ at 0x101E00A0 (initialize, line 437).
@@ -25,6 +26,8 @@
 #include "../Core/Mt/JobPool.h"     // onGameThread
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.shadowList
+#include "DrawListContexts.h"   // playList / playListsJoin: openbf2.mt.drawContexts
+#include "DrawThreadState.h"
 #include "../../RendDX9Abi/PluginModules.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
@@ -261,7 +264,7 @@ void roadCompiledRendererDraw();             // the same file
 
 namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
 namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // Geom/NametagManager.cpp
-namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferred(int); }   // openbf2.mt.hudJob, QuadDrawer.cpp
+namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferredOnContext(int); void quadDrawerPlayDeferred(int); }   // openbf2.mt.hudJob, QuadDrawer.cpp
 
 namespace dx9rend {
 
@@ -449,6 +452,23 @@ bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && ::
 static thread_local void* g_drawDrawerOverride = 0;
 static geom::ObjectDrawer* g_drawerSnapshot[2] = { 0, 0 };
 static void* drawerOf(void* real) { return g_drawDrawerOverride ? g_drawDrawerOverride : real; }
+extern thread_local unsigned int t_ringSide;   // RenderQueues.cpp
+extern thread_local int t_ringArena;
+extern thread_local bool t_drawWorker;
+DrawThreadState drawThreadStateCapture()
+{
+    DrawThreadState s;
+    s.frame = g_drawFrame; s.view = g_drawViewOverride; s.drawer = g_drawDrawerOverride;
+    s.ringSide = t_ringSide; s.ringArena = t_ringArena; s.worker = t_drawWorker;
+    return s;
+}
+DrawThreadState drawThreadStateApply(const DrawThreadState& s)
+{
+    const DrawThreadState old = drawThreadStateCapture();
+    g_drawFrame = static_cast<const DrawFrameValues*>(s.frame); g_drawViewOverride = static_cast<IRenderView*>(s.view); g_drawDrawerOverride = s.drawer;
+    t_ringSide = s.ringSide; t_ringArena = s.ringArena; t_drawWorker = s.worker;
+    return old;
+}
 // The ObjectDrawer's primary slots +0x10 / +0x14 / +0x18 / +0x28 are its draw / updateVisible / slot_0x18 / setRenderView members
 // (Geom/ObjectDrawer.cpp's table forwards to them).
 static geom::ObjectDrawer* objectDrawer(void* drawer) { return static_cast<geom::ObjectDrawer*>(drawer); }
@@ -2588,6 +2608,19 @@ void Renderer::geometryStreamTick()
 }
 
 
+bool rendererWorldBeside() { return g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside; }   // Q2: RenderQueues.cpp asks whether the world queues are flushed again after late adds
+
+// [CHOSEN, not recovered] Q4 (openbf2.mt.drawContexts 3): the world lists that play in the middle of the draw thread's recording can be recorded on a context beside it,
+// each in its own slot; the layer keeps their place in the order of the owner's commands. BF2_DX_CTXLISTS is a hex mask of the lists that go
+// (1 overgrowth, 2 grass, 4 roads, 8 sky, 0x10 decals, 0x20 particles 0, 0x40 particles 1, 0x80 sky 1, 0x100 sky 2, 0x200 particles 2). Default 0: none.
+static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
+{
+    static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();
+    if (mask & bit) playList(list, slot, true, 3);
+    else list.play();
+}
+
+
 void rendererDrawFrameTimeOverlay(Renderer* renderer);   // sub_10029C50, defined after renderFrame
 void rendererDrawCullingOverlay(Renderer* renderer);     // sub_10029BB0, defined after renderFrame
 namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0, defined below
@@ -2730,15 +2763,18 @@ static void handOverRest(DrawFrameValues& values)
 
 void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
+    const StageFrameScope stageFrameScope;   // [TEMP] BF2_STAGETIMES
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
         pimpedTimingBeginFrame();                        // dx12-pimped: openbf2.gfx.pimped.timing
         pimpedSceneDepthBeginFrame();                    // dx12-pimped: a readable depth buffer while an effect needs one
+        stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
         if (sceneBegun)
         {
+            stageMark("01 frame setup");   // [TEMP] BF2_STAGETIMES
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
             if (!objectsExtractedEarly())
@@ -2751,13 +2787,15 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (g_drawFrame && g_drawFrame->lists)
                 {
                     g_drawFrame->lists->waitReady(1);
-                    g_drawFrame->lists->shadows.play();         // openbf2.mt.shadowList
+                    playList(g_drawFrame->lists->shadows, 0);   // openbf2.mt.shadowList; openbf2.mt.drawContexts: on a worker, joined at the end of the stage
                 }
                 else
                     geom::g_LightManager->renderShadowMaps();
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
+            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
+                playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
@@ -2766,6 +2804,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (!g_drawFrame->lists->beside) g_drawFrame->lists->waitReady(2);       // the overgrowth adds entries to the queues that are flushed next
             const auto waitList = [](int stage) { if (g_drawFrame && g_drawFrame->lists) g_drawFrame->lists->waitReady(stage); };
 
+            stageMark("02 frame clear");   // [TEMP] BF2_STAGETIMES
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
             {
@@ -2776,6 +2815,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
                 pimpedJitterBegin();                     // dx12-pimped: temporalAA
 
+            stageMark("03 particles, constants, lights");   // [TEMP] BF2_STAGETIMES
             const DrawList* const particleLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasParticles ? g_drawFrame->lists->particles : 0;     // openbf2.mt.particleList
             if (sw(1695) && geom::g_ParticleSystemManager && !particleLists)
             {
@@ -2844,6 +2884,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (g_raShaderConstants && g_PostProductionFrameWorkOwner)
                 postProductionUpdateFog(underwaterDepth());
 
+            stageMark("04 object extract");   // [TEMP] BF2_STAGETIMES
             if (sw(1693) && drawerOf(m_objectDrawer) && !objectsExtractedEarly())
             {
                 objectDrawer(drawerOf(m_objectDrawer))->slot_0x18(timeF);
@@ -2852,6 +2893,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (!objectsExtractedEarly())
                 renderPacketExtractQueues();                 // packet copy of the queued objects (openbf2.mt.packet)
             objectsExtractedEarly() = false;
+            stageMark("05 MZ queue, terrain");   // [TEMP] BF2_STAGETIMES
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
 
             // Terrain is available after the level's terrain.create command.
@@ -2860,13 +2902,14 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             waitList(worldBeside ? 2 : 3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
             if (terrainLists)
-                terrainLists[0].play();
+                playList(terrainLists[0], 1, true);     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
             else if (sw(1701) && terrain)
             {
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
                 terrain = geom::g_Terrain;
             }
 
+            stageMark("06 world pass");   // [TEMP] BF2_STAGETIMES
             // The world pass publishes the renderer-owned accumulation
             // target and its lazily initialized projection vectors, then the current base Hemi map
             // and its four constants. The shipped guard is only byte +0x69D; the old source also
@@ -2911,7 +2954,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (worldBeside)
                     ;       // below, after the world queues
                 else if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasOvergrowth)
-                    g_drawFrame->lists->overgrowth.play();
+                    playWorldList(g_drawFrame->lists->overgrowth, 3, 0x1);
                 else if (sw(1703) && g_OverGrowth)
                 {
                     IRenderView* const overGrowthView = rendererGetRenderView();
@@ -2927,7 +2970,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     // The same queues again with the plants only. All of it is opaque with depth test and write.
                     waitList(3);
                     if (g_drawFrame->lists->hasOvergrowth)
-                        g_drawFrame->lists->overgrowth.play();
+                        playWorldList(g_drawFrame->lists->overgrowth, 3, 0x1);
                     if (!g_drawFrame->lists->plants.empty())
                     {
                         renderQueuesAddLate(g_drawFrame->lists->plants);
@@ -2941,7 +2984,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // Draw grass inside the transparency-AA bracket.
                 waitList(4);
                 if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
-                    g_drawFrame->lists->grass.play();
+                    playWorldList(g_drawFrame->lists->grass, 4, 0x2);
                 else if (sw(1702) && geom::g_UndergrowthSystem)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
 
@@ -2951,9 +2994,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrain = geom::g_Terrain;
             }
 
+            stageMark("07 pre-detail terrain, roads");   // [TEMP] BF2_STAGETIMES
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (terrainLists)
-                terrainLists[1].play();
+                playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
 
@@ -2963,7 +3007,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (sw(1700))
             {
                 if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasRoads)
-                    g_drawFrame->lists->roads.play();
+                    playWorldList(g_drawFrame->lists->roads, 5, 0x4);
                 else if (geom::g_RoadCompiledRenderer)
                 {
                     unsigned char* roadListener = static_cast<unsigned char*>(
@@ -2988,7 +3032,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     RenderPathListener* const skyListener =
                         static_cast<geom::SkyDome*>(geom::g_SkyDome);
                     if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasSky)
-                        g_drawFrame->lists->sky[0].play();             // openbf2.mt.skyList
+                        playWorldList(g_drawFrame->lists->sky[0], 6, 0x8);             // openbf2.mt.skyList
                     else
                         skyListener->onRenderPathNotification(0);
                     if (sw(1715))
@@ -2998,6 +3042,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     noteOnce(128u, "SkyDome (draw pass)");
             }
 
+            stageMark("08 fog pass, decals, water");   // [TEMP] BF2_STAGETIMES
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
             // dx12-pimped: contact shadow and the colour of the haze, on the solid world and the sky only. Everything drawn below stays untouched.
@@ -3024,7 +3069,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
                     static_cast<geom::IDecalManager*>(geom::g_DecalManager));
                 if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasDecals)
-                    g_drawFrame->lists->decals.play();                // openbf2.mt.decalList
+                    playWorldList(g_drawFrame->lists->decals, 7, 0x10);                // openbf2.mt.decalList
                 else
                     decalListener->onRenderPathNotification(0);
             }
@@ -3033,7 +3078,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (sw(1693) && isCameraUnderWater())
                 renderQueueFlush(0x2C, 1);                   // RSMTAdditive (under water)
             if (particleLists)
-                particleLists[0].play();
+                playWorldList(particleLists[0], 8, 0x20);
             else if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
@@ -3056,19 +3101,20 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     renderQueueFlush(0x2C, 1);               // RSMTAdditive
             }
             if (particleLists)
-                particleLists[1].play();
+                playWorldList(particleLists[1], 9, 0x40);
             else if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
             }
             renderQueueFlush(0x40, 1);                       // RSMTFogTransparentPass
+            stageMark("09 sky, weather");   // [TEMP] BF2_STAGETIMES
             const DrawList* const skyLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasSky ? g_drawFrame->lists->sky : 0;
             if (skyLists)
-                skyLists[1].play();
+                playWorldList(skyLists[1], 10, 0x80);
             else if (m_weatherManager && sw(1695))
                 geom::asWeatherManager(m_weatherManager)->render();                      // +0x1C
             if (skyLists)
-                skyLists[2].play();
+                playWorldList(skyLists[2], 11, 0x100);
             else if (m_rainManager && sw(1695))
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
@@ -3091,6 +3137,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             pimpedJitterResume();
 
+            stageMark("10 first person");   // [TEMP] BF2_STAGETIMES
             if (m_clearDepthBeforeFirstPerson)
             {
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person
@@ -3107,7 +3154,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;
             // Aux1PersonTransparency is flushed once, last (0x100306BE).
             if (particleLists)
-                particleLists[2].play();
+                playWorldList(particleLists[2], 12, 0x200);
             else if (sw(1695) && m_clearDepthBeforeFirstPerson && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(true, false);
@@ -3118,6 +3165,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
             pimpedJitterEnd();                               // dx12-pimped: temporalAA
 
+            stageMark("11 overlay setup");   // [TEMP] BF2_STAGETIMES
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
             // after the console draw (0x10030AE7..0x10030AFA). The shipped body never releases the
@@ -3142,6 +3190,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 QueueProfiler::end();
             }
 
+            stageMark("12 nametags");   // [TEMP] BF2_STAGETIMES
             // render 6 / I2: the world is drawn. The particle end-of-frame step moves here (it only resets the sprite and NSA frame state),
             // and the game thread may now update the particles and cull the terrain while this thread paints the nametags and the HUD.
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
@@ -3171,15 +3220,33 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
 
             {
+            stageMark("13 hud manager");   // [TEMP] BF2_STAGETIMES
             if (sw(1713) && m_hudManager)
             {
                 if (g_drawHudList >= 0)
-                    geom::quadDrawerPlayDeferred(g_drawHudList);
+                {
+                    // [CHOSEN, not recovered] Q3 (BF2_DX_CTXLISTS bit 0x400, drawContexts 3): the recorded HUD list is translated on a context (slot 15) while this thread goes on
+                    // with the overlay texture, the present and the next frame work. The place in the order of commands is the one of this call.
+                    static const bool onContext = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); const char* fx = std::getenv("BF2_DX_CTXEFFECT"); return e && (std::strtoul(e, 0, 16) & 0x400u) != 0 && fx && fx[0] == '1'; }();   // the HUD context needs its own effect instance
+                    if (onContext)
+                    {
+                        static DrawList s_hudContext;
+                        playListWait(15);
+                        s_hudContext.clear();
+                        struct HudCall { int list; static void run(const void* p) { geom::quadDrawerPlayDeferredOnContext(static_cast<const HudCall*>(p)->list); } };
+                        const HudCall call = { g_drawHudList };
+                        drawListAdd(s_hudContext, call);
+                        playList(s_hudContext, 15, true, 3);
+                    }
+                    else
+                        geom::quadDrawerPlayDeferred(g_drawHudList);
+                }
                 else
                     hostCalls::hudPaint(m_hudManager);                                 // +0x1C
             }
             }
 
+            stageMark("14 debug overlays");   // [TEMP] BF2_STAGETIMES
             if (m_byte6DD)                                                             // +0x6DD
                 rendererDrawOverlayTexture(this);                                      // sub_10028FD0
             if (m_performanceTestActive)                                               // +0x888
@@ -3200,6 +3267,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 #endif
             }
 
+            stageMark("15 debug graphs");   // [TEMP] BF2_STAGETIMES
             // The three debug graphs: render-time (ms), FPS, draw calls. PE 0x100308B3
             // samples the total profiler's unsigned counter 0, then stores it as a float.
             {
@@ -3286,6 +3354,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     geom::debugLineGraphSetFlag05(gDraw, sw(1712));
             }
 
+            stageMark("16 counters, console");   // [TEMP] BF2_STAGETIMES
             // PE 0x10030AAF..0x10030ABA: the device/state-manager counter overlay.
             if (sw(1706))
             {
@@ -3321,12 +3390,16 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
 
+            stageMark("17 play lists join");   // [TEMP] BF2_STAGETIMES
+            playListsJoin();                                 // openbf2.mt.drawContexts: the recordings go to the layer before the frame ends
             renderPacketEndFrame();
             if (g_renderEntryPool)
                 renderRingResetPool();                       // the pool of the side this thread draws (render 6; side 0 otherwise)
 
+            stageMark("18 endScene");   // [TEMP] BF2_STAGETIMES
             endScene();
 
+            stageMark("19 movie");   // [TEMP] BF2_STAGETIMES
             // PE 0x10030B29..0x10030B30: the movie frame is captured only after a scene that
             // began; a failed beginScene jumps past it to the present test (0x1002FE46).
             if (movie)
@@ -3539,6 +3612,7 @@ static bool postedDrawIsPastLights(Renderer* self)
 
 void Renderer::presentTail(bool doPresent)
 {
+    const StageTailScope stageTailScope;   // [TEMP] BF2_STAGETIMES
     if (doPresent)
     {
         present(2);
@@ -3546,7 +3620,9 @@ void Renderer::presentTail(bool doPresent)
     // The GPU-throttle fence ring: issue this frame's fence, block on the one from
     // ring-size frames ago.
     {
-        const unsigned int count = m_renderAheadLimit;
+        // [TEMP] BF2_DX_FENCERING=N (1..5): ring length for a test row; the engine default is 2.
+        static const unsigned int s_ringOverride = std::getenv("BF2_DX_FENCERING") ? static_cast<unsigned int>(std::atoi(std::getenv("BF2_DX_FENCERING"))) : 0u;
+        const unsigned int count = (s_ringOverride >= 1 && s_ringOverride <= 5) ? s_ringOverride : m_renderAheadLimit;
         if (count)
         {
             queryIssueEnd(m_frameFences[m_fenceCursor % count]);
@@ -3991,13 +4067,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
             OverlapCall& oc = calls[nextCall++ & 1u];
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false; oc.values.ownRest = false;
+            oc.inputStamp = bf2inputlat::enabled() ? bf2inputlat::stamp() : 0;   // [TEMP dx inputlat] the stamp of THIS frame travels with its draw
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
             if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
@@ -4081,6 +4158,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     OverlapCall* c = static_cast<OverlapCall*>(p);
                     ::dice::hfe::mt::setDrawThread();
+                    bf2inputlat::drawStamp() = c->inputStamp;   // [TEMP dx inputlat]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
                     g_drawHudList = c->hudList;

@@ -448,7 +448,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                     ready = true;
                     const float* const from = reinterpret_cast<float*>(&transform);
                     float px = from[12], py = from[13] + static_cast<float>(std::atof(testCamera)), pz = from[14], tx = 0, ty = 60.0f, tz = 0;
-                    std::sscanf(testCamera, "%f,%f,%f,%f,%f,%f", &px, &py, &pz, &tx, &ty, &tz);     // or x,y,z and the point to look at
+                    if (std::sscanf(testCamera, "%f,%f,%f,%f,%f,%f", &px, &py, &pz, &tx, &ty, &tz) < 6)     // or x,y,z and the point to look at
+                    {   // a height only: above the spawn point (a sscanf of one number must not move x)
+                        px = from[12]; py = from[13] + static_cast<float>(std::atof(testCamera)); pz = from[14]; tx = 0; ty = 60.0f; tz = 0;
+                    }
                     float fx = tx - px, fy = ty - py, fz = tz - pz;
                     const float fl = std::sqrt(fx * fx + fy * fy + fz * fz);
                     fx /= fl; fy /= fl; fz /= fl;

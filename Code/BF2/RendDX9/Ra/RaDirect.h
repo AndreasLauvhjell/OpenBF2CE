@@ -21,6 +21,10 @@ namespace Ra {
 class RaShader;
 struct RaBoundParameter;
 
+} } } }
+namespace bf2fastparams { class Api; }   // Platform/Gfx11/FastParams.h
+namespace dice { namespace hfe { namespace dx9rend { namespace Ra {
+
 /// One contiguous range of float registers fed by one parameter.
 struct RaRegisterRun
 {
@@ -44,6 +48,8 @@ struct RaDirectBinding
     std::vector<unsigned int>   stages;
     bool                        lastValid;      // Effect only: `last` is what the effect holds
     std::vector<unsigned char>  last;
+    bf2fastparams::Api*         fast;           // BF2_DX_RADIRECT: the facade's fast setter for this parameter (null: normal setters)
+    void*                       fastToken;
 };
 
 /// One step of the flat list a parameter set is applied with: one register range, or one parameter that goes the long way.

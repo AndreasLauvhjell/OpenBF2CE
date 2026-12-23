@@ -298,13 +298,13 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
             log("blit shader: %s", error.c_str());
             return false;
         }
-        blitVertex_ = gpu_->createShader(bf2rhi::Stage::Vertex, vs.data(), vs.size());
-        blitPixel_ = gpu_->createShader(bf2rhi::Stage::Pixel, ps.data(), ps.size());
+        blitVertex_ = gpuRef_->createShader(bf2rhi::Stage::Vertex, vs.data(), vs.size());
+        blitPixel_ = gpuRef_->createShader(bf2rhi::Stage::Pixel, ps.data(), ps.size());
         for (int i = 0; i < 2; ++i) {
             bf2rhi::SamplerState s;
             s.min = s.mag = i ? bf2rhi::Filter::Linear : bf2rhi::Filter::Point;
             s.u = s.v = s.w = bf2rhi::Address::Clamp;
-            blitSampler_[i] = gpu_->createSampler(s);
+            blitSampler_[i] = gpuRef_->createSampler(s);
         }
     }
     bf2rhi::PipelineDesc d;
@@ -315,7 +315,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
     d.depth.test = d.depth.write = false;
     d.colorFormats[0] = to.image->texture->format;
     bf2rhi::PipelineRef pipeline;
-    { std::lock_guard<std::mutex> lock(pipelineMutex_); pipeline = pipelines_.get(*gpu_, d); }
+    { std::lock_guard<std::mutex> lock(pipelineMutex_); pipeline = pipelines_.get(*gpuRef_, d); }
     if (!pipeline) return false;
     const Level& source = from->data[fromSub];
     const float constants[8] = {

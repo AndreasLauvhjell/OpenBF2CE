@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Compiler-typed native table entries.
+#include <cstdlib>
 #include "../../../RendDX9Abi/NativeVtable.h"
 #include "IQuadDrawer.h"
 #endif
@@ -148,7 +149,7 @@ public:
     bool  isRecording() const;
     // [CHOSEN, not recovered] openbf2.mt.hudJob, see DeferredFrame.
     void  flushDeferred();
-    void  playDeferred(int slot);
+    void  playDeferred(int slot, bool onContext = false);
     void  handleECCoreEvent(int category, unsigned int id, unsigned char* payload);
     void  onDeviceLost()  { m_suspended = 1; }
     void  onDeviceReset() { m_basePos = 0; m_suspended = 0; }
@@ -211,6 +212,7 @@ private:
     float          m_halfTexelV1;
     float          m_halfTexelV2;
     void*          m_vertexBuffer;
+    void*          m_contextVertexBuffer = 0;   // [CHOSEN, not recovered] Q3: the vertex buffer of a HUD list that plays on a drawing context (the owner keeps m_vertexBuffer and m_basePos)
 };
 
 #if defined(_M_IX86)
@@ -450,6 +452,12 @@ void QuadDrawer::initialize()
     m_vertexBuffer = ::dice::hfe::dx9rend::bufferManagerCreateVertexBuffer(
         24576, 44, 0x208 /* DYNAMIC | WRITEONLY */, "QuadDrawer");
     ::dice::hfe::dx9rend::bufferManagerSwapPool(savedPool);
+    if (std::getenv("BF2_DX_CTXLISTS") && (std::strtoul(std::getenv("BF2_DX_CTXLISTS"), 0, 16) & 0x400u))
+    {
+        const int pool = ::dice::hfe::dx9rend::bufferManagerSwapPool(0);
+        m_contextVertexBuffer = ::dice::hfe::dx9rend::bufferManagerCreateVertexBuffer(24576, 44, 0x208, "QuadDrawerContext");
+        ::dice::hfe::dx9rend::bufferManagerSwapPool(pool);
+    }
 
     // RendDX9_registerDeviceLostResetListener(this + 4, 4) - the shipped order: after the pool
     // restore, before the ECCore handler. No test of the base global (dword_1023B970), as
@@ -502,6 +510,8 @@ void QuadDrawer::dtor()
         ::dice::hfe::dx9rend::effectRelease(
             static_cast<::dice::hfe::dx9rend::Effect*>(m_effect));
     }
+    if (m_contextVertexBuffer)
+        ::dice::hfe::dx9rend::vertexBufferRelease(m_contextVertexBuffer);
     if (m_vertexBuffer)
     {
         // `--wrapper->refCount; if zero { sub_10014510; free }` - the BufferManager's tracking set
@@ -1162,7 +1172,7 @@ struct UploadedParams
     int          values[12];
     float        matrices[3][16];
 };
-UploadedParams g_uploaded;
+thread_local UploadedParams g_uploaded;   // Q3: per thread (a HUD list on a context has its own effect instance, see BF2_DX_CTXEFFECT)
 
 void forgetUploadedParams()
 {
@@ -1427,14 +1437,17 @@ void QuadDrawer::flushDeferred()
 }
 
 // Device thread. The same calls per batch as flush; the vertices go to the buffer in as few locks as fit.
-void QuadDrawer::playDeferred(int slot)
+void QuadDrawer::playDeferred(int slot, bool onContext)
 {
     const DeferredFrame& frame = g_deferred[slot & 1];
     if (m_suspended || !m_enabled || frame.batches.empty())
         return;
+    void* const vertexBuffer = onContext && m_contextVertexBuffer ? m_contextVertexBuffer : m_vertexBuffer;
+    if (onContext && !m_contextVertexBuffer)
+        return;   // no private buffer (BF2_DX_CTXLISTS bit 0x400 was not set at the start): never share the owner's
 
     static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
-    profiler.begin();
+    if (!onContext) profiler.begin();   // the profiler stack is not thread safe
     forgetUploadedParams();
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
 
@@ -1445,10 +1458,10 @@ void QuadDrawer::playDeferred(int slot)
         std::size_t end = i;
         while (end < frame.batches.size() && count + frame.batches[end].count < 0x6000)
             count += frame.batches[end++].count;
-        void* const dst = ::dice::hfe::dx9rend::vertexBufferLock(m_vertexBuffer, 0, 0, 0x2000 /* D3DLOCK_DISCARD */);
+        void* const dst = ::dice::hfe::dx9rend::vertexBufferLock(vertexBuffer, 0, 0, 0x2000 /* D3DLOCK_DISCARD */);
         if (dst)
             ::memcpy(dst, &frame.vertices[first], sizeof(QuadVertex) * count);
-        ::dice::hfe::dx9rend::vertexBufferUnlock(m_vertexBuffer);
+        ::dice::hfe::dx9rend::vertexBufferUnlock(vertexBuffer);
 
         for (; i < end; ++i)
         {
@@ -1458,15 +1471,18 @@ void QuadDrawer::playDeferred(int slot)
             const unsigned int pass = uploadBatchState(m_effect, m_params, batch, batch.texture2 != 0, frame.view, frame.projection);
             ::dice::hfe::dx9rend::effectBegin(m_effect);
             ::dice::hfe::dx9rend::effectBeginPass(m_effect, pass);
-            ::dice::hfe::dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
+            ::dice::hfe::dx9rend::vertexBufferBindStream(vertexBuffer, 0);
             ::dice::hfe::dx9rend::rendererDrawPrimitive(batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
             ::dice::hfe::dx9rend::effectEnd(m_effect);
             ::dice::hfe::dx9rend::stateManagerPop();
         }
     }
     ::dice::hfe::dx9rend::effectEndTechniqueStates(m_effect, std::string("Menu"));
-    dx9rend::QueueProfiler::end();
-    m_basePos = 0;                              // the next direct flush starts with a discard
+    if (!onContext)
+    {
+        dx9rend::QueueProfiler::end();
+        m_basePos = 0;                          // the next direct flush starts with a discard
+    }
 }
 
 // [CHOSEN, not recovered] openbf2.mt.hudJob, called by the renderer.
@@ -1488,6 +1504,13 @@ void quadDrawerPlayDeferred(int slot)
 {
     if (g_QuadDrawer)
         static_cast<QuadDrawer*>(static_cast<void*>(g_QuadDrawer))->playDeferred(slot);
+}
+
+// [CHOSEN, not recovered] Q3: the same on a drawing context (own vertex buffer, no profiler, no owner members written).
+void quadDrawerPlayDeferredOnContext(int slot)
+{
+    if (g_QuadDrawer)
+        static_cast<QuadDrawer*>(static_cast<void*>(g_QuadDrawer))->playDeferred(slot, true);
 }
 
 // The seam the two Meme::Texture draw slots call - the shipped call is a direct `call sub_1008B480`

@@ -6,6 +6,7 @@
 #include "../../Core/PerfCache.h"
 #include "../../Core/Mt/MtFrame.h"   // openbf2.mt
 #include "ModRestartPolicy.h"
+#include "../../Platform/Gfx11/InputLatency.h"   // [TEMP dx inputlat]
 #if defined(_WIN32)
 #include <windows.h>
 #endif
@@ -2439,6 +2440,9 @@ bool BF2Engine::mainLoop()
         if (refresh > cap)
             cap = refresh;
         lockFPS = cap;
+    }
+    {   // [TEMP dx inputlat] BF2_DX_INPUTLAT=1: the time stamp of this frame for the renderer (Platform/Gfx11/InputLatency.h), RETIRE-WHEN the DX frame work is done
+        if (bf2inputlat::enabled() && !isDedicated()) bf2inputlat::publish();
     }
     {   // [TEMP dx fps] BF2_DX_FRAMELOG: average fps and 1% low every 600 frames, the same for every renderer. RETIRE-WHEN the DX frame rate work is done.
         static const bool log = std::getenv("BF2_DX_FRAMELOG") != nullptr;

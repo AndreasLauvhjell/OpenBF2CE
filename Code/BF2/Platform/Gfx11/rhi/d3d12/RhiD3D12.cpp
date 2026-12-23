@@ -233,8 +233,9 @@ struct D3D12Sampler : Sampler {
 };
 struct D3D12Query : Query {
     std::vector<uint32_t> slots; // one per stretch of an occlusion query, one for a timestamp
-    uint64_t fence = 0;          // 0: ended but not executed yet
-    bool ended = false, running = false;
+    std::atomic<uint64_t> fence{ 0 };   // 0: ended but not executed yet. Atomic: BF2_DX_FASTQUERY reads it from the draw thread without a lock
+    std::atomic<bool> ended{ false };
+    bool running = false;
 };
 
 struct Frame {
@@ -250,6 +251,8 @@ struct Frame {
     uint32_t viewUsed = 0;
     std::vector<std::shared_ptr<Object>> retained;
     std::vector<ComPtr<ID3D12DescriptorHeap>> retiredHeaps;
+    std::vector<uint32_t> gpuSlots; // [TEMP] BF2_DX_GPUTIME: first timestamp slot of each list of the frame
+    std::vector<uint64_t> gpuSubmitted; // [TEMP] BF2_DX_GPUTIME: QueryPerformanceCounter when each of those lists went to the queue
 };
 
 struct Allocation { ID3D12Resource* resource = nullptr; uint32_t offset = 0; uint8_t* cpu = nullptr; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; };
@@ -281,6 +284,16 @@ public:
     uint32_t parallelWorkers() const override { return parallelWorkers_; }
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
+    int queryPoll(const QueryRef& query) override;
+    uint32_t framesNotFinished() override
+    {
+        const uint64_t done = fence_->GetCompletedValue();
+        uint32_t n = 0;
+        const Frame* const current = &frames_[frameNumber_ % FramesInFlight];   // the frame being recorded is counted as queued by the caller
+        for (const Frame& f : frames_) if (&f != current && f.fence > done) ++n;
+        return n;
+    }
+    void queryWait(const QueryRef& query, uint32_t milliseconds) override;
     bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) override;
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
@@ -316,7 +329,7 @@ private:
     ID3D12DescriptorHeap* currentViewHeapShared();
     ID3D12DescriptorHeap* samplerHeapShared();
     bool updateDynamic(D3D12Buffer& b, uint32_t offset, const void* data, uint32_t size, bool discard);
-    void recordParallel(const CommandList* const* lists, size_t count);
+    void recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart);
     bool ensureRecorders(size_t count);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable(Sampler* const* samplers);
     ID3D12DescriptorHeap* currentViewHeap();
@@ -373,6 +386,17 @@ private:
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
     ComPtr<ID3D12Resource> occlusionData_, timestampData_;
+    // [TEMP] BF2_DX_GPUTIME=1: a timestamp at the start and at the end of each command list, read back when the frame is reclaimed. RETIRE-WHEN the GPU-versus-CPU question is answered.
+    ComPtr<ID3D12QueryHeap> gpuTimeHeap_;
+    ComPtr<ID3D12Resource> gpuTimeData_;
+    bool gpuTime_ = false;
+    uint32_t gpuTimeNext_ = 0;
+    uint64_t gpuPrevEnd_ = 0, gpuFrequency_ = 0;
+    double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
+    double gpuDelay_ = 0, gpuDelayMax_ = 0;   // ms from the submit of a list to the end of its GPU work (queue wait + work)
+    std::atomic<uint64_t> statBarriers_{ 0 }, statPasses_{ 0 }, statCbBytes_{ 0 }, statCopies_{ 0 }, statUploads_{ 0 }, statDraws_{ 0 };   // [TEMP] BF2_DX_GPUTIME: what the replay asks of the GPU, per frame
+    uint64_t gpuLists_ = 0, gpuReports_ = 0;
+    static constexpr uint32_t GpuTimeSlots = 512;
     uint32_t occlusionNext_ = 0, timestampNext_ = 0;
     std::vector<std::shared_ptr<Object>> running_;    // occlusion queries between begin and end
     std::vector<std::shared_ptr<Object>> unexecuted_; // ended queries waiting for the next execute
@@ -589,6 +613,14 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         error = lastError();
         return false;
     }
+    if (std::getenv("BF2_DX_GPUTIME")) {
+        D3D12_QUERY_HEAP_DESC g = { D3D12_QUERY_HEAP_TYPE_TIMESTAMP, GpuTimeSlots, 0 };
+        D3D12_RESOURCE_DESC gb = b;
+        gb.Width = GpuTimeSlots * 8;
+        gpuTime_ = check(device_->CreateQueryHeap(&g, IID_PPV_ARGS(&gpuTimeHeap_)), "CreateQueryHeap gpu time")
+            && (gpuTimeData_ = committed(D3D12_HEAP_TYPE_READBACK, gb, D3D12_RESOURCE_STATE_COPY_DEST, "gpu time readback")) != nullptr
+            && SUCCEEDED(queue_->GetTimestampFrequency(&gpuFrequency_));
+    }
     return true;
 }
 
@@ -738,6 +770,7 @@ void D3D12Device::open()
     open_ = true;
     draws_ = 0;
     heapsChanged_ = true;
+    if (gpuTime_) list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_);
     for (const auto& q : running_) beginSegment(static_cast<D3D12Query&>(*q));
 }
 
@@ -747,6 +780,13 @@ void D3D12Device::execute()
     for (const auto& q : running_) endSegment(static_cast<D3D12Query&>(*q));
     open_ = false;
     bufferStates_.clear();
+    if (gpuTime_) {
+        list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_ + 1);
+        list_->ResolveQueryData(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_, 2, gpuTimeData_.Get(), gpuTimeNext_ * 8ull);
+        frames_[frameNumber_ % FramesInFlight].gpuSlots.push_back(gpuTimeNext_);
+        { LARGE_INTEGER now; QueryPerformanceCounter(&now); frames_[frameNumber_ % FramesInFlight].gpuSubmitted.push_back(static_cast<uint64_t>(now.QuadPart)); }
+        gpuTimeNext_ = (gpuTimeNext_ + 2) % GpuTimeSlots;
+    }
     if (!check(list_->Close(), "command list Close")) return;
     ID3D12CommandList* lists[] = { list_.Get() };
     queue_->ExecuteCommandLists(1, lists);
@@ -789,6 +829,44 @@ void D3D12Device::reclaim(Frame& f)
     f.viewUsed = 0;
     f.retained.clear();
     f.retiredHeaps.clear();
+    if (gpuTime_ && !f.gpuSlots.empty()) {
+        const uint64_t* t = nullptr;
+        D3D12_RANGE all = { 0, GpuTimeSlots * 8ull };
+        if (SUCCEEDED(gpuTimeData_->Map(0, &all, reinterpret_cast<void**>(const_cast<uint64_t**>(&t))))) {
+            uint64_t gpuClock = 0, cpuClock = 0;
+            LARGE_INTEGER qpcFrequency; QueryPerformanceFrequency(&qpcFrequency);
+            const bool calibrated = SUCCEEDED(queue_->GetClockCalibration(&gpuClock, &cpuClock));
+            size_t at = 0;
+            for (uint32_t slot : f.gpuSlots) {
+                const uint64_t a = t[slot], e = t[slot + 1];
+                if (e < a) continue;
+                const double ms = 1000.0 * double(e - a) / double(gpuFrequency_);
+                if (calibrated && at < f.gpuSubmitted.size()) {
+                    const double endCpu = double(cpuClock) + double(int64_t(e) - int64_t(gpuClock)) / double(gpuFrequency_) * double(qpcFrequency.QuadPart);
+                    const double delay = 1000.0 * (endCpu - double(f.gpuSubmitted[at])) / double(qpcFrequency.QuadPart);
+                    gpuDelay_ += delay; gpuDelayMax_ = std::max(gpuDelayMax_, delay);
+                }
+                ++at;
+                gpuBusy_ += ms;
+                gpuLongest_ = std::max(gpuLongest_, ms);
+                if (gpuPrevEnd_ && a > gpuPrevEnd_) gpuGap_ += 1000.0 * double(a - gpuPrevEnd_) / double(gpuFrequency_);
+                gpuPrevEnd_ = e;
+                ++gpuLists_;
+            }
+            D3D12_RANGE none = { 0, 0 };
+            gpuTimeData_->Unmap(0, &none);
+            if (++gpuReports_ % 120 == 0) {
+                std::fprintf(stderr, "[TEMP gputime] per frame over 120: %.3f ms GPU busy in command lists, longest list %.3f ms, idle between lists %.3f ms, %.1f lists; submit to GPU done: %.3f ms average, %.3f ms longest\n",
+                             gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0, gpuLists_ ? gpuDelay_ / double(gpuLists_) : 0.0, gpuDelayMax_);
+                std::fprintf(stderr, "[TEMP gputime] asked of the GPU per frame: %.1f barriers, %.1f passes, %.1f texture uploads, %.1f copies/resolves, %.0f KB of constant buffers\n",
+                             statBarriers_.exchange(0) / 120.0, statPasses_.exchange(0) / 120.0, statUploads_.exchange(0) / 120.0, statCopies_.exchange(0) / 120.0, statCbBytes_.exchange(0) / 120.0 / 1024.0);
+                std::fflush(stderr);
+                gpuBusy_ = gpuLongest_ = gpuGap_ = gpuDelay_ = gpuDelayMax_ = 0; gpuLists_ = 0;
+            }
+        }
+        f.gpuSlots.clear();
+        f.gpuSubmitted.clear();
+    }
     const size_t frameIndex = static_cast<size_t>(&f - frames_);
     for (Recorder& r : recorders_)
         if (r.allocator[frameIndex]) check(r.allocator[frameIndex]->Reset(), "recorder allocator Reset");
@@ -1318,6 +1396,7 @@ TextureStage stageOf(const D3D12Texture& t, const Region& r)
 // True if a list uses queries (those lists are recorded one at a time, in order).
 struct QueryScan final : CommandSink {
     bool found = false;
+    uint32_t draws = 0;   // draw calls of the list (BF2_DX12_PARALLEL_MIN)
     void beginPass(const PassTargets&) override {}
     void endPass() override {}
     void viewport(const Viewport&) override {}
@@ -1331,8 +1410,8 @@ struct QueryScan final : CommandSink {
     void constants(Stage, uint32_t, const void*, uint32_t) override {}
     void texture(Stage, uint32_t, Texture*) override {}
     void sampler(Stage, uint32_t, Sampler*) override {}
-    void draw(uint32_t, uint32_t) override {}
-    void drawIndexed(uint32_t, uint32_t, int32_t) override {}
+    void draw(uint32_t, uint32_t) override { ++draws; }
+    void drawIndexed(uint32_t, uint32_t, int32_t) override { ++draws; }
     void updateBuffer(Buffer*, uint32_t, const void*, uint32_t, bool) override {}
     void updateTexture(Texture*, const Region&, const void*, uint32_t, uint32_t) override {}
     void copyTexture(Texture*, const Region&, Texture*, const Region&) override {}
@@ -1405,6 +1484,9 @@ struct PreSink final : CommandSink {
 };
 
 // Records the commands of one bf2rhi list. State is applied just before a draw.
+// [TEMP] BF2_DX_SKIPDRAWS=1 (FPS test only, no picture): the replay does all its work but the draw calls themselves. RETIRE-WHEN the GPU-versus-CPU question is answered.
+static bool skipDraws() { static const bool on = std::getenv("BF2_DX_SKIPDRAWS") != nullptr; return on; }
+
 struct Replayer final : CommandSink {
     D3D12Device& device;
     ID3D12GraphicsCommandList* c;
@@ -1447,6 +1529,7 @@ struct Replayer final : CommandSink {
     {
         if (before == after) return;
         D3D12_RESOURCE_BARRIER b = {};
+        device.statBarriers_.fetch_add(1, std::memory_order_relaxed);
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         b.Transition.pResource = resource;
         b.Transition.Subresource = subresource;
@@ -1485,6 +1568,7 @@ struct Replayer final : CommandSink {
     void beginPass(const PassTargets& p) override
     {
         endPass();
+        device.statPasses_.fetch_add(1, std::memory_order_relaxed);
         pass = p;
         inPass = true;
         {   // decided before the barriers: a read-only view exists only for a sampled, single-sample, non-cube depth texture
@@ -1713,6 +1797,7 @@ struct Replayer final : CommandSink {
                 const uint32_t need = align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
+                device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
                 std::memset(a.cpu, 0, need);
                 if (k.size) std::memcpy(a.cpu, k.data, k.size);
@@ -1802,6 +1887,7 @@ struct Replayer final : CommandSink {
                 const uint32_t need = (pad && stage == 0) ? 65536u : align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
+                device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
                 std::memset(a.cpu, 0, need);
                 if (k.size) std::memcpy(a.cpu, k.data, k.size);
@@ -1825,11 +1911,11 @@ struct Replayer final : CommandSink {
 
     void draw(uint32_t vertices, uint32_t firstVertex) override
     {
-        if (prepare()) c->DrawInstanced(vertices, 1, firstVertex, 0);
+        if (prepare() && !skipDraws()) c->DrawInstanced(vertices, 1, firstVertex, 0);
     }
     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex) override
     {
-        if (indices && prepare()) c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0);
+        if (indices && prepare() && !skipDraws()) c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0);
     }
 
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
@@ -1888,6 +1974,7 @@ struct Replayer final : CommandSink {
         from.PlacedFootprint.Footprint = { f.resource, width, height, depthSlices, pitch };
         barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_COPY_DEST, to.SubresourceIndex);
         c->CopyTextureRegion(&to, r.x, r.y, r.z, &from, nullptr);
+        device.statUploads_.fetch_add(1, std::memory_order_relaxed);
         barrier(t->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, t->rest, to.SubresourceIndex);
     }
 
@@ -1917,6 +2004,7 @@ struct Replayer final : CommandSink {
             barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
             barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
             c->ResolveSubresource(out->resource.Get(), outSub, in->resource.Get(), inSub, formatInfo(in->format).view);
+            device.statCopies_.fetch_add(1, std::memory_order_relaxed);
             barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
             barrier(out->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, out->rest, outSub);
             return;
@@ -1931,6 +2019,7 @@ struct Replayer final : CommandSink {
             a.Type = b.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             a.SubresourceIndex = outSub + plane * out->levels * (out->cube ? 6 : 1);
             b.SubresourceIndex = inSub + plane * in->levels * (in->cube ? 6 : 1);
+            device.statCopies_.fetch_add(1, std::memory_order_relaxed);
             if (!from.width) {
                 c->CopyTextureRegion(&a, 0, 0, 0, &b, nullptr);
             } else {
@@ -1970,6 +2059,7 @@ struct Replayer final : CommandSink {
         if (!q) return;
         q->fence = 0;
         q->ended = true;
+        q->played.fetch_add(1, std::memory_order_release);   // see Query::unplayed
         if (q->kind == QueryKind::Occlusion) {
             device.endSegment(*q);
             auto& running = device.running_;
@@ -2013,7 +2103,10 @@ void D3D12Device::submit(const CommandList& list)
     }
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
     frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
-    if (draws_ >= DrawsPerExecute) execute();
+    // [CHOSEN, not recovered] BF2_DX12_EXECUTE=<draws> (default DrawsPerExecute): the open list goes to the GPU once it holds that many draws. With BF2_DX_CHUNK a value of 1 sends every piece of a
+    // frame at once (one ExecuteCommandLists per piece), so the GPU starts while the draw thread still records the rest of the frame.
+    static const uint32_t executeDraws = [] { const char* e = std::getenv("BF2_DX12_EXECUTE"); return e ? static_cast<uint32_t>(std::max(1, std::atoi(e))) : static_cast<uint32_t>(DrawsPerExecute); }();
+    if (draws_ >= executeDraws) execute();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
         if (sync) {
@@ -2033,19 +2126,37 @@ void D3D12Device::submitBatch(const CommandList* const* lists, size_t count)
         for (size_t i = 0; i < count; ++i) submit(*lists[i]);
         return;
     }
+    // [CHOSEN, not recovered] BF2_DX12_PARALLEL_MIN=<n> (default 0 = every list is its own command list): a command list is only worth its recording and
+    // submit cost with enough draws. Consecutive lists are grouped until a group has n draw calls; each group is one command list (its lists replayed in order
+    // by one worker), all groups of a run go to one ExecuteCommandLists. A run that makes one group is recorded by the submit thread as before. Barriers are
+    // still only at list borders (each list ends its passes and leaves its resources at rest).
+    static const uint32_t minDraws = [] { const char* e = std::getenv("BF2_DX12_PARALLEL_MIN"); return e ? static_cast<uint32_t>(std::max(0, std::atoi(e))) : 0u; }();
     std::vector<char> queries(count);
+    std::vector<uint32_t> drawsOf(count, 0);
     for (size_t i = 0; i < count; ++i) {
         QueryScan scan;
         replay(*lists[i], scan);
         queries[i] = scan.found;
+        drawsOf[i] = scan.draws;
     }
     size_t i = 0;
     while (i < count) {
         size_t j = i;
         while (j < count && !queries[j]) ++j;
+        std::vector<size_t> groupStart;   // index of the first list of each group, relative to i
         if (j - i >= 2) {
-            recordParallel(lists + i, j - i);
+            uint32_t sum = 0;
+            for (size_t k = i; k < j; ++k) {
+                if (groupStart.empty() || sum >= minDraws) { groupStart.push_back(k - i); sum = 0; }
+                sum += drawsOf[k];
+            }
+            if (groupStart.size() >= 2 && sum < minDraws) groupStart.pop_back();   // a short last group joins the one before it
+        }
+        if (groupStart.size() >= 2) {
+            recordParallel(lists + i, j - i, groupStart);
             i = j;
+        } else if (j - i >= 2) {
+            for (; i < j; ++i) submit(*lists[i]);
         } else {
             submit(*lists[i]);
             ++i;
@@ -2057,7 +2168,7 @@ void D3D12Device::submitBatch(const CommandList* const* lists, size_t count)
 // order with one ExecuteCommandLists. Everything the lists share goes through a serial pre-pass first (buffer renames,
 // upload memory) or through the resource lock (descriptor tables, constants). A list leaves textures at rest (replay()
 // ends its passes) and buffers common (finish()), so the lists need no state hand-over.
-void D3D12Device::recordParallel(const CommandList* const* lists, size_t count)
+void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart)
 {
     if (validate_)
         for (size_t i = 0; i < count; ++i) validate(*lists[i], invalid_);
@@ -2085,7 +2196,8 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count)
             execute();
         }
     }
-    if (!ensureRecorders(count)) return;
+    const size_t groups = groupStart.size();
+    if (!ensureRecorders(groups)) return;
     const size_t slot = frameNumber_ % FramesInFlight;
     std::vector<ListPlan> plans(count);
     parallelActive_ = true;
@@ -2094,20 +2206,23 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count)
         replay(*lists[i], pre);
     }
     std::vector<uint32_t> drawCounts(count, 0);
-    pool_.run(count, [&](size_t i) {
-        Recorder& r = recorders_[i];
+    pool_.run(groups, [&](size_t g) {
+        Recorder& r = recorders_[g];
         if (!check(r.list->Reset(r.allocator[slot].Get(), nullptr), "recorder Reset")) return;
-        Replayer rep(*this, r.list.Get());
-        rep.plan = &plans[i];
-        rep.source = lists[i];
-        if (!replay(*lists[i], rep)) check(E_FAIL, "unknown command");
-        rep.finish();
-        drawCounts[i] = rep.draws;
+        const size_t first = groupStart[g], end = g + 1 < groups ? groupStart[g + 1] : count;
+        for (size_t i = first; i < end; ++i) {   // the lists of a group in order, one Replayer each (it sets the heaps and root signature again)
+            Replayer rep(*this, r.list.Get());
+            rep.plan = &plans[i];
+            rep.source = lists[i];
+            if (!replay(*lists[i], rep)) check(E_FAIL, "unknown command");
+            rep.finish();
+            drawCounts[i] = rep.draws;
+        }
         check(r.list->Close(), "recorder Close");
     });
     parallelActive_ = false;
     std::vector<ID3D12CommandList*> all;
-    for (size_t i = 0; i < count; ++i) all.push_back(recorders_[i].list.Get());
+    for (size_t g = 0; g < groups; ++g) all.push_back(recorders_[g].list.Get());
     queue_->ExecuteCommandLists(static_cast<UINT>(all.size()), all.data());
     signal();
     for (size_t i = 0; i < count; ++i) {
@@ -2124,10 +2239,33 @@ QueryRef D3D12Device::createQuery(QueryKind kind)
     return out;
 }
 
+// [CHOSEN, not recovered] BF2_DX_FASTQUERY. ID3D12Fence::GetCompletedValue may be called from any thread; the query numbers are atomics.
+int D3D12Device::queryPoll(const QueryRef& query)
+{
+    const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
+    if (!q || q->kind != QueryKind::Event) return -1;
+    if (q->unplayed()) return 0;                                 // End recorded, not played yet: the number below is the one of the round before
+    if (!q->ended.load(std::memory_order_acquire)) return -1;      // not recorded yet: the slow path decides
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number) return -1;                                      // in the open list: only queryData may send it
+    return fence_->GetCompletedValue() >= number ? 1 : 0;
+}
+
+void D3D12Device::queryWait(const QueryRef& query, uint32_t milliseconds)
+{
+    const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
+    if (!q || q->kind != QueryKind::Event) return;
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number || fence_->GetCompletedValue() >= number) return;
+    // an event of the waiting thread: device.event_ belongs to the submit thread's wait()
+    static thread_local HANDLE own = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (own && SUCCEEDED(fence_->SetEventOnCompletion(number, own))) WaitForSingleObject(own, milliseconds);
+}
+
 bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, bool)
 {
     auto q = std::static_pointer_cast<D3D12Query>(query);
-    if (!q || !q->ended) return false;
+    if (!q || !q->ended || q->unplayed()) return false;
     // a query still in the open list would never finish, so it is sent even without the flush request
     if (!q->fence) execute();
     if (!q->fence || fence_->GetCompletedValue() < q->fence) return false;

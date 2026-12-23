@@ -12,6 +12,7 @@
 #include "../../../RendDX9Abi/Frontier.h"
 
 #include "../../Core/PerfCache.h"
+#include "../../Platform/Gfx11/FastParams.h"
 
 #include <map>
 #include <string.h>
@@ -24,7 +25,9 @@ namespace hfe {
 namespace dx9rend {
 
 extern void* g_stateManager;
+void* stateManagerCurrent();                  // StateManager.cpp: the context manager of this thread, else g_stateManager
 void stateManagerConstantMirror(bool pixel, Ra::ConstantMirror& out);     // StateManager.cpp
+void* stateManagerCurrent();                                                       // StateManager.cpp: the manager of this thread (a drawing context has its own)
 
 namespace Ra {
 
@@ -34,10 +37,10 @@ const unsigned short kNoSource = 0xFFFF;
 const unsigned int   kMaxFloats = 4096;
 const unsigned int   kSharedParameter = 1;          // D3DX_PARAMETER_SHARED, missing from D3dx9Fallback.h
 
-bool s_passActive = false;
-bool s_commitNeeded = true;
+thread_local bool s_passActive = false;   // Q2: per thread, a context thread draws with its own effect pass
+thread_local bool s_commitNeeded = true;
 
-ID3DXEffectStateManager* stateManager() { return static_cast<ID3DXEffectStateManager*>(g_stateManager); }
+ID3DXEffectStateManager* stateManager() { return static_cast<ID3DXEffectStateManager*>(stateManagerCurrent()); }
 
 // Writes down what D3DX wants to set. Nothing reaches the device or the engine's state manager.
 class ProbeStateManager : public ID3DXEffectStateManager
@@ -230,7 +233,21 @@ void bindSet(RaDirectSet* out, const std::vector<RaBoundParameter>* set, ID3DXEf
             ::memset(&b.desc, 0, sizeof(b.desc));
             b.floatsNeeded = 0;
             b.lastValid = false;
+            b.fast = 0;
+            b.fastToken = 0;
             bindOne(b, probe, texture, technique);
+            if (b.kind == RaDirectBinding::Effect)   // BF2_DX_RADIRECT: only the DX11/DX12 facade answers this interface; D3DX gives E_NOINTERFACE and nothing changes
+            {
+                void* api = 0;
+                if (SUCCEEDED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) && api)
+                {
+                    effect->Release();      // the binding keeps the raw effect pointer, as it does for b.effect
+                    b.fast = static_cast<bf2fastparams::Api*>(api);
+                    b.fastToken = b.fast->bind(b.handle);
+                    if (!b.fastToken)
+                        b.fast = 0;
+                }
+            }
             ++kinds[b.kind];
             if (b.kind == RaDirectBinding::Effect)
                 slow += " " + set[part][i].name;
@@ -307,6 +324,12 @@ void writeRuns(const RaDirectBinding* b, const float* values, unsigned int count
 }
 
 bool isMatrix(const RaDirectBinding* b) { return b->desc.Class == D3DXPC_MATRIX_ROWS || b->desc.Class == D3DXPC_MATRIX_COLUMNS; }
+
+// BF2_DX_RADIRECT: the facade writes the floats of a bound parameter straight into its value store. False: use the normal setter.
+bool fastWrite(RaDirectBinding* b, const float* values, unsigned int count)
+{
+    return b && b->fast && b->fastToken && values && count && b->fast->setFloats(b->fastToken, values, count);
+}
 
 // A setter that does not fit the parameter's shape: the binding goes back to the effect for good.
 void useEffect(RaDirectBinding* b)
@@ -428,11 +451,11 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
     if (!stepCount)
         return;
 
-    static ConstantMirror s_mirror[2];
-    static void* s_owner = 0;
-    if (s_owner != g_stateManager)
+    static thread_local ConstantMirror s_mirror[2];   // openbf2.mt.drawContexts: per thread, a context thread has its own manager
+    static thread_local void* s_owner = 0;
+    if (s_owner != stateManagerCurrent())
     {
-        s_owner = g_stateManager;
+        s_owner = stateManagerCurrent();
         stateManagerConstantMirror(false, s_mirror[0]);
         stateManagerConstantMirror(true, s_mirror[1]);
     }
@@ -587,6 +610,8 @@ int raSetVector(void* effect, void* handle, const float* value)
     RaDirectBinding* const b = effect ? 0 : binding(handle);
     if (b && writeValues(b, !b->desc.Elements && b->desc.Class == D3DXPC_VECTOR, value, 4u))
         return 0;
+    if (b && !b->desc.Elements && b->desc.Class == D3DXPC_VECTOR && fastWrite(b, value, b->desc.Columns))
+        return 0;
     return target(effect, b)->SetVector(targetHandle(handle, b), reinterpret_cast<const D3DXVECTOR4*>(value));
 }
 
@@ -595,6 +620,8 @@ int raSetFloats(void* effect, void* handle, const float* values, unsigned int co
     RaDirectBinding* const b = effect ? 0 : binding(handle);
     if (b && writeValues(b, !b->desc.Elements && !isMatrix(b) && b->floatsNeeded <= count, values, count))
         return 0;
+    if (b && !b->desc.Elements && !isMatrix(b) && fastWrite(b, values, count))
+        return 0;
     return target(effect, b)->SetFloatArray(targetHandle(handle, b), values, count);
 }
 
@@ -602,6 +629,8 @@ int raSetFloat(void* effect, void* handle, float value)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
     if (b && writeValues(b, b->desc.Class == D3DXPC_SCALAR && !b->desc.Elements, &value, 1u))
+        return 0;
+    if (b && b->desc.Class == D3DXPC_SCALAR && !b->desc.Elements && fastWrite(b, &value, 1u))
         return 0;
     return target(effect, b)->SetFloat(targetHandle(handle, b), value);
 }
@@ -693,6 +722,8 @@ int raSetVectorArray(void* effect, void* handle, const float* vectors, unsigned 
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
     if (b && (!count || writeValues(b, b->desc.Class == D3DXPC_VECTOR && b->desc.Elements != 0, vectors, 4u * count)))
+        return 0;
+    if (b && count && b->desc.Class == D3DXPC_VECTOR && b->desc.Elements && b->desc.Columns == 4 && fastWrite(b, vectors, 4u * count))
         return 0;
     return target(effect, b)->SetVectorArray(targetHandle(handle, b), reinterpret_cast<const D3DXVECTOR4*>(vectors), count);
 }

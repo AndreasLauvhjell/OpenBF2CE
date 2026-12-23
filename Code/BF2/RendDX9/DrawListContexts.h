@@ -1,0 +1,28 @@
+// [CHOSEN, not recovered] openbf2.mt.drawContexts: plays a recorded DrawList on a worker thread into a drawing context of the DX11/DX12 layer
+// (Platform/Gfx11). Off (value 0), on D3D9, or when the layer refuses the context: exactly DrawList::play() on the calling thread, as before.
+#ifndef BF2_RENDDX9_DRAWLISTCONTEXTS_H
+#define BF2_RENDDX9_DRAWLISTCONTEXTS_H
+
+#include "DrawList.h"
+#include "DrawThreadState.h"
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+
+/// `world`: a list of the world pass (terrain), played in the middle of the draw thread's own recording: needs openbf2.mt.drawContexts 2, starts from a copy of the
+/// shader constants as they are when it is called, and the layer sends what the draw thread recorded so far first.
+/// Draw thread. `slot` is the order of the play sites (shadows 0): the layer joins the recordings in slot order, ahead of what the owner records later.
+/// `level`: the openbf2.mt.drawContexts value a world list needs (2: terrain lists; 3: ordered contexts, the other world lists: they reserve their place in the owner's queue and do not make the next seal wait).
+void playList(const DrawList& list, unsigned slot, bool world = false, unsigned level = 2);
+/// Draw thread: waits until every list given to playList has been recorded and hands the recordings to the layer. Needed before the list memory is
+/// reused and before the draw phase that says "poses are no longer read". Does nothing when no list is on a worker.
+void playListsJoin();
+/// Draw thread: waits until the worker of `slot` has finished the list it was given (the list memory of that slot may be reused afterwards).
+void playListWait(unsigned slot);
+
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif

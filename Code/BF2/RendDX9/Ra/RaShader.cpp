@@ -28,6 +28,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../Core/Mt/MtSwitches.h"
+#if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
+#endif
+namespace {
+// openbf2.mt.drawContexts: the device a draw goes to; the context of this thread when a list plays on a worker.
+inline IDirect3DDevice9* shaderDevice(IDirect3DDevice9* device)
+{
+#if defined(BF2_GFX_DX11)
+    return ::bf2gfx11::contextDevice(device);
+#else
+    return device;
+#endif
+}
+}
 
 namespace dice {
 namespace hfe {
@@ -1319,7 +1333,7 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
     std::vector<unsigned char>& planes = entry->lighting.tail0FC;
     const unsigned int planeCount = static_cast<unsigned int>(planes.size()) / 16;
     for (unsigned int index = 0; index < planeCount; ++index)
-        m_device->SetClipPlane(index, reinterpret_cast<const float*>(&planes[16 * index]));   // device +0xDC
+        shaderDevice(m_device)->SetClipPlane(index, reinterpret_cast<const float*>(&planes[16 * index]));   // device +0xDC
 
     if (g_raReleaseClipPlanesAfterUse)                            // dword_1023F3D4, never set
         std::vector<unsigned char>().swap(planes);
@@ -1402,7 +1416,7 @@ void RaShader::draw(RenderQueueEntry* entry)
     const int baseVertex  = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
     const int type        = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
     {
-    m_device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
+    shaderDevice(m_device)->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                    static_cast<UINT>(minIndex), static_cast<UINT>(numVertices),
                                    static_cast<UINT>(startIndex),
                                    static_cast<UINT>(primitiveCount));   // device +0x148

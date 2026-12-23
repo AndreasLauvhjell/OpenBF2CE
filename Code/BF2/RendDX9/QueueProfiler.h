@@ -62,5 +62,18 @@ extern QueueProfiler* g_currentQueueProfiler;
 extern QueueProfiler* g_defaultQueueProfiler;
 extern QueueProfiler* g_totalQueueProfiler;
 
+// [TEMP] BF2_STAGETIMES=1 (RenderQueues.cpp): draw thread stage timers, the same for every renderer. Scopes for Renderer::drawStage and Renderer::presentTail.
+void stageTimeEnter(const void* key, const char* name);
+void stageTimeLeave();
+void stageMark(const char* name);   // [TEMP] BF2_STAGETIMES: the drawStage section that starts here (null: closes the open one)
+void stageFrameEnter();
+void stageFrameLeave();
+void stageFenceNote(long long ticks, unsigned polls);
+long long stageFenceNow();
+void stageTailEnter();
+void stageTailLeave();
+struct StageFrameScope { StageFrameScope() { stageFrameEnter(); } ~StageFrameScope() { stageFrameLeave(); } };
+struct StageTailScope { StageTailScope() { stageTailEnter(); } ~StageTailScope() { stageTailLeave(); } };
+
 }}}
 #endif

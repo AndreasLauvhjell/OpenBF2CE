@@ -18,6 +18,7 @@ Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device c
 | `BF2_DX12_PARALLEL` | 0-n | off | DX12 only: record command lists in parallel. |
 | `BF2_DX_CHUNK` | number | 0 | Hand over a list every n draws instead of once per frame (needs DEFER). |
 | `BF2_DX_FLATPASS` | set | off | Experimental: flatten effect passes. |
+| `BF2_DX_PASSPLAN` | set | off | Experimental, not yet built or run: compiled effect pass plan (per pass flat state list and direct constant copy). `BF2_DX_PLANCHECK` compares it with the old path. |
 | `BF2_DX_OLDLOCK` | set | off | Use the old recursive mutex for the device lock. |
 | `BF2_DX_NOFOGCLAMP` | set | off | Do not clamp the vertex fog factor to 0..1 (Direct3D 9 clamps it). For tests. |
 | `BF2_DX_NOCOLORCLAMP` | set | off | Do not clamp vertex colours (see source). For tests. |

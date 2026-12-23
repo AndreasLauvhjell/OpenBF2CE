@@ -12,6 +12,9 @@
 //  - Only Device::submit and Device::present touch the immediate context. One thread calls them.
 //  - Creating resources and state objects is allowed from any thread.
 #pragma once
+#include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -145,7 +148,25 @@ struct Pipeline : Object {
     ShaderBindings vertexBindings, pixelBindings;
 };
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
-struct Query : Object { QueryKind kind = QueryKind::Event; };
+// [CHOSEN, not recovered] issued/played: an Event query is reused (the engine's fence ring). Its End is only played on the submit thread, later than the draw thread records it,
+// and until then the backend still holds the answer of the round before ("done"). issued is raised when End is recorded (CommandList::endQuery), played when the backend
+// plays it; unplayed() is true in between, and every answer is "not done" then. A recorded End that is never played (a list dropped by a reset) stops counting after 2 s.
+struct Query : Object {
+    QueryKind kind = QueryKind::Event;
+    std::atomic<uint32_t> issued{ 0 };
+    mutable std::atomic<uint32_t> played{ 0 };   // mutable: unplayed() heals it when the 2 s safety fires
+    std::atomic<long long> issuedAt{ 0 };   // steady clock, nanoseconds
+    static long long now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+    bool unplayed() const
+    {
+        if (issued.load(std::memory_order_acquire) == played.load(std::memory_order_acquire)) return false;
+        if (now() - issuedAt.load(std::memory_order_relaxed) < 2000000000LL) return true;
+        // the safety: an End that was recorded and never played. One line each time it fires; it must be 0 in a good run.
+        played.store(issued.load(std::memory_order_acquire), std::memory_order_release);
+        std::fprintf(stderr, "[TEMP query] an End was recorded and not played for 2 s: the query is released (safety fired)\n");
+        return false;
+    }
+};
 using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
@@ -276,6 +297,13 @@ public:
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.
     virtual bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) = 0;
+    // [CHOSEN, not recovered] BF2_DX_FASTQUERY. Lock-free answer for an Event query that the backend can give from an atomic number alone:
+    // 1 = done, 0 = not done yet, -1 = this call cannot tell (use queryData). Callable from any thread.
+    virtual int queryPoll(const QueryRef& query) { (void)query; return -1; }
+    // [TEMP] BF2_DX_INPUTLAT: frames the GPU has been given and not finished (0 = this backend cannot tell). Callable from the draw thread.
+    virtual uint32_t framesNotFinished() { return 0; }
+    // Blocks up to `milliseconds` until the Event query is done (an OS wait, no spinning). Callable from any thread; returns at once where unsupported.
+    virtual void queryWait(const QueryRef& query, uint32_t milliseconds) { (void)query; (void)milliseconds; }
     // Waits for the GPU. `out` receives tightly packed rows.
     virtual bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) = 0;
     virtual bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) = 0;

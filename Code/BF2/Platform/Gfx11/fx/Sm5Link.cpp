@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 
 namespace bf2gfx11 {
 namespace {
@@ -269,6 +270,38 @@ std::string postWrapper(const PostProcess& post, const std::vector<Varying>& var
         out += "    " + color + ".xyz = lerp(bf2_fogColor.xyz, " + color + ".xyz, " + factor + ");\n";
     }
     return out + "    return r;\n}\n";
+}
+
+bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, bool& dynamic, std::string& error)
+{
+    rows.clear();
+    dynamic = false;
+    Microsoft::WRL::ComPtr<ID3DBlob> text;
+    if (FAILED(D3DDisassemble(code.data(), code.size(), 0, nullptr, text.GetAddressOf())) || !text) {
+        error = "rows: disassembly failed";
+        return false;
+    }
+    const char* p = static_cast<const char*>(text->GetBufferPointer());
+    const char* const end = p + text->GetBufferSize();
+    while (p < end && *p) {
+        const char* line = p;
+        while (p < end && *p && *p != '\n') ++p;
+        const char* lineEnd = p;
+        if (p < end && *p == '\n') ++p;
+        while (line < lineEnd && (*line == ' ' || *line == '	')) ++line;
+        if (lineEnd - line >= 4 && std::strncmp(line, "dcl_", 4) == 0) continue;   // dcl_constantbuffer cb0[12]: the size, not a read
+        for (const char* q = line; q + 4 <= lineEnd; ++q) {
+            if (std::strncmp(q, "cb0[", 4) != 0 || (q > line && (std::isalnum(static_cast<unsigned char>(q[-1])) || q[-1] == '_'))) continue;
+            const char* d = q + 4;
+            uint32_t row = 0;
+            bool digits = false;
+            while (d < lineEnd && *d >= '0' && *d <= '9') { row = row * 10 + static_cast<uint32_t>(*d - '0'); ++d; digits = true; }
+            if (!digits || d >= lineEnd || *d != ']') { dynamic = true; continue; }
+            if (row / 32 >= rows.size()) rows.resize(row / 32 + 1, 0);
+            rows[row / 32] |= 1u << (row % 32);
+        }
+    }
+    return true;
 }
 
 } // namespace bf2gfx11

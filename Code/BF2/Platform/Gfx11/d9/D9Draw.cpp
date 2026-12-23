@@ -1,9 +1,17 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
 #include "../PimpedJitter.h"
+#include "../InputLatency.h"   // bf2inputlat::qpcNow (chunk timing)
+#include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <unordered_set>
+#include <mutex>
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -155,10 +163,10 @@ VertexShader* Device::createVertex(const bf2fx::Bytes& code)
     D9_DEVICE_LOCK();
     VertexShader* v = new VertexShader;
     v->code = code;
-    v->shader = gpu_->createShader(bf2rhi::Stage::Vertex, code.data(), code.size());
+    v->shader = gpuRef_->createShader(bf2rhi::Stage::Vertex, code.data(), code.size());
     std::string error;
     if (!v->shader || !bf2gfx11::vertexOutputs(code, v->outputs, error)) {
-        log("vertex shader: %s %s", gpu_->lastError().c_str(), error.c_str());
+        log("vertex shader: %s %s", gpuRef_->lastError().c_str(), error.c_str());
         v->Release();
         return nullptr;
     }
@@ -280,7 +288,7 @@ HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDire
     D9_DEVICE_LOCK();
     if (!elements || !out) return D3DERR_INVALIDCALL;
     VertexDeclaration* d = new VertexDeclaration;
-    d->device = this;
+    d->device = home();
     for (; elements->Stream != 0xFF; ++elements) d->elements.push_back(*elements);
     if (std::getenv("BF2_DX_DECLLOG")) { // [TEMP]
         std::string text;
@@ -317,7 +325,7 @@ VertexDeclaration* Device::declarationForFvf(DWORD fvf)
     auto& d = fvfDeclarations_[std::to_string(fvf)];
     if (!d) {
         d.reset(new VertexDeclaration);
-        d->device = this;
+        d->device = home();
         d->elements = fvfElements(fvf);
     }
     return d.get();
@@ -344,7 +352,7 @@ bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uin
         if (!scratch_[i] || size > scratchSize_[i]) {
             uint32_t want = i ? 1u << 20 : 4u << 20;
             while (want < size) want *= 2;
-            scratch_[i] = gpu_->createBuffer(kind, want, true, nullptr);
+            scratch_[i] = gpuRef_->createBuffer(kind, want, true, nullptr);
             scratchSize_[i] = want;
         }
         at = 0;
@@ -417,7 +425,7 @@ bf2rhi::SamplerRef Device::samplerBuild(const DWORD (&s)[14], SamplerSlot* slotC
     d.border[1] = ((c >> 8) & 255) / 255.0f;
     d.border[2] = (c & 255) / 255.0f;
     d.border[3] = (c >> 24) / 255.0f;
-    out = gpu_->createSampler(d);
+    out = gpuRef_->createSampler(d);
     if (slotCache && out) { std::memcpy(slotCache->key, s, sizeof s); slotCache->ref = out; slotCache->valid = true; }
     return out;
 }
@@ -462,11 +470,58 @@ PerfStats& perfStats()
     return stats;
 }
 
+bool Device::chunkDue()
+{
+    if (!chunkDraws_) return false;
+    if (chunkCount_ == 0 && chunkTicks_) chunkOpened_ = bf2inputlat::qpcNow();
+    ++chunkCount_;
+    bool due = chunkCount_ >= (firstPiece_ ? chunkFirst_ : chunkDraws_);
+    if (!due && chunkTicks_ && chunkCount_ >= 8 && bf2inputlat::qpcNow() - chunkOpened_ >= chunkTicks_) due = true;
+    return due && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed);
+}
+
 unsigned long long perfNow()
 {
-    // BF2_DX_NOPERF=1: no clock reads (about 20-30 per draw); every perf time then reads 0, counts stay.
-    static const bool off = std::getenv("BF2_DX_NOPERF") != nullptr;
+    // [CHOSEN, not recovered] 2026-12-23: the counters are OFF by default (about 11 000 clock reads per frame cost 0.4 ms on the draw thread, 20 % of it). BF2_DX_PERF=1 turns the
+    // perf lines on; every perf time reads 0 otherwise, the counts stay. BF2_DX_NOPERF=1 still forces them off. Every DX11/DX12 FPS number before this change carries that cost, D3D9 does not.
+    static const bool off = std::getenv("BF2_DX_PERF") == nullptr || std::getenv("BF2_DX_NOPERF") != nullptr;
     if (off) return 0;
+#if defined(_M_X64)
+    // [CHOSEN, not recovered] The sampler of 2026-12-23 put 70 % of the draw thread's ntdll time (about 20 % of the thread) into RtlQueryPerformanceCounter: this
+    // function is called 20-30 times per draw. With an invariant TSC the time stamp counter is read instead (a few ns) and scaled to the units of
+    // QueryPerformanceFrequency, so every caller keeps its numbers. BF2_DX_QPC=1 = the old clock (also used when the CPU has no invariant TSC).
+    struct TscClock {
+        bool usable = false;
+        unsigned long long scale = 0;   // QPC ticks per TSC tick, 32.32 fixed point
+        TscClock()
+        {
+            int info[4] = {};
+            __cpuid(info, 0x80000000);
+            if (static_cast<unsigned>(info[0]) < 0x80000007u) return;
+            __cpuid(info, 0x80000007);
+            if (!(info[3] & (1 << 8))) return;                    // invariant TSC
+            if (std::getenv("BF2_DX_QPC") != nullptr) return;
+            LARGE_INTEGER hz, q0, q1;
+            QueryPerformanceFrequency(&hz);
+            QueryPerformanceCounter(&q0);
+            const unsigned long long t0 = __rdtsc();
+            do { QueryPerformanceCounter(&q1); } while (q1.QuadPart - q0.QuadPart < hz.QuadPart / 100);   // 10 ms, once
+            const unsigned long long t1 = __rdtsc();
+            const unsigned long long dq = static_cast<unsigned long long>(q1.QuadPart - q0.QuadPart), dt = t1 - t0;
+            if (!dt) return;
+            unsigned long long hi, lo = _umul128(dq, 1ull << 32, &hi);   // dq << 32 (hi = 0 for a 10 ms span)
+            (void)hi;
+            scale = lo / dt;
+            usable = scale != 0;
+        }
+    };
+    static const TscClock clock;
+    if (clock.usable) {
+        unsigned long long high;
+        const unsigned long long low = _umul128(__rdtsc(), clock.scale, &high);
+        return (high << 32) | (low >> 32);
+    }
+#endif
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     return static_cast<unsigned long long>(t.QuadPart);
@@ -503,8 +558,20 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
         log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
         return nullptr;
     }
-    out.shader = gpu_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
+    out.shader = gpuRef_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
     describePixel(code, out);
+    {   // [TEMP] BF2_DX_ROWMASK=1: which cb0 rows each linked pixel shader reads (input of the draw merge key); one line per link, RETIRE-WHEN the merge code uses it
+        static const bool rowMask = std::getenv("BF2_DX_ROWMASK") != nullptr;
+        if (rowMask) {
+            std::string rowError;
+            if (bf2gfx11::usedConstantRows(code, out.usedRows, out.rowsDynamic, rowError)) {
+                uint32_t used = 0;
+                for (const uint32_t w : out.usedRows) for (uint32_t b = 0; b < 32; ++b) used += (w >> b) & 1u;
+                log("[TEMP rows] %s: cb0 %u rows (%u bytes), read %u%s", pixel.source->job.function.c_str(), out.constantSize / 16, out.constantSize, used, out.rowsDynamic ? ", dynamic index: all" : "");
+            } else log("[TEMP rows] %s: %s", pixel.source->job.function.c_str(), rowError.c_str());
+        }
+    }
+    if (out.constantSize > pixel.linkedConstantMax.load(std::memory_order_relaxed)) pixel.linkedConstantMax.store(out.constantSize, std::memory_order_relaxed);
     if (!out.shader) return nullptr;
     pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
     return &out;
@@ -709,7 +776,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (!linked) { ++perf.dropLink; return false; }
 
     // targets
-    if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty()) enqueue(false, 0);   // see chunkDraws_
+    if (chunkDue()) enqueue(false, 0);   // see chunkDraws_
     const bf2rhi::PassDesc pass = drawPass();
     const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);
@@ -795,7 +862,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         d.elements.push_back(out);
     }
     if (!plan && !noPlan) {
-        if (elementPlans_.size() > 4096) elementPlans_.clear();   // shaders and declarations come and go; plans are cheap to rebuild
+        if (elementPlans_.size() > 4096) { elementPlans_.clear(); lastPlan_ = nullptr; }   // shaders and declarations come and go; plans are cheap to rebuild
         ElementPlan& made = elementPlans_[planKey];
         made.elements = d.elements;
         made.missing = missing;
@@ -872,10 +939,10 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     const unsigned long long pipelineStart = perfNow();
     static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
     if (noPipeCache) pipelines_.clear();
-    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpu_, d);
+    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpuRef_, d);
     perf.pipeline += perfNow() - pipelineStart;
     if (!pipeline) {
-        log("pipeline: %s", gpu_->lastError().c_str());
+        log("pipeline: %s", gpuRef_->lastError().c_str());
         ++perf.dropPipeline;
         return false;
     }
@@ -903,8 +970,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     // vertex constants
     if (vs->constantSize) {
-        if (vs->effectConstants) {
-            emitConstants(bf2rhi::Stage::Vertex, 0, vs->constants.data(), static_cast<uint32_t>(vs->constants.size()));
+        if (const std::vector<uint8_t>* block = effectBlock(vs, vs->effectConstants, vs->constants)) {
+            emitConstants(bf2rhi::Stage::Vertex, 0, block->data(), static_cast<uint32_t>(block->size()));
         } else {
             emitConstants(bf2rhi::Stage::Vertex, 0, state.vertexF,
                                std::min<uint32_t>(vs->constantSize, sizeof state.vertexF));
@@ -914,8 +981,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (linked->constantSize) {
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, state.pixelF, 8 * 16);
-        } else if (ps->effectConstants) {
-            emitConstants(bf2rhi::Stage::Pixel, 0, ps->constants.data(), static_cast<uint32_t>(ps->constants.size()));
+        } else if (const std::vector<uint8_t>* block = effectBlock(ps, ps->effectConstants, ps->constants)) {
+            emitConstants(bf2rhi::Stage::Pixel, 0, block->data(), static_cast<uint32_t>(block->size()));
         } else {
             emitConstants(bf2rhi::Stage::Pixel, 0, state.pixelF,
                                std::min<uint32_t>(linked->constantSize, sizeof state.pixelF));
@@ -1062,8 +1129,9 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
     planKey.append(reinterpret_cast<const char*>(&declaration.serial), sizeof declaration.serial);
     planKey.append(reinterpret_cast<const char*>(state.streamStride), sizeof state.streamStride);
     if (!noPlan) {
+        if (lastPlan_ && lastPlanKey_ == planKey) return *lastPlan_;   // consecutive draws mostly share vertex shader, declaration and strides: one compare, no hash
         auto found = elementPlans_.find(planKey);
-        if (found != elementPlans_.end()) return found->second;
+        if (found != elementPlans_.end()) { lastPlanKey_ = planKey; lastPlan_ = &found->second; return found->second; }
     }
     ElementPlan made;
     made.elements.reserve(vs.inputs.size());
@@ -1121,13 +1189,23 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
         scratchPlan_ = std::move(made);
         return scratchPlan_;
     }
-    if (elementPlans_.size() > 4096) elementPlans_.clear();
+    if (elementPlans_.size() > 4096) { elementPlans_.clear(); lastPlan_ = nullptr; }
     ElementPlan& stored = elementPlans_[planKey];
     stored = std::move(made);
     return stored;
 }
 
 // Draw thread: copies what the translation of this draw reads and records where in the list it goes. Returns false when nothing was recorded.
+// BF2_DX_FRAMEMEM: points the packet at a facade block (this job's epoch), or copies a still readable older block into the job arena; false = stale, the caller falls back to the vector.
+bool Device::frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size)
+{
+    if (b.epoch == frameEpoch_) { ptr = b.data; size = b.size; return true; }
+    if (b.epoch + 3 >= frameEpoch_) { uint8_t* const c = frameAlloc(b.size); std::memcpy(c, b.data, b.size); ptr = c; size = b.size; return true; }
+    static uint64_t expired = 0;   // must stay 0 in a good run: any other number means a wrong picture
+    if (++expired == 1 || expired % 1000 == 0) std::fprintf(stderr, "[DX frame memory] EXPIRED constant block #%llu (epoch %llu, now %llu): zero block used\n", (unsigned long long)expired, (unsigned long long)b.epoch, (unsigned long long)frameEpoch_);
+    uint8_t* const z = frameAlloc(b.size); std::memset(z, 0, b.size); ptr = z; size = b.size; return true;
+}
+
 bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post)
 {
     const ElementPlan& plan = planFor(*vs, *declaration);
@@ -1135,7 +1213,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         converted_[s] = plan.converted[s];
         convertedStride_[s] = state.streamStride[s] + plan.extra[s];
     }
-    if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty()) enqueue(false, 0);   // see chunkDraws_
+    if (chunkDue()) enqueue(false, 0);   // see chunkDraws_
     if (packetCount_ == packets_.size()) packets_.emplace_back();
     DrawPacket& k = packets_[packetCount_];
     for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; }
@@ -1149,14 +1227,30 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     k.type = type;
     k.post = post;
     k.missing = plan.missing;
-    k.elements.assign(plan.elements.begin(), plan.elements.end());
+    // [CHOSEN, not recovered] BF2_DX_CAPFAST=1|2 (off by default; 2 = also checks every skipped copy): a recycled packet that already holds the same plan's element list, the same textures
+    // keeps them: draw N of a frame usually repeats draw N of the frame before. Each skip saves a vector copy or a pair of atomic reference-count operations.
+    static const int capFast = [] { const char* e = std::getenv("BF2_DX_CAPFAST"); return e ? std::atoi(e) : 0; }();
+    if (capFast && k.elementsFrom == plan.serial) {
+        if (capFast == 2 && (k.elements.size() != plan.elements.size() || (!plan.elements.empty() && std::memcmp(k.elements.data(), plan.elements.data(), plan.elements.size() * sizeof plan.elements[0])))) {
+            std::fprintf(stderr, "[CAPFAST check] the element list of a recycled packet differs from plan %llu\n", static_cast<unsigned long long>(plan.serial));
+            k.elements.assign(plan.elements.begin(), plan.elements.end());
+        }
+    } else {
+        k.elements.assign(plan.elements.begin(), plan.elements.end());
+        k.elementsFrom = plan.serial;
+    }
     std::memcpy(k.render, state.render, sizeof k.render);
     std::memcpy(k.sampler, state.sampler, sizeof k.sampler);
     k.viewport = state.viewport;
     k.scissor = state.scissor;
     for (uint32_t s = 0; s < kStages; ++s) {
         BaseTexture* t = fromInterface(state.textures[s]);
-        if (t && t->image->texture) k.texture[s] = t->image->texture;
+        const bf2rhi::TextureRef* const want = (t && t->image->texture) ? &t->image->texture : nullptr;
+        if (capFast) {
+            if (want ? k.texture[s].get() != want->get() : k.texture[s] != nullptr) {
+                if (want) k.texture[s] = *want; else k.texture[s].reset();
+            }
+        } else if (want) k.texture[s] = *want;
         else k.texture[s].reset();
     }
     for (uint32_t i = 0; i < 4; ++i) k.vertexStageBound[i] = state.textures[kVertexStage0 + i] != nullptr;
@@ -1164,20 +1258,41 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     for (uint32_t i = 0; i < 4; ++i)
         if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) k.x8Mask |= static_cast<uint8_t>(1u << i);
     k.vertexData.clear();
-    if (vs->constantSize) {
-        if (vs->effectConstants) {
-            k.vertexData.assign(vs->constants.begin(), vs->constants.end());
+    k.vertexBlock = nullptr; k.vertexBlockSize = 0; k.pixelBlock = nullptr; k.pixelBlockSize = 0;
+    // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: a block the facade packed into the job arena is referenced, not copied (older readable block: one copy into this job's arena).
+    // A context takes the block of its own slot (the shader object's block belongs to the owner thread); it lives in this context's arena, so it cannot be too old.
+    auto contextBlock = [this](const void* shader, const uint8_t*& ptr, uint32_t& size) {
+        const ContextConstants* const slot = frameMem_ ? constantSlotIfAny(shader) : nullptr;
+        if (!slot || !slot->held || !slot->fsize) return false;
+        ptr = slot->fdata; size = slot->fsize; return true;
+    };
+    const bool vsFrame = owner_ ? contextBlock(vs, k.vertexBlock, k.vertexBlockSize)
+                                : frameMem_ && vs->effectConstants && vs->frameBlock.size && frameTakeBlock(vs->frameBlock, k.vertexBlock, k.vertexBlockSize);
+    const bool psFrame = owner_ ? contextBlock(ps, k.pixelBlock, k.pixelBlockSize)
+                                : frameMem_ && ps->effectConstants && ps->frameBlock.size && frameTakeBlock(ps->frameBlock, k.pixelBlock, k.pixelBlockSize);
+    const std::vector<uint8_t>* const vsBlock = vsFrame ? nullptr : effectBlock(vs, vs->effectConstants, vs->constants);
+    const std::vector<uint8_t>* const psBlock = psFrame ? nullptr : effectBlock(ps, ps->effectConstants, ps->constants);
+    if (vs->constantSize && !vsFrame) {
+        if (vsBlock) {
+            k.vertexData.assign(vsBlock->begin(), vsBlock->end());
         } else {
             const uint8_t* regs = reinterpret_cast<const uint8_t*>(state.vertexF);
             k.vertexData.assign(regs, regs + std::min<size_t>(vs->constantSize, sizeof state.vertexF));
         }
     }
-    k.pixelEffectBlock = ps->effectConstants;
+    k.pixelEffectBlock = psBlock != nullptr || psFrame;
     k.pixelEffect.clear();
-    if (ps->effectConstants) k.pixelEffect.assign(ps->constants.begin(), ps->constants.end());
+    if (psBlock) k.pixelEffect.assign(psBlock->begin(), psBlock->end());
     {
         const uint8_t* regs = reinterpret_cast<const uint8_t*>(state.pixelF);
-        k.pixelRegisters.assign(regs, regs + (ps->effectConstants ? size_t(8 * 16) : sizeof state.pixelF));
+        size_t bytes = (psBlock || (capFast && psFrame)) ? size_t(8 * 16) : sizeof state.pixelF;   // BF2_DX_CAPFAST: a frame-memory block is an effect block too, 8 registers are what the linked shader reads from the device
+        static const bool fullRegisters = std::getenv("BF2_DX_FULLREGS") != nullptr;   // old path: always the whole register file
+        if (!psBlock && !(capFast && psFrame) && !fullRegisters) {
+            // [CHOSEN, not recovered] Only the registers the linked shader's constant buffer holds (0 until the first link: then the whole file).
+            const size_t known = ps->linkedConstantMax.load(std::memory_order_relaxed);
+            if (known) bytes = std::min(bytes, std::max<size_t>(8 * 16, (known + 15) & ~size_t(15)));
+        }
+        k.pixelRegisters.assign(regs, regs + bytes);
     }
     pending_ = &k;   // finishDraw queues it once the draw call has bound its buffers
     return true;
@@ -1337,10 +1452,10 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     bf2rhi::PipelineRef pipeline;
     {
         std::lock_guard<std::mutex> lock(pipelineMutex_);
-        pipeline = pipelines_.get(*gpu_, d);
+        pipeline = pipelines_.get(*gpuRef_, d);
     }
     if (!pipeline) {
-        log("pipeline: %s", gpu_->lastError().c_str());
+        log("pipeline: %s", gpuRef_->lastError().c_str());
         return false;
     }
     emitPipeline(pipeline);
@@ -1362,12 +1477,16 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     emitViewport(viewport);
     if (d.raster.scissor) emitScissor({ k.scissor.left, k.scissor.top, k.scissor.right, k.scissor.bottom });
 
-    if (vs->constantSize) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexData.data(), static_cast<uint32_t>(k.vertexData.size()));
+    if (vs->constantSize) {
+        if (k.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexBlock, k.vertexBlockSize);
+        else emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexData.data(), static_cast<uint32_t>(k.vertexData.size()));
+    }
     if (linked->constantSize) {
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelRegisters.data(), 8 * 16);
         } else if (k.pixelEffectBlock) {
-            emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelEffect.data(), static_cast<uint32_t>(k.pixelEffect.size()));
+            if (k.pixelBlock) emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelBlock, k.pixelBlockSize);
+            else emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelEffect.data(), static_cast<uint32_t>(k.pixelEffect.size()));
         } else {
             emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelRegisters.data(),
                           static_cast<uint32_t>(std::min<size_t>(linked->constantSize, k.pixelRegisters.size())));
@@ -1449,7 +1568,7 @@ bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, b
     for (size_t w = 1; w < workers; ++w) futures.push_back(std::async(std::launch::async, [&work, w] { work(w); }));
     work(0);
     for (auto& f : futures) f.get();
-    xActive_.store(false, std::memory_order_release);
+    xActive_.store(xAlways_, std::memory_order_release);
     for (Range& r : ranges) job.parts.push_back(std::move(r.list));
     std::unique_ptr<bf2rhi::CommandList> next(new bf2rhi::CommandList());
     next->copyObjects(*out);
@@ -1462,16 +1581,29 @@ bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, b
 }
 
 // Submit thread: builds job.expanded from the draw thread's list and the deferred items (see DeferredItem).
-void Device::expand(Job& job)
+void Device::expandStandalone(Job& job)
 {
+    Emitted emitted = Emitted();   // every flag false; expand() resets it again at the start
+    bf2rhi::PassDesc pass;
+    TranslateScope scope{ &emitted, &pass, &job.expanded };
+    TranslateScope* const previous = scope_;
+    scope_ = &scope;
+    try { expand(job, true); } catch (...) { scope_ = previous; throw; }
+    scope_ = previous;
+    job.expandedDone = true;
+}
+
+void Device::expand(Job& job, bool standalone)
+{
+    if (job.expandedDone) return;   // translated on the recording thread (Q9)
     bf2rhi::CommandList* out = &job.expanded;
     out->reset();
     job.parts.clear();
     out->takeObjects(job.list);   // the object indices inside the copied bytes stay valid
     const std::vector<uint8_t>& bytes = job.list.data();
-    emitList_ = out;
+    setEmitList(out);
     resetEmitted();
-    xlPass_ = bf2rhi::PassDesc();
+    xp() = bf2rhi::PassDesc();
     size_t at = 0;
     auto copyTo = [&](size_t end) {
         if (end > bytes.size()) end = bytes.size();
@@ -1484,8 +1616,8 @@ void Device::expand(Job& job)
         out->setInPass(item.passOpenBefore);
         switch (item.kind) {
         case DeferredItem::Pass:
-            xlPass_ = job.passes[item.index];
-            out->beginPass(xlPass_);
+            xp() = job.passes[item.index];
+            out->beginPass(xp());
             resetEmittedTextures();   // a pass clears the texture bindings
             break;
         case DeferredItem::Invalidate:
@@ -1493,10 +1625,10 @@ void Device::expand(Job& job)
             break;
         case DeferredItem::Draw: {
             size_t end = i + 1;
-            if (xWorkers_ > 1)
+            if (xWorkers_ > 1 && !standalone)
                 while (end < itemCount && job.items[end].kind == DeferredItem::Draw && job.items[end].offset == item.offset &&
                        job.items[end].passOpenBefore == item.passOpenBefore && !job.items[end].inQuery) ++end;
-            if (xWorkers_ > 1 && !item.inQuery && end - i >= 2 * std::max<size_t>(1, xMinDraws_)) {
+            if (xWorkers_ > 1 && !standalone && !item.inQuery && end - i >= 2 * std::max<size_t>(1, xMinDraws_)) {
                 out = translateRun(job, i, end, out);
                 i = end - 1;
             } else {
@@ -1508,7 +1640,7 @@ void Device::expand(Job& job)
     }
     copyTo(bytes.size());
     out->setInPass(job.list.inPass());
-    emitList_ = &list_;
+    if (!scope_) emitList_ = &list_;
     for (size_t i = 0; i < job.packetCount; ++i) {
         DrawPacket& k = job.packets[i];
         for (bf2rhi::TextureRef& t : k.texture) t.reset();   // a stale reference would keep a resized swap chain alive
@@ -1664,17 +1796,19 @@ void Device::bindVertexStream(uint32_t i)
         static std::deque<bf2rhi::BufferRef> retired;
         if (slot.buffer) retired.push_back(slot.buffer);
         while (retired.size() > 2048) retired.pop_front();
-        slot.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, nullptr);
+        slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, nullptr);
         if (slot.buffer) list_.updateBuffer(slot.buffer, 0, out.data(), static_cast<uint32_t>(out.size()), false);
         slot.generation = data.generation;
     }
     bindStreamBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
 }
 
+static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up);   // [TEMP] BF2_DX_DRAWSTATS
 HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
 {
     D9_DEVICE_LOCK();
     if (!primitives) return D3DERR_INVALIDCALL;
+    if (drawStatsOn()) drawStatsOther(primitives, 0, false);   // [TEMP] BF2_DX_DRAWSTATS
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
     uint32_t shift = 0;
     if (!bindRangedStream(start, vertexCount(type, primitives), shift))
@@ -1693,6 +1827,100 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
     return D3D_OK;
 }
 
+// [TEMP] BF2_DX_DRAWSTATS=1, RETIRE-WHEN the GPU-driven plan has its numbers. For every indexed draw: the kind (label set by the engine from the current QueueProfiler title), and whether the
+// draw has the same mesh and material as the draw before it of the same kind (vertex/index buffer, shader pair, textures, index range, declaration). Such a run could be one instanced draw
+// (the per-instance matrices are shader constants, so they are not part of the key). Printed with the perf line, per frame. Costs a hash per draw: never in an FPS row.
+namespace {
+struct DrawStat {
+    unsigned long long draws = 0, runs = 0, prims = 0, maxRun = 0, run = 0, last = 0;
+    // What a sort by the new key would give (per frame, summed): groups = distinct (mesh, shader pair, declaration, textures, range); groupsNoTex = the same without the textures; meshes = distinct (buffers, range).
+    unsigned long long groups = 0, groupsNoTex = 0, meshes = 0;
+    unsigned long long dynamicDraws = 0;   // draws that read a vertex or index buffer made with D3DUSAGE_DYNAMIC (an upload heap on DX12: read over the bus at every draw)
+    std::unordered_set<unsigned long long> frameGroups, frameNoTex, frameMeshes;
+};
+thread_local const char* t_drawLabel = nullptr;
+std::mutex g_drawStatLock;
+std::map<std::string, DrawStat>& drawStatMap() { static std::map<std::string, DrawStat> m; return m; }
+}
+bool drawStatsOn() { static const bool on = std::getenv("BF2_DX_DRAWSTATS") != nullptr; return on; }
+namespace {
+// [TEMP] BF2_DX_DRAWSTATS: the draws that are not indexed-from-a-buffer (DrawPrimitive, DrawPrimitiveUP, DrawIndexedPrimitiveUP): per label, the draws, primitives and user-pointer bytes.
+struct OtherStat { unsigned long long draws = 0, prims = 0, bytes = 0, ups = 0; };
+std::map<std::string, OtherStat>& otherStatMap() { static std::map<std::string, OtherStat> m; return m; }
+}
+static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up)
+{
+    std::lock_guard<std::mutex> lock(g_drawStatLock);
+    OtherStat& o = otherStatMap()[t_drawLabel ? t_drawLabel : "(none)"];
+    ++o.draws; o.prims += primitives; o.bytes += bytes; if (up) ++o.ups;
+}
+void drawLabelSet(const char* label) { t_drawLabel = label; }
+static void drawStatsNote(const State& s, INT base, UINT startIndex, UINT primitives)
+{
+    unsigned long long hm = 1469598103934665603ull;   // the mesh: buffers and index range
+    {
+        auto mixm = [&hm](const void* p) { hm ^= static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); hm *= 1099511628211ull; };
+        mixm(s.indices); mixm(s.streams[0]);
+        hm ^= (static_cast<unsigned long long>(startIndex) << 20) ^ primitives ^ (static_cast<unsigned long long>(static_cast<uint32_t>(base)) << 40); hm *= 1099511628211ull;
+    }
+    unsigned long long hn = hm;   // + shader pair and declaration, no textures
+    {
+        auto mixn = [&hn](const void* p) { hn ^= static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); hn *= 1099511628211ull; };
+        mixn(s.vertexShader); mixn(s.pixelShader); mixn(s.declaration);
+    }
+    unsigned long long h = 1469598103934665603ull;
+    auto mix = [&h](const void* p) { h ^= static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); h *= 1099511628211ull; };
+    mix(s.indices); mix(s.streams[0]); mix(s.vertexShader); mix(s.pixelShader); mix(s.declaration);
+    for (uint32_t i = 0; i < kStages; ++i) if (s.textures[i]) mix(s.textures[i]);
+    h ^= (static_cast<unsigned long long>(startIndex) << 20) ^ primitives ^ (static_cast<unsigned long long>(static_cast<uint32_t>(base)) << 40); h *= 1099511628211ull;
+    std::lock_guard<std::mutex> lock(g_drawStatLock);
+    DrawStat& d = drawStatMap()[t_drawLabel ? t_drawLabel : "(none)"];
+    ++d.draws; d.prims += primitives;
+    {
+        const bool dynVertex = s.streams[0] && s.streams[0]->data.buffer && s.streams[0]->data.buffer->dynamic;
+        const bool dynIndex = s.indices && s.indices->data.buffer && s.indices->data.buffer->dynamic;
+        if (dynVertex || dynIndex) ++d.dynamicDraws;
+    }
+    d.frameGroups.insert(h); d.frameNoTex.insert(hn); d.frameMeshes.insert(hm);
+    if (d.draws == 1 || h != d.last) { ++d.runs; d.run = 1; } else { ++d.run; }
+    if (d.run > d.maxRun) d.maxRun = d.run;
+    d.last = h;
+}
+// Present: closes the frame's distinct-key sets.
+void drawStatsFrame()
+{
+    std::lock_guard<std::mutex> lock(g_drawStatLock);
+    for (auto& e : drawStatMap()) {
+        DrawStat& d = e.second;
+        d.groups += d.frameGroups.size(); d.groupsNoTex += d.frameNoTex.size(); d.meshes += d.frameMeshes.size();
+        d.frameGroups.clear(); d.frameNoTex.clear(); d.frameMeshes.clear();
+    }
+}
+void drawStatsReport(uint32_t frames)
+{
+    std::lock_guard<std::mutex> lock(g_drawStatLock);
+    std::vector<std::pair<std::string, DrawStat>> all(drawStatMap().begin(), drawStatMap().end());
+    std::sort(all.begin(), all.end(), [](const std::pair<std::string, DrawStat>& a, const std::pair<std::string, DrawStat>& b) { return a.second.draws > b.second.draws; });
+    unsigned long long total = 0, runs = 0, groups = 0, groupsNoTex = 0, meshes = 0, dynamicDraws = 0;
+    for (const auto& e : all) { dynamicDraws += e.second.dynamicDraws; total += e.second.draws; runs += e.second.runs; groups += e.second.groups; groupsNoTex += e.second.groupsNoTex; meshes += e.second.meshes; }
+    const double f = frames ? static_cast<double>(frames) : 1.0;
+    log("[TEMP dx drawstats] per frame: %.0f indexed draws, %.0f of them start a new mesh+material run (%.0f could join a run before them)", total / f, runs / f, (total - runs) / f);
+    log("[TEMP dx drawstats] if sorted by key (per label, per frame): %.0f groups with textures, %.0f without textures, %.0f distinct meshes; joinable = %.0f / %.0f / %.0f of %.0f draws", groups / f, groupsNoTex / f, meshes / f, (total - groups) / f, (total - groupsNoTex) / f, (total - meshes) / f, total / f);
+    log("[TEMP dx drawstats] draws that read a DYNAMIC (upload heap on DX12) vertex or index buffer: %.0f of %.0f per frame", dynamicDraws / f, total / f);
+    for (size_t i = 0; i < all.size() && i < 14; ++i) {
+        const DrawStat& d = all[i].second;
+        log("[TEMP dx drawstats]   %-34s %7.1f draws  %7.1f runs  %6.1f prims/draw  longest run %llu", all[i].first.c_str(), d.draws / f, d.runs / f, d.draws ? static_cast<double>(d.prims) / d.draws : 0.0, d.maxRun);
+    }
+    {
+        std::vector<std::pair<std::string, OtherStat>> other(otherStatMap().begin(), otherStatMap().end());
+        std::sort(other.begin(), other.end(), [](const std::pair<std::string, OtherStat>& a, const std::pair<std::string, OtherStat>& b) { return a.second.draws > b.second.draws; });
+        for (size_t i = 0; i < other.size() && i < 8; ++i)
+            log("[TEMP dx drawstats] not indexed: %-30s %7.1f draws/frame  %6.1f prims/draw  %6.1f of them from user memory  %8.0f bytes/frame", other[i].first.c_str(), other[i].second.draws / f, other[i].second.draws ? static_cast<double>(other[i].second.prims) / other[i].second.draws : 0.0, other[i].second.ups / f, other[i].second.bytes / f);
+        otherStatMap().clear();
+    }
+    drawStatMap().clear();
+}
+
 HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVertex, UINT numVertices, UINT startIndex, UINT primitives)
 {
     D9_DEVICE_LOCK();
@@ -1702,6 +1930,7 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
         return D3DERR_INVALIDCALL;
     }
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
+    if (drawStatsOn()) drawStatsNote(state, base, startIndex, primitives);   // [TEMP] BF2_DX_DRAWSTATS
     uint32_t shift = 0;
     const bool ranged = base + static_cast<INT>(minVertex) >= 0 &&
                         bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);
@@ -1729,6 +1958,7 @@ HRESULT Device::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitives, const vo
     D9_DEVICE_LOCK();
     if (!primitives || !data || !stride) return D3DERR_INVALIDCALL;
     const uint32_t count = vertexCount(type, primitives);
+    if (drawStatsOn()) drawStatsOther(primitives, static_cast<unsigned long long>(count) * stride, true);   // [TEMP] BF2_DX_DRAWSTATS
     // D3D9 unbinds stream 0 after a user pointer draw
     if (prepareDraw(type, state.declaration, state.fvf)) {
         uint32_t offset;
@@ -1756,6 +1986,7 @@ HRESULT Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT minVertex, UI
     D9_DEVICE_LOCK();
     if (!primitives || !data || !indices || !stride || type == D3DPT_TRIANGLEFAN) return D3DERR_INVALIDCALL;
     const uint32_t count = vertexCount(type, primitives);
+    if (drawStatsOn()) drawStatsOther(primitives, static_cast<unsigned long long>(vertices) * stride, true);   // [TEMP] BF2_DX_DRAWSTATS
     const bool wide = format == D3DFMT_INDEX32;
     if (prepareDraw(type, state.declaration, state.fvf)) {
         uint32_t offset, at;

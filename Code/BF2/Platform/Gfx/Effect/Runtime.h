@@ -2,6 +2,8 @@
 #pragma once
 #include "Cache.h"
 #include <array>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -50,6 +52,10 @@ struct Refused : std::runtime_error { using std::runtime_error::runtime_error; }
 class Runtime {
 public:
     explicit Runtime(Description description);
+    // [CHOSEN, not recovered] Q1 step 3: a twin shares the description (and its shader records, so the Shader pointers the plans keep stay valid) and starts with a copy of the
+    // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
+    Runtime(const Runtime& base, bool twin);
+    void copyValuesFrom(const Runtime& base);   // values, versions, clock, textures (the description is the same)
     bool valid() const { return valid_; }
     const Description& description() const { return data_; }
     // Native deferred builds: the shader records arrive after construction (same objects).
@@ -68,6 +74,11 @@ public:
     bool setInt(Handle,int32_t); bool getInt(Handle,int32_t&) const;
     bool setBool(Handle,bool); bool getBool(Handle,bool&) const;
     bool setFloatArray(Handle,const float*,size_t); bool getFloatArray(Handle,float*,size_t) const;
+    // [CHOSEN, not recovered] BF2_DX_RADIRECT (Platform/Gfx11/FastParams.h): a whole float parameter (scalar, vector, or an array of them) takes `n` floats in the order of
+    // setFloatArray with no handle, shape or type conversion work. floatParameterFits says whether a parameter can be written this way; setFloatsDirect writes the words
+    // exactly as setNumeric does for a Float parameter and bumps the version. False (nothing written) when it does not fit.
+    bool floatParameterFits(uint32_t parameter) const;
+    bool setFloatsDirect(uint32_t parameter,const float* data,size_t n);
     bool setIntArray(Handle,const int32_t*,size_t); bool getIntArray(Handle,int32_t*,size_t) const;
     bool setBoolArray(Handle,const int32_t*,size_t); bool getBoolArray(Handle,int32_t*,size_t) const;
     bool setVector(Handle,const std::array<float,4>&); bool getVector(Handle,std::array<float,4>&) const;
@@ -91,16 +102,8 @@ public:
     void mapConstantsInto(const Shader&,Registers&) const; // reuses the vectors of `regs` (the draw path keeps one scratch per thread)
     // Packs MojoShader's dense MSL buffer(0) float4/int4/bool arrays, in reflection order.
     Bytes packConstants(const Shader&,const Registers&) const;
-private:
-    // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
-    // draw path asks for each shader binding on every apply). The description never changes after construction.
-    mutable std::unordered_map<std::string, Handle> nameCache_;
-    // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
-    mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
-    const std::vector<Handle>& handlesOf(const Shader&) const;
-    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
-    // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
-    // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
+    // [CHOSEN, not recovered] M13 pass plan support (Platform/Gfx/Metal/EffectPlan.inc): read-only views for a plan the facade makes once per pass. No behaviour
+    // of the runtime changes.
     struct CopyRun { uint32_t parameter, source, target, count, set, type; };   // set: 0 bool, 1 int, 2 float registers; type: parameter word type
     struct CopyPlan {
         bool valid = false;
@@ -115,16 +118,52 @@ private:
         std::vector<std::pair<uint32_t, int32_t>> staticsI;
         std::vector<std::pair<uint32_t, uint8_t>> staticsB;
     };
+    const CopyPlan& planCopy(const Shader& shader) const { return copyPlanOf(shader); }
+    const std::vector<Handle>& planHandles(const Shader& shader) const { return handlesOf(shader); }
+    const Value* planValue(Handle h) const { return value(h); }
+    // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
+    const Shader* planShader(uint32_t object,bool& dynamic) const;
+    uint64_t parameterVersion(uint32_t parameter) const { return versions_[parameter]; }
+    // [CHOSEN, not recovered] BF2_DX_CHANGELOG: the last kLogSize writes by clock value. A reader that remembers the clock of its last check asks
+    // whether any write since then touched one of its parameters (bit set indexed by parameter) in O(writes since) instead of O(its parameters).
+    // Too old a check (more writes than the log holds, or before a twin copy) answers "changed": the caller then takes the full stamp walk.
+    uint64_t writeClock() const { return clock_; }
+    bool changedSince(uint64_t since, const std::vector<uint64_t>& bits) const {
+        if (since < logFloor_ || clock_ - since >= kLogSize) return true;
+        for (uint64_t c = since + 1; c <= clock_; ++c) {
+            const uint32_t p = log_[c & (kLogSize - 1)];
+            if ((p >> 6) < bits.size() && ((bits[p >> 6] >> (p & 63)) & 1)) return true;
+        }
+        return false;
+    }
+    const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
+    size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
+private:
+    // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
+    // draw path asks for each shader binding on every apply). The description never changes after construction.
+    mutable std::recursive_mutex cacheMutex_;   // guards the five lazy caches below (filled on first use by any thread)
+    mutable std::unordered_map<std::string, Handle> nameCache_;
+    // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
+    mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
+    const std::vector<Handle>& handlesOf(const Shader&) const;
+    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
+    // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
+    // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
     const CopyPlan& copyPlanOf(const Shader&) const;
     mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;
-    Description data_;
+    std::shared_ptr<Description> dataOwner_;   // shared with the twins
+    Description& data_;
     std::vector<Words> values_;
     std::vector<uint64_t> versions_;   // per parameter: the value of clock_ at its last write
     uint64_t clock_ = 1;
+    static constexpr uint64_t kLogSize = 256;   // power of two
+    uint32_t log_[kLogSize] = {};               // log_[c % kLogSize] = the parameter written at clock value c
+    uint64_t logFloor_ = 1;                     // writes at or before this clock value are not in the log
+    void noteWrite(uint32_t parameter) { versions_[parameter] = ++clock_; log_[clock_ & (kLogSize - 1)] = parameter; }
     std::vector<std::vector<std::shared_ptr<void>>> textures_;
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };
