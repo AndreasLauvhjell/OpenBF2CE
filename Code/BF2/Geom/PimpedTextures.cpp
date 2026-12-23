@@ -335,10 +335,8 @@ void fillValues(Values& v, unsigned width, unsigned height)
     fillClouds(v);
     fillWind(v);
     if (pimpedRealSurfaces(v.realLight)) viewRows(v);        // OpenBF2_RealLight.hlsli; the rows give the direction of a wall
-    if (::bf2gfx11::pimped::get().volumetricFog.load(std::memory_order_relaxed) && pimpedTierRealism() != 0)     // openbf2_waterbase_pimped.fx: as the fog pass
-    {
+    if (dx9rend::pimpedFogOwnsGlow())                        // openbf2_waterbase_pimped.fx: only when the fog pass draws too, or water and land get different fog
         pimpedRealFog(v.fogLight);
-    }
     v.switches[0] = dx9rend::pimpedContactOwnsCorners() ? 1.0f : 0.0f;
     v.switches[1] = dx9rend::pimpedFogOwnsGlow() ? 1.0f : 0.0f;
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.

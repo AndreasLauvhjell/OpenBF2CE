@@ -234,7 +234,7 @@ float4 applyPS(VS_OUT i) : COLOR
 
 float2 groundAt(float2 place) { return tex2Dlod(GroundSampler, float4(place * FogvGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
 // 1 = the sun reaches this place. The ray of the sun goes on to the ground, and what stands in it throws its shadow there. High over the ground the thing can stand below the place, so there
-// the answer counts less and less: from 7 m (houses, trees) to 26 m.
+// the answer counts less and less, down to nothing at 16 m. Fitted to path traced streets with houses of 3 to 12 m.
 float sunAt(float3 place, float height)
 {
 	float2 slope = HazeSun.xz / max(HazeSun.y, 0.15);                                      // metres along the ground per metre of height
@@ -242,7 +242,7 @@ float sunAt(float3 place, float height)
 	float2 foot = place.xz - slope * up;
 	up = max(place.y - groundAt(foot).y, 0.0);
 	foot = place.xz - slope * up;
-	return lerp(groundAt(foot).x, 1.0, smoothstep(7.0, 26.0, up));
+	return lerp(groundAt(foot).x, 1.0, smoothstep(0.0, 16.0, up));
 }
 
 float4 lightPS(VS_OUT i) : COLOR

@@ -17,6 +17,7 @@
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../../RendDX9Abi/PluginEntry.h"       // classManager
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -166,6 +167,7 @@ struct GroundShade
     unsigned int counter = 0;
     int failedSize = 0;
 } g_shade;                              // draw thread only
+std::atomic<const void*> g_mapOwner{ 0 };        // the light manager whose baked shadow map belongs to the present level, 0 = none yet
 
 const world::IHeightmapCluster* cluster()
 {
@@ -236,11 +238,16 @@ bool fillShade(const world::IHeightmapCluster& heights, dx9rend::EngineTexture* 
 
 } // namespace
 
+void pimpedGroundShadeReady(bool ready)
+{
+    g_mapOwner.store(ready ? static_cast<const void*>(g_LightManager) : 0, std::memory_order_release);
+}
+
 dx9rend::EngineTexture* pimpedGroundShade(float& extent)
 {
     extent = 0.0f;
     const void* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;
-    if (!sky) return 0;
+    if (!sky || g_mapOwner.load(std::memory_order_acquire) != static_cast<const void*>(g_LightManager)) return 0;      // the light manager reads its map without a check
     const bool look = !g_shade.texture || sky != g_shade.sky || (++g_shade.counter & 63u) == 0;
     if (look)
     {

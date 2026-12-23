@@ -36,7 +36,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 // The ground: `accum` holds the light of the sky and, added to it, old point lights. What is left when the sky is taken out is lamps.
 float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, float3 skyColour)
 {
-	float3 part = accum / max(skyColour, 0.004);
+	float3 part = skyColour > 0.04 ? accum / max(skyColour, 0.04) : float3(1.0, 1.0, 1.0);         // a colour that the sky hardly has says nothing
 	float sky = min(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), min(part.r, min(part.g, part.b)) + 0.03);        // 0.03: the target has 8 bits
 	float3 lamps = max(accum - sky * skyColour, 0.0);
 	return OBF2_RealLight(stock - lamps, sun, sky, 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;

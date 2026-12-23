@@ -14,6 +14,8 @@ bool pimpedRealSurfaces(float out[12]);
 // ... OpenBF2_FogLight.hlsli, fog[0] to fog[3]. All zero and false at night, without a level and with the other zips.
 bool pimpedRealFog(float out[16]);
 
+// From ResourceManager: false when a new level starts to load, true when its baked shadow map is in memory. In between the map is missing, or it is that of the old level with another size.
+void pimpedGroundShadeReady(bool ready);
 // A map of the ground for the fog: x = 1 where the sun reaches the ground, 0 = shade (the baked shadow map of the level), y = height of the ground in metres. Made once per level.
 // `extent` = metres from the middle to the edge. 0 when there is no level or no such map. Draw thread.
 dx9rend::EngineTexture* pimpedGroundShade(float& extent);
