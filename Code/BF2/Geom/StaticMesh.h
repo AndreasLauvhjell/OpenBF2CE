@@ -320,7 +320,7 @@ public:
 
     // +0x348 gates the one-shot inside setGeometryTransformation; the constructor sets it.
     unsigned char       m_byte348;              // +0x348  ctor 1
-    unsigned char       m_depthStep;            // [CHOSEN, not recovered] openbf2.gfx.pimped.depthLift (PimpedDepthLift.h), in a byte that was padding: 0, 1 or 2
+    unsigned char       m_depthStep;            // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift (EnhancedDepthLift.h), in a byte that was padding: 0, 1 or 2
     unsigned char       m_ofOverGrowth;         // [CHOSEN, not recovered] also padding before: 1 = the overgrowth lends this object to a tree near the camera, another one in each frame
     unsigned char       m_pad34B;
     // +0x34C / +0x350: the shadow-caster record this instance was registered with (its matrices

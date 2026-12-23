@@ -1,7 +1,7 @@
-// OpenBF2: a tree has depth (openbf2.gfx.pimped.realLight, "2026 realistic"). Own code. Include after OpenBF2_RealLight.hlsli.
+// OpenBF2: a tree has depth (openbf2.gfx.enhanced.realLight, "2026 realistic"). Own code. Include after OpenBF2_RealLight.hlsli.
 //
 // The original game lights each leaf by its direction from the middle of the tree only: a leaf deep inside the crown is as bright as one on the outside. Here the crown is an ellipsoid that is
-// evenly filled with leaves, and the light of the sun and of the sky gets weaker on its way through it. The renderer finds the ellipsoid (Geom/PimpedCrown.h, the same formula).
+// evenly filled with leaves, and the light of the sun and of the sky gets weaker on its way through it. The renderer finds the ellipsoid (Geom/EnhancedCrown.h, the same formula).
 //   OBF2RealLight[4] : y = strength 0..1 (crownShade)   z = 1 when distant trees carry the result in the fourth value of their position
 #ifndef OBF2_CROWN_HLSLI
 #define OBF2_CROWN_HLSLI

@@ -1,6 +1,6 @@
 #line 2 "Decals.fx"
 
-// bf2ce-pimped override of retail 1.50 (bf2) Decals.fx: decals get the many dynamic lights (2015+, SM5).
+// bf2ce-enhanced override of retail 1.50 (bf2) Decals.fx: decals get the many dynamic lights (2015+, SM5).
 // Retail decals are lit by sun and ambient only (no point lights), so nothing is counted twice. Switch off = retail.
 #include "shaders/RaCommon.fx"
 #include "shaders/RaDefines.fx"
@@ -68,7 +68,7 @@ struct OUT_vsDecal {
 #endif
 #if OBF2_REALISM && OBF2_SM5
 	float4 OBF2Place	: TEXCOORD4;	// place in the world, w = shadow of the clouds
-	float4 OBF2Side		: TEXCOORD5;	// the direction that the mark looks to, w = sky and sun that reach it (Geom/PimpedDecalLight.h), + 256 when it lies on the ground
+	float4 OBF2Side		: TEXCOORD5;	// the direction that the mark looks to, w = sky and sun that reach it (Geom/EnhancedDecalLight.h), + 256 when it lies on the ground
 	float4 OBF2Fog		: TEXCOORD6;	// OBF2_LateFogAt
 	float OBF2Dust		: TEXCOORD7;
 #endif

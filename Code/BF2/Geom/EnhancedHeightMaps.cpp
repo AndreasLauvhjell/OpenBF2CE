@@ -1,0 +1,296 @@
+// [CHOSEN, not recovered] See EnhancedHeightMaps.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "EnhancedHeightMaps.h"
+#include "EnhancedShaderRedirect.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../RendDX9/Texture.h"
+#include "../RendDX9/ShaderParameter.h"
+#include "../../RendDX9Abi/HfeAbi.h"
+#include "../../RendDX9Abi/PluginAbi.h"
+#include "../../RendDX9Abi/BfMemory.h"         // engineAlloc, engineFree
+#include "../../RendDX9Abi/EngineFile.h"
+#include "../../RendDX9Abi/Frontier.h"          // logf
+#include "../../RendDX9Abi/PluginEntry.h"       // fileManager
+#include <atomic>
+#include <cctype>
+#include <cstdlib>
+#include <mutex>
+#include <new>
+#include <set>
+#include <string>
+#include <unordered_map>
+
+namespace dice { namespace hfe {
+
+namespace dx9rend
+{
+    class Effect;
+    void* textureManagerGetTexture(const std::string& name);                    // TextureManager.cpp
+    void* effectGetShaderParameter(Effect* effect, const std::string& name);    // Effect.cpp
+}
+
+namespace geom {
+
+namespace {
+
+const float kDeepest = 0.25f;       // more than a quarter of a tile is a wrong line in the table
+
+std::mutex g_tableLock;
+bool g_tableRead = false;
+std::unordered_map<std::string, float> g_table;     // small letters, no path, no extension -> full height / width of one tile
+std::set<std::string> g_reported;
+
+} // namespace
+
+std::string enhancedBaseName(const std::string& path)
+{
+    const std::size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    const std::size_t dot = name.rfind('.');
+    if (dot != std::string::npos) name.resize(dot);
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return name;
+}
+
+bool enhancedReadText(const char* const enginePath, std::string& out)
+{
+    ::renddx9abi::EngineStream stream;
+    if (!stream.open(enginePath, 2, 0, 0)) return false;
+    const int size = stream.getSize();
+    if (size <= 0) return false;
+    out.resize(static_cast<std::size_t>(size));
+    return stream.read(&out[0], static_cast<unsigned int>(size)) == static_cast<unsigned int>(size);
+}
+
+namespace {
+
+// The archives are mounted at the start of the game and stay, so the table is read once.
+void readTable()
+{
+    if (g_tableRead || !::dice::hfe::fileManager) return;
+    g_tableRead = true;
+    unsigned files = 0, bad = 0;
+    // The same names for every map. The expansion has other normal maps under some names of the original game (common_02, common_rock, military_obj_01): an archive with height maps made for
+    // its objects brings a table of its own. Not chosen by IRenderer::isExpansionPack: that only says that the present level is a night map.
+    const char* const places[2] = { "objects/heightmaps.csv", "common/heightmaps.csv" };          // the archive with the height maps can be mounted at either
+    for (const char* const place : places)
+    {
+        std::string text;
+        if (!enhancedReadText(place, text)) continue;
+        ++files;
+        for (std::size_t from = 0; from < text.size();)
+        {
+            std::size_t to = text.find('\n', from);
+            if (to == std::string::npos) to = text.size();
+            const std::string line = text.substr(from, to - from);
+            from = to + 1;
+            const std::size_t comma = line.find(',');
+            if (comma == std::string::npos || comma == 0) continue;
+            const float ratio = static_cast<float>(std::atof(line.c_str() + comma + 1));
+            if (ratio > 0.0f && ratio <= kDeepest) g_table[enhancedBaseName(line.substr(0, comma) + ".dds")] = ratio;
+            else ++bad;                         // also the heading line
+        }
+    }
+    if (!files)
+    {
+        ::renddx9abi::logf("[enhanced parallax] no %s: only walls with a height of their own from the original game get depth", places[0]);
+        return;
+    }
+    ::renddx9abi::logf("[enhanced parallax] %s: %u height map(s), %u line(s) without a usable height (the heading is one)", places[0], static_cast<unsigned int>(g_table.size()), bad);
+}
+
+// The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table.
+dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
+{
+    if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().parallax.load(std::memory_order_relaxed)) return 0;
+    const std::string key = enhancedBaseName(source);
+    {
+        std::lock_guard<std::mutex> guard(g_tableLock);
+        readTable();
+        const std::unordered_map<std::string, float>::const_iterator found = g_table.find(key);
+        if (found == g_table.end()) return 0;
+        ratio = found->second;
+    }
+
+    std::string path = source;
+    const std::size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) path.resize(dot);
+    std::string file = path + "_h.dds";
+    if (!enhancedFileExists(file)) file = path + "_h_est.dds";
+    const bool exists = enhancedFileExists(file);
+    {
+        std::lock_guard<std::mutex> guard(g_tableLock);
+        if (g_reported.insert(key).second) ::renddx9abi::logf("[enhanced parallax] %s: height %.4f, %s %s", key.c_str(), ratio, file.c_str(), exists ? "FOUND" : "missing, stays flat");
+    }
+    return exists ? static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file)) : 0;
+}
+
+} // namespace
+
+float enhancedSizeCode(const void* engineTexture)
+{
+    if (!engineTexture) return 0.0f;
+    const dx9rend::EngineTexture& t = *static_cast<const dx9rend::EngineTexture*>(engineTexture);
+    if (t.width < 4 || t.height < 4 || t.width > 8192 || t.height > 8192 || t.width % 4 != 0 || t.height % 4 != 0) return 0.0f;
+    return static_cast<float>(t.width / 4) + 4096.0f * static_cast<float>(t.height / 4);        // both fit in the 24 bits of a float
+}
+
+void enhancedDropReference(dx9rend::EngineTexture* texture)
+{
+    if (texture && --texture->refCount == 0)
+    {
+        dx9rend::textureDtor(texture);
+        ::renddx9abi::engineFree(texture);
+    }
+}
+
+namespace {
+
+struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; };
+std::mutex g_groundLock;                                        // guards g_ground; never held while a texture is loaded
+std::unordered_map<const void*, GroundHeight> g_ground;         // detail map of a ground layer -> its height map
+std::atomic<bool> g_groundUsed{false};                          // a level had layers: the effect can hold values that must be set back
+
+// Stands in front of the parameter TEXLAYER3 of the ground effect (the detail map of the layer that is drawn next) and gives the effect the height map of the same layer with it.
+// Everything goes on to the engine's own parameter, which stays the one that a new or reset effect fills again, so draws are recorded and replayed as before.
+class GroundLayerParameter final : public dx9rend::ParameterOwner
+{
+public:
+    // Takes over the reference of the caller to `layer`. A shader without the two names (stock files) gives parameters that do nothing.
+    GroundLayerParameter(dx9rend::ShaderParameter* layer, dx9rend::Effect* effect)
+        : m_layer(layer)
+        , m_map(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDHEIGHTMAP"))))
+        , m_params(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDHEIGHTPARAMS"))))
+    {
+    }
+    int          getRef() const { return m_refCount.load(); }
+    int          addRef() { return ++m_refCount; }
+    int          release() { const int left = --m_refCount; if (left == 0) delete this; return left; }
+    void*        getD3DXParam() const { return m_layer->getD3DXParam(); }
+    void         setD3DXParam(void* handle) { m_layer->setD3DXParam(handle); }
+    bool         isParameterUsed() const { return m_layer->isParameterUsed(); }
+    void         setValue(const void* data, unsigned int count);
+    void         setBool(unsigned char value) { m_layer->setBool(value); }
+    void         setInt(int value) { m_layer->setInt(value); }
+    void         setFloat(float value) { m_layer->setFloat(value); }
+    void         setMatrixPointerArray(const void* const* matrices, unsigned int count) { m_layer->setMatrixPointerArray(matrices, count); }
+    unsigned int getTypeCode() const { return m_layer->getTypeCode(); }
+
+private:
+    ~GroundLayerParameter() { m_layer->release(); m_map->release(); m_params->release(); }
+    std::atomic<int>          m_refCount{1};
+    dx9rend::ShaderParameter* m_layer;
+    dx9rend::ShaderParameter* m_map;
+    dx9rend::ShaderParameter* m_params;
+};
+
+void GroundLayerParameter::setValue(const void* data, unsigned int count)
+{
+    m_layer->setValue(data, count);
+    if (!g_groundUsed.load(std::memory_order_acquire)) return;
+    GroundHeight entry = { 0, { 0.0f, 0.0f, 0.0f, 0.0f } };     // no height map: the flag goes back to 0, so the layer stays flat
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        const std::unordered_map<const void*, GroundHeight>::const_iterator found = g_ground.find(data);
+        if (found != g_ground.end()) entry = found->second;
+    }
+    if (entry.texture) m_map->setValue(entry.texture, 0);
+    m_params->setValue(entry.params, 0);
+}
+
+class SizedLayerParameter final : public dx9rend::ParameterOwner
+{
+public:
+    // Takes over the reference of the caller to `layer`.
+    SizedLayerParameter(dx9rend::ShaderParameter* layer, dx9rend::Effect* effect, const char* semantic)
+        : m_layer(layer)
+        , m_size(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string(semantic))))
+    {
+    }
+    int          getRef() const { return m_refCount.load(); }
+    int          addRef() { return ++m_refCount; }
+    int          release() { const int left = --m_refCount; if (left == 0) delete this; return left; }
+    void*        getD3DXParam() const { return m_layer->getD3DXParam(); }
+    void         setD3DXParam(void* handle) { m_layer->setD3DXParam(handle); }
+    bool         isParameterUsed() const { return m_layer->isParameterUsed(); }
+    void         setValue(const void* data, unsigned int count) { m_layer->setValue(data, count); m_size->setFloat(enhancedSizeCode(data)); }
+    void         setBool(unsigned char value) { m_layer->setBool(value); }
+    void         setInt(int value) { m_layer->setInt(value); }
+    void         setFloat(float value) { m_layer->setFloat(value); }
+    void         setMatrixPointerArray(const void* const* matrices, unsigned int count) { m_layer->setMatrixPointerArray(matrices, count); }
+    unsigned int getTypeCode() const { return m_layer->getTypeCode(); }
+
+private:
+    ~SizedLayerParameter() { m_layer->release(); m_size->release(); }
+    std::atomic<int>          m_refCount{1};
+    dx9rend::ShaderParameter* m_layer;
+    dx9rend::ShaderParameter* m_size;
+};
+
+// The counted handle of the engine round one of the two classes above. With Direct3D 9, or without memory, it gives `handle` back.
+template<class Front, class... Names>
+void* wrapLayer(void* handle, void* effect, Names... names)
+{
+    if (!handle || !effect || !::bf2gfx11::active()) return handle;
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(dx9rend::ShaderParameter));        // its release() gives the memory back with engineFree
+    if (!storage) return handle;
+    Front* const front = new Front(static_cast<dx9rend::ShaderParameter*>(handle), static_cast<dx9rend::Effect*>(effect), names...);
+    dx9rend::ShaderParameter* const wrapped = new (storage) dx9rend::ShaderParameter(front);  // counts its own reference
+    front->release();
+    return wrapped;
+}
+
+} // namespace
+
+void enhancedBindHeightMap(RaMaterialParameters& material)
+{
+    for (int i = 0; i < 3; ++i) material.heightParams.value[i] = 0.0f;      // [2] is the flag: without it the shader never reads the texture. [3] belongs to EnhancedDepthLift.cpp
+    dx9rend::EngineTexture* const normals = static_cast<dx9rend::EngineTexture*>(material.normalMap.value);
+    if (!normals || !enhancedRaOverridesMounted()) return;
+    float ratio = 0.0f;
+    dx9rend::EngineTexture* const heights = loadHeights(normals->name, ratio);
+    if (!heights) return;
+    holderSetTexture(material.heightMap, heights);
+    enhancedDropReference(heights);                                     // getTexture gave one reference to us; the holder has its own now
+    // The ratio is measured against the width of the tile. A texture that is not square repeats faster in one direction.
+    const float aspect = normals->width && normals->height ? static_cast<float>(normals->width) / static_cast<float>(normals->height) : 1.0f;
+    material.heightParams.value[0] = ratio;
+    material.heightParams.value[1] = ratio * aspect;
+    material.heightParams.value[2] = 1.0f;
+}
+
+void* enhancedGroundLayerHandle(void* handle, void* effect) { return wrapLayer<GroundLayerParameter>(handle, effect); }
+
+void* enhancedSizedLayerHandle(void* handle, void* effect, const char* semantic) { return wrapLayer<SizedLayerParameter>(handle, effect, semantic); }
+
+void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
+{
+    float ratio = 0.0f;
+    if (!texture || !::bf2gfx11::active()) return;
+    dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
+    const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, enhancedSizeCode(texture) } };       // detail maps of the ground are square
+    dx9rend::EngineTexture* old = 0;
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        GroundHeight& slot = g_ground[texture];                 // a new entry starts with zeros
+        old = slot.texture;
+        slot = entry;
+    }
+    if (old) enhancedDropReference(old);
+    g_groundUsed.store(true, std::memory_order_release);
+}
+
+void enhancedGroundHeightsClear()
+{
+    std::unordered_map<const void*, GroundHeight> old;
+    {
+        std::lock_guard<std::mutex> guard(g_groundLock);
+        old.swap(g_ground);
+    }
+    for (const std::pair<const void* const, GroundHeight>& entry : old)
+        if (entry.second.texture) enhancedDropReference(entry.second.texture);
+}
+
+} } }
+#endif

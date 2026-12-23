@@ -1,9 +1,9 @@
-// [CHOSEN, not recovered] See EffectFlashLights.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
+// [CHOSEN, not recovered] See EffectFlashLights.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EffectFlashLights.h"
 #include "HeatHazeSources.h"
-#include "../Core/PimpedFxEvents.h"
-#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Core/EnhancedFxEvents.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -67,7 +67,7 @@ bool isFireName(const std::string& n)
     return (n.compare(0, 7, "e_samb_") == 0 || n.compare(0, 9, "e_dstate_") == 0) && n.find("fire") != std::string::npos;
 }
 
-// [CHOSEN] Pushes on the plants (openbf2.gfx.pimped.wind). Explosions: one entry each, 3 s. Helicopters: from the start to the stop of their wind effect, at the point on the ground.
+// [CHOSEN] Pushes on the plants (openbf2.gfx.enhanced.wind). Explosions: one entry each, 3 s. Helicopters: from the start to the stop of their wind effect, at the point on the ground.
 struct Push { float pos[3]; float reach; double start; };
 struct Draft { unsigned long long key; float pos[3]; double start; double stopAt; };    // stopAt < 0: still there
 std::vector<Push> g_pushes;
@@ -97,7 +97,7 @@ std::string lower(std::string s)
 
 void effectFlashLightsStart(const std::string& effectName, float x, float y, float z)
 {
-    const auto& sw = ::bf2gfx11::pimped::get();
+    const auto& sw = ::bf2gfx11::enhanced::get();
     if (!sw.effectLights.load(std::memory_order_relaxed) && !sw.heatHaze.load(std::memory_order_relaxed) && !sw.shockwave.load(std::memory_order_relaxed)
         && !sw.wind.load(std::memory_order_relaxed))
         return;
@@ -126,10 +126,10 @@ void effectFlashLightsStart(const std::string& effectName, float x, float y, flo
             }
         }
         if (k.hazeRadius > 0.0f)
-            heatHazeAddSource(x, y + 1.0f, z, k.hazeRadius, k.hazeStrength, k.hazeSeconds);   // no-op while openbf2.gfx.pimped.heatHaze is off
+            heatHazeAddSource(x, y + 1.0f, z, k.hazeRadius, k.hazeStrength, k.hazeSeconds);   // no-op while openbf2.gfx.enhanced.heatHaze is off
         // Shock wave only for big explosions (haze radius 8 m or more: xlarge, large, fuel, vehicle explosions). [CHOSEN] reach 4x the haze radius, 70 m/s, strength 0.5..0.8.
         if (k.hazeRadius >= 8.0f)
-            shockwaveAddSource(x, y + 0.5f, z, 4.0f * k.hazeRadius, 70.0f, std::min(0.8f, 0.3f + k.hazeRadius * 0.035f));   // no-op while openbf2.gfx.pimped.shockwave is off
+            shockwaveAddSource(x, y + 0.5f, z, 4.0f * k.hazeRadius, 70.0f, std::min(0.8f, 0.3f + k.hazeRadius * 0.035f));   // no-op while openbf2.gfx.enhanced.shockwave is off
         return;
     }
 }
@@ -139,7 +139,7 @@ void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long lo
     const std::string name = lower(effectName);
     if (isDraftName(name))
     {
-        if (!::bf2gfx11::pimped::get().wind.load(std::memory_order_relaxed)) return;
+        if (!::bf2gfx11::enhanced::get().wind.load(std::memory_order_relaxed)) return;
         std::lock_guard<std::mutex> guard(g_lock);
         for (Draft& d : g_drafts)
             if (d.key == key) { d.stopAt = -1.0; d.pos[0] = x; d.pos[1] = y; d.pos[2] = z; return; }
@@ -153,7 +153,7 @@ void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long lo
         effectFlashLightsStart(effectName, x, y, z);   // one-shot flashes and haze: its own switch checks
         return;
     }
-    if (!::bf2gfx11::pimped::get().effectLights.load(std::memory_order_relaxed))
+    if (!::bf2gfx11::enhanced::get().effectLights.load(std::memory_order_relaxed))
         return;
     std::lock_guard<std::mutex> guard(g_lock);
     for (Fire& f : g_fires)
@@ -184,8 +184,8 @@ void effectFlashLightsMove(unsigned long long key, float x, float y, float z)
 
 void effectFlashLightsPumpEvents()
 {
-    namespace P = ::dice::hfe::pimpedfx;
-    const auto& sw = ::bf2gfx11::pimped::get();
+    namespace P = ::dice::hfe::enhancedfx;
+    const auto& sw = ::bf2gfx11::enhanced::get();
     const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed)
         || sw.wind.load(std::memory_order_relaxed);
     P::want(wanted);
@@ -204,7 +204,7 @@ void effectFlashLightsPumpEvents()
     if (!reported && P::ring().dropped.load(std::memory_order_relaxed) > 0)
     {
         reported = true;
-        std::fprintf(stderr, "[pimped fx] event ring overflowed %u time(s): start/stop events were dropped (logged once)\n", P::ring().dropped.load(std::memory_order_relaxed));
+        std::fprintf(stderr, "[enhanced fx] event ring overflowed %u time(s): start/stop events were dropped (logged once)\n", P::ring().dropped.load(std::memory_order_relaxed));
     }
 }
 
@@ -239,7 +239,7 @@ void effectPlantPushes(const float camera[3], float places[16], float state[4])
 
 void effectFlashLightsCollect(std::vector<FlashItem>& out)
 {
-    if (!::bf2gfx11::pimped::get().effectLights.load(std::memory_order_relaxed))
+    if (!::bf2gfx11::enhanced::get().effectLights.load(std::memory_order_relaxed))
         return;
     const double now = nowSeconds();
     std::lock_guard<std::mutex> guard(g_lock);

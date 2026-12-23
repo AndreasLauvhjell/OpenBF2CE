@@ -1,5 +1,5 @@
 #line 2 "Particles.fx"
-// bf2ce-pimped override of retail 1.50 (bf2) Particles.fx (not xpack): lit smoke from the many dynamic lights (2015+, SM5).
+// bf2ce-enhanced override of retail 1.50 (bf2) Particles.fx (not xpack): lit smoke from the many dynamic lights (2015+, SM5).
 // Particles with a light factor (smoke, dust; lightFactor = m_color1AndLightFactor.a) pick up the lights near the particle CENTRE, weighted by the
 // factor, without a normal (billboards: scatter term). With the switch off the added term is 0.
 // 2020+: smoke and dust get a sun side and a shadow side (OBF2_SMOKE_SUN, zero on average), and end softly at solid things (switch softParticles).

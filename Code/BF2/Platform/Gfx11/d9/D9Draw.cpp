@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
-#include "../PimpedJitter.h"
+#include "../EnhancedJitter.h"
 #include "../InputLatency.h"   // bf2inputlat::qpcNow (chunk timing)
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../../../RendDX9/DrawList.h"
@@ -959,7 +959,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     bf2rhi::Viewport viewport;
     viewport.x = v.X + 0.5f;
     viewport.y = v.Y + 0.5f;
-    bf2gfx11::pimped::addJitter(rs, v.Width, v.Height, viewport.x, viewport.y);        // dx12-pimped: temporalAA
+    bf2gfx11::enhanced::addJitter(rs, v.Width, v.Height, viewport.x, viewport.y);        // dx12-enhanced: temporalAA
     viewport.width = static_cast<float>(v.Width);
     viewport.height = static_cast<float>(v.Height);
     viewport.minDepth = v.MinZ;
@@ -1469,7 +1469,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     bf2rhi::Viewport viewport;
     viewport.x = v.X + 0.5f;
     viewport.y = v.Y + 0.5f;
-    bf2gfx11::pimped::addJitter(rs, v.Width, v.Height, viewport.x, viewport.y);        // dx12-pimped: temporalAA
+    bf2gfx11::enhanced::addJitter(rs, v.Width, v.Height, viewport.x, viewport.y);        // dx12-enhanced: temporalAA
     viewport.width = static_cast<float>(v.Width);
     viewport.height = static_cast<float>(v.Height);
     viewport.minDepth = v.MinZ;

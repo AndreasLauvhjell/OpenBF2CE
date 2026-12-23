@@ -1564,7 +1564,7 @@ void SkinnedMesh::updateHeightOverTerrain()
             &rootFilter, true, false, true, true, 0))
     {
         height = position().y - hitPoint.y;
-        m_stand.probe(true, hitObject, hitPoint, hitNormal);      // [CHOSEN, not recovered] dx12-pimped (PimpedStand.h)
+        m_stand.probe(true, hitObject, hitPoint, hitNormal);      // [CHOSEN, not recovered] dx12-enhanced (EnhancedStand.h)
     }
     else
     {
@@ -1592,7 +1592,7 @@ void SkinnedMesh::updateHeightOverTerrain()
     m_byte50 = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, position(), up,
         &rootFilter, false, false, false, false, 0);
-    // [CHOSEN, not recovered] dx12-pimped: the light of the sky under a roof (PimpedRoofShade.h).
+    // [CHOSEN, not recovered] dx12-enhanced: the light of the sky under a roof (EnhancedRoofShade.h).
     m_roofShade.probe(m_byte50 != 0, position(), [&](const Vec3& side) {
         return reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
             hitObject, hitPoint, hitNormal, hitPart, position(), side,
@@ -1753,7 +1753,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         }
         hemiFactor = static_cast<float>(std::pow(factor,
                                                  static_cast<double>(g_LightManager->getShadowSunScalePower())));
-        hemiFactor = PimpedStand::keep(hemiFactor);         // [CHOSEN, not recovered] dx12-pimped
+        hemiFactor = EnhancedStand::keep(hemiFactor);         // [CHOSEN, not recovered] dx12-enhanced
     }
 
     // -- 7. ease +0x354 toward the target, over real time
@@ -1852,7 +1852,7 @@ void SkinnedMesh::draw(void*, void*, void*)
     // Fill the per-object shader parameters (the instance's +0x360 block; the `+0xNN` comments
     // below are retail instance offsets).
     dx9rend::Ra::RaObjectParameters& ra = m_objectParameters;
-    ra.hemiMapSkyColor.value[3] = m_roofShade.share();     // [CHOSEN, not recovered] dx12-pimped, 1 = open sky; no retail shader reads it
+    ra.hemiMapSkyColor.value[3] = m_roofShade.share();     // [CHOSEN, not recovered] dx12-enhanced, 1 = open sky; no retail shader reads it
 
     // +0x3F4 = world x viewProjection -> WorldViewProjection.
     reinterpret_cast<Mat4*>(ra.worldViewProjection.value)
@@ -2023,7 +2023,7 @@ void SkinnedMesh::draw(void*, void*, void*)
             float* const dst = reinterpret_cast<float*>(params + 24);
             dst[0] = hemiFactor * c[0]; dst[1] = hemiFactor * c[1]; dst[2] = hemiFactor * c[2];
         }
-        m_stand.toSun(*static_cast<dx9rend::Ra::RaLightRecord*>(entry->lightArray.lights.value), hemiFactor, true);     // [CHOSEN, not recovered] dx12-pimped, no retail shader reads it
+        m_stand.toSun(*static_cast<dx9rend::Ra::RaLightRecord*>(entry->lightArray.lights.value), hemiFactor, true);     // [CHOSEN, not recovered] dx12-enhanced, no retail shader reads it
 
         dx9rend::renderQueueEnqueue(entry, translucent, firstPerson, false);
 

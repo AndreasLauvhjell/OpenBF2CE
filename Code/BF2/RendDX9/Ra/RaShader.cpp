@@ -9,7 +9,7 @@
 #include "RaShader.h"
 #include "RaDirect.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
-#include "../../Geom/PimpedTextures.h"
+#include "../../Geom/EnhancedTextures.h"
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
 
@@ -1272,7 +1272,7 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         shaderManagerSetActiveRaEffect(m_effect);
         static_cast<ID3DXEffect*>(m_effect)->SetTechnique(
             ::renddx9abi::d3dxHandle(m_activeTechnique));
-        ::dice::hfe::geom::pimpedTexturesApplyRa(static_cast<ID3DXEffect*>(m_effect));   // [CHOSEN, not recovered] dx12-pimped
+        ::dice::hfe::geom::enhancedTexturesApplyRa(static_cast<ID3DXEffect*>(m_effect));   // [CHOSEN, not recovered] dx12-enhanced
         static_cast<ID3DXEffect*>(m_effect)->Begin(&passes, 7u);
         applyParameterSet(m_globalParameters, entry, 0);         // sub_1004B210(this + 0x58)
         if (passes != 1)
@@ -1491,7 +1491,7 @@ void* RaShader::loadEffect()
 // PE 0x1004B4E0, slot +0x04: load the effect, choose a technique, measure its shader
 // model with an empty pass, then rebuild vertex elements and parameter bindings.
 // OnResetDevice runs before technique validation; retail calls GetPass, not SetTechnique.
-// Keep the 16 KiB shader buffer (with a size check since dx12-pimped), name-as-D3DXHANDLE lookup and all five
+// Keep the 16 KiB shader buffer (with a size check since dx12-enhanced), name-as-D3DXHANDLE lookup and all five
 // registry probes: later hits overwrite earlier ones; unknown names keep block/offset 0.
 bool RaShader::build()
 {
@@ -1534,7 +1534,7 @@ bool RaShader::build()
 #endif
         UINT          size = 0;
         pixelShader->GetFunction(0, &size);
-        // [CHOSEN, not recovered] dx12-pimped: retail never checks the size and writes past the 16 KiB. A shader model 5 shader of the 2026 tier is up to 21 KB.
+        // [CHOSEN, not recovered] dx12-enhanced: retail never checks the size and writes past the 16 KiB. A shader model 5 shader of the 2026 tier is up to 21 KB.
         // Only the first token is read below, so a bigger shader gets a buffer of its own size; smaller ones take the retail path.
         std::vector<DWORD> large;
         if (size > sizeof(function))
@@ -1668,8 +1668,8 @@ bool RaShader::build()
         }
     }
 
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax: the lists of the wall shader are generated from the original .mfx file, which knows nothing of the height map of a
-    // material. A shader that declares these names gets them with its other material values (Geom/PimpedHeightMaps.h, PimpedSurface.h).
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax: the lists of the wall shader are generated from the original .mfx file, which knows nothing of the height map of a
+    // material. A shader that declares these names gets them with its other material values (Geom/EnhancedHeightMaps.h, EnhancedSurface.h).
     static const char* const kHeightNames[] = { "OBF2HeightMap", "OBF2HeightParams", "OBF2SurfaceMap", "OBF2SurfaceRow" };
     for (const char* const name : kHeightNames)
     {

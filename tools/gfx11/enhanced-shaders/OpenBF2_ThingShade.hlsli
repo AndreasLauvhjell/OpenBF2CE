@@ -1,7 +1,7 @@
 // OpenBF2: the sun on soldiers, vehicles and weapons ("2026 realistic"). Own code. Include after OpenBF2_RealLight.hlsli and OpenBF2_CloudShade.hlsli (it uses OBF2ClipToWorld).
 //
 // The original game darkens the whole thing when it stands in a shade. Here the shade of a house or a tree falls over it where it really falls: the edge that lies on the ground runs on over the legs
-// of a soldier and the side of a tank. The light of the sun has two values that a sun does not need. Geom/PimpedStand.h puts this into them:
+// of a soldier and the side of a tank. The light of the sun has two values that a sun does not need. Geom/EnhancedStand.h puts this into them:
 //   Lights[0].pos           ground under the thing: height = y + x * (x of the world) + z * (z of the world). Far below everything when it stands on an object or flies
 //   Lights[0].attenuation   what the colour of the sun was multiplied with for the shade of the whole thing
 #ifndef OBF2_THINGSHADE_HLSLI

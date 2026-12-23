@@ -24,8 +24,8 @@
 #include <string>
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "OverGrowthCell.h"
-#include "OvergrowthShadowReceiver.h"   // [CHOSEN] dx12-pimped: sun shadow receiver matrices
-#include "../PimpedCrown.h"             // [CHOSEN] dx12-pimped: shade inside the crown of a tree
+#include "OvergrowthShadowReceiver.h"   // [CHOSEN] dx12-enhanced: sun shadow receiver matrices
+#include "../EnhancedCrown.h"             // [CHOSEN] dx12-enhanced: shade inside the crown of a tree
 #include "../../Game/Objects/Visual/LightSource.h"
 
 #include <cfloat>
@@ -71,7 +71,7 @@ inline RaMaterialParameters& streamMaterial(OverGrowthCellMesh* stream)
 // normal D3DCOLOR, texcoord SHORT2.
 struct OverGrowthCellVertex
 {
-    short         position[4];     // +0x00 x, y, z = (world - cell centre) * 109.22334; w = shadow * 32767 ([CHOSEN] with the crown: PimpedCrownPacker::pack)
+    short         position[4];     // +0x00 x, y, z = (world - cell centre) * 109.22334; w = shadow * 32767 ([CHOSEN] with the crown: EnhancedCrownPacker::pack)
     unsigned char normal[4];       // +0x08 D3DCOLOR bytes: [0] z, [1] y, [2] x = (n + 1) * 127.5;
                                    //       [3] (var_17D) is never written by the shipped body; [CHOSEN] here it holds the bend in the wind
     short         texCoord[2];     // +0x0C u, v = (clamp(t, -1, 1) * atlas scale + atlas offset) * 32767
@@ -217,7 +217,7 @@ void submitCellStream(OverGrowthCellMesh*& stream, const Mat4& world, const Vec3
     entry->objectParameters = stream->m_objectParameters;                        // entry +0x118 = stream + 0x1A4
     entry->shader = static_cast<dx9rend::Ra::RaShader*>(
         raMaterialShaderSlot(streamMaterial(stream)));                           // entry +0x138 = [stream + 0x158]
-    overgrowthApplyShadow(currentOp, world, trunk, entry->shader);   // [CHOSEN] dx12-pimped hook: does nothing while openbf2.gfx.pimped.shadowOvergrowth is 0
+    overgrowthApplyShadow(currentOp, world, trunk, entry->shader);   // [CHOSEN] dx12-enhanced hook: does nothing while openbf2.gfx.enhanced.shadowOvergrowth is 0
     // The PE inlines index 0 of sub_10041A70: the shader's own queue (+0x04) through its add slot (+0x04).
     dx9rend::renderQueueEnqueue(entry, false, false, false);
 }
@@ -263,7 +263,7 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
 
     const short shadowWord = static_cast<short>(ftol2(shadow * kShortScale));
     OverGrowthCellVertex vertex;                                                 // [esp+0x50] - one slot
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.wind: the free byte normal[3] says how far a vertex bends (OBF2_WindFar in OpenBF2_Wind.hlsli). The original game leaves
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.wind: the free byte normal[3] says how far a vertex bends (OBF2_WindFar in OpenBF2_Wind.hlsli). The original game leaves
     // it unwritten and no original shader reads it. Same bend as OBF2_WindTree: (scale * height over the root)^2 / (2 * radius), in metres.
     float liftScale = 0.0f;
     {
@@ -273,7 +273,7 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
         const float width = bounds.radius * 2.0f;
         liftScale = (world.m[0] * world.m[0] + world.m[1] * world.m[1] + world.m[2] * world.m[2]) / (width > 1.0f ? width : 1.0f) / kWindLiftRange;
     }
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic. Without a sun (level not ready) the crown throws no shade.
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight, 2026 realistic. Without a sun (level not ready) the crown throws no shade.
     Vec3 toSun = { 0.0f, 0.0f, 0.0f };
     if (g_LightManager)
         if (world::LightSource* const sky = g_LightManager->getSkyLight())
@@ -281,7 +281,7 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
             const Vec3 fromSun = sky->getDirection();
             toSun.x = -fromSun.x; toSun.y = -fromSun.y; toSun.z = -fromSun.z;
         }
-    const PimpedCrownPacker crown(*t, world, toSun);
+    const EnhancedCrownPacker crown(*t, world, toSun);
     for (unsigned int materialIndex = 0; remaining != 0; ++materialIndex, --remaining)
     {
         const std::string unusedName;                                           // var_9C

@@ -18,7 +18,7 @@
 #include <string>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "Terrain.h"
-#include "PimpedHeightMaps.h"     // [CHOSEN, not recovered]
+#include "EnhancedHeightMaps.h"     // [CHOSEN, not recovered]
 #include "QuadPatch.h"
 #include "../Math/Mat4.h"
 #include "XpLightManager.h"
@@ -776,7 +776,7 @@ void Terrain::init()
     TERRAIN_PARAM(m_hTexLayer[4],               "TEXLAYER4");
     TERRAIN_PARAM(m_hTexLayer[5],               "TEXLAYER5");
     TERRAIN_PARAM(m_hTexLayer[6],               "TEXLAYER6");
-    m_hTexLayer[3] = pimpedGroundLayerHandle(m_hTexLayer[3], fx);                 // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
+    m_hTexLayer[3] = enhancedGroundLayerHandle(m_hTexLayer[3], fx);                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
     TERRAIN_PARAM(m_hComponentSelector,         "COMPONENTSELECTOR");
     TERRAIN_PARAM(m_hTexProjOffset,             "TEXPROJOFFSET");
     TERRAIN_PARAM(m_hTexProjScale,              "TEXPROJSCALE");
@@ -1165,7 +1165,7 @@ void Terrain::loadDetailTextures(TerrainRawReader& reader)
             {
                 const int savedClass = dx9rend::textureManagerSwapDefaultMipClass(5);
                 record->texture = dx9rend::textureManagerGetTexture(name);
-                pimpedGroundHeightLoad(record->texture, name);                    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
+                enhancedGroundHeightLoad(record->texture, name);                    // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
                 if (detailTextureCompanionExists(name, "_normal"))
                     record->normalTexture = dx9rend::textureManagerGetTexture(
                         std::string(name).append("_normal"));
@@ -2421,7 +2421,7 @@ Terrain::~Terrain()
     //     (0x100E1730), then vector::clear().
     //     The bound is the file's count (+0x320), re-read every pass, not the vector's size: a
     //     high-quality reloadForLowQuality appends a second set whose records are never deleted.
-    pimpedGroundHeightsClear();                                                   // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
+    enhancedGroundHeightsClear();                                                   // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
     if (!m_detailTextures.empty())
     {
         for (int i = 0; i < m_detailTextureCount; ++i)

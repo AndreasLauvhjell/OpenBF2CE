@@ -6,7 +6,7 @@
 //   - The factor is 1 on average: as much area gets lighter as gets darker.
 // No texture: the pattern is computed (two layers of value noise that repeat after 64 cells).
 //
-//   OBF2CloudParams (Geom/PimpedTextures.cpp, set per view): x, y = wind offset in cells (x is 1 or more; 0 = off), z, w = metres the shadow moves per metre of height,
+//   OBF2CloudParams (Geom/EnhancedTextures.cpp, set per view): x, y = wind offset in cells (x is 1 or more; 0 = off), z, w = metres the shadow moves per metre of height,
 //   so the shade falls along the rays of the sun: a roof and the ground that would be in its line to the sun get the same cloud.
 #ifndef OBF2_CLOUDSHADE_HLSLI
 #define OBF2_CLOUDSHADE_HLSLI

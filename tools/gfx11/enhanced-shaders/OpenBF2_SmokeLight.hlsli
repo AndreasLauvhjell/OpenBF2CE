@@ -1,4 +1,4 @@
-// OpenBF2: smoke and dust in the light of the real sun and sky ("2026 realistic", switch openbf2.gfx.pimped.realLight). Own code. Include after OpenBF2_Tier.fxh and FXCommon.fx, inside
+// OpenBF2: smoke and dust in the light of the real sun and sky ("2026 realistic", switch openbf2.gfx.enhanced.realLight). Own code. Include after OpenBF2_Tier.fxh and FXCommon.fx, inside
 // `#if OBF2_REALISM && OBF2_SM5`. The alpha is never touched, so smoke hides as much as in the stock game.
 //
 // The stock light of a particle (calcParticleLighting) goes from effectShadowColor to effectSunColor. Here the same lookup of the sun (hemi map and height) drives the real sun and sky of the map, with
@@ -16,7 +16,7 @@
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #include "shaders/OpenBF2_SunMap.hlsli"
 
-float4 OBF2AirPattern;                                       // x, y = where this frame reads (0.5 without temporalAA), z, w = size of the view in pixels (Geom/PimpedTextures.cpp)
+float4 OBF2AirPattern;                                       // x, y = where this frame reads (0.5 without temporalAA), z, w = size of the view in pixels (Geom/EnhancedTextures.cpp)
 
 static float2 obf2SmokeLit  = float2(0.0, 1.0);              // light of the sun on this pixel, 1 = mean of a ball seen from the side: x = where the sun map gives the answer, y = where the lookup of
                                                              // the original game does (to be multiplied with its value)

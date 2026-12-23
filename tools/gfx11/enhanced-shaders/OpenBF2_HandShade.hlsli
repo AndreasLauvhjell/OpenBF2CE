@@ -1,4 +1,4 @@
-// OpenBF2: the weapon in your hands throws shadows on itself and on the hands (switch openbf2.gfx.pimped.handShade, "2026 realistic"). Own code. Include after OpenBF2_CloudShade.hlsli (OBF2ClipToWorld).
+// OpenBF2: the weapon in your hands throws shadows on itself and on the hands (switch openbf2.gfx.enhanced.handShade, "2026 realistic"). Own code. Include after OpenBF2_CloudShade.hlsli (OBF2ClipToWorld).
 //
 // In the original game a sight, a rail or a finger throws no shadow on the weapon, and the space between hand and grip is as bright as the outside. The passes that do this for the world run before
 // the weapon is drawn. So the renderer keeps the depth picture of the weapon (openbf2_handdepth.fx, after the weapon is drawn), and in the next frame each pixel of it looks along the ray to the sun

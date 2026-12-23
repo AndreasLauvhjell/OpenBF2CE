@@ -1941,7 +1941,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
     # Code/Build/renddx9.cmd, STEP 2: SOURCES minus the kit, DllMain.cpp and the shared Math TUs,
     # then CONSOLE_SOURCES minus Core/ConsoleObjectBase.cpp.
     foreach(rel
-            RendDX9/BF2Render.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/PimpedDepthEffects.cpp RendDX9/PimpedTiming.cpp RendDX9/RendDX9Init.cpp
+            RendDX9/BF2Render.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/EnhancedDepthEffects.cpp RendDX9/EnhancedTiming.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
@@ -1966,7 +1966,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/TerrainEditableGetSets.cpp Geom/QuadPatchEditable.cpp
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp
-            Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp Geom/ManyLightsFeed.cpp Geom/EffectFlashLights.cpp Geom/HeatHazeSources.cpp Geom/PimpedTextures.cpp Geom/PimpedShaderRedirect.cpp Geom/PimpedHeightMaps.cpp Geom/PimpedSurface.cpp Geom/PimpedRealLight.cpp Geom/PimpedSunMap.cpp Geom/PimpedDepthLift.cpp Geom/PimpedWaterDefines.cpp Geom/Overgrowth/OvergrowthShadowReceiver.cpp Platform/Gfx11/d9/D9LightList.cpp
+            Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp Geom/ManyLightsFeed.cpp Geom/EffectFlashLights.cpp Geom/HeatHazeSources.cpp Geom/EnhancedTextures.cpp Geom/EnhancedShaderRedirect.cpp Geom/EnhancedHeightMaps.cpp Geom/EnhancedSurface.cpp Geom/EnhancedRealLight.cpp Geom/EnhancedSunMap.cpp Geom/EnhancedDepthLift.cpp Geom/EnhancedWaterDefines.cpp Geom/Overgrowth/OvergrowthShadowReceiver.cpp Platform/Gfx11/d9/D9LightList.cpp
             Geom/XpLightManager.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp

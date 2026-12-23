@@ -1,4 +1,4 @@
-// OpenBF2: real light of sun and sky for "2026 realistic" (OBF2_REALISM 1, switch openbf2.gfx.pimped.realLight). Own code. Note: 22-realistic-2026.md.
+// OpenBF2: real light of sun and sky for "2026 realistic" (OBF2_REALISM 1, switch openbf2.gfx.enhanced.realLight). Own code. Note: 22-realistic-2026.md.
 // Include after OpenBF2_Tier.fxh, inside `#if OBF2_REALISM && OBF2_SM5`. For OBF2_RealWall and OBF2_FlatNormal define OBF2_REALLIGHT_WALL and include OpenBF2_ManyLightsApply.hlsli before.
 //
 // The sun and the sky of every map come from a study (realistic-maps.csv). They are linear light: together they give 1 on open flat ground in the sun. BF2 multiplies its textures as they are, in gamma
@@ -6,7 +6,7 @@
 // `open` = the light that THIS shader gives in the original game on open flat ground in the sun. Its brightness stays, so every kind of thing keeps its level in full sun; only the relation of
 // sun and sky and their colours get real.
 //
-// OBF2RealLight (Geom/PimpedTextures.cpp, once per view):
+// OBF2RealLight (Geom/EnhancedTextures.cpp, once per view):
 //   [0] rgb = sun, on a surface that looks at it      w = share of this light, 0 = the light of the original game
 //   [1] rgb = sky, on open flat ground                w = height of the sun (sine)
 //   [2] x   = what the baked light maps of this level hold in blue where no sky is seen (objects), see [5]
@@ -101,7 +101,7 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 void OBF2_GroundBounce(float down, float lit) { obf2Upright = saturate(2.0 * down); obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (OBF2RealLight[2].z * OBF2RealLight[1].w * saturate(down) * lit * (1.0 - obf2Around.w)); }
 
 // Things that move: how much of the light of the sky reaches them, 1 = open ground. up = 1 looks up, 0 looks down. sky.w = part of the sky that is not hidden by the roof over the thing
-// (Geom/PimpedRoofShade.h), 1 = no roof; the original game gives an upward face the whole sky in a house too. The ground under a roof gets less light as well.
+// (Geom/EnhancedRoofShade.h), 1 = no roof; the original game gives an upward face the whole sky in a house too. The ground under a roof gets less light as well.
 float OBF2_RoofOpen(float4 sky) { return sky.w > 0.0 ? min(sky.w, 1.0) : 1.0; }
 float OBF2_SkyPart(float3 ground, float4 sky, float up)
 {

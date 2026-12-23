@@ -1,4 +1,4 @@
-// OpenBF2: fine structure on walls, ground, roads, vehicles and weapons close to the eye (switch openbf2.gfx.pimped.closeDetail, both versions of 2026). Own code: value noise in six sizes.
+// OpenBF2: fine structure on walls, ground, roads, vehicles and weapons close to the eye (switch openbf2.gfx.enhanced.closeDetail, both versions of 2026). Own code: value noise in six sizes.
 // Include inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // The textures of the game have 512 texels for some metres. On a 4K screen one texel of a wall beside you covers ten to forty pixels, and the wall is a blur. The colours between the texels are not
@@ -9,7 +9,7 @@
 // The grains lie still on the surface. A size that is smaller than two pixels is not drawn. The mean of the grains is 0, so the brightness stays.
 //
 //   OBF2CloseDetail : per view. x = strength 0..1, 0 = off, y = the same for the sky (switch skyDetail, obf2_bf2_SkyDome.fx)
-//   sizes           : size of the texture, a quarter of the width + 4096 * a quarter of the height (OBF2SurfaceRow.w, OBF2GroundHeightParams.w, OBF2RoadSize0/1, pimpedSizeCode in Geom/PimpedHeightMaps.cpp).
+//   sizes           : size of the texture, a quarter of the width + 4096 * a quarter of the height (OBF2SurfaceRow.w, OBF2GroundHeightParams.w, OBF2RoadSize0/1, enhancedSizeCode in Geom/EnhancedHeightMaps.cpp).
 //                     0 = not known, the surface stays as it is
 #ifndef OBF2_CLOSEDETAIL_HLSLI
 #define OBF2_CLOSEDETAIL_HLSLI

@@ -22,7 +22,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include "../RendDX9/RendDX9Base.h"
-#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Scene/Object/WindManager.h"
 #include "../Math/Vec3.h"
@@ -92,10 +92,10 @@ void  setGridCells(int v)  { g_state.gridCells = v <= 0 ? 0 : (v >= 96 ? 128 : 6
 
 std::string getWaveData()  { std::lock_guard<std::mutex> lock(g_waveLock); return g_state.lastData; }
 
-// [CHOSEN, not recovered] openbf2.gfx.pimped.water, the DX11/DX12 water look. D3D9 never uses the pimped file.
-bool pimpedWater()
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.water, the DX11/DX12 water look. D3D9 never uses the enhanced file.
+bool enhancedWater()
 {
-    return ::bf2gfx11::active() && ::bf2gfx11::pimped::get().water.load(std::memory_order_relaxed) != 0;
+    return ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().water.load(std::memory_order_relaxed) != 0;
 }
 
 // "count (dirX dirZ k phi amp hor) x4", as written by BF2Render.cpp publishWaterWaves.
@@ -188,13 +188,13 @@ const char* waterShaderInclude(const char* fileName)
         return "shaders/RaShaderWaterBase.fx";
     if (sameName(fileName, "mods/xpack/shaders/openbf2_orig_waterbase.fx"))
         return "mods/xpack/shaders/RaShaderWaterBase.fx";
-    // Order for the vanilla base: openbf2.gfx.pimped.water 1 -> the DX12 thread's file; else openbf2.water.shader 1 ->
-    // ours; else stock. The pimped file is written for the vanilla form only, so the expansion-pack base ignores
-    // openbf2.gfx.pimped.water: it follows water.shader 1 -> openbf2_waterbase_xpack.fx, else stock.
+    // Order for the vanilla base: openbf2.gfx.enhanced.water 1 -> the DX12 thread's file; else openbf2.water.shader 1 ->
+    // ours; else stock. The enhanced file is written for the vanilla form only, so the expansion-pack base ignores
+    // openbf2.gfx.enhanced.water: it follows water.shader 1 -> openbf2_waterbase_xpack.fx, else stock.
     if (sameName(fileName, "shaders/RaShaderWaterBase.fx"))
     {
-        if (pimpedWater())
-            return "shaders/openbf2_waterbase_pimped.fx";
+        if (enhancedWater())
+            return "shaders/openbf2_waterbase_enhanced.fx";
         return g_state.shader ? "shaders/openbf2_waterbase.fx" : 0;
     }
     // The expansion-pack water files include the base by its full mods/xpack/ path and use a different base
@@ -225,7 +225,7 @@ std::string waterShaderCacheKey()
 {
     std::string key;
     if (g_state.shader) key += "water.shader\n";
-    if (pimpedWater())  key += "pimped.water\n";
+    if (enhancedWater())  key += "enhanced.water\n";
     return key;
 }
 
@@ -235,8 +235,8 @@ std::string waterShaderDefines()
     if (!g_state.shader)
         return text;
     if (g_state.phases) text += "#define OPENBF2_WATER_PHASES 1\n";
-    // With openbf2.gfx.pimped.water 1 our foam term is skipped: the pimped file's coastal foam replaces it.
-    if (g_state.foam && !pimpedWater()) text += "#define OPENBF2_WATER_FOAM 1\n";
+    // With openbf2.gfx.enhanced.water 1 our foam term is skipped: the enhanced file's coastal foam replaces it.
+    if (g_state.foam && !enhancedWater()) text += "#define OPENBF2_WATER_FOAM 1\n";
     return text;
 }
 

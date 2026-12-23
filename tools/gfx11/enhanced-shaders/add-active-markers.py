@@ -5,9 +5,9 @@ The marker is one unused effect parameter behind the tier include:
     #if OBF2_TIER > 2005
     int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;
     #endif
-The renderer looks the name up in every compiled effect (Code/BF2/Geom/PimpedShaderRedirect.cpp, pimpedNoteEffect). So the log can say which overrides are really
+The renderer looks the name up in every compiled effect (Code/BF2/Geom/EnhancedShaderRedirect.cpp, enhancedNoteEffect). So the log can say which overrides are really
 in use and for which tier, and "SUMMARY: x of y overrides active" is a proof, not a guess. At 2005 (and on D3D9) the marker is not there: the text stays stock.
-pack-pimped-shaders.ps1 stops when a file has no marker or a wrong name."""
+pack-enhanced-shaders.ps1 stops when a file has no marker or a wrong name."""
 import glob, os, re
 here = os.path.dirname(os.path.abspath(__file__))
 for path in sorted(glob.glob(os.path.join(here, 'obf2_*.fx'))):

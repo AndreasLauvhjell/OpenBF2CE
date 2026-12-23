@@ -1,4 +1,4 @@
-// bf2ce-pimped override of retail 1.50 (bf2) Undergrowth.fx (first made by gen-undergrowth.py, edited by hand since: do not run it again): effect flash lights on grass and wind, tier 2015+; darker roots and sun through the blades, 2020+.
+// bf2ce-enhanced override of retail 1.50 (bf2) Undergrowth.fx (first made by gen-undergrowth.py, edited by hand since: do not run it again): effect flash lights on grass and wind, tier 2015+; darker roots and sun through the blades, 2020+.
 float4x4	worldViewProj					: WorldViewProjection;
 float4x4	worldView						: WorldView;
 float4		posOffsetAndScale				: PosOffsetAndScale;
@@ -48,7 +48,7 @@ int OBF2_Active_bf2_Undergrowth = OBF2_TIER;   // proof marker, read by the rend
 #endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-float4 OBF2SunDirection;       // from the sun to the scene, world space (Geom/PimpedTextures.cpp)
+float4 OBF2SunDirection;       // from the sun to the scene, world space (Geom/EnhancedTextures.cpp)
 // x = all light: the roots stand in the shade of the plants around them, the tips are free. Height above the ground in metres, so high bushes keep the stock light above 1.5 m.
 // y = sun light: seen towards the sun the blades let light through. The alpha is not touched: nobody is easier or harder to see through grass.
 float2 obf2GrassLight(float height, float3 fromCamera)

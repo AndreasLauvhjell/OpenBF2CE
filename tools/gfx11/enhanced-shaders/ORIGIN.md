@@ -68,7 +68,7 @@ The original text belongs to DICE / Electronic Arts. Only our changes are ours. 
 | `obf2_xpack_SkinnedMesh.fx` | xpack `SkinnedMesh.fx` | 2181 | 30 | 4 | F5 |
 | `obf2_xpack_TerrainShader_Hi.fx` | xpack `TerrainShader_Hi.fx` | 1360 | 214 | 5 | **L1, MIT** |
 | `RaShaderTrunkOGShadowed.fx` | bf2 `RaShaderTrunkOG.fx`, with a new name | about 87 % of the code lines are original | | | |
-| `openbf2_waterbase_pimped.fx` | `openbf2_waterbase.fx` of `theoretical/ce/feature/real-water`, which builds on bf2 `RaShaderWaterBase.fx` | about 36 % of the code lines are original | | | |
+| `openbf2_waterbase_enhanced.fx` | `openbf2_waterbase.fx` of `theoretical/ce/feature/real-water`, which builds on bf2 `RaShaderWaterBase.fx` | about 36 % of the code lines are original | | | |
 
 The scripts `gen-*.py` hold single lines of the original files as search text.
 The zips hold no unchanged original file (checked with `check-zips.py --stock`).

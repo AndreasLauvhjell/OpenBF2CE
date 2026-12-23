@@ -1,4 +1,4 @@
-// bf2ce-pimped: TrunkOG with the dynamic sun shadow receiver. NEW name; the stock TrunkOG is untouched. Used only while openbf2.gfx.pimped.shadowOvergrowth is on.
+// bf2ce-enhanced: TrunkOG with the dynamic sun shadow receiver. NEW name; the stock TrunkOG is untouched. Used only while openbf2.gfx.enhanced.shadowOvergrowth is on.
 // Stock: direct sun term and ambient are summed in the vertex shader. Here they stay apart so that only the sun term is shadowed:
 //   color = diffuse * (direct * shadowFactor + ambient). With shadow factor 1 this equals the stock result.
 // Engine side: Geom/Overgrowth/OvergrowthShadowReceiver.cpp.

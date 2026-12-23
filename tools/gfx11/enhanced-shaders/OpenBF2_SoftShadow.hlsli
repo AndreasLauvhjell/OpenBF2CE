@@ -1,4 +1,4 @@
-// OpenBF2 soft sun shadows (openbf2.gfx.pimped.softShadows, off by default): the edge of a shadow is sharp where the thing stands on the ground and gets wider with the
+// OpenBF2 soft sun shadows (openbf2.gfx.enhanced.softShadows, off by default): the edge of a shadow is sharp where the thing stands on the ground and gets wider with the
 // distance between the thing and the place where its shadow falls, as the sun is a disc and not a point. Own code from the published method (R. Fernando, "Percentage-Closer
 // Soft Shadows", 2005). Include after RaCommon.fx or commonVertexLight.fx and OpenBF2_Tier.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
@@ -6,7 +6,7 @@
 //   - The same amount of light is taken away as before: an edge gets as much lighter inside as it gets darker outside.
 //   - For ground and houses. Vehicles and soldiers keep the original reading: they throw shadows on themselves, and a wide search would give them spots.
 //
-//   OBF2SoftShadowParams (Geom/PimpedTextures.cpp, per view): x = strength (0 = off, 1 = normal), y = 1 / size of the shadow map, z, w = size of the view in pixels
+//   OBF2SoftShadowParams (Geom/EnhancedTextures.cpp, per view): x = strength (0 = off, 1 = normal), y = 1 / size of the shadow map, z, w = size of the view in pixels
 #ifndef OBF2_SOFTSHADOW_HLSLI
 #define OBF2_SOFTSHADOW_HLSLI
 

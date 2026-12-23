@@ -1,4 +1,4 @@
-// bf2ce-pimped: volumetric fog (openbf2.gfx.pimped.volumetricFog). The fog of the map gets light and shade of its own: it is brighter towards the sun, darker where trees and houses
+// bf2ce-enhanced: volumetric fog (openbf2.gfx.enhanced.volumetricFog). The fog of the map gets light and shade of its own: it is brighter towards the sun, darker where trees and houses
 // keep the sun away, and soft beams of light lie in it along the rays of the sun. Own code; marching along the view ray and summing the light per step is the common method.
 //
 // Four draws after the solid world, the sky, the contact shadow and the warm haze; before decals, smoke, water, glass, the first person weapon and the HUD:
@@ -23,10 +23,10 @@
 //   * thin mist on low ground. The fog of the map is never thinner than in the stock game, so nobody sees farther
 //   Where the fog of the map hides a soldier by three quarters or more, the step in brightness to the background stays as in the stock game. Nearer than that the soldier is in plain sight anyway.
 //
-// Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+// Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp):
 //   TEXLAYER0 scene depth (INTZ, not linear)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2, for the last draw that of draw 3
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_sunhaze.fx
-//   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/PimpedRealLight.cpp), only for "2026 realistic"
+//   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/EnhancedRealLight.cpp), only for "2026 realistic"
 //   TEXLAYER5, SUNSHADEPLACE, SUNSHADESIZE  ray traced sun shadow map of the level, see OpenBF2_SunShade.hlsli
 //   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there,
 //              w = 1: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame
@@ -318,7 +318,7 @@ float4 lightPS(VS_OUT i) : COLOR
 			thick = (0.5 + patch) * exp(-max(place.y - height, 0.0) / OBF2_DUST_HEIGHT);       // 1 on average
 		}
 		float2 walls = OBF2_SunMapAir(place, down);
-		float sun = lerp(shaded, walls.x, walls.y) * OBF2_CloudShade(place);               // the same clouds as on the ground below (openbf2.gfx.pimped.cloudShade); 1 = off
+		float sun = lerp(shaded, walls.x, walls.y) * OBF2_CloudShade(place);               // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
 		// The weight is what the fog takes away between the two places, so the sum is right for any number of steps.
 		float after = clearAt(zb) * through;
 		float amount = max(before - after, 0.0);

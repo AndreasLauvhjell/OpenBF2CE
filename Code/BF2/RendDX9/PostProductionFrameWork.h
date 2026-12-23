@@ -17,7 +17,7 @@ void postProductionSetTVColor(const float rgb[3]);
 bool postProductionGetTVEnabled();
 void postProductionSetTVEnabled(bool enabled);
 
-/// mainPicture: the picture of a frame, not one that is drawn for a texture (renderScene). dx12-pimped: only the main picture can have a smaller world.
+/// mainPicture: the picture of a frame, not one that is drawn for a texture (renderScene). dx12-enhanced: only the main picture can have a smaller world.
 void postProductionPrepare(bool mainPicture = true);
 // [CHOSEN, not recovered] openbf2.mt.frameRest. HandOver: the state of this frame for the overlapped draw; HandBack: the draw
 // uses the published owner again. Game thread, while no draw reads post-processing state.
@@ -42,7 +42,7 @@ void postProductionModeSelectorFrameStart(void* selector);
 // when the requested texture differs from the retained one.
 bool rendererPostMultisampleActive();
 EngineTexture* rendererPostSceneTexture();
-/// dx12-pimped: always the full-size one, also while the world is drawn smaller.
+/// dx12-enhanced: always the full-size one, also while the world is drawn smaller.
 EngineTexture* rendererPostFullSceneTexture();
 /// ... puts another one in its place and returns the old one. No reference is counted: the caller hands one over and gets one back. Draw thread, before the scene target is selected.
 EngineTexture* rendererPostReplaceFullSceneTexture(EngineTexture* texture);
@@ -51,10 +51,10 @@ double rendererPostTime();
 void rendererPostSelectBackBuffer();
 void rendererPostSetTarget(EngineTexture* texture);
 void rendererPostResolveScene();
-// [CHOSEN, not recovered] dx12-pimped: a full-size copy of the scene target for a pass that reads the picture and writes it. Leaves the scene target selected;
+// [CHOSEN, not recovered] dx12-enhanced: a full-size copy of the scene target for a pass that reads the picture and writes it. Leaves the scene target selected;
 // the caller selects its own target again afterwards. Draw thread, post-processing active.
-EngineTexture* postProductionPimpedSceneCopy();
-/// dx12-pimped: a pass that reads the picture and writes ALL of it (every pixel, all four channels) needs no copy: passes that follow each other take turns between the scene
+EngineTexture* postProductionEnhancedSceneCopy();
+/// dx12-enhanced: a pass that reads the picture and writes ALL of it (every pixel, all four channels) needs no copy: passes that follow each other take turns between the scene
 /// target and its copy. Source returns the newest picture and selects the other texture as target, without a depth buffer. The caller draws, says Done and selects its own target
 /// again. Without Done nothing has happened. After the last pass of a group call Settle, then the newest picture is in the scene target for whatever comes next.
 EngineTexture* postProductionPassSource();

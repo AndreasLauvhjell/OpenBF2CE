@@ -1,4 +1,4 @@
-// bf2ce-pimped: contact shadow = small-radius ambient occlusion from the scene depth (openbf2.gfx.pimped.ssao).
+// bf2ce-enhanced: contact shadow = small-radius ambient occlusion from the scene depth (openbf2.gfx.enhanced.ssao).
 // Method: Jimenez et al., "Practical Real-Time Strategies for Accurate Indirect Occlusion" (2016): horizon search along screen slices with the cosine-weighted
 // analytic integral. Written from the published method, no SDK code used. Own constants.
 //
@@ -7,7 +7,7 @@
 //      half size; full size in tier 2026 with OBF2_CONTACT_FULL 1 (OpenBF2_Strength.fxh). Lower tiers do not ship this file.
 //   2. OpenBF2GtaoApply: filter over the 4x4 pattern that keeps edges (it also scales the half size up), then the scene copy is darkened.
 // It darkens ambient light only, as far as that can be seen from the picture: a pixel that is bright and faces the sun keeps most of its light.
-// Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+// Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp):
 //   TEXLAYER0   the scene depth (value in .r, 0..1, not linear), before the grass was drawn (grassShade below 2)      TEXLAYER1  scene copy      TEXLAYER2  target of draw 1
 //   TEXLAYER3   the scene depth with the grass
 // The grass of the game is made of long strips. To this pass a strip is a wall, so it drew a dark line under each of them. Without the grass the ground has the shade of what stands on it,

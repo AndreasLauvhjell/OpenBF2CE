@@ -1,8 +1,8 @@
-// bf2ce-pimped: the still world as the sun sees it (openbf2.gfx.pimped.sunMap, both versions of 2026). Own code. OpenBF2_SunMap.hlsli reads the picture.
+// bf2ce-enhanced: the still world as the sun sees it (openbf2.gfx.enhanced.sunMap, both versions of 2026). Own code. OpenBF2_SunMap.hlsli reads the picture.
 //
 // For each small square across the light of the sun this writes how far the light gets, as a share of the whole way of 2000 m. 1 = it meets nothing.
 // The finest version of each mesh is drawn, all sides of it: walls of BF2 houses often have one side only.
-// Inputs by SEMANTIC (Geom/PimpedSunMap.cpp):
+// Inputs by SEMANTIC (Geom/EnhancedSunMap.cpp):
 //   SUNMAPPLACE   as OBF2SunMap [0] to [3] in OpenBF2_SunMap.hlsli     SUNMAPWORLD  the object in the world (the row vector is on the left)
 //   SUNMAPUNPACK  xyz = size of the packed positions, w = size of the packed texture coordinates
 //   TEXLAYER0     texture whose alpha has the holes (second pass only)

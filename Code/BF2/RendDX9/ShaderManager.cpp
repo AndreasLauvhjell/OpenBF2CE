@@ -24,7 +24,7 @@
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 #include "../Core/SettingsRepostitory.h"
-#include "../Geom/PimpedShaderRedirect.h"   // dx12-pimped include redirect
+#include "../Geom/EnhancedShaderRedirect.h"   // dx12-enhanced include redirect
 #include "../Platform/Gfx11/Switch.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/EngineFile.h"
@@ -486,7 +486,7 @@ void updateShaderDefines(void* shaderManager, void* base)
         pushDefine(sm, "1");
     }
 
-    // [CHOSEN, not recovered] dx12-pimped: tells the overrides in a tier zip that they compile as shader model 5. Stock shaders do not test it.
+    // [CHOSEN, not recovered] dx12-enhanced: tells the overrides in a tier zip that they compile as shader model 5. Stock shaders do not test it.
     if (::bf2gfx11::active())
     {
         pushDefine(sm, "OBF2_SM5");
@@ -576,16 +576,16 @@ long smReadInclude(const char* fileName, const void** outData, unsigned int* out
     if (g_Renderer)
         rendererPatchModPath(path);
 
-    // [CHOSEN, not recovered] dx12-pimped: a mounted tier zip may carry obf2_bf2_X / obf2_xpack_X for X in the redirect table. No such file = stock path.
+    // [CHOSEN, not recovered] dx12-enhanced: a mounted tier zip may carry obf2_bf2_X / obf2_xpack_X for X in the redirect table. No such file = stock path.
     // The caller (preparedIncludeHandler) still sees the asked name, so the terrain height fix runs on the override text too.
     std::string candidate;
-    if (::bf2gfx11::active() && ::dice::hfe::geom::pimpedShaderCandidate(fileName, candidate))
+    if (::bf2gfx11::active() && ::dice::hfe::geom::enhancedShaderCandidate(fileName, candidate))
     {
         std::string candidatePath = stripShaderModPath(candidate.c_str());
         if (g_Renderer)
             rendererPatchModPath(candidatePath);
-        const bool found = ::dice::hfe::geom::pimpedFileExists(candidatePath);
-        ::dice::hfe::geom::pimpedLogRedirect("shader manager", fileName, candidatePath, found);
+        const bool found = ::dice::hfe::geom::enhancedFileExists(candidatePath);
+        ::dice::hfe::geom::enhancedLogRedirect("shader manager", fileName, candidatePath, found);
         if (found)
             path = candidatePath;
     }

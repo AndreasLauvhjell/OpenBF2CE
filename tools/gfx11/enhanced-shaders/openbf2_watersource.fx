@@ -1,8 +1,8 @@
-// bf2ce-pimped: the picture that calm water mirrors (openbf2.gfx.pimped.waterMirror, off by default). Own code.
-// Also the picture that windows and roads mirror one frame later (openbf2.gfx.pimped.streetMirror, OpenBF2_StreetMirror.hlsli).
+// bf2ce-enhanced: the picture that calm water mirrors (openbf2.gfx.enhanced.waterMirror, off by default). Own code.
+// Also the picture that windows and roads mirror one frame later (openbf2.gfx.enhanced.streetMirror, OpenBF2_StreetMirror.hlsli).
 // One draw just before the water: the solid world and the sky at half size, colour in rgb, distance along the view in metres in a (A16B16G16R16F).
-// And what lies under the water (openbf2.gfx.pimped.waterDepthColor, OpenBF2_WaterDepth.hlsli).
-// OpenBF2_WaterMirror.hlsli reads it. Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+// And what lies under the water (openbf2.gfx.enhanced.waterDepthColor, OpenBF2_WaterDepth.hlsli).
+// OpenBF2_WaterMirror.hlsli reads it. Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp):
 //   TEXLAYER0   the scene depth (value in .r, 0..1, not linear)      TEXLAYER1  the scene
 //   WATERSIZE   1/width, 1/height of the scene, projection m22, m32 (view z = m32 / (depth - m22))
 #include "shaders/RaDefines.fx"

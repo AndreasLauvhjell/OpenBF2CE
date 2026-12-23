@@ -1,5 +1,5 @@
 #line 2 "SkyDome.fx"
-// bf2ce-pimped override of retail 1.50 (bf2) SkyDome.fx (not xpack). 2010+, SM5 only: removes the banding of the smooth sky gradient with a
+// bf2ce-enhanced override of retail 1.50 (bf2) SkyDome.fx (not xpack). 2010+, SM5 only: removes the banding of the smooth sky gradient with a
 // +-0.5/255 dither (mean 0, so brightness and colour stay the retail look). 2020+: a soft halo around the sun. Below that tier / on D3D9 the wrappers return the retail result unchanged.
 // 2020+, switch skyDetail: clouds with fine edges.
 // The sky has no gameplay meaning.
@@ -10,7 +10,7 @@
 int OBF2_Active_bf2_SkyDome = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-// Soft bright area around the sun. Set per view by the renderer (Geom/PimpedTextures.cpp). The dome is turned per level (Skydome.domeRotation), so its own positions are not world
+// Soft bright area around the sun. Set per view by the renderer (Geom/EnhancedTextures.cpp). The dome is turned per level (Skydome.domeRotation), so its own positions are not world
 // directions: the view ray is rebuilt from the screen position. OBF2ManyLightsParams.x is 0 while many lights are off; then the matrix is not set and there is no halo.
 float4 OBF2SunDirection;       // from the sun to the scene, world space
 float4 OBF2ManyLightsParams;
@@ -221,7 +221,7 @@ VS_OUTPUTDualClouds vsSkyDomeDualClouds(appdata input)
 // Switch skyDetail (both versions of 2026). One texel of the sky covers 8 pixels on a 4K screen, 40 in a rifle scope: a cloud is a soft stain. Here the place where the picture is read moves by up to a
 // texel, another way in each eddy, large eddies more than small ones. The soft edge of a cloud gets the torn edge of a real one. Clear sky stays clear: moving a plain colour changes nothing.
 #include "shaders/OpenBF2_CloseDetail.hlsli"
-scalar OBF2SkySize : OBF2SKYSIZE;             // sizes of the pictures (pimpedSizeCode in Geom/PimpedHeightMaps.cpp): sky, first and second layer of clouds
+scalar OBF2SkySize : OBF2SKYSIZE;             // sizes of the pictures (enhancedSizeCode in Geom/EnhancedHeightMaps.cpp): sky, first and second layer of clouds
 scalar OBF2CloudSize0 : OBF2CLOUDSIZE0;
 scalar OBF2CloudSize1 : OBF2CLOUDSIZE1;
 

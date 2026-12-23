@@ -6,7 +6,7 @@
 
 This branch adds changed shaders and a few new passes to the DX11/DX12 renderer of the client.
 You choose one of three versions by mounting one zip in your own mod: 2005 (the original look), 2026 faithful (as bright as the original) and 2026 realistic (light and fog may differ). Tiers 2010, 2015 and 2020 are on hold: the sources hold them, there is no zip.
-New effects such as more lights, contact shadow, bloom and soft smoke are console switches, `openbf2.gfx.pimped.*`, and are off by default.
+New effects such as more lights, contact shadow, bloom and soft smoke are console switches, `openbf2.gfx.enhanced.*`, and are off by default.
 Direct3D 9 keeps its original picture. Requires: the DX11/DX12 renderer branch `wip/cedar`.
 The branch also holds the code of `theoretical/ce/feature/real-water` (wind, waves, water shader); all of it is off by default, see [real water](docs/bf2ce/real-water.md).
 
@@ -29,7 +29,7 @@ Work in progress. State on 2026-12-23:
 
 **Newest: shader-checked, NOT BUILT, NOT RUN**
 - 2026 realistic: light of the sky and shade in the houses, lit smoke, marks with the light of their place, trees and grass towards the sun, exposure that keeps sunny ground from getting white, and `closeDetail`, `skyDetail`, `streetMirror`, `waterDepthColor`.
-- Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-pimped/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
+- Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
 - The depth effects were not drawn in a window that does not fit on the screen (3840x2160 on a 4K screen). Repaired, not run yet.
 - The three zip files hold exactly these sources. Every shader and every permutation of the three mesh shaders went through the compiler check (FXC) without a fault. The zip files that ran in the game are in the commit that is named at the top.
 
@@ -39,8 +39,8 @@ Work in progress. State on 2026-12-23:
 **Good to know**
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
 
-**Switches** (`openbf2.gfx.pimped.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `wind`, `surface`, `parallax`, `softShadows`, `waterMirror`, `streetMirror`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
-What each one does and needs: [feature page](docs/bf2ce/dx12-pimped.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-pimped.md).
+**Switches** (`openbf2.gfx.enhanced.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `wind`, `surface`, `parallax`, `softShadows`, `waterMirror`, `streetMirror`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
+What each one does and needs: [feature page](docs/bf2ce/dx12-enhanced.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md).
 Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 
 ## Work in progress: DX11 and DX12 renderer

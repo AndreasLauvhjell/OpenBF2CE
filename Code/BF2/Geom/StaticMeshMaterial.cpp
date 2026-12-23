@@ -21,9 +21,9 @@
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"   // the twenty vertex-element descriptors
 #include "StaticMeshTemplate.h"
-#include "PimpedSurface.h"
-#include "PimpedHeightMaps.h"
-#include "PimpedCrown.h"
+#include "EnhancedSurface.h"
+#include "EnhancedHeightMaps.h"
+#include "EnhancedCrown.h"
 #include "../Game/Main/IVideoOptions.h"   // setupTechnique reads getQuality(2)
 #include "../GeomMisc/Debug.h"
 
@@ -159,13 +159,13 @@ const RaParameterName kRaParameterNames[] =
     { "PosUnpack",              RA_MATERIAL_OFFSET(posUnpack)              },
     { "TexUnpack",              RA_MATERIAL_OFFSET(texUnpack)              },
     { "NormalUnpack",           RA_MATERIAL_OFFSET(normalUnpack)           },
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax, see PimpedHeightMaps.h
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax, see EnhancedHeightMaps.h
     { "OBF2HeightMap",          RA_MATERIAL_OFFSET(heightMap)              },
     { "OBF2HeightParams",       RA_MATERIAL_OFFSET(heightParams)           },
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.surface, see PimpedSurface.h
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.surface, see EnhancedSurface.h
     { "OBF2SurfaceMap",         RA_MATERIAL_OFFSET(surfaceMap)             },
     { "OBF2SurfaceRow",         RA_MATERIAL_OFFSET(surfaceRow)             },
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, see PimpedCrown.h
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight, see EnhancedCrown.h
     { "OBF2CrownCentre",        RA_MATERIAL_OFFSET(crownCentre)            },
     { "OBF2CrownSize",          RA_MATERIAL_OFFSET(crownSize)              }
 };
@@ -1130,7 +1130,7 @@ void StaticMeshTemplate::mergeMaterials()
                     const unsigned int flags = mask & g_shaderComboFlags[ls->shaderCombo];
                     if (flags == (mask & g_shaderComboFlags[rs->shaderCombo])
                         && left->m_alphaMode == right->m_alphaMode
-                        && params(left).heightParams.value[3] == params(right).heightParams.value[3]   // [CHOSEN, not recovered] openbf2.gfx.pimped.depthLift; both 0 when it is off
+                        && params(left).heightParams.value[3] == params(right).heightParams.value[3]   // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift; both 0 when it is off
                         && ((flags & 0x002u) == 0 || ls->textures[1] == rs->textures[1])
                         && ((flags & 0x080u) == 0 || ls->textures[5] == rs->textures[5])
                         && ((flags & 0x004u) == 0 || ls->textures[2] == rs->textures[2])
@@ -1763,8 +1763,8 @@ void staticMeshMaterialBindTextures(StaticMeshMaterial* material, int geom, int 
         if (shader->textures[2 + i])
             raAssignTextureValue(*holders[i], shader->textures[2 + i]);
     }
-    pimpedBindHeightMap(p);      // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
-    pimpedBindSurface(p);        // [CHOSEN, not recovered] openbf2.gfx.pimped.surface
+    enhancedBindHeightMap(p);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
+    enhancedBindSurface(p);        // [CHOSEN, not recovered] openbf2.gfx.enhanced.surface
 
     p.alphaTest.value =
         static_cast<unsigned char>(material->m_alphaMode == 2 || material->m_alphaMode == 1);
@@ -1867,7 +1867,7 @@ void StaticMeshTemplate::finalizeMaterials()
         }
     }
 
-    pimpedCrownFill(*this);      // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic
+    enhancedCrownFill(*this);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight, 2026 realistic
 
     // The second pass: eight bytes per vertex for every uv set the material's flags do NOT drive.
     // It uses the RAW combo flags, not the quality-masked ones, and it returns 0 without touching

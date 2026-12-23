@@ -39,18 +39,18 @@
 #include "PostProductionFrameWork.h"
 #include "ShaderParameter.h"
 #include "../Geom/Terrain.h"
-#include "../Geom/XpLightManager.h"            // dx12-pimped: the sun for drawBloom
-#include "../Geom/PimpedRealLight.h"            // dx12-pimped: drawExposure
-#include "../Geom/PimpedShaderRedirect.h"       // pimpedTierRealism
+#include "../Geom/XpLightManager.h"            // dx12-enhanced: the sun for drawBloom
+#include "../Geom/EnhancedRealLight.h"            // dx12-enhanced: drawExposure
+#include "../Geom/EnhancedShaderRedirect.h"       // enhancedTierRealism
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Core/EventManager.h"
 #include "../Core/Mt/MtSwitches.h"          // waitForDraw
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../Geom/HeatHazeSources.h"
 #include "../Platform/Gfx11/Switch.h"
-#include "../Platform/Gfx11/PimpedSwitches.h"          // dx12-pimped
-#include "PimpedTiming.h"                                // dx12-pimped
-#include "PimpedDepthEffects.h"                          // dx12-pimped: pimpedFogOwnsGlow, pimpedContactOwnsCorners
+#include "../Platform/Gfx11/EnhancedSwitches.h"          // dx12-enhanced
+#include "EnhancedTiming.h"                                // dx12-enhanced
+#include "EnhancedDepthEffects.h"                          // dx12-enhanced: enhancedFogOwnsGlow, enhancedContactOwnsCorners
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
 #include "../Menu/HudVehicleInformation.h"
@@ -1098,17 +1098,17 @@ bool postProductionFrameWorkIsActive()
         return false;
     if (o->noiseTexture || Bt<36>(o))
         return true;
-    if (::dice::hfe::geom::heatHazeActive())    // dx12-pimped: openbf2.gfx.pimped.heatHaze with at least one live source
+    if (::dice::hfe::geom::heatHazeActive())    // dx12-enhanced: openbf2.gfx.enhanced.heatHaze with at least one live source
         return true;
-    if (::dice::hfe::geom::shockwaveActive())   // dx12-pimped: openbf2.gfx.pimped.shockwave with at least one live ring
+    if (::dice::hfe::geom::shockwaveActive())   // dx12-enhanced: openbf2.gfx.enhanced.shockwave with at least one live ring
         return true;
-    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().postPolish.load(std::memory_order_relaxed))   // dx12-pimped: final polish pass
+    if (::bf2gfx11::active() && ::bf2gfx11::enhanced::get().postPolish.load(std::memory_order_relaxed))   // dx12-enhanced: final polish pass
         return true;
-    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped: bloom pass
+    if (::bf2gfx11::active() && ::bf2gfx11::enhanced::get().bloom.load(std::memory_order_relaxed))        // dx12-enhanced: bloom pass
         return true;
-    if (::bf2gfx11::active() && !rendererPostMultisampleActive()                                        // dx12-pimped: PimpedDepthEffects.h
-        && (::bf2gfx11::pimped::get().ssao.load(std::memory_order_relaxed)                              // contact shadow
-            || ::bf2gfx11::pimped::get().dof.load(std::memory_order_relaxed)))                          // depth of field
+    if (::bf2gfx11::active() && !rendererPostMultisampleActive()                                        // dx12-enhanced: EnhancedDepthEffects.h
+        && (::bf2gfx11::enhanced::get().ssao.load(std::memory_order_relaxed)                              // contact shadow
+            || ::bf2gfx11::enhanced::get().dof.load(std::memory_order_relaxed)))                          // depth of field
         return true;
     return o->tinnitus.state == 1
         || Bt<39>(o)
@@ -1525,7 +1525,7 @@ void postProductionPrepare(bool mainPicture)
     PostProductionOwner* const o = drawOwner();
     Bt<0xF8>(o) = 0;
     Bt<0x25>(o) = 0;
-    pimpedSmallSceneBegin(mainPicture);                                                 // dx12-pimped: openbf2.gfx.pimped.temporalScale
+    enhancedSmallSceneBegin(mainPicture);                                                 // dx12-enhanced: openbf2.gfx.enhanced.temporalScale
     rendererPostSetTarget(rendererPostMultisampleActive() ? 0 : rendererPostSceneTexture());
     stateManagerClear(D3DCLEAR_TARGET, 0, 1.0f, 0);                          // sub_100057E0
 }
@@ -1559,7 +1559,7 @@ namespace {
 template<unsigned int Off> EngineTexture* target()
 {
     static_assert(Off >= 0x778 && (Off - 0x778) % 4 == 0, "not a render-path target slot");
-    return Off == 0x788 ? rendererPostSceneTexture() : rendererPostHistoryTexture((Off - 0x778) / 4);      // the scene can be the smaller one of dx12-pimped
+    return Off == 0x788 ? rendererPostSceneTexture() : rendererPostHistoryTexture((Off - 0x778) / 4);      // the scene can be the smaller one of dx12-enhanced
 }
 
 // sub_1004EC30 - the glow source: unless the distortion pass already built it this frame (+0xF8),
@@ -1682,18 +1682,18 @@ void drawGasMask(PostProductionOwner* o)
     saved->Release();
 }
 
-// [CHOSEN, not recovered] dx12-pimped: draw one of our full-screen passes over the scene target, then give the caller its target back. Two reasons:
+// [CHOSEN, not recovered] dx12-enhanced: draw one of our full-screen passes over the scene target, then give the caller its target back. Two reasons:
 //   * the copy pass restores the target of the caller. With multisampling on that is the back buffer, and postProductionFinish then draws the scene target over it;
 //   * with multisampling on the renderer's depth buffer has more samples than the scene target. D3D11 and D3D12 refuse that pair, so the depth buffer is taken
 //     away for the pass, as FSQuadDrawer::drawTexturePass does. postProductionPassSelect takes it away always.
-void pimpedSelectScene(EngineTexture* scene)
+void enhancedSelectScene(EngineTexture* scene)
 {
     geom::lightManagerSetRenderTargetTexture(0, scene);
     if (rendererPostMultisampleActive())
         stateManagerSetDepthStencilSurface(0);
 }
 
-void pimpedRestoreTarget(IDirect3DSurface9* saved)
+void enhancedRestoreTarget(IDirect3DSurface9* saved)
 {
     stateManagerSetRenderTarget(0, saved);
     stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
@@ -1701,21 +1701,21 @@ void pimpedRestoreTarget(IDirect3DSurface9* saved)
         saved->Release();
 }
 
-// [CHOSEN, not recovered] dx12-pimped: a FULL-SIZE copy of the scene target for the pimped passes.
+// [CHOSEN, not recovered] dx12-enhanced: a FULL-SIZE copy of the scene target for the enhanced passes.
 // The retail copy target +0x7B8 is a quarter-size target (RendDX9/BF2Render.cpp createRendererPathResources: +0x7A4..+0x7C8 are width/4 x height/4), so sampling
 // it with screen UVs blurred the whole picture. This texture has the size of +0x788 (viewport), is created on the draw thread on first use (only when one of
 // the effects is on), and is released and created again when the scene target or its size changes (resolution change, render path recreated).
 // The DX layer has no automatic mip generation: the texture has one level. Falls back to the retail +0x7B8 when the full-size creation is not possible.
 // The full-size copy uses FSQuadDrawer pass 0 (point sampled, 1:1, as in the last blit to the back buffer). Pass 9 is the 4x4 scale-down filter and is right
 // only for the quarter-size fallback.
-// pimpedCopyTexture makes the texture only; 0 = not possible. pimpedSceneCopy fills it and returns it with the scene target selected (pimpedSelectScene); the caller ends
-// with pimpedRestoreTarget.
-EngineTexture* pimpedCopyTexture(EngineTexture* scene)
+// enhancedCopyTexture makes the texture only; 0 = not possible. enhancedSceneCopy fills it and returns it with the scene target selected (enhancedSelectScene); the caller ends
+// with enhancedRestoreTarget.
+EngineTexture* enhancedCopyTexture(EngineTexture* scene)
 {
-    // Two copies: with openbf2.gfx.pimped.temporalScale the scene is smaller until pimpedDrawTemporal and full size after it, in the same frame.
+    // Two copies: with openbf2.gfx.enhanced.temporalScale the scene is smaller until enhancedDrawTemporal and full size after it, in the same frame.
     struct Copy { EngineTexture* texture = 0; EngineTexture* source = 0; int width = 0, height = 0; };
     static Copy copies[2];
-    const bool smaller = scene && scene == pimpedSmallScene();
+    const bool smaller = scene && scene == enhancedSmallScene();
     Copy& kept = copies[smaller ? 1 : 0];
     EngineTexture*& copy = kept.texture;
     const float* const viewport = rendererGetRenderView()->getViewport();
@@ -1733,36 +1733,36 @@ EngineTexture* pimpedCopyTexture(EngineTexture* scene)
                                                                      scene->format, 1, D3DUSAGE_RENDERTARGET, 0));        // as the scene: 8 bits or half float
         textureManagerSwapManaged(oldManaged);
         kept.source = scene; kept.width = width; kept.height = height;
-        ::renddx9abi::logf("[pimped post] scene copy %dx%d %s", width, height, copy ? "created" : "FAILED, using the retail quarter-size copy");
+        ::renddx9abi::logf("[enhanced post] scene copy %dx%d %s", width, height, copy ? "created" : "FAILED, using the retail quarter-size copy");
     }
     return copy;
 }
 
-EngineTexture* pimpedSceneCopy()
+EngineTexture* enhancedSceneCopy()
 {
     EngineTexture* const scene = target<0x788>();
-    EngineTexture* copy = pimpedCopyTexture(scene);
+    EngineTexture* copy = enhancedCopyTexture(scene);
     const unsigned int pass = copy ? 0u : 9u;
     if (!copy)
         copy = target<0x7B8>();
     geom::fsQuadDrawerTexturePass(pass, scene, copy, false, 0);
-    pimpedSelectScene(scene);
+    enhancedSelectScene(scene);
     return copy;
 }
 
-// [CHOSEN, not recovered] dx12-pimped: full-screen passes that follow each other take turns between the scene target and its copy: each one reads the picture where the one
+// [CHOSEN, not recovered] dx12-enhanced: full-screen passes that follow each other take turns between the scene target and its copy: each one reads the picture where the one
 // before has drawn it, so nothing is copied in between. Between two groups of such passes the picture must be in the scene target (postProductionPictureSettle).
 // Only for a pass that writes every pixel with all four channels.
 EngineTexture* g_pictureElsewhere = 0;      // the copy while the newest picture is there, 0 = it is in the scene target
 EngineTexture* g_passTarget = 0;            // where the pass draws that is running now
 
-void pimpedPassDone(Effect* effect)
+void enhancedPassDone(Effect* effect)
 {
     effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(0, 0);      // the effect keeps no reference, so the textures can be freed
     postProductionPassDone();
 }
 
-// [CHOSEN, not recovered] dx12-pimped: the local heat haze pass (openbf2.gfx.pimped.heatHaze): our own full-screen effect reads the newest picture and
+// [CHOSEN, not recovered] dx12-enhanced: the local heat haze pass (openbf2.gfx.enhanced.heatHaze): our own full-screen effect reads the newest picture and
 // draws the next one (postProductionPassSource). The effect's parameters are
 // found by semantic like the retail post effect's (TEXLAYER0 = the picture, HAZESOURCES, HAZEPARAMS). Draw thread only; the source list is a mutexed CPU list.
 void drawHeatHaze(PostProductionOwner* o)
@@ -1796,7 +1796,7 @@ void drawHeatHaze(PostProductionOwner* o)
     if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
-        pimpedRestoreTarget(saved);
+        enhancedRestoreTarget(saved);
         return;
     }
     effectSetTechniqueByName(hazeEffect, std::string("OpenBF2HeatHaze"));
@@ -1807,12 +1807,12 @@ void drawHeatHaze(PostProductionOwner* o)
     effectBeginPass(hazeEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(hazeEffect);
-    pimpedPassDone(hazeEffect);
+    enhancedPassDone(hazeEffect);
     stateManagerPop();
-    pimpedRestoreTarget(saved);
+    enhancedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped: explosion shock wave (openbf2.gfx.pimped.shockwave). Same steps as drawHeatHaze with its own effect
+// [CHOSEN, not recovered] dx12-enhanced: explosion shock wave (openbf2.gfx.enhanced.shockwave). Same steps as drawHeatHaze with its own effect
 // (tier 2020+ zip; missing = no pass). Parameters by semantic: TEXLAYER0, SHOCKRINGS, SHOCKSHAPE, SHOCKPARAMS. Draw thread only.
 void drawShockwave(PostProductionOwner*)
 {
@@ -1847,7 +1847,7 @@ void drawShockwave(PostProductionOwner*)
     if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
-        pimpedRestoreTarget(saved);
+        enhancedRestoreTarget(saved);
         return;
     }
     effectSetTechniqueByName(shockEffect, std::string("OpenBF2Shockwave"));
@@ -1859,20 +1859,20 @@ void drawShockwave(PostProductionOwner*)
     effectBeginPass(shockEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(shockEffect);
-    pimpedPassDone(shockEffect);
+    enhancedPassDone(shockEffect);
     stateManagerPop();
-    pimpedRestoreTarget(saved);
+    enhancedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped: the eye gets used to the light (openbf2.gfx.pimped.exposure, openbf2_exposure.fx). One draw of one pixel measures the scene and goes a step
+// [CHOSEN, not recovered] dx12-enhanced: the eye gets used to the light (openbf2.gfx.enhanced.exposure, openbf2_exposure.fx). One draw of one pixel measures the scene and goes a step
 // from the last value to the new one, one full-screen draw applies it. The value stays on the graphics card: no readback. Only for "2026 realistic" with the real light of the map.
 // Not while a camera screen or night vision is drawn (+0x27, drawTV): they have a picture of their own. Through a scope the value of before stays.
 //
-// openbf2.gfx.pimped.glare is drawn here too: what is brighter than the screen can show spreads over the picture before the bright colours bend to white. Five small pictures (360 rows and four more
+// openbf2.gfx.enhanced.glare is drawn here too: what is brighter than the screen can show spreads over the picture before the bright colours bend to white. Five small pictures (360 rows and four more
 // steps to a third each) take the place of the many reads of the bloom pass. It works without `exposure`, also at night.
 //
-// openbf2.gfx.pimped.localExposure: two small draws make a grid of the brightness of each part of the picture, for the last draw. Only with `exposure`.
-bool pimpedGlareOn() { return ::bf2gfx11::active() && ::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) != 0 && geom::pimpedTierRealism() != 0; }
+// openbf2.gfx.enhanced.localExposure: two small draws make a grid of the brightness of each part of the picture, for the last draw. Only with `exposure`.
+bool enhancedGlareOn() { return ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().glare.load(std::memory_order_relaxed) != 0 && geom::enhancedTierRealism() != 0; }
 
 struct GlareLevels
 {
@@ -1897,7 +1897,7 @@ struct GlareLevels
             columns = (columns + 2) / 3; rows = (rows + 2) / 3;
         }
         textureManagerSwapManaged(oldManaged);
-        ::renddx9abi::logf("[pimped post] glare for %dx%d %s", w, h, level[kCount - 1] ? "ready" : "FAILED, not drawn");
+        ::renddx9abi::logf("[enhanced post] glare for %dx%d %s", w, h, level[kCount - 1] ? "ready" : "FAILED, not drawn");
         return level[kCount - 1] != 0;
     }
 };
@@ -1913,7 +1913,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     static int newest = 0;
     static std::chrono::steady_clock::time_point last;
     float real[geom::kRealSurfaceFloats];
-    eye = eye && geom::pimpedTierRealism() != 0 && geom::pimpedRealSurfaces(real);
+    eye = eye && geom::enhancedTierRealism() != 0 && geom::enhancedRealSurfaces(real);
     if (Bt<0x27>(o) || (!eye && !glare))
         return;
     if (!tried)
@@ -1925,7 +1925,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         for (EngineTexture*& p : pixel)
             p = static_cast<EngineTexture*>(textureManagerCreateEmpty(1, 1, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
         textureManagerSwapManaged(oldManaged);
-        ::renddx9abi::logf("[pimped post] exposure %s", effect && pixel[0] && pixel[1] ? "ready" : "FAILED, not drawn");
+        ::renddx9abi::logf("[enhanced post] exposure %s", effect && pixel[0] && pixel[1] ? "ready" : "FAILED, not drawn");
     }
     if (!effect || !pixel[0] || !pixel[1])
         return;
@@ -1933,7 +1933,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     const float seconds = std::chrono::duration<float>(now - last).count();
     last = now;
     const float* const projection = rendererGetRenderView()->getProjectionMatrixPtr()->m;
-    const bool scope = projection[5] * 0.417f > 1.0f;                                   // as pimpedDrawDepthOfField: less than 45 degrees
+    const bool scope = projection[5] * 0.417f > 1.0f;                                   // as enhancedDrawDepthOfField: less than 45 degrees
     // [CHOSEN] seconds: 2.5 to get used to the dark, 0.6 to bright light. After a stop of a second (new level, first frame) the new value counts at once.
     const float dark = scope ? 0.0f : seconds > 1.0f ? 1.0f : 1.0f - std::exp(-seconds / 2.5f);
     const float bright = scope ? 0.0f : seconds > 1.0f ? 1.0f : 1.0f - std::exp(-seconds / 0.6f);
@@ -1944,10 +1944,10 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     if (!picture)
     {
         stateManagerPop();
-        pimpedRestoreTarget(saved);
+        enhancedRestoreTarget(saved);
         return;
     }
-    const float params[4] = { dark, bright, picture->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, eye ? ::bf2gfx11::pimped::get().exposureStrength.load(std::memory_order_relaxed) : 0.0f };
+    const float params[4] = { dark, bright, picture->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, eye ? ::bf2gfx11::enhanced::get().exposureStrength.load(std::memory_order_relaxed) : 0.0f };
     ShaderParameter* const value = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
     effectGetShaderParameterBorrowedTyped(effect, std::string("EXPOSUREPARAMS"))->setValue(params, 0);
     effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(picture, 0);
@@ -1968,7 +1968,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         draw(pixel[newest], "OpenBF2ExposureMeasure");
         value->setValue(pixel[newest], 0);
     }
-    float parts[4] = { eye ? ::bf2gfx11::pimped::get().localExposure.load(std::memory_order_relaxed) : 0.0f, 0.0f, 0.0f, 0.0f };
+    float parts[4] = { eye ? ::bf2gfx11::enhanced::get().localExposure.load(std::memory_order_relaxed) : 0.0f, 0.0f, 0.0f, 0.0f };
     ShaderParameter* const gridValue = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER7"));
     if (parts[0] > 0.0f && !gridTried)
     {
@@ -1977,7 +1977,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         for (EngineTexture*& g : grid)
             g = static_cast<EngineTexture*>(textureManagerCreateEmpty(48 * 16, 27, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
         textureManagerSwapManaged(oldManaged);
-        ::renddx9abi::logf("[pimped post] local exposure %s", grid[0] && grid[1] ? "ready" : "FAILED, not drawn");
+        ::renddx9abi::logf("[enhanced post] local exposure %s", grid[0] && grid[1] ? "ready" : "FAILED, not drawn");
     }
     if (!grid[0] || !grid[1]) parts[0] = 0.0f;
     if (parts[0] > 0.0f)
@@ -2015,7 +2015,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZES"))->setValue(sizes, 0);
         effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZESFAR"))->setValue(sizes + 4, 0);
         effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZESLAST"))->setValue(sizes + 8, 0);
-        spread[3] = ::bf2gfx11::pimped::get().glareStrength.load(std::memory_order_relaxed);
+        spread[3] = ::bf2gfx11::enhanced::get().glareStrength.load(std::memory_order_relaxed);
     }
     glareParams->setValue(spread, 0);
     postProductionPassSelect();
@@ -2025,12 +2025,12 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     if (glare)
         for (const char* const name : kLevelNames)
             effectGetShaderParameterBorrowedTyped(effect, std::string(name))->setValue(0, 0);
-    pimpedPassDone(effect);
+    enhancedPassDone(effect);
     stateManagerPop();
-    pimpedRestoreTarget(saved);
+    enhancedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped: soft bloom (openbf2.gfx.pimped.bloom): one pass over the whole picture, same mechanism as drawPolish.
+// [CHOSEN, not recovered] dx12-enhanced: soft bloom (openbf2.gfx.enhanced.bloom): one pass over the whole picture, same mechanism as drawPolish.
 // Cost on the draw thread: one full-screen draw; no extra render targets, no readback.
 // The effect is optional (tier zip 2015+); missing = no pass. Parameters by semantic: TEXLAYER0, BLOOMPARAMS, BLOOMSHAPE. [CHOSEN] numbers, to tune on pictures.
 void drawBloom(PostProductionOwner*)
@@ -2057,7 +2057,7 @@ void drawBloom(PostProductionOwner*)
         const float right = -(d.x * c[0] + d.y * c[1] + d.z * c[2]);
         const float up = -(d.x * c[4] + d.y * c[5] + d.z * c[6]);
         const float forward = -(d.x * c[8] + d.y * c[9] + d.z * c[10]);
-        if (forward > 0.1f && !pimpedFogOwnsGlow())
+        if (forward > 0.1f && !enhancedFogOwnsGlow())
         {
             shape[0] = 0.5f + 0.5f * right / forward * p[0];
             shape[1] = 0.5f - 0.5f * up / forward * p[5];
@@ -2071,7 +2071,7 @@ void drawBloom(PostProductionOwner*)
     if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
-        pimpedRestoreTarget(saved);
+        enhancedRestoreTarget(saved);
         return;
     }
     effectSetTechniqueByName(bloomEffect, std::string("OpenBF2Bloom"));
@@ -2082,12 +2082,12 @@ void drawBloom(PostProductionOwner*)
     effectBeginPass(bloomEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(bloomEffect);
-    pimpedPassDone(bloomEffect);
+    enhancedPassDone(bloomEffect);
     stateManagerPop();
-    pimpedRestoreTarget(saved);
+    enhancedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped: final polish pass (openbf2.gfx.pimped.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over the
+// [CHOSEN, not recovered] dx12-enhanced: final polish pass (openbf2.gfx.enhanced.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over the
 // whole picture. Same mechanism as drawHeatHaze. Needs neither depth nor a float target. The effect is optional (tier zip 2015+); missing = no pass. Draw thread only.
 void drawPolish(PostProductionOwner*)
 {
@@ -2102,7 +2102,7 @@ void drawPolish(PostProductionOwner*)
     if (!polishEffect)
         return;
     const float* const viewport = rendererGetRenderView()->getViewport();
-    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], pimpedContactOwnsCorners() ? 1.0f : 0.0f, pimpedTemporalDrawn() ? 1.0f : 0.0f };      // z = 1: no local contrast, w = 1: the edges are smooth already
+    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], enhancedContactOwnsCorners() ? 1.0f : 0.0f, enhancedTemporalDrawn() ? 1.0f : 0.0f };      // z = 1: no local contrast, w = 1: the edges are smooth already
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
@@ -2110,7 +2110,7 @@ void drawPolish(PostProductionOwner*)
     if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
-        pimpedRestoreTarget(saved);
+        enhancedRestoreTarget(saved);
         return;
     }
     effectSetTechniqueByName(polishEffect, std::string("OpenBF2Polish"));
@@ -2120,9 +2120,9 @@ void drawPolish(PostProductionOwner*)
     effectBeginPass(polishEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(polishEffect);
-    pimpedPassDone(polishEffect);
+    enhancedPassDone(polishEffect);
     stateManagerPop();
-    pimpedRestoreTarget(saved);
+    enhancedRestoreTarget(saved);
 }
 
 // dword_10238668 (.data, initially 17): the next history target the flashbang captures into,
@@ -2333,35 +2333,35 @@ bool drawPostProduction(PostProductionOwner* o)
         drawFlashbang(o);                                             // sub_10050AE0
     if (F<0xE0>(o) > 0.0f)
         drawGasMask(o);                                               // sub_1004E970
-    if (::dice::hfe::geom::heatHazeActive())                          // dx12-pimped
+    if (::dice::hfe::geom::heatHazeActive())                          // dx12-enhanced
     {
-        const PimpedTimed timed(PassHeatHaze);
+        const EnhancedTimed timed(PassHeatHaze);
         drawHeatHaze(o);
     }
-    if (::dice::hfe::geom::shockwaveActive())                         // dx12-pimped
+    if (::dice::hfe::geom::shockwaveActive())                         // dx12-enhanced
     {
-        const PimpedTimed timed(PassShockwave);
+        const EnhancedTimed timed(PassShockwave);
         drawShockwave(o);
     }
-    const bool glare = pimpedGlareOn();                               // dx12-pimped: takes the place of the bloom
-    const bool eye = ::bf2gfx11::active() && ::bf2gfx11::pimped::get().exposure.load(std::memory_order_relaxed) != 0;
-    if (eye || glare)                                                 // dx12-pimped (before the bloom)
+    const bool glare = enhancedGlareOn();                               // dx12-enhanced: takes the place of the bloom
+    const bool eye = ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().exposure.load(std::memory_order_relaxed) != 0;
+    if (eye || glare)                                                 // dx12-enhanced (before the bloom)
     {
-        const PimpedTimed timed(PassExposure);
+        const EnhancedTimed timed(PassExposure);
         drawExposure(o, eye, glare);
     }
-    if (::bf2gfx11::active() && !glare && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped (before the polish pass)
+    if (::bf2gfx11::active() && !glare && ::bf2gfx11::enhanced::get().bloom.load(std::memory_order_relaxed))        // dx12-enhanced (before the polish pass)
     {
-        const PimpedTimed timed(PassBloom);
+        const EnhancedTimed timed(PassBloom);
         drawBloom(o);
     }
-    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().postPolish.load(std::memory_order_relaxed))   // dx12-pimped
+    if (::bf2gfx11::active() && ::bf2gfx11::enhanced::get().postPolish.load(std::memory_order_relaxed))   // dx12-enhanced
     {
-        const PimpedTimed timed(PassPolish);
+        const EnhancedTimed timed(PassPolish);
         drawPolish(o);
     }
     if (o->tinnitus.state == 1 || Bt<0x27>(o) || o->noiseTexture)
-        postProductionPictureSettle();                                // dx12-pimped: the passes below read or draw the scene target
+        postProductionPictureSettle();                                // dx12-enhanced: the passes below read or draw the scene target
     if (o->tinnitus.state == 1)
     {
         if (rendererPostMultisampleActive())
@@ -2391,24 +2391,24 @@ bool drawPostProduction(PostProductionOwner* o)
 
 } // anonymous namespace
 
-unsigned int pimpedSceneFormat()
+unsigned int enhancedSceneFormat()
 {
-    const bool wide = ::bf2gfx11::active() && ::bf2gfx11::pimped::get().floatScene.load(std::memory_order_relaxed) != 0 && !rendererPostMultisampleActive();
+    const bool wide = ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().floatScene.load(std::memory_order_relaxed) != 0 && !rendererPostMultisampleActive();
     return wide ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8;
 }
 
-EngineTexture* postProductionPimpedSceneCopy()
+EngineTexture* postProductionEnhancedSceneCopy()
 {
-    return pimpedSceneCopy();
+    return enhancedSceneCopy();
 }
 
 EngineTexture* postProductionPassSource()
 {
     EngineTexture* const scene = target<0x788>();
-    EngineTexture* const copy = pimpedCopyTexture(scene);
+    EngineTexture* const copy = enhancedCopyTexture(scene);
     g_passTarget = scene;
     if (!copy)
-        return pimpedSceneCopy();                                      // the small copy of the original game; the scene target is selected
+        return enhancedSceneCopy();                                      // the small copy of the original game; the scene target is selected
     if (g_pictureElsewhere != copy)
     {
         g_pictureElsewhere = 0;
@@ -2454,7 +2454,7 @@ void postProductionFinish()
         rendererPostResolveScene();
     }
     if (drawPostProduction(o))
-        geom::fsQuadDrawerBlitToBackBuffer(g_pictureElsewhere ? g_pictureElsewhere : rendererPostSceneTexture());      // dx12-pimped: where the last pass has drawn
+        geom::fsQuadDrawerBlitToBackBuffer(g_pictureElsewhere ? g_pictureElsewhere : rendererPostSceneTexture());      // dx12-enhanced: where the last pass has drawn
     g_pictureElsewhere = 0;
     if (rendererPostMultisampleActive())
         stateManagerSetRenderStatePersistent(D3DRS_MULTISAMPLEANTIALIAS, 1);

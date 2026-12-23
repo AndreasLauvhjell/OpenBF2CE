@@ -1,11 +1,11 @@
-// bf2ce-pimped: very light depth of field in one pass over a scene copy (openbf2.gfx.pimped.dof, off by default).
+// bf2ce-enhanced: very light depth of field in one pass over a scene copy (openbf2.gfx.enhanced.dof, off by default).
 // Written from the thin-lens model with a golden-angle disc; own code. Drawn after the last effect of the scene and before the first person weapon and the HUD, so
 // the weapon, the sight, the name tags and the HUD stay sharp.
 // The focus is what the middle of the screen shows. The blur of a thin lens grows with |1/z - 1/focus|, and the raw depth value is linear in 1/z, so raw
 // depths can be compared directly. Numbers: looking at 20 m or farther, nothing beyond about 7 m gets any blur, so the play field stays sharp. Looking at something
 // 2 m away softens the background by at most OBF2_DOF_MAX pixels at 1080 lines.
 // Known limit: no history, so the focus follows the middle of the screen at once. Smoke and glass write no depth: they take the blur of what is behind them.
-// Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp): TEXLAYER0 = the scene depth (INTZ, .r), TEXLAYER1 = scene copy,
+// Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp): TEXLAYER0 = the scene depth (INTZ, .r), TEXLAYER1 = scene copy,
 //   DOFPARAMS = 1/width, 1/height, projection m22, m32 (view z = m32 / (depth - m22))
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"

@@ -1,5 +1,5 @@
-// bf2ce-pimped: local heat haze post pass (own effect, own technique). Written from scratch; the BF2142 ParticleHeatShimmer shader was only read
-// for the idea (screen-space offset of a scene copy) and is not copied. Design: docs/bf2ce/dx12-pimped.md
+// bf2ce-enhanced: local heat haze post pass (own effect, own technique). Written from scratch; the BF2142 ParticleHeatShimmer shader was only read
+// for the idea (screen-space offset of a scene copy) and is not copied. Design: docs/bf2ce/dx12-enhanced.md
 //
 // One full-screen quad over a COPY of the scene colour. Up to 8 sources (screen uv, radius in screen heights, strength) are summed into a mask; the copy is sampled at
 // uv + noise * mask * maxOffset. The offset is capped at 3 pixels so nothing is smeared across the screen and visibility does not change.

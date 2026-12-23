@@ -12,8 +12,8 @@
 #include "../Math/Mat4.h"
 #include "../RendDX9/Ra/RaShader.h"   // RaObjectParameters, RaLightRecord
 #include "GeometryInstanceData.h"
-#include "PimpedRoofShade.h"
-#include "PimpedStand.h"
+#include "EnhancedRoofShade.h"
+#include "EnhancedStand.h"
 
 #include <vector>
 
@@ -219,8 +219,8 @@ public:
     unsigned int        m_dword594;             // +0x594  NOT written by the constructor
 
     HeightProbeClock    m_heightClock;          // [CHOSEN, not recovered] openbf2.mt.heightClock, behind the retail fields
-    PimpedRoofShade     m_roofShade;            // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic
-    PimpedStand         m_stand;                // [CHOSEN, not recovered] openbf2.gfx.pimped.groundShadows, 2026 realistic
+    EnhancedRoofShade     m_roofShade;            // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight, 2026 realistic
+    EnhancedStand         m_stand;                // [CHOSEN, not recovered] openbf2.gfx.enhanced.groundShadows, 2026 realistic
 };
 
 #if defined(_M_IX86)

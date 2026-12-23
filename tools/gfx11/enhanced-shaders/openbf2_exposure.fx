@@ -1,4 +1,4 @@
-// bf2ce-pimped: the eye gets used to the light (openbf2.gfx.pimped.exposure), for "2026 realistic" with realLight. Own code; the mean of the logarithm of the brightness is the common measure.
+// bf2ce-enhanced: the eye gets used to the light (openbf2.gfx.enhanced.exposure), for "2026 realistic" with realLight. Own code; the mean of the logarithm of the brightness is the common measure.
 //
 // With the light of the real sun and sky a dark shed is so dark that nobody would see anything in it. The eye opens there within seconds, and when you step out the street is too bright for a moment.
 //   1. OpenBF2ExposureMeasure  one pixel, A16B16G16R16F: reads the scene at 24 x 14 places, the middle counts most, and goes a step from the last value to the new one.
@@ -8,13 +8,13 @@
 // Drawn after the whole scene with the first person weapon, before bloom, polish and the HUD. Not through a scope, night vision or a camera screen (the value of before stays, see drawExposure in
 // PostProductionFrameWork.cpp).
 //
-// Glare (openbf2.gfx.pimped.glare). A small part of the light that enters the eye spreads inside it. Measured by Stiles and Holladay, and in the formula of the CIE: the haze round a light gets
+// Glare (openbf2.gfx.enhanced.glare). A small part of the light that enters the eye spreads inside it. Measured by Stiles and Holladay, and in the formula of the CIE: the haze round a light gets
 // 10 / angle^2 of the light on the eye (angle in degrees, 1 to 30). So each ring, three times as wide as the one before, gets the same share: 2.1 % of the light. Five pictures, each a third as wide
 // and as high as the one before, make these rings; together they follow the formula within 10 %. Only what is brighter than the screen can show is spread: the rest happens in the eye of the player anyway,
 // and dark places beside a bright sky stay as dark as they were. So the sun, a glint on metal and a door seen from a dark room glow, a white wall does not.
 //   3. OpenBF2GlareFirst, OpenBF2GlareNext   the five small pictures, LIGHT (not gamma), after the exposure
 //
-// Each part of the picture for itself (openbf2.gfx.pimped.localExposure). One exposure for the whole picture cannot show a dark shed and the sunny street outside its door. The eye can: it looks from one
+// Each part of the picture for itself (openbf2.gfx.enhanced.localExposure). One exposure for the whole picture cannot show a dark shed and the sunny street outside its door. The eye can: it looks from one
 // to the other. So the brightness of the surroundings of a pixel is measured, a very bright part gets a little darker and a very dark part a little lighter, and the detail inside each part stays. A
 // blurred picture would give grey edges round the door. This is a bilateral grid (Chen, Paris, Durand 2007): 48 x 27 places times 16 steps of brightness, so the dark wall and the bright street beside it
 // lie in different layers and do not mix. The 16 layers lie side by side in one picture of 768 x 27.

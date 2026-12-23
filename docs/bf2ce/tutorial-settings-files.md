@@ -30,40 +30,40 @@ shown is the default.
 | `openbf2.anim.proneTransitionFix 0\|1` | 1 | No pose flash when getting up from prone. |
 | `openbf2.input.spreadMouseTicks 0\|1` | 1 | Spreads mouse movement evenly over ticks. Not in the example file; the command exists. |
 
-Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature page](dx12-pimped.md); 0 = original path):
+Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature page](dx12-enhanced.md); 0 = original path):
 
 | Command | Default | What it does |
 | --- | --- | --- |
-| `openbf2.gfx.pimped.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
-| `openbf2.gfx.pimped.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
-| `openbf2.gfx.pimped.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
-| `openbf2.gfx.pimped.lightLimit <1-256>` | 256 | Most lights in one picture. 256 = no limit. |
-| `openbf2.gfx.pimped.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
-| `openbf2.gfx.pimped.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
-| `openbf2.gfx.pimped.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
-| `openbf2.gfx.pimped.skyShine 0..2` | 0 | The sky shows in roads, sheet iron, windows, vehicles and weapons at a flat angle. 1 = as in nature. Needs `realLight 1`. Tier 2026 realistic. |
-| `openbf2.gfx.pimped.streetMirror 0..1` | 0 | Houses and cars show in windows, roads and metal. Needs `skyShine`. Tier 2026 realistic. |
-| `openbf2.gfx.pimped.handShade 0..1` | 0 | The weapon in your hands throws shadows on itself and on the hands. Tier 2026 realistic. |
-| `openbf2.gfx.pimped.closeDetail 0..1` | 0 | Walls, ground, roads, vehicles and weapons close to the eye get fine grains instead of a blur. Tier 2026, both versions. |
-| `openbf2.gfx.pimped.skyDetail 0..1` | 0 | Clouds with fine edges instead of soft stains. Tier 2026, both versions. |
-| `openbf2.gfx.pimped.localExposure 0..1` | 0 | A dark room and the sunny street outside its door show at the same time. Needs `exposure 1`. Tier 2026 realistic. |
-| `openbf2.gfx.pimped.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
-| `openbf2.gfx.pimped.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and trees on everything within 280 m. Tier 2026 realistic, there also inside smoke and dust; tier 2026 faithful: on houses, ground, grass and trees. |
-| `openbf2.gfx.pimped.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
-| `openbf2.gfx.pimped.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, and where pieces of a fence overlap. Set it before the level loads. Tier 2020+. |
-| `openbf2.gfx.pimped.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
-| `openbf2.gfx.pimped.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
-| `openbf2.gfx.pimped.shockwave 0\|1` | 0 | A ring that bends the picture after a large explosion. Tier 2020+. |
-| `openbf2.gfx.pimped.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
-| `openbf2.gfx.pimped.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
-| `openbf2.gfx.pimped.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
-| `openbf2.gfx.pimped.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
-| `openbf2.gfx.pimped.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |
-| `openbf2.gfx.pimped.sunHaze 0\|1` | 0 | Warmer fog towards the sun. Tier 2020+, MSAA off. |
-| `openbf2.gfx.pimped.volumetricFog 0\|1` | 0 | Light and shade from the sun in the fog. Tier 2020+, MSAA off. |
-| `openbf2.gfx.pimped.water 0\|1` | 0 | The water file of the tier zip. Tier 2010+. |
-| `openbf2.gfx.pimped.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
-| `openbf2.gfx.pimped.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |
+| `openbf2.gfx.enhanced.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
+| `openbf2.gfx.enhanced.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.lightLimit <1-256>` | 256 | Most lights in one picture. 256 = no limit. |
+| `openbf2.gfx.enhanced.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
+| `openbf2.gfx.enhanced.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
+| `openbf2.gfx.enhanced.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
+| `openbf2.gfx.enhanced.skyShine 0..2` | 0 | The sky shows in roads, sheet iron, windows, vehicles and weapons at a flat angle. 1 = as in nature. Needs `realLight 1`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.streetMirror 0..1` | 0 | Houses and cars show in windows, roads and metal. Needs `skyShine`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.handShade 0..1` | 0 | The weapon in your hands throws shadows on itself and on the hands. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.closeDetail 0..1` | 0 | Walls, ground, roads, vehicles and weapons close to the eye get fine grains instead of a blur. Tier 2026, both versions. |
+| `openbf2.gfx.enhanced.skyDetail 0..1` | 0 | Clouds with fine edges instead of soft stains. Tier 2026, both versions. |
+| `openbf2.gfx.enhanced.localExposure 0..1` | 0 | A dark room and the sunny street outside its door show at the same time. Needs `exposure 1`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and trees on everything within 280 m. Tier 2026 realistic, there also inside smoke and dust; tier 2026 faithful: on houses, ground, grass and trees. |
+| `openbf2.gfx.enhanced.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
+| `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, and where pieces of a fence overlap. Set it before the level loads. Tier 2020+. |
+| `openbf2.gfx.enhanced.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
+| `openbf2.gfx.enhanced.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
+| `openbf2.gfx.enhanced.shockwave 0\|1` | 0 | A ring that bends the picture after a large explosion. Tier 2020+. |
+| `openbf2.gfx.enhanced.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
+| `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |
+| `openbf2.gfx.enhanced.sunHaze 0\|1` | 0 | Warmer fog towards the sun. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.volumetricFog 0\|1` | 0 | Light and shade from the sun in the fog. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.water 0\|1` | 0 | The water file of the tier zip. Tier 2010+. |
+| `openbf2.gfx.enhanced.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
+| `openbf2.gfx.enhanced.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |
 
 ## Server file: `openbf2-serversettings.con`
 

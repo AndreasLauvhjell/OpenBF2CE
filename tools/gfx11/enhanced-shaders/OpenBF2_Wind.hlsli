@@ -1,4 +1,4 @@
-// OpenBF2: one wind for all plants (openbf2.gfx.pimped.wind, tier 2015 and up). Own code. Include only inside `#if OBF2_TIER >= 2015 && OBF2_SM5`.
+// OpenBF2: one wind for all plants (openbf2.gfx.enhanced.wind, tier 2015 and up). Own code. Include only inside `#if OBF2_TIER >= 2015 && OBF2_SM5`.
 //
 // Gusts are waves that travel over the map with the wind. They depend only on the world position and on the shared time, so all players see nearly the same movement.
 // Rules (checked by our offline test windsim): the movement has the mean 0 over time, grass moves no more on average than before, and soldiers in grass are hidden as before.

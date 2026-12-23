@@ -18,9 +18,9 @@
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
-#include "../Geom/PimpedShaderRedirect.h"
+#include "../Geom/EnhancedShaderRedirect.h"
 #include "../Platform/Gfx11/Switch.h"
-#include "../Geom/PimpedTextures.h"   // dx12-pimped: attach/detach of the extra effect textures
+#include "../Geom/EnhancedTextures.h"   // dx12-enhanced: attach/detach of the extra effect textures
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 
@@ -364,7 +364,7 @@ Effect::~Effect()
     m_parameters.clear();
     if (m_d3dxEffect)
     {
-        ::dice::hfe::geom::pimpedTexturesDetach(m_d3dxEffect);   // dx12-pimped
+        ::dice::hfe::geom::enhancedTexturesDetach(m_d3dxEffect);   // dx12-enhanced
         m_d3dxEffect->Release();
         m_d3dxEffect = 0;
     }
@@ -437,7 +437,7 @@ bool Effect::bind(ID3DXEffect* d3dxEffect)
     if (m_d3dxEffect)
     {
         snapshotParameterValues();
-        ::dice::hfe::geom::pimpedTexturesDetach(m_d3dxEffect);   // dx12-pimped
+        ::dice::hfe::geom::enhancedTexturesDetach(m_d3dxEffect);   // dx12-enhanced
         m_d3dxEffect->OnLostDevice();
         m_d3dxEffect->Release();
         m_d3dxEffect = 0;
@@ -452,7 +452,7 @@ bool Effect::bind(ID3DXEffect* d3dxEffect)
 
     d3dxEffect->AddRef();
     m_d3dxEffect = d3dxEffect;
-    ::dice::hfe::geom::pimpedTexturesAttach(m_d3dxEffect);   // dx12-pimped: keeps handles only for effects that declare OBF2*Texture
+    ::dice::hfe::geom::enhancedTexturesAttach(m_d3dxEffect);   // dx12-enhanced: keeps handles only for effects that declare OBF2*Texture
 
     // when the ShaderManager's +0xA4 byte is clear -
     // and its constructor leaves it clear - every freshly bound effect is handed the StateManager
@@ -1373,18 +1373,18 @@ void* compileEffectFromFile(const char* rawPath)
     return effect;
 }
 
-// [CHOSEN] dx12-pimped: top-level override of a vanilla effect (the tier zip carries obf2_bf2_X). Probe; no file = the stock path. DX11/DX12 only.
+// [CHOSEN] dx12-enhanced: top-level override of a vanilla effect (the tier zip carries obf2_bf2_X). Probe; no file = the stock path. DX11/DX12 only.
 static ::renddx9abi::EngineFileData readEffectSource(std::string& sourcePath)
 {
     if (::bf2gfx11::active())
     {
         std::string candidate;
-        if (::dice::hfe::geom::pimpedTopLevelCandidateBoth(sourcePath, candidate))
+        if (::dice::hfe::geom::enhancedTopLevelCandidateBoth(sourcePath, candidate))
         {
             ::renddx9abi::EngineFileData over = ::renddx9abi::readEngineFile(candidate.c_str());
             if (over.ok())
             {
-                ::renddx9abi::logf("[pimped shaders] effect %s -> %s", sourcePath.c_str(), candidate.c_str());
+                ::renddx9abi::logf("[enhanced shaders] effect %s -> %s", sourcePath.c_str(), candidate.c_str());
                 sourcePath = candidate;
                 return over;
             }

@@ -1,4 +1,4 @@
-// bf2ce-pimped: warm haze (openbf2.gfx.pimped.sunHaze). The fog gets a little warmer towards the sun and a little cooler away from it. Own code.
+// bf2ce-enhanced: warm haze (openbf2.gfx.enhanced.sunHaze). The fog gets a little warmer towards the sun and a little cooler away from it. Own code.
 //
 // One draw after the solid world, the sky and the contact shadow, before decals, smoke, water, glass, the first person weapon and the HUD.
 // A pixel of the scene is   colour * f + FogColor * (1 - f)   with f = calcFog(view z). This pass adds   tint * (1 - f)   , so the result is exactly the picture that the
@@ -7,7 +7,7 @@
 //   - the tint has no brightness (weighted sum of red, green, blue = 0), so light and dark, which make a distant figure visible, stay as they are;
 //   - the sky lies farther away than all ground, so it gets at least the same tint: a thing that is hidden by the fog in front of the sky stays hidden.
 // The tint is 0 on average around the horizon and fades out higher in the sky.
-// Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+// Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp):
 //   TEXLAYER0  the scene depth (INTZ, not linear)     TEXLAYER1  scene copy
 //   HAZERIGHT, HAZEUP  world axes of the camera times tan(half field of view); w = projection m22 and m32 (view z = m32 / (depth - m22))
 //   HAZEFORWARD  world direction of the view          HAZESUN  world direction TO the sun

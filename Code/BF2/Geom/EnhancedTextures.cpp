@@ -1,0 +1,523 @@
+// [CHOSEN, not recovered] See EnhancedTextures.h (threading rule at the top).
+#ifdef BF2_IMAGE_RENDDX9
+#include "EnhancedTextures.h"
+#include "EnhancedShaderRedirect.h"
+#include "WaterWind.h"
+#include "EnhancedRealLight.h"
+#include "EnhancedSunMap.h"
+#include "EnhancedDepthLift.h"
+#include "EffectFlashLights.h"   // effectPlantPushes
+#include "../RendDX9/RendDX9Base.h"
+#include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx11/d9/D9LightList.h"
+#include "XpLightManager.h"
+#include "../Game/Objects/Visual/LightSource.h"
+#include "../RendDX9/Texture.h"
+#include "../RendDX9/EnhancedDepthEffects.h"
+#include "../RendMisc/IRenderer.h"
+#include "../Game/Main/IVideoOptions.h"
+#include "../RendMisc/IRenderView.h"
+#include "../RendMisc/EnvMapSystem/EnvMapManager.h"   // the reflection map that the vehicles use now
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
+namespace dice { namespace hfe {
+
+namespace dx9rend { extern IBase* g_Renderer; }     // BF2Render.cpp
+
+namespace geom {
+
+extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as TerrainDraw.cpp)
+
+namespace {
+
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29 and 31 are textures, the rest constants
+// SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
+// SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
+// SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
+// SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail" };
+constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
+
+// What the enhanced shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
+struct Values
+{
+    float sun[4] = { 0.0f, -1.0f, 0.0f, 0.0f };
+    float params[4] = { 0, 0, 0, 0 };           // all zero = many lights off
+    float rows[12] = {};
+    IDirect3DBaseTexture9* texture[2] = { 0, 0 };   // borrowed from g_view; the effects hold their own reference
+    float mirror[4] = { 0, 0, 0, 0 };           // all zero = switch off or no map
+    IDirect3DBaseTexture9* mirrorCube = 0;      // g_values holds a reference (the level can free its map between two views); 0 = switch off or no map
+    float soft[4] = { 0, 0, 0, 0 };             // all zero = switch off or no readable depth
+    IDirect3DBaseTexture9* depth = 0;           // borrowed from EnhancedDepthEffects.cpp, which makes or frees it only just before BeginView
+    float cloud[4] = { 0, 0, 0, 0 };            // all zero = no cloud shadows
+    float wind[4] = { 0, 0, 0, 0 };             // all zero = the plants move as in the original game
+    float push[16] = {};                        // explosions and helicopters that push the plants; reach 0 = not used
+    float pushState[4] = { 0, 0, 0, 0 };
+    float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
+    float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
+    float depthLift[4] = { 0, 0, 0, 0 };        // all zero = parts that lie on a wall keep the depth of the original game
+    float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
+    float realLight[kRealSurfaceFloats] = {};                   // all zero = sun and sky as in the original game
+    float fogLight[16] = {};                    // all zero = the water has the fog colour of the map
+    float switches[4] = { 0, 0, 0, 0 };         // "2026 realistic": x = 1 the contact shadow draws the corners, y = 1 the volumetric fog draws the glow round the sun, z = 1 fire may be brighter than white
+    float water[16] = {};                       // all zero = the water mirrors only the sky map
+    IDirect3DBaseTexture9* waterSource = 0;     // borrowed from EnhancedDepthEffects.cpp, like the depth
+    float groundSky[4] = { 0, 0, 0, 0 };        // light of the sky on open ground in the original game, for the road objects (obf2_bf2_RaShaderRoad*.fx)
+    float bounce[16] = {};                      // all zero = no light worked out beforehand (OpenBF2_BounceMap.hlsli)
+    IDirect3DBaseTexture9* bounceAtlas = 0;     // borrowed from EnhancedRealLight.cpp, which changes it only here, in fillValues
+    float groundShadow[8] = {};                 // all zero = the ground has the baked shadows of the game (OpenBF2_GroundShadow.hlsli)
+    IDirect3DBaseTexture9* groundShadowMap = 0; // borrowed like bounceAtlas
+    float sunMap[kSunMapFloats] = {};           // all zero = no picture of the still world seen from the sun (OpenBF2_SunMap.hlsli)
+    IDirect3DBaseTexture9* sunMapTexture = 0;   // borrowed from EnhancedSunMap.cpp, which lets it go only in fillValues
+    float hand[4] = { 0, 0, 0, 0 };             // all zero = the weapon in your hands throws no shadow on itself (OpenBF2_HandShade.hlsli)
+    IDirect3DBaseTexture9* handDepth = 0;       // borrowed from EnhancedDepthEffects.cpp, like the depth
+    float street[16] = {};                      // all zero = windows, roads and metal mirror only the sky (OpenBF2_StreetMirror.hlsli)
+    IDirect3DBaseTexture9* streetSource = 0;    // borrowed from EnhancedDepthEffects.cpp, like the depth
+    float closeDetail[4] = { 0, 0, 0, 0 };      // all zero = near walls and the sky are as sharp as their textures (OpenBF2_CloseDetail.hlsli)
+    unsigned serial = 1;
+    unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
+};
+
+// Where the value of each slot lies in Values. count = number of floats, 0 = a texture.
+struct Field { Slot slot; std::size_t offset; UINT count; };
+#define OBF2_FLOATS(slot, member) { slot, offsetof(Values, member), static_cast<UINT>(sizeof(Values::member) / sizeof(float)) }
+#define OBF2_MAP(slot, member) { slot, offsetof(Values, member), 0u }
+const Field kFields[] = {
+    OBF2_FLOATS(SlotSun, sun), OBF2_FLOATS(SlotParams, params), OBF2_FLOATS(SlotClipToWorld, rows), OBF2_MAP(SlotLights, texture[0]), OBF2_MAP(SlotMasks, texture[1]),
+    OBF2_FLOATS(SlotMirrorParams, mirror), OBF2_MAP(SlotMirrorCube, mirrorCube), OBF2_FLOATS(SlotSoftParams, soft), OBF2_MAP(SlotSceneDepth, depth), OBF2_FLOATS(SlotCloud, cloud),
+    OBF2_FLOATS(SlotWind, wind), OBF2_FLOATS(SlotWindPush, push), OBF2_FLOATS(SlotWindPushState, pushState), OBF2_FLOATS(SlotSurface, surface), OBF2_FLOATS(SlotParallax, parallax),
+    OBF2_FLOATS(SlotSoftShadow, softShadow), OBF2_FLOATS(SlotRealLight, realLight), OBF2_FLOATS(SlotFogLight, fogLight), OBF2_FLOATS(SlotSwitchState, switches), OBF2_FLOATS(SlotWaterMirror, water),
+    OBF2_MAP(SlotWaterSource, waterSource), OBF2_FLOATS(SlotGroundSky, groundSky), OBF2_FLOATS(SlotBouncePlace, bounce), OBF2_MAP(SlotBounceAtlas, bounceAtlas),
+    OBF2_FLOATS(SlotGroundShadow, groundShadow), OBF2_MAP(SlotGroundShadowMap, groundShadowMap),
+    OBF2_MAP(SlotSunMapTexture, sunMapTexture), OBF2_FLOATS(SlotSunMap, sunMap), OBF2_FLOATS(SlotDepthLift, depthLift), OBF2_MAP(SlotHandDepth, handDepth), OBF2_FLOATS(SlotHandShade, hand),
+    OBF2_MAP(SlotStreetSource, streetSource), OBF2_FLOATS(SlotStreetMirror, street), OBF2_FLOATS(SlotCloseDetail, closeDetail) };
+#undef OBF2_FLOATS
+#undef OBF2_MAP
+static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
+const unsigned char* valueOf(const Values& v, const Field& field) { return reinterpret_cast<const unsigned char*>(&v) + field.offset; }
+
+struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; };     // floats = how many the shader file declares
+struct ViewSet {            // draw thread only
+    unsigned width = 0, height = 0;
+    IDirect3DTexture9* texture[2] = { 0, 0 };
+    unsigned long long frameNumber = 0;
+    unsigned long long used = 0;   // BeginView counter, for replacing the oldest
+};
+
+std::mutex g_mutex;                       // guards g_attached (shader reload may attach/detach from another thread)
+std::vector<Attached> g_attached;       // ShaderManager effects (Effect::bind), set in BeginView
+// Ra effects (houses, vehicles, soldiers, leaves; made by Ra::EffectManager, hundreds of permutations): set when a queue begins with the effect, so an
+// effect that is loaded but not drawn costs nothing. Entries without any of our names are kept too, so the names are looked up once per effect.
+std::unordered_map<ID3DXEffect*, Attached> g_ra;
+bool g_raWanted = false;                // at least one Ra effect declares one of our names
+Values g_values;                        // written by the draw thread in BeginView
+std::atomic<unsigned> g_serial{ 1 };    // = g_values.serial, to be read without g_mutex
+std::atomic<unsigned> g_raAge{ 1 };     // grows when the Ra effects are released: a new effect can get the address of an old one
+ViewSet g_view[kViews];
+unsigned long long g_tick = 0;
+
+bool wantedLocked() { return !g_attached.empty() || g_raWanted; }     // g_attached holds only effects that declare at least one name
+
+// Looks the names up. True when the effect declares at least one.
+bool findHandles(ID3DXEffect* effect, Attached& a)
+{
+    a.effect = effect;
+    a.serial = 0;                       // never a value of Values::serial: the first use sets everything
+    bool any = false;
+    for (int i = 0; i < SlotCount; ++i)
+    {
+        D3DXPARAMETER_DESC desc = {};
+        a.handle[i] = effect->GetParameterByName(0, kNames[i]);
+        a.floats[i] = a.handle[i] && SUCCEEDED(effect->GetParameterDesc(a.handle[i], &desc)) ? desc.Bytes / static_cast<UINT>(sizeof(float)) : 0u;
+        any = any || a.handle[i] != 0;
+    }
+    a.airPattern = effect->GetParameterByName(0, "OBF2AirPattern");          // not a slot: it changes in each frame, and then every effect would look at every slot again
+    return any;
+}
+
+// Gives the effect the values that changed since it was used last. The effect sends them with its next BeginPass.
+void setValues(Attached& a, const Values& v)
+{
+    if (a.serial == v.serial) return;
+    for (const Field& field : kFields)
+    {
+        if (!a.handle[field.slot] || (a.serial != 0 && v.changed[field.slot] <= a.serial)) continue;       // serial 0 = the first use: it gets everything
+        const unsigned char* const value = valueOf(v, field);
+        if (field.count)            // the effect refuses more values than its file declares. Then the shader zip is older than the program: it gets the ones that it knows
+        {
+            a.effect->SetFloatArray(a.handle[field.slot], reinterpret_cast<const float*>(value), (std::min)(field.count, a.floats[field.slot]));
+            continue;
+        }
+        IDirect3DBaseTexture9* const map = *reinterpret_cast<IDirect3DBaseTexture9* const*>(value);
+        if (map || (field.slot != SlotLights && field.slot != SlotMasks)) a.effect->SetTexture(a.handle[field.slot], map);      // also 0: the map of the last level must go
+    }
+    a.serial = v.serial;
+}
+
+// The rows the shaders use to get a pixel's position back from its clip position (OpenBF2_ManyLightsApply.hlsli). `m` = viewProj, row-major, column vectors.
+// Only clip.x, clip.y and clip.w are used: at the camera all three are 0, so (x, y, w) = M3 * (world - camera) with M3 = rows 0, 1, 3 of `m`. Hence
+//   world - camera = inverse(M3) * (x, y, w)      row i = { inverse(M3) row i, camera[i] }
+// Not the full inverse(viewProj): with the near plane of 0.041 m its terms cancel at about 1e7 times the result, so 32 bit floats give a position noise as large
+// as the distance between two pixels, and the normal from the screen derivatives is wrong by about 20 degrees (measured offline, note 15). This form has no such
+// term, and it does not depend on the near and far plane, so it also holds for the first person weapon, which draws with planes of its own.
+// False for a degenerate matrix.
+bool clipToWorldRows(const float* m, float* out)
+{
+    const double x[3] = { m[0], m[1], m[2] }, y[3] = { m[4], m[5], m[6] }, w[3] = { m[12], m[13], m[14] };
+    const auto cross = [](const double* a, const double* b, double* r) {
+        r[0] = a[1] * b[2] - a[2] * b[1]; r[1] = a[2] * b[0] - a[0] * b[2]; r[2] = a[0] * b[1] - a[1] * b[0];
+    };
+    double yw[3], wx[3], xy[3];                 // the columns of inverse(M3), times det
+    cross(y, w, yw); cross(w, x, wx); cross(x, y, xy);
+    const double det = x[0] * yw[0] + x[1] * yw[1] + x[2] * yw[2];
+    if (det > -1e-12 && det < 1e-12) return false;
+    for (int i = 0; i < 3; ++i)
+    {
+        out[i * 4 + 0] = static_cast<float>(yw[i] / det);
+        out[i * 4 + 1] = static_cast<float>(wx[i] / det);
+        out[i * 4 + 2] = static_cast<float>(xy[i] / det);
+        out[i * 4 + 3] = static_cast<float>(-(yw[i] * m[3] + wx[i] * m[7] + xy[i] * m[15]) / det);      // the camera
+    }
+    return true;
+}
+
+// One row, RGBA32F, dynamic, DEFAULT pool (the DX layer has no device loss).
+bool upload(IDirect3DTexture9*& texture, const std::vector<float>& data, unsigned width)
+{
+    if (!texture)
+    {
+        IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+        if (!device || FAILED(device->CreateTexture(width, 1, 1, D3DUSAGE_DYNAMIC, D3DFMT_A32B32G32R32F, D3DPOOL_DEFAULT, &texture, 0)))
+        {
+            texture = 0;
+            return false;
+        }
+    }
+    D3DLOCKED_RECT rect;
+    if (FAILED(texture->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return false;
+    std::memcpy(rect.pBits, data.data(), size_t(width) * 16);
+    texture->UnlockRect(0);
+    return true;
+}
+
+ViewSet& slotFor(unsigned width, unsigned height)
+{
+    ViewSet* oldest = &g_view[0];
+    for (ViewSet& v : g_view)
+    {
+        if (v.width == width && v.height == height) return v;
+        if (v.used < oldest->used) oldest = &v;
+    }
+    for (int i = 0; i < 2; ++i)
+        if (oldest->texture[i]) { oldest->texture[i]->Release(); oldest->texture[i] = 0; }
+    oldest->width = width; oldest->height = height; oldest->frameNumber = 0;
+    return *oldest;
+}
+
+}
+
+void enhancedTexturesAttach(ID3DXEffect* effect)
+{
+    if (!effect || !::bf2gfx11::active()) return;
+    enhancedNoteEffect(effect, "shader manager");         // proof line: was this effect compiled from an override?
+    Attached a;
+    if (!findHandles(effect, a)) return;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_attached.push_back(a);   // the values are set by the next BeginView (before any draw of the frame)
+}
+
+void enhancedTexturesDetach(ID3DXEffect* effect)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_attached.erase(std::remove_if(g_attached.begin(), g_attached.end(), [effect](const Attached& a) { return a.effect == effect; }), g_attached.end());
+}
+
+void enhancedTexturesApplyRa(ID3DXEffect* effect)
+{
+    if (!effect || !enhancedRaOverridesMounted()) return;     // stock shaders (also D3D9 and the 2005 zip): one atomic read
+    // Most calls find an effect that this thread has already seen with these values. They take no lock: several threads can draw at the same time.
+    struct Seen { ID3DXEffect* effect; unsigned serial, age; };
+    static thread_local Seen s_seen[128];
+    Seen& seen = s_seen[(reinterpret_cast<std::uintptr_t>(effect) >> 4) * 2654435761u >> 9 & 127u];
+    // BF2_DX_CTXEFFECT=1 (several threads draw, each with its own copy of the effect): what one copy holds says nothing about the others, so every draw gets every value.
+    static const bool s_copies = std::getenv("BF2_DX_CTXEFFECT") && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
+    const unsigned age = g_raAge.load(std::memory_order_acquire);
+    if (!s_copies && seen.effect == effect && seen.age == age && seen.serial == g_serial.load(std::memory_order_acquire)) return;
+    bool firstUse = false;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        std::unordered_map<ID3DXEffect*, Attached>::iterator it = g_ra.find(effect);
+        if (it == g_ra.end())
+        {
+            Attached a;
+            if (findHandles(effect, a)) g_raWanted = true;
+            it = g_ra.emplace(effect, a).first;
+            firstUse = true;
+        }
+        if (s_copies) it->second.serial = 0;
+        setValues(it->second, g_values);                    // compares one number when nothing is new; without our names it only stores that number
+        seen.effect = effect;
+        seen.serial = g_values.serial;
+        seen.age = age;
+    }
+    if (firstUse) enhancedNoteEffect(effect, "Ra");           // has a lock of its own and may read the tier file: not under g_mutex
+}
+
+void enhancedTexturesForgetRa()
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_raAge.fetch_add(1, std::memory_order_acq_rel);
+    g_ra.clear();                                           // the effects are about to be released; a new effect can get the same address
+    g_raWanted = false;
+}
+
+namespace {
+
+void fillLights(Values& v, unsigned width, unsigned height);
+
+// Seconds that the clouds have moved. Client only and only a picture: no server value is read or sent.
+double cloudSeconds()
+{
+    static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// The camera rows of this view when many lights are off (they set the rows themselves). False = there are none.
+bool viewRows(Values& v)
+{
+    if (v.params[0] != 0.0f) return true;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    const Mat4* const vp = view ? view->getViewProjectionMatrixPtr() : 0;
+    if (!vp) return false;
+    float m[16];
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) m[r * 4 + c] = vp->m[c * 4 + r];           // row vectors to column vectors, as ManyLightsFeed.cpp
+    if (clipToWorldRows(m, v.rows)) return true;
+    std::memset(v.rows, 0, sizeof(v.rows));
+    return false;
+}
+
+// Slow shadows of clouds. The value is the same for everything that is drawn in this view, so ground, houses and soldiers at one place get the same shade.
+// Not on night maps (isExpansionPack; they use the shaders of the expansion): vehicles, soldiers and trees have no enhanced version there and would not follow the ground.
+void fillClouds(Values& v)
+{
+    if (!::bf2gfx11::enhanced::get().cloudShade.load(std::memory_order_relaxed)) return;
+    if (!dx9rend::g_Renderer || static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack()) return;
+    // Terrain quality Low uses a ground shader without the clouds: soldiers would change their light and the ground would not.
+    IVideoOptions* const options = static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->getVideoOptions();
+    if (!options || options->getQuality(0) < 2) return;
+    if (!(v.sun[1] < -0.05f)) return;                       // no sun object, or a sun on the horizon
+    if (!viewRows(v)) return;
+    // Wind in noise cells per second (a cell is OBF2_CLOUD_SIZE metres): about 5 m/s. The noise repeats after 64 cells, so the value stays small and never jumps.
+    const double seconds = cloudSeconds();
+    v.cloud[0] = 1.0f + static_cast<float>(std::fmod(seconds * 0.032, 64.0));  // 1 or more = on
+    v.cloud[1] = static_cast<float>(std::fmod(seconds * 0.016, 64.0));
+    const float down = (std::min)(v.sun[1], -0.25f);                           // a low sun does not pull the shadows apart without end
+    v.cloud[2] = v.sun[0] / down;                                              // metres that the shadow moves per metre of height
+    v.cloud[3] = v.sun[2] / down;
+}
+
+// Wind for the plants: only a picture, nothing is read from or sent to the server here. The time comes from the shared world tick (windTime), so all players see
+// nearly the same gusts. It arrives 30 times a second or less; between two values this clock runs on by itself and is pulled softly to the shared one.
+void fillWind(Values& v)
+{
+    if (!::bf2gfx11::enhanced::get().wind.load(std::memory_order_relaxed)) return;
+    typedef std::chrono::steady_clock Clock;
+    static Clock::time_point last = Clock::now();           // draw thread only
+    static double seconds = 0.0;
+    const double period = 512.0;                            // OBF2_WIND_TURN in OpenBF2_Wind.hlsli: every wave starts again after 512 s
+    const Clock::time_point now = Clock::now();
+    const double step = std::chrono::duration<double>(now - last).count();
+    last = now;
+    seconds = std::fmod(seconds + step, period);
+    const float shared = ::bf2gfx11::enhanced::get().windTime.load(std::memory_order_relaxed);
+    if (shared >= 0.0f)                                     // below 0: an older game program that does not send the time
+    {
+        const double error = std::remainder(shared - seconds, period);
+        seconds += std::fabs(error) > 1.0 ? error : error * (std::min)(1.0, step * 2.0);     // a new round or a long stop: jump
+        seconds = std::fmod(seconds + period, period);
+    }
+    // No map sets a wind, so plants have a light wind of their own. With a wind on the map they follow its direction, and the gusts of openbf2.wind.gusts are in its speed.
+    float x = 0.0f, z = 0.0f;
+    waterWindVector(x, z);
+    const float speed = std::sqrt(x * x + z * z);
+    v.wind[0] = speed > 0.1f ? (std::min)(1.0f, 0.4f + speed / 12.0f) : 0.7f;
+    v.wind[1] = static_cast<float>(seconds);
+    v.wind[2] = speed > 0.1f ? x / speed : 0.6f;
+    v.wind[3] = speed > 0.1f ? z / speed : 0.8f;
+    if (dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView())
+        if (const Mat4* const camera = view->getViewMatrixPtr())
+            effectPlantPushes(&camera->m[12], v.push, v.pushState);
+}
+
+// Fills `v` for a view of this size. Constant values stay constant, so a view with many lights and cloud shadows off changes nothing after the first one.
+void fillValues(Values& v, unsigned width, unsigned height)
+{
+    // Sun direction (from the sun to the scene, as the engine's SunDirection); level data, read on the draw thread like TerrainDraw does.
+    // The sky light is the sun object (LightSource::setAsSkyLight at the start of a level). In the menu and while a level loads there is none, and
+    // LightManager::getSunDirection would read a null pointer; the value of before then stays.
+    v.sun[0] = g_values.sun[0]; v.sun[1] = g_values.sun[1]; v.sun[2] = g_values.sun[2];     // written only by this thread
+    if (g_LightManager)
+        if (world::LightSource* const sky = g_LightManager->getSkyLight()) { const Vec3 d = sky->getDirection(); v.sun[0] = d.x; v.sun[1] = d.y; v.sun[2] = d.z; }
+    if (::bf2gfx11::enhanced::get().mirror.load(std::memory_order_relaxed))
+    {
+        if (Rend::g_EnvMapManager)                          // level data, chosen by the camera position once per frame
+            if (const dx9rend::EngineTexture* const map = static_cast<Rend::EnvMapManager*>(Rend::g_EnvMapManager)->m_currentTexture) v.mirrorCube = map->baseTexture;
+        if (v.mirrorCube) v.mirror[0] = 1.0f;               // the flag says that the map is there: an unset texture is not black, the stage keeps its last one
+    }
+    if (::bf2gfx11::enhanced::get().softParticles.load(std::memory_order_relaxed)) v.depth = dx9rend::enhancedSceneDepthSource(v.soft);
+    fillLights(v, width, height);
+    fillClouds(v);
+    fillWind(v);
+    if (enhancedRealSurfaces(v.realLight))                     // OpenBF2_RealLight.hlsli
+    {
+        enhancedGroundSky(v.groundSky);
+        if (viewRows(v))                                     // the rows give the direction of a wall and the place in the bounce light of the level
+            if (const dx9rend::EngineTexture* const map = enhancedBounceMap(v.bounce)) v.bounceAtlas = map->baseTexture;
+    }
+    if (const dx9rend::EngineTexture* const map = enhancedGroundShadow(v.groundShadow))                                            // OpenBF2_GroundShadow.hlsli
+    {
+        v.groundShadowMap = map->baseTexture;
+        if (!viewRows(v)) v.groundShadow[7] = 1.0f;          // no place for things that stand on the ground (OpenBF2_ThingShade.hlsli)
+    }
+    if (const dx9rend::EngineTexture* const map = enhancedSunMap(v.sunMap))                                                        // OpenBF2_SunMap.hlsli
+    {
+        if (viewRows(v)) v.sunMapTexture = map->baseTexture;
+        else std::memset(v.sunMap, 0, sizeof(v.sunMap));     // no place for a pixel: no shadow from the picture
+    }
+    const bool fogPass = dx9rend::enhancedFogDrawsView();
+    if (fogPass && enhancedRealFog(v.fogLight))                // water, smoke and debris: only when the fog pass draws too, or they and the land get different fog
+        viewRows(v);                                         // the direction of a place (OpenBF2_LateFog.hlsli)
+    v.switches[0] = dx9rend::enhancedContactOwnsCorners() ? 1.0f : 0.0f;
+    v.switches[1] = fogPass ? 1.0f : 0.0f;
+    v.switches[2] = dx9rend::enhancedGlareDrawsView() ? 1.0f : 0.0f;
+    // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: EnhancedHeightMaps.cpp.
+    if (::bf2gfx11::enhanced::get().parallax.load(std::memory_order_relaxed))
+    {
+        v.parallax[0] = ::bf2gfx11::enhanced::get().parallaxStrength.load(std::memory_order_relaxed);
+        v.parallax[1] = ::bf2gfx11::enhanced::get().parallaxShadow.load(std::memory_order_relaxed);        // read by "2026 realistic" only
+    }
+    if (IDirect3DBaseTexture9* const map = dx9rend::enhancedHandDepth(v.hand))                                                     // OpenBF2_HandShade.hlsli
+    {
+        if (viewRows(v)) v.handDepth = map;
+        else std::memset(v.hand, 0, sizeof(v.hand));         // no direction of the sun in the space of the camera
+    }
+    if (IDirect3DBaseTexture9* const map = dx9rend::enhancedStreetSource(v.street))                                                // OpenBF2_StreetMirror.hlsli
+    {
+        if (viewRows(v)) v.streetSource = map;
+        else std::memset(v.street, 0, sizeof(v.street));
+    }
+    v.closeDetail[0] = ::bf2gfx11::enhanced::get().closeDetail.load(std::memory_order_relaxed);                                    // OpenBF2_CloseDetail.hlsli
+    v.closeDetail[1] = ::bf2gfx11::enhanced::get().skyDetail.load(std::memory_order_relaxed);                                      // obf2_bf2_SkyDome.fx
+    enhancedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
+    v.waterSource = dx9rend::enhancedWaterSource(v.water);     // OpenBF2_WaterMirror.hlsli, OpenBF2_WaterDepth.hlsli; 0 while both are off
+    // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)
+    if (::bf2gfx11::enhanced::get().softShadows.load(std::memory_order_relaxed) && g_LightManager && g_LightManager->getShadowMapSize() > 0)
+    {
+        v.softShadow[0] = ::bf2gfx11::enhanced::get().softShadowsStrength.load(std::memory_order_relaxed);
+        v.softShadow[1] = 1.0f / static_cast<float>(g_LightManager->getShadowMapSize());
+        v.softShadow[2] = static_cast<float>(width);
+        v.softShadow[3] = static_cast<float>(height);
+    }
+    if (::bf2gfx11::enhanced::get().surface.load(std::memory_order_relaxed))
+    {
+        v.surface[0] = 1.0f;
+        v.surface[1] = ::bf2gfx11::enhanced::get().surfaceRoughness.load(std::memory_order_relaxed);
+        v.surface[2] = ::bf2gfx11::enhanced::get().surfaceMetal.load(std::memory_order_relaxed);      // for tests; the values of each material come from its own block (EnhancedSurface.h)
+    }
+}
+
+void fillLights(Values& v, unsigned width, unsigned height)
+{
+    namespace L = ::bf2gfx11::lights;
+    if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed)) return;
+    // Every early return below leaves the many-lights constants at zero: the shaders then add no lights, never the lights of another view.
+    static L::Frame frame;              // draw thread only; keeps its memory between frames
+    if (!L::latestFor(width, height, frame) || frame.viewWidth == 0 || frame.viewHeight == 0) return;       // not a view the feed published
+    ViewSet& set = slotFor(frame.viewWidth, frame.viewHeight);
+    set.used = ++g_tick;
+    if (frame.number != set.frameNumber)
+    {
+        L::View view;
+        std::memcpy(view.viewProj, frame.viewProj, sizeof(view.viewProj));
+        view.width = frame.viewWidth; view.height = frame.viewHeight; view.nearPlane = frame.nearPlane;
+        L::TextureData data;
+        if (!L::packTextureData(frame, view, data)) return;
+        if (!upload(set.texture[SlotLights], data.lights, L::kTexLightsWidth) || !upload(set.texture[SlotMasks], data.masks, L::kTexMasksWidth)) return;
+        set.frameNumber = frame.number;
+    }
+    if (!set.texture[0] || !set.texture[1] || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
+    v.texture[0] = set.texture[0];
+    v.texture[1] = set.texture[1];
+    v.params[0] = ::bf2gfx11::enhanced::get().lampFog.load(std::memory_order_relaxed) && dx9rend::enhancedFogDrawsView() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
+    v.params[1] = static_cast<float>(frame.viewWidth);
+    v.params[2] = static_cast<float>(frame.viewHeight);
+    v.params[3] = ::bf2gfx11::enhanced::get().lightFalloff.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
+}
+
+// Makes `now` the values of this view. Under g_mutex. False when nothing is new.
+bool publish(Values& now)
+{
+    bool any = false;
+    now.serial = g_values.serial + 1;
+    for (const Field& field : kFields)
+    {
+        const bool same = std::memcmp(valueOf(now, field), valueOf(g_values, field), field.count ? field.count * sizeof(float) : sizeof(IDirect3DBaseTexture9*)) == 0;
+        now.changed[field.slot] = same ? g_values.changed[field.slot] : now.serial;
+        any = any || !same;
+    }
+    if (!any) return false;
+    g_values = now;
+    g_serial.store(now.serial, std::memory_order_release);
+    return true;
+}
+
+}
+
+void enhancedTexturesBeginView(unsigned width, unsigned height)
+{
+    if (!::bf2gfx11::active()) return;
+    enhancedSummaryTick();
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!wantedLocked()) return;
+    }
+    Values now;
+    fillValues(now, width, height);                         // creates and fills textures: not under g_mutex (it uses only draw thread data)
+    IDirect3DBaseTexture9* old = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        IDirect3DBaseTexture9* const before = g_values.mirrorCube;
+        if (publish(now))
+        {
+            if (now.mirrorCube) now.mirrorCube->AddRef();
+            old = before;
+        }
+        for (Attached& a : g_attached) setValues(a, g_values);
+    }
+    if (old) old->Release();                                // can free the texture: not under g_mutex
+    enhancedTexturesAirPattern(0.5f, 0.5f, width, height);
+}
+
+void enhancedTexturesAirPattern(float x, float y, unsigned width, unsigned height)
+{
+    const float values[4] = { x, y, static_cast<float>(width), static_cast<float>(height) };
+    std::lock_guard<std::mutex> lock(g_mutex);
+    for (Attached& a : g_attached)
+        if (a.airPattern) a.effect->SetFloatArray(a.airPattern, values, 4);
+}
+
+} } }
+#endif

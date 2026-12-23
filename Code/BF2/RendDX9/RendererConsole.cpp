@@ -4,7 +4,7 @@
 // post-processing singleton; only the bindings declared below are published.
 
 #ifdef BF2_IMAGE_RENDDX9
-#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
@@ -1295,141 +1295,141 @@ void setDx9SkipPs1x(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
-// [CHOSEN, not recovered] dx12-pimped switches (Platform/Gfx11/PimpedSwitches.h), all default 0. Members "gfx.*" of the openbf2 object.
-bool getGfx_manyLights() { return ::bf2gfx11::pimped::get().manyLights.load() != 0; }
-void setGfx_manyLights(bool v) { ::bf2gfx11::pimped::get().manyLights.store(v ? 1 : 0); }
-bool getGfx_shadowTerrain() { return ::bf2gfx11::pimped::get().shadowTerrain.load() != 0; }
-void setGfx_shadowTerrain(bool v) { ::bf2gfx11::pimped::get().shadowTerrain.store(v ? 1 : 0); }
-bool getGfx_shadowOvergrowth() { return ::bf2gfx11::pimped::get().shadowOvergrowth.load() != 0; }
-void setGfx_shadowOvergrowth(bool v) { ::bf2gfx11::pimped::get().shadowOvergrowth.store(v ? 1 : 0); }
-bool getGfx_shadowUndergrowth() { return ::bf2gfx11::pimped::get().shadowUndergrowth.load() != 0; }
-void setGfx_shadowUndergrowth(bool v) { ::bf2gfx11::pimped::get().shadowUndergrowth.store(v ? 1 : 0); }
-bool getGfx_sm6() { return ::bf2gfx11::pimped::get().sm6.load() != 0; }
-void setGfx_sm6(bool v) { ::bf2gfx11::pimped::get().sm6.store(v ? 1 : 0); }
-bool getGfx_hdr() { return ::bf2gfx11::pimped::get().hdr.load() != 0; }
-void setGfx_hdr(bool v) { ::bf2gfx11::pimped::get().hdr.store(v ? 1 : 0); }
-bool getGfx_dof() { return ::bf2gfx11::pimped::get().dof.load() != 0; }
-void setGfx_dof(bool v) { ::bf2gfx11::pimped::get().dof.store(v ? 1 : 0); }
-bool getGfx_softParticles() { return ::bf2gfx11::pimped::get().softParticles.load() != 0; }
-void setGfx_softParticles(bool v) { ::bf2gfx11::pimped::get().softParticles.store(v ? 1 : 0); }
-bool getGfx_ssao() { return ::bf2gfx11::pimped::get().ssao.load() != 0; }
-void setGfx_ssao(bool v) { ::bf2gfx11::pimped::get().ssao.store(v ? 1 : 0); }
-bool getGfx_water() { return ::bf2gfx11::pimped::get().water.load() != 0; }
-void setGfx_water(bool v) { ::bf2gfx11::pimped::get().water.store(v ? 1 : 0); }
-bool getGfx_waterFresnel() { return ::bf2gfx11::pimped::get().waterFresnel.load() != 0; }
-void setGfx_waterFresnel(bool v) { ::bf2gfx11::pimped::get().waterFresnel.store(v ? 1 : 0); }
-bool getGfx_waterGlitter() { return ::bf2gfx11::pimped::get().waterGlitter.load() != 0; }
-void setGfx_waterGlitter(bool v) { ::bf2gfx11::pimped::get().waterGlitter.store(v ? 1 : 0); }
-bool getGfx_waterDepthColor() { return ::bf2gfx11::pimped::get().waterDepthColor.load() != 0; }
-void setGfx_waterDepthColor(bool v) { ::bf2gfx11::pimped::get().waterDepthColor.store(v ? 1 : 0); }
-bool getGfx_heatHaze() { return ::bf2gfx11::pimped::get().heatHaze.load() != 0; }
-void setGfx_heatHaze(bool v) { ::bf2gfx11::pimped::get().heatHaze.store(v ? 1 : 0); }
-bool getGfx_heatHazeBarrel() { return ::bf2gfx11::pimped::get().heatHazeBarrel.load() != 0; }
-void setGfx_heatHazeBarrel(bool v) { ::bf2gfx11::pimped::get().heatHazeBarrel.store(v ? 1 : 0); }
-bool getGfx_heatHazeScreen() { return ::bf2gfx11::pimped::get().heatHazeScreen.load() != 0; }
-void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::pimped::get().heatHazeScreen.store(v ? 1 : 0); }
-bool getGfx_postPolish() { return ::bf2gfx11::pimped::get().postPolish.load() != 0; }
-void setGfx_postPolish(bool v) { ::bf2gfx11::pimped::get().postPolish.store(v ? 1 : 0); }
-bool getGfx_effectLights() { return ::bf2gfx11::pimped::get().effectLights.load() != 0; }
-void setGfx_effectLights(bool v) { ::bf2gfx11::pimped::get().effectLights.store(v ? 1 : 0); }
-bool getGfx_lightFalloff() { return ::bf2gfx11::pimped::get().lightFalloff.load() != 0; }
-void setGfx_lightFalloff(bool v) { ::bf2gfx11::pimped::get().lightFalloff.store(v ? 1 : 0); }
-int getGfx_lightLimit() { return ::bf2gfx11::pimped::get().lightLimit.load(); }
-void setGfx_lightLimit(int v) { ::bf2gfx11::pimped::get().lightLimit.store(v < 1 ? 1 : (v > 256 ? 256 : v)); }
-int getGfx_lightFadeMeters() { return ::bf2gfx11::pimped::get().lightFadeMeters.load(); }
-void setGfx_lightFadeMeters(int v) { ::bf2gfx11::pimped::get().lightFadeMeters.store(v < 0 ? 0 : v); }
-bool getGfx_bloom() { return ::bf2gfx11::pimped::get().bloom.load() != 0; }
-void setGfx_bloom(bool v) { ::bf2gfx11::pimped::get().bloom.store(v ? 1 : 0); }
-bool getGfx_shockwave() { return ::bf2gfx11::pimped::get().shockwave.load() != 0; }
-void setGfx_shockwave(bool v) { ::bf2gfx11::pimped::get().shockwave.store(v ? 1 : 0); }
-bool getGfx_mirror() { return ::bf2gfx11::pimped::get().mirror.load() != 0; }
-void setGfx_mirror(bool v) { ::bf2gfx11::pimped::get().mirror.store(v ? 1 : 0); }
-bool getGfx_cloudShade() { return ::bf2gfx11::pimped::get().cloudShade.load() != 0; }
-void setGfx_cloudShade(bool v) { ::bf2gfx11::pimped::get().cloudShade.store(v ? 1 : 0); }
-bool getGfx_sunHaze() { return ::bf2gfx11::pimped::get().sunHaze.load() != 0; }
-void setGfx_sunHaze(bool v) { ::bf2gfx11::pimped::get().sunHaze.store(v ? 1 : 0); }
-bool getGfx_volumetricFog() { return ::bf2gfx11::pimped::get().volumetricFog.load() != 0; }
-void setGfx_volumetricFog(bool v) { ::bf2gfx11::pimped::get().volumetricFog.store(v ? 1 : 0); }
-bool getGfx_lampFog() { return ::bf2gfx11::pimped::get().lampFog.load() != 0; }
-void setGfx_lampFog(bool v) { ::bf2gfx11::pimped::get().lampFog.store(v ? 1 : 0); }
-bool getGfx_wind() { return ::bf2gfx11::pimped::get().wind.load() != 0; }
-void setGfx_wind(bool v) { ::bf2gfx11::pimped::get().wind.store(v ? 1 : 0); }
-float getGfx_windTime() { return ::bf2gfx11::pimped::get().windTime.load(); }
-void setGfx_windTime(float v) { ::bf2gfx11::pimped::get().windTime.store(v >= 0.0f && v <= 512.0f ? v : -1.0f); }
-bool getGfx_surface() { return ::bf2gfx11::pimped::get().surface.load() != 0; }
-void setGfx_surface(bool v) { ::bf2gfx11::pimped::get().surface.store(v ? 1 : 0); }
-float getGfx_surfaceRoughness() { return ::bf2gfx11::pimped::get().surfaceRoughness.load(); }
-void setGfx_surfaceRoughness(float v) { ::bf2gfx11::pimped::get().surfaceRoughness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_surfaceMetal() { return ::bf2gfx11::pimped::get().surfaceMetal.load(); }
-void setGfx_surfaceMetal(float v) { ::bf2gfx11::pimped::get().surfaceMetal.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_parallax() { return ::bf2gfx11::pimped::get().parallax.load() != 0; }
-void setGfx_parallax(bool v) { ::bf2gfx11::pimped::get().parallax.store(v ? 1 : 0); }
-float getGfx_parallaxStrength() { return ::bf2gfx11::pimped::get().parallaxStrength.load(); }
-void setGfx_parallaxStrength(float v) { ::bf2gfx11::pimped::get().parallaxStrength.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
-float getGfx_parallaxShadow() { return ::bf2gfx11::pimped::get().parallaxShadow.load(); }
-void setGfx_parallaxShadow(float v) { ::bf2gfx11::pimped::get().parallaxShadow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_softShadows() { return ::bf2gfx11::pimped::get().softShadows.load() != 0; }
-void setGfx_softShadows(bool v) { ::bf2gfx11::pimped::get().softShadows.store(v ? 1 : 0); }
-float getGfx_softShadowsStrength() { return ::bf2gfx11::pimped::get().softShadowsStrength.load(); }
-void setGfx_softShadowsStrength(float v) { ::bf2gfx11::pimped::get().softShadowsStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-bool getGfx_waterMirror() { return ::bf2gfx11::pimped::get().waterMirror.load() != 0; }
-void setGfx_waterMirror(bool v) { ::bf2gfx11::pimped::get().waterMirror.store(v ? 1 : 0); }
-float getGfx_waterMirrorStrength() { return ::bf2gfx11::pimped::get().waterMirrorStrength.load(); }
-void setGfx_waterMirrorStrength(float v) { ::bf2gfx11::pimped::get().waterMirrorStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_realLight() { return ::bf2gfx11::pimped::get().realLight.load() != 0; }
-void setGfx_realLight(bool v) { ::bf2gfx11::pimped::get().realLight.store(v ? 1 : 0); }
-bool getGfx_skyDirection() { return ::bf2gfx11::pimped::get().skyDirection.load() != 0; }
-void setGfx_skyDirection(bool v) { ::bf2gfx11::pimped::get().skyDirection.store(v ? 1 : 0); }
-bool getGfx_groundShadows() { return ::bf2gfx11::pimped::get().groundShadows.load() != 0; }
-void setGfx_groundShadows(bool v) { ::bf2gfx11::pimped::get().groundShadows.store(v ? 1 : 0); }
-float getGfx_realLightStrength() { return ::bf2gfx11::pimped::get().realLightStrength.load(); }
-void setGfx_realLightStrength(float v) { ::bf2gfx11::pimped::get().realLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_realLightContrast() { return ::bf2gfx11::pimped::get().realLightContrast.load(); }
-void setGfx_realLightContrast(float v) { ::bf2gfx11::pimped::get().realLightContrast.store(v > 1.0f ? (v < 2.5f ? v : 2.5f) : 1.0f); }
-float getGfx_crownShade() { return ::bf2gfx11::pimped::get().crownShade.load(); }
-void setGfx_crownShade(float v) { ::bf2gfx11::pimped::get().crownShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_sunMap() { return ::bf2gfx11::pimped::get().sunMap.load() != 0; }
-void setGfx_sunMap(bool v) { ::bf2gfx11::pimped::get().sunMap.store(v ? 1 : 0); }
-int getGfx_sunMapSize() { return ::bf2gfx11::pimped::get().sunMapSize.load(); }
-void setGfx_sunMapSize(int v) { ::bf2gfx11::pimped::get().sunMapSize.store(v < 2048 ? 2048 : (v > 8192 ? 8192 : v)); }
-bool getGfx_bounceLight() { return ::bf2gfx11::pimped::get().bounceLight.load() != 0; }
-void setGfx_bounceLight(bool v) { ::bf2gfx11::pimped::get().bounceLight.store(v ? 1 : 0); }
-float getGfx_bounceLightStrength() { return ::bf2gfx11::pimped::get().bounceLightStrength.load(); }
-void setGfx_bounceLightStrength(float v) { ::bf2gfx11::pimped::get().bounceLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-int getGfx_grassShade() { return ::bf2gfx11::pimped::get().grassShade.load(); }
-void setGfx_grassShade(int v) { ::bf2gfx11::pimped::get().grassShade.store(v < 0 ? 0 : (v > 2 ? 2 : v)); }
-bool getGfx_exposure() { return ::bf2gfx11::pimped::get().exposure.load() != 0; }
-void setGfx_exposure(bool v) { ::bf2gfx11::pimped::get().exposure.store(v ? 1 : 0); }
-bool getGfx_glare() { return ::bf2gfx11::pimped::get().glare.load() != 0; }
-void setGfx_glare(bool v) { ::bf2gfx11::pimped::get().glare.store(v ? 1 : 0); }
-float getGfx_glareStrength() { return ::bf2gfx11::pimped::get().glareStrength.load(); }
-void setGfx_glareStrength(float v) { ::bf2gfx11::pimped::get().glareStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-bool getGfx_depthLift() { return ::bf2gfx11::pimped::get().depthLift.load() != 0; }
-void setGfx_depthLift(bool v) { ::bf2gfx11::pimped::get().depthLift.store(v ? 1 : 0); }
-bool getGfx_timing() { return ::bf2gfx11::pimped::get().timing.load() != 0; }
-void setGfx_timing(bool v) { ::bf2gfx11::pimped::get().timing.store(v ? 1 : 0); }
-bool getGfx_temporalAA() { return ::bf2gfx11::pimped::get().temporalAA.load() != 0; }
-void setGfx_temporalAA(bool v) { ::bf2gfx11::pimped::get().temporalAA.store(v ? 1 : 0); }
-float getGfx_temporalScale() { return ::bf2gfx11::pimped::get().temporalScale.load(); }
-void setGfx_temporalScale(float v) { ::bf2gfx11::pimped::get().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
-bool getGfx_floatScene() { return ::bf2gfx11::pimped::get().floatScene.load() != 0; }
-void setGfx_floatScene(bool v) { ::bf2gfx11::pimped::get().floatScene.store(v ? 1 : 0); }
-float getGfx_exposureStrength() { return ::bf2gfx11::pimped::get().exposureStrength.load(); }
-void setGfx_exposureStrength(float v) { ::bf2gfx11::pimped::get().exposureStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_skyShine() { return ::bf2gfx11::pimped::get().skyShine.load(); }
-void setGfx_skyShine(float v) { ::bf2gfx11::pimped::get().skyShine.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-float getGfx_streetMirror() { return ::bf2gfx11::pimped::get().streetMirror.load(); }
-void setGfx_streetMirror(float v) { ::bf2gfx11::pimped::get().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_closeDetail() { return ::bf2gfx11::pimped::get().closeDetail.load(); }
-void setGfx_closeDetail(float v) { ::bf2gfx11::pimped::get().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_skyDetail() { return ::bf2gfx11::pimped::get().skyDetail.load(); }
-void setGfx_skyDetail(float v) { ::bf2gfx11::pimped::get().skyDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_handShade() { return ::bf2gfx11::pimped::get().handShade.load(); }
-void setGfx_handShade(float v) { ::bf2gfx11::pimped::get().handShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_localExposure() { return ::bf2gfx11::pimped::get().localExposure.load(); }
-void setGfx_localExposure(float v) { ::bf2gfx11::pimped::get().localExposure.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
-void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
+// [CHOSEN, not recovered] dx12-enhanced switches (Platform/Gfx11/EnhancedSwitches.h), all default 0. Members "gfx.*" of the openbf2 object.
+bool getGfx_manyLights() { return ::bf2gfx11::enhanced::get().manyLights.load() != 0; }
+void setGfx_manyLights(bool v) { ::bf2gfx11::enhanced::get().manyLights.store(v ? 1 : 0); }
+bool getGfx_shadowTerrain() { return ::bf2gfx11::enhanced::get().shadowTerrain.load() != 0; }
+void setGfx_shadowTerrain(bool v) { ::bf2gfx11::enhanced::get().shadowTerrain.store(v ? 1 : 0); }
+bool getGfx_shadowOvergrowth() { return ::bf2gfx11::enhanced::get().shadowOvergrowth.load() != 0; }
+void setGfx_shadowOvergrowth(bool v) { ::bf2gfx11::enhanced::get().shadowOvergrowth.store(v ? 1 : 0); }
+bool getGfx_shadowUndergrowth() { return ::bf2gfx11::enhanced::get().shadowUndergrowth.load() != 0; }
+void setGfx_shadowUndergrowth(bool v) { ::bf2gfx11::enhanced::get().shadowUndergrowth.store(v ? 1 : 0); }
+bool getGfx_sm6() { return ::bf2gfx11::enhanced::get().sm6.load() != 0; }
+void setGfx_sm6(bool v) { ::bf2gfx11::enhanced::get().sm6.store(v ? 1 : 0); }
+bool getGfx_hdr() { return ::bf2gfx11::enhanced::get().hdr.load() != 0; }
+void setGfx_hdr(bool v) { ::bf2gfx11::enhanced::get().hdr.store(v ? 1 : 0); }
+bool getGfx_dof() { return ::bf2gfx11::enhanced::get().dof.load() != 0; }
+void setGfx_dof(bool v) { ::bf2gfx11::enhanced::get().dof.store(v ? 1 : 0); }
+bool getGfx_softParticles() { return ::bf2gfx11::enhanced::get().softParticles.load() != 0; }
+void setGfx_softParticles(bool v) { ::bf2gfx11::enhanced::get().softParticles.store(v ? 1 : 0); }
+bool getGfx_ssao() { return ::bf2gfx11::enhanced::get().ssao.load() != 0; }
+void setGfx_ssao(bool v) { ::bf2gfx11::enhanced::get().ssao.store(v ? 1 : 0); }
+bool getGfx_water() { return ::bf2gfx11::enhanced::get().water.load() != 0; }
+void setGfx_water(bool v) { ::bf2gfx11::enhanced::get().water.store(v ? 1 : 0); }
+bool getGfx_waterFresnel() { return ::bf2gfx11::enhanced::get().waterFresnel.load() != 0; }
+void setGfx_waterFresnel(bool v) { ::bf2gfx11::enhanced::get().waterFresnel.store(v ? 1 : 0); }
+bool getGfx_waterGlitter() { return ::bf2gfx11::enhanced::get().waterGlitter.load() != 0; }
+void setGfx_waterGlitter(bool v) { ::bf2gfx11::enhanced::get().waterGlitter.store(v ? 1 : 0); }
+bool getGfx_waterDepthColor() { return ::bf2gfx11::enhanced::get().waterDepthColor.load() != 0; }
+void setGfx_waterDepthColor(bool v) { ::bf2gfx11::enhanced::get().waterDepthColor.store(v ? 1 : 0); }
+bool getGfx_heatHaze() { return ::bf2gfx11::enhanced::get().heatHaze.load() != 0; }
+void setGfx_heatHaze(bool v) { ::bf2gfx11::enhanced::get().heatHaze.store(v ? 1 : 0); }
+bool getGfx_heatHazeBarrel() { return ::bf2gfx11::enhanced::get().heatHazeBarrel.load() != 0; }
+void setGfx_heatHazeBarrel(bool v) { ::bf2gfx11::enhanced::get().heatHazeBarrel.store(v ? 1 : 0); }
+bool getGfx_heatHazeScreen() { return ::bf2gfx11::enhanced::get().heatHazeScreen.load() != 0; }
+void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::enhanced::get().heatHazeScreen.store(v ? 1 : 0); }
+bool getGfx_postPolish() { return ::bf2gfx11::enhanced::get().postPolish.load() != 0; }
+void setGfx_postPolish(bool v) { ::bf2gfx11::enhanced::get().postPolish.store(v ? 1 : 0); }
+bool getGfx_effectLights() { return ::bf2gfx11::enhanced::get().effectLights.load() != 0; }
+void setGfx_effectLights(bool v) { ::bf2gfx11::enhanced::get().effectLights.store(v ? 1 : 0); }
+bool getGfx_lightFalloff() { return ::bf2gfx11::enhanced::get().lightFalloff.load() != 0; }
+void setGfx_lightFalloff(bool v) { ::bf2gfx11::enhanced::get().lightFalloff.store(v ? 1 : 0); }
+int getGfx_lightLimit() { return ::bf2gfx11::enhanced::get().lightLimit.load(); }
+void setGfx_lightLimit(int v) { ::bf2gfx11::enhanced::get().lightLimit.store(v < 1 ? 1 : (v > 256 ? 256 : v)); }
+int getGfx_lightFadeMeters() { return ::bf2gfx11::enhanced::get().lightFadeMeters.load(); }
+void setGfx_lightFadeMeters(int v) { ::bf2gfx11::enhanced::get().lightFadeMeters.store(v < 0 ? 0 : v); }
+bool getGfx_bloom() { return ::bf2gfx11::enhanced::get().bloom.load() != 0; }
+void setGfx_bloom(bool v) { ::bf2gfx11::enhanced::get().bloom.store(v ? 1 : 0); }
+bool getGfx_shockwave() { return ::bf2gfx11::enhanced::get().shockwave.load() != 0; }
+void setGfx_shockwave(bool v) { ::bf2gfx11::enhanced::get().shockwave.store(v ? 1 : 0); }
+bool getGfx_mirror() { return ::bf2gfx11::enhanced::get().mirror.load() != 0; }
+void setGfx_mirror(bool v) { ::bf2gfx11::enhanced::get().mirror.store(v ? 1 : 0); }
+bool getGfx_cloudShade() { return ::bf2gfx11::enhanced::get().cloudShade.load() != 0; }
+void setGfx_cloudShade(bool v) { ::bf2gfx11::enhanced::get().cloudShade.store(v ? 1 : 0); }
+bool getGfx_sunHaze() { return ::bf2gfx11::enhanced::get().sunHaze.load() != 0; }
+void setGfx_sunHaze(bool v) { ::bf2gfx11::enhanced::get().sunHaze.store(v ? 1 : 0); }
+bool getGfx_volumetricFog() { return ::bf2gfx11::enhanced::get().volumetricFog.load() != 0; }
+void setGfx_volumetricFog(bool v) { ::bf2gfx11::enhanced::get().volumetricFog.store(v ? 1 : 0); }
+bool getGfx_lampFog() { return ::bf2gfx11::enhanced::get().lampFog.load() != 0; }
+void setGfx_lampFog(bool v) { ::bf2gfx11::enhanced::get().lampFog.store(v ? 1 : 0); }
+bool getGfx_wind() { return ::bf2gfx11::enhanced::get().wind.load() != 0; }
+void setGfx_wind(bool v) { ::bf2gfx11::enhanced::get().wind.store(v ? 1 : 0); }
+float getGfx_windTime() { return ::bf2gfx11::enhanced::get().windTime.load(); }
+void setGfx_windTime(float v) { ::bf2gfx11::enhanced::get().windTime.store(v >= 0.0f && v <= 512.0f ? v : -1.0f); }
+bool getGfx_surface() { return ::bf2gfx11::enhanced::get().surface.load() != 0; }
+void setGfx_surface(bool v) { ::bf2gfx11::enhanced::get().surface.store(v ? 1 : 0); }
+float getGfx_surfaceRoughness() { return ::bf2gfx11::enhanced::get().surfaceRoughness.load(); }
+void setGfx_surfaceRoughness(float v) { ::bf2gfx11::enhanced::get().surfaceRoughness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_surfaceMetal() { return ::bf2gfx11::enhanced::get().surfaceMetal.load(); }
+void setGfx_surfaceMetal(float v) { ::bf2gfx11::enhanced::get().surfaceMetal.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_parallax() { return ::bf2gfx11::enhanced::get().parallax.load() != 0; }
+void setGfx_parallax(bool v) { ::bf2gfx11::enhanced::get().parallax.store(v ? 1 : 0); }
+float getGfx_parallaxStrength() { return ::bf2gfx11::enhanced::get().parallaxStrength.load(); }
+void setGfx_parallaxStrength(float v) { ::bf2gfx11::enhanced::get().parallaxStrength.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+float getGfx_parallaxShadow() { return ::bf2gfx11::enhanced::get().parallaxShadow.load(); }
+void setGfx_parallaxShadow(float v) { ::bf2gfx11::enhanced::get().parallaxShadow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_softShadows() { return ::bf2gfx11::enhanced::get().softShadows.load() != 0; }
+void setGfx_softShadows(bool v) { ::bf2gfx11::enhanced::get().softShadows.store(v ? 1 : 0); }
+float getGfx_softShadowsStrength() { return ::bf2gfx11::enhanced::get().softShadowsStrength.load(); }
+void setGfx_softShadowsStrength(float v) { ::bf2gfx11::enhanced::get().softShadowsStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_waterMirror() { return ::bf2gfx11::enhanced::get().waterMirror.load() != 0; }
+void setGfx_waterMirror(bool v) { ::bf2gfx11::enhanced::get().waterMirror.store(v ? 1 : 0); }
+float getGfx_waterMirrorStrength() { return ::bf2gfx11::enhanced::get().waterMirrorStrength.load(); }
+void setGfx_waterMirrorStrength(float v) { ::bf2gfx11::enhanced::get().waterMirrorStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_realLight() { return ::bf2gfx11::enhanced::get().realLight.load() != 0; }
+void setGfx_realLight(bool v) { ::bf2gfx11::enhanced::get().realLight.store(v ? 1 : 0); }
+bool getGfx_skyDirection() { return ::bf2gfx11::enhanced::get().skyDirection.load() != 0; }
+void setGfx_skyDirection(bool v) { ::bf2gfx11::enhanced::get().skyDirection.store(v ? 1 : 0); }
+bool getGfx_groundShadows() { return ::bf2gfx11::enhanced::get().groundShadows.load() != 0; }
+void setGfx_groundShadows(bool v) { ::bf2gfx11::enhanced::get().groundShadows.store(v ? 1 : 0); }
+float getGfx_realLightStrength() { return ::bf2gfx11::enhanced::get().realLightStrength.load(); }
+void setGfx_realLightStrength(float v) { ::bf2gfx11::enhanced::get().realLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_realLightContrast() { return ::bf2gfx11::enhanced::get().realLightContrast.load(); }
+void setGfx_realLightContrast(float v) { ::bf2gfx11::enhanced::get().realLightContrast.store(v > 1.0f ? (v < 2.5f ? v : 2.5f) : 1.0f); }
+float getGfx_crownShade() { return ::bf2gfx11::enhanced::get().crownShade.load(); }
+void setGfx_crownShade(float v) { ::bf2gfx11::enhanced::get().crownShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_sunMap() { return ::bf2gfx11::enhanced::get().sunMap.load() != 0; }
+void setGfx_sunMap(bool v) { ::bf2gfx11::enhanced::get().sunMap.store(v ? 1 : 0); }
+int getGfx_sunMapSize() { return ::bf2gfx11::enhanced::get().sunMapSize.load(); }
+void setGfx_sunMapSize(int v) { ::bf2gfx11::enhanced::get().sunMapSize.store(v < 2048 ? 2048 : (v > 8192 ? 8192 : v)); }
+bool getGfx_bounceLight() { return ::bf2gfx11::enhanced::get().bounceLight.load() != 0; }
+void setGfx_bounceLight(bool v) { ::bf2gfx11::enhanced::get().bounceLight.store(v ? 1 : 0); }
+float getGfx_bounceLightStrength() { return ::bf2gfx11::enhanced::get().bounceLightStrength.load(); }
+void setGfx_bounceLightStrength(float v) { ::bf2gfx11::enhanced::get().bounceLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+int getGfx_grassShade() { return ::bf2gfx11::enhanced::get().grassShade.load(); }
+void setGfx_grassShade(int v) { ::bf2gfx11::enhanced::get().grassShade.store(v < 0 ? 0 : (v > 2 ? 2 : v)); }
+bool getGfx_exposure() { return ::bf2gfx11::enhanced::get().exposure.load() != 0; }
+void setGfx_exposure(bool v) { ::bf2gfx11::enhanced::get().exposure.store(v ? 1 : 0); }
+bool getGfx_glare() { return ::bf2gfx11::enhanced::get().glare.load() != 0; }
+void setGfx_glare(bool v) { ::bf2gfx11::enhanced::get().glare.store(v ? 1 : 0); }
+float getGfx_glareStrength() { return ::bf2gfx11::enhanced::get().glareStrength.load(); }
+void setGfx_glareStrength(float v) { ::bf2gfx11::enhanced::get().glareStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_depthLift() { return ::bf2gfx11::enhanced::get().depthLift.load() != 0; }
+void setGfx_depthLift(bool v) { ::bf2gfx11::enhanced::get().depthLift.store(v ? 1 : 0); }
+bool getGfx_timing() { return ::bf2gfx11::enhanced::get().timing.load() != 0; }
+void setGfx_timing(bool v) { ::bf2gfx11::enhanced::get().timing.store(v ? 1 : 0); }
+bool getGfx_temporalAA() { return ::bf2gfx11::enhanced::get().temporalAA.load() != 0; }
+void setGfx_temporalAA(bool v) { ::bf2gfx11::enhanced::get().temporalAA.store(v ? 1 : 0); }
+float getGfx_temporalScale() { return ::bf2gfx11::enhanced::get().temporalScale.load(); }
+void setGfx_temporalScale(float v) { ::bf2gfx11::enhanced::get().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
+bool getGfx_floatScene() { return ::bf2gfx11::enhanced::get().floatScene.load() != 0; }
+void setGfx_floatScene(bool v) { ::bf2gfx11::enhanced::get().floatScene.store(v ? 1 : 0); }
+float getGfx_exposureStrength() { return ::bf2gfx11::enhanced::get().exposureStrength.load(); }
+void setGfx_exposureStrength(float v) { ::bf2gfx11::enhanced::get().exposureStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_skyShine() { return ::bf2gfx11::enhanced::get().skyShine.load(); }
+void setGfx_skyShine(float v) { ::bf2gfx11::enhanced::get().skyShine.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+float getGfx_streetMirror() { return ::bf2gfx11::enhanced::get().streetMirror.load(); }
+void setGfx_streetMirror(float v) { ::bf2gfx11::enhanced::get().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_closeDetail() { return ::bf2gfx11::enhanced::get().closeDetail.load(); }
+void setGfx_closeDetail(float v) { ::bf2gfx11::enhanced::get().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_skyDetail() { return ::bf2gfx11::enhanced::get().skyDetail.load(); }
+void setGfx_skyDetail(float v) { ::bf2gfx11::enhanced::get().skyDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_handShade() { return ::bf2gfx11::enhanced::get().handShade.load(); }
+void setGfx_handShade(float v) { ::bf2gfx11::enhanced::get().handShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_localExposure() { return ::bf2gfx11::enhanced::get().localExposure.load(); }
+void setGfx_localExposure(float v) { ::bf2gfx11::enhanced::get().localExposure.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_effectLightGlow() { return ::bf2gfx11::enhanced::get().effectLightGlow.load() != 0; }
+void setGfx_effectLightGlow(bool v) { ::bf2gfx11::enhanced::get().effectLightGlow.store(v ? 1 : 0); }
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.gec", bool, true, getDx9Gec(), setDx9Gec, kRendererConsoleTag)
@@ -1437,74 +1437,74 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.legacy31", bool, true, getDx9Legacy31(), setD
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.failLog", bool, true, getDx9FailLog(), setDx9FailLog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.skipPs1x", bool, true, getDx9SkipPs1x(), setDx9SkipPs1x, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.sm3", bool, true, getDx9Sm3(), setDx9Sm3, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.manyLights", bool, true, getGfx_manyLights(), setGfx_manyLights, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shadowTerrain", bool, true, getGfx_shadowTerrain(), setGfx_shadowTerrain, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shadowOvergrowth", bool, true, getGfx_shadowOvergrowth(), setGfx_shadowOvergrowth, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shadowUndergrowth", bool, true, getGfx_shadowUndergrowth(), setGfx_shadowUndergrowth, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.manyLights", bool, true, getGfx_manyLights(), setGfx_manyLights, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowTerrain", bool, true, getGfx_shadowTerrain(), setGfx_shadowTerrain, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowOvergrowth", bool, true, getGfx_shadowOvergrowth(), setGfx_shadowOvergrowth, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowUndergrowth", bool, true, getGfx_shadowUndergrowth(), setGfx_shadowUndergrowth, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.sm6", bool, true, getGfx_sm6(), setGfx_sm6, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.hdr", bool, true, getGfx_hdr(), setGfx_hdr, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.dof", bool, true, getGfx_dof(), setGfx_dof, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.softParticles", bool, true, getGfx_softParticles(), setGfx_softParticles, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.ssao", bool, true, getGfx_ssao(), setGfx_ssao, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.water", bool, true, getGfx_water(), setGfx_water, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterFresnel", bool, true, getGfx_waterFresnel(), setGfx_waterFresnel, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterGlitter", bool, true, getGfx_waterGlitter(), setGfx_waterGlitter, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterDepthColor", bool, true, getGfx_waterDepthColor(), setGfx_waterDepthColor, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.heatHaze", bool, true, getGfx_heatHaze(), setGfx_heatHaze, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.heatHazeBarrel", bool, true, getGfx_heatHazeBarrel(), setGfx_heatHazeBarrel, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.heatHazeScreen", bool, true, getGfx_heatHazeScreen(), setGfx_heatHazeScreen, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.postPolish", bool, true, getGfx_postPolish(), setGfx_postPolish, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.effectLights", bool, true, getGfx_effectLights(), setGfx_effectLights, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightFalloff", bool, true, getGfx_lightFalloff(), setGfx_lightFalloff, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.effectLightGlow", bool, true, getGfx_effectLightGlow(), setGfx_effectLightGlow, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightLimit", int, true, getGfx_lightLimit(), setGfx_lightLimit, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lightFadeMeters", int, true, getGfx_lightFadeMeters(), setGfx_lightFadeMeters, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bloom", bool, true, getGfx_bloom(), setGfx_bloom, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.shockwave", bool, true, getGfx_shockwave(), setGfx_shockwave, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.mirror", bool, true, getGfx_mirror(), setGfx_mirror, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.hdr", bool, true, getGfx_hdr(), setGfx_hdr, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.dof", bool, true, getGfx_dof(), setGfx_dof, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.softParticles", bool, true, getGfx_softParticles(), setGfx_softParticles, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.ssao", bool, true, getGfx_ssao(), setGfx_ssao, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.water", bool, true, getGfx_water(), setGfx_water, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterFresnel", bool, true, getGfx_waterFresnel(), setGfx_waterFresnel, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterGlitter", bool, true, getGfx_waterGlitter(), setGfx_waterGlitter, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterDepthColor", bool, true, getGfx_waterDepthColor(), setGfx_waterDepthColor, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHaze", bool, true, getGfx_heatHaze(), setGfx_heatHaze, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeBarrel", bool, true, getGfx_heatHazeBarrel(), setGfx_heatHazeBarrel, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeScreen", bool, true, getGfx_heatHazeScreen(), setGfx_heatHazeScreen, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.postPolish", bool, true, getGfx_postPolish(), setGfx_postPolish, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLights", bool, true, getGfx_effectLights(), setGfx_effectLights, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightFalloff", bool, true, getGfx_lightFalloff(), setGfx_lightFalloff, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLightGlow", bool, true, getGfx_effectLightGlow(), setGfx_effectLightGlow, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightLimit", int, true, getGfx_lightLimit(), setGfx_lightLimit, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightFadeMeters", int, true, getGfx_lightFadeMeters(), setGfx_lightFadeMeters, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bloom", bool, true, getGfx_bloom(), setGfx_bloom, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shockwave", bool, true, getGfx_shockwave(), setGfx_shockwave, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.mirror", bool, true, getGfx_mirror(), setGfx_mirror, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
 // Written by the game from the shared world tick; do not set by hand.
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.windTime", float, true, getGfx_windTime(), setGfx_windTime, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.surface", bool, true, getGfx_surface(), setGfx_surface, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.surfaceRoughness", float, true, getGfx_surfaceRoughness(), setGfx_surfaceRoughness, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.surfaceMetal", float, true, getGfx_surfaceMetal(), setGfx_surfaceMetal, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.parallax", bool, true, getGfx_parallax(), setGfx_parallax, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.parallaxStrength", float, true, getGfx_parallaxStrength(), setGfx_parallaxStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.parallaxShadow", float, true, getGfx_parallaxShadow(), setGfx_parallaxShadow, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.softShadows", bool, true, getGfx_softShadows(), setGfx_softShadows, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.softShadowsStrength", float, true, getGfx_softShadowsStrength(), setGfx_softShadowsStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterMirror", bool, true, getGfx_waterMirror(), setGfx_waterMirror, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterMirrorStrength", float, true, getGfx_waterMirrorStrength(), setGfx_waterMirrorStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLight", bool, true, getGfx_realLight(), setGfx_realLight, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.skyDirection", bool, true, getGfx_skyDirection(), setGfx_skyDirection, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.groundShadows", bool, true, getGfx_groundShadows(), setGfx_groundShadows, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLightStrength", float, true, getGfx_realLightStrength(), setGfx_realLightStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLightContrast", float, true, getGfx_realLightContrast(), setGfx_realLightContrast, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.crownShade", float, true, getGfx_crownShade(), setGfx_crownShade, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunMap", bool, true, getGfx_sunMap(), setGfx_sunMap, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunMapSize", int, true, getGfx_sunMapSize(), setGfx_sunMapSize, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLight", bool, true, getGfx_bounceLight(), setGfx_bounceLight, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLightStrength", float, true, getGfx_bounceLightStrength(), setGfx_bounceLightStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.grassShade", int, true, getGfx_grassShade(), setGfx_grassShade, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposure", bool, true, getGfx_exposure(), setGfx_exposure, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposureStrength", float, true, getGfx_exposureStrength(), setGfx_exposureStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.skyShine", float, true, getGfx_skyShine(), setGfx_skyShine, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.streetMirror", float, true, getGfx_streetMirror(), setGfx_streetMirror, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.closeDetail", float, true, getGfx_closeDetail(), setGfx_closeDetail, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.skyDetail", float, true, getGfx_skyDetail(), setGfx_skyDetail, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.handShade", float, true, getGfx_handShade(), setGfx_handShade, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glare", bool, true, getGfx_glare(), setGfx_glare, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glareStrength", float, true, getGfx_glareStrength(), setGfx_glareStrength, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.depthLift", bool, true, getGfx_depthLift(), setGfx_depthLift, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.timing", bool, true, getGfx_timing(), setGfx_timing, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.temporalScale", float, true, getGfx_temporalScale(), setGfx_temporalScale, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.floatScene", bool, true, getGfx_floatScene(), setGfx_floatScene, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.windTime", float, true, getGfx_windTime(), setGfx_windTime, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.surface", bool, true, getGfx_surface(), setGfx_surface, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.surfaceRoughness", float, true, getGfx_surfaceRoughness(), setGfx_surfaceRoughness, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.surfaceMetal", float, true, getGfx_surfaceMetal(), setGfx_surfaceMetal, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallax", bool, true, getGfx_parallax(), setGfx_parallax, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallaxStrength", float, true, getGfx_parallaxStrength(), setGfx_parallaxStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallaxShadow", float, true, getGfx_parallaxShadow(), setGfx_parallaxShadow, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.softShadows", bool, true, getGfx_softShadows(), setGfx_softShadows, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.softShadowsStrength", float, true, getGfx_softShadowsStrength(), setGfx_softShadowsStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterMirror", bool, true, getGfx_waterMirror(), setGfx_waterMirror, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterMirrorStrength", float, true, getGfx_waterMirrorStrength(), setGfx_waterMirrorStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realLight", bool, true, getGfx_realLight(), setGfx_realLight, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDirection", bool, true, getGfx_skyDirection(), setGfx_skyDirection, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundShadows", bool, true, getGfx_groundShadows(), setGfx_groundShadows, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realLightStrength", float, true, getGfx_realLightStrength(), setGfx_realLightStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realLightContrast", float, true, getGfx_realLightContrast(), setGfx_realLightContrast, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.crownShade", float, true, getGfx_crownShade(), setGfx_crownShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunMap", bool, true, getGfx_sunMap(), setGfx_sunMap, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunMapSize", int, true, getGfx_sunMapSize(), setGfx_sunMapSize, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLight", bool, true, getGfx_bounceLight(), setGfx_bounceLight, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLightStrength", float, true, getGfx_bounceLightStrength(), setGfx_bounceLightStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShade", int, true, getGfx_grassShade(), setGfx_grassShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.exposure", bool, true, getGfx_exposure(), setGfx_exposure, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.exposureStrength", float, true, getGfx_exposureStrength(), setGfx_exposureStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyShine", float, true, getGfx_skyShine(), setGfx_skyShine, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.streetMirror", float, true, getGfx_streetMirror(), setGfx_streetMirror, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.closeDetail", float, true, getGfx_closeDetail(), setGfx_closeDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDetail", float, true, getGfx_skyDetail(), setGfx_skyDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.handShade", float, true, getGfx_handShade(), setGfx_handShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.glare", bool, true, getGfx_glare(), setGfx_glare, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.glareStrength", float, true, getGfx_glareStrength(), setGfx_glareStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.depthLift", bool, true, getGfx_depthLift(), setGfx_depthLift, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.timing", bool, true, getGfx_timing(), setGfx_timing, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalScale", float, true, getGfx_temporalScale(), setGfx_temporalScale, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.floatScene", bool, true, getGfx_floatScene(), setGfx_floatScene, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

@@ -33,7 +33,7 @@ void waterShaderMissing(const char* replacement);
 std::string waterShaderDefines();
 
 // Names which water files the include redirect would use now; empty = the shipped files. Part of the folder name of the
-// compiled effects (PimpedShaderRedirect.cpp, pimpedEffectCacheTag), so water of another setting is never loaded from the store.
+// compiled effects (EnhancedShaderRedirect.cpp, enhancedEffectCacheTag), so water of another setting is never loaded from the store.
 std::string waterShaderCacheKey();
 
 // Cells per side of the sea water grid: 64 (retail, 65 x 65 vertices) or 128 (openbf2.water.shaderGridCells).

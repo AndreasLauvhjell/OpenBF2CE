@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See ManyLightsFeed.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
+// [CHOSEN, not recovered] See ManyLightsFeed.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 // Reads only public LightManager and LightSource members; retail light selection (gatherLights, 3 per mesh) is not changed.
 #ifdef BF2_IMAGE_RENDDX9
 #include "ManyLightsFeed.h"
@@ -8,7 +8,7 @@
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../RendDX9/RendDX9Base.h"            // rendererGetRenderView
 #include "../RendMisc/IRenderView.h"
-#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/d9/D9LightList.h"
 #include <algorithm>
 #include <cmath>
@@ -64,7 +64,7 @@ void manyLightsFrame()
 {
     namespace L = ::bf2gfx11::lights;
     effectFlashLightsPumpEvents();   // effect start events from the game image (flash lights, heat haze); runs while manyLights is off too
-    if (!::bf2gfx11::pimped::get().manyLights.load(std::memory_order_relaxed) || !g_LightManager)
+    if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed) || !g_LightManager)
         return;
 
     static std::vector<world::LightSource*> visible; // game thread only, reused (renderFrame and renderScene run there)
@@ -116,7 +116,7 @@ void manyLightsFrame()
         it.importance = (c.x + c.y + c.z) * intensity * range * range;
         items.push_back(it);
     }
-    {   // flash lights of effects (openbf2.gfx.pimped.effectLights): same list, same sort
+    {   // flash lights of effects (openbf2.gfx.enhanced.effectLights): same list, same sort
         static std::vector<FlashItem> flashes;
         flashes.clear();
         effectFlashLightsCollect(flashes);
@@ -137,7 +137,7 @@ void manyLightsFrame()
     }
     static uint64_t counter = 0;
     frame.number = ++counter;
-    const ::bf2gfx11::pimped::Switches& sw = ::bf2gfx11::pimped::get();
+    const ::bf2gfx11::enhanced::Switches& sw = ::bf2gfx11::enhanced::get();
     const int limit = (std::min<int>)(std::max<int>(sw.lightLimit.load(std::memory_order_relaxed), 1), int(L::kCbufferMaxLights));
     const float fadeMeters = float(sw.lightFadeMeters.load(std::memory_order_relaxed));
     if (limit >= int(L::kCbufferMaxLights) && !(fadeMeters > 0.0f))

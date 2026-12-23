@@ -1,4 +1,4 @@
-// OpenBF2: real material of a surface (roughness and metal) for the sun highlight (openbf2.gfx.pimped.surface, tier 2020 and up). Own code, text book formulas (GGX, Schlick).
+// OpenBF2: real material of a surface (roughness and metal) for the sun highlight (openbf2.gfx.enhanced.surface, tier 2020 and up). Own code, text book formulas (GGX, Schlick).
 // Include only inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // What it changes: the SHAPE of the highlight, not how much light the surface sends back. Smooth = small and bright, rough = large and weak. The light of a GGX highlight, summed over all
@@ -9,7 +9,7 @@
 //
 // Constants and texture (one set per material; who sets them: note 21):
 //   OBF2SurfaceParams : per view.     x = 1 when the switch is on, y = roughness 0.05..1 (0 = not known), z = metal 0..1: values from the console, for tests. They win over the table
-//   OBF2SurfaceRow    : per material. x = roughness, y = metal (Geom/PimpedSurface.cpp), z = 1 when the map below belongs to this material, w = size of the texture (OpenBF2_CloseDetail.hlsli)
+//   OBF2SurfaceRow    : per material. x = roughness, y = metal (Geom/EnhancedSurface.cpp), z = 1 when the map below belongs to this material, w = size of the texture (OpenBF2_CloseDetail.hlsli)
 //   OBF2SurfaceMap    : red = roughness, green = metal, same coordinates as the detail texture (houses) or the colour texture (vehicles). Never read without the flag
 #ifndef OBF2_SURFACE_HLSLI
 #define OBF2_SURFACE_HLSLI

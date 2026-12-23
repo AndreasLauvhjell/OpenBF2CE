@@ -105,13 +105,13 @@ struct RaMaterialParameters
     // not fit the four-byte value[2] on x64, so the native block gives it its own slot.
     void*         shader;
 #endif
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax (PimpedHeightMaps.h). Behind the retail fields, so none of them moves.
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax (EnhancedHeightMaps.h). Behind the retail fields, so none of them moves.
     Texture       heightMap;               // "OBF2HeightMap"
-    Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there, layers above the wall (PimpedDepthLift.h)
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.surface (PimpedSurface.h)
+    Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there, layers above the wall (EnhancedDepthLift.h)
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.surface (EnhancedSurface.h)
     Texture       surfaceMap;              // "OBF2SurfaceMap"
-    Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, size of the texture (pimpedSizeCode)
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight: the crown of a tree (PimpedCrown.h)
+    Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, size of the texture (enhancedSizeCode)
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight: the crown of a tree (EnhancedCrown.h)
     Vec4          crownCentre;             // "OBF2CrownCentre": x, y, z, density for each metre
     Vec4          crownSize;               // "OBF2CrownSize": 1 / half size for x, y, z, thickness (0 = no crown)
 };

@@ -3,9 +3,9 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #if defined(BF2_GFX_DX11)
-#include "../../Geom/PimpedWaterDefines.h"   // dx12-pimped water look defines
-#include "../../Geom/PimpedShaderRedirect.h"   // dx12-pimped include redirect
-#include "../../Geom/PimpedTextures.h"
+#include "../../Geom/EnhancedWaterDefines.h"   // dx12-enhanced water look defines
+#include "../../Geom/EnhancedShaderRedirect.h"   // dx12-enhanced include redirect
+#include "../../Geom/EnhancedTextures.h"
 #include "../../Platform/Gfx11/Switch.h"
 #endif
 #include "../../../RendDX9Abi/ThunkAbi.h"
@@ -738,7 +738,7 @@ EffectManager::~EffectManager()
         m_sub->~EffectSubObject();
         ::renddx9abi::engineFree(m_sub);
     }
-    ::dice::hfe::geom::pimpedTexturesForgetRa();   // [CHOSEN, not recovered] dx12-pimped: before the first Release
+    ::dice::hfe::geom::enhancedTexturesForgetRa();   // [CHOSEN, not recovered] dx12-enhanced: before the first Release
     for (auto& item : m_effectCache)
     {
         static_cast<ID3DXEffect*>(item.second)->Release();
@@ -755,7 +755,7 @@ void EffectManager::resetEffects()
     rebuildDebugDefines();
     rebuildShaderDefines();
     renderQueuesResetEffects();
-    ::dice::hfe::geom::pimpedTexturesForgetRa();   // [CHOSEN, not recovered] dx12-pimped: before the first Release
+    ::dice::hfe::geom::enhancedTexturesForgetRa();   // [CHOSEN, not recovered] dx12-enhanced: before the first Release
 
     for (RaEffectCache::iterator node = m_effectCache.begin(); node != m_effectCache.end(); ++node)
     {
@@ -1151,8 +1151,8 @@ std::string raEffectCacheFolder(const std::string& modPath)
     folder += "/";
     folder += name;
     folder += "/cache/";
-    // dx12-pimped: one more folder per shader edition, "obf2_<tier>_<hash of the zip>/". Without a tier zip (and in the 2005 edition) there is none.
-    const std::string edition = ::dice::hfe::geom::pimpedEffectCacheTag();
+    // dx12-enhanced: one more folder per shader edition, "obf2_<tier>_<hash of the zip>/". Without a tier zip (and in the 2005 edition) there is none.
+    const std::string edition = ::dice::hfe::geom::enhancedEffectCacheTag();
     if (!edition.empty())
         folder += edition.substr(1) + "/";
     return folder;
@@ -1282,18 +1282,18 @@ unsigned int EffectManager::readEffectFile(const std::string& name, unsigned cha
     std::string path(name);
     if (::bf2gfx11::active())
     {
-        // [CHOSEN, not recovered] dx12-pimped: the leaf shader is also loaded as a file of its own ("shaders/rashaderleaf.fx"). On an expansion map that name
+        // [CHOSEN, not recovered] dx12-enhanced: the leaf shader is also loaded as a file of its own ("shaders/rashaderleaf.fx"). On an expansion map that name
         // means the xpack file, a different shader, so the table is asked with the xpack spelling there. No such file in a tier zip = stock path.
         std::string asked(name);
         if (g_Renderer && static_cast<IRenderer*>(g_Renderer)->isExpansionPack())
             asked.insert(0, "mods/xpack/");
         std::string candidate;
-        if (::dice::hfe::geom::pimpedShaderCandidate(asked, candidate))
+        if (::dice::hfe::geom::enhancedShaderCandidate(asked, candidate))
         {
             if (g_Renderer)
                 applyModPrefix(candidate);
-            const bool found = ::dice::hfe::geom::pimpedFileExists(candidate);
-            ::dice::hfe::geom::pimpedLogRedirect("ra file", asked, candidate, found);
+            const bool found = ::dice::hfe::geom::enhancedFileExists(candidate);
+            ::dice::hfe::geom::enhancedLogRedirect("ra file", asked, candidate, found);
             if (found)
                 path = candidate;
         }
@@ -2603,9 +2603,9 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
         defines += owner->debugDefines();
         // [CHOSEN] Two lines are added at this place by different branches; keep both when merging: the next one is
         // the real-water defines (openbf2.water.shaderPhases / shaderFoam, skipped for the foam while
-        // openbf2.gfx.pimped.water is 1); the DX12 water look (ce/feature/dx12-pimped) adds its own define line here too.
+        // openbf2.gfx.enhanced.water is 1); the DX12 water look (ce/feature/dx12-enhanced) adds its own define line here too.
         defines += ::dice::hfe::geom::waterShaderDefines();   // [CHOSEN] openbf2.water.shaderPhases / shaderFoam
-        defines += ::dice::hfe::geom::pimpedWaterDefines();   // [CHOSEN] dx12-pimped: "" while the water switches are off
+        defines += ::dice::hfe::geom::enhancedWaterDefines();   // [CHOSEN] dx12-enhanced: "" while the water switches are off
 
         const unsigned int size = static_cast<unsigned int>(defines.size());   // a few KB of text
         *outBytes = size;
@@ -2630,15 +2630,15 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
             else
                 ::dice::hfe::geom::waterShaderMissing(replacement);
         }
-        {   // [CHOSEN] dx12-pimped: a mounted tier zip may carry obf2_bf2_X / obf2_xpack_X for X in the redirect table. Probe first; no file = stock path.
+        {   // [CHOSEN] dx12-enhanced: a mounted tier zip may carry obf2_bf2_X / obf2_xpack_X for X in the redirect table. Probe first; no file = stock path.
             std::string candidate;
-            if (::bf2gfx11::active() && ::dice::hfe::geom::pimpedShaderCandidate(path, candidate))   // D3D9: never redirected, the stock file is read
+            if (::bf2gfx11::active() && ::dice::hfe::geom::enhancedShaderCandidate(path, candidate))   // D3D9: never redirected, the stock file is read
             {
                 if (g_Renderer)
                     applyModPrefix(candidate);
                 RaFileInfo probe;
                 const bool found = raGetFileInfo(candidate, probe);
-                ::dice::hfe::geom::pimpedLogRedirect("ra", fileName, candidate, found);
+                ::dice::hfe::geom::enhancedLogRedirect("ra", fileName, candidate, found);
                 if (found)
                     path = candidate;
             }
@@ -2764,7 +2764,7 @@ bool raIsLoadableShaderFx(const char* lowered)
         candidate = (::strstr(lowered, "common") == 0);
 
     return candidate
-        && ::strncmp(lowered, "obf2_", 5) != 0   // [CHOSEN, not recovered] dx12-pimped: overrides are only read through the redirect table
+        && ::strncmp(lowered, "obf2_", 5) != 0   // [CHOSEN, not recovered] dx12-enhanced: overrides are only read through the redirect table
         && ::_stricmp(lowered, "rashaderSTM.fx") != 0
         && ::_stricmp(lowered, "rashaderSM.fx")  != 0
         && ::_stricmp(lowered, "rashaderBM.fx")  != 0;

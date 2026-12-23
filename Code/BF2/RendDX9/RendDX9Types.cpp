@@ -83,9 +83,9 @@ int bitsPerPixel(unsigned int d3dFormat)
         case 861165636:             // 'DXT3'
         case 894720068: return 8;   // 'DXT5'
 
-        // [CHOSEN, not recovered] dx12-pimped: the readable depth buffer (PimpedDepthEffects.cpp), D24S8 storage. Only the DX11/DX12 layer makes one.
+        // [CHOSEN, not recovered] dx12-enhanced: the readable depth buffer (EnhancedDepthEffects.cpp), D24S8 storage. Only the DX11/DX12 layer makes one.
         case 1515474505: return 32; // 'INTZ'
-        case 34:  return 32;    // G16R16: the sun shade map of a level (Geom/PimpedRealLight.cpp)
+        case 34:  return 32;    // G16R16: the sun shade map of a level (Geom/EnhancedRealLight.cpp)
 
         default:
         {

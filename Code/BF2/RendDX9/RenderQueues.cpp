@@ -2598,7 +2598,7 @@ void raShaderConstantsSetFogRange(const float range[4])
     setConstantFloats(0xA8, range, 4u);
 }
 
-// [CHOSEN, not recovered] dx12-pimped: the two values that the setters above store, for a pass of our own that must know the fog.
+// [CHOSEN, not recovered] dx12-enhanced: the two values that the setters above store, for a pass of our own that must know the fog.
 void raShaderConstantsGetFog(float range[4], float rgbw[4])
 {
     std::memcpy(range, raShaderConstantsAt(0xA8), 4u * sizeof(float));

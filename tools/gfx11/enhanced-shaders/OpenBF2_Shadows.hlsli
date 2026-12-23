@@ -1,5 +1,5 @@
 // OpenBF2 enhanced path: sun shadows for terrain, overgrowth and undergrowth receivers. Own code.
-// Inspiration: retail Xpack TerrainShader_Shadows.hlsl (structure only). Design: docs/bf2ce/dx12-pimped.md
+// Inspiration: retail Xpack TerrainShader_Shadows.hlsl (structure only). Design: docs/bf2ce/dx12-enhanced.md
 //
 // The engine already renders the sun shadow map (mode 4: one sun-aligned ortho map, R16F or D16, depth compared by hand).
 // Receivers need: the map, ShadowTrapMat (world -> shadow clip, same matrix the static meshes use), and the texel size.

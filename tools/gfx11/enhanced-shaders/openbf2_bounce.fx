@@ -1,4 +1,4 @@
-// bf2ce-pimped: light that bounces, shade in corners and short shadows of the sun, all from the finished picture and its depth (openbf2.gfx.pimped.bounceLight), for "2026 realistic".
+// bf2ce-enhanced: light that bounces, shade in corners and short shadows of the sun, all from the finished picture and its depth (openbf2.gfx.enhanced.bounceLight), for "2026 realistic".
 // It takes the place of openbf2_gtao.fx there: never draw both. No draw of the world more than before, so the processor has no extra work.
 //
 //   * a sunny road throws light with its colour on the shaded wall beside it and up under a roof

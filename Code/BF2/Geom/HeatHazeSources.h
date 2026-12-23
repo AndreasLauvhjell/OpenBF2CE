@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] Local heat haze sources (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md. Client only.
-// Switch: openbf2.gfx.pimped.heatHaze (default 0). Design: docs/bf2ce/dx12-pimped.md
+// [CHOSEN, not recovered] Local heat haze sources (branch ce/feature/dx12-enhanced). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md. Client only.
+// Switch: openbf2.gfx.enhanced.heatHaze (default 0). Design: docs/bf2ce/dx12-enhanced.md
 //
 // CPU half of the haze: a short list of world-space haze sources (exhaust, fire, explosion, barrel) with a radius, a strength and a lifetime. Each frame
 // `heatHazeConstants` projects them with the main view into up to 8 screen-space sources the post pass shader reads (openbf2_heathaze.fx). No source = no
@@ -21,7 +21,7 @@ struct HazeSourceGpu { float x, y, radius, strength; };   // screen uv 0..1, rad
 int heatHazeConstants(HazeSourceGpu* out, int maxCount);
 
 
-// ---- Shock wave rings (openbf2.gfx.pimped.shockwave, tier 2020 and up, big explosions only). Same file as the haze: one list, one lock, no new source file. ----
+// ---- Shock wave rings (openbf2.gfx.enhanced.shockwave, tier 2020 and up, big explosions only). Same file as the haze: one list, one lock, no new source file. ----
 // World position, largest radius in metres, speed in m/s (the ring lives maxRadius / speed seconds), strength 0..1 at the start (fades out with the age).
 void shockwaveAddSource(float x, float y, float z, float maxRadius, float speed, float strength);
 bool shockwaveActive();   // switch on, DX layer active, at least one live ring

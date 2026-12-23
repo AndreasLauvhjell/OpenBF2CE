@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] Engine side of "many dynamic lights" (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
-// Switch: openbf2.gfx.pimped.manyLights (default 0). Notes: docs/bf2ce/dx12-pimped.md
+// [CHOSEN, not recovered] Engine side of "many dynamic lights" (branch ce/feature/dx12-enhanced). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
+// Switch: openbf2.gfx.enhanced.manyLights (default 0). Notes: docs/bf2ce/dx12-enhanced.md
 #pragma once
 
 namespace dice { namespace hfe { namespace geom {

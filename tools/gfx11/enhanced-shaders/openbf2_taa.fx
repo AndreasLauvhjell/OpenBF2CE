@@ -1,4 +1,4 @@
-// bf2ce-pimped: smooth edges over time (openbf2.gfx.pimped.temporalAA). Own code; the methods are common knowledge: a small shift of the picture in each frame, the old picture
+// bf2ce-enhanced: smooth edges over time (openbf2.gfx.enhanced.temporalAA). Own code; the methods are common knowledge: a small shift of the picture in each frame, the old picture
 // fetched from where each point was one frame ago, and old colours that do not fit the new surroundings are limited (variance clipping).
 //
 // Why: leaves, grass, wires and roof edges have steps and flicker when the camera moves. More samples per pixel (MSAA) cost much in this renderer and do not help cut-out leaves.
@@ -10,7 +10,7 @@
 // The game does not tell how soldiers, vehicles and leaves in the wind moved. The first draw finds it from the pictures: where the old picture does not fit, it looks for the place
 // where it does, as a video encoder does. Our own vehicle, which goes with the camera, is one of the places that it tries first. The weapon in our hands goes with the camera too. What still does not fit is limited to the colours
 // round the pixel, and there the new picture gets more weight. A soldier must never leave a trail.
-// Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+// Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp):
 //   TEXLAYER0  the scene depth (INTZ, not linear): after draw 0 only the weapon is in it     TEXLAYER4  the result of draw 0
 //   TEXLAYER1  scene copy     TEXLAYER2  the old picture, or the new one in the last draw
 //   TEXLAYER3  the result of draw 1
@@ -18,7 +18,7 @@
 //                     each = dot(row.xyz, s) * z + row.w. The w part is the step that the camera made
 //   TAAVIEW    projection m22 and m32 (view z = m32 / (depth - m22)), zw = shift of this frame in pixels, right and down
 //   TAASIZE    1/width, 1/height, width, height of the scene
-//   TAAOUT     the same for the finished picture. It is larger than the scene when the world is drawn smaller (openbf2.gfx.pimped.temporalScale): then each frame brings samples at other places,
+//   TAAOUT     the same for the finished picture. It is larger than the scene when the world is drawn smaller (openbf2.gfx.enhanced.temporalScale): then each frame brings samples at other places,
 //              and after some frames the finished picture has more detail than any single frame. HUD and text are drawn later, in full size
 //   TAAUSE     x = 1 when the old picture can be used
 //   TAATILES   1/width, 1/height, width, height of draw 1

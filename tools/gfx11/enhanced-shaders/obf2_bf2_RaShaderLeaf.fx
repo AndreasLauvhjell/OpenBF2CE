@@ -1,5 +1,5 @@
-// bf2ce-pimped override of the retail 1.50 (bf2) RaShaderLeaf.fx, for all leaf variants (LeafOG, LeafPointLight, LeafShadowed ... include this file by the stock name and get
-// it through the redirect in Code/BF2/Geom/PimpedShaderRedirect.cpp). Changes: (1) sunlight through the leaves, tier 2015+, weaker with the distance; (2) with OVERGROWTH && _HASSHADOW_ the ambient that the vertex shader scaled by the baked shadow
+// bf2ce-enhanced override of the retail 1.50 (bf2) RaShaderLeaf.fx, for all leaf variants (LeafOG, LeafPointLight, LeafShadowed ... include this file by the stock name and get
+// it through the redirect in Code/BF2/Geom/EnhancedShaderRedirect.cpp). Changes: (1) sunlight through the leaves, tier 2015+, weaker with the distance; (2) with OVERGROWTH && _HASSHADOW_ the ambient that the vertex shader scaled by the baked shadow
 // is passed to the pixel shader (TEXCOORD2) instead of the unscaled uniform. Everything else, and every other user of this file, is unchanged.
 
 // Speed to always add to wind, decrease for less movement
@@ -78,7 +78,7 @@ struct VS_OUTPUT
 	vec4 TexShadow	: TEXCOORD1;
 #endif
 #if _HASSHADOW_ && defined(OVERGROWTH)
-	vec4 BakedAmbient : TEXCOORD2;   // [bf2ce-pimped] the vertex shader scales the ambient by the baked shadow (inPos.w); the pixel path must too
+	vec4 BakedAmbient : TEXCOORD2;   // [bf2ce-enhanced] the vertex shader scales the ambient by the baked shadow (inPos.w); the pixel path must too
 #endif
 	vec4 Color  : COLOR0;
 	scalar Fog	: FOG;
@@ -86,7 +86,7 @@ struct VS_OUTPUT
 	float2 OBF2Crown : TEXCOORD4;   // sky that is left inside the crown, direction of the leaf (OpenBF2_Crown.hlsli)
 #endif
 #if OBF2_LEAF_TRANSLUCENT
-	float3 ViewObj : TEXCOORD3;   // [bf2ce-pimped 2015+] object space vector camera -> vertex (sun is also in object space: Lights[0].dir)
+	float3 ViewObj : TEXCOORD3;   // [bf2ce-enhanced 2015+] object space vector camera -> vertex (sun is also in object space: Lights[0].dir)
 #endif
 #if OBF2_SUNMAP_LEAF
 	float3 OBF2World : TEXCOORD5;    // place in the world (OpenBF2_SunMap.hlsli)
@@ -424,7 +424,7 @@ technique defaultTechnique
 	{
 		vertexShader		= compile VSMODEL basicVertexShader();
 #if _HASSHADOW_
-	#if !NVIDIA || defined(OVERGROWTH)   // [bf2ce-pimped] the asm below adds the unscaled ambient, which is wrong for overgrowth
+	#if !NVIDIA || defined(OVERGROWTH)   // [bf2ce-enhanced] the asm below adds the unscaled ambient, which is wrong for overgrowth
 		pixelShader			= compile PSMODEL basicPixelShader();
 	#else
 		TextureTransformFlags[1] = PROJECTED;
@@ -447,7 +447,7 @@ technique defaultTechnique
 	#endif
 #else
 	#if OBF2_LEAF_TRANSLUCENT
-			pixelShader			= compile PSMODEL basicPixelShader();   // [bf2ce-pimped 2015+] same maths as the ps_1_3 asm below (x4 of colour * texture), plus the sun translucency
+			pixelShader			= compile PSMODEL basicPixelShader();   // [bf2ce-enhanced 2015+] same maths as the ps_1_3 asm below (x4 of colour * texture), plus the sun translucency
 	#elif 0
 			pixelShader			= compile PSMODEL basicPixelShader();
 	#else

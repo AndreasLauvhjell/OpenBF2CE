@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Proves that the tier zips in a folder were made from the shader sources in this folder. No compiler, no game, a second or two.
 Usage: python check-zips.py [<folder with the zips>] [--stock <folder with bf2/shaders_client and xpack/shaders_client of your own game>]
-Default folder: docs/bf2ce/content/dx12-pimped of this repository.
-For every zip: the tier in its OpenBF2_Tier.fxh is the tier in its name; it holds exactly the files that pack-pimped-shaders.ps1 lists for that tier; every
+Default folder: docs/bf2ce/content/dx12-enhanced of this repository.
+For every zip: the tier in its OpenBF2_Tier.fxh is the tier in its name; it holds exactly the files that pack-enhanced-shaders.ps1 lists for that tier; every
 file is the same as its source (line ends may differ). With --stock: no file in a zip is an unchanged file of the original game.
 Exit code 0 = all good, 1 = at least one line starts with BAD."""
 import glob, os, re, sys, zipfile
@@ -12,11 +12,11 @@ args = sys.argv[1:]
 stock = None
 if '--stock' in args:
     i = args.index('--stock'); stock = args[i + 1]; del args[i:i + 2]
-folder = args[0] if args else os.path.join(here, '..', '..', '..', 'docs', 'bf2ce', 'content', 'dx12-pimped')
+folder = args[0] if args else os.path.join(here, '..', '..', '..', 'docs', 'bf2ce', 'content', 'dx12-enhanced')
 
 def norm(data): return data.replace(b'\r\n', b'\n').rstrip()
 
-script = open(os.path.join(here, 'pack-pimped-shaders.ps1'), encoding='latin-1').read()
+script = open(os.path.join(here, 'pack-enhanced-shaders.ps1'), encoding='latin-1').read()
 table = script[script.index('$min = @{'):script.index('$files = Get-ChildItem')]
 low = {n.lower(): int(y) for n, y in re.findall(r'"([^"]+)"\s*=\s*(\d{4})', table)}
 waiting = {n.lower() for n in re.findall(r'"([^"]+)"', table[table.index('$waiting'):])}

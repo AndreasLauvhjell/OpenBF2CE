@@ -129,7 +129,7 @@ void BundledMesh::updateHeightOverTerrain()
             meshPosition(this), down, &rootFilter, true, false, true, true, 0))
     {
         m_heightOverTerrain = meshPosition(this).y - hitPoint.y;
-        m_stand.probe(true, hitObject, hitPoint, hitNormal);      // [CHOSEN, not recovered] dx12-pimped (PimpedStand.h)
+        m_stand.probe(true, hitObject, hitPoint, hitNormal);      // [CHOSEN, not recovered] dx12-enhanced (EnhancedStand.h)
     }
     else
     {
@@ -154,7 +154,7 @@ void BundledMesh::updateHeightOverTerrain()
     m_heightOverTerrain /= radius;
     m_underRoof = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
         meshPosition(this), up, &rootFilter, false, false, false, false, 0);
-    // [CHOSEN, not recovered] dx12-pimped: the light of the sky under a roof (PimpedRoofShade.h).
+    // [CHOSEN, not recovered] dx12-enhanced: the light of the sky under a roof (EnhancedRoofShade.h).
     m_roofShade.probe(m_underRoof != 0, meshPosition(this), [&](const Vec3& side) {
         return reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
             meshPosition(this), side, &rootFilter, false, false, false, false, 0);

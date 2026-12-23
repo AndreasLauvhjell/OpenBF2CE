@@ -1,4 +1,4 @@
-// bf2ce-pimped: HDR resolve (tone map) pass, PREPARED for the day the DX thread delivers float scene targets. Not compiled, not connected.
+// bf2ce-enhanced: HDR resolve (tone map) pass, PREPARED for the day the DX thread delivers float scene targets. Not compiled, not connected.
 // Reads the float scene copy (TEXLAYER0) and writes the 8-bit back buffer through OBF2_ToneMap (OpenBF2_PostFx.hlsli). With HDRPARAMS.y = 0 (mode 0) and exposure 1 the
 // result is the identity clamp, i.e. the vanilla look: values above 1 are the only difference. Mode 1 = shoulder from HDRPARAMS.z, mode 2 = ACES-style fit.
 //   HDRPARAMS x = exposure (1 = neutral), y = mode (0,1,2), z = shoulder start (mode 1), w = dither strength in 1/255 (0 = off, 1 = +-0.5/255)

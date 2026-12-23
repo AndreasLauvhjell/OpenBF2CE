@@ -1,11 +1,11 @@
-// bf2ce-pimped: water LOOK layer. D3D9 effect HLSL (vec3/scalar from shaders/dataTypes.fx), ps_2_0 compatible. NEVER COMPILED (building is not allowed on this task).
-// Owner: thread "Graphics: DX12 pimped". The wave/flow side (geometry, TN, foam mask) belongs to thread "Physics: Real water".
-// Design: docs/bf2ce/dx12-pimped.md.
+// bf2ce-enhanced: water LOOK layer. D3D9 effect HLSL (vec3/scalar from shaders/dataTypes.fx), ps_2_0 compatible. NEVER COMPILED (building is not allowed on this task).
+// Owner: thread "Graphics: DX12 enhanced". The wave/flow side (geometry, TN, foam mask) belongs to thread "Physics: Real water".
+// Design: docs/bf2ce/dx12-enhanced.md.
 //
 // Included by our copy of shaders/RaShaderWaterBase.fx (same file name as stock, mod mounted first) right before the stock pixel shader `Water`.
-// Every option is a COMPILE define written into the virtual RaDefines.fx by Geom/PimpedWaterDefines.cpp from the switches
-//   openbf2.gfx.pimped.waterFresnel -> OBF2_WATER_FRESNEL      openbf2.gfx.pimped.waterGlitter -> OBF2_WATER_GLITTER
-//   openbf2.gfx.pimped.waterDepthColor -> OBF2_WATER_DEPTHCOLOR (the colour itself: OpenBF2_WaterDepth.hlsli)
+// Every option is a COMPILE define written into the virtual RaDefines.fx by Geom/EnhancedWaterDefines.cpp from the switches
+//   openbf2.gfx.enhanced.waterFresnel -> OBF2_WATER_FRESNEL      openbf2.gfx.enhanced.waterGlitter -> OBF2_WATER_GLITTER
+//   openbf2.gfx.enhanced.waterDepthColor -> OBF2_WATER_DEPTHCOLOR (the colour itself: OpenBF2_WaterDepth.hlsli)
 // OBF2_WATER_LOOK is defined when at least one is on. With none on, the call in `Water` is compiled out and the stock lines run: identical shader.
 // A define that is on costs ALU only for itself (ps_2_0 has 64 arithmetic slots; Fresnel ~6, glitter ~8 + one texture fetch; NOT measured).
 //

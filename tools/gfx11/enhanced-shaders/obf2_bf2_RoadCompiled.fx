@@ -1,5 +1,5 @@
 #line 2 "RoadCompiled.fx"
-// bf2ce-pimped override of retail 1.50 (bf2) RoadCompiled.fx: the road gets the many dynamic lights (2015+, SM5).
+// bf2ce-enhanced override of retail 1.50 (bf2) RoadCompiled.fx: the road gets the many dynamic lights (2015+, SM5).
 // Retail roads receive no dynamic point lights at all (only the accumulation texture: sun + static). So nothing is counted twice; the terrain beside the road
 // does get the new lights, so the road must too or it would look unlit next to it. With the switch off the added term is 0 = retail.
 #include "shaders/raCommon.fx"
@@ -14,7 +14,7 @@ int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the ren
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
-scalar		OBF2RoadSize0 : OBF2ROADSIZE0;      // sizes of the two textures (Geom/PimpedHeightMaps.cpp)
+scalar		OBF2RoadSize0 : OBF2ROADSIZE0;      // sizes of the two textures (Geom/EnhancedHeightMaps.cpp)
 scalar		OBF2RoadSize1 : OBF2ROADSIZE1;
 #if OBF2_REALISM
 #define OBF2_SKYSHINE 1

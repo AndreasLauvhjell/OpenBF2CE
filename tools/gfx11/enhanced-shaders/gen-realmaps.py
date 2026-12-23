@@ -1,4 +1,4 @@
-# Writes Code/BF2/Geom/PimpedRealMaps.inl from realistic-maps.csv, and checks the numbers against the values that the study gave.
+# Writes Code/BF2/Geom/EnhancedRealMaps.inl from realistic-maps.csv, and checks the numbers against the values that the study gave.
 import csv, os
 H = os.path.dirname(os.path.abspath(__file__)); rows = list(csv.DictReader(open(os.path.join(H, 'realistic-maps.csv')))); names = list(rows[0])[1:]
 def P(c, k, d):
@@ -17,4 +17,4 @@ for m, c, lit, want in (('songhua_stalemate', .5, 1, (.8466, .8170, .7890)), ('s
     got = fog(by[m], c, lit); print('ok ' if max(abs(a - b) for a, b in zip(got, want)) < .002 else 'BAD', m, c, lit, got, want)
 f = by['fushe_pass']; print('surface', [[round(film(float(f['sun' + c]) * s + float(f['sky' + c]) * k), 4) for c in 'RGB'] for s, k in ((1, 1), (0, 1), (0, .1))])
 out = '// Made by tools/gfx11/enhanced-shaders/gen-realmaps.py from realistic-maps.csv. Do not change by hand.\n' + ''.join('{ "%s", { %s } },\n' % (r['map'], ', '.join('%gf' % float(r[n]) if '.' in '%g' % float(r[n]) else '%g.0f' % float(r[n]) for n in names)) for r in rows)
-open(os.path.join(H, '..', '..', '..', 'Code', 'BF2', 'Geom', 'PimpedRealMaps.inl'), 'w', newline='\n').write(out); print(len(rows), 'maps')
+open(os.path.join(H, '..', '..', '..', 'Code', 'BF2', 'Geom', 'EnhancedRealMaps.inl'), 'w', newline='\n').write(out); print(len(rows), 'maps')

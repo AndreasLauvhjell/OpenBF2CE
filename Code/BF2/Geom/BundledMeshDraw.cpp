@@ -28,7 +28,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../RendDX9/Texture.h"
-#include "../RendDX9/PimpedDepthEffects.h"   // pimpedNoteOwnView
+#include "../RendDX9/EnhancedDepthEffects.h"   // enhancedNoteOwnView
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "BoxCorners.h"                    // worldHeight's eight-corner box
 #include <cmath>
@@ -267,7 +267,7 @@ void BundledMesh::draw(void*,void*,void*)
         }
         hemiFactor=static_cast<float>(std::pow(static_cast<double>(factor),
                      static_cast<double>(g_LightManager->getShadowSunScalePower())));
-        hemiFactor=PimpedStand::keep(hemiFactor);                                // [CHOSEN, not recovered] dx12-pimped
+        hemiFactor=EnhancedStand::keep(hemiFactor);                                // [CHOSEN, not recovered] dx12-enhanced
     }
     void* const timer=dx9rend::rendererFrameTimer();                          // +0x5DC
     // The timer is a raw 48-byte block of integers and doubles (BF2Render.cpp), so its total time
@@ -380,7 +380,7 @@ void BundledMesh::draw(void*,void*,void*)
     const unsigned int animation=animationIndex(position(animationCamera));
     const float heightScale=2.0f/worldHeight(m_template->m_bounds,*m_partTransforms[0]);
     m_parameters.heightOverTerrain.value=m_heightOverTerrain;
-    m_parameters.hemiMapSkyColor.value[3]=m_roofShade.share();   // [CHOSEN, not recovered] dx12-pimped, 1 = open sky; no retail shader reads it
+    m_parameters.hemiMapSkyColor.value[3]=m_roofShade.share();   // [CHOSEN, not recovered] dx12-enhanced, 1 = open sky; no retail shader reads it
     void* const video=slot<void*>(dx9rend::g_rendererBase,0x74);
     typedef unsigned int(__thiscall* Caps)(void*,int);
     const unsigned int caps=reinterpret_cast<Caps>((*reinterpret_cast<void***>(video))[1])(video,4);
@@ -421,7 +421,7 @@ void BundledMesh::draw(void*,void*,void*)
                 for(unsigned int i=0;i<4;++i)sun->unread28[i]*=hemiFactor;
             }
         }
-        m_stand.toSun(*sun,(mask&0x1000)?1.0f:hemiFactor,!(staticSun && state->m_cockpit));      // [CHOSEN, not recovered] dx12-pimped, no retail shader reads it
+        m_stand.toSun(*sun,(mask&0x1000)?1.0f:hemiFactor,!(staticSun && state->m_cockpit));      // [CHOSEN, not recovered] dx12-enhanced, no retail shader reads it
         configureAlpha(material,mask);
         RaMaterialParameters& params=materialParams(material);
         dx9rend::Ra::RaShader* const materialShader=bundledMeshShaderForBits(mask);
@@ -444,7 +444,7 @@ void BundledMesh::draw(void*,void*,void*)
         void* const projectionView=slot<void*>(dx9rend::g_rendererBase,
                                                 currentFovBits==0xBF800000u?0x50:0xD4);
         if(currentFovBits!=0xBF800000u)
-            dx9rend::pimpedNoteOwnView();                                           // [CHOSEN, not recovered] dx12-pimped: handShade
+            dx9rend::enhancedNoteOwnView();                                           // [CHOSEN, not recovered] dx12-enhanced: handShade
         // A pointer in the holder's first word: RaParamPair must be pointer-sized on x64.
         m_parameters.geomBones.a=reinterpret_cast<uintptr_t>(m_partTransforms);
         m_parameters.geomBones.b=m_lodRecord->partCount;

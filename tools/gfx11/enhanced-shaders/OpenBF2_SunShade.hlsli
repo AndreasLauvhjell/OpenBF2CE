@@ -1,5 +1,5 @@
 // OpenBF2: the sun shadow map of a level, ray traced beforehand on its ground, houses and trees ("2026 realistic"). Own code. Include after OpenBF2_Tier.fxh, inside `#if OBF2_REALISM && OBF2_SM5`.
-// Set by the renderer (pimpedSunShade in Geom/PimpedRealLight.cpp). A level without a file has SunShadeSize.w = 0.
+// Set by the renderer (enhancedSunShade in Geom/EnhancedRealLight.cpp). A level without a file has SunShadeSize.w = 0.
 //
 //   SunShadeMap    x = share of the sun that reaches the ground, y = height where the shade ends (lowest height + range * y; in the sun it is 1 m under the ground)
 //   SunShadePlace  x, y = lowest x and z of the map, z = 1 / metres per texel, w = lowest height

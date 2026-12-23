@@ -1,5 +1,5 @@
-// bf2ce-pimped: explosion shock wave (expanding ring of screen-space refraction). Written from scratch; common technique
-// (radial offset of a scene copy inside a moving ring), no code copied. Design: docs/bf2ce/dx12-pimped.md.
+// bf2ce-enhanced: explosion shock wave (expanding ring of screen-space refraction). Written from scratch; common technique
+// (radial offset of a scene copy inside a moving ring), no code copied. Design: docs/bf2ce/dx12-enhanced.md.
 //
 // Same pass shape as openbf2_heathaze.fx: one full-screen quad over a COPY of the scene colour. Up to 4 rings. Each ring has a screen centre (uv), a current
 // radius (screen heights), a half thickness, and a strength 0..1 that the CPU fades out over the life of the ring. Inside the ring band the scene copy is

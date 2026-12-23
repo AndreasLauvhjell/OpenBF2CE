@@ -1,6 +1,6 @@
-// bf2ce-pimped: the distances of the weapon in your hands, or of the cockpit (openbf2.gfx.pimped.handShade, off by default). Own code.
+// bf2ce-enhanced: the distances of the weapon in your hands, or of the cockpit (openbf2.gfx.enhanced.handShade, off by default). Own code.
 // One draw just after the solid parts of the weapon: metres from the camera, 0 where there is no weapon (R32F, on a large screen half the size).
-// OpenBF2_HandShade.hlsli reads it in the next frame. Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
+// OpenBF2_HandShade.hlsli reads it in the next frame. Inputs by SEMANTIC (RendDX9/EnhancedDepthEffects.cpp):
 //   TEXLAYER0   the depth buffer (value in .r, 0..1, not linear). It was cleared before the weapon, so nothing else is in it
 //   HANDSIZE    projection m22, m32 of the weapon (view z = m32 / (depth - m22)), then 1/width, 1/height of the depth buffer when the new picture has half the size, else 0
 #include "shaders/RaDefines.fx"

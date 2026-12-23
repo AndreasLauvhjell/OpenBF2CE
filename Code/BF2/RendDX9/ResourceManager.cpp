@@ -15,7 +15,7 @@
 #include "../Core/EventManager.h"
 #include "../Core/System.h"
 #include "../Geom/GeometryTemplateManager.h"
-#include "../Geom/PimpedRealLight.h"          // dx12-pimped
+#include "../Geom/EnhancedRealLight.h"          // dx12-enhanced
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/XpLightManager.h"
 #include "../Core/SettingsRepostitory.h"
@@ -258,7 +258,7 @@ void ResourceManager::loadMenuAtlases()
 
 void ResourceManager::preLoadLevel()
 {
-    geom::pimpedGroundShadeReady(false);      // dx12-pimped: the baked shadow map is not that of the new level yet
+    geom::enhancedGroundShadeReady(false);      // dx12-enhanced: the baked shadow map is not that of the new level yet
     m_ready = 1;
     static_cast<geom::IGeometryTemplateManager*>(geom::g_GeometryTemplateManager)->resetTemplateUse();
     textureManagerPreLoadLevelHook();
@@ -297,7 +297,7 @@ void ResourceManager::postLoadLevel()
     }
     overGrowthPostLoadResources();
     geom::g_LightManager->loadSimpleShadowMaps();
-    geom::pimpedGroundShadeReady(true);       // dx12-pimped
+    geom::enhancedGroundShadeReady(true);       // dx12-enhanced
     bufferManagerCollectUnused();
 #if defined(__APPLE__) && !DEDICATED
     bf2warmup::levelLoaded();   // [CHOSEN, not recovered] +warmupLevel (port addition, Warmup.h)

@@ -21,7 +21,7 @@
 #include "../RendDX9/Ra/RaShaderPermutator.h"
 #include "../Game/Main/IVideoOptions.h"
 #include "StaticMeshTemplate.h"
-#include "PimpedSunMap.h"                // [CHOSEN, not recovered] pimpedSunMapBuffersGo
+#include "EnhancedSunMap.h"                // [CHOSEN, not recovered] enhancedSunMapBuffersGo
 #include "StaticMesh.h"
 #include "../Core/StringUtil.h"      // eraseSubString (PE 0x10074BA0)
 
@@ -31,7 +31,7 @@
 #include <string.h>
 #include <math.h>                        // loadOccluders' normalize (sub_100777A0)
 #include "StaticShaderCache.h"           // [CHOSEN, not recovered]
-#include "PimpedDepthLift.h"             // [CHOSEN, not recovered]
+#include "EnhancedDepthLift.h"             // [CHOSEN, not recovered]
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
 #endif
@@ -649,7 +649,7 @@ void staticMeshReleaseShadersAndStreams(StaticMeshTemplate* self)
 // is freed afterwards without a C++ destructor, so the std members are destroyed explicitly.
 void StaticMeshTemplate::destroyMembers()
 {
-    pimpedSunMapBuffersGo();                                      // [CHOSEN, not recovered] dx12-pimped, sunMap
+    enhancedSunMapBuffersGo();                                      // [CHOSEN, not recovered] dx12-enhanced, sunMap
     staticMeshReleaseShadersAndStreams(this);
     m_occluderGroups.~OccluderGroupVector();                      // sub_10120D40 on +0x2BC
 
@@ -1553,9 +1553,9 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
                 ShaderMaterial* shader =
                     staticMeshStateManagerCreateMaterial(m_path, stream, m_version, this);
                 material->m_shaderMaterial = shader;
-                // [CHOSEN, not recovered] openbf2.gfx.pimped.depthLift: here the LOD and the material still have the numbers of the file.
+                // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift: here the LOD and the material still have the numbers of the file.
                 staticMeshMaterialParameters(material).heightParams.value[3] =
-                    pimpedDepthLayers(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex);
+                    enhancedDepthLayers(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex);
 
                 if (!m_skippingLods)
                 {

@@ -1,0 +1,154 @@
+// [CHOSEN, not recovered] Effect start events from the game image (BF2.exe) to the renderer image (RendDX9.dll). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md. Client only.
+// Branch ce/feature/dx12-enhanced. EffectBundle::startEffects (exe) pushes the bundle name and position; the renderer side (Geom/EffectFlashLights.cpp) drains the ring
+// once per frame and starts flash lights and heat haze. The two images are separate, so the ring is shared the way Core/PerfCache.h shares its table: the first
+// image that calls ring() allocates it and publishes the address in the process environment (BF2_ENHANCED_FXRING, with the process id).
+// Threading: the game thread only writes plain data here (rule of Geom/EnhancedTextures.h). A tiny spin lock guards push/pop so any thread may call them.
+// `wanted` is set by the renderer image only while a switch needs the events; with it 0 a push returns at once (cost: one atomic load per bundle start).
+#ifndef CORE_ENHANCEDFXEVENTS_H
+#define CORE_ENHANCEDFXEVENTS_H
+
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+
+#if !DEDICATED && defined(_WIN32)
+#  define BF2_ENHANCEDFX_SHARED 1
+extern "C" __declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*, char*, unsigned long);
+extern "C" __declspec(dllimport) int __stdcall SetEnvironmentVariableA(const char*, const char*);
+extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
+#else
+#  define BF2_ENHANCEDFX_SHARED 0
+#endif
+
+namespace dice { namespace hfe { namespace enhancedfx {
+
+struct Event { char name[40]; float pos[3]; unsigned long long key; int kind; };   // kind 0 = bundle started, 1 = fire bundle stopped or destroyed (positions of fires use the separate Move table); key = the bundle's address (identity only, never dereferenced)
+
+struct Ring
+{
+    std::atomic<int> wanted;
+    std::atomic_flag lock = ATOMIC_FLAG_INIT;
+    unsigned head = 0, tail = 0;     // head: next write, tail: next read; 64 slots, the oldest is dropped when full
+    Event events[64];
+    std::atomic<unsigned> dropped;   // start/stop events overwritten because the ring was full (the renderer side logs it once)
+    // Positions of live fire bundles: one slot per bundle (key), overwritten in place, so at most one position per fire per frame and they never take a ring slot from a start event.
+    struct Move { unsigned long long key; float pos[3]; };
+    Move moves[16];
+    unsigned moveCount = 0;
+    Ring() : wanted(0), dropped(0) {}
+};
+
+inline Ring& ring()
+{
+#if BF2_ENHANCEDFX_SHARED
+    static Ring* shared = 0;
+    if (!shared)
+    {
+        char value[48] = { 0 };
+        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING", value, sizeof(value));
+        void* p = 0;
+        unsigned long owner = 0;
+        if (n > 0 && n < sizeof(value) && std::sscanf(value, "%lu %p", &owner, &p) == 2 && owner == GetCurrentProcessId() && p)
+            shared = static_cast<Ring*>(p);
+        else
+        {
+            static Ring own;
+            std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
+            SetEnvironmentVariableA("BF2_ENHANCED_FXRING", value);
+            shared = &own;
+        }
+    }
+    return *shared;
+#else
+    static Ring own;
+    return own;
+#endif
+}
+
+// True while the renderer asks for events. The hooks test it first, so a hook reads no name and no position while every switch is off.
+inline bool wanted() { return ring().wanted.load(std::memory_order_relaxed) != 0; }
+
+inline void push(const char* name, float x, float y, float z, unsigned long long key = 0, int kind = 0)
+{
+    Ring& r = ring();
+    if (!r.wanted.load(std::memory_order_relaxed)) return;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    Event& e = r.events[r.head & 63u];
+    std::strncpy(e.name, name, sizeof(e.name) - 1);
+    e.name[sizeof(e.name) - 1] = 0;
+    e.pos[0] = x; e.pos[1] = y; e.pos[2] = z;
+    e.key = key; e.kind = kind;
+    ++r.head;
+    if (r.head - r.tail > 64u) { r.tail = r.head - 64u; r.dropped.fetch_add(1, std::memory_order_relaxed); }
+    r.lock.clear(std::memory_order_release);
+}
+
+// Fire bundles (names e_samb_*fire*, e_dstate_*fire*, any case): the only ones that send position updates. Plain character loop, no allocation.
+inline bool isFireBundleName(const char* n)
+{
+    auto low = [](char c) { return (c >= 'A' && c <= 'Z') ? char(c + 32) : c; };
+    const char* const p0 = "e_samb_"; const char* const p1 = "e_dstate_";
+    bool ok = true;
+    for (int i = 0; p0[i]; ++i) if (low(n[i]) != p0[i]) { ok = false; break; }
+    if (!ok) { ok = true; for (int i = 0; p1[i]; ++i) if (low(n[i]) != p1[i]) { ok = false; break; } }
+    if (!ok) return false;
+    for (const char* s = n; *s; ++s)
+        if (low(s[0]) == 'f' && low(s[1]) == 'i' && low(s[2]) == 'r' && low(s[3]) == 'e') return true;
+    return false;
+}
+
+// Wind under a helicopter near the ground (e_ade_helidraft_*, started by AirDraftEffectBundle at the point on the ground). It ends and moves like a fire.
+inline bool isDraftBundleName(const char* n)
+{
+    const char* const p = "e_ade_helidraft_";
+    for (int i = 0; p[i]; ++i) if (((n[i] >= 'A' && n[i] <= 'Z') ? char(n[i] + 32) : n[i]) != p[i]) return false;
+    return true;
+}
+inline bool isKeptBundleName(const char* n) { return isFireBundleName(n) || isDraftBundleName(n); }
+
+// A bundle ended (stopEffects or destructor). The renderer side ends the light that carries the same key.
+// Only fires and helicopter winds sent a start that the renderer keeps, so only they send a stop (name filter; `name` may be null).
+inline void pushStop(const char* name, unsigned long long key) { if (name && isKeptBundleName(name)) push("", 0.0f, 0.0f, 0.0f, key, 1); }
+
+// Where the bundle is now (a fire on a moving vehicle). Only for fire bundles; a no-op while no switch wants events.
+inline void pushMove(const char* name, float x, float y, float z, unsigned long long key)
+{
+    Ring& r = ring();
+    if (!r.wanted.load(std::memory_order_relaxed) || !isKeptBundleName(name)) return;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    unsigned i = 0;
+    while (i < r.moveCount && r.moves[i].key != key) ++i;
+    if (i == r.moveCount && r.moveCount < 16) ++r.moveCount;
+    if (i < r.moveCount) { r.moves[i].key = key; r.moves[i].pos[0] = x; r.moves[i].pos[1] = y; r.moves[i].pos[2] = z; }
+    r.lock.clear(std::memory_order_release);
+}
+
+// Renderer side: takes every pending position (the table is emptied).
+template <class F> inline void drainMoves(F f)
+{
+    Ring& r = ring();
+    Ring::Move local[16];
+    unsigned n;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    n = r.moveCount;
+    for (unsigned i = 0; i < n; ++i) local[i] = r.moves[i];
+    r.moveCount = 0;
+    r.lock.clear(std::memory_order_release);
+    for (unsigned i = 0; i < n; ++i) f(local[i].key, local[i].pos[0], local[i].pos[1], local[i].pos[2]);
+}
+
+inline bool pop(Event& out)
+{
+    Ring& r = ring();
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    const bool any = r.tail != r.head;
+    if (any) out = r.events[r.tail++ & 63u];
+    r.lock.clear(std::memory_order_release);
+    return any;
+}
+
+inline void want(bool value) { ring().wanted.store(value ? 1 : 0, std::memory_order_relaxed); }
+
+} } }
+
+#endif

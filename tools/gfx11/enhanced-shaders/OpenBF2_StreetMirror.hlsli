@@ -1,4 +1,4 @@
-// OpenBF2: windows, roads, sheet iron and vehicles mirror the street, not only the sky (switch openbf2.gfx.pimped.streetMirror, "2026 realistic", needs skyShine). Own code, the usual method of
+// OpenBF2: windows, roads, sheet iron and vehicles mirror the street, not only the sky (switch openbf2.gfx.enhanced.streetMirror, "2026 realistic", needs skyShine). Own code, the usual method of
 // reflections from the picture. Include after OpenBF2_RealLight.hlsli and OpenBF2_ManyLightsApply.hlsli (OBF2ClipToWorld), before OpenBF2_SkyShine.hlsli.
 //
 // skyShine takes the light of the open sky for everything that a surface mirrors. A road before a house then shines as if the house were not there. Here the mirrored ray is followed through the picture

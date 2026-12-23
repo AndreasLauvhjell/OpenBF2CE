@@ -504,7 +504,7 @@ void  raShaderConstantsSetHemiMapInfo(const float constants[4]);
 void  raShaderConstantsSetFogColor(const float rgbw[4]);
 void  raShaderConstantsSetFogRange(const float range[4]);
 void  raShaderConstantsSetWaterFogRange(const float range[4]);
-void  raShaderConstantsGetFog(float range[4], float rgbw[4]);            // dx12-pimped: FogRange and FogColor as stored
+void  raShaderConstantsGetFog(float range[4], float rgbw[4]);            // dx12-enhanced: FogRange and FogColor as stored
 void  raShaderConstantsSetWaterFogColor(const float rgb[3]);
 // Terrain::setupWater's four float stores (+0x168 / +0x170 / +0x178 / +0x180): the value words of
 // the holders the constructor names uvLevelAddX / uvLevelMulX / uvLevelAddY / uvLevelMulY.
@@ -587,7 +587,7 @@ unsigned long shaderManagerEffectFlags(void* shaderManager);
 void*         renderDevice();
 void*         compileEffectFromFile(const char* rawPath);   // Effect.cpp, sub_1001E010
 void*         shaderManagerGetEffect(void* shaderManager, const char* rawPath);
-// [CHOSEN] dx12-pimped: true when the effect source exists in a mounted archive. Asking the shader manager for a missing file would open the retail "not found" retry dialog.
+// [CHOSEN] dx12-enhanced: true when the effect source exists in a mounted archive. Asking the shader manager for a missing file would open the retail "not found" retry dialog.
 bool          effectSourceExists(const char* rawPath);
 class Effect;
 class ShaderParameter;
@@ -634,7 +634,7 @@ void stateManagerPop();
 void stateManagerSetRenderState(unsigned int state, unsigned int value);
 // [CHOSEN, not recovered] the deferred +0x28 SetSamplerState (HiDPI console font, FontSystem.cpp).
 void stateManagerSetSamplerState(unsigned int stage, unsigned int type, unsigned int value);
-// [CHOSEN, not recovered] dx12-pimped (openbf2.gfx.pimped.temporalScale): this much is added to the texture level of all samplers, below 0 = the finer copy of a texture. A world that is
+// [CHOSEN, not recovered] dx12-enhanced (openbf2.gfx.enhanced.temporalScale): this much is added to the texture level of all samplers, below 0 = the finer copy of a texture. A world that is
 // drawn smaller than the screen would take too coarse copies. 0 = as the original game.
 void stateManagerSetDetailBias(float bias);
 // sub_10025BA0 - the persistent set: device mirror AND base value, issued at once (StateManager.cpp).

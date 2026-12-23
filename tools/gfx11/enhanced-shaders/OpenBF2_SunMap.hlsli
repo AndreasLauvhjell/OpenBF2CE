@@ -1,7 +1,7 @@
-// OpenBF2: sharp sun shadows of houses, walls, fences and trees on everything (switch openbf2.gfx.pimped.sunMap, both versions of 2026). Own code from the published method (R. Fernando,
+// OpenBF2: sharp sun shadows of houses, walls, fences and trees on everything (switch openbf2.gfx.enhanced.sunMap, both versions of 2026). Own code from the published method (R. Fernando,
 // "Percentage-Closer Soft Shadows", 2005). Include after OpenBF2_Tier.fxh, inside `#if OBF2_SHARP_SUN`.
 //
-// The pictures come from openbf2_sunmap.fx and Geom/PimpedSunMap.cpp: the still world round the camera, seen from the sun. A sharp one of 192 m (5 cm for each texel) lies in the left half of the
+// The pictures come from openbf2_sunmap.fx and Geom/EnhancedSunMap.cpp: the still world round the camera, seen from the sun. A sharp one of 192 m (5 cm for each texel) lies in the left half of the
 // texture, a coarse one of 768 m (19 cm) in the right half. They hold no hills and nothing that moves. Hills stay in the light maps of the level. The light maps also hold the shadows of
 // houses and trees, but smeared: one texel of them is half a metre on the ground. So close to a shadow of these pictures the smeared edge is taken out, and everywhere else the darker one of
 // the two counts.
@@ -16,7 +16,7 @@
 float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #endif
 
-// Metres from the camera, across the light, where a picture fades out. The second number is half - step - 4 of kRange in PimpedSunMap.cpp, or less: the picture can be that old.
+// Metres from the camera, across the light, where a picture fades out. The second number is half - step - 4 of kRange in EnhancedSunMap.cpp, or less: the picture can be that old.
 #define OBF2_SUNMAP_FADE float2(56.0, 68.0)
 #define OBF2_SUNMAP_FADE_WIDE float2(230.0, 280.0)
 #define OBF2_SUNMAP_WIDE 4                       // first index of the coarse picture in OBF2SunMap, 0 = the sharp one

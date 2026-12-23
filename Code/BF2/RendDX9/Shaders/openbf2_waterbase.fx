@@ -53,8 +53,8 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 //   lightmap   baked lightmap sample (r = alpha mask, g = baked sun shadow) or PointColor with NO_LIGHTMAP
 //   shadFac    lightmap.g times the dynamic sun shadow factor
 //   foam       saturate((OpenBF2PsCtl.y - VsData.Wave.z) * OpenBF2PsCtl.z), only with OPENBF2_WATER_FOAM; the
-//              foam mask. Skipped when openbf2.gfx.pimped.water is 1 (the engine then does not define
-//              OPENBF2_WATER_FOAM and the pimped file's coastal foam replaces it)
+//              foam mask. Skipped when openbf2.gfx.enhanced.water is 1 (the engine then does not define
+//              OPENBF2_WATER_FOAM and the enhanced file's coastal foam replaces it)
 //   envcol     texCUBE(CubeMapSampler, reflection), reflection = reflect(lookup, TN)
 //   specular   pow(saturate(dot(-Lights[0].dir, normalize(reflection))), SpecularPower) * SpecularColor.a
 //              (USE_SPECULAR only)

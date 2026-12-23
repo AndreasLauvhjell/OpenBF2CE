@@ -1,4 +1,4 @@
-// bf2ce-pimped: ALL strengths of the pimped shaders, one line each. This is the only file to change when a picture is too strong or too weak.
+// bf2ce-enhanced: ALL strengths of the enhanced shaders, one line each. This is the only file to change when a picture is too strong or too weak.
 // Included by the generated OpenBF2_Tier.fxh, so every shader that knows the tier knows these names. One column per tier; the 2005 column means "off" (stock look).
 //
 // Two versions of 2026 (OBF2_REALISM, set by the zip in OpenBF2_Tier.fxh):

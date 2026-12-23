@@ -1,4 +1,4 @@
-// OpenBF2: depth in flat walls from a height map (parallax occlusion mapping), switch openbf2.gfx.pimped.parallax, tier 2020 and up. Own code after the published method
+// OpenBF2: depth in flat walls from a height map (parallax occlusion mapping), switch openbf2.gfx.enhanced.parallax, tier 2020 and up. Own code after the published method
 // (Tatarchuk 2006; Policarpo and Oliveira 2006): a ray from the eye goes through the height map in small steps, and the first point under the surface is the one that is seen.
 // Include only inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //

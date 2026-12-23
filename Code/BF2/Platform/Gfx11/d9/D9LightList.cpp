@@ -1,11 +1,11 @@
-// [CHOSEN, not recovered] See D9LightList.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
+// [CHOSEN, not recovered] See D9LightList.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 #include "D9LightList.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <mutex>
 #include <cstdio>
-#include "../PimpedSwitches.h"
+#include "../EnhancedSwitches.h"
 
 namespace bf2gfx11 {
 namespace lights {

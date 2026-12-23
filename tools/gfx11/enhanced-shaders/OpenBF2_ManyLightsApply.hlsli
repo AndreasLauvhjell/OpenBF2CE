@@ -12,7 +12,7 @@
 // The world normal is the faceted normal of the screen derivatives of that position (flipped towards the camera); bump normals are not used, so the dynamic
 // lights show on the geometry, not on the normal map. [CHOSEN]
 //
-// Constants (set per view on the draw thread by Geom/PimpedTextures.cpp, see its threading rule):
+// Constants (set per view on the draw thread by Geom/EnhancedTextures.cpp, see its threading rule):
 //   OBF2ManyLightsParams : x = 1 when the many-lights path is on for this view (switch on, textures valid), y = view width, z = view height (pixels)
 //   OBF2ClipToWorld[3]   : row i: xyz . (clip.x, clip.y, clip.w) = (world - camera)[i]; w = camera[i]
 // With x = 0 (or the constants never set) the helper returns 0 and the guard does nothing, so the result equals the stock path.

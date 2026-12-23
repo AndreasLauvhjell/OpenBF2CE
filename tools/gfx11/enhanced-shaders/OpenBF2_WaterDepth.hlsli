@@ -1,4 +1,4 @@
-// OpenBF2: water that gets darker with its depth (openbf2.gfx.pimped.waterDepthColor, off by default). Own code from the common law of absorption (Beer and Lambert) and of refraction (Snell).
+// OpenBF2: water that gets darker with its depth (openbf2.gfx.enhanced.waterDepthColor, off by default). Own code from the common law of absorption (Beer and Lambert) and of refraction (Snell).
 // Include after OpenBF2_WaterMirror.hlsli and OpenBF2_WaterLook.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // The original water has one colour. How much of the bottom shows comes from a coarse light map. Here each pixel knows how much water lies over the bottom, from the picture that

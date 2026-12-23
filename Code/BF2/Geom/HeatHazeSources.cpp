@@ -1,7 +1,7 @@
-// [CHOSEN, not recovered] See HeatHazeSources.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
+// [CHOSEN, not recovered] See HeatHazeSources.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "HeatHazeSources.h"
-#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"   // bf2gfx11::active()
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendMisc/IRenderView.h"
@@ -26,7 +26,7 @@ double now()
 
 void heatHazeAddSource(float x, float y, float z, float radius, float strength, float lifetime)
 {
-    if (!::bf2gfx11::pimped::get().heatHaze.load(std::memory_order_relaxed) || !::bf2gfx11::active())   // DX11/DX12 only, like the shock wave
+    if (!::bf2gfx11::enhanced::get().heatHaze.load(std::memory_order_relaxed) || !::bf2gfx11::active())   // DX11/DX12 only, like the shock wave
         return;
     std::lock_guard<std::mutex> guard(g_lock);
     if (g_sources.size() >= kMaxSources)
@@ -37,7 +37,7 @@ void heatHazeAddSource(float x, float y, float z, float radius, float strength, 
 
 bool heatHazeActive()
 {
-    if (!::bf2gfx11::pimped::get().heatHaze.load(std::memory_order_relaxed) || !::bf2gfx11::active())   // DX11/DX12 only, like the shock wave
+    if (!::bf2gfx11::enhanced::get().heatHaze.load(std::memory_order_relaxed) || !::bf2gfx11::active())   // DX11/DX12 only, like the shock wave
         return false;
     std::lock_guard<std::mutex> guard(g_lock);
     const double t = now();
@@ -90,7 +90,7 @@ inline double ringLife(const Ring& r) { return double(r.maxRadius) / (std::max)(
 
 void shockwaveAddSource(float x, float y, float z, float maxRadius, float speed, float strength)
 {
-    if (!::bf2gfx11::pimped::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active())
+    if (!::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active())
         return;
     std::lock_guard<std::mutex> guard(g_lock);
     if (g_rings.size() >= kMaxRings)
@@ -101,7 +101,7 @@ void shockwaveAddSource(float x, float y, float z, float maxRadius, float speed,
 
 bool shockwaveActive()
 {
-    if (!::bf2gfx11::pimped::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active())
+    if (!::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active())
         return false;
     std::lock_guard<std::mutex> guard(g_lock);
     const double t = now();

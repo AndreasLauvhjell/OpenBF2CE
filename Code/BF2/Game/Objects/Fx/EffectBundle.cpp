@@ -27,7 +27,7 @@
 #include "../../Main/Game.h"
 #include "FxTrace.h"                                  // [TEMP] BF2_TRACE_FX - the timed-bundle path
 #include "../../../Core/Mt/MtSwitches.h"      // openbf2.mt.effectInputs
-#include "../../../Core/PimpedFxEvents.h"      // dx12-pimped
+#include "../../../Core/EnhancedFxEvents.h"      // dx12-enhanced
 #include <cmath>
 #include <cstdint>
 #include <cfloat>
@@ -311,12 +311,12 @@ EffectBundle::EffectBundle(const EffectBundleTemplate* objectTemplate)
 EffectBundle::~EffectBundle()
 {
 #if !DEDICATED
-    // dx12-pimped: the destructor does not call stopEffects (ELF 0x081F98A0 read in Ghidra: removeInstances, sound release, vector frees, ~Bundle), so a bundle destroyed while
+    // dx12-enhanced: the destructor does not call stopEffects (ELF 0x081F98A0 read in Ghidra: removeInstances, sound release, vector frees, ~Bundle), so a bundle destroyed while
     // playing must end its light here. Identity only; fire bundles only; a no-op while no switch wants the events.
-    if (::dice::hfe::pimpedfx::wanted())
+    if (::dice::hfe::enhancedfx::wanted())
     {
         const EffectBundleTemplate* const pt = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
-        if (pt) ::dice::hfe::pimpedfx::pushStop(pt->getName().c_str(), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)));
+        if (pt) ::dice::hfe::enhancedfx::pushStop(pt->getName().c_str(), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)));
     }
 #endif
     removeInstances();
@@ -497,11 +497,11 @@ void EffectBundle::startEffects()
             return;
     }
 #if !DEDICATED
-    if (::dice::hfe::pimpedfx::wanted())
-    {   // dx12-pimped: tell the renderer image that a bundle started (flash light / heat haze for explosions and heavy muzzles). Plain data only; a no-op while
+    if (::dice::hfe::enhancedfx::wanted())
+    {   // dx12-enhanced: tell the renderer image that a bundle started (flash light / heat haze for explosions and heavy muzzles). Plain data only; a no-op while
         // no switch wants the events. The Linux twin 0x081FA7E0 has no such code.
         const Vec3& startAt = getAbsolutePosition();
-        ::dice::hfe::pimpedfx::push(t->getName().c_str(), startAt.x, startAt.y, startAt.z, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)), 0);
+        ::dice::hfe::enhancedfx::push(t->getName().c_str(), startAt.x, startAt.y, startAt.z, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)), 0);
     }
 #endif
     if (m_instances.empty())
@@ -539,7 +539,7 @@ void EffectBundle::stopEffects()
 {
     const EffectBundleTemplate* t = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
 #if !DEDICATED
-    if (t && ::dice::hfe::pimpedfx::wanted()) ::dice::hfe::pimpedfx::pushStop(t->getName().c_str(), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)));   // dx12-pimped: fire bundles only; ELF stopEffects 0x081FAA50
+    if (t && ::dice::hfe::enhancedfx::wanted()) ::dice::hfe::enhancedfx::pushStop(t->getName().c_str(), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)));   // dx12-enhanced: fire bundles only; ELF stopEffects 0x081FAA50
 #endif
     for (IObject* child = getChild(); child; child = child->getSibling())
     {
@@ -770,12 +770,12 @@ void EffectBundle::handleUpdate(float deltaTime, unsigned int flags)
     if (t->m_byte338) setSpeedForAllEffects();
     updateEffectProperties();
 #if !DEDICATED
-    if (::dice::hfe::pimpedfx::wanted())
-    {   // dx12-pimped: a fire light follows its bundle. After the original body (ELF 0x081FADC0 ends with setSpeedForAllEffects, updateEffectProperties; the vcall 0x6c = getAbsolutePosition
+    if (::dice::hfe::enhancedfx::wanted())
+    {   // dx12-enhanced: a fire light follows its bundle. After the original body (ELF 0x081FADC0 ends with setSpeedForAllEffects, updateEffectProperties; the vcall 0x6c = getAbsolutePosition
         // is read there too). Only reads this object's position (plain Vec3) on the game thread; fire bundles only (name filter), one table slot per fire.
         // [UNVERIFIED] how often the object update loop calls handleUpdate for a bundle on a moving vehicle (the ELF function is reached through a vtable only, no direct caller).
         const Vec3& at = getAbsolutePosition();
-        ::dice::hfe::pimpedfx::pushMove(t->getName().c_str(), at.x, at.y, at.z, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)));
+        ::dice::hfe::enhancedfx::pushMove(t->getName().c_str(), at.x, at.y, at.z, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)));
     }
 #endif
 }

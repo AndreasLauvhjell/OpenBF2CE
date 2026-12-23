@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] Overgrowth receives the dynamic sun shadow (branch ce/feature/dx12-pimped). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
-// Switch: openbf2.gfx.pimped.shadowOvergrowth (default 0). Notes: docs/bf2ce/dx12-pimped.md
+// [CHOSEN, not recovered] Overgrowth receives the dynamic sun shadow (branch ce/feature/dx12-enhanced). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
+// Switch: openbf2.gfx.enhanced.shadowOvergrowth (default 0). Notes: docs/bf2ce/dx12-enhanced.md
 //
 // Retail's LeafOG/TrunkOG shaders have no shadow receiver and retail's cell draw never writes ShadowProjMat/ShadowTrapMat (checked in Ghidra,
 // FUN_100d1050). With the switch OFF nothing here runs: no write, no shader change, the stock path is used as it is.

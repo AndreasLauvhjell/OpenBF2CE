@@ -17,7 +17,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 #include "Terrain.h"
-#include "PimpedHeightMaps.h" // [CHOSEN, not recovered]
+#include "EnhancedHeightMaps.h" // [CHOSEN, not recovered]
 #include "TerrainArithmetic.h"
 #include "WaterWind.h"        // [CHOSEN, not recovered] openbf2.water.windScroll
 #include "WaterShader.h"      // [CHOSEN, not recovered] openbf2.water.shader
@@ -1537,7 +1537,7 @@ void Terrain::reloadForLowQuality()
     reader.open(m_levelPath, 2, 0, 0);                                    // sub_100763A0(+0x740, 2, 0, 0)
     if (m_lowQuality)
     {
-        pimpedGroundHeightsClear();                                       // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax
+        enhancedGroundHeightsClear();                                       // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
         for (int i = 0; i < m_detailTextureCount; ++i)
         {
             TerrainDetailTexture* const record = m_detailTextures.data()[i];   // unchecked, as shipped

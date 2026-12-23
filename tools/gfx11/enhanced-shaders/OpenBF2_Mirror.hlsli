@@ -1,4 +1,4 @@
-// OpenBF2: a clearer picture of the surroundings on shiny vehicles, windows and metal (openbf2.gfx.pimped.mirror, tier 2020 and up). Own code.
+// OpenBF2: a clearer picture of the surroundings on shiny vehicles, windows and metal (openbf2.gfx.enhanced.mirror, tier 2020 and up). Own code.
 // Include only inside `#if OBF2_TIER >= 2020 && OBF2_SM5`, after OpenBF2_ManyLightsApply.hlsli (it uses the camera rows of that file).
 //
 // What is added is the reflection map MINUS its own very blurred picture. Over all directions that difference is zero, so the average light of a vehicle or a wall
@@ -6,7 +6,7 @@
 // 0.17: 1 %), walls 0.01 at most. (The older way, more of the reflection map itself, made vehicles 3 to 28 % brighter.)
 // Roughness comes from the gloss map: matt = blurred picture, shiny = sharp picture.
 //
-// Constants and texture (Geom/PimpedTextures.cpp, once per view on the draw thread):
+// Constants and texture (Geom/EnhancedTextures.cpp, once per view on the draw thread):
 //   OBF2MirrorParams : x = 1 when the switch is on and the map below exists
 //   OBF2MirrorCube   : the reflection map of the level that the vehicles use now (houses have none of their own); never read without the flag: an unset texture is not black, it is whatever was bound before
 #ifndef OBF2_MIRROR_HLSLI

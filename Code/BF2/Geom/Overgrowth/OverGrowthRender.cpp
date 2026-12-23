@@ -449,7 +449,7 @@ void resetGeometryPools(OverGrowth* self)
     }
 }
 
-/// [CHOSEN, not recovered] A new object for a pool, marked as one that stands for another tree in each frame. The walk of the sun map (PimpedSunMap.cpp) runs on the game thread while the
+/// [CHOSEN, not recovered] A new object for a pool, marked as one that stands for another tree in each frame. The walk of the sun map (EnhancedSunMap.cpp) runs on the game thread while the
 /// plant lists are made; it must not take these objects for things of the level.
 void* newPoolGeometry(OverGrowthGeometryRecord* pool)
 {

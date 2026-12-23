@@ -187,8 +187,8 @@ set SOURCES=^
  "%ABI%\PluginEntry.cpp" ^
  "%BF2%\RendDX9\BF2Render.cpp" ^
  "%BF2%\RendDX9\PostProductionFrameWork.cpp" ^
- "%BF2%\RendDX9\PimpedDepthEffects.cpp" ^
- "%BF2%\RendDX9\PimpedTiming.cpp" ^
+ "%BF2%\RendDX9\EnhancedDepthEffects.cpp" ^
+ "%BF2%\RendDX9\EnhancedTiming.cpp" ^
  "%BF2%\RendDX9\RendDX9Init.cpp" ^
  "%BF2%\RendDX9\BufferManager.cpp" ^
  "%BF2%\RendDX9\QueryManager.cpp" ^
@@ -368,14 +368,14 @@ set SOURCES3=^
  "%BF2%\Geom\ManyLightsFeed.cpp" ^
  "%BF2%\Geom\EffectFlashLights.cpp" ^
  "%BF2%\Geom\HeatHazeSources.cpp" ^
- "%BF2%\Geom\PimpedTextures.cpp" ^
- "%BF2%\Geom\PimpedShaderRedirect.cpp" ^
- "%BF2%\Geom\PimpedHeightMaps.cpp" ^
- "%BF2%\Geom\PimpedSurface.cpp" ^
- "%BF2%\Geom\PimpedRealLight.cpp" ^
- "%BF2%\Geom\PimpedSunMap.cpp" ^
- "%BF2%\Geom\PimpedDepthLift.cpp" ^
- "%BF2%\Geom\PimpedWaterDefines.cpp" ^
+ "%BF2%\Geom\EnhancedTextures.cpp" ^
+ "%BF2%\Geom\EnhancedShaderRedirect.cpp" ^
+ "%BF2%\Geom\EnhancedHeightMaps.cpp" ^
+ "%BF2%\Geom\EnhancedSurface.cpp" ^
+ "%BF2%\Geom\EnhancedRealLight.cpp" ^
+ "%BF2%\Geom\EnhancedSunMap.cpp" ^
+ "%BF2%\Geom\EnhancedDepthLift.cpp" ^
+ "%BF2%\Geom\EnhancedWaterDefines.cpp" ^
  "%BF2%\Geom\Overgrowth\OvergrowthShadowReceiver.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^

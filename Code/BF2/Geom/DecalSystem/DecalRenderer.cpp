@@ -14,7 +14,7 @@
 #include "DecalManager.h"
 #include "DecalObject.h"
 
-#include "../PimpedDecalLight.h"                      // [CHOSEN, not recovered] dx12-pimped
+#include "../EnhancedDecalLight.h"                      // [CHOSEN, not recovered] dx12-enhanced
 #include "../XpLightManager.h"                        // LightManager (getSkyLight, getAmbientColor)
 #include "../../Game/Objects/IObject.h"               // getVisualAbsoluteTransformation, PE +0x8C
 #include "../../Game/Objects/Visual/LightSource.h"    // getColor +0x198 / getDirection +0x17C
@@ -430,8 +430,8 @@ void DecalRenderer::addRecord(DecalBatch& batch, DecalRecord* record, DecalObjec
     if (record->alpha < decalManager()->minimumAlpha())                   // +0x2B8
         return;
 
-    static PimpedDecalLight s_pimpedLight;                                 // [CHOSEN, not recovered] dx12-pimped: a mark in a dark room is dark (realLight)
-    s_pimpedLight.look(*record, object->ownerObject(), renderer()->getFrameOrdinal());
+    static EnhancedDecalLight s_enhancedLight;                                 // [CHOSEN, not recovered] dx12-enhanced: a mark in a dark room is dark (realLight)
+    s_enhancedLight.look(*record, object->ownerObject(), renderer()->getFrameOrdinal());
 
     bool changed = false;
     dx9rend::EngineTexture* shadowMap = 0;

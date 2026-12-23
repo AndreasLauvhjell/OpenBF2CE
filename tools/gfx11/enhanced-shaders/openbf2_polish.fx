@@ -1,5 +1,5 @@
-// bf2ce-pimped: final polish post pass (own effect, own technique). Written from scratch.
-// Switch openbf2.gfx.pimped.postPolish. One full-screen quad over a COPY of the scene colour (PostProductionFrameWork.cpp drawPolish):
+// bf2ce-enhanced: final polish post pass (own effect, own technique). Written from scratch.
+// Switch openbf2.gfx.enhanced.postPolish. One full-screen quad over a COPY of the scene colour (PostProductionFrameWork.cpp drawPolish):
 //  1. mild contrast-limited sharpening (cross of 4 neighbours; the weight shrinks where a channel is already near 0 or 1 or the neighbourhood is flat-bright,
 //     so no halos or clipping; the kernel sums to 1, so average brightness and colour are unchanged);
 //  2. a +-0.5/255 dither (mean 0) before the 8-bit write, against banding in smooth gradients.

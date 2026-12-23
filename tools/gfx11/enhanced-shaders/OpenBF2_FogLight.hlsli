@@ -4,7 +4,7 @@
 // Fog of water droplets throws most light forward: a bright narrow glow round the sun and a wide one, grey fog with the sun in the back. The shape of both lobes: Jendersie and d'Eon 2023
 // (Henyey-Greenstein and Draine), once for light that was scattered once, once wider for light that was scattered more often. Weather, sun, sky and the light of the rest of the sky for each map:
 // realistic-maps.csv, note 22-realistic-2026.md. [CHOSEN]: the weather, the contrast of film (1.75 / 2.2) and the brightness of the fog: at right angles to the sun complete fog has the
-// fog colour of the map, which is the colour of its painted sky at the horizon (pimpedRealFog in Geom/PimpedRealLight.cpp).
+// fog colour of the map, which is the colour of its painted sky at the horizon (enhancedRealFog in Geom/EnhancedRealLight.cpp).
 //
 // fog[0] rgb = light of the sun, w = optical depth on the way to the sun     fog[1] rgb = rest light level, w = size of the droplets (5 or 10 micrometres)
 // fog[2] rgb = rest light 5 degrees up, w = 1 when the level has values        fog[3] rgb = rest light 20 degrees up, w = dust in the air, optical depth per metre (0 = none)

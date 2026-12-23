@@ -1,4 +1,4 @@
-// OpenBF2: the sky shows in roads, metal, windows, walls, vehicles and weapons, most of all at a flat angle (switch openbf2.gfx.pimped.skyShine, "2026 realistic", needs realLight). Own code, text book formulas
+// OpenBF2: the sky shows in roads, metal, windows, walls, vehicles and weapons, most of all at a flat angle (switch openbf2.gfx.enhanced.skyShine, "2026 realistic", needs realLight). Own code, text book formulas
 // (GGX, Smith, Schlick). Include after OpenBF2_RealLight.hlsli, OpenBF2_ManyLightsApply.hlsli and, for vehicles and weapons, OpenBF2_Surface.hlsli and OpenBF2_ThingShade.hlsli, inside `#if OBF2_REALISM && OBF2_SM5`.
 //
 // Every surface mirrors a part of the light at a flat angle, also a rough one: asphalt far down the road is lighter than at your feet, and the sheet iron of a roof gets a grey sheen. The original

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Makes the ground shadow map of a level (openbf2.gfx.pimped.groundShadows, "2026 realistic") from ray traced sun shadow maps.
+"""Makes the ground shadow map of a level (openbf2.gfx.enhanced.groundShadows, "2026 realistic") from ray traced sun shadow maps.
 
     python pack-ground-shadow.py OUT.sunground STILL.sunshade [PLANTS.sunshade]
 
-The .sunshade files hold the share of the sun that reaches the ground (first of two 16 bit values, see docs/bf2ce/dx12-pimped.md). This file keeps only that value, in 8 bits,
+The .sunshade files hold the share of the sun that reaches the ground (first of two 16 bit values, see docs/bf2ce/dx12-enhanced.md). This file keeps only that value, in 8 bits,
 as large as the first map; the second map (plants) is multiplied in. Put the result into a zip as objects/sunshade/<level>.sunground. It shrinks a lot in a zip."""
 import struct
 import sys

@@ -73,8 +73,8 @@
 #include "../RendMisc/IRenderView.h"
 #include "../Math/Frustum.h"
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
-#include "PimpedTiming.h"                   // dx12-pimped
-#include "PimpedDepthEffects.h"             // dx12-pimped: contact shadow, depth of field
+#include "EnhancedTiming.h"                   // dx12-enhanced
+#include "EnhancedDepthEffects.h"             // dx12-enhanced: contact shadow, depth of field
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
 // HM1: Renderer::setLods walks the geometry-template registry and the three mesh
@@ -120,9 +120,9 @@
 #include "../Core/Mt/RenderThread.h"         // openbf2.mt.render
 #include "../Core/Mt/MtSwitches.h"
 #include "../Core/PerfCache.h"
-#include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-pimped
-#include "../Geom/PimpedSunMap.h"           // [CHOSEN, not recovered] dx12-pimped
-#include "../Geom/PimpedDepthLift.h"
+#include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedDepthLift.h"
 
 namespace dice {
 namespace hfe {
@@ -1323,7 +1323,7 @@ void createRendererPathResources(Renderer* renderer)
     pathTarget(renderer, 0x788) =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(width), static_cast<unsigned int>(height),
-            dx9rend::pimpedSceneFormat(), 1, D3DUSAGE_RENDERTARGET, 0));      // dx12-pimped: D3DFMT_A8R8G8B8 as shipped, unless openbf2.gfx.pimped.floatScene
+            dx9rend::enhancedSceneFormat(), 1, D3DUSAGE_RENDERTARGET, 0));      // dx12-enhanced: D3DFMT_A8R8G8B8 as shipped, unless openbf2.gfx.enhanced.floatScene
     pathTarget(renderer, 0x7A0) =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(width), static_cast<unsigned int>(halfHeight),
@@ -1342,9 +1342,9 @@ void createRendererPathResources(Renderer* renderer)
 void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int path)
 {
     Renderer* const self = rendererFromRenderPathListener(listener);
-    dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped: the reference below must be the device's own depth buffer
-    geom::pimpedSunMapRelease();
-    dx9rend::pimpedTimingRelease();
+    dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced: the reference below must be the device's own depth buffer
+    geom::enhancedSunMapRelease();
+    dx9rend::enhancedTimingRelease();
     self->m_currentRenderPath = path;                                      // +0x544
 
     RendDX9Base* const renderer = reinterpret_cast<RendDX9Base*>(self);
@@ -1361,9 +1361,9 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 // PE 0x100289D0
 void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
-    dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
-    geom::pimpedSunMapRelease();
-    dx9rend::pimpedTimingRelease();
+    dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
+    geom::enhancedSunMapRelease();
+    dx9rend::enhancedTimingRelease();
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
 
@@ -1461,9 +1461,9 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
 {
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
-    dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
-    geom::pimpedSunMapRelease();
-    dx9rend::pimpedTimingRelease();
+    dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
+    geom::enhancedSunMapRelease();
+    dx9rend::enhancedTimingRelease();
     releaseRendererPathResources(renderer);
 }
 
@@ -2697,9 +2697,9 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         if (geom::g_LightManager && !g_ringUpdateDone)
         {
             geom::g_LightManager->update(time);
-            geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-pimped: this frame's visible lights and camera
-            geom::pimpedSunMapFrame();
-            geom::pimpedDepthStepsFrame();
+            geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-enhanced: this frame's visible lights and camera
+            geom::enhancedSunMapFrame();
+            geom::enhancedDepthStepsFrame();
         }
         if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
         {
@@ -2773,8 +2773,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
     const StageFrameScope stageFrameScope;   // [TEMP] BF2_STAGETIMES
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
-        pimpedTimingBeginFrame();                        // dx12-pimped: openbf2.gfx.pimped.timing
-        pimpedSceneDepthBeginFrame();                    // dx12-pimped: a readable depth buffer while an effect needs one
+        enhancedTimingBeginFrame();                        // dx12-enhanced: openbf2.gfx.enhanced.timing
+        enhancedSceneDepthBeginFrame();                    // dx12-enhanced: a readable depth buffer while an effect needs one
         stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
@@ -2803,7 +2803,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
                 playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
-            geom::pimpedSunMapDraw();                        // dx12-pimped: openbf2.gfx.pimped.sunMap
+            geom::enhancedSunMapDraw();                        // dx12-enhanced: openbf2.gfx.enhanced.sunMap
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
@@ -2821,7 +2821,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
-                pimpedJitterBegin();                     // dx12-pimped: temporalAA
+                enhancedJitterBegin();                     // dx12-enhanced: temporalAA
 
             stageMark("03 particles, constants, lights");   // [TEMP] BF2_STAGETIMES
             const DrawList* const particleLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasParticles ? g_drawFrame->lists->particles : 0;     // openbf2.mt.particleList
@@ -2986,10 +2986,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     }
                 }
 
-                // dx12-pimped: the corners get their shade from the world without the grass.
-                if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                // dx12-enhanced: the corners get their shade from the world without the grass.
+                if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                     && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
-                    pimpedKeepDepthBeforeGrass(sw(1702) && geom::g_UndergrowthSystem);
+                    enhancedKeepDepthBeforeGrass(sw(1702) && geom::g_UndergrowthSystem);
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
@@ -3058,15 +3058,15 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             stageMark("08 fog pass, decals, water");   // [TEMP] BF2_STAGETIMES
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
-            // dx12-pimped: contact shadow and the colour of the haze, on the solid world and the sky only. Everything drawn below stays untouched.
-            if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+            // dx12-enhanced: contact shadow and the colour of the haze, on the solid world and the sky only. Everything drawn below stays untouched.
+            if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                if (!pimpedDrawBounceLight())
-                    pimpedDrawContactShadow();
-                pimpedDrawSunHaze();
-                pimpedDrawVolumetricFog();
-                pimpedDrawWorldEnd();
+                if (!enhancedDrawBounceLight())
+                    enhancedDrawContactShadow();
+                enhancedDrawSunHaze();
+                enhancedDrawVolumetricFog();
+                enhancedDrawWorldEnd();
             }
 
             if (sw(1693) && isCameraUnderWater())
@@ -3096,10 +3096,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
             }
-            // dx12-pimped: the picture that calm water mirrors.
-            if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner && !isCameraUnderWater()
+            // dx12-enhanced: the picture that calm water mirrors.
+            if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner && !isCameraUnderWater()
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
-                pimpedDrawWaterSource();
+                enhancedDrawWaterSource();
             renderQueueFlush(0x28, -1);                      // RSMTWater
             if (sw(1693))
             {
@@ -3134,21 +3134,21 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 skyDome()->drawFlare(1);
             }
-            pimpedJitterPause();                         // dx12-pimped: temporalAA
+            enhancedJitterPause();                         // dx12-enhanced: temporalAA
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
                 postProductionPass();
             }
 
-            // dx12-pimped: light depth of field, before the first person weapon.
-            if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+            // dx12-enhanced: light depth of field, before the first person weapon.
+            if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                pimpedDrawDepthOfField();
-                pimpedKeepWorldDepth();                  // dx12-pimped: temporalAA
+                enhancedDrawDepthOfField();
+                enhancedKeepWorldDepth();                  // dx12-enhanced: temporalAA
             }
-            pimpedJitterResume();
+            enhancedJitterResume();
 
             stageMark("10 first person");   // [TEMP] BF2_STAGETIMES
             if (m_clearDepthBeforeFirstPerson)
@@ -3164,13 +3164,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x4C, -1);                      // RSMTAux0Person
             renderQueueFlush(0x1C, m_clearDepthBeforeFirstPerson);              // RSMTDelta1Person
             renderQueueFlush(0x5C, -1);                      // RSMTAux1Person
-            // dx12-pimped: handShade. The depth buffer holds only the weapon or the cockpit now.
-            if (m_clearDepthBeforeFirstPerson && pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+            // dx12-enhanced: handShade. The depth buffer holds only the weapon or the cockpit now.
+            if (m_clearDepthBeforeFirstPerson && enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                pimpedJitterPause();
-                pimpedKeepHandDepth();
-                pimpedJitterResume();
+                enhancedJitterPause();
+                enhancedKeepHandDepth();
+                enhancedJitterResume();
             }
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;
             // Aux1PersonTransparency is flushed once, last (0x100306BE).
@@ -3184,7 +3184,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x50, -1);                      // RSMTAux0PersonTransparency
             renderQueueFlush(0x20, m_clearDepthBeforeFirstPerson);              // RSMTDelta1PersonTransparency
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
-            pimpedJitterEnd();                               // dx12-pimped: temporalAA
+            enhancedJitterEnd();                               // dx12-enhanced: temporalAA
 
             stageMark("11 overlay setup");   // [TEMP] BF2_STAGETIMES
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
@@ -3206,7 +3206,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 static QueueProfiler profile(std::string("PostProduction"));
                 profile.begin();
-                pimpedDrawTemporal();                        // dx12-pimped: smooth edges over time
+                enhancedDrawTemporal();                        // dx12-enhanced: smooth edges over time
                 postProductionFinish();
                 QueueProfiler::end();
             }
@@ -3778,9 +3778,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (geom::g_LightManager)
             {
                 geom::g_LightManager->update(time);
-                geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
-                geom::pimpedSunMapFrame();
-                geom::pimpedDepthStepsFrame();
+                geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-enhanced
+                geom::enhancedSunMapFrame();
+                geom::enhancedDepthStepsFrame();
             }
         }
         else if (ringUpdateOn)
@@ -3792,9 +3792,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (geom::g_LightManager)
             {
                 geom::g_LightManager->update(time);
-                geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
-                geom::pimpedSunMapFrame();
-                geom::pimpedDepthStepsFrame();
+                geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-enhanced
+                geom::enhancedSunMapFrame();
+                geom::enhancedDepthStepsFrame();
             }
             if (geom::g_DecalManager)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
@@ -5379,7 +5379,7 @@ IDirect3DSurface9* rendererDepthStencilSurface()
     return publishedRenderer()->m_depthStencil;                              // +0x770
 }
 
-// [CHOSEN, not recovered] dx12-pimped, see PimpedDepthEffects.h.
+// [CHOSEN, not recovered] dx12-enhanced, see EnhancedDepthEffects.h.
 IDirect3DSurface9* rendererExchangeDepthStencilSurface(IDirect3DSurface9* surface)
 {
     IDirect3DSurface9* const old = publishedRenderer()->m_depthStencil;
@@ -6268,10 +6268,10 @@ bool rendererPostMultisampleActive()
 }
 
 // +0x788, the full-size render-path target the scene is drawn into while post-production is active.
-// dx12-pimped: while the world is drawn smaller (openbf2.gfx.pimped.temporalScale) this is the smaller target, until pimpedDrawTemporal has made the full-size picture.
+// dx12-enhanced: while the world is drawn smaller (openbf2.gfx.enhanced.temporalScale) this is the smaller target, until enhancedDrawTemporal has made the full-size picture.
 EngineTexture* rendererPostSceneTexture()
 {
-    EngineTexture* const smaller = pimpedSmallScene();
+    EngineTexture* const smaller = enhancedSmallScene();
     return smaller ? smaller : rendererPostFullSceneTexture();
 }
 
@@ -6707,7 +6707,7 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
     if (geom::g_LightManager)
     {
         geom::g_LightManager->update(time);                                       // +0x10
-        geom::manyLightsFrame();                                                  // [CHOSEN, not recovered] dx12-pimped
+        geom::manyLightsFrame();                                                  // [CHOSEN, not recovered] dx12-enhanced
     }
 
     if (geom::g_SkyDome && flags->skyDome)

@@ -1,5 +1,5 @@
-// bf2ce-pimped: soft bloom in ONE full-screen pass over a COPY of the scene colour (no float target, no depth, no extra render targets).
-// Written from scratch (the usual "bright pass + wide disc gather" idea; no code copied). Design notes: docs/bf2ce/dx12-pimped.md
+// bf2ce-enhanced: soft bloom in ONE full-screen pass over a COPY of the scene colour (no float target, no depth, no extra render targets).
+// Written from scratch (the usual "bright pass + wide disc gather" idea; no code copied). Design notes: docs/bf2ce/dx12-enhanced.md
 //
 // Per pixel: 2 rings of golden-angle taps (inner radius R0, outer radius R1, both in screen heights, so the look is resolution independent), each tap is
 // thresholded with a soft knee and weighted by a Gaussian of its distance; the ring pattern is rotated per pixel with interleaved gradient noise, which turns the

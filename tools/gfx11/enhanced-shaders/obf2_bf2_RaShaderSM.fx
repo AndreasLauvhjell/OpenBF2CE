@@ -1,4 +1,4 @@
-// bf2ce-pimped override of retail 1.50 (bf2) RaShaderSM.fx: only the per-pixel specular lobe changed (2020+, SM5).
+// bf2ce-enhanced override of retail 1.50 (bf2) RaShaderSM.fx: only the per-pixel specular lobe changed (2020+, SM5).
 //
 // -- New, better, "cleaner" skinning code.
 //

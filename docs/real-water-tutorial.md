@@ -91,11 +91,11 @@ The shipped files stay reachable under the names `openbf2_orig_waterbase.fx` (an
    `shaderPhaseScale`, `shaderPhasePeriod`, `shaderWaveNormal`, `shaderFoamThreshold`, `shaderFoamGain`.
 5. Both `waves 1` and `shader 1` are needed for moving waves. Shader 1 alone gives no wave data (phases
    and foam still work). Waves 1 alone gives physics waves on a flat picture.
-6. DX12 water look (a separate branch): if the console row `openbf2.gfx.pimped.water` exists and is 1, the engine uses
-   `openbf2_waterbase_pimped.fx` (from that branch) instead of our file for the vanilla base. The order is:
-   pimped.water 1, else `openbf2.water.shader 1` (ours), else stock. The expansion-pack base ignores pimped.water
+6. DX12 water look (a separate branch): if the console row `openbf2.gfx.enhanced.water` exists and is 1, the engine uses
+   `openbf2_waterbase_enhanced.fx` (from that branch) instead of our file for the vanilla base. The order is:
+   enhanced.water 1, else `openbf2.water.shader 1` (ours), else stock. The expansion-pack base ignores enhanced.water
    (their file is written for the vanilla form only): it follows `openbf2.water.shader 1` -> our xpack file, else stock. The row belongs to the other branch and is only read here; without it
-   nothing changes. With pimped.water 1 our foam (`shaderFoam`) is skipped, their coastal foam replaces it. The wave
+   nothing changes. With enhanced.water 1 our foam (`shaderFoam`) is skipped, their coastal foam replaces it. The wave
    constants are still written only while `openbf2.water.shader` is 1, so set both for moving waves.
 7. `shaderGridCells` 0 = automatic (128 cells per 256 m patch edge with the shader on, retail 64
    otherwise); set 64 or 128 to force. If the file is missing in the mod, the shipped shader is kept and

@@ -107,7 +107,7 @@ private:
     void submitFlarePass();
     // [CHOSEN, not recovered] openbf2.mt.frameRest: the flare inputs of the frame, for the overlapped draw. Not virtual.
     void fillFlareFrame(void* out);     // a FlareFrame of SkyDome.cpp
-    bool pimpedDisc(bool set);          // dx12-pimped, switch glare: the sun as a disc in the sky (set = give the shader its values). True when there is one
+    bool enhancedDisc(bool set);          // dx12-enhanced, switch glare: the sun as a disc in the sky (set = give the shader its values). True when there is one
 public:
     void flareHandOver();               // game thread, no draw of the world runs
 private:

@@ -1,5 +1,5 @@
-// OpenBF2: light of the sky and light that comes back from ground and walls, worked out beforehand for a level ("2026 realistic", switch openbf2.gfx.pimped.realLight). Own code.
-// Include after OpenBF2_RealLight.hlsli. The renderer reads the file of the level (pimpedBounceMap in Geom/PimpedRealLight.cpp) and packs it into one picture, so a shader needs only one more sampler.
+// OpenBF2: light of the sky and light that comes back from ground and walls, worked out beforehand for a level ("2026 realistic", switch openbf2.gfx.enhanced.realLight). Own code.
+// Include after OpenBF2_RealLight.hlsli. The renderer reads the file of the level (enhancedBounceMap in Geom/EnhancedRealLight.cpp) and packs it into one picture, so a shader needs only one more sampler.
 //
 // Every 2 m, in 8 layers from 0.5 m to 30 m over the ground, the file knows how much sky is seen, how much light comes back, and from where. So a wall beside a sunny road is lit from below and from
 // the side, a shed is dark at its back wall and lighter at the door, and a soldier inside has the light of the shed.

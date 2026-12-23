@@ -14,9 +14,9 @@
 #include "MeshTemplate.h"
 #include "StaticMeshTemplate.h"
 #include "XpLightManager.h"
-#include "PimpedRealLight.h"               // pimpedSunDisc
-#include "PimpedHeightMaps.h"              // pimpedSizedLayerHandle
-#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "EnhancedRealLight.h"               // enhancedSunDisc
+#include "EnhancedHeightMaps.h"              // enhancedSizedLayerHandle
+#include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Game/Objects/Visual/LightSource.h"   // skyLightGetDirection - typed (RW-266)
 #include "../Math/Mat4.h"
@@ -395,10 +395,10 @@ SkyDome::SkyDome()
     m_paramTexLayer0 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER0"));
     m_paramTexLayer1 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER1"));
     m_paramTexLayer2 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER2"));
-    // [CHOSEN, not recovered] openbf2.gfx.pimped.skyDetail: the pictures of the sky also hand over their size.
-    m_paramTexLayer0 = static_cast<dx9rend::ShaderParameter*>(pimpedSizedLayerHandle(m_paramTexLayer0, m_effect, "OBF2SKYSIZE"));
-    m_paramTexLayer1 = static_cast<dx9rend::ShaderParameter*>(pimpedSizedLayerHandle(m_paramTexLayer1, m_effect, "OBF2CLOUDSIZE0"));
-    m_paramTexLayer2 = static_cast<dx9rend::ShaderParameter*>(pimpedSizedLayerHandle(m_paramTexLayer2, m_effect, "OBF2CLOUDSIZE1"));
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.skyDetail: the pictures of the sky also hand over their size.
+    m_paramTexLayer0 = static_cast<dx9rend::ShaderParameter*>(enhancedSizedLayerHandle(m_paramTexLayer0, m_effect, "OBF2SKYSIZE"));
+    m_paramTexLayer1 = static_cast<dx9rend::ShaderParameter*>(enhancedSizedLayerHandle(m_paramTexLayer1, m_effect, "OBF2CLOUDSIZE0"));
+    m_paramTexLayer2 = static_cast<dx9rend::ShaderParameter*>(enhancedSizedLayerHandle(m_paramTexLayer2, m_effect, "OBF2CLOUDSIZE1"));
     m_paramTexOffset = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXOFFSET"));
     m_paramTexOffset2 = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXOFFSET2"));
     m_paramCloudsFadeOutDist =
@@ -1029,7 +1029,7 @@ void SkyDome::onRenderPathNotification(int unused)
     fogColor.z = fog->z;
     fogColor.w = 1.0f;
     m_paramFogColor->setValue(&fogColor, 0);
-    pimpedDisc(true);                                           // [CHOSEN, not recovered] dx12-pimped
+    enhancedDisc(true);                                           // [CHOSEN, not recovered] dx12-enhanced
 
     // waterLevel remains uninitialized when no heightmap cluster exists.
     float waterLevel;
@@ -1241,20 +1241,20 @@ void SkyDome::flareHandOver()
 }
 
 // The disc stands where the flare of the level stands, so there is one sun and not two. A level without a flare has none.
-bool SkyDome::pimpedDisc(bool set)
+bool SkyDome::enhancedDisc(bool set)
 {
     if (!::bf2gfx11::active())
         return false;
     if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
     {
         // The dome is recorded on another thread (openbf2.mt.skyList). The light of the level and the effect belong to the draw thread, so this waits until the list plays.
-        struct Call { SkyDome* self; static void run(const void* p) { static_cast<const Call*>(p)->self->pimpedDisc(true); } };
+        struct Call { SkyDome* self; static void run(const void* p) { static_cast<const Call*>(p)->self->enhancedDisc(true); } };
         const Call call = { this };
         if (set) dx9rend::drawListAdd(*list, call);
         return false;
     }
     static bool s_there = false;                                // the shader holds a disc now. Draw thread
-    const bool wanted = ::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) != 0;
+    const bool wanted = ::bf2gfx11::enhanced::get().glare.load(std::memory_order_relaxed) != 0;
     if (!wanted && !(set && s_there))
         return false;
     float disc[8] = {};
@@ -1266,7 +1266,7 @@ bool SkyDome::pimpedDisc(bool set)
             frame = g_flareFrame;
         else
             fillFlareFrame(&frame);
-        there = frame.shown && pimpedSunDisc(frame.direction, disc);
+        there = frame.shown && enhancedSunDisc(frame.direction, disc);
     }
     if (set)
     {
@@ -1461,8 +1461,8 @@ void SkyDome::drawFlare(int mode)
         {
             flareParams.x = 1.0f;
         }
-        // [CHOSEN, not recovered] dx12-pimped, switch glare: the glow of the disc does the work now, a third of the flare stays for the look of a lens.
-        if (pimpedDisc(false))
+        // [CHOSEN, not recovered] dx12-enhanced, switch glare: the glow of the disc does the work now, a third of the flare stays for the look of a lens.
+        if (enhancedDisc(false))
             flareParams.x *= 0.35f;
 
         m_paramFlareParams->setValue(&flareParams, 0);

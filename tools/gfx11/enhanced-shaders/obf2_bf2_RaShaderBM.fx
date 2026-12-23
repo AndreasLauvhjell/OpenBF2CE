@@ -1,4 +1,4 @@
-// bf2ce-pimped override of retail 1.50 (bf2) RaShaderBM.fx: per-pixel gloss, bumps and reflection (2020+, SM5), many lights (2015+), strengths in OpenBF2_Strength.fxh.
+// bf2ce-enhanced override of retail 1.50 (bf2) RaShaderBM.fx: per-pixel gloss, bumps and reflection (2020+, SM5), many lights (2015+), strengths in OpenBF2_Strength.fxh.
 #include "shaders/RaCommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaDefines (OBF2_SM5)
@@ -596,7 +596,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 	outColor.a *= Transparency.a;
 #if OBF2_SM5
-	outColor.a = saturate(outColor.a);       // glass seen from inside goes over 1. A target of 8 bits stops that, a float target (openbf2.gfx.pimped.floatScene) does not
+	outColor.a = saturate(outColor.a);       // glass seen from inside goes over 1. A target of 8 bits stops that, a float target (openbf2.gfx.enhanced.floatScene) does not
 #endif
 	return outColor;
 }

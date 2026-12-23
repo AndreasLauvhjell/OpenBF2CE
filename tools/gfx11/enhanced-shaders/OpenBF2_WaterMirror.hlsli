@@ -1,9 +1,9 @@
-// OpenBF2: calm water mirrors what stands on its banks (openbf2.gfx.pimped.waterMirror, off by default). Own code from the usual "screen space reflection" method.
+// OpenBF2: calm water mirrors what stands on its banks (openbf2.gfx.enhanced.waterMirror, off by default). Own code from the usual "screen space reflection" method.
 // Include after OpenBF2_Tier.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // The mirrored ray of a water pixel is followed through the picture that openbf2_watersource.fx made just before the water. Where it meets something, the water shows that
 // colour; everywhere else it shows the sky map of the original game. So the water can only mirror what is in the picture already: nobody sees round a corner with it.
-// Only the mirrored COLOUR changes. How much the water mirrors (openbf2.gfx.pimped.waterFresnel) stays.
+// Only the mirrored COLOUR changes. How much the water mirrors (openbf2.gfx.enhanced.waterFresnel) stays.
 //
 //   OBF2WaterSource      texture: rgb = the scene without water, a = distance along the view in metres
 //   OBF2WaterMirror[4]   0..2: rows x, y, w of the view-projection, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the texture, w = 1: colour by depth (OpenBF2_WaterDepth.hlsli)

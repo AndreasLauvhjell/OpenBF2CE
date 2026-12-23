@@ -105,7 +105,7 @@ struct StateMirrorBlock
 struct SamplerBlock : StateMirrorBlock<16> { unsigned int stage; };
 struct TtfBlock     : StateMirrorBlock<1>  { unsigned int stage; };
 
-// [CHOSEN, not recovered] dx12-pimped: retail mirrors the sampler states of 8 stages (its shaders use no more) and writes past the array for stage 8 and up. The
+// [CHOSEN, not recovered] dx12-enhanced: retail mirrors the sampler states of 8 stages (its shaders use no more) and writes past the array for stage 8 and up. The
 // shaders of the 2026 tier use up to 16. x86 keeps the retail layout; a stage without a mirror goes straight to the device there (smSetSamplerState).
 #if defined(_M_IX86)
 enum : unsigned int { kSamplerStages = 8, kTtfStages = 8 };
@@ -318,7 +318,7 @@ void RD9_THUNK texIssue(void* RD9_THUNK_EDX, unsigned int stage, StateValue valu
     rendererDevice()->SetTexture(stage, reinterpret_cast<IDirect3DBaseTexture9*>(value));
 }
 
-// [CHOSEN, not recovered] dx12-pimped: see stateManagerSetDetailBias. The mirror keeps the value that the shader asked for; only the device gets the sum.
+// [CHOSEN, not recovered] dx12-enhanced: see stateManagerSetDetailBias. The mirror keeps the value that the shader asked for; only the device gets the sum.
 float g_detailBias = 0.0f;
 
 DWORD withDetailBias(DWORD bits)
@@ -1456,7 +1456,7 @@ void stateManagerSetSamplerState(unsigned int stage, unsigned int type, unsigned
     smSetSamplerState(sm(), stage, type, value);
 }
 
-// [CHOSEN, not recovered] dx12-pimped (openbf2.gfx.pimped.temporalScale). Draw thread, not while a draw list is recorded. All stages get their present value again.
+// [CHOSEN, not recovered] dx12-enhanced (openbf2.gfx.enhanced.temporalScale). Draw thread, not while a draw list is recorded. All stages get their present value again.
 void stateManagerSetDetailBias(float bias)
 {
     if (bias == g_detailBias || !g_stateManager)

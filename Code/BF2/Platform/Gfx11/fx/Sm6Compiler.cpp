@@ -5,7 +5,7 @@
 #define NOMINMAX
 #endif
 #include "Sm6Compiler.h"
-#include "../PimpedSwitches.h"
+#include "../EnhancedSwitches.h"
 #include <windows.h>
 #include <dxcapi.h>
 #include <wrl/client.h>
@@ -56,7 +56,7 @@ std::wstring widen(const std::string& s) { return std::wstring(s.begin(), s.end(
 
 bool sm6Available()
 {
-    if (!pimped::get().sm6.load(std::memory_order_relaxed)) return false;
+    if (!enhanced::get().sm6.load(std::memory_order_relaxed)) return false;
     return dxc().ok;
 }
 

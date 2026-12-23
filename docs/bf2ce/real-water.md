@@ -50,7 +50,7 @@ waves and flow run on both sides from the shared tick. Retail clients cannot joi
 | `openbf2.water.windGustFactor`, `openbf2.water.shaderWaveData` | C | - | - | Written by the game. Do not set by hand. |
 
 Moving waves in the picture need both `openbf2.water.waves 1` and `openbf2.water.shader 1`.
-If the console row `openbf2.gfx.pimped.water` exists (branch `ce/feature/dx12-pimped`) and is 1, its water file is used
+If the console row `openbf2.gfx.enhanced.water` exists (branch `ce/feature/dx12-enhanced`) and is 1, its water file is used
 first for the vanilla base and our foam is skipped; the expansion-pack base ignores it.
 
 ## Settings files

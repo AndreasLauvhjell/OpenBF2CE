@@ -1,7 +1,7 @@
-// OpenBF2: smoke, dust and fire end softly where they meet the ground, a wall or a vehicle (openbf2.gfx.pimped.softParticles, tier 2020 and up).
+// OpenBF2: smoke, dust and fire end softly where they meet the ground, a wall or a vehicle (openbf2.gfx.enhanced.softParticles, tier 2020 and up).
 // Own code after the common "soft particles" method. Include only inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
-// Needs the readable scene depth (RendDX9/PimpedDepthEffects.cpp) and the read-only depth pass of the DX layer (commit 0ca22a110): the particles test against the
+// Needs the readable scene depth (RendDX9/EnhancedDepthEffects.cpp) and the read-only depth pass of the DX layer (commit 0ca22a110): the particles test against the
 // same depth buffer that is read here. Without that pass the layer gives a zero texture; then raw = 0, which is in front of everything: the check below gives 1.
 //
 // Hiding in smoke: the change from full to nothing lies with its MIDDLE at the surface, half of it before and half of it behind. So a picture shortly before a

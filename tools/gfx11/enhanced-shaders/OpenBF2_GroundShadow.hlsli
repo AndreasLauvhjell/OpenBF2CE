@@ -1,5 +1,5 @@
-// OpenBF2: sharp sun shadows of houses and trees on the ground, ray traced beforehand (switch openbf2.gfx.pimped.groundShadows, both versions of 2026). Own code. Include after OpenBF2_Tier.fxh,
-// inside `#if OBF2_SHARP_SUN`. Set by the renderer (pimpedGroundShadow in Geom/PimpedRealLight.cpp). A level without a file has OBF2GroundShadow[1].z = 0.
+// OpenBF2: sharp sun shadows of houses and trees on the ground, ray traced beforehand (switch openbf2.gfx.enhanced.groundShadows, both versions of 2026). Own code. Include after OpenBF2_Tier.fxh,
+// inside `#if OBF2_SHARP_SUN`. Set by the renderer (enhancedGroundShadow in Geom/EnhancedRealLight.cpp). A level without a file has OBF2GroundShadow[1].z = 0.
 //
 //   OBF2GroundShadowMap   alpha = share of the sun that reaches the ground, mean over the texel (0.5 m or less), with smaller versions for the distance
 //   OBF2GroundShadow      [0] = lowest x, lowest z, 1 / width and 1 / depth of the map in metres    [1] = texels in x and in z, 1 when there is a map

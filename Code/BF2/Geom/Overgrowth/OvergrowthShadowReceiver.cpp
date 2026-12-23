@@ -1,10 +1,10 @@
-// [CHOSEN, not recovered] See OvergrowthShadowReceiver.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-pimped.md.
+// [CHOSEN, not recovered] See OvergrowthShadowReceiver.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "OvergrowthShadowReceiver.h"
 #include "../XpLightManager.h"
 #include "../../RendDX9/Ra/RaShader.h"
 #include "../../RendDX9/RendDX9Base.h"
-#include "../../Platform/Gfx11/PimpedSwitches.h"
+#include "../../Platform/Gfx11/EnhancedSwitches.h"
 #include "../../../RendDX9Abi/Frontier.h"
 #include <cstring>
 #include <string>
@@ -18,7 +18,7 @@ extern LightManager* g_LightManager;
 
 bool overgrowthApplyShadow(dx9rend::Ra::RaObjectParameters& op, const Mat4& world, bool trunk, dx9rend::Ra::RaShader*& shader)
 {
-    if (!::bf2gfx11::pimped::get().shadowOvergrowth.load(std::memory_order_relaxed) || !g_LightManager)
+    if (!::bf2gfx11::enhanced::get().shadowOvergrowth.load(std::memory_order_relaxed) || !g_LightManager)
         return false;
     if (!g_LightManager->getDynamicShadowsEnabled())            // the same gate as retail's terrain draw (FUN_100dbad0, vslot +0xF0)
         return false;

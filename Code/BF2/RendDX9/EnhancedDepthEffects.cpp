@@ -1,0 +1,1350 @@
+// [CHOSEN, not recovered] See EnhancedDepthEffects.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "../../RendDX9Abi/Frontier.h"                 // logf
+#include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "EnhancedDepthEffects.h"
+#include "EnhancedTiming.h"
+#include "PostProductionFrameWork.h"
+#include "RendDX9Base.h"
+#include "ShaderParameter.h"
+#include "Texture.h"
+#include "../Geom/XpLightManager.h"
+#include "../Geom/EnhancedRealLight.h"
+#include "../Geom/EnhancedShaderRedirect.h"          // enhancedTierRealism
+#include "../Geom/EnhancedTextures.h"                // enhancedTexturesAirPattern
+#include "../Game/Objects/Visual/LightSource.h"
+#include "../GeomMisc/FSQuadDrawer.h"
+#include "../Platform/Gfx11/EnhancedJitter.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../RendMisc/IRenderView.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <string>
+
+namespace dice { namespace hfe {
+
+namespace geom {
+extern LightManager* g_LightManager;                                                                // ModuleGeom.cpp
+void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture);      // XpLightManager.cpp
+}
+
+namespace dx9rend {
+
+extern void* g_shaderManager;                  // ShaderManager.cpp
+extern void* g_raShaderConstants;              // RenderQueues.cpp
+
+namespace {
+
+EngineTexture*     g_texture = 0;              // the readable depth buffer (INTZ), 0 = not in use
+IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while the renderer uses g_texture
+IDirect3DSurface9* g_ourDepth = 0;             // the reference of g_texture, kept while the renderer uses its own one again (temporalScale: after the world)
+EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
+EngineTexture*     g_noGrass = 0;              // contact shadow and bounce light: the depth of the world before the grass was drawn (R32F)
+bool               g_noGrassNow = false;       // ... it belongs to the world that is drawn now
+bool               g_noGrassUsable = false;    // ... our shader files can fill it
+EngineTexture*     g_fog[3] = { 0, 0, 0 };     // volumetric fog, half size: distance of the background, light of the fog, the same smoothed
+EngineTexture*     g_bounce[4] = { 0, 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size), smoothed light (half size)
+// What calm water, windows and roads mirror, half size: colour, distance along the view. Two pictures that change places: water is drawn after the world, so it reads the one of this frame. A window is a
+// part of the world, so it reads the one of the frame before, with the camera of that frame.
+struct MirrorPicture
+{
+    EngineTexture* texture = 0;
+    float          rows[12];                   // rows x, y, w of the view-projection it was drawn with, for column vectors
+    unsigned int   stage = 0;                  // the draw stage that filled it (g_stage), 0 = never
+};
+MirrorPicture      g_mirror[2];
+unsigned int       g_mirrorNow = 0;            // the one of this frame
+EngineTexture*     g_hand = 0;                 // distances of the first person weapon, for the next frame
+unsigned int       g_handStage = 0;            // ... the draw stage that filled it (g_stage), 0 = never
+float              g_handView[2] = { 1.0f, 1.0f };     // ... tangent of half its field of view
+std::atomic<unsigned int> g_stage{ 1 };        // counts the draw stages
+std::atomic<unsigned int> g_ownViewStage{ 0 }; // the last one in which a mesh had a field of view of its own
+EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
+EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
+EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
+unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
+
+bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
+
+// A world that is drawn smaller than the screen (openbf2.gfx.enhanced.temporalScale). The renderer gets a smaller scene target, a smaller depth buffer and a smaller texture for the light of
+// the ground (its "hemi scratch"). The device sets the viewport to the size of the target that is selected, so the world fits without another change. enhancedDrawTemporal makes the
+// full-size picture; the passes after it, the nametags and the HUD never see the smaller one.
+struct WorldSize
+{
+    enum Step { Off, Starting, On, Stopping };
+    Step           step = Off;
+    unsigned int   wait = 0;                   // frames left in Starting and Stopping: draws that were recorded before the change still use the other textures
+    unsigned int   width = 0, height = 0;
+    unsigned int   failedWidth = 0;            // no targets for a screen of this width
+    float          stretch = 1.0f;             // width of the screen / width of the world picture
+    EngineTexture* scene = 0;
+    EngineTexture* ground = 0;                 // ours, in the renderer from Starting until Stopping
+    EngineTexture* ownGround = 0;              // the renderer's own one, kept meanwhile
+    bool           prepared = false;           // postProductionPrepare selected `scene` for the next draw stage
+    bool           now = false;                // between that and the full-size picture
+};
+WorldSize g_world;
+constexpr unsigned int kSizeWait = 6;          // more frames than the renderer has under way
+
+// The scene target before openbf2.gfx.enhanced.floatScene changed, kept until no frame under way can use it.
+EngineTexture*     g_oldScene = 0;
+unsigned int       g_oldSceneWait = 0;
+unsigned int       g_failedSceneFormat = 0;    // there was no memory for a target of this format
+
+void worldGiveGroundBack()
+{
+    if (!g_world.ownGround)
+        return;
+    rendererSetHemiScratchTexture(g_world.ownGround);
+    g_world.ownGround = 0;
+}
+
+void releaseWorldTargets()
+{
+    worldGiveGroundBack();
+    if (g_world.scene)
+        textureReleaseRef(g_world.scene);
+    if (g_world.ground)
+        textureReleaseRef(g_world.ground);
+    g_world.step = WorldSize::Off;
+    g_world.now = g_world.prepared = false;
+}
+
+// Gives the renderer its own reference back. Between frames (`betweenFrames`) it is selected through the state manager. On a render path change or a lost device
+// it goes straight to the device: the renderer asks the device for its depth buffer next, and at shutdown the state manager may be gone already.
+void handBack(bool betweenFrames)
+{
+    if (!g_texture)
+        return;
+    if (g_ourDepth)                            // the renderer has its own one already
+    {
+        g_ourDepth->Release();
+        g_ourDepth = 0;
+        textureReleaseRef(g_texture);
+        return;
+    }
+    IDirect3DSurface9* const ours = rendererExchangeDepthStencilSurface(g_ownDepth);
+    if (betweenFrames)
+        stateManagerSetDepthStencilSurface(g_ownDepth);
+    else if (IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice()))
+        device->SetDepthStencilSurface(g_ownDepth);
+    if (ours)
+        ours->Release();
+    g_ownDepth = 0;
+    textureReleaseRef(g_texture);              // nulls the slot
+}
+
+// The renderer changes between our depth buffer and its own one while both stay alive.
+void selectOwnDepth()
+{
+    if (!g_texture || g_ourDepth)
+        return;
+    g_ourDepth = rendererExchangeDepthStencilSurface(g_ownDepth);
+    g_ownDepth = 0;
+    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+}
+void selectOurDepth()
+{
+    if (!g_texture || !g_ourDepth)
+        return;
+    g_ownDepth = rendererExchangeDepthStencilSurface(g_ourDepth);
+    g_ourDepth = 0;
+    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+}
+
+EngineTexture* createTarget(unsigned int width, unsigned int height, unsigned int format, unsigned int usage)
+{
+    const int oldManaged = textureManagerSwapManaged(0);
+    EngineTexture* const texture = static_cast<EngineTexture*>(textureManagerCreateEmpty(width, height, format, 1, usage, 0));
+    textureManagerSwapManaged(oldManaged);
+    return texture;
+}
+
+// An effect of the tier zip, looked up once. 0 when the tier does not ship it.
+struct OptionalEffect
+{
+    Effect* effect = 0;
+    bool    tried = false;
+    Effect* get(const char* file, const char* name)
+    {
+        if (!tried)
+        {
+            tried = true;
+            if (effectSourceExists(file))      // a missing file would open the retail "not found" retry dialog
+                effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, name));
+        }
+        return effect;
+    }
+};
+
+OptionalEffect g_contactFile, g_bounceFile;
+
+void setValue(Effect* effect, const char* semantic, const void* data)
+{
+    effectGetShaderParameterBorrowedTyped(effect, std::string(semantic))->setValue(data, 0);
+}
+
+void drawPass(Effect* effect, const char* technique)
+{
+    effectSetTechniqueByName(effect, std::string(technique));
+    effectBegin(effect);
+    effectBeginPass(effect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(effect);
+}
+
+// The view values that both effects need. False for a view without perspective.
+struct ViewValues
+{
+    unsigned int width, height;                // of the picture that the world is drawn into
+    float        params[4];                    // 1/width, 1/height, tan(half fov x), tan(half fov y)
+    float        m22, m32;                     // view z = m32 / (depth - m22)
+};
+bool readView(ViewValues& out)
+{
+    IRenderView* const view = rendererGetRenderView();
+    const float* const viewport = view->getViewport();
+    const float* const p = view->getProjectionMatrixPtr()->m;
+    out.width = g_texture->width;
+    out.height = g_texture->height;
+    const EngineTexture* const whole = g_world.now ? rendererPostFullSceneTexture() : g_texture;           // the view has the size of the screen, also for a smaller world
+    if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
+        return false;                          // the passes compare the scene with the depth pixel by pixel
+    if (!(p[0] > 0.0f) || !(p[5] > 0.0f) || !(p[11] > 0.5f))
+        return false;
+    out.params[0] = 1.0f / static_cast<float>(out.width);
+    out.params[1] = 1.0f / static_cast<float>(out.height);
+    out.params[2] = 1.0f / p[0];
+    out.params[3] = 1.0f / p[5];
+    out.m22 = p[10];
+    out.m32 = p[14];
+    return true;
+}
+
+// The world axes of the camera, the sun and the fog, as openbf2_sunhaze.fx and openbf2_fogvolume.fx read them. False when the level has no sun (menu).
+struct FogValues
+{
+    float right[4], up[4], forward[4], sun[4], range[4], color[4];
+};
+bool readFog(const ViewValues& view, FogValues& out)
+{
+    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu: getSunDirection would read a null pointer
+    if (!sky)
+        return false;
+    const Vec3 d = sky->getDirection();                                       // from the sun to the scene, world space
+    const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;    // camera to world: rows right, up, forward, position
+    // The ray of a pixel in world space is x * right + y * up + forward, x and y from -1 to 1. w carries the values that are left.
+    for (int i = 0; i < 3; ++i)
+    {
+        out.right[i] = c[i] * view.params[2];
+        out.up[i] = c[4 + i] * view.params[3];
+        out.forward[i] = c[8 + i];
+    }
+    out.right[3] = view.m22;
+    out.up[3] = view.m32;
+    out.forward[3] = 0.0f;
+    out.sun[0] = -d.x; out.sun[1] = -d.y; out.sun[2] = -d.z; out.sun[3] = 0.0f;
+    raShaderConstantsGetFog(out.range, out.color);
+    return true;
+}
+void setFog(Effect* effect, const FogValues& fog)
+{
+    setValue(effect, "HAZERIGHT", fog.right);
+    setValue(effect, "HAZEUP", fog.up);
+    setValue(effect, "HAZEFORWARD", fog.forward);
+    setValue(effect, "HAZESUN", fog.sun);
+    setValue(effect, "HAZEFOG", fog.range);
+    setValue(effect, "HAZEFOGCOLOR", fog.color);
+}
+
+void releaseFogTargets()
+{
+    for (EngineTexture*& target : g_fog)
+        if (target)
+            textureReleaseRef(target);
+}
+
+void releaseBounceTargets()
+{
+    for (EngineTexture*& target : g_bounce)
+        if (target)
+            textureReleaseRef(target);
+}
+
+// Temporal anti-aliasing: what the next frame must know about this one.
+struct TemporalState
+{
+    unsigned long long stage = 0;              // counts all draw stages, also those of camera screens and other small pictures
+    unsigned long long frame = 0;              // counts the main pictures that are drawn with a shift
+    unsigned long long last = 0;               // the frame that filled g_temporal[newest]
+    unsigned long long lastStage = 0;          // ... and its stage
+    unsigned int       newest = 0;
+    bool               shifted = false;        // the world of this frame is drawn with `shift`
+    bool               kept = false;           // g_worldDepth holds the depth of this frame
+    bool               drawn = false;          // this frame went through the last draw
+    unsigned int       failedWidth = 0;        // no targets for a picture of this width: then no shift, or the picture shakes
+    float              shift[2] = { 0.0f, 0.0f };
+    float              axes[16] = {};          // the camera of `last`: rows right, up, forward, position
+    float              tangent[2] = { 1.0f, 1.0f };
+};
+TemporalState g_temporalState;
+
+void releaseTemporalTargets()
+{
+    for (EngineTexture*& target : g_temporal)
+        if (target)
+            textureReleaseRef(target);
+    if (g_movement)
+        textureReleaseRef(g_movement);
+    if (g_worldDepth)
+        textureReleaseRef(g_worldDepth);
+    g_temporalState.last = 0;
+    g_temporalState.failedWidth = 0;
+}
+
+Effect* temporalEffect()
+{
+    static OptionalEffect file;
+    return file.get("shaders/openbf2_taa.fx", "shaders/openbf2_taa");
+}
+
+// The two numbers belong to the DX11/DX12 layer. A real Direct3D 9 device never sees them: the readable depth, which Begin asks for, exists only in the layer.
+void setJitter(float x, float y)
+{
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice());
+    if (!device)
+        return;
+    device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(::bf2gfx11::enhanced::kJitterSizeState), ::bf2gfx11::enhanced::packHalves(g_texture ? g_texture->width : 0u, g_texture ? g_texture->height : 0u));
+    device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(::bf2gfx11::enhanced::kJitterState), ::bf2gfx11::enhanced::packJitter(x, y));
+}
+
+float halton(unsigned int index, unsigned int base)
+{
+    float result = 0.0f, part = 1.0f;
+    for (; index; index /= base)
+    {
+        part /= static_cast<float>(base);
+        result += part * static_cast<float>(index % base);
+    }
+    return result;
+}
+
+// Where a pass reads between the places of its fixed pattern (0..1, two numbers), and 1 when temporal anti-aliasing puts this frame together with the ones before it.
+// The numbers of a run of frames lie evenly (R2 sequence, Roberts 2018), so together they see more places than one frame can. Alone, a frame stays in the middle: nothing flickers.
+void framePattern(float values[4])
+{
+    const bool together = g_temporalState.shifted;
+    const double step = static_cast<double>(g_temporalState.frame % 1024u);
+    values[0] = together ? static_cast<float>(std::fmod(0.5 + step * 0.7548776662466927, 1.0)) : 0.5f;
+    values[1] = together ? static_cast<float>(std::fmod(0.5 + step * 0.5698402909980532, 1.0)) : 0.5f;
+    values[2] = together ? 1.0f : 0.0f;
+    values[3] = 0.0f;
+}
+
+// "2026 realistic" with the real light of sun and sky: the shader needs their values.
+bool bounceWanted(float (&light)[geom::kRealSurfaceFloats])
+{
+    return g_texture && switchedOn(::bf2gfx11::enhanced::get().bounceLight) && geom::enhancedTierRealism() != 0 && geom::enhancedRealSurfaces(light);
+}
+
+// The scene copy falls back to a quarter-size target when its texture cannot be made. That is good enough for a haze, but here it would blur the picture.
+bool isFullSize(const EngineTexture* scene, const ViewValues& view)
+{
+    return scene && scene->width == view.width && scene->height == view.height;
+}
+
+// For the next frame: enhancedKeepDepthBeforeGrass must not make a texture or load a file, because draw lists are recorded on other threads at that time.
+void prepareNoGrass(Effect* effect, const ViewValues& view)
+{
+    static unsigned int failedWidth = 0;
+    g_noGrassUsable = ::bf2gfx11::enhanced::get().grassShade.load(std::memory_order_relaxed) < 2 && effectHasTechnique(effect, "OpenBF2KeepDepth");      // false: the zip is older than the program
+    if (g_noGrass && (!g_noGrassUsable || g_noGrass->width != view.width || g_noGrass->height != view.height))
+    {
+        g_noGrassNow = false;
+        textureReleaseRef(g_noGrass);
+    }
+    if (g_noGrass || !g_noGrassUsable || failedWidth == view.width)
+        return;
+    g_noGrass = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+    failedWidth = g_noGrass ? 0u : view.width;
+    ::renddx9abi::logf("[enhanced depth] depth without grass %ux%u %s", view.width, view.height, g_noGrass ? "created" : "FAILED, the grass darkens the ground");
+}
+EngineTexture* depthWithoutGrass() { return g_noGrassNow && g_noGrass ? g_noGrass : g_texture; }
+void releaseHand()
+{
+    g_handStage = 0;
+    textureReleaseRef(g_hand);
+}
+void releaseMirror()
+{
+    for (MirrorPicture& picture : g_mirror)
+    {
+        picture.stage = 0;
+        textureReleaseRef(picture.texture);
+    }
+}
+// What lies under the water: for the mirror (openbf2.gfx.enhanced.waterMirror) and for the colour by depth (openbf2.gfx.enhanced.waterDepthColor).
+bool waterPictureWanted()
+{
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    return switchedOn(on.waterMirror) || (switchedOn(on.water) && switchedOn(on.waterDepthColor));
+}
+bool streetWanted()                            // the mirror picture replaces a part of the sky that shows in things, so it needs that
+{
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    return on.streetMirror.load(std::memory_order_relaxed) > 0.0f && on.skyShine.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.realLight) && geom::enhancedTierRealism() != 0;
+}
+bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
+// Each side of a pixel of that texture, in pixels of the depth buffer.
+unsigned int handStep(unsigned int height) { return height > 1200u ? 2u : 1u; }
+void releaseNoGrass()
+{
+    g_noGrassNow = false;
+    textureReleaseRef(g_noGrass);
+}
+
+// Around our passes. The depth buffer must be away while its texture is read (the layer gives zero otherwise), and the scene goes on afterwards with the target,
+// the depth buffer and the viewport that it had.
+struct SceneBracket
+{
+    IDirect3DDevice9*  device;
+    IDirect3DSurface9* target;
+    D3DVIEWPORT9       viewport;
+
+    SceneBracket() : device(static_cast<IDirect3DDevice9*>(renderDevice())), target(stateManagerGetRenderTarget(0))
+    {
+        flushRenderTargetsSeam();
+        device->GetViewport(&viewport);
+        if (target)
+            target->AddRef();
+        stateManagerPush();
+    }
+    ~SceneBracket()
+    {
+        stateManagerPop();
+        stateManagerSetRenderTarget(0, target);
+        stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+        flushRenderTargetsSeam();              // selecting a target sets the viewport to its full size
+        device->SetViewport(&viewport);
+        if (target)
+            target->Release();
+    }
+    SceneBracket(const SceneBracket&) = delete;
+    SceneBracket& operator=(const SceneBracket&) = delete;
+};
+
+} // anonymous namespace
+
+namespace {
+// Makes the scene target anew when it has not the format that floatScene asks for now. The renderer makes it at start-up, before the settings file of the mod is read.
+void matchSceneFormat()
+{
+    if (g_oldScene && --g_oldSceneWait == 0)
+        textureReleaseRef(g_oldScene);         // nulls the slot
+    const EngineTexture* const scene = rendererPostFullSceneTexture();
+    const unsigned int wanted = enhancedSceneFormat();
+    if (!scene || scene->format == wanted || g_oldScene || g_failedSceneFormat == wanted)
+        return;
+    EngineTexture* const other = createTarget(scene->width, scene->height, wanted, D3DUSAGE_RENDERTARGET);
+    ::renddx9abi::logf("[enhanced post] the scene target %ux%u with %s %s", scene->width, scene->height, wanted == D3DFMT_A16B16G16R16F ? "half floats" : "8 bits", other ? "created" : "FAILED");
+    g_failedSceneFormat = other && other->format == wanted ? 0u : wanted;      // not again in each frame
+    if (!other)
+        return;
+    g_oldScene = rendererPostReplaceFullSceneTexture(other);
+    g_oldSceneWait = kSizeWait;
+}
+}
+
+EngineTexture* enhancedSmallScene()
+{
+    return g_world.now ? g_world.scene : 0;
+}
+
+void enhancedSmallSceneBegin(bool mainPicture)
+{
+    WorldSize& world = g_world;
+    world.now = world.prepared = false;
+    if (!mainPicture || !::bf2gfx11::active())
+        return;
+    matchSceneFormat();
+    const EngineTexture* const whole = rendererPostFullSceneTexture();
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
+        return;                                // a capture or the fixed 512 x 512 targets of an old card: drawn as always
+    const float scale = (std::max)(::bf2gfx11::enhanced::get().temporalScale.load(std::memory_order_relaxed), 0.5f);
+    unsigned int width = 0, height = 0;
+    if (scale < 0.999f && switchedOn(::bf2gfx11::enhanced::get().temporalAA) && !rendererPostMultisampleActive() && g_raShaderConstants
+        && world.failedWidth != whole->width && temporalEffect())
+    {
+        width = static_cast<unsigned int>(static_cast<float>(whole->width) * scale + 0.5f) & ~1u;       // even, because some passes work in half size
+        height = static_cast<unsigned int>(static_cast<float>(whole->height) * scale + 0.5f) & ~1u;
+    }
+    switch (world.step)
+    {
+    case WorldSize::Off:
+        if (!width)
+            break;
+        world.scene = createTarget(width, height, whole->format, D3DUSAGE_RENDERTARGET);
+        world.ground = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        ::renddx9abi::logf("[enhanced depth] world picture %ux%u for a screen of %ux%u %s", width, height, whole->width, whole->height,
+                           world.scene && world.ground ? "created" : "FAILED, the world keeps full size");
+        if (!world.scene || !world.ground)
+        {
+            releaseWorldTargets();
+            world.failedWidth = whole->width;
+            break;
+        }
+        world.width = width;
+        world.height = height;
+        world.stretch = static_cast<float>(whole->width) / static_cast<float>(width);
+        world.ownGround = rendererGetHemiScratchTexture();
+        rendererSetHemiScratchTexture(world.ground);
+        world.step = WorldSize::Starting;
+        world.wait = kSizeWait;
+        break;
+    case WorldSize::Starting:
+    case WorldSize::On:
+        if (width != world.width || height != world.height || world.scene->format != whole->format)
+        {
+            worldGiveGroundBack();
+            world.step = WorldSize::Stopping;
+            world.wait = kSizeWait;
+        }
+        else if (world.step == WorldSize::Starting && --world.wait == 0)
+            world.step = WorldSize::On;
+        break;
+    case WorldSize::Stopping:
+        if (--world.wait == 0)
+            releaseWorldTargets();
+        break;
+    }
+    world.now = world.prepared = world.step == WorldSize::On && g_temporalState.failedWidth != world.width;
+}
+
+void enhancedSceneDepthBeginFrame()
+{
+    g_world.now = g_world.prepared;            // a draw stage without postProductionPrepare is drawn as always
+    g_world.prepared = false;
+    if (::bf2gfx11::active())
+        stateManagerSetDetailBias(g_world.now ? -std::log2(g_world.stretch) : 0.0f);
+    bool want = false;
+    g_stage.fetch_add(1u, std::memory_order_relaxed);
+    if (::bf2gfx11::active())
+    {
+        const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
+        ++g_temporalState.stage;
+        if (!switchedOn(on.temporalAA))
+            releaseTemporalTargets();
+        if (!waterPictureWanted() && !streetWanted())
+            releaseMirror();
+        if (streetWanted() && g_mirror[g_mirrorNow].stage)
+        {
+            g_mirrorNow ^= 1u;                 // the picture of the last frame is the old one now, and the other one will be filled
+            g_mirror[g_mirrorNow].stage = 0;
+        }
+        if (!handWanted())
+            releaseHand();
+        if (!switchedOn(on.bounceLight))
+            releaseBounceTargets();
+        if (!switchedOn(on.bounceLight) && !switchedOn(on.ssao))
+            releaseNoGrass();
+        g_noGrassNow = false;
+    }
+    if (!want)
+    {
+        handBack(true);
+        textureReleaseRef(g_occlusion);
+        releaseHand();
+        releaseNoGrass();
+        releaseFogTargets();
+        releaseBounceTargets();
+        releaseTemporalTargets();
+        releaseMirror();
+        g_failedWidth = g_failedHeight = 0;
+        return;
+    }
+    IDirect3DSurface9* const own = g_ownDepth ? g_ownDepth : rendererDepthStencilSurface();
+    D3DSURFACE_DESC desc;
+    if (!own || FAILED(own->GetDesc(&desc)))
+        return;
+    // A window that does not fit on the screen gets a smaller depth buffer (3840x2141 on a 3840x2160 screen), but the scene keeps the size of the setting. The passes need one size for both,
+    // so ours has the size of the scene. With equal sizes nothing changes.
+    if (const EngineTexture* const whole = rendererPostFullSceneTexture())
+    {
+        desc.Width = (std::max)(static_cast<unsigned int>(desc.Width), whole->width);
+        desc.Height = (std::max)(static_cast<unsigned int>(desc.Height), whole->height);
+    }
+    if (rendererPostMultisampleActive() || desc.MultiSampleType != D3DMULTISAMPLE_NONE)
+    {
+        static bool told = false;
+        if (!told)
+            ::renddx9abi::logf("[enhanced depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light, temporal anti-aliasing, the shadows of the weapon on itself and the water mirror are not drawn");
+        told = true;
+        handBack(true);
+        return;
+    }
+    if (g_world.now)
+    {
+        desc.Width = g_world.width;
+        desc.Height = g_world.height;
+    }
+    else if (g_world.step == WorldSize::On && g_texture && g_texture->width == g_world.width)
+    {
+        // A camera screen between two pictures of the world: our depth buffer is large enough and stays, else it would be made again in each frame.
+        const float* const viewport = rendererGetRenderView()->getViewport();
+        if (static_cast<unsigned int>(viewport[2]) <= g_texture->width && static_cast<unsigned int>(viewport[3]) <= g_texture->height)
+        {
+            selectOurDepth();
+            return;
+        }
+    }
+    const unsigned int step = handStep(desc.Height);
+    if (g_hand && (g_hand->width != (desc.Width + step - 1u) / step || g_hand->height != (desc.Height + step - 1u) / step))
+        releaseHand();
+    for (const MirrorPicture& picture : g_mirror)
+        if (picture.texture && (picture.texture->width != (desc.Width + 1u) / 2u || picture.texture->height != (desc.Height + 1u) / 2u))
+        {
+            releaseMirror();
+            break;
+        }
+    if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
+    {
+        selectOurDepth();
+        return;
+    }
+    handBack(true);
+    if (desc.Width == g_failedWidth && desc.Height == g_failedHeight)
+        return;
+    EngineTexture* texture = createTarget(desc.Width, desc.Height, MAKEFOURCC('I', 'N', 'T', 'Z'), D3DUSAGE_DEPTHSTENCIL);
+    IDirect3DSurface9* const surface = texture ? textureGetLevelSurface(texture, 0, 0x7FFFFFFFu) : 0;
+    ::renddx9abi::logf("[enhanced depth] readable scene depth %ux%u %s", desc.Width, desc.Height, surface ? "created" : "FAILED, the effects are not drawn");
+    if (!surface)
+    {
+        if (texture)
+            textureReleaseRef(texture);
+        g_failedWidth = desc.Width;
+        g_failedHeight = desc.Height;
+        return;
+    }
+    g_texture = texture;
+    g_ownDepth = rendererExchangeDepthStencilSurface(surface);     // the reference of `surface` goes to the renderer
+    stateManagerSetDepthStencilSurface(surface);
+}
+
+void enhancedSceneDepthRelease()
+{
+    releaseWorldTargets();                     // first: the renderer frees its textures next and must have its own ones
+    g_world.failedWidth = 0;
+    if (g_oldScene)
+        textureReleaseRef(g_oldScene);
+    g_failedSceneFormat = 0;
+    handBack(false);
+    textureReleaseRef(g_occlusion);
+    releaseHand();
+    releaseNoGrass();
+    releaseFogTargets();
+    releaseBounceTargets();
+    releaseTemporalTargets();
+    releaseMirror();
+    g_failedWidth = g_failedHeight = 0;
+}
+
+bool enhancedSceneDepthReady()
+{
+    return g_texture != 0;
+}
+
+bool enhancedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::enhanced::get().volumetricFog) && geom::enhancedTierRealism() != 0; }
+bool enhancedGlareDrawsView()
+{
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    const EngineTexture* const scene = rendererPostFullSceneTexture();
+    IRenderView* const view = rendererGetRenderView();
+    if (!switchedOn(on.glare) || !(on.glareStrength.load(std::memory_order_relaxed) > 0.0f) || geom::enhancedTierRealism() == 0 || !scene || scene->format != D3DFMT_A16B16G16R16F || !view)
+        return false;
+    const float* const viewport = view->getViewport();
+    return static_cast<unsigned int>(viewport[2]) == scene->width && static_cast<unsigned int>(viewport[3]) == scene->height;
+}
+
+bool enhancedFogDrawsView()
+{
+    ViewValues view;
+    return enhancedFogOwnsGlow() && rendererGetRenderView() && readView(view);
+}
+bool enhancedContactOwnsCorners()
+{
+    float light[geom::kRealSurfaceFloats];
+    return g_texture && geom::enhancedTierRealism() != 0 && (switchedOn(::bf2gfx11::enhanced::get().ssao) || bounceWanted(light));
+}
+
+IDirect3DBaseTexture9* enhancedSceneDepthSource(float params[4])
+{
+    ViewValues view;
+    if (!g_texture || !readView(view))
+        return 0;
+    params[0] = view.m22;
+    params[1] = view.m32;
+    params[2] = static_cast<float>(view.width);
+    params[3] = static_cast<float>(view.height);
+    return g_texture->baseTexture;
+}
+
+void enhancedKeepDepthBeforeGrass(bool grassFollows)
+{
+    g_noGrassNow = false;
+    float light[geom::kRealSurfaceFloats];
+    if (!grassFollows || !g_noGrass || !g_noGrassUsable)
+        return;
+    const bool bounce = bounceWanted(light);
+    if (!bounce && !switchedOn(::bf2gfx11::enhanced::get().ssao))
+        return;
+    Effect* const effect = bounce && g_bounceFile.effect ? g_bounceFile.effect : g_contactFile.effect;
+    ViewValues view;
+    if (!effect || !readView(view) || g_noGrass->width != view.width || g_noGrass->height != view.height)
+        return;
+    const EnhancedTimed timed(PassDepthWithoutGrass);
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "TEXLAYER0", g_texture);
+    geom::lightManagerSetRenderTargetTexture(0, g_noGrass);
+    drawPass(effect, "OpenBF2KeepDepth");
+    setValue(effect, "TEXLAYER0", 0);
+    g_noGrassNow = true;
+}
+
+void enhancedDrawContactShadow()
+{
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().ssao))
+        return;
+    Effect* const effect = g_contactFile.get("shaders/openbf2_gtao.fx", "shaders/openbf2_gtao");
+    ViewValues view;
+    if (!effect || !readView(view))
+        return;
+    prepareNoGrass(effect, view);
+    const bool full = effectHasTechnique(effect, "OpenBF2GtaoFull");           // tier 2026; tier 2020 works at half size
+    const unsigned int width = full ? view.width : (view.width + 1u) / 2u;
+    const unsigned int height = full ? view.height : (view.height + 1u) / 2u;
+    if (g_occlusion && (g_occlusion->width != width || g_occlusion->height != height))
+        textureReleaseRef(g_occlusion);
+    if (!g_occlusion)
+    {
+        if (failedWidth == width)
+            return;
+        g_occlusion = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        failedWidth = g_occlusion ? 0u : width;
+        ::renddx9abi::logf("[enhanced depth] contact shadow target %ux%u %s", width, height, g_occlusion ? "created" : "FAILED");
+        if (!g_occlusion)
+            return;
+    }
+
+    const float depth[4] = { view.m22, view.m32, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
+    float sun[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
+    const float* const axes = rendererGetRenderView()->getViewMatrixPtr()->m;                     // camera to world: rows right, up, forward, position
+    const float up[4] = { axes[1], axes[5], axes[9], 0.0f };                                      // the world's up direction in view space
+    world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu: getSunDirection would read a null pointer
+    if (sky)
+    {
+        const Vec3 d = sky->getDirection();                                                       // from the sun to the scene, world space
+        for (int i = 0; i < 3; ++i)
+            sun[i] = -(d.x * axes[4 * i] + d.y * axes[4 * i + 1] + d.z * axes[4 * i + 2]);
+    }
+    float fogRange[4], fogColor[4];
+    raShaderConstantsGetFog(fogRange, fogColor);
+    sun[3] = fogColor[3];
+
+    const EnhancedTimed timed(PassContactShadow);
+    const SceneBracket bracket;
+    setValue(effect, "GTAOPARAMS", view.params);
+    setValue(effect, "GTAODEPTH", depth);
+    setValue(effect, "GTAOSUN", sun);
+    setValue(effect, "GTAOFOG", fogRange);
+    setValue(effect, "GTAOUP", up);
+    setValue(effect, "TEXLAYER0", depthWithoutGrass());
+
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_occlusion);
+    drawPass(effect, full ? "OpenBF2GtaoFull" : "OpenBF2GtaoHalf");
+
+    EngineTexture* const scene = postProductionPassSource();
+    if (isFullSize(scene, view))
+    {
+        setValue(effect, "TEXLAYER1", scene);
+        setValue(effect, "TEXLAYER2", g_occlusion);
+        setValue(effect, "TEXLAYER3", g_texture);
+        drawPass(effect, "OpenBF2GtaoApply");
+        postProductionPassDone();
+    }
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+}
+
+bool enhancedDrawBounceLight()
+{
+    static unsigned int failedWidth = 0;
+    float real[geom::kRealSurfaceFloats];
+    if (!g_raShaderConstants || !bounceWanted(real))
+        return false;
+    Effect* const effect = g_bounceFile.get("shaders/openbf2_bounce.fx", "shaders/openbf2_bounce");
+    ViewValues view;
+    FogValues fog;
+    if (!effect || !readView(view) || !readFog(view, fog))
+        return false;
+    prepareNoGrass(effect, view);
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (g_bounce[0] && (g_bounce[0]->width != width || g_bounce[0]->height != height))
+        releaseBounceTargets();
+    if (!g_bounce[0])
+    {
+        if (failedWidth == width)
+            return false;
+        g_bounce[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_bounce[1] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        g_bounce[2] = createTarget(view.width, view.height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_bounce[3] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_bounce[0] && g_bounce[1] && g_bounce[2] && g_bounce[3];
+        failedWidth = made ? 0u : width;
+        ::renddx9abi::logf("[enhanced depth] bounce light targets %ux%u %s", width, height, made ? "created" : "FAILED, the contact shadow is drawn instead");
+        if (!made)
+        {
+            releaseBounceTargets();
+            return false;
+        }
+    }
+    const float size[4] = { view.params[0], view.params[1], 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
+    const float sky[4] = { real[4], real[5], real[6], real[3] * (std::min)((std::max)(::bf2gfx11::enhanced::get().bounceLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f) };
+
+    const EnhancedTimed timed(PassBounceLight);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPassSource();
+    if (!isFullSize(scene, view))
+        return false;
+    setFog(effect, fog);
+    setValue(effect, "FOGVSIZE", size);
+    setValue(effect, "BOUNCESKY", sky);
+    float map[16];
+    const float known[4] = { geom::enhancedBounceMap(map) ? 1.0f : 0.0f, real[9], 0.0f, 0.0f };     // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast)
+    setValue(effect, "BOUNCEKNOWN", known);
+    float pattern[4];
+    framePattern(pattern);
+    setValue(effect, "BOUNCETIME", pattern);
+    EngineTexture* const ground = depthWithoutGrass();
+    EngineTexture* const forSun = ::bf2gfx11::enhanced::get().grassShade.load(std::memory_order_relaxed) > 0 ? g_texture : ground;
+    setValue(effect, "TEXLAYER0", ground);
+    setValue(effect, "TEXLAYER1", scene);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[0]);
+    drawPass(effect, "OpenBF2BouncePrepare");
+    setValue(effect, "TEXLAYER2", g_bounce[0]);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[1]);
+    drawPass(effect, "OpenBF2BounceLight");
+    setValue(effect, "TEXLAYER3", g_bounce[1]);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[3]);
+    drawPass(effect, "OpenBF2BounceSmooth");
+    setValue(effect, "TEXLAYER3", g_bounce[3]);
+    setValue(effect, "TEXLAYER0", forSun);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
+    drawPass(effect, "OpenBF2BounceSun");
+    setValue(effect, "TEXLAYER0", ground);
+    setValue(effect, "TEXLAYER4", g_bounce[2]);
+    setValue(effect, "TEXLAYER5", g_texture);
+    setValue(effect, "TEXLAYER6", forSun);
+    postProductionPassSelect();
+    drawPass(effect, "OpenBF2BounceApply");
+    postProductionPassDone();
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+    return true;
+}
+
+void enhancedDrawSunHaze()
+{
+    static OptionalEffect file;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().sunHaze) || enhancedFogOwnsGlow())
+        return;
+    Effect* const effect = file.get("shaders/openbf2_sunhaze.fx", "shaders/openbf2_sunhaze");
+    ViewValues view;
+    FogValues fog;
+    if (!effect || !readView(view) || !readFog(view, fog))
+        return;
+
+    const EnhancedTimed timed(PassSunHaze);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPassSource();
+    if (!isFullSize(scene, view))
+        return;
+    setFog(effect, fog);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2SunHaze");
+    postProductionPassDone();
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+void enhancedDrawVolumetricFog()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().volumetricFog))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_fogvolume.fx", "shaders/openbf2_fogvolume");
+    ViewValues view;
+    FogValues fog;
+    if (!effect || !readView(view) || !readFog(view, fog))
+        return;
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (g_fog[0] && (g_fog[0]->width != width || g_fog[0]->height != height))
+        releaseFogTargets();
+    if (!g_fog[0])
+    {
+        if (failedWidth == width)
+            return;
+        g_fog[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_fog[1] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_fog[2] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_fog[0] && g_fog[1] && g_fog[2];
+        failedWidth = made ? 0u : width;
+        ::renddx9abi::logf("[enhanced depth] volumetric fog targets %ux%u %s", width, height, made ? "created" : "FAILED");
+        if (!made)
+        {
+            releaseFogTargets();
+            return;
+        }
+    }
+    const float size[4] = { view.params[0], view.params[1], 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
+    // Seconds that the beams have wandered. Client only and only a picture. Starts again after 64000 s: at the speeds in the shader that is a whole number of noise periods, so nothing jumps.
+    static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    const float* const c = rendererGetRenderView()->getViewMatrixPtr()->m;
+    const float camera[4] = { c[12], c[13], c[14], static_cast<float>(std::fmod(seconds, 64000.0)) };
+
+    const EnhancedTimed timed(PassFog);
+    const SceneBracket bracket;
+    setFog(effect, fog);
+    setValue(effect, "FOGVSIZE", size);
+    setValue(effect, "FOGVCAMERA", camera);
+    // Read by the version for "2026 realistic" only: the light of the fog on this map (OpenBF2_FogLight.hlsli), and where the sun reaches the ground.
+    float light[16], extent = 0.0f;
+    geom::enhancedRealFog(light);
+    EngineTexture* const shade = geom::enhancedTierRealism() != 0 ? geom::enhancedGroundShade(extent) : 0;
+    float pattern[4];
+    framePattern(pattern);
+    const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, pattern[0], pattern[2] };      // metres to a part of the map, 1 = there is a map, then where this frame reads
+    setValue(effect, "FOGVSUN", light);
+    setValue(effect, "FOGVREST0", light + 4);
+    setValue(effect, "FOGVREST5", light + 8);
+    setValue(effect, "FOGVREST20", light + 12);
+    setValue(effect, "FOGVGROUND", ground);
+    setValue(effect, "TEXLAYER4", shade);
+    float map[8];
+    EngineTexture* const sunShade = geom::enhancedSunShade(map);                // ray traced shade of this level, when there is a file
+    setValue(effect, "SUNSHADEPLACE", map);
+    setValue(effect, "SUNSHADESIZE", map + 4);
+    setValue(effect, "TEXLAYER5", sunShade);
+    setValue(effect, "TEXLAYER0", g_texture);
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_fog[0]);
+    drawPass(effect, "OpenBF2FogDepth");
+    setValue(effect, "TEXLAYER2", g_fog[0]);
+    geom::lightManagerSetRenderTargetTexture(0, g_fog[1]);
+    drawPass(effect, "OpenBF2FogLight");
+    setValue(effect, "TEXLAYER3", g_fog[1]);
+    geom::lightManagerSetRenderTargetTexture(0, g_fog[2]);
+    drawPass(effect, "OpenBF2FogSmooth");
+
+    EngineTexture* const scene = postProductionPassSource();
+    if (isFullSize(scene, view))
+    {
+        setValue(effect, "TEXLAYER1", scene);
+        setValue(effect, "TEXLAYER3", g_fog[2]);
+        drawPass(effect, "OpenBF2FogApply");
+        postProductionPassDone();
+    }
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+}
+
+void enhancedDrawWorldEnd()
+{
+    if (!postProductionPictureElsewhere())
+        return;
+    const EnhancedTimed timed(PassCopy);
+    const SceneBracket bracket;
+    postProductionPictureSettle();
+}
+
+namespace {
+void mirrorRows(float out[12])
+{
+    const float* const m = rendererGetRenderView()->getViewProjectionMatrixPtr()->m;       // row vectors: the rows for column vectors are its columns
+    const int rows[3] = { 0, 1, 3 };
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 4; ++c)
+            out[4 * r + c] = m[4 * c + rows[r]];
+}
+}
+
+void enhancedDrawWaterSource()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || (!waterPictureWanted() && !streetWanted()))
+        return;
+    MirrorPicture& picture = g_mirror[g_mirrorNow];
+    Effect* const effect = file.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
+    EngineTexture* const scene = rendererPostSceneTexture();
+    ViewValues view;
+    if (!effect || !readView(view) || !isFullSize(scene, view))
+        return;
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (picture.texture && (picture.texture->width != width || picture.texture->height != height))
+        return;                                // the shaders of this view may hold it: enhancedSceneDepthBeginFrame frees it
+    if (!picture.texture)
+    {
+        if (failedWidth == width)
+            return;
+        picture.texture = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        failedWidth = picture.texture ? 0u : width;
+        ::renddx9abi::logf("[enhanced depth] picture for mirrors %ux%u %s", width, height, picture.texture ? "created" : "FAILED");
+        if (!picture.texture)
+            return;
+    }
+    const float size[4] = { view.params[0], view.params[1], view.m22, view.m32 };
+
+    const EnhancedTimed timed(PassWaterSource);
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, picture.texture);
+    setValue(effect, "WATERSIZE", size);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2WaterSource");
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+    mirrorRows(picture.rows);
+    picture.stage = g_stage.load(std::memory_order_relaxed);
+}
+
+IDirect3DBaseTexture9* enhancedWaterSource(float values[16])
+{
+    ViewValues view;
+    const EngineTexture* const map = g_mirror[g_mirrorNow].texture;
+    if (!g_texture || !map || !waterPictureWanted() || !readView(view) || map->width != (view.width + 1u) / 2u || map->height != (view.height + 1u) / 2u)
+        return 0;
+    mirrorRows(values);
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    values[12] = switchedOn(on.waterMirror) ? on.waterMirrorStrength.load(std::memory_order_relaxed) : 0.0f;
+    values[13] = static_cast<float>(map->width);
+    values[14] = static_cast<float>(map->height);
+    values[15] = switchedOn(on.waterDepthColor) ? 1.0f : 0.0f;
+    return map->baseTexture;
+}
+
+IDirect3DBaseTexture9* enhancedStreetSource(float values[16])
+{
+    const MirrorPicture& picture = g_mirror[g_mirrorNow ^ 1u];
+    ViewValues view;
+    // A small picture (camera screen, spawn map) between two frames is normal. After a longer stop the picture is old.
+    if (!g_texture || !picture.texture || !picture.stage || !streetWanted() || g_stage.load(std::memory_order_relaxed) - picture.stage > 4u || !readView(view))
+        return 0;
+    std::copy(picture.rows, picture.rows + 12, values);
+    values[12] = (std::min)(::bf2gfx11::enhanced::get().streetMirror.load(std::memory_order_relaxed), 1.0f);
+    values[13] = static_cast<float>(picture.texture->width);
+    values[14] = static_cast<float>(picture.texture->height);
+    values[15] = 0.0f;
+    return picture.texture->baseTexture;
+}
+
+void enhancedNoteOwnView()
+{
+    const unsigned int stage = g_stage.load(std::memory_order_relaxed);
+    if (g_ownViewStage.load(std::memory_order_relaxed) != stage)
+        g_ownViewStage.store(stage, std::memory_order_relaxed);
+}
+
+void enhancedKeepHandDepth()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    if (!g_texture || !handWanted())
+        return;
+    // A weapon has a view of its own, a cockpit has that of the world. The mesh may be handed over a few stages before it is drawn here.
+    const unsigned int stage = g_stage.load(std::memory_order_relaxed);
+    IRenderView* const own = stage - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
+    ViewValues view;
+    Effect* const effect = file.get("shaders/openbf2_handdepth.fx", "shaders/openbf2_handdepth");
+    if (!effect || !readView(view))
+        return;
+    const float* const p = (own ? own : rendererGetRenderView())->getProjectionMatrixPtr()->m;
+    if (!(p[0] > 0.0f) || !(p[5] > 0.0f) || !(p[11] > 0.5f))
+        return;
+    const unsigned int step = handStep(view.height), width = (view.width + step - 1u) / step, height = (view.height + step - 1u) / step;
+    if (g_hand && (g_hand->width != width || g_hand->height != height))
+        return;                                // the shaders of this view may hold it: enhancedSceneDepthBeginFrame frees it
+    if (!g_hand)
+    {
+        if (failedWidth == width)
+            return;
+        g_hand = createTarget(width, height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+        failedWidth = g_hand ? 0u : width;
+        ::renddx9abi::logf("[enhanced depth] distances of the weapon %ux%u %s", width, height, g_hand ? "created" : "FAILED");
+        if (!g_hand)
+            return;
+    }
+    const float values[4] = { p[10], p[14], step > 1u ? view.params[0] : 0.0f, step > 1u ? view.params[1] : 0.0f };
+
+    const EnhancedTimed timed(PassHandDepth);
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, g_hand);
+    setValue(effect, "HANDSIZE", values);
+    setValue(effect, "TEXLAYER0", g_texture);
+    drawPass(effect, "OpenBF2HandDepth");
+    setValue(effect, "TEXLAYER0", 0);
+    g_handView[0] = 1.0f / p[0];
+    g_handView[1] = 1.0f / p[5];
+    g_handStage = stage;
+}
+
+IDirect3DBaseTexture9* enhancedHandDepth(float values[4])
+{
+    // A small picture (camera screen, spawn map) between two frames is normal. After a longer stop the picture is old.
+    if (!g_hand || !g_handStage || !handWanted() || g_stage.load(std::memory_order_relaxed) - g_handStage > 4u)
+        return 0;
+    values[0] = g_handView[0];
+    values[1] = g_handView[1];
+    values[2] = (std::min)(::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed), 1.0f);
+    values[3] = 1.0f / static_cast<float>(g_hand->height);
+    return g_hand->baseTexture;
+}
+
+void enhancedJitterBegin()
+{
+    TemporalState& state = g_temporalState;
+    state.shifted = state.kept = state.drawn = false;
+    ViewValues view;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().temporalAA) || !temporalEffect() || !readView(view) || state.failedWidth == view.width)
+        return;
+    ++state.frame;                                                                      // not before: a camera screen in between is no frame of this picture
+    // Eight places inside the pixel, spread evenly. A smaller world needs more, so that each pixel of the screen gets its own: 18 for two thirds of the width.
+    const unsigned int places = static_cast<unsigned int>(8.0f * (g_world.now ? g_world.stretch * g_world.stretch : 1.0f) + 0.5f);
+    const unsigned int step = static_cast<unsigned int>(state.frame % places) + 1u;
+    state.shift[0] = halton(step, 2u) - 0.5f;
+    state.shift[1] = halton(step, 3u) - 0.5f;
+    state.shifted = true;
+    setJitter(state.shift[0], state.shift[1]);
+    float pattern[4];
+    framePattern(pattern);
+    geom::enhancedTexturesAirPattern(pattern[0], pattern[1], view.width, view.height);
+}
+
+void enhancedJitterPause()
+{
+    if (g_temporalState.shifted)
+        setJitter(0.0f, 0.0f);
+}
+
+void enhancedJitterResume()
+{
+    if (g_temporalState.shifted)
+        setJitter(g_temporalState.shift[0], g_temporalState.shift[1]);
+}
+
+void enhancedJitterEnd()
+{
+    enhancedJitterPause();
+}
+
+bool enhancedTemporalDrawn()
+{
+    return g_temporalState.drawn;
+}
+
+void enhancedKeepWorldDepth()
+{
+    TemporalState& state = g_temporalState;
+    Effect* const effect = state.shifted ? temporalEffect() : 0;
+    ViewValues view;
+    if (!effect || !g_texture || !readView(view))
+        return;
+    if (g_worldDepth && (g_worldDepth->width != view.width || g_worldDepth->height != view.height))
+        releaseTemporalTargets();                                             // all of them: enhancedDrawTemporal counts on one size
+    if (!g_worldDepth)
+    {
+        g_worldDepth = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+        ::renddx9abi::logf("[enhanced depth] kept world depth %ux%u %s", view.width, view.height, g_worldDepth ? "created" : "FAILED, the edges stay as they are");
+        if (!g_worldDepth)
+        {
+            state.failedWidth = view.width;
+            return;
+        }
+    }
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "TEXLAYER0", g_texture);
+    geom::lightManagerSetRenderTargetTexture(0, g_worldDepth);
+    drawPass(effect, "OpenBF2TaaKeepDepth");
+    setValue(effect, "TEXLAYER0", 0);
+    state.kept = true;
+}
+
+namespace {
+
+// Puts the frames together into `whole`, the scene of full size.
+void drawTemporal(EngineTexture* whole)
+{
+    TemporalState& state = g_temporalState;
+    Effect* const effect = temporalEffect();
+    ViewValues view;
+    if (!g_texture || !effect || !state.kept || !g_worldDepth || !readView(view))
+        return;
+    const unsigned int tilesX = (view.width + 7u) / 8u, tilesY = (view.height + 7u) / 8u;
+    if (g_temporal[0] && (g_temporal[0]->width != whole->width || g_temporal[0]->height != whole->height || g_movement->width != tilesX || g_movement->height != tilesY))
+    {
+        for (EngineTexture*& target : g_temporal)
+            textureReleaseRef(target);
+        textureReleaseRef(g_movement);
+        state.last = 0;
+    }
+    if (!g_temporal[0])
+    {
+        g_movement = createTarget(tilesX, tilesY, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        for (EngineTexture*& target : g_temporal)
+            target = createTarget(whole->width, whole->height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_movement && g_temporal[0] && g_temporal[1];
+        ::renddx9abi::logf("[enhanced depth] temporal anti-aliasing targets %ux%u %s", whole->width, whole->height, made ? "created" : "FAILED, the edges stay as they are");
+        if (!made)
+        {
+            releaseTemporalTargets();
+            state.failedWidth = view.width;
+            return;
+        }
+    }
+
+    // The old place of a point: from the ray of its pixel now, the step of the camera, and the axes of the camera then.
+    const float* const now = rendererGetRenderView()->getViewMatrixPtr()->m;              // camera to world: rows right, up, forward, position
+    const float* const then = state.axes;
+    const float scale[3] = { view.params[2], view.params[3], 1.0f };
+    const float shrink[3] = { 1.0f / state.tangent[0], 1.0f / state.tangent[1], 1.0f };
+    float place[3][4];
+    const float step[3] = { now[12] - then[12], now[13] - then[13], now[14] - then[14] };
+    for (int row = 0; row < 3; ++row)
+    {
+        const float* const axis = then + 4 * row;
+        for (int column = 0; column < 3; ++column)
+            place[row][column] = scale[column] * shrink[row] * (now[4 * column] * axis[0] + now[4 * column + 1] * axis[1] + now[4 * column + 2] * axis[2]);
+        place[row][3] = shrink[row] * (step[0] * axis[0] + step[1] * axis[1] + step[2] * axis[2]);
+    }
+    // A jump of the camera (new life, other vehicle, other seat) starts again.
+    // So does a pause (menu, loading): then many stages lie between. A few small pictures between two frames are normal.
+    const bool usable = state.last != 0 && state.last + 1 == state.frame && state.stage - state.lastStage <= 8 && step[0] * step[0] + step[1] * step[1] + step[2] * step[2] < 100.0f;
+    const float viewValues[4] = { view.m22, view.m32, state.shift[0], state.shift[1] };
+    const float size[4] = { view.params[0], view.params[1], static_cast<float>(view.width), static_cast<float>(view.height) };
+    const float finished[4] = { 1.0f / static_cast<float>(whole->width), 1.0f / static_cast<float>(whole->height), static_cast<float>(whole->width), static_cast<float>(whole->height) };
+    const float use[4] = { usable ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+    const float tiles[4] = { 1.0f / static_cast<float>(tilesX), 1.0f / static_cast<float>(tilesY), static_cast<float>(tilesX), static_cast<float>(tilesY) };
+    float fogRange[4], fogColor[4];
+    raShaderConstantsGetFog(fogRange, fogColor);
+
+    const EnhancedTimed timed(PassTemporal);
+    const SceneBracket bracket;
+    EngineTexture* const scene = rendererPostSceneTexture();                  // nothing is drawn into it before the last draw, which reads only the finished picture
+    if (!isFullSize(scene, view))
+    {
+        state.failedWidth = view.width;
+        return;
+    }
+    stateManagerSetDepthStencilSurface(0);
+    EngineTexture* const old = g_temporal[state.newest];
+    EngineTexture* const fresh = g_temporal[state.newest ^ 1u];
+    setValue(effect, "TAAX", place[0]);
+    setValue(effect, "TAAY", place[1]);
+    setValue(effect, "TAAZ", place[2]);
+    setValue(effect, "TAAVIEW", viewValues);
+    setValue(effect, "TAASIZE", size);
+    setValue(effect, "TAAOUT", finished);
+    setValue(effect, "TAAUSE", use);
+    setValue(effect, "TAATILES", tiles);
+    setValue(effect, "HAZEFOG", fogRange);
+    setValue(effect, "HAZEFOGCOLOR", fogColor);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    setValue(effect, "TEXLAYER2", old);
+    setValue(effect, "TEXLAYER4", g_worldDepth);
+    geom::lightManagerSetRenderTargetTexture(0, g_movement);
+    drawPass(effect, "OpenBF2TaaMotion");
+    setValue(effect, "TEXLAYER3", g_movement);
+    geom::lightManagerSetRenderTargetTexture(0, fresh);
+    drawPass(effect, "OpenBF2TaaResolve");
+    setValue(effect, "TEXLAYER2", 0);
+    geom::lightManagerSetRenderTargetTexture(0, whole);
+    setValue(effect, "TEXLAYER2", fresh);
+    drawPass(effect, "OpenBF2TaaApply");
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+
+    state.newest ^= 1u;
+    state.last = state.frame;
+    state.lastStage = state.stage;
+    state.drawn = true;
+    std::copy(now, now + 16, state.axes);
+    state.tangent[0] = view.params[2];
+    state.tangent[1] = view.params[3];
+}
+
+} // anonymous namespace
+
+void enhancedDrawTemporal()
+{
+    EngineTexture* const whole = rendererPostFullSceneTexture();
+    if (whole && g_temporalState.shifted)
+        drawTemporal(whole);
+    g_temporalState.shifted = false;
+    if (!g_world.now)
+        return;
+    // From here on everything has full size again: the scene target, the depth buffer and the sharpness of textures.
+    EngineTexture* const smaller = g_world.scene;
+    g_world.now = false;
+    stateManagerSetDetailBias(0.0f);
+    rendererPostSetTarget(whole);
+    selectOwnDepth();
+    flushRenderTargetsSeam();
+    static_cast<IDirect3DDevice9*>(renderDevice())->Clear(0, 0, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
+    if (!g_temporalState.drawn)
+        geom::fsQuadDrawerTexturePass(0, smaller, whole, false, 0);           // no picture over time in this frame: the smaller one, stretched
+}
+
+void enhancedDrawDepthOfField()
+{
+    static OptionalEffect file;
+    if (!g_texture || !switchedOn(::bf2gfx11::enhanced::get().dof))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_dof.fx", "shaders/openbf2_dof");
+    ViewValues view;
+    if (!effect || !readView(view))
+        return;
+    // Not through a scope or binoculars: the player looks at far things there. [CHOSEN] tan(half the vertical field of view) under 0.417 = less than 45 degrees; on foot it is about 57.
+    if (view.params[3] < 0.417f)
+        return;
+    const float params[4] = { view.params[0], view.params[1], view.m22, view.m32 };
+
+    const EnhancedTimed timed(PassDepthOfField);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionEnhancedSceneCopy();             // leaves the scene target selected
+    if (!isFullSize(scene, view))
+        return;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "DOFPARAMS", params);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2Dof");
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+} } }
+#endif

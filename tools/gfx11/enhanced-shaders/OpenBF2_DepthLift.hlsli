@@ -1,11 +1,11 @@
-// OpenBF2: less flicker where two parts of a house, or two pieces of a fence, lie in each other (z-fighting), switch openbf2.gfx.pimped.depthLift, tier 2020 and up. Own code.
+// OpenBF2: less flicker where two parts of a house, or two pieces of a fence, lie in each other (z-fighting), switch openbf2.gfx.enhanced.depthLift, tier 2020 and up. Own code.
 // Include only inside `#if OBF2_TIER >= 2020 && OBF2_SM5`, and after OpenBF2_Parallax.hlsli when the shader has both.
 //
 // A part that lies on a wall, or every second piece of a fence, gets a depth a little closer to the eye. Its place on the screen does not change. In the vertex shader and not as a depth bias of the pipeline: no other pipeline
 // states, no work for each draw, and the shift can stop growing with the distance.
 //
 //   OBF2DepthLift      : per view.     x = shift of one layer in depth (0..1), 0 = off   y = metres from where the shift stays the same length   z = near plane x smallest shift in metres
-//   OBF2HeightParams.w : per material. Layers above the wall (Geom/PimpedDepthLift.cpp), 0 = a part that lies on nothing
+//   OBF2HeightParams.w : per material. Layers above the wall (Geom/EnhancedDepthLift.cpp), 0 = a part that lies on nothing
 //   ObjectSpaceCamPos.w: per object.   1 + step of an object that overlaps with an equal one (StaticMesh::m_depthStep); always 1 in the original game
 #ifndef OBF2_DEPTHLIFT_HLSLI
 #define OBF2_DEPTHLIFT_HLSLI
