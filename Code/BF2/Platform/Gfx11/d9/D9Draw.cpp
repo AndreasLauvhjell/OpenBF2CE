@@ -1389,19 +1389,20 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     // (shaders, element list plan, topology, the render states a pipeline reads, the pass targets) takes the same pipeline: no description, no vector copy, no lock, no hash lookup.
     static const int pipeLast = [] { const char* e = std::getenv("BF2_DX_PIPELAST"); return e ? std::atoi(e) : 0; }();
     struct PipeKey {
-        const void* vs; const void* shader; uint64_t elementsFrom; uint32_t type, x8Mask, colorCount;
-        const void* color[4]; const void* depth; DWORD rs[34];
+        const void* vs; const void* shader; uint64_t elementsFrom; uint32_t type, x8Mask, colorCount;   // vs and shader: the RHI shaders, which PipeLast keeps alive (an address is never reused while it is compared)
+        uint32_t color[4], depthFormat, samples; DWORD rs[34];   // what the pipeline reads from the pass: the formats and the sample count, not the texture objects
         bool operator==(const PipeKey& o) const { return std::memcmp(this, &o, sizeof *this) == 0; }
     };
-    struct PipeLast { PipeKey key; bf2rhi::PipelineRef ref; bool valid = false; };
+    struct PipeLast { PipeKey key; bf2rhi::PipelineRef ref; bf2rhi::ShaderRef vsRef, psRef; bool valid = false; };
     static thread_local PipeLast last;
     PipeKey key;
     bool reuse = false;
     if (pipeLast) {
         std::memset(&key, 0, sizeof key);   // padding too: the key is compared as bytes
-        key.vs = vs; key.shader = linked->shader.get(); key.elementsFrom = k.elementsFrom; key.type = static_cast<uint32_t>(k.type); key.x8Mask = k.x8Mask; key.colorCount = pass.colorCount;
-        for (uint32_t i = 0; i < pass.colorCount && i < 4; ++i) key.color[i] = pass.color[i].texture.get();
-        key.depth = depth.get();
+        key.vs = vs->shader.get(); key.shader = linked->shader.get(); key.elementsFrom = k.elementsFrom; key.type = static_cast<uint32_t>(k.type); key.x8Mask = k.x8Mask; key.colorCount = pass.colorCount;
+        for (uint32_t i = 0; i < pass.colorCount && i < 4; ++i) key.color[i] = pass.color[i].texture ? static_cast<uint32_t>(pass.color[i].texture->format) : 0xFFFFFFFFu;
+        key.depthFormat = depth ? static_cast<uint32_t>(depth->format) : 0xFFFFFFFFu;
+        key.samples = pass.colorCount && pass.color[0].texture ? pass.color[0].texture->samples : 1u;
         const D3DRENDERSTATETYPE used[34] = { D3DRS_FILLMODE, D3DRS_CULLMODE, D3DRS_SCISSORTESTENABLE, D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE,
             D3DRS_ZFUNC, D3DRS_STENCILENABLE, D3DRS_STENCILMASK, D3DRS_STENCILWRITEMASK, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILFUNC,
             D3DRS_TWOSIDEDSTENCILMODE, D3DRS_CCW_STENCILFAIL, D3DRS_CCW_STENCILZFAIL, D3DRS_CCW_STENCILPASS, D3DRS_CCW_STENCILFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND,
@@ -1486,7 +1487,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     }
     pipeline = built;
     }   // !reuse || check
-    if (pipeLast && pipeline) { last.key = key; last.ref = pipeline; last.valid = true; }
+    if (pipeLast && pipeline) { last.key = key; last.ref = pipeline; last.vsRef = vs->shader; last.psRef = linked->shader; last.valid = true; }
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
         return false;
