@@ -40,6 +40,9 @@ const float kDeepest = 0.25f;       // more than a quarter of a tile is a wrong 
 std::mutex g_tableLock;
 bool g_tableRead = false;
 std::unordered_map<std::string, float> g_table;     // small letters, no path, no extension -> full height / width of one tile
+bool g_patternRead = false;
+std::unordered_map<std::string, int> g_patterns;    // ... -> how a texture of the ground may be moved: 0 = not at all, 1 = moved (EnhancedHeightMaps.h)
+std::atomic<bool> g_farMoves{false};                // the far map of the present level may be moved
 std::set<std::string> g_reported;
 
 } // namespace
@@ -101,6 +104,43 @@ void readTable()
     ::renddx9abi::logf("[enhanced parallax] %s: %u height map(s), %u line(s) without a usable height (the heading is one)", places[0], static_cast<unsigned int>(g_table.size()), bad);
 }
 
+// The list for openbf2.gfx.enhanced.groundTiling. The caller holds g_tableLock.
+void readPatterns()
+{
+    if (g_patternRead || !::dice::hfe::fileManager) return;
+    g_patternRead = true;
+    std::string text;
+    if (!enhancedReadText("common/groundpattern.csv", text))
+    {
+        ::renddx9abi::logf("[enhanced ground] no common/groundpattern.csv: no texture of the ground is moved");
+        return;
+    }
+    unsigned moved = 0;
+    for (std::size_t from = 0; from < text.size();)
+    {
+        std::size_t to = text.find('\n', from);
+        if (to == std::string::npos) to = text.size();
+        const std::string line = text.substr(from, to - from);
+        from = to + 1;
+        const std::size_t comma = line.find(',');
+        if (comma == std::string::npos || comma == 0) continue;
+        // full = may be moved and turned. The shader only moves, so it is the same as shift. Every other word (off, the heading) = lies still.
+        const int mode = line.compare(comma + 1, 5, "shift") == 0 || line.compare(comma + 1, 4, "full") == 0 ? 1 : 0;
+        g_patterns[enhancedBaseName(line.substr(0, comma) + ".dds")] = mode;
+        moved += static_cast<unsigned>(mode);
+    }
+    ::renddx9abi::logf("[enhanced ground] common/groundpattern.csv: %u line(s), %u texture(s) may be moved", static_cast<unsigned int>(g_patterns.size()), moved);
+}
+
+// 1 = the texture may be moved, 0 = it lies still, -1 = not in the list
+int patternOf(const std::string& name)
+{
+    std::lock_guard<std::mutex> guard(g_tableLock);
+    readPatterns();
+    const std::unordered_map<std::string, int>::const_iterator found = g_patterns.find(name);
+    return found == g_patterns.end() ? -1 : found->second;
+}
+
 // The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table.
 dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
 {
@@ -148,7 +188,7 @@ void enhancedDropReference(dx9rend::EngineTexture* texture)
 
 namespace {
 
-struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; };
+struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; float pattern[4]; };       // pattern[0] = 1: may be moved
 std::mutex g_groundLock;                                        // guards g_ground; never held while a texture is loaded
 std::unordered_map<const void*, GroundHeight> g_ground;         // detail map of a ground layer -> its height map
 std::atomic<bool> g_groundUsed{false};                          // a level had layers: the effect can hold values that must be set back
@@ -163,6 +203,7 @@ public:
         : m_layer(layer)
         , m_map(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDHEIGHTMAP"))))
         , m_params(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDHEIGHTPARAMS"))))
+        , m_pattern(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string("OBF2GROUNDPATTERN"))))
     {
     }
     int          getRef() const { return m_refCount.load(); }
@@ -179,18 +220,19 @@ public:
     unsigned int getTypeCode() const { return m_layer->getTypeCode(); }
 
 private:
-    ~GroundLayerParameter() { m_layer->release(); m_map->release(); m_params->release(); }
+    ~GroundLayerParameter() { m_layer->release(); m_map->release(); m_params->release(); m_pattern->release(); }
     std::atomic<int>          m_refCount{1};
     dx9rend::ShaderParameter* m_layer;
     dx9rend::ShaderParameter* m_map;
     dx9rend::ShaderParameter* m_params;
+    dx9rend::ShaderParameter* m_pattern;
 };
 
 void GroundLayerParameter::setValue(const void* data, unsigned int count)
 {
     m_layer->setValue(data, count);
     if (!g_groundUsed.load(std::memory_order_acquire)) return;
-    GroundHeight entry = { 0, { 0.0f, 0.0f, 0.0f, 0.0f } };     // no height map: the flag goes back to 0, so the layer stays flat
+    GroundHeight entry = { 0, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } };     // no height map: the flag goes back to 0, so the layer stays flat
     {
         std::lock_guard<std::mutex> guard(g_groundLock);
         const std::unordered_map<const void*, GroundHeight>::const_iterator found = g_ground.find(data);
@@ -198,6 +240,7 @@ void GroundLayerParameter::setValue(const void* data, unsigned int count)
     }
     if (entry.texture) m_map->setValue(entry.texture, 0);
     m_params->setValue(entry.params, 0);
+    m_pattern->setValue(entry.pattern, 0);
 }
 
 struct RoadHeight { dx9rend::EngineTexture* texture; float ratio; int users; };
@@ -328,7 +371,8 @@ void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
     float ratio = 0.0f;
     if (!texture || !::bf2gfx11::active()) return;
     dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
-    const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, enhancedSizeCode(texture) } };       // detail maps of the ground are square
+    const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, enhancedSizeCode(texture) },         // detail maps of the ground are square
+                                 { patternOf(enhancedBaseName(detailMap)) > 0 ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f } };
     dx9rend::EngineTexture* old = 0;
     {
         std::lock_guard<std::mutex> guard(g_groundLock);
@@ -339,6 +383,23 @@ void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
     if (old) enhancedDropReference(old);
     g_groundUsed.store(true, std::memory_order_release);
 }
+
+void enhancedFarMapLoad(const std::string& levelPath, const std::string& farMap)
+{
+    if (!::bf2gfx11::active()) return;
+    // All levels use the same file name, so the list can name the level before it.
+    std::string level = levelPath;
+    while (!level.empty() && (level.back() == '/' || level.back() == '\\')) level.pop_back();
+    level = enhancedBaseName(level);
+    const std::string file = enhancedBaseName(farMap);
+    const std::string names[4] = { level + "_" + file, level + "_lowdetailtexture", file, "lowdetailtexture" };
+    int mode = -1;
+    for (const std::string& name : names)
+        if (mode < 0) mode = patternOf(name);
+    g_farMoves.store(mode > 0, std::memory_order_relaxed);
+}
+
+bool enhancedFarMapMoves() { return g_farMoves.load(std::memory_order_relaxed); }
 
 void enhancedGroundHeightsClear()
 {

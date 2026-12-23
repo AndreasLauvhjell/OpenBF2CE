@@ -22,6 +22,13 @@ void* enhancedGroundLayerHandle(void* handle, void* effect);
 void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap); // level load, after the detail map of the layer; `texture` = the EngineTexture of it
 void enhancedGroundHeightsClear();                                                // before the detail maps are released or loaded again
 
+// Ground without a pattern that repeats (openbf2.gfx.enhanced.groundTiling, OpenBF2_GroundPattern.hlsli). The shader cuts the ground in cells, and each cell shows another part of the texture.
+// common/groundpattern.csv says for each texture (name without path and extension, comma, mode) if it may be moved: "full" or "shift" = yes, "off" = no (rows of a field, wheel tracks, paving).
+// A texture that is not in the list lies still, so the ground of other mods is never spoilt. enhancedGroundHeightLoad reads the line of a detail map.
+// The map of the level that is seen from far away: <level>_lowdetailtexture, or lowdetailtexture for all levels.
+void enhancedFarMapLoad(const std::string& levelPath, const std::string& farMap); // level load, after the far map
+bool enhancedFarMapMoves();
+
 // Size of a texture as one number for the shaders (openbf2.gfx.enhanced.closeDetail, OpenBF2_CloseDetail.hlsli): a quarter of the width + 4096 * a quarter of the height.
 // 0 = no texture, or a size that does not fit in this: the shader leaves the surface as it is.
 float enhancedSizeCode(const void* engineTexture);

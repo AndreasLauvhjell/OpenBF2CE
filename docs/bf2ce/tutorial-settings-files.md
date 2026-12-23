@@ -71,6 +71,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
 | `openbf2.gfx.enhanced.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |
 | `openbf2.gfx.enhanced.waterFoam 0..1` | 0 | Waves break on the shore and leave foam, and the sand beside the water is wet. Needs `water 1`. |
+| `openbf2.gfx.enhanced.groundTiling 0\|1` | 0 | Ground without a pattern that repeats. 2020 and 2026. Reads `common/groundpattern.csv`: `texture,mode`, mode `full` or `shift` = may be moved, `off` = lies still. |
+| `openbf2.gfx.enhanced.rockRelief 0..2` | 0 | Light and shade on the stones of rock. 2020 and 2026. Only light: the ground keeps its shape. |
 | `openbf2.gfx.enhanced.grassShape 0\|1` | 0 | Grass without visible triangles, stars and rows. As much grass and as high as before. |
 | `openbf2.gfx.enhanced.grassBlend 0..1` | 0 | The foot of the grass takes the colour of the ground. 2020 and 2026. Not with MSAA. |
 

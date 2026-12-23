@@ -1114,6 +1114,7 @@ void Terrain::loadLowDetailTexture()
         m_lowDetailTextureMode = mode;
         m_lowDetailTexture = texture;
         dx9rend::textureManagerSwapDefaultMipClass(savedClass);
+        enhancedFarMapLoad(levelPath, name);                                                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.groundTiling
     }
     if (!m_lowDetailTexture && m_lowDetailTextureMode != 3)
     {
@@ -1137,6 +1138,7 @@ void Terrain::loadLowDetailTexture()
             m_lowDetailTexture = texture;
             dx9rend::textureManagerSwapDefaultMipClass(savedClass);
         }
+        enhancedFarMapLoad(levelPath, fallback);                                             // [CHOSEN, not recovered] openbf2.gfx.enhanced.groundTiling
     }
 }
 

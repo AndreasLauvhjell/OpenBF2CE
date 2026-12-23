@@ -115,13 +115,17 @@ float3 obf2Detail(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o
 }
 
 #if OBF2_TIER >= 2020
+static bool obf2CellsOn = true;      // false: this layer has a direction, its texture must not be cut (switch groundTiling)
 // Steep ground (2020+): the stock detail map lies on the world from above, so on a slope its stones are pulled out into long stripes. Here the same map also comes from
 // the two sides (triplanar mapping, a common method); the steeper the ground, the more of it. Same texture, same average colour. Returns the difference to that average.
 float3 obf2SideDetail(float2 uv, float2 dx, float2 dy, float3 mean)
 {
-	float3 w; float2 o1, o2, o3;
-	obf2HexGrid(uv, w, o1, o2, o3);
-	w = obf2HexSharp(w);
+	float3 w = float3(1.0, 0.0, 0.0); float2 o1 = 0.0, o2 = 0.0, o3 = 0.0;
+	[branch] if (obf2CellsOn)
+	{
+		obf2HexGrid(uv, w, o1, o2, o3);
+		w = obf2HexSharp(w);
+	}
 	return (obf2Detail(uv, dx, dy, w, o1, o2, o3) - mean) / max(sqrt(dot(w, w)), 0.4);
 }
 #endif
@@ -173,6 +177,36 @@ float4 obf2LowMean(float2 uv) { return tex2Dlod(sampler4Wrap, float4(uv, 0, 16))
 
 // Terrain relief (2020+). Set per view by the engine side (Geom/EnhancedTextures.cpp): direction FROM the sun TO the scene, as the engine's SunDirection.
 float4 OBF2SunDirection;
+#include "shaders/OpenBF2_GroundPattern.hlsli"
+#if HIGHTERRAIN
+// obf2LowSoft through cells (switch groundTiling)
+float4 obf2LowCells(float2 uv, float2 dx, float2 dy, float soft, float share, OBF2Cells cells)
+{
+	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);
+	float grow = texels < 1.0 ? exp2(soft * (OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75) - log2(texels))) : 1.0;
+	float4 low = float4(0.0, 0.0, 0.0, 0.0);
+	[branch] if (share > 0.0) low = obf2CellRead(sampler4Wrap, uv, dx * grow, dy * grow, cells);
+	return low;
+}
+// The far map at one place from its three sides, with the light on its rock (slope: x for the sun, y for the sky). share = weight of the x side, from above, z side.
+struct OBF2FarMap { float4 x, y, z; float2 slope; };
+OBF2FarMap obf2FarMap(OBF2FarUv uv, float3 share, float soft, float rock, float3 normal)
+{
+	OBF2FarMap m;
+	OBF2Cells cy = obf2CellsOf(uv.top + obf2TopTiles(vFarTexTiling), obf2FarMoved());
+	OBF2Cells whole = obf2CellsOf(uv.top, false);              // steep rock has layers that lie flat: cells would cut them
+	m.x = obf2LowCells(uv.x, uv.xDx, uv.xDy, soft, share.x, whole);
+	m.y = obf2LowCells(uv.top, uv.topDx, uv.topDy, soft, 1.0, cy);
+	m.z = obf2LowCells(uv.z, uv.zDx, uv.zDy, soft, share.z, whole);
+	m.slope = float2(1.0, 1.0);
+	float much = OBF2GroundLook.y * rock;
+	[branch] if (much > 0.02) m.slope = obf2SlopeLight(normal, obf2RockRise(share, uv, cy, whole, whole) * (OBF2_ROCK_HEIGHT * much));
+	return m;
+}
+// Large light and dark patches, the same near and far
+float obf2PatchLight(OBF2FarUv uv) { return OBF2GroundLook.x > 0.5 ? clamp(1.0 + OBF2_GROUND_MACRO * obf2Patches(uv.top + obf2TopTiles(vFarTexTiling), uv.topDx, uv.topDy), 0.82, 1.18) : 1.0; }
+bool obf2GroundLookOn() { return OBF2GroundLook.x + OBF2GroundLook.y > 0.0; }
+#endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
@@ -183,7 +217,7 @@ float4 OBF2SunDirection;
 #include "shaders/OpenBF2_CloseDetail.hlsli"
 // One side of the rock ground with grains close to the eye (switch closeDetail). dx, dy = size of the pixel on the texture, share = weight of this side (0 = not read), tone = sum for the brightness of
 // all sides.
-float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share, inout float tone)
+float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share, OBF2Cells cells, inout float tone)
 {
 	[branch] if (share > 0.02)
 	{
@@ -191,7 +225,7 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 		tone += (OBF2_CloseTone(1.0) - 1.0) * share;
 	}
 	float3 c = float3(0.0, 0.0, 0.0);
-	[branch] if (share > 0.0) c = tex2Dgrad(map, uv, dx, dy).rgb;
+	[branch] if (share > 0.0) c = obf2CellRead(map, uv, dx, dy, cells).rgb;
 	return c;
 }
 #endif
@@ -213,14 +247,32 @@ struct Hi_VS2PS_LowDetail
 {
 	Shared_VS2PS_LowDetail Stock;
 	float4 OBF2Clip : TEXCOORD8;
+	float3 OBF2Nrm : TEXCOORD9;
 };
 Hi_VS2PS_LowDetail Hi_VS_LowDetail(Shared_APP2VS_Default indata)
 {
 	Hi_VS2PS_LowDetail outdata;
 	outdata.Stock = Shared_VS_LowDetail(indata);
 	outdata.OBF2Clip = outdata.Stock.Pos;
+	outdata.OBF2Nrm = indata.Normal.xyz * 2 - 1;
 	return outdata;
 }
+#if HIGHTERRAIN
+// The far pass with the switches groundTiling and rockRelief: the map of the level through cells, large light and dark patches, light on the rock.
+struct OBF2FarLook { scalar dirt, rock, patches; float2 slope; };
+OBF2FarLook obf2FarLook(Shared_VS2PS_LowDetail indata, OBF2FarUv uv, float3 normal, vec4 lowComponent, scalar dry)
+{
+	OBF2FarLook o;
+	vec3 blend = saturate(indata.BlendValueAndWater.xyz);
+	scalar rock = lowComponent.z * dry;
+	OBF2FarMap m = obf2FarMap(uv, float3(blend.x * step(0.004, rock), blend.y, blend.z * step(0.004, rock)), 0.0, rock, normal);
+	o.dirt = lerp(0.5, m.y.z, lowComponent.x);
+	o.rock = lerp(0.5, m.x.y * blend.x + m.y.x * blend.y + m.z.y * blend.z, lowComponent.z);
+	o.patches = obf2PatchLight(uv);
+	o.slope = m.slope;
+	return o;
+}
+#endif
 #if OBF2_REALISM
 // Shared_PS_LowDetail with the light of OpenBF2_RealLight.hlsli.
 #if HIGHTERRAIN
@@ -233,12 +285,23 @@ scalar obf2FarSide(sampler2D map, vec2 uv, scalar share)
 	return low;
 }
 #endif
-vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip)
+vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip, float3 normal)
 {
 	scalar water = saturate(indata.BlendValueAndWater.w);      // 1 = three metres under the water or more: only the colour of the water is left at the end
 	vec4 accum = tex2Dproj(sampler1ClampPoint, indata.Tex1);
 	float3 side = obf2SideOf(clip);
 	vec3 light = vec3(0.0, 0.0, 0.0);
+#if HIGHTERRAIN
+	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex3);
+	OBF2FarUv farUv = obf2FarUv(indata.Tex2a, indata.Tex0b, indata.Tex2b);
+	OBF2FarLook look = (OBF2FarLook)0;
+	[branch] if (obf2GroundLookOn())
+	{
+		look = obf2FarLook(indata, farUv, normal, lowComponent, 1.0 - water);
+		accum.w *= look.slope.x;
+		obf2Relief *= look.slope.y;
+	}
+#endif
 	[branch] if (water < 1.0)
 	{
 		[branch] if (accum.w > 0.0) accum.w *= OBF2_CloudShadeClip(clip);
@@ -247,12 +310,16 @@ vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip)
 	}
 #if HIGHTERRAIN
 	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0a).rgb;
-	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex3);
-	vec4 top = tex2D(sampler4Wrap, indata.Tex0b);
-	vec3 blend = saturate(indata.BlendValueAndWater.xyz);
-	scalar dry = lowComponent.z * (1.0 - water);
-	scalar mounten = obf2FarSide(sampler4Wrap2, indata.Tex2a, blend.x * dry) * blend.x + top.x * blend.y + obf2FarSide(sampler4Wrap3, indata.Tex2b, blend.z * dry) * blend.z;
-	vec3 outColor = colormap * light * 8 * lerp(0.5, top.z, lowComponent.x) * lerp(0.5, mounten, lowComponent.z);
+	vec3 outColor = colormap * light * 8;
+	[branch] if (obf2GroundLookOn()) outColor *= look.dirt * look.rock * look.patches;
+	else
+	{
+		vec4 top = tex2Dgrad(sampler4Wrap, farUv.top, farUv.topDx, farUv.topDy);
+		vec3 blend = saturate(indata.BlendValueAndWater.xyz);
+		scalar dry = lowComponent.z * (1.0 - water);
+		scalar mounten = obf2FarSide(sampler4Wrap2, indata.Tex2a, blend.x * dry) * blend.x + top.x * blend.y + obf2FarSide(sampler4Wrap3, indata.Tex2b, blend.z * dry) * blend.z;
+		outColor *= lerp(0.5, top.z, lowComponent.x) * lerp(0.5, mounten, lowComponent.z);
+	}
 #else
 	vec3 colormap = tex2D(ssampler0Clamp, indata.Tex0a).rgb;
 	vec4 top = tex2D(ssampler4Wrap, indata.Tex0b);
@@ -267,9 +334,23 @@ vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip)
 vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 {
 #if OBF2_REALISM
-	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, indata.OBF2Clip);
+	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, indata.OBF2Clip, normalize(indata.OBF2Nrm));
 #endif
 	vSunColor *= OBF2_CloudShadeClip(indata.OBF2Clip);
+#if HIGHTERRAIN
+	OBF2FarUv farUv = obf2FarUv(indata.Stock.Tex2a, indata.Stock.Tex0b, indata.Stock.Tex2b);
+	vec4 accum = tex2Dproj(sampler1ClampPoint, indata.Stock.Tex1), lowComponent = tex2D(sampler5Clamp, indata.Stock.Tex3);
+	vec3 colormap = tex2D(sampler0Clamp, indata.Stock.Tex0a).rgb;
+	[branch] if (obf2GroundLookOn())
+	{
+		// Shared_PS_LowDetail with other reads of the map of the level
+		scalar water = saturate(indata.Stock.BlendValueAndWater.w);
+		OBF2FarLook look = obf2FarLook(indata.Stock, farUv, normalize(indata.OBF2Nrm), lowComponent, 1.0 - water);
+		vec3 light = 2 * accum.w * vSunColor.rgb * look.slope.x + accum.rgb * look.slope.y;
+		vec3 outColor = colormap * light * 8 * look.dirt * look.rock * look.patches;
+		return vec4(lerp(outColor, terrainWaterColor.rgb, water), 1);
+	}
+#endif
 	return Shared_PS_LowDetail(indata.Stock);
 }
 #endif
@@ -306,6 +387,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #endif
 	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
 	scalar chartcontrib = dot(vComponentsel, component);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	chartcontrib = obf2LayerShare(component, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
+#endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// The ground is drawn once per layer of the detail map and added up. Where this layer is not used the result is 0 and the alpha test throws the pixel away: leave
 	// at once, before all other texture reads. Same picture.
@@ -330,9 +414,15 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	// The stock file mixes up the texture coordinates of the sides here: x got those of the near top view, z those of x. Now the same as in the far pass (Shared_PS_LowDetail).
 	float obf2Soft = obf2SoftShare(indata.Tex3.xy, indata.BlendValueAndFade.w);
 	indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
-	vec4 yplaneLowDetailmap = obf2LowSoft(indata.Tex5, obf2Soft, 1.0);
-	vec4 xplaneLowDetailmap = obf2LowSoft(indata.Tex0.wz, obf2Soft, indata.BlendValueAndFade.x);
-	vec4 zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft, indata.BlendValueAndFade.z);
+	OBF2FarUv obf2LowUv = obf2FarUv(indata.Tex0.wz, indata.Tex5, indata.Tex3.wz);
+	OBF2FarMap obf2Far = obf2FarMap(obf2LowUv, indata.BlendValueAndFade.xyz, obf2Soft, lowComponent.z, normalize(indata.Nrm));
+	vec4 yplaneLowDetailmap = obf2Far.y, xplaneLowDetailmap = obf2Far.x, zplaneLowDetailmap = obf2Far.z;
+	light.rgb += 2 * accumlights.w * vSunColor.rgb * (obf2Far.slope.x - 1.0);       // switch rockRelief
+	accumlights.w *= obf2Far.slope.x;
+	obf2SunPart *= obf2Far.slope.x;
+	#if !OBF2_REALISM
+		light.rgb += accumlights.rgb * (obf2Far.slope.y - 1.0);
+	#endif
 #else
 	vec4 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex5);
 	vec4 xplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.xy);
@@ -352,7 +442,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	// frequency is the large-scale pattern. Their difference has mean ~0, so overall brightness is kept (mean preserved by construction).
 	// Costs one texture sample (ps_2_0 limit 32). Strength by tier. [CHOSEN values]
 	#if HIGHTERRAIN && OBF2_TIER >= 2020 && OBF2_SM5
-		scalar obf2Macro = tex2D(sampler4Wrap, indata.Tex5 * 0.0713).x - obf2LowMean(indata.Tex5).x;      // against the plain average: the map at normal scale put its own grain on the ground
+		scalar obf2Macro = 0.0;
+		[branch] if (OBF2GroundLook.x > 0.5) obf2Macro = obf2Patches(indata.Tex5 + obf2TopTiles(vFarTexTiling), obf2LowUv.topDx, obf2LowUv.topDy);      // the same patches as in the far pass, without a cut between two pieces of the ground
+		else obf2Macro = tex2Dgrad(sampler4Wrap, indata.Tex5 * 0.0713, obf2LowUv.topDx * 0.0713, obf2LowUv.topDy * 0.0713).x - obf2LowMean(indata.Tex5).x;      // against the plain average: the map at normal scale put its own grain on the ground
 	#elif HIGHTERRAIN
 		scalar obf2Macro = tex2D(sampler4Wrap, indata.Tex5 * 0.0713).x - yplaneLowDetailmap.x;
 	#else
@@ -365,8 +457,14 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float obf2StepLong = max(length(obf2Dx), length(obf2Dy));   // size of the pixel on the texture, along and across the view
 		float obf2StepShort = min(length(obf2Dx), length(obf2Dy));
 		float3 obf2W; float2 obf2O1, obf2O2, obf2O3;
-		obf2HexGrid(obf2Uv, obf2W, obf2O1, obf2O2, obf2O3);
-		obf2W = obf2HexSharp(obf2W);
+		#if OBF2_TIER >= 2020
+			obf2CellsOn = OBF2GroundLook.x < 0.5 || obf2LayerMoved();               // switch groundTiling: only textures of the list, and without a cut between two pieces of the ground
+			OBF2Cells obf2Near3 = obf2CellsOf(obf2Uv + (OBF2GroundLook.x < 0.5 ? float2(0.0, 0.0) : obf2TopTiles(vNearTexTiling)), obf2CellsOn);
+			obf2W = obf2Near3.w; obf2O1 = obf2Near3.o1; obf2O2 = obf2Near3.o2; obf2O3 = obf2Near3.o3;
+		#else
+			obf2HexGrid(obf2Uv, obf2W, obf2O1, obf2O2, obf2O3);
+			obf2W = obf2HexSharp(obf2W);
+		#endif
 		#if OBF2_TIER >= 2020
 			// Depth from a height map (openbf2.gfx.enhanced.parallax). From here on every read of the ground uses the moved coordinates; the cells and the size of the pixel stay.
 			[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5)
@@ -463,6 +561,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		obf2Delta -= clamp(OBF2_CLOSE_GROUND * dot(obf2Grain.yz, obf2ToSun * obf2Axis) / max(-OBF2SunDirection.y, 0.25), -0.3, 0.3) * obf2Side.y;      // switch closeDetail: grains that look away from the sun
 		light = max(light + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	#if OBF2_REALISM
+		#if HIGHTERRAIN
+			obf2Relief *= obf2Far.slope.y;
+		#endif
 		OBF2_UseBounceMap(indata.OBF2Clip, normalize(indata.Nrm));
 		light = OBF2_RealGround(light, obf2SunPart + accumlights.w * obf2Delta, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
@@ -634,6 +735,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
  
           vec4 component = tex2D(sampler2Clamp, indata.Tex7);
           scalar chartcontrib = dot(vComponentsel, component); 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	chartcontrib = obf2LayerShare(component, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
+#endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	clip(chartcontrib > 0.0 ? 1.0 : -1.0);   // this layer is not used here, see Hi_PS_FullDetail
 #endif
@@ -650,19 +754,32 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           // low-detail map lies over the stones as long soft streaks. See obf2Sides and obf2LowSoft.
           float obf2Soft = obf2SoftShare(indata.Tex6.xy, indata.BlendValueAndFade.w);
           indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
-          yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy, obf2Soft, 1.0).rgb;
-          xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy, obf2Soft, indata.BlendValueAndFade.x).rgb;
-          zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft, indata.BlendValueAndFade.z).rgb;
+          OBF2FarUv obf2LowUv = obf2FarUv(indata.Tex3.xy, indata.Tex5.xy, indata.Tex3.wz);
+          OBF2FarMap obf2Far = obf2FarMap(obf2LowUv, indata.BlendValueAndFade.xyz, obf2Soft, tex2D(sampler5Clamp, indata.Tex7).z, normalize(indata.Nrm));
+          yplaneLowDetailmap = obf2Far.y.rgb;
+          xplaneLowDetailmap = obf2Far.x.rgb;
+          zplaneLowDetailmap = obf2Far.z.rgb;
+          light.rgb += 2 * accumlights.w * vSunColor.rgb * (obf2Far.slope.x - 1.0);       // switch rockRelief
+          accumlights.w *= obf2Far.slope.x;
+          obf2SunPart *= obf2Far.slope.x;
+          #if !OBF2_REALISM
+              light.rgb += accumlights.rgb * (obf2Far.slope.y - 1.0);
+          #endif
+          // Cells (switch groundTiling) for textures of the list. Without the switch this pass repeats the texture as the original does.
+          bool obf2Moved = OBF2GroundLook.x > 0.5 && obf2LayerMoved();
+          OBF2Cells obf2CellsTop = obf2CellsOf(indata.Tex6.xy + obf2TopTiles(vNearTexTiling), obf2Moved);
+          OBF2Cells obf2CellsX = obf2CellsOf(indata.Tex0.wz + obf2SideXTiles(vNearTexTiling), obf2Moved && indata.BlendValueAndFade.x > 0.0);
+          OBF2Cells obf2CellsZ = obf2CellsOf(indata.Tex6.wz + obf2SideZTiles(vNearTexTiling), obf2Moved && indata.BlendValueAndFade.z > 0.0);
           float2 obf2Top = indata.Tex6.xy;
-          // Depth from a height map (openbf2.gfx.enhanced.parallax), for the view from above only: see Hi_PS_FullDetail. This pass repeats the texture without the cells, so there is one sample.
+          // Depth from a height map (openbf2.gfx.enhanced.parallax), for the view from above only: see Hi_PS_FullDetail.
           [branch] if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5)
           {
               float2 obf2Uv = indata.Tex6.xy, obf2Dx = ddx(obf2Uv), obf2Dy = ddy(obf2Uv);
               float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
-              obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
+              obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2CellsTop.w, obf2CellsTop.o1, obf2CellsTop.o2, obf2CellsTop.o3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
               obf2Top = obf2Uv;
               #if OBF2_REALISM
-                  float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm), accumlights.w);
+                  float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, obf2CellsTop.w, obf2CellsTop.o1, obf2CellsTop.o2, obf2CellsTop.o3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm), accumlights.w);
                   float obf2Less = (1.0 - obf2Lit.x) * obf2Sides(indata.Nrm).y;
                   obf2Relief = lerp(1.0, obf2Lit.y, obf2Sides(indata.Nrm).y);      // the hollows between stones see less of the sky (switch realLight)
                   light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
@@ -671,9 +788,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           }
           // The detail map from the sides that this place faces, with grains close to the eye (switch closeDetail)
           float obf2Tone = 1.0;
-          yplaneDetailmap = obf2RockSide(dsampler3Wrap, obf2Top, ddx(indata.Tex6.xy), ddy(indata.Tex6.xy), indata.BlendValueAndFade.y, obf2Tone);
-          xplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex0.wz, ddx(indata.Tex0.wz), ddy(indata.Tex0.wz), indata.BlendValueAndFade.x, obf2Tone);
-          zplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex6.wz, ddx(indata.Tex6.wz), ddy(indata.Tex6.wz), indata.BlendValueAndFade.z, obf2Tone);
+          yplaneDetailmap = obf2RockSide(dsampler3Wrap, obf2Top, ddx(indata.Tex6.xy), ddy(indata.Tex6.xy), indata.BlendValueAndFade.y, obf2CellsTop, obf2Tone);
+          xplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex0.wz, ddx(indata.Tex0.wz), ddy(indata.Tex0.wz), indata.BlendValueAndFade.x, obf2CellsX, obf2Tone);
+          zplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex6.wz, ddx(indata.Tex6.wz), ddy(indata.Tex6.wz), indata.BlendValueAndFade.z, obf2CellsZ, obf2Tone);
 #endif
  
           vec3 lowComponent = tex2D(sampler5Clamp, indata.Tex7);
@@ -693,6 +810,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
  
           vec3 bothDetailmap = detailmap * lowDetailmap;
           vec3 detailout = lerp(2*bothDetailmap, lowDetailmap, indata.BlendValueAndFade.w);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+          detailout *= obf2PatchLight(obf2LowUv);                 // switch groundTiling
+#endif
 #else
           vec3 yplaneDetailmap = tex2D(ssampler3Wrap, indata.Tex6.xy);
           vec3 yplaneLowDetailmap = tex2D(ssampler4Wrap, indata.Tex5);
@@ -707,6 +827,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	#if OBF2_REALISM
+	#if HIGHTERRAIN
+	obf2Relief *= obf2Far.slope.y;
+	#endif
 	OBF2_UseBounceMap(indata.OBF2Clip, normalize(indata.Nrm));
 	light = OBF2_RealGround(light, obf2SunPart, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
@@ -864,6 +987,9 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 
 	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
 	scalar chartcontrib = dot(vComponentsel, component); 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	chartcontrib = obf2LayerShare(component, vComponentsel, indata.OBF2WPos);      // switch groundTiling: ragged edges between the layers
+#endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	clip(chartcontrib > 0.0 ? 1.0 : -1.0);   // this layer is not used here, see Hi_PS_FullDetail
 #endif
