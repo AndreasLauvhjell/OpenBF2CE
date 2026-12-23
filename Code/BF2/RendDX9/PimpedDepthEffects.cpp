@@ -45,8 +45,8 @@ EngineTexture*     g_occlusion = 0;            // contact shadow, target of its 
 EngineTexture*     g_noGrass = 0;              // contact shadow and bounce light: the depth of the world before the grass was drawn (R32F)
 bool               g_noGrassNow = false;       // ... it belongs to the world that is drawn now
 bool               g_noGrassUsable = false;    // ... our shader files can fill it
-EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
-EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
+EngineTexture*     g_fog[3] = { 0, 0, 0 };     // volumetric fog, half size: distance of the background, light of the fog, the same smoothed
+EngineTexture*     g_bounce[4] = { 0, 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size), smoothed light (half size)
 // What calm water, windows and roads mirror, half size: colour, distance along the view. Two pictures that change places: water is drawn after the world, so it reads the one of this frame. A window is a
 // part of the world, so it reads the one of the frame before, with the camera of that frame.
 struct MirrorPicture
@@ -263,7 +263,8 @@ void setFog(Effect* effect, const FogValues& fog)
 void releaseFogTargets()
 {
     for (EngineTexture*& target : g_fog)
-        textureReleaseRef(target);
+        if (target)
+            textureReleaseRef(target);
 }
 
 void releaseBounceTargets()
@@ -786,7 +787,8 @@ bool pimpedDrawBounceLight()
         g_bounce[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_bounce[1] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         g_bounce[2] = createTarget(view.width, view.height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
-        const bool made = g_bounce[0] && g_bounce[1] && g_bounce[2];
+        g_bounce[3] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_bounce[0] && g_bounce[1] && g_bounce[2] && g_bounce[3];
         failedWidth = made ? 0u : width;
         ::renddx9abi::logf("[pimped depth] bounce light targets %ux%u %s", width, height, made ? "created" : "FAILED, the contact shadow is drawn instead");
         if (!made)
@@ -822,6 +824,9 @@ bool pimpedDrawBounceLight()
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[1]);
     drawPass(effect, "OpenBF2BounceLight");
     setValue(effect, "TEXLAYER3", g_bounce[1]);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[3]);
+    drawPass(effect, "OpenBF2BounceSmooth");
+    setValue(effect, "TEXLAYER3", g_bounce[3]);
     setValue(effect, "TEXLAYER0", forSun);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
     drawPass(effect, "OpenBF2BounceSun");
@@ -880,16 +885,15 @@ void pimpedDrawVolumetricFog()
     {
         if (failedWidth == width)
             return;
-        for (EngineTexture*& target : g_fog)
-            target = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
-        const bool made = g_fog[0] && g_fog[1];
+        g_fog[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_fog[1] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_fog[2] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_fog[0] && g_fog[1] && g_fog[2];
         failedWidth = made ? 0u : width;
         ::renddx9abi::logf("[pimped depth] volumetric fog targets %ux%u %s", width, height, made ? "created" : "FAILED");
         if (!made)
         {
-            for (EngineTexture*& target : g_fog)
-                if (target)
-                    textureReleaseRef(target);
+            releaseFogTargets();
             return;
         }
     }
@@ -930,12 +934,15 @@ void pimpedDrawVolumetricFog()
     setValue(effect, "TEXLAYER2", g_fog[0]);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[1]);
     drawPass(effect, "OpenBF2FogLight");
+    setValue(effect, "TEXLAYER3", g_fog[1]);
+    geom::lightManagerSetRenderTargetTexture(0, g_fog[2]);
+    drawPass(effect, "OpenBF2FogSmooth");
 
     EngineTexture* const scene = postProductionPassSource();
     if (isFullSize(scene, view))
     {
         setValue(effect, "TEXLAYER1", scene);
-        setValue(effect, "TEXLAYER3", g_fog[1]);
+        setValue(effect, "TEXLAYER3", g_fog[2]);
         drawPass(effect, "OpenBF2FogApply");
         postProductionPassDone();
     }

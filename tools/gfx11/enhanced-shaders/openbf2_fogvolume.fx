@@ -1,10 +1,11 @@
 // bf2ce-pimped: volumetric fog (openbf2.gfx.pimped.volumetricFog). The fog of the map gets light and shade of its own: it is brighter towards the sun, darker where trees and houses
 // keep the sun away, and soft beams of light lie in it along the rays of the sun. Own code; marching along the view ray and summing the light per step is the common method.
 //
-// Three draws after the solid world, the sky, the contact shadow and the warm haze; before decals, smoke, water, glass, the first person weapon and the HUD:
+// Four draws after the solid world, the sky, the contact shadow and the warm haze; before decals, smoke, water, glass, the first person weapon and the HUD:
 //   1. OpenBF2FogDepth   half size: distance of every pixel, with small things (soldiers, poles, trunks) filled in with what stands behind them
 //   2. OpenBF2FogLight   half size: walks along the view ray, asks at every step how much sun arrives there, and sums the difference to even light
-//   3. OpenBF2FogApply   full size: 4 x 4 filter that keeps edges, then the difference is added to the picture
+//   3. OpenBF2FogSmooth  half size, A16B16G16R16F: draw 2 through a filter of 4 x 4 that keeps edges, and the distance of draw 1. At half size this costs a quarter of what it costs in the last draw
+//   4. OpenBF2FogApply   full size: takes the 2 x 2 places next to the pixel, then the difference is added to the picture
 //
 // The AMOUNT of fog is not touched. A pixel of the scene is   colour * f + FogColor * (1 - f)   with f = calcFog(view z). The light of the fog between two distances is
 // FogColor * (f(near) - f(far)), so this pass adds   FogColor * sum over the steps of (light - 1) * (f(step start) - f(step end)).   Where the fog hides everything (f = 0) in the stock
@@ -23,7 +24,7 @@
 //   Where the fog of the map hides a soldier by three quarters or more, the step in brightness to the background stays as in the stock game. Nearer than that the soldier is in plain sight anyway.
 //
 // Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
-//   TEXLAYER0 scene depth (INTZ, not linear)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2
+//   TEXLAYER0 scene depth (INTZ, not linear)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2, for the last draw that of draw 3
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_sunhaze.fx
 //   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/PimpedRealLight.cpp), only for "2026 realistic"
 //   TEXLAYER5, SUNSHADEPLACE, SUNSHADESIZE  ray traced sun shadow map of the level, see OpenBF2_SunShade.hlsli
@@ -105,6 +106,30 @@ float4 depthPS(VS_OUT i) : COLOR
 {
 	float2 uv = (floor(i.Tex / FogvSize.zw) * 2.0 + 0.5) * FogvSize.xy;                   // the full-size pixel that belongs to this one (lightPS and applyPS count in the same way)
 	return float4(pack16(backgroundZ(uv) / OBF2_FOGV_RANGE), 0.0, 1.0);
+}
+
+// How much a place with the background distance `far` belongs to one with the distance `back`.
+float sameAir(float far, float back) { return saturate(1.0 - abs(far - back) / (0.5 + 0.08 * back)); }
+
+// The 2 x 2 places of the target of draw 3 next to a pixel, put together (rgb). Each of them holds the window from two places to the left to one to the right, so the mean of two neighbours is a
+// window with its middle on an even pixel, and the next place alone is one with its middle on an odd pixel. The other one counts a little, for pixels where the next one lies behind an edge.
+float3 smoothAt(float2 pixel, float back)
+{
+	float2 centre = floor(pixel * 0.5), between = pixel - centre * 2.0;
+	float4 sum = float4(0.0, 0.0, 0.0, 0.0), loose = float4(0.0, 0.0, 0.0, 0.0);
+	for (int y = 0; y <= 1; ++y)
+	{
+		for (int x = 0; x <= 1; ++x)
+		{
+			float2 low = float2(x, y);
+			float2 share = lerp(float2(0.5, 0.5), 0.06 + 0.88 * low, between);
+			float4 o = tex2Dlod(LightSampler, float4((centre + low + 0.5) * FogvSize.zw, 0, 0));
+			float4 v = float4(o.rgb, 1.0) * (share.x * share.y);
+			sum += v * sameAir(o.a, back);
+			loose += v;
+		}
+	}
+	return sum.w > 0.002 ? sum.rgb / sum.w : loose.rgb / loose.w;
 }
 
 // Value noise from a small integer hash, -1..1, average 0 (the same as in OpenBF2_CloudShade.hlsli, without its constants).
@@ -190,31 +215,31 @@ float4 lightPS(VS_OUT i) : COLOR
 	return float4(pack16(sum * 0.5 / OBF2_FOG_MOST + 0.5), stored.rg);
 }
 
+// Each of the 16 offsets of the pattern counts once.
+float4 smoothPS(VS_OUT i) : COLOR
+{
+	float2 own = floor(i.Tex / FogvSize.zw);
+	float back = unpack16(tex2Dlod(LightSampler, float4((own + 0.5) * FogvSize.zw, 0, 0)).ba) * OBF2_FOGV_RANGE;
+	float2 sum = float2(0.0, 0.0);
+	for (int y = -2; y <= 1; ++y)
+	{
+		for (int x = -2; x <= 1; ++x)
+		{
+			float4 o = tex2Dlod(LightSampler, float4((own + float2(x, y) + 0.5) * FogvSize.zw, 0, 0));
+			sum += float2(unpack16(o.rg), 1.0) * sameAir(unpack16(o.ba) * OBF2_FOGV_RANGE, back);
+		}
+	}
+	float value = (sum.x / sum.y * 2.0 - 1.0) * OBF2_FOG_MOST;                             // -1 = the whole fog light away. The sum has this place itself, so it is never 0
+	return float4(value, value, value, back);
+}
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
 	float2 uv = (pixel + 0.5) * FogvSize.xy;
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
 	float z = viewZ(uv), back = min(backgroundZ(uv), OBF2_FOGV_RANGE);
-	float2 centre = floor(pixel * 0.5);
-	float2 between = pixel - centre * 2.0;                                                 // as in openbf2_gtao.fx: each of the 16 offsets counts once, and the middle is this pixel
-	float2 sum = float2(0.0, 0.0), loose = float2(0.0, 0.0);
-	for (int y = -2; y <= 2; ++y)
-	{
-		for (int x = -2; x <= 2; ++x)
-		{
-			float2 place = abs(float2(x, y)), low = float2(x, y);
-			float2 share = between > 0.5 ? (low > -1.5 ? 1.0 : 0.0) : (place > 1.5 ? 0.5 : 1.0);
-			if (share.x * share.y == 0.0) continue;
-			float4 o = tex2Dlod(LightSampler, float4((centre + float2(x, y) + 0.5) * FogvSize.zw, 0, 0));
-			float weight = share.x * share.y;
-			float near = saturate(1.0 - abs(unpack16(o.ba) * OBF2_FOGV_RANGE - back) / (0.5 + 0.08 * back));
-			sum += float2(unpack16(o.rg), 1.0) * (weight * near);
-			loose += float2(unpack16(o.rg), 1.0) * weight;
-		}
-	}
-	float value = sum.y > 0.5 ? sum.x / sum.y : loose.x / loose.y;
-	value = (value * 2.0 - 1.0) * OBF2_FOG_MOST;                                           // -1 = the whole fog light away
+	float value = smoothAt(pixel, back).r;
 	// Leaves and wires that the fog hardly touches get only the light of the fog in front of them, not that of the sky behind them (they got white against the sun).
 	value *= lerp((1.0 - clearAt(z)) / max(1.0 - clearAt(back), 0.004), 1.0, smoothstep(0.35, 0.75, 1.0 - clearAt(z)));
 	const float3 weight = float3(0.299, 0.587, 0.114);
@@ -308,33 +333,31 @@ float4 lightPS(VS_OUT i) : COLOR
 	return float4(lit / weights / OBF2_FOGR_LIT_MOST, sqrt(saturate(dust / OBF2_FOGR_LIT_MOST)), pack16(through));
 }
 
+// Each of the 16 offsets of the pattern counts once.
+float4 smoothPS(VS_OUT i) : COLOR
+{
+	float2 own = floor(i.Tex / FogvSize.zw);
+	float back = unpack16(tex2Dlod(FarSampler, float4((own + 0.5) * FogvSize.zw, 0, 0)).rg) * OBF2_FOGV_RANGE;
+	float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+	for (int y = -2; y <= 1; ++y)
+	{
+		for (int x = -2; x <= 1; ++x)
+		{
+			float4 at = float4((own + float2(x, y) + 0.5) * FogvSize.zw, 0, 0);
+			float4 o = tex2Dlod(LightSampler, at);
+			sum += float4(o.r, unpack16(o.ba), o.g * o.g, 1.0) * sameAir(unpack16(tex2Dlod(FarSampler, at).rg) * OBF2_FOGV_RANGE, back);
+		}
+	}
+	return float4(sum.xyz / sum.w, back);                                                  // the sum has this place itself, so it is never 0
+}
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
 	float2 uv = (pixel + 0.5) * FogvSize.xy;
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
 	float z = viewZ(uv), back = min(backgroundZ(uv), OBF2_FOGV_RANGE);
-	float2 centre = floor(pixel * 0.5);
-	float2 between = pixel - centre * 2.0;
-	float4 sum = float4(0.0, 0.0, 0.0, 0.0), loose = float4(0.0, 0.0, 0.0, 0.0);
-	for (int y = -2; y <= 2; ++y)
-	{
-		for (int x = -2; x <= 2; ++x)
-		{
-			float2 place = abs(float2(x, y)), low = float2(x, y);
-			float2 share = between > 0.5 ? (low > -1.5 ? 1.0 : 0.0) : (place > 1.5 ? 0.5 : 1.0);
-			if (share.x * share.y == 0.0) continue;
-			float4 at = float4((centre + float2(x, y) + 0.5) * FogvSize.zw, 0, 0);
-			float4 o = tex2Dlod(LightSampler, at);
-			float far = unpack16(tex2Dlod(FarSampler, at).rg) * OBF2_FOGV_RANGE;
-			float weight = share.x * share.y;
-			float near = saturate(1.0 - abs(far - back) / (0.5 + 0.08 * back));
-			float4 v = float4(o.r, unpack16(o.ba), o.g * o.g, 1.0) * weight;
-			sum += v * near;
-			loose += v;
-		}
-	}
-	float3 value = sum.w > 0.5 ? sum.xyz / sum.w : loose.xyz / loose.w;                   // part of the fog in the sun, part of the picture that gets through the mist, dust in the sun
+	float3 value = smoothAt(pixel, back);                                                  // part of the fog in the sun, part of the picture that gets through the mist, dust in the sun
 	value.xz *= OBF2_FOGR_LIT_MOST;
 	float3 direction = normalize(viewRay(uv));
 	// A thing gets the light of the fog in front of IT. Only where the fog of the map hides a small thing (soldier, pole) already by a third or more, it gets more and more that of the background beside
@@ -376,6 +399,17 @@ technique OpenBF2FogLight
 	{
 		VertexShader = compile vs_2_0 fogVS();
 		PixelShader  = compile ps_3_0 lightPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2FogSmooth
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 fogVS();
+		PixelShader  = compile ps_3_0 smoothPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
