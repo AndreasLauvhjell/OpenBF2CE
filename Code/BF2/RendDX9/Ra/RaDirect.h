@@ -104,6 +104,10 @@ struct ConstantMirror
 /// Clears what is remembered about the effect's own values.
 RaTechniqueBindings* raDirectBindings(RaShader* shader);
 
+/// The pixel shader (IDirect3DPixelShader9, owned by the effect) of the first pass of the ID3DXEffect's current technique. The shared state manager gets no
+/// call, so a thread that records a draw list may use it. Call it outside Begin/End.
+void* raDirectPixelShader(void* d3dxEffect);
+
 /// While a pass with bindings is active the pre-draw commit is needed only after an Effect parameter has changed.
 void raDirectPassActive(bool active);
 /// For the pre-draw apply: whether the active Ra effect has to be committed now.

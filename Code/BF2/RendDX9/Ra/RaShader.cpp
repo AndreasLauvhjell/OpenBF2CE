@@ -1549,19 +1549,10 @@ bool RaShader::build()
     // +0x38 - GetPass(technique, 0).  The answer is discarded; see the note above.
     effect->GetPass(::renddx9abi::d3dxHandle(m_technique), 0);
 
-    // -- 3. the bound pixel-shader model
-    stateManagerPush();
-    {
-        unsigned int passes = 0;
-        effect->Begin(&passes, 7);
-        effect->BeginPass(0);
-        effect->EndPass();
-        effect->End();
-    }
-
+    // -- 3. the bound pixel-shader model. [CHOSEN, not recovered] Retail runs the empty pass on the shared state manager; see raDirectPixelShader.
     int shaderModel = 0;
     if (IDirect3DPixelShader9* const pixelShader =
-            static_cast<IDirect3DPixelShader9*>(stateManagerCurrentPixelShader()))
+            static_cast<IDirect3DPixelShader9*>(raDirectPixelShader(effect)))
     {
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
         // [CHOSEN, not recovered] D3D shader tokens are 32-bit even on LP64.
@@ -1574,7 +1565,6 @@ bool RaShader::build()
         pixelShader->GetFunction(function, &size);
         shaderModel = static_cast<int>((::D3DXGetShaderVersion(function) >> 8) & 0xFFu);
     }
-    stateManagerPop();
 
     // Elements are borrowed pointers, so emptying the vector releases nothing else.
     m_requiredVertexElements.clear();
