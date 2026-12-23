@@ -25,6 +25,9 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+float4 OBF2RealLight;   // x = what the sky light is multiplied with (switch realLight), 0 = as in the original game. The sun light changes in the engine
+#endif
 #include "shaders/RaShaderBMCommon.fx"
 
 // Dependencies and sanity checks
@@ -482,7 +485,11 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		outColor.rgb = dot3Light;
 	#endif
 #else
+	#if OBF2_REALISM && OBF2_SM5
+		outColor.rgb = hemicolor * (OBF2RealLight.x > 0.0 ? OBF2RealLight.x : 1.0) + dot3Light;    // switch realLight: the light of the sky follows that of ground and houses
+	#else
 	outColor.rgb = hemicolor + dot3Light;
+	#endif
 #endif
 
 	vec4 diffuseCol = texDiffuse;

@@ -62,6 +62,22 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 #define OPENBF2_WAVES_VANILLA 1
 #include "shaders/openbf2_waterwaves.fxh"
 
+#if OBF2_REALISM && OBF2_SM5
+// "2026 realistic": the fog in front of the water gets the same light as the fog in front of the land (openbf2_fogvolume.fx). The fixed fog of the pass has one colour for all directions, so the
+// vertex shader turns it off (1 = no fog) and the pixel shader does it. Without the switch volumetricFog the colour is the one of the map, as before.
+#include "shaders/OpenBF2_FogLight.hlsli"
+float4 OBF2FogLight[2];                  // 0: light of the sun, w = 1 when the switch is on   1: light of the sky
+struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float Far : TEXCOORD9; };
+OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
+{
+	OBF2_WATER_OUT Out;
+	Out.Base = openbf2WaterVertexShader(inPos, lmtex);
+	Out.Far = Out.Base.Pos.w;
+	Out.Base.Fog = 1.0;
+	return Out;
+}
+#endif
+
 // ---- Public interface of the pixel shader (read by the DX12 water look, keep names and meaning) -------------
 //   TN         normal after TN.xz += Wave.xy * OpenBF2PsCtl.x and, with OPENBF2_WATER_PHASES, the two-phase blend
 //              (the flow blend); the wave slope is in VsData.Wave.xy, the Jacobian in VsData.Wave.z
@@ -163,12 +179,28 @@ in OPENBF2_VS_OUT VsData
 	return finalColor;
 }
 
+#if OBF2_REALISM && OBF2_SM5
+vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
+{
+	vec4 water = openbf2Water(In.Base);
+	vec3 fog = FogColor.rgb;
+	if (OBF2FogLight[0].w > 0.5) fog = OBF2_FogColour(FogColor.rgb, normalize(In.Base.Position - WorldSpaceCamPos), -Lights[0].dir, OBF2FogLight[0].rgb, OBF2FogLight[1].rgb, 1.0);
+	water.rgb = lerp(fog, water.rgb, calcFog(In.Far));
+	return water;
+}
+#endif
+
 technique defaultTechnique
 {
 	pass P0
 	{
+#if OBF2_REALISM && OBF2_SM5
+		vertexshader	= compile vs_2_0 obf2WaterVS();
+		pixelshader		= compile PSMODEL obf2WaterPS();
+#else
 		vertexshader	= compile vs_2_0 openbf2WaterVertexShader();
 		pixelshader		= compile PSMODEL openbf2Water();
+#endif
 
 		fogenable		= true;
 #ifdef ENABLE_WIREFRAME

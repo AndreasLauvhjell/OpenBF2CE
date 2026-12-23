@@ -24,6 +24,9 @@ scalar obf2Ggx(scalar nh, scalar power)
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+float4 OBF2RealLight;   // x = what the sky light is multiplied with (switch realLight), 0 = as in the original game. The sun light changes in the engine
+#endif
 #include "shaders/RaShaderSMCommon.fx"
 
 // Debug data
@@ -382,10 +385,13 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	vec4 groundcolor	= tex2D(HemiMapSampler, GroundUVAndLerp.xy);
  	vec3 hemicolor		= lerp(groundcolor, HemiMapSkyColor, GroundUVAndLerp.z);
 #else
-	const vec3 hemicolor = vec3(0.425,0.425,0.4); //"old"  -- expose a per-level "static hemi" value (ambient mod)
+	vec3 hemicolor = vec3(0.425,0.425,0.4); //"old"  -- expose a per-level "static hemi" value (ambient mod)
 	vec4 groundcolor = 1;
 #endif
 
+#if OBF2_REALISM && OBF2_SM5
+	if (OBF2RealLight.x > 0.0) hemicolor *= OBF2RealLight.x;
+#endif
 #if _HASHEMIOCCLUSION_
 	dirShadow *= groundcolor.a;
 #endif

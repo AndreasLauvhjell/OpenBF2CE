@@ -8,6 +8,8 @@
 #include "ShaderParameter.h"
 #include "Texture.h"
 #include "../Geom/XpLightManager.h"
+#include "../Geom/PimpedRealLight.h"
+#include "../Geom/PimpedShaderRedirect.h"          // pimpedTierRealism
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"
@@ -418,6 +420,15 @@ void pimpedDrawVolumetricFog()
     setFog(effect, fog);
     setValue(effect, "FOGVSIZE", size);
     setValue(effect, "FOGVCAMERA", camera);
+    // Read by the version for "2026 realistic" only: the light of the map, and where the sun reaches the ground.
+    float sunLight[4], skyLight[4], extent = 0.0f;
+    geom::pimpedFogLight(sunLight, skyLight);
+    EngineTexture* const shade = geom::pimpedTierRealism() != 0 ? geom::pimpedGroundShade(extent) : 0;
+    const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, 0.0f, 0.0f };      // metres to a part of the map, 1 = there is a map
+    setValue(effect, "FOGVSUN", sunLight);
+    setValue(effect, "FOGVSKY", skyLight);
+    setValue(effect, "FOGVGROUND", ground);
+    setValue(effect, "TEXLAYER4", shade);
     setValue(effect, "TEXLAYER0", g_texture);
     stateManagerSetDepthStencilSurface(0);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[0]);
@@ -434,7 +445,7 @@ void pimpedDrawVolumetricFog()
         setValue(effect, "TEXLAYER3", g_fog[1]);
         drawPass(effect, "OpenBF2FogApply");
     }
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 }
 

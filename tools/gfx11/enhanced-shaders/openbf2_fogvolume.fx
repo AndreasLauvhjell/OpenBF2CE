@@ -13,9 +13,17 @@
 // the same number as in the stock game. Small things also throw no shade into the fog, so no dark beam points at a soldier. See our offline test fogsim.
 // The average stays: beams are 0 on average, the light towards the sun is 0 on average round the horizon, and shade is counted against the usual share of shade (OBF2_FOG_SHADE_USUAL).
 //
+// All that is the version for "2026 faithful" and for tier 2020. "2026 realistic" (OBF2_REALISM 1) has light like real fog, see the part `realistic` below:
+//   * droplets throw most light forward: a wide bright glow towards the sun, grey and darker fog with the sun in the back
+//   * shade from everything that throws a shadow on the ground, also outside the picture: each step goes along the ray of the sun down to the ground and reads the baked shadow map there
+//   * thin mist on low ground. The fog of the map is never thinner than in the stock game, so nobody sees farther
+//   The step in brightness between a soldier farther away than 25 m and the background stays as in the stock game or gets smaller, as above.
+//
 // Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
 //   TEXLAYER0 scene depth (INTZ, not linear)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_sunhaze.fx
+//   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/PimpedRealLight.cpp), only for "2026 realistic"
+//   FOGVSUN, FOGVSKY  colour of the light from the sun and from the sky, w = its share      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there
 //   FOGVSIZE   1/width, 1/height of the scene, 1/width, 1/height of the half-size targets      FOGVCAMERA  world position of the camera, w = seconds
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -38,13 +46,18 @@ float4 HazeFog      : HAZEFOG;
 float4 HazeFogColor : HAZEFOGCOLOR;
 float4 FogvSize     : FOGVSIZE;
 float4 FogvCamera   : FOGVCAMERA;
+float4 FogvSun      : FOGVSUN;
+float4 FogvSky      : FOGVSKY;
+float4 FogvGround   : FOGVGROUND;
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture FarTex   : TEXLAYER2;
 texture LightTex : TEXLAYER3;
+texture GroundTex : TEXLAYER4;
 sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler FarSampler   = sampler_state { Texture = (FarTex);   MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler GroundSampler = sampler_state { Texture = (GroundTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler LightSampler = sampler_state { Texture = (LightTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
@@ -104,6 +117,7 @@ float fogNoise(float2 p)
 	return lerp(lerp(fogPoint(c), fogPoint(c + int2(1, 0)), f.x), lerp(fogPoint(c + int2(0, 1)), fogPoint(c + int2(1, 1)), f.x), f.y);
 }
 
+#if !OBF2_REALISM
 // 1 = the sun reaches this place, 0 = a tree or a house in the picture stands in the way. `q` = place relative to the camera. Things outside the picture cannot be known: they count as open.
 float sunReaches(float3 q, float jitter)
 {
@@ -209,6 +223,103 @@ float4 applyPS(VS_OUT i) : COLOR
 	change = max(change, -HazeFogColor.rgb * (1.0 - clearAt(z)));
 	return float4(saturate(scene.rgb + change), scene.a);
 }
+
+#else   // ---------------------------------------------------------------- realistic ----------------------------------------------------------------
+#define OBF2_FOGR_STEPS 20            // along the view ray
+#include "shaders/OpenBF2_FogLight.hlsli"
+
+float2 groundAt(float2 place) { return tex2Dlod(GroundSampler, float4(place * FogvGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
+// 1 = the sun reaches this place. The ray of the sun goes on to the ground, and what stands in it throws its shadow there. High over the ground the thing can stand below the place, so there
+// the answer counts less and less: from 7 m (houses, trees) to 26 m.
+float sunAt(float3 place, float height)
+{
+	float2 slope = HazeSun.xz / max(HazeSun.y, 0.15);                                      // metres along the ground per metre of height
+	float up = max(place.y - height, 0.0);
+	float2 foot = place.xz - slope * up;
+	up = max(place.y - groundAt(foot).y, 0.0);
+	foot = place.xz - slope * up;
+	return lerp(groundAt(foot).x, 1.0, smoothstep(7.0, 26.0, up));
+}
+
+float4 lightPS(VS_OUT i) : COLOR
+{
+	float2 own = floor(i.Tex / FogvSize.zw);
+	float2 uv = (own * 2.0 + 0.5) * FogvSize.xy;
+	float z = unpack16(tex2Dlod(FarSampler, float4((own + 0.5) * FogvSize.zw, 0, 0)).rg) * OBF2_FOGV_RANGE;
+	float3 ray = viewRay(uv);
+	float metres = length(ray);
+	float2 cell = fmod(own, 4.0);                                                          // 16 offsets, each used once in the filter of the last draw
+	float jitter = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
+	float full = (1.0 - HazeFog.z) / max(HazeFog.x, 1e-6);                                 // distance where the fog of the map is complete
+	float end = min(z, full);
+	float mist = FogvGround.y > 0.5 ? OBF2_FOGR_MIST * saturate((600.0 - full) / 300.0) / full : 0.0;      // extra fog per metre
+	float drift = FogvCamera.w * 0.02;
+	float through = 1.0;                                                                   // light of the scene that gets through the extra fog
+	float before = clearAt(0.0), all = 1e-5, lit = 0.0;
+	for (int k = 0; k < OBF2_FOGR_STEPS; ++k)
+	{
+		float a = float(k) / OBF2_FOGR_STEPS, b = float(k + 1) / OBF2_FOGR_STEPS;
+		float za = end * a * sqrt(a), zb = end * b * sqrt(b);                              // short steps close to the camera
+		float3 place = ray * lerp(za, zb, jitter) + FogvCamera.xyz;
+		float sun = 1.0;
+		if (FogvGround.y > 0.5)
+		{
+			float height = groundAt(place.xz).y;
+			sun = sunAt(place, height);
+			float2 p = place.xz / OBF2_FOGR_MIST_SIZE + float2(drift, drift * 0.5);
+			float patch = saturate(0.5 + 0.35 * fogNoise(p) + 0.25 * fogNoise(p * 2.7 + 3.1));      // 0..1: thicker and thinner places, never below none
+			through *= exp(-mist * 2.0 * patch * exp(-max(place.y - height, 0.0) / OBF2_FOGR_MIST_HEIGHT) * (zb - za) * metres);
+		}
+		// Light of this piece of fog: what gets lost on the way to the camera is exactly what the fog hides, so no light comes from nothing, however long the step is.
+		float after = clearAt(zb) * through;
+		float amount = max(before - after, 0.0);
+		before = after;
+		all += amount;
+		lit += amount * sun;
+	}
+	return float4(pack16(lit / all), pack16(through));
+}
+
+float4 applyPS(VS_OUT i) : COLOR
+{
+	float2 pixel = floor(i.Tex / FogvSize.xy);
+	float2 uv = (pixel + 0.5) * FogvSize.xy;
+	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
+	float z = viewZ(uv), back = min(backgroundZ(uv), OBF2_FOGV_RANGE);
+	float2 centre = floor(pixel * 0.5);
+	float2 between = pixel - centre * 2.0;
+	float3 sum = float3(0.0, 0.0, 0.0), loose = float3(0.0, 0.0, 0.0);
+	for (int y = -2; y <= 2; ++y)
+	{
+		for (int x = -2; x <= 2; ++x)
+		{
+			float2 place = abs(float2(x, y)), low = float2(x, y);
+			float2 share = between > 0.5 ? (low > -1.5 ? 1.0 : 0.0) : (place > 1.5 ? 0.5 : 1.0);
+			if (share.x * share.y == 0.0) continue;
+			float4 at = float4((centre + float2(x, y) + 0.5) * FogvSize.zw, 0, 0);
+			float4 o = tex2Dlod(LightSampler, at);
+			float far = unpack16(tex2Dlod(FarSampler, at).rg) * OBF2_FOGV_RANGE;
+			float weight = share.x * share.y;
+			float near = saturate(1.0 - abs(far - back) / (0.5 + 0.08 * back));
+			float3 v = float3(unpack16(o.rg), unpack16(o.ba), 1.0) * weight;
+			sum += v * near;
+			loose += v;
+		}
+	}
+	float2 value = sum.z > 0.5 ? sum.xy / sum.z : loose.xy / loose.z;                     // part of the fog in the sun, light that gets through the extra fog
+	float3 direction = normalize(viewRay(uv));
+	// Things up to 12 m away get the light of the fog in front of THEM. From 25 m on a small thing (soldier, pole) gets that of the background beside it, see the head of this file.
+	float own = lerp(z, back, smoothstep(12.0, 25.0, z));
+	float through = pow(max(value.y, 1e-3), saturate(own / max(back, 0.1)));
+	float low = OBF2_FogLow(direction.y);
+	through = lerp(1.0, through, low);
+	float3 light = OBF2_FogColour(HazeFogColor.rgb, direction, HazeSun.xyz, FogvSun.rgb, FogvSky.rgb, value.x);
+	// The scene holds   colour * f + FogColor * (1 - f).   Wanted is   colour * f * through + light * (1 - f * through).
+	float f = clearAt(own);
+	float3 change = light * (1.0 - f * through) - HazeFogColor.rgb * ((1.0 - f) * through);
+	return float4(saturate(scene.rgb * through + change), scene.a);
+}
+#endif
 
 technique OpenBF2FogDepth
 {

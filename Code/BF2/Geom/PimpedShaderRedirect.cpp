@@ -121,6 +121,7 @@ std::mutex        g_lock;                   // guards everything below
 TierInfo          g_info;
 std::set<std::string> g_logged;
 std::atomic<int>  g_raOverrides{-1};        // -1 = the zip has not been read yet
+std::atomic<int>  g_realism{0};             // line "// realism <n>" of the zip; valid when g_raOverrides is
 std::atomic<int>  g_viewsSinceNews{0};      // counts up to kQuietViews, then one SUMMARY line; back to 0 on every new override
 constexpr int     kQuietViews = 300;        // two to five seconds of play
 
@@ -173,6 +174,7 @@ void ensureLoaded()
         from = to + 1;
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (startsWith(line, "// tier ")) g_info.tier = std::atoi(line.c_str() + 8);
+        else if (startsWith(line, "// realism ")) g_realism.store(std::atoi(line.c_str() + 11), std::memory_order_relaxed);     // before g_raOverrides, which releases it
         else if (startsWith(line, "// content ")) stamp = true;
         else if (startsWith(line, "// override obf2_"))
         {
@@ -216,6 +218,8 @@ bool pimpedRaOverridesMounted()
     ensureLoaded();
     return g_raOverrides.load(std::memory_order_acquire) > 0;
 }
+
+int pimpedTierRealism() { return pimpedRaOverridesMounted() ? g_realism.load(std::memory_order_relaxed) : 0; }
 
 std::string pimpedEffectCacheTag()
 {

@@ -3,6 +3,7 @@
 #include "PimpedTextures.h"
 #include "PimpedShaderRedirect.h"
 #include "WaterWind.h"
+#include "PimpedRealLight.h"
 #include "EffectFlashLights.h"   // effectPlantPushes
 #include "../RendDX9/RendDX9Base.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -36,12 +37,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotCount };   // 0, 1, 6, 8 and 16 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotCount };   // 0, 1, 6, 8 and 16 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -62,6 +63,8 @@ struct Values
     float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
     float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
+    float realLight[4] = { 0, 0, 0, 0 };        // x = what the sky light of vehicles is multiplied with, 0 = as in the original game
+    float fogLight[8] = {};                     // all zero = the water has the fog colour of the map
     float water[16] = {};                       // all zero = the water mirrors only the sky map
     IDirect3DBaseTexture9* waterSource = 0;     // borrowed from PimpedDepthEffects.cpp, like the depth
     unsigned serial = 1;
@@ -121,6 +124,8 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotSurface]) a.effect->SetFloatArray(a.handle[SlotSurface], v.surface, 4);
     if (a.handle[SlotParallax]) a.effect->SetFloatArray(a.handle[SlotParallax], v.parallax, 4);
     if (a.handle[SlotSoftShadow]) a.effect->SetFloatArray(a.handle[SlotSoftShadow], v.softShadow, 4);
+    if (a.handle[SlotRealLight]) a.effect->SetFloatArray(a.handle[SlotRealLight], v.realLight, 4);
+    if (a.handle[SlotFogLight]) a.effect->SetFloatArray(a.handle[SlotFogLight], v.fogLight, 8);
     if (a.handle[SlotWaterMirror]) a.effect->SetFloatArray(a.handle[SlotWaterMirror], v.water, 16);
     if (a.handle[SlotWaterSource]) a.effect->SetTexture(a.handle[SlotWaterSource], v.waterSource);     // also 0
 }
@@ -321,6 +326,12 @@ void fillValues(Values& v, unsigned width, unsigned height)
     fillLights(v, width, height);
     fillClouds(v);
     fillWind(v);
+    if (pimpedRealLightSky() != 1.0f) v.realLight[0] = pimpedRealLightSky();      // obf2_bf2_RaShaderBM.fx
+    if (::bf2gfx11::pimped::get().volumetricFog.load(std::memory_order_relaxed) && pimpedTierRealism() != 0)     // openbf2_waterbase_pimped.fx: as the fog pass
+    {
+        pimpedFogLight(v.fogLight, v.fogLight + 4);
+        v.fogLight[3] = 1.0f;
+    }
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
     if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed)) v.parallax[0] = ::bf2gfx11::pimped::get().parallaxStrength.load(std::memory_order_relaxed);
     if (::bf2gfx11::pimped::get().waterMirror.load(std::memory_order_relaxed)) v.waterSource = dx9rend::pimpedWaterSource(v.water);      // OpenBF2_WaterMirror.hlsli
@@ -376,7 +387,7 @@ bool sameValues(const Values& a, const Values& b)
         && std::memcmp(a.soft, b.soft, sizeof(a.soft)) == 0 && a.depth == b.depth
         && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0
         && std::memcmp(a.wind, b.wind, sizeof(a.wind)) == 0 && std::memcmp(a.push, b.push, sizeof(a.push)) == 0 && std::memcmp(a.pushState, b.pushState, sizeof(a.pushState)) == 0 && std::memcmp(a.surface, b.surface, sizeof(a.surface)) == 0 && std::memcmp(a.parallax, b.parallax, sizeof(a.parallax)) == 0 && std::memcmp(a.softShadow, b.softShadow, sizeof(a.softShadow)) == 0
-        && std::memcmp(a.water, b.water, sizeof(a.water)) == 0 && a.waterSource == b.waterSource;
+        && std::memcmp(a.realLight, b.realLight, sizeof(a.realLight)) == 0 && std::memcmp(a.fogLight, b.fogLight, sizeof(a.fogLight)) == 0 && std::memcmp(a.water, b.water, sizeof(a.water)) == 0 && a.waterSource == b.waterSource;
 }
 
 }
@@ -385,6 +396,7 @@ void pimpedTexturesBeginView(unsigned width, unsigned height)
 {
     if (!::bf2gfx11::active()) return;
     pimpedSummaryTick();
+    pimpedRealLightTick();
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         if (!wantedLocked()) return;

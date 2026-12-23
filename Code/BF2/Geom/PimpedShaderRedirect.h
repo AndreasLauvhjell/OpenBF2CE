@@ -34,6 +34,9 @@ void pimpedLogRedirect(const char* opener, const std::string& asked, const std::
 // True when the mounted tier zip replaces at least one Ra shader (static, bundled, skinned mesh or leaf). Cheap: one atomic read after the first call.
 bool pimpedRaOverridesMounted();
 
+// 1 when the mounted zip is "2026 realistic" (line "// realism 1" in its OpenBF2_Tier.fxh), else 0. One atomic read after the first call.
+int pimpedTierRealism();
+
 // Extra part of the folder name of the compiled Ra effects (<home>/mods/<game>/cache/{adapter}_3153_<quality><tag>/). A compiled file there is used without
 // looking at its sources (zip entries have no time stamp), so a changed tier or switch must have its own folder.
 //   ""                        D3D9, no tier zip, the 2005 zip: the old folder, the old files
