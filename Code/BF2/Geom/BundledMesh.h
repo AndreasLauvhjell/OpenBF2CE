@@ -118,7 +118,7 @@ public:
     double m_shadowFadeTime;                             // +2F0, retail allocation 0x2F8 (10104D10)
     HeightProbeClock m_heightClock;                      // [CHOSEN, not recovered] openbf2.mt.heightClock, behind the retail fields
     EnhancedRoofShade m_roofShade;                         // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight, 2026 realistic
-    EnhancedStand m_stand;                                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.groundShadows, 2026 realistic
+    EnhancedStand m_stand;                                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.groundShadows and sunMap, both versions of 2026
 };
 extern void* const g_bundledMeshVtable[62];
 enum JobDraw : int;                                       // openbf2.mt.objectJobs, see StaticMesh.h
