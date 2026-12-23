@@ -70,6 +70,10 @@ rem Waves break on the shore and leave foam. 0 to 1, default 0. Needs water 1.
 openbf2.gfx.enhanced.waterFoam 1
 
 rem ---- Plants and effects ----
+rem Grass without visible triangles and rows. As much grass and as high as before. 0 or 1. Default 0.
+openbf2.gfx.enhanced.grassShape 1
+rem The foot of the grass takes the colour of the ground. 0 to 1. Default 0.
+openbf2.gfx.enhanced.grassBlend 1
 rem Gusts in grass and trees, plants react to explosions. 0 or 1. Default 0.
 openbf2.gfx.enhanced.wind 1
 rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.

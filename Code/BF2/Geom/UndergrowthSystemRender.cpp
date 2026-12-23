@@ -22,6 +22,7 @@
 #include "Terrain.h"
 #include "MeshTemplate.h"
 #include "StaticMesh.h"
+#include "EnhancedGrass.h"
 #include "XpLightManager.h"
 // The host (BF2.exe) light interfaces render dispatches into - typed in both flavours (RW-266); the
 // retail-ABI flavour takes HfeAbi's ClassManager carriers in place of Core/ClassManager.h, exactly as
@@ -640,6 +641,9 @@ void sampleDxt1(const unsigned char* bits, unsigned int width, unsigned int heig
 
 } // anonymous namespace
 
+// [CHOSEN, not recovered] sampleDxt1 for EnhancedGrass.cpp.
+void undergrowthMapColor(const unsigned char* bits, unsigned int width, unsigned int height, const float uv[2], unsigned int* out) { sampleDxt1(bits, width, height, uv, out); }
+
 // PE 0x101462C0: the square root of squaredDistanceToQuad, same register arguments (ecx = point,
 // edx = origin) and the same two stack arguments (retn 8). [INFERRED] name. Unreachable in 1.50: no code
 // or data references.
@@ -965,6 +969,11 @@ void UndergrowthSystem::rebuildPatches(bool force, float viewDistance)
 void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
 {
     (void)unusedFlag;
+    if (enhancedGrassScatters())             // [CHOSEN, not recovered] EnhancedGrass.h
+    {
+        buildPatchScattered(cell);
+        return;
+    }
     UndergrowthPatch* const patch = cell->patch;                             // [ebp-0Ch], read first
 
     world::IHeightmapCluster* const cluster = heightmapClusterByName();      // [ebp-54h]
@@ -1221,7 +1230,7 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
                             out->base.swayAmount = static_cast<unsigned char>(
                                 static_cast<long long>(heightF * v.sway));
 #endif
-                            out->base.heightByte = heightByte;
+                            out->base.heightByte = enhancedGrassHeightByte(type, v.position.y * size, heightByte);   // [CHOSEN, not recovered] the same byte unless grassBlend is on
                             out->base.colorScale = v.colorScale;
                             float uv[2];                                                       // [ebp-0D8h]
                             uv[0] = static_cast<float>((UndergrowthScalar(px) + center.x) * cell->texScaleU + cell->texOffsetU);
@@ -1308,7 +1317,7 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
                             out->swayAmount = static_cast<unsigned char>(
                                 static_cast<long long>(heightF * v.sway));
 #endif
-                            out->heightByte = heightByte;
+                            out->heightByte = enhancedGrassHeightByte(type, v.position.y * size, heightByte);   // [CHOSEN, not recovered] the same byte unless grassBlend is on
                             out->colorScale = v.colorScale;
                         }
                         if (type.skew)
@@ -1428,6 +1437,12 @@ void UndergrowthSystem::render(float time)
         statics.cameraPosition.x = camera->m[12];
         statics.cameraPosition.y = camera->m[13];
         statics.cameraPosition.z = camera->m[14];
+    }
+
+    if (enhancedGrassChanged())              // [CHOSEN, not recovered] EnhancedGrass.h
+    {
+        restartPatches();
+        rebuildPatches(true, viewDistance);
     }
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))

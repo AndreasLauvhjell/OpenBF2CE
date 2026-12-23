@@ -51,6 +51,10 @@ IDirect3DBaseTexture9* enhancedSceneDepthSource(float params[4]);
 /// The depth of the world without the grass, for the contact shadow and the bounce light (openbf2.gfx.enhanced.grassShade): after the plants, just before the grass. One full-screen draw,
 /// none when both are off. Draw lists may still be recorded meanwhile: it makes nothing new and draws only with what the passes below have made in an earlier frame.
 void enhancedKeepDepthBeforeGrass(bool grassFollows);
+/// The world just before the grass, half size, colour in rgb and distance along the view in a: the foot of the grass takes the colour of the ground from it (openbf2.gfx.enhanced.grassBlend).
+/// Drawn in the call above. 0 when there is none for the current view (switch off, first frames). No reference is counted; it is made and freed as the depth is.
+/// params: strength 0..1, width, height, 0.
+IDirect3DBaseTexture9* enhancedGrassGround(float params[4]);
 /// Contact shadow: after the solid world, the sky and the fog pass; before decals, smoke, water, glass and the first person weapon. The scene must be drawn into
 /// the scene target (post-processing active).
 void enhancedDrawContactShadow();

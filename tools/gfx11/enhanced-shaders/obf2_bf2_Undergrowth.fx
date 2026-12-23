@@ -1,4 +1,4 @@
-// bf2ce-enhanced override of retail 1.50 (bf2) Undergrowth.fx (first made by gen-undergrowth.py, edited by hand since: do not run it again): effect flash lights on grass and wind, tier 2015+; darker roots and sun through the blades, 2020+.
+// bf2ce-enhanced override of retail 1.50 (bf2) Undergrowth.fx (first made by gen-undergrowth.py, edited by hand since: do not run it again): effect flash lights on grass and wind, tier 2015+; darker roots and sun through the blades, 2020+; a foot in the colour of the ground, 2020+ (switch grassBlend).
 float4x4	worldViewProj					: WorldViewProjection;
 float4x4	worldView						: WorldView;
 float4		posOffsetAndScale				: PosOffsetAndScale;
@@ -64,6 +64,46 @@ float2 obf2GrassLight(float height, float3 fromCamera)
 	if (OBF2RealLight[0].w > 0.0) through = 0.10;       // of a traced meadow: a blade lets light through, but towards the sun one sees its shaded side
 #endif
 	return float2(shade, 1.0 + through * toSun * toSun * tip);
+}
+
+// Switch grassBlend. Where a card of grass meets the ground there was a hard dark line, and the eye put the lines together to triangles and stars. The foot now goes over into the ground: the
+// colour that was drawn at that very place just before the grass, with its light and its shade. That is also what happens in nature: a traced meadow gives the foot of the grass 0.57 of the light
+// of open ground, and the soil beside it 0.50. The shade follows the height above the foot, the same for all cards of a tuft: the place inside the tuft makes no difference in the trace.
+// The alpha is not touched. Stones, rubbish and ferns stay as they are.
+float4 OBF2GrassParams;        // x = strength 0..1 (0 = off), y, z = size of the picture
+texture OBF2GrassGround;       // rgb = the world without the grass, a = distance along the view in metres
+sampler OBF2GrassGroundSampler = sampler_state { Texture = (OBF2GrassGround); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+#define OBF2_GRASS_FOOT   0.16      // metres over which the foot goes over into the blades
+#define OBF2_GRASS_SOIL   0.85      // part of the ground at the very bottom
+// The foot under a vertex on the screen: x, y, w of its place, and in z how far the vertex is above it in metres (3 = no grass). high = COLOR.r of the vertex (Geom/EnhancedGrass.h).
+float4 obf2GrassFoot(float4 world, float high, float4x4 toScreen)
+{
+	float above = high * 3.0;
+	float4 place = mul(float4(world.x, world.y - (above < 2.995 ? above : 0.0), world.z, 1.0), toScreen);
+	return float4(place.xy, above, place.w);
+}
+// rgb = colour of the ground, a = its part in this pixel. shade = brightness of the blades, in: with a value for each vertex.
+float4 obf2GrassSoil(float4 foot, inout float shade)
+{
+	float4 soil = float4(0.0, 0.0, 0.0, 0.0);
+#ifndef OBF2_GREY
+	[branch] if (OBF2GrassParams.x > 0.0 && foot.z < 2.99)
+	{
+		shade = lerp(shade, lerp(1.0 - OBF2_GRASS_ROOT, 1.0, saturate(foot.z / OBF2_GRASS_HEIGHT)), OBF2GrassParams.x);       // the same mean as before
+		float low = saturate(1.0 - foot.z / OBF2_GRASS_FOOT);
+		float part = OBF2GrassParams.x * OBF2_GRASS_SOIL * low * low * saturate((45.0 - foot.w) / 25.0);                     // farther away one does not see the foot
+		float2 at = foot.xy / max(foot.w, 0.01) * float2(0.5, -0.5) + 0.5;
+		float2 side = saturate((0.5 - abs(at - 0.5)) * 40.0);
+		part *= side.x * side.y;
+		[branch] if (part > 0.002)
+		{
+			soil = tex2Dlod(OBF2GrassGroundSampler, float4(at, 0.0, 0.0));
+			part *= saturate(2.0 - abs(soil.a - foot.w) / (0.15 + 0.03 * foot.w));                                              // a thing stands before the foot: its colour is not the one of the ground
+			soil.a = part;
+		}
+	}
+#endif
+	return soil;
 }
 #endif
 
@@ -139,6 +179,7 @@ struct VS2PS
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
     float2 OBF2Grass : TEXCOORD6;
+    float4 OBF2Foot : TEXCOORD7;
 #endif
 };
 
@@ -157,6 +198,7 @@ struct VS2PS_Simple
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
     float2 OBF2Grass : TEXCOORD6;
+    float4 OBF2Foot : TEXCOORD7;
 #endif
 };
 
@@ -219,6 +261,7 @@ VS2PS VShader(
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	outdata.OBF2Grass = obf2GrassLight(indata.Pos.y / 32767 * posOffsetAndScale.w, pos.xyz - cameraPos);
+	outdata.OBF2Foot = obf2GrassFoot(pos, indata.Packed.x, worldViewProj);
 #endif
  	outdata.Tex0 = indata.TexCoord / 32767.0;
  	outdata.Tex1.xy = pos.xz*terrainTexCoordScaleAndOffset.xy + terrainTexCoordScaleAndOffset.zw;
@@ -294,9 +337,14 @@ float4 PShader(
 	OBF2_UseBounceMap(indata.OBF2Clip, float3(0.0, 1.0, 0.0));                                // as the ground under it
 	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) + pointColor * 2;      // switch realLight, as the ground
 	#endif
-	terrainLight *= indata.OBF2Grass.x;
+	float obf2Shade = indata.OBF2Grass.x;
+	float4 obf2Soil = obf2GrassSoil(indata.OBF2Foot, obf2Shade);
+	terrainLight *= obf2Shade;
 #endif
 	terrainColor.rgb = base.rgb * terrainColor.rgb * terrainLight.rgb * 2;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	terrainColor.rgb = lerp(terrainColor.rgb, obf2Soil.rgb, obf2Soil.a);
+#endif
 	terrainColor.a = base.a * Transparency_x8.a * 4;
 	terrainColor.a = terrainColor.a + terrainColor.a;
 	
@@ -330,6 +378,7 @@ VS2PS_Simple VShader_Simple(
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	outdata.OBF2Grass = obf2GrassLight(indata.Pos.y / 32767 * posOffsetAndScale.w, pos.xyz - cameraPos);
+	outdata.OBF2Foot = obf2GrassFoot(pos, indata.Packed.x, worldViewProj);
 #endif
  	outdata.Tex0 = indata.TexCoord / 32767.0;
  	
@@ -409,6 +458,10 @@ float4 PShader_Simple(
 	float4 base = tex2D(colormap, indata.Tex0);
 	OBF2_GRASS_EMPTY(base.a)
 	float3 color;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float obf2Shade = indata.OBF2Grass.x;
+	float4 obf2Soil = obf2GrassSoil(indata.OBF2Foot, obf2Shade);
+#endif
 
 	if (shadowmapEnable)
 	{
@@ -426,7 +479,7 @@ float4 PShader_Simple(
 		OBF2_UseBounceMap(indata.OBF2Clip, float3(0.0, 1.0, 0.0));
 		light = OBF2_RealGround(light, terrainShadow.x * indata.OBF2Grass.y * obf2Lum(indata.SunLight.rgb) / max(2 * obf2Lum(vSunColor.rgb), 0.004), indata.LightAndScale.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
-		light *= indata.OBF2Grass.x;
+		light *= obf2Shade;
 #endif
 		color = base * indata.TerrainColor * light * 2;
 	}
@@ -434,12 +487,15 @@ float4 PShader_Simple(
 	{
 		color = base * indata.TerrainColor * 2;
 #if OBF2_TIER >= 2020 && OBF2_SM5
-		color *= indata.OBF2Grass.x * indata.OBF2Grass.y;
+		color *= obf2Shade * indata.OBF2Grass.y;
 #endif
 	}
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	color += base.rgb * OBF2_FlashLightsAtWorld(indata.OBF2WPos, float3(0, 0, 0), indata.OBF2Clip) * 2;
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	color = lerp(color, obf2Soil.rgb, obf2Soil.a);
 #endif
 	vec4 outcol;
 	outcol.rgb = color;

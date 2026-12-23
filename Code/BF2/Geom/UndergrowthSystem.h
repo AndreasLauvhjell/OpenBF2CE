@@ -331,6 +331,10 @@ private:
     void rebuildPatches(bool force, float viewDistance);             // (retn 8)
     void buildPatch(UndergrowthCell* cell, bool unusedFlag);         // (retn 8)
 
+    // EnhancedGrass.cpp [CHOSEN, not recovered] switch openbf2.gfx.enhanced.grassShape
+    void buildPatchScattered(UndergrowthCell* cell);
+    void restartPatches();                                           // every cell must be built again
+
     // data, in shipped order
     int                       m_refCount;                 // +0x004
     unsigned int              m_test;                     // +0x008  console `test` - a direct field

@@ -8,6 +8,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "UndergrowthSystem.h"
+#include "EnhancedGrass.h"
 #include "../Math/PortableX87.h"
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -336,6 +337,7 @@ void UndergrowthSystem::clear()
     m_densityMap = 0;
     m_patchCount = 0;
 
+    enhancedGrassForget();                                                   // [CHOSEN, not recovered] EnhancedGrass.h
     retireVector(m_materials);                                              // +0xF8, freed
 
     m_patchVertexCount = 0;

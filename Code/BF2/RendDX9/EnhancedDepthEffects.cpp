@@ -57,6 +57,7 @@ struct MirrorPicture
     unsigned int   stage = 0;                  // the draw stage that filled it (g_stage), 0 = never
 };
 MirrorPicture      g_mirror[2];
+MirrorPicture      g_ground;                   // colour and distance of the world before the grass was drawn, half size (rows are not used)
 unsigned int       g_mirrorNow = 0;            // the one of this frame
 EngineTexture*     g_hand = 0;                 // distances of the first person weapon, for the next frame
 unsigned int       g_handStage = 0;            // ... the draw stage that filled it (g_stage), 0 = never
@@ -181,7 +182,7 @@ struct OptionalEffect
     }
 };
 
-OptionalEffect g_contactFile, g_bounceFile;
+OptionalEffect g_contactFile, g_bounceFile, g_sourceFile;
 
 void setValue(Effect* effect, const char* semantic, const void* data)
 {
@@ -379,6 +380,11 @@ void releaseHand()
     g_handStage = 0;
     textureReleaseRef(g_hand);
 }
+void releaseGround()
+{
+    g_ground.stage = 0;
+    textureReleaseRef(g_ground.texture);
+}
 void releaseMirror()
 {
     for (MirrorPicture& picture : g_mirror)
@@ -398,6 +404,7 @@ bool streetWanted()                            // the mirror picture replaces a 
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
     return on.streetMirror.load(std::memory_order_relaxed) > 0.0f && on.skyShine.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.realLight) && geom::enhancedTierRealism() != 0;
 }
+bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
 unsigned int handStep(unsigned int height) { return height > 1200u ? 2u : 1u; }
@@ -536,12 +543,14 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
         if (!waterPictureWanted() && !streetWanted())
             releaseMirror();
+        if (!groundWanted())
+            releaseGround();
         if (streetWanted() && g_mirror[g_mirrorNow].stage)
         {
             g_mirrorNow ^= 1u;                 // the picture of the last frame is the old one now, and the other one will be filled
@@ -565,6 +574,7 @@ void enhancedSceneDepthBeginFrame()
         releaseBounceTargets();
         releaseTemporalTargets();
         releaseMirror();
+        releaseGround();
         g_failedWidth = g_failedHeight = 0;
         return;
     }
@@ -612,6 +622,8 @@ void enhancedSceneDepthBeginFrame()
             releaseMirror();
             break;
         }
+    if (g_ground.texture && (g_ground.texture->width != (desc.Width + 1u) / 2u || g_ground.texture->height != (desc.Height + 1u) / 2u))
+        releaseGround();
     if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
     {
         selectOurDepth();
@@ -651,6 +663,7 @@ void enhancedSceneDepthRelease()
     releaseBounceTargets();
     releaseTemporalTargets();
     releaseMirror();
+    releaseGround();
     g_failedWidth = g_failedHeight = 0;
 }
 
@@ -694,8 +707,66 @@ IDirect3DBaseTexture9* enhancedSceneDepthSource(float params[4])
     return g_texture->baseTexture;
 }
 
+namespace {
+// The scene as it is now and its distances, at half size (openbf2_watersource.fx).
+void drawSource(Effect* effect, EngineTexture* scene, EngineTexture* target, const ViewValues& view)
+{
+    const float size[4] = { view.params[0], view.params[1], view.m22, view.m32 };
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    geom::lightManagerSetRenderTargetTexture(0, target);
+    setValue(effect, "WATERSIZE", size);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2WaterSource");
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+// For the next frame, as prepareNoGrass.
+void prepareGround()
+{
+    static unsigned int failedWidth = 0;
+    ViewValues view;
+    if (!g_texture || g_ground.texture || !groundWanted() || !g_sourceFile.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource") || !readView(view) || !isFullSize(rendererPostSceneTexture(), view))
+        return;
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (failedWidth == width)
+        return;
+    g_ground.texture = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+    failedWidth = g_ground.texture ? 0u : width;
+    ::renddx9abi::logf("[enhanced depth] ground for the foot of the grass %ux%u %s", width, height, g_ground.texture ? "created" : "FAILED, grassBlend does nothing");
+}
+
+void drawGround()
+{
+    EngineTexture* const scene = rendererPostSceneTexture();
+    ViewValues view;
+    if (!g_texture || !g_ground.texture || !groundWanted() || !g_sourceFile.effect || !readView(view) || !isFullSize(scene, view) || g_ground.texture->width != (view.width + 1u) / 2u || g_ground.texture->height != (view.height + 1u) / 2u)
+        return;
+    const EnhancedTimed timed(PassGrassGround);
+    drawSource(g_sourceFile.effect, scene, g_ground.texture, view);
+    g_ground.stage = g_stage.load(std::memory_order_relaxed);
+}
+}
+
+IDirect3DBaseTexture9* enhancedGrassGround(float params[4])
+{
+    ViewValues view;
+    // drawn in this frame too, just before the grass: it is on when the frame before had it
+    if (!g_texture || !g_ground.texture || !g_ground.stage || !groundWanted() || g_stage.load(std::memory_order_relaxed) - g_ground.stage > 4u || !readView(view) || g_ground.texture->width != (view.width + 1u) / 2u || g_ground.texture->height != (view.height + 1u) / 2u)
+        return 0;
+    params[0] = (std::min)(::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed), 1.0f);
+    params[1] = static_cast<float>(g_ground.texture->width);
+    params[2] = static_cast<float>(g_ground.texture->height);
+    params[3] = 0.0f;
+    return g_ground.texture->baseTexture;
+}
+
 void enhancedKeepDepthBeforeGrass(bool grassFollows)
 {
+    if (grassFollows)
+        drawGround();
     g_noGrassNow = false;
     float light[geom::kRealSurfaceFloats];
     if (!grassFollows || !g_noGrass || !g_noGrassUsable)
@@ -994,12 +1065,12 @@ void mirrorRows(float out[12])
 
 void enhancedDrawWaterSource()
 {
-    static OptionalEffect file;
     static unsigned int failedWidth = 0;
+    prepareGround();
     if (!g_texture || (!waterPictureWanted() && !streetWanted()))
         return;
     MirrorPicture& picture = g_mirror[g_mirrorNow];
-    Effect* const effect = file.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
+    Effect* const effect = g_sourceFile.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
     EngineTexture* const scene = rendererPostSceneTexture();
     ViewValues view;
     if (!effect || !readView(view) || !isFullSize(scene, view))
@@ -1017,18 +1088,8 @@ void enhancedDrawWaterSource()
         if (!picture.texture)
             return;
     }
-    const float size[4] = { view.params[0], view.params[1], view.m22, view.m32 };
-
     const EnhancedTimed timed(PassWaterSource);
-    const SceneBracket bracket;
-    stateManagerSetDepthStencilSurface(0);
-    geom::lightManagerSetRenderTargetTexture(0, picture.texture);
-    setValue(effect, "WATERSIZE", size);
-    setValue(effect, "TEXLAYER0", g_texture);
-    setValue(effect, "TEXLAYER1", scene);
-    drawPass(effect, "OpenBF2WaterSource");
-    setValue(effect, "TEXLAYER0", 0);
-    setValue(effect, "TEXLAYER1", 0);
+    drawSource(effect, scene, picture.texture, view);
     mirrorRows(picture.rows);
     picture.stage = g_stage.load(std::memory_order_relaxed);
 }

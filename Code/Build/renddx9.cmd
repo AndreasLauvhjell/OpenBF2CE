@@ -371,6 +371,7 @@ set SOURCES3=^
  "%BF2%\Geom\ManyLightsFeed.cpp" ^
  "%BF2%\Geom\EffectFlashLights.cpp" ^
  "%BF2%\Geom\WeaponLights.cpp" ^
+ "%BF2%\Geom\EnhancedGrass.cpp" ^
  "%BF2%\Geom\HeatHazeSources.cpp" ^
  "%BF2%\Geom\EnhancedTextures.cpp" ^
  "%BF2%\Geom\EnhancedShaderRedirect.cpp" ^

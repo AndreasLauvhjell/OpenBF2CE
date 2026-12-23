@@ -18,6 +18,7 @@
 
 #include "MeshTemplate.h"                 // MeshBounds, meshBoundsExpand / meshBoundsFinalize
 #include "Terrain.h"                      // geom::Terrain - the "Terrain" singleton (ITerrain 820004)
+#include "EnhancedGrass.h"
 #include "LcgRandom.h"                    // lcgrandStep - sub_1009EF30
 #include "../IO/Tokenizer.h"
 #include "../Physics/Heightmap.h"
@@ -748,6 +749,7 @@ void UndergrowthSystem::load(const std::string& levelPathArgument)
         return;
     m_patchVertexCount += m_patchVertexCount / 10u;                          // 10% headroom (unsigned)
     m_patchIndexCount += m_patchIndexCount / 10u;
+    m_patchVertexCount = enhancedGrassCapacity(m_materials, m_cellSize, m_patchVertexCount);     // [CHOSEN, not recovered] EnhancedGrass.h
 
     // every cell: its patch's textures and heights, or nothing when the patch has no detail --
     for (unsigned int c = 0; c < m_cellCount; ++c)
