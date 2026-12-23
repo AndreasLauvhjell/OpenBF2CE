@@ -2015,8 +2015,15 @@ void Device::bindVertexStream(uint32_t i)
         const uint32_t fields[3] = { static_cast<uint32_t>(c.source), static_cast<uint32_t>(c.target), static_cast<uint32_t>(c.type) };
         key.append(reinterpret_cast<const char*>(fields), sizeof fields);
     }
-    BufferData::Converted& slot = data.converted[key];
+    // [CHOSEN, not recovered] BufferData::converted is shared by every thread that draws with the buffer (the draw thread and the context threads each hold only their own device lock), and so is
+    // `retired`: one mutex for the lookup, the conversion and the hand-over. It is a leaf lock (the code under it only creates a buffer in the backend), so it may be taken under any device lock.
+    // The converted data is the buffer's initial data, not an update in this thread's list: the contents then do not depend on which list reaches the GPU first.
+    static std::mutex convertLock;
     const uint32_t target = convertedStride_[i];
+    bf2rhi::BufferRef convertedBuffer;
+    {
+    std::lock_guard<std::mutex> convertGuard(convertLock);
+    BufferData::Converted& slot = data.converted[key];
     static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
     if (!slot.buffer || slot.generation != data.generation || noConvCache) {
         {   // [TEMP dx conv] RETIRE-WHEN RW-undergrowth-dx11
@@ -2034,11 +2041,12 @@ void Device::bindVertexStream(uint32_t i)
         static std::deque<bf2rhi::BufferRef> retired;
         if (slot.buffer) retired.push_back(slot.buffer);
         while (retired.size() > 2048) retired.pop_front();
-        slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, nullptr);
-        if (slot.buffer) list_.updateBuffer(slot.buffer, 0, out.data(), static_cast<uint32_t>(out.size()), false);
+        slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, out.data());
         slot.generation = data.generation;
     }
-    bindStreamBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
+    convertedBuffer = slot.buffer;
+    }
+    bindStreamBuffer(i, convertedBuffer, state.streamOffset[i] / stride * target, target);
 }
 
 static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up);   // [TEMP] BF2_DX_DRAWSTATS
