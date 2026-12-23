@@ -108,6 +108,9 @@ struct RaMaterialParameters
     // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax (PimpedHeightMaps.h). Behind the retail fields, so none of them moves.
     Texture       heightMap;               // "OBF2HeightMap"
     Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.surface (PimpedSurface.h)
+    Texture       surfaceMap;              // "OBF2SurfaceMap"
+    Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, 1 = the texture is in the table
 };
 
 #if defined(_M_IX86)

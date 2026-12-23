@@ -22,4 +22,9 @@ void* pimpedGroundLayerHandle(void* handle, void* effect);
 void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap); // level load, after the detail map of the layer; `texture` is only a key and is never read
 void pimpedGroundHeightsClear();                                                // before the detail maps are released or loaded again
 
+// Shared with PimpedSurface.cpp.
+std::string pimpedBaseName(const std::string& path);                            // small letters, no path, no extension
+bool pimpedReadText(const char* enginePath, std::string& out);                  // a whole file out of the mounted archives
+void pimpedDropReference(dx9rend::EngineTexture* texture);                      // gives back the reference that textureManagerGetTexture took
+
 } } }

@@ -44,7 +44,7 @@ struct Switches {
     std::atomic<int> wind{0};              // gusts that move over grass and trees; trunks bend with the leaves (tier 2015 and up)
     std::atomic<float> windTime{-1.0f};    // ... shared time in seconds, 0..512, written by the game from the world tick; below 0 = never written
     std::atomic<int> surface{0};           // roughness and metal shape the sun highlight of houses and vehicles (tier 2020 and up)
-    std::atomic<float> surfaceRoughness{0.0f};  // ... for every material until the table is there; 0 = not known = the look without the switch
+    std::atomic<float> surfaceRoughness{0.0f};  // ... one value for every material in place of the table (Geom/PimpedSurface.h), for tests; 0 = use the table
     std::atomic<float> surfaceMetal{0.0f};      // ... 0..1, same
     std::atomic<int> parallax{0};          // depth in flat walls from height maps (tier 2020 and up). The height maps are loaded with a level: turn it on before
     std::atomic<float> parallaxStrength{1.0f};  // ... 1 = the height that the table gives, 0..4

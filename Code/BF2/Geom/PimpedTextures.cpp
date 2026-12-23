@@ -369,7 +369,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     {
         v.surface[0] = 1.0f;
         v.surface[1] = ::bf2gfx11::pimped::get().surfaceRoughness.load(std::memory_order_relaxed);
-        v.surface[2] = ::bf2gfx11::pimped::get().surfaceMetal.load(std::memory_order_relaxed);      // w stays 0: no texture with roughness and metal yet
+        v.surface[2] = ::bf2gfx11::pimped::get().surfaceMetal.load(std::memory_order_relaxed);      // for tests; the values of each material come from its own block (PimpedSurface.h)
     }
 }
 

@@ -43,7 +43,9 @@ bool g_tableRead = false;
 std::unordered_map<std::string, float> g_table;     // small letters, no path, no extension -> full height / width of one tile
 std::set<std::string> g_reported;
 
-std::string baseName(const std::string& path)
+} // namespace
+
+std::string pimpedBaseName(const std::string& path)
 {
     const std::size_t slash = path.find_last_of("/\\");
     std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
@@ -53,7 +55,7 @@ std::string baseName(const std::string& path)
     return name;
 }
 
-bool readText(const char* const enginePath, std::string& out)
+bool pimpedReadText(const char* const enginePath, std::string& out)
 {
     ::renddx9abi::EngineStream stream;
     if (!stream.open(enginePath, 2, 0, 0)) return false;
@@ -62,6 +64,8 @@ bool readText(const char* const enginePath, std::string& out)
     out.resize(static_cast<std::size_t>(size));
     return stream.read(&out[0], static_cast<unsigned int>(size)) == static_cast<unsigned int>(size);
 }
+
+namespace {
 
 // The archives are mounted at the start of the game and stay, so the table is read once.
 void readTable()
@@ -75,7 +79,7 @@ void readTable()
     for (const char* const place : places[xpack ? 1 : 0])                                       // the archive with the height maps can be mounted at either
     {
         std::string text;
-        if (!readText(place, text)) continue;
+        if (!pimpedReadText(place, text)) continue;
         ++files;
         for (std::size_t from = 0; from < text.size();)
         {
@@ -86,7 +90,7 @@ void readTable()
             const std::size_t comma = line.find(',');
             if (comma == std::string::npos || comma == 0) continue;
             const float ratio = static_cast<float>(std::atof(line.c_str() + comma + 1));
-            if (ratio > 0.0f && ratio <= kDeepest) g_table[baseName(line.substr(0, comma) + ".dds")] = ratio;
+            if (ratio > 0.0f && ratio <= kDeepest) g_table[pimpedBaseName(line.substr(0, comma) + ".dds")] = ratio;
             else ++bad;                         // also the heading line
         }
     }
@@ -102,7 +106,7 @@ void readTable()
 dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
 {
     if (!::bf2gfx11::active() || !::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed)) return 0;
-    const std::string key = baseName(source);
+    const std::string key = pimpedBaseName(source);
     {
         std::lock_guard<std::mutex> guard(g_tableLock);
         readTable();
@@ -124,7 +128,9 @@ dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
     return exists ? static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file)) : 0;
 }
 
-void dropReference(dx9rend::EngineTexture* texture)
+} // namespace
+
+void pimpedDropReference(dx9rend::EngineTexture* texture)
 {
     if (texture && --texture->refCount == 0)
     {
@@ -132,6 +138,8 @@ void dropReference(dx9rend::EngineTexture* texture)
         ::renddx9abi::engineFree(texture);
     }
 }
+
+namespace {
 
 struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; };
 std::mutex g_groundLock;                                        // guards g_ground; never held while a texture is loaded
@@ -196,7 +204,7 @@ void pimpedBindHeightMap(RaMaterialParameters& material)
     dx9rend::EngineTexture* const heights = loadHeights(normals->name, ratio);
     if (!heights) return;
     holderSetTexture(material.heightMap, heights);
-    dropReference(heights);                                     // getTexture gave one reference to us; the holder has its own now
+    pimpedDropReference(heights);                                     // getTexture gave one reference to us; the holder has its own now
     // The ratio is measured against the width of the tile. A texture that is not square repeats faster in one direction.
     const float aspect = normals->width && normals->height ? static_cast<float>(normals->width) / static_cast<float>(normals->height) : 1.0f;
     material.heightParams.value[0] = ratio;
@@ -228,7 +236,7 @@ void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap)
         old = slot.texture;
         slot = entry;
     }
-    dropReference(old);
+    pimpedDropReference(old);
     g_groundUsed.store(true, std::memory_order_release);
 }
 
@@ -239,7 +247,7 @@ void pimpedGroundHeightsClear()
         std::lock_guard<std::mutex> guard(g_groundLock);
         old.swap(g_ground);
     }
-    for (const std::pair<const void* const, GroundHeight>& entry : old) dropReference(entry.second.texture);
+    for (const std::pair<const void* const, GroundHeight>& entry : old) pimpedDropReference(entry.second.texture);
 }
 
 } } }

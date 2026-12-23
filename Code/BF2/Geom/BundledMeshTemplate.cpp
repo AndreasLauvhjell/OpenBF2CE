@@ -18,6 +18,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../RendDX9/RendDX9Base.h"
+#include "PimpedSurface.h"
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include "../IO/Stream/IStream.h"
@@ -623,6 +624,7 @@ void BundledMeshTemplate::finalizeMaterials()
                 assignTexture(p.diffuseMap,textures.data()[0]);                                   // +0xCC
                 if(m->m_state->m_normalMap) assignTexture(p.normalMap,textures.data()[1]);        // +0xEC
                 if(m->m_state->m_extraMap) assignTexture(p.giMap,textures.data()[textures.size()-1]);   // +0xFC
+                pimpedBindSurface(p);        // [CHOSEN, not recovered] openbf2.gfx.pimped.surface
                 p.posUnpack.value[0]=m_decompressScale.x; p.posUnpack.value[1]=m_decompressScale.y;   // +0x138, +0x13C
                 p.posUnpack.value[2]=m_decompressScale.z; p.texUnpack.value=m_uvDecompress;           // +0x140, +0x14C
                 if(getCompressVertexData())

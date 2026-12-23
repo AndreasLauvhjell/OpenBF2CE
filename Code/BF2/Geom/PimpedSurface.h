@@ -1,0 +1,15 @@
+// [CHOSEN, not recovered] Roughness and metal of the materials (openbf2.gfx.pimped.surface). The shader side is OpenBF2_Surface.hlsli.
+//
+// The values come from a table made from the material ids of the original collision meshes (tools/gfx11/enhanced-shaders/gen-surface.py): objects/surface.csv
+//   <name of the detail or colour texture without path and extension>,<roughness 0.05..1>,<metal 0..1>,<1 = there is a map>
+// A texture that holds several materials has a small map too: objects/surface/<name>_rm.dds, red = roughness, green = metal, same coordinates as the texture.
+// The table is read once. A texture that is not in it keeps the highlight of the shader as it was.
+#pragma once
+#include "MeshTemplate.h"
+
+namespace dice { namespace hfe { namespace geom {
+
+// Gives the material its values. detailMap (houses) or diffuseMap (vehicles, houses without a detail texture) must be set. Loading thread or game thread, no Direct3D call.
+void pimpedBindSurface(RaMaterialParameters& material);
+
+} } }

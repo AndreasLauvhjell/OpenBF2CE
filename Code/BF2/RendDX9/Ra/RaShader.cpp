@@ -1665,8 +1665,8 @@ bool RaShader::build()
     }
 
     // [CHOSEN, not recovered] openbf2.gfx.pimped.parallax: the lists of the wall shader are generated from the original .mfx file, which knows nothing of the height map of a
-    // material. A shader that declares the two names gets them with its other material values (Geom/PimpedHeightMaps.h).
-    static const char* const kHeightNames[2] = { "OBF2HeightMap", "OBF2HeightParams" };
+    // material. A shader that declares these names gets them with its other material values (Geom/PimpedHeightMaps.h, PimpedSurface.h).
+    static const char* const kHeightNames[] = { "OBF2HeightMap", "OBF2HeightParams", "OBF2SurfaceMap", "OBF2SurfaceRow" };
     for (const char* const name : kHeightNames)
     {
         RaBoundParameter record;
