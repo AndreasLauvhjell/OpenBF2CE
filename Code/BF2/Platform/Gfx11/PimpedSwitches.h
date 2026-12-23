@@ -3,7 +3,7 @@
 // Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
 // DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
-// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS, WATERMIRROR, REALLIGHT, BOUNCELIGHT, EXPOSURE, FLOATSCENE, TIMING). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+// SHOCKWAVE, MIRROR, GLARE, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS, WATERMIRROR, REALLIGHT, BOUNCELIGHT, EXPOSURE, FLOATSCENE, TIMING). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
 #pragma once
 #include <atomic>
 #include <cstdlib>
@@ -65,6 +65,8 @@ struct Switches {
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
+    std::atomic<int> glare{0};             // the sun is a real, very bright disc, and light that is too bright for the screen spreads as in the eye (only with the zip "2026 realistic"; takes the place of bloom)
+    std::atomic<float> glareStrength{1.0f};        // ... 1 = as measured for the eye, 0..2
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
@@ -133,6 +135,8 @@ inline Switches::Switches() {
     realLightStrength = envFloat("BF2_GFX_PIMPED_REALLIGHTSTRENGTH", 1.0f);
     realLightContrast = envFloat("BF2_GFX_PIMPED_REALLIGHTCONTRAST", 1.5f);
     crownShade = envFloat("BF2_GFX_PIMPED_CROWNSHADE", 1.0f);
+    glare = envFlag("BF2_GFX_PIMPED_GLARE");
+    glareStrength = envFloat("BF2_GFX_PIMPED_GLARESTRENGTH", 1.0f);
     bounceLight = envFlag("BF2_GFX_PIMPED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_PIMPED_BOUNCELIGHTSTRENGTH", 1.0f);
     grassShade = envInt("BF2_GFX_PIMPED_GRASSSHADE", 1);

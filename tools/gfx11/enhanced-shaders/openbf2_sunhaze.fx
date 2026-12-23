@@ -58,7 +58,7 @@ float4 hazePS(VS_OUT i) : COLOR
 	full *= saturate((sqrt(b * b + a * (most - dot(own, own))) - b) / a);
 	float3 room = full > 0.0 ? 1.0 - HazeFogColor.rgb : HazeFogColor.rgb;
 	float3 share = room / max(abs(full), 1e-5);
-	return float4(saturate(scene.rgb + full * (saturate(min(share.r, min(share.g, share.b))) * (1.0 - clear))), scene.a);
+	return float4(max(scene.rgb + full * (saturate(min(share.r, min(share.g, share.b))) * (1.0 - clear)), 0.0), scene.a);      // light above white stays for the float scene
 }
 
 technique OpenBF2SunHaze

@@ -8,6 +8,8 @@
 // (OpenBF2_RealLight.hlsli, OpenBF2_FogLight.hlsli), all of them with the same formula, so nobody stands out against the ground more than before.
 #pragma once
 
+#include "../Math/Vec3.h"
+
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
 // Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
@@ -15,6 +17,8 @@ constexpr int kRealSurfaceFloats = 20;      // OBF2RealLight in OpenBF2_RealLigh
 bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats]);
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.
 void pimpedGroundSky(float out[4]);
+// Switch glare: the disc of the sun in the sky, OBF2SunDisc in obf2_bf2_SkyDome.fx. toGround = way of the light that the flare of the level uses. False = no disc: switch off, night, grey weather.
+bool pimpedSunDisc(const Vec3& toGround, float out[8]);
 // ... OpenBF2_FogLight.hlsli, fog[0] to fog[3]. All zero and false at night, without a level and with the other zips.
 bool pimpedRealFog(float out[16]);
 

@@ -1867,15 +1867,50 @@ void drawShockwave(PostProductionOwner*)
 // [CHOSEN, not recovered] dx12-pimped: the eye gets used to the light (openbf2.gfx.pimped.exposure, openbf2_exposure.fx). One draw of one pixel measures the scene and goes a step
 // from the last value to the new one, one full-screen draw applies it. The value stays on the graphics card: no readback. Only for "2026 realistic" with the real light of the map.
 // Not while a camera screen or night vision is drawn (+0x27, drawTV): they have a picture of their own. Through a scope the value of before stays.
-void drawExposure(PostProductionOwner* o)
+//
+// openbf2.gfx.pimped.glare is drawn here too: what is brighter than the screen can show spreads over the picture before the bright colours bend to white. Five small pictures (360 rows and four more
+// steps to a third each) take the place of the many reads of the bloom pass. It works without `exposure`, also at night.
+bool pimpedGlareOn() { return ::bf2gfx11::active() && ::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) != 0 && geom::pimpedTierRealism() != 0; }
+
+struct GlareLevels
+{
+    static const int kCount = 5;
+    EngineTexture* level[kCount] = { 0, 0, 0, 0, 0 };
+    int width = 0, height = 0;                          // of the picture they were made for
+
+    bool prepare(const EngineTexture& picture)
+    {
+        const int w = static_cast<int>(picture.width), h = static_cast<int>(picture.height);
+        if (w == width && h == height)
+            return level[kCount - 1] != 0;              // after a failure not again before the size changes
+        for (EngineTexture*& t : level)
+            if (t) textureReleaseRef(t);                // nulls the slot
+        width = w; height = h;
+        int rows = (std::min)(360, h), columns = (std::max)(1, (w * rows + h / 2) / h);
+        const int oldManaged = textureManagerSwapManaged(0);
+        for (EngineTexture*& t : level)
+        {
+            t = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(columns), static_cast<unsigned int>(rows), D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+            if (!t) break;
+            columns = (columns + 2) / 3; rows = (rows + 2) / 3;
+        }
+        textureManagerSwapManaged(oldManaged);
+        ::renddx9abi::logf("[pimped post] glare for %dx%d %s", w, h, level[kCount - 1] ? "ready" : "FAILED, not drawn");
+        return level[kCount - 1] != 0;
+    }
+};
+
+void drawExposure(PostProductionOwner* o, bool eye, bool glare)
 {
     static Effect* effect = 0;
+    static GlareLevels levels;
     static bool tried = false;
     static EngineTexture* pixel[2] = { 0, 0 };                                          // the value of this frame and of the frame before
     static int newest = 0;
     static std::chrono::steady_clock::time_point last;
     float real[geom::kRealSurfaceFloats];
-    if (Bt<0x27>(o) || geom::pimpedTierRealism() == 0 || !geom::pimpedRealSurfaces(real))
+    eye = eye && geom::pimpedTierRealism() != 0 && geom::pimpedRealSurfaces(real);
+    if (Bt<0x27>(o) || (!eye && !glare))
         return;
     if (!tried)
     {
@@ -1908,27 +1943,61 @@ void drawExposure(PostProductionOwner* o)
         pimpedRestoreTarget(saved);
         return;
     }
-    const float params[4] = { dark, bright, picture->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, ::bf2gfx11::pimped::get().exposureStrength.load(std::memory_order_relaxed) };
+    const float params[4] = { dark, bright, picture->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, eye ? ::bf2gfx11::pimped::get().exposureStrength.load(std::memory_order_relaxed) : 0.0f };
     ShaderParameter* const value = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
     effectGetShaderParameterBorrowedTyped(effect, std::string("EXPOSUREPARAMS"))->setValue(params, 0);
     effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(picture, 0);
     value->setValue(pixel[newest], 0);
-    newest ^= 1;
-    stateManagerSetDepthStencilSurface(0);                                              // larger than the one pixel
-    geom::lightManagerSetRenderTargetTexture(0, pixel[newest]);
-    effectSetTechniqueByName(effect, std::string("OpenBF2ExposureMeasure"));
-    effectBegin(effect);
-    effectBeginPass(effect, 0);
-    geom::fsQuadDrawerDrawCurrentEffect(0u);
-    effectEnd(effect);
-    value->setValue(pixel[newest], 0);
+    stateManagerSetDepthStencilSurface(0);                                              // larger than the targets here
+    const auto draw = [&](EngineTexture* to, const char* technique)
+    {
+        if (to) geom::lightManagerSetRenderTargetTexture(0, to);
+        effectSetTechniqueByName(effect, std::string(technique));
+        effectBegin(effect);
+        effectBeginPass(effect, 0);
+        geom::fsQuadDrawerDrawCurrentEffect(0u);
+        effectEnd(effect);
+    };
+    if (eye)
+    {
+        newest ^= 1;
+        draw(pixel[newest], "OpenBF2ExposureMeasure");
+        value->setValue(pixel[newest], 0);
+    }
+    static const char* const kLevelNames[GlareLevels::kCount] = { "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" };
+    ShaderParameter* const glareParams = effectGetShaderParameterBorrowedTyped(effect, std::string("GLAREPARAMS"));
+    glare = glare && levels.prepare(*picture);
+    float spread[4] = { 0.0f, 0.0f, 0.0f, 0.0f };                                       // size of a texel that is drawn, -, strength (0 = no glare)
+    if (glare)
+    {
+        float sizes[12] = {};                                                           // three rows of four
+        ShaderParameter* const source = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"));
+        for (int i = 0; i < GlareLevels::kCount; ++i)
+        {
+            EngineTexture* const to = levels.level[i];
+            sizes[2 * i] = static_cast<float>(to->width);
+            sizes[2 * i + 1] = static_cast<float>(to->height);
+            spread[0] = 1.0f / sizes[2 * i];
+            spread[1] = 1.0f / sizes[2 * i + 1];
+            glareParams->setValue(spread, 0);
+            if (i > 0) source->setValue(levels.level[i - 1], 0);
+            draw(to, i > 0 ? "OpenBF2GlareNext" : "OpenBF2GlareFirst");
+        }
+        source->setValue(picture, 0);
+        for (int i = 0; i < GlareLevels::kCount; ++i)
+            effectGetShaderParameterBorrowedTyped(effect, std::string(kLevelNames[i]))->setValue(levels.level[i], 0);
+        effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZES"))->setValue(sizes, 0);
+        effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZESFAR"))->setValue(sizes + 4, 0);
+        effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZESLAST"))->setValue(sizes + 8, 0);
+        spread[3] = ::bf2gfx11::pimped::get().glareStrength.load(std::memory_order_relaxed);
+    }
+    glareParams->setValue(spread, 0);
     postProductionPassSelect();
-    effectSetTechniqueByName(effect, std::string("OpenBF2ExposureApply"));
-    effectBegin(effect);
-    effectBeginPass(effect, 0);
-    geom::fsQuadDrawerDrawCurrentEffect(0u);
-    effectEnd(effect);
+    draw(0, "OpenBF2ExposureApply");
     value->setValue(0, 0);
+    if (glare)
+        for (const char* const name : kLevelNames)
+            effectGetShaderParameterBorrowedTyped(effect, std::string(name))->setValue(0, 0);
     pimpedPassDone(effect);
     stateManagerPop();
     pimpedRestoreTarget(saved);
@@ -2247,12 +2316,14 @@ bool drawPostProduction(PostProductionOwner* o)
         const PimpedTimed timed(PassShockwave);
         drawShockwave(o);
     }
-    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().exposure.load(std::memory_order_relaxed))     // dx12-pimped (before the bloom)
+    const bool glare = pimpedGlareOn();                               // dx12-pimped: takes the place of the bloom
+    const bool eye = ::bf2gfx11::active() && ::bf2gfx11::pimped::get().exposure.load(std::memory_order_relaxed) != 0;
+    if (eye || glare)                                                 // dx12-pimped (before the bloom)
     {
         const PimpedTimed timed(PassExposure);
-        drawExposure(o);
+        drawExposure(o, eye, glare);
     }
-    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped (before the polish pass)
+    if (::bf2gfx11::active() && !glare && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped (before the polish pass)
     {
         const PimpedTimed timed(PassBloom);
         drawBloom(o);

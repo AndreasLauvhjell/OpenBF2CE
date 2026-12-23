@@ -204,6 +204,22 @@ bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
     return out[3] > 0.0f;
 }
 
+bool pimpedSunDisc(const Vec3& toGround, float out[8])
+{
+    std::fill(out, out + 8, 0.0f);
+    if (::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) == 0) return false;
+    float real[kRealSurfaceFloats];
+    const float size = std::sqrt(toGround.x * toGround.x + toGround.y * toGround.y + toGround.z * toGround.z);
+    if (!(size > 0.5f) || !pimpedRealSurfaces(real)) return false;                          // also: the rows that turn a place in the picture into a direction are set only with realLight
+    if (g_level.light->v[7] > 7.5f) return false;                                           // grey weather: the sun is behind the clouds
+    out[0] = -toGround.x / size; out[1] = -toGround.y / size; out[2] = -toGround.z / size;
+    out[3] = 1.0f;
+    // The disc covers 6.8e-5 of the sphere, so it is pi / 6.8e-5 = 46000 times as bright as a white ground that gets the same light. [CHOSEN] An eighth of that: with all of it the glow would hide
+    // everything within 15 degrees of the sun, as in life. The flare of the original game hides about 5.
+    for (int i = 0; i < 3; ++i) out[4 + i] = std::pow((std::min)(46000.0f / 8.0f * (std::max)(real[i], 0.0f), 40000.0f), 1.0f / 2.2f);
+    return true;
+}
+
 void pimpedGroundSky(float out[4])
 {
     Terrain* const terrain = static_cast<Terrain*>(g_Terrain);

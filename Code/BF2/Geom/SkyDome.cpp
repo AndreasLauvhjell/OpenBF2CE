@@ -14,6 +14,9 @@
 #include "MeshTemplate.h"
 #include "StaticMeshTemplate.h"
 #include "XpLightManager.h"
+#include "PimpedRealLight.h"               // pimpedSunDisc
+#include "../Platform/Gfx11/PimpedSwitches.h"
+#include "../Platform/Gfx11/Switch.h"
 #include "../Game/Objects/Visual/LightSource.h"   // skyLightGetDirection - typed (RW-266)
 #include "../Math/Mat4.h"
 #include "../Core/Mt/MtSwitches.h"         // waitForDraw
@@ -39,6 +42,7 @@ namespace dice {
 namespace hfe {
 
 namespace dx9rend {
+void* effectD3dxHandle(void* effect);      // Effect.cpp: the ID3DXEffect of a shader
 
 // The three globals this file reaches, exactly as FSQuadDrawer.cpp declares them.
 extern void* g_shaderManager;      // dword_1023B97C
@@ -1019,6 +1023,7 @@ void SkyDome::onRenderPathNotification(int unused)
     fogColor.z = fog->z;
     fogColor.w = 1.0f;
     m_paramFogColor->setValue(&fogColor, 0);
+    pimpedDisc(true);                                           // [CHOSEN, not recovered] dx12-pimped
 
     // waterLevel remains uninitialized when no heightmap cluster exists.
     float waterLevel;
@@ -1229,6 +1234,34 @@ void SkyDome::flareHandOver()
     fillFlareFrame(&g_flareFrame);
 }
 
+// The disc stands where the flare of the level stands, so there is one sun and not two. A level without a flare has none.
+bool SkyDome::pimpedDisc(bool set)
+{
+    if (!::bf2gfx11::active())
+        return false;
+    static bool s_there = false;                                // the shader holds a disc now. Draw thread
+    const bool wanted = ::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) != 0;
+    if (!wanted && !(set && s_there))
+        return false;
+    float disc[8] = {};
+    bool there = false;
+    if (wanted)
+    {
+        FlareFrame frame;
+        if (dx9rend::rendererDrawHasOwnRest())
+            frame = g_flareFrame;
+        else
+            fillFlareFrame(&frame);
+        there = frame.shown && pimpedSunDisc(frame.direction, disc);
+    }
+    if (set)
+    {
+        const bool has = dx9rend::effectSetFloatsByName(dx9rend::effectD3dxHandle(m_effect), "OBF2SunDisc", disc, 8);
+        s_there = there && has;
+    }
+    return there;
+}
+
 void SkyDome::submitFlarePass()
 {
     dx9rend::stateManagerPush();
@@ -1414,6 +1447,9 @@ void SkyDome::drawFlare(int mode)
         {
             flareParams.x = 1.0f;
         }
+        // [CHOSEN, not recovered] dx12-pimped, switch glare: the glow of the disc does the work now, a third of the flare stays for the look of a lens.
+        if (pimpedDisc(false))
+            flareParams.x *= 0.35f;
 
         m_paramFlareParams->setValue(&flareParams, 0);
         submitFlarePass();

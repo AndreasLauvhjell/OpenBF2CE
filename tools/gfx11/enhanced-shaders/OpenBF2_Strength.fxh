@@ -142,6 +142,8 @@
 #define OBF2_EXPOSURE_POWER      0.60                                              // 0 = no change, 1 = every place gets the same brightness. A dark place must stay darker than the street
 #define OBF2_EXPOSURE_LEAST      0.65                                              // most that the eye closes (needs the float scene)
 #define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
+#define OBF2_GLARE_SHARE         0.0210                                            // part of the light that goes into each of the five rings (Stiles and Holladay, CIE)
+#define OBF2_GLARE_FROM          0.75                                              // brightness (light, not gamma) from which light spreads: 1 = the white of the screen
 #define OBF2_EXPOSURE_KNEE       0.80                                              // brightness (gamma) where bright colours start to bend towards white
 
 // Smooth edges over time (openbf2_taa.fx, switch temporalAA). Tuned on a made-up yard with leaves, wires and a running soldier against pictures with 64 samples per pixel.

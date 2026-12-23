@@ -41,6 +41,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.pimped.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
 | `openbf2.gfx.pimped.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
 | `openbf2.gfx.pimped.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
+| `openbf2.gfx.pimped.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
 | `openbf2.gfx.pimped.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
 | `openbf2.gfx.pimped.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
 | `openbf2.gfx.pimped.shockwave 0\|1` | 0 | A ring that bends the picture after a large explosion. Tier 2020+. |

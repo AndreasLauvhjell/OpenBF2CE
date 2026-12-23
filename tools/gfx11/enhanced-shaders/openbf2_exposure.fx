@@ -8,9 +8,17 @@
 // Drawn after the whole scene with the first person weapon, before bloom, polish and the HUD. Not through a scope, night vision or a camera screen (the value of before stays, see drawExposure in
 // PostProductionFrameWork.cpp).
 //
+// Glare (openbf2.gfx.pimped.glare). A small part of the light that enters the eye spreads inside it. Measured by Stiles and Holladay, and in the formula of the CIE: the haze round a light gets
+// 10 / angle^2 of the light on the eye (angle in degrees, 1 to 30). So each ring, three times as wide as the one before, gets the same share: 2.1 % of the light. Five pictures, each a third as wide
+// and as high as the one before, make these rings; together they follow the formula within 10 %. Only what is brighter than the screen can show is spread: the rest happens in the eye of the player anyway,
+// and dark places beside a bright sky stay as dark as they were. So the sun, a glint on metal and a door seen from a dark room glow, a white wall does not.
+//   3. OpenBF2GlareFirst, OpenBF2GlareNext   the five small pictures, LIGHT (not gamma), after the exposure
+//
 // The pictures of the game are gamma values. exposure is a factor for LIGHT, so it goes to the power 1 / 2.2 on the picture.
 // Inputs by SEMANTIC:
 //   TEXLAYER0 scene copy   TEXLAYER1 the pixel of the last frame
+//   TEXLAYER2 to 6 the five small pictures of the glare
+//   GLAREPARAMS  xy = size of a texel of the picture that is drawn (0..1), w = strength, 0 = no glare      GLARESIZES, GLARESIZESFAR, GLARESIZESLAST  width and height of the five in texels
 //   EXPOSUREPARAMS  x = share of the way to the new value for getting used to the dark, y = the same for bright light (1 = at once), z = 1 the scene is a float target, w = strength 0..1
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -20,11 +28,26 @@
 #define OBF2_EXPOSURE_STEP 0.234
 
 float4 ExposureParams : EXPOSUREPARAMS;
+float4 GlareParams : GLAREPARAMS;
+float4 GlareSizes : GLARESIZES;
+float4 GlareSizesFar : GLARESIZESFAR;
+float4 GlareSizesLast : GLARESIZESLAST;
 texture SceneTex : TEXLAYER0;
 texture LastTex : TEXLAYER1;
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler PixelSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler LastSampler = sampler_state { Texture = (LastTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+
+texture GlareTex0 : TEXLAYER2;
+texture GlareTex1 : TEXLAYER3;
+texture GlareTex2 : TEXLAYER4;
+texture GlareTex3 : TEXLAYER5;
+texture GlareTex4 : TEXLAYER6;
+sampler GlareSampler0 = sampler_state { Texture = (GlareTex0); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler GlareSampler1 = sampler_state { Texture = (GlareTex1); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler GlareSampler2 = sampler_state { Texture = (GlareTex2); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler GlareSampler3 = sampler_state { Texture = (GlareTex3); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler GlareSampler4 = sampler_state { Texture = (GlareTex4); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT exposureVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
@@ -40,7 +63,7 @@ float4 measurePS(VS_OUT i) : COLOR
 		float2 at = float2((float(k % OBF2_EXPOSURE_WIDE) + 0.5) / OBF2_EXPOSURE_WIDE, (float(k / OBF2_EXPOSURE_WIDE) + 0.5) / OBF2_EXPOSURE_TALL);
 		float2 off = (at - 0.5) * 2.0;
 		float weight = 0.25 + exp(-2.0 * dot(off, off));
-		float bright = dot(max(tex2Dlod(SceneSampler, float4(at, 0, 0)).rgb, 0.0), float3(0.299, 0.587, 0.114));
+		float bright = min(dot(max(tex2Dlod(SceneSampler, float4(at, 0, 0)).rgb, 0.0), float3(0.299, 0.587, 0.114)), 1.6);      // the disc of the sun is one point of many: it must not pull the mean when a point hits it
 		float rung = clamp((log(pow(bright, 2.2) + 0.002) - OBF2_EXPOSURE_FIRST) / OBF2_EXPOSURE_STEP, 0.0, 31.0);       // 0.002: black corners do not count without end
 		int whole = (int)rung;
 		float part = rung - (float)whole;
@@ -66,12 +89,67 @@ float4 measurePS(VS_OUT i) : COLOR
 	return float4(now, wanted, mean, 1.0);
 }
 
+// The exposure as a factor on a gamma value.
+float exposureNow() { return pow(max(lerp(1.0, tex2Dlod(LastSampler, float4(0.5, 0.5, 0, 0)).x, ExposureParams.w), 0.05), 1.0 / 2.2); }
+
+// Sixteen reads, each between the pixels: a soft hat, two texels of the target wide. The places are the same for every ratio of the sizes.
+static const float kGlarePlace[4] = { -0.75, -0.25, 0.25, 0.75 };
+static const float kGlareWeight[4] = { 0.125, 0.375, 0.375, 0.125 };
+
+float4 glareFirstPS(VS_OUT i) : COLOR
+{
+	float exposure = exposureNow();
+	float3 sum = 0.0;
+	[loop] for (int y = 0; y < 4; ++y)
+		[unroll] for (int x = 0; x < 4; ++x)
+		{
+			float3 light = pow(max(tex2Dlod(SceneSampler, float4(i.Tex + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb, 0.0) * exposure, 2.2);
+			float bright = dot(light, float3(0.299, 0.587, 0.114));
+			sum += min(light * (max(bright - OBF2_GLARE_FROM, 0.0) / max(bright, 0.0001)), 50000.0) * (kGlareWeight[x] * kGlareWeight[y]);      // a half float ends at 65504
+		}
+	return float4(sum, 1.0);
+}
+
+float4 glareNextPS(VS_OUT i) : COLOR
+{
+	float3 sum = 0.0;
+	[loop] for (int y = 0; y < 4; ++y)
+		[unroll] for (int x = 0; x < 4; ++x)
+			sum += tex2Dlod(SceneSampler, float4(i.Tex + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb * (kGlareWeight[x] * kGlareWeight[y]);
+	return float4(sum, 1.0);
+}
+
+// Where to read a small picture so that no squares show: a cubic B-spline over 4 x 4 texels with four reads (the usual way; places in xy and zw, share of the first one in `part`).
+void glareRead(float2 uv, float2 size, out float4 at, out float2 part)
+{
+	float2 p = uv * size - 0.5, base = floor(p), f = p - base, f2 = f * f, f3 = f2 * f;
+	float2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;
+	part = w0 + w1;
+	at = float4((base - 0.5 + w1 / part) / size, (base + 1.5 + w3 / (1.0 - part)) / size);
+}
+#define OBF2_GLARE_READ(map, size, result) \
+	{ float4 at; float2 part; glareRead(i.Tex, size, at, part); \
+	  result = lerp(lerp(tex2Dlod(map, float4(at.zw, 0, 0)).rgb, tex2Dlod(map, float4(at.xw, 0, 0)).rgb, part.x), \
+	                lerp(tex2Dlod(map, float4(at.zy, 0, 0)).rgb, tex2Dlod(map, float4(at.xy, 0, 0)).rgb, part.x), part.y); }
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float3 c = max(tex2D(PixelSampler, i.Tex).rgb, 0.0);
-	float exposure = lerp(1.0, tex2Dlod(LastSampler, float4(0.5, 0.5, 0, 0)).x, ExposureParams.w);
-	exposure = pow(max(exposure, 0.05), 1.0 / 2.2);
+	float exposure = exposureNow();
 	c *= exposure;
+	[branch] if (GlareParams.w > 0.0)
+	{
+		float3 far, near;
+		OBF2_GLARE_READ(GlareSampler4, GlareSizesLast.xy, far)
+		[branch] if (max(far.r, max(far.g, far.b)) > 0.0)                                     // the widest one holds everything that glows near here: none, none in the others
+		{
+			OBF2_GLARE_READ(GlareSampler3, GlareSizesFar.zw, near) far += near;
+			OBF2_GLARE_READ(GlareSampler2, GlareSizesFar.xy, near) far += near;
+			OBF2_GLARE_READ(GlareSampler1, GlareSizes.zw, near) far += near;
+			OBF2_GLARE_READ(GlareSampler0, GlareSizes.xy, near) far += near;
+			c = pow(pow(c, 2.2) + far * (OBF2_GLARE_SHARE * GlareParams.w), 1.0 / 2.2);
+		}
+	}
 	// Up to the knee nothing changes. Above it the brightest channel bends softly towards 1 and the two others go along, so a bright colour keeps its hue; very bright light turns white, as on film.
 	// When the eye opens in a dark room the bend starts earlier, so the street outside the door gets bright but keeps its houses.
 	float peak = max(c.r, max(c.g, c.b));
@@ -92,6 +170,28 @@ technique OpenBF2ExposureMeasure
 	{
 		VertexShader = compile vs_2_0 exposureVS();
 		PixelShader  = compile ps_3_0 measurePS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2GlareFirst
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 exposureVS();
+		PixelShader  = compile ps_3_0 glareFirstPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2GlareNext
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 exposureVS();
+		PixelShader  = compile ps_3_0 glareNextPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}

@@ -180,7 +180,7 @@ float4 lightPS(VS_OUT i) : COLOR
 			share *= saturate(lift) * sqrt(saturate(1.0 - along * along));                 // the usual weight for light on a surface, and the wedge shape of a slice
 			if (share <= 0.0) continue;
 			shade += share * saturate((lift - OBF2_BOUNCE_LIFT) / OBF2_BOUNCE_LIFT) * saturate((OBF2_BOUNCE_SHADE - far) / (0.6 * OBF2_BOUNCE_SHADE));
-			float3 colour = withoutFog(tex2Dlod(SoftSampler, float4(at + 0.5 * FogvSize.xy, 0, 0)).rgb, clearAt(z));      // between four pixels: their mean
+			float3 colour = withoutFog(min(tex2Dlod(SoftSampler, float4(at + 0.5 * FogvSize.xy, 0, 0)).rgb, 2.0), clearAt(z));      // between four pixels: their mean. At most 2: the edge of a wall in front of the sun must not shine like the sun
 			float front = saturate(dot(normalAt(at), -l) * 6.0);                           // a thing that shows its back throws nothing here
 			light += pow(colour, 2.2) * (share * front * saturate((reach - far) / (0.4 * reach)));
 		}

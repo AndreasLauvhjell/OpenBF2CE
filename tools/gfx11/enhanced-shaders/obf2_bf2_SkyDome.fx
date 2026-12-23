@@ -29,6 +29,26 @@ float3 obf2SunHalo(float4 clip)
 }
 #endif
 
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_REALISM
+// Switch glare: the sun itself. The original game has only the flare, a picture that lies over everything. Here a round disc of the real size (0.53 degrees) stands in the sky behind trees and houses, as bright
+// as the float scene can use; openbf2_exposure.fx makes the glow round it. Set by Geom/SkyDome.cpp: [0] xyz = way to the sun, w = 1 when there is a disc   [1] rgb = brightness (gamma, far above 1)
+float4 OBF2SunDisc[2];
+#define OBF2_SUN_RADIUS 0.00465
+float3 obf2SunDisc(float4 clip, float cloud)
+{
+	float3 ray = normalize(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw)));      // from the camera
+	float pixel = 0.5 * (length(ddx(ray)) + length(ddy(ray))), along = dot(ray, OBF2SunDisc[0].xyz);
+	if (OBF2SunDisc[0].w < 0.5 || along < 0.9) return float3(0, 0, 0);
+	float away = length(ray - OBF2SunDisc[0].xyz * along);                                // sine of the angle to the middle of the sun
+	float radius = max(OBF2_SUN_RADIUS, 0.6 * pixel);                                     // a small picture (mirror): one pixel at least, with less light
+	float share = saturate((radius - away) / pixel + 0.5) * (1.0 - saturate(cloud)) * pow(OBF2_SUN_RADIUS / radius, 2.0);
+	return OBF2SunDisc[1].rgb * pow(share, 1.0 / 2.2);
+}
+#define OBF2_SUN_DISC(i, cloud) vec4(obf2SunDisc((i).OBF2Clip, cloud), 0.0)
+#else
+#define OBF2_SUN_DISC(i, cloud) 0
+#endif
+
 vec4 obf2SkyDither(vec4 c, vec2 uv)
 {
 #if OBF2_TIER >= 2010 && OBF2_SM5
@@ -219,7 +239,7 @@ vec4 psSkyDome_Retail(VS_OUTPUT indata) : COLOR
 }
 vec4 psSkyDome(VS_OUTPUT indata) : COLOR
 {
-	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDome_Retail(indata), indata), indata.Tex0);
+	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDome_Retail(indata), indata), indata.Tex0) + OBF2_SUN_DISC(indata, tex2D(samplerWrap1, indata.Tex1).a * indata.FadeOut.a);
 }
 
 vec4 psSkyDomeLit_Retail(VS_OUTPUT indata) : COLOR
@@ -232,7 +252,7 @@ vec4 psSkyDomeLit_Retail(VS_OUTPUT indata) : COLOR
 }
 vec4 psSkyDomeLit(VS_OUTPUT indata) : COLOR
 {
-	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeLit_Retail(indata), indata), indata.Tex0);
+	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeLit_Retail(indata), indata), indata.Tex0) + OBF2_SUN_DISC(indata, tex2D(samplerWrap1, indata.Tex1).a * indata.FadeOut.a);
 }
 
 vec4 psSkyDomeUnderWater(VS_OUTPUT indata) : COLOR
@@ -246,7 +266,7 @@ vec4 psSkyDomeNoClouds_Retail(VS_OUTPUTNoClouds indata) : COLOR
 }
 vec4 psSkyDomeNoClouds(VS_OUTPUTNoClouds indata) : COLOR
 {
-	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeNoClouds_Retail(indata), indata), indata.Tex0);
+	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeNoClouds_Retail(indata), indata), indata.Tex0) + OBF2_SUN_DISC(indata, 0.0);
 }
 
 vec4 psSkyDomeNoCloudsLit_Retail(VS_OUTPUTNoClouds indata) : COLOR
@@ -257,7 +277,7 @@ vec4 psSkyDomeNoCloudsLit_Retail(VS_OUTPUTNoClouds indata) : COLOR
 }
 vec4 psSkyDomeNoCloudsLit(VS_OUTPUTNoClouds indata) : COLOR
 {
-	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeNoCloudsLit_Retail(indata), indata), indata.Tex0);
+	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeNoCloudsLit_Retail(indata), indata), indata.Tex0) + OBF2_SUN_DISC(indata, 0.0);
 }
 
 vec4 psSkyDomeDualClouds_Retail(VS_OUTPUTDualClouds indata) : COLOR
@@ -271,7 +291,8 @@ vec4 psSkyDomeDualClouds_Retail(VS_OUTPUTDualClouds indata) : COLOR
 }
 vec4 psSkyDomeDualClouds(VS_OUTPUTDualClouds indata) : COLOR
 {
-	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeDualClouds_Retail(indata), indata), indata.Tex0);
+	return obf2SkyDither(OBF2_SKY_COLOR(psSkyDomeDualClouds_Retail(indata), indata), indata.Tex0)
+		+ OBF2_SUN_DISC(indata, (tex2D(samplerWrap1, indata.Tex1).a * cloudLerpFactors.x + tex2D(samplerWrap2, indata.Tex2).a * cloudLerpFactors.y) * indata.FadeOut.a);
 }
 
 
