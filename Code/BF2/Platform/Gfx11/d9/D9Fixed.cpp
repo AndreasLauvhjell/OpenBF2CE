@@ -2,6 +2,7 @@
 // compiled shaders. Covers what the engine uses: transformed or pretransformed vertices and the texture stage
 // combiners. Fixed function lighting and texture coordinate generation are not implemented.
 #include "D9Device.h"
+#include "../../../Core/DepthMode.h"   // BF2_DX_REVDEPTH
 #include <algorithm>
 #include <cstring>
 #include <mutex>
@@ -160,8 +161,9 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
         if (transformed) {
             // screen coordinates back to clip space; rhw keeps perspective correct interpolation
             hlsl += "    float w = position.w != 0 ? 1 / position.w : 1;\n"
-                    "    float2 n = (position.xy - bf2_viewport.xy) / bf2_viewport.zw;\n"
-                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z, 1) * w;\n";
+                    "    float2 n = (position.xy - bf2_viewport.xy) / bf2_viewport.zw;\n";
+            hlsl += (bf2depth::reversed() ? "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, 1 - position.z, 1) * w;\n"   // BF2_DX_REVDEPTH: the screen z is a D3D9 depth value; world depth buffers hold 1 - z
+                                         : "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z, 1) * w;\n");
         } else {
             hlsl += "    o.position = mul(float4(position.xyz, 1), bf2_transform);\n";
         }

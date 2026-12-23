@@ -19,6 +19,7 @@
 #include "Texture.h"
 #include "QueueProfiler.h"
 #if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
 #include "../Platform/Gfx11/Switch.h"   // setDrawLabel ([TEMP] BF2_DX_DRAWSTATS)
 #endif
 #include "Ra/RaDirect.h"
@@ -31,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -57,6 +59,7 @@
 
 namespace dice {
 namespace hfe {
+namespace geom { void terrainStatsTake(unsigned long long& patches, unsigned long long& ranges); }   // Geom/QuadPatch.cpp
 namespace dx9rend {
 bool rendererWorldBeside();   // BF2Render.cpp
 
@@ -1243,6 +1246,25 @@ void stageReport()
         for (size_t i = 0; i < marks.size() && i < 12; ++i)
             std::fprintf(stderr, "[TEMP stage]   section %-34s %8.3f ms/frame outside queues (%.3f with queue stages inside)\n", marks[i].name.c_str(), (marks[i].ticks - marks[i].named) * ms, marks[i].ticks * ms);
         for (MarkAcc& m : g_markAcc) { m.ticks = 0; m.named = 0; m.calls = 0; }
+        {   // the terrain patches per frame (the design of an indirect terrain draw needs them)
+            unsigned long long patches = 0, ranges = 0;
+            geom::terrainStatsTake(patches, ranges);
+            std::fprintf(stderr, "[TEMP stage]   terrain: %.1f patches, %.1f index-range draws per frame\n", patches / static_cast<double>(g_stageFrames), ranges / static_cast<double>(g_stageFrames));
+        }
+#if defined(BF2_GFX_DX11)
+        // Device calls per frame in each section (0 on real D3D9: only the layer counts). [TEMP] counts only, no clock.
+        bf2d9::SectionData& counts = bf2d9::sectionData();
+        for (size_t i = 0; i < g_markAcc.size() && i < bf2d9::SectionMax; ++i)
+        {
+            const unsigned long long* v = counts.v[i];
+            if (v[bf2d9::ScDraw] || v[bf2d9::ScBegin] || v[bf2d9::ScLock] || v[bf2d9::ScTarget] || v[bf2d9::ScStretch])
+                std::fprintf(stderr, "[TEMP stage]   counts %-34s per frame: %7.1f draws %6.1f begins %6.1f passes %6.1f commits %6.1f locks %5.1f target changes %5.1f StretchRect\n", g_markAcc[i].name.c_str(),
+                    v[bf2d9::ScDraw] / static_cast<double>(g_stageFrames), v[bf2d9::ScBegin] / static_cast<double>(g_stageFrames), v[bf2d9::ScPass] / static_cast<double>(g_stageFrames),
+                    v[bf2d9::ScCommit] / static_cast<double>(g_stageFrames), v[bf2d9::ScLock] / static_cast<double>(g_stageFrames), v[bf2d9::ScTarget] / static_cast<double>(g_stageFrames),
+                    v[bf2d9::ScStretch] / static_cast<double>(g_stageFrames));
+        }
+        std::memset(&counts, 0, sizeof counts);
+#endif
     }
     std::fprintf(stderr, "[TEMP stage]   fence ring wait (inside presentTail)    %8.3f ms/frame  %8.2f polls/frame  %5.2f waits that needed a poll/frame\n", g_stageFenceTicks * ms, g_stageFencePolls / static_cast<double>(g_stageFrames), g_stageFenceWaits / static_cast<double>(g_stageFrames));
     g_stageFenceTicks = 0; g_stageFencePolls = 0; g_stageFenceWaits = 0;
@@ -1425,11 +1447,17 @@ void stageMark(const char* name)
         g_markAcc[g_markCur].named += g_stageNamedTicks - g_markNamed0;
         g_markCur = static_cast<size_t>(-1);
     }
+#if defined(BF2_GFX_DX11)
+    bf2d9::sectionIndex() = -1;
+#endif
     if (!name) return;
     size_t i = 0;
     while (i < g_markAcc.size() && g_markAcc[i].name != name) ++i;
     if (i == g_markAcc.size()) g_markAcc.push_back({ name, 0, 0, 0 });
     g_markCur = i;
+#if defined(BF2_GFX_DX11)
+    if (i < bf2d9::SectionMax) bf2d9::sectionIndex() = static_cast<int>(i);
+#endif
     ++g_markAcc[i].calls;
     g_markStart = now;
     g_markNamed0 = g_stageNamedTicks;
@@ -1823,12 +1851,30 @@ inline float entryCameraDistance(const RenderQueueEntry* e)
         &static_cast<const Ra::RaObjectParameters*>(e->objectParameters)->tail220);
 }
 
+// [CHOSEN, not recovered] BF2_DX_OBJSTEP (z-fighting fix 3, off by default): at equal camera distance the order of two entries is fixed by the world position of the object
+// (the world matrix translation in the object block), so the same object wins in every frame and on every thread. Same switch as the view-space push in StaticMesh.cpp.
+inline bool entryObjectOrderOn()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_OBJSTEP"); return e && std::atol(e) > 0; }();
+    return on;
+}
+inline bool entryObjectBefore(const RenderQueueEntry* a, const RenderQueueEntry* b)
+{
+    const float* const ta = &static_cast<const Ra::RaObjectParameters*>(a->objectParameters)->world.value[12];
+    const float* const tb = &static_cast<const Ra::RaObjectParameters*>(b->objectParameters)->world.value[12];
+    for (int i = 0; i < 3; ++i)
+        if (ta[i] != tb[i]) return ta[i] < tb[i];
+    return false;
+}
+
 // Sort mode 1: front to back.
 struct RenderEntryNearerFirst
 {
     bool operator()(RenderQueueEntry* a, RenderQueueEntry* b) const
     {
-        return entryCameraDistance(a) < entryCameraDistance(b);
+        const float da = entryCameraDistance(a), db = entryCameraDistance(b);
+        if (da != db || !entryObjectOrderOn()) return da < db;
+        return entryObjectBefore(a, b);
     }
 };
 
@@ -1837,7 +1883,9 @@ struct RenderEntryFartherFirst
 {
     bool operator()(RenderQueueEntry* a, RenderQueueEntry* b) const
     {
-        return entryCameraDistance(a) > entryCameraDistance(b);
+        const float da = entryCameraDistance(a), db = entryCameraDistance(b);
+        if (da != db || !entryObjectOrderOn()) return da > db;
+        return entryObjectBefore(a, b);
     }
 };
 
@@ -1870,6 +1918,7 @@ struct RenderEntryGrouped
             return a->techniqueKey < b->techniqueKey;
         if (a->material != b->material)
             return a->material < b->material;
+        if (da == db && entryObjectOrderOn()) return entryObjectBefore(a, b);
         return da < db;
     }
 };
@@ -2082,6 +2131,18 @@ void RenderQueue::drawWalkNear()
                 items[j] = 0;
                 if (!applied)
                 {
+#if defined(BF2_GFX_DX11)
+                    // [CHOSEN, not recovered] open point R10 (openbf2.mt.drawContexts): the fallback adds the entry to the shared g_filledQueues / the "default" queue, which the draw thread
+                    // sweeps and flushes. A worker that plays a list must not touch them; the entry (a draw with starving streams: content error) is dropped there, once logged.
+                    if (::bf2gfx11::onContextThread())
+                    {
+                        static std::atomic<bool> s_logged(false);
+                        if (!s_logged.exchange(true))
+                            ::renddx9abi::logf("[ctx] a draw with starving streams was dropped in a context worker (the fallback queue belongs to the draw thread)");
+                        items = &entriesNow()[0];
+                        continue;
+                    }
+#endif
                     Ra::RaShader* const fallback = Ra::getShader(
                         static_cast<Ra::RaShaderTable*>(g_renderQueues),
                         std::string("default"), false);
@@ -3076,7 +3137,7 @@ void RenderQueueTable::flushWorldPass()
         {
             static DrawList s_rangeLists[2];
             struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
-            std::size_t total = 0;
+            std::size_t total = 0, at = 0, done = 0;
             for (std::size_t i = 0; i < order.size(); ++i) total += order[i].second->entriesNow().size();
             // Two queues that draw entries of one RaShader must not be on two threads: begin() writes the shader's active technique and its profiler.
             // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
@@ -3097,7 +3158,51 @@ void RenderQueueTable::flushWorldPass()
                     reach[i] = running;
                 }
             }
-            std::size_t at = 0, done = 0;
+            // [CHOSEN, not recovered] BF2_DX_CTXSTEAL=1 (off by default): the queues are cut into more, smaller ranges (at the same allowed borders, at least BF2_DX_CTXSTEALMIN entries each, default 48,
+            // at most 8). In frame order each range goes to a context slot (13, 14) that has finished its last range; when both are busy the draw thread flushes that range itself and takes the next
+            // free slot afterwards. The place of every range in the order of the frame stays the one it has here; only who records it changes. The last range is always the draw thread's.
+            static const bool steal = [] { const char* e = std::getenv("BF2_DX_CTXSTEAL"); return e && e[0] == '1'; }();
+            if (steal)
+            {
+                static const std::size_t minEntries = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
+                const std::size_t pieces = (std::min)(static_cast<std::size_t>(8), (std::max)(static_cast<std::size_t>(wantedRanges), total / minEntries));
+                static DrawList s_stealLists[2];
+                std::size_t from = 0, counted = 0;
+                for (std::size_t piece = 0; piece < pieces && from < order.size(); ++piece)
+                {
+                    std::size_t end = from;
+                    if (piece + 1 == pieces) end = order.size();
+                    else
+                    {
+                        const std::size_t goal = total * (piece + 1) / pieces;
+                        while (end < order.size() && (counted < goal || end == from)) { counted += order[end].second->entriesNow().size(); ++end; }
+                        while (end < order.size() && reach[end - 1] >= end) { counted += order[end].second->entriesNow().size(); ++end; }   // only at a border that shares no shader
+                    }
+                    unsigned slotUsed = 0;
+                    if (end < order.size())
+                    {
+                        if (playListSlotIdle(13)) slotUsed = 13;
+                        else if (playListSlotIdle(14)) slotUsed = 14;
+                    }
+                    if (slotUsed)
+                    {
+                        DrawList& list = s_stealLists[slotUsed - 13];
+                        list.clear();
+                        for (std::size_t k = from; k < end; ++k)
+                        {
+                            const QueueFlushCall call = { order[k].second, t_ringSide };
+                            drawListAdd(list, call);
+                        }
+                        playList(list, slotUsed, true, 3);
+                    }
+                    else
+                        for (std::size_t k = from; k < end; ++k) order[k].second->flushWithArg(1);
+                    from = end;
+                }
+                for (; from < order.size(); ++from) order[from].second->flushWithArg(1);
+                at = order.size();
+            }
+            else
             for (unsigned int range = 0; range + 1 < wantedRanges; ++range)
             {
                 const std::size_t goal = total * (range + 1) / wantedRanges;
@@ -3154,6 +3259,8 @@ void RenderQueueTable::flushWorldPass()
     {
         RenderQueue* const ownerQueue = static_cast<RenderQueue*>(defaultShader->queue());   // +4
 
+        playListWait(13);   // drawing contexts: the default queue is also in the world ranges; a range worker may still walk it
+        playListWait(14);
         ownerQueue->flushWithArg(1);
     }
 }

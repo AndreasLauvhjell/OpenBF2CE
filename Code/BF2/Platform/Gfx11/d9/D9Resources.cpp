@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: textures, surfaces and buffers of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "../../../Core/DepthMode.h"   // BF2_DX_REVDEPTH
 #include <algorithm>
 #include <cstring>
 #include <cstdio>
@@ -52,7 +53,16 @@ const FormatMap* findFormat(D3DFORMAT format)
         { D3DFMT_D32F_LOCKABLE, Format::D32F, 4, false, Convert::None },
     };
     for (const FormatMap& f : kFormats)
-        if (f.d3d == format) return &f;
+        if (f.d3d == format) {
+            // BF2_DX_REVDEPTH: the world depth surfaces (D24S8, INTZ, DF24) hold reversed float depth with stencil; D24X8 (shadow maps) and D16 keep their own depth.
+            if (bf2depth::reversed() && f.rhi == Format::D24S8 && format != D3DFMT_D24X8) {
+                static const FormatMap kInZ = { D3DFMT_D24S8, Format::D32FS8, 8, false, Convert::None };
+                static const FormatMap kInZIntz = { static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), Format::D32FS8, 8, false, Convert::None };
+                static const FormatMap kInZDf24 = { static_cast<D3DFORMAT>(MAKEFOURCC('D', 'F', '2', '4')), Format::D32FS8, 8, false, Convert::None };
+                return format == D3DFMT_D24S8 ? &kInZ : format == static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')) ? &kInZIntz : &kInZDf24;
+            }
+            return &f;
+        }
     return nullptr;
 }
 
@@ -111,6 +121,24 @@ void convertRow(Convert c, const uint8_t* source, uint8_t* out, uint32_t width)
     }
 }
 
+// Where a resource write is recorded. Normally the device's own list (a context's list on a context thread). On the owner thread, while ordered contexts are open and none of them
+// bound the resource, the write goes into a job of its own in front of the open places, so that no context job reads the resource before the write (openbf2.mt.drawContexts 3).
+// A resource that an open context did bind keeps the owner's order: the context job, which comes first, sees the old contents, as the engine order says.
+// Dynamic buffers with discard follow the same rule; render targets, StretchRect and clears are draws of the owner and always keep the owner's order.
+class UploadSink {
+public:
+    UploadSink(Device& device, const CtxStamp& stamp)
+        : device_(device), early_(&device.active() == &device && device.uploadsGoEarly(stamp)) {}
+    ~UploadSink() { if (early_) device_.queueEarly(local_); }
+    UploadSink(const UploadSink&) = delete;
+    UploadSink& operator=(const UploadSink&) = delete;
+    bf2rhi::CommandList& list() { return early_ ? local_ : device_.active().commands(); }
+private:
+    Device& device_;
+    const bool early_;
+    bf2rhi::CommandList local_;
+};
+
 } // namespace
 
 void Image::memoryFor(uint32_t sub)
@@ -162,15 +190,16 @@ void Image::upload(uint32_t sub, const RECT* rect)
     region.width = width;
     region.height = height;
     region.depth = l.depth;
-    device->active().commands().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
-                                     static_cast<uint32_t>(packed.size()));
+    UploadSink sink(*device, ctxStamp);
+    sink.list().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
+                              static_cast<uint32_t>(packed.size()));
 }
 
 bool Image::download(uint32_t sub)
 {
     if (!texture || format->convert != Convert::None || data[sub].depth > 1) return false;
     if (Device::boundContext()) { Device::refuseInContext("texture read-back"); return false; }
-    device->flush();
+    device->flush("texture read-back");
     device->syncGpu();
     std::vector<uint8_t> pixels;
     {   // the queue is empty after syncGpu(); the lock keeps the submit thread out of the context while it is read
@@ -371,12 +400,13 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
+    UploadSink sink(*device, ctxStamp);
     if (usage & D3DUSAGE_DYNAMIC) {
         // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
-        device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
-                                        (lockFlags & D3DLOCK_DISCARD) != 0);
+        sink.list().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
+                                 (lockFlags & D3DLOCK_DISCARD) != 0);
     } else {
-        device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
+        sink.list().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
     }
     return D3D_OK;
 }

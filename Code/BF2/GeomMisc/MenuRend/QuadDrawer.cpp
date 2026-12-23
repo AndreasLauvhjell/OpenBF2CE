@@ -18,6 +18,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
+#include "../../RendDX9/Texture.h"                // textureAddRef / textureReleaseRef (BF2_DX_CTXHUDLATE)
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
 #include "../../Core/PerfCache.h"
@@ -33,6 +34,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>                             // [CHOSEN, not recovered] HUD geometry recordings
+#include <mutex>
 
 namespace dice {
 namespace hfe {
@@ -373,7 +375,18 @@ struct DeferredFrame
 };
 
 static DeferredFrame g_deferred[2];
-static int           g_deferredWrite = -1;  // the list that a flush writes to. Only the painting thread uses it between begin and end
+
+// [CHOSEN, not recovered] BF2_DX_CTXHUDLATE=1: the HUD context may still play the list of the last frame while the draw thread starts the next one. A deferred batch then holds a counted
+// reference on its engine textures (taken by the hud job when the batch is recorded, thread safe count) until its list is cleared; the list gives them to g_heldRelease and the DRAW thread
+// lets go of them (quadDrawerReleaseHeld), so a texture is never destroyed on another thread or while the worker reads it. Off: nothing is held.
+namespace {
+bool hudHold() { static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXHUDLATE"); return e && e[0] == '1'; }(); return on; }
+std::mutex            g_heldLock;
+std::vector<void*>    g_heldRelease;                 // EngineTexture*, one entry per reference
+void                (*g_hudWait)() = 0;              // set by the renderer: waits for the HUD context of the last frame (BF2_DX_CTXHUDLATE), else does nothing
+inline void hudWaitIfAny() { if (g_hudWait) g_hudWait(); }
+}
+static thread_local int g_deferredWrite = -1;  // the list that a flush writes to. Only the painting thread uses it between begin and end: per thread, so the draw thread's own flushes (console, overlays) never write into the HUD job's list
 
 // dword_10247C38 - ModuleGeomMisc's singleton instance slot. Now non-null: the class registers.
 extern IBase* g_QuadDrawer;
@@ -447,7 +460,7 @@ void QuadDrawer::initialize()
     for (int i = 0; i < 14; ++i)
         m_params[i] = m_effect
             ? ::dice::hfe::dx9rend::effectGetShaderParameter(
-                  static_cast<::dice::hfe::dx9rend::Effect*>(m_effect), std::string(kParamNames[i]))
+                  static_cast< ::dice::hfe::dx9rend::Effect*>(m_effect), std::string(kParamNames[i]))
             : 0;
 
     const int savedPool = ::dice::hfe::dx9rend::bufferManagerSwapPool(0);   // default
@@ -504,13 +517,13 @@ void QuadDrawer::dtor()
     {
         if (m_params[i])
         {
-            static_cast<::dice::hfe::dx9rend::ShaderParameter*>(m_params[i])->release();
+            static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(m_params[i])->release();
         }
     }
     if (m_effect)
     {
         ::dice::hfe::dx9rend::effectRelease(
-            static_cast<::dice::hfe::dx9rend::Effect*>(m_effect));
+            static_cast< ::dice::hfe::dx9rend::Effect*>(m_effect));
     }
     if (m_contextVertexBuffer)
         ::dice::hfe::dx9rend::vertexBufferRelease(m_contextVertexBuffer);
@@ -573,6 +586,7 @@ void QuadDrawer::beginFrame()
     if (g_quadStatsOn) quadStatsFrame();
     if (g_deferredWrite >= 0)
         return;                                                         // openbf2.mt.hudJob: playDeferred does it
+    hudWaitIfAny();                                                     // BF2_DX_CTXHUDLATE: this path uses m_effect on the calling thread, the HUD context of the last frame may still use it
     forgetUploadedParams();                                             // every frame starts from nothing
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
@@ -600,7 +614,10 @@ void QuadDrawer::resetState()
     m_halfTexelU1 = 0.0f;
     m_halfTexelV1 = 0.0f;
     if (g_deferredWrite < 0)
+    {
+        hudWaitIfAny();
         uploadStateParams();
+    }
 }
 
 namespace {
@@ -666,10 +683,10 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 // [CHOSEN, not recovered] moved replay: collected while a recording is open.
 static bool             s_moveRecording = false;
 static quadmove::Bounds s_moveBounds;
-static float            s_replayDx = 0.0f;
-static float            s_replayDy = 0.0f;
-static float            s_replayDu = 0.0f;   // second texture layer
-static float            s_replayDv = 0.0f;
+static thread_local float s_replayDx = 0.0f;
+static thread_local float s_replayDy = 0.0f;
+static thread_local float s_replayDu = 0.0f;   // second texture layer
+static thread_local float s_replayDv = 0.0f;
 
 void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
                         float u0, float v0, float u1, float v1)
@@ -1241,6 +1258,19 @@ void uploadMatrix(void* const* params, int index, const float* value)       // i
     g_uploaded.known |= 1u << index;
 }
 
+// [CHOSEN, not recovered] BF2_DX_QUADRUN=1: playDeferred keeps the effect open over neighbour batches of one pass.
+int quadRunMode()
+{
+    static const int mode = []() { const char* v = std::getenv("BF2_DX_QUADRUN"); return v ? std::atoi(v) : 0; }();
+    return mode;
+}
+
+// The pass of the technique that uploadBatchState picks for a batch: 0 without a texture, 1 with one, 2 with two.
+unsigned int batchPass(const DeferredBatch& b)
+{
+    return b.texture ? (b.texture2 ? 2u : 1u) : 0u;
+}
+
 const std::string& quadTechniqueName()
 {
     static const std::string name("QuadWithTexture");
@@ -1369,6 +1399,7 @@ void QuadDrawer::flush()
         flushDeferred();
         return;
     }
+    hudWaitIfAny();                                                     // BF2_DX_CTXHUDLATE: the direct path uses m_effect on this thread
 
     static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
     profiler.begin();
@@ -1448,6 +1479,11 @@ void QuadDrawer::flushDeferred()
     batch.first    = static_cast<unsigned int>(frame.vertices.size());
     batch.count    = count;
     frame.vertices.insert(frame.vertices.end(), &m_vertices[0], &m_vertices[0] + count);
+    if (hudHold())
+    {
+        if (batch.texture) ::dice::hfe::dx9rend::textureAddRef(static_cast< ::dice::hfe::dx9rend::EngineTexture*>(batch.texture));
+        if (batch.texture2) ::dice::hfe::dx9rend::textureAddRef(static_cast< ::dice::hfe::dx9rend::EngineTexture*>(batch.texture2));
+    }
     frame.batches.push_back(batch);
 }
 
@@ -1478,6 +1514,31 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
             ::memcpy(dst, &frame.vertices[first], sizeof(QuadVertex) * count);
         ::dice::hfe::dx9rend::vertexBufferUnlock(vertexBuffer);
 
+        if (quadRunMode())
+        {
+            // [CHOSEN, not recovered] BF2_DX_QUADRUN=1: one push / technique / Begin / End for a run of
+            // neighbour batches that use the same pass of the technique. Every batch still uploads its
+            // own parameters and begins the pass again (that commits them). A different pass closes
+            // the run, so End restores the device state exactly as the one-by-one path does.
+            while (i < end)
+            {
+                const unsigned int runPass = batchPass(frame.batches[i]);
+                ::dice::hfe::dx9rend::stateManagerPush();
+                ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
+                ::dice::hfe::dx9rend::effectBegin(m_effect);
+                for (; i < end && batchPass(frame.batches[i]) == runPass; ++i)
+                {
+                    const DeferredBatch& batch = frame.batches[i];
+                    uploadBatchState(m_effect, m_params, batch, batch.texture2 != 0, frame.view, frame.projection);
+                    ::dice::hfe::dx9rend::effectBeginPass(m_effect, runPass);
+                    ::dice::hfe::dx9rend::vertexBufferBindStream(vertexBuffer, 0);
+                    ::dice::hfe::dx9rend::rendererDrawPrimitive(batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
+                }
+                ::dice::hfe::dx9rend::effectEnd(m_effect);
+                ::dice::hfe::dx9rend::stateManagerPop();
+            }
+            continue;
+        }
         for (; i < end; ++i)
         {
             const DeferredBatch& batch = frame.batches[i];
@@ -1504,10 +1565,39 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
 void quadDrawerBeginDeferred(int slot)
 {
     DeferredFrame& frame = g_deferred[slot & 1];
+    if (hudHold())
+    {
+        std::lock_guard<std::mutex> lock(g_heldLock);
+        for (const DeferredBatch& old : frame.batches)
+        {
+            if (old.texture) g_heldRelease.push_back(old.texture);
+            if (old.texture2) g_heldRelease.push_back(old.texture2);
+        }
+    }
     frame.batches.clear();
     frame.vertices.clear();
     frame.matrices = false;
     g_deferredWrite = slot & 1;
+}
+
+// Draw thread (BF2_DX_CTXHUDLATE): lets go of the textures of lists that were cleared.
+void quadDrawerReleaseHeld()
+{
+    std::vector<void*> take;
+    {
+        std::lock_guard<std::mutex> lock(g_heldLock);
+        take.swap(g_heldRelease);
+    }
+    for (void* p : take)
+    {
+        ::dice::hfe::dx9rend::EngineTexture* tex = static_cast< ::dice::hfe::dx9rend::EngineTexture*>(p);
+        ::dice::hfe::dx9rend::textureReleaseRef(tex);
+    }
+}
+
+void quadDrawerSetHudWait(void (*wait)())
+{
+    g_hudWait = wait;
 }
 
 void quadDrawerEndDeferred()

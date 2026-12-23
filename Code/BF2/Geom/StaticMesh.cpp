@@ -1871,6 +1871,46 @@ void StaticMesh::prepareView()
 }
 
 
+// [CHOSEN, not recovered] BF2_DX_OBJSTEP=<tenths of a millimetre> (off by default, 0): z-fighting fix 3. Each placed static mesh is pushed towards the camera by a fixed
+// distance of 0..3 steps in VIEW space (so the push is the same number of millimetres at every distance), the step count taken from a hash of the object (template name +
+// world position in cm), so it is the same in every frame, map load and thread run. The push is put into the one place that builds the object's WorldViewProjection
+// (retail sub_100FBCB0, checked in Ghidra: FUN_10077a30(WVP, world, viewProjection)), so every pass of the object (depth, equal-test, light, decal on it) gets the same
+// push. Perspective views only: shadow maps (orthographic) get none. clip' = clip - delta * projection.row2 (view z moved by -delta; works with normal and reversed depth).
+namespace {
+unsigned objectStepTenthsMm()
+{
+    static const unsigned v = [] { const char* e = std::getenv("BF2_DX_OBJSTEP"); const long n = e ? std::atol(e) : 0; return n > 0 ? static_cast<unsigned>(n > 100 ? 100 : n) : 0u; }();
+    return v;
+}
+inline unsigned objectStepMix(unsigned x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+// Steps (0..3) for one object. The seed was picked against the 1925 overlapping object pairs of the z-fighting study (14.6 % of those pairs still get the same step).
+// No cache: the name is hashed every time (a cache keyed by the template address would give a wrong value when a new template reuses the address after a map change).
+unsigned objectStepNameHash(const std::string& name)
+{
+    unsigned n = 2166136261u;
+    for (std::string::const_iterator c = name.begin(); c != name.end(); ++c) n = (n ^ static_cast<unsigned char>(*c)) * 16777619u;
+    return n;
+}
+unsigned objectStepLevel(const std::string& name, const float* translation)
+{
+    unsigned x = 67u;
+    for (int i = 0; i < 3; ++i)
+        x = objectStepMix(x ^ static_cast<unsigned>(static_cast<int>(std::floor(translation[i] * 100.0f + 0.5f))));
+    return objectStepMix(x ^ objectStepNameHash(name)) % 4u;
+}
+void applyObjectStep(float* wvp, const float* projection, const std::string& name, const float* translation)
+{
+    if (std::fabs(projection[11] - 1.0f) > 1.0e-4f) return;            // not a perspective view (shadow map)
+    const unsigned level = objectStepLevel(name, translation);
+    if (!level) return;
+    const float delta = 0.0001f * static_cast<float>(objectStepTenthsMm()) * static_cast<float>(level);   // tenths of mm -> metres
+    wvp[12] -= delta * projection[8];
+    wvp[13] -= delta * projection[9];
+    wvp[14] -= delta * projection[10];
+    wvp[15] -= delta * projection[11];
+}
+}
+
 // Refreshes object transforms, camera/up vectors and this frame's shadow matrices.
 // Preserve zero-multiplied terms because nonfinite inputs affect their results.
 
@@ -1887,6 +1927,8 @@ void StaticMesh::updateObjectParameters()
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderViewDup();    // +0x50
     const Mat4* const viewProjection = view->getViewProjectionMatrixPtr();    // +0x84
     reinterpret_cast<Mat4*>(op.worldViewProjection.value)->fullMult(*m_transform, *viewProjection);
+    if (objectStepTenthsMm())   // BF2_DX_OBJSTEP: the same push in every pass of this object (see above)
+        applyObjectStep(op.worldViewProjection.value, view->getProjectionMatrixPtr()->m, static_cast<StaticMeshTemplate*>(m_template)->getName(), &m_transform->m[12]);
     std::memcpy(op.world.value, m_transform->m, sizeof(op.world.value));
 
     const Mat4* const camera = view->getViewMatrixPtr();                      // +0x64

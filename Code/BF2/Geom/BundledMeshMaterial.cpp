@@ -1,6 +1,7 @@
 // Material ctor/apply/dtor are attested to Geom/BundledMeshTemplate.cpp.
 // [INFERRED] split TU, kept beside its recovered owner. BF2 1.50 PE only.
 #ifdef BF2_IMAGE_RENDDX9
+#include <mutex>
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "BundledMeshMaterial.h"
 #include "BundledMeshTemplate.h"
@@ -109,6 +110,9 @@ bool BundledMeshMaterial::applyStreams(void* shaderState)
 {
     Ra::RaShader* const shader = static_cast<Ra::RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);
+    // [CHOSEN, not recovered] drawing contexts: two threads may draw one material, the map is looked up and filled under a lock (released before the bind)
+    static std::mutex s_declarationLock;
+    std::unique_lock<std::mutex> declarationLock(s_declarationLock);
     DeclarationMap::iterator node = m_declarations.find(key);
     if (node == m_declarations.end())
     {
@@ -133,8 +137,10 @@ bool BundledMeshMaterial::applyStreams(void* shaderState)
         Ra::raDeclarationBuilderDestroy(builder);
         Ra::raStreamRequirementsDestroy(required);
     }
+    auto const declaration = node->second;
+    declarationLock.unlock();
     dx9rend::stateManagerSetStreamSource(0, static_cast<IDirect3DVertexBuffer9*>(m_vertexBuffer), 0, m_vertexStride);
-    dx9rend::stateManagerSetVertexDeclaration(node->second);
+    dx9rend::stateManagerSetVertexDeclaration(declaration);
     dx9rend::stateManagerSetIndices(static_cast<IDirect3DIndexBuffer9*>(m_indexBuffer));
     return true;
 }

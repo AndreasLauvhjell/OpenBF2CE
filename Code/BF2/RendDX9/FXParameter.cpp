@@ -13,6 +13,10 @@
 #include "ShaderParameter.h"
 #include "Texture.h"                       // EngineTexture - the texture value unwrap
 #include "../GeomMisc/Debug.h"
+#include "../Platform/Gfx11/FastParams.h"   // BF2_DX_TERRFAST
+#include "../Platform/Gfx11/SelfCheck.h"    // BF2_DX_TERRFAST=2
+#include <cstdlib>
+#include <cstring>
 
 #include <new>
 
@@ -54,6 +58,11 @@ public:
     unsigned int getTypeCode() const { return m_typeCode; } // +0x2C,
 
 private:
+    // [CHOSEN, not recovered] BF2_DX_TERRFAST=1|2 (off by default; needs BF2_DX_RADIRECT=1): a float scalar, vector or array of them goes to the DX11/DX12 effect facade through its
+    // private fast setter (Platform/Gfx11/FastParams.h) instead of SetFloat / SetVector / SetFloatArray / SetVectorArray. D3DX never answers the interface, so D3D9 keeps the retail calls
+    // (the arms of PE 0x10021A10 / 0x10021620 below stay as they are). =2: after the fast write the value is read back, the normal call is made too and both read-backs are compared.
+    bool fastSet(void* fxPointer, const void* data, unsigned int count);
+    void fastCheck(void* fxPointer, const void* data, unsigned int count, unsigned int floats, bool scalarCall);
     int           m_refCount;     // +0x04
     void*         m_effect;       // +0x08
     void*         m_handle;       // +0x0C
@@ -67,6 +76,11 @@ private:
     unsigned char m_sparseArray;  // +0x44
     unsigned char m_pad45[3];
     unsigned int  m_arrayStart;   // +0x48
+    // BF2_DX_TERRFAST members come after the retail layout above
+    bf2fastparams::Api* m_fast = 0;
+    void*         m_fastToken = 0;
+    void*         m_fastFx = 0;      // the effect the token was made for (a reloaded effect binds again)
+    bool          m_noFast = false;  // =2: the normal call of the check
 };
 
 // Effect.cpp - the owning effect's compiled ID3DXEffect, or null before bind.
@@ -235,6 +249,78 @@ void parameterValueError(int line, const char* message)
 // PE 0x10021A10.
 bool raShaderConstantsContain(const void* address);     // RenderQueues.cpp
 
+namespace {
+int terrFastMode()
+{
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_TERRFAST"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("TERRFAST"); return v; }();
+    return mode;
+}
+}
+
+// BF2_DX_TERRFAST. Returns false when the normal setter must run.
+bool FXParameterImpl::fastSet(void* fxPointer, const void* data, unsigned int count)
+{
+    if (m_noFast || !data || !fxPointer || m_sparseArray || (m_typeCode & 7u) != 2u)   // float only (bit 1); not int (1), not the odd bit 4
+        return false;
+    const unsigned int cls = m_typeCode & 0xFFFFFF00u;
+    unsigned int floats;
+    if (cls == 0x100u)
+        floats = m_elements ? count : 1u;                         // SetFloatArray / SetFloat: contiguous floats
+    else if (cls == 0x200u && !m_elements)
+        floats = m_columns;                                       // SetVector: the first `columns` of the four floats
+    else if (cls == 0x200u && m_columns == 4u)
+        floats = count * 4u;                                      // SetVectorArray: four floats per element, no padding to remove
+    else
+        return false;
+    if (!floats || floats > 16u || (m_elements && count > m_elements))
+        return false;
+    if (fxPointer != m_fastFx)
+    {
+        m_fastFx = fxPointer;
+        m_fast = 0;
+        m_fastToken = 0;
+        ID3DXEffect* const fx = static_cast<ID3DXEffect*>(fxPointer);
+        void* api = 0;
+        if (SUCCEEDED(fx->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) && api)
+        {
+            fx->Release();   // the answer is a facade interface of the same object: the borrowed pointer stays, as in RaDirect.cpp
+            m_fast = static_cast<bf2fastparams::Api*>(api);
+            m_fastToken = m_fast->bind(::renddx9abi::d3dxHandle(m_handle));
+            if (!m_fastToken)
+                m_fast = 0;
+        }
+    }
+    if (!m_fast || !m_fastToken)
+        return false;
+    if (!m_fast->setFloats(m_fastToken, static_cast<const float*>(data), floats))
+        return false;
+    if (terrFastMode() == 2)
+        fastCheck(fxPointer, data, count, floats, cls == 0x100u && !m_elements);
+    return true;
+}
+
+void FXParameterImpl::fastCheck(void* fxPointer, const void* data, unsigned int count, unsigned int floats, bool scalarCall)
+{
+    static bf2selfcheck::Counter& chk = bf2selfcheck::get("TERRFAST");
+    (void)scalarCall;
+    ID3DXEffect* const fx = static_cast<ID3DXEffect*>(fxPointer);
+    const D3DXHANDLE handle = ::renddx9abi::d3dxHandle(m_handle);
+    float fast[16] = {}, normal[16] = {};
+    const bool haveFast = SUCCEEDED(fx->GetFloatArray(handle, fast, floats));
+    m_noFast = true;
+    setValue(data, count);   // the normal arms
+    m_noFast = false;
+    const bool haveNormal = SUCCEEDED(fx->GetFloatArray(handle, normal, floats));
+    const bool different = haveFast != haveNormal || (haveFast && std::memcmp(fast, normal, floats * sizeof(float)) != 0);
+    chk.note(different);
+    if (different)
+    {
+        static int noted = 0;
+        if (noted++ < 8)
+            ::renddx9abi::logf("[TERRFAST check] parameter %p (%u floats): the fast write and the normal setter differ", m_handle, floats);
+    }
+}
+
 void FXParameterImpl::setValue(const void* data, unsigned int count)
 {
     if (DrawList* const list = drawListRecording())
@@ -258,6 +344,8 @@ void FXParameterImpl::setValue(const void* data, unsigned int count)
     const D3DXHANDLE handle = ::renddx9abi::d3dxHandle(m_handle);
     if (!count)
         count = m_elements;
+    if (terrFastMode() && fastSet(fx, data, count))
+        return;
 
     const unsigned int typeClass = m_typeCode & 0xFFFFFF00u;
 
@@ -444,6 +532,8 @@ void FXParameterImpl::setFloat(float value)
         return;
     }
     ID3DXEffect* const fx = static_cast<ID3DXEffect*>(effectD3dxHandle(m_effect));
+    if (terrFastMode() && !m_noFast && (m_typeCode & 0xFFFFFF00u) == 0x100u && !m_elements && fastSet(fx, &value, 1u))   // setFloat: a scalar float, one word
+        return;
     fx->SetFloat(::renddx9abi::d3dxHandle(m_handle), value);
 }
 

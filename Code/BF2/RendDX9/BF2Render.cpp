@@ -266,7 +266,7 @@ void roadCompiledRendererDraw();             // the same file
 
 namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
 namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // Geom/NametagManager.cpp
-namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferredOnContext(int); void quadDrawerPlayDeferred(int); }   // openbf2.mt.hudJob, QuadDrawer.cpp
+namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferredOnContext(int); void quadDrawerPlayDeferred(int); void quadDrawerReleaseHeld(); void quadDrawerSetHudWait(void (*)()); }   // openbf2.mt.hudJob, QuadDrawer.cpp
 
 namespace dx9rend {
 
@@ -3011,6 +3011,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (terrainLists)
             {
+                static const bool terrainParallel = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '1' && b && b[0] == '1'; }();
+                // BF2_DX_CTXTERRPAR=1 with BF2_DX_CTXEFFECT=1 (off by default): no wait. The effect state is per context then. The calls of both lists were recorded one after the other by one thread (the engine's
+                // pass cache and the dynamic index buffer lock run at record time); at play only list 0 locks the dynamic index buffer.
+                if (!terrainParallel)
                 playListWait(1);   // [CHOSEN, not recovered] both terrain lists draw with the one TerrainShader effect (technique and pass state live in the Effect object): one after the other
                 playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
             }
@@ -3247,6 +3251,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             stageMark("13 hud manager");   // [TEMP] BF2_STAGETIMES
             if (sw(1713) && m_hudManager)
             {
+                {   // BF2_DX_CTXHUDLATE: the QuadDrawer's direct paths wait for the HUD context of the last frame; textures of cleared HUD lists are let go here, on the draw thread
+                    static const bool hookSet = (geom::quadDrawerSetHudWait(&hudJobWait), true);
+                    (void)hookSet;
+                    geom::quadDrawerReleaseHeld();
+                }
                 if (g_drawHudList >= 0)
                 {
                     // [CHOSEN, not recovered] Q3 (BF2_DX_CTXLISTS bit 0x400, drawContexts 3): the recorded HUD list is translated on a context (slot 15) while this thread goes on
@@ -3739,6 +3748,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     ::dice::hfe::mt::onHudJob() = true;
                     // setRenderView of the paint changes this thread's view only.
                     g_drawViewOverride = static_cast<IRenderView*>(static_cast<RendDX9Base*>(g_rendererBase)->renderView);
+                    hudJobWait();                                       // BF2_DX_CTXHUDLATE: the HUD context of the last frame may still read the list that is cleared now
                     geom::quadDrawerBeginDeferred(c.list);
                     hostCalls::hudPaint(c.hud);                         // +0x1C
                     geom::quadDrawerEndDeferred();
@@ -4216,6 +4226,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         {
                             if (!armed)
                                 return;
+                            playListsJoinAll();   // drawing contexts may still play the frame's lists (and the carried HUD context): they are finished before anything of the frame is reused
                             ::dice::hfe::mt::setDrawPhase(2);
                             ::dice::hfe::mt::setDrawInFlight(false);
                         }
@@ -7824,6 +7835,7 @@ void* Renderer::destroy(unsigned int flags)
 // PE 0x10009B40 (listing read).
 void Renderer::slot_0xB8(bool includeEffectManager)
 {
+    playListsJoinAll();   // a context that is still recording (the carried HUD one) must be finished before effects and texture bindings are cleared
     shaderManagerClearEffectTextureBindings(g_shaderManager);
 
     DeviceLostResetListener* const stateListener =

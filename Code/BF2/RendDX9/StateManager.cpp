@@ -9,6 +9,7 @@
 #if defined(_MSC_VER)
 #include <intrin.h>         // _ReturnAddress
 #endif
+#include "../Platform/Gfx11/StateWrites.h"   // BF2_DX_PASSREOPEN
 #include "Ra/RaDirect.h"
 #include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
@@ -412,6 +413,7 @@ void blockConstruct(StateMirrorBlock<N>* b, void* const* vtbl)
 template <unsigned int N>
 void blockSet(StateMirrorBlock<N>* b, unsigned int index, StateValue value)
 {
+    ::bf2d9::noteStateWrite();
     StateCell& cell = b->cells[index];
     if ((cell.flags & 2u) == 0)
     {
@@ -466,6 +468,7 @@ int blockIssuePending(StateMirrorBlock<N>* b)
 template <unsigned int N>
 void blockScheduleRestore(StateMirrorBlock<N>* b)
 {
+    ::bf2d9::noteStateWrite();
     if (!b->countTouched)
         return;
 
@@ -519,6 +522,7 @@ void blockScheduleRestore(StateMirrorBlock<N>* b)
 template <unsigned int N>
 void blockReissueSeeded(StateMirrorBlock<N>* b)
 {
+    ::bf2d9::noteStateWrite();
     for (unsigned int i = 0; i < N; ++i)
     {
         StateCell& cell = b->cells[i];
@@ -537,6 +541,7 @@ void blockReissueSeeded(StateMirrorBlock<N>* b)
 template <unsigned int N>
 inline void blockSeedBase(StateMirrorBlock<N>* b, unsigned int index, StateValue value)
 {
+    ::bf2d9::noteStateWrite();
     b->cells[index].flags |= 4u;
     b->cells[index].f1Base = value;
 }
@@ -809,6 +814,25 @@ int __stdcall smLightEnable(StateManager*, unsigned int, int)          { return 
 int __stdcall smSetNPatchMode(StateManager*, float)                    { return static_cast<int>(0x80004001); }
 int __stdcall smSetFVF(StateManager*, unsigned int)                    { return static_cast<int>(0x80004001); }
 
+// [CHOSEN, not recovered] BF2_DX_PASSREOPEN=2: would this set change nothing (the setter's own redundancy test: the cell is not pending and the device has the value)?
+template <unsigned int N>
+inline bool cellRedundant(const StateMirrorBlock<N>& b, unsigned int index, StateValue value)
+{
+    const StateCell& cell = b.cells[index];
+    // not pending and the device has it; or pending with the same wanted value (a pass reopened with no draw between)
+    return (cell.flags & 2u) ? cell.f2Wanted == value : cell.f0Device == value;
+}
+bool stateWouldBeRedundant(void* manager, unsigned int kind, unsigned int a, unsigned int b, uintptr_t value)
+{
+    StateManager* const self = static_cast<StateManager*>(manager);
+    if (!self) return false;
+    if (kind == 1u) return a < 255u && cellRedundant(self->renderStates, a, value);
+    if (kind == 3u) return a < kSamplerStages && b < 16u && cellRedundant(self->samplers[a], b, value);
+    if (kind == 8u) return (a ? self->vertexShader : self->pixelShader) == reinterpret_cast<void*>(value);
+    return false;
+}
+static const bool g_probeRegistered = (::bf2d9::stateRedundantProbe() = &stateWouldBeRedundant, true);
+
 // +0x1C SetRenderState, 0x10026500.
 int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned int value)
 {
@@ -830,6 +854,7 @@ int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture
 int __stdcall smSetTextureStageState(StateManager* self, unsigned int stage, unsigned int type,
                                      unsigned int value)
 {
+    ::bf2d9::noteStateWrite();
     if (type != 24u)
     {
         self->device->SetTextureStageState(stage, static_cast<D3DTEXTURESTAGESTATETYPE>(type),
@@ -859,6 +884,7 @@ int __stdcall smSetSamplerState(StateManager* self, unsigned int stage, unsigned
 // +0x34 SetVertexShader, 0x10025BF0 / +0x44 SetPixelShader, 0x10025C20.
 int __stdcall smSetVertexShader(StateManager* self, void* shader)
 {
+    ::bf2d9::noteStateWrite();
     if (self->vertexShader != shader)
     {
         self->vertexShader = shader;
@@ -869,6 +895,7 @@ int __stdcall smSetVertexShader(StateManager* self, void* shader)
 // PE 0x10025C20.
 int __stdcall smSetPixelShader(StateManager* self, void* shader)
 {
+    ::bf2d9::noteStateWrite();
     if (self->pixelShader != shader)
     {
         self->pixelShader = shader;

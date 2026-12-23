@@ -25,6 +25,7 @@ namespace bf2rhi {
 enum class Format : uint8_t {
     Unknown, RGBA8, BGRA8, BGRX8, B5G6R5, BGR5A1, BGRA4, R8, RG8, A8, R16, RG16, RGBA16, R16F, RG16F, RGBA16F,
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
+    D32FS8,   // BF2_DX_REVDEPTH: D32_FLOAT_S8X24, the world depth buffer when depth is reversed (1 near, 0 far); see Core/DepthMode.h
     // vertex attribute formats
     Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N
 };
@@ -90,6 +91,24 @@ struct Object {
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
+
+inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::D32FS8; }
+inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || f == Format::D32FS8; }
+inline bool formatIsReversedDepth(Format f) { return f == Format::D32FS8; }   // the one place that says which depth buffers hold near = 1
+// BF2_DX_REVDEPTH: what the layer turns round for a pass or pipeline whose depth format is reversed. Stencil compares are not depth compares: they stay.
+inline Compare reverseDepthCompare(Compare c)
+{
+    switch (c) {
+    case Compare::Less: return Compare::Greater;
+    case Compare::LessEqual: return Compare::GreaterEqual;
+    case Compare::Greater: return Compare::Less;
+    case Compare::GreaterEqual: return Compare::LessEqual;
+    default: return c;   // Never, Equal, NotEqual, Always
+    }
+}
+inline Compare depthCompareFor(Compare c, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? reverseDepthCompare(c) : c; }
+inline float depthBiasSign(Format depthFormat) { return formatIsReversedDepth(depthFormat) ? -1.0f : 1.0f; }
+inline float depthClearFor(float z, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? 1.0f - z : z; }
 
 // D3D9 depth bias is a fraction of the depth range; D3D10+ counts the smallest step of the buffer: 2^16 (D16), 2^24 (D24), and for
 // float depth 2^23 (the largest mantissa step below 1.0). [CHOSEN, not recovered] matches the D3D9 reference for fixed-point buffers.
@@ -274,6 +293,12 @@ struct DeviceDesc {
     bool gpuValidation = false; // D3D12, with debugLayer
 };
 
+// [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1: a native command list that a context worker recorded ahead of the submit thread (see Device::recordAhead). Opaque to the caller; the object
+// holds the backend's recorder and gives it back when it is destroyed.
+struct RecordedList {
+    virtual ~RecordedList() = default;
+};
+
 class Device {
 public:
     virtual ~Device() = default;
@@ -293,6 +318,17 @@ public:
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
     virtual uint32_t parallelWorkers() const { return 0; }
+    // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1 (D3D12 only, off by default): any thread may record a list into a native command list before the submit thread reaches it.
+    // `frame` = presents the caller had queued before the list (the frame the list belongs to). Null: not possible now (switch off, the backend is not in that frame yet, the list
+    // has queries, dynamic buffers or uploads); the caller sends the list the usual way. submitRecorded() runs on the submit thread, in the order of the lists; false: the frame had
+    // moved on, nothing was sent, the caller submits the list the usual way.
+    virtual bool recordsAhead() const { return false; }
+    virtual std::shared_ptr<RecordedList> recordAhead(const CommandList& list, uint64_t frame) { (void)list; (void)frame; return nullptr; }
+    virtual bool submitRecorded(RecordedList& recorded, uint64_t frame) { (void)recorded; (void)frame; return false; }
+    // [CHOSEN, not recovered] BF2_DX12_EXECMERGE=1: like submitRecorded, but the native list is only collected (at most 8); flushRecorded() sends the collected lists with ONE ExecuteCommandLists and ONE Signal.
+    // Submit thread only, under the caller's gpu mutex; the caller flushes before any other submit, before a present and at the end of its batch. Default: no merging.
+    virtual bool submitRecordedMerge(RecordedList& recorded, uint64_t frame) { return submitRecorded(recorded, frame); }
+    virtual void flushRecorded() {}
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.

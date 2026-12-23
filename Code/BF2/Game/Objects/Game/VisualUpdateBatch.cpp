@@ -155,6 +155,11 @@ void deferFinish(IObject* object, void (*finish)(IObject*))
     s_waiting.push_back(object);
 }
 
+bool offGameThread()
+{
+    return ::dice::hfe::mt::table().gameThread != 0 && !::dice::hfe::mt::onGameThread();
+}
+
 } // namespace visualbatch
 } // namespace world
 } // namespace hfe

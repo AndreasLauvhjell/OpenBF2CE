@@ -14,6 +14,7 @@
 #include <d3d9.h>
 #include "../../../../RendDX9Abi/D3dx9Fallback.h"
 #include "../rhi/Rhi.h"
+#include "../SectionCounters.h"
 #include <map>
 #include <memory>
 #include <string>
@@ -74,6 +75,22 @@ public:
     {
         if (legacy_) { old_.unlock(); return; }
         if (--depth_ == 0) { if (holdStart_) { lockStats().holdTicks[holdClass_].fetch_add(lockStatsNow() - holdStart_, std::memory_order_relaxed); holdStart_ = 0; } owner_.store(0, std::memory_order_relaxed); gate_.unlock(); }
+    }
+    // A thread that waits for recording contexts while it holds this lock must not hold it: a context that needs it (resource lock/unlock) would wait for ever. releaseAll lets go of every level
+    // this thread holds (0: it holds none); reacquire takes the same number of levels again.
+    unsigned releaseAll()
+    {
+        if (legacy_ || owner_.load(std::memory_order_relaxed) != GetCurrentThreadId()) return 0;
+        const unsigned levels = depth_;
+        depth_ = 1;
+        unlock();
+        return levels;
+    }
+    void reacquire(unsigned levels)
+    {
+        if (!levels) return;
+        lock();
+        depth_ = levels;
     }
     // calls by the owner thread and first takes since the last call (for the perf line)
     unsigned long long takes() const { return takes_; }
@@ -157,6 +174,9 @@ struct PerfStats {
     unsigned long long lastWall = 0;
 };
 PerfStats& perfStats();
+// PerfStats::techniques is a std::map that every thread that draws (the draw thread and the context threads) may insert into: only through this, and read/cleared under perfTechniqueLock().
+void perfCountTechnique(const std::string& name);
+std::mutex& perfTechniqueLock();
 // [TEMP] BF2_DX_BLACKWATCH: one line per draw of the frame being built (slot 0) and of the one before (slot 1)
 std::vector<std::string>& diagDraws(int slot);
 bool diagEnabled();
@@ -281,8 +301,19 @@ struct Level {
     std::vector<uint8_t> memory; // the D3D9 format; allocated at the first lock
 };
 
+// [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the open generation of the contexts that last bound this resource (written by a context thread, read by the owner).
+// Copying a resource does not copy the stamp.
+struct CtxStamp {
+    std::atomic<uint64_t> v{ 0 };
+    CtxStamp() = default;
+    CtxStamp(const CtxStamp&) {}
+    CtxStamp& operator=(const CtxStamp&) { return *this; }
+};
+uint64_t contextOpenGeneration();   // the number of the current set of open contexts (changes when the first context of a frame opens)
+
 // Storage shared by a texture and its surfaces.
 struct Image {
+    CtxStamp ctxStamp;
     Device* device = nullptr;
     const FormatMap* format = nullptr;
     D3DFORMAT d3dFormat = D3DFMT_UNKNOWN;
@@ -393,6 +424,7 @@ public:
 
 // Vertex and index buffers: a copy in system memory, uploaded at Unlock.
 struct BufferData {
+    CtxStamp ctxStamp;
     Device* device = nullptr;
     bf2rhi::BufferRef buffer;
     uint64_t refStamp = 0;         // BF2_DX_PACKREF: as Image::refStamp
@@ -414,7 +446,7 @@ struct BufferData {
 class VertexBuffer final : public Com<Stub_IDirect3DVertexBuffer9, IDirect3DVertexBuffer9> {
 public:
     HRESULT STDMETHODCALLTYPE Lock(UINT offset, UINT size, void** out, DWORD flags) override
-    { return data.lock(offset, size, out, flags); }
+    { sectionCount(ScLock); return data.lock(offset, size, out, flags); }
     HRESULT STDMETHODCALLTYPE Unlock() override { return data.unlock(); }
     HRESULT STDMETHODCALLTYPE GetDesc(D3DVERTEXBUFFER_DESC* out) override;
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
@@ -428,7 +460,7 @@ public:
 class IndexBuffer final : public Com<Stub_IDirect3DIndexBuffer9, IDirect3DIndexBuffer9> {
 public:
     HRESULT STDMETHODCALLTYPE Lock(UINT offset, UINT size, void** out, DWORD flags) override
-    { return data.lock(offset, size, out, flags); }
+    { sectionCount(ScLock); return data.lock(offset, size, out, flags); }
     HRESULT STDMETHODCALLTYPE Unlock() override { return data.unlock(); }
     HRESULT STDMETHODCALLTYPE GetDesc(D3DINDEXBUFFER_DESC* out) override;
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;

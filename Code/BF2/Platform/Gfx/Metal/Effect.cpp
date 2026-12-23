@@ -12,6 +12,8 @@
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
+#include "../../Gfx11/StateWrites.h"       // BF2_DX_PASSREOPEN
+#include "../../Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
 #include "../../Gfx11/SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include "../Unsupported.h"
 #else
@@ -1289,6 +1291,7 @@ class Effect;
 // Effects whose native build was still running when they were created and whose device shaders
 // do not exist yet (render thread only).
 std::set<Effect*>& unsettledEffects() { static std::set<Effect*> effects; return effects; }
+std::mutex& unsettledEffectsLock() { static std::mutex lock; return lock; }   // constructor/destructor can run on any thread
 
 class Effect final : public EffectBase<ID3DXEffect> {
 public:
@@ -1392,7 +1395,7 @@ public:
 #endif
         shaderOwner = shared;
         if (!live().runtime.description().techniques.empty()) live().current = 0;
-        if (deferred) unsettledEffects().insert(this);
+        if (deferred) { std::lock_guard<std::mutex> guard(unsettledEffectsLock()); unsettledEffects().insert(this); }
     }
     // The background build has finished: ensureShaders() will not wait.
     bool buildFinished() const {
@@ -1403,7 +1406,7 @@ public:
     void ensureShaders() override {
 #if !defined(BF2_FX_FACADE_D3D11)
         if (!deferred) return;
-        unsettledEffects().erase(this);
+        { std::lock_guard<std::mutex> guard(unsettledEffectsLock()); unsettledEffects().erase(this); }
         bf2fx::Entry full;
         {
             bf2hitch::Scope timed(bf2hitch::FxWait, deferred.key.c_str());
@@ -1422,7 +1425,7 @@ public:
 #endif
     }
     ~Effect() override {
-        if (deferred) unsettledEffects().erase(this);   // only effects with a pending native build are in the set (render thread only)
+        if (deferred) { std::lock_guard<std::mutex> guard(unsettledEffectsLock()); unsettledEffects().erase(this); }   // only effects with a pending native build are in the set (render thread only)
         saved.reset();
         if (poolObject) poolObject->Release();
         for (auto& s : shaders) if (s.second) s.second->Release();
@@ -1468,6 +1471,20 @@ public:
         }
     };
     Capture* capture = nullptr;
+#if defined(BF2_FX_FACADE_D3D11)
+    // [CHOSEN, not recovered] BF2_DX_PASSREOPEN=1|2 (off by default; 2 also checks the claim). A BeginPass of the pass that is already open, with nothing written to the
+    // engine StateManager since this effect's own last BeginPass or CommitChanges, does the work of a CommitChanges: the pass's states and shaders are already there.
+    struct Reopen { bool valid = false; const void* manager = nullptr; int technique = -1; int pass = -1; std::uint64_t writes = 0; } reopen;
+    static int passReopenMode() { static const int m = [] { const char* e = std::getenv("BF2_DX_PASSREOPEN"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("PASSREOPEN"); return v; }(); return m; }
+    bool canReopen(UINT pass) const {
+        return reopen.valid && reopen.manager && reopen.manager == static_cast<const void*>(mgr()) && reopen.technique == live().current && reopen.pass == int(pass)
+            && reopen.writes == bf2d9::stateWrites();
+    }
+    void noteReopen(UINT pass) {
+        reopen.manager = static_cast<const void*>(mgr()); reopen.technique = live().current; reopen.pass = int(pass); reopen.writes = bf2d9::stateWrites();
+        reopen.valid = reopen.manager != nullptr && !recording && !broken && !capture;
+    }
+#endif
     bool forceConstants = false;   // the check packs the constants of every shader, whatever the stamps say
     // Device-facing setters; D3DX routes everything through the installed state manager. While
     // Begin records the technique's state (recording), they note the state they would set.
@@ -1606,7 +1623,7 @@ public:
             if (!bytes) { constantStamps.erase(shader.object); return; }   // an asm block reads the device registers
             std::uint8_t* const block = fm->frameAlloc(bytes);
             bf2gfx11::packConstantBufferInto(shader, r.f, block);
-            const bf2d9::FrameBlock fb{ block, bytes, fm->frameEpoch() };
+            const bf2d9::FrameBlock fb = fm->frameMake(block, bytes);
             if (vertex) {
                 auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
                 target->frameBlock = fb;
@@ -1760,7 +1777,7 @@ public:
         if (t < 0) {
 #if defined(BF2_FX_FACADE_D3D11)
             ++bf2d9::perfStats().effectFailed;
-            ++bf2d9::perfStats().techniques["<SetTechnique failed>"];
+            bf2d9::perfCountTechnique("<SetTechnique failed>");
 #endif
             return D3DERR_INVALIDCALL;
         }
@@ -1916,6 +1933,10 @@ public:
         EffectTime timed(true);
 #endif
         checkout();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::sectionCount(bf2d9::ScBegin);
+        reopen.valid = false;
+#endif
         if (live().current < 0 || live().begun) return D3DERR_INVALIDCALL;
 #if defined(BF2_FX_FACADE_D3D11)
         const unsigned long long saveStart = bf2d9::perfNow();
@@ -1934,7 +1955,7 @@ public:
         live().begun = true; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
         // [CHOSEN, not recovered] a map lookup by string and a string copy per Begin only when somebody reads them: the per-technique count is a PERF line, the technique name is for the diag dumps
-        if (bf2d9::perfOn()) ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
+        if (bf2d9::perfOn()) bf2d9::perfCountTechnique(live().runtime.description().techniques[std::size_t(live().current)].name);
         if (bf2d9::diagEnabled()) bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
         {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
             static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;
@@ -1949,12 +1970,23 @@ public:
         EffectTime timed(false);
 #endif
         ensureShaders();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::sectionCount(bf2d9::ScPass);
+#endif
         if (!live().begun || live().active >= 0 || pass >= live().runtime.description().techniques[std::size_t(live().current)].passes.size()) {
 #if defined(BF2_FX_FACADE_D3D11)
             ++bf2d9::perfStats().effectFailed;
 #endif
             return D3DERR_INVALIDCALL;
         }
+#if defined(BF2_FX_FACADE_D3D11)
+        if (passReopenMode() && canReopen(pass)) {
+            live().active = int(pass);
+            const HRESULT reopened = reopenPass();
+            noteReopen(pass);
+            return reopened;
+        }
+#endif
         live().active = int(pass);
 #if defined(__APPLE__)
         if (bf2metal::drawTraceEnabled() || bf2hitch::enabled())
@@ -1966,6 +1998,7 @@ public:
         const HRESULT applied = apply(false);
         bf2d9::perfStats().effectApply += bf2d9::perfNow() - applyStart;
         if (FAILED(applied)) ++bf2d9::perfStats().effectFailed;
+        if (passReopenMode()) { if (SUCCEEDED(applied)) noteReopen(pass); else reopen.valid = false; }
         return applied;
 #else
         return apply(false);
@@ -1976,12 +2009,16 @@ public:
         EffectTime timed(false);
 #endif
         pullShared();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::sectionCount(bf2d9::ScCommit);
+#endif
         if (live().active < 0) return D3D_OK; // No active pass: nothing to commit.
 #if defined(BF2_FX_FACADE_D3D11)
         const unsigned long long commitStart = bf2d9::perfNow();
         ++bf2d9::perfStats().effectCommits;
         const HRESULT committed = live().applied == live().generation ? D3D_OK : apply(true);
         bf2d9::perfStats().effectCommit += bf2d9::perfNow() - commitStart;
+        if (reopen.valid) { if (SUCCEEDED(committed)) reopen.writes = bf2d9::stateWrites(); else reopen.valid = false; }
         return committed;
 #else
         return live().applied == live().generation ? D3D_OK : apply(true);
@@ -2000,6 +2037,7 @@ public:
 #endif
         live().begun = false; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
+        reopen.valid = false;
         const unsigned long long restoreStart = bf2d9::perfNow();
 #endif
         if (saved) restore();

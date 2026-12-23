@@ -1,8 +1,14 @@
 // [CHOSEN, not recovered] DX11 renderer: pipeline cache. No graphics API here.
 #include "RhiPipelineCache.h"
+#include <algorithm>
+#include <memory>
+#include <cstdlib>
 
 namespace bf2rhi {
 namespace {
+
+// BF2_DX_PIPESWEEP=0 turns the sweep of dead pipelines off
+bool sweepOn() { static const bool on = !std::getenv("BF2_DX_PIPESWEEP") || std::atoi(std::getenv("BF2_DX_PIPESWEEP")) != 0; return on; }
 
 // Single values only: whole structs would put their padding into the key.
 template<class T> void add(std::string& key, const T& value)
@@ -84,15 +90,34 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
     std::lock_guard<std::mutex> lock(lock_);
     const auto found = pipelines_.find(text);
     if (found != pipelines_.end()) {
-        last.owner = this; last.generation = generation; last.key = text; last.ref = found->second;
-        return found->second;
+        last.owner = this; last.generation = generation; last.key = text; last.ref = found->second.ref;
+        return found->second.ref;
     }
     PipelineRef out = device.createPipeline(desc);
     if (out) {
-        pipelines_.emplace(text, out);
+        Entry entry;
+        entry.ref = out;
+        if (desc.vertex) { entry.vertex = desc.vertex; entry.hasVertex = true; }
+        if (desc.pixel) { entry.pixel = desc.pixel; entry.hasPixel = true; }
+        pipelines_.emplace(text, std::move(entry));
+        if (sweepOn() && pipelines_.size() >= nextSweep_) sweep();
         last.owner = this; last.generation = generation; last.key = text; last.ref = out;
     }
     return out;
+}
+
+void PipelineCache::sweep()
+{
+    const size_t before = pipelines_.size();
+    for (auto it = pipelines_.begin(); it != pipelines_.end();) {
+        const Entry& e = it->second;
+        const bool dead = (e.hasVertex && e.vertex.expired()) || (e.hasPixel && e.pixel.expired());
+        if (dead) it = pipelines_.erase(it); else ++it;
+    }
+    ++sweeps_;
+    lastBefore_ = before;
+    dropped_ += before - pipelines_.size();
+    nextSweep_ = std::max<size_t>(512, pipelines_.size() * 2);
 }
 
 size_t PipelineCache::size() const

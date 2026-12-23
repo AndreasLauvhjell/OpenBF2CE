@@ -11,6 +11,7 @@
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
+#include "../Core/DepthMode.h"        // BF2_DX_REVDEPTH (outside the #if: MSVC x86 needs it too)
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../Platform/X87Compat.h"          // [CHOSEN, not recovered] the projection quotient
@@ -610,6 +611,12 @@ Mat4* RenderView::getLinearProjectionMatrixPtr()
         m_matrix[5] = m_matrix[4];                         // sub_10030E80, the sixteen-float copy
         m_matrix[5].m[10] = 1.0f;                          // +0x1A4
         m_matrix[5].m[14] = -m_nearPlane;                  // +0x1B4 from +0x28
+        // [CHOSEN, not recovered] BF2_DX_REVDEPTH: the sky draws at (z - near) / z, about 1 = the far side. In a reversed buffer that is n / z: z_clip = near, w = z.
+        if (::bf2depth::reversed())
+        {
+            m_matrix[5].m[10] = 0.0f;
+            m_matrix[5].m[14] = m_nearPlane;
+        }
 
         m_dirty428 &= ~2u;                                 // bit 1, see above
     }
@@ -675,6 +682,13 @@ void RenderView::rebuildProjection()
         // the ortho arm: sub_101C28D0 calls the d3dx9_25 import.
         ::D3DXMatrixOrthoLH(reinterpret_cast<D3DXMATRIX*>(&m_matrix[4]), m_orthoWidth,
                             m_orthoHeight, m_nearPlane, m_nearPlane + m_farPlane);
+        // [CHOSEN, not recovered] BF2_DX_REVDEPTH (DX11/DX12 only; the flag is never set for D3D9): the depth buffer holds near = 1, far = 0, so z' = 1 - z'(D3D9).
+        if (::bf2depth::reversed())
+        {
+            float* const o = m_matrix[4].m;
+            o[10] = -o[10];
+            o[14] = 1.0f - o[14];
+        }
     }
     else
     {
@@ -693,6 +707,13 @@ void RenderView::rebuildProjection()
         m[11] = 1.0f;
         m[14] = -(q * m_nearPlane);
         m[15] = 0.0f;
+        // [CHOSEN, not recovered] BF2_DX_REVDEPTH: reversed depth, d' = n*(F-z)/(z*(F-n)) with F = near + far-from-near: z_clip = -n/farFromNear * z + n*q, w = z. The matrix itself
+        // is reversed before it is multiplied into any world-view-projection, so the rounding of the old depth never enters the number. Confirmed against RendDX9.dll FUN_101c28d0 (Ghidra, 2026-12-23).
+        if (::bf2depth::reversed())
+        {
+            m[10] = -(m_nearPlane / m_farPlane);
+            m[14] = m_nearPlane * q;
+        }
     }
 
     m_dirty428 &= ~1u;

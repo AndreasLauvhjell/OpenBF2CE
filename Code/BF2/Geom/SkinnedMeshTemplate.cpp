@@ -3,6 +3,7 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#include <mutex>
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -289,6 +290,9 @@ bool skinnedMeshMaterialApplyStreams(void* material, void* shaderState)
     SkinnedMeshMaterial::DeclarationMap& declarations = m->declarations;          // +0x1BC
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);  // +0x174
 
+    // [CHOSEN, not recovered] drawing contexts: two threads may draw one material, the map is looked up and filled under a lock (released before the bind)
+    static std::mutex s_declarationLock;
+    std::unique_lock<std::mutex> declarationLock(s_declarationLock);
     SkinnedMeshMaterial::DeclarationMap::iterator node = declarations.find(key);
     if (node == declarations.end())
     {
@@ -323,12 +327,14 @@ bool skinnedMeshMaterialApplyStreams(void* material, void* shaderState)
         Ra::raStreamRequirementsDestroy(required);
     }
 
+    auto* const declaration = node->second.declaration;
+    declarationLock.unlock();
     // The bind, in the shipped order: stream 0 from +0x194 at the +0x198 stride, the declaration,
     // then the index buffer at +0x19C.
     ::dice::hfe::dx9rend::stateManagerSetStreamSource(
         0, m->vertexBuffer, 0, m->vertexStride);                               // +0x58
     ::dice::hfe::dx9rend::stateManagerSetVertexDeclaration(
-        node->second.declaration);                                              // +0x5C
+        declaration);                                              // +0x5C
     ::dice::hfe::dx9rend::stateManagerSetIndices(m->indexBuffer);              // +0x54
     return true;
 }

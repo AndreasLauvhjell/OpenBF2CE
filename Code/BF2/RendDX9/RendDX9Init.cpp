@@ -61,6 +61,7 @@ namespace hfe {
 namespace geom { void destroyLightmapGenerationSingleton(); }   // Geom/LightmapGeneration - sub_100A8770
 
 namespace dx9rend {
+void playListsJoinAll();   // DrawListContexts.cpp: waits for every drawing context, the carried HUD one included
 
 namespace Ra { bool createEffectManager(IDirect3DDevice9* device, bool disableShaderCache); }
 // the three listener subobjects initializeD3DSubsystems registers directly
@@ -2037,6 +2038,7 @@ bool resetDevice(void* renderer)
 bool handleLostDevice(void* renderer)
 {
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
+    ::dice::hfe::dx9rend::playListsJoinAll();   // also the HUD context that BF2_DX_CTXHUDLATE carries over: it plays effects and buffers that are released below
     RendDX9Base* const b = baseOf(renderer);
     DeviceLostResetList& list = b->deviceLostList;
 

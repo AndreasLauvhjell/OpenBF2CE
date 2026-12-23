@@ -53,6 +53,7 @@
     struct PassPlan {
         int state = 0;                      // 0 not made, 1 usable, 2 unusable
         std::vector<PlanOp> ops;
+        std::vector<std::uint32_t> commitOps;   // BF2_DX_COMMITOPS: the indices in `ops` that a CommitChanges runs (Dynamic and Sampler); the rest only run in BeginPass
         std::vector<PlanSampler> samplers;
         std::vector<PlanShader> shaders;
     };
@@ -162,7 +163,7 @@
     bool planBuild(PassPlan& plan, std::string& why) {
         const auto& desc = live().runtime.description();
         const auto& pass = desc.techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
-        plan.ops.clear(); plan.samplers.clear(); plan.shaders.clear();
+        plan.ops.clear(); plan.commitOps.clear(); plan.samplers.clear(); plan.shaders.clear();
         std::vector<const bf2fx::Shader*> order;
         for (const auto& st : pass.states) {
             const bf2fx::Value& v = st.value;
@@ -238,6 +239,8 @@
             } else { why = "state id " + std::to_string(st.id); return false; }
             plan.ops.push_back(op);
         }
+        for (std::size_t i = 0; i < plan.ops.size(); ++i)
+            if (plan.ops[i].kind == PlanOp::Dynamic || plan.ops[i].kind == PlanOp::Sampler) plan.commitOps.push_back(std::uint32_t(i));
         return true;
     }
 
@@ -338,7 +341,7 @@
                 if (fm) {
                     image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
                     std::memcpy(image, ps.base.data(), ps.base.size());
-                    frameBlock = bf2d9::FrameBlock{ image, static_cast<std::uint32_t>(ps.base.size()), fm->frameEpoch() };
+                    frameBlock = fm->frameMake(image, static_cast<std::uint32_t>(ps.base.size()));
                 } else if (cm) {
                     image = cm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
                     std::memcpy(image, ps.base.data(), ps.base.size());
@@ -409,8 +412,44 @@
     }
 
     // Runs a plan: the same device calls, in the same order, as the old walk.
+    // [CHOSEN, not recovered] BF2_DX_COMMITOPS=1|2 (off by default; 2 = every commit also runs the full op list on a capture and compares the events with the short list). A CommitChanges
+    // runs only the Dynamic and Sampler ops, so it walks plan.commitOps (usually 2-6 entries) and not every render/stage/sampler state and shader op of the pass (often 20-40, all skipped).
+    static int commitOpsMode() { static const int m = [] { const char* e = std::getenv("BF2_DX_COMMITOPS"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("COMMITOPS"); return v; }(); return m; }
+    void planRunOp(PassPlan& plan, const PlanOp& op, bool commit) {
+        switch (op.kind) {
+        case PlanOp::Render:       if (!commit) renderState(op.a, op.word); break;
+        case PlanOp::Stage:        if (!commit) stageState(op.a, op.b, op.word); break;
+        case PlanOp::SamplerState: if (!commit) samplerState(op.a, op.b, op.word); break;
+        case PlanOp::Generic:      if (!commit) applyState(op.a, op.b, *op.value); break;
+        case PlanOp::Dynamic: {   // a state with an expression: the old walk evaluates it every time (commit too)
+            const bf2fx::Value computed = live().runtime.evaluate(*op.value);
+            applyState(op.a, op.b, computed);
+#if defined(BF2_FX_FACADE_D3D11)
+            ++bf2d9::perfStats().effectPlanDynamic;
+#endif
+            break;
+        }
+        case PlanOp::Shader:       if (!commit) bindShader(op.a, op.object); break;
+        case PlanOp::Sampler:      planSamplerRun(plan.samplers[op.sampler], commit); break;
+        }
+    }
     void planRun(PassPlan& plan, bool commit) {
         std::size_t shaderIndex = 0;
+        if (commit && commitOpsMode()) {
+            if (commitOpsMode() == 2) {   // the check: the short list and the full list must make the same device calls
+                Capture shortList, fullList;
+                capture = &shortList;
+                for (const std::uint32_t i : plan.commitOps) planRunOp(plan, plan.ops[i], true);
+                capture = &fullList;
+                for (const PlanOp& op : plan.ops) planRunOp(plan, op, true);
+                capture = nullptr;
+                static bf2selfcheck::Counter& chk = bf2selfcheck::get("COMMITOPS");
+                chk.note(shortList.events != fullList.events);
+            }
+            for (const std::uint32_t i : plan.commitOps) planRunOp(plan, plan.ops[i], true);
+            for (PlanShader& ps : plan.shaders) planShaderRun(ps, plan, true);
+            return;
+        }
         for (const PlanOp& op : plan.ops) {
             switch (op.kind) {
             case PlanOp::Render:       if (!commit) renderState(op.a, op.word); break;
@@ -436,6 +475,44 @@
         for (PlanShader& ps : plan.shaders) planShaderRun(ps, plan, commit);
         (void)shaderIndex;
     }
+
+#if defined(BF2_FX_FACADE_D3D11)
+    // BF2_DX_PASSREOPEN: the work of a BeginPass of the pass that is already open. At 2 every op the short path leaves out is checked: it must be a set that the
+    // engine StateManager would ignore anyway (the device already has the value), and the ops it keeps must be a part of the full list.
+    HRESULT reopenPass() {
+        pullShared();
+        if (passReopenMode() == 2 && planEnabled() && !recording && !broken) {
+            if (PassPlan* const plan = planFor()) {
+                Capture shortList, fullList;
+                capture = &shortList;
+                for (const std::uint32_t i : plan->commitOps) planRunOp(*plan, plan->ops[i], true);
+                capture = &fullList;
+                for (const PlanOp& op : plan->ops) planRunOp(*plan, op, false);
+                capture = nullptr;
+                std::vector<std::array<std::uint64_t, 4>> left = fullList.events;
+                bool different = false;
+                for (const auto& e : shortList.events) {
+                    auto at = std::find(left.begin(), left.end(), e);
+                    if (at == left.end()) different = true; else left.erase(at);
+                }
+                const bf2d9::StateRedundantProbe probe = bf2d9::stateRedundantProbe();
+                void* const manager = static_cast<void*>(mgr());
+                for (const auto& e : left) {
+                    bool redundant = false;
+                    if (probe) {
+                        if (e[0] == 1) redundant = probe(manager, 1, unsigned(e[1]), 0, std::uintptr_t(e[2]));
+                        else if (e[0] == 3) redundant = probe(manager, 3, unsigned(e[1]), unsigned(e[2]), std::uintptr_t(e[3]));
+                        else if (e[0] == 8) redundant = probe(manager, 8, e[1] == bf2fx::VertexShader ? 1u : 0u, 0, std::uintptr_t(e[2]));
+                    }
+                    if (!redundant) different = true;
+                }
+                static bf2selfcheck::Counter& chk = bf2selfcheck::get("PASSREOPEN");
+                chk.note(different);
+            }
+        }
+        return live().applied == live().generation ? D3D_OK : apply(true);
+    }
+#endif
 
     HRESULT planCheck(PassPlan& plan, bool commit) {
         Capture oldWalk, planned;
