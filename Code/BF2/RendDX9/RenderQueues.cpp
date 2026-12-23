@@ -1245,6 +1245,7 @@ void stageReport()
         for (size_t i = 0; i < marks.size() && i < 12; ++i)
             std::fprintf(stderr, "[TEMP stage]   section %-34s %8.3f ms/frame outside queues (%.3f with queue stages inside)\n", marks[i].name.c_str(), (marks[i].ticks - marks[i].named) * ms, marks[i].ticks * ms);
         for (MarkAcc& m : g_markAcc) { m.ticks = 0; m.named = 0; m.calls = 0; }
+#if defined(BF2_GFX_DX11)
         // Device calls per frame in each section (0 on real D3D9: only the layer counts). [TEMP] counts only, no clock.
         bf2d9::SectionData& counts = bf2d9::sectionData();
         for (size_t i = 0; i < g_markAcc.size() && i < bf2d9::SectionMax; ++i)
@@ -1257,6 +1258,7 @@ void stageReport()
                     v[bf2d9::ScStretch] / static_cast<double>(g_stageFrames));
         }
         std::memset(&counts, 0, sizeof counts);
+#endif
     }
     std::fprintf(stderr, "[TEMP stage]   fence ring wait (inside presentTail)    %8.3f ms/frame  %8.2f polls/frame  %5.2f waits that needed a poll/frame\n", g_stageFenceTicks * ms, g_stageFencePolls / static_cast<double>(g_stageFrames), g_stageFenceWaits / static_cast<double>(g_stageFrames));
     g_stageFenceTicks = 0; g_stageFencePolls = 0; g_stageFenceWaits = 0;
@@ -1439,13 +1441,17 @@ void stageMark(const char* name)
         g_markAcc[g_markCur].named += g_stageNamedTicks - g_markNamed0;
         g_markCur = static_cast<size_t>(-1);
     }
+#if defined(BF2_GFX_DX11)
     bf2d9::sectionIndex() = -1;
+#endif
     if (!name) return;
     size_t i = 0;
     while (i < g_markAcc.size() && g_markAcc[i].name != name) ++i;
     if (i == g_markAcc.size()) g_markAcc.push_back({ name, 0, 0, 0 });
     g_markCur = i;
+#if defined(BF2_GFX_DX11)
     if (i < bf2d9::SectionMax) bf2d9::sectionIndex() = static_cast<int>(i);
+#endif
     ++g_markAcc[i].calls;
     g_markStart = now;
     g_markNamed0 = g_stageNamedTicks;

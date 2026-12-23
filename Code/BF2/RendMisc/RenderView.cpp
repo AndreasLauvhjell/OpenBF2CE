@@ -10,8 +10,8 @@
 #include "IRenderView.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
-#include "../Core/DepthMode.h"        // BF2_DX_REVDEPTH
 #endif
+#include "../Core/DepthMode.h"        // BF2_DX_REVDEPTH (outside the #if: MSVC x86 needs it too)
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../Platform/X87Compat.h"          // [CHOSEN, not recovered] the projection quotient

@@ -492,7 +492,7 @@ void samplerMain()
             }
             CloseHandle(h);
             if (have) {
-                const void* ip = reinterpret_cast<void*>(rawIp);
+                const void* ip = reinterpret_cast<void*>(static_cast<std::uintptr_t>(rawIp));   // via uintptr_t: a 64-bit value to a 32-bit pointer on x86
                 HMODULE module = nullptr;
                 char name[MAX_PATH] = "?";
                 if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -671,7 +671,7 @@ void Device::recycleJob(Job& job)
         job.held.clear();
         if (frameMem_ && job.arena) {
             const size_t bytes = job.arena->capacity();
-            limbo_.push_back({ std::move(job.arena), frameCount_.load(std::memory_order_relaxed), bytes });
+            limbo_.push_back({ std::move(job.arena), frameCount(), bytes });   // the owner's frame count, also on a context
             limboBytes_ += bytes;
             trimLimbo();
         }
@@ -692,7 +692,7 @@ void Device::trimLimbo()
     // Whether a block may still be read is not decided here: every reset bumps the generation of the arena header (FrameBlock::readable), so an early free is always safe for the readers.
     // Cap: with no Present for a long time (loading) the list would grow with every job; only then, with no context recording, the oldest arenas go once the list holds more than
     // 256 MB. A normal frame never reaches that.
-    const uint64_t frames = frameCount_.load(std::memory_order_relaxed);
+    const uint64_t frames = frameCount();
     auto release = [this]() {
         LimboEntry e = std::move(limbo_.front());
         limbo_.pop_front();
