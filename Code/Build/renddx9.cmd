@@ -375,6 +375,7 @@ set SOURCES3=^
  "%BF2%\Geom\EnhancedRealLight.cpp" ^
  "%BF2%\Geom\EnhancedSunMap.cpp" ^
  "%BF2%\Geom\EnhancedObjectLight.cpp" ^
+ "%BF2%\Geom\EnhancedObjectBreak.cpp" ^
  "%BF2%\Geom\EnhancedDepthLift.cpp" ^
  "%BF2%\Geom\EnhancedWaterDefines.cpp" ^
  "%BF2%\Geom\Overgrowth\OvergrowthShadowReceiver.cpp" ^

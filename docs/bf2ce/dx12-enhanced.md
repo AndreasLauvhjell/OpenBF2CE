@@ -162,12 +162,16 @@ Memory on the graphics card for a level of 2 km: 22 MB with texels of 0.5 m, 89 
 ### New light maps of the objects of a level
 
 `objectLight` with 2026 realistic reads `objects/lightmaps-new/<level>.objmaps.csv` and the pages `objects/lightmaps-new/<level>_objlight-K.dds` from a mounted archive. A new page takes the place of
-the original page: same texture slot, no more constants. NOT BUILT YET.
+the original page: same texture slot, no more constants. NOT BUILT YET. An archive that is mounted at `Objects` must have the names without `objects/`: `lightmaps-new/<level>.objmaps.csv`.
 
 | File | Content |
 | --- | --- |
 | `.objmaps.csv` | one line for each light map of the original level. The heading names the columns; needed are `mesh`, `key` (LOD + 10 * geometry, 10 and up = destroyed), `x`, `y`, `z` (place in the world, metres), `new_page` (0 to 15), `new_u`, `new_v`, `new_width`, `new_height` (parts of the page). `bounce_scale` may be there too: the light that a full blue stands for, the same number in every line, 1 = sun and sky on open level ground |
 | `_objlight-K.dds` | page K, BC3 (DXT5) with mip levels. No dot before `objlight`: the texture loader takes a second dot for an extension and does not find the file. Alpha = part of the sun disc that is seen, green = light of the sky, 1 = open level ground (the angle to the wall counts already), red = lamps as in the original light map, blue = root of (light that comes back from ground and walls / `bounce_scale`), brightness only. Every place needs a rim of repeated texels |
+| `.objbreak` | not needed. The light round things that can be destroyed, without the thing, in tiles of 64 x 64 texels: `OBJBRK02`, int32 objects; for each object int32 number (column `object` of the table, with `breaks` = 1) and int32 tiles; for each tile int32 kind, page, x, y in texels, and its bytes. Kind 0 = a page, BC3 with 5 mip levels, 5456 bytes. Kind 2 = the ground shadows (`.sunground`), 4096 bytes |
+
+When a bridge or a fence with a wreck of its own is destroyed, its tiles go into the textures, 48 tiles per picture, and the old ones come back when it is repaired. Where two things are destroyed, the
+brighter light counts. A thing without a wreck, which the game only hides, leaves its shade behind. The bounce light and `.sunshade` do not change.
 
 Water (`objects/water/`) and the maps of the expansion keep their original light maps, also when the table names them: their shaders read the original channels. When a page or a column is missing, the level keeps all of its original light maps, and the
 renderer log says why.

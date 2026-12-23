@@ -539,6 +539,7 @@ struct GroundShadow
     dx9rend::EngineTexture* texture = 0;
     std::string name;                   // level that was looked for, also when it has no file
     float values[8] = {};
+    unsigned int serial = 0;            // counts the maps that were read
 } g_groundShadow;                       // draw thread only
 
 struct GroundShadowHead                 // the first 48 bytes of the file
@@ -619,12 +620,15 @@ dx9rend::EngineTexture* enhancedGroundShadow(float values[8])
             if (!fault || found) break;
         }
         if (fault && g_groundShadow.texture) dx9rend::textureReleaseRef(g_groundShadow.texture);
+        if (!fault) ++g_groundShadow.serial;
         ::renddx9abi::logf("[enhanced light] ground shadows of %s: %s", g_level.name.c_str(), fault ? fault : "read");
     }
     if (!g_groundShadow.texture) return 0;
     std::memcpy(values, g_groundShadow.values, sizeof(g_groundShadow.values));
     return g_groundShadow.texture;
 }
+
+unsigned int enhancedGroundShadowSerial() { return g_groundShadow.serial; }
 
 namespace {
 

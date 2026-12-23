@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedObjectLight.h"
 #include "EnhancedHeightMaps.h"
+#include "EnhancedObjectBreak.h"
 #include "EnhancedRealLight.h"
 #include "EnhancedShaderRedirect.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -10,6 +11,7 @@
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdio>
@@ -41,6 +43,7 @@ struct ObjectLight
 {
     std::string level;                  // that was looked for, also when it has no files
     std::unordered_map<std::string, Place> places;
+    EnhancedBreakNames breaks;          // columns `breaks` and `object`: what can be destroyed
     dx9rend::EngineTexture* pages[kPages] = {};     // one reference each, until the next level
     unsigned int missed = 0;
 } g_objects;                            // under the LoadLock of StaticMesh::loadLightmap
@@ -64,12 +67,14 @@ std::vector<std::string> splitLine(const std::string& text, std::size_t& from)
 
 void clearLevel()
 {
+    enhancedBreakClear();               // borrows the pages
     for (dx9rend::EngineTexture*& page : g_objects.pages)
     {
         enhancedDropReference(page);
         page = 0;
     }
     g_objects.places.clear();
+    g_objects.breaks.clear();
     g_objects.missed = 0;
     g_bounce.store(0.0f);
 }
@@ -89,8 +94,13 @@ const char* readLevel(const std::string& base)
         for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == names[n]) column[n] = c;
         if (column[n] == heading.size()) return "a column is missing in the table";
     }
-    std::size_t bounceColumn = heading.size();              // may be missing
-    for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == "bounce_scale") bounceColumn = c;
+    std::size_t bounceColumn = heading.size(), breaksColumn = heading.size(), objectColumn = heading.size();            // may be missing
+    for (std::size_t c = 0; c < heading.size(); ++c)
+    {
+        if (heading[c] == "bounce_scale") bounceColumn = c;
+        if (heading[c] == "breaks") breaksColumn = c;
+        if (heading[c] == "object") objectColumn = c;
+    }
     float bounce = 0.0f;
 
     bool used[kPages] = {};
@@ -109,6 +119,13 @@ const char* readLevel(const std::string& base)
                       static_cast<int>(std::atof(line[column[3]].c_str())), static_cast<int>(std::atof(line[column[4]].c_str())));
         g_objects.places[line[column[0]] + where] = place;
         used[place.page] = true;
+        if (breaksColumn < heading.size() && objectColumn < heading.size() && std::atoi(line[breaksColumn].c_str()) != 0)
+        {
+            const std::string at(where);
+            std::vector<int>& numbers = g_objects.breaks[line[column[0]] + at.substr(at.find('=', 1))];         // without the key: the whole thing and its wreck
+            const int number = std::atoi(line[objectColumn].c_str());
+            if (std::find(numbers.begin(), numbers.end(), number) == numbers.end()) numbers.push_back(number);
+        }
         if (bounceColumn < heading.size()) bounce = static_cast<float>(std::atof(line[bounceColumn].c_str()));       // the same in every line
     }
     if (g_objects.places.empty()) return "the table is empty";
@@ -141,6 +158,7 @@ bool enhancedObjectLight(const std::string& objectName, float offset[4], dx9rend
         const char* const fault = readLevel("objects/lightmaps-new/" + level);
         ::renddx9abi::logf("[enhanced light] new light maps of the objects of %s: %s, %u place(s)", level.c_str(), fault ? fault : "read", static_cast<unsigned int>(g_objects.places.size()));
         if (fault) clearLevel();
+        else enhancedBreakLevel(level, "objects/lightmaps-new/" + level + ".objbreak", g_objects.breaks, g_objects.pages, kPages);
     }
     if (g_objects.places.empty()) return false;
 

@@ -5,6 +5,7 @@
 //   objects/lightmaps-new/<level>.objmaps.csv       one line for each light map of the original level: mesh, key, place in the world, new page, place in the new page
 //   objects/lightmaps-new/<level>_objlight-K.dds    page K, BC3: alpha = part of the sun, green = part of the sky, red = lamps,
 //                                                  blue = root of the light that comes back from ground and walls (brightness)
+//   objects/lightmaps-new/<level>.objbreak          the light round a thing that is destroyed, see EnhancedObjectBreak.h
 // Read when a level loads. A mesh that the table does not name keeps its light map of the original game.
 #pragma once
 

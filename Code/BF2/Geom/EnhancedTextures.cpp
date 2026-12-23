@@ -4,6 +4,7 @@
 #include "EnhancedLightTiles.h"
 #include "EnhancedShaderRedirect.h"
 #include "WaterWind.h"
+#include "EnhancedObjectBreak.h"
 #include "EnhancedRealLight.h"
 #include "EnhancedSunMap.h"
 #include "EnhancedDepthLift.h"
@@ -391,7 +392,9 @@ void fillValues(Values& v, unsigned width, unsigned height)
         if (viewRows(v))                                     // the rows give the direction of a wall and the place in the bounce light of the level
             if (const dx9rend::EngineTexture* const map = enhancedBounceMap(v.bounce)) v.bounceAtlas = map->baseTexture;
     }
-    if (const dx9rend::EngineTexture* const map = enhancedGroundShadow(v.groundShadow))                                            // OpenBF2_GroundShadow.hlsli
+    dx9rend::EngineTexture* const groundShadow = enhancedGroundShadow(v.groundShadow);                                             // OpenBF2_GroundShadow.hlsli
+    enhancedBreakUpdate(groundShadow, enhancedGroundShadowSerial());                                                               // the light round destroyed objects
+    if (const dx9rend::EngineTexture* const map = groundShadow)
     {
         v.groundShadowMap = map->baseTexture;
         if (!viewRows(v)) v.groundShadow[7] = 1.0f;          // no place for things that stand on the ground (OpenBF2_ThingShade.hlsli)

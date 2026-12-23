@@ -42,6 +42,7 @@
 #include "../Scene/Object/WindManager.h"      // the vegetation arm's wind speed
 #include "LightmapGeneration/ILightSampleable.h"  // the +0x30 table's interface (ILightSampling)
 #include "LightmapGeneration/MeshLightSampling.h" // the sampler createLightSampler makes
+#include "EnhancedObjectBreak.h"              // [CHOSEN, not recovered] openbf2.gfx.enhanced.objectLight
 #include "BoxCorners.h"                       // the eight-corner material box test
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
@@ -1027,6 +1028,17 @@ void staticMeshLightmapDirectory(std::string& out)
     out = result;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.objectLight: tells the new light maps whether a thing with a wreck is whole or destroyed (EnhancedObjectBreak.h).
+void staticMeshTellBreaks(const StaticMesh* self)
+{
+    if (::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0 || !self->m_transform || !self->m_template) return;
+    const StaticMeshTemplate* const objectTemplate = static_cast<const StaticMeshTemplate*>(self->m_template);
+    if (objectTemplate->m_geoms.size() < 2 || !staticMeshRendererByName()) return;
+    std::string name;
+    staticMeshLightmapObjectName(self, name);
+    enhancedBreakState(name);
+}
+
 } // anonymous namespace
 
 
@@ -1184,8 +1196,10 @@ void* StaticMesh::queryInterface(unsigned int iid)
 
 void StaticMesh::setGeometryTransformation(const Mat4* transform)
 {
+    const bool placed = !m_transform && transform;
     m_transform = transform;
     m_byte358   = 1;
+    if (placed) staticMeshTellBreaks(this);
 
     if (transform && m_byte348)
     {
@@ -1473,6 +1487,7 @@ void StaticMesh::setGeom(int geom)
     m_dword310 = entry + lod;
 
     staticMeshRefreshSelection(this);
+    staticMeshTellBreaks(this);
 }
 
 

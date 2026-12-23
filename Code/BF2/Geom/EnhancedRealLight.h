@@ -43,6 +43,8 @@ dx9rend::EngineTexture* enhancedSunShade(float values[8]);
 // The sun shadows of houses and trees on the ground, finer than the light map of the game: objects/sunshade/<level>.sunground or common/sunshade/<level>.sunground (format: docs/bf2ce/dx12-enhanced.md).
 // A8 with mip levels. Read once per level, a zip of 2026 with openbf2.gfx.enhanced.groundShadows only. 0 without a file. values = OBF2GroundShadow in OpenBF2_GroundShadow.hlsli. Draw thread.
 dx9rend::EngineTexture* enhancedGroundShadow(float values[8]);
+// Another number each time that map was read from its file. Draw thread.
+unsigned int enhancedGroundShadowSerial();
 
 // The light of sky, ground and walls of the level, worked out beforehand: objects/bounce/<level>.bounce or common/bounce/<level>.bounce (format: docs/bf2ce/dx12-enhanced.md). Read once per level and
 // packed into one A8R8G8B8 picture as OpenBF2_BounceMap.hlsli wants it. place = OBF2BouncePlace there, all zero without a file. Used together with enhancedRealSurfaces. Draw thread.
