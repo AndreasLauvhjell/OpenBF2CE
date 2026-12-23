@@ -56,6 +56,7 @@ public:
     // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
     Runtime(const Runtime& base, bool twin);
     void copyValuesFrom(const Runtime& base);   // values, versions, clock, textures (the description is the same)
+    void dropTextures() { for (auto& list : textures_) for (auto& texture : list) texture.reset(); }   // a twin that waits for its next use holds no texture alive
     bool valid() const { return valid_; }
     const Description& description() const { return data_; }
     // Native deferred builds: the shader records arrive after construction (same objects).

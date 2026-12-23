@@ -420,6 +420,7 @@ public:
     static Device* boundContext() { return t_context_; }
     ContextConstants* constantSlot(const void* shader) { return &constantSlots_[shader]; }
     ContextLocal* localSlot(const void* key) { return &locals_[key]; }
+    void dropLocals();
     uint64_t epoch() const { return epoch_; }
     // The effect block a draw of this device reads for a shader: a context's own, else the one inside the shader object (null: none, the device registers are the source).
     const std::vector<uint8_t>* effectBlock(const void* shader, bool held, const std::vector<uint8_t>& own) const {

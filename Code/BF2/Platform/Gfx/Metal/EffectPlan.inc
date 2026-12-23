@@ -76,6 +76,14 @@
     std::vector<std::vector<PassPlan>>& planStore() {   // [technique][pass] of the instance in use (owner or this context)
         Live& l = live();
         if (!l.plans) l.plans = std::make_shared<std::vector<std::vector<PassPlan>>>();
+        if (l.plansStale) {   // BF2_DX_CTXLIVE: other values, and the constant blocks of an earlier recording are gone
+            l.plansStale = false;
+            for (auto& passes : *static_cast<std::vector<std::vector<PassPlan>>*>(l.plans.get()))
+                for (PassPlan& plan : passes) {
+                    for (PlanDynamic& d : plan.dynamics) d.made = false;
+                    for (PlanShader& ps : plan.shaders) { ps.stamp = ps.seenGeneration = ps.checkedClock = 0; ps.thread = std::thread::id(); ps.object = nullptr; }
+                }
+        }
         return *static_cast<std::vector<std::vector<PassPlan>>*>(l.plans.get());
     }
 
@@ -335,8 +343,7 @@
         PassPlan* const plan = planFor();
         if (!plan) return false;
         if (!plan->serial) {
-            static std::atomic<std::uint64_t> serials{ 0 };
-            plan->serial = serials.fetch_add(1) + 1;
+            plan->serial = planSerial();
             plan->runs = planTakesRuns(*plan) ? 1 : 2;
         }
         if (plan->runs != 1) return false;
@@ -348,6 +355,16 @@
             out.shader[ps.vertex ? 0 : 1] = ps.deviceObject;
         }
         return true;
+    }
+    // One number for the open pass of this effect, the same in every instance: a plan depends on the description and the device shaders only.
+    std::mutex planSerialMutex;
+    std::map<std::pair<int, int>, std::uint64_t> planSerials;
+    std::uint64_t planSerial() {
+        static std::atomic<std::uint64_t> serials{ 0 };
+        std::lock_guard<std::mutex> guard(planSerialMutex);
+        std::uint64_t& serial = planSerials[std::make_pair(live().current, live().active)];
+        if (!serial) serial = serials.fetch_add(1) + 1;
+        return serial;
     }
     // The plan of the open pass when `d3dxHandle` is a whole parameter that a draw run may change: it only feeds constants or textures. Null: the normal path.
     PassPlan* planRunParameter(const void* d3dxHandle, const HandleInfo*& i) {

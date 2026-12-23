@@ -848,6 +848,14 @@ std::unique_ptr<Device::Job> Device::takeJob()
     return job;
 }
 
+// The effect instances of the recording that ended. BF2_DX_CTXLIVE: the entries stay (one per effect), the instances go back to their effects.
+void Device::dropLocals()
+{
+    static const bool pooled = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
+    if (!pooled || locals_.size() > 512) { locals_.clear(); return; }
+    for (auto& l : locals_) l.second.object.reset();
+}
+
 // Owner thread, before the worker starts: the context begins with the owner's state, targets and bound objects, an empty list and no elision state.
 void Device::beginChildFrame(bool ordered)
 {
@@ -855,7 +863,7 @@ void Device::beginChildFrame(bool ordered)
     Device& o = *owner_;
     if (!o.deferred_) o.resetEmitted();   // deferred: the translate thread owns the owner's emitted_ state and starts every job with resetEmitted() itself; resetting its shared_ptrs here raced with it (found 2026-12-23). [CHOSEN, not recovered] the context changes what the GPU holds between two owner jobs: the owner must not elide against what it emitted before
     constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
-    locals_.clear();            // the effect instances of the last recording end with it
+    dropLocals();               // the effect instances of the last recording end with it
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
     if (openFast()) {
         holdMove(state, o.state);
@@ -989,6 +997,10 @@ void Device::endChildFrame()
         o.queueCv_.notify_all();
         job->pending = false; job->present = false; job->expandedDone = false;
         if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again (everything it held went into the place); its vectors are small, the rich ones are in the queue
+    }
+    {   // BF2_DX_CTXLIVE: this thread gives the effect instances back, not the owner at the next open. No open number after this: nobody may find them again.
+        static const bool pooled = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
+        if (pooled) { dropLocals(); epoch_ = 0; }
     }
     {
         std::lock_guard<std::mutex> lock(childMutex_);

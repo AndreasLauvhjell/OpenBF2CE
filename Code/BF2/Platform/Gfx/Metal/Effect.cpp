@@ -503,9 +503,23 @@ struct EffectLive {
     int active = -1;
     std::uint64_t applied = 0;
     std::shared_ptr<void> plans;                // the pass plans of this instance (Effect::planStore)
+    bool plansStale = false;                    // the plans stay right, but what they remember about values does not (startFrom)
+    // BF2_DX_CTXLIVE: an instance that was used before starts again with the values of `base`. Its resolved names, copy plans and pass plans belong to the shared description and stay.
+    void startFrom(const EffectLive& base) {
+        runtime.copyValuesFrom(base.runtime);
+        generation = base.generation; poolSeen = 0; lastParameter = UINT32_MAX; contextManager = nullptr;
+        current = base.current; begun = false; active = -1; applied = 0; plansStale = true;
+    }
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
     EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current) {}
 };
+// [CHOSEN, not recovered] BF2_DX_CTXLIVE=1 (off by default, needs BF2_DX_CTXEFFECT=1): the instances of an effect for drawing contexts, and the owner's snapshots, are used again. Without it every
+// context builds a new one for each effect it touches in each frame: a heap block per parameter, all names, copy plans and pass plans again, and the owner thread frees them.
+bool contextLivePooled()
+{
+    static const bool on = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
+    return on;
+}
 bool contextEffectsOn()
 {
     static const bool on = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
@@ -559,6 +573,27 @@ public:
     mutable std::atomic_flag snapLock = ATOMIC_FLAG_INIT;
     std::uint64_t snapEpoch = 0;                                   // owner: the epoch of the newest snapshot
     std::vector<std::pair<std::uint64_t, std::shared_ptr<Live>>> snaps;   // ascending epochs
+    struct LivePool {
+        std::atomic_flag lock = ATOMIC_FLAG_INIT;
+        std::vector<std::unique_ptr<Live>> waiting;
+    };
+    std::shared_ptr<LivePool> livePool = std::make_shared<LivePool>();   // held by every instance that is out, so an instance may come back after the effect has gone
+    std::shared_ptr<Live> newLive(const Live& source) const {
+        if (!contextLivePooled()) return std::make_shared<Live>(source, true);
+        std::unique_ptr<Live> made;
+        {
+            SnapGuard guard(livePool->lock);
+            if (!livePool->waiting.empty()) { made = std::move(livePool->waiting.back()); livePool->waiting.pop_back(); }
+        }
+        if (made) made->startFrom(source); else made.reset(new Live(source, true));
+        const std::shared_ptr<LivePool> home = livePool;
+        return std::shared_ptr<Live>(made.release(), [home](Live* done) {
+            std::unique_ptr<Live> back(done);
+            back->runtime.dropTextures();
+            SnapGuard guard(home->lock);
+            if (home->waiting.size() < 64) home->waiting.push_back(std::move(back));
+        });
+    }
     // [CHOSEN, not recovered] Owner thread, before it touches this effect: while a context is open and this is the owner'"'"'s first access in the newest epoch, the values as they are
     // now are kept for the contexts of that epoch (they are the values of the owner at the place of those contexts in the order of the frame).
     void ownerWillWrite() {
@@ -571,7 +606,7 @@ public:
         const std::uint64_t epoch = bf2d9::currentContextEpoch();
         if (snapEpoch == epoch || pool) return;
         SnapGuard guard(snapLock);
-        snaps.emplace_back(epoch, std::make_shared<Live>(ownerLive, true));
+        snaps.emplace_back(epoch, newLive(ownerLive));
         snapEpoch = epoch;
 #endif
     }
@@ -579,6 +614,11 @@ public:
 #if defined(BF2_FX_FACADE_D3D11)
         if (!contextEffectsOn() || !bf2d9::contextBound()) return nullptr;
         if (pool) return nullptr;   // shared pool parameters are global: this effect keeps the owner state and the lock
+        // BF2_DX_CTXLIVE: the last answer of this thread. The number of the open is new for every recording, and an instance lives as long as its recording.
+        struct Last { const void* effect; std::uint64_t open; Live* live; };
+        static thread_local Last last = { nullptr, 0, nullptr };
+        const std::uint64_t open = contextLivePooled() ? bf2d9::contextEpoch() : 0;
+        if (open && last.effect == this && last.open == open) return last.live;
         bf2d9::ContextLocal* const slot = bf2d9::contextLocal(this);
         if (!slot) return nullptr;
         if (!slot->object) {
@@ -588,10 +628,12 @@ public:
                 const Live* source = &ownerLive;
                 const std::uint64_t epoch = bf2d9::contextEpoch();
                 for (const auto& s : snaps) if (s.first >= epoch) { source = s.second.get(); break; }
-                slot->object = std::make_shared<Live>(*source, true);
+                slot->object = newLive(*source);
             }
         }
-        return static_cast<Live*>(slot->object.get());
+        Live* const own = static_cast<Live*>(slot->object.get());
+        if (open) { last.effect = this; last.open = open; last.live = own; }
+        return own;
 #else
         return nullptr;
 #endif
