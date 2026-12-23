@@ -289,9 +289,9 @@ struct GroundShade
 } g_shade;                              // draw thread only
 std::atomic<const void*> g_mapOwner{ 0 };        // the light manager whose baked shadow map belongs to the present level, 0 = none yet
 
-const world::IHeightmapCluster* cluster()
+world::IHeightmapCluster* cluster()
 {
-    return classManager ? static_cast<const world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster")))) : 0;
+    return classManager ? static_cast<world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster")))) : 0;
 }
 
 // A few heights and shadow values of the level: another level gives other numbers.
@@ -403,7 +403,7 @@ dx9rend::EngineTexture* enhancedGroundShade(float& extent)
     return g_shade.texture;
 }
 
-dx9rend::EngineTexture* enhancedWaterFoam(float values[12])
+dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
     const float strength = on.waterFoam.load(std::memory_order_relaxed);
@@ -433,6 +433,11 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[12])
     values[3] = sea ? 1.0f : 0.0f;
     values[4] = sun.x; values[5] = sun.y; values[6] = sun.z; values[7] = 0.0f;
     values[8] = light.x; values[9] = light.y; values[10] = light.z; values[11] = 0.0f;
+    world::IHeightmapCluster* const heights = cluster();     // not 0: the map was made from it
+    values[12] = heights ? heights->getSeaWaterLevel() : 0.0f;
+    values[13] = sea ? 0.45f : 0.15f;                        // [CHOSEN] metres over the water that waves keep wet
+    values[14] = heights && values[12] > -1000.0f ? strength : 0.0f;         // a level without water has -10000
+    values[15] = 0.0f;
     return map;
 }
 

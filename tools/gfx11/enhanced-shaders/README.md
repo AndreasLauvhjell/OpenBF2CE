@@ -27,6 +27,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_WaterMirror.hlsli` | 2020, 2026: calm water mirrors its banks (`waterMirror`) |
 | `OpenBF2_WaterDepth.hlsli` | 2020, 2026: water gets darker with its depth and ends softly on the bank, ripples bend the bottom, lines of sunlight (`waterDepthColor`) |
 | `OpenBF2_WaterFoam.hlsli` | 2020, 2026: waves that break on the shore and leave a net of foam; the depth comes from the height map of the level (`waterFoam`) |
+| `OpenBF2_ShoreWet.hlsli` | 2020, 2026: the ground beside the water is wet: darker, with a shine at a flat angle (`waterFoam`) |
 | `OpenBF2_CloseDetail.hlsli` | 2026: fine grains on walls, ground, roads, vehicles and weapons where the texture is too coarse for the screen (`closeDetail`) |
 | `openbf2_handdepth.fx`, `OpenBF2_HandShade.hlsli` | 2026 realistic: the weapon in your hands throws shadows on itself and on the hands (`handShade`). The first file keeps its distances, the second one reads them in the next frame |
 | `OpenBF2_SkyShine.hlsli` | 2026 realistic: the sky shows in roads, metal, windows, walls, vehicles and weapons at a flat angle (`skyShine`) |

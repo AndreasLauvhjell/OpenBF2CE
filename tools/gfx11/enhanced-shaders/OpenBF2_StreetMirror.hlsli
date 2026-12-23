@@ -7,11 +7,11 @@
 // A rough surface mirrors a wide part of the street: each pixel and each frame takes another direction, and temporalAA puts them together. Without it there is a fine grain.
 //
 //   OBF2StreetSource      rgb = the world one frame ago, a = distance along the view in metres
-//   OBF2StreetMirror[4]   0..2: rows x, y, w of the camera of that frame, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the picture, w free
+//   OBF2StreetMirror[4]   0..2: rows x, y, w of the camera of that frame, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the picture, w free;  4: the fog of the map as calcFog has it;  5: its colour, w = least clear part
 #ifndef OBF2_STREETMIRROR_HLSLI
 #define OBF2_STREETMIRROR_HLSLI
 
-float4 OBF2StreetMirror[4];
+float4 OBF2StreetMirror[6];
 texture OBF2StreetSource;
 sampler OBF2StreetSampler = sampler_state { Texture = (OBF2StreetSource); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 
@@ -71,6 +71,10 @@ float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 nois
 	}
 	at = obf2StreetAt(start, along, high);
 	float4 found = tex2Dlod(OBF2StreetSampler, float4(at.xy, 0, 0));
+	// The picture holds the fog up to the thing, and the surface gets the fog up to the surface after this. That part is taken out here, or it would count twice and pass for light.
+	float2 fog = start.z * OBF2StreetMirror[4].xy + OBF2StreetMirror[4].zw;
+	float clear = max(saturate(max(fog.y, OBF2StreetMirror[5].w) - fog.x * fog.x * fog.x), 0.25);
+	found.rgb = max((found.rgb - OBF2StreetMirror[5].rgb * (1.0 - clear)) / clear, 0.0);
 	// Soft end at the sides of the picture and far away, where the picture is more fog than thing
 	float2 edge = saturate((0.5 - abs(at.xy - 0.5)) * float2(10.0, 8.0));
 	float sure = edge.x * edge.y * saturate(1.5 - abs(at.z - found.a) / (0.5 + 0.02 * found.a)) * saturate(2.0 - high / 40.0);

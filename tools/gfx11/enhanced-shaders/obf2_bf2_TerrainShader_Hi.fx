@@ -197,6 +197,7 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
+#include "shaders/OpenBF2_ShoreWet.hlsli"
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_GroundShadow.hlsli"
 #endif
@@ -447,6 +448,16 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
 #endif
 	vec3 outColor = detailout * colormap * light;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	{
+		// Wet sand beside the water (switch waterFoam)
+		float obf2Wet = OBF2_ShoreWet(indata.OBF2WPos) * saturate(3.0 - length(vCamerapos.xyz - indata.OBF2WPos) / 40.0);
+	#if HIGHTERRAIN
+		obf2Wet *= 1.0 - saturate(indata.BlendValueAndFade.w);      // where the far pass takes over
+	#endif
+		[branch] if (obf2Wet > 0.0) outColor = OBF2_ShoreWetColour(outColor, obf2Wet, accumlights.rgb, normalize(vCamerapos.xyz - indata.OBF2WPos), normalize(indata.Nrm));
+	}
+#endif
 	//tl: this 2* is the one missing from the light calculation above!
 	vec3 fogOutColor = lerp(FogColor, outColor*2, indata.FogAndFade2.x);
 	return vec4(chartcontrib * fogOutColor, chartcontrib);
@@ -673,6 +684,16 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
           vec3 outColor = detailout * colormap * light;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+          {
+          	// Wet sand beside the water (switch waterFoam)
+          	float obf2Wet = OBF2_ShoreWet(indata.OBF2WPos) * saturate(3.0 - length(vCamerapos.xyz - indata.OBF2WPos) / 40.0);
+	#if HIGHTERRAIN
+          	obf2Wet *= 1.0 - saturate(indata.BlendValueAndFade.w);      // where the far pass takes over
+	#endif
+          	[branch] if (obf2Wet > 0.0) outColor = OBF2_ShoreWetColour(outColor, obf2Wet, accumlights.rgb, normalize(vCamerapos.xyz - indata.OBF2WPos), normalize(indata.Nrm));
+          }
+#endif
           //tl: this 2* is the one missing from the light calculation above!
           vec3 fogOutColor = lerp(FogColor, outColor*2, indata.FogAndFade2.x);
           return vec4(chartcontrib * fogOutColor, chartcontrib);
@@ -851,6 +872,16 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
 	vec3 outColor = detailout * colormap * light;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	{
+		// Wet sand beside the water (switch waterFoam)
+		float obf2Wet = OBF2_ShoreWet(indata.OBF2WPos) * saturate(3.0 - length(vCamerapos.xyz - indata.OBF2WPos) / 40.0);
+	#if HIGHTERRAIN
+		obf2Wet *= 1.0 - saturate(indata.BlendValueAndFade.w);      // where the far pass takes over
+	#endif
+		[branch] if (obf2Wet > 0.0) outColor = OBF2_ShoreWetColour(outColor, obf2Wet, accumlights.rgb, normalize(vCamerapos.xyz - indata.OBF2WPos), normalize(indata.Nrm));
+	}
+#endif
 
 	vec4 envmapColor = texCUBE(sampler6Cube, indata.EnvMap);
 #if HIGHTERRAIN

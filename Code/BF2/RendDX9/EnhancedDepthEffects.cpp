@@ -1044,14 +1044,18 @@ IDirect3DBaseTexture9* enhancedWaterSource(float values[16])
     return map->baseTexture;
 }
 
-IDirect3DBaseTexture9* enhancedStreetSource(float values[16])
+IDirect3DBaseTexture9* enhancedStreetSource(float values[24])
 {
     const MirrorPicture& picture = g_mirror[g_mirrorNow ^ 1u];
     ViewValues view;
     // A small picture (camera screen, spawn map) between two frames is normal. After a longer stop the picture is old.
     if (!g_texture || !picture.texture || !picture.stage || !streetWanted() || g_stage.load(std::memory_order_relaxed) - picture.stage > 4u || !readView(view))
         return 0;
+    FogValues fog;
+    if (!readFog(view, fog)) return 0;
     std::copy(picture.rows, picture.rows + 12, values);
+    std::copy(fog.range, fog.range + 4, values + 16);        // the picture holds the fog of the map
+    std::copy(fog.color, fog.color + 4, values + 20);
     values[12] = (std::min)(::bf2gfx11::enhanced::get().streetMirror.load(std::memory_order_relaxed), 1.0f);
     values[13] = static_cast<float>(picture.texture->width);
     values[14] = static_cast<float>(picture.texture->height);
