@@ -19,12 +19,13 @@
 //   TEXLAYER0 scene depth (INTZ)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2   TEXLAYER4 target of draw 3
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_fogvolume.fx       FOGVSIZE 1/width, 1/height of the scene, 1/width, 1/height of the half-size targets
 //   BOUNCEKNOWN x = 1: the level has bounce light worked out beforehand (OpenBF2_BounceMap.hlsli). It holds everything that comes from farther away than two metres, so this pass adds only what is near.  y = contrast / 2.2 (realLightContrast)
+//   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
-#define OBF2_BOUNCE_SLICES 2
+#define OBF2_BOUNCE_SLICES (BounceTime.z > 0.5 ? 1 : 2)
 #define OBF2_BOUNCE_STEPS 8              // to each side: 2 x 2 x 8 = 32 places
-#define OBF2_BOUNCE_SUNSTEPS 20
+#define OBF2_BOUNCE_SUNSTEPS 20          // not fewer with several frames: a ray then misses blades of grass, and the mean of such rays is too bright
 #define OBF2_BOUNCE_LIFT 0.04            // a thing must stand this far above the surface (sine of the angle), so that flat ground gets no shade from itself
 #define OBF2_BOUNCE_FADE float2(55.0, 85.0)     // metres
 #define OBF2_PI 3.14159265
@@ -38,6 +39,7 @@ float4 HazeFogColor : HAZEFOGCOLOR;
 float4 FogvSize     : FOGVSIZE;
 float4 BounceSky    : BOUNCESKY = { 0.2, 0.22, 0.28, 0.0 };
 float4 BounceKnown  : BOUNCEKNOWN;
+float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture NormalTex : TEXLAYER2;
@@ -92,9 +94,10 @@ float sunNear(float3 p, float3 n, float z, float jitter)
 	float bias = 0.008 + 0.0012 * z;
 	float3 from = p + n * bias * 2.0;
 	float open = 1.0;
-	for (int k = 0; k < OBF2_BOUNCE_SUNSTEPS; ++k)
+	const int steps = OBF2_BOUNCE_SUNSTEPS;
+	for (int k = 0; k < steps; ++k)
 	{
-		float t = (float(k) + jitter) / OBF2_BOUNCE_SUNSTEPS;
+		float t = (float(k) + jitter) / float(steps);
 		t = t * (0.25 + 0.75 * t);                                                         // short steps at the foot, where grass and stones touch the ground
 		float3 q = from + HazeSun.xyz * (OBF2_BOUNCE_SUN * t);
 		float qz = dot(q, HazeForward.xyz);
@@ -122,13 +125,14 @@ float4 lightPS(VS_OUT i) : COLOR
 	float2 radius = min(reach * 0.5 / (z * float2(wide, tall)), float2(0.35, 0.35)) / FogvSize.xy;      // in pixels; limited, so that near things do not search the whole picture
 	// pattern of 4 x 4 pixels, as in openbf2_gtao.fx: the filter of the last draw sees each of the 16 angles once
 	float2 cell = fmod(own, 4.0);
-	float turn = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
-	float shift = (fmod(cell.y - cell.x + 4.0, 4.0) + 0.5) / 4.0;
+	float turn = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + BounceTime.x) / 16.0;
+	float shift = (fmod(cell.y - cell.x + 4.0, 4.0) + BounceTime.y) / 4.0;
+	const int slices = OBF2_BOUNCE_SLICES;
 	float3 light = float3(0.0, 0.0, 0.0);
 	float shade = 0.0, open = 0.0;
-	for (int s = 0; s < OBF2_BOUNCE_SLICES; ++s)
+	for (int s = 0; s < slices; ++s)
 	{
-		float phi = (float(s) + turn) * (OBF2_PI / OBF2_BOUNCE_SLICES);
+		float phi = (float(s) + turn) * (OBF2_PI / float(slices));
 		float2 dir = float2(cos(phi), sin(phi));                                           // on the screen, y points down
 		float3 dirW = right * dir.x - up * dir.y;
 		float3 ortho = dirW - v * dot(dirW, v);
@@ -182,7 +186,7 @@ float4 sunPS(VS_OUT i) : COLOR
 	float3 p = viewRay(uv) * z;
 	// each pixel of a 4 x 4 square starts at another place, neighbours far apart; the filter of the last draw puts the 16 together
 	float2 a = fmod(pixel, 2.0), b = floor(fmod(pixel, 4.0) * 0.5);
-	float jitter = (4.0 * fmod(2.0 * a.x + 3.0 * a.y, 4.0) + fmod(2.0 * b.x + 3.0 * b.y, 4.0) + 0.5) / 16.0;
+	float jitter = (4.0 * fmod(2.0 * a.x + 3.0 * a.y, 4.0) + fmod(2.0 * b.x + 3.0 * b.y, 4.0) + BounceTime.x) / 16.0;
 	float sun = sunNear(p, surfaceNormal(uv, p, z), z, jitter);
 	return float4(sun, sun, sun, 1.0);
 }

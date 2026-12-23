@@ -240,6 +240,18 @@ float halton(unsigned int index, unsigned int base)
     return result;
 }
 
+// Where a pass reads between the places of its fixed pattern (0..1, two numbers), and 1 when temporal anti-aliasing puts this frame together with the ones before it.
+// The numbers of a run of frames lie evenly (R2 sequence, Roberts 2018), so together they see more places than one frame can. Alone, a frame stays in the middle: nothing flickers.
+void framePattern(float values[4])
+{
+    const bool together = g_temporalState.shifted;
+    const double step = static_cast<double>(g_temporalState.frame % 1024u);
+    values[0] = together ? static_cast<float>(std::fmod(0.5 + step * 0.7548776662466927, 1.0)) : 0.5f;
+    values[1] = together ? static_cast<float>(std::fmod(0.5 + step * 0.5698402909980532, 1.0)) : 0.5f;
+    values[2] = together ? 1.0f : 0.0f;
+    values[3] = 0.0f;
+}
+
 // "2026 realistic" with the real light of sun and sky: the shader needs their values.
 bool bounceWanted(float light[12])
 {
@@ -494,6 +506,9 @@ bool pimpedDrawBounceLight()
     float map[16];
     const float known[4] = { geom::pimpedBounceMap(map) ? 1.0f : 0.0f, real[9], 0.0f, 0.0f };     // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast)
     setValue(effect, "BOUNCEKNOWN", known);
+    float pattern[4];
+    framePattern(pattern);
+    setValue(effect, "BOUNCETIME", pattern);
     setValue(effect, "TEXLAYER0", g_texture);
     setValue(effect, "TEXLAYER1", scene);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[0]);
