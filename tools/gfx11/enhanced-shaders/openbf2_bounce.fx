@@ -236,6 +236,12 @@ float4 smoothPS(VS_OUT i) : COLOR
 	return float4(light / sum.y * trust, lerp(1.0, sum.x / sum.y, trust));
 }
 
+float obf2Bright(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+
+// Light of a pixel, from its brightness: colour = texture * light ^ power (OpenBF2_RealLight.hlsli). The texture is not known, so one of middle brightness is taken.
+float lightOf(float3 surface) { return clamp(pow(max(obf2Bright(surface), 1e-3) / OBF2_BOUNCE_TEXTURE, 1.0 / max(BounceKnown.y, 0.4)), 0.02, 1.6); }
+float lightOfSky() { return 1.2 * obf2Bright(BounceSky.rgb); }                            // what lies above it comes from the sun
+
 float4 sunPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy), uv = (pixel + 0.5) * FogvSize.xy;
@@ -243,6 +249,9 @@ float4 sunPS(VS_OUT i) : COLOR
 	const float2 fade = OBF2_BOUNCE_FADE;
 	const float3 away = pack24(z / OBF2_BOUNCE_RANGE);
 	if (z >= fade.y) return float4(1.0, away);
+	// A pixel with no light above that of the sky has no sun to lose: no search. The largest distance tells the filter of the last draw to leave it out. Well below the limit only, so that a dark spot
+	// in a sunny ground texture still helps its neighbours.
+	if (lightOf(withoutFog(tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb, clearAt(z))) < 0.8 * lightOfSky()) return float4(1.0, 1.0, 1.0, 1.0);
 	float3 p = viewRay(uv) * z;
 	// each pixel of a 4 x 4 square starts at another place, neighbours far apart; the filter of the last draw puts the 16 together
 	float2 a = fmod(pixel, 2.0), b = floor(fmod(pixel, 4.0) * 0.5);
@@ -257,8 +266,6 @@ float sharedWith(float ground, float front)
 	const float2 behind = OBF2_BOUNCE_BEHIND;
 	return saturate((behind.y - (ground - front)) / (behind.y - behind.x));
 }
-
-float obf2Bright(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 float4 applyPS(VS_OUT i) : COLOR
 {
@@ -317,12 +324,11 @@ float4 applyPS(VS_OUT i) : COLOR
 		sun = lerp(sun, 1.0, narrow);
 	}
 
-	// colour = texture * light ^ power (OpenBF2_RealLight.hlsli). The texture is not known: take one of middle brightness, then the light follows from the brightness of the pixel.
 	const float power = max(BounceKnown.y, 0.4);
 	float clear = clearAt(front);
 	float3 surface = withoutFog(scene.rgb, clear);
-	float now = clamp(pow(max(obf2Bright(surface), 1e-3) / OBF2_BOUNCE_TEXTURE, 1.0 / power), 0.02, 1.6);
-	float sky = min(now, 1.2 * obf2Bright(BounceSky.rgb));                                 // what lies above the light of the sky comes from the sun
+	float now = lightOf(surface);
+	float sky = min(now, lightOfSky());
 	float3 after = max(sky * free + (now - sky) * sun, 0.004) + light;
 	surface *= min(pow(after / now, power), 3.0);
 	return float4(max(surface * clear + HazeFogColor.rgb * (1.0 - clear), 0.0), scene.a);        // light above white stays for the float scene; an 8-bit target cuts it itself
