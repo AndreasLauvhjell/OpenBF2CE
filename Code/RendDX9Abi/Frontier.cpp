@@ -248,11 +248,15 @@ void logOpen()
         // beside BF2.exe where a tester will look for it. The macOS client is started in the
         // installed game folder and writes the log there too (docs/macos-write-paths.md).
 #if defined(_WIN32)
-        if (::fopen_s(&s_log, RD9ABI_LOG_FILENAME, "w") != 0)
+        // [TEMP] BF2_RENDDX9_LOG = the log file of a test run (each run its own; the usual file can be held by a client that crashed). RETIRE-WHEN the look tests are done.
+        const char* const own = sizeof(RD9ABI_LOG_FILENAME) == sizeof("RendDX9Rebuilt.log") ? ::getenv("BF2_RENDDX9_LOG") : 0;
+        if (::fopen_s(&s_log, own && own[0] ? own : RD9ABI_LOG_FILENAME, "w") != 0)
             s_log = 0;
 #else
         s_log = ::fopen(RD9ABI_LOG_FILENAME, "w");
 #endif
+        if (!s_log)   // [CHOSEN, not recovered] a log that cannot be opened is visible on stderr (the file may be held by a dead client)
+            ::fprintf(stderr, "RendDX9: the log file cannot be opened; no log will be written\n");
 
         char prefix[64];
         formatPrefix(prefix, sizeof(prefix));
