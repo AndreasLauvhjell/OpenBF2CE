@@ -9,6 +9,7 @@
 #include "ShaderParameter.h"
 #include "Texture.h"
 #include "../Geom/XpLightManager.h"
+#include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
 #include "../Geom/EnhancedShaderRedirect.h"          // enhancedTierRealism
 #include "../Geom/EnhancedTextures.h"                // enhancedTexturesAirPattern
@@ -827,7 +828,9 @@ bool enhancedDrawBounceLight()
     setValue(effect, "FOGVSIZE", size);
     setValue(effect, "BOUNCESKY", sky);
     float map[16];
-    const float known[4] = { geom::enhancedBounceMap(map) ? 1.0f : 0.0f, real[9], 0.0f, 0.0f };     // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast)
+    const bool walls = switchedOn(::bf2gfx11::enhanced::get().objectLight) && geom::enhancedObjectBounce() > 0.0f;
+    // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast), z: the light maps of the walls have the near light too
+    const float known[4] = { geom::enhancedBounceMap(map) ? 1.0f : 0.0f, real[9], walls ? 1.0f : 0.0f, 0.0f };
     setValue(effect, "BOUNCEKNOWN", known);
     float pattern[4];
     framePattern(pattern);

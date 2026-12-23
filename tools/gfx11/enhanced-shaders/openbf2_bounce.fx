@@ -24,6 +24,7 @@
 //   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2, for the last draw that of draw 3   TEXLAYER4 target of draw 4
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_fogvolume.fx       FOGVSIZE 1/width, 1/height of the scene, 1/width, 1/height of the half-size targets
 //   BOUNCEKNOWN x = 1: the level has bounce light worked out beforehand (OpenBF2_BounceMap.hlsli). It holds everything that comes from farther away than two metres, so this pass adds only what is near.  y = contrast / 2.2 (realLightContrast)
+//               z = 1: the walls have new light maps (objectLight), which hold the near light and the corners too. So upright surfaces get little of both here
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -314,6 +315,10 @@ float4 applyPS(VS_OUT i) : COLOR
 	float trust = saturate(sum.y * 200.0) * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;      // 0: none of the four places lies on this surface
 	float free = lerp(1.0, sum.x / sum.y, trust * OBF2_BOUNCE_AO), sun = lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w);
 	light *= trust * OBF2_BOUNCE_STRENGTH;
+	// Walls whose light maps know it already. A little stays, for vehicles and soldiers near them. Ground and flat roofs keep all: their light is worked out for points two metres apart.
+	float keep = 1.0 - BounceKnown.z * OBF2_BOUNCE_KNOWN * saturate(1.6 - 2.0 * abs(n.y));
+	light *= keep;
+	free = lerp(1.0, free, keep);
 
 	// Something narrower than two metres with free space on both sides (soldier, pole): it never gets darker than it was, so nobody hides better than before. Light may fall on it.
 	[branch] if (min(free, sun) < 0.998)

@@ -155,6 +155,7 @@
 #define OBF2_BOUNCE_THICK        1.00                                              // ... how thick things are taken to be, in metres: the picture shows only their front
 #define OBF2_BOUNCE_SHADE        0.80                                              // corners: metres round a point that take sky light away. Larger shade is in the light maps already
 #define OBF2_BOUNCE_AO           0.50                                              // ... its amount
+#define OBF2_BOUNCE_KNOWN        0.80                                              // walls with new light maps (objectLight): share of light and corners that this pass leaves to the maps
 #define OBF2_BOUNCE_SUN          2.00                                              // short shadows of grass, bushes, stones and boxes: longest way towards the sun, in metres
 #define OBF2_BOUNCE_SUN_THICK    0.10                                              // ... thickness of what throws them. More = fuller shadows of boxes, but grass gets broad spots
 #define OBF2_BOUNCE_TEXTURE      0.50                                              // brightness of a usual texture, to tell light from texture
