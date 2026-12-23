@@ -49,6 +49,18 @@ struct Worker
 
 Worker* g_worker[kSlots];
 
+// [TEMP] BF2_DX_CTXLOG=1: what the owner thread does around the contexts, summed per frame and printed every 300 frames (playListsJoin ends a frame).
+// RETIRE-WHEN: the context scheduling is settled. Counters are touched by the draw thread only.
+struct OwnerStats
+{
+    unsigned long long calls = 0, plainMin = 0, plainBusy = 0, plainOff = 0, refused = 0, opened = 0;   // playList calls by outcome
+    double openMs = 0, waitMs = 0, joinMs = 0;   // owner: time inside contextOpen + hand-over, in playListWait, in playListsJoin
+    unsigned long long frames = 0;
+};
+OwnerStats g_owner;
+bool ctxLog() { static const bool on = std::getenv("BF2_DX_CTXLOG") != nullptr; return on; }
+double msSince(std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); }
+
 // [CHOSEN, not recovered] Q11: how many context workers may record at the same time. A worker that has no processor of its own makes the frame slower than no context.
 // Busy threads of the client with everything on (estimate, see META\notes\graphics\dx12\contexts-threads-2026-12-22.md): game, draw, extract, HUD job, 3 job pool workers, DX submit, DX translate, audio and
 // network threads ~ 8 beside the context workers. The limit is the processors the process may use (affinity mask) minus that, 0..6. BF2_DX_CTXMAX=<n> sets it by hand; BF2_DX_CTXBASE=<n> changes the 8.
@@ -167,6 +179,7 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
     namespace mt = ::dice::hfe::mt;
     if (mt::value(mt::DrawContexts) < (world ? level : 1u) || mt::value(mt::Render) < 4 || slot >= kSlots || !::bf2gfx11::active())   // [CHOSEN, not recovered] openbf2.mt.drawContexts 1: the shadow list, 2: also the world lists
     {
+        if (ctxLog()) { ++g_owner.calls; ++g_owner.plainOff; }
         list.play();
         return;
     }
@@ -174,18 +187,22 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
     static const unsigned minCalls = [] { const char* e = std::getenv("BF2_DX_CTXMIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
     if (list.calls() < minCalls)
     {
+        if (ctxLog()) { ++g_owner.calls; ++g_owner.plainMin; }
         list.play();
         return;
     }
     if (busyWorkers() >= maxBusyWorkers())   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
     {
+        if (ctxLog()) { ++g_owner.calls; ++g_owner.plainBusy; }
         list.play();
         return;
     }
+    const auto openStart = std::chrono::steady_clock::now();
     IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
     void* const context = ::bf2gfx11::contextOpen(device, slot, world, mt::value(mt::DrawContexts) >= 3);
     if (!context)
     {
+        if (ctxLog()) { ++g_owner.calls; ++g_owner.refused; g_owner.openMs += msSince(openStart); }
         list.play();                    // the layer refused (the owner has recorded commands already): same as before
         return;
     }
@@ -207,18 +224,22 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
         w.busy = true;
     }
     w.cv.notify_all();
+    if (ctxLog()) { ++g_owner.calls; ++g_owner.opened; g_owner.openMs += msSince(openStart); }
 }
 
 void playListWait(unsigned slot)
 {
     if (slot >= kSlots || !g_worker[slot]) return;
     Worker* const w = g_worker[slot];
+    const auto waitStart = std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> lock(w->mutex);
     w->cv.wait(lock, [w] { return !w->busy; });
+    if (ctxLog()) g_owner.waitMs += msSince(waitStart);
 }
 
 void playListsJoin()
 {
+    const auto joinStart = std::chrono::steady_clock::now();
     for (unsigned slot = 0; slot < kSlots; ++slot)
     {
         Worker* const w = g_worker[slot];
@@ -229,6 +250,19 @@ void playListsJoin()
     }
     if (g_rendererBase)
         ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
+    if (ctxLog())
+    {
+        g_owner.joinMs += msSince(joinStart);
+        if (++g_owner.frames % 300 == 0)
+        {
+            const double f = 300.0;
+            std::fprintf(stderr, "[ctx] owner per frame: %.2f list calls (%.2f opened, %.2f refused by the layer, %.2f below CTXMIN, %.2f over CTXMAX, %.2f switch off); open+hand-over %.3f ms, waits for a slot %.3f ms, join at frame end %.3f ms\n",
+                         g_owner.calls / f, g_owner.opened / f, g_owner.refused / f, g_owner.plainMin / f, g_owner.plainBusy / f, g_owner.plainOff / f,
+                         g_owner.openMs / f, g_owner.waitMs / f, g_owner.joinMs / f);
+            g_owner = OwnerStats();
+            g_owner.frames = 300;
+        }
+    }
 }
 
 } // namespace dx9rend
