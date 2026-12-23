@@ -302,6 +302,8 @@ public:
     virtual int queryPoll(const QueryRef& query) { (void)query; return -1; }
     // [TEMP] BF2_DX_INPUTLAT: frames the GPU has been given and not finished (0 = this backend cannot tell). Callable from the draw thread.
     virtual uint32_t framesNotFinished() { return 0; }
+    // [TEMP] BF2_DX_INPUTLAT: how many presents the GPU has finished (the signal after each Present has passed); UINT64_MAX = this backend cannot tell. Callable from the draw thread.
+    virtual uint64_t presentsFinished() { return UINT64_MAX; }
     // Blocks up to `milliseconds` until the Event query is done (an OS wait, no spinning). Callable from any thread; returns at once where unsupported.
     virtual void queryWait(const QueryRef& query, uint32_t milliseconds) { (void)query; (void)milliseconds; }
     // Waits for the GPU. `out` receives tightly packed rows.

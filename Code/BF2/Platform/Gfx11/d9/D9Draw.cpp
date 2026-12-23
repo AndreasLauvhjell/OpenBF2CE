@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
 #include "../InputLatency.h"   // bf2inputlat::qpcNow (chunk timing)
+#include "../SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
@@ -676,7 +677,7 @@ void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data,
     // [CHOSEN, not recovered] BF2_DX_CONSTREF=1|2 (off by default; 2 = also compares with the old copy): the bytes of the constants already stand in the list (setConstants copied them there),
     // so the emitted state remembers where (offset, size) and compares against the list instead of keeping a copy of its own: one copy less per changed block. The memory is valid while
     // the emit list is the same and the emitted state was not reset (resetEmitted does that whenever the list is new or emptied); the bounds check keeps a stale entry from reading outside.
-    static const int constRef = [] { const char* e = std::getenv("BF2_DX_CONSTREF"); return e ? std::atoi(e) : 0; }();
+    static const int constRef = [] { const char* e = std::getenv("BF2_DX_CONSTREF"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("CONSTREF"); return v; }();
     if (constRef) {
         bf2rhi::CommandList& list = el();
         const std::vector<uint8_t>& bytes = list.data();
@@ -684,6 +685,7 @@ void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data,
         if (constRef == 2) {
             std::vector<uint8_t>& old = em().constants[s][slot];
             const bool oldSame = elide_ && em().constantsSet[s][slot] && old.size() == size && !std::memcmp(old.data(), data, size);
+            { static bf2selfcheck::Counter& chk = bf2selfcheck::get("CONSTREF"); chk.note(oldSame != same); }
             if (oldSame != same) { static std::atomic<unsigned> shown{ 0 }; if (shown.fetch_add(1) < 8) log("[CONSTREF check] slot %d/%u size %u: old answer %d, new answer %d", s, slot, size, oldSame ? 1 : 0, same ? 1 : 0); }
             old.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
         }
@@ -1249,9 +1251,11 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     k.missing = plan.missing;
     // [CHOSEN, not recovered] BF2_DX_CAPFAST=1|2 (off by default; 2 = also checks every skipped copy): a recycled packet that already holds the same plan's element list, the same textures
     // keeps them: draw N of a frame usually repeats draw N of the frame before. Each skip saves a vector copy or a pair of atomic reference-count operations.
-    static const int capFast = [] { const char* e = std::getenv("BF2_DX_CAPFAST"); return e ? std::atoi(e) : 0; }();
+    static const int capFast = [] { const char* e = std::getenv("BF2_DX_CAPFAST"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("CAPFAST"); return v; }();
     if (capFast && k.elementsFrom == plan.serial) {
-        if (capFast == 2 && (k.elements.size() != plan.elements.size() || (!plan.elements.empty() && std::memcmp(k.elements.data(), plan.elements.data(), plan.elements.size() * sizeof plan.elements[0])))) {
+        const bool differs = capFast == 2 && (k.elements.size() != plan.elements.size() || (!plan.elements.empty() && std::memcmp(k.elements.data(), plan.elements.data(), plan.elements.size() * sizeof plan.elements[0])));
+        if (capFast == 2) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("CAPFAST"); chk.note(differs); }
+        if (differs) {
             std::fprintf(stderr, "[CAPFAST check] the element list of a recycled packet differs from plan %llu\n", static_cast<unsigned long long>(plan.serial));
             k.elements.assign(plan.elements.begin(), plan.elements.end());
         }
@@ -1409,7 +1413,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
 
     // [CHOSEN, not recovered] BF2_DX_PIPELAST=1|2 (off by default; 2 = also builds the description and compares): a draw whose pipeline inputs equal those of the draw before on this thread
     // (shaders, element list plan, topology, the render states a pipeline reads, the pass targets) takes the same pipeline: no description, no vector copy, no lock, no hash lookup.
-    static const int pipeLast = [] { const char* e = std::getenv("BF2_DX_PIPELAST"); return e ? std::atoi(e) : 0; }();
+    static const int pipeLast = [] { const char* e = std::getenv("BF2_DX_PIPELAST"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("PIPELAST"); return v; }();
     struct PipeKey {
         const void* vs; const void* shader; uint64_t elementsFrom; uint32_t type, x8Mask, colorCount;   // vs and shader: the RHI shaders, which PipeLast keeps alive (an address is never reused while it is compared)
         uint32_t color[4], depthFormat, samples; DWORD rs[34];   // what the pipeline reads from the pass: the formats and the sample count, not the texture objects
@@ -1503,6 +1507,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         std::lock_guard<std::mutex> lock(pipelineMutex_);
         built = pipelines_.get(*gpuRef_, d);
     }
+    if (reuse) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("PIPELAST"); chk.note(built.get() != pipeline.get()); }
     if (reuse && built.get() != pipeline.get()) {
         static std::atomic<unsigned> shown{ 0 };
         if (shown.fetch_add(1) < 8) log("[PIPELAST check] the pipeline of the draw before differs from the one built for this draw");

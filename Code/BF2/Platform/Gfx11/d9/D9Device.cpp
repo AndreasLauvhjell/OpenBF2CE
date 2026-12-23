@@ -1985,10 +1985,14 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         static unsigned long long sum = 0; static unsigned n = 0, worst = 0;
         unsigned queued;
         { std::lock_guard<std::mutex> lock(queueMutex_); queued = framesQueued_; }
-        const unsigned inFlight = queued + gpuRef_->framesNotFinished();
+        // frames in flight = presents handed over - presents the GPU has passed (one count: the old sum counted a frame twice between the Present signal and the end of the submit thread's present)
+        static unsigned long long handed = 0;
+        ++handed;
+        const unsigned long long finished = gpuRef_->presentsFinished();
+        const unsigned inFlight = finished == UINT64_MAX ? queued + gpuRef_->framesNotFinished() : static_cast<unsigned>(handed - std::min(handed, finished));
         sum += inFlight; worst = std::max(worst, inFlight);
         if (++n >= 600) {
-            std::fprintf(stderr, "[TEMP inputlat] frames in flight at Present (queued + not finished on the GPU): mean %.2f, most %u over %u frames\n", double(sum) / n, worst, n);
+            std::fprintf(stderr, "[TEMP inputlat] frames in flight at Present (handed over - finished on the GPU, the frame being presented included): mean %.2f, most %u over %u frames\n", double(sum) / n, worst, n);
             sum = 0; n = 0; worst = 0;
         }
     }

@@ -308,7 +308,7 @@
                 if (ps.seenGeneration == live().generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
                     // [CHOSEN, not recovered] BF2_DX_CHANGELOG=1|2 (off by default; 2 = also runs the stamp walk and logs a disagreement): ask the write log instead of walking every parameter.
-                    static const int changeLog = [] { const char* e = std::getenv("BF2_DX_CHANGELOG"); return e ? std::atoi(e) : 0; }();
+                    static const int changeLog = [] { const char* e = std::getenv("BF2_DX_CHANGELOG"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("CHANGELOG"); return v; }();
                     bool logSaysCurrent = false;
                     if (changeLog) {
                         if (ps.paramBits.empty()) {
@@ -324,6 +324,7 @@
                     } else {
                         stamp = 1;
                         for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p));
+                        if (changeLog == 2 && logSaysCurrent) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("CHANGELOG"); chk.note(ps.stamp != stamp); }
                         if (changeLog == 2 && logSaysCurrent && ps.stamp != stamp)
                             std::fprintf(stderr, "[CHANGELOG check] the write log says shader parameters are unchanged but the stamp walk found a newer write (stamp %llu -> %llu)\n", static_cast<unsigned long long>(ps.stamp), static_cast<unsigned long long>(stamp));
                         if (ps.stamp == stamp) { upToDate = true; ps.seenGeneration = live().generation; ps.checkedClock = live().runtime.writeClock(); ++bf2d9::perfStats().effectPackSkips; }

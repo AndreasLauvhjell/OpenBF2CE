@@ -12,6 +12,7 @@
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
+#include "../../Gfx11/SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include "../Unsupported.h"
 #else
 #include "../../macOS/HitchTrace.h" // [CHOSEN] BF2_HITCH_TRACE (port addition, measurement)
@@ -506,7 +507,7 @@ bool contextEffectsOn()
 // [CHOSEN, not recovered] BF2_DX_RADIRECT: 0 off (default), 1 fast parameter writes, 2 fast writes checked against the normal setter.
 int fastParamsMode()
 {
-    static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); return e ? std::atoi(e) : 0; }();
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("RADIRECT"); return v; }();
     return mode;
 }
 #endif
@@ -1051,6 +1052,7 @@ public:
             const std::size_t words = live().runtime.parameterWordCount(parameter);
             std::vector<std::uint32_t> fast(live().runtime.parameterWords(parameter), live().runtime.parameterWords(parameter) + words);
             live().runtime.setFloatArray(h, values, count);
+            { static bf2selfcheck::Counter& chk = bf2selfcheck::get("RADIRECT"); chk.note(std::memcmp(fast.data(), live().runtime.parameterWords(parameter), words * 4) != 0); }
             if (std::memcmp(fast.data(), live().runtime.parameterWords(parameter), words * 4) != 0) {
                 static std::atomic<int> noted{ 0 };
                 if (noted.fetch_add(1) < 8) std::fprintf(stderr, "[RADIRECT check] parameter '%s' (%u floats): the fast write and the normal setter differ\n", parameterName(parameter).c_str(), count);

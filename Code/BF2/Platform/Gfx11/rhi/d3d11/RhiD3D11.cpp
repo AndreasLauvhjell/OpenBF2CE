@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <mutex>
 
 namespace bf2rhi {
@@ -146,6 +147,17 @@ private:
     ComPtr<ID3D11DeviceContext4> context4_;   // [CHOSEN, not recovered] BF2_DX_FASTQUERY: an Event query is a fence value (D3D11.4); the draw thread reads the completed value without the context
     ComPtr<ID3D11Fence> fence_;
     uint64_t fenceValue_ = 0;   // submit thread only
+    std::mutex presentLock_;    // [TEMP] BF2_DX_INPUTLAT: the fence values signalled after each Present (submit thread writes, draw thread reads)
+    std::deque<uint64_t> presentFences_;
+    uint64_t presentsDone_ = 0;
+    uint64_t presentsFinished() override
+    {
+        if (!fence_) return UINT64_MAX;
+        std::lock_guard<std::mutex> lock(presentLock_);
+        const uint64_t done = fence_->GetCompletedValue();
+        while (!presentFences_.empty() && presentFences_.front() <= done) { presentFences_.pop_front(); ++presentsDone_; }
+        return presentsDone_;
+    }
     ComPtr<IDXGISwapChain> chain_;
     UINT chainFlags_ = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
     bool tearing_ = false;
@@ -1037,7 +1049,16 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 bool D3D11Device::present(uint32_t interval)
 {
     ++frame_;
-    return chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+    const bool ok = chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+    if (ok && fence_ && context4_) {   // [TEMP] BF2_DX_INPUTLAT: the GPU passes this value when it has done everything up to this Present
+        const uint64_t number = ++fenceValue_;
+        context4_->Signal(fence_.Get(), number);
+        std::lock_guard<std::mutex> lock(presentLock_);
+        presentFences_.push_back(number);
+        const uint64_t done = fence_->GetCompletedValue();
+        while (presentFences_.size() > 8 && presentFences_.front() <= done) { presentFences_.pop_front(); ++presentsDone_; }
+    }
+    return ok;
 }
 
 std::vector<std::string> D3D11Device::debugMessages()

@@ -23,6 +23,7 @@
 #include <condition_variable>
 #include <functional>
 #include <map>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -285,6 +286,13 @@ public:
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
+    uint64_t presentsFinished() override
+    {
+        std::lock_guard<std::mutex> lock(presentLock_);
+        const uint64_t done = fence_->GetCompletedValue();
+        while (!presentFences_.empty() && presentFences_.front() <= done) { presentFences_.pop_front(); ++presentsDone_; }
+        return presentsDone_;
+    }
     uint32_t framesNotFinished() override
     {
         const uint64_t done = fence_->GetCompletedValue();
@@ -344,6 +352,9 @@ private:
     uint64_t signalled_ = 0;
     ComPtr<ID3D12GraphicsCommandList> list_;
     bool open_ = false;
+    std::mutex presentLock_;                 // [TEMP] BF2_DX_INPUTLAT: the signal values taken after each Present (submit thread writes, draw thread reads)
+    std::deque<uint64_t> presentFences_;
+    uint64_t presentsDone_ = 0;
     uint32_t draws_ = 0;
 
     // Parallel recording: one command list and one allocator per frame in flight for each bf2rhi list of a batch, a worker
@@ -2135,7 +2146,12 @@ void D3D12Device::submit(const CommandList& list)
     frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
     // [CHOSEN, not recovered] BF2_DX12_EXECUTE=<draws> (default DrawsPerExecute): the open list goes to the GPU once it holds that many draws. With BF2_DX_CHUNK a value of 1 sends every piece of a
     // frame at once (one ExecuteCommandLists per piece), so the GPU starts while the draw thread still records the rest of the frame.
-    static const uint32_t executeDraws = [] { const char* e = std::getenv("BF2_DX12_EXECUTE"); return e ? static_cast<uint32_t>(std::max(1, std::atoi(e))) : static_cast<uint32_t>(DrawsPerExecute); }();
+    static const uint32_t executeDraws = [] {
+        const char* e = std::getenv("BF2_DX12_EXECUTE");
+        if (e) return static_cast<uint32_t>(std::max(1, std::atoi(e)));
+        const char* chunk = std::getenv("BF2_DX_CHUNK");   // pieces of a frame are only worth it when each piece goes to the GPU at once: 1 unless set
+        return chunk && std::atoi(chunk) > 0 ? 1u : static_cast<uint32_t>(DrawsPerExecute);
+    }();
     if (draws_ >= executeDraws) execute();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
@@ -2510,6 +2526,12 @@ bool D3D12Device::present(uint32_t interval)
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     if (!check(chain_->Present(interval, flags), "Present")) return false;
     signal();
+    {   // [TEMP] BF2_DX_INPUTLAT: the signal value of this present; entries the GPU has passed are counted and dropped here too, so the list stays short when nobody asks
+        std::lock_guard<std::mutex> lock(presentLock_);
+        presentFences_.push_back(signalled_);
+        const uint64_t done = fence_->GetCompletedValue();
+        while (presentFences_.size() > 8 && presentFences_.front() <= done) { presentFences_.pop_front(); ++presentsDone_; }
+    }
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;
     Frame& next = frames_[frameNumber_ % FramesInFlight];
