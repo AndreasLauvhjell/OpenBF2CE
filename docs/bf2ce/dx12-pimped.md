@@ -187,6 +187,8 @@ The public copy of this branch (`wip/maple`) leaves out test code and has not be
 ## Known faults and limits
 
 - Fixed after the runs of 2026-12-23, but not run yet: brightness of `volumetricFog`, blurred hills at 50 to 150 m, white leaves towards the sun, dark corners, dark patches on the ground, weak `wind`, light of explosions on grass.
+- Fixed, but not built and not run yet: crossings and road pieces are houses to the game (`objects/roads/`), not part of the road of the map. They had the original shader, so they did not follow `realLight`,
+  cloud shadows and `manyLights`, and stood out against the road beside them. They now have the same light as the ground.
 - The first start with a tier prepares about 1350 shaders in the loading screen. This took three to four minutes. Later starts take about one minute to the first picture. The same happens again after a change of a water switch.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix can crash.
 - The first explosion after start-up compiles a shader. The picture can stop for a moment.

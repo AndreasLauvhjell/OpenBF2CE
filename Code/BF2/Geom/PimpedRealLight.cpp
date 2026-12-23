@@ -154,6 +154,15 @@ bool pimpedRealSurfaces(float out[12])
     return out[3] > 0.0f;
 }
 
+void pimpedGroundSky(float out[4])
+{
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain) return;
+    Vec3 raw;
+    const Vec3* const sky = terrain->getGIColorRaw(&raw);   // as RoadCompiledRenderer::updateFrameConstants
+    out[0] = sky->x; out[1] = sky->y; out[2] = sky->z; out[3] = 1.0f;
+}
+
 bool pimpedRealFog(float out[16])
 {
     std::memset(out, 0, 16 * sizeof(float));

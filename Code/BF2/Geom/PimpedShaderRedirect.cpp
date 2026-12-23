@@ -36,6 +36,9 @@ const char* const kRedirected[] = {
     "rashaderleaf.fx",      // also loaded as a file of its own (EffectManager::readEffectFile), not only as an include of the leaf variants
     "rashadertrunkog.fx",
     "rashadertrunkstmdetail.fx",      // also the include of TrunkSTMBase and of the shadowed trunks
+    "rashaderroad.fx",                // static meshes under objects/roads/: crossings and road pieces
+    "rashaderroaddetail.fx",
+    "rashaderroaddetailnoblend.fx",
 };
 
 std::string lower(const std::string& s)

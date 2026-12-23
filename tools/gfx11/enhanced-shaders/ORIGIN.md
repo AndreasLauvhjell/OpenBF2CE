@@ -49,6 +49,7 @@ The original text belongs to DICE / Electronic Arts. Only our changes are ours. 
 | `obf2_bf2_StaticMesh.fx` | bf2 `StaticMesh.fx` | 723 | 18 | 0 | made by `gen-staticmesh.py` |
 | `obf2_bf2_TerrainShader_Hi.fx` | bf2 `TerrainShader_Hi.fx` | 1074 | 296 | 0 | **L1, MIT** |
 | `obf2_bf2_Trail.fx` | bf2 `Trail.fx` | 336 | 53 | 3 | |
+| `obf2_bf2_RaShaderRoad.fx`, `obf2_bf2_RaShaderRoadDetail.fx`, `obf2_bf2_RaShaderRoadDetailNoBlend.fx` | bf2 file of the same name | made by `gen-road.py`: light, cloud shadows and contrast as in `obf2_bf2_RoadCompiled.fx` | | | |
 | `obf2_bf2_RaShaderTrunkOG.fx`, `obf2_bf2_RaShaderTrunkSTMDetail.fx` | bf2 file of the same name | made by `gen-trunk.py`: a few lines for the cloud shadows and the wind | | | |
 | `obf2_bf2_Undergrowth.fx` | bf2 `Undergrowth.fx` | 959 | 90 | 4 | |
 | `obf2_xpack_RaShaderSTM.fx` | xpack `RaShaderSTM.fx` | 1251 | 49 | 0 | F5 |
