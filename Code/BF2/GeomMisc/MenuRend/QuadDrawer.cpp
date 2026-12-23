@@ -1241,6 +1241,19 @@ void uploadMatrix(void* const* params, int index, const float* value)       // i
     g_uploaded.known |= 1u << index;
 }
 
+// [CHOSEN, not recovered] BF2_DX_QUADRUN=1: playDeferred keeps the effect open over neighbour batches of one pass.
+int quadRunMode()
+{
+    static const int mode = []() { const char* v = std::getenv("BF2_DX_QUADRUN"); return v ? std::atoi(v) : 0; }();
+    return mode;
+}
+
+// The pass of the technique that uploadBatchState picks for a batch: 0 without a texture, 1 with one, 2 with two.
+unsigned int batchPass(const DeferredBatch& b)
+{
+    return b.texture ? (b.texture2 ? 2u : 1u) : 0u;
+}
+
 const std::string& quadTechniqueName()
 {
     static const std::string name("QuadWithTexture");
@@ -1478,6 +1491,31 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
             ::memcpy(dst, &frame.vertices[first], sizeof(QuadVertex) * count);
         ::dice::hfe::dx9rend::vertexBufferUnlock(vertexBuffer);
 
+        if (quadRunMode())
+        {
+            // [CHOSEN, not recovered] BF2_DX_QUADRUN=1: one push / technique / Begin / End for a run of
+            // neighbour batches that use the same pass of the technique. Every batch still uploads its
+            // own parameters and begins the pass again (that commits them). A different pass closes
+            // the run, so End restores the device state exactly as the one-by-one path does.
+            while (i < end)
+            {
+                const unsigned int runPass = batchPass(frame.batches[i]);
+                ::dice::hfe::dx9rend::stateManagerPush();
+                ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
+                ::dice::hfe::dx9rend::effectBegin(m_effect);
+                for (; i < end && batchPass(frame.batches[i]) == runPass; ++i)
+                {
+                    const DeferredBatch& batch = frame.batches[i];
+                    uploadBatchState(m_effect, m_params, batch, batch.texture2 != 0, frame.view, frame.projection);
+                    ::dice::hfe::dx9rend::effectBeginPass(m_effect, runPass);
+                    ::dice::hfe::dx9rend::vertexBufferBindStream(vertexBuffer, 0);
+                    ::dice::hfe::dx9rend::rendererDrawPrimitive(batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
+                }
+                ::dice::hfe::dx9rend::effectEnd(m_effect);
+                ::dice::hfe::dx9rend::stateManagerPop();
+            }
+            continue;
+        }
         for (; i < end; ++i)
         {
             const DeferredBatch& batch = frame.batches[i];
