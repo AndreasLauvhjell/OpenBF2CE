@@ -247,6 +247,17 @@ VS_OUTPUT basicVertexShader
 
 vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
+	vec4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0);
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	{	// The alpha test comes after the shader. Much of a card of leaves is empty, so that part ends here, before the reads for light and shadow. The alpha is that of the last lines. Only what is quite empty
+		// goes: for trees that fade away the engine draws everything above 0.
+		float obf2Alpha = diffuseMap.a * VsOut.Color.a * 4;
+	#if defined(OVERGROWTH) && HASALPHA2MASK
+		obf2Alpha *= 2 * diffuseMap.a;
+	#endif
+		clip(obf2Alpha - 0.5 / 255.0);
+	}
+#endif
 #if OBF2_SUNMAP_LEAF
 	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_CrownDepth());       // 1 with the switch sunMap off
 	#if !_HASSHADOW_
@@ -256,7 +267,6 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	const float obf2Open = 1.0;
 #endif
 	vec4 vertexColor = vec4(CEXP(VsOut.Color.rgb), VsOut.Color.a*2);
-	vec4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0);
 
 	// texture * (sun + ambient), as the stock asm "mul_x4" in Direct3D 9 (see "Light level" above). No brightness factor belongs here.
 	// The same for LeafOG, whose asm was always ps_1_3 with the halved light: CEXP follows whatever pair the engine takes for this HLSL.

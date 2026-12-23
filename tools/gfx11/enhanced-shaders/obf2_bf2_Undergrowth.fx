@@ -236,6 +236,14 @@ VS2PS VShader(
 	return outdata;
 }
 
+#if OBF2_TIER >= 2015 && OBF2_SM5
+// The alpha test comes after the shader. Most of a card of grass is empty, so what that test will throw away ends here, before all the reads for light and shadow. The same formula as at the end of the
+// shaders; one step of 8 bits is left to the test itself.
+#define OBF2_GRASS_EMPTY(alpha) clip((alpha) * Transparency_x8.a * 8.0 * 255.0 - float(alphaRefValue) + 1.0);
+#else
+#define OBF2_GRASS_EMPTY(alpha)
+#endif
+
 float4 PShader(
 	VS2PS indata,
 	uniform bool pointLightEnable,
@@ -245,6 +253,7 @@ float4 PShader(
 	uniform sampler2D terrainLightmap ) : COLOR
 {
 	float4 base = tex2D(colormap, indata.Tex0);
+	OBF2_GRASS_EMPTY(base.a)
 	float4 terrainColor;
 	terrainColor.rgb = tex2D(terrainColormap, indata.Tex1);
 	terrainColor.rgb = lerp(terrainColor.rgb, 1, indata.LightAndScale.w);
@@ -394,6 +403,7 @@ float4 PShader_Simple(
 	uniform sampler2D colormap ) : COLOR
 {
 	float4 base = tex2D(colormap, indata.Tex0);
+	OBF2_GRASS_EMPTY(base.a)
 	float3 color;
 
 	if (shadowmapEnable)
