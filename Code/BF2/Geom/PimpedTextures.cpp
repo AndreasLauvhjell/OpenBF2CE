@@ -19,8 +19,11 @@
 #include "../RendMisc/IRenderView.h"
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"   // the reflection map that the vehicles use now
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -51,7 +54,7 @@ struct Values
     float sun[4] = { 0.0f, -1.0f, 0.0f, 0.0f };
     float params[4] = { 0, 0, 0, 0 };           // all zero = many lights off
     float rows[12] = {};
-    IDirect3DTexture9* texture[2] = { 0, 0 };   // borrowed from g_view; the effects hold their own reference
+    IDirect3DBaseTexture9* texture[2] = { 0, 0 };   // borrowed from g_view; the effects hold their own reference
     float mirror[4] = { 0, 0, 0, 0 };           // all zero = switch off or no map
     IDirect3DBaseTexture9* mirrorCube = 0;      // g_values holds a reference (the level can free its map between two views); 0 = switch off or no map
     float soft[4] = { 0, 0, 0, 0 };             // all zero = switch off or no readable depth
@@ -74,7 +77,25 @@ struct Values
     float groundShadow[8] = {};                 // all zero = the ground has the baked shadows of the game (OpenBF2_GroundShadow.hlsli)
     IDirect3DBaseTexture9* groundShadowMap = 0; // borrowed like bounceAtlas
     unsigned serial = 1;
+    unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
 };
+
+// Where the value of each slot lies in Values. count = number of floats, 0 = a texture.
+struct Field { Slot slot; std::size_t offset; UINT count; };
+#define OBF2_FLOATS(slot, member) { slot, offsetof(Values, member), static_cast<UINT>(sizeof(Values::member) / sizeof(float)) }
+#define OBF2_MAP(slot, member) { slot, offsetof(Values, member), 0u }
+const Field kFields[] = {
+    OBF2_FLOATS(SlotSun, sun), OBF2_FLOATS(SlotParams, params), OBF2_FLOATS(SlotClipToWorld, rows), OBF2_MAP(SlotLights, texture[0]), OBF2_MAP(SlotMasks, texture[1]),
+    OBF2_FLOATS(SlotMirrorParams, mirror), OBF2_MAP(SlotMirrorCube, mirrorCube), OBF2_FLOATS(SlotSoftParams, soft), OBF2_MAP(SlotSceneDepth, depth), OBF2_FLOATS(SlotCloud, cloud),
+    OBF2_FLOATS(SlotWind, wind), OBF2_FLOATS(SlotWindPush, push), OBF2_FLOATS(SlotWindPushState, pushState), OBF2_FLOATS(SlotSurface, surface), OBF2_FLOATS(SlotParallax, parallax),
+    OBF2_FLOATS(SlotSoftShadow, softShadow), OBF2_FLOATS(SlotRealLight, realLight), OBF2_FLOATS(SlotFogLight, fogLight), OBF2_FLOATS(SlotSwitchState, switches), OBF2_FLOATS(SlotWaterMirror, water),
+    OBF2_MAP(SlotWaterSource, waterSource), OBF2_FLOATS(SlotGroundSky, groundSky), OBF2_FLOATS(SlotBouncePlace, bounce), OBF2_MAP(SlotBounceAtlas, bounceAtlas),
+    OBF2_FLOATS(SlotGroundShadow, groundShadow), OBF2_MAP(SlotGroundShadowMap, groundShadowMap) };
+#undef OBF2_FLOATS
+#undef OBF2_MAP
+static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
+const unsigned char* valueOf(const Values& v, const Field& field) { return reinterpret_cast<const unsigned char*>(&v) + field.offset; }
+
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
@@ -90,6 +111,8 @@ std::vector<Attached> g_attached;       // ShaderManager effects (Effect::bind),
 std::unordered_map<ID3DXEffect*, Attached> g_ra;
 bool g_raWanted = false;                // at least one Ra effect declares one of our names
 Values g_values;                        // written by the draw thread in BeginView
+std::atomic<unsigned> g_serial{ 1 };    // = g_values.serial, to be read without g_mutex
+std::atomic<unsigned> g_raAge{ 1 };     // grows when the Ra effects are released: a new effect can get the address of an old one
 ViewSet g_view[kViews];
 unsigned long long g_tick = 0;
 
@@ -111,44 +134,23 @@ bool findHandles(ID3DXEffect* effect, Attached& a)
     return any;
 }
 
-// The effect refuses more values than its file declares. Then the shader zip is older than the program: it gets the ones that it knows.
-template <UINT Count>
-void setFloats(Attached& a, Slot slot, const float (&values)[Count])
-{
-    if (a.handle[slot]) a.effect->SetFloatArray(a.handle[slot], values, (std::min)(Count, a.floats[slot]));
-}
-
-// Gives the effect the values of this view when it does not hold them yet. The effect sends them with its next BeginPass.
+// Gives the effect the values that changed since it was used last. The effect sends them with its next BeginPass.
 void setValues(Attached& a, const Values& v)
 {
     if (a.serial == v.serial) return;
+    for (const Field& field : kFields)
+    {
+        if (!a.handle[field.slot] || (a.serial != 0 && v.changed[field.slot] <= a.serial)) continue;       // serial 0 = the first use: it gets everything
+        const unsigned char* const value = valueOf(v, field);
+        if (field.count)            // the effect refuses more values than its file declares. Then the shader zip is older than the program: it gets the ones that it knows
+        {
+            a.effect->SetFloatArray(a.handle[field.slot], reinterpret_cast<const float*>(value), (std::min)(field.count, a.floats[field.slot]));
+            continue;
+        }
+        IDirect3DBaseTexture9* const map = *reinterpret_cast<IDirect3DBaseTexture9* const*>(value);
+        if (map || (field.slot != SlotLights && field.slot != SlotMasks)) a.effect->SetTexture(a.handle[field.slot], map);      // also 0: the map of the last level must go
+    }
     a.serial = v.serial;
-    setFloats(a, SlotSun, v.sun);
-    setFloats(a, SlotParams, v.params);
-    setFloats(a, SlotClipToWorld, v.rows);
-    for (int i = 0; i < 2; ++i)
-        if (a.handle[i] && v.texture[i]) a.effect->SetTexture(a.handle[i], v.texture[i]);
-    setFloats(a, SlotMirrorParams, v.mirror);
-    if (a.handle[SlotMirrorCube]) a.effect->SetTexture(a.handle[SlotMirrorCube], v.mirrorCube);        // also 0: the map of the last level must go
-    setFloats(a, SlotSoftParams, v.soft);
-    if (a.handle[SlotSceneDepth]) a.effect->SetTexture(a.handle[SlotSceneDepth], v.depth);
-    setFloats(a, SlotCloud, v.cloud);
-    setFloats(a, SlotWind, v.wind);
-    setFloats(a, SlotWindPush, v.push);
-    setFloats(a, SlotWindPushState, v.pushState);
-    setFloats(a, SlotSurface, v.surface);
-    setFloats(a, SlotParallax, v.parallax);
-    setFloats(a, SlotSoftShadow, v.softShadow);
-    setFloats(a, SlotRealLight, v.realLight);
-    setFloats(a, SlotFogLight, v.fogLight);
-    setFloats(a, SlotSwitchState, v.switches);
-    setFloats(a, SlotWaterMirror, v.water);
-    if (a.handle[SlotWaterSource]) a.effect->SetTexture(a.handle[SlotWaterSource], v.waterSource);     // also 0
-    setFloats(a, SlotGroundSky, v.groundSky);
-    setFloats(a, SlotBouncePlace, v.bounce);
-    if (a.handle[SlotBounceAtlas]) a.effect->SetTexture(a.handle[SlotBounceAtlas], v.bounceAtlas);     // also 0
-    setFloats(a, SlotGroundShadow, v.groundShadow);
-    if (a.handle[SlotGroundShadowMap]) a.effect->SetTexture(a.handle[SlotGroundShadowMap], v.groundShadowMap);      // also 0
 }
 
 // The rows the shaders use to get a pixel's position back from its clip position (OpenBF2_ManyLightsApply.hlsli). `m` = viewProj, row-major, column vectors.
@@ -232,6 +234,14 @@ void pimpedTexturesDetach(ID3DXEffect* effect)
 void pimpedTexturesApplyRa(ID3DXEffect* effect)
 {
     if (!effect || !pimpedRaOverridesMounted()) return;     // stock shaders (also D3D9 and the 2005 zip): one atomic read
+    // Most calls find an effect that this thread has already seen with these values. They take no lock: several threads can draw at the same time.
+    struct Seen { ID3DXEffect* effect; unsigned serial, age; };
+    static thread_local Seen s_seen[128];
+    Seen& seen = s_seen[(reinterpret_cast<std::uintptr_t>(effect) >> 4) * 2654435761u >> 9 & 127u];
+    // BF2_DX_CTXEFFECT=1 (several threads draw, each with its own copy of the effect): what one copy holds says nothing about the others, so every draw gets every value.
+    static const bool s_copies = std::getenv("BF2_DX_CTXEFFECT") && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
+    const unsigned age = g_raAge.load(std::memory_order_acquire);
+    if (!s_copies && seen.effect == effect && seen.age == age && seen.serial == g_serial.load(std::memory_order_acquire)) return;
     bool firstUse = false;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -243,7 +253,11 @@ void pimpedTexturesApplyRa(ID3DXEffect* effect)
             it = g_ra.emplace(effect, a).first;
             firstUse = true;
         }
+        if (s_copies) it->second.serial = 0;
         setValues(it->second, g_values);                    // compares one number when nothing is new; without our names it only stores that number
+        seen.effect = effect;
+        seen.serial = g_values.serial;
+        seen.age = age;
     }
     if (firstUse) pimpedNoteEffect(effect, "Ra");           // has a lock of its own and may read the tier file: not under g_mutex
 }
@@ -251,6 +265,7 @@ void pimpedTexturesApplyRa(ID3DXEffect* effect)
 void pimpedTexturesForgetRa()
 {
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_raAge.fetch_add(1, std::memory_order_acq_rel);
     g_ra.clear();                                           // the effects are about to be released; a new effect can get the same address
     g_raWanted = false;
 }
@@ -419,17 +434,21 @@ void fillLights(Values& v, unsigned width, unsigned height)
     v.params[3] = ::bf2gfx11::pimped::get().lightFalloff.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
 }
 
-bool sameValues(const Values& a, const Values& b)
+// Makes `now` the values of this view. Under g_mutex. False when nothing is new.
+bool publish(Values& now)
 {
-    return std::memcmp(a.sun, b.sun, sizeof(a.sun)) == 0 && std::memcmp(a.params, b.params, sizeof(a.params)) == 0
-        && std::memcmp(a.rows, b.rows, sizeof(a.rows)) == 0 && a.texture[0] == b.texture[0] && a.texture[1] == b.texture[1]
-        && a.mirror[0] == b.mirror[0] && a.mirrorCube == b.mirrorCube
-        && std::memcmp(a.soft, b.soft, sizeof(a.soft)) == 0 && a.depth == b.depth
-        && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0
-        && std::memcmp(a.wind, b.wind, sizeof(a.wind)) == 0 && std::memcmp(a.push, b.push, sizeof(a.push)) == 0 && std::memcmp(a.pushState, b.pushState, sizeof(a.pushState)) == 0 && std::memcmp(a.surface, b.surface, sizeof(a.surface)) == 0 && std::memcmp(a.parallax, b.parallax, sizeof(a.parallax)) == 0 && std::memcmp(a.softShadow, b.softShadow, sizeof(a.softShadow)) == 0
-        && std::memcmp(a.switches, b.switches, sizeof(a.switches)) == 0 && std::memcmp(a.realLight, b.realLight, sizeof(a.realLight)) == 0 && std::memcmp(a.fogLight, b.fogLight, sizeof(a.fogLight)) == 0 && std::memcmp(a.water, b.water, sizeof(a.water)) == 0 && a.waterSource == b.waterSource
-        && std::memcmp(a.groundSky, b.groundSky, sizeof(a.groundSky)) == 0 && std::memcmp(a.bounce, b.bounce, sizeof(a.bounce)) == 0 && a.bounceAtlas == b.bounceAtlas
-        && std::memcmp(a.groundShadow, b.groundShadow, sizeof(a.groundShadow)) == 0 && a.groundShadowMap == b.groundShadowMap;
+    bool any = false;
+    now.serial = g_values.serial + 1;
+    for (const Field& field : kFields)
+    {
+        const bool same = std::memcmp(valueOf(now, field), valueOf(g_values, field), field.count ? field.count * sizeof(float) : sizeof(IDirect3DBaseTexture9*)) == 0;
+        now.changed[field.slot] = same ? g_values.changed[field.slot] : now.serial;
+        any = any || !same;
+    }
+    if (!any) return false;
+    g_values = now;
+    g_serial.store(now.serial, std::memory_order_release);
+    return true;
 }
 
 }
@@ -447,13 +466,11 @@ void pimpedTexturesBeginView(unsigned width, unsigned height)
     IDirect3DBaseTexture9* old = 0;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        if (!sameValues(now, g_values))
+        IDirect3DBaseTexture9* const before = g_values.mirrorCube;
+        if (publish(now))
         {
-            now.serial = g_values.serial + 1;
-            if (now.serial == 0) now.serial = 1;            // 0 means "never set"
             if (now.mirrorCube) now.mirrorCube->AddRef();
-            old = g_values.mirrorCube;
-            g_values = now;
+            old = before;
         }
         for (Attached& a : g_attached) setValues(a, g_values);
     }
