@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] "Enhanced" renderer switches (branch ce/feature/dx12-enhanced). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
-// Every new look sits behind one of these. All default to OFF, so the D3D9 look stays 1:1.
+// Every new look sits behind one of these. All default to OFF (except radialFog), so the D3D9 look stays 1:1.
 // Live: console `openbf2.gfx.enhanced.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_ENHANCED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
 // DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
@@ -41,7 +41,7 @@ struct Switches {
     std::atomic<int> cloudShade{0};        // slow shadows of clouds on ground, houses, trees, grass, vehicles, soldiers (tier 2020 and up, not on xpack maps)
     std::atomic<int> sunHaze{0};           // the fog is a little warmer towards the sun and cooler away from it (tier 2020 and up, needs depth as texture)
     std::atomic<int> volumetricFog{0};     // light, shade and beams in the fog; the amount of fog stays (tier 2020 and up, needs depth as texture)
-    std::atomic<int> radialFog{0};         // fog by the real distance to the camera, so nobody sees farther at the sides of the picture (only with the zips of 2026)
+    std::atomic<int> radialFog{1};         // ON by default (owner, 2026-12-23). Fog by the real distance to the camera, so nobody sees farther at the sides of the picture (only with the zips of 2026)
     std::atomic<int> lampFog{0};           // lamps, flashes and explosions light the air round them (only with the zip "2026 realistic", needs manyLights and volumetricFog)
     std::atomic<int> wind{0};              // gusts that move over grass and trees; trunks bend with the leaves (tier 2015 and up)
     std::atomic<float> windTime{-1.0f};    // ... shared time in seconds, 0..512, written by the game from the world tick; below 0 = never written
@@ -128,7 +128,7 @@ inline Switches::Switches() {
     cloudShade = envFlag("BF2_GFX_ENHANCED_CLOUDSHADE");
     sunHaze = envFlag("BF2_GFX_ENHANCED_SUNHAZE");
     volumetricFog = envFlag("BF2_GFX_ENHANCED_VOLUMETRICFOG");
-    radialFog = envFlag("BF2_GFX_ENHANCED_RADIALFOG");
+    radialFog = envInt("BF2_GFX_ENHANCED_RADIALFOG", 1);
     lampFog = envFlag("BF2_GFX_ENHANCED_LAMPFOG");
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");

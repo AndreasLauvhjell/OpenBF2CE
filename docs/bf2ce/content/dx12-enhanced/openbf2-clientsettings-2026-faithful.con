@@ -26,7 +26,7 @@ rem The edge of a moving shadow gets wider with the distance. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softShadows 1
 rem Trees get the moving sun shadow. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shadowOvergrowth 1
-rem Fog by the real distance to the camera, so nobody sees farther at the sides of the picture. 0 or 1. Default 0.
+rem Fog by the real distance to the camera, so nobody sees farther at the sides of the picture. 0 or 1. Default 1.
 openbf2.gfx.enhanced.radialFog 1
 rem Slow cloud shadows over the land. 0 or 1. Default 0.
 openbf2.gfx.enhanced.cloudShade 1
