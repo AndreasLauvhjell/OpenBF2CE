@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] See ShaderSet.h.
+#ifdef BF2_IMAGE_RENDDX9
 #include "ShaderSet.h"
 #include "RendDX9Base.h"
 #include "../../RendDX9Abi/EngineFile.h"
@@ -349,3 +350,5 @@ unsigned long long contentHash()
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice
+
+#endif // BF2_IMAGE_RENDDX9

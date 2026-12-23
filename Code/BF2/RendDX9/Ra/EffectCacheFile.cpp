@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] See EffectCacheFile.h.
+#ifdef BF2_IMAGE_RENDDX9
 #include "EffectCacheFile.h"
 #include "../ShaderSet.h"
 #include "../../../RendDX9Abi/EngineFile.h"
@@ -115,3 +116,5 @@ std::string effectCacheName(const std::string& stem)
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice
+
+#endif // BF2_IMAGE_RENDDX9
