@@ -338,7 +338,7 @@
                 if (fm) {
                     image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
                     std::memcpy(image, ps.base.data(), ps.base.size());
-                    frameBlock = bf2d9::FrameBlock{ image, static_cast<std::uint32_t>(ps.base.size()), fm->frameEpoch() };
+                    frameBlock = fm->frameMake(image, static_cast<std::uint32_t>(ps.base.size()));
                 } else if (cm) {
                     image = cm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
                     std::memcpy(image, ps.base.data(), ps.base.size());
