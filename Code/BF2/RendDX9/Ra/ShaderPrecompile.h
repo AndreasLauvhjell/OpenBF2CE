@@ -1,0 +1,74 @@
+// [CHOSEN, not recovered] Shader compile ahead of the level-load warm-up (DX11/DX12 layer, Windows renderer only).
+//
+// EffectManager::warmShaderCache builds about 1330 effects one after the other. With a new shader text nearly all of that
+// time is D3DCompile on one core. Here the same effects are built first, on several threads of the lowest priority, which
+// write the shaders to the shader store (<game>\dx11-shader-cache or dx12-shader-cache). The effect files (.cfx) are
+// written on the calling thread, so the loop of the warm-up finds an effect finished and goes on.
+//
+// BF2_SHADER_THREADS=N sets the number of threads, 0 to 6. 0 = the warm-up works alone, as before. Without the variable it
+// is a quarter of the logical processors (LinkAhead.h, shaderThreads).
+//
+// Division of work:
+// - The calling thread reads the effect files and runs the preprocessor, because the include handler, the file manager and
+//   the MetaFx objects of the engine belong to it. It also writes the .cfx files.
+// - The threads get a finished text and only do bf2fx::build with a backend of their own: parse, D3DCompile, write. Two
+//   threads never compile the same shader (compileSm5). They also link the pixel shaders the way earlier games drew them.
+// - The text is made as Platform/Gfx11/d9/D9EffectCompile.inc makes it, and the store is addressed by a hash of the text. If
+//   the two ever differ, the entries made here are not found and the loop compiles as before: slower, never wrong.
+// - A text that does not build is dropped without a word. The loop meets the same fault and reports it.
+//
+// Nothing runs on after finish(): a level change, a device reset or the end of the game never meets a thread of this file.
+#ifndef BF2_RENDDX9_RA_SHADERPRECOMPILE_H
+#define BF2_RENDDX9_RA_SHADERPRECOMPILE_H
+
+#include "../../../RendDX9Abi/D3dx9Sdk.h"
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+
+class ShaderPrecompile
+{
+public:
+    /// Writes one compiled effect to its .cfx file. Called on the thread that calls add() and finish().
+    typedef std::function<void(const std::string& path, const std::string& effect)> Writer;
+
+    /// 0 also when the layer does not render or has no shader store.
+    static unsigned int threadCount();
+
+    /// Starts the threads. `include` is the include handler of the engine; it is only called inside add().
+    ShaderPrecompile(unsigned int threads, ID3DXInclude* include, const Writer& writer);
+    /// Waits until every text is built.
+    ~ShaderPrecompile();
+
+    /// Preprocesses one effect on the calling thread and hands the text to the threads. `path` is its .cfx file, empty for none.
+    void add(const char* source, std::size_t size, const D3DXMACRO* macros, const std::string& path);
+    /// Waits until every text is built and written, and ends the threads. The window keeps answering.
+    void finish();
+
+    unsigned int built() const;    // texts whose shaders are all in the store
+    unsigned int dropped() const;  // texts that did not preprocess or build; the warm-up loop reports them
+    unsigned int linked() const;   // pixel shaders linked for a known draw state
+
+    /// Effects that an earlier game compiled during play because the warm-up did not know them (effects.txt in the shader
+    /// store, one name per line). remember() adds one.
+    static std::vector<std::string> remembered();
+    static void remember(const std::string& name);
+
+private:
+    ShaderPrecompile(const ShaderPrecompile&);
+    ShaderPrecompile& operator=(const ShaderPrecompile&);
+
+    struct Pool;
+    Pool* m_pool;
+};
+
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif

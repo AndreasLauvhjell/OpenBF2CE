@@ -711,6 +711,12 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   and releases the effect again; with a full cache it only compares timestamps. The loading screen
   waits for it. Progress and totals are logged as `[WARMUP]`; a permutation compiled later in play is
   logged once as `[WARMUP-MISS]`. `BF2_SHADER_WARMUP=0` turns it off. Windows renderer only.
+  On the DX11/DX12 layer the same effects are first built on several threads (`BF2_SHADER_THREADS`, default a
+  quarter of the logical processors, 1 to 6; 0 = off), and the loop then finds them finished
+  (`RendDX9/Ra/ShaderPrecompile.h`, `Gfx11/d9/LinkAhead.h`). Two effects that need the same shader compile it once
+  (`Gfx11/fx/ShaderKey.h`): `BF2_SHADER_SHARE=0` turns that off, `2` compiles all and compares
+  (`[shader share] DIFFERENCE` must never appear). When you empty the shader store, keep its two text files
+  `links.txt` and `effects.txt`: they make the next first start complete.
 - **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
   `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
 

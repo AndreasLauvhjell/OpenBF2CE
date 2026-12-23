@@ -6,6 +6,7 @@
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
+#include "LinkAhead.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -171,10 +172,7 @@ VertexShader* Device::createVertex(const bf2fx::Bytes& code)
         v->Release();
         return nullptr;
     }
-    for (const bf2gfx11::Varying& o : v->outputs) {
-        v->layout += o.semantic + std::to_string(o.index) + ":" + std::to_string(o.components) + ":" +
-                     std::to_string(o.reg) + "." + std::to_string(o.firstComponent) + (o.alone ? "a;" : ";");
-    }
+    v->layout = bf2gfx11::layoutText(v->outputs);
     if (const ComPtr<ID3D11ShaderReflection> r = reflectShader(code)) {
         D3D11_SHADER_DESC desc = {};
         r->GetDesc(&desc);
@@ -575,10 +573,12 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     PixelShader::Linked& out = pixel.linked[key];
     bf2fx::Bytes code;
     std::string error;
-    if (!bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
+    if (!bf2gfx11::takeLinked(pixel.source, vertex.layout, post, code) &&
+        !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
         log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
         return nullptr;
     }
+    bf2gfx11::noteLink(*pixel.source, post);
     out.shader = gpuRef_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
     describePixel(code, out);
     {   // [TEMP] BF2_DX_ROWMASK=1: which cb0 rows each linked pixel shader reads (input of the draw merge key); one line per link, RETIRE-WHEN the merge code uses it
@@ -795,10 +795,10 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     static const bool traceStates = std::getenv("BF2_DX_TRACE") != nullptr; // the [TEMP dx alpha] logs cost a set lookup and a string per draw
     if (traceStates) {   // [TEMP dx alpha] one line per distinct alpha/blend/depth state combination, RETIRE-WHEN RW-undergrowth-dx11
         static std::set<unsigned long long> seen;
-        const unsigned long long key = (rs[D3DRS_ALPHATESTENABLE] ? 1ull : 0) | (unsigned long long(rs[D3DRS_ALPHAFUNC] & 15) << 1) |
-                                       (unsigned long long(rs[D3DRS_ALPHAREF] & 255) << 5) | (rs[D3DRS_ALPHABLENDENABLE] ? 1ull << 13 : 0) |
+        const unsigned long long key = (rs[D3DRS_ALPHATESTENABLE] ? 1ull : 0) | (uint64_t(rs[D3DRS_ALPHAFUNC] & 15) << 1) |
+                                       (uint64_t(rs[D3DRS_ALPHAREF] & 255) << 5) | (rs[D3DRS_ALPHABLENDENABLE] ? 1ull << 13 : 0) |
                                        (rs[D3DRS_ZENABLE] ? 1ull << 14 : 0) | (rs[D3DRS_ZWRITEENABLE] ? 1ull << 15 : 0) |
-                                       (unsigned long long(rs[D3DRS_CULLMODE] & 3) << 16);
+                                       (uint64_t(rs[D3DRS_CULLMODE] & 3) << 16);
         if (seen.insert(key).second)
             std::fprintf(stderr, "[TEMP dx alpha] atest %lu func %lu ref %lu | blend %lu src %lu dst %lu | z %lu zw %lu | cull %lu\n",
                          rs[D3DRS_ALPHATESTENABLE], rs[D3DRS_ALPHAFUNC], rs[D3DRS_ALPHAREF], rs[D3DRS_ALPHABLENDENABLE],

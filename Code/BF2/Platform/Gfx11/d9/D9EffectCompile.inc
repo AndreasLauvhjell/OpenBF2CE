@@ -3,7 +3,32 @@
 // build with the SM5 backend, and register every shader so the layer's device can create it.
 
 // What CompileEffect returns: this marker and the preprocessed effect text. D3DXCreateEffect compiles it again.
-const char kEnvelope[8] = { 'B', 'F', '2', 'F', 'X', '1', '1', '\0' };
+const char (&kEnvelope)[8] = bf2gfx11::kEffectEnvelope;
+
+// The effect CompileEffect built last. The engine creates it from the same text right away, so it need not be built twice.
+struct LastBuild {
+    std::mutex mutex;
+    std::string text;
+    bf2fx::Description description;
+};
+LastBuild& lastBuild() { static LastBuild& last = *new LastBuild; return last; }
+bool takeLastBuild(const std::string& text, bf2fx::Description& description)
+{
+    LastBuild& last = lastBuild();
+    std::lock_guard<std::mutex> lock(last.mutex);
+    if (last.text.empty() || last.text != text) return false;
+    description = std::move(last.description);
+    last.description = bf2fx::Description();
+    last.text.clear();
+    return true;
+}
+void keepLastBuild(const std::string& text, const bf2fx::Description& description)
+{
+    LastBuild& last = lastBuild();
+    std::lock_guard<std::mutex> lock(last.mutex);
+    last.text = text;
+    last.description = description;
+}
 
 struct IncludeForPreprocess final : ID3DInclude {
     ID3DXInclude* include;
@@ -75,6 +100,10 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
     bool ok = true;
     if (size >= sizeof kEnvelope && !std::memcmp(bytes, kEnvelope, sizeof kEnvelope)) {
         text.assign(bytes + sizeof kEnvelope, size - sizeof kEnvelope);
+        if (!compiler && takeLastBuild(text, entry.description)) {   // its shaders are registered already
+            entry.fx2.assign(bytes, bytes + size);
+            return D3D_OK;
+        }
     } else if (size >= 4 && static_cast<unsigned char>(bytes[2]) == 0xFF && static_cast<unsigned char>(bytes[3]) == 0xFE) {
         // a Direct3D 9 compiled effect (fx_2_0), for example from a cache the D3D9 renderer wrote
         ok = false;
@@ -108,6 +137,7 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
                                                                  : nullptr);
             entry.fx2.assign(kEnvelope, kEnvelope + sizeof kEnvelope);
             entry.fx2.insert(entry.fx2.end(), text.begin(), text.end());
+            if (compiler) keepLastBuild(text, entry.description);
         } else {
             log = error + parseContext(text, error);
         }

@@ -36,6 +36,10 @@
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
 #include "../../Geom/WaterShader.h"   // [CHOSEN, not recovered] openbf2.water.shader include redirect
 #include "ProfileTable.h"
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+#include "ShaderPrecompile.h"   // [CHOSEN, not recovered] BF2_SHADER_THREADS
+#include "../../Platform/Gfx11/d9/LinkAhead.h"
+#endif
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
 #include "../../IO/File/FileChangeManager.h"
@@ -267,6 +271,10 @@ public:
     // [CHOSEN, not recovered] Level-load warm-up: builds every generated permutation whose .cfx is
     // missing or older than its source, so the cache is full before play. Windows renderer only.
     void warmShaderCache();
+    // [CHOSEN, not recovered] BF2_SHADER_THREADS: builds the effects of the warm-up on threads first (ShaderPrecompile.h).
+    void precompileShaders(const std::vector<std::string>& keys);
+    // The effects of the warm-up, each once, in the order they are built.
+    void warmupEffects(std::vector<std::string>& keys) const;
 
     // The DeviceLostResetListener subobject at +0x04, and its owner back from it.
     void* deviceLostListener() { return &m_vptr2; }
@@ -1462,6 +1470,16 @@ void effectManagerRemoveMemoryFile(const std::string& name)
 // PE 0x101534A0), so it has external linkage and SwiffRender.cpp refers to this one definition.
 unsigned char g_anyEffectCompiled = 0;
 
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+// [CHOSEN, not recovered] Set only inside precompileShaders: compileEffect then hands its text over and builds nothing.
+ShaderPrecompile* g_precompile = 0;
+struct Precompiling
+{
+    explicit Precompiling(ShaderPrecompile& target) { g_precompile = &target; }
+    ~Precompiling() { g_precompile = 0; }      // also when a text cannot be allocated
+};
+#endif
+
 namespace {
 
 
@@ -2032,6 +2050,9 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         if (missState.missLogged.insert(name).second)
             ::renddx9abi::logf("[SHADERFAIL] [WARMUP-MISS] %s compiled during play, not in the "
                                "level-load warm-up (miss %u)", name.c_str(), missState.warmupMisses);
+#if defined(BF2_GFX_DX11)
+        ShaderPrecompile::remember(name);      // the next warm-up builds it too
+#endif
     }
 #endif
     unsigned char* source = 0;
@@ -2208,6 +2229,20 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 defines[5].Name = kPsVersion[psIndex][0];
                 defines[5].Definition = kPsVersion[psIndex][1];
                 defines[6].Name = 0;                     defines[6].Definition = 0;
+
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+                if (g_precompile)
+                {
+                    // [CHOSEN, not recovered] ShaderPrecompile.h: only the text of the first profile is wanted. The DX11/DX12
+                    // layer builds that one; an effect that needs a later profile is left to the warm-up loop.
+                    g_precompile->add(reinterpret_cast<const char*>(source), sourceLen, defines,
+                                      logProfiles ? std::string() : cachePath);
+                    ::renddx9abi::engineFree(source);
+                    loadStat->m_unknown08 = false;
+                    *effectOut = 0;
+                    return 0;
+                }
+#endif
 
                 raRelease(errors);
 
@@ -2395,6 +2430,88 @@ void* EffectManager::getEffect(const std::string& name)
 }
 
 
+// [CHOSEN, not recovered] The names of the warm-up: first the effects an earlier game had to compile during play, then every
+// generated permutation.
+void EffectManager::warmupEffects(std::vector<std::string>& keys) const
+{
+    std::set<std::string> seen;
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    const std::vector<std::string> remembered = ShaderPrecompile::remembered();
+    for (std::size_t i = 0; i < remembered.size(); ++i)
+        if (seen.insert(remembered[i]).second)
+            keys.push_back(remembered[i]);
+#endif
+    for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
+         node != m_metaFxCache.end(); ++node)
+    {
+        MetaFx* const fx = node->second;
+        if (!fx)
+            continue;
+
+        const MetaFxStringArray& names = fx->getGeneratedNames();
+        for (std::size_t i = 0; i < names.size(); ++i)
+        {
+            // The generated file's name, built as MetaFx::dropGeneratedFiles builds it.
+            std::string key(fx->getName());
+            key += cleanPermutationName(names[i]);
+            key += ".fx";
+            pathToLower(key);
+            if (seen.insert(key).second)
+                keys.push_back(key);
+        }
+    }
+}
+
+// [CHOSEN, not recovered] BF2_SHADER_THREADS=N: the slow part of the warm-up below, on N threads (ShaderPrecompile.h). Every
+// effect that the loop would compile is read and preprocessed here, on the calling thread. The threads fill the shader store,
+// and the .cfx file of a finished effect is written as compileEffect writes it. Without threads, on D3D9 or with a full cache
+// nothing happens.
+void EffectManager::precompileShaders(const std::vector<std::string>& keys)
+{
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    const unsigned int threads = ShaderPrecompile::threadCount();
+    if (threads == 0)
+        return;
+
+    const d3dxcompile::FailState& state = d3dxcompile::failState();
+    const unsigned long startTick = ::GetTickCount();
+    const ::bf2gfx11::CompileCounts before = ::bf2gfx11::compileCounts();
+
+    m_sub->text.clear();   // the expanded copy is empty between two compiles, so the include handler has nothing to splice
+    ShaderPrecompile precompile(threads, reinterpret_cast<LPD3DXINCLUDE>(m_sub),
+        [this](const std::string& path, const std::string& effect)
+        {
+            ID3DXBuffer* blob = 0;
+            if (D3DXCreateBuffer(static_cast<DWORD>(effect.size()), &blob) != 0 || !blob)
+                return;                        // the loop writes the file
+            ::memcpy(blob->GetBufferPointer(), effect.data(), effect.size());
+            writeEffectCache(blob, path);
+            blob->Release();
+        });
+    {
+        const Precompiling scope(precompile);
+        for (std::size_t i = 0; i < keys.size(); ++i)
+        {
+            if (m_effectCache.find(keys[i]) != m_effectCache.end() || state.dead.count(keys[i]) != 0)
+                continue;
+            void* effect = 0;
+            compileEffect(keys[i], 0, &effect);   // answers at once for a cached one, else calls g_precompile->add
+        }
+    }
+    loadStat->m_unknown08 = false;
+    const unsigned long readTick = ::GetTickCount();
+    precompile.finish();
+    const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
+    ::renddx9abi::logf("[WARMUP] %u shader thread(s): %u effect(s) built ahead, %u left to the loop, %u pixel shaders linked, "
+                       "%u shaders compiled, %u taken from the store, %u difference(s), %lu ms (texts ready after %lu ms)",
+                       threads, precompile.built(), precompile.dropped(), precompile.linked(),
+                       after.compiled - before.compiled, after.stored - before.stored,
+                       after.differences - before.differences, ::GetTickCount() - startTick, readTick - startTick);
+#else
+    (void)keys;
+#endif
+}
+
 // [CHOSEN, not recovered] Level-load warm-up of the shader cache (Windows renderer only).
 // Retail compiled a permutation when the first object needing it was created, which with an empty
 // cache is during the level load but spread over geometry creation and later during play. The
@@ -2421,64 +2538,60 @@ void EffectManager::warmShaderCache()
     unsigned int cached = 0;
     unsigned int failed = 0;
     unsigned int skipped = 0;
-    std::set<std::string> seen;
+    std::vector<std::string> keys;
+    warmupEffects(keys);
 
     ::renddx9abi::logf("[WARMUP] shader cache warm-up starts (%u MetaFx families)",
                        static_cast<unsigned int>(m_metaFxCache.size()));
 
-    for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
-         node != m_metaFxCache.end(); ++node)
+#if defined(BF2_GFX_DX11)
+    ::bf2gfx11::linkAheadReset();
+    ::bf2gfx11::linkAheadPause(true);          // the effects made here are released again, not drawn
+    precompileShaders(keys);
+#endif
+
+    for (std::size_t i = 0; i < keys.size(); ++i)
     {
-        MetaFx* const fx = node->second;
-        if (!fx)
-            continue;
+        const std::string& key = keys[i];
+        ++total;
 
-        const MetaFxStringArray& names = fx->getGeneratedNames();
-        for (std::size_t i = 0; i < names.size(); ++i)
+        if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(key) != 0)
         {
-            // The generated file's name, built as MetaFx::dropGeneratedFiles builds it.
-            std::string key(fx->getName());
-            key += cleanPermutationName(names[i]);
-            key += ".fx";
-            pathToLower(key);
-            if (!seen.insert(key).second)
-                continue;
-            ++total;
-
-            if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(key) != 0)
-            {
-                ++skipped;
-                continue;
-            }
-
-            void* effect = 0;
-            const unsigned int deadBefore = state.deadCount;
-            compileEffect(key, 0, &effect);
-            if (effect)
-            {
-                static_cast<ID3DXEffect*>(effect)->Release();   // keep the .cfx, not the effect
-                ++built;
-            }
-            else if (state.deadCount != deadBefore)
-                ++failed;
-            else
-                ++cached;
-
-            // Keeps the window answering while a long compile runs (marks the thread as alive; no
-            // message is removed or dispatched).
-            const unsigned long now = ::GetTickCount();
-            if (now - lastPump >= 500u)
-            {
-                MSG message;
-                ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
-                lastPump = now;
-            }
-            if (built != 0 && (built % 100u) == 0)
-                ::renddx9abi::logf("[WARMUP] %u built, %u cached, %u dead of %u so far (%lu ms)",
-                                   built, cached, failed, total, now - startTick);
+            ++skipped;
+            continue;
         }
+
+        void* effect = 0;
+        const unsigned int deadBefore = state.deadCount;
+        compileEffect(key, 0, &effect);
+        if (effect)
+        {
+            static_cast<ID3DXEffect*>(effect)->Release();   // keep the .cfx, not the effect
+            ++built;
+        }
+        else if (state.deadCount != deadBefore)
+            ++failed;
+        else
+            ++cached;
+
+        // Keeps the window answering while a long compile runs (marks the thread as alive; no
+        // message is removed or dispatched).
+        const unsigned long now = ::GetTickCount();
+        if (now - lastPump >= 500u)
+        {
+            MSG message;
+            ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
+            lastPump = now;
+        }
+        if (built != 0 && (built % 100u) == 0)
+            ::renddx9abi::logf("[WARMUP] %u built, %u cached, %u dead of %u so far (%lu ms)",
+                               built, cached, failed, total, now - startTick);
     }
 
+#if defined(BF2_GFX_DX11)
+    ::bf2gfx11::linkAheadPause(false);
+#endif
+    loadStat->m_unknown08 = false;             // a remembered effect whose file is gone returns early and leaves it set
     state.warmupProbe = false;
     state.warmupDone = true;
     ::renddx9abi::logf("[WARMUP] done: %u permutation(s): %u compiled, %u already cached, %u dead, "

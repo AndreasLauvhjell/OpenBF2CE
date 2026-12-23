@@ -6,6 +6,7 @@
 #include "D9.h"
 #include "../Switch.h"
 #include "../../Gfx/Effect/FxBuild.h"
+#include "LinkAhead.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1139,6 +1140,7 @@ bool Device::sealForContext()
 Device::~Device()
 {
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
+    if (!owner_) bf2gfx11::linkAheadStop();
     if (submitThread_.joinable()) {
         syncGpu();
         { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }
@@ -1889,7 +1891,7 @@ HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
         {   // [TEMP] BF2_DX_TARGETLOG=1: each distinct render target (format, size) the first time it is set
             static const bool targetLog = std::getenv("BF2_DX_TARGETLOG") != nullptr;
             static std::set<unsigned long long> seen;
-            const unsigned long long key = (unsigned long long(targets_[0].image->d3dFormat) << 48) ^ (unsigned long long(l.width) << 24) ^ l.height;
+            const unsigned long long key = (uint64_t(targets_[0].image->d3dFormat) << 48) ^ (uint64_t(l.width) << 24) ^ l.height;
             if (targetLog && seen.insert(key).second)
                 log("target set: D3DFORMAT %u %ux%u depth=%u", unsigned(targets_[0].image->d3dFormat), unsigned(l.width), unsigned(l.height),
                     unsigned(depth_.image ? depth_.image->d3dFormat : 0));
