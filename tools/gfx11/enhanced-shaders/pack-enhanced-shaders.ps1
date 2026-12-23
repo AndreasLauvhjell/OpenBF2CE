@@ -39,6 +39,13 @@ foreach ($f in $files | Where-Object { $_.Name -like 'obf2_*.fx' }) {
   $marker = "int OBF2_Active_" + $f.BaseName.Substring(5) + " = OBF2_TIER;"
   if (-not (Select-String -Path $f.FullName -SimpleMatch -Pattern $marker -Quiet)) { throw "$($f.Name) has no marker '$marker': run add-active-markers.py" }
 }
+# Every file that the renderer looks for must be here. Without this test the zip is packed and the game takes the original file (the log says "missing, stock file used").
+$table = Join-Path $PSScriptRoot "..\..\..\Code\BF2\Geom\EnhancedShaderRedirect.cpp"      # not there when tune.py packs from a copy
+if (Test-Path $table) {
+  foreach ($name in [regex]::Matches((Get-Content -Raw $table), '"([a-z0-9_]+\.fx)"') | ForEach-Object { "obf2_bf2_" + $_.Groups[1].Value } | Sort-Object -Unique) {
+    if ($files.Name -notcontains $name) { throw "$name is missing. The fog files are made from the game: add-radial-fog.py --stock <Shaders_client of bf2>, then add-active-markers.py" }
+  }
+}
 foreach ($t in $tiers) {
   $zip = Join-Path $mod ("openbf2_shaders_{0}_client.zip" -f $t.Name)
   $stage = Join-Path $env:TEMP ("obf2tier_{0}" -f $t.Name)
