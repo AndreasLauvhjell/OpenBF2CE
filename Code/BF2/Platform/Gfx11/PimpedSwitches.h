@@ -3,7 +3,7 @@
 // Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
 // DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
-// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS, WATERMIRROR). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+// SHOCKWAVE, MIRROR, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS, WATERMIRROR, REALLIGHT, BOUNCELIGHT, EXPOSURE, FLOATSCENE). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
 #pragma once
 #include <atomic>
 #include <cstdlib>
@@ -56,6 +56,11 @@ struct Switches {
     std::atomic<int> realLight{0};         // sun and sky light of the real weather of each map (only with the zip "2026 realistic", not on xpack maps)
     std::atomic<float> realLightStrength{1.0f};    // ... 0..1, part of the way from the light of the original game
     std::atomic<float> realLightContrast{1.5f};    // ... from light to picture. 1.0 = the plain eye, 1.8 = slide film; higher = darker shade
+    std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
+    std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
+    std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
+    std::atomic<float> exposureStrength{1.0f};     // ... 0..1
+    std::atomic<int> floatScene{0};        // the scene is drawn into a float target, so light above white is not lost before `exposure`. Read when the render path starts: set it at startup
 };
 
 inline int envFlag(const char* name) {
@@ -116,6 +121,11 @@ inline Switches::Switches() {
     realLight = envFlag("BF2_GFX_PIMPED_REALLIGHT");
     realLightStrength = envFloat("BF2_GFX_PIMPED_REALLIGHTSTRENGTH", 1.0f);
     realLightContrast = envFloat("BF2_GFX_PIMPED_REALLIGHTCONTRAST", 1.5f);
+    bounceLight = envFlag("BF2_GFX_PIMPED_BOUNCELIGHT");
+    bounceLightStrength = envFloat("BF2_GFX_PIMPED_BOUNCELIGHTSTRENGTH", 1.0f);
+    exposure = envFlag("BF2_GFX_PIMPED_EXPOSURE");
+    exposureStrength = envFloat("BF2_GFX_PIMPED_EXPOSURESTRENGTH", 1.0f);
+    floatScene = envFlag("BF2_GFX_PIMPED_FLOATSCENE");
 }
 
 inline Switches& get() {

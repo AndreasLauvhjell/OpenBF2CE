@@ -48,6 +48,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
 float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/PimpedTextures.cpp)
 #endif
 #endif
@@ -456,7 +457,9 @@ vec3 obf2RealLight(vec3 stock, scalar sun, scalar blue, float4 clip)
 {
 	vec3 sunColour = CEXP(Lights[0].color);
 	vec3 skyColour = CEXP(StaticSkyColor);
-	return OBF2_RealWall(stock, sun, blue, OBF2_FlatNormal(clip), sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour);
+	float3 flat = OBF2_FlatNormal(clip);
+	OBF2_UseBounceMap(clip, flat);
+	return OBF2_RealWall(stock, sun, blue, flat, sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour);
 }
 #endif
 
@@ -498,6 +501,8 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 	vec3 bumpedSky = lightmap.b * dot(compNormals, skyNormal) * CEXP(StaticSkyColor);
 	diffuse = bumpedSky + diffuse*lightmap.g;
 #if OBF2_REALISM && OBF2_SM5
+	// The ribs of corrugated iron and the joints of bricks show in the shade too: the original game gives the light of the sky a direction on the bumps, and so do we, a little softer.
+	obf2Relief = lerp(1.0, clamp(dot(compNormals, skyNormal) / skyNormal.z, 0.2, 1.8), OBF2_REAL_RELIEF);
 	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)), lightmap.b, indata.OBF2Clip);
 #endif
 

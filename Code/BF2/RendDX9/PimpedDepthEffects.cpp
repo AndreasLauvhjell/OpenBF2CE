@@ -15,6 +15,7 @@
 #include "../Platform/Gfx11/PimpedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendMisc/IRenderView.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -38,6 +39,7 @@ EngineTexture*     g_texture = 0;              // the readable depth buffer (INT
 IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while g_texture is in use
 EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
+EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
 EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 
@@ -168,6 +170,19 @@ void releaseFogTargets()
         textureReleaseRef(target);
 }
 
+void releaseBounceTargets()
+{
+    for (EngineTexture*& target : g_bounce)
+        if (target)
+            textureReleaseRef(target);
+}
+
+// "2026 realistic" with the real light of sun and sky: the shader needs their values.
+bool bounceWanted(float light[12])
+{
+    return g_texture && switchedOn(::bf2gfx11::pimped::get().bounceLight) && geom::pimpedTierRealism() != 0 && geom::pimpedRealSurfaces(light);
+}
+
 // The scene copy falls back to a quarter-size target when its texture cannot be made. That is good enough for a haze, but here it would blur the picture.
 bool isFullSize(const EngineTexture* scene, const ViewValues& view)
 {
@@ -212,15 +227,18 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror);
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight);
         if (!switchedOn(on.waterMirror))
             textureReleaseRef(g_water);
+        if (!switchedOn(on.bounceLight))
+            releaseBounceTargets();
     }
     if (!want)
     {
         handBack(true);
         textureReleaseRef(g_occlusion);
         releaseFogTargets();
+        releaseBounceTargets();
         textureReleaseRef(g_water);
         g_failedWidth = g_failedHeight = 0;
         return;
@@ -233,7 +251,7 @@ void pimpedSceneDepthBeginFrame()
     {
         static bool told = false;
         if (!told)
-            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog and the water mirror are not drawn");
+            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light and the water mirror are not drawn");
         told = true;
         handBack(true);
         return;
@@ -266,6 +284,7 @@ void pimpedSceneDepthRelease()
     handBack(false);
     textureReleaseRef(g_occlusion);
     releaseFogTargets();
+    releaseBounceTargets();
     textureReleaseRef(g_water);
     g_failedWidth = g_failedHeight = 0;
 }
@@ -276,7 +295,11 @@ bool pimpedSceneDepthReady()
 }
 
 bool pimpedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::pimped::get().volumetricFog) && geom::pimpedTierRealism() != 0; }
-bool pimpedContactOwnsCorners() { return g_texture && switchedOn(::bf2gfx11::pimped::get().ssao) && geom::pimpedTierRealism() != 0; }
+bool pimpedContactOwnsCorners()
+{
+    float light[12];
+    return g_texture && geom::pimpedTierRealism() != 0 && (switchedOn(::bf2gfx11::pimped::get().ssao) || bounceWanted(light));
+}
 
 IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4])
 {
@@ -353,6 +376,70 @@ void pimpedDrawContactShadow()
     }
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+}
+
+bool pimpedDrawBounceLight()
+{
+    static OptionalEffect file;
+    static unsigned int failedWidth = 0;
+    float real[12];
+    if (!g_raShaderConstants || !bounceWanted(real))
+        return false;
+    Effect* const effect = file.get("shaders/openbf2_bounce.fx", "shaders/openbf2_bounce");
+    ViewValues view;
+    FogValues fog;
+    if (!effect || !readView(view) || !readFog(view, fog))
+        return false;
+    const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
+    if (g_bounce[0] && (g_bounce[0]->width != width || g_bounce[0]->height != height))
+        releaseBounceTargets();
+    if (!g_bounce[0])
+    {
+        if (failedWidth == width)
+            return false;
+        g_bounce[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        g_bounce[1] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        g_bounce[2] = createTarget(view.width, view.height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        const bool made = g_bounce[0] && g_bounce[1] && g_bounce[2];
+        failedWidth = made ? 0u : width;
+        ::renddx9abi::logf("[pimped depth] bounce light targets %ux%u %s", width, height, made ? "created" : "FAILED, the contact shadow is drawn instead");
+        if (!made)
+        {
+            releaseBounceTargets();
+            return false;
+        }
+    }
+    const float size[4] = { view.params[0], view.params[1], 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
+    const float sky[4] = { real[4], real[5], real[6], real[3] * (std::min)((std::max)(::bf2gfx11::pimped::get().bounceLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f) };
+
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    if (!isFullSize(scene, view))
+        return false;
+    stateManagerSetDepthStencilSurface(0);                                    // the copy may have selected the depth buffer again
+    IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);         // the bracket holds a reference
+    setFog(effect, fog);
+    setValue(effect, "FOGVSIZE", size);
+    setValue(effect, "BOUNCESKY", sky);
+    float map[16];
+    const float known[4] = { geom::pimpedBounceMap(map) ? 1.0f : 0.0f, real[9], 0.0f, 0.0f };     // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast)
+    setValue(effect, "BOUNCEKNOWN", known);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[0]);
+    drawPass(effect, "OpenBF2BouncePrepare");
+    setValue(effect, "TEXLAYER2", g_bounce[0]);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[1]);
+    drawPass(effect, "OpenBF2BounceLight");
+    setValue(effect, "TEXLAYER3", g_bounce[1]);
+    geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
+    drawPass(effect, "OpenBF2BounceSun");
+    setValue(effect, "TEXLAYER4", g_bounce[2]);
+    stateManagerSetRenderTarget(0, target);
+    drawPass(effect, "OpenBF2BounceApply");
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+    return true;
 }
 
 void pimpedDrawSunHaze()
@@ -432,6 +519,11 @@ void pimpedDrawVolumetricFog()
     setValue(effect, "FOGVREST20", light + 12);
     setValue(effect, "FOGVGROUND", ground);
     setValue(effect, "TEXLAYER4", shade);
+    float map[8];
+    EngineTexture* const sunShade = geom::pimpedSunShade(map);                // ray traced shade of this level, when there is a file
+    setValue(effect, "SUNSHADEPLACE", map);
+    setValue(effect, "SUNSHADESIZE", map + 4);
+    setValue(effect, "TEXLAYER5", sunShade);
     setValue(effect, "TEXLAYER0", g_texture);
     stateManagerSetDepthStencilSurface(0);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[0]);
@@ -448,7 +540,7 @@ void pimpedDrawVolumetricFog()
         setValue(effect, "TEXLAYER3", g_fog[1]);
         drawPass(effect, "OpenBF2FogApply");
     }
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 }
 

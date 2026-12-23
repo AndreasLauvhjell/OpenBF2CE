@@ -12,6 +12,7 @@
 #include "../RendDX9/Texture.h"
 #include "../RendMisc/IRenderer.h"              // isExpansionPack
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginAbi.h"
@@ -41,7 +42,7 @@ float between(float low, float high, float v) { const float t = (std::min)(1.0f,
 struct MapLight
 {
     const char* map;                    // folder of the level, small letters
-    float v[20];                        // sun, sky (rgb) | optical depth on the way to the sun, size of the fog droplets | fog: sun, rest light level, 5 degrees up, 20 degrees up (rgb)
+    float v[21];                        // sun, sky (rgb) | optical depth on the way to the sun, size of the fog droplets | fog: sun, rest light level, 5 degrees up, 20 degrees up (rgb) | dust per metre
 };
 const MapLight kMaps[] = {
 #include "PimpedRealMaps.inl"
@@ -55,7 +56,6 @@ struct Level
     unsigned counter = 0;
     std::string name;
     const MapLight* light = 0;          // 0 = night, or no level
-    float fogScale = 1.0f;
     float lift = 0.37f;
 } g_level;                              // draw thread only
 
@@ -91,24 +91,45 @@ bool level(Vec3& toGround)
             g_level.sky = sun;
             g_level.name = name;
             const MapLight* light = find(name);
-            g_level.fogScale = 1.0f;
-            if (!light)
-            {
-                light = find(kOther);
-                float range[4], fog[4];
-                dx9rend::raShaderConstantsGetFog(range, fog);
-                g_level.fogScale = std::pow((std::max)(brightness(Vec3{ fog[0], fog[1], fog[2] }), 0.01f) / 0.72f, 1.257f);     // as bright as the fog of the map
-            }
+            if (!light) light = find(kOther);
             // [CHOSEN] What the light maps hold in blue where no sky is seen. Measured on two maps.
             g_level.lift = name == "mashtuur_city" ? 0.395f : name == "dragon_valley" ? 0.345f : 0.37f;
             for (const char* const night : kNight) if (name == night) light = 0;
             g_level.light = light;
-            ::renddx9abi::logf("[pimped light] map %s: %s, fog x %.2f", name.c_str(), !light ? "night, the light stays as it is" : find(name) ? "own values" : "not in the table, a clear day", g_level.fogScale);
+            ::renddx9abi::logf("[pimped light] map %s: %s", name.c_str(), !light ? "night, the light stays as it is" : find(name) ? "own values" : "not in the table, a clear day");
         }
     }
     if (!g_level.light || brightness(g_LightManager->getStaticSunColor()) < 0.02f) return false;       // looked at each time: a level sets its sun after the sun object is there
     toGround = sun->getDirection();
     return true;
+}
+
+// [CHOSEN] White balance, as eyes and cameras have it. The numbers of the study leave open sunny ground with 14 % more red than green. The textures of the game were painted for a sun that is a little
+// green, so ground and concrete got pink. With this gain open ground in the sun is nearly white, only a little yellow, and the shade is bluer. The brightness of open ground stays.
+void whiteBalance(const float* v, float height, float gain[3])
+{
+    const Vec3 open = { v[0] * height + v[3], v[1] * height + v[4], v[2] * height + v[5] };
+    const float warm = (std::min)((std::max)((open.x / open.z - 1.0f) / 0.29f, 0.0f), 1.0f);              // 0 = grey weather, 1 = a clear day
+    const Vec3 want = { 1.0f + 0.02f * warm, 1.0f, 1.0f - 0.07f * warm };
+    const float level = brightness(open) / brightness(want);
+    gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
+}
+
+// obf2FogDroplets of OpenBF2_FogLight.hlsli at right angles to the sun.
+float dropletsSide(float k, float size)
+{
+    const bool small = size < 7.5f;
+    const float gh = (small ? 0.970678f : 0.988177f) * k, gd = (small ? 0.508342f : 0.555671f) * k, alpha = small ? 17.0681f : 21.9955f, w = small ? 0.447829f : 0.481955f;
+    const auto lobe = [](float g) { return (1.0f - g * g) * 0.0795775f * std::pow(1.0f + g * g, -1.5f); };
+    return (1.0f - w) * lobe(gh) + w * lobe(gd) / (1.0f + alpha * (1.0f + 2.0f * gd * gd) / 3.0f);
+}
+
+// obf2FogCurveBack of OpenBF2_FogLight.hlsli: colour in the picture to light.
+float fogLightOf(float v)
+{
+    v = (std::min)((std::max)(v, 0.02f), 0.97f);
+    if (v >= 0.75f) v = 0.75f - 0.25f * std::log(1.0f - (v - 0.75f) / 0.25f);
+    return 0.18f * std::pow(std::pow(v, 2.2f) / 0.18f, 1.0f / 1.75f);
 }
 
 } // namespace
@@ -121,7 +142,9 @@ bool pimpedRealSurfaces(float out[12])
     Vec3 direction;
     if (!level(direction)) return false;
     const float* const v = g_level.light->v;
-    for (int i = 0; i < 3; ++i) { out[i] = v[i]; out[4 + i] = v[3 + i]; }
+    float gain[3];
+    whiteBalance(v, (std::max)(-direction.y, 0.05f), gain);
+    for (int i = 0; i < 3; ++i) { out[i] = v[i] * gain[i]; out[4 + i] = v[3 + i] * gain[i]; }
     out[3] = (std::min)((std::max)(on.realLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
     out[7] = (std::max)(-direction.y, 0.05f);
     out[8] = g_level.lift;
@@ -137,11 +160,25 @@ bool pimpedRealFog(float out[16])
     Vec3 direction;
     if (pimpedTierRealism() == 0 || !level(direction)) return false;
     const float* const v = g_level.light->v;
-    for (int row = 0; row < 4; ++row)
-        for (int i = 0; i < 3; ++i) out[row * 4 + i] = v[8 + row * 3 + i] * g_level.fogScale;
+    // The sky of the level is a painted picture, and its colour at the horizon is the fog colour of the map. So at right angles to the sun complete fog must have exactly this colour, else the sky gets
+    // a dark or a coloured band. The study gives how much brighter the fog is towards the sun, and the colour of that glow.
+    float range[4], fog[4];
+    dx9rend::raShaderConstantsGetFog(range, fog);
+    const Vec3 want = { fogLightOf(fog[0]), fogLightOf(fog[1]), fogLightOf(fog[2]) };
+    const float t = std::exp(-v[6]);
+    const float side = dropletsSide(1.0f, v[7]) * t + (1.0f - t) * std::exp(-0.357f * v[6]) * (0.748f * dropletsSide(0.989f, v[7]) + 1.057f * dropletsSide(0.595f, v[7]));
+    const float scale = brightness(want) / (std::max)(brightness(Vec3{ v[8] * side + v[11], v[9] * side + v[12], v[10] * side + v[13] }), 1e-4f);
+    const float target[3] = { want.x, want.y, want.z };
+    for (int i = 0; i < 3; ++i)
+    {
+        out[i] = v[8 + i] * scale;
+        const float rest = (std::max)(target[i] - out[i] * side, 0.25f * target[i]);
+        out[4 + i] = out[8 + i] = out[12 + i] = rest;           // the same at every height: higher up the painted sky has its own colour already
+    }
     out[3] = v[6];
     out[7] = v[7];
     out[11] = 1.0f;                     // the values are there
+    out[15] = v[20];                    // dust in the air
     return true;
 }
 
@@ -281,6 +318,180 @@ dx9rend::EngineTexture* pimpedGroundShade(float& extent)
     }
     extent = g_shade.extent;
     return g_shade.texture;
+}
+
+namespace {
+
+struct SunShade
+{
+    dx9rend::EngineTexture* texture = 0;
+    std::string name;                   // level that was looked for, also when it has no file
+    float values[8] = {};
+} g_sunShade;                           // draw thread only
+
+struct SunShadeHead                     // the first 64 bytes of the file
+{
+    char magic[8];
+    std::int32_t width, height;
+    float lowX, lowZ, step, least, reach, toSun[3], leaf, unused[3];
+};
+static_assert(sizeof(SunShadeHead) == 64, "file format");
+
+// 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault.
+const char* readSunShade(const std::string& path, const Vec3& toGround, bool& found)
+{
+    ::renddx9abi::EngineStream stream;
+    found = stream.open(path, 2, 0, 0);
+    if (!found) return "no file";
+    SunShadeHead head;
+    const int size = stream.getSize();
+    if (size < static_cast<int>(sizeof(head)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, "SUNSHD01", 8) != 0) return "not a sun shadow map";
+    if (head.width < 64 || head.height < 64 || head.width > 4096 || head.height > 4096) return "bad size";
+    if (static_cast<long long>(size) != 64LL + 4LL * head.width * head.height) return "cut off";
+    for (const float v : { head.lowX, head.lowZ, head.step, head.least, head.reach, head.toSun[0], head.toSun[1], head.toSun[2] }) if (!std::isfinite(v)) return "bad numbers";
+    if (head.step < 0.1f || head.step > 64.0f || head.reach <= 0.0f) return "bad numbers";
+    if (-(head.toSun[0] * toGround.x + head.toSun[1] * toGround.y + head.toSun[2] * toGround.z) < 0.995f) return "made for another sun";      // 6 degrees: the shade would lie beside the things
+    std::vector<unsigned char> texels(static_cast<std::size_t>(size) - sizeof(head));
+    if (stream.read(texels.data(), static_cast<unsigned int>(texels.size())) != texels.size()) return "cut off";
+
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    g_sunShade.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(head.width, head.height, D3DFMT_G16R16, 1, D3DUSAGE_DYNAMIC, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    IDirect3DTexture9* const target = g_sunShade.texture ? static_cast<IDirect3DTexture9*>(g_sunShade.texture->baseTexture) : 0;
+    D3DLOCKED_RECT rect;
+    if (!target || FAILED(target->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return "no texture";
+    const std::size_t row = static_cast<std::size_t>(head.width) * 4;
+    for (int z = 0; z < head.height; ++z)
+        std::memcpy(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(z) * rect.Pitch, &texels[static_cast<std::size_t>(z) * row], row);
+    target->UnlockRect(0);
+    const float values[8] = { head.lowX, head.lowZ, 1.0f / head.step, head.least, head.reach, static_cast<float>(head.width), static_cast<float>(head.height), 1.0f };
+    std::memcpy(g_sunShade.values, values, sizeof(values));
+    return 0;
+}
+
+} // namespace
+
+dx9rend::EngineTexture* pimpedSunShade(float values[8])
+{
+    std::memset(values, 0, 8 * sizeof(float));
+    Vec3 toGround;
+    if (pimpedTierRealism() == 0 || !level(toGround)) return 0;
+    if (g_sunShade.name != g_level.name)
+    {
+        g_sunShade.name = g_level.name;
+        if (g_sunShade.texture) dx9rend::textureReleaseRef(g_sunShade.texture);
+        const char* fault = 0;
+        for (const char* const place : { "objects/sunshade/", "common/sunshade/" })
+        {
+            bool found = false;
+            fault = readSunShade(place + g_level.name + ".sunshade", toGround, found);
+            if (!fault || found) break;
+        }
+        if (fault && g_sunShade.texture) dx9rend::textureReleaseRef(g_sunShade.texture);
+        ::renddx9abi::logf("[pimped light] sun shadow map of %s: %s", g_level.name.c_str(), fault ? fault : "read");
+    }
+    if (!g_sunShade.texture) return 0;
+    std::memcpy(values, g_sunShade.values, sizeof(g_sunShade.values));
+    return g_sunShade.texture;
+}
+
+namespace {
+
+struct BounceMap
+{
+    dx9rend::EngineTexture* texture = 0;
+    std::string name;                   // level that was looked for, also when it has no file
+    float place[16] = {};
+} g_bounceMap;                          // draw thread only
+
+struct BounceHead                       // the first 100 bytes of the file
+{
+    char magic[8];
+    std::int32_t nx, nz, layers;
+    float lowX, lowZ, step, first, stretch, growth, most[3], ground, groundStep, light[9];
+};
+static_assert(sizeof(BounceHead) == 100, "file format");
+
+// 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault.
+const char* readBounceMap(const std::string& path, const Vec3& toGround, bool& found)
+{
+    ::renddx9abi::EngineStream stream;
+    found = stream.open(path, 2, 0, 0);
+    if (!found) return "no file";
+    BounceHead head;
+    const int size = stream.getSize();
+    if (size < static_cast<int>(sizeof(head)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, "BOUNCE01", 8) != 0) return "not a bounce light file";
+    if (head.nx < 8 || head.nz < 8 || head.layers < 2 || head.layers > 32 || head.nx > 8192 || head.nz > 4096 || head.nx * head.layers > 16384) return "bad size";
+    const std::size_t flat = static_cast<std::size_t>(head.nx) * head.nz, points = flat * head.layers;
+    if (static_cast<unsigned long long>(size) != sizeof(head) + 2ULL * flat + 11ULL * points) return "cut off";
+    for (const float v : { head.lowX, head.lowZ, head.step, head.first, head.stretch, head.growth, head.most[0], head.most[1], head.most[2], head.ground, head.groundStep, head.light[0], head.light[1], head.light[2] })
+        if (!std::isfinite(v)) return "bad numbers";
+    if (head.step < 0.1f || head.stretch <= 0.0f || head.growth <= 0.0f) return "bad numbers";
+    if (-(head.light[0] * toGround.x + head.light[1] * toGround.y + head.light[2] * toGround.z) < 0.995f) return "made for another sun";
+    std::vector<unsigned char> data(static_cast<std::size_t>(size) - sizeof(head));
+    if (stream.read(data.data(), static_cast<unsigned int>(data.size())) != data.size()) return "cut off";
+    const unsigned char* const ground = data.data();                    // 2 bytes for each point of the ground, low byte first
+    const unsigned char* const sky = ground + 2 * flat;                 // 4
+    const unsigned char* const back = sky + 4 * points;                 // 4
+    const unsigned char* const turn = back + 4 * points;                // 2
+    const unsigned char* const walls = turn + 2 * points;               // 1
+
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    g_bounceMap.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(head.nx * head.layers, head.nz * 4, D3DFMT_A8R8G8B8, 1, D3DUSAGE_DYNAMIC, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    IDirect3DTexture9* const target = g_bounceMap.texture ? static_cast<IDirect3DTexture9*>(g_bounceMap.texture->baseTexture) : 0;
+    D3DLOCKED_RECT rect;
+    if (!target || FAILED(target->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return "no texture";
+    unsigned char* const bits = static_cast<unsigned char*>(rect.pBits);
+    const auto put = [&](int block, int layer, int x, int z, unsigned char r, unsigned char g, unsigned char b, unsigned char a)
+    {
+        unsigned char* const out = bits + static_cast<std::ptrdiff_t>(block * head.nz + z) * rect.Pitch + (static_cast<std::ptrdiff_t>(layer) * head.nx + x) * 4;
+        out[0] = b; out[1] = g; out[2] = r; out[3] = a;                 // A8R8G8B8 in memory
+    };
+    for (int layer = 0; layer < head.layers; ++layer)
+        for (int z = 0; z < head.nz; ++z)
+            for (int x = 0; x < head.nx; ++x)
+            {
+                const std::size_t here = static_cast<std::size_t>(z) * head.nx + x, i = static_cast<std::size_t>(layer) * flat + here;
+                put(0, layer, x, z, sky[4 * i], sky[4 * i + 1], sky[4 * i + 2], sky[4 * i + 3]);
+                put(1, layer, x, z, back[4 * i], back[4 * i + 1], back[4 * i + 2], back[4 * i + 3]);
+                put(2, layer, x, z, turn[2 * i], turn[2 * i + 1], walls[i], 0);
+                put(3, layer, x, z, ground[2 * here + 1], ground[2 * here], 0, 0);      // the shader reads the first picture only
+            }
+    target->UnlockRect(0);
+    const float place[16] = { head.lowX, head.lowZ, 1.0f / head.step, 1.0f, static_cast<float>(head.nx), static_cast<float>(head.nz), static_cast<float>(head.layers), head.first,
+                              head.most[0], head.most[1], head.most[2], head.stretch, head.ground, head.groundStep * 65535.0f, head.growth, 0.0f };
+    std::memcpy(g_bounceMap.place, place, sizeof(place));
+    return 0;
+}
+
+} // namespace
+
+dx9rend::EngineTexture* pimpedBounceMap(float place[16])
+{
+    std::memset(place, 0, 16 * sizeof(float));
+    Vec3 toGround;
+    if (pimpedTierRealism() == 0 || !level(toGround)) return 0;
+    if (g_bounceMap.name != g_level.name)
+    {
+        g_bounceMap.name = g_level.name;
+        if (g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
+        const char* fault = 0;
+        for (const char* const where : { "objects/bounce/", "common/bounce/" })
+        {
+            bool found = false;
+            fault = readBounceMap(where + g_level.name + ".bounce", toGround, found);
+            if (!fault || found) break;
+        }
+        if (fault && g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
+        ::renddx9abi::logf("[pimped light] bounce light of %s: %s", g_level.name.c_str(), fault ? fault : "read");
+    }
+    if (!g_bounceMap.texture) return 0;
+    std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
+    float gain[3];
+    whiteBalance(g_level.light->v, (std::max)(-toGround.y, 0.05f), gain);
+    for (int i = 0; i < 3; ++i) place[8 + i] *= gain[i];        // the file was made with the numbers of the study
+    return g_bounceMap.texture;
 }
 
 } } }

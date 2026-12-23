@@ -23,6 +23,9 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `openbf2_bloom.fx` | own code; uses formula F1 |
 | `openbf2_polish.fx` | own code; uses formula F2 |
 | `openbf2_gtao.fx` | own code after a published method (F3); uses F1 |
+| `openbf2_exposure.fx` | own code; mean of the logarithm of the brightness, common method |
+| `openbf2_bounce.fx` | own code after a published paper (Therrien, Levesque, Gilet 2023: "Screen Space Indirect Lighting with Visibility Bitmask"); no code copied |
+| `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | own code; the light of a smoke ball is a formula fitted to our own path tracer |
 | `openbf2_dof.fx` | own code after the thin lens formula |
 | `openbf2_hdr.fx`, `OpenBF2_PostFx.hlsli` (drafts) | own code; the tone curve is F4; `openbf2_hdr.fx` uses F2 |
 

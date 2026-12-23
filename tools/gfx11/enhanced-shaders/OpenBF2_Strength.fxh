@@ -107,11 +107,33 @@
 #define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
 
 // "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there.
+#define OBF2_FOGR_GLOW           0.30                                              // most light that the fog gets on top of its own colour towards the sun, 0..1 on the screen
 #define OBF2_FOGR_MIST           0.30                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
 #define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place
+#define OBF2_DUST_REACH          60.0                                              // dust that shows the rays of the sun: metres until it counts only a third. The amount for each map: column dust of realistic-maps.csv
+#define OBF2_DUST_HEIGHT         25.0                                              // ... metres over the ground where it is down to a third
+#define OBF2_DUST_FORWARD        0.60                                              // ... how much of the light goes straight on: 0 = the same to all sides, 0.8 = a bright glow round the sun only
 // Sun and sky (OpenBF2_RealLight.hlsli, switch realLight). The values of each map: realistic-maps.csv.
 #define OBF2_REAL_INSIDE         0.10                                              // smallest part of the sky light in a house. 0.02 is real; this is for a picture without eye adaptation
+#define OBF2_REAL_RELIEF         0.7                                               // how much the bumps of a wall show in the light of the sky. 1.0 = as in the original game, 0 = flat in the shade
+
+// Light that bounces, corners and short shadows of the sun (openbf2_bounce.fx, switch bounceLight), realistic only. Tuned on a made-up street against a path traced picture.
+#define OBF2_BOUNCE_REACH        8.0                                               // metres that light travels from one thing to the next. Only what is in the picture counts
+#define OBF2_BOUNCE_STRENGTH     1.20                                              // ... its amount. Above 1, because half of the things that throw light are outside the picture
+#define OBF2_BOUNCE_THICK        1.00                                              // ... how thick things are taken to be, in metres: the picture shows only their front
+#define OBF2_BOUNCE_SHADE        0.80                                              // corners: metres round a point that take sky light away. Larger shade is in the light maps already
+#define OBF2_BOUNCE_AO           0.50                                              // ... its amount
+#define OBF2_BOUNCE_SUN          2.00                                              // short shadows of grass, bushes, stones and boxes: longest way towards the sun, in metres
+#define OBF2_BOUNCE_SUN_THICK    0.10                                              // ... thickness of what throws them. More = fuller shadows of boxes, but grass gets broad spots
+#define OBF2_BOUNCE_TEXTURE      0.50                                              // brightness of a usual texture, to tell light from texture
+
+// The eye gets used to the light (openbf2_exposure.fx, switch exposure), realistic only.
+#define OBF2_EXPOSURE_MIDDLE     0.17                                              // mean brightness (light, not gamma) of a picture that stays as it is: an open sunny place
+#define OBF2_EXPOSURE_POWER      0.55                                              // 0 = no change, 1 = every place gets the same brightness. A dark place must stay darker than the street
+#define OBF2_EXPOSURE_LEAST      0.65                                              // most that the eye closes (needs the float scene)
+#define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
+#define OBF2_EXPOSURE_KNEE       0.80                                              // brightness (gamma) where bright colours start to bend towards white
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026
 #define OBF2_SKY_HALO            OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // soft bright area around the sun (needs manyLights 1: it uses the same camera values)
@@ -119,6 +141,8 @@
 
 // ---- smoke, dust, fire (Particles) ----                           2005   2010   2015   2020   2026
 #define OBF2_SMOKE_SUN           OBF2_PICK(  0.0,   0.0,   0.0,   0.30,  0.50  )   // each puff is lit like a ball: lighter on the side of the sun, darker on the other side. The average over the puff is taken out, the alpha is never touched
+#define OBF2_SMOKE_BALL          0.80                                              // realistic only: how much each puff is a ball of its own. 0 = one light for the whole cloud, by the angle to the sun
+#define OBF2_SMOKE_SUN_MOST      2.20                                              // realistic only: brightest edge of smoke against the sun (1 = smoke in full sun seen from the side)
 #define OBF2_SMOKE_SOFT_RANGE    0.40                                              // metres over which a particle fades out in front of solid things (switch softParticles)
 
 // ---- post passes (openbf2_bloom, openbf2_polish) ----             2005   2010   2015   2020   2026
@@ -141,7 +165,7 @@
 #define OBF2_SHAFTS              OBF2_PICK(  0.0,   0.0,   0.0,   0.22,  0.35  )   // sun rays between leaves and houses while the sun is in or near the picture (part of bloom); adds light only around the sun
 #define OBF2_SHAFT_LENGTH        0.55                                              // part of the way to the sun that is searched for bright sky
 #define OBF2_BLOOM_TINT          0.70                                              // 0 = white bloom, 1 = bloom keeps the colour of the bright spot
-#define OBF2_SHARPEN             OBF2_PICK(  0.11,  0.11,  0.08,  0.06,  0.04  )   // sharpening of single pixels. Low on purpose: many players let the graphics driver sharpen too
+#define OBF2_SHARPEN             OBF2_PICK(  0.11,  0.11,  0.08,  0.03,  0.0   )   // sharpening of single pixels. Low on purpose: many players let the graphics driver sharpen too, and both together give leaves and grass black dots
 #define OBF2_EDGE_SMOOTH         OBF2_PICK(  0.0,   0.0,   0.0,   0.70,  0.85  )   // smooth edges of leaves, fences and roofs (part of postPolish)
 #define OBF2_CLARITY             OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.14  )   // local contrast: difference to the average of the surroundings
 #define OBF2_CLARITY_RADIUS      0.030                                             // size of the surroundings, in picture heights (32 pixels at 1080): shapes, not grain

@@ -187,13 +187,15 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 	if (OBF2FogLight[2].w > 0.5)
 	{
 		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos);
-		fog = OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0);
+		fog = OBF2_FogGlow(OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0), FogColor.rgb);
 	}
 #if OBF2_TIER >= 2020
 	OBF2WaterFogAway = vec4(fog, f);                     // read by OBF2_WaterMirrorColour
 #endif
 	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
+	vec3 toWater = In.Base.Position - WorldSpaceCamPos;    // the same dust in the air as over the land
+	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f));
 	return water;
 }
 #endif

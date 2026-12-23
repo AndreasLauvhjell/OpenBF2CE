@@ -40,6 +40,8 @@
 #include "ShaderParameter.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/XpLightManager.h"            // dx12-pimped: the sun for drawBloom
+#include "../Geom/PimpedRealLight.h"            // dx12-pimped: drawExposure
+#include "../Geom/PimpedShaderRedirect.h"       // pimpedTierRealism
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Core/EventManager.h"
 #include "../Core/Mt/MtSwitches.h"          // waitForDraw
@@ -53,6 +55,7 @@
 #include "../Menu/HudVehicleInformation.h"
 #include "../Math/PortableX87.h"
 
+#include <chrono>
 #include <new>
 #include <deque>
 #include <cmath>
@@ -1725,7 +1728,7 @@ EngineTexture* pimpedSceneCopy()
     {
         const int oldManaged = textureManagerSwapManaged(0);
         copy = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height),
-                                                                     D3DFMT_A8R8G8B8, 1, D3DUSAGE_RENDERTARGET, 0));
+                                                                     scene->format, 1, D3DUSAGE_RENDERTARGET, 0));        // as the scene: 8 bits or half float
         textureManagerSwapManaged(oldManaged);
         sourceSeen = scene; widthSeen = width; heightSeen = height;
         ::renddx9abi::logf("[pimped post] scene copy %dx%d %s", width, height, copy ? "created" : "FAILED, using the retail quarter-size copy");
@@ -1839,6 +1842,77 @@ void drawShockwave(PostProductionOwner*)
     effectEnd(shockEffect);
     stateManagerPop();
     pimpedRestoreTarget(saved);
+}
+
+// [CHOSEN, not recovered] dx12-pimped: the eye gets used to the light (openbf2.gfx.pimped.exposure, openbf2_exposure.fx). One draw of one pixel measures the scene and goes a step
+// from the last value to the new one, one full-screen draw applies it. The value stays on the graphics card: no readback. Only for "2026 realistic" with the real light of the map.
+// Not while a camera screen or night vision is drawn (+0x27, drawTV): they have a picture of their own. Through a scope the value of before stays.
+void drawExposure(PostProductionOwner* o)
+{
+    static Effect* effect = 0;
+    static bool tried = false;
+    static EngineTexture* pixel[2] = { 0, 0 };                                          // the value of this frame and of the frame before
+    static int newest = 0;
+    static std::chrono::steady_clock::time_point last;
+    float real[12];
+    if (Bt<0x27>(o) || geom::pimpedTierRealism() == 0 || !geom::pimpedRealSurfaces(real))
+        return;
+    if (!tried)
+    {
+        tried = true;
+        if (effectSourceExists("shaders/openbf2_exposure.fx"))   // a missing file would open the retail "not found" retry dialog
+            effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_exposure"));
+        const int oldManaged = textureManagerSwapManaged(0);
+        for (EngineTexture*& p : pixel)
+            p = static_cast<EngineTexture*>(textureManagerCreateEmpty(1, 1, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+        textureManagerSwapManaged(oldManaged);
+        ::renddx9abi::logf("[pimped post] exposure %s", effect && pixel[0] && pixel[1] ? "ready" : "FAILED, not drawn");
+    }
+    if (!effect || !pixel[0] || !pixel[1])
+        return;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const float seconds = std::chrono::duration<float>(now - last).count();
+    last = now;
+    const float* const projection = rendererGetRenderView()->getProjectionMatrixPtr()->m;
+    const bool scope = projection[5] * 0.417f > 1.0f;                                   // as pimpedDrawDepthOfField: less than 45 degrees
+    // [CHOSEN] seconds: 2.5 to get used to the dark, 0.6 to bright light. After a stop of a second (new level, first frame) the new value counts at once.
+    const float dark = scope ? 0.0f : seconds > 1.0f ? 1.0f : 1.0f - std::exp(-seconds / 2.5f);
+    const float bright = scope ? 0.0f : seconds > 1.0f ? 1.0f : 1.0f - std::exp(-seconds / 0.6f);
+    IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
+    saved->AddRef();
+    stateManagerPush();
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // leaves the scene target selected
+    if (!sceneCopy)
+    {
+        stateManagerPop();
+        pimpedRestoreTarget(saved);
+        return;
+    }
+    const float params[4] = { dark, bright, sceneCopy->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, ::bf2gfx11::pimped::get().exposureStrength.load(std::memory_order_relaxed) };
+    ShaderParameter* const value = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
+    effectGetShaderParameterBorrowedTyped(effect, std::string("EXPOSUREPARAMS"))->setValue(params, 0);
+    effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
+    value->setValue(pixel[newest], 0);
+    newest ^= 1;
+    stateManagerSetDepthStencilSurface(0);                                              // larger than the one pixel
+    geom::lightManagerSetRenderTargetTexture(0, pixel[newest]);
+    effectSetTechniqueByName(effect, std::string("OpenBF2ExposureMeasure"));
+    effectBegin(effect);
+    effectBeginPass(effect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(effect);
+    value->setValue(pixel[newest], 0);
+    pimpedSelectScene(target<0x788>());
+    effectSetTechniqueByName(effect, std::string("OpenBF2ExposureApply"));
+    effectBegin(effect);
+    effectBeginPass(effect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect(0u);
+    effectEnd(effect);
+    value->setValue(0, 0);
+    effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(0, 0);
+    stateManagerPop();
+    pimpedRestoreTarget(saved);
+    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
 }
 
 // [CHOSEN, not recovered] dx12-pimped: soft bloom (openbf2.gfx.pimped.bloom): one pass over a copy of the scene target, same mechanism as drawPolish.
@@ -2146,6 +2220,8 @@ bool drawPostProduction(PostProductionOwner* o)
         drawHeatHaze(o);
     if (::dice::hfe::geom::shockwaveActive())                         // dx12-pimped
         drawShockwave(o);
+    if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().exposure.load(std::memory_order_relaxed))     // dx12-pimped (before the bloom)
+        drawExposure(o);
     if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().bloom.load(std::memory_order_relaxed))        // dx12-pimped (before the polish pass)
         drawBloom(o);
     if (::bf2gfx11::active() && ::bf2gfx11::pimped::get().postPolish.load(std::memory_order_relaxed))   // dx12-pimped
@@ -2178,6 +2254,14 @@ bool drawPostProduction(PostProductionOwner* o)
 }
 
 } // anonymous namespace
+
+unsigned int pimpedSceneFormat()
+{
+    const bool wide = ::bf2gfx11::active() && ::bf2gfx11::pimped::get().floatScene.load(std::memory_order_relaxed) != 0 && !rendererPostMultisampleActive();
+    if (wide)
+        ::renddx9abi::logf("[pimped post] the scene target is half float");
+    return wide ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8;
+}
 
 EngineTexture* postProductionPimpedSceneCopy()
 {

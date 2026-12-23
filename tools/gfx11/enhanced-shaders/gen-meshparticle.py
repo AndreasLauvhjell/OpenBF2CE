@@ -12,7 +12,7 @@ def rep(a, b):
     global t
     assert t.count(a) == 1, a[:60]
     t = t.replace(a, b)
-rep('#include "shaders/FXCommon.fx"\n', '#include "shaders/FXCommon.fx"\n#include "shaders/RaDefines.fx"\n#include "shaders/OpenBF2_Tier.fxh"\n' + G + '#include "shaders/OpenBF2_ManyLightsApply.hlsli"\n#endif\n')
+rep('#include "shaders/FXCommon.fx"\n', '#include "shaders/FXCommon.fx"\n#include "shaders/RaDefines.fx"\n#include "shaders/OpenBF2_Tier.fxh"\n' + G + '#include "shaders/OpenBF2_ManyLightsApply.hlsli"\n#endif\n#if OBF2_REALISM && OBF2_SM5\n#include "shaders/OpenBF2_SmokeLight.hlsli"\n#endif\n')
 rep('\tfloat Fog		: FOG;\n};', '\tfloat Fog		: FOG;\n' + G + '\tfloat3 OBF2WPos : TEXCOORD3;\n\tfloat4 OBF2Clip : TEXCOORD4;\n#endif\n};')
 rep(' \tOut.HPos = mul(float4(Pos.xyz, 1.0f), ViewProj);\n', ' \tOut.HPos = mul(float4(Pos.xyz, 1.0f), ViewProj);\n' + G + '\tOut.OBF2WPos = Pos.xyz;\n\tOut.OBF2Clip = Out.HPos;\n#endif\n')
 rep('\toutColor.rgb *= calcParticleLighting(tLut.a, indata.LerpAndLMapIntOffset, indata.lightFactor.a);\n',

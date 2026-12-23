@@ -1,0 +1,104 @@
+// OpenBF2: light of the sky and light that comes back from ground and walls, worked out beforehand for a level ("2026 realistic", switch openbf2.gfx.pimped.realLight). Own code.
+// Include after OpenBF2_RealLight.hlsli. The renderer reads the file of the level (pimpedBounceMap in Geom/PimpedRealLight.cpp) and packs it into one picture, so a shader needs only one more sampler.
+//
+// Every 2 m, in 8 layers from 0.5 m to 30 m over the ground, the file knows how much sky is seen, how much light comes back, and from where. So a wall beside a sunny road is lit from below and from
+// the side, a shed is dark at its back wall and lighter at the door, and a soldier inside has the light of the shed.
+//
+//   OBF2BounceAtlas    four rows of pictures, one picture for each layer: 0 sky (direction, amount), 1 light that comes back (amount, height of its direction), 2 (x and z of its direction, walls between
+//                      the points), 3 height of the ground in 16 bits
+//   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map     1: points in x, z and up, height of the first layer
+//                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, free
+#ifndef OBF2_BOUNCEMAP_HLSLI
+#define OBF2_BOUNCEMAP_HLSLI
+
+texture OBF2BounceAtlas;
+sampler OBF2BounceSampler = sampler_state { Texture = (OBF2BounceAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+float4 OBF2BouncePlace[4];
+
+// x, y = place between the points (whole number = a point), layer = whole number. Between points of one layer the graphics card mixes; a value never comes from the picture beside it, because
+// x and y stay inside 0 .. size - 1.
+float4 obf2BounceTexel(float row, float2 at, float layer)
+{
+	float3 size = OBF2BouncePlace[1].xyz;
+	return tex2Dlod(OBF2BounceSampler, float4((layer * size.x + at.x + 0.5) / (size.x * size.z), (row * size.y + at.y + 0.5) / (4.0 * size.y), 0, 0));
+}
+float4 obf2BounceAt(float row, float3 at)
+{
+	float low = min(floor(at.z), OBF2BouncePlace[1].z - 2.0);
+	return lerp(obf2BounceTexel(row, at.xy, low), obf2BounceTexel(row, at.xy, low + 1.0), at.z - low);
+}
+float obf2BounceGround(float2 at)
+{
+	float2 v = obf2BounceTexel(3.0, at, 0.0).xy;                                           // high and low byte: both can be mixed
+	return OBF2BouncePlace[3].x + OBF2BouncePlace[3].y * (v.x * 65280.0 + v.y * 255.0) / 65535.0;
+}
+
+// Light without the direct sun at a place with this normal. toCam = direction to the camera. w = share of this light, less than 1 at the edge of the map.
+float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
+{
+	if (OBF2BouncePlace[0].w < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
+	float3 size = OBF2BouncePlace[1].xyz;
+	float2 edge = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
+	edge = min(edge, size.xy - 1.0 - edge);
+	float share = saturate(min(edge.x, edge.y) / (10.0 * OBF2BouncePlace[0].z));           // ends over 10 m
+	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+
+	// Read a little in front of the surface and towards the camera: that place is surely on the lit side of the wall.
+	float3 p = place + n * 0.3 + toCam * 0.5;
+	float2 flat = clamp((p.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z, 0.0, size.xy - 1.001);
+	float first = OBF2BouncePlace[1].w, stretch = OBF2BouncePlace[2].w, growth = OBF2BouncePlace[3].z;
+	float3 at = float3(flat, min(log(max(p.y - obf2BounceGround(flat) - first, 0.0) / stretch + 1.0) / growth, size.z - 1.001));
+	float3 near = floor(at + 0.5);
+
+	// The nearest point must lie in front of the surface.
+	float3 across = n.xzy, big = abs(across);
+	float3 axis = big.x >= max(big.y, big.z) ? float3(1, 0, 0) : big.y >= big.z ? float3(0, 1, 0) : float3(0, 0, 1);
+	float3 there = float3(OBF2BouncePlace[0].x + near.x / OBF2BouncePlace[0].z, obf2BounceGround(near.xy) + first + stretch * (exp(growth * near.z) - 1.0), OBF2BouncePlace[0].y + near.y / OBF2BouncePlace[0].z);
+	bool behind = dot(there - place, n) < 0.05;
+	if (behind) near = clamp(near + axis * sign(across), 0.0, size - 1.0);
+
+	// A point inside a wall is not a good start: take the next one.
+	uint walls = uint(obf2BounceTexel(2.0, near.xy, near.z).b * 255.0 + 0.5);
+	float3 off = at - near;
+	if ((walls & 64u) != 0u)
+	{
+		float3 l = abs(off);
+		float3 far = l.x >= max(l.y, l.z) ? float3(1, 0, 0) : l.y >= l.z ? float3(0, 1, 0) : float3(0, 0, 1);
+		near = clamp(near + far * (dot(off, far) >= 0.0 ? 1.0 : -1.0), 0.0, size - 1.0);
+		walls = uint(obf2BounceTexel(2.0, near.xy, near.z).b * 255.0 + 0.5);
+		off = at - near;
+	}
+	off = clamp(off, -1.0, 1.0);
+	if (behind) off *= 1.0 - axis;
+
+	// Do not mix in points on the other side of a wall.
+	if ((walls & (off.x < 0.0 ? 1u : 2u)) != 0u) off.x = 0.0;
+	if ((walls & (off.y < 0.0 ? 4u : 8u)) != 0u) off.y = 0.0;
+	if ((walls & (off.z < 0.0 ? 16u : 32u)) != 0u) off.z = 0.0;
+	at = clamp(near + off, 0.0, size - 1.001);
+
+	float4 sky = obf2BounceAt(0.0, at), back = obf2BounceAt(1.0, at);
+	float2 turn = obf2BounceAt(2.0, at).xy;
+	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
+	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
+	return float4(max(OBF2RealLight[1].rgb * seen + light, OBF2RealLight[1].rgb * OBF2_REAL_INSIDE), share);
+}
+
+// Side of the triangle that is seen, from the interpolated clip position. Pixel shader only.
+float3 obf2SideOf(float4 clip)
+{
+	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 n = cross(ddx(fromCam), ddy(fromCam));
+	n *= rsqrt(max(dot(n, n), 1e-30));
+	return dot(n, fromCam) > 0.0 ? -n : n;
+}
+
+// Call before OBF2_RealLight, OBF2_RealGround or OBF2_RealWall: they take this light in place of their own light of the sky. clip = the interpolated clip position.
+void OBF2_UseBounceMap(float4 clip, float3 n)
+{
+	if (OBF2BouncePlace[0].w < 0.5 || OBF2RealLight[0].w <= 0.0) return;
+	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 place = fromCam + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
+	obf2Around = OBF2_BounceMap(place, n, -fromCam * rsqrt(max(dot(fromCam, fromCam), 1e-6)));
+}
+#endif

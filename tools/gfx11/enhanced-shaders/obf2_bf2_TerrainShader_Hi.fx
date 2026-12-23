@@ -166,6 +166,7 @@ float4 OBF2SunDirection;
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
 #endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -184,10 +185,11 @@ Hi_VS2PS_LowDetail Hi_VS_LowDetail(Shared_APP2VS_Default indata)
 }
 #if OBF2_REALISM
 // Shared_PS_LowDetail with the light of OpenBF2_RealLight.hlsli.
-vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float cloud)
+vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float cloud, float4 clip)
 {
 	vec4 accum = tex2Dproj(sampler1ClampPoint, indata.Tex1);
 	accum.w *= cloud;
+	OBF2_UseBounceMap(clip, obf2SideOf(clip));
 	vec3 light = OBF2_RealGround(2 * accum.w * vSunColor.rgb + accum.rgb, accum.w, accum.rgb, vSunColor.rgb, vGIColor.rgb);
 #if HIGHTERRAIN
 	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0a).rgb;
@@ -206,7 +208,7 @@ vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float cloud)
 vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 {
 #if OBF2_REALISM
-	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, OBF2_CloudShadeClip(indata.OBF2Clip));
+	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, OBF2_CloudShadeClip(indata.OBF2Clip), indata.OBF2Clip);
 #endif
 	vSunColor *= OBF2_CloudShadeClip(indata.OBF2Clip);
 	return Shared_PS_LowDetail(indata.Stock);
@@ -391,6 +393,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	#endif
 		light = max(light + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	#if OBF2_REALISM
+		OBF2_UseBounceMap(indata.OBF2Clip, normalize(indata.Nrm));
 		light = OBF2_RealGround(light, obf2SunPart + accumlights.w * obf2Delta, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
 	}
@@ -610,6 +613,7 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	#if OBF2_REALISM
+	OBF2_UseBounceMap(indata.OBF2Clip, normalize(indata.Nrm));
 	light = OBF2_RealGround(light, obf2SunPart, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
@@ -787,6 +791,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	#if OBF2_REALISM
+	OBF2_UseBounceMap(indata.OBF2Clip, normalize(indata.Nrm));
 	light = OBF2_RealGround(light, accumlights.w, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)

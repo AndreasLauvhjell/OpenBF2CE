@@ -12,6 +12,9 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+#include "shaders/OpenBF2_SmokeLight.hlsli"
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_SoftSmoke.hlsli"
 	#define OBF2_SOFT(input) OBF2_SoftSmoke(input.OBF2Clip, input.OBF2WPos.w)
@@ -24,10 +27,18 @@ float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 	float z = sqrt(saturate(1.0 - dot(ball, ball)));
 	return max(1.0 + OBF2_SMOKE_SUN * lit * factor * (dot(ball, toSun.xy) - (z - 0.6667) * toSun.z), 0.3);
 }
+#if OBF2_REALISM
+	// "2026 realistic": the ball is lit by the real sun and sky inside calcParticleLighting (OpenBF2_SmokeLight.hlsli). The term below is for the switch realLight 0.
+	#define OBF2_SUNNY(input, lit) lerp(OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun.xyz, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a), 1.0, OBF2RealLight[0].w)
+	#define OBF2_SMOKESHAPE(input) obf2SmokeShape = OBF2_SmokeBall(input.OBF2Ball, input.OBF2ToSun.xyz, input.OBF2ToSun.w)
+#else
 	#define OBF2_SUNNY(input, lit) OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a)
+	#define OBF2_SMOKESHAPE(input)
+#endif
 #else
 	#define OBF2_SOFT(input) 1.0
 	#define OBF2_SUNNY(input, lit) 1.0
+	#define OBF2_SMOKESHAPE(input)
 #endif
   
 // UNIFORM INPUTS
@@ -74,7 +85,11 @@ struct VS_PARTICLE_OUTPUT {
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float2 OBF2Ball	: TEXCOORD6;
+#if OBF2_REALISM
+	float4 OBF2ToSun : TEXCOORD7;   // w = up
+#else
 	float3 OBF2ToSun : TEXCOORD7;
+#endif
 #endif
 	
 };
@@ -138,7 +153,11 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Ball = sign(input.displaceCoords);   // corner of the picture: the displacement is along the view axes, only the texture turns
+#if OBF2_REALISM
+	Out.OBF2ToSun = OBF2_SmokeAxes(mul(vec4(input.pos.xyz,1), myWV).xyz, mul(float4(-OBF2SunDirection.xyz, 0), myWV).xyz, mul(float4(0, 1, 0, 0), myWV).xyz);
+#else
 	Out.OBF2ToSun = mul(float4(-OBF2SunDirection.xyz, 0), myWV).xyz;
+#endif
 	Out.HPos.z = OBF2_SoftSmokeDepth(Out.HPos, size);   // switch softParticles, else unchanged
 #endif
 
@@ -202,6 +221,7 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 	vec4 tDiffuse2 = tex2D( diffuseSampler2, input.texCoords1);
 	
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactorAndLMapIntOffset.a);
+	OBF2_SMOKESHAPE(input);
 	color.rgb *=  calcParticleLighting(1, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a);
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// Many dynamic lights on a lit particle: tint = 2*colour + light*factor (0 light = retail). Scatter term (normal 0), see OpenBF2_ManyLightsTex.hlsli.
@@ -223,6 +243,7 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 	vec4 tLut = tex2D( lutSampler, input.texCoords2.xy);
 	
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactorAndLMapIntOffset.a);
+	OBF2_SMOKESHAPE(input);
 	color.rgb *=  calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a);
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// Many dynamic lights on a lit particle: tint = 2*colour + light*factor (0 light = retail). Scatter term (normal 0), see OpenBF2_ManyLightsTex.hlsli.

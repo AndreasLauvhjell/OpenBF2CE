@@ -15,6 +15,7 @@ int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the ren
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
 #endif
 #endif
 
@@ -153,6 +154,7 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 #endif
 	vec4 light = ((accumlights.w * vSunColor*2) + accumlights)*2;
 #if OBF2_REALISM && OBF2_SM5
+	OBF2_UseBounceMap(indata.OBF2Clip, float3(0.0, 1.0, 0.0));
 	light.rgb = 2 * OBF2_RealGround(light.rgb * 0.5, accumlights.w, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight, as the ground
 #endif
 

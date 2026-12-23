@@ -3,11 +3,11 @@
 //
 // Fog of water droplets throws most light forward: a bright narrow glow round the sun and a wide one, grey fog with the sun in the back. The shape of both lobes: Jendersie and d'Eon 2023
 // (Henyey-Greenstein and Draine), once for light that was scattered once, once wider for light that was scattered more often. Weather, sun, sky and the light of the rest of the sky for each map:
-// realistic-maps.csv, note 22-realistic-2026.md. [CHOSEN]: the weather, the contrast of film (1.75 / 2.2) and the brightness of the fog; it is set so that the horizon has the mean brightness of the
-// painted sky of the map.
+// realistic-maps.csv, note 22-realistic-2026.md. [CHOSEN]: the weather, the contrast of film (1.75 / 2.2) and the brightness of the fog: at right angles to the sun complete fog has the
+// fog colour of the map, which is the colour of its painted sky at the horizon (pimpedRealFog in Geom/PimpedRealLight.cpp).
 //
 // fog[0] rgb = light of the sun, w = optical depth on the way to the sun     fog[1] rgb = rest light level, w = size of the droplets (5 or 10 micrometres)
-// fog[2] rgb = rest light 5 degrees up, w = 1 when the level has values        fog[3] rgb = rest light 20 degrees up
+// fog[2] rgb = rest light 5 degrees up, w = 1 when the level has values        fog[3] rgb = rest light 20 degrees up, w = dust in the air, optical depth per metre (0 = none)
 #ifndef OBF2_FOGLIGHT_HLSLI
 #define OBF2_FOGLIGHT_HLSLI
 
@@ -20,6 +20,19 @@ float obf2FogDroplets(float c, float k, float size)
 	return (1.0 - s.w) * obf2FogHG(c, gh) + s.w * obf2FogHG(c, gd) * (1.0 + s.z * c * c) / (1.0 + s.z * (1.0 + 2.0 * gd * gd) / 3.0);
 }
 
+// Light to picture and back. The curve is one of film, with a soft shoulder for as long as the picture has no float target and no exposure control.
+float3 obf2FogCurve(float3 light)
+{
+	float3 v = pow(0.18 * pow(max(light, 1e-5) / 0.18, 1.75), 1.0 / 2.2);
+	return v < 0.75 ? v : 0.75 + 0.25 * (1.0 - exp(-(v - 0.75) / 0.25));
+}
+float3 obf2FogCurveBack(float3 v)
+{
+	v = clamp(v, 1e-3, 0.99);
+	v = v < 0.75 ? v : 0.75 - 0.25 * log(1.0 - (v - 0.75) / 0.25);
+	return 0.18 * pow(pow(v, 2.2) / 0.18, 1.0 / 1.75);
+}
+
 // Colour of complete fog in the picture. up = height of the view direction (sine), lit = part of the fog on the way that the sun reaches.
 float3 OBF2_FogOnScreen(float4 fog[4], float c, float up, float lit)
 {
@@ -28,9 +41,28 @@ float3 OBF2_FogOnScreen(float4 fog[4], float c, float up, float lit)
 	float more = (1.0 - t) * exp(-0.357 * fog[0].w) * (0.748 * min(obf2FogDroplets(c, 0.989, size), 30.0) + 1.057 * obf2FogDroplets(c, 0.595, size));
 	float3 rest = up < 0.0872 ? lerp(fog[1].rgb, fog[2].rgb, saturate(up / 0.0872)) : lerp(fog[2].rgb, fog[3].rgb, saturate((up - 0.0872) / (0.342 - 0.0872)));
 	float3 light = fog[0].rgb * (direct * lit + more) + rest;
-	float3 v = pow(0.18 * pow(max(light, 1e-5) / 0.18, 1.75), 1.0 / 2.2);
-	return v < 0.75 ? v : 0.75 + 0.25 * (1.0 - exp(-(v - 0.75) / 0.25));                       // soft shoulder, for as long as the picture has no float target and no exposure control
+	return obf2FogCurve(light);
 }
+
+// The glow towards the sun, softly limited: the painted sky has a glow of its own already, and nobody may vanish in a white area. `map` = the fog colour of the map.
+float3 OBF2_FogGlow(float3 light, float3 map)
+{
+	float3 more = max(light - map, 0.0);
+	return min(light, map) + OBF2_FOGR_GLOW * (1.0 - exp(-more / OBF2_FOGR_GLOW));
+}
+
+// Thin dust that the sun shines on. `picture` = the finished colour behind it, c = cosine between the view and the direction to the sun, dust = 0..1, part of the reach of the dust that is in the sun.
+// Dust throws less light straight on than droplets do, so one wide lobe is enough. Only light is added, on the scale of light: a dark doorway shows the rays well, a white wall hardly at all.
+float3 OBF2_DustOnScreen(float4 fog[4], float3 picture, float c, float dust)
+{
+	float depth = fog[3].w * OBF2_DUST_REACH * dust;
+	if (depth <= 0.0) return picture;
+	float3 light = fog[0].rgb * (exp(-fog[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD) * depth);
+	float3 before = obf2FogCurveBack(picture);
+	return picture + obf2FogCurve(before + light) - obf2FogCurve(before);
+}
+// The same for a pixel that knows only its own distance (water): everything in the sun, over flat ground. metres = distance to the camera, clear = calcFog.
+float OBF2_DustAlong(float metres, float clear) { return (1.0 - exp(-metres / OBF2_DUST_REACH)) * (0.5 + 0.5 * clear); }
 
 // The fog low over the ground has this light in full; high up in the picture the sky stays as it is. `y` = height of the view direction (sine of the angle).
 float OBF2_FogLow(float y) { return 1.0 - smoothstep(0.12, 0.80, y); }

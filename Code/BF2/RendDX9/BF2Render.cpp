@@ -1300,7 +1300,7 @@ void createRendererPathResources(Renderer* renderer)
     pathTarget(renderer, 0x788) =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(width), static_cast<unsigned int>(height),
-            D3DFMT_A8R8G8B8, 1, D3DUSAGE_RENDERTARGET, 0));
+            dx9rend::pimpedSceneFormat(), 1, D3DUSAGE_RENDERTARGET, 0));      // dx12-pimped: D3DFMT_A8R8G8B8 as shipped, unless openbf2.gfx.pimped.floatScene
     pathTarget(renderer, 0x7A0) =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(width), static_cast<unsigned int>(halfHeight),
@@ -2996,7 +2996,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                pimpedDrawContactShadow();
+                if (!pimpedDrawBounceLight())
+                    pimpedDrawContactShadow();
                 pimpedDrawSunHaze();
                 pimpedDrawVolumetricFog();
             }

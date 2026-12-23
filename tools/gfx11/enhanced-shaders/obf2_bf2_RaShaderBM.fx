@@ -27,6 +27,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
 
@@ -476,6 +477,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 #if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
 	// Switch realLight. obf2More = what the light of sun and sky changes by.
+	OBF2_UseBounceMap(input.OBF2Clip, obf2SideOf(input.OBF2Clip));
 	vec3 obf2Hemi = hemicolor, obf2Stock = obf2Hemi + dot3Light.rgb;
 	#if _HASPERPIXELLIGHTING_
 		scalar obf2SunPart = obf2Lum(dot3Light.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004);

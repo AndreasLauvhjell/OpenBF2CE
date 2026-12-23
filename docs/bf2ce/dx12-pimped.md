@@ -53,9 +53,14 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.cloudShade` | 0, 1 | 0 | tier 2020+, not on expansion maps, terrain quality above Low | slow cloud shadows over the land |
 | `openbf2.gfx.pimped.sunHaze` | 0, 1 | 0 | tier 2020+, MSAA off | the fog is a little warmer towards the sun and cooler away from it; the amount of fog does not change |
 | `openbf2.gfx.pimped.volumetricFog` | 0, 1 | 0 | tier 2020+, MSAA off, a map with fog | the fog gets light and shade from the sun: brighter towards the sun, darker where houses, hills and trees stand in the light, soft beams between them. The amount of fog does not change, and a soldier stands out from the background as before (calculated: 5 % less to 2 % more). Water, smoke and decals keep the plain fog |
-| `openbf2.gfx.pimped.realLight` | 0, 1 | 0 | 2026 realistic, not on expansion maps | NOT BUILT YET. Sun and sky get the strength and the colour of the real weather of each map: shade is bluer and darker, a shed is dark inside. Night maps do not change |
+| `openbf2.gfx.pimped.realLight` | 0, 1 | 0 | 2026 realistic, not on expansion maps | NOT BUILT YET. Sun and sky get the strength and the colour of the real weather of each map, with the white balance of a camera: shade is bluer and darker, a shed is dark inside. Night maps do not change |
 | `openbf2.gfx.pimped.realLightStrength` | 0 to 1 | 1 | `realLight 1` | 0.5 = half of the way from the original light |
 | `openbf2.gfx.pimped.realLightContrast` | 1 to 2.5 | 1.5 | `realLight 1` | From light to picture. Higher = darker shade. 1.0 = the plain eye, 1.8 = slide film |
+| `openbf2.gfx.pimped.bounceLight` | 0, 1 | 0 | `realLight 1`, 2026 realistic, MSAA off | NOT BUILT YET. Light goes from one surface to the next: a sunny road lights the shaded wall beside it. Corners get a little darker. Grass, bushes, stones and boxes throw a short sun shadow (up to 2 m). Only things that are in the picture count. Takes the place of `ssao` |
+| `openbf2.gfx.pimped.bounceLightStrength` | 0 to 1 | 1 | `bounceLight 1` | how strong |
+| `openbf2.gfx.pimped.exposure` | 0, 1 | 0 | `realLight 1`, 2026 realistic | NOT BUILT YET. The eye gets used to the light: a dark shed becomes readable after about 3 seconds, and the street outside is too bright for a moment. Not with night vision, camera screens or while a scope is up |
+| `openbf2.gfx.pimped.exposureStrength` | 0 to 1 | 1 | `exposure 1` | how strong |
+| `openbf2.gfx.pimped.floatScene` | 0, 1 | 0 | MSAA off, set it at start-up (`BF2_GFX_PIMPED_FLOATSCENE=1`) | NOT BUILT YET. The scene keeps light above white, so `exposure` can also darken a bright place. More memory on the graphics card: 28 MB at 2560x1440 for the scene and its copy |
 | `openbf2.gfx.pimped.wind` | 0, 1 | 0 | tier 2015+, distant trees 2020+ | gusts move over the grass and the trees, and the shadow of a tree moves with it. Explosions and helicopters near the ground push the plants. All players see nearly the same gusts. With a wind on the map (`openbf2.wind.*`) the plants follow it. A soldier in grass is hidden as before (calculated: at most 1.5 points of 100 less on average, in thin grass) |
 | `openbf2.gfx.pimped.surface` | 0, 1 | 0 | tier 2020+ | the sun highlight of houses and vehicles follows roughness and metal. Without values for them the picture does not change |
 | `openbf2.gfx.pimped.surfaceRoughness` | 0 to 1 | 0 | `surface 1` | one roughness for all materials, for tests: 0.2 = smooth, 1 = rough, 0 = not known, as without the switch |
@@ -77,6 +82,9 @@ The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openb
 These commands exist, but nothing uses them yet. They have no effect:
 `openbf2.gfx.pimped.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeBarrel`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
 
+Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`).
+With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map. Neither is built yet. Smoke hides as much as before.
+
 Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md).
 
 ## Where it is in the code
@@ -88,11 +96,51 @@ Values typed in the console are not saved. Put them in the [client settings file
 | List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/PimpedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
 | Explosions and fires | `Core/PimpedFxEvents.h`, `Game/Objects/Fx/EffectBundle.cpp`, `Geom/EffectFlashLights.cpp`, `Geom/HeatHazeSources.cpp` |
 | Passes over the scene | `RendDX9/PostProductionFrameWork.cpp` |
-| Readable depth, contact shadow, depth of field, warm haze, volumetric fog, picture for the water mirror | `RendDX9/PimpedDepthEffects.cpp` |
+| Readable depth, contact shadow, bounce light, depth of field, warm haze, volumetric fog, picture for the water mirror | `RendDX9/PimpedDepthEffects.cpp` |
 | Wind in plants | `Geom/PimpedTextures.cpp` (values), `Geom/EffectFlashLights.cpp` (explosions, helicopters), `Geom/StaticMesh.cpp` (shadow of a tree), `Geom/Overgrowth/OverGrowthCellRender.cpp` (distant trees), `Game/Main/BF2Render.cpp` (shared time) |
 | Water | `Geom/WaterShader.cpp`, `Geom/PimpedWaterDefines.cpp`, `Physics/Water*.cpp`, `Physics/PhysicsWind.cpp` |
 | Height maps for walls and ground | `Geom/PimpedHeightMaps.cpp`; calls in `Geom/StaticMeshMaterial.cpp`, `Geom/Terrain.cpp`, `Geom/QuadPatch.cpp`, `RendDX9/Ra/RaShader.cpp` |
 | Tree shadow | `Geom/Overgrowth/OvergrowthShadowReceiver.cpp` |
+
+| Sun and sky of each map, ray traced sun shadow map | `Geom/PimpedRealLight.cpp` |
+
+### Sun shadow map of a level
+
+`volumetricFog` with 2026 realistic reads `objects/sunshade/<level>.sunshade` or `common/sunshade/<level>.sunshade` from a mounted archive. It holds the shade of hills, houses and trees, ray traced beforehand.
+Without this file the fog uses the shadow map of the level as before. NOT BUILT YET. All numbers are little endian:
+
+| Bytes | Content |
+| --- | --- |
+| 0 to 7 | `SUNSHD01` |
+| 8 to 15 | two int32: texels in x and in z |
+| 16 to 31 | four float: lowest x and lowest z (corner of the first texel), metres per texel, lowest height |
+| 32 to 47 | four float: range of the heights, direction to the sun (x, y, z) |
+| 48 to 63 | four float: share of the sun that passes a leaf, three not used |
+| from 64 | two uint16 per texel, x first, the row with the lowest z first: share of the sun on the ground, height where the shade ends |
+
+A file is refused, with a line in the log, when its size is wrong or its sun stands more than 6 degrees from the sun of the level.
+
+### Bounce light of a level
+
+`realLight` with 2026 realistic reads `objects/bounce/<level>.bounce` or `common/bounce/<level>.bounce` from a mounted archive. It says for a grid of places how much sky they see and how much light
+comes back from ground and walls. Ground, roads, houses, vehicles, soldiers and grass use it in place of the light of the sky. Without this file they use the light maps of the level as before.
+NOT BUILT YET. All numbers are little endian:
+
+| Part | Type | Content |
+| --- | --- | --- |
+| mark | 8 bytes | `BOUNCE01` |
+| size | 3 int32 | points in x, points in z, layers |
+| place | 6 float | lowest x, lowest z, metres between points, height of the first layer, stretch, growth. Layer k lies first + stretch * (exp(growth * k) - 1) over the ground |
+| scale | 3 float | largest light that comes back (red, green, blue) |
+| ground | 2 float | lowest height, metres per step |
+| light | 9 float | direction to the sun, colour of the sun, colour of the sky |
+| heights | uint16 for each point in x and z | height of the ground |
+| sky | 4 bytes for each point | direction / 2 + 0.5, square root of twice the share of the sky |
+| light that comes back | 4 bytes for each point | square root of colour / largest, y of its direction / 2 + 0.5 |
+| direction | 2 bytes for each point | x and z of that direction / 2 + 0.5 |
+| walls | 1 byte for each point | bits 0 to 5: a wall towards -x +x -z +z -up +up; bit 6: the point is inside a wall |
+
+x comes first, then z, then the layer.
 
 The game thread writes plain data only. All Direct3D calls are made on the thread that draws.
 

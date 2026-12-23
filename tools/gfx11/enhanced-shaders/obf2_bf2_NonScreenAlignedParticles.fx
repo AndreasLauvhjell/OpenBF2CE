@@ -9,6 +9,9 @@ int OBF2_Active_bf2_NonScreenAlignedParticles = OBF2_TIER;   // proof marker, re
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+#include "shaders/OpenBF2_SmokeLight.hlsli"
+#endif
 
 
 // constant array

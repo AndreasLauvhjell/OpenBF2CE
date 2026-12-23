@@ -1380,6 +1380,16 @@ float getGfx_realLightStrength() { return ::bf2gfx11::pimped::get().realLightStr
 void setGfx_realLightStrength(float v) { ::bf2gfx11::pimped::get().realLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_realLightContrast() { return ::bf2gfx11::pimped::get().realLightContrast.load(); }
 void setGfx_realLightContrast(float v) { ::bf2gfx11::pimped::get().realLightContrast.store(v > 1.0f ? (v < 2.5f ? v : 2.5f) : 1.0f); }
+bool getGfx_bounceLight() { return ::bf2gfx11::pimped::get().bounceLight.load() != 0; }
+void setGfx_bounceLight(bool v) { ::bf2gfx11::pimped::get().bounceLight.store(v ? 1 : 0); }
+float getGfx_bounceLightStrength() { return ::bf2gfx11::pimped::get().bounceLightStrength.load(); }
+void setGfx_bounceLightStrength(float v) { ::bf2gfx11::pimped::get().bounceLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_exposure() { return ::bf2gfx11::pimped::get().exposure.load() != 0; }
+void setGfx_exposure(bool v) { ::bf2gfx11::pimped::get().exposure.store(v ? 1 : 0); }
+bool getGfx_floatScene() { return ::bf2gfx11::pimped::get().floatScene.load() != 0; }
+void setGfx_floatScene(bool v) { ::bf2gfx11::pimped::get().floatScene.store(v ? 1 : 0); }
+float getGfx_exposureStrength() { return ::bf2gfx11::pimped::get().exposureStrength.load(); }
+void setGfx_exposureStrength(float v) { ::bf2gfx11::pimped::get().exposureStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1433,6 +1443,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.waterMirrorStrength", float, true, get
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLight", bool, true, getGfx_realLight(), setGfx_realLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLightStrength", float, true, getGfx_realLightStrength(), setGfx_realLightStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLightContrast", float, true, getGfx_realLightContrast(), setGfx_realLightContrast, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLight", bool, true, getGfx_bounceLight(), setGfx_bounceLight, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLightStrength", float, true, getGfx_bounceLightStrength(), setGfx_bounceLightStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposure", bool, true, getGfx_exposure(), setGfx_exposure, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposureStrength", float, true, getGfx_exposureStrength(), setGfx_exposureStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.floatScene", bool, true, getGfx_floatScene(), setGfx_floatScene, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

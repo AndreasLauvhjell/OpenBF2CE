@@ -7,6 +7,7 @@
 //   openbf2.gfx.pimped.softParticles   soft smoke (OpenBF2_SoftSmoke.hlsli in the particle shader; Geom/PimpedTextures.cpp hands the depth over)
 //   openbf2.gfx.pimped.sunHaze   warmer fog towards the sun (openbf2_sunhaze.fx, tier 2020 and 2026)
 //   openbf2.gfx.pimped.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Not built yet
+//   openbf2.gfx.pimped.bounceLight   light from one surface to the next, corners, short sun shadows of small things (openbf2_bounce.fx, "2026 realistic" only). Not built yet
 //   openbf2.gfx.pimped.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Not built yet
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
 // draw is under way (the two release calls).
@@ -26,7 +27,7 @@ bool pimpedSceneDepthReady();
 /// "2026 realistic" only: two effects must not count the same light twice. True while the volumetric fog draws the glow round the sun: the warm haze, the sun
 /// rays of the bloom and the halo in the sky then stay away.
 bool pimpedFogOwnsGlow();
-/// ... true while the contact shadow darkens the corners: the extra contrast of the baked sky light and the local contrast then stay away.
+/// ... true while the contact shadow or the bounce light darkens the corners: the extra contrast of the baked sky light and the local contrast then stay away.
 bool pimpedContactOwnsCorners();
 /// The readable depth of the scene for shaders that draw INTO the scene, 0 when there is none for the current view. No reference is counted.
 /// params: projection m22, m32 (view z = m32 / (depth - m22)), width, height.
@@ -35,6 +36,8 @@ IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4]);
 /// Contact shadow: after the solid world, the sky and the fog pass; before decals, smoke, water, glass and the first person weapon. The scene must be drawn into
 /// the scene target (post-processing active).
 void pimpedDrawContactShadow();
+/// Bounce light: at the same place, INSTEAD of the contact shadow (call it first). True when it was drawn: then the contact shadow must not be drawn, both darken the corners.
+bool pimpedDrawBounceLight();
 /// Warm haze: at the same place, after the contact shadow. Changes only the colour that the fog already gave to the pixels, never the amount of fog.
 void pimpedDrawSunHaze();
 /// Volumetric fog: at the same place, after the warm haze. Changes the light of the fog, never the amount of fog.
@@ -46,6 +49,9 @@ void pimpedDrawWaterSource();
 IDirect3DBaseTexture9* pimpedWaterSource(float values[16]);
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void pimpedDrawDepthOfField();
+
+/// PostProductionFrameWork.cpp: the D3DFORMAT of the scene target: 8 bits as in the original game, or half float (openbf2.gfx.pimped.floatScene, DX11/DX12 without multisampling).
+unsigned int pimpedSceneFormat();
 
 /// BF2Render.cpp: puts `surface` into the renderer's depth-stencil reference (+0x770) and returns the old one. No reference is counted: the caller hands
 /// one over and gets one back.

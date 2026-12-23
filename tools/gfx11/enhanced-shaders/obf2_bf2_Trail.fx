@@ -9,6 +9,9 @@ int OBF2_Active_bf2_Trail = OBF2_TIER;   // proof marker, read by the renderer (
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+#include "shaders/OpenBF2_SmokeLight.hlsli"
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 float4 OBF2SunDirection;       // from the sun to the scene, world space
 // tube = place across the stripe (-1..1), sun along the stripe's side, sun along the view. Normal of the tube at y: y * side + sqrt(1 - y*y) * view; the average of
@@ -17,9 +20,17 @@ float OBF2_TubeSun(float3 tube, float lit, float factor)
 {
 	return max(1.0 + OBF2_SMOKE_SUN * saturate(lit) * factor * (tube.x * tube.y + (sqrt(saturate(1.0 - tube.x * tube.x)) - 0.7854) * tube.z), 0.3);
 }
+#if OBF2_REALISM
+	// "2026 realistic": the tube is lit by the real sun and sky inside calcParticleLighting (OpenBF2_SmokeLight.hlsli), as a row of balls. The other term is for the switch realLight 0.
+	#define OBF2_SUNNY(input, lm) lerp(OBF2_TubeSun(input.OBF2Tube, (lm) + input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a), 1.0, OBF2RealLight[0].w)
+	#define OBF2_SMOKESHAPE(input) obf2SmokeShape = float2(OBF2_SmokeBall(float2(input.OBF2Tube.x, 0.0), float3(input.OBF2Tube.y, sqrt(saturate(1.0 - dot(input.OBF2Tube.yz, input.OBF2Tube.yz))), -input.OBF2Tube.z), 0.0).x, 0.5)
+#else
 	#define OBF2_SUNNY(input, lm) OBF2_TubeSun(input.OBF2Tube, (lm) + input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a)
+	#define OBF2_SMOKESHAPE(input)
+#endif
 #else
 	#define OBF2_SUNNY(input, lm) 1.0
+	#define OBF2_SMOKESHAPE(input)
 #endif
 
 
@@ -227,6 +238,7 @@ vec4 psTrailHigh(VS_TRAIL_OUTPUT input) : COLOR
 	const float3 obf2Ml = 0;
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, tLut.a) + obf2Ml;
+	OBF2_SMOKESHAPE(input);
 	color.rgb *= calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a);
 	color.a *= input.lightFactorAndAlpha.b;
 	
@@ -244,6 +256,7 @@ vec4 psTrailMedium(VS_TRAIL_OUTPUT input) : COLOR
 	const float3 obf2Ml = 0;
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
+	OBF2_SMOKESHAPE(input);
 	color.rgb *= calcParticleLighting(1, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a);
 	color.a *= input.lightFactorAndAlpha.b;
 	

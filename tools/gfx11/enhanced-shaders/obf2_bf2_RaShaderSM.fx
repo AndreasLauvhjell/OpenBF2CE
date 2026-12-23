@@ -26,6 +26,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
 #endif
 #include "shaders/RaShaderSMCommon.fx"
 
@@ -391,6 +392,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 
 #if OBF2_REALISM && OBF2_SM5
 	// Switch realLight: the sky on open ground, and how much of it reaches this pixel.
+	OBF2_UseBounceMap(input.OBF2Clip, obf2SideOf(input.OBF2Clip));
 	#if (_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_) || (_USEPERPIXELHEMIMAP_ && !_NOTHING_)
 		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
 		#if _USEPERPIXELHEMIMAP_ && !_NOTHING_ && !((_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_))

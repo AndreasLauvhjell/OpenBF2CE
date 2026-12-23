@@ -9,6 +9,9 @@ int OBF2_Active_bf2_MeshParticleMesh = OBF2_TIER;   // proof marker, read by the
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+#include "shaders/OpenBF2_SmokeLight.hlsli"
+#endif
 
 // UNIFORM INPUTS
 float4x4 viewProjMatrix : WorldViewProjection;

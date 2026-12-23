@@ -37,12 +37,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotCount };   // 0, 1, 6, 8 and 16 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotCount };   // 0, 1, 6, 8, 16 and 21 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -68,6 +68,8 @@ struct Values
     float switches[4] = { 0, 0, 0, 0 };         // "2026 realistic": x = 1 the contact shadow draws the corners, y = 1 the volumetric fog draws the glow round the sun
     float water[16] = {};                       // all zero = the water mirrors only the sky map
     IDirect3DBaseTexture9* waterSource = 0;     // borrowed from PimpedDepthEffects.cpp, like the depth
+    float bounce[16] = {};                      // all zero = no light worked out beforehand (OpenBF2_BounceMap.hlsli)
+    IDirect3DBaseTexture9* bounceAtlas = 0;     // borrowed from PimpedRealLight.cpp, which changes it only here, in fillValues
     unsigned serial = 1;
 };
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; };
@@ -130,6 +132,8 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotSwitchState]) a.effect->SetFloatArray(a.handle[SlotSwitchState], v.switches, 4);
     if (a.handle[SlotWaterMirror]) a.effect->SetFloatArray(a.handle[SlotWaterMirror], v.water, 16);
     if (a.handle[SlotWaterSource]) a.effect->SetTexture(a.handle[SlotWaterSource], v.waterSource);     // also 0
+    if (a.handle[SlotBouncePlace]) a.effect->SetFloatArray(a.handle[SlotBouncePlace], v.bounce, 16);
+    if (a.handle[SlotBounceAtlas]) a.effect->SetTexture(a.handle[SlotBounceAtlas], v.bounceAtlas);     // also 0
 }
 
 // The rows the shaders use to get a pixel's position back from its clip position (OpenBF2_ManyLightsApply.hlsli). `m` = viewProj, row-major, column vectors.
@@ -334,7 +338,8 @@ void fillValues(Values& v, unsigned width, unsigned height)
     fillLights(v, width, height);
     fillClouds(v);
     fillWind(v);
-    if (pimpedRealSurfaces(v.realLight)) viewRows(v);        // OpenBF2_RealLight.hlsli; the rows give the direction of a wall
+    if (pimpedRealSurfaces(v.realLight) && viewRows(v))      // OpenBF2_RealLight.hlsli; the rows give the direction of a wall and the place in the bounce light of the level
+        if (const dx9rend::EngineTexture* const map = pimpedBounceMap(v.bounce)) v.bounceAtlas = map->baseTexture;
     if (dx9rend::pimpedFogOwnsGlow())                        // openbf2_waterbase_pimped.fx: only when the fog pass draws too, or water and land get different fog
         pimpedRealFog(v.fogLight);
     v.switches[0] = dx9rend::pimpedContactOwnsCorners() ? 1.0f : 0.0f;
@@ -398,7 +403,8 @@ bool sameValues(const Values& a, const Values& b)
         && std::memcmp(a.soft, b.soft, sizeof(a.soft)) == 0 && a.depth == b.depth
         && std::memcmp(a.cloud, b.cloud, sizeof(a.cloud)) == 0
         && std::memcmp(a.wind, b.wind, sizeof(a.wind)) == 0 && std::memcmp(a.push, b.push, sizeof(a.push)) == 0 && std::memcmp(a.pushState, b.pushState, sizeof(a.pushState)) == 0 && std::memcmp(a.surface, b.surface, sizeof(a.surface)) == 0 && std::memcmp(a.parallax, b.parallax, sizeof(a.parallax)) == 0 && std::memcmp(a.softShadow, b.softShadow, sizeof(a.softShadow)) == 0
-        && std::memcmp(a.switches, b.switches, sizeof(a.switches)) == 0 && std::memcmp(a.realLight, b.realLight, sizeof(a.realLight)) == 0 && std::memcmp(a.fogLight, b.fogLight, sizeof(a.fogLight)) == 0 && std::memcmp(a.water, b.water, sizeof(a.water)) == 0 && a.waterSource == b.waterSource;
+        && std::memcmp(a.switches, b.switches, sizeof(a.switches)) == 0 && std::memcmp(a.realLight, b.realLight, sizeof(a.realLight)) == 0 && std::memcmp(a.fogLight, b.fogLight, sizeof(a.fogLight)) == 0 && std::memcmp(a.water, b.water, sizeof(a.water)) == 0 && a.waterSource == b.waterSource
+        && std::memcmp(a.bounce, b.bounce, sizeof(a.bounce)) == 0 && a.bounceAtlas == b.bounceAtlas;
 }
 
 }

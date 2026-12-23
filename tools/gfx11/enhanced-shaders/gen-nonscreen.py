@@ -15,7 +15,7 @@ i = t.index('struct VS_PARTICLE_OUTPUT')
 inc = t.rfind('#include', 0, i)
 assert inc >= 0
 e = t.index('\n', inc) + 1
-t = t[:e] + '#include "shaders/RaDefines.fx"\n#include "shaders/OpenBF2_Tier.fxh"\n' + G + '#include "shaders/OpenBF2_ManyLightsApply.hlsli"\n#endif\n' + t[e:]
+t = t[:e] + '#include "shaders/RaDefines.fx"\n#include "shaders/OpenBF2_Tier.fxh"\n' + G + '#include "shaders/OpenBF2_ManyLightsApply.hlsli"\n#endif\n#if OBF2_REALISM && OBF2_SM5\n#include "shaders/OpenBF2_SmokeLight.hlsli"\n#endif\n' + t[e:]
 rep('\tscalar Fog			: FOG;\n};', '\tscalar Fog			: FOG;\n' + G + '\tfloat3 OBF2WPos : TEXCOORD4;\n\tfloat4 OBF2Clip : TEXCOORD5;\n#endif\n};')
 rep('\tOut.HPos = mul(pos, myWP);\n', '\tOut.HPos = mul(pos, myWP);\n' + G + '\tOut.OBF2WPos = scaledPos;\n\tOut.OBF2Clip = Out.HPos;\n#endif\n')
 ML = G + '\tfloat3 obf2Ml = OBF2_ManyLightsAtWorld(input.OBF2WPos, float3(0, 0, 0), input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;\n#else\n\tconst float3 obf2Ml = 0;\n#endif\n'

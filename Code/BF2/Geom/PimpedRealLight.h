@@ -20,4 +20,13 @@ void pimpedGroundShadeReady(bool ready);
 // `extent` = metres from the middle to the edge. 0 when there is no level or no such map. Draw thread.
 dx9rend::EngineTexture* pimpedGroundShade(float& extent);
 
+// The sun shadow map of the level, ray traced beforehand: objects/sunshade/<level>.sunshade or common/sunshade/<level>.sunshade in a mounted archive (format: docs/bf2ce/dx12-pimped.md).
+// G16R16: x = share of the sun on the ground, y = height where the shade ends. Read once per level, "2026 realistic" only. 0 when the level has no such file. Draw thread.
+// values: lowest x, lowest z, 1 / metres per texel, lowest height | range of the heights, texels in x, texels in z, 1
+dx9rend::EngineTexture* pimpedSunShade(float values[8]);
+
+// The light of sky, ground and walls of the level, worked out beforehand: objects/bounce/<level>.bounce or common/bounce/<level>.bounce (format: docs/bf2ce/dx12-pimped.md). Read once per level and
+// packed into one A8R8G8B8 picture as OpenBF2_BounceMap.hlsli wants it. place = OBF2BouncePlace there, all zero without a file. Used together with pimpedRealSurfaces. Draw thread.
+dx9rend::EngineTexture* pimpedBounceMap(float place[16]);
+
 } } }
