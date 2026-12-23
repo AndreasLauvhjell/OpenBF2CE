@@ -395,7 +395,7 @@ void fillLights(Values& v, unsigned width, unsigned height)
     if (!set.texture[0] || !set.texture[1] || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
     v.texture[0] = set.texture[0];
     v.texture[1] = set.texture[1];
-    v.params[0] = 1.0f;
+    v.params[0] = ::bf2gfx11::pimped::get().lampFog.load(std::memory_order_relaxed) && dx9rend::pimpedFogOwnsGlow() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
     v.params[1] = static_cast<float>(frame.viewWidth);
     v.params[2] = static_cast<float>(frame.viewHeight);
     v.params[3] = ::bf2gfx11::pimped::get().lightFalloff.load(std::memory_order_relaxed) ? 1.0f : 0.0f;

@@ -25,7 +25,7 @@ float4 OBF2_FetchMasks(float texel)  { return tex2Dlod(OBF2MasksSampler,  float4
 // stays within a few percent and the colour stays the light's colour. Tier 2015/2020 keep the plain Lambert sum of the retail units.
 static float3 OBF2_MLView = float3(0, 0, 0);
 
-float4 OBF2ManyLightsParams;   // x on flag, y/z view size in pixels, w = 1 when openbf2.gfx.pimped.lightFalloff is on
+float4 OBF2ManyLightsParams;   // x on flag (1 = surfaces, 2 = the air too, see OpenBF2_LampAir.hlsli), y/z view size in pixels, w = 1 when openbf2.gfx.pimped.lightFalloff is on
 
 // Range falloff. w = 0: the retail per-vertex curve (1 - d^2 / range^2, clamped), same look with more lights.
 // w = 1 [CHOSEN, not recovered]: smooth inverse-square with a window that reaches exactly 0 at the range:

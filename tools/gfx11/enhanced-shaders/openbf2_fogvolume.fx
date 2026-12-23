@@ -17,6 +17,7 @@
 //   * droplets throw most light forward: a wide bright glow towards the sun, grey and darker fog with the sun in the back
 //   * shade from everything that throws a shadow on the ground, also outside the picture: each step goes along the ray of the sun down to the ground and reads the baked shadow map there
 //   * thin dust close to the camera that shows the rays of the sun between houses and trees, also where the fog of the map begins far away. It adds light and never hides anything more
+//   * lamps, flashes and explosions light the air round them (switch lampFog, OpenBF2_LampAir.hlsli)
 //   * thin mist on low ground. The fog of the map is never thinner than in the stock game, so nobody sees farther
 //   Where the fog of the map hides a soldier by three quarters or more, the step in brightness to the background stays as in the stock game. Nearer than that the soldier is in plain sight anyway.
 //
@@ -235,6 +236,7 @@ float4 applyPS(VS_OUT i) : COLOR
 #include "shaders/OpenBF2_FogLight.hlsli"
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SunShade.hlsli"
+#include "shaders/OpenBF2_LampAir.hlsli"
 #define OBF2_FOGR_LIT_MOST 1.25       // largest part of the sun that the target holds: a light place between two clouds has more than 1
 
 float2 groundAt(float2 place) { return tex2Dlod(GroundSampler, float4(place * FogvGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
@@ -342,6 +344,9 @@ float4 applyPS(VS_OUT i) : COLOR
 	float metres = length(viewRay(uv));
 	float part = lerp(saturate((1.0 - exp(-z * metres / OBF2_DUST_REACH)) / max(1.0 - exp(-back * metres / OBF2_DUST_REACH), 1e-3)), 1.0, hidden);
 	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part);
+	// Lamps, flashes and explosions in the air before this pixel. A small thing that the fog hides gets the light of the way to the background, as above.
+	[branch] if (OBF2_LampAirOn())
+		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, pixel, HazeFog, HazeFogColor.w, 1.0 / metres, fog[3].w));
 	return float4(max(colour, 0.0), scene.a);                                              // light above white stays for the float scene
 }
 #endif

@@ -41,6 +41,7 @@ struct Switches {
     std::atomic<int> cloudShade{0};        // slow shadows of clouds on ground, houses, trees, grass, vehicles, soldiers (tier 2020 and up, not on xpack maps)
     std::atomic<int> sunHaze{0};           // the fog is a little warmer towards the sun and cooler away from it (tier 2020 and up, needs depth as texture)
     std::atomic<int> volumetricFog{0};     // light, shade and beams in the fog; the amount of fog stays (tier 2020 and up, needs depth as texture)
+    std::atomic<int> lampFog{0};           // lamps, flashes and explosions light the air round them (only with the zip "2026 realistic", needs manyLights and volumetricFog)
     std::atomic<int> wind{0};              // gusts that move over grass and trees; trunks bend with the leaves (tier 2015 and up)
     std::atomic<float> windTime{-1.0f};    // ... shared time in seconds, 0..512, written by the game from the world tick; below 0 = never written
     std::atomic<int> surface{0};           // roughness and metal shape the sun highlight of houses and vehicles (tier 2020 and up)
@@ -109,6 +110,7 @@ inline Switches::Switches() {
     cloudShade = envFlag("BF2_GFX_PIMPED_CLOUDSHADE");
     sunHaze = envFlag("BF2_GFX_PIMPED_SUNHAZE");
     volumetricFog = envFlag("BF2_GFX_PIMPED_VOLUMETRICFOG");
+    lampFog = envFlag("BF2_GFX_PIMPED_LAMPFOG");
     wind = envFlag("BF2_GFX_PIMPED_WIND");
     surface = envFlag("BF2_GFX_PIMPED_SURFACE");
     surfaceRoughness = envFloat("BF2_GFX_PIMPED_SURFACEROUGHNESS", 0.0f);

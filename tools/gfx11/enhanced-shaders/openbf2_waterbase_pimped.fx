@@ -67,12 +67,13 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 // vertex shader turns it off (1 = no fog) and the pixel shader does it. Without the switch volumetricFog the colour is the one of the map, as before.
 #include "shaders/OpenBF2_FogLight.hlsli"
 float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values
-struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float Far : TEXCOORD9; };
+#include "shaders/OpenBF2_LampAir.hlsli"
+struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float3 Far : TEXCOORD9; };      // z = distance along the view, xy = place in the picture * z
 OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
 {
 	OBF2_WATER_OUT Out;
 	Out.Base = openbf2WaterVertexShader(inPos, lmtex);
-	Out.Far = Out.Base.Pos.w;
+	Out.Far = Out.Base.Pos.xyw;
 	Out.Base.Fog = 1.0;
 	return Out;
 }
@@ -183,7 +184,7 @@ in OPENBF2_VS_OUT VsData
 vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 {
 	vec3 fog = FogColor.rgb;
-	scalar f = calcFog(In.Far);
+	scalar f = calcFog(In.Far.z);
 	if (OBF2FogLight[2].w > 0.5)
 	{
 		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos);
@@ -196,6 +197,12 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 	water.rgb = lerp(fog, water.rgb, f);
 	vec3 toWater = In.Base.Position - WorldSpaceCamPos;    // the same dust in the air as over the land
 	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f));
+	[branch] if (OBF2_LampAirOn())                         // and the same lamps
+	{
+		scalar metres = length(toWater);
+		float2 pixel = float2(In.Far.x / In.Far.z * 0.5 + 0.5, 0.5 - In.Far.y / In.Far.z * 0.5) * OBF2ManyLightsParams.yz;
+		water.rgb = OBF2_LampAirOnScreen(water.rgb, OBF2_LampsInAir(WorldSpaceCamPos, toWater / metres, metres, pixel, FogRange, FogColor.w, In.Far.z / metres, OBF2FogLight[3].w));
+	}
 	return water;
 }
 #endif

@@ -1350,6 +1350,8 @@ bool getGfx_sunHaze() { return ::bf2gfx11::pimped::get().sunHaze.load() != 0; }
 void setGfx_sunHaze(bool v) { ::bf2gfx11::pimped::get().sunHaze.store(v ? 1 : 0); }
 bool getGfx_volumetricFog() { return ::bf2gfx11::pimped::get().volumetricFog.load() != 0; }
 void setGfx_volumetricFog(bool v) { ::bf2gfx11::pimped::get().volumetricFog.store(v ? 1 : 0); }
+bool getGfx_lampFog() { return ::bf2gfx11::pimped::get().lampFog.load() != 0; }
+void setGfx_lampFog(bool v) { ::bf2gfx11::pimped::get().lampFog.store(v ? 1 : 0); }
 bool getGfx_wind() { return ::bf2gfx11::pimped::get().wind.load() != 0; }
 void setGfx_wind(bool v) { ::bf2gfx11::pimped::get().wind.store(v ? 1 : 0); }
 float getGfx_windTime() { return ::bf2gfx11::pimped::get().windTime.load(); }
@@ -1431,6 +1433,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.mirror", bool, true, getGfx_mirror(), 
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
 // Written by the game from the shared world tick; do not set by hand.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.windTime", float, true, getGfx_windTime(), setGfx_windTime, kRendererConsoleTag)
