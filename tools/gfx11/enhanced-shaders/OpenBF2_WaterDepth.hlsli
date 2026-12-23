@@ -98,7 +98,8 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 	float3 bottom = view + OBF2WaterRay * (deep / max(-OBF2WaterRay.y, 0.02));                             // from the camera
 	[branch] if (moved > 0.0)
 	{
-		float2 bend = clamp(normal.xz / max(normal.y, 0.3), -1.0, 1.0) * (-OBF2_WATER_BEND * OBF2_WATER_RIPPLE * min(deep, 2.0));
+		float3 calm = obf2Calmer(normal, OBF2_WATER_RIPPLE);
+		float2 bend = clamp(calm.xz / max(calm.y, 0.3), -0.6, 0.6) * (-OBF2_WATER_BEND * min(deep, 2.0));
 		float3 place = bottom + WorldSpaceCamPos.xyz + float3(bend.x, 0, bend.y);
 		float3 clip = float3(dot(OBF2WaterMirror[0], float4(place, 1)), dot(OBF2WaterMirror[1], float4(place, 1)), dot(OBF2WaterMirror[2], float4(place, 1)));
 		float2 there = float2(clip.x / max(clip.z, 0.05) * 0.5 + 0.5, 0.5 - clip.y / max(clip.z, 0.05) * 0.5);

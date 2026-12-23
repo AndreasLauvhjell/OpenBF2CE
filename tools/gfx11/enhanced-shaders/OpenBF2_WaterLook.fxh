@@ -34,6 +34,15 @@
 #define OBF2_GLITTER_STRENGTH 1.0
 #endif
 
+#if defined(OBF2_SM5) && OBF2_TIER >= 2020
+static float2 OBF2WaterWaves = float2(0, 0);          // the part of TN.xz that comes from the sea waves, 0 = flat water
+// The normal with only a share of the ripples of the normal map, which are too steep. The waves have their true slope and keep all of it.
+float3 obf2Calmer(float3 normal, float share)
+{
+	return float3(lerp(OBF2WaterWaves, normal.xz, share), max(normal.y, 0.2)).xzy;
+}
+#endif
+
 #ifdef OBF2_WATER_LOOK
 #ifdef OBF2_WATER_DEPTHCOLOR
 static scalar OBF2WaterShare = 0;                     // out of the last call, for OBF2_WaterDepthColour: how much the water mirrors ...
@@ -56,7 +65,7 @@ vec4 OBF2_WaterLook(vec3 envcol, vec3 waterColor, vec3 specColor, scalar specTer
 	// Water with ripples mirrors less at a flat angle than a pane of glass: one sees the sides of the ripples that face the eye. The mean over ripples with this slope (Bruneton, Neyret and
 	// Holzschuch, "Real-time realistic ocean lighting", 2010). The normal map shows the long ripples of near water only, so the slope that is left for the mean grows with the distance.
 	scalar slope = lerp(OBF2_WATER_SLOPE_NEAR, OBF2_WATER_SLOPE_FAR, saturate(length(lookup) / 150.0));
-	scalar nv = saturate(dot(normalize(-lookup), normalize(vec3(TN.x * OBF2_WATER_RIPPLE, max(TN.y, 0.2), TN.z * OBF2_WATER_RIPPLE))));
+	scalar nv = saturate(dot(normalize(-lookup), normalize(obf2Calmer(TN, OBF2_WATER_RIPPLE))));
 	scalar fr = OBF2_FRESNEL_F0 + (1 - OBF2_FRESNEL_F0) * pow(1 - nv, 5.0 * exp(-2.69 * slope)) / (1.0 + 22.7 * pow(slope, 1.5));
 #else
 	scalar nv = saturate(dot(normalize(-lookup), normalize(TN)));

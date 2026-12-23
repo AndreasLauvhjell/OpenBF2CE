@@ -1,5 +1,5 @@
 // OpenBF2: calm water mirrors what stands on its banks (openbf2.gfx.enhanced.waterMirror, off by default). Own code from the usual "screen space reflection" method.
-// Include after OpenBF2_Tier.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
+// Include after OpenBF2_WaterLook.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // The mirrored ray of a water pixel is followed through the picture that openbf2_watersource.fx made just before the water. Where it meets something, the water shows that
 // colour; everywhere else it shows the sky map of the original game. So the water can only mirror what is in the picture already: nobody sees round a corner with it.
@@ -29,7 +29,7 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 	float strength = OBF2WaterMirror[3].x * saturate(1.0 - 4.0 * length(slope));
 	if (strength <= 0.0) return envcol;
 	// The ripples of the original normal map are high and would break the picture into dots. A part of them is enough to let it move.
-	float3 n = normalize(float3(normal.x * OBF2_MIRROR_RIPPLE, max(normal.y, 0.2), normal.z * OBF2_MIRROR_RIPPLE));
+	float3 n = normalize(obf2Calmer(normal, OBF2_MIRROR_RIPPLE));
 	float3 dir = reflect(normalize(view), n);
 	dir.y = max(dir.y, 0.02);                                               // never into the water
 	dir = normalize(dir);

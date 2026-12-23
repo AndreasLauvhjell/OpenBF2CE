@@ -150,6 +150,14 @@ in OPENBF2_VS_OUT VsData
 
 	// Slope of the displaced surface tilts the normal (x and z of the normal map are world x and z, y is up).
 	TN.xz += VsData.Wave.xy * OpenBF2PsCtl.x;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	if (any(VsData.Wave.xy * OpenBF2PsCtl.x != 0.0))      // flat water stays as it was
+	{
+		float longer = length(TN);
+		TN /= longer;                                    // reflect() needs the length 1
+		OBF2WaterWaves = VsData.Wave.xy * OpenBF2PsCtl.x / longer;
+	}
+#endif
 
 	vec3 lookup = -(WorldSpaceCamPos - VsData.Position);
 	vec3 reflection = reflect(lookup, TN);
