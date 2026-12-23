@@ -30,7 +30,7 @@ float obf2LampAlong(float h, float from, float to)
 	return max(0.885 * end * end * (1.0 - 0.5 * h) * (0.375 * even + 1.5 * ahead + 1.875 * line2), 0.0);
 }
 
-// camera = its place in the world, direction = unit vector to the pixel, metres = distance of the surface, pixel = place in the picture. fog, least = FogRange and FogColor.w of the engine (calcFog),
+// camera = its place in the world, direction = unit vector to the pixel, metres = distance of the surface, pixel = place in the picture, in pixels of the view as the list counts them (OBF2ManyLightsParams.yz; the picture itself can be smaller, see temporalScale). fog, least = FogRange and FogColor.w of the engine (calcFog),
 // alongView = part of a metre along the ray that counts as distance along the view, dust = optical depth per metre. Result: light on the scale of OpenBF2_FogLight.hlsli.
 float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pixel, float4 fog, float least, float alongView, float dust)
 {

@@ -346,7 +346,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part);
 	// Lamps, flashes and explosions in the air before this pixel. A small thing that the fog hides gets the light of the way to the background, as above.
 	[branch] if (OBF2_LampAirOn())
-		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, pixel, HazeFog, HazeFogColor.w, 1.0 / metres, fog[3].w));
+		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, uv * OBF2ManyLightsParams.yz, HazeFog, HazeFogColor.w, 1.0 / metres, fog[3].w));
 	return float4(max(colour, 0.0), scene.a);                                              // light above white stays for the float scene
 }
 #endif
