@@ -27,6 +27,7 @@
 //               z = 1: the walls have new light maps (objectLight), which hold the near light and the corners too. So upright surfaces get little of both here
 //               w = 1: TEXLAYER6 in draw 4 is that depth (an older program does not set it)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
+//   VEHICLESHADE, VEHICLECOUNT  the vehicles near the camera (vehicleShade): the ground under and beside them sees less sky. The light maps know that for houses, but not for things that move
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -49,6 +50,8 @@ float4 FogvSize     : FOGVSIZE;
 float4 BounceSky    : BOUNCESKY = { 0.2, 0.22, 0.28, 0.0 };
 float4 BounceKnown  : BOUNCEKNOWN;
 float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
+float4 VehicleShade[24] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle
+float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture NormalTex : TEXLAYER2;
@@ -273,6 +276,44 @@ float sharedWith(float ground, float front)
 	return saturate((behind.y - (ground - front)) / (behind.y - behind.x));
 }
 
+// Part of the light of an even sky that a rectangle hides from a flat surface: Lambert's formula for the corner under the point. Both keep the sign of the sides, so four corners make a rectangle.
+float overCorner(float a, float b, float c)            // it lies level, c metres above
+{
+	float ac = sqrt(a * a + c * c), bc = sqrt(b * b + c * c);
+	return a / ac * atan(b / ac) + b / bc * atan(a / bc);
+}
+float besideEdge(float d, float h, float2 b)           // the upper edge (height h) of an upright one, d metres away, from b.x to b.y
+{
+	float r = sqrt(h * h + d * d);
+	return d / r * (atan(b.y / r) - atan(b.x / r));
+}
+// The same for all sides of the box that the surface sees. The sides touch each other in the sky, so the sum is right.
+float vehicleHides(float3 p, float3 n)
+{
+	float hidden = 0.0;
+	const int count = min(int(VehicleCount.x + 0.5), 8);
+	[loop] for (int k = 0; k < count; ++k)
+	{
+		float4 a = VehicleShade[k * 3], b = VehicleShade[k * 3 + 1], c = VehicleShade[k * 3 + 2];
+		float3 q = p - a.xyz, up = cross(c.xyz, b.xyz), at = float3(dot(q, b.xyz), dot(q, up), dot(q, c.xyz)), size = float3(a.w, b.w, c.w);
+		float top = size.y - at.y, low = -size.y - at.y;                                   // metres from this place up to the top and to the bottom of the box
+		float2 out2 = max(abs(at.xz) - size.xz, 0.0);
+		float away = length(out2), reach = 4.0 * top;
+		[branch] if (top <= 0.05 || away >= reach) continue;
+		float level = saturate(dot(n, up) * 2.5 - 1.0);                                    // ground, floors and flat roofs only
+		if (away <= 0.0 && low < -OBF2_VEHICLE_INSIDE) continue;                           // the vehicle itself, or its floor
+		if (level <= 0.0) continue;
+		low = max(low, 0.02);
+		float2 x = float2(-size.x, size.x) - at.x, z = float2(-size.z, size.z) - at.z;
+		float part = overCorner(x.y, z.y, low) - overCorner(x.x, z.y, low) - overCorner(x.y, z.x, low) + overCorner(x.x, z.x, low);      // its bottom
+		if (out2.x > 0.0) part += besideEdge(max(out2.x, 0.01), low, z) - besideEdge(max(out2.x, 0.01), top, z);
+		if (out2.y > 0.0) part += besideEdge(max(out2.y, 0.01), low, x) - besideEdge(max(out2.y, 0.01), top, x);
+		part = saturate(part / (2.0 * OBF2_PI)) * level * saturate(3.0 - 3.0 * away / reach);
+		hidden = 1.0 - (1.0 - hidden) * (1.0 - part);
+	}
+	return hidden * OBF2_VEHICLE_SHADE;
+}
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
@@ -317,12 +358,15 @@ float4 applyPS(VS_OUT i) : COLOR
 		}
 	}
 	float trust = saturate(sum.y * 200.0) * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;      // 0: none of the four places lies on this surface
-	float free = lerp(1.0, sum.x / sum.y, trust * OBF2_BOUNCE_AO), sun = lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w);
+	// Under clouds all the light comes from the sky, and the light maps are too coarse for the shade right in a corner: more of it then.
+	float free = lerp(1.0, sum.x / sum.y, trust * (VehicleCount.w > 0.5 ? lerp(OBF2_BOUNCE_AO_GREY, OBF2_BOUNCE_AO, VehicleCount.z) : OBF2_BOUNCE_AO)), sun = lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w);
 	light *= trust * OBF2_BOUNCE_STRENGTH;
 	// Walls whose light maps know it already. A little stays, for vehicles and soldiers near them. Ground and flat roofs keep all: their light is worked out for points two metres apart.
 	float keep = 1.0 - BounceKnown.z * OBF2_BOUNCE_KNOWN * saturate(1.6 - 2.0 * abs(n.y));
 	light *= keep;
 	free = lerp(1.0, free, keep);
+	[branch] if (VehicleCount.x > 0.5)                                                     // the darker one of both: near its tracks they have found the same vehicle
+		free = min(free, 1.0 - vehicleHides(p, n) * VehicleCount.y * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w);
 
 	// Something narrower than two metres with free space on both sides (soldier, pole): it never gets darker than it was, so nobody hides better than before. Light may fall on it.
 	[branch] if (min(free, sun) < 0.998)

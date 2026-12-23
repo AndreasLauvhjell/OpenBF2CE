@@ -71,6 +71,7 @@ struct Switches {
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
+    std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
     std::atomic<float> grassBlend{0.0f};           // ... the foot of the grass gets the colour of the ground, and its shade goes with the height, not with each card (tier 2020 and up). 0 = off, 1 = full
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
@@ -165,6 +166,7 @@ inline Switches::Switches() {
     bounceLight = envFlag("BF2_GFX_ENHANCED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);
     grassShade = envInt("BF2_GFX_ENHANCED_GRASSSHADE", 1);
+    vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");
     grassBlend = envFloat("BF2_GFX_ENHANCED_GRASSBLEND", 0.0f);
     exposure = envFlag("BF2_GFX_ENHANCED_EXPOSURE");

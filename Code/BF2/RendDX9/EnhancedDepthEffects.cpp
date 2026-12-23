@@ -11,6 +11,7 @@
 #include "../Geom/XpLightManager.h"
 #include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
+#include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedShaderRedirect.h"          // enhancedTierRealism
 #include "../Geom/EnhancedTextures.h"                // enhancedTexturesAirPattern
 #include "../Game/Objects/Visual/LightSource.h"
@@ -903,6 +904,13 @@ bool enhancedDrawBounceLight()
     // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast), z: the light maps of the walls have the near light too, w: draw 4 gets the depth without the grass in TEXLAYER6
     const float known[4] = { geom::enhancedBounceMap(map) ? 1.0f : 0.0f, real[9], walls ? 1.0f : 0.0f, 1.0f };
     setValue(effect, "BOUNCEKNOWN", known);
+    // The vehicles near the camera, for the shade on the ground under them, and how clear the sky is.
+    const float* const camera = rendererGetRenderView()->getViewMatrixPtr()->m + 12;
+    float vehicles[geom::kVehicleShadeFloats];
+    const unsigned int many = geom::enhancedVehicleShades({ camera[0], camera[1], camera[2] }, vehicles);
+    const float count[4] = { static_cast<float>(many), (std::min)((std::max)(::bf2gfx11::enhanced::get().vehicleShade.load(std::memory_order_relaxed), 0.0f), 1.0f), real[27], real[15] };
+    setValue(effect, "VEHICLESHADE", vehicles);
+    setValue(effect, "VEHICLECOUNT", count);
     float pattern[4];
     framePattern(pattern);
     setValue(effect, "BOUNCETIME", pattern);

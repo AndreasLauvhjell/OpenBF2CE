@@ -122,6 +122,7 @@
 #include "../Core/PerfCache.h"
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedDepthLift.h"
 
 namespace dice {
@@ -2699,6 +2700,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
             geom::g_LightManager->update(time);
             geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-enhanced: this frame's visible lights and camera
             geom::enhancedSunMapFrame();
+            geom::enhancedVehicleShadeFrame();
             geom::enhancedDepthStepsFrame();
         }
         if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
@@ -3793,6 +3795,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-enhanced
                 geom::enhancedSunMapFrame();
+                geom::enhancedVehicleShadeFrame();
                 geom::enhancedDepthStepsFrame();
             }
         }
@@ -3807,6 +3810,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-enhanced
                 geom::enhancedSunMapFrame();
+                geom::enhancedVehicleShadeFrame();
                 geom::enhancedDepthStepsFrame();
             }
             if (geom::g_DecalManager)

@@ -12,6 +12,7 @@
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
 #include "BundledMeshTemplate.h"
+#include "EnhancedVehicleShade.h"
 #include "StaticMesh.h"
 #include "XpLightManager.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -238,6 +239,7 @@ void BundledMesh::draw(void*,void*,void*)
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
         for(unsigned int i=1;i<m_template->m_maxPartCount;++i)m_partTransforms[i]=m_partTransforms[0];
 
+    enhancedVehicleShadeNote(this,*m_partTransforms[0],m_template->m_partBounds[0],m_heightOverTerrain);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.vehicleShade
     float hemiFactor=1.0f,ambientScale=1.0f,fadeTarget=1.0f;
     bool inside=false;
     if(slot<bool>(dx9rend::g_rendererBase,0xAC))
