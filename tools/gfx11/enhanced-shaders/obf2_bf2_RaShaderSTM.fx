@@ -44,6 +44,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
+float4 OBF2SunDirection;       // from the sun to the scene, world space
 #include "shaders/OpenBF2_Parallax.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
 #include "shaders/OpenBF2_DepthLift.hlsli"
@@ -367,6 +368,32 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #define OBF2_TEXOWN(s, uv) tex2D(s, uv)
 #endif
 
+// The direction of v on this triangle, see OBF2_ParallaxSide. Part of the switch parallax.
+#if OBF2_TIER >= 2020 && OBF2_SM5 && defined(PERPIXEL) && (_NDETAIL_ || _PARALLAXDETAIL_ || _NBASE_)
+#define OBF2_SIDE 1
+void obf2TurnSide(inout VS_OUT indata)
+{
+	[branch] if (OBF2ParallaxParams.x > 0.0)
+	{
+#if _NDETAIL_ || _PARALLAXDETAIL_
+		float2 uv = indata.Interpolated[__TEXDETAIL_INTER].xy;
+#else
+		float2 uv = indata.Interpolated[__TEXBASE_INTER].xy;
+#endif
+		float3 eye = normalize(indata.Interpolated[__EYEVEC_INTER].rgb);
+#if _POINTLIGHT_
+		float side = OBF2_ParallaxSide(indata.OBF2Clip, uv, eye, float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));      // the lamp is near: its direction in the world is not known here
+#else
+		float side = OBF2_ParallaxSide(indata.OBF2Clip, uv, eye, normalize(indata.Interpolated[__LVEC_INTER].rgb), -OBF2SunDirection.xyz);
+#endif
+		indata.Interpolated[__EYEVEC_INTER].y *= side;
+		indata.Interpolated[__LVEC_INTER].y *= side;
+	}
+}
+#else
+#define OBF2_SIDE 0
+#endif
+
 vec4 
 getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 {
@@ -634,6 +661,9 @@ obf2WallColour(VS_OUT indata)
 
 	scalar gloss;
 	vec4 FinalColor;
+#if OBF2_SIDE
+	obf2TurnSide(indata);
+#endif
 
 #if _POINTLIGHT_
 	#if _FORCE_1_4_SHADERS_

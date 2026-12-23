@@ -112,6 +112,19 @@ float2 OBF2_ParallaxFollow(float2 shift, float2 dx, float2 dy, float2 otherDx, f
 	return dot(ab, ab) < 4096.0 ? ab.x * otherDx + ab.y * otherDy : float2(0.0, 0.0);      // never more than 64 pixels
 }
 
+// Which way v runs on this triangle. 1 = as the vertices say, -1 = the other way. More than half of the static meshes with a normal map do not store it (the side of the binormal is 0 on each vertex), and where
+// their texture is mirrored the vertices are wrong: 11 % of all walls and floors with a normal map (airstrips, stone walls, corrugated iron, one of the two rails). There the bumps were lit from the wrong
+// side, and parallax looked at them from the wrong end. clip = the interpolated clip position, uv = the coordinates of the normal map, eye and light = in tangent space, length 1, toSun = in the world.
+float OBF2_ParallaxSide(float4 clip, float2 uv, float3 eye, float3 light, float3 toSun)
+{
+	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float2 dx = ddx(uv), dy = ddy(uv);
+	float3 up = (dy.x * ddx(fromCam) - dx.x * ddy(fromCam)) * (dx.x * dy.y < dx.y * dy.x ? -1.0 : 1.0);      // against v
+	up *= rsqrt(max(dot(up, up), 1e-30));
+	float fits = light.y * dot(up, toSun) - eye.y * dot(up, fromCam) * rsqrt(max(dot(fromCam, fromCam), 1e-30));
+	return fits < -0.3 * (eye.y * eye.y + light.y * light.y) ? -1.0 : 1.0;      // only where it is clear. No camera rows: 1
+}
+
 // For a surface without tangents in its vertices (roads): the axes come from the picture itself. place = place relative to the camera, right and below = its ddx and ddy, dx and dy = ddx and ddy of uv, ratio = height of the relief / width
 // of the tile. alongU, alongV, up = the axes of the tangent space of the functions above in the world (v goes down in it). full = height of the relief in texture coordinates, 0 = no axes here.
 void OBF2_ParallaxAxes(float3 place, float3 right, float3 below, float2 dx, float2 dy, float ratio, out float3 alongU, out float3 alongV, out float3 up, out float2 full)
