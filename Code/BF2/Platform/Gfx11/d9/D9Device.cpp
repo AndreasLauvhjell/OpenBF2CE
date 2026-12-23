@@ -1382,7 +1382,7 @@ void Device::enqueue(bool present, uint32_t interval)
     job->frameId = presentsEnqueued_;   // the frame of this piece (the present piece belongs to the frame it ends)
     if (present) ++presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame number of what follows
     job->interval = interval;
-    if (ownerChunk_ && !present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands behind a place of an open context
+    if (!present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands queued behind a place of an open context (a seal at a second open, a piece with BF2_DX_CTXOWNERCHUNK)
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
     queueCv_.notify_all();
