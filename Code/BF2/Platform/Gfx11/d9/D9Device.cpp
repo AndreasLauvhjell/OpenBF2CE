@@ -853,7 +853,7 @@ void Device::beginChildFrame(bool ordered)
 {
     D9_DEVICE_LOCK();   // the owner thread: the owner's lock
     Device& o = *owner_;
-    o.resetEmitted();   // [CHOSEN, not recovered] the context changes what the GPU holds between two owner jobs: the owner must not elide against what it emitted before
+    if (!o.deferred_) o.resetEmitted();   // deferred: the translate thread owns the owner's emitted_ state and starts every job with resetEmitted() itself; resetting its shared_ptrs here raced with it (found 2026-12-23). [CHOSEN, not recovered] the context changes what the GPU holds between two owner jobs: the owner must not elide against what it emitted before
     constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
     locals_.clear();            // the effect instances of the last recording end with it
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
