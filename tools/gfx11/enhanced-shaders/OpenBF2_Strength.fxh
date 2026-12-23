@@ -135,6 +135,12 @@
 #define OBF2_SHINE_PAINT         0.50                                              // ... of painted steel: vehicles and weapons without a known material
 #define OBF2_STREET_STEPS        20                                                // houses that show in windows and roads (switch streetMirror): steps of the ray, each longer than the one before
 #define OBF2_STREET_GROW         1.35                                              // ... how much longer. 20 steps reach 70 m
+#define OBF2_CLOSE_WARP          0.20                                              // grains close to the eye (switch closeDetail): move of the textures, in texels for a slope of 1
+#define OBF2_CLOSE_STEEP         0.6                                               // ... 0 = a straight line from one texel to the next, 1 = a smooth step
+#define OBF2_CLOSE_TONE          0.02                                              // ... lighter and darker grains
+#define OBF2_CLOSE_WALL          0.05                                              // ... slope of the grains in the light: walls
+#define OBF2_CLOSE_GROUND        0.06                                              // ... ground
+#define OBF2_CLOSE_THING         0.03                                              // ... vehicles and weapons
 #define OBF2_SHINE_PALE          0.35                                              // the sky at the horizon: 0 = as blue as the mean of the sky, 1 = grey
 #define OBF2_REAL_OWN_SHADE      0.6                                               // part of the ground before a wall that lies in the shadow of the wall, when it looks away from the sun
 #define OBF2_REAL_GROUND         float3(1.10, 1.00, 0.76)                          // colour of soil and grass for the light that they throw back: less blue. Brightness 1

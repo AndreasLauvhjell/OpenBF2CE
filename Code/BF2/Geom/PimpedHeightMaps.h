@@ -17,10 +17,14 @@ void pimpedBindHeightMap(RaMaterialParameters& material);
 
 // Ground layers. The height map is found by the detail map of the layer, so the code that draws the ground needs no change.
 // `handle` = the counted TEXLAYER3 parameter of the ground effect. Gives back a handle that is used and released in the same way and also sets the height map of the layer, or says
-// that it has none (one flag test while no level had a height map). With Direct3D 9 it gives `handle` back.
+// that it has none. It hands the size of the detail map over too, for closeDetail. With Direct3D 9 it gives `handle` back.
 void* pimpedGroundLayerHandle(void* handle, void* effect);
-void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap); // level load, after the detail map of the layer; `texture` is only a key and is never read
+void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap); // level load, after the detail map of the layer; `texture` = the EngineTexture of it
 void pimpedGroundHeightsClear();                                                // before the detail maps are released or loaded again
+
+// Size of a texture as one number for the shaders (openbf2.gfx.pimped.closeDetail, OpenBF2_CloseDetail.hlsli): a quarter of the width + 4096 * a quarter of the height.
+// 0 = no texture, or a size that does not fit in this: the shader leaves the surface as it is.
+float pimpedSizeCode(const void* engineTexture);
 
 // Shared with PimpedSurface.cpp.
 std::string pimpedBaseName(const std::string& path);                            // small letters, no path, no extension

@@ -110,7 +110,7 @@ struct RaMaterialParameters
     Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there, layers above the wall (PimpedDepthLift.h)
     // [CHOSEN, not recovered] openbf2.gfx.pimped.surface (PimpedSurface.h)
     Texture       surfaceMap;              // "OBF2SurfaceMap"
-    Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, 1 = the texture is in the table
+    Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, size of the texture (pimpedSizeCode)
     // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight: the crown of a tree (PimpedCrown.h)
     Vec4          crownCentre;             // "OBF2CrownCentre": x, y, z, density for each metre
     Vec4          crownSize;               // "OBF2CrownSize": 1 / half size for x, y, z, thickness (0 = no crown)

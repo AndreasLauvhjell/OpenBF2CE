@@ -43,6 +43,8 @@ stock_low = low[low.index('#else\n') + 6:low.rindex('#endif')]
 assert x.count(stock_low) >= 1
 x = x.replace(stock_low, low, 1)
 rock = between(v, '#if OBF2_TIER >= 2020 && OBF2_SM5\n          // Rock', ' \n          vec3 lowComponent')
+a = rock.index('          // Depth from a height map (openbf2.gfx.pimped.parallax)'); b = rock.index('\n          }\n', a) + len('\n          }\n')
+rock = rock[:a] + rock[b:]          # no parallax in the rock of the expansion: its vertex shader hands no place in the world over
 rock = '\n'.join(l for l in rock.split('\n') if 'obf2Sides(indata.Nrm)' not in l)
 k = '          vec3 zplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.wz);\n'
 assert x.count(k) == 1

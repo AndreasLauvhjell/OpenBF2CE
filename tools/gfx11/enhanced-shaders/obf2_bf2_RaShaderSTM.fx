@@ -44,6 +44,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
 #include "shaders/OpenBF2_Parallax.hlsli"
+#include "shaders/OpenBF2_CloseDetail.hlsli"
 #include "shaders/OpenBF2_DepthLift.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #if OBF2_SHARP_SUN
@@ -328,12 +329,13 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #if OBF2_DETAIL_FOLLOWS
 	obf2OwnDx = ddx(indata.Interpolated[__TEXDETAIL_INTER].xy); obf2OwnDy = ddy(indata.Interpolated[__TEXDETAIL_INTER].xy);
 #endif
-	if (OBF2ParallaxParams.x <= 0.0) return;
+	if (OBF2ParallaxParams.x <= 0.0 && OBF2CloseDetail.x <= 0.0) return;
 	float2 shift = float2(0.0, 0.0);
-	[branch] if (OBF2HeightParams.z > 0.5) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, tex2Dlod(OBF2HeightMapSampler, float4(0.5, 0.5, 0.0, 15.0)).a, eye);
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, tex2Dlod(OBF2HeightMapSampler, float4(0.5, 0.5, 0.0, 15.0)).a, eye);
 #if _PARALLAXDETAIL_
-	else shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
+	else if (OBF2ParallaxParams.x > 0.0) shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
 #endif
+	shift += OBF2_CloseMove(uv + shift, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.6));      // switch closeDetail
 	indata.Interpolated[OBF2_HEIGHT_INTER].xy = uv + shift;
 #if _BASE_ && (_NDETAIL_ || _PARALLAXDETAIL_)
 	indata.Interpolated[__TEXBASE_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2BaseDx, obf2BaseDy);
@@ -743,6 +745,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 		OBF2_WallShine(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Surf, lightmap.b, 2.0 * FinalColor.rgb);      // switch skyShine
 	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
+	#if OBF2_PARALLAX
+		scalar obf2Rough = OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, gloss, 0.6);
+		obf2Bump.xy -= obf2Grain.yz * (OBF2_CLOSE_WALL * obf2Rough);
+		FinalColor.rgb *= OBF2_CloseTone(obf2Rough);
+	#endif
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);
 #else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, compNormals.rgb, normLightVec, indata);

@@ -128,6 +128,14 @@ dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
 
 } // namespace
 
+float pimpedSizeCode(const void* engineTexture)
+{
+    if (!engineTexture) return 0.0f;
+    const dx9rend::EngineTexture& t = *static_cast<const dx9rend::EngineTexture*>(engineTexture);
+    if (t.width < 4 || t.height < 4 || t.width > 8192 || t.height > 8192 || t.width % 4 != 0 || t.height % 4 != 0) return 0.0f;
+    return static_cast<float>(t.width / 4) + 4096.0f * static_cast<float>(t.height / 4);        // both fit in the 24 bits of a float
+}
+
 void pimpedDropReference(dx9rend::EngineTexture* texture)
 {
     if (texture && --texture->refCount == 0)
@@ -142,7 +150,7 @@ namespace {
 struct GroundHeight { dx9rend::EngineTexture* texture; float params[4]; };
 std::mutex g_groundLock;                                        // guards g_ground; never held while a texture is loaded
 std::unordered_map<const void*, GroundHeight> g_ground;         // detail map of a ground layer -> its height map
-std::atomic<bool> g_groundUsed{false};                          // a level had at least one: the effect can hold a flag that must be set back
+std::atomic<bool> g_groundUsed{false};                          // a level had layers: the effect can hold values that must be set back
 
 // Stands in front of the parameter TEXLAYER3 of the ground effect (the detail map of the layer that is drawn next) and gives the effect the height map of the same layer with it.
 // Everything goes on to the engine's own parameter, which stays the one that a new or reset effect fills again, so draws are recorded and replayed as before.
@@ -224,9 +232,9 @@ void* pimpedGroundLayerHandle(void* handle, void* effect)
 void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap)
 {
     float ratio = 0.0f;
-    dx9rend::EngineTexture* const heights = texture ? loadHeights(detailMap, ratio) : 0;
-    if (!heights) return;
-    const GroundHeight entry = { heights, { ratio, ratio, 1.0f, 0.0f } };       // detail maps of the ground are square
+    if (!texture || !::bf2gfx11::active()) return;
+    dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
+    const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, pimpedSizeCode(texture) } };       // detail maps of the ground are square
     dx9rend::EngineTexture* old = 0;
     {
         std::lock_guard<std::mutex> guard(g_groundLock);
@@ -234,7 +242,7 @@ void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap)
         old = slot.texture;
         slot = entry;
     }
-    pimpedDropReference(old);
+    if (old) pimpedDropReference(old);
     g_groundUsed.store(true, std::memory_order_release);
 }
 
@@ -245,7 +253,8 @@ void pimpedGroundHeightsClear()
         std::lock_guard<std::mutex> guard(g_groundLock);
         old.swap(g_ground);
     }
-    for (const std::pair<const void* const, GroundHeight>& entry : old) pimpedDropReference(entry.second.texture);
+    for (const std::pair<const void* const, GroundHeight>& entry : old)
+        if (entry.second.texture) pimpedDropReference(entry.second.texture);
 }
 
 } } }

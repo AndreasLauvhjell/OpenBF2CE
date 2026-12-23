@@ -56,7 +56,8 @@ void readTable()
 
 void pimpedBindSurface(RaMaterialParameters& material)
 {
-    for (float& v : material.surfaceRow.value) v = 0.0f;        // w = 0: not known, the highlight stays
+    for (float& v : material.surfaceRow.value) v = 0.0f;        // roughness 0: not known, the highlight stays
+    if (::bf2gfx11::active()) material.surfaceRow.value[3] = pimpedSizeCode(material.detailMap.value && material.normalMap.value ? material.normalMap.value : material.diffuseMap.value);      // closeDetail
     if (!::bf2gfx11::active() || !::bf2gfx11::pimped::get().surface.load(std::memory_order_relaxed) || !pimpedRaOverridesMounted()) return;
     const dx9rend::EngineTexture* const source = static_cast<const dx9rend::EngineTexture*>(material.detailMap.value ? material.detailMap.value : material.diffuseMap.value);
     if (!source) return;
@@ -71,7 +72,6 @@ void pimpedBindSurface(RaMaterialParameters& material)
     }
     material.surfaceRow.value[0] = found.roughness;
     material.surfaceRow.value[1] = found.metal;
-    material.surfaceRow.value[3] = 1.0f;
     const std::string file = "objects/surface/" + key + "_rm.dds";
     if (!found.map || !pimpedFileExists(file)) return;
     dx9rend::EngineTexture* const map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file));

@@ -24,6 +24,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
+#include "shaders/OpenBF2_CloseDetail.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #define OBF2_SKYSHINE 1
@@ -350,6 +351,12 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 	vec4 outColor = (vec4)1;
 
+#if OBF2_TIER >= 2020 && OBF2_SM5 && (_HASNORMALMAP_ || _HASCOLORMAPGLOSS_)
+	{	// not where the alpha is transparency: glass and the marks of a sight stay as they are
+		float2 obf2Dx = ddx(input.TexDiffuse.xy), obf2Dy = ddy(input.TexDiffuse.xy);
+		input.TexDiffuse.xy += OBF2_CloseMove(input.TexDiffuse.xy, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4));      // switch closeDetail. Only where a texel covers more than two pixels, so the finest mip level stays the right one
+	}
+#endif
 	vec4 texDiffuse = tex2D(DiffuseMapSampler, input.TexDiffuse);
 #ifdef	DIFFUSE_CHANNEL
 	return texDiffuse;
@@ -364,6 +371,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 			tanNormal.xyz = normalize(tanNormal.xyz);
 		#endif
 		normal = tanNormal;
+		#if OBF2_TIER >= 2020 && OBF2_SM5
+			normal = normalize(normal - vec3(obf2Grain.yz * (OBF2_CLOSE_THING * OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4)), 0.0));      // switch closeDetail
+		#endif
 	#else
 		normal = input.Interpolated[__WNORMALINTERPIDX];
 		#if _USEPERPIXELNORMALIZE_

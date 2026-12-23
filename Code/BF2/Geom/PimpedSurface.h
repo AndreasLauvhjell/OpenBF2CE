@@ -10,6 +10,7 @@
 namespace dice { namespace hfe { namespace geom {
 
 // Gives the material its values. detailMap (houses) or diffuseMap (vehicles, houses without a detail texture) must be set. Loading thread or game thread, no Direct3D call.
+// Also the size of the texture for closeDetail (pimpedSizeCode), with or without the switch: normalMap of a house, diffuseMap of a vehicle, as the shader reads them.
 void pimpedBindSurface(RaMaterialParameters& material);
 
 } } }

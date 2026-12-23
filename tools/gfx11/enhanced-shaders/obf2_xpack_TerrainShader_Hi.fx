@@ -152,6 +152,17 @@ float4 OBF2SunDirection;
 #if OBF2_TIER >= 2020 && OBF2_SM5      // a block of its own: gen-overrides.py takes it to the xpack twin, the cloud shadows below not
 #define OBF2_PARALLAX_GROUND 1
 #include "shaders/OpenBF2_Parallax.hlsli"
+#include "shaders/OpenBF2_CloseDetail.hlsli"
+// One side of the rock ground with grains close to the eye (switch closeDetail). dx, dy = size of the pixel on the texture, share = weight of this side, tone = sum for the brightness of all sides.
+float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share, inout float tone)
+{
+	[branch] if (share > 0.02)
+	{
+		uv += OBF2_CloseMove(uv, dx, dy, OBF2GroundHeightParams.w, 1.0);
+		tone += (OBF2_CloseTone(1.0) - 1.0) * share;
+	}
+	return tex2Dgrad(map, uv, dx, dy).rgb;
+}
 #endif
 struct Hi_VS2PS_FullDetail
 {
@@ -260,6 +271,8 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
 			}
+			// Grains close to the eye (switch closeDetail), for the view from above only.
+			obf2Uv += OBF2_CloseMove(obf2Uv, obf2Dx, obf2Dy, OBF2GroundHeightParams.w, 1.0) * obf2Sides(indata.Nrm).y;
 		#endif
 		float obf2Keep = 1.0 / max(sqrt(dot(obf2W, obf2W)), 0.4);   // the blend of three samples is flatter than one sample: this gives the contrast back
 		float3 obf2Mean = tex2Dlod(dsampler3Wrap, float4(obf2Uv, 0, 16)).rgb;   // the smallest mip level = the true average colour of the texture
@@ -291,7 +304,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			{
 				float obf2Near = saturate(1.0 - obf2StepLong * 1024.0) * obf2Side.y;
 				float3 obf2Micro = tex2Dgrad(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61), obf2Dx * 5.3, obf2Dy * 5.3).rgb;
-				detailmap *= 1.0 + OBF2_GROUND_MICRO * obf2Near * (obf2Micro - obf2Mean);
+				detailmap *= (1.0 + OBF2_GROUND_MICRO * (1.0 - OBF2CloseDetail.x) * obf2Near * (obf2Micro - obf2Mean)) * OBF2_CloseTone(obf2Side.y);
 			}
 		#endif
 	#endif
@@ -331,6 +344,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		                     float3(0.299, 0.587, 0.114)) * obf2Keep / (2.0 * obf2E);
 		float obf2Flat = saturate(indata.BlendValueAndFade.y * 1.5);               // flat ground only: on a cliff these texture axes mean nothing
 		float obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y;   // ends where a pixel is longer than the step between the two samples (about 12 m)
+		obf2Delta -= clamp(OBF2_CLOSE_GROUND * dot(obf2Grain.yz, obf2ToSun * obf2Axis) / max(-OBF2SunDirection.y, 0.25), -0.3, 0.3) * obf2Side.y;      // switch closeDetail: grains that look away from the sun
 		light.rgb = max(light.rgb + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	}
 #endif
@@ -515,6 +529,15 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy, obf2Soft).rgb;
           xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy, obf2Soft).rgb;
           zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft).rgb;
+          float2 obf2Top = indata.Tex6.xy;
+          // Grains close to the eye (switch closeDetail)
+          float obf2Tone = 1.0;
+          [branch] if (OBF2CloseDetail.x > 0.0)
+          {
+              yplaneDetailmap = obf2RockSide(dsampler3Wrap, obf2Top, ddx(indata.Tex6.xy), ddy(indata.Tex6.xy), indata.BlendValueAndFade.y, obf2Tone);
+              xplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex0.wz, ddx(indata.Tex0.wz), ddy(indata.Tex0.wz), indata.BlendValueAndFade.x, obf2Tone);
+              zplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex6.wz, ddx(indata.Tex6.wz), ddy(indata.Tex6.wz), indata.BlendValueAndFade.z, obf2Tone);
+          }
 #endif
  
           vec3 lowComponent = tex2D(sampler5Clamp, indata.Tex7);
@@ -522,6 +545,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           vec3 detailmap = (xplaneDetailmap * indata.BlendValueAndFade.x) + 
                              (yplaneDetailmap * indata.BlendValueAndFade.y) + 
                              (zplaneDetailmap * indata.BlendValueAndFade.z);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+          detailmap *= obf2Tone;
+#endif
  
           scalar lowDetailmap = lerp(0.5, yplaneLowDetailmap.z, lowComponent.x*indata.FogAndFade2.y);
           scalar mounten = (xplaneLowDetailmap.y * indata.BlendValueAndFade.x) + 
