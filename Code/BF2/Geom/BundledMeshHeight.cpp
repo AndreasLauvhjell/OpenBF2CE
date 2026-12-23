@@ -127,9 +127,15 @@ void BundledMesh::updateHeightOverTerrain()
     rootFilter.root = meshRoot(this);
     if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
             meshPosition(this), down, &rootFilter, true, false, true, true, 0))
+    {
         m_heightOverTerrain = meshPosition(this).y - hitPoint.y;
+        m_stand.probe(true, hitObject, hitPoint, hitNormal);      // [CHOSEN, not recovered] dx12-pimped (PimpedStand.h)
+    }
     else
+    {
         m_heightOverTerrain = meshRoot(this)->getVisualBoundingRadius() * 4.0f;
+        m_stand.probe(false, 0, hitPoint, hitNormal);
+    }
 
     const Vec2& fadeRange = g_LightManager->getShadowSunHeightOverFade();
     down.y = -fadeRange.y;

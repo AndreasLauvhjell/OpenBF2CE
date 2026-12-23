@@ -27,6 +27,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_ThingShade.hlsli"
 #endif
 #include "shaders/RaShaderSMCommon.fx"
 
@@ -390,6 +391,13 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	vec4 groundcolor = 1;
 #endif
 
+#if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
+	// The colour of the sun is darker when the soldier stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
+	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+	dirShadow *= OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free);
+#else
+	const scalar obf2Free = 1.0;
+#endif
 #if OBF2_REALISM && OBF2_SM5
 	// Switch realLight: the sky on open ground, and how much of it reaches this pixel.
 	OBF2_UseBounceMap(input.OBF2Clip, obf2SideOf(input.OBF2Clip));
@@ -406,7 +414,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 		vec3 obf2SkyOpen = hemicolor;
 		scalar obf2SkyPart = max(OBF2_RoofOpen(HemiMapSkyColor), obf2Inside());
 	#endif
-	vec3 obf2Open = Lights[0].color.rgb * OBF2RealLight[1].w + obf2SkyOpen;
+	vec3 obf2Open = Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen;
 #endif
 #if _HASHEMIOCCLUSION_
 	dirShadow *= groundcolor.a;
@@ -429,7 +437,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#if _POINTLIGHT_
 		outColor.rgb = dot3Light * Lights[0].color;
 	#else
-		outColor.rgb = (dot3Light * Lights[0].color) + hemicolor;
+		outColor.rgb = (dot3Light * Lights[0].color) * obf2Free + hemicolor;
 		#if OBF2_REALISM && OBF2_SM5
 			outColor.rgb = OBF2_RealLight(outColor.rgb, dot3Light, obf2SkyPart, obf2Open);
 		#endif
@@ -445,7 +453,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 		outColor.rgb += specular * Lights[0].color;
 	#else
 		#if OBF2_REALISM && OBF2_SM5
-		outColor.rgb += specular * Lights[0].specularColor.rgb * OBF2_RealSunTint();
+		outColor.rgb += specular * Lights[0].specularColor.rgb * obf2Free * OBF2_RealSunTint();
 		#else
 		outColor.rgb += specular * Lights[0].specularColor;
 		#endif
@@ -454,7 +462,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#if _POINTLIGHT_
 		outColor.rgb = input.DiffuseAndHemiLerp * 2;
 	#else
-		outColor.rgb = (input.DiffuseAndHemiLerp * 2) * dirShadow + hemicolor;
+		outColor.rgb = (input.DiffuseAndHemiLerp * 2) * dirShadow * obf2Free + hemicolor;
 		#if OBF2_REALISM && OBF2_SM5
 			outColor.rgb = OBF2_RealLight(outColor.rgb, 2 * dirShadow * obf2Lum(input.DiffuseAndHemiLerp.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004), obf2SkyPart, obf2Open);
 		#endif
@@ -463,7 +471,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
 #endif
 	outColor.rgb *= diffuseTex;
-	outColor.rgb += (input.Specular * 2) * dirShadow;
+	outColor.rgb += (input.Specular * 2) * dirShadow * obf2Free;
 #endif
 
 	outColor.a = diffuseTex.a*Transparency.a;

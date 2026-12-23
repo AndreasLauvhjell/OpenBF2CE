@@ -13,6 +13,7 @@
 #include "../RendDX9/Ra/RaShader.h"   // RaObjectParameters, RaLightRecord
 #include "GeometryInstanceData.h"
 #include "PimpedRoofShade.h"
+#include "PimpedStand.h"
 
 #include <vector>
 
@@ -219,6 +220,7 @@ public:
 
     HeightProbeClock    m_heightClock;          // [CHOSEN, not recovered] openbf2.mt.heightClock, behind the retail fields
     PimpedRoofShade     m_roofShade;            // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic
+    PimpedStand         m_stand;                // [CHOSEN, not recovered] openbf2.gfx.pimped.groundShadows, 2026 realistic
 };
 
 #if defined(_M_IX86)

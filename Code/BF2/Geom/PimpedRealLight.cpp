@@ -151,6 +151,11 @@ float fogLightOf(float v)
 } // namespace
 
 bool pimpedRoofShadeOn() { return ::bf2gfx11::pimped::get().realLight.load(std::memory_order_relaxed) != 0 && pimpedTierRealism() != 0; }      // PimpedRoofShade.h
+bool pimpedThingShadeOn()                                                                                                                                                       // PimpedStand.h
+{
+    const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
+    return (on.realLight.load(std::memory_order_relaxed) != 0 || on.groundShadows.load(std::memory_order_relaxed) != 0) && pimpedTierRealism() != 0;
+}
 
 bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
 {

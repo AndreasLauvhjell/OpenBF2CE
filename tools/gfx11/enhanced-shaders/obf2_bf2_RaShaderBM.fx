@@ -28,6 +28,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_ThingShade.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
 
@@ -465,6 +466,19 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !_POINTLIGHT_
 	dirShadow *= OBF2_CloudShadeClip(input.OBF2Clip);   // cloud shadows
 #endif
+#if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
+	// The colour of the sun can be darker when the vehicle stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
+	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free);
+	#if !_HASPERPIXELLIGHTING_ && !_USEHEMIMAP_
+		const scalar obf2Fixed = Lights[0].color.w;                     // light from all sides for a part without a hemi map. The vertex shader added it to the sun, but no shade takes it away
+		dot3Light = input.DiffuseLight.w * 2 * Lights[0].color.rgb;
+	#else
+		const scalar obf2Fixed = 0.0;
+	#endif
+	dot3Light *= obf2Free;
+	specular *= obf2Free;
+#endif
 	// killing both spec and dot3 if we are in shadows
 	dot3Light *= dirShadow * dirOccShadow;
 	specular *= dirShadow * dirOccShadow;
@@ -478,9 +492,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
 	// Switch realLight. obf2More = what the light of sun and sky changes by.
 	OBF2_UseBounceMap(input.OBF2Clip, obf2SideOf(input.OBF2Clip));
-	vec3 obf2Hemi = hemicolor, obf2Stock = obf2Hemi + dot3Light.rgb;
+	vec3 obf2Hemi = hemicolor + obf2Fixed, obf2Stock = obf2Hemi + dot3Light.rgb;
 	#if _HASPERPIXELLIGHTING_
-		scalar obf2SunPart = obf2Lum(dot3Light.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004);
+		scalar obf2SunPart = obf2Lum(dot3Light.rgb) / max(obf2Lum(Lights[0].color.rgb) * obf2Free, 0.004);
 	#else
 		scalar obf2SunPart = input.DiffuseLight.w * 2 * dirShadow * dirOccShadow;
 	#endif
@@ -492,7 +506,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		vec3 obf2SkyOpen = Lights[0].color.w;
 		scalar obf2SkyPart = max(OBF2_RoofOpen(HemiMapSkyColor), obf2Inside());
 	#endif
-	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, Lights[0].color.rgb * OBF2RealLight[1].w + obf2SkyOpen) - obf2Stock;
+	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen) - obf2Stock + obf2Fixed;
 	specular *= OBF2_RealSunTint();
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5

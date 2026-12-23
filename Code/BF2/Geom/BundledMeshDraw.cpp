@@ -266,6 +266,7 @@ void BundledMesh::draw(void*,void*,void*)
         }
         hemiFactor=static_cast<float>(std::pow(static_cast<double>(factor),
                      static_cast<double>(g_LightManager->getShadowSunScalePower())));
+        hemiFactor=PimpedStand::keep(hemiFactor);                                // [CHOSEN, not recovered] dx12-pimped
     }
     void* const timer=dx9rend::rendererFrameTimer();                          // +0x5DC
     // The timer is a raw 48-byte block of integers and doubles (BF2Render.cpp), so its total time
@@ -419,6 +420,7 @@ void BundledMesh::draw(void*,void*,void*)
                 for(unsigned int i=0;i<4;++i)sun->unread28[i]*=hemiFactor;
             }
         }
+        m_stand.toSun(*sun,(mask&0x1000)?1.0f:hemiFactor,!(staticSun && state->m_cockpit));      // [CHOSEN, not recovered] dx12-pimped, no retail shader reads it
         configureAlpha(material,mask);
         RaMaterialParameters& params=materialParams(material);
         dx9rend::Ra::RaShader* const materialShader=bundledMeshShaderForBits(mask);

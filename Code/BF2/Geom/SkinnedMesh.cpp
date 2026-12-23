@@ -1562,9 +1562,15 @@ void SkinnedMesh::updateHeightOverTerrain()
     if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
             hitObject, hitPoint, hitNormal, hitPart, position(), down,
             &rootFilter, true, false, true, true, 0))
+    {
         height = position().y - hitPoint.y;
+        m_stand.probe(true, hitObject, hitPoint, hitNormal);      // [CHOSEN, not recovered] dx12-pimped (PimpedStand.h)
+    }
     else
+    {
         height = root()->getVisualBoundingRadius() * 4.0f;
+        m_stand.probe(false, 0, hitPoint, hitNormal);
+    }
 
     const Vec2& fadeRange = g_LightManager->getShadowSunHeightOverFade();
     down.y = -fadeRange.y;
@@ -1747,6 +1753,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         }
         hemiFactor = static_cast<float>(std::pow(factor,
                                                  static_cast<double>(g_LightManager->getShadowSunScalePower())));
+        hemiFactor = PimpedStand::keep(hemiFactor);         // [CHOSEN, not recovered] dx12-pimped
     }
 
     // -- 7. ease +0x354 toward the target, over real time
@@ -2016,6 +2023,7 @@ void SkinnedMesh::draw(void*, void*, void*)
             float* const dst = reinterpret_cast<float*>(params + 24);
             dst[0] = hemiFactor * c[0]; dst[1] = hemiFactor * c[1]; dst[2] = hemiFactor * c[2];
         }
+        m_stand.toSun(*static_cast<dx9rend::Ra::RaLightRecord*>(entry->lightArray.lights.value), hemiFactor, true);     // [CHOSEN, not recovered] dx12-pimped, no retail shader reads it
 
         dx9rend::renderQueueEnqueue(entry, translucent, firstPerson, false);
 

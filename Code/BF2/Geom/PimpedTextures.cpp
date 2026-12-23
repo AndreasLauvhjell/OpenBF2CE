@@ -359,7 +359,11 @@ void fillValues(Values& v, unsigned width, unsigned height)
         if (viewRows(v))                                     // the rows give the direction of a wall and the place in the bounce light of the level
             if (const dx9rend::EngineTexture* const map = pimpedBounceMap(v.bounce)) v.bounceAtlas = map->baseTexture;
     }
-    if (const dx9rend::EngineTexture* const map = pimpedGroundShadow(v.groundShadow)) v.groundShadowMap = map->baseTexture;      // OpenBF2_GroundShadow.hlsli
+    if (const dx9rend::EngineTexture* const map = pimpedGroundShadow(v.groundShadow))                                            // OpenBF2_GroundShadow.hlsli
+    {
+        v.groundShadowMap = map->baseTexture;
+        if (!viewRows(v)) v.groundShadow[7] = 1.0f;          // no place for things that stand on the ground (OpenBF2_ThingShade.hlsli)
+    }
     if (dx9rend::pimpedFogOwnsGlow())                        // openbf2_waterbase_pimped.fx: only when the fog pass draws too, or water and land get different fog
         pimpedRealFog(v.fogLight);
     v.switches[0] = dx9rend::pimpedContactOwnsCorners() ? 1.0f : 0.0f;
