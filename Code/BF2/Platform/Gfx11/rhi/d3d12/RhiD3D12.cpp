@@ -1763,6 +1763,26 @@ struct Replayer final : CommandSink {
 
     // Parallel recording (plan set): the shared state is not read or changed here; the pre-pass found out what this list needs.
     ListPlan* plan = nullptr;
+    // BF2_DX12_CTXRECORD: a list recorded ahead takes constant memory in blocks of 64 KB (the lock once per block); the rest of a block that was not used stays unused for this frame
+    Allocation upBlock;
+    uint32_t upUsed = 0;
+    Allocation place(uint32_t size, uint32_t alignment)
+    {
+        if (!ahead || size > 16384) return device.allocate(size, alignment);
+        const uint32_t at = align(upUsed, alignment);
+        if (!upBlock.cpu || at + size > 65536) {
+            upBlock = device.allocate(65536, 256);
+            upUsed = 0;
+            if (!upBlock.cpu) return upBlock;
+        }
+        const uint32_t from = align(upUsed, alignment);
+        upUsed = from + size;
+        Allocation out = upBlock;
+        out.offset += from;
+        out.cpu += from;
+        out.gpu += from;
+        return out;
+    }
     D3D12Device::ViewBlock viewBlock;   // BF2_DX12_CTXRECORD: the descriptor block of this list (ahead mode)
     AheadUploads* ahead = nullptr;   // BF2_DX12_CTXRECORD: dynamic buffers are renamed here (the scan allowed them), not taken from the plan
     size_t addressAt = 0, stagedAt = 0;
@@ -2114,7 +2134,7 @@ struct Replayer final : CommandSink {
                 auto& k = constant[stage][slot];
                 const uint32_t need = align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
-                const Allocation a = device.allocate(need, 256);
+                const Allocation a = place(need, 256);
                 device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
                 // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
@@ -2208,7 +2228,7 @@ struct Replayer final : CommandSink {
                 static const bool pad = std::getenv("BF2_DX12_PADCB") != nullptr;
                 const uint32_t need = (pad && stage == 0) ? 65536u : align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
-                const Allocation a = device.allocate(need, 256);
+                const Allocation a = place(need, 256);
                 device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
                 // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
