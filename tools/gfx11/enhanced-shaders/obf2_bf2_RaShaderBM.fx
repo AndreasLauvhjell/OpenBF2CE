@@ -405,7 +405,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		#endif
 		normal = tanNormal;
 		#if OBF2_TIER >= 2020 && OBF2_SM5
-			normal = normalize(normal - vec3(obf2Grain.yz * (OBF2_CLOSE_THING * OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4)), 0.0));      // switch closeDetail
+			if (OBF2CloseDetail.x > 0.0) normal = normalize(normal - vec3(obf2Grain.yz * (OBF2_CLOSE_THING * OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4)), 0.0));      // switch closeDetail
 		#endif
 	#else
 		normal = input.Interpolated[__WNORMALINTERPIDX];
