@@ -196,6 +196,8 @@ private:
         }
         return words_.size();
     }
+    // The name at word k has brackets of its own as an argument: f(a, (name)). The entry function of a shader with compile arguments is written like that.
+    bool inBrackets(size_t k) const { return k >= 2 && is(k - 1, "(") && is(k + 1, ")") && (is(k - 2, "(") || is(k - 2, ",")) && (is(k + 2, ")") || is(k + 2, ",")); }
     static bool modifier(const std::string& s)
     {
         static const std::set<std::string> kWords = { "static", "const", "uniform", "extern", "shared", "volatile", "row_major", "column_major", "inline", "precise",
@@ -357,7 +359,7 @@ private:
                     size_t start = k + 2;
                     for (size_t j = k + 2; j <= close; ++j) {
                         if (j != close && !(is(j, ",") && nest == 0)) { if (is(j, "(") || is(j, "[") || is(j, "{")) ++nest; if (is(j, ")") || is(j, "]") || is(j, "}")) --nest; continue; }
-                        arguments.push_back(j == start + 1 ? words_[start].text : std::string());
+                        arguments.push_back(j == start + 1 ? words_[start].text : j == start + 3 && inBrackets(start + 1) ? words_[start + 1].text : std::string());
                         start = j + 1;
                     }
                     for (Function& g : functions_) {
@@ -400,6 +402,7 @@ private:
                 const auto table = f.samplers.count(name) ? options_.tableIndex.end() : options_.tableIndex.find(name);
                 const std::string texture = table == options_.tableIndex.end() ? "bf2_t" + name : "bf2_table[NonUniformResourceIndex(" + table->second + ")]";
                 change(k, texture + ", bf2_s" + name);
+                if (inBrackets(k)) { change(k - 1, ""); change(k + 1, ""); }                 // f(a, (s)): the brackets would make one value of the two
             }
         }
     }
