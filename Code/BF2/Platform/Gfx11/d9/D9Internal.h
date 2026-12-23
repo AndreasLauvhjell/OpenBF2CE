@@ -76,6 +76,22 @@ public:
         if (legacy_) { old_.unlock(); return; }
         if (--depth_ == 0) { if (holdStart_) { lockStats().holdTicks[holdClass_].fetch_add(lockStatsNow() - holdStart_, std::memory_order_relaxed); holdStart_ = 0; } owner_.store(0, std::memory_order_relaxed); gate_.unlock(); }
     }
+    // A thread that waits for recording contexts while it holds this lock must not hold it: a context that needs it (resource lock/unlock) would wait for ever. releaseAll lets go of every level
+    // this thread holds (0: it holds none); reacquire takes the same number of levels again.
+    unsigned releaseAll()
+    {
+        if (legacy_ || owner_.load(std::memory_order_relaxed) != GetCurrentThreadId()) return 0;
+        const unsigned levels = depth_;
+        depth_ = 1;
+        unlock();
+        return levels;
+    }
+    void reacquire(unsigned levels)
+    {
+        if (!levels) return;
+        lock();
+        depth_ = levels;
+    }
     // calls by the owner thread and first takes since the last call (for the perf line)
     unsigned long long takes() const { return takes_; }
 private:

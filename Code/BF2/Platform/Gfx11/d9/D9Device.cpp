@@ -1306,18 +1306,26 @@ void Device::syncGpu()
         if (noted.fetch_add(1) < 4) log("[ctx] syncGpu with recording contexts open (%u active): it waits for them", activeChildren_.load());
     }
     if (!async_) return;
-    std::unique_lock<std::mutex> lock(queueMutex_);
-    const unsigned long long syncStart = perfNow();
-    watchedWait(queueCv_, lock, "syncGpu", "the queues to drain",
-                [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
-    syncTicks_ += perfNow() - syncStart;
-    ++syncCount_;
+    // Waiting for the queues also waits for every open context's place: with the shared lock held (Image::lock reading back, Reset) a context that needs it would never finish.
+    const unsigned pausedLevels = (!owner_ && activeChildren_.load(std::memory_order_acquire)) ? sharedMutex().releaseAll() : 0;
+    {
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        const unsigned long long syncStart = perfNow();
+        watchedWait(queueCv_, lock, "syncGpu", "the queues to drain",
+                    [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
+        syncTicks_ += perfNow() - syncStart;
+        ++syncCount_;
+    }
+    sharedMutex().reacquire(pausedLevels);
 }
 
 // Moves the recorded list to the submit thread; at most two frames wait there.
 void Device::enqueue(bool present, uint32_t interval)
 {
     std::unique_ptr<Job> job;
+    // Recording contexts are open: the queue may be stuck behind the place of one that is still recording, and that context may need the shared device lock that the caller (Present,
+    // sealForContext) holds. So the lock is let go while this thread waits for room or a frame slot, and taken again before the queue lock is free (order: shared, then queue).
+    const unsigned pausedLevels = activeChildren_.load(std::memory_order_acquire) ? sharedMutex().releaseAll() : 0;
     {
         const unsigned long long waitStart = perfNow();
         std::unique_lock<std::mutex> lock(queueMutex_);
@@ -1334,6 +1342,7 @@ void Device::enqueue(bool present, uint32_t interval)
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
+    sharedMutex().reacquire(pausedLevels);
     if (!job) job.reset(new Job);
     if (deferred_) {
         // The shaders of the finished job are not needed any more: only this thread may drop them (the reference counts are plain integers); recycleJob also parks its arena in limbo_.
