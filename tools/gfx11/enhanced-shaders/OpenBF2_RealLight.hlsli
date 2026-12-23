@@ -129,6 +129,8 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	float x = obf2BakedOpen(sky, OBF2RealLight[5].y, OBF2RealLight[5].z);
 	float real = 0.132 + 0.575 * pow(max(x, 1e-4), 0.6) + 0.293 * pow(max(x, 1e-4), 8.0);
 	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.026 * OBF2RealLight[1].w * saturate(4.0 - 4.0 * x) * (1.0 - obf2Around.w));
+	// What hides the sun hides the bright sky round it too. Traced on Karkand, Fushe Pass and Clean Sweep: ground in shade was 0.2 to 0.3 stops too bright. Not under clouds: [6].w is 0 there.
+	obf2Relief *= 1.0 - OBF2_REAL_SHADE_SKY * OBF2RealLight[6].w * (1.0 - saturate(sun / max(OBF2RealLight[1].w, 0.05)));
 	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
 	// On levels with yellow light (Karkand) the ground is painted more violet than it is meant to look. In white light gravel and asphalt were violet. This takes a part of that out, by the light of the level.
 	// On levels with green light (Fushe Pass) it is painted redder: there the light on the ground gets that green back (OBF2RealLight[2].w).

@@ -130,6 +130,7 @@
 #define OBF2_REAL_INSIDE_EYE     0.04                                              // ... with the switch exposure: after a few seconds a house looks about as bright as in the original game
 #define OBF2_REAL_FILE_HOLD      1.6                                               // houses: the bounce light file of the level can be this much brighter or darker than the light map of the house says
 #define OBF2_REAL_RELIEF         0.7                                               // how much the bumps of a wall show in the light of the sky. 1.0 = as in the original game, 0 = flat in the shade
+#define OBF2_REAL_SHADE_SKY      0.13                                              // part of a clear sky's light that ground in the shade loses, since the bright sky round the sun is hidden there too
 #define OBF2_REAL_BUMPS          0.8                                               // ribs and joints: 1 = never weaker than in the original game, 0 = as the real light shows them
 // The sky that shows in a surface (OpenBF2_SkyShine.hlsli, switch skyShine)
 #define OBF2_SHINE_ROUGH         0.85                                              // roughness of a wall without a known material: plaster and concrete
