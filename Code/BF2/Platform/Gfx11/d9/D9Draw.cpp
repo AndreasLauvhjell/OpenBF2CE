@@ -231,7 +231,7 @@ HRESULT Device::CreatePixelShader(const DWORD* function, IDirect3DPixelShader9**
 
 HRESULT Device::SetVertexShader(IDirect3DVertexShader9* shader)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     touch(state.vertexShader);
     bindHeld(state.vertexShader, static_cast<VertexShader*>(shader));
     return D3D_OK;
@@ -248,7 +248,7 @@ HRESULT Device::GetVertexShader(IDirect3DVertexShader9** out)
 
 HRESULT Device::SetPixelShader(IDirect3DPixelShader9* shader)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     touch(state.pixelShader);
     bindHeld(state.pixelShader, static_cast<PixelShader*>(shader));
     return D3D_OK;
@@ -302,7 +302,7 @@ HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDire
 
 HRESULT Device::SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     touch(state.declaration);
     touch(state.fvf);
     bindHeld(state.declaration, static_cast<VertexDeclaration*>(declaration));
@@ -333,7 +333,7 @@ VertexDeclaration* Device::declarationForFvf(DWORD fvf)
 
 HRESULT Device::SetFVF(DWORD fvf)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     if (!fvf) return D3D_OK;
     touch(state.declaration);
     touch(state.fvf);
@@ -799,7 +799,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     // targets
     if (chunkDue()) enqueue(false, 0);   // see chunkDraws_
-    const bf2rhi::PassDesc pass = drawPass();
+    const bf2rhi::PassDesc& pass = drawPassRef();
     const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);
 
@@ -1145,6 +1145,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclaration& declaration)
 {
     static const bool noPlan = std::getenv("BF2_DX_NOPLAN") != nullptr;
+    if (!noPlan && lastPlan_ && lastPlanVs_ == vs.serial && lastPlanDecl_ == declaration.serial && !std::memcmp(lastPlanStrides_, state.streamStride, sizeof lastPlanStrides_)) return *lastPlan_;
     static thread_local std::string planKey;
     planKey.clear();
     planKey.append(reinterpret_cast<const char*>(&vs.serial), sizeof vs.serial);
@@ -1153,7 +1154,7 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
     if (!noPlan) {
         if (lastPlan_ && lastPlanKey_ == planKey) return *lastPlan_;   // consecutive draws mostly share vertex shader, declaration and strides: one compare, no hash
         auto found = elementPlans_.find(planKey);
-        if (found != elementPlans_.end()) { lastPlanKey_ = planKey; lastPlan_ = &found->second; return found->second; }
+        if (found != elementPlans_.end()) { lastPlanKey_ = planKey; lastPlan_ = &found->second; lastPlanVs_ = vs.serial; lastPlanDecl_ = declaration.serial; std::memcpy(lastPlanStrides_, state.streamStride, sizeof lastPlanStrides_); return found->second; }
     }
     ElementPlan made;
     made.elements.reserve(vs.inputs.size());
@@ -1369,7 +1370,7 @@ void Device::finishDraw()
     if (!pending_) return;
     DrawPacket* const packet = pending_;
     pending_ = nullptr;
-    usePass(drawPass());
+    usePass(drawPassRef());
     DeferredItem item;
     item.kind = DeferredItem::Draw;
     item.inQuery = queriesOpen_ != 0;

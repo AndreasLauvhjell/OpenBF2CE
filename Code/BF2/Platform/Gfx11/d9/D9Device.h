@@ -506,6 +506,8 @@ private:
     std::unordered_map<std::string, ElementPlan> elementPlans_;
     std::string lastPlanKey_;             // planFor: the last hit (draw thread only); lastPlan_ = null after elementPlans_.clear()
     const ElementPlan* lastPlan_ = nullptr;
+    unsigned long long lastPlanVs_ = 0, lastPlanDecl_ = 0;   // the inputs of lastPlan_: compared as plain data, no key string built for a repeat
+    UINT lastPlanStrides_[kStreams] = {};
     void bindVertexStream(uint32_t stream);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
@@ -681,6 +683,22 @@ private:
     // The pass of a draw: targetPass(), with the read-only depth view when the draw writes no depth or stencil and (it reads the bound depth texture, or the open pass already is
     // read-only). Otherwise exactly targetPass(). BF2_DX_NOREADONLYDEPTH=1 turns it off.
     bf2rhi::PassDesc drawPass() const;
+    // [CHOSEN, not recovered] the pass of a draw, kept while its inputs are the same (five reference-counted copies and a walk over the textures per draw before).
+    // BF2_DX_NOPASSCACHE=1 builds it every draw as before; BF2_DX_PASSCACHE=2 builds it every draw too and logs a difference to the kept one.
+    const bf2rhi::PassDesc& drawPassRef();
+    struct PassKey {
+        const void* image[4] = {}; const void* texture[4] = {}; uint32_t face[4] = {}, level[4] = {};
+        const void* depthImage = nullptr; const void* depthTexture = nullptr; bool zWrite = false, stencilWrites = false;
+        bool operator==(const PassKey& o) const
+        {
+            for (int i = 0; i < 4; ++i)
+                if (image[i] != o.image[i] || texture[i] != o.texture[i] || face[i] != o.face[i] || level[i] != o.level[i]) return false;
+            return depthImage == o.depthImage && depthTexture == o.depthTexture && zWrite == o.zWrite && stencilWrites == o.stencilWrites;
+        }
+    };
+    PassKey passKey_;
+    bf2rhi::PassDesc passCache_;
+    bool passCacheValid_ = false;
     bf2rhi::PassDesc pass_;              // the targets of the pass last opened
     std::map<std::string, bf2rhi::SamplerRef> samplers_;
     // [CHOSEN, not recovered] Last sampler state seen per D3D stage and its sampler: a draw that sets the same state again

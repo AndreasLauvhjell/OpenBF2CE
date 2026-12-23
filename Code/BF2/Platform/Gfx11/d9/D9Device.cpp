@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: factory, resource creation and fixed state of the D3D9 shaped layer.
 #include "D9Device.h"
 #include "../InputLatency.h"   // [TEMP] BF2_DX_INPUTLAT
+#include "../SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include <intrin.h>   // _mm_pause (BF2_DX_FASTQUERY)
 #include "D9.h"
 #include "../Switch.h"
@@ -35,6 +36,11 @@ LockStats& lockStats() { static LockStats s = {}; return s; }
 bool lockStatsOn() { static const bool on = std::getenv("BF2_DX_LOCKSTATS") != nullptr; return on; }
 bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_FASTQUERY") != nullptr; return on; }
 void markDrawThread() { t_drawThread = true; }
+bool stateLockSkipped(bool isContext)
+{
+    static const bool on = std::getenv("BF2_DX_NOSTATELOCK") != nullptr;
+    return on && t_drawThread && !isContext;
+}
 unsigned lockStatsClass() { return t_drawThread ? 1u : 0u; }
 unsigned long long lockStatsNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return static_cast<unsigned long long>(t.QuadPart); }
 namespace {
@@ -363,22 +369,33 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     return D3D_OK;
 }
 
+// The Held part of a bound texture, found by the object's own type (no dynamic_cast: from IDirect3DBaseTexture9 to Held is a cross cast that walks the class table).
+Held* heldOfTexture(IDirect3DBaseTexture9* texture)
+{
+    if (!texture) return nullptr;
+    switch (texture->GetType()) {
+    case D3DRTYPE_TEXTURE: return static_cast<Held*>(static_cast<Texture*>(static_cast<IDirect3DTexture9*>(texture)));
+    case D3DRTYPE_CUBETEXTURE: return static_cast<Held*>(static_cast<CubeTexture*>(static_cast<IDirect3DCubeTexture9*>(texture)));
+    case D3DRTYPE_VOLUMETEXTURE: return static_cast<Held*>(static_cast<VolumeTexture*>(static_cast<IDirect3DVolumeTexture9*>(texture)));
+    default: return nullptr;
+    }
+}
+
 namespace {
 
 void holdAll(State& s, bool hold)
 {
-    auto one = [hold](auto* object) {
-        if (Held* h = dynamic_cast<Held*>(object)) {
-            if (hold) h->hold();
-            else h->drop();
-        }
+    auto one = [hold](Held* h) {
+        if (!h) return;
+        if (hold) h->hold();
+        else h->drop();
     };
-    for (auto* t : s.textures) one(t);
-    for (auto* b : s.streams) one(b);
-    one(s.indices);
-    one(s.declaration);
-    one(s.vertexShader);
-    one(s.pixelShader);
+    for (auto* t : s.textures) one(heldOfTexture(t));
+    for (auto* b : s.streams) one(static_cast<Held*>(b));   // the stream, index, declaration and shader classes derive from Held directly: a static cast, no search
+    one(static_cast<Held*>(s.indices));
+    one(static_cast<Held*>(s.declaration));
+    one(static_cast<Held*>(s.vertexShader));
+    one(static_cast<Held*>(s.pixelShader));
 }
 
 } // namespace
@@ -1488,6 +1505,42 @@ bf2rhi::PassDesc Device::drawPass() const
     return pass;
 }
 
+const bf2rhi::PassDesc& Device::drawPassRef()
+{
+    static const bool off = std::getenv("BF2_DX_NOPASSCACHE") != nullptr;
+    static const bool check = [] { const char* e = std::getenv("BF2_DX_PASSCACHE"); const bool on = e && std::atoi(e) == 2; if (on) bf2selfcheck::get("PASSCACHE"); return on; }();
+    const DWORD(&rs)[256] = state.render;
+    PassKey k;
+    for (uint32_t i = 0; i < 4; ++i) {
+        k.image[i] = targets_[i].image.get();
+        k.texture[i] = targets_[i].image ? targets_[i].image->texture.get() : nullptr;
+        k.face[i] = targets_[i].face;
+        k.level[i] = targets_[i].level;
+    }
+    k.depthImage = depth_.image.get();
+    k.depthTexture = depth_.image ? depth_.image->texture.get() : nullptr;
+    k.zWrite = rs[D3DRS_ZWRITEENABLE] != 0;
+    k.stencilWrites = rs[D3DRS_STENCILENABLE] && rs[D3DRS_STENCILWRITEMASK] != 0;
+    // a depth buffer that can be sampled and is not written: the answer also depends on the textures bound, so it is built every time
+    const bool depends = k.depthTexture && depth_.image->texture->samples <= 1 && (depth_.image->texture->usage & bf2rhi::UsageSampled) && !k.zWrite && !k.stencilWrites;
+    if (!off && !depends && passCacheValid_ && k == passKey_) {
+        if (check) {
+            const bf2rhi::PassDesc fresh = drawPass();
+            bool same = fresh.colorCount == passCache_.colorCount && fresh.depth == passCache_.depth && fresh.depthReadOnly == passCache_.depthReadOnly;
+            for (uint32_t i = 0; same && i < fresh.colorCount; ++i)
+                same = fresh.color[i].texture == passCache_.color[i].texture && fresh.color[i].face == passCache_.color[i].face && fresh.color[i].level == passCache_.color[i].level;
+            static bf2selfcheck::Counter& chk = bf2selfcheck::get("PASSCACHE");
+            chk.note(!same);
+            if (!same) log("[PASSCACHE check] the kept pass differs from the one built now");
+        }
+        return passCache_;
+    }
+    passCache_ = drawPass();
+    passKey_ = k;
+    passCacheValid_ = !depends;
+    return passCache_;
+}
+
 bf2rhi::PassDesc Device::targetPass() const
 {
     D9_DEVICE_LOCK();
@@ -1956,7 +2009,7 @@ void Device::dumpFrameIfAsked()
 
 HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
-    if (lockStatsOn()) markDrawThread();   // [TEMP] BF2_DX_LOCKSTATS
+    markDrawThread();   // the thread that presents (BF2_DX_LOCKSTATS classes, BF2_DX_NOSTATELOCK)
     joinPending();
     D9_DEVICE_LOCK();
     if (swapTexture_) {
@@ -2202,7 +2255,7 @@ HRESULT Device::GetClipPlane(DWORD i, float* out)
 
 HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
     touch(state.render[id]);
     state.render[id] = value;
@@ -2237,11 +2290,14 @@ int stageIndex(DWORD stage)
 
 HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     const int i = stageIndex(stage);
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
-    bindHeld(state.textures[i], texture);
+    if (state.textures[i] == texture) return D3D_OK;   // the same object: hold and drop would cancel
+    if (Held* h = heldOfTexture(texture)) h->hold();
+    if (Held* h = heldOfTexture(state.textures[i])) h->drop();
+    state.textures[i] = texture;
     return D3D_OK;
 }
 
@@ -2257,7 +2313,7 @@ HRESULT Device::GetTexture(DWORD stage, IDirect3DBaseTexture9** out)
 
 HRESULT Device::SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE id, DWORD value)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     if (stage >= 8 || static_cast<unsigned>(id) >= 33) return D3DERR_INVALIDCALL;
     touch(state.stage[stage][id]);
     state.stage[stage][id] = value;
@@ -2274,7 +2330,7 @@ HRESULT Device::GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE id, D
 
 HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     if (stage == D3DDMAPSAMPLER) return D3D_OK; // displacement mapping: no such stage in D3D11
     const int i = stageIndex(stage);
     if (i < 0 || static_cast<unsigned>(id) >= 14) return D3DERR_INVALIDCALL;
@@ -2298,7 +2354,7 @@ HRESULT Device::GetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD* out)
 
 HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     if (stream >= kStreams) return D3DERR_INVALIDCALL;
     touch(state.streams[stream]);
     touch(state.streamOffset[stream]);
@@ -2338,7 +2394,7 @@ HRESULT Device::GetStreamSourceFreq(UINT stream, UINT* setting)
 
 HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)
 {
-    D9_DEVICE_LOCK();
+    D9_STATE_LOCK();
     touch(state.indices);
     bindHeld(state.indices, static_cast<IndexBuffer*>(indices));
     return D3D_OK;

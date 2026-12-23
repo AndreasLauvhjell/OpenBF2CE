@@ -125,6 +125,19 @@ void contextCheckout(std::timed_mutex& use);
 void contextCheckin(std::timed_mutex& use);
 void contextCheckinAll();   // this thread's context lock (null: none)
 #define D9_DEVICE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
+// [CHOSEN, not recovered] BF2_DX_NOSTATELOCK=1 (off by default): the setters that only write the owner's `state` skip the device lock when the calling thread is the one that presents (set at Present)
+// and the device is not a context. Only that thread writes `state`; a context copies it on that thread (beginChildFrame); the other threads work on resources, not on `state`.
+bool stateLockSkipped(bool isContext);
+class StateLock {
+public:
+    explicit StateLock(bool isContext) : lock_(stateLockSkipped(isContext) ? nullptr : &deviceMutex()) { if (lock_) lock_->lock(); }
+    ~StateLock() { if (lock_) lock_->unlock(); }
+    StateLock(const StateLock&) = delete;
+    StateLock& operator=(const StateLock&) = delete;
+private:
+    DeviceLock* lock_;
+};
+#define D9_STATE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); ::bf2d9::StateLock d9StateLock_(owner_ != nullptr)
 #define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
@@ -197,10 +210,13 @@ protected:
     std::atomic<uint64_t> rc_{ 1 };     // references 1, holds 0
 };
 
+template<class T> Held* heldOf(T* object, std::true_type) { return static_cast<Held*>(object); }   // a class of this layer: a static cast
+template<class T> Held* heldOf(T* object, std::false_type) { return dynamic_cast<Held*>(object); }
 template<class T> void bindHeld(T*& slot, T* value)
 {
-    if (Held* h = dynamic_cast<Held*>(value)) h->hold();
-    if (Held* h = dynamic_cast<Held*>(slot)) h->drop();
+    if (slot == value) return;   // hold and drop would cancel
+    if (Held* h = heldOf(value, std::is_base_of<Held, T>())) h->hold();
+    if (Held* h = heldOf(slot, std::is_base_of<Held, T>())) h->drop();
     slot = value;
 }
 
