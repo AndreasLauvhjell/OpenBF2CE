@@ -111,6 +111,43 @@ enum : uint32_t { // root parameters
 
 uint32_t align(uint32_t value, uint32_t to) { return (value + to - 1) / to * to; }
 
+// [CHOSEN, not recovered] BF2_DX12_KEEPALIVE=<frames> (default 0 = off): to find out whether a device loss is a lifetime fault. Everything that would be released or reused (destroyed resources and pipelines
+// after their fence, CPU descriptor slots, retired dynamic upload memory) is kept for that many more presented frames. If the loss goes away with 8, something was released too early. The memory that is kept
+// is capped (BF2_DX12_KEEPALIVE_MB, default 1024): over the cap the oldest go at once and a line says so. Not covered: the per-frame upload pages and descriptor heaps (they are reused every
+// FramesInFlight frames by design). BF2_DX12_KEEPALIVE_LOG=1: a ring of the last 8192 created resources (name, size, GPU address of buffers, create frame, thread, release frame); on a device loss the
+// entries at the page fault address (when DRED is on) and the most recently released ones are printed.
+struct KeepRing {
+    struct Entry { const void* key; uint64_t va, size, createFrame, releaseFrame; uint32_t thread, releaseThread; char name[64]; };
+    std::mutex lock;
+    std::vector<Entry> entries;
+    size_t next = 0;
+};
+struct KeepAlive {
+    uint32_t frames = 0;
+    bool log = false;
+    uint64_t capBytes = 1024ull << 20;
+    std::atomic<uint64_t> frame{ 0 };    // presented frames
+    std::atomic<uint64_t> bytes{ 0 };    // resource memory that only the keep rule holds
+    std::atomic<uint32_t> capNotes{ 0 };
+    KeepRing ring;
+    KeepAlive()
+    {
+        if (const char* e = std::getenv("BF2_DX12_KEEPALIVE")) frames = static_cast<uint32_t>(std::max(0, std::atoi(e)));
+        if (const char* e = std::getenv("BF2_DX12_KEEPALIVE_MB")) capBytes = static_cast<uint64_t>(std::max(16, std::atoi(e))) << 20;
+        const char* l = std::getenv("BF2_DX12_KEEPALIVE_LOG");
+        log = l && l[0] == '1';
+        if (log) ring.entries.resize(8192, KeepRing::Entry{});
+        if (frames || log) std::fprintf(stderr, "[keepalive] frames %u, cap %llu MB, ring log %s\n", frames, static_cast<unsigned long long>(capBytes >> 20), log ? "on" : "off");
+    }
+    bool holds(uint64_t releasedAt) const { return frames && releasedAt + frames > frame.load(std::memory_order_relaxed) && bytes.load(std::memory_order_relaxed) <= capBytes; }
+    void noteCap()
+    {
+        if (capNotes.fetch_add(1) < 4) std::fprintf(stderr, "[keepalive] cap of %llu MB reached: the oldest released objects go now\n", static_cast<unsigned long long>(capBytes >> 20));
+    }
+};
+KeepAlive& keepAlive() { static KeepAlive k; return k; }
+uint32_t threadTag() { return static_cast<uint32_t>(std::hash<std::thread::id>()(std::this_thread::get_id()) & 0xffffffffu); }
+
 // CPU descriptors with a free list. Objects keep their pool alive, so they may outlive the device object.
 class DescriptorPool {
 public:
@@ -123,6 +160,7 @@ public:
     D3D12_CPU_DESCRIPTOR_HANDLE take()
     {
         std::lock_guard<std::mutex> lock(lock_);
+        while (!delayed_.empty() && !keepAlive().holds(delayed_.front().first)) { free_.push_back(delayed_.front().second); delayed_.pop_front(); }
         if (free_.empty()) {
             const D3D12_DESCRIPTOR_HEAP_DESC d = { type_, 256, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0 };
             ComPtr<ID3D12DescriptorHeap> heap;
@@ -138,7 +176,9 @@ public:
     void give(D3D12_CPU_DESCRIPTOR_HANDLE handle)
     {
         std::lock_guard<std::mutex> lock(lock_);
-        if (handle.ptr) free_.push_back(handle);
+        if (!handle.ptr) return;
+        if (keepAlive().frames) delayed_.emplace_back(keepAlive().frame.load(), handle);   // BF2_DX12_KEEPALIVE: the slot is not reused for some more frames
+        else free_.push_back(handle);
     }
 
 private:
@@ -148,6 +188,7 @@ private:
     std::mutex lock_;
     std::vector<ComPtr<ID3D12DescriptorHeap>> heaps_;
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> free_;
+    std::deque<std::pair<uint64_t, D3D12_CPU_DESCRIPTOR_HANDLE>> delayed_;   // BF2_DX12_KEEPALIVE: released at that frame
 };
 using PoolRef = std::shared_ptr<DescriptorPool>;
 
@@ -157,24 +198,52 @@ struct Graveyard {
     std::mutex lock;
     uint64_t next = 1; // the fence value that covers everything recorded so far
     bool closed = false; // the device is gone and idle
-    std::vector<std::pair<uint64_t, ComPtr<IUnknown>>> items;
+    struct Item { uint64_t fence; ComPtr<IUnknown> object; uint64_t frame; uint64_t bytes; };
+    std::vector<Item> items;
 
     void bury(IUnknown* object)
     {
+        if (!object) return;
+        KeepAlive& keep = keepAlive();
+        uint64_t size = 0;
+        if (keep.frames || keep.log) {
+            ComPtr<ID3D12Resource> resource;
+            if (SUCCEEDED(object->QueryInterface(IID_PPV_ARGS(&resource)))) {
+                const D3D12_RESOURCE_DESC d = resource->GetDesc();
+                size = d.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ? d.Width : d.Width * d.Height * std::max<uint64_t>(1, d.DepthOrArraySize) * 4;
+                if (keep.log) {
+                    std::lock_guard<std::mutex> ring(keep.ring.lock);
+                    const size_t n = keep.ring.entries.size();
+                    for (size_t k = 1; k <= n; ++k) {   // newest first
+                        KeepRing::Entry& e = keep.ring.entries[(keep.ring.next + n - k) % n];
+                        if (e.key == resource.Get() && !e.releaseFrame) { e.releaseFrame = keep.frame.load() + 1; e.releaseThread = threadTag(); break; }
+                    }
+                }
+            }
+        }
         std::lock_guard<std::mutex> guard(lock);
-        if (object && !closed) items.emplace_back(next, object);
+        if (!closed) {
+            items.push_back({ next, object, keep.frame.load(), keep.frames ? size : 0 });
+            if (keep.frames) keep.bytes.fetch_add(size);
+        }
     }
     void collect(uint64_t done)
     {
+        KeepAlive& keep = keepAlive();
         std::lock_guard<std::mutex> guard(lock);
+        if (keep.frames && keep.bytes.load() > keep.capBytes) keep.noteCap();
         items.erase(std::remove_if(items.begin(), items.end(),
-                                   [done](const std::pair<uint64_t, ComPtr<IUnknown>>& i) { return i.first <= done; }),
+                                   [done, &keep](const Item& i) {
+                                       if (i.fence > done || keep.holds(i.frame)) return false;
+                                       keep.bytes.fetch_sub(i.bytes);
+                                       return true;
+                                   }),
                     items.end());
     }
 };
 using GraveyardRef = std::shared_ptr<Graveyard>;
 
-struct Upload { ComPtr<ID3D12Resource> resource; uint8_t* map = nullptr; uint64_t fence = 0; };
+struct Upload { ComPtr<ID3D12Resource> resource; uint8_t* map = nullptr; uint64_t fence = 0; uint64_t frame = 0; /* presented frames when it was retired (BF2_DX12_KEEPALIVE) */ };
 
 struct D3D12Buffer : Buffer {
     ComPtr<ID3D12Resource> resource; // static
@@ -489,6 +558,35 @@ private:
     std::string error_;
 };
 
+// BF2_DX12_KEEPALIVE_LOG: printed once at the first device loss. `va` = the page fault address from DRED, 0 = unknown.
+static void keepAliveDump(uint64_t va)
+{
+    KeepAlive& keep = keepAlive();
+    static std::atomic<bool> done{ false };
+    if (!keep.log || done.exchange(true)) return;   // the first caller prints (the DRED block comes first and has the address)
+    std::lock_guard<std::mutex> ring(keep.ring.lock);
+    const size_t n = keep.ring.entries.size();
+    std::fprintf(stderr, "[keepalive] device loss at presented frame %llu%s\n", static_cast<unsigned long long>(keep.frame.load()), va ? "" : " (no page fault address)");
+    int shown = 0;
+    if (va)
+        for (size_t k = 0; k < n; ++k) {
+            const KeepRing::Entry& e = keep.ring.entries[k];
+            if (e.key && e.va && va >= e.va && va < e.va + e.size) {
+                std::fprintf(stderr, "[keepalive] ADDRESS MATCH '%s' %llu bytes at 0x%llx: created frame %llu thread %08x, %s\n", e.name, static_cast<unsigned long long>(e.size), static_cast<unsigned long long>(e.va),
+                             static_cast<unsigned long long>(e.createFrame), e.thread, e.releaseFrame ? "released" : "not released");
+                if (e.releaseFrame) std::fprintf(stderr, "[keepalive]   released at frame %llu by thread %08x\n", static_cast<unsigned long long>(e.releaseFrame - 1), e.releaseThread);
+                ++shown;
+            }
+        }
+    for (size_t k = 1; k <= n && shown < 20; ++k) {   // newest created first: the released ones among them
+        const KeepRing::Entry& e = keep.ring.entries[(keep.ring.next + n - k) % n];
+        if (!e.key || !e.releaseFrame) continue;
+        std::fprintf(stderr, "[keepalive] recently released '%s' %llu bytes at 0x%llx: created frame %llu thread %08x, released frame %llu thread %08x\n", e.name, static_cast<unsigned long long>(e.size),
+                     static_cast<unsigned long long>(e.va), static_cast<unsigned long long>(e.createFrame), e.thread, static_cast<unsigned long long>(e.releaseFrame - 1), e.releaseThread);
+        ++shown;
+    }
+}
+
 bool D3D12Device::check(HRESULT hr, const char* what)
 {
     if (SUCCEEDED(hr)) return true;
@@ -510,7 +608,8 @@ bool D3D12Device::check(HRESULT hr, const char* what)
                 }
             }
             D3D12_DRED_PAGE_FAULT_OUTPUT fault = {};
-            if (SUCCEEDED(data->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA)
+            if (SUCCEEDED(data->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA) keepAliveDump(fault.PageFaultVA);
+            if (fault.PageFaultVA)
                 std::fprintf(stderr, "[TEMP dx dred] page fault at GPU address 0x%llx\n", static_cast<unsigned long long>(fault.PageFaultVA));
             // what lives at, or was just freed at, the faulting address (resources are named in committed(): what, size, heap)
             for (int pass = 0; pass < 2; ++pass) {
@@ -524,6 +623,7 @@ bool D3D12Device::check(HRESULT hr, const char* what)
             }
         }
     }
+    if (FAILED(removed)) keepAliveDump(0);   // without DRED: only the recently released ones
     std::snprintf(text, sizeof text, "%s failed (0x%08lx, device removed reason 0x%08lx)", what,
                   static_cast<unsigned long>(hr), static_cast<unsigned long>(removed));
     std::lock_guard<std::mutex> lock(errorLock_);
@@ -762,6 +862,19 @@ ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_
     std::swprintf(name, 96, L"%hs %llux%u heap %d", what, static_cast<unsigned long long>(desc.Width), desc.Height,
                   static_cast<int>(heap));
     out->SetName(name);
+    if (keepAlive().log) {
+        KeepAlive& keep = keepAlive();
+        KeepRing::Entry e = {};
+        e.key = out.Get();
+        e.va = desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ? out->GetGPUVirtualAddress() : 0;
+        e.size = device_->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+        e.createFrame = keep.frame.load();
+        e.thread = threadTag();
+        std::snprintf(e.name, sizeof e.name, "%s", what);
+        std::lock_guard<std::mutex> ring(keep.ring.lock);
+        keep.ring.entries[keep.ring.next] = e;
+        keep.ring.next = (keep.ring.next + 1) % keep.ring.entries.size();
+    }
     return out;
 }
 
@@ -1463,7 +1576,7 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
         const uint64_t done = fence_->GetCompletedValue();
         Upload next;
         for (size_t i = 0; i < b.retired.size(); ++i) {
-            if (b.retired[i].fence > done) continue;
+            if (b.retired[i].fence > done || keepAlive().holds(b.retired[i].frame)) continue;
             next = b.retired[i];
             b.retired.erase(b.retired.begin() + i);
             break;
@@ -1478,7 +1591,7 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
         for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
             if (b.retired[i].fence <= done) b.retired.erase(b.retired.begin() + i); else ++i;
         b.current.fence = signalled_ + 1; // the open list may still read it
-        b.retired.push_back(b.current);
+        b.current.frame = keepAlive().frame.load(); b.retired.push_back(b.current);
         b.current = next;
         renamed = true;
     }
@@ -1530,7 +1643,7 @@ Upload D3D12Device::takeDynamicUpload(D3D12Buffer& b)
         std::lock_guard<std::mutex> shared(resourceLock_);
         const uint64_t done = fence_->GetCompletedValue();
         for (size_t i = 0; i < b.retired.size(); ++i) {
-            if (b.retired[i].fence > done) continue;
+            if (b.retired[i].fence > done || keepAlive().holds(b.retired[i].frame)) continue;
             Upload taken = b.retired[i];
             b.retired.erase(b.retired.begin() + i);
             return taken;
@@ -2735,7 +2848,7 @@ bool D3D12Device::submitRecorded(RecordedList& recorded, uint64_t frame)
             for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
                 if (b.retired[i].fence <= done) b.retired.erase(b.retired.begin() + i); else ++i;
             b.current.fence = signalled_ + 1;   // this list (and the ones sent before it) may still read it: it is free after the signal that follows this list
-            b.retired.push_back(b.current);
+            b.current.frame = keepAlive().frame.load(); b.retired.push_back(b.current);
             b.current = u.next;
         }
     }
@@ -3005,6 +3118,7 @@ bool D3D12Device::present(uint32_t interval)
     }
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;
+    keepAlive().frame.fetch_add(1, std::memory_order_relaxed);
     Frame& next = frames_[frameNumber_ % FramesInFlight];
     if (!aheadOn_) {
         wait(next.fence);
