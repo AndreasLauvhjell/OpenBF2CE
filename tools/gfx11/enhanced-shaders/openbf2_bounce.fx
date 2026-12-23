@@ -18,13 +18,14 @@
 // where there is none.
 // Inputs by SEMANTIC:
 //   TEXLAYER0 scene depth. Draws 1, 2, 3 and 5: before the grass was drawn (grassShade below 2). Draw 4: the depth in which the sun looks for shadows, with the grass or without it
-//   TEXLAYER5 scene depth with the grass   TEXLAYER6 the depth that draw 4 had
+//   TEXLAYER5 scene depth with the grass   TEXLAYER6 the depth that draw 4 had; in draw 4 itself the depth before the grass was drawn
 //   The grass of the game is made of long strips. For draw 2 a strip is a wall, so there was a dark line under each of them. Without the grass the ground has the shade of what stands on it,
 //   and a blade of grass gets shade and light of the surface right behind it. OpenBF2KeepDepth makes that copy of the depth, just before the grass is drawn.
 //   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2, for the last draw that of draw 3   TEXLAYER4 target of draw 4
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_fogvolume.fx       FOGVSIZE 1/width, 1/height of the scene, 1/width, 1/height of the half-size targets
 //   BOUNCEKNOWN x = 1: the level has bounce light worked out beforehand (OpenBF2_BounceMap.hlsli). It holds everything that comes from farther away than two metres, so this pass adds only what is near.  y = contrast / 2.2 (realLightContrast)
 //               z = 1: the walls have new light maps (objectLight), which hold the near light and the corners too. So upright surfaces get little of both here
+//               w = 1: TEXLAYER6 in draw 4 is that depth (an older program does not set it)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -131,10 +132,13 @@ float sunNear(float3 p, float3 n, float z, float jitter)
 		if (qz < 0.1) break;
 		float2 ndc = float2(dot(q, HazeRight.xyz), dot(q, HazeUp.xyz)) / (tan2 * qz);
 		if (max(abs(ndc.x), abs(ndc.y)) > 1.0) break;
-		float behind = qz - viewZ(float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5));
+		float2 there = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+		float front = viewZ(there), behind = qz - front;
 		if (behind > bias && behind < OBF2_BOUNCE_SUN_THICK + 0.01 * z)
 		{
 			open = t * t;                                                                  // the end of the shadow is soft. The first thing on the way counts: the later ones give more light
+			// Grass is made of long strips that are solid at the foot, so each strip had a black band on the ground before it. Real grass stands in tufts, and light goes between and through the blades.
+			if (BounceKnown.w > 0.5 && distanceIn(SunDepthSampler, there) > front * 1.0005 + 0.002) open = lerp(1.0, open, OBF2_BOUNCE_GRASS);
 			break;
 		}
 	}
