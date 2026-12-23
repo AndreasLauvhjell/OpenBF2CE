@@ -71,6 +71,7 @@ public:
         for (Page& p : pages_) { if (poison) std::memset(p.base, 0xDD, p.used); p.used = 0; }
         cursor_ = 0;
     }
+    size_t capacity() const { size_t n = 0; for (const Page& p : pages_) n += p.size; return n; }
 private:
     static const size_t kPage = size_t(256) * 1024;
     struct Page { std::unique_ptr<uint8_t[]> mem; uint8_t* base = nullptr; size_t size = 0, used = 0; };
@@ -327,7 +328,6 @@ public:
     Device& active() { return (t_context_ && t_context_->owner_ == this) ? *t_context_ : *this; }
     static void bindContext(Device* context);   // this thread records into `context` (null: back to the main device)
     Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
-    void borrowVectors();   // owner thread, in beginChildFrame: see the definition
     void beginChildFrame(bool ordered = false);                     // owner thread: the context starts from a copy of the owner's state and targets
     void endChildFrame();                       // worker thread: the recording becomes a job waiting for joinChildren
     void contextPiece();                        // worker thread (ordered contexts, BF2_DX_CTXCHUNK): the draws so far become a job in the reserved place; a new place follows it
@@ -483,6 +483,10 @@ private:
     std::atomic<uint32_t> activeChildren_{ 0 };   // owner: contexts started and not yet joined
     std::atomic<bool> resetting_{ false };
     struct Job;
+    std::unique_ptr<Job> takeJob();     // owner thread: a clean job from free_ (or a new one), see recycleJob
+    void recycleJob(Job& job);          // owner thread: drop the held list, arena to limbo_, reset every flag
+    void trimLimbo();                   // owner thread: arenas two owner epochs old go to spare_
+    void trimFree();                    // owner thread: safety limit for free_ and spare_
     std::unordered_map<const void*, ContextConstants> constantSlots_;   // context: the effect constant blocks of this recording (Q1)
     std::unordered_map<const void*, ContextLocal> locals_;   // context: effect state instances of this recording (Q1 step 3)
     uint64_t epoch_ = 0;   // context: the epoch number of its open (set on the owner thread)
@@ -667,7 +671,11 @@ private:
     bool frameMemPoison_ = false;
     uint64_t frameEpoch_ = 1;
     std::unique_ptr<FrameArena> arena_;
-    std::deque<std::unique_ptr<FrameArena>> limbo_, spare_;
+    std::deque<std::pair<std::unique_ptr<FrameArena>, uint64_t>> limbo_;   // arena + the owner epoch at its push: released when the epoch is 2 higher
+    std::deque<std::unique_ptr<FrameArena>> spare_;
+    std::vector<std::unique_ptr<Job>> stock_;   // context: clean jobs for the pieces of one recording (filled by the owner at open, so the worker never touches free_)
+    std::vector<std::unique_ptr<FrameArena>> arenaStock_;   // context: arenas for the pieces (from the owner's spare_ at open)
+    size_t lastPieces_ = 0;                     // context: pieces the last recording used
     std::thread submitThread_;
     bool submitStop_ = false, submitBusy_ = false, async_ = false;
     // [CHOSEN, not recovered] Chunked hand-off (BF2_DX_CHUNK=<draws>, needs the submit thread, which it switches on): a list is

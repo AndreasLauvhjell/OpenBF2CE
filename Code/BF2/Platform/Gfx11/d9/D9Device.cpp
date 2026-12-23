@@ -629,28 +629,63 @@ Device* Device::context(uint32_t slot)
     return contexts_[slot].get();
 }
 
-// [CHOSEN, not recovered] Job vectors for a context. Every recording used to end with the context's vectors (items, passes, packets with all their buffers) handed to the owner and the context getting
-// empty ones back: each frame the context built its packets from nothing (several heap blocks per draw). Now a context takes the vectors of a finished job from the owner's free_ list at its open
-// (owner thread, the same thread that reuses those jobs in enqueue), and the job keeps its `held` list and its arena untouched: the rules for those (only the owner drops, the arena waits in limbo_)
-// stay as they are. The emptied job goes to the FRONT of free_, so the owner (which takes from the back) still finds jobs with room. BF2_DX_NOJOBPOOL=1: as before.
-void Device::borrowVectors()
+// [CHOSEN, not recovered] Job life cycle (owner thread only). A job that comes back from the submit thread sits in free_ with its held list and its arena. Whoever takes it (enqueue, or the open of a
+// context recording) first calls recycleJob: the held list is dropped (only the owner may), the arena goes to limbo_ with the owner epoch of that moment (a shader may still hold a block of it; it is
+// reset when the epoch is two higher) and every flag is reset (expandedDone included: a job translated on a context thread must be translated again when the owner reuses it).
+// A context gets rich vectors (items, passes, packets with their buffers) from such a job at open and a small stock of clean jobs and arenas for the pieces, so the worker thread never touches
+// free_ and never allocates per piece. BF2_DX_NOJOBPOOL=1: as before (a new Job per frame and piece).
+void Device::recycleJob(Job& job)
 {
-    static const bool off = std::getenv("BF2_DX_NOJOBPOOL") != nullptr;
-    if (off || !owner_) return;
-    Device& o = *owner_;
-    std::unique_ptr<Job> donor;
+    if (deferred_) {
+        for (Held* h : job.held) h->drop();
+        job.held.clear();
+        if (frameMem_ && job.arena) {
+            limbo_.push_back({ std::move(job.arena), frameEpoch_ });
+            trimLimbo();
+        }
+    }
+    job.pending = false;
+    job.expandedDone = false;
+    job.present = false;
+    job.interval = 0;
+    job.inputStamp = 0;
+    job.parts.clear();
+    job.expanded.reset();
+    job.list.reset();
+}
+
+void Device::trimLimbo()
+{
+    while (!limbo_.empty() && limbo_.front().second + 2 <= frameEpoch_) {
+        std::unique_ptr<FrameArena> old = std::move(limbo_.front().first);
+        limbo_.pop_front();
+        old->reset(frameMemPoison_);
+        spare_.push_back(std::move(old));
+    }
+}
+
+void Device::trimFree()
+{
+    const size_t limit = size_t(4) * (size_t(frameAhead_) + contexts_.size()) + 16;
+    std::vector<std::unique_ptr<Job>> excess;
     {
-        std::lock_guard<std::mutex> queueLock(o.queueMutex_);
-        if (!o.free_.empty()) { donor = std::move(o.free_.back()); o.free_.pop_back(); }
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        while (free_.size() > limit) { excess.push_back(std::move(free_.front())); free_.erase(free_.begin()); }
     }
-    if (!donor) return;
-    if (donor->packetCount == 0 && donor->packets.size() > packets_.size()) {
-        items_.swap(donor->items);
-        passes_.swap(donor->passes);
-        packets_.swap(donor->packets);
+    for (auto& j : excess) recycleJob(*j);   // the arena goes through limbo_; the job itself ends here
+    while (spare_.size() > limit) spare_.pop_front();
+}
+
+std::unique_ptr<Device::Job> Device::takeJob()
+{
+    std::unique_ptr<Job> job;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
-    std::lock_guard<std::mutex> queueLock(o.queueMutex_);
-    o.free_.insert(o.free_.begin(), std::move(donor));
+    if (!job) job.reset(new Job);
+    recycleJob(*job);
+    return job;
 }
 
 // Owner thread, before the worker starts: the context begins with the owner's state, targets and bound objects, an empty list and no elision state.
@@ -674,7 +709,32 @@ void Device::beginChildFrame(bool ordered)
     }
     list_.reset();
     resetEmitted();
-    borrowVectors();
+    std::unique_ptr<Job> reserved;   // ordered: the place in the owner's queue (below)
+    {
+        static const bool off = std::getenv("BF2_DX_NOJOBPOOL") != nullptr;
+        if (!off) {
+            o.trimFree();
+            std::unique_ptr<Job> rich = o.takeJob();   // the context records into the vectors of a finished job
+            items_.swap(rich->items);
+            passes_.swap(rich->passes);
+            packets_.swap(rich->packets);
+            if (ordered) reserved = std::move(rich); else stock_.push_back(std::move(rich));
+            const size_t want = std::min<size_t>(8, lastPieces_ + 1);
+            while (stock_.size() < want) stock_.push_back(o.takeJob());
+            while (frameMem_ && arenaStock_.size() < want && !o.spare_.empty()) { arenaStock_.push_back(std::move(o.spare_.front())); o.spare_.pop_front(); }
+            lastPieces_ = 0;
+        }
+        if (ordered && !reserved) reserved.reset(new Job);
+        static unsigned long long nextLog = 0;
+        if (perfOn() && o.activeChildren_.load() == 0 && GetTickCount64() >= nextLog) {   // flat numbers = no growth
+            nextLog = GetTickCount64() + 10000;
+            size_t freeCount, bytes = 0;
+            { std::lock_guard<std::mutex> lock(o.queueMutex_); freeCount = o.free_.size(); }
+            for (auto& l : o.limbo_) bytes += l.first->capacity();
+            for (auto& a : o.spare_) bytes += a->capacity();
+            std::fprintf(stderr, "[ctx] pool: free_ %zu, limbo_ %zu, spare_ %zu, stock %zu, arena bytes %zu\n", freeCount, o.limbo_.size(), o.spare_.size(), stock_.size(), bytes);
+        }
+    }
     items_.clear();
     passes_.clear();
     packetCount_ = 0;
@@ -692,7 +752,6 @@ void Device::beginChildFrame(bool ordered)
     g_recordingContexts.fetch_add(1, std::memory_order_acq_rel);
     o.ordered_ = ordered;
     if (ordered) {   // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the place of this recording in the owner's queue is fixed now, what the owner queues later goes behind it
-        std::unique_ptr<Job> reserved(new Job);
         reserved->pending = true;
         placeholder_ = reserved.get();
         std::lock_guard<std::mutex> queueLock(o.queueMutex_);
@@ -706,7 +765,8 @@ void Device::endChildFrame()
 {
     contextCheckinAll();   // effects still checked out by this context (a setter without a Begin/End) go back
     D9_DEVICE_LOCK();   // this thread is bound to the context: the context's lock
-    std::unique_ptr<Job> job(new Job);
+    std::unique_ptr<Job> job;
+    if (!stock_.empty()) { job = std::move(stock_.back()); stock_.pop_back(); } else job.reset(new Job);
     job->items.swap(items_);
     job->passes.swap(passes_);
     job->packets.swap(packets_);
@@ -746,6 +806,8 @@ void Device::endChildFrame()
         }
         placeholder_ = nullptr;
         o.queueCv_.notify_all();
+        job->pending = false; job->present = false; job->expandedDone = false;
+        if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again (everything it held went into the place); its vectors are small, the rich ones are in the queue
     }
     {
         std::lock_guard<std::mutex> lock(childMutex_);
@@ -762,9 +824,14 @@ void Device::contextPiece()
 {
     Device& o = *owner_;
     if (!placeholder_ || queriesOpen_ || list_.empty()) { chunkCount_ = 0; return; }   // not ordered, or a query is open across the border: no piece
-    std::unique_ptr<Job> job(new Job);
-    job->items.reserve(chunkDraws_ * 2 + 16);     // the swap below hands these (empty, with room) to the context for its next piece: no growth by doubling per piece
-    job->packets.reserve(chunkDraws_ + 8);
+    ++lastPieces_;
+    std::unique_ptr<Job> job;
+    if (!stock_.empty()) { job = std::move(stock_.back()); stock_.pop_back(); }
+    else {
+        job.reset(new Job);
+        job->items.reserve(chunkDraws_ * 2 + 16);     // the swap below hands these (empty, with room) to the context for its next piece: no growth by doubling per piece
+        job->packets.reserve(chunkDraws_ + 8);
+    }
     job->items.swap(items_);
     job->passes.swap(passes_);
     job->packets.swap(packets_);
@@ -773,12 +840,17 @@ void Device::contextPiece()
     job->list.swap(list_);
     list_.reset();
     job->arena = std::move(arena_);
-    if (frameMem_) { arena_.reset(new FrameArena); ++frameEpoch_; }
+    if (frameMem_) {
+        if (!arenaStock_.empty()) { arena_ = std::move(arenaStock_.back()); arenaStock_.pop_back(); }
+        else arena_.reset(new FrameArena);
+        ++frameEpoch_;
+    }
     constantSlots_.clear();
     resetEmitted();
     chunkCount_ = 0;
     firstPiece_ = false;
-    std::unique_ptr<Job> next(new Job);
+    std::unique_ptr<Job> next;
+    if (!stock_.empty()) { next = std::move(stock_.back()); stock_.pop_back(); } else next.reset(new Job);
     next->pending = true;
     Job* const following = next.get();
     {
@@ -807,7 +879,8 @@ void Device::contextPiece()
     }
     placeholder_ = following;
     o.queueCv_.notify_all();
-    borrowVectors();   // the next piece starts with the vectors of a finished job (the free_ list is guarded by the queue lock, the donor is idle)
+    job->pending = false; job->present = false; job->expandedDone = false;
+    if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again: it holds the small vectors the filled place had
 }
 
 uint32_t Device::joinChildren(bool flushOwnerFirst)
@@ -1009,6 +1082,8 @@ void Device::submitMain()
             j->parts.clear();
             if (j->present) ++presents;
             j->present = false;
+            j->expandedDone = false;   // a job translated on a context thread is translated again when the owner reuses it
+            j->pending = false;
         }
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
@@ -1089,17 +1164,10 @@ void Device::enqueue(bool present, uint32_t interval)
     }
     if (!job) job.reset(new Job);
     if (deferred_) {
-        // The shaders of the finished job are not needed any more: only this thread may drop them (the reference counts are plain integers).
-        for (Held* h : job->held) h->drop();
-        job->held.clear();
-        if (frameMem_) {   // the arena of this chunk goes with the job; the one of the job that came back waits two enqueues in limbo_ before it is reset
-            if (job->arena) limbo_.push_back(std::move(job->arena));
-            while (limbo_.size() > 2) {
-                std::unique_ptr<FrameArena> old = std::move(limbo_.front());
-                limbo_.pop_front();
-                old->reset(frameMemPoison_);
-                spare_.push_back(std::move(old));
-            }
+        // The shaders of the finished job are not needed any more: only this thread may drop them (the reference counts are plain integers); recycleJob also parks its arena in limbo_.
+        recycleJob(*job);
+        trimFree();
+        if (frameMem_) {   // the arena of this chunk goes with the job
             job->arena = std::move(arena_);
             if (!spare_.empty()) { arena_ = std::move(spare_.front()); spare_.pop_front(); }
             else arena_.reset(new FrameArena);
