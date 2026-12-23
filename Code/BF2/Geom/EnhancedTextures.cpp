@@ -412,6 +412,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     {
         v.parallax[0] = ::bf2gfx11::enhanced::get().parallaxStrength.load(std::memory_order_relaxed);
         v.parallax[1] = ::bf2gfx11::enhanced::get().parallaxShadow.load(std::memory_order_relaxed);        // read by "2026 realistic" only
+        if (v.parallax[0] > 0.0f) viewRows(v);                // the direction of the view at vehicles and roads (OBF2_ParallaxAxes)
     }
     if (IDirect3DBaseTexture9* const map = dx9rend::enhancedHandDepth(v.hand))                                                     // OpenBF2_HandShade.hlsli
     {
