@@ -98,40 +98,46 @@ float obf2SunMapFour(float3 place, float2 slope, float lift, int m)
 // Share of the sun, 0..1. The edge is sharp close to the thing and gets softer with the distance from it, as in nature. span = the longest side of the pixel, as `place`.
 float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m)
 {
-	float size = length(span.xy);
-	if (size > OBF2_SUNMAP_LONG)
+	float share = 1.0, size = length(span.xy);
+	[branch] if (size > OBF2_SUNMAP_LONG)
 	{
 		int steps = int(clamp(size * 0.6 + 1.0, 3.0, 8.0));
 		float sum = 0.0;
 		[loop] for (int i = 0; i < steps; ++i) sum += obf2SunMapFour(place + span * ((float(i) + 0.5) / float(steps) - 0.5), slope, lift, m);
-		return sum / float(steps);
+		share = sum / float(steps);
 	}
-	const float2 ring[8] = { float2(3, 0), float2(2, 2), float2(0, 3), float2(-2, 2), float2(-3, 0), float2(-2, -2), float2(0, -3), float2(2, -2) };
-	float2 middle = floor(place.xy);
-	float gap = 0.0, found = 0.0;
-	[loop] for (int s = 0; s < 17; ++s)          // the 9 texels round the place, then a ring round them
+	else
 	{
-		float2 off = s < 9 ? float2(s % 3 - 1, s / 3 - 1) : ring[max(s - 9, 0)];
-		float g = obf2SunMapGap(middle + off, place, slope, lift, 1.0, m);
-		if (g > 0.0) { gap += g; found += 1.0; }
-	}
-	if (found < 0.5) return 1.0;
-	if (found > 16.5) return 0.0;
-	// The mean over a square, by the part of each texel that lies in it. No pattern of dots, and no steps between the texels.
-	float soft = clamp(gap / found * OBF2_SUNMAP_DISC / OBF2SunMap[m + 3].y, 1.0, OBF2_SUNMAP_WIDEST);
-	float2 low = place.xy - soft, high = place.xy + soft, first = floor(low);
-	int count = int(ceil(2.0 * soft)) + 1;
-	float lit = 0.0;
-	[loop] for (int y = 0; y < count; ++y)
-	{
-		[loop] for (int x = 0; x < count; ++x)
+		const float2 around[17] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(-1, 0), float2(0, -1), float2(1, 1), float2(-1, 1), float2(-1, -1), float2(1, -1),
+			float2(3, 0), float2(2, 2), float2(0, 3), float2(-2, 2), float2(-3, 0), float2(-2, -2), float2(0, -3), float2(2, -2) };
+		float2 middle = floor(place.xy);
+		float gap = 0.0, found = 0.0;
+		[loop] for (int s = 0; s < 17; ++s)          // the 9 texels round the place, then a ring round them
 		{
-			float2 cell = first + float2(x, y);
-			float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
-			lit += obf2SunMapGap(cell, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : part.x * part.y;
+			float g = obf2SunMapGap(middle + around[s], place, slope, lift, 1.0, m);
+			if (g > 0.0) { gap += g; found += 1.0; }
+		}
+		if (found > 16.5) share = 0.0;
+		else if (found > 0.5)
+		{
+			// The mean over a square, by the part of each texel that lies in it. No pattern of dots, and no steps between the texels.
+			float soft = clamp(gap / found * OBF2_SUNMAP_DISC / OBF2SunMap[m + 3].y, 1.0, OBF2_SUNMAP_WIDEST);
+			float2 low = place.xy - soft, high = place.xy + soft, first = floor(low);
+			int count = int(ceil(2.0 * soft)) + 1;
+			float lit = 0.0;
+			[loop] for (int y = 0; y < count; ++y)
+			{
+				[loop] for (int x = 0; x < count; ++x)
+				{
+					float2 cell = first + float2(x, y);
+					float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
+					lit += obf2SunMapGap(cell, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : part.x * part.y;
+				}
+			}
+			share = saturate(lit / (4.0 * soft * soft));
 		}
 	}
-	return saturate(lit / (4.0 * soft * soft));
+	return share;
 }
 
 // 1 = a shadow of the picture lies within about a metre, so a dark light map can be the smear of it
