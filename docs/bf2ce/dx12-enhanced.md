@@ -114,7 +114,7 @@ Values typed in the console are not saved. Put them in the [client settings file
 | --- | --- |
 | Switches and console names | `Platform/Gfx11/EnhancedSwitches.h`, `RendDX9/RendererConsole.cpp` |
 | Use of the changed shaders, own cache folder per zip | `Geom/EnhancedShaderRedirect.cpp`; calls in `RendDX9/ShaderManager.cpp`, `RendDX9/Ra/EffectManager.cpp`, `RendDX9/Ra/RaShader.cpp` |
-| List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/EnhancedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
+| List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/EnhancedLightTiles.h`, `Geom/EnhancedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
 | Explosions and fires | `Core/EnhancedFxEvents.h`, `Game/Objects/Fx/EffectBundle.cpp`, `Geom/EffectFlashLights.cpp`, `Geom/HeatHazeSources.cpp` |
 | Passes over the scene | `RendDX9/PostProductionFrameWork.cpp` |
 | Readable depth, contact shadow, bounce light, depth of field, warm haze, volumetric fog, picture for the water mirror | `RendDX9/EnhancedDepthEffects.cpp` |

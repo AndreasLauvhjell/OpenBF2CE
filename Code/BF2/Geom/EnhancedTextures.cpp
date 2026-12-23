@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedTextures.h (threading rule at the top).
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedTextures.h"
+#include "EnhancedLightTiles.h"
 #include "EnhancedShaderRedirect.h"
 #include "WaterWind.h"
 #include "EnhancedRealLight.h"
@@ -459,6 +460,7 @@ void fillLights(Values& v, unsigned width, unsigned height)
         view.width = frame.viewWidth; view.height = frame.viewHeight; view.nearPlane = frame.nearPlane;
         L::TextureData data;
         if (!L::packTextureData(frame, view, data)) return;
+        enhancedLightTiles(frame, data);
         if (!upload(set.texture[SlotLights], data.lights, L::kTexLightsWidth) || !upload(set.texture[SlotMasks], data.masks, L::kTexMasksWidth)) return;
         set.frameNumber = frame.number;
     }
