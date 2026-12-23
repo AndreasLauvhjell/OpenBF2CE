@@ -160,7 +160,8 @@ void whiteBalance(const float* v, float height, float gain[3])
 }
 
 // [CHOSEN] The sky is not the same on all sides (switch skyDirection). side = colour for a face that looks to the side: the middle of its half of the sky is low, where the air is whiter than overhead.
-// Its hue comes from the light 5 and 20 degrees up in the study. A grey sky is darker low down (79 % on an upright face, CIE overcast sky); under a clear one obf2SkyThere (OpenBF2_RealLight.hlsli) works
+// Its hue comes from the light 5 and 20 degrees up in the study. That light was worked out for air without clouds, so it counts only as far as the sky is clear: with thin clouds (Songhua Stalemate) all
+// walls in shade were too blue. A grey sky is darker low down (79 % on an upright face, CIE overcast sky); under a clear one obf2SkyThere (OpenBF2_RealLight.hlsli) works
 // out the brightness, from the direction in which the surface sees the sky. Returns how clear the sky is: 1 on every clear day, also with a low sun, 0 with clouds, by the part of the direct sun in the light.
 float skySide(const float* v, const float gain[3], float height, float side[3])
 {
@@ -169,7 +170,8 @@ float skySide(const float* v, const float gain[3], float height, float side[3])
     const float direct = brightness(sun) / (std::max)(brightness(sun) + brightness(sky), 1e-4f);
     const float clear = (std::min)((std::max)((direct - 0.3f) / 0.2f, 0.0f), 1.0f);
     const float level = brightness(sky) * (0.79f + 0.21f * clear), scale = brightness(sky) / (std::max)(brightness(low), 1e-4f);
-    const Vec3 mixed = { 0.6f * low.x * scale + 0.4f * sky.x, 0.6f * low.y * scale + 0.4f * sky.y, 0.6f * low.z * scale + 0.4f * sky.z };
+    const float hue = 0.6f * clear;
+    const Vec3 mixed = { hue * low.x * scale + (1.0f - hue) * sky.x, hue * low.y * scale + (1.0f - hue) * sky.y, hue * low.z * scale + (1.0f - hue) * sky.z };
     const float even = level / (std::max)(brightness(mixed), 1e-4f);
     side[0] = mixed.x * even; side[1] = mixed.y * even; side[2] = mixed.z * even;
     return clear;
