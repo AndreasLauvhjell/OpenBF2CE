@@ -19,6 +19,7 @@
 #include "Texture.h"
 #include "QueueProfiler.h"
 #if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
 #include "../Platform/Gfx11/Switch.h"   // setDrawLabel ([TEMP] BF2_DX_DRAWSTATS)
 #endif
 #include "Ra/RaDirect.h"
@@ -1244,6 +1245,18 @@ void stageReport()
         for (size_t i = 0; i < marks.size() && i < 12; ++i)
             std::fprintf(stderr, "[TEMP stage]   section %-34s %8.3f ms/frame outside queues (%.3f with queue stages inside)\n", marks[i].name.c_str(), (marks[i].ticks - marks[i].named) * ms, marks[i].ticks * ms);
         for (MarkAcc& m : g_markAcc) { m.ticks = 0; m.named = 0; m.calls = 0; }
+        // Device calls per frame in each section (0 on real D3D9: only the layer counts). [TEMP] counts only, no clock.
+        bf2d9::SectionData& counts = bf2d9::sectionData();
+        for (size_t i = 0; i < g_markAcc.size() && i < bf2d9::SectionMax; ++i)
+        {
+            const unsigned long long* v = counts.v[i];
+            if (v[bf2d9::ScDraw] || v[bf2d9::ScBegin] || v[bf2d9::ScLock] || v[bf2d9::ScTarget] || v[bf2d9::ScStretch])
+                std::fprintf(stderr, "[TEMP stage]   counts %-34s per frame: %7.1f draws %6.1f begins %6.1f passes %6.1f commits %6.1f locks %5.1f target changes %5.1f StretchRect\n", g_markAcc[i].name.c_str(),
+                    v[bf2d9::ScDraw] / static_cast<double>(g_stageFrames), v[bf2d9::ScBegin] / static_cast<double>(g_stageFrames), v[bf2d9::ScPass] / static_cast<double>(g_stageFrames),
+                    v[bf2d9::ScCommit] / static_cast<double>(g_stageFrames), v[bf2d9::ScLock] / static_cast<double>(g_stageFrames), v[bf2d9::ScTarget] / static_cast<double>(g_stageFrames),
+                    v[bf2d9::ScStretch] / static_cast<double>(g_stageFrames));
+        }
+        std::memset(&counts, 0, sizeof counts);
     }
     std::fprintf(stderr, "[TEMP stage]   fence ring wait (inside presentTail)    %8.3f ms/frame  %8.2f polls/frame  %5.2f waits that needed a poll/frame\n", g_stageFenceTicks * ms, g_stageFencePolls / static_cast<double>(g_stageFrames), g_stageFenceWaits / static_cast<double>(g_stageFrames));
     g_stageFenceTicks = 0; g_stageFencePolls = 0; g_stageFenceWaits = 0;
@@ -1426,11 +1439,13 @@ void stageMark(const char* name)
         g_markAcc[g_markCur].named += g_stageNamedTicks - g_markNamed0;
         g_markCur = static_cast<size_t>(-1);
     }
+    bf2d9::sectionIndex() = -1;
     if (!name) return;
     size_t i = 0;
     while (i < g_markAcc.size() && g_markAcc[i].name != name) ++i;
     if (i == g_markAcc.size()) g_markAcc.push_back({ name, 0, 0, 0 });
     g_markCur = i;
+    if (i < bf2d9::SectionMax) bf2d9::sectionIndex() = static_cast<int>(i);
     ++g_markAcc[i].calls;
     g_markStart = now;
     g_markNamed0 = g_stageNamedTicks;

@@ -12,6 +12,7 @@
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
+#include "../../Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
 #include "../../Gfx11/SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include "../Unsupported.h"
 #else
@@ -1916,6 +1917,9 @@ public:
         EffectTime timed(true);
 #endif
         checkout();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::sectionCount(bf2d9::ScBegin);
+#endif
         if (live().current < 0 || live().begun) return D3DERR_INVALIDCALL;
 #if defined(BF2_FX_FACADE_D3D11)
         const unsigned long long saveStart = bf2d9::perfNow();
@@ -1949,6 +1953,9 @@ public:
         EffectTime timed(false);
 #endif
         ensureShaders();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::sectionCount(bf2d9::ScPass);
+#endif
         if (!live().begun || live().active >= 0 || pass >= live().runtime.description().techniques[std::size_t(live().current)].passes.size()) {
 #if defined(BF2_FX_FACADE_D3D11)
             ++bf2d9::perfStats().effectFailed;
@@ -1976,6 +1983,9 @@ public:
         EffectTime timed(false);
 #endif
         pullShared();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::sectionCount(bf2d9::ScCommit);
+#endif
         if (live().active < 0) return D3D_OK; // No active pass: nothing to commit.
 #if defined(BF2_FX_FACADE_D3D11)
         const unsigned long long commitStart = bf2d9::perfNow();

@@ -2044,6 +2044,7 @@ void Device::bindVertexStream(uint32_t i)
 static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up);   // [TEMP] BF2_DX_DRAWSTATS
 HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
 {
+    sectionCount(ScDraw);
     D9_DEVICE_LOCK();
     if (!primitives) return D3DERR_INVALIDCALL;
     if (drawStatsOn()) drawStatsOther(primitives, 0, false);   // [TEMP] BF2_DX_DRAWSTATS
@@ -2161,6 +2162,7 @@ void drawStatsReport(uint32_t frames)
 
 HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVertex, UINT numVertices, UINT startIndex, UINT primitives)
 {
+    sectionCount(ScDraw);
     D9_DEVICE_LOCK();
     if (!primitives || !state.indices) { ++perfStats().dropIndices; return D3DERR_INVALIDCALL; }
     if (type == D3DPT_TRIANGLEFAN) {

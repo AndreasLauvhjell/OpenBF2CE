@@ -14,6 +14,7 @@
 #include <d3d9.h>
 #include "../../../../RendDX9Abi/D3dx9Fallback.h"
 #include "../rhi/Rhi.h"
+#include "../SectionCounters.h"
 #include <map>
 #include <memory>
 #include <string>
@@ -414,7 +415,7 @@ struct BufferData {
 class VertexBuffer final : public Com<Stub_IDirect3DVertexBuffer9, IDirect3DVertexBuffer9> {
 public:
     HRESULT STDMETHODCALLTYPE Lock(UINT offset, UINT size, void** out, DWORD flags) override
-    { return data.lock(offset, size, out, flags); }
+    { sectionCount(ScLock); return data.lock(offset, size, out, flags); }
     HRESULT STDMETHODCALLTYPE Unlock() override { return data.unlock(); }
     HRESULT STDMETHODCALLTYPE GetDesc(D3DVERTEXBUFFER_DESC* out) override;
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
@@ -428,7 +429,7 @@ public:
 class IndexBuffer final : public Com<Stub_IDirect3DIndexBuffer9, IDirect3DIndexBuffer9> {
 public:
     HRESULT STDMETHODCALLTYPE Lock(UINT offset, UINT size, void** out, DWORD flags) override
-    { return data.lock(offset, size, out, flags); }
+    { sectionCount(ScLock); return data.lock(offset, size, out, flags); }
     HRESULT STDMETHODCALLTYPE Unlock() override { return data.unlock(); }
     HRESULT STDMETHODCALLTYPE GetDesc(D3DINDEXBUFFER_DESC* out) override;
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;

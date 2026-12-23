@@ -1515,6 +1515,7 @@ HRESULT Device::GetFrontBufferData(UINT, IDirect3DSurface9* destination)
 HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDirect3DSurface9* destination,
                             const RECT* toRect, D3DTEXTUREFILTERTYPE filter)
 {
+    sectionCount(ScStretch);
     D9_DEVICE_LOCK();
     Surface* from = static_cast<Surface*>(source);
     Surface* to = static_cast<Surface*>(destination);
@@ -1614,6 +1615,7 @@ void Device::setTarget(Target& target, IDirect3DSurface9* surface)
 
 HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
 {
+    sectionCount(ScTarget);
     D9_DEVICE_LOCK();
     if (index >= 4 || (index == 0 && !surface)) return D3DERR_INVALIDCALL;
     {   // D3D9 refuses a surface that has no image behind it (a released or foreign surface) instead of dereferencing it
