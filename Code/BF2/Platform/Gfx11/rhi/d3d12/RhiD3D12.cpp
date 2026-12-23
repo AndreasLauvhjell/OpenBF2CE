@@ -397,8 +397,11 @@ private:
     bool heapsChanged_ = true;
     // [CHOSEN, not recovered] BF2_DX12_VIEWCACHE=1|2 (off by default): a texture table with the same list of source descriptors as an earlier one of this frame and heap is not copied again, the earlier slice is bound.
     // The key is the list itself (compared word for word, the hash only picks the entry), the slice stays valid until the frame ends. =2 counts the hits and the hash matches that differ.
-    struct ViewCacheEntry { uint64_t stamp = 0; D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize] = {}; D3D12_GPU_DESCRIPTOR_HANDLE out = {}; };
+    // The handle of a view is not its content: viewGeneration_ counts every shader resource view written into the CPU heap (texture creation), an entry is served only while it is unchanged.
+    struct ViewCacheEntry { uint64_t stamp = 0, generation = 0; D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize] = {}; D3D12_GPU_DESCRIPTOR_HANDLE out = {}; };
     ViewCacheEntry viewCache_[128];
+    std::atomic<uint64_t> viewGeneration_{ 0 };
+    std::atomic<uint64_t> viewStatHits_{ 0 }, viewStatMisses_{ 0 }, viewStatCollisions_{ 0 }, viewStatStale_{ 0 };
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
     ComPtr<ID3D12Resource> occlusionData_, timestampData_;
@@ -970,6 +973,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         v.Texture2D.MipLevels = desc.levels;
     }
     device_->CreateShaderResourceView(out->resource.Get(), &v, out->view);
+    viewGeneration_.fetch_add(1, std::memory_order_acq_rel);   // BF2_DX12_VIEWCACHE: a view was (re)written into the CPU heap
 
     for (uint32_t face = 0; face < faces; ++face) {
         for (uint32_t level = 0; level < desc.levels; ++level) {
@@ -1201,17 +1205,35 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
     }
     static const int cacheMode = [] { const char* e = std::getenv("BF2_DX12_VIEWCACHE"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("VIEWCACHE"); return v; }();
     ViewCacheEntry* cacheEntry = nullptr;
-    uint64_t cacheStamp = 0;
+    uint64_t cacheStamp = 0, cacheGeneration = 0;
     if (cacheMode) {
         cacheStamp = ((static_cast<uint64_t>(frameNumber_) << 8) | (f.viewHeap & 0xFFu)) + 1;
         uint64_t hash = 1469598103934665603ull;
         for (uint32_t i = 0; i < TableSize; ++i) hash = (hash ^ static_cast<uint64_t>(sources[i].ptr)) * 1099511628211ull;
         cacheEntry = &viewCache_[(hash ^ (hash >> 29)) & 127];
+        cacheGeneration = viewGeneration_.load(std::memory_order_acquire);
+        bool served = false;
         if (cacheEntry->stamp == cacheStamp) {
             const bool same = std::memcmp(cacheEntry->sources, sources, sizeof sources) == 0;
-            if (cacheMode == 2) { static bf2selfcheck::Counter& check = bf2selfcheck::get("VIEWCACHE"); check.note(!same); }
-            if (same) return cacheEntry->out;
+            if (!same) viewStatCollisions_.fetch_add(1, std::memory_order_relaxed);   // another list in this entry: normal in a table of 128
+            else if (cacheEntry->generation != cacheGeneration) viewStatStale_.fetch_add(1, std::memory_order_relaxed);   // a view was written since: copy again
+            else served = true;
         }
+        if (served) {
+            viewStatHits_.fetch_add(1, std::memory_order_relaxed);
+            if (cacheMode == 1) return cacheEntry->out;
+            // =2: copy as in the old way below; the check is that the kept slice lies inside what this heap has used so far
+            ID3D12DescriptorHeap* const kept = f.viewHeaps[f.viewHeap].Get();
+            const UINT64 base = kept->GetGPUDescriptorHandleForHeapStart().ptr;
+            static bf2selfcheck::Counter& check = bf2selfcheck::get("VIEWCACHE");
+            check.note(!(cacheEntry->out.ptr >= base && cacheEntry->out.ptr < base + static_cast<UINT64>(f.viewUsed) * viewStep_));
+        } else {
+            viewStatMisses_.fetch_add(1, std::memory_order_relaxed);
+        }
+        const uint64_t lookups = viewStatHits_.load(std::memory_order_relaxed) + viewStatMisses_.load(std::memory_order_relaxed);
+        if (lookups % 200000 == 0)
+            std::fprintf(stderr, "[VIEWCACHE stat] %llu hits, %llu misses, %llu collisions, %llu stale (view written since)\n", static_cast<unsigned long long>(viewStatHits_.load()),
+                         static_cast<unsigned long long>(viewStatMisses_.load()), static_cast<unsigned long long>(viewStatCollisions_.load()), static_cast<unsigned long long>(viewStatStale_.load()));
     }
     ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
     D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
@@ -1223,6 +1245,7 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
     f.viewUsed += TableSize;
     if (cacheEntry) {
         cacheEntry->stamp = cacheStamp;
+        cacheEntry->generation = cacheGeneration;
         std::memcpy(cacheEntry->sources, sources, sizeof sources);
         cacheEntry->out = out;
     }
