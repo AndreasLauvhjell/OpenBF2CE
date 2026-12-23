@@ -7,7 +7,7 @@
 (on Direct3D 11 leave out `BF2_DX12_EXECUTE`). Frame rate and picture of this set are in the tables below.
 
 **All drawing threads, not tested yet** (every newer commit is not built and not run; Direct3D 12 lost its device with drawing contexts in the 11:00 round, so expect faults). Add to the set above:
-`BF2_MT=drawContexts=3,workers=2 BF2_DX_CTXEFFECT=1 BF2_DX_CTXLISTS=400 BF2_DX_CTXQUEUES=3 BF2_DX_CTXEXPAND=1 BF2_DX_CTXTERRPAR=1 BF2_DX_CTXHUDLATE=1 BF2_DX_CTXSTEAL=1`
+`BF2_MT=drawContexts=3,workers=2 BF2_DX_CTXEFFECT=1 BF2_DX_CTXLISTS=400 BF2_DX_CTXQUEUES=3 BF2_DX_CTXEXPAND=1 BF2_DX_CTXHUDLATE=1 BF2_DX_CTXSTEAL=1`
 and on Direct3D 12 also `BF2_DX12_CTXRECORD=1 BF2_DX12_RECWORKERS=2`. If the device is lost, take the switches off one at a time from the end of the list. `BF2_GFX_DX12_DRED=1` writes a report about the fault.
 
 ## What it is
@@ -93,7 +93,10 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 | `BF2_DX_CTXQUEUES` | 2, 3 | off | CTXEFFECT, `drawContexts=3` | tested 23.12 11:00, faulty on DX12 | The opaque world queues are cut into ranges; all but the last are recorded on contexts. |
 | `BF2_DX_CTXEXPAND` | 1 | off | `drawContexts=3`, DX12 or DX11 | tested 23.12 11:00 | The context thread translates its list itself, so the submit thread has less to do. `BF2_DX_CTXEXPAND_MIN=<calls>` sets the smallest list that is translated there. |
 | `BF2_DX_CTXMIN`, `BF2_DX_CTXMAX` | calls | 0 | `drawContexts` | older, not checked at 11:00 | Lists with fewer (or more) recorded calls than this stay on the draw thread. |
-| `BF2_DX_CTXTERRPAR` | 1 | off | CTXEFFECT | not built yet | Terrain list 1 does not wait for terrain list 0: both record at the same time. |
+| `BF2_DX_CTXTERRPAR` | 1 | off | CTXEFFECT | **faulty, do not use** | Terrain list 1 does not wait for terrain list 0: both record at the same time. Both lists then write the same wrapper fields of the one terrain Effect (pass flag, technique name), which can leave a pass open or corrupt a string. |
+| `BF2_DX12_KEEPALIVE` | frames | off | DX12 | not built yet | Keeps released buffers and descriptors alive for this many frames (finds use-after-release device loss). Surplus uploads, large uploads, retired heaps and ahead-retired buffers go through the same delayed release. |
+| `BF2_DX12_KEEPALIVE_MB` | MB | 1024 | KEEPALIVE | not built yet | Cap of memory held by KEEPALIVE. |
+| `BF2_DX12_KEEPALIVE_LOG` | 1 | off | KEEPALIVE | not built yet | Keeps a ring of the last 8192 released resources and prints the matching one at the first device loss. |
 | `BF2_DX_CTXHUDLATE` | 1 | off | `drawContexts=3`, CTXEFFECT | not built yet | The draw thread does not wait for the HUD context at the end of the frame; the present is queued behind its place. Textures of a cleared HUD list stay referenced until the draw thread releases them. |
 | `BF2_DX_CTXSTEAL` | 1 | off | CTXQUEUES, `drawContexts=3` | not built yet | The opaque world queues are cut into up to 8 smaller ranges (`BF2_DX_CTXSTEALMIN` = least entries per range, default 48). A context that is free takes the next range, otherwise the draw thread records it itself. The order of the pieces in the frame does not change. |
 | `BF2_DX_CTXSPIN` | microseconds | 0 | `drawContexts` | not built yet | A worker that has finished looks for new work this long before it sleeps. Costs a busy processor. |
