@@ -115,6 +115,21 @@ void whiteBalance(const float* v, float height, float gain[3])
     gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
 }
 
+// [CHOSEN] The sky is not the same on all sides (switch skyDirection). side = colour for a face that looks to the side: the middle of its half of the sky is low, where the air is whiter than overhead.
+// Its hue comes from the light 5 and 20 degrees up in the study; the brightness there follows the painted sky, so it is not used. A grey sky is darker low down (79 % on an upright face, CIE overcast
+// sky), a clear one is about even. Returns the part of the sky light that comes from close to the sun: half of it on the clearest day, none under a grey sky (tables of Perez, 1990: 0.4 to 0.5).
+float skySide(const float* v, const float gain[3], float height, float side[3])
+{
+    const Vec3 low = { (v[14] + 2.0f * v[17]) * gain[0], (v[15] + 2.0f * v[18]) * gain[1], (v[16] + 2.0f * v[19]) * gain[2] };
+    const Vec3 sun = { v[0] * gain[0] * height, v[1] * gain[1] * height, v[2] * gain[2] * height }, sky = { v[3] * gain[0], v[4] * gain[1], v[5] * gain[2] };
+    const float clear = brightness(sun) / (std::max)(brightness(sun) + brightness(sky), 1e-4f);         // part of the light on open ground that is direct sun
+    const float level = brightness(sky) * (0.79f + 0.21f * clear), scale = brightness(sky) / (std::max)(brightness(low), 1e-4f);
+    const Vec3 mixed = { 0.6f * low.x * scale + 0.4f * sky.x, 0.6f * low.y * scale + 0.4f * sky.y, 0.6f * low.z * scale + 0.4f * sky.z };
+    const float even = level / (std::max)(brightness(mixed), 1e-4f);
+    side[0] = mixed.x * even; side[1] = mixed.y * even; side[2] = mixed.z * even;
+    return 0.5f * clear * clear;
+}
+
 // obf2FogDroplets of OpenBF2_FogLight.hlsli at right angles to the sun.
 float dropletsSide(float k, float size)
 {
@@ -134,7 +149,7 @@ float fogLightOf(float v)
 
 } // namespace
 
-bool pimpedRealSurfaces(float out[12])
+bool pimpedRealSurfaces(float (&out)[16])
 {
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
     if (on.realLight.load(std::memory_order_relaxed) == 0 || pimpedTierRealism() == 0) return false;
@@ -150,7 +165,8 @@ bool pimpedRealSurfaces(float out[12])
     out[8] = g_level.lift;
     out[9] = (std::min)((std::max)(on.realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f) / 2.2f;
     out[10] = 0.25f;                  // [CHOSEN] what the ground throws back of the sunlight: soil and grass 0.15 to 0.30
-    out[11] = 0.0f;
+    out[11] = out[12] = out[13] = out[14] = out[15] = 0.0f;
+    if (on.skyDirection.load(std::memory_order_relaxed)) { out[11] = skySide(v, gain, out[7], out + 12); out[15] = 1.0f; }
     return out[3] > 0.0f;
 }
 

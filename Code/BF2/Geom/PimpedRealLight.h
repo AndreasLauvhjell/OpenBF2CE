@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] Light for the zip "2026 realistic" (OBF2_REALISM 1): own feature, no part of the original game. Off by default.
 //   openbf2.gfx.pimped.realLight           sun and sky light of the real weather of each map: a dark shed is dark, shade is blue on a clear day
 //   openbf2.gfx.pimped.realLightStrength   0..1, 0.5 = half of the way from the light of the original game
+//   openbf2.gfx.pimped.skyDirection        0/1, the sky is brighter round the sun and whiter low down: walls and shade get other colours than open ground
 //   openbf2.gfx.pimped.realLightContrast   1..2.5, from light to picture; higher = darker shade
 //   openbf2.gfx.pimped.volumetricFog       the fog gets its light from the same table
 // The numbers of the maps: PimpedRealMaps.inl (made by tools/gfx11/enhanced-shaders/gen-realmaps.py). The colours of the map in LightManager and Terrain are not touched: the shaders do the change
@@ -10,7 +11,7 @@
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
 // Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
-bool pimpedRealSurfaces(float out[12]);
+bool pimpedRealSurfaces(float (&out)[16]);
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.
 void pimpedGroundSky(float out[4]);
 // ... OpenBF2_FogLight.hlsli, fog[0] to fog[3]. All zero and false at night, without a level and with the other zips.

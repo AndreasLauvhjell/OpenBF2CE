@@ -63,7 +63,7 @@ struct Values
     float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
     float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
-    float realLight[12] = {};                   // all zero = sun and sky as in the original game
+    float realLight[16] = {};                   // all zero = sun and sky as in the original game
     float fogLight[16] = {};                    // all zero = the water has the fog colour of the map
     float switches[4] = { 0, 0, 0, 0 };         // "2026 realistic": x = 1 the contact shadow draws the corners, y = 1 the volumetric fog draws the glow round the sun
     float water[16] = {};                       // all zero = the water mirrors only the sky map
@@ -128,7 +128,7 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotSurface]) a.effect->SetFloatArray(a.handle[SlotSurface], v.surface, 4);
     if (a.handle[SlotParallax]) a.effect->SetFloatArray(a.handle[SlotParallax], v.parallax, 4);
     if (a.handle[SlotSoftShadow]) a.effect->SetFloatArray(a.handle[SlotSoftShadow], v.softShadow, 4);
-    if (a.handle[SlotRealLight]) a.effect->SetFloatArray(a.handle[SlotRealLight], v.realLight, 12);
+    if (a.handle[SlotRealLight]) a.effect->SetFloatArray(a.handle[SlotRealLight], v.realLight, 16);
     if (a.handle[SlotFogLight]) a.effect->SetFloatArray(a.handle[SlotFogLight], v.fogLight, 16);
     if (a.handle[SlotSwitchState]) a.effect->SetFloatArray(a.handle[SlotSwitchState], v.switches, 4);
     if (a.handle[SlotWaterMirror]) a.effect->SetFloatArray(a.handle[SlotWaterMirror], v.water, 16);

@@ -6,7 +6,7 @@
 //   light = colour * air per metre * sum of (falloff * phase) along the way
 // Falloff: C / (d^2 + C) with C = 0.25, d = distance in parts of the range, the core of lightFalloff 1. Phase: droplets throw more light on than back, the first three terms of Henyey-Greenstein with
 // g = 0.5. So a lamp in fog has a bright middle and a wide soft edge, and a lamp behind the player's back lights little. The soft end at the range is a factor fitted to the full sum:
-// at most 7 % off from the lamp out to 0.35 of the range, less than 0.04 absolute further out (lampair, plain sum of 1500 steps).
+// at most 8 % off from the lamp out to 0.35 of the range, about 0.04 absolute further out (lampair, plain sum of 1500 steps).
 //
 // How much air: the fog of the map. A map with complete fog at 400 m has 3.9 / 400 = 0.01 per metre (sight of 400 m by the usual definition, 2 % contrast), a clear map much less, plus its dust.
 // So this never adds fog, only light, and nobody sees less or farther. The light stops at the surface: a soldier in front of a lamp has less lit air before him than the wall behind.

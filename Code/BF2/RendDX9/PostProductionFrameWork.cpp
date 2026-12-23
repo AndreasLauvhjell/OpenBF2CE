@@ -1859,7 +1859,7 @@ void drawExposure(PostProductionOwner* o)
     static EngineTexture* pixel[2] = { 0, 0 };                                          // the value of this frame and of the frame before
     static int newest = 0;
     static std::chrono::steady_clock::time_point last;
-    float real[12];
+    float real[16];
     if (Bt<0x27>(o) || geom::pimpedTierRealism() == 0 || !geom::pimpedRealSurfaces(real))
         return;
     if (!tried)
