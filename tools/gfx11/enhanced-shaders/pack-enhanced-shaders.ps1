@@ -29,7 +29,7 @@ $min = @{
   "obf2_bf2_TerrainShader_Hi.fx" = 2010; "obf2_xpack_TerrainShader_Hi.fx" = 2010; "obf2_bf2_RaShaderSTM.fx" = 2010; "obf2_xpack_RaShaderSTM.fx" = 2010; "obf2_bf2_RaShaderBM.fx" = 2020; "obf2_bf2_RaShaderSM.fx" = 2020; "obf2_bf2_SkinnedMesh.fx" = 2010; "obf2_bf2_Undergrowth.fx" = 2015; "obf2_bf2_StaticMesh.fx" = 2015; "obf2_bf2_MeshParticleMesh.fx" = 2015; "obf2_bf2_NonScreenAlignedParticles.fx" = 2015; "obf2_bf2_Trail.fx" = 2015; "obf2_xpack_SkinnedMesh.fx" = 2010
 }
 # Prepared files that no code uses yet (they wait for the readable scene depth or a float target). They are in no zip. Take a file off this list when its pass is connected.
-$waiting = @("openbf2_cull.hlsl", "openbf2_hdr.fx", "openbf2_lighttiles.hlsl", "OpenBF2_PostFx.hlsli", "OpenBF2_Shadows.hlsli")
+$waiting = @("openbf2_cull.hlsl", "openbf2_hdr.fx", "openbf2_lighttiles.hlsl", "openbf2_sprites.hlsl", "OpenBF2_PostFx.hlsli", "OpenBF2_Shadows.hlsli")
 $water = if ($env:OBF2_WATER_SHADERS) { $env:OBF2_WATER_SHADERS } else { Join-Path $PSScriptRoot "..\..\..\Code\BF2\RendDX9\Shaders" }   # the variable: tune.py packs from a copy outside the worktree
 if (-not (Test-Path (Join-Path $water 'openbf2_waterbase.fx'))) { Write-Error "the water shaders are not in $water"; exit 1 }
 #    # the water files of the real-water branch; openbf2_waterbase_enhanced.fx includes the waves file
