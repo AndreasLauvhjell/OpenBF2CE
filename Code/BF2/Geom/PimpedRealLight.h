@@ -1,19 +1,17 @@
 // [CHOSEN, not recovered] Light for the zip "2026 realistic" (OBF2_REALISM 1): own feature, no part of the original game. Off by default.
-//   openbf2.gfx.pimped.realLight           sun and shade as on a clear day: more sun light, less light from the sky, so a dark shed is dark
-//   openbf2.gfx.pimped.realLightStrength   0..2, 1 = the values in the .cpp
-// The light colours of the map are changed in ONE place, through the public functions of LightManager and Terrain. Every shader reads them from there, so ground, roads, houses, trees,
-// grass, vehicles and soldiers get the same change: nobody stands out against the ground more than before. The colours of the map come back when the switch goes off.
+//   openbf2.gfx.pimped.realLight           sun and sky light of the real weather of each map: a dark shed is dark, shade is blue on a clear day
+//   openbf2.gfx.pimped.realLightStrength   0..1, 0.5 = half of the way from the light of the original game
+//   openbf2.gfx.pimped.volumetricFog       the fog gets its light from the same table
+// The numbers of the maps: PimpedRealMaps.inl (made by tools/gfx11/enhanced-shaders/gen-realmaps.py). The colours of the map in LightManager and Terrain are not touched: the shaders do the change
+// (OpenBF2_RealLight.hlsli, OpenBF2_FogLight.hlsli), all of them with the same formula, so nobody stands out against the ground more than before.
 #pragma once
 
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
-// Draw thread, at the start of a view.
-void pimpedRealLightTick();
-// What the sky light of vehicles is multiplied with (their shader reads no colour that belongs to them alone). 1 = off.
-float pimpedRealLightSky();
-
-// The light in the fog of the map (openbf2_fogvolume.fx): the sun and the sky colour that houses get now, with the change of realLight in it.
-void pimpedFogLight(float sun[4], float sky[4]);
+// Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
+bool pimpedRealSurfaces(float out[12]);
+// ... OpenBF2_FogLight.hlsli, fog[0] to fog[3]. All zero and false at night, without a level and with the other zips.
+bool pimpedRealFog(float out[16]);
 
 // A map of the ground for the fog: x = 1 where the sun reaches the ground, 0 = shade (the baked shadow map of the level), y = height of the ground in metres. Made once per level.
 // `extent` = metres from the middle to the edge. 0 when there is no level or no such map. Draw thread.

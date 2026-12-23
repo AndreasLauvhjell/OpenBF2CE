@@ -39,6 +39,9 @@ int OBF2_Active_bf2_Undergrowth = OBF2_TIER;   // proof marker, read by the rend
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 float4 OBF2SunDirection;       // from the sun to the scene, world space (Geom/PimpedTextures.cpp)
@@ -267,6 +270,9 @@ float4 PShader(
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	terrainLight += terrainLightMap.y * vSunColor * terrainShadow * 2 * (indata.OBF2Grass.y - 1.0);
+	#if OBF2_REALISM
+	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) + pointColor * 2;      // switch realLight, as the ground
+	#endif
 	terrainLight *= indata.OBF2Grass.x;
 #endif
 	terrainColor.rgb = base.rgb * terrainColor.rgb * terrainLight.rgb * 2;
@@ -335,7 +341,13 @@ VS2PS_Simple VShader_Simple(
  	}
  	else
  	{
+#if OBF2_REALISM && OBF2_SM5
+		float3 obf2Lamps = light - indata.TerrainLightmap.z * vGIColor.rgb;
+#endif
 		light += indata.TerrainLightmap.y * vSunColor * 2;
+#if OBF2_REALISM && OBF2_SM5
+		light = OBF2_RealLight(light - obf2Lamps, indata.TerrainLightmap.y, indata.TerrainLightmap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) + obf2Lamps;      // switch realLight
+#endif
 
 		outdata.TerrainColor = lerp(indata.TerrainColormap, float4(1,1,1,1), indata.Packed.w);
 		outdata.TerrainColor *= light; 	
@@ -385,6 +397,9 @@ float4 PShader_Simple(
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		light += indata.SunLight * terrainShadow * (indata.OBF2Grass.y - 1.0);
+	#if OBF2_REALISM
+		light = OBF2_RealGround(light, terrainShadow.x * indata.OBF2Grass.y * obf2Lum(indata.SunLight.rgb) / max(2 * obf2Lum(vSunColor.rgb), 0.004), indata.LightAndScale.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
+	#endif
 		light *= indata.OBF2Grass.x;
 #endif
 		color = base * indata.TerrainColor * light * 2;

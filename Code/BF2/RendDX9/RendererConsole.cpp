@@ -1377,7 +1377,7 @@ void setGfx_waterMirrorStrength(float v) { ::bf2gfx11::pimped::get().waterMirror
 bool getGfx_realLight() { return ::bf2gfx11::pimped::get().realLight.load() != 0; }
 void setGfx_realLight(bool v) { ::bf2gfx11::pimped::get().realLight.store(v ? 1 : 0); }
 float getGfx_realLightStrength() { return ::bf2gfx11::pimped::get().realLightStrength.load(); }
-void setGfx_realLightStrength(float v) { ::bf2gfx11::pimped::get().realLightStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+void setGfx_realLightStrength(float v) { ::bf2gfx11::pimped::get().realLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::pimped::get().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::pimped::get().effectLightGlow.store(v ? 1 : 0); }
 

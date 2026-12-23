@@ -26,7 +26,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_Surface.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
-float4 OBF2RealLight;   // x = what the sky light is multiplied with (switch realLight), 0 = as in the original game. The sun light changes in the engine
+#include "shaders/OpenBF2_RealLight.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
 
@@ -474,6 +474,24 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	const vec4 GI = 1;
 #endif
 
+#if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
+	// Switch realLight. obf2More = what the light of sun and sky changes by.
+	vec3 obf2Hemi = hemicolor, obf2Stock = obf2Hemi + dot3Light.rgb;
+	#if _HASPERPIXELLIGHTING_
+		scalar obf2SunPart = obf2Lum(dot3Light.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004);
+	#else
+		scalar obf2SunPart = input.DiffuseLight.w * 2 * dirShadow * dirOccShadow;
+	#endif
+	#if _USEHEMIMAP_
+		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
+		scalar obf2SkyPart = obf2Lum(obf2Hemi) / max(obf2Lum(obf2SkyOpen), 0.004);
+	#else
+		vec3 obf2SkyOpen = Lights[0].color.w;
+		scalar obf2SkyPart = 1.0;
+	#endif
+	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, Lights[0].color.rgb * OBF2RealLight[1].w + obf2SkyOpen) - obf2Stock;
+	specular *= OBF2_RealSunTint();
+#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	dot3Light.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light)
 #endif
@@ -486,7 +504,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#endif
 #else
 	#if OBF2_REALISM && OBF2_SM5
-		outColor.rgb = hemicolor * (OBF2RealLight.x > 0.0 ? OBF2RealLight.x : 1.0) + dot3Light;    // switch realLight: the light of the sky follows that of ground and houses
+		outColor.rgb = hemicolor + dot3Light + obf2More;
 	#else
 	outColor.rgb = hemicolor + dot3Light;
 	#endif

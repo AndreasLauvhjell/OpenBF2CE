@@ -53,8 +53,8 @@ struct Switches {
     std::atomic<float> softShadowsStrength{1.0f};  // ... 1 = the width in OpenBF2_Strength.fxh, 0..2
     std::atomic<int> waterMirror{0};       // calm water mirrors what stands on its banks and is in the picture (tier 2020 and up, needs water)
     std::atomic<float> waterMirrorStrength{1.0f};  // ... 0..1
-    std::atomic<int> realLight{0};         // sun and shade as on a clear day: darker shade, stronger sun (only with the zip "2026 realistic", not on xpack maps)
-    std::atomic<float> realLightStrength{1.0f};    // ... 0..2
+    std::atomic<int> realLight{0};         // sun and sky light of the real weather of each map (only with the zip "2026 realistic", not on xpack maps)
+    std::atomic<float> realLightStrength{1.0f};    // ... 0..1, part of the way from the light of the original game
 };
 
 inline int envFlag(const char* name) {

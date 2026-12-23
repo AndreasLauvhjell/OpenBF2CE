@@ -1,0 +1,69 @@
+// OpenBF2: real light of sun and sky for "2026 realistic" (OBF2_REALISM 1, switch openbf2.gfx.pimped.realLight). Own code. Note: 22-realistic-2026.md.
+// Include after OpenBF2_Tier.fxh, inside `#if OBF2_REALISM && OBF2_SM5`. For OBF2_RealWall and OBF2_FlatNormal define OBF2_REALLIGHT_WALL and include OpenBF2_ManyLightsApply.hlsli before.
+//
+// The sun and the sky of every map come from a study (realistic-maps.csv). They are linear light: together they give 1 on open flat ground in the sun. BF2 multiplies its textures as they are, in gamma
+// space, so the light goes through a film curve first and then on the texture.
+// `open` = the light that THIS shader gives in the original game on open flat ground in the sun. Its brightness stays, so every kind of thing keeps its level in full sun; only the relation of
+// sun and sky and their colours get real.
+//
+// OBF2RealLight (Geom/PimpedTextures.cpp, once per view):
+//   [0] rgb = sun, on a surface that looks at it      w = share of this light, 0 = the light of the original game
+//   [1] rgb = sky, on open flat ground                w = height of the sun (sine)
+//   [2] x   = what the baked light maps of this level hold in blue where no sky is seen
+#ifndef OBF2_REALLIGHT_HLSLI
+#define OBF2_REALLIGHT_HLSLI
+
+float4 OBF2RealLight[3];
+
+float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+
+// Light to picture: contrast of film, with a soft toe below 0.1 (there the power would run into black).
+float3 obf2Film(float3 light)
+{
+	const float power = OBF2_REAL_CONTRAST / 2.2;
+	light = max(light, 0.0);
+	return light > 0.1 ? pow(max(light, 1e-4), power) : pow(0.1, power) * sqrt(light * 10.0);
+}
+
+// stock = the light of the original game here. sun = N.L times all shadows. sky = how much of the sky is seen, 1 = open ground. Lamps are added after this.
+float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
+{
+	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + OBF2RealLight[1].rgb * max(sky, 0.0);
+	return lerp(stock, obf2Lum(open) * obf2Film(light), OBF2RealLight[0].w);
+}
+
+// The ground: `accum` holds the light of the sky and, added to it, old point lights. What is left when the sky is taken out is lamps.
+float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, float3 skyColour)
+{
+	float3 part = accum / max(skyColour, 0.004);
+	float sky = min(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), min(part.r, min(part.g, part.b)) + 0.03);        // 0.03: the target has 8 bits
+	float3 lamps = max(accum - sky * skyColour, 0.0);
+	return OBF2_RealLight(stock - lamps, sun, sky, 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
+}
+
+// Highlights of the sun have the colour of the sun.
+float3 OBF2_RealSunTint() { return lerp(float3(1.0, 1.0, 1.0), OBF2RealLight[0].rgb, OBF2RealLight[0].w); }
+
+#ifdef OBF2_REALLIGHT_WALL
+// Normal of the triangle in the world, towards the camera. clip = the interpolated clip position. 0 when the camera rows are not set (neither many lights nor cloud shadows on).
+float3 OBF2_FlatNormal(float4 clip)
+{
+	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 n = cross(ddx(fromCam), ddy(fromCam));
+	n *= rsqrt(max(dot(n, n), 1e-30));
+	return dot(n, fromCam) > 0.0 ? -n : n;
+}
+
+// Houses. blue = the light map as it is. The light maps lift blue by a fixed amount: a place that sees no sky still has 0.35 to 0.40, in reality 1 to 6 %. The curves were fitted to two path
+// traced houses (Mashtuur City and Dragon Valley); points lie within a factor of 2. They hold the direction of the wall already.
+float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open)
+{
+	float lift = OBF2RealLight[2].x;
+	float x = max(saturate((blue - lift) / (1.0 - lift)), 1e-4);
+	float up = saturate(n.y), down = saturate(-n.y);
+	float sky = lerp(0.30 * pow(x, 1.8), 0.40 * x * x + 0.55 * pow(x, 16.0), up) * (1.0 - down) + lerp(0.04 + 0.07 * x, 0.02 + 0.04 * x, up);
+	float bounce = lerp(0.015 + 0.07 * x, 0.010 + 0.01 * x, up);                                // light of the sun that comes from the ground and the walls around
+	return OBF2_RealLight(stock, sun + OBF2RealLight[1].w * bounce, max(sky, OBF2_REAL_INSIDE), open);
+}
+#endif
+#endif

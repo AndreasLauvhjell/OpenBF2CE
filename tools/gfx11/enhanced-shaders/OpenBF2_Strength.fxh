@@ -107,12 +107,12 @@
 #define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
 
 // "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there.
-#define OBF2_FOGR_USUAL          0.35                                              // cosine of the angle to the sun (70 degrees) where sunlit fog has the brightness of the fog colour of the map
-#define OBF2_FOGR_TINT           0.35                                              // part of the hue of the map's fog colour. The rest of the colour comes from the sun and the sky of the map
-#define OBF2_FOGR_LAYER          100.0                                             // metres: the fog layer lies this high over the ground at the camera
 #define OBF2_FOGR_MIST           0.30                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
 #define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place
+// Sun and sky (OpenBF2_RealLight.hlsli, switch realLight). The values of each map: realistic-maps.csv.
+#define OBF2_REAL_CONTRAST       1.8                                               // contrast from light to picture, as film has. 1.0 = the plain eye. Higher = darker shade
+#define OBF2_REAL_INSIDE         0.10                                              // smallest part of the sky light in a house. 0.02 is real; this is for a picture without eye adaptation
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026
 #define OBF2_SKY_HALO            OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // soft bright area around the sun (needs manyLights 1: it uses the same camera values)

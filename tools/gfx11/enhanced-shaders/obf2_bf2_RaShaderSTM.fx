@@ -45,6 +45,10 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #include "shaders/OpenBF2_Surface.hlsli"
 #include "shaders/OpenBF2_Parallax.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
+#if OBF2_REALISM
+#define OBF2_REALLIGHT_WALL 1
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #include "shaders/RaShaderSTMCommon.fx"
 
@@ -432,6 +436,9 @@ getLightmap(VS_OUT indata)
 	#if OBF2_TIER >= 2020 && OBF2_SM5
 		// Contact shade: more contrast in the baked sky light (blue channel; darker under roofs and in corners, a little lighter in the open). Sun (g) and lamps (r) stay.
 		vec3 obf2Lm = tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
+	#if OBF2_REALISM
+		if (OBF2RealLight[0].w <= 0.0)          // OBF2_RealWall reads the light map as it is
+	#endif
 		obf2Lm.b *= 1.0 + OBF2_WALL_SKY_DEPTH * (obf2Lm.b - OBF2_WALL_SKY_CENTRE);
 		return obf2Lm;
 	#else
@@ -442,7 +449,17 @@ getLightmap(VS_OUT indata)
 	#endif
 }
 
-vec3 
+#if OBF2_REALISM && OBF2_SM5
+// Switch realLight. stock = sun and sky of the original game, without lamps. sun = N.L times the shadows.
+vec3 obf2RealLight(vec3 stock, scalar sun, scalar blue, float4 clip)
+{
+	vec3 sunColour = CEXP(Lights[0].color);
+	vec3 skyColour = CEXP(StaticSkyColor);
+	return OBF2_RealWall(stock, sun, blue, OBF2_FlatNormal(clip), sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour);
+}
+#endif
+
+vec3
 getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 {
 #if 	_LIGHTMAP_
@@ -452,6 +469,9 @@ getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 	// we add ambient here as well to get correct ambient for surfaces parallel to the sun
 	vec3 bumpedDiff = diffuse + bumpedSky;
 	diffuse = lerp(bumpedSky, bumpedDiff, lightmap.g);
+#if OBF2_REALISM && OBF2_SM5
+	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004), lightmap.b, indata.OBF2Clip);
+#endif
 	diffuse += lightmap.r * SinglePointColor;
 	
 #else
@@ -460,6 +480,9 @@ getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 
 	diffuse *= lightmap.g;
 	diffuse += bumpedSky;
+#if OBF2_REALISM && OBF2_SM5
+	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004), lightmap.b, indata.OBF2Clip);
+#endif
 #endif
 
 	return diffuse;
@@ -473,7 +496,10 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 	//pre-calc: lightmap.b *= invDot
 	vec3 bumpedSky = lightmap.b * dot(compNormals, skyNormal) * CEXP(StaticSkyColor);
 	diffuse = bumpedSky + diffuse*lightmap.g;
-	
+#if OBF2_REALISM && OBF2_SM5
+	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)), lightmap.b, indata.OBF2Clip);
+#endif
+
 	diffuse += lightmap.r * CEXP(SinglePointColor); //tl: Jonas, disable once we know which materials are actually affected.
 	
 	return diffuse;
@@ -674,7 +700,9 @@ psStaticMesh(VS_OUT indata) : COLOR
 		
 		#if _USESPECULAR_
 			scalar specular = getSpecularPixelLighting(lightmap, compNormals, normLightVec, normEyeVec, gloss);
-			#if OBF2_TIER >= 2020 && OBF2_SM5
+			#if OBF2_REALISM && OBF2_SM5
+				FinalColor.rgb += specular * CEXP(StaticSpecularColor) * OBF2_SurfaceTint(obf2Albedo, obf2Surf) * OBF2_RealSunTint();
+			#elif OBF2_TIER >= 2020 && OBF2_SM5
 				FinalColor.rgb += specular * CEXP(StaticSpecularColor) * OBF2_SurfaceTint(obf2Albedo, obf2Surf);
 			#else
 				FinalColor.rgb += specular * CEXP(StaticSpecularColor);

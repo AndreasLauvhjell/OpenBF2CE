@@ -13,6 +13,9 @@ int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the ren
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 
 mat4x4	mWorldViewProj : WorldViewProjection;
@@ -149,7 +152,10 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	accumlights.w *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: the baked sunlight only
 #endif
 	vec4 light = ((accumlights.w * vSunColor*2) + accumlights)*2;
-	
+#if OBF2_REALISM && OBF2_SM5
+	light.rgb = 2 * OBF2_RealGround(light.rgb * 0.5, accumlights.w, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight, as the ground
+#endif
+
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// Local contrast as on the ground, for shapes and not for grain: the band between 2 and 16 pixels (1 and 4 mip levels blurrier than the look-up) grows, single pixels do not. The average
 	// stays. Alpha (the edge of the road) is not touched.

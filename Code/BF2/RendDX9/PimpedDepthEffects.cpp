@@ -420,13 +420,15 @@ void pimpedDrawVolumetricFog()
     setFog(effect, fog);
     setValue(effect, "FOGVSIZE", size);
     setValue(effect, "FOGVCAMERA", camera);
-    // Read by the version for "2026 realistic" only: the light of the map, and where the sun reaches the ground.
-    float sunLight[4], skyLight[4], extent = 0.0f;
-    geom::pimpedFogLight(sunLight, skyLight);
+    // Read by the version for "2026 realistic" only: the light of the fog on this map (OpenBF2_FogLight.hlsli), and where the sun reaches the ground.
+    float light[16], extent = 0.0f;
+    geom::pimpedRealFog(light);
     EngineTexture* const shade = geom::pimpedTierRealism() != 0 ? geom::pimpedGroundShade(extent) : 0;
     const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, 0.0f, 0.0f };      // metres to a part of the map, 1 = there is a map
-    setValue(effect, "FOGVSUN", sunLight);
-    setValue(effect, "FOGVSKY", skyLight);
+    setValue(effect, "FOGVSUN", light);
+    setValue(effect, "FOGVREST0", light + 4);
+    setValue(effect, "FOGVREST5", light + 8);
+    setValue(effect, "FOGVREST20", light + 12);
     setValue(effect, "FOGVGROUND", ground);
     setValue(effect, "TEXLAYER4", shade);
     setValue(effect, "TEXLAYER0", g_texture);

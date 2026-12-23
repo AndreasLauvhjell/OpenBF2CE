@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace dice { namespace hfe {
@@ -35,84 +36,110 @@ namespace {
 float brightness(const Vec3& c) { return 0.299f * c.x + 0.587f * c.y + 0.114f * c.z; }
 float between(float low, float high, float v) { const float t = (std::min)(1.0f, (std::max)(0.0f, (v - low) / (high - low))); return t * t * (3.0f - 2.0f * t); }
 
-// One colour of the map. `map` = what the map set, `ours` = what we set. When the game sets a new one (next level), the value is neither and becomes the new `map`.
-struct Colour
+// Light of each map, from a study of its sky, its fog and the height of its sun. Linear: sun * height + sky = 1 on open flat ground.
+struct MapLight
 {
-    Vec3 map, ours;
-    bool changed = false;
-    // Returns true when `now` must be written.
-    bool next(Vec3& now, float factor)
-    {
-        if (!changed || std::memcmp(&now, &ours, sizeof(Vec3)) != 0) map = now;
-        const bool on = factor != 1.0f;
-        Vec3 want = map;
-        if (on) { want.x *= factor; want.y *= factor; want.z *= factor; }
-        const bool write = std::memcmp(&now, &want, sizeof(Vec3)) != 0;
-        changed = on;
-        ours = want;
-        now = want;
-        return write;
-    }
+    const char* map;                    // folder of the level, small letters
+    float v[20];                        // sun, sky (rgb) | optical depth on the way to the sun, size of the fog droplets | fog: sun, rest light level, 5 degrees up, 20 degrees up (rgb)
 };
-Colour g_colours[8];                    // draw thread only
-float g_sky = 1.0f;
+const MapLight kMaps[] = {
+#include "PimpedRealMaps.inl"
+};
+const char* const kNight[] = { "devils_perch", "leviathan", "night_flight" };       // the numbers are for a sun: at night everything stays as it is
+const char kOther[] = "gulf_of_oman";   // for maps that the study does not know: a clear day
 
-// The sun and the sky of a clear day: 111,000 lux from the sun, 20,000 lux in the shade. The maps have about 2 to 1 in place of 5 to 1. With these numbers a
-// sunny map gets about 5 to 1. A map whose own sun is weak against its sky is an overcast one: there the light gets softer. One pair for each group until there is a table with values per map.
-// Without exposure control (not there yet) light surfaces in the sun can get white; realLightStrength 0.5 goes half of the way.
-const float kSunnySun = 0.35f, kSunnySky = -0.40f;          // change of the light at strength 1: sun x 1.35, sky x 0.6
-const float kOvercastSun = -0.50f, kOvercastSky = 0.10f;    // sun x 0.5, sky x 1.1
+struct Level
+{
+    const void* sky = 0;                // the sun of the level: another level has another one
+    unsigned counter = 0;
+    std::string name;
+    const MapLight* light = 0;          // 0 = night, or no level
+    float fogScale = 1.0f;
+    float lift = 0.37f;
+} g_level;                              // draw thread only
+
+const MapLight* find(const std::string& name)
+{
+    for (const MapLight& m : kMaps) if (name == m.map) return &m;
+    return 0;
+}
+
+std::string levelName()
+{
+    std::string path;
+    dx9rend::readStringSettingDefault("GLGameLevelPath", "", path);
+    std::size_t end = path.size();
+    while (end > 0 && (path[end - 1] == '/' || path[end - 1] == '\\')) --end;
+    std::size_t begin = end;
+    while (begin > 0 && path[begin - 1] != '/' && path[begin - 1] != '\\') --begin;
+    std::string name = path.substr(begin, end - begin);
+    for (char& c : name) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return name;
+}
+
+// The light of the level that runs now. False at night, without a level and without a sun.
+bool level(Vec3& toGround)
+{
+    world::LightSource* const sun = g_LightManager ? g_LightManager->getSkyLight() : 0;
+    if (!sun) return false;             // no level: getSunColor would read a null pointer
+    if (g_level.sky != sun || (++g_level.counter & 63u) == 0)
+    {
+        const std::string name = levelName();
+        if (g_level.sky != sun || name != g_level.name)
+        {
+            g_level.sky = sun;
+            g_level.name = name;
+            const MapLight* light = find(name);
+            g_level.fogScale = 1.0f;
+            if (!light)
+            {
+                light = find(kOther);
+                float range[4], fog[4];
+                dx9rend::raShaderConstantsGetFog(range, fog);
+                g_level.fogScale = std::pow((std::max)(brightness(Vec3{ fog[0], fog[1], fog[2] }), 0.01f) / 0.72f, 1.257f);     // as bright as the fog of the map
+            }
+            // [CHOSEN] What the light maps hold in blue where no sky is seen. Measured on two maps.
+            g_level.lift = name == "mashtuur_city" ? 0.395f : name == "dragon_valley" ? 0.345f : 0.37f;
+            for (const char* const night : kNight) if (name == night) light = 0;
+            g_level.light = light;
+            ::renddx9abi::logf("[pimped light] map %s: %s, fog x %.2f", name.c_str(), !light ? "night, the light stays as it is" : find(name) ? "own values" : "not in the table, a clear day", g_level.fogScale);
+        }
+    }
+    if (!g_level.light || brightness(g_LightManager->getStaticSunColor()) < 0.02f) return false;       // looked at each time: a level sets its sun after the sun object is there
+    toGround = sun->getDirection();
+    return true;
+}
 
 } // namespace
 
-float pimpedRealLightSky() { return g_sky; }
-
-void pimpedRealLightTick()
+bool pimpedRealSurfaces(float out[12])
 {
-    static bool used = false;           // was on at least once: the colours may have to go back
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-    const bool wanted = ::bf2gfx11::active() && on.realLight.load(std::memory_order_relaxed) != 0 && pimpedTierRealism() != 0;
-    if (!wanted && !used) return;
-    if (!g_LightManager || !g_LightManager->getSkyLight() || !g_Terrain || !dx9rend::g_Renderer) return;             // no level: getSunColor would read a null pointer
-    if (static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack()) return;                           // night maps blend these colours by themselves
-    used = true;
-    LightManager& light = *g_LightManager;
-    Terrain& ground = *terrain();
-
-    Vec3 groundSun, groundSky;
-    ground.getSunColor(&groundSun);
-    ground.getGIColorTimes2(&groundSky);
-    // Which kind of day the map shows. From the colours of the map, never from ours.
-    const Vec3 mapSun = g_colours[0].changed && std::memcmp(&groundSun, &g_colours[0].ours, sizeof(Vec3)) == 0 ? g_colours[0].map : groundSun;
-    const Vec3 mapSky = g_colours[1].changed && std::memcmp(&groundSky, &g_colours[1].ours, sizeof(Vec3)) == 0 ? g_colours[1].map : groundSky;
-    const float sunny = between(0.7f, 1.3f, brightness(mapSun) / (std::max)(brightness(mapSky), 0.01f));
-    const float strength = wanted ? on.realLightStrength.load(std::memory_order_relaxed) : 0.0f;
-    const float sun = 1.0f + strength * (kOvercastSun + (kSunnySun - kOvercastSun) * sunny);
-    const float sky = 1.0f + strength * (kOvercastSky + (kSunnySky - kOvercastSky) * sunny);
-    g_sky = sky;
-
-    bool any = false;
-    if (g_colours[0].next(groundSun, sun)) { ground.setSunColor(groundSun.x, groundSun.y, groundSun.z); ground.getSunColor(&g_colours[0].ours); any = true; }     // the getter gives the rounded value
-    if (g_colours[1].next(groundSky, sky)) { ground.setGIColor(groundSky.x, groundSky.y, groundSky.z); ground.getGIColorTimes2(&g_colours[1].ours); any = true; }
-    Vec3 c = light.getStaticSunColor();   if (g_colours[2].next(c, sun)) { light.setStaticSunColor(c); any = true; }       // houses, trunks
-    c = light.getStaticSkyColor();        if (g_colours[3].next(c, sky)) { light.setStaticSkyColor(c); any = true; }
-    c = light.getTreeSunColor();          if (g_colours[4].next(c, sun)) { light.setTreeSunColor(c); any = true; }         // leaves
-    c = light.getTreeAmbientColor();      if (g_colours[5].next(c, sky)) { light.setTreeAmbientColor(c); any = true; }
-    c = light.getSunColor();              if (g_colours[6].next(c, sun)) { light.setSunColor(c); any = true; }             // vehicles, soldiers, weapons
-    c = light.getAmbientColor();          if (g_colours[7].next(c, sky)) { light.setAmbientColor(c); any = true; }         // soldiers (vehicles: pimpedRealLightSky)
-    if (any)
-        ::renddx9abi::logf("[pimped light] sunny %.2f: sun x %.3f, sky x %.3f (ground sun %.3f %.3f %.3f, sky %.3f %.3f %.3f)", sunny, sun, sky, groundSun.x, groundSun.y, groundSun.z,
-                           groundSky.x, groundSky.y, groundSky.z);
-    if (!wanted) used = false;          // everything is back
+    if (on.realLight.load(std::memory_order_relaxed) == 0 || pimpedTierRealism() == 0) return false;
+    if (!dx9rend::g_Renderer || static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack()) return false;      // the shaders of the expansion do not have it yet
+    Vec3 direction;
+    if (!level(direction)) return false;
+    const float* const v = g_level.light->v;
+    for (int i = 0; i < 3; ++i) { out[i] = v[i]; out[4 + i] = v[3 + i]; }
+    out[3] = (std::min)((std::max)(on.realLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
+    out[7] = (std::max)(-direction.y, 0.05f);
+    out[8] = g_level.lift;
+    out[9] = out[10] = out[11] = 0.0f;
+    return out[3] > 0.0f;
 }
 
-void pimpedFogLight(float sun[4], float sky[4])
+bool pimpedRealFog(float out[16])
 {
-    for (int i = 0; i < 4; ++i) sun[i] = sky[i] = 0.5f;
-    if (!g_LightManager || !g_LightManager->getSkyLight()) return;
-    const Vec3 a = g_LightManager->getStaticSunColor(), b = g_LightManager->getStaticSkyColor();        // what the houses get now: a white wall has  sun * N.L + sky
-    sun[0] = a.x; sun[1] = a.y; sun[2] = a.z; sun[3] = 0.0f;
-    sky[0] = b.x; sky[1] = b.y; sky[2] = b.z; sky[3] = 0.0f;
+    std::memset(out, 0, 16 * sizeof(float));
+    Vec3 direction;
+    if (pimpedTierRealism() == 0 || !level(direction)) return false;
+    const float* const v = g_level.light->v;
+    for (int row = 0; row < 4; ++row)
+        for (int i = 0; i < 3; ++i) out[row * 4 + i] = v[8 + row * 3 + i] * g_level.fogScale;
+    out[3] = v[6];
+    out[7] = v[7];
+    out[11] = 1.0f;                     // the values are there
+    return true;
 }
 
 namespace {

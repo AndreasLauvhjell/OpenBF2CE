@@ -14,6 +14,9 @@
 #include "shaders/OpenBF2_Tier.fxh"
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #include "shaders/OpenBF2_Wind.hlsli"
 #endif
 
@@ -92,6 +95,14 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 	float shadow = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
 	float3 color = diffuseMap.rgb * saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb);   // saturate as in the stock TrunkOG
+#if OBF2_REALISM && OBF2_SM5
+	if (OBF2RealLight[0].w > 0.0)      // switch realLight
+	{
+		float3 sunFull = CEXP(Lights[0].color.rgb), skyFull = OverGrowthAmbient.rgb;
+		color = diffuseMap.rgb * OBF2_RealLight(saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb), shadow * obf2Lum(VsOut.Color.rgb) / max(obf2Lum(sunFull), 0.004),
+			obf2Lum(VsOut.Ambient.rgb) / max(obf2Lum(skyFull), 0.004), sunFull * OBF2RealLight[1].w + skyFull);
+	}
+#endif
 	return float4(color, Transparency.a);
 };
 

@@ -63,8 +63,8 @@ struct Values
     float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
     float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
-    float realLight[4] = { 0, 0, 0, 0 };        // x = what the sky light of vehicles is multiplied with, 0 = as in the original game
-    float fogLight[8] = {};                     // all zero = the water has the fog colour of the map
+    float realLight[12] = {};                   // all zero = sun and sky as in the original game
+    float fogLight[16] = {};                    // all zero = the water has the fog colour of the map
     float water[16] = {};                       // all zero = the water mirrors only the sky map
     IDirect3DBaseTexture9* waterSource = 0;     // borrowed from PimpedDepthEffects.cpp, like the depth
     unsigned serial = 1;
@@ -124,8 +124,8 @@ void setValues(Attached& a, const Values& v)
     if (a.handle[SlotSurface]) a.effect->SetFloatArray(a.handle[SlotSurface], v.surface, 4);
     if (a.handle[SlotParallax]) a.effect->SetFloatArray(a.handle[SlotParallax], v.parallax, 4);
     if (a.handle[SlotSoftShadow]) a.effect->SetFloatArray(a.handle[SlotSoftShadow], v.softShadow, 4);
-    if (a.handle[SlotRealLight]) a.effect->SetFloatArray(a.handle[SlotRealLight], v.realLight, 4);
-    if (a.handle[SlotFogLight]) a.effect->SetFloatArray(a.handle[SlotFogLight], v.fogLight, 8);
+    if (a.handle[SlotRealLight]) a.effect->SetFloatArray(a.handle[SlotRealLight], v.realLight, 12);
+    if (a.handle[SlotFogLight]) a.effect->SetFloatArray(a.handle[SlotFogLight], v.fogLight, 16);
     if (a.handle[SlotWaterMirror]) a.effect->SetFloatArray(a.handle[SlotWaterMirror], v.water, 16);
     if (a.handle[SlotWaterSource]) a.effect->SetTexture(a.handle[SlotWaterSource], v.waterSource);     // also 0
 }
@@ -245,6 +245,21 @@ double cloudSeconds()
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
+// The camera rows of this view when many lights are off (they set the rows themselves). False = there are none.
+bool viewRows(Values& v)
+{
+    if (v.params[0] != 0.0f) return true;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    const Mat4* const vp = view ? view->getViewProjectionMatrixPtr() : 0;
+    if (!vp) return false;
+    float m[16];
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) m[r * 4 + c] = vp->m[c * 4 + r];           // row vectors to column vectors, as ManyLightsFeed.cpp
+    if (clipToWorldRows(m, v.rows)) return true;
+    std::memset(v.rows, 0, sizeof(v.rows));
+    return false;
+}
+
 // Slow shadows of clouds. The value is the same for everything that is drawn in this view, so ground, houses and soldiers at one place get the same shade.
 // Not on xpack maps: vehicles, soldiers and trees have no pimped version there and would not follow the ground.
 void fillClouds(Values& v)
@@ -255,16 +270,7 @@ void fillClouds(Values& v)
     IVideoOptions* const options = static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->getVideoOptions();
     if (!options || options->getQuality(0) < 2) return;
     if (!(v.sun[1] < -0.05f)) return;                       // no sun object, or a sun on the horizon
-    if (v.params[0] == 0.0f)                                // many lights off: the camera rows are not there yet
-    {
-        dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
-        const Mat4* const vp = view ? view->getViewProjectionMatrixPtr() : 0;
-        if (!vp) return;
-        float m[16];
-        for (int r = 0; r < 4; ++r)
-            for (int c = 0; c < 4; ++c) m[r * 4 + c] = vp->m[c * 4 + r];       // row vectors to column vectors, as ManyLightsFeed.cpp
-        if (!clipToWorldRows(m, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
-    }
+    if (!viewRows(v)) return;
     // Wind in noise cells per second (a cell is OBF2_CLOUD_SIZE metres): about 5 m/s. The noise repeats after 64 cells, so the value stays small and never jumps.
     const double seconds = cloudSeconds();
     v.cloud[0] = 1.0f + static_cast<float>(std::fmod(seconds * 0.032, 64.0));  // 1 or more = on
@@ -326,11 +332,10 @@ void fillValues(Values& v, unsigned width, unsigned height)
     fillLights(v, width, height);
     fillClouds(v);
     fillWind(v);
-    if (pimpedRealLightSky() != 1.0f) v.realLight[0] = pimpedRealLightSky();      // obf2_bf2_RaShaderBM.fx
+    if (pimpedRealSurfaces(v.realLight)) viewRows(v);        // OpenBF2_RealLight.hlsli; the rows give the direction of a wall
     if (::bf2gfx11::pimped::get().volumetricFog.load(std::memory_order_relaxed) && pimpedTierRealism() != 0)     // openbf2_waterbase_pimped.fx: as the fog pass
     {
-        pimpedFogLight(v.fogLight, v.fogLight + 4);
-        v.fogLight[3] = 1.0f;
+        pimpedRealFog(v.fogLight);
     }
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
     if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed))
@@ -400,7 +405,6 @@ void pimpedTexturesBeginView(unsigned width, unsigned height)
 {
     if (!::bf2gfx11::active()) return;
     pimpedSummaryTick();
-    pimpedRealLightTick();
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         if (!wantedLocked()) return;

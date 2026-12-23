@@ -25,7 +25,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
-float4 OBF2RealLight;   // x = what the sky light is multiplied with (switch realLight), 0 = as in the original game. The sun light changes in the engine
+#include "shaders/OpenBF2_RealLight.hlsli"
 #endif
 #include "shaders/RaShaderSMCommon.fx"
 
@@ -390,7 +390,14 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #endif
 
 #if OBF2_REALISM && OBF2_SM5
-	if (OBF2RealLight.x > 0.0) hemicolor *= OBF2RealLight.x;
+	// Switch realLight: the sky on open ground, and how much of it reaches this pixel.
+	#if (_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_) || (_USEPERPIXELHEMIMAP_ && !_NOTHING_)
+		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
+	#else
+		vec3 obf2SkyOpen = hemicolor;
+	#endif
+	scalar obf2SkyPart = obf2Lum(hemicolor) / max(obf2Lum(obf2SkyOpen), 0.004);
+	vec3 obf2Open = Lights[0].color.rgb * OBF2RealLight[1].w + obf2SkyOpen;
 #endif
 #if _HASHEMIOCCLUSION_
 	dirShadow *= groundcolor.a;
@@ -414,6 +421,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 		outColor.rgb = dot3Light * Lights[0].color;
 	#else
 		outColor.rgb = (dot3Light * Lights[0].color) + hemicolor;
+		#if OBF2_REALISM && OBF2_SM5
+			outColor.rgb = OBF2_RealLight(outColor.rgb, dot3Light, obf2SkyPart, obf2Open);
+		#endif
 	#endif
 	#ifdef SHADOW_CHANNEL
 		return vec4(outColor.rgb, 1);
@@ -425,13 +435,20 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#if _POINTLIGHT_
 		outColor.rgb += specular * Lights[0].color;
 	#else
+		#if OBF2_REALISM && OBF2_SM5
+		outColor.rgb += specular * Lights[0].specularColor.rgb * OBF2_RealSunTint();
+		#else
 		outColor.rgb += specular * Lights[0].specularColor;
+		#endif
 	#endif
 #else
 	#if _POINTLIGHT_
 		outColor.rgb = input.DiffuseAndHemiLerp * 2;
 	#else
 		outColor.rgb = (input.DiffuseAndHemiLerp * 2) * dirShadow + hemicolor;
+		#if OBF2_REALISM && OBF2_SM5
+			outColor.rgb = OBF2_RealLight(outColor.rgb, 2 * dirShadow * obf2Lum(input.DiffuseAndHemiLerp.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004), obf2SkyPart, obf2Open);
+		#endif
 	#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)

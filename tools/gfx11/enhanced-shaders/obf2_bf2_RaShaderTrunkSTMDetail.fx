@@ -7,6 +7,9 @@ int OBF2_Active_bf2_RaShaderTrunkSTMDetail = OBF2_TIER;   // proof marker, read 
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_Wind.hlsli"
@@ -111,6 +114,10 @@ VS_OUTPUT basicVertexShader
 	Out.TexShadow = calcShadowProjection(vec4(inPos.xyz, 1));
 #else
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
+	#if OBF2_REALISM && OBF2_SM5
+		// Switch realLight. The sky counts in full: the trunk has no light map.
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * OBF2_CloudShadeClip(Out.Pos), 1.0, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
+	#endif
 #endif
 
 	Out.Color = Out.Color * 0.5;
@@ -129,7 +136,14 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 
 #if _HASSHADOW_
 	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, PSVERSION);
+	#if OBF2_REALISM && OBF2_SM5
+		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
+		scalar obf2SunPart = 2 * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004);
+	#endif
 	vertexColor.rgb += OverGrowthAmbient/2;
+	#if OBF2_REALISM && OBF2_SM5
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart, 1.0, obf2SunFull * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
+	#endif
 #endif
 
 	//tl: use compressed color register to avoid this being compiled as a 2.0 shader.

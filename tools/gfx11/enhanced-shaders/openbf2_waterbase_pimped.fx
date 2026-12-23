@@ -66,7 +66,7 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 // "2026 realistic": the fog in front of the water gets the same light as the fog in front of the land (openbf2_fogvolume.fx). The fixed fog of the pass has one colour for all directions, so the
 // vertex shader turns it off (1 = no fog) and the pixel shader does it. Without the switch volumetricFog the colour is the one of the map, as before.
 #include "shaders/OpenBF2_FogLight.hlsli"
-float4 OBF2FogLight[2];                  // 0: light of the sun, w = 1 when the switch is on   1: light of the sky
+float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values
 struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float Far : TEXCOORD9; };
 OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
 {
@@ -185,15 +185,12 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 	vec4 water = openbf2Water(In.Base);
 	vec3 fog = FogColor.rgb;
 	scalar f = calcFog(In.Far);
-	if (OBF2FogLight[0].w > 0.5)
+	if (OBF2FogLight[2].w > 0.5)
 	{
-		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos), sun = -Lights[0].dir;
-		scalar all = 3.912 * FogRange.x / (1.0 - FogRange.z) * OBF2_FOGR_LAYER;                 // as in openbf2_fogvolume.fx; the water is the low end of the layer
-		vec3 light = OBF2_FogColour(FogColor.rgb, OBF2_FogSource(dot(view, sun), view.y, sun.y, all, all, 1.0), sun.y, all, OBF2FogLight[0].rgb, OBF2FogLight[1].rgb);
-		scalar part = 1.0 - pow(max(f, 1e-6), OBF2_FOG_F);
-		water.rgb = water.rgb * f + light * part;
+		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos);
+		fog = OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0);
 	}
-	else water.rgb = lerp(fog, water.rgb, f);
+	water.rgb = lerp(fog, water.rgb, f);
 	return water;
 }
 #endif

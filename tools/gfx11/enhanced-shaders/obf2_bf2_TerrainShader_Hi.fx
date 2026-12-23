@@ -164,6 +164,9 @@ float4 OBF2SunDirection;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 // Far ground: the stock pass with the cloud shadows. vSunColor is used for the baked sunlight only.
@@ -179,8 +182,32 @@ Hi_VS2PS_LowDetail Hi_VS_LowDetail(Shared_APP2VS_Default indata)
 	outdata.OBF2Clip = outdata.Stock.Pos;
 	return outdata;
 }
+#if OBF2_REALISM
+// Shared_PS_LowDetail with the light of OpenBF2_RealLight.hlsli.
+vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float cloud)
+{
+	vec4 accum = tex2Dproj(sampler1ClampPoint, indata.Tex1);
+	accum.w *= cloud;
+	vec3 light = OBF2_RealGround(2 * accum.w * vSunColor.rgb + accum.rgb, accum.w, accum.rgb, vSunColor.rgb, vGIColor.rgb);
+#if HIGHTERRAIN
+	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0a).rgb;
+	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex3);
+	vec4 top = tex2D(sampler4Wrap, indata.Tex0b);
+	scalar mounten = tex2D(sampler4Wrap2, indata.Tex2a).y * indata.BlendValueAndWater.x + top.x * indata.BlendValueAndWater.y + tex2D(sampler4Wrap3, indata.Tex2b).y * indata.BlendValueAndWater.z;
+	vec3 outColor = colormap * light * 8 * lerp(0.5, top.z, lowComponent.x) * lerp(0.5, mounten, lowComponent.z);
+#else
+	vec3 colormap = tex2D(ssampler0Clamp, indata.Tex0a).rgb;
+	vec4 top = tex2D(ssampler4Wrap, indata.Tex0b);
+	vec3 outColor = colormap * light * 4 * lerp(top.x, top.z, indata.BlendValueAndWater.y);
+#endif
+	return vec4(lerp(outColor, terrainWaterColor.rgb, indata.BlendValueAndWater.w), 1);
+}
+#endif
 vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 {
+#if OBF2_REALISM
+	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, OBF2_CloudShadeClip(indata.OBF2Clip));
+#endif
 	vSunColor *= OBF2_CloudShadeClip(indata.OBF2Clip);
 	return Shared_PS_LowDetail(indata.Stock);
 }
@@ -225,9 +252,10 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #endif
 	//tl: 2* moved later in shader to avoid clamping at -+2.0 in ps1.4
 	vec3 light = 2*accumlights.w * vSunColor.rgb + accumlights.rgb;
+	float obf2SunPart = accumlights.w;       // sun without its colour, for the switch realLight
 
 	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
-	scalar chartcontrib = dot(vComponentsel, component); 
+	scalar chartcontrib = dot(vComponentsel, component);
 	vec3 detailmap = tex2D(dsampler3Wrap, indata.Tex3.xy);
 
 #if HIGHTERRAIN
@@ -284,7 +312,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
 				#if OBF2_REALISM
-					light -= 2 * accumlights.w * vSunColor.rgb * ((1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y);
+					float obf2Less = (1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y;
+					light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
+					obf2SunPart -= accumlights.w * obf2Less;
 				#endif
 			}
 		#endif
@@ -357,6 +387,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float obf2Flat = saturate(indata.BlendValueAndFade.y * 1.5);               // flat ground only: on a cliff these texture axes mean nothing
 		float obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y;   // ends where a pixel is longer than the step between the two samples (about 12 m)
 		light = max(light + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
+	#if OBF2_REALISM
+		light = OBF2_RealGround(light, obf2SunPart + accumlights.w * obf2Delta, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
+	#endif
 	}
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
@@ -508,6 +541,7 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 #endif
           //tl: 2* moved later in shader to avoid clamping at -+2.0 in ps1.4
           vec3 light = 2*accumlights.w * vSunColor.rgb + accumlights.rgb;
+          float obf2SunPart = accumlights.w;       // sun without its colour, for the switch realLight
  
           vec4 component = tex2D(sampler2Clamp, indata.Tex7);
           scalar chartcontrib = dot(vComponentsel, component); 
@@ -537,7 +571,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
               obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
               yplaneDetailmap = tex2Dgrad(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy).rgb;
               #if OBF2_REALISM
-                  light -= 2 * accumlights.w * vSunColor.rgb * ((1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y);
+                  float obf2Less = (1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y;
+                  light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
+                  obf2SunPart -= accumlights.w * obf2Less;
               #endif
           }
           indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
@@ -570,6 +606,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 #endif
           
 #if OBF2_TIER >= 2015 && OBF2_SM5
+	#if OBF2_REALISM
+	light = OBF2_RealGround(light, obf2SunPart, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
+	#endif
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
           vec3 outColor = detailout * colormap * light;
@@ -744,6 +783,9 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 #endif
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
+	#if OBF2_REALISM
+	light = OBF2_RealGround(light, accumlights.w, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
+	#endif
 	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
 	vec3 outColor = detailout * colormap * light;

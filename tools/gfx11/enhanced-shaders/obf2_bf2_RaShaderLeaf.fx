@@ -19,6 +19,9 @@ int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the ren
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_Wind.hlsli"
@@ -155,6 +158,17 @@ VS_OUTPUT basicVertexShader
 	scalar LdotN	= saturate( (dot(normal, -Lights[0].dir ) + 0.6 ) / 1.4 );
 #endif
 
+#if OBF2_REALISM && OBF2_SM5 && !defined(_POINTLIGHT_) && !_HASSHADOW_
+	// Switch realLight: light of the original game on open ground, and the parts of sun and sky at this leaf.
+	#ifdef OVERGROWTH
+		float obf2Baked = inPos.w / 32767;
+	#else
+		float obf2Baked = 1.0;
+	#endif
+	vec3 obf2Open = CEXP(Lights[0].color.rgb) * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + OverGrowthAmbient.rgb;
+	float obf2SunPart = LdotN * obf2Baked * obf2Baked * OBF2_CloudShadeClip(Out.Pos);
+#endif
+
 #ifdef OVERGROWTH
 	Out.Color.rgb = Lights[0].color * (inPos.w / 32767) * LdotN* (inPos.w / 32767) ;
 	OverGrowthAmbient *= (inPos.w / 32767);
@@ -172,6 +186,9 @@ VS_OUTPUT basicVertexShader
 #endif
 #elif !defined(_POINTLIGHT_)
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
+	#if OBF2_REALISM && OBF2_SM5
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Baked, obf2Open) / CEXP(1);
+	#endif
 #endif
 
 #ifdef _POINTLIGHT_
@@ -192,6 +209,25 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	// texture * (sun + ambient), as the stock asm "mul_x4" in Direct3D 9 (see "Light level" above). No brightness factor belongs here.
 	// The same for LeafOG, whose asm was always ps_1_3 with the halved light: CEXP follows whatever pair the engine takes for this HLSL.
 
+#if OBF2_REALISM && OBF2_SM5 && _HASSHADOW_ && !defined(_POINTLIGHT_)
+	#define OBF2_LEAF_REAL 1
+	// Switch realLight, leaves with a moving shadow: sun, sky and shadow come together here and not in the lines further down.
+	bool obf2IsReal = OBF2RealLight[0].w > 0.0;
+	#if defined(OVERGROWTH)
+		vec3 obf2Sky = CEXP(VsOut.BakedAmbient.rgb);
+	#else
+		vec3 obf2Sky = CEXP(OverGrowthAmbient.rgb);
+	#endif
+	float obf2Sunlit = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20).x;
+	if (obf2IsReal)
+	{
+		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
+		vec3 obf2SkyFull = CEXP(OverGrowthAmbient.rgb);
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2 * obf2Sunlit + obf2Sky, 2 * obf2Sunlit * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004),
+			obf2Lum(obf2Sky) / max(obf2Lum(obf2SkyFull), 0.004), obf2SunFull * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
+	}
+	else obf2Sunlit = 1.0;
+#endif
 #if OBF2_LEAF_TRANSLUCENT
 	{	// Sunlight through the leaves: seen towards the sun the foliage glows (T = 1 when the view ray points at the sun). OBF2_LEAF_CENTRE is the value of T that keeps the
 		// stock brightness.
@@ -213,6 +249,10 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 			obf2Ambient = CEXP(OverGrowthAmbient).rgb/2;
 #endif
 #endif
+#if OBF2_LEAF_REAL
+			if (obf2IsReal) obf2Ambient = 0.0;                       // it is in the light already
+			obf2Glow *= obf2Sunlit;                                  // no sun, no light through the leaf
+#endif
 			vec3 obf2Tint = diffuseMap.rgb / max(max(diffuseMap.r, max(diffuseMap.g, diffuseMap.b)), 0.01);
 			vec3 obf2Light = vertexColor.rgb * (1.0 + obf2Glow * obf2Tint) + obf2Ambient;
 			vec3 obf2Lit = diffuseMap.rgb * obf2Light * 2;
@@ -227,6 +267,10 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #endif
 
 #if _HASSHADOW_
+#if OBF2_LEAF_REAL
+	if (!obf2IsReal)
+#endif
+	{
 	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
 #if defined(OVERGROWTH)
 	// Only our RaShaderLeafOGShadowed.fx comes here (PSVERSION 20, full light): texture * (sun * shadow + ambient), the stock LeafOG result at shadow factor 1.
@@ -234,6 +278,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #else
 	vertexColor.rgb += CEXP(OverGrowthAmbient)/2;
 #endif
+	}
 #endif
 
 	//tl: use compressed color register to avoid this being compiled as a 2.0 shader.

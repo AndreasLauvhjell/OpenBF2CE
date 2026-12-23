@@ -7,6 +7,9 @@ int OBF2_Active_bf2_RaShaderTrunkOG = OBF2_TIER;   // proof marker, read by the 
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #include "shaders/OpenBF2_Wind.hlsli"
 #endif
  
@@ -73,6 +76,10 @@ float2 tex0	: TEXCOORD0
 	Out.Color.rgb *= OBF2_CloudShadeClip(Out.Pos);   // cloud shadows: sun part only, the ambient comes after this
 #endif
 	Out.Color.rgb += OverGrowthAmbient * (inPos.w / 32767);
+#if OBF2_REALISM && OBF2_SM5
+	float obf2Baked = inPos.w / 32767;
+	Out.Color.rgb = OBF2_RealLight(Out.Color.rgb, LdotN * obf2Baked * obf2Baked * OBF2_CloudShadeClip(Out.Pos), obf2Baked, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
+#endif
 
 	return Out;
 }
