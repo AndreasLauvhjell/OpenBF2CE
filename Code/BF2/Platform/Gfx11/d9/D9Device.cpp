@@ -1026,7 +1026,17 @@ void Device::contextPiece()
         else arena_.reset(new FrameArena);
         ++frameEpoch_;
     }
-    constantSlots_.clear();
+    // [CHOSEN, not recovered] the slots are KEPT (found 2026-12-23): a terrain patch sends many draws with no setValue/CommitChanges between them, so the first draws after a piece border found no
+    // slot and read the owner's shared block or zeros (black far terrain on an ordered context). A block that lives in the old arena (fsize) is copied into the new one; the old arena goes with the job below.
+    if (frameMem_ && job->arena)
+        for (auto& entry : constantSlots_) {
+            ContextConstants& slot = entry.second;
+            if (slot.held && slot.fsize && slot.fdata) {
+                uint8_t* const copy = frameAlloc(slot.fsize);
+                std::memcpy(copy, slot.fdata, slot.fsize);
+                slot.fdata = copy;
+            }
+        }
     resetEmitted();
     chunkCount_ = 0;
     firstPiece_ = false;

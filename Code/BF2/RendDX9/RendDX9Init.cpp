@@ -1,5 +1,6 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../Platform/NumericPolicyCheck.h"
+namespace dice { namespace hfe { namespace dx9rend { void waitForDrawListBuilder(); } } }   // BF2Render.cpp
 #endif
 
 // D3D device/subsystem initialization, swap chains, reset handling and display-mode probes.
@@ -2006,7 +2007,7 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
-    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
+    waitForDrawListBuilder();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
     textureSlotsDropSpares();                                              // openbf2.mt.textureRefs
     RendDX9Base* const b = baseOf(renderer);
     const HRESULT hr = b->device->Reset(&b->pp);
@@ -2054,7 +2055,7 @@ bool handleLostDevice(void* renderer)
         }
     }
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
-    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
+    waitForDrawListBuilder();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
     ::dice::hfe::dx9rend::playListsJoinAll();   // also the HUD context that BF2_DX_CTXHUDLATE carries over: it plays effects and buffers that are released below
     RendDX9Base* const b = baseOf(renderer);
     DeviceLostResetList& list = b->deviceLostList;

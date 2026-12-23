@@ -29,6 +29,7 @@
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/DrawList.h"         // openbf2.mt.terrainList
+#include "../Core/Mt/MtSwitches.h"       // drawContexts
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
@@ -254,10 +255,11 @@ void Terrain::renderWorldPassBegin()
 }
 
 // [CHOSEN, not recovered] openbf2.mt.terrainList, Terrain.h.
-bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end)
+bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end, dx9rend::DrawList& setup)
 {
     begin.clear();
     end.clear();
+    setup.clear();
     // These frames create device objects or reload effects: left to the draw.
     const bool rereadQuality = m_waterQuality == -1 || (m_waterQuality == m_waterQualityApplied && !terrainWaterQualityLatched());
     const int waterQuality = rereadQuality ? dx9rend::rendererGetVideoOptions()->getQuality(0) : m_waterQuality;
@@ -266,14 +268,30 @@ bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end
         || (m_flag35A && !m_waterGridGeometry && !(m_waterDistantTechnique && *m_waterDistantTechnique->shaderVersion() == 1)))
         return false;
     const dx9rend::RaConstantsImage image;
+    // [CHOSEN, not recovered] drawContexts 2/3 (found 2026-12-23): a context starts from the OWNER's effect values and does not give its own back, so the per-frame setup (update, applyFrameConstants,
+    // the water constants) is its own list that the draw thread plays on the owner BEFORE the terrain lists open their contexts; and the caches that skip a value "already set" (LOD, detail layer)
+    // start empty in each list, because a list that opens a context does not see what the other one set.
+    const bool ctxLists = ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2;
     {
-        const dx9rend::DrawListRecorder recorder(begin);
-        renderWorldPassBegin();
+        const dx9rend::DrawListRecorder recorder(setup);
+        update();                                                             // vslot +0x28
+        applyFrameConstants();
         // What updateWaterConstants and applyFrameConstants computed for the water shaders.
         static const unsigned short written[] = { 392, 396, 400, 404, 412, 444, 452, 456, 460, 464, 472, 480, 488, 496 };
         for (unsigned int i = 0; i < sizeof(written) / sizeof(written[0]); ++i)
-            dx9rend::RaConstantsImage::recordValue(begin, written[i]);
+            dx9rend::RaConstantsImage::recordValue(setup, written[i]);
     }
+    if (ctxLists) { m_currentLod = -1; m_currentDetailLayer = -1; }
+    {
+        const dx9rend::DrawListRecorder recorder(begin);
+        dx9rend::stateManagerPush();
+        if (m_drawMain)
+            drawMain();
+        if (m_flag35A)
+            drawWater();                                                      // vslot +0xD8
+        dx9rend::stateManagerPop();
+    }
+    if (ctxLists) { m_currentLod = -1; m_currentDetailLayer = -1; }
     {
         const dx9rend::DrawListRecorder recorder(end);
         renderWorldPassEnd();

@@ -414,6 +414,7 @@ struct FrameDrawLists
     DrawList         sky[3];            // openbf2.mt.skyList: dome, lightning, rain
     DrawList         roads;             // openbf2.mt.roadList
     DrawList         terrain[2];        // openbf2.mt.terrainList: begin, end of the world pass
+    DrawList         terrainSetup;      // the per-frame terrain constants (played on the owner before list 0)
     DrawList         grass;             // openbf2.mt.grassList
     DrawList         overgrowth;        // openbf2.mt.overgrowthList: its plants are queue entries, this holds only what it does besides
     float            time;
@@ -437,6 +438,16 @@ struct FrameDrawLists
     }
 };
 static FrameDrawLists s_frameDrawLists[2];
+
+// [CHOSEN, not recovered] Game thread, before renderer resources are released or made again (device reset and loss, path targets, renderer events): waits for the thread that builds the draw lists,
+// which reads the same resources (hemi scratch textures, path targets). Not while a listAhead build waits for its hand-off, which only this thread gives (same helper as bf2cebase-mt).
+void waitForDrawListBuilder()
+{
+    for (unsigned int i = 0; i < 2; ++i)
+        if (s_frameDrawLists[i].ahead && s_frameDrawLists[i].handed.load(std::memory_order_acquire) == 0)
+            return;
+    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
+}
 static const FrameDrawLists* s_postedLists = 0;     // game thread: the lists of the draw that was posted last, null without them
 
 static thread_local const DrawFrameValues* g_drawFrame = 0;
@@ -1089,7 +1100,7 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
     if (id != 5)
     {
         ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
-        ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
+        waitForDrawListBuilder();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
     }
 
     // `lea ecx, [esi-538h]` - the handler's own `this` is the Renderer's +0x538 subobject.
@@ -1255,7 +1266,7 @@ inline EngineTexture*& pathTarget(Renderer* renderer, unsigned int retailOffset)
 void releaseRendererPathResources(Renderer* renderer)
 {
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [CHOSEN, not recovered] drawContexts: the draw and the draw-list builder read these targets (found 2026-12-23: the builder ran between release and create)
-    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
+    waitForDrawListBuilder();
     ::renddx9abi::logf("[TEMP hemi] path resources released on thread %lu (render thread idle: %d)", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()), static_cast<int>(!::dice::hfe::mt::RenderThread::instance().pending()));   // [TEMP] find who nulls the hemi scratch texture
     IDirect3DSurface9*& backBuffer = renderer->m_backBuffer;      // +0x76C
     IDirect3DSurface9*& depth      = renderer->m_depthStencil;    // +0x770
@@ -1293,7 +1304,7 @@ inline int scaledViewportExtent(float extent, float scale)
 void createRendererPathResources(Renderer* renderer)
 {
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [CHOSEN, not recovered] drawContexts: the draw and the draw-list builder read these targets (found 2026-12-23: the builder ran between release and create)
-    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
+    waitForDrawListBuilder();
     ::renddx9abi::logf("[TEMP hemi] path resources created on thread %lu", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()));   // [TEMP]
     const int oldManaged = dx9rend::textureManagerSwapManaged(0);
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(
@@ -2613,6 +2624,13 @@ bool rendererWorldBeside() { return g_drawFrame && g_drawFrame->lists && g_drawF
 // [CHOSEN, not recovered] Q4 (openbf2.mt.drawContexts 3): the world lists that play in the middle of the draw thread's recording can be recorded on a context beside it,
 // each in its own slot; the layer keeps their place in the order of the owner's commands. BF2_DX_CTXLISTS is a hex mask of the lists that go
 // (1 overgrowth, 2 grass, 4 roads, 8 sky, 0x10 decals, 0x20 particles 0, 0x40 particles 1, 0x80 sky 1, 0x100 sky 2, 0x200 particles 2). Default 0: none.
+// [CHOSEN, not recovered] BF2_DX_CTXTERRAIN: hex mask of the terrain lists that go to a context (1 list 0, 2 list 1). Default 1: with both on contexts (drawContexts 2/3) the far terrain drew black
+// (12 % of the picture, DX11 and DX12; either list alone on a context is fine). Likely list 1 relies on the effect state that list 0 leaves in the shared TerrainShader effect. Open: make both work.
+static bool terrainCtx(unsigned bit)
+{
+    static const unsigned m = [] { const char* e = std::getenv("BF2_DX_CTXTERRAIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 3u; }();   // both again with the terrain setup list + kept constant slots (the black far terrain, 2026-12-23); BF2_DX_CTXTERRAIN=1/2 selects one
+    return (m & bit) != 0;
+}
 static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
 {
     static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();
@@ -2896,7 +2914,31 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             waitList(worldBeside ? 2 : 3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
             if (terrainLists)
-                playList(terrainLists[0], 1, true);     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
+            {
+                g_drawFrame->lists->terrainSetup.play();   // [CHOSEN, not recovered] the setup on the owner: the contexts copy the owner's effect values at open
+                // [CHOSEN, not recovered] drawContexts 2: the terrain list records on a worker at once, so the world pass constants (accumulation map and projection, hemi map)
+                // that the next block sets must be on the owner BEFORE the context opens (without it the far terrain recorded black, found 2026-12-23). The block below sets the same values again.
+                if (sw(1693))
+                {
+                    Renderer* const early = static_cast<Renderer*>(g_Renderer);
+                    if (early->getHemiScratchTexture())
+                    {
+                        raShaderConstantsSetAccumulationMap(early->getHemiScratchTexture());
+                        const Math::Vec2 earlyTexel = geom::textureHalfTexelSize(early->getHemiScratchTexture());
+                        static const Vec4 earlyScale = { 0.5f, -0.5f, 1.0f, 1.0f };
+                        static const Vec4 earlyOffset = { earlyTexel.x + 0.5f, earlyTexel.y + 0.5f, 0.0f, 0.0f };
+                        raShaderConstantsSetAccumulationProjection(&earlyScale.x, &earlyOffset.x);
+                    }
+                    geom::HemiMap* const earlyHemi = geom::g_HemiMapManager->getBaseHemiMap();
+                    if (earlyHemi)
+                    {
+                        raShaderConstantsSetHemiMapTexture(earlyHemi->texture);
+                        const geom::HemiMapInfo& earlyInfo = geom::g_HemiMapManager->getHemiMapInfo(earlyHemi);
+                        raShaderConstantsSetHemiMapInfo(&earlyInfo.positionX);
+                    }
+                }
+                if (terrainCtx(1u)) playList(terrainLists[0], 1, true); else terrainLists[0].play();
+            }     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
             else if (sw(1701) && terrain)
             {
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
@@ -2999,7 +3041,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // pass cache and the dynamic index buffer lock run at record time); at play only list 0 locks the dynamic index buffer.
                 if (!terrainParallel)
                 playListWait(1);   // [CHOSEN, not recovered] both terrain lists draw with the one TerrainShader effect (technique and pass state live in the Effect object): one after the other
-                playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
+                if (terrainCtx(2u)) playList(terrainLists[1], 2, true); else terrainLists[1].play();     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
             }
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
@@ -3482,7 +3524,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     const auto recordTerrain = [&]()
     {
         lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
-                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
+                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1], lists.terrainSetup);
     };
     lists.plants.clear();
     if (lists.beside)

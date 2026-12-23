@@ -525,6 +525,7 @@ private:
     // The handle of a view is not its content: viewGeneration_ counts every shader resource view written into the CPU heap (texture creation), an entry is served only while it is unchanged.
     struct ViewCacheEntry { uint64_t stamp = 0, generation = 0; D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize] = {}; D3D12_GPU_DESCRIPTOR_HANDLE out = {}; };
     ViewCacheEntry viewCache_[128];
+    std::atomic<uint32_t> viewReclaims_{0};   // raised by reclaim(): part of the view cache stamp (a reclaim in the middle of a frame leaves frame and heap number as they were, but overwrites the heaps)
     std::atomic<uint64_t> viewGeneration_{ 0 };
     std::atomic<uint64_t> viewStatHits_{ 0 }, viewStatMisses_{ 0 }, viewStatCollisions_{ 0 }, viewStatStale_{ 0 };
 
@@ -1074,6 +1075,7 @@ void D3D12Device::reclaim(Frame& f)
     f.uploaded = 0;
     f.viewHeap = 0;
     f.viewUsed = 0;
+    viewReclaims_.fetch_add(1, std::memory_order_acq_rel);
     f.retained.clear();
     for (const auto& h : f.retiredHeaps) graveyard_->bury(h.Get());
     f.retiredHeaps.clear();
@@ -1457,7 +1459,7 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
     ViewCacheEntry* cacheEntry = nullptr;
     uint64_t cacheStamp = 0, cacheGeneration = 0;
     if (cacheMode) {
-        cacheStamp = ((workingFrame() << 8) | (f.viewHeap & 0xFFu)) + 1;
+        cacheStamp = ((workingFrame() << 16) | ((viewReclaims_.load(std::memory_order_acquire) & 0xFFu) << 8) | (f.viewHeap & 0xFFu)) + 1;
         uint64_t hash = 1469598103934665603ull;
         for (uint32_t i = 0; i < TableSize; ++i) hash = (hash ^ static_cast<uint64_t>(sources[i].ptr)) * 1099511628211ull;
         cacheEntry = &viewCache_[(hash ^ (hash >> 29)) & 127];
