@@ -55,8 +55,9 @@ float3 OBF2_ManyLights(float4 clip)
 	if (!OBF2_ManyLightsOn()) return float3(0, 0, 0);
 	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 	float3 worldPos = fromCam + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
-	float3 ray = normalize(fromCam);                                             // camera to surface
-	float3 n = normalize(cross(ddx(fromCam), ddy(fromCam)));                     // from the camera-relative position: full precision
+	float3 ray = fromCam * rsqrt(max(dot(fromCam, fromCam), 1e-30));             // camera to surface
+	float3 n = cross(ddx(fromCam), ddy(fromCam));                                // from the camera-relative position: full precision
+	n *= rsqrt(max(dot(n, n), 1e-30));                                           // a long thin triangle can give 0 here: normalize() would make an invalid number
 	n = (dot(n, ray) > 0.0) ? -n : n;                                            // towards the camera
 	OBF2_MLView = -ray;                                                          // used by the tier 2026 sheen only
 	float2 ndc = clip.xy / clip.w;

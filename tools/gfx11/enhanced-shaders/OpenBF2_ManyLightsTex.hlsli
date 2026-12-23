@@ -89,7 +89,8 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				amount = att * ndl;
 				if (!scatter && dot(OBF2_MLView, OBF2_MLView) > 0.5)
 				{
-					float nh = saturate(dot(normal, normalize(dir + OBF2_MLView)));
+					float3 between = dir + OBF2_MLView;                // 0 when the light is right behind the surface
+					float nh = saturate(dot(normal, between) * rsqrt(max(dot(between, between), 1e-6)));
 					float nl = saturate(dot(normal, dir));
 					amount += att * 0.12 * nl * pow(nh, 24.0);
 				}

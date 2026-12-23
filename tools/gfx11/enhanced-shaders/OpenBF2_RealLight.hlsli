@@ -59,7 +59,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 	// obf2Around has its part of this in OBF2_BounceMap.
 	const float ring = 0.5 * OBF2RealLight[2].w;
 	float3 skyLight = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, obf2Upright * OBF2RealLight[3].w) * max(sky, 0.0) * (1.0 - ring);
-	float3 nearSun = OBF2RealLight[1].rgb * ring * min(max(sun, 0.0) / OBF2RealLight[1].w, 2.0);
+	float3 nearSun = OBF2RealLight[1].rgb * ring * min(max(sun, 0.0) / max(OBF2RealLight[1].w, 1e-3), 2.0);
 	float3 around = lerp(skyLight, obf2Around.rgb, obf2Around.w) + obf2GroundLight;
 	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + nearSun + around * obf2Relief;
 	float3 shown = obf2Lum(open) * obf2Film(light);
