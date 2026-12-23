@@ -1735,7 +1735,7 @@ EngineTexture* enhancedCopyTexture(EngineTexture* scene)
     const int height = smaller ? static_cast<int>(scene->height) : static_cast<int>(viewport[3]);
     if (!scene || width < 16 || height < 16)
         return 0;
-    const bool changed = scene != kept.source || width != kept.width || height != kept.height;
+    const bool changed = scene != kept.source || width != kept.width || height != kept.height || (copy && copy->format != scene->format);        // a new scene can have the old address
     if (copy && changed)
         textureReleaseRef(copy);   // nulls the slot
     if (!copy && changed)          // after a failure not again before something changes
