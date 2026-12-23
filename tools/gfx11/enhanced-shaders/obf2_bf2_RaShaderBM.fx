@@ -26,8 +26,10 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_Surface.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
+#define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_SkyShine.hlsli"
 #include "shaders/OpenBF2_ThingShade.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
@@ -505,6 +507,13 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#else
 		vec3 obf2SkyOpen = Lights[0].color.w;
 		scalar obf2SkyPart = max(OBF2_RoofOpen(HemiMapSkyColor), obf2Inside());
+	#endif
+	#if _HASPERPIXELLIGHTING_
+		#if _USEHEMIMAP_
+			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 2.0 * input.Interpolated[__HEMINTERPIDX].z - 1.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), texDiffuse.rgb);      // switch skyShine
+		#else
+			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 0.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), texDiffuse.rgb);
+		#endif
 	#endif
 	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen) - obf2Stock + obf2Fixed;
 	specular *= OBF2_RealSunTint();

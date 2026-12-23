@@ -22,7 +22,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | 2026: the still world seen from the sun, for sharp sun shadows on everything near the camera (`sunMap`). The first file draws the picture, the second one reads it |
 | `OpenBF2_GroundShadow.hlsli` | 2026: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
 | `OpenBF2_ThingShade.hlsli` | 2026 realistic: the same shade on soldiers, vehicles and weapons, and the sun in the shade taken away from the sun alone |
-| `OpenBF2_SkyShine.hlsli` | 2026 realistic: the sky shows in roads, metal, windows and walls at a flat angle (`skyShine`) |
+| `OpenBF2_SkyShine.hlsli` | 2026 realistic: the sky shows in roads, metal, windows, walls, vehicles and weapons at a flat angle (`skyShine`) |
 | `OpenBF2_Crown.hlsli` | 2026 realistic: shade inside and under the crown of a tree (`crownShade`) |
 | `OpenBF2_DepthLift.hlsli` | 2020+: less flicker where a part of a house lies on a wall (`depthLift`); `gen-depthlift.py` makes the list of the parts |
 | `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |
