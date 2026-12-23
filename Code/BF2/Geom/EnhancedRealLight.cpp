@@ -118,21 +118,20 @@ bool level(Vec3& toGround)
     return true;
 }
 
-// [CHOSEN] How green the light has to be so that the ground of this level is not redder than its painter meant it. On some levels (Fushe Pass) the light of the original game has more green than red on open
-// ground, and the pictures of the ground are painted redder to make up for it. 1 = not green. The light maps hold about three quarters of the sun on open ground. The power: this is light, and the picture
-// shows light ^ (realLightContrast / 2.2).
+// [CHOSEN] How green the light on the ground has to be so that the ground of this level is not redder than its painter meant it. On some levels (Fushe Pass) the light of the original game has more green than
+// red on open ground, and the pictures of the ground are painted redder to make up for it. 0 = not green, 0.12 at most. In the picture, not in the light. The light maps hold about three quarters of the
+// sun on open ground. Only the ground, the roads and the grass get it: walls, things and trees are painted the same on all levels, and all of them were 10 % too green on Fushe Pass (2026-12-23).
 float greenOfLevel(float height)
 {
     Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
-    if (!terrain) return 1.0f;
+    if (!terrain) return 0.0f;
     Vec3 sun, sky;
     terrain->getSunColor(&sun);
     terrain->getGIColorTimes2(&sky);
     const float red = 0.75f * sun.x * height + sky.x, green = 0.75f * sun.y * height + sky.y, blue = 0.75f * sun.z * height + sky.z;      // the ground shader halves both numbers of the console
-    if (!(red > 0.05f && blue > 0.05f)) return 1.0f;
-    const float contrast = (std::min)((std::max)(::bf2gfx11::enhanced::get().realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f);
+    if (!(red > 0.05f && blue > 0.05f)) return 0.0f;
     const float more = (std::min)(1.016f * green / red, green / std::sqrt(red * blue));           // the second one: a blue evening has more green than red too, but it is not green
-    return std::pow((std::min)((std::max)(more, 1.0f), 1.12f), 2.2f / contrast);
+    return (std::min)((std::max)(more - 1.0f, 0.0f), 0.12f);
 }
 
 // [CHOSEN] The same for yellow light (Karkand: 40 % less blue than red and green on open ground). Its ground is painted violet to make up for it. 0 = the ground stays as it is, 0.16 on Karkand, 0.05 on Mashtuur
@@ -155,7 +154,7 @@ void whiteBalance(const float* v, float height, float gain[3])
 {
     const Vec3 open = { v[0] * height + v[3], v[1] * height + v[4], v[2] * height + v[5] };
     const float warm = (std::min)((std::max)((open.x / open.z - 1.0f) / 0.29f, 0.0f), 1.0f);              // 0 = grey weather, 1 = a clear day
-    const Vec3 want = { 1.0f + 0.02f * warm, greenOfLevel(height), 1.0f - 0.07f * warm };
+    const Vec3 want = { 1.0f + 0.02f * warm, 1.0f, 1.0f - 0.07f * warm };
     const float level = brightness(open) / brightness(want);
     gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
 }
@@ -235,6 +234,7 @@ bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
     out[18] = enhancedCrownPacked() ? 1.0f : 0.0f;
     out[19] = (std::min)((std::max)(on.skyShine.load(std::memory_order_relaxed), 0.0f), 2.0f);      // OpenBF2_SkyShine.hlsli
     out[20] = g_level.lift[1]; out[21] = g_level.lift[2]; out[22] = g_level.lift[3];
+    out[11] = greenOfLevel(out[7]);
     out[23] = violetOfLevel(out[7]);
     return out[3] > 0.0f;
 }

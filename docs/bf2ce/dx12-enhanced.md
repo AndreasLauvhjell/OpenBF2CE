@@ -244,7 +244,7 @@ The public copy of this branch (`wip/maple`) leaves out test code and has not be
 ## Known faults and limits
 
 - Seen on Fushe Pass on 2026-12-23 with `realLight 1`, `exposure 1` and `skyDirection 1`; fixed and built 2026-12-23 (x64), this form not yet seen in the game: pink ground and concrete, brown shade sides of houses, corrugated iron with half the
-  relief of the original, sunny ground nearly white. The light now takes over the green of a level whose original light is green; the shade side of a wall gets light of the sky from the ground before it; bumps
+  relief of the original, sunny ground nearly white. The ground and the roads take over the green of a level whose original light is green (first all things did, and walls and trees on Fushe Pass were 10 % too green); the shade side of a wall gets light of the sky from the ground before it; bumps
   are never much weaker than in the original game; and `exposure` measures the brighter part of the picture (from the 40th to the 95th percent), not all of it.
 - Fixed after the runs of 2026-12-23, but not run yet: brightness of `volumetricFog`, blurred hills at 50 to 150 m, white leaves towards the sun, dark corners, dark patches on the ground, weak `wind`, light of explosions on grass.
 - Fixed and built 2026-12-23 (x64), this form not yet seen in the game: crossings and road pieces are houses to the game (`objects/roads/`), not part of the road of the map. They had the original shader, so they did not follow `realLight`,
