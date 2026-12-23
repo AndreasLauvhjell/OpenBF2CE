@@ -36,6 +36,8 @@ bool pimpedRaOverridesMounted();
 
 // 1 when the mounted zip is "2026 realistic" (line "// realism 1" in its OpenBF2_Tier.fxh), else 0. One atomic read after the first call.
 int pimpedTierRealism();
+// Year of the mounted zip (line "// tier 2026"), 0 without one that replaces Ra shaders. One atomic read after the first call.
+int pimpedTierYear();
 
 // Extra part of the folder name of the compiled Ra effects (<home>/mods/<game>/cache/{adapter}_3153_<quality><tag>/). A compiled file there is used without
 // looking at its sources (zip entries have no time stamp), so a changed tier or switch must have its own folder.

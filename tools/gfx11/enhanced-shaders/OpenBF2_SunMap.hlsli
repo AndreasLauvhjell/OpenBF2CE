@@ -1,5 +1,5 @@
-// OpenBF2: sharp sun shadows of houses, walls, fences and palms on everything (switch openbf2.gfx.pimped.sunMap, "2026 realistic"). Own code from the published method (R. Fernando,
-// "Percentage-Closer Soft Shadows", 2005). Include after OpenBF2_Tier.fxh, inside `#if OBF2_REALISM && OBF2_SM5`.
+// OpenBF2: sharp sun shadows of houses, walls, fences and palms on everything (switch openbf2.gfx.pimped.sunMap, both versions of 2026). Own code from the published method (R. Fernando,
+// "Percentage-Closer Soft Shadows", 2005). Include after OpenBF2_Tier.fxh, inside `#if OBF2_SHARP_SUN`.
 //
 // The pictures come from openbf2_sunmap.fx and Geom/PimpedSunMap.cpp: the still world round the camera, seen from the sun. A sharp one of 192 m (5 cm for each texel) lies in the left half of the
 // texture, a coarse one of 768 m (19 cm) in the right half. They hold no hills, no trees and bushes that the overgrowth placed, and nothing that moves. Those stay in the light maps of the

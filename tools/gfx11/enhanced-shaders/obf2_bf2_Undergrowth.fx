@@ -42,6 +42,8 @@ int OBF2_Active_bf2_Undergrowth = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#endif
+#if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_GroundShadow.hlsli"
 #endif
 #endif
@@ -248,7 +250,7 @@ float4 PShader(
 	terrainColor.rgb = lerp(terrainColor.rgb, 1, indata.LightAndScale.w);
 	float3 terrainLightMap = tex2D(terrainLightmap, indata.Tex2);
 #if OBF2_TIER >= 2020 && OBF2_SM5
-#if OBF2_REALISM
+#if OBF2_SHARP_SUN
 	terrainLightMap.y = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainLightMap.y, 1.0);      // switches groundShadows, sunMap
 #endif
 	terrainLightMap.y *= OBF2_CloudShade(indata.OBF2WPos);
@@ -397,7 +399,7 @@ float4 PShader_Simple(
 	if (shadowmapEnable)
 	{
 		float4 terrainShadow = getShadowFactor(ShadowMapSampler, indata.TexShadow, 1);
-#if OBF2_REALISM && OBF2_SM5
+#if OBF2_SHARP_SUN
 		terrainShadow = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainShadow.x, 0.0);      // switches groundShadows, sunMap
 #endif
 

@@ -32,6 +32,13 @@
 	#define OBF2_REAL(faithful, realistic) faithful
 #endif
 
+// Sharp sun shadows (switches sunMap and groundShadows): in both versions of 2026. They put a sharp edge where the light maps of the level have a smeared one, and change no light beside it.
+#if OBF2_TIER >= 2026
+	#define OBF2_SHARP_SUN 1
+#else
+	#define OBF2_SHARP_SUN 0
+#endif
+
 // ---- ground (TerrainShader_Hi, RoadCompiled) ----                 2005   2010   2015   2020   2026
 #define OBF2_GROUND_CONTRAST     OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // contrast of the SHAPES in the detail texture (2 pixels up to 17 cm). 1.35 on everything gave black and white grain (seen 2026-12-22)
 #define OBF2_GROUND_RELIEF       OBF2_PICK(  0.0,   0.0,   0.0,   0.009, 0.014 )   // height of the ground detail (in texture widths) for the sun side / shadow side of every stone

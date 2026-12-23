@@ -34,7 +34,7 @@ dx9rend::EngineTexture* pimpedGroundShade(float& extent);
 dx9rend::EngineTexture* pimpedSunShade(float values[8]);
 
 // The sun shadows of houses and trees on the ground, finer than the light map of the game: objects/sunshade/<level>.sunground or common/sunshade/<level>.sunground (format: docs/bf2ce/dx12-pimped.md).
-// A8 with mip levels. Read once per level, "2026 realistic" with openbf2.gfx.pimped.groundShadows only. 0 without a file. values = OBF2GroundShadow in OpenBF2_GroundShadow.hlsli. Draw thread.
+// A8 with mip levels. Read once per level, a zip of 2026 with openbf2.gfx.pimped.groundShadows only. 0 without a file. values = OBF2GroundShadow in OpenBF2_GroundShadow.hlsli. Draw thread.
 dx9rend::EngineTexture* pimpedGroundShadow(float values[8]);
 
 // The light of sky, ground and walls of the level, worked out beforehand: objects/bounce/<level>.bounce or common/bounce/<level>.bounce (format: docs/bf2ce/dx12-pimped.md). Read once per level and

@@ -1,7 +1,8 @@
-// [CHOSEN, not recovered] A picture of the still world as the sun sees it (openbf2.gfx.pimped.sunMap, off by default, only with the zip "2026 realistic").
+// [CHOSEN, not recovered] A picture of the still world as the sun sees it (openbf2.gfx.pimped.sunMap, off by default, only with the two zips of 2026).
 //
 // For each small square across the light of the sun it holds how far the light gets before it meets a house, a wall, a fence or a palm. A pixel that lies farther away than that is in the
 // shade. Walls, floors, ground, soldiers, vehicles and weapons all read this one picture, so a shadow runs on over all of them, and the sun shines through a window onto the floor.
+// With "2026 faithful" soldiers, vehicles, weapons and the fog do not read it: they keep the light of the original game.
 //
 // There are two pictures, side by side in one texture: a sharp one of 192 m round the camera and a coarse one of 768 m. The still world does not move, so they are not drawn anew in each frame:
 // only when the camera has moved 24 m (96 m), and every 5 (30) seconds for things that were blown up or repaired. That work is spread: the game thread walks through the objects a few hundred at

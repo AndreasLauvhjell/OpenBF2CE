@@ -3,7 +3,7 @@
 #include "PimpedSunMap.h"
 #include "GeometryTemplateManager.h"
 #include "IGeometryTemplate.h"
-#include "PimpedShaderRedirect.h"                  // pimpedTierRealism
+#include "PimpedShaderRedirect.h"                  // pimpedTierYear
 #include "StaticMesh.h"
 #include "StaticMeshRenderer.h"
 #include "StaticMeshTemplate.h"
@@ -241,7 +241,7 @@ void pimpedSunMapFrame()
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
     world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;              // none in the menu and while a level loads
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
-    if (!on.sunMap.load(std::memory_order_relaxed) || !::bf2gfx11::active() || !pimpedTierRealism() || !sky || !view || !g_GeometryTemplateManager || !g_StaticMeshRenderer
+    if (!on.sunMap.load(std::memory_order_relaxed) || !::bf2gfx11::active() || pimpedTierYear() < 2026 || !sky || !view || !g_GeometryTemplateManager || !g_StaticMeshRenderer
         || dx9rend::rendererIsExpansionPack() || sky->getDirection().y > -0.05f)                     // night maps, and a sun on the horizon: no picture
     {
         if (g_walk.made[0].on || g_walk.made[1].on) forget(false);

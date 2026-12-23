@@ -19,8 +19,8 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_bounce.fx` | 2026 realistic: light between surfaces, corners, short sun shadows; in place of `openbf2_gtao.fx` |
 | `OpenBF2_LampAir.hlsli` | 2026 realistic: lamps, flashes and explosions light the fog round them |
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | 2026 realistic: light of smoke, readers of the sun shadow map and the bounce light of a level |
-| `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | 2026 realistic: the still world seen from the sun, for sharp sun shadows on everything near the camera (`sunMap`). The first file draws the picture, the second one reads it |
-| `OpenBF2_GroundShadow.hlsli` | 2026 realistic: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
+| `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | 2026: the still world seen from the sun, for sharp sun shadows on everything near the camera (`sunMap`). The first file draws the picture, the second one reads it |
+| `OpenBF2_GroundShadow.hlsli` | 2026: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
 | `OpenBF2_ThingShade.hlsli` | 2026 realistic: the same shade on soldiers, vehicles and weapons, and the sun in the shade taken away from the sun alone |
 | `OpenBF2_Crown.hlsli` | 2026 realistic: shade inside and under the crown of a tree (`crownShade`) |
 | `OpenBF2_DepthLift.hlsli` | 2020+: less flicker where a part of a house lies on a wall (`depthLift`); `gen-depthlift.py` makes the list of the parts |

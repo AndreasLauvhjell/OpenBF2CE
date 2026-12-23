@@ -544,7 +544,7 @@ dx9rend::EngineTexture* pimpedGroundShadow(float values[8])
 {
     std::memset(values, 0, 8 * sizeof(float));
     Vec3 toGround;
-    if (::bf2gfx11::pimped::get().groundShadows.load(std::memory_order_relaxed) == 0 || pimpedTierRealism() == 0 || !level(toGround)) return 0;
+    if (::bf2gfx11::pimped::get().groundShadows.load(std::memory_order_relaxed) == 0 || pimpedTierYear() < 2026 || !level(toGround)) return 0;
     if (g_groundShadow.name != g_level.name)
     {
         g_groundShadow.name = g_level.name;

@@ -18,14 +18,14 @@
 int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
 // Switch sunMap: shade of houses and walls on the leaves, pixel by pixel. Not for distant trees: the renderer gives each of them one shade value.
-#if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5 && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
+#if OBF2_SHARP_SUN && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
 #define OBF2_SUNMAP_LEAF 1
 #else
 #define OBF2_SUNMAP_LEAF 0
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
-#if OBF2_REALISM
+#if OBF2_REALISM || OBF2_SUNMAP_LEAF
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_Crown.hlsli"
 #if OBF2_SUNMAP_LEAF
@@ -224,7 +224,11 @@ VS_OUTPUT basicVertexShader
 #elif !defined(_POINTLIGHT_)
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
 	#if OBF2_SUNMAP_LEAF
+		#if OBF2_REALISM
 		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Baked * obf2Crown.y, obf2Open) / CEXP(1);
+		#else
+		Out.OBF2Shade = 0.5 * OverGrowthAmbient.rgb / CEXP(1);
+		#endif
 	#endif
 	#if OBF2_REALISM && OBF2_SM5
 		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Baked * obf2Crown.y, obf2Open) / CEXP(1);
@@ -383,7 +387,7 @@ string TemplateParameters[] =
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	"ObjRadius",
 #endif
-#if OBF2_REALISM && OBF2_SM5 && OBF2_TIER >= 2020 && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
+#if OBF2_SUNMAP_LEAF
 	"OBF2CrownCentre",
 	"OBF2CrownSize",
 #endif

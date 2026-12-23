@@ -125,6 +125,7 @@ TierInfo          g_info;
 std::set<std::string> g_logged;
 std::atomic<int>  g_raOverrides{-1};        // -1 = the zip has not been read yet
 std::atomic<int>  g_realism{0};             // line "// realism <n>" of the zip; valid when g_raOverrides is
+std::atomic<int>  g_year{0};                // line "// tier <n>"; as g_realism
 std::atomic<int>  g_viewsSinceNews{0};      // counts up to kQuietViews, then one SUMMARY line; back to 0 on every new override
 constexpr int     kQuietViews = 300;        // two to five seconds of play
 
@@ -191,6 +192,7 @@ void ensureLoaded()
             g_info.overrides.push_back(o);
         }
     }
+    g_year.store(g_info.tier, std::memory_order_relaxed);
     g_raOverrides.store(ra ? 1 : 0, std::memory_order_release);
     ::renddx9abi::logf("[pimped shaders] tier zip: tier %d, %u override file(s), content %016llx", g_info.tier,
                        static_cast<unsigned int>(g_info.overrides.size()), g_info.hash);
@@ -223,6 +225,7 @@ bool pimpedRaOverridesMounted()
 }
 
 int pimpedTierRealism() { return pimpedRaOverridesMounted() ? g_realism.load(std::memory_order_relaxed) : 0; }
+int pimpedTierYear() { return pimpedRaOverridesMounted() ? g_year.load(std::memory_order_relaxed) : 0; }
 
 std::string pimpedEffectCacheTag()
 {

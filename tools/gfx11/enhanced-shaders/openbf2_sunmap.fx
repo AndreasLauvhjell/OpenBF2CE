@@ -1,4 +1,4 @@
-// bf2ce-pimped: the still world as the sun sees it (openbf2.gfx.pimped.sunMap, "2026 realistic"). Own code. OpenBF2_SunMap.hlsli reads the picture.
+// bf2ce-pimped: the still world as the sun sees it (openbf2.gfx.pimped.sunMap, both versions of 2026). Own code. OpenBF2_SunMap.hlsli reads the picture.
 //
 // For each small square across the light of the sun this writes how far the light gets, as a share of the whole way of 2000 m. 1 = it meets nothing.
 // The finest version of each mesh is drawn, all sides of it: walls of BF2 houses often have one side only.
