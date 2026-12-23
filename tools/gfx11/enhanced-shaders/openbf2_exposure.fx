@@ -94,7 +94,15 @@ float4 measurePS(VS_OUT i) : COLOR
 	}
 	float mean = exp(sum.x / max(sum.y, 1e-4));
 	float low = ExposureParams.z > 0.5 ? OBF2_EXPOSURE_LEAST : 1.0;                        // an 8-bit scene has lost what is above white: closing the eye would only make it grey
-	float wanted = clamp(pow(OBF2_EXPOSURE_MIDDLE / mean, OBF2_EXPOSURE_POWER), low, OBF2_EXPOSURE_MOST);
+	// Outside the eye opens a little for dark ground and shade, and only in a house or a hangar as far as it can. Before, it opened to the most beside a dark tank under a grey sky too, and the picture
+	// was bright and flat (Daqing Oilfields, 2026-12-23).
+	float wanted = max(pow(OBF2_EXPOSURE_MIDDLE / mean, mean > OBF2_EXPOSURE_MIDDLE ? OBF2_EXPOSURE_POWER : OBF2_EXPOSURE_SHADE), low);
+	if (mean < OBF2_EXPOSURE_HOUSE)
+	{
+		float inside = smoothstep(0.0, 1.0, log(OBF2_EXPOSURE_HOUSE / mean) / log(OBF2_EXPOSURE_HOUSE / OBF2_EXPOSURE_ROOM));
+		wanted *= pow(OBF2_EXPOSURE_MOST / wanted, inside);
+	}
+	wanted = min(wanted, OBF2_EXPOSURE_MOST);
 	// A shady wall that fills half of the view opens the eye, and the sunny ground beside it gets nearly white (Fushe Pass: 202 of 255). So the bright part sets a limit. A small bright window in a dark
 	// room is less than this part and does not count.
 	float limit = max(OBF2_EXPOSURE_BRIGHT / exp(top.x / max(top.y, 1e-4)), 1.0);
@@ -205,8 +213,9 @@ float localExposure(float2 uv, float3 colour, float exposure)
 	float2 found = lerp(a, b, layer - low);
 	float around = found.y > 1e-5 ? found.x / found.y : own;
 	float above = around + 2.2 * log2(max(exposure, 0.05)) - log2(OBF2_EXPOSURE_MIDDLE);              // stops above an open sunny place
-	// Only what the opened eye made too bright is taken back. Where the eye is not open, bright fog and a bright sky stay bright: with less light they were grey (Songhua Stalemate, 2026-12-23).
-	float less = OBF2_LOCAL_BRIGHT * clamp(above - OBF2_LOCAL_BRIGHT_FROM, 0.0, max(2.2 * log2(max(exposure, 0.05)), 0.0));
+	// Only what the eye has opened is taken back, and only where the surroundings are as bright as an open place outside. So bright fog and a bright sky stay bright (with less light they were grey, Songhua
+	// Stalemate, 2026-12-23), and the runway before a dark hangar looks nearly as it does from outside (Operation Clean Sweep, 2026-12-23).
+	float less = OBF2_LOCAL_BRIGHT * max(2.2 * log2(max(exposure, 0.05)), 0.0) * smoothstep(OBF2_LOCAL_BRIGHT_FROM, OBF2_LOCAL_BRIGHT_TO, around);
 	float more = OBF2_LOCAL_DARK * max(-above - OBF2_LOCAL_DARK_FROM, 0.0);
 	more = OBF2_LOCAL_DARK_MOST * (1.0 - exp(-more / OBF2_LOCAL_DARK_MOST));
 	return exp2((more - less) * LocalParams.x / 2.2);

@@ -168,15 +168,19 @@
 #define OBF2_EXPOSURE_TOP        0.75                                              // from here to OBF2_EXPOSURE_TO is the bright part of the picture
 #define OBF2_EXPOSURE_BRIGHT     0.32                                              // ... the eye opens little further than up to this mean brightness (light, not gamma) of it
 #define OBF2_EXPOSURE_MIDDLE     0.27                                              // mean brightness (light, not gamma) of the part that counts, in a picture that stays as it is: an open sunny place
-#define OBF2_EXPOSURE_POWER      0.60                                              // 0 = no change, 1 = every place gets the same brightness. A dark place must stay darker than the street
+#define OBF2_EXPOSURE_POWER      0.60                                              // how far the eye closes in a brighter picture: 0 = no change, 1 = every place gets the same brightness
+#define OBF2_EXPOSURE_SHADE      0.30                                              // ... how far it opens in a darker one. A dark place must stay darker than the street
+#define OBF2_EXPOSURE_HOUSE      0.050                                             // mean brightness where a dark place begins to count as the inside of a house
+#define OBF2_EXPOSURE_ROOM       0.012                                             // ... and where the eye opens as far as it can
 #define OBF2_EXPOSURE_LEAST      0.80                                              // most that the eye closes (needs the float scene). Fog and snow are meant to be bright: with 0.65 fog in the sun was grey
 #define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
 #define OBF2_GLARE_SHARE         0.0210                                            // part of the light that goes into each of the five rings (Stiles and Holladay, CIE)
 #define OBF2_FIRE_TOP            1.70                                              // brightness (gamma) of the brightest parts of fire with the switch glare: 3.2 times the light of white
 #define OBF2_GLARE_FROM          0.75                                              // brightness (light, not gamma) from which light spreads: 1 = the white of the screen
 // ... each part of the picture for itself (switch localExposure). Stops: 1 = twice the light. Tuned on pictures of the game: a shed with its door open, a shaded meadow before a sunny hill.
-#define OBF2_LOCAL_BRIGHT_FROM   0.80                                              // up to this many stops above an open sunny place nothing changes
-#define OBF2_LOCAL_BRIGHT        0.70                                              // ... of what is above it, this part is taken away: the street seen through the door of a dark shed, but never more than the eye has opened
+#define OBF2_LOCAL_BRIGHT_FROM   (-6.0)                                            // stops of the scene, white = 0: darker surroundings keep all that the opened eye gave them
+#define OBF2_LOCAL_BRIGHT_TO     (-2.5)                                            // ... sunny ground and brighter: most of it is taken back
+#define OBF2_LOCAL_BRIGHT        0.75                                              // ... this part of it: the street seen through the door of a dark shed
 #define OBF2_LOCAL_DARK_FROM     2.00                                              // up to this many stops below nothing changes either: the shade in the street keeps its mood
 #define OBF2_LOCAL_DARK          0.45                                              // ... of what is below it, this part is given back
 #define OBF2_LOCAL_DARK_MOST     1.50                                              // ... but never more than this many stops
