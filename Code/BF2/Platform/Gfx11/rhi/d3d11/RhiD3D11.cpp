@@ -187,6 +187,10 @@ private:
 bool D3D11Device::check(HRESULT hr, const char* what)
 {
     if (SUCCEEDED(hr)) return true;
+    if ((hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) && device_) {   // [TEMP] once: why
+        static std::atomic<bool> told(false);
+        if (!told.exchange(true)) std::fprintf(stderr, "[TEMP dx11] device lost in %s: reason 0x%08lx\n", what, static_cast<unsigned long>(device_->GetDeviceRemovedReason()));
+    }
     char text[160];
     std::snprintf(text, sizeof text, "%s failed (0x%08lx)", what, static_cast<unsigned long>(hr));
     std::lock_guard<std::mutex> lock(errorLock_);
@@ -234,6 +238,13 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
     if (const char* latency = std::getenv("BF2_DX12_LATENCY")) {
         ComPtr<IDXGIDevice1> dxgi;
         if (SUCCEEDED(device_.As(&dxgi))) dxgi->SetMaximumFrameLatency(static_cast<UINT>(std::min(4, std::max(1, std::atoi(latency)))));
+    }
+    // [CHOSEN, not recovered] BF2_DX11_MTPROTECT=1: the immediate context is thread safe (ID3D11Multithread). Found 2026-12-23: with drawContexts the draw thread reads queries (GetData) and
+    // takes read-backs while the submit thread replays on the same context; without protection the driver crashes inside SetShader. On by default (costs a lock per call).
+    {   // default ON since 2026-12-23 (coordinator: a real fault also without contexts); BF2_DX11_MTPROTECT=0 turns it off
+        const char* protect = std::getenv("BF2_DX11_MTPROTECT");
+        ComPtr<ID3D11Multithread> multi;
+        if ((!protect || std::atoi(protect) > 0) && SUCCEEDED(context_.As(&multi))) multi->SetMultithreadProtected(TRUE);
     }
     if (std::getenv("BF2_DX_FASTQUERY")) {   // optional: without D3D11.4 queryPoll answers -1 and the old path runs
         ComPtr<ID3D11Device5> device5;

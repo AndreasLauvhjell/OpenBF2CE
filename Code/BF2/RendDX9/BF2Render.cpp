@@ -1087,7 +1087,10 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
     // render 4: renderer events (level load and unload, device changes) change what the overlapped draw reads.
     // Not for id 5: renderFrame posts it every frame, and no arm below handles it.
     if (id != 5)
+    {
         ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
+        ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
+    }
 
     // `lea ecx, [esi-538h]` - the handler's own `this` is the Renderer's +0x538 subobject.
     Renderer* const renderer = rendererFromEventHandler(self);
@@ -1251,6 +1254,8 @@ inline EngineTexture*& pathTarget(Renderer* renderer, unsigned int retailOffset)
 
 void releaseRendererPathResources(Renderer* renderer)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [CHOSEN, not recovered] drawContexts: the draw and the draw-list builder read these targets (found 2026-12-23: the builder ran between release and create)
+    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
     ::renddx9abi::logf("[TEMP hemi] path resources released on thread %lu (render thread idle: %d)", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()), static_cast<int>(!::dice::hfe::mt::RenderThread::instance().pending()));   // [TEMP] find who nulls the hemi scratch texture
     IDirect3DSurface9*& backBuffer = renderer->m_backBuffer;      // +0x76C
     IDirect3DSurface9*& depth      = renderer->m_depthStencil;    // +0x770
@@ -1287,6 +1292,8 @@ inline int scaledViewportExtent(float extent, float scale)
 // (quarter sizes are signed divisions by four); the other arm uses fixed 512x512, 512x128 and 128x128.
 void createRendererPathResources(Renderer* renderer)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [CHOSEN, not recovered] drawContexts: the draw and the draw-list builder read these targets (found 2026-12-23: the builder ran between release and create)
+    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
     ::renddx9abi::logf("[TEMP hemi] path resources created on thread %lu", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()));   // [TEMP]
     const int oldManaged = dx9rend::textureManagerSwapManaged(0);
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(
