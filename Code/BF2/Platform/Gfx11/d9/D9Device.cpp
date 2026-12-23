@@ -24,6 +24,8 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <psapi.h>
+#include <dbghelp.h>   // [TEMP] BF2_DX_SAMPLE: function names in the sampler report (the pdb next to the dll)
+#pragma comment(lib, "dbghelp.lib")
 
 namespace bf2d9 {
 
@@ -501,6 +503,39 @@ void samplerMain()
             std::sort(top.begin(), top.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
             for (size_t i = 0; i < top.size() && i < 400; ++i)
                 std::fprintf(stderr, "[TEMP dx sample] %llu %s 0x%llx\n", top[i].first, top[i].second.first.c_str(), top[i].second.second);
+            {   // [TEMP] the same samples by function name (self time), per thread, including the waits in system DLLs: "where does the thread's time go" with the share of its own samples
+                static const bool symbols = [] { SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES); return SymInitialize(GetCurrentProcess(), nullptr, TRUE) != FALSE; }();
+                if (symbols) {
+                    std::map<unsigned long, std::map<std::string, unsigned long long>> byFunction;   // thread -> "module!function" -> samples
+                    for (const auto& c : counts) {
+                        const std::string& k = c.first.first;
+                        const size_t colon = k.find(':');
+                        if (colon == std::string::npos || k.compare(colon + 1, std::string::npos, "RendDX9I") == 0) continue;   // the inclusive list has its own report
+                        const unsigned long thread = std::strtoul(k.c_str(), nullptr, 10);
+                        const std::string module = k.substr(colon + 1);
+                        HMODULE base = GetModuleHandleA(module.c_str());
+                        std::string name = module + "+0x" + [&] { char b[24]; std::snprintf(b, sizeof b, "%llx", c.first.second); return std::string(b); }();
+                        if (base) {
+                            alignas(SYMBOL_INFO) char storage[sizeof(SYMBOL_INFO) + 256] = {};
+                            SYMBOL_INFO* sym = reinterpret_cast<SYMBOL_INFO*>(storage);
+                            sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+                            sym->MaxNameLen = 255;
+                            DWORD64 displacement = 0;
+                            if (SymFromAddr(GetCurrentProcess(), reinterpret_cast<DWORD64>(base) + c.first.second + 8, &displacement, sym)) name = module + "!" + sym->Name;
+                        }
+                        byFunction[thread][name] += c.second;
+                    }
+                    for (const auto& t : byFunction) {
+                        std::vector<std::pair<unsigned long long, std::string>> list;
+                        for (const auto& f : t.second) list.push_back({ f.second, f.first });
+                        std::sort(list.begin(), list.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+                        const unsigned long long own = perThread[t.first];
+                        if (own < 2000) continue;   // a thread that hardly ran
+                        for (size_t i = 0; i < list.size() && i < 40; ++i)
+                            std::fprintf(stderr, "[TEMP dx sample fn] thread %lu %5.2f %% (%llu of %llu) %s\n", t.first, 100.0 * list[i].first / own, list[i].first, own, list[i].second.c_str());
+                    }
+                }
+            }
             std::fflush(stderr);
         }
     }
