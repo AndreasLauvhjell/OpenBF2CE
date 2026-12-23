@@ -1326,6 +1326,13 @@ void shaderManagerCommitCurrentEffects()
     }
 }
 
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (DrawRun.cpp): the compiled effect a draw commits when it is the only active one, an Effect between begin and end. Null: none, or another kind is active.
+void* shaderManagerOnlyCurrentEffect()
+{
+    const EffectSlots slots = effectSlots(static_cast<ShaderManager*>(g_shaderManager));
+    return *slots.current98 && !*slots.rawA0 && !*slots.states9C ? effectD3dxHandle(*slots.current98) : 0;
+}
+
 // sub_10022420, the active RA effect, kept at +0xA0 (`rawEffectA0` above): what
 // RaShader::begin installs and RaShader::end clears, and the first of the three effects the
 // pre-draw apply (sub_10026880) commits before every device draw - which is how a Ra shader's

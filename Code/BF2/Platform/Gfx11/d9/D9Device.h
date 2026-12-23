@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: IDirect3D9 and IDirect3DDevice9 of the D3D9 shaped layer.
 #pragma once
 #include "D9Internal.h"
+#include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/RhiPipelineCache.h"
 #include <array>
@@ -276,6 +277,20 @@ class SwapChain;
 // only when they differ from the last one. A packet names its entries by index. The draw thread owns the lists until enqueue() hands them to the job.
 struct RenderSnap { DWORD v[256]; };
 struct SamplerSnap { DWORD v[kStages][14]; };
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (DrawRunApi.h): a draw recorded as a change to the draw before. The records stand in the job arena behind the packet they belong to (DrawPacket::run),
+// their references in the packet (runTextures, runBuffers); plain data, so nothing has to be destroyed.
+struct RunTexture { uint32_t stage, ref; };
+struct RunStream { uint32_t stream, ref, offset, stride; };
+struct RunDraw {
+    const uint8_t* block[2];                  // vertex, pixel: the whole new constant block, null = as before (the sizes are those of the packet)
+    const RunTexture* textures;
+    const RunStream* streams;
+    uint32_t textureCount, streamCount;
+    uint32_t indexBuffer;                     // runBuffers, kNoRef = as before
+    uint32_t indexWide;
+    uint32_t count, first;
+    int32_t base;
+};
 struct DrawPacket {
     VertexShader* vs = nullptr;
     PixelShader* ps = nullptr;
@@ -314,6 +329,12 @@ struct DrawPacket {
     bool indexSet = false, indexWide = false, indexed = false;
     uint32_t indexOffset = 0, count = 0, first = 0;
     int32_t base = 0;
+    // BF2_DX_DRAWRUN: the draws that follow this one as changes
+    const RunDraw* run = nullptr;
+    uint32_t runCount = 0;
+    std::vector<bf2rhi::TextureRef> runTextures;
+    std::vector<bf2rhi::BufferRef> runBuffers;
+    void clearRun() { run = nullptr; runCount = 0; runTextures.clear(); runBuffers.clear(); }
 };
 // [CHOSEN, not recovered] BF2_DX_SMALLPACKET step c: the one reader translateDraw works from. Every packet kind fills it; translateDraw has a single path. It holds references into the packet,
 // so it must not outlive it. Textures, streams and the index buffer are asked for by slot (they live in the job lists, or in the packet when it is not byIndex).
@@ -355,8 +376,13 @@ struct DeferredItem {
     uint32_t index = 0;                       // DrawPacket (Draw) or PassDesc (Pass)
 };
 
-class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9> {
+class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9>, public bf2drawrun::Recorder {
 public:
+    // BF2_DX_DRAWRUN, see DrawRunApi.h
+    bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) override;
+    unsigned char* runMemory(unsigned bytes) override { return arena_->alloc(bytes); }
+    bool runDraw(const bf2drawrun::Draw& draw) override;
+    void runCompare() override;
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
     // [CHOSEN, not recovered] M12c recording context (alternative B): a second Device that shares the owner's GPU backend, resources and D3D9 objects but
     // owns its own state, targets, list, items, packets and elision state. It records one engine list on a worker thread (beginChildFrame ... play ...
@@ -613,6 +639,9 @@ private:
     unsigned long long lastPlanVs_ = 0, lastPlanDecl_ = 0;   // the inputs of lastPlan_: compared as plain data, no key string built for a repeat
     UINT lastPlanStrides_[kStreams] = {};
     void bindVertexStream(uint32_t stream);
+    // The float copy of a vertex buffer whose integer elements the backend cannot read, for the layout of the last prepared draw (converted_). `make` false: only when it exists and is current.
+    // `make` true converts it (stream `i` of the state must be this buffer then).
+    bf2rhi::BufferRef convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
@@ -728,6 +757,10 @@ private:
     void setEmitList(bf2rhi::CommandList* list) { if (scope_) scope_->list = list; else emitList_ = list; }
     void invalidateEmitted();                 // raw commands changed state behind the translation's back
     DrawPacket* pending_ = nullptr;           // the packet prepareDraw has filled and finishDraw has not queued yet (draw thread)
+    // BF2_DX_DRAWRUN: the run that takes records now (the thread that records into this device)
+    struct RunState { bool open = false, check = false; size_t packet = 0; D3DPRIMITIVETYPE type = D3DPT_TRIANGLELIST; RunDraw* draws = nullptr; uint32_t count = 0, most = 0; uint32_t size[2] = {}; } run_;
+    struct RunCheck;                          // =2: what the records say a draw is, compared with the packet of the normal path
+    std::shared_ptr<RunCheck> runCheck_;
     void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host = nullptr);   // host: whose refStamp names the entry (BF2_DX_PACKREF)
     void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset, BufferData* host = nullptr);
     // BF2_DX_PACKREF: the entry of an object in the reference lists of the job being recorded (put there on first use in this job)

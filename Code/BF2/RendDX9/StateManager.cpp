@@ -12,6 +12,7 @@
 #include "../Platform/Gfx11/StateWrites.h"   // BF2_DX_PASSREOPEN
 #include "Ra/RaDirect.h"
 #include "DrawList.h"
+#include "DrawRun.h"            // BF2_DX_DRAWRUN
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // render 4: locked reference counts
 #include "../Core/PerfCache.h"
@@ -1670,6 +1671,18 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
     }
 }
 
+// The statistics of an indexed draw (PE 0x1000D5B0), on its own for the draws of a draw run (DrawRun.cpp), which do not pass rendererDrawIndexedPrimitive.
+void rendererCountIndexedDraw(unsigned int primCount)
+{
+    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
+    if (stats[644])
+    {
+        ++*reinterpret_cast<unsigned int*>(stats + 452);
+        *reinterpret_cast<unsigned int*>(stats + 456) += primCount;
+        *reinterpret_cast<unsigned int*>(stats + 448) += primCount;
+    }
+}
+
 // Submits an indexed draw. Argument order follows this declaration, which differs from
 // the original helper's call convention: keep type and numVertices in their named positions.
 // PE 0x1000D5B0 statistics helper is inlined in this draw wrapper.
@@ -1682,6 +1695,8 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
     if (DrawList* const list = drawListRecording())
     {
         struct Call { unsigned int primCount; unsigned int type; int baseVertex; unsigned int minIndex; unsigned int numVertices; unsigned int startIndex; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); rendererDrawIndexedPrimitive(c.primCount, c.type, c.baseVertex, c.minIndex, c.numVertices, c.startIndex); } };
+        if (drawRunDraw(*list, primCount, type, baseVertex, minIndex, numVertices, startIndex))
+            return;
         const Call call = { primCount, type, baseVertex, minIndex, numVertices, startIndex };
         drawListAdd(*list, call);
         return;
@@ -1689,13 +1704,7 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
     preDrawApply(sm());
     rendererDevice()->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                            minIndex, numVertices, startIndex, primCount);
-    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
-    if (stats[644])
-    {
-        ++*reinterpret_cast<unsigned int*>(stats + 452);
-        *reinterpret_cast<unsigned int*>(stats + 456) += primCount;
-        *reinterpret_cast<unsigned int*>(stats + 448) += primCount;
-    }
+    rendererCountIndexedDraw(primCount);
 }
 
 // sub_100058B0 - the UP (user-pointer) variant, for SwiffRender's line strips.

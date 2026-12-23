@@ -1159,6 +1159,7 @@ void Device::releaseForReset()
         for (bf2rhi::TextureRef& t : packets_[i].texture) t.reset();
         for (DrawPacket::Stream& s : packets_[i].stream) s.buffer.reset();
         packets_[i].indexBuffer.reset();
+        packets_[i].clearRun();
     }
     packetCount_ = 0;
     resetRefs();
@@ -2259,6 +2260,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
             for (bf2rhi::TextureRef& t : packets_[i].texture) t.reset();
             for (DrawPacket::Stream& s : packets_[i].stream) s.buffer.reset();
             packets_[i].indexBuffer.reset();
+            packets_[i].clearRun();
         }
         packetCount_ = 0;
         resetRefs();
@@ -2563,10 +2565,10 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (perf.lastWall)
             log("perf: %u frames, %.1f ms/frame (%.1f fps): draw setup %.2f (shader link %.2f, pipeline %.2f), "
                 "submit %.2f, present %.2f, effect begin/apply/end %.2f (save %.2f, apply %.2f, restore %.2f, commit %.2f x%llu); %llu draws/frame, %llu effect begins/frame, "
-                "%zu pipelines, interval %u; %llu draws/frame inside DrawList lists",
+                "%zu pipelines, interval %u; %llu draws/frame inside DrawList lists, %llu as changes (BF2_DX_DRAWRUN)",
                 perf.frames, (now - perf.lastWall) * ms, 1000.0 / ((now - perf.lastWall) * ms), perf.prepare * ms,
                 perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms, perf.effectSave * ms, perf.effectApply * ms, perf.effectRestore * ms, perf.effectCommit * ms, perf.effectCommits / perf.frames,
-                perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames);
+                perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames, perf.runDraws / perf.frames);
         if (perf.lastWall) {
             size_t sweeps, before, dropped;
             pipelines_.sweepStats(sweeps, before, dropped);
@@ -2624,7 +2626,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (chunkDraws_ || spinUs_) log("[TEMP chunk] per frame: %.1f pieces (first %u draws, then %u draws, time trigger %lld ticks, spin %u us); translate thread waited %.3f ms (%.1f sleeps), submit thread waited %.3f ms (%.1f sleeps)",
                                         double(piecesSent_.exchange(0)) / perf.frames, chunkFirst_, chunkDraws_, chunkTicks_, spinUs_, translateWaitTicks_.exchange(0) * ms, double(translateSleeps_.exchange(0)) / perf.frames,
                                         submitWaitTicks_.exchange(0) * ms, double(submitSleeps_.exchange(0)) / perf.frames);
-        perf.listDraws = perf.listEffectBegins = 0;
+        perf.listDraws = perf.listEffectBegins = perf.runDraws = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
     return presented ? D3D_OK : D3DERR_DEVICELOST;
@@ -3148,6 +3150,7 @@ bool threadManagerIsShared(void* manager) { return manager && (manager == t_shar
 namespace bf2gfx11 {
 
 IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner) { return bf2d9::threadDevice(owner); }
+bf2drawrun::Recorder* drawRunRecorder(IDirect3DDevice9* device) { return device && active() ? static_cast<bf2d9::Device*>(bf2d9::threadDevice(device)) : nullptr; }
 void setDrawLabel(const char* label) { bf2d9::drawLabelSet(label); }
 
 void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, bool ordered)

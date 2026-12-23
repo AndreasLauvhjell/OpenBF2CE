@@ -26,7 +26,7 @@ class DrawList
 public:
     typedef void (*Run)(const void* arguments);
 
-    DrawList() : m_chunk(0), m_calls(0) {}
+    DrawList() : m_chunk(0), m_calls(0), m_open(0) {}
 
     void clear()
     {
@@ -34,6 +34,7 @@ public:
             chunk.used = 0;
         m_chunk = 0;
         m_calls = 0;
+        m_open = 0;
     }
     bool empty() const       { return m_calls == 0; }
     unsigned int calls() const { return m_calls; }
@@ -48,6 +49,7 @@ public:
     /// Room for one call. The memory stays where it is until clear(), so a recorded buffer lock may be filled after later calls.
     void* add(Run run, std::size_t size)
     {
+        m_open = 0;
         const std::size_t whole = (sizeof(Head) + size + 7u) & ~static_cast<std::size_t>(7u);
         while (m_chunk < m_chunks.size() && m_chunks[m_chunk].used + whole > m_chunks[m_chunk].data.size() * sizeof(double))
             ++m_chunk;
@@ -63,6 +65,28 @@ public:
         chunk.used += whole;
         ++m_calls;
         return head + 1;
+    }
+
+    /// Room for `size` bytes (a multiple of 8) behind the last call when that call was opened by addOpen and nothing was added since; else null. `opened` gets what addOpen returned.
+    /// DrawRun.cpp keeps the calls that differ only in a few values in one such call.
+    void* extend(std::size_t size, void*& opened)
+    {
+        if (!m_open || m_chunks[m_chunk].used + size > m_chunks[m_chunk].data.size() * sizeof(double))
+            return 0;
+        Chunk& chunk = m_chunks[m_chunk];
+        void* const room = reinterpret_cast<char*>(chunk.data.data()) + chunk.used;
+        chunk.used += size;
+        m_open->size += size;
+        ++m_calls;
+        opened = m_open + 1;
+        return room;
+    }
+    /// add() for a call that may grow (extend) until the next call is added.
+    void* addOpen(Run run, std::size_t size)
+    {
+        void* const memory = add(run, size);
+        m_open = static_cast<Head*>(memory) - 1;
+        return memory;
     }
 
     void play() const
@@ -97,6 +121,7 @@ private:
     std::vector<Chunk> m_chunks;
     std::size_t        m_chunk;         // filled now
     unsigned int       m_calls;
+    Head*              m_open;          // the last call while it may still grow
 };
 
 /// Number of threads that record now. Nearly always zero: then the wrappers cost one load.

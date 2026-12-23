@@ -1,0 +1,490 @@
+// [CHOSEN, not recovered] Draw runs, see DrawRun.h.
+#ifdef BF2_IMAGE_RENDDX9
+
+#include "DrawRun.h"
+#include "DrawList.h"
+#include "ShaderParameter.h"
+#include "Texture.h"
+#include "../../RendDX9Abi/D3dx9Sdk.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+
+#if defined(BF2_GFX_DX11)
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+#include "RendDX9Base.h"
+#include "../Platform/Gfx11/DrawRunApi.h"
+#include "../Platform/Gfx11/FastParams.h"
+#include "../Platform/Gfx11/Switch.h"
+#endif
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+
+void vertexBufferBindStream(void* wrapper, unsigned int stream);   // BufferManager.cpp
+void indexBufferBind(void* wrapper);
+IDirect3DVertexBuffer9* vertexBufferD3D(void* wrapper);
+unsigned int vertexBufferStride(void* wrapper);
+IDirect3DIndexBuffer9* indexBufferD3D(void* wrapper);
+void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int baseVertex, unsigned int minIndex, unsigned int numVertices, unsigned int startIndex);   // StateManager.cpp
+void rendererCountIndexedDraw(unsigned int primCount);
+void* shaderManagerOnlyCurrentEffect();                            // ShaderManager.cpp
+void parameterEffectAndHandle(const void* parameter, void*& effect, const void*& handle);   // FXParameter.cpp
+extern void* g_rendererBase;
+
+#if !defined(BF2_GFX_DX11)
+
+int drawRunMode() { return 0; }
+bool drawRunFloats(DrawList&, void*, const void*, std::size_t, unsigned int, unsigned int) { return false; }
+bool drawRunFloat(DrawList&, void*, float) { return false; }
+bool drawRunTexture(DrawList&, void*, const void*, unsigned int) { return false; }
+bool drawRunStream(DrawList&, void*, unsigned int) { return false; }
+bool drawRunIndices(DrawList&, void*) { return false; }
+bool drawRunDraw(DrawList&, unsigned int, unsigned int, int, unsigned int, unsigned int, unsigned int) { return false; }
+
+#else
+
+int drawRunMode()
+{
+    static const int mode = []
+    {
+        const char* const text = std::getenv("BF2_DX_DRAWRUN");
+        return text && ::bf2gfx11::active() ? std::atoi(text) : 0;
+    }();
+    return mode;
+}
+
+namespace {
+
+// One recorded call; its data follow.
+struct Op
+{
+    enum Kind { Floats, Float, Texture, Stream, Indices, Draw };
+    unsigned short kind;
+    unsigned short size;        // with the data, in units of 8 bytes
+    unsigned int   floats;      // Floats, Float: values the effect takes
+    unsigned int   argument;    // Floats, Texture: the count argument of setValue; Stream: the stream
+    unsigned int   unused;
+    void*          object;      // the parameter or the buffer wrapper
+};
+struct DrawArguments { unsigned int primCount, type; int baseVertex; unsigned int minIndex, numVertices, startIndex; };
+struct Head { unsigned int draws, bytes; };     // of the ops that follow
+
+const std::size_t kOpBytes = (sizeof(Op) + 7u) & ~static_cast<std::size_t>(7u);
+const void* opData(const Op& op) { return reinterpret_cast<const char*>(&op) + kOpBytes; }
+
+// [TEMP] BF2_DX_DRAWRUNLOG=1: every ten seconds how many draws of recorded lists went out as changes and why the others did not. RETIRE-WHEN: the switch is on by default.
+enum Why { WhyShort, WhyNoEffect, WhyPass, WhyPacket, WhyParameter, WhyLayer, WhyCount };
+const char* const kWhy[WhyCount] = { "too few draws", "other effect kind", "pass", "packet", "parameter", "layer refused a draw" };
+struct Statistics { std::atomic<unsigned long long> sequences{ 0 }, draws{ 0 }, changes{ 0 }, why[WhyCount]; };
+Statistics& statistics() { static Statistics s; return s; }
+bool statisticsOn()
+{
+    static const bool on = []
+    {
+        const char* const text = std::getenv("BF2_DX_DRAWRUNLOG");
+        if (!text || !std::atoi(text))
+            return false;
+        std::thread([]
+        {
+            for (;;)
+            {
+                std::this_thread::sleep_for(std::chrono::seconds(10));
+                Statistics& s = statistics();
+                std::fprintf(stderr, "[DRAWRUN] sequences %llu, draws %llu, as changes %llu; ended or not started:", s.sequences.exchange(0), s.draws.exchange(0), s.changes.exchange(0));
+                for (int i = 0; i < WhyCount; ++i)
+                    std::fprintf(stderr, "%s %s %llu", i ? "," : "", kWhy[i], s.why[i].exchange(0));
+                std::fprintf(stderr, "\n");
+            }
+        }).detach();
+        return true;
+    }();
+    return on;
+}
+void note(Why why) { if (statisticsOn()) statistics().why[why].fetch_add(1, std::memory_order_relaxed); }
+
+// The recorded call the way it always was.
+void playNormal(const Op& op)
+{
+    switch (op.kind)
+    {
+    case Op::Floats:  static_cast<ParameterOwner*>(op.object)->setValue(opData(op), op.argument); break;
+    case Op::Float:   { float value; std::memcpy(&value, opData(op), sizeof(value)); static_cast<ParameterOwner*>(op.object)->setFloat(value); break; }
+    case Op::Texture: { const void* texture; std::memcpy(&texture, opData(op), sizeof(texture)); static_cast<ParameterOwner*>(op.object)->setValue(texture, op.argument); break; }
+    case Op::Stream:  vertexBufferBindStream(op.object, op.argument); break;
+    case Op::Indices: indexBufferBind(op.object); break;
+    case Op::Draw:
+    {
+        const DrawArguments& d = *static_cast<const DrawArguments*>(opData(op));
+        rendererDrawIndexedPrimitive(d.primCount, d.type, d.baseVertex, d.minIndex, d.numVertices, d.startIndex);
+        break;
+    }
+    }
+}
+
+// Where a parameter goes in one pass, asked once per thread and pass plan.
+struct KnownParameter
+{
+    const void* parameter = 0;
+    unsigned long long pass = 0;
+    bool usable = false;
+    bf2fastparams::RunParameter where;
+};
+
+class Player
+{
+public:
+    explicit Player(const Head& head) : m_head(head) {}
+
+    void run()
+    {
+        const char* at = reinterpret_cast<const char*>(&m_head) + sizeof(Head);
+        const char* const end = at + m_head.bytes;
+        unsigned int left = m_head.draws;
+        const bool enough = left >= 3;
+        if (statisticsOn())
+        {
+            statistics().sequences.fetch_add(1, std::memory_order_relaxed);
+            statistics().draws.fetch_add(left, std::memory_order_relaxed);
+            if (!enough)
+                note(WhyShort);
+        }
+        bool open = false;
+        bool refused = !enough;         // this effect or pass takes no runs: not asked again for this sequence
+        for (; at != end; at += static_cast<const Op*>(static_cast<const void*>(at))->size * 8u)
+        {
+            const Op& op = *static_cast<const Op*>(static_cast<const void*>(at));
+            if (op.kind != Op::Draw)
+            {
+                if (!open)
+                    playNormal(op);
+                else if (!change(op))
+                {
+                    note(WhyParameter);
+                    close();
+                    open = false;
+                    playNormal(op);
+                }
+                continue;
+            }
+            --left;
+            if (open && left && draw(*static_cast<const DrawArguments*>(opData(op))))
+            {
+                if (drawRunMode() == 2)
+                {
+                    flushValues();
+                    playNormal(op);
+                    m_recorder->runCompare();
+                }
+                continue;
+            }
+            if (open)
+            {
+                if (left)
+                    note(WhyLayer);
+                close();
+                open = false;
+            }
+            playNormal(op);
+            open = !refused && left >= 2 && begin(left, refused);
+        }
+    }
+
+private:
+    // After a normal draw: can the next ones be changes to it?
+    bool begin(unsigned int left, bool& refused)
+    {
+        ID3DXEffect* const effect = static_cast<ID3DXEffect*>(shaderManagerOnlyCurrentEffect());
+        void* api = 0;
+        if (!effect || FAILED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) || !api)
+        {
+            refused = true;
+            note(WhyNoEffect);
+            return false;
+        }
+        effect->Release();              // the same object: the pass that is open keeps it alive
+        m_effect = effect;
+        m_api = static_cast<bf2fastparams::Api*>(api);
+        if (!m_api->runLayout(m_layout))
+        {
+            refused = true;
+            note(WhyPass);
+            return false;
+        }
+        m_recorder = ::bf2gfx11::drawRunRecorder(static_cast<RendDX9Base*>(g_rendererBase)->device);
+        unsigned int size[2] = { 0, 0 };
+        if (!m_recorder || !m_recorder->runOpen(left, drawRunMode() == 2, m_layout.shader, m_block, size) || size[0] != m_layout.bytes[0] || size[1] != m_layout.bytes[1])
+        {
+            refused = true;
+            note(WhyPacket);
+            return false;
+        }
+        m_values = 0;
+        m_next = bf2drawrun::Draw();
+        m_own[0] = m_own[1] = 0;
+        std::memset(m_texture, 0, sizeof(m_texture));
+        return true;
+    }
+
+    const KnownParameter& known(void* parameter)
+    {
+        static thread_local KnownParameter table[128];
+        KnownParameter& k = table[((reinterpret_cast<std::uintptr_t>(parameter) >> 4) ^ (m_layout.pass * 37u)) & 127u];
+        if (k.parameter != parameter || k.pass != m_layout.pass)
+        {
+            void* effect = 0;
+            const void* handle = 0;
+            parameterEffectAndHandle(parameter, effect, handle);
+            k.parameter = parameter;
+            k.pass = m_layout.pass;
+            k.usable = effect == m_effect && handle && m_api->runParameter(handle, k.where);
+        }
+        return k;
+    }
+
+    // Puts a parameter, stream or index buffer into the next record. False: it has to go the normal way.
+    bool change(const Op& op)
+    {
+        switch (op.kind)
+        {
+        case Op::Floats:
+        case Op::Float:
+        {
+            const KnownParameter& k = known(op.object);
+            if (!k.usable || k.where.texture || !remember(op))
+                return false;
+            const unsigned char* const values = static_cast<const unsigned char*>(opData(op));
+            for (unsigned int i = 0; i < k.where.places; ++i)
+            {
+                const bf2fastparams::RunParameter::Place& p = k.where.place[i];
+                if (p.from >= op.floats)
+                    continue;
+                const unsigned int floats = op.floats - p.from < p.floats ? op.floats - p.from : p.floats;
+                if (!std::memcmp(m_block[p.pixel] + p.byteOffset, values + p.from * 4u, floats * 4u))
+                    continue;
+                if (!m_own[p.pixel])    // the block of the draw before stays as it is
+                {
+                    m_own[p.pixel] = m_recorder->runMemory(m_layout.bytes[p.pixel]);
+                    std::memcpy(m_own[p.pixel], m_block[p.pixel], m_layout.bytes[p.pixel]);
+                    m_block[p.pixel] = m_own[p.pixel];
+                }
+                std::memcpy(m_own[p.pixel] + p.byteOffset, values + p.from * 4u, floats * 4u);
+            }
+            return true;
+        }
+        case Op::Texture:
+        {
+            const KnownParameter& k = known(op.object);
+            const void* wrapper;
+            std::memcpy(&wrapper, opData(op), sizeof(wrapper));
+            IDirect3DBaseTexture9* const texture = wrapper ? static_cast<const EngineTexture*>(wrapper)->baseTexture : 0;
+            // No texture: the effect leaves the stage alone, or clears it (BF2_DX_OLDNULLTEX): the normal path knows.
+            if (!k.usable || !k.where.texture || !texture || !remember(op))
+                return false;
+            for (unsigned int i = 0; i < k.where.stages; ++i)
+            {
+                const unsigned int stage = k.where.stage[i];
+                if (m_texture[stage] == texture)
+                    continue;
+                m_texture[stage] = texture;
+                unsigned int slot = 0;
+                while (slot < m_next.textures && m_next.texture[slot].stage != stage)
+                    ++slot;
+                if (slot == bf2drawrun::kMaxTextures)
+                    return false;
+                m_next.texture[slot].stage = stage;
+                m_next.texture[slot].texture = texture;
+                if (slot == m_next.textures)
+                    ++m_next.textures;
+            }
+            return true;
+        }
+        case Op::Stream:
+        {
+            if (!remember(op))
+                return false;
+            unsigned int slot = 0;
+            while (slot < m_next.streams && m_next.stream[slot].stream != op.argument)
+                ++slot;
+            if (slot == bf2drawrun::kMaxStreams)
+                return false;
+            m_next.stream[slot].stream = op.argument;
+            m_next.stream[slot].buffer = vertexBufferD3D(op.object);
+            m_next.stream[slot].offset = 0;
+            m_next.stream[slot].stride = vertexBufferStride(op.object);
+            if (slot == m_next.streams)
+                ++m_next.streams;
+            return true;
+        }
+        case Op::Indices:
+            if (!remember(op))
+                return false;
+            m_next.indices = indexBufferD3D(op.object);
+            return m_next.indices != 0;
+        }
+        return false;
+    }
+
+    bool draw(const DrawArguments& d)
+    {
+        m_next.block[0] = m_own[0];
+        m_next.block[1] = m_own[1];
+        m_next.type = d.type;
+        m_next.primitives = d.primCount;
+        m_next.start = d.startIndex;
+        m_next.base = d.baseVertex;
+        if (!m_recorder->runDraw(m_next))
+            return false;
+        m_next.textures = m_next.streams = 0;
+        m_next.indices = 0;
+        m_own[0] = m_own[1] = 0;
+        if (drawRunMode() != 2)
+        {
+            rendererCountIndexedDraw(d.primCount);
+            if (statisticsOn())
+                statistics().changes.fetch_add(1, std::memory_order_relaxed);
+        }
+        return true;
+    }
+
+    // The last call for each parameter, stream and the index buffer: the effect and the StateManager have not seen them yet.
+    bool remember(const Op& op)
+    {
+        for (unsigned int i = 0; i < m_values; ++i)
+        {
+            const Op& known = *m_value[i];
+            if (known.kind == Op::Stream ? op.kind == Op::Stream && known.argument == op.argument
+                : known.kind == Op::Indices ? op.kind == Op::Indices
+                : op.kind != Op::Stream && op.kind != Op::Indices && known.object == op.object)
+            {
+                m_value[i] = &op;
+                return true;
+            }
+        }
+        if (m_values == kMostValues)
+            return false;
+        m_value[m_values++] = &op;
+        return true;
+    }
+    void flushValues()
+    {
+        for (unsigned int i = 0; i < m_values; ++i)
+            playNormal(*m_value[i]);
+        m_values = 0;
+    }
+    void close() { flushValues(); }
+
+    static const unsigned int kMostValues = 32;
+    const Head&                m_head;
+    ID3DXEffect*               m_effect = 0;
+    bf2fastparams::Api*        m_api = 0;
+    bf2fastparams::RunLayout   m_layout;
+    bf2drawrun::Recorder*      m_recorder = 0;
+    const unsigned char*       m_block[2] = { 0, 0 };    // the constants as the next draw has them
+    unsigned char*             m_own[2] = { 0, 0 };      // the same when this draw changed them
+    IDirect3DBaseTexture9*     m_texture[16] = {};       // the last texture a record put on a stage
+    bf2drawrun::Draw           m_next;
+    const Op*                  m_value[kMostValues];
+    unsigned int               m_values = 0;
+};
+
+void play(const void* arguments) { Player(*static_cast<const Head*>(arguments)).run(); }
+
+// Room for an op at the end of the list: behind the last one when nothing else was recorded since, else in a new call.
+Op* record(DrawList& list, Op::Kind kind, void* object, std::size_t dataBytes)
+{
+    const std::size_t size = kOpBytes + ((dataBytes + 7u) & ~static_cast<std::size_t>(7u));
+    void* opened = 0;
+    void* room = list.extend(size, opened);
+    if (!room)
+    {
+        opened = list.addOpen(&play, sizeof(Head) + size);
+        Head* const head = static_cast<Head*>(opened);
+        head->draws = 0;
+        head->bytes = 0;
+        room = head + 1;
+    }
+    Head* const head = static_cast<Head*>(opened);
+    head->bytes += static_cast<unsigned int>(size);
+    if (kind == Op::Draw)
+        ++head->draws;
+    Op* const op = static_cast<Op*>(room);
+    op->kind = static_cast<unsigned short>(kind);
+    op->size = static_cast<unsigned short>(size / 8u);
+    op->floats = op->argument = op->unused = 0;
+    op->object = object;
+    return op;
+}
+void* recordData(Op* op) { return reinterpret_cast<char*>(op) + kOpBytes; }
+
+} // anonymous namespace
+
+bool drawRunFloats(DrawList& list, void* parameter, const void* data, std::size_t bytes, unsigned int floats, unsigned int count)
+{
+    if (!drawRunMode())
+        return false;
+    Op* const op = record(list, Op::Floats, parameter, bytes);
+    op->floats = floats;
+    op->argument = count;
+    std::memcpy(recordData(op), data, bytes);
+    return true;
+}
+
+bool drawRunFloat(DrawList& list, void* parameter, float value)
+{
+    if (!drawRunMode())
+        return false;
+    Op* const op = record(list, Op::Float, parameter, sizeof(value));
+    op->floats = 1;
+    std::memcpy(recordData(op), &value, sizeof(value));
+    return true;
+}
+
+bool drawRunTexture(DrawList& list, void* parameter, const void* texture, unsigned int count)
+{
+    if (!drawRunMode())
+        return false;
+    Op* const op = record(list, Op::Texture, parameter, sizeof(texture));
+    op->argument = count;
+    std::memcpy(recordData(op), &texture, sizeof(texture));
+    return true;
+}
+
+bool drawRunStream(DrawList& list, void* vertexBuffer, unsigned int stream)
+{
+    if (!drawRunMode())
+        return false;
+    record(list, Op::Stream, vertexBuffer, 0)->argument = stream;
+    return true;
+}
+
+bool drawRunIndices(DrawList& list, void* indexBuffer)
+{
+    if (!drawRunMode())
+        return false;
+    record(list, Op::Indices, indexBuffer, 0);
+    return true;
+}
+
+bool drawRunDraw(DrawList& list, unsigned int primCount, unsigned int type, int baseVertex, unsigned int minIndex, unsigned int numVertices, unsigned int startIndex)
+{
+    if (!drawRunMode())
+        return false;
+    const DrawArguments d = { primCount, type, baseVertex, minIndex, numVertices, startIndex };
+    std::memcpy(recordData(record(list, Op::Draw, 0, sizeof(d))), &d, sizeof(d));
+    return true;
+}
+
+#endif // BF2_GFX_DX11
+
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif // BF2_IMAGE_RENDDX9

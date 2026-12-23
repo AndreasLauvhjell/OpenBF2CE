@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DrawList.h"
+#include "DrawRun.h"            // BF2_DX_DRAWRUN
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -560,6 +561,8 @@ void vertexBufferBindStream(void* wrapper, unsigned int stream)
     if (DrawList* const list = drawListRecording())
     {
         struct Call { void* wrapper; unsigned int stream; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); vertexBufferBindStream(c.wrapper, c.stream); } };
+        if (drawRunStream(*list, wrapper, stream))
+            return;
         const Call call = { wrapper, stream };
         drawListAdd(*list, call);
         return;
@@ -785,6 +788,8 @@ void indexBufferBind(void* wrapper)
     if (DrawList* const list = drawListRecording())
     {
         struct Call { void* wrapper; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); indexBufferBind(c.wrapper); } };
+        if (drawRunIndices(*list, wrapper))
+            return;
         const Call call = { wrapper };
         drawListAdd(*list, call);
         return;

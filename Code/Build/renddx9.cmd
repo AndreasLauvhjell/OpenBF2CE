@@ -203,6 +203,7 @@ set SOURCES=^
  "%BF2%\RendDX9\ShaderManager.cpp" ^
  "%BF2%\RendDX9\StateManager.cpp" ^
  "%BF2%\RendDX9\DrawListContexts.cpp" ^
+ "%BF2%\RendDX9\DrawRun.cpp" ^
  "%BF2%\RendDX9\RendDX9Draw.cpp" ^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^
  "%BF2%\RendDX9\RenderQueues.cpp" ^

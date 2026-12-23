@@ -56,6 +56,8 @@
         std::vector<std::uint32_t> commitOps;   // BF2_DX_COMMITOPS: the indices in `ops` that a CommitChanges runs (Dynamic and Sampler); the rest only run in BeginPass
         std::vector<PlanSampler> samplers;
         std::vector<PlanShader> shaders;
+        std::uint64_t serial = 0;               // BF2_DX_DRAWRUN: names this plan, never used twice
+        int runs = 0;                           // BF2_DX_DRAWRUN: 0 not looked at, 1 a draw of this pass can be recorded as a change to the draw before, 2 not
     };
     std::vector<std::vector<PassPlan>>& planStore() {   // [technique][pass] of the instance in use (owner or this context)
         Live& l = live();
@@ -267,6 +269,92 @@
         }
         return plan.state == 1 ? &plan : nullptr;
     }
+
+#if defined(BF2_FX_FACADE_D3D11)
+    // [CHOSEN, not recovered] BF2_DX_DRAWRUN. A pass takes draw runs when a commit of it only copies parameter words into the constant blocks and sets textures: every shader has the direct
+    // constant copy, no state is computed per commit, and no texture stage is written by two samplers with different textures (the last one would win, which a single change does not know).
+    static bool planTakesRuns(const PassPlan& plan) {
+        if (plan.shaders.empty()) return false;
+        for (const PlanOp& op : plan.ops) if (op.kind == PlanOp::Dynamic) return false;
+        bool seen[2] = { false, false };
+        for (const PlanShader& ps : plan.shaders) {
+            const int kind = ps.vertex ? 0 : 1;
+            if (!ps.direct || seen[kind]) return false;
+            seen[kind] = true;
+        }
+        for (std::size_t i = 0; i < plan.samplers.size(); ++i)
+            for (std::size_t k = i + 1; k < plan.samplers.size(); ++k) {
+                const PlanSampler& a = plan.samplers[i];
+                const PlanSampler& b = plan.samplers[k];
+                if (a.index != b.index || !a.hasTexture || !b.hasTexture) continue;
+                if (a.hasHandle != b.hasHandle || a.texture.parameter != b.texture.parameter || a.texture.element != b.texture.element) return false;
+            }
+        return true;
+    }
+    bool runLayout(bf2fastparams::RunLayout& out) override {
+        if (!planEnabled() || recording || capture || broken || live().current < 0 || live().active < 0) return false;
+        if (live().applied != live().generation) return false;   // a value was set after the last commit: the draw before does not have it
+        PassPlan* const plan = planFor();
+        if (!plan) return false;
+        if (!plan->serial) {
+            static std::atomic<std::uint64_t> serials{ 0 };
+            plan->serial = serials.fetch_add(1) + 1;
+            plan->runs = planTakesRuns(*plan) ? 1 : 2;
+        }
+        if (plan->runs != 1) return false;
+        out.pass = plan->serial;
+        out.bytes[0] = out.bytes[1] = 0;
+        out.shader[0] = out.shader[1] = nullptr;
+        for (const PlanShader& ps : plan->shaders) {
+            out.bytes[ps.vertex ? 0 : 1] = static_cast<unsigned>(ps.base.size());
+            out.shader[ps.vertex ? 0 : 1] = ps.deviceObject;
+        }
+        return true;
+    }
+    bool runParameter(const void* d3dxHandle, bf2fastparams::RunParameter& out) override {
+        out = bf2fastparams::RunParameter();
+        const HandleInfo* const i = info(reinterpret_cast<D3DXHANDLE>(const_cast<void*>(d3dxHandle)));
+        if (!i || i->kind != HandleInfo::Parameter || i->b != UINT32_MAX || i->c != UINT32_MAX || i->d != UINT32_MAX) return false;
+        if (pool && std::find(sharedParameters.begin(), sharedParameters.end(), i->a) != sharedParameters.end()) return false;   // a pool value has other readers
+        PassPlan* const plan = planFor();
+        if (!plan || plan->runs != 1) return false;
+        const auto& type = live().runtime.description().parameters[i->a].value.type;
+        if (textureType(type)) {
+            out.texture = true;
+            if (type.elements) return false;
+            for (const PlanSampler& s : plan->samplers) {
+                if (!s.hasTexture || !s.hasHandle || s.texture.parameter != i->a) continue;
+                if (s.index >= 16) return false;   // a vertex texture
+                bool known = false;
+                for (unsigned k = 0; k < out.stages; ++k) known = known || out.stage[k] == s.index;
+                if (known) continue;
+                if (out.stages == bf2fastparams::RunParameter::kMaxStages) return false;
+                out.stage[out.stages++] = s.index;
+            }
+            return true;
+        }
+        if (!live().runtime.floatParameterFits(i->a) || !type.columns || type.columns > 4) return false;
+        for (const PlanShader& ps : plan->shaders)
+            for (const DirectRun& r : ps.runs) {
+                if (r.parameter != i->a) continue;
+                if (r.srcType != bf2fx::Float || r.dstKind != bf2fx::Float) return false;
+                for (std::uint32_t k = 0; k < r.words; ++k) {
+                    // A parameter keeps one row of four words per row of the value (Runtime::setFloatsDirect); the value itself is packed.
+                    const std::uint32_t word = r.source + k, column = word % 4;
+                    if (column >= type.columns) continue;   // padding of the row: no setter writes it
+                    const unsigned from = word / 4 * type.columns + column, byte = r.byteOffset + k * 4, pixel = ps.vertex ? 0u : 1u;
+                    if (out.places) {
+                        bf2fastparams::RunParameter::Place& last = out.place[out.places - 1];
+                        if (last.pixel == pixel && last.from + last.floats == from && last.byteOffset + last.floats * 4 == byte) { ++last.floats; continue; }
+                    }
+                    if (out.places == bf2fastparams::RunParameter::kMaxPlaces) return false;
+                    bf2fastparams::RunParameter::Place& p = out.place[out.places++];
+                    p.pixel = pixel; p.byteOffset = byte; p.from = from; p.floats = 1;
+                }
+            }
+        return true;
+    }
+#endif
 
     void planSamplerRun(const PlanSampler& p, bool commit) {
         static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;

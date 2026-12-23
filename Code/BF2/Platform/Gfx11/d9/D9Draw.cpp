@@ -1374,6 +1374,8 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     k.byIndex = packRefMode() != 0 && !owner_;
     k.indexSet = false;
     k.indexed = false;
+    k.clearRun();
+    if (!run_.check) run_.open = false;   // BF2_DX_DRAWRUN: another draw ends the run
     k.count = k.first = 0;
     k.base = 0;
     k.vs = vs;
@@ -1570,6 +1572,187 @@ void Device::finishDraw()
     packet->ps->hold();
     held_.push_back(static_cast<Held*>(packet->vs));
     held_.push_back(static_cast<Held*>(packet->ps));
+}
+
+// ------------------------------------------------------------------------------------------------ draw runs
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN, see DrawRunApi.h. The caller guarantees that between runOpen and the last runDraw nothing else happens on this thread than what the records say
+// (parameter values, streams, index buffer), so the packet of the first draw plus the records is exactly what the normal path would have captured. =2 proves it draw by draw (runCompare).
+struct Device::RunCheck {
+    const uint8_t* block[2]; uint32_t size[2];
+    const void* texture[kStages];
+    struct Stream { const void* buffer; uint32_t offset, stride; bool set; } stream[kStreams];
+    const void* index; bool wide;
+    uint32_t count, first; int32_t base;
+    const void* vs; const void* ps;
+    DWORD render[256], sampler[kStages][14];
+    D3DVIEWPORT9 viewport; RECT scissor;
+};
+
+bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2])
+{
+    static const uint32_t kMost = [] { const char* e = std::getenv("BF2_DX_DRAWRUNMAX"); return static_cast<uint32_t>(std::max(1, e ? std::atoi(e) : 64)); }();   // draws per packet: a longer run would hold back the piece for the translate thread (BF2_DX_CHUNK)
+    run_.open = false;
+    run_.check = false;
+    if (!deferred_ || !frameMem_ || !arena_ || pending_ || !draws || !packetCount_ || items_.empty()) return false;
+    const DeferredItem& last = items_.back();
+    if (last.kind != DeferredItem::Draw || last.index != packetCount_ - 1 || last.offset != list_.data().size()) return false;
+    DrawPacket& k = packets_[packetCount_ - 1];
+    if (!k.indexed || !k.indexSet || k.runCount || k.type == D3DPT_TRIANGLEFAN) return false;
+    if (shader[0] != static_cast<IUnknown*>(static_cast<IDirect3DVertexShader9*>(k.vs)) || shader[1] != static_cast<IUnknown*>(static_cast<IDirect3DPixelShader9*>(k.ps))) return false;   // not the shaders of the open pass
+    // The records name whole blocks in the arena. A packet that carries its constants as a copy (the owner thread while contexts record, frameMemDevice) gets them put there now.
+    auto intoArena = [this](const std::vector<uint8_t>& bytes, const uint8_t*& ptr, uint32_t& bytesOut) {
+        uint8_t* const to = arena_->alloc(bytes.size());
+        std::memcpy(to, bytes.data(), bytes.size());
+        ptr = to; bytesOut = static_cast<uint32_t>(bytes.size());
+    };
+    if (k.vs->constantSize && !k.vertexBlock) {
+        if (k.vertexData.empty() || !effectBlock(k.vs, k.vs->effectConstants, k.vs->constants)) return false;   // device registers, not the block of an effect
+        intoArena(k.vertexData, k.vertexBlock, k.vertexBlockSize);
+    }
+    if (k.pixelEffectBlock && !k.pixelBlock) {
+        if (k.pixelEffect.empty()) return false;
+        intoArena(k.pixelEffect, k.pixelBlock, k.pixelBlockSize);
+    }
+    for (uint32_t i = 0; i < kStreams; ++i)
+        if (state.streams[i] && !converted_[i].empty() && (state.streams[i]->data.usage & D3DUSAGE_DYNAMIC)) return false;   // converted for each draw (bindRangedStream)
+    run_.packet = packetCount_ - 1;
+    run_.type = k.type;
+    run_.most = std::min<uint32_t>(draws, kMost);
+    run_.count = 0;
+    run_.size[0] = k.vertexBlock ? k.vertexBlockSize : 0;
+    run_.size[1] = k.pixelBlock ? k.pixelBlockSize : 0;
+    run_.draws = reinterpret_cast<RunDraw*>(arena_->alloc(run_.most * sizeof(RunDraw)));
+    run_.check = check;
+    run_.open = true;
+    block[0] = k.vertexBlock; size[0] = run_.size[0];
+    block[1] = k.pixelBlock; size[1] = run_.size[1];
+    if (!check) { k.run = run_.draws; return true; }
+    if (!runCheck_) runCheck_ = std::make_shared<RunCheck>();
+    RunCheck& c = *runCheck_;
+    c.block[0] = k.vertexBlock; c.block[1] = k.pixelBlock; c.size[0] = run_.size[0]; c.size[1] = run_.size[1];
+    for (uint32_t s = 0; s < kStages; ++s) c.texture[s] = packetTexture(k, s, texRefs_).get();
+    for (uint32_t s = 0; s < kStreams; ++s) c.stream[s] = { packetStream(k, s, bufRefs_).get(), k.stream[s].offset, k.stream[s].stride, k.stream[s].set };
+    c.index = packetIndexBuffer(k, bufRefs_).get(); c.wide = k.indexWide;
+    c.vs = k.vs; c.ps = k.ps;
+    std::memcpy(c.render, packetRender(k, renderSnaps_), sizeof c.render);
+    for (uint32_t s = 0; s < kStages; ++s) std::memcpy(c.sampler[s], packetSampler(k, samplerSnaps_, s), sizeof c.sampler[s]);
+    c.viewport = k.viewport; c.scissor = k.scissor;
+    return true;
+}
+
+bool Device::runDraw(const bf2drawrun::Draw& draw)
+{
+    if (!run_.open || (!run_.check && run_.count == run_.most) || draw.type != static_cast<unsigned>(run_.type) || !draw.primitives) return false;
+    D9_DEVICE_LOCK();   // the textures and buffers are read as captureDraw reads them
+    const uint64_t generation = owner_ ? contextOpenGeneration() : 0;
+    DrawPacket* const k = run_.check ? nullptr : &packets_[run_.packet];
+    RunCheck* const c = run_.check ? runCheck_.get() : nullptr;
+    RunDraw r = {};
+    r.indexBuffer = DrawPacket::kNoRef;
+    r.block[0] = draw.block[0];
+    r.block[1] = draw.block[1];
+    // Streams first: only they can still refuse.
+    bf2rhi::BufferRef buffers[bf2drawrun::kMaxStreams];
+    RunStream streams[bf2drawrun::kMaxStreams];
+    for (uint32_t i = 0; i < draw.streams; ++i) {
+        const auto& from = draw.stream[i];
+        if (from.stream >= kStreams || !from.buffer || from.stride != state.streamStride[from.stream]) return false;   // the element layout of the packet depends on the strides
+        BufferData& data = static_cast<VertexBuffer*>(from.buffer)->data;
+        streams[i] = { from.stream, 0, from.offset, from.stride };
+        if (converted_[from.stream].empty() || !from.stride || data.memory.size() < from.stride) buffers[i] = data.buffer;
+        else {
+            if (data.usage & D3DUSAGE_DYNAMIC) return false;
+            buffers[i] = convertedCopy(from.stream, data, from.stride, false);
+            if (!buffers[i]) return false;   // the normal path converts it now, the next frame finds it
+            streams[i].stride = convertedStride_[from.stream];
+            streams[i].offset = from.offset / from.stride * streams[i].stride;
+        }
+        if (owner_) data.ctxStamp.v.store(generation, std::memory_order_release);   // as SetStreamSource
+    }
+    IndexBuffer* const indices = static_cast<IndexBuffer*>(draw.indices);
+    if (indices && !indices->data.buffer) return false;
+    if (c) {   // =2: what the packet of the normal path must hold
+        for (int s = 0; s < 2; ++s) if (draw.block[s]) c->block[s] = draw.block[s];
+        for (uint32_t i = 0; i < draw.textures; ++i) {
+            BaseTexture* const t = fromInterface(draw.texture[i].texture);
+            c->texture[draw.texture[i].stage] = t ? t->image->texture.get() : nullptr;
+        }
+        for (uint32_t i = 0; i < draw.streams; ++i) c->stream[streams[i].stream] = { buffers[i].get(), streams[i].offset, streams[i].stride, true };
+        if (indices) { c->index = indices->data.buffer.get(); c->wide = indices->format == D3DFMT_INDEX32; }
+        c->count = vertexCount(run_.type, draw.primitives); c->first = draw.start; c->base = draw.base;
+        return true;
+    }
+    if (draw.streams) {
+        RunStream* const to = reinterpret_cast<RunStream*>(arena_->alloc(draw.streams * sizeof(RunStream)));
+        for (uint32_t i = 0; i < draw.streams; ++i) {
+            to[i] = streams[i];
+            to[i].ref = static_cast<uint32_t>(k->runBuffers.size());
+            k->runBuffers.push_back(std::move(buffers[i]));
+        }
+        r.streams = to;
+        r.streamCount = draw.streams;
+    }
+    if (draw.textures) {
+        RunTexture* const to = reinterpret_cast<RunTexture*>(arena_->alloc(draw.textures * sizeof(RunTexture)));
+        for (uint32_t i = 0; i < draw.textures; ++i) {
+            BaseTexture* const t = fromInterface(draw.texture[i].texture);
+            to[i] = { draw.texture[i].stage, DrawPacket::kNoRef };
+            if (!t || !t->image) continue;
+            if (owner_) t->image->ctxStamp.v.store(generation, std::memory_order_release);   // as SetTexture
+            if (!t->image->texture) continue;
+            to[i].ref = static_cast<uint32_t>(k->runTextures.size());
+            k->runTextures.push_back(t->image->texture);
+        }
+        r.textures = to;
+        r.textureCount = draw.textures;
+    }
+    if (indices) {
+        if (owner_) indices->data.ctxStamp.v.store(generation, std::memory_order_release);   // as SetIndices
+        r.indexBuffer = static_cast<uint32_t>(k->runBuffers.size());
+        r.indexWide = indices->format == D3DFMT_INDEX32;
+        k->runBuffers.push_back(indices->data.buffer);
+    }
+    r.count = vertexCount(run_.type, draw.primitives);
+    r.first = draw.start;
+    r.base = draw.base;
+    run_.draws[run_.count++] = r;
+    k->runCount = run_.count;
+    ++chunkCount_;   // the piece for the translate thread is due after as many draws as before
+    PerfStats& perf = perfStats();
+    ++perf.draws;
+    ++perf.runDraws;
+    if (::dice::hfe::dx9rend::drawListPlayDepth() > 0) ++perf.listDraws;
+    return true;
+}
+
+void Device::runCompare()
+{
+    static bf2selfcheck::Counter& chk = bf2selfcheck::get("DRAWRUN");
+    if (!run_.open || !run_.check || !runCheck_) return;
+    const char* what = nullptr;
+    if (!packetCount_ || packetCount_ > packets_.size()) what = "no packet";
+    else {
+        const RunCheck& c = *runCheck_;
+        const DrawPacket& k = packets_[packetCount_ - 1];
+        if (k.vs != c.vs || k.ps != c.ps) what = "shader";
+        else if ((k.vertexBlock ? k.vertexBlockSize : 0) != c.size[0] || (c.size[0] && std::memcmp(k.vertexBlock, c.block[0], c.size[0]))) what = "vertex constants";
+        else if ((k.pixelBlock ? k.pixelBlockSize : 0) != c.size[1] || (c.size[1] && std::memcmp(k.pixelBlock, c.block[1], c.size[1]))) what = "pixel constants";
+        else if (k.count != c.count || k.first != c.first || k.base != c.base || !k.indexed) what = "index range";
+        else if (packetIndexBuffer(k, bufRefs_).get() != c.index || k.indexWide != c.wide) what = "index buffer";
+        else if (std::memcmp(packetRender(k, renderSnaps_), c.render, sizeof c.render)) what = "render states";
+        else if (std::memcmp(&k.viewport, &c.viewport, sizeof c.viewport) || std::memcmp(&k.scissor, &c.scissor, sizeof c.scissor)) what = "viewport or scissor";
+        for (uint32_t s = 0; s < kStages && !what; ++s) {
+            if (packetTexture(k, s, texRefs_).get() != c.texture[s]) what = "texture";
+            else if (std::memcmp(packetSampler(k, samplerSnaps_, s), c.sampler[s], sizeof c.sampler[s])) what = "sampler states";
+        }
+        for (uint32_t s = 0; s < kStreams && !what; ++s)
+            if (k.stream[s].set != c.stream[s].set || (c.stream[s].set && (packetStream(k, s, bufRefs_).get() != c.stream[s].buffer || k.stream[s].offset != c.stream[s].offset || k.stream[s].stride != c.stream[s].stride))) what = "vertex stream";
+    }
+    chk.note(what != nullptr);
+    if (what) {
+        static std::atomic<unsigned> shown{ 0 };
+        if (shown.fetch_add(1) < 16) std::fprintf(stderr, "[DRAWRUN check] %s: the record and the normal path differ\n", what);
+    }
 }
 
 void Device::invalidateEmitted()
@@ -1782,6 +1965,21 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     if (instance) out.drawIndexedInstanced(v.count, instance->instances, v.first, v.base);
     else if (v.indexed) out.drawIndexed(v.count, v.first, v.base);
     else out.draw(v.count, v.first);
+    // [CHOSEN, not recovered] BF2_DX_DRAWRUN: the draws that were recorded as changes to this one. Pipeline, states, samplers, targets, viewport and everything a record does not name stay as they are.
+    for (uint32_t d = 0; d < packet.runCount; ++d) {
+        const RunDraw& r = packet.run[d];
+        if (r.block[0] && vs->constantSize) emitConstants(bf2rhi::Stage::Vertex, 0, r.block[0], v.vertexBlockSize);
+        if (r.block[1] && linked->constantSize && !linked->usesDeviceRegisters) emitConstants(bf2rhi::Stage::Pixel, 0, r.block[1], v.pixelBlockSize);
+        for (uint32_t t = 0; t < r.textureCount; ++t) {
+            static const bf2rhi::TextureRef none;
+            const bf2rhi::TextureRef& texture = r.textures[t].ref < packet.runTextures.size() ? packet.runTextures[r.textures[t].ref] : none;
+            for (const auto& s : linked->slots)
+                if (s.first == r.textures[t].stage) emitTexture(bf2rhi::Stage::Pixel, s.second, readable(texture ? texture : black_));
+        }
+        for (uint32_t t = 0; t < r.streamCount; ++t) out.setVertexBuffer(r.streams[t].stream, packet.runBuffers[r.streams[t].ref], r.streams[t].offset, r.streams[t].stride);
+        if (r.indexBuffer != DrawPacket::kNoRef) out.setIndexBuffer(packet.runBuffers[r.indexBuffer], r.indexWide != 0, 0);
+        out.drawIndexed(r.count, r.first, r.base);
+    }
     return true;
 }
 
@@ -1841,6 +2039,7 @@ bool sameBytes(const Span& a, const Span& b) { return a.size == b.size && (!a.si
 
 size_t Device::instanceRun(Job& job, size_t first, size_t itemCount, bf2rhi::CommandList& out)
 {
+    if (job.packets[job.items[first].index].runCount) return 1;   // BF2_DX_DRAWRUN: its draws follow it, translateDraw writes them
     static std::once_flag started;
     std::call_once(started, [] { std::thread(instReport).detach(); });
     InstStats& st = instStats();
@@ -1870,7 +2069,7 @@ size_t Device::instanceRun(Job& job, size_t first, size_t itemCount, bf2rhi::Com
     std::vector<size_t> members(1, first);
     auto sameDraw = [&](const DrawPacket& B) -> bool {
         if (B.vs != A.vs || B.ps != A.ps || B.type != A.type || B.post.alphaFunc != A.post.alphaFunc || B.post.fog != A.post.fog || B.missing != A.missing || B.x8Mask != A.x8Mask) return false;
-        if (B.elementsFrom != A.elementsFrom || !B.indexed || !B.indexSet) return false;
+        if (B.elementsFrom != A.elementsFrom || !B.indexed || !B.indexSet || B.runCount) return false;
         if (B.indexWide != A.indexWide || B.indexOffset != A.indexOffset || B.count != A.count || B.first != A.first || B.base != A.base) return false;
         if (std::memcmp(packetRender(B, job.renderSnaps), rsA, sizeof rsA)) return false;
         if (std::memcmp(&B.viewport, &A.viewport, sizeof A.viewport) || std::memcmp(&B.scissor, &A.scissor, sizeof A.scissor)) return false;
@@ -2098,6 +2297,7 @@ void Device::expand(Job& job, bool standalone)
         for (bf2rhi::TextureRef& t : k.texture) t.reset();   // a stale reference would keep a resized swap chain alive
         for (DrawPacket::Stream& s : k.stream) s.buffer.reset();
         k.indexBuffer.reset();
+        k.clearRun();
     }
     job.texRefs.clear();   // BF2_DX_PACKREF: one reference per distinct object, let go here
     job.bufRefs.clear();
@@ -2226,6 +2426,12 @@ void Device::bindVertexStream(uint32_t i)
         bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride, &data);
         return;
     }
+    const uint32_t target = convertedStride_[i];
+    bindStreamBuffer(i, convertedCopy(i, data, stride, true), state.streamOffset[i] / stride * target, target);
+}
+
+bf2rhi::BufferRef Device::convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make)
+{
     // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
     static thread_local std::string key;
     key.assign(reinterpret_cast<const char*>(&stride), sizeof stride);
@@ -2237,13 +2443,13 @@ void Device::bindVertexStream(uint32_t i)
     // `retired`: one mutex for the lookup, the conversion and the hand-over. It is a leaf lock (the code under it only creates a buffer in the backend), so it may be taken under any device lock.
     // The converted data is the buffer's initial data, not an update in this thread's list: the contents then do not depend on which list reaches the GPU first.
     static std::mutex convertLock;
-    const uint32_t target = convertedStride_[i];
     bf2rhi::BufferRef convertedBuffer;
     {
     std::lock_guard<std::mutex> convertGuard(convertLock);
     BufferData::Converted& slot = data.converted[key];
     static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
     if (!slot.buffer || slot.generation != data.generation || noConvCache) {
+        if (!make) return convertedBuffer;
         {   // [TEMP dx conv] RETIRE-WHEN RW-undergrowth-dx11
             static unsigned n = 0, total = 0;
             ++total;
@@ -2264,7 +2470,7 @@ void Device::bindVertexStream(uint32_t i)
     }
     convertedBuffer = slot.buffer;
     }
-    bindStreamBuffer(i, convertedBuffer, state.streamOffset[i] / stride * target, target);
+    return convertedBuffer;
 }
 
 static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up);   // [TEMP] BF2_DX_DRAWSTATS

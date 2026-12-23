@@ -513,6 +513,12 @@ int fastParamsMode()
     static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("RADIRECT"); return v; }();
     return mode;
 }
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (RendDX9/DrawRun.cpp): the facade answers where parameters go in the open pass (runLayout, runParameter).
+bool drawRunsOn()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_DRAWRUN"); return e && std::atoi(e) != 0; }();
+    return on;
+}
 #endif
 
 template<class I> class EffectBase : public I, public PoolTextureClient
@@ -863,7 +869,7 @@ public:
         // [CHOSEN, not recovered] No image holds an effect IID (E3): only IUnknown is answered,
         // every other interface gets the COM refusal.
 #if defined(BF2_FX_FACADE_D3D11)
-        if (fastParamsMode() && !std::memcmp(&id, bf2fastparams::kIid, sizeof(GUID))) { *out = static_cast<bf2fastparams::Api*>(this); AddRef(); return S_OK; }
+        if ((fastParamsMode() || drawRunsOn()) && !std::memcmp(&id, bf2fastparams::kIid, sizeof(GUID))) { *out = static_cast<bf2fastparams::Api*>(this); AddRef(); return S_OK; }
 #endif
         if (!sameGuid(id, kIidUnknown)) return refuse("ID3DXBaseEffect::QueryInterface", "interface other than IUnknown", E_NOINTERFACE);
         *out = static_cast<I*>(this); AddRef(); return S_OK;
@@ -1068,6 +1074,8 @@ public:
         touch();
         return true;
     }
+    bool runLayout(bf2fastparams::RunLayout&) override { return false; }   // Effect (EffectPlan.inc) answers; an effect compiler has no passes
+    bool runParameter(const void*, bf2fastparams::RunParameter&) override { return false; }
 #endif
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
