@@ -251,6 +251,7 @@ struct Frame {
     uint32_t viewUsed = 0;
     std::vector<std::shared_ptr<Object>> retained;
     std::vector<ComPtr<ID3D12DescriptorHeap>> retiredHeaps;
+    std::vector<uint32_t> gpuSlots; // [TEMP] BF2_DX_GPUTIME: first timestamp slot of each list of the frame
 };
 
 struct Allocation { ID3D12Resource* resource = nullptr; uint32_t offset = 0; uint8_t* cpu = nullptr; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; };
@@ -376,6 +377,15 @@ private:
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
     ComPtr<ID3D12Resource> occlusionData_, timestampData_;
+    // [TEMP] BF2_DX_GPUTIME=1: a timestamp at the start and at the end of each command list, read back when the frame is reclaimed. RETIRE-WHEN the GPU-versus-CPU question is answered.
+    ComPtr<ID3D12QueryHeap> gpuTimeHeap_;
+    ComPtr<ID3D12Resource> gpuTimeData_;
+    bool gpuTime_ = false;
+    uint32_t gpuTimeNext_ = 0;
+    uint64_t gpuPrevEnd_ = 0, gpuFrequency_ = 0;
+    double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
+    uint64_t gpuLists_ = 0, gpuReports_ = 0;
+    static constexpr uint32_t GpuTimeSlots = 512;
     uint32_t occlusionNext_ = 0, timestampNext_ = 0;
     std::vector<std::shared_ptr<Object>> running_;    // occlusion queries between begin and end
     std::vector<std::shared_ptr<Object>> unexecuted_; // ended queries waiting for the next execute
@@ -592,6 +602,14 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         error = lastError();
         return false;
     }
+    if (std::getenv("BF2_DX_GPUTIME")) {
+        D3D12_QUERY_HEAP_DESC g = { D3D12_QUERY_HEAP_TYPE_TIMESTAMP, GpuTimeSlots, 0 };
+        D3D12_RESOURCE_DESC gb = b;
+        gb.Width = GpuTimeSlots * 8;
+        gpuTime_ = check(device_->CreateQueryHeap(&g, IID_PPV_ARGS(&gpuTimeHeap_)), "CreateQueryHeap gpu time")
+            && (gpuTimeData_ = committed(D3D12_HEAP_TYPE_READBACK, gb, D3D12_RESOURCE_STATE_COPY_DEST, "gpu time readback")) != nullptr
+            && SUCCEEDED(queue_->GetTimestampFrequency(&gpuFrequency_));
+    }
     return true;
 }
 
@@ -741,6 +759,7 @@ void D3D12Device::open()
     open_ = true;
     draws_ = 0;
     heapsChanged_ = true;
+    if (gpuTime_) list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_);
     for (const auto& q : running_) beginSegment(static_cast<D3D12Query&>(*q));
 }
 
@@ -750,6 +769,12 @@ void D3D12Device::execute()
     for (const auto& q : running_) endSegment(static_cast<D3D12Query&>(*q));
     open_ = false;
     bufferStates_.clear();
+    if (gpuTime_) {
+        list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_ + 1);
+        list_->ResolveQueryData(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_, 2, gpuTimeData_.Get(), gpuTimeNext_ * 8ull);
+        frames_[frameNumber_ % FramesInFlight].gpuSlots.push_back(gpuTimeNext_);
+        gpuTimeNext_ = (gpuTimeNext_ + 2) % GpuTimeSlots;
+    }
     if (!check(list_->Close(), "command list Close")) return;
     ID3D12CommandList* lists[] = { list_.Get() };
     queue_->ExecuteCommandLists(1, lists);
@@ -792,6 +817,31 @@ void D3D12Device::reclaim(Frame& f)
     f.viewUsed = 0;
     f.retained.clear();
     f.retiredHeaps.clear();
+    if (gpuTime_ && !f.gpuSlots.empty()) {
+        const uint64_t* t = nullptr;
+        D3D12_RANGE all = { 0, GpuTimeSlots * 8ull };
+        if (SUCCEEDED(gpuTimeData_->Map(0, &all, reinterpret_cast<void**>(const_cast<uint64_t**>(&t))))) {
+            for (uint32_t slot : f.gpuSlots) {
+                const uint64_t a = t[slot], e = t[slot + 1];
+                if (e < a) continue;
+                const double ms = 1000.0 * double(e - a) / double(gpuFrequency_);
+                gpuBusy_ += ms;
+                gpuLongest_ = std::max(gpuLongest_, ms);
+                if (gpuPrevEnd_ && a > gpuPrevEnd_) gpuGap_ += 1000.0 * double(a - gpuPrevEnd_) / double(gpuFrequency_);
+                gpuPrevEnd_ = e;
+                ++gpuLists_;
+            }
+            D3D12_RANGE none = { 0, 0 };
+            gpuTimeData_->Unmap(0, &none);
+            if (++gpuReports_ % 120 == 0) {
+                std::fprintf(stderr, "[TEMP gputime] per frame over 120: %.3f ms GPU busy in command lists, longest list %.3f ms, idle between lists %.3f ms, %.1f lists\n",
+                             gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0);
+                std::fflush(stderr);
+                gpuBusy_ = gpuLongest_ = gpuGap_ = 0; gpuLists_ = 0;
+            }
+        }
+        f.gpuSlots.clear();
+    }
     const size_t frameIndex = static_cast<size_t>(&f - frames_);
     for (Recorder& r : recorders_)
         if (r.allocator[frameIndex]) check(r.allocator[frameIndex]->Reset(), "recorder allocator Reset");
@@ -1409,6 +1459,9 @@ struct PreSink final : CommandSink {
 };
 
 // Records the commands of one bf2rhi list. State is applied just before a draw.
+// [TEMP] BF2_DX_SKIPDRAWS=1 (FPS test only, no picture): the replay does all its work but the draw calls themselves. RETIRE-WHEN the GPU-versus-CPU question is answered.
+static bool skipDraws() { static const bool on = std::getenv("BF2_DX_SKIPDRAWS") != nullptr; return on; }
+
 struct Replayer final : CommandSink {
     D3D12Device& device;
     ID3D12GraphicsCommandList* c;
@@ -1829,11 +1882,11 @@ struct Replayer final : CommandSink {
 
     void draw(uint32_t vertices, uint32_t firstVertex) override
     {
-        if (prepare()) c->DrawInstanced(vertices, 1, firstVertex, 0);
+        if (prepare() && !skipDraws()) c->DrawInstanced(vertices, 1, firstVertex, 0);
     }
     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex) override
     {
-        if (indices && prepare()) c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0);
+        if (indices && prepare() && !skipDraws()) c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0);
     }
 
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override

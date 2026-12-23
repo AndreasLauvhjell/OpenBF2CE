@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <unordered_set>
 #include <mutex>
 #include <vector>
 #include <cstdio>
@@ -1790,7 +1791,13 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
 // draw has the same mesh and material as the draw before it of the same kind (vertex/index buffer, shader pair, textures, index range, declaration). Such a run could be one instanced draw
 // (the per-instance matrices are shader constants, so they are not part of the key). Printed with the perf line, per frame. Costs a hash per draw: never in an FPS row.
 namespace {
-struct DrawStat { unsigned long long draws = 0, runs = 0, prims = 0, maxRun = 0, run = 0, last = 0; };
+struct DrawStat {
+    unsigned long long draws = 0, runs = 0, prims = 0, maxRun = 0, run = 0, last = 0;
+    // What a sort by the new key would give (per frame, summed): groups = distinct (mesh, shader pair, declaration, textures, range); groupsNoTex = the same without the textures; meshes = distinct (buffers, range).
+    unsigned long long groups = 0, groupsNoTex = 0, meshes = 0;
+    unsigned long long dynamicDraws = 0;   // draws that read a vertex or index buffer made with D3DUSAGE_DYNAMIC (an upload heap on DX12: read over the bus at every draw)
+    std::unordered_set<unsigned long long> frameGroups, frameNoTex, frameMeshes;
+};
 thread_local const char* t_drawLabel = nullptr;
 std::mutex g_drawStatLock;
 std::map<std::string, DrawStat>& drawStatMap() { static std::map<std::string, DrawStat> m; return m; }
@@ -1799,6 +1806,17 @@ bool drawStatsOn() { static const bool on = std::getenv("BF2_DX_DRAWSTATS") != n
 void drawLabelSet(const char* label) { t_drawLabel = label; }
 static void drawStatsNote(const State& s, INT base, UINT startIndex, UINT primitives)
 {
+    unsigned long long hm = 1469598103934665603ull;   // the mesh: buffers and index range
+    {
+        auto mixm = [&hm](const void* p) { hm ^= static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); hm *= 1099511628211ull; };
+        mixm(s.indices); mixm(s.streams[0]);
+        hm ^= (static_cast<unsigned long long>(startIndex) << 20) ^ primitives ^ (static_cast<unsigned long long>(static_cast<uint32_t>(base)) << 40); hm *= 1099511628211ull;
+    }
+    unsigned long long hn = hm;   // + shader pair and declaration, no textures
+    {
+        auto mixn = [&hn](const void* p) { hn ^= static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); hn *= 1099511628211ull; };
+        mixn(s.vertexShader); mixn(s.pixelShader); mixn(s.declaration);
+    }
     unsigned long long h = 1469598103934665603ull;
     auto mix = [&h](const void* p) { h ^= static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); h *= 1099511628211ull; };
     mix(s.indices); mix(s.streams[0]); mix(s.vertexShader); mix(s.pixelShader); mix(s.declaration);
@@ -1807,19 +1825,37 @@ static void drawStatsNote(const State& s, INT base, UINT startIndex, UINT primit
     std::lock_guard<std::mutex> lock(g_drawStatLock);
     DrawStat& d = drawStatMap()[t_drawLabel ? t_drawLabel : "(none)"];
     ++d.draws; d.prims += primitives;
+    {
+        const bool dynVertex = s.streams[0] && s.streams[0]->data.buffer && s.streams[0]->data.buffer->dynamic;
+        const bool dynIndex = s.indices && s.indices->data.buffer && s.indices->data.buffer->dynamic;
+        if (dynVertex || dynIndex) ++d.dynamicDraws;
+    }
+    d.frameGroups.insert(h); d.frameNoTex.insert(hn); d.frameMeshes.insert(hm);
     if (d.draws == 1 || h != d.last) { ++d.runs; d.run = 1; } else { ++d.run; }
     if (d.run > d.maxRun) d.maxRun = d.run;
     d.last = h;
+}
+// Present: closes the frame's distinct-key sets.
+void drawStatsFrame()
+{
+    std::lock_guard<std::mutex> lock(g_drawStatLock);
+    for (auto& e : drawStatMap()) {
+        DrawStat& d = e.second;
+        d.groups += d.frameGroups.size(); d.groupsNoTex += d.frameNoTex.size(); d.meshes += d.frameMeshes.size();
+        d.frameGroups.clear(); d.frameNoTex.clear(); d.frameMeshes.clear();
+    }
 }
 void drawStatsReport(uint32_t frames)
 {
     std::lock_guard<std::mutex> lock(g_drawStatLock);
     std::vector<std::pair<std::string, DrawStat>> all(drawStatMap().begin(), drawStatMap().end());
     std::sort(all.begin(), all.end(), [](const std::pair<std::string, DrawStat>& a, const std::pair<std::string, DrawStat>& b) { return a.second.draws > b.second.draws; });
-    unsigned long long total = 0, runs = 0;
-    for (const auto& e : all) { total += e.second.draws; runs += e.second.runs; }
+    unsigned long long total = 0, runs = 0, groups = 0, groupsNoTex = 0, meshes = 0, dynamicDraws = 0;
+    for (const auto& e : all) { dynamicDraws += e.second.dynamicDraws; total += e.second.draws; runs += e.second.runs; groups += e.second.groups; groupsNoTex += e.second.groupsNoTex; meshes += e.second.meshes; }
     const double f = frames ? static_cast<double>(frames) : 1.0;
     log("[TEMP dx drawstats] per frame: %.0f indexed draws, %.0f of them start a new mesh+material run (%.0f could join a run before them)", total / f, runs / f, (total - runs) / f);
+    log("[TEMP dx drawstats] if sorted by key (per label, per frame): %.0f groups with textures, %.0f without textures, %.0f distinct meshes; joinable = %.0f / %.0f / %.0f of %.0f draws", groups / f, groupsNoTex / f, meshes / f, (total - groups) / f, (total - groupsNoTex) / f, (total - meshes) / f, total / f);
+    log("[TEMP dx drawstats] draws that read a DYNAMIC (upload heap on DX12) vertex or index buffer: %.0f of %.0f per frame", dynamicDraws / f, total / f);
     for (size_t i = 0; i < all.size() && i < 14; ++i) {
         const DrawStat& d = all[i].second;
         log("[TEMP dx drawstats]   %-34s %7.1f draws  %7.1f runs  %6.1f prims/draw  longest run %llu", all[i].first.c_str(), d.draws / f, d.runs / f, d.draws ? static_cast<double>(d.prims) / d.draws : 0.0, d.maxRun);

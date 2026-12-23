@@ -285,11 +285,9 @@ bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, boo
     const char* const end = p + text->GetBufferSize();
     while (p < end && *p) {
         const char* line = p;
-        while (p < end && *p && *p != '
-') ++p;
+        while (p < end && *p && *p != '\n') ++p;
         const char* lineEnd = p;
-        if (p < end && *p == '
-') ++p;
+        if (p < end && *p == '\n') ++p;
         while (line < lineEnd && (*line == ' ' || *line == '	')) ++line;
         if (lineEnd - line >= 4 && std::strncmp(line, "dcl_", 4) == 0) continue;   // dcl_constantbuffer cb0[12]: the size, not a read
         for (const char* q = line; q + 4 <= lineEnd; ++q) {

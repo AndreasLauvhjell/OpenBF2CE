@@ -1833,6 +1833,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     PerfStats& perf = perfStats();
     const unsigned long long now = perfNow();
     perf.present += now - started;
+    if (drawStatsOn()) drawStatsFrame();   // [TEMP] BF2_DX_DRAWSTATS
     if (++perf.frames >= PerfStats::PerfFrames) {
         if (drawStatsOn()) drawStatsReport(perf.frames);   // [TEMP] BF2_DX_DRAWSTATS
         if (lockStatsOn()) lockStatsReport(perf.frames);   // [TEMP] BF2_DX_LOCKSTATS

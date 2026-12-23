@@ -100,6 +100,7 @@ void* threadEffectManager(void* installed);   // the effect state manager of thi
 bool drawStatsOn();
 void drawLabelSet(const char* label);
 void drawStatsReport(uint32_t frames);
+void drawStatsFrame();
 void setContextLock(DeviceLock* lock);
 // M12c effect check-out: a thread bound to a recording context takes an effect's use lock at its first parameter access or Begin and keeps it until End (or the
 // end of the context's frame), so two contexts never write one effect's values at the same time. Waits at most 50 ms (then goes on and logs), so two

@@ -508,6 +508,9 @@ bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, boo
 }
 
 // Turns the commands of one list into immediate context calls.
+// [TEMP] BF2_DX_SKIPDRAWS=1 (FPS test only, no picture): the replay does all its work but the draw calls themselves. RETIRE-WHEN the GPU-versus-CPU question is answered.
+static bool skipDraws() { static const bool on = std::getenv("BF2_DX_SKIPDRAWS") != nullptr; return on; }
+
 struct Replayer final : CommandSink {
     D3D11Device& device;
     ID3D11DeviceContext* c;
@@ -708,10 +711,10 @@ struct Replayer final : CommandSink {
         if (stage == Stage::Vertex) c->VSSetSamplers(slot, 1, &state);
         else c->PSSetSamplers(slot, 1, &state);
     }
-    void draw(uint32_t vertices, uint32_t firstVertex) override { c->Draw(vertices, firstVertex); }
+    void draw(uint32_t vertices, uint32_t firstVertex) override { if (!skipDraws()) c->Draw(vertices, firstVertex); }
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex) override
     {
-        c->DrawIndexed(indices, firstIndex, baseVertex);
+        if (!skipDraws()) c->DrawIndexed(indices, firstIndex, baseVertex);
     }
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
     {

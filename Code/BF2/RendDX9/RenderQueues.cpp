@@ -1820,7 +1820,10 @@ inline int entryDistanceBand(float distance)
     int bits;
     std::memcpy(&bits, &distance, sizeof(bits));
     const int octave = (bits >> 23) - 127;       // negative distances and NaN only change the group, not the set
-    return octave < 3 ? 3 : octave;
+    const int octaveClamped = octave < 3 ? 3 : octave;
+    // [CHOSEN, not recovered] BF2_DX_BANDSHIFT=N (test switch, default 0 = the shipped octave bands): 2^N octaves per band, so more equal objects stand together; near objects still come before far ones.
+    static const int shift = [] { const char* v = std::getenv("BF2_DX_BANDSHIFT"); const int n = v ? std::atoi(v) : 0; return n < 0 ? 0 : (n > 8 ? 8 : n); }();
+    return octaveClamped >> shift;
 }
 
 struct RenderEntryGrouped
