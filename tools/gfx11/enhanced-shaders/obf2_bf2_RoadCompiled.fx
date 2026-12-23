@@ -13,6 +13,9 @@ int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the ren
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#include "shaders/OpenBF2_CloseDetail.hlsli"
+scalar		OBF2RoadSize0 : OBF2ROADSIZE0;      // sizes of the two textures (Geom/PimpedHeightMaps.cpp)
+scalar		OBF2RoadSize1 : OBF2ROADSIZE1;
 #if OBF2_REALISM
 #define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
@@ -148,6 +151,13 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 //	return 0;
 //	return vec4(indata.Tex0AndZFade.z, 0, 0, 1);
 	
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float3 obf2RoadGrain = float3(0.0, 0.0, 0.0);      // switch closeDetail
+	indata.Tex1 *= 0.1;
+	indata.Tex0 += OBF2_CloseRoad(indata.Tex0, OBF2RoadSize0, fTexBlendFactor, obf2RoadGrain);
+	indata.Tex1 += OBF2_CloseRoad(indata.Tex1, OBF2RoadSize1, 1.0 - fTexBlendFactor, obf2RoadGrain);
+	indata.Tex1 *= 10.0;
+#endif
 	vec4 t0 = tex2D(sampler0, indata.Tex0);
 	vec4 t1 = tex2D(sampler1, indata.Tex1*0.1);
 	vec4 accumlights = tex2Dproj(sampler2, indata.PosTex);
@@ -169,6 +179,9 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 #endif
 	vec4 final;
 	final.rgb = lerp(t1, t0, fTexBlendFactor);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	final.rgb *= OBF2_CloseRoadTone(obf2RoadGrain, accumlights.w);
+#endif
 	final.a = t0.a * indata.ZFade;
 	
 #if OBF2_TIER >= 2015 && OBF2_SM5

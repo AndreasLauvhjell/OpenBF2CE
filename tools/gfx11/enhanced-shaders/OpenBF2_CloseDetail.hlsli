@@ -1,4 +1,4 @@
-// OpenBF2: fine structure on walls, ground, vehicles and weapons close to the eye (switch openbf2.gfx.pimped.closeDetail, both versions of 2026). Own code: value noise in six sizes.
+// OpenBF2: fine structure on walls, ground, roads, vehicles and weapons close to the eye (switch openbf2.gfx.pimped.closeDetail, both versions of 2026). Own code: value noise in six sizes.
 // Include inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // The textures of the game have 512 texels for some metres. On a 4K screen one texel of a wall beside you covers ten to forty pixels, and the wall is a blur. The colours between the texels are not
@@ -9,7 +9,7 @@
 // The grains lie still on the surface. A size that is smaller than two pixels is not drawn. The mean of the grains is 0, so the brightness stays.
 //
 //   OBF2CloseDetail : per view. x = strength 0..1, 0 = off
-//   sizes           : size of the texture, a quarter of the width + 4096 * a quarter of the height (OBF2SurfaceRow.w, OBF2GroundHeightParams.w, pimpedSizeCode in Geom/PimpedHeightMaps.cpp).
+//   sizes           : size of the texture, a quarter of the width + 4096 * a quarter of the height (OBF2SurfaceRow.w, OBF2GroundHeightParams.w, OBF2RoadSize0/1, pimpedSizeCode in Geom/PimpedHeightMaps.cpp).
 //                     0 = not known, the surface stays as it is
 #ifndef OBF2_CLOSEDETAIL_HLSLI
 #define OBF2_CLOSEDETAIL_HLSLI
@@ -74,6 +74,21 @@ float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount
 
 // Factor for the colour of the surface. amount = 0 smooth .. 1 rough
 float OBF2_CloseTone(float amount) { return 1.0 + obf2Grain.x * OBF2_CLOSE_TONE * amount; }
+
+// For roads: how far the coordinates of one picture move. The grains of all pictures of the pixel are in `grain` then, each with the weight of its picture.
+float2 OBF2_CloseRoad(float2 uv, float sizes, float weight, inout float3 grain)
+{
+	float2 move = OBF2_CloseMove(uv, ddx(uv), ddy(uv), sizes, 1.0);
+	grain += obf2Grain * weight;
+	obf2Grain = float3(0.0, 0.0, 0.0);
+	return move;
+}
+
+// ... and the factor for the colour. sun = share of the sun 0..1. The side the light comes from is a fixed one: on grains this small nobody can tell.
+float OBF2_CloseRoadTone(float3 grain, float sun)
+{
+	return (1.0 + grain.x * OBF2_CLOSE_TONE) * (1.0 - clamp(dot(grain.yz, float2(0.77, -0.64)) * OBF2_CLOSE_GROUND, -0.3, 0.3) * (0.3 + 0.7 * saturate(sun)));
+}
 
 // How rough the material is for the eye, from its roughness (0 = not known) and its gloss (1 = no gloss picture)
 float OBF2_CloseAmount(float roughness, float gloss, float unknown)

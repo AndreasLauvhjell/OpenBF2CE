@@ -9,6 +9,8 @@ int OBF2_Active_bf2_RaShaderRoadDetailNoBlend = OBF2_TIER;   // proof marker, re
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#include "shaders/OpenBF2_CloseDetail.hlsli"
+vec4	OBF2SurfaceRow;     // w = size of the texture
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #define OBF2_SKYSHINE 1
@@ -158,6 +160,10 @@ string InstanceParameters[] = {
 float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
 //	return float4(1,1,0,1);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float3 obf2RoadGrain = float3(0.0, 0.0, 0.0);      // switch closeDetail
+	VsOut.Tex0.xy += OBF2_CloseRoad(VsOut.Tex0.xy, OBF2SurfaceRow.w, 1.0, obf2RoadGrain);
+#endif
 	float4 color = tex2D(DiffuseMapSampler, VsOut.Tex0.xy) * tex2D(DetailMapSampler, VsOut.Tex1);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// Local contrast as on the roads of the map (obf2_bf2_RoadCompiled.fx): the band between 2 and 16 pixels grows, the average stays. Alpha is not touched.
@@ -182,6 +188,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	light.rgb += 2.0 * OBF2_ManyLights(VsOut.OBF2Clip);   // as obf2_bf2_RoadCompiled.fx
 #endif
 	
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	color.rgb *= OBF2_CloseRoadTone(obf2RoadGrain, accumlights.w);
+#endif
 	color.rgb *= light.xyz;
 	color.a = VsOut.ZFade;
 	

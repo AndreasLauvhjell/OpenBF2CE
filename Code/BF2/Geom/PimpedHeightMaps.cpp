@@ -199,6 +199,48 @@ void GroundLayerParameter::setValue(const void* data, unsigned int count)
     m_params->setValue(entry.params, 0);
 }
 
+class SizedLayerParameter final : public dx9rend::ParameterOwner
+{
+public:
+    // Takes over the reference of the caller to `layer`.
+    SizedLayerParameter(dx9rend::ShaderParameter* layer, dx9rend::Effect* effect, const char* semantic)
+        : m_layer(layer)
+        , m_size(static_cast<dx9rend::ShaderParameter*>(dx9rend::effectGetShaderParameter(effect, std::string(semantic))))
+    {
+    }
+    int          getRef() const { return m_refCount.load(); }
+    int          addRef() { return ++m_refCount; }
+    int          release() { const int left = --m_refCount; if (left == 0) delete this; return left; }
+    void*        getD3DXParam() const { return m_layer->getD3DXParam(); }
+    void         setD3DXParam(void* handle) { m_layer->setD3DXParam(handle); }
+    bool         isParameterUsed() const { return m_layer->isParameterUsed(); }
+    void         setValue(const void* data, unsigned int count) { m_layer->setValue(data, count); m_size->setFloat(pimpedSizeCode(data)); }
+    void         setBool(unsigned char value) { m_layer->setBool(value); }
+    void         setInt(int value) { m_layer->setInt(value); }
+    void         setFloat(float value) { m_layer->setFloat(value); }
+    void         setMatrixPointerArray(const void* const* matrices, unsigned int count) { m_layer->setMatrixPointerArray(matrices, count); }
+    unsigned int getTypeCode() const { return m_layer->getTypeCode(); }
+
+private:
+    ~SizedLayerParameter() { m_layer->release(); m_size->release(); }
+    std::atomic<int>          m_refCount{1};
+    dx9rend::ShaderParameter* m_layer;
+    dx9rend::ShaderParameter* m_size;
+};
+
+// The counted handle of the engine round one of the two classes above. With Direct3D 9, or without memory, it gives `handle` back.
+template<class Front, class... Names>
+void* wrapLayer(void* handle, void* effect, Names... names)
+{
+    if (!handle || !effect || !::bf2gfx11::active()) return handle;
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(dx9rend::ShaderParameter));        // its release() gives the memory back with engineFree
+    if (!storage) return handle;
+    Front* const front = new Front(static_cast<dx9rend::ShaderParameter*>(handle), static_cast<dx9rend::Effect*>(effect), names...);
+    dx9rend::ShaderParameter* const wrapped = new (storage) dx9rend::ShaderParameter(front);  // counts its own reference
+    front->release();
+    return wrapped;
+}
+
 } // namespace
 
 void pimpedBindHeightMap(RaMaterialParameters& material)
@@ -218,16 +260,9 @@ void pimpedBindHeightMap(RaMaterialParameters& material)
     material.heightParams.value[2] = 1.0f;
 }
 
-void* pimpedGroundLayerHandle(void* handle, void* effect)
-{
-    if (!handle || !effect || !::bf2gfx11::active()) return handle;
-    void* const storage = ::renddx9abi::engineAlloc(sizeof(dx9rend::ShaderParameter));        // its release() gives the memory back with engineFree
-    if (!storage) return handle;
-    GroundLayerParameter* const front = new GroundLayerParameter(static_cast<dx9rend::ShaderParameter*>(handle), static_cast<dx9rend::Effect*>(effect));
-    dx9rend::ShaderParameter* const wrapped = new (storage) dx9rend::ShaderParameter(front);  // counts its own reference
-    front->release();
-    return wrapped;
-}
+void* pimpedGroundLayerHandle(void* handle, void* effect) { return wrapLayer<GroundLayerParameter>(handle, effect); }
+
+void* pimpedSizedLayerHandle(void* handle, void* effect, const char* semantic) { return wrapLayer<SizedLayerParameter>(handle, effect, semantic); }
 
 void pimpedGroundHeightLoad(const void* texture, const std::string& detailMap)
 {

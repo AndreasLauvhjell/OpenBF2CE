@@ -26,6 +26,10 @@ void pimpedGroundHeightsClear();                                                
 // 0 = no texture, or a size that does not fit in this: the shader leaves the surface as it is.
 float pimpedSizeCode(const void* engineTexture);
 
+// A picture of the roads of the map. `handle` = the counted TEXLAYER parameter of the road effect, `semantic` = the float of the shader that takes the size. Gives back a handle that is
+// used and released in the same way and also sets the size of the picture (pimpedSizeCode). With Direct3D 9 it gives `handle` back.
+void* pimpedSizedLayerHandle(void* handle, void* effect, const char* semantic);
+
 // Shared with PimpedSurface.cpp.
 std::string pimpedBaseName(const std::string& path);                            // small letters, no path, no extension
 bool pimpedReadText(const char* enginePath, std::string& out);                  // a whole file out of the mounted archives
