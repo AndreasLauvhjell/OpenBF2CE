@@ -3411,6 +3411,25 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         g_drawFrame = lists.values;
         g_drawDrawerOverride = lists.drawer;
     }
+    // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
+    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
+    const auto recordDecals = [&]()
+    {
+        lists.decals.clear();
+        const DrawListRecorder recorder(lists.decals);
+        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
+            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
+        decalListener->onRenderPathNotification(0);
+    };
+    // [CHOSEN, not recovered] openbf2.mt.decalsEarly: the decal draw walks the collected records and the transforms of their
+    // owners without the decal lock. After draw phase 1 the tick runs: it moves the owners (frame interpolation, physics) and
+    // DecalObject::add frees the oldest record when the ring is full. Recorded before phase 1, the tick waits for it.
+    const bool decalsEarly = lists.hasDecals && ::dice::hfe::mt::value(::dice::hfe::mt::DecalsEarly) != 0;
+    if (decalsEarly)
+    {
+        const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
+        recordDecals();
+    }
     if (!::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
 
@@ -3507,16 +3526,8 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             geom::asRainManager(self->m_rainManager)->render();
         }
     }
-    // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
-    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
-    if (lists.hasDecals)
-    {
-        lists.decals.clear();
-        const DrawListRecorder recorder(lists.decals);
-        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
-            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
-        decalListener->onRenderPathNotification(0);
-    }
+    if (lists.hasDecals && !decalsEarly)
+        recordDecals();
     }
     // [CHOSEN, not recovered] openbf2.mt.phaseEarly: every part that reads state of the game thread is a list now, or does not
     // run. The queue entries own copies of their object, bone and material blocks (packet, packetMaterials).

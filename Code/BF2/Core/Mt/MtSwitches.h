@@ -134,6 +134,7 @@ enum Item
     LightRetire,        // 0|1  client: an expansion pack light wrapper that the game removes is freed three light frames later, because the frame light lists of a draw in flight still point at it (default 1)
     ShaderTableLock,    // 0|1  client: the Ra shader table and the first build of a shader take one lock, because object pass workers, the game thread and the draw thread use them at once (default 1)
     DrawContexts,       // 0|1|2  DX11|DX12 layer, overlapped draw: engine lists (the shadow maps first; 2 = also the two terrain lists of the world pass) are recorded|1  DX11|DX12 layer, overlapped draw: engine lists (the shadow maps first) are recorded on a second thread into their own drawing context of the layer and joined in play order; 0 = every list plays on the draw thread as before (default 0). Needs openbf2.mt.render 4 or more
+    DecalsEarly,        // 0|1  client, with decalList on the spare thread: the decal list is recorded before draw phase 1, because the decal draw reads records and owner transforms that the next tick changes (default 1)
     CollisionPoseOwner, // 0|1  client: a soldier's collision skeleton asked for off the game thread (a ray search on a worker or the draw thread) is returned as it is, without the switch of the live character mode and animation systems that only the game thread may do (default 1)
     ItemCount
 };
@@ -142,7 +143,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire", "shaderTableLock", "drawContexts", "collisionPoseOwner" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire", "shaderTableLock", "drawContexts", "decalsEarly", "collisionPoseOwner" };
     return names[item];
 }
 
@@ -293,6 +294,7 @@ inline void initialise(Table& t)
     t.value[UnbuiltBones] = 1;
     t.value[LightRetire] = 1;
     t.value[ShaderTableLock] = 1;
+    t.value[DecalsEarly] = 1;
     t.value[CollisionPoseOwner] = 1;
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
