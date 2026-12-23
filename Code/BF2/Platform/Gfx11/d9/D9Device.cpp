@@ -166,7 +166,7 @@ using bf2rhi::Format;
 
 // ------------------------------------------------------------------------------------------------ logging
 
-static unsigned g_stubCalls = 0;
+static std::atomic<unsigned> g_stubCalls{ 0 };
 
 void log(const char* format, ...)
 {
@@ -182,11 +182,14 @@ void log(const char* format, ...)
 void stub(const char* method)
 {
     static std::set<std::string> seen;
+    static std::mutex seenLock;   // two threads can reach an unimplemented method at the same time
     ++g_stubCalls;
-    if (seen.insert(method).second) log("[FRONTIER] %s is not implemented", method);
+    bool first;
+    { std::lock_guard<std::mutex> guard(seenLock); first = seen.insert(method).second; }
+    if (first) log("[FRONTIER] %s is not implemented", method);
 }
 
-unsigned stubCount() { return g_stubCalls; }
+unsigned stubCount() { return g_stubCalls.load(); }
 
 // ------------------------------------------------------------------------------------------------ factory
 

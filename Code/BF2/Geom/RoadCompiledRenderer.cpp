@@ -553,7 +553,7 @@ void roadInverseTransform(const void* road, const Mat4& transform, Mat4& inverse
         Mat4        transform;
         Mat4        inverse;
     };
-    static Kept kept[256];
+    static thread_local Kept kept[256];   // per thread: lists on several workers must not share half-written entries
     Kept& entry = kept[(reinterpret_cast<std::uintptr_t>(road) >> 4) & 255u];
     const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::RoadInverse);
     const bool same = use && entry.road == road && std::memcmp(&entry.transform, &transform, sizeof(Mat4)) == 0;

@@ -454,7 +454,7 @@ std::string& diagTechnique()
 
 unsigned& diagDrawIndex()
 {
-    static unsigned n = 0;
+    static thread_local unsigned n = 0;   // per thread: context workers draw at the same time (diagnostic numbers only)
     return n;
 }
 

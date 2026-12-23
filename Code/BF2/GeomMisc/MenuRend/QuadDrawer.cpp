@@ -683,10 +683,10 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 // [CHOSEN, not recovered] moved replay: collected while a recording is open.
 static bool             s_moveRecording = false;
 static quadmove::Bounds s_moveBounds;
-static float            s_replayDx = 0.0f;
-static float            s_replayDy = 0.0f;
-static float            s_replayDu = 0.0f;   // second texture layer
-static float            s_replayDv = 0.0f;
+static thread_local float s_replayDx = 0.0f;
+static thread_local float s_replayDy = 0.0f;
+static thread_local float s_replayDu = 0.0f;   // second texture layer
+static thread_local float s_replayDv = 0.0f;
 
 void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
                         float u0, float v0, float u1, float v1)
