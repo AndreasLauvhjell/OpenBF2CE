@@ -888,6 +888,9 @@ vec4 psStaticMesh(VS_OUT indata) : COLOR
 	vec4 colour = obf2WallColour(indata);
 #if !_POINTLIGHT_
 	colour.rgb = OBF2_FogHere(colour.rgb, indata.OBF2Clip);      // switch radialFog
+#ifdef OBF2_GREY
+	colour.rgb = OBF2_LightOnly(colour.rgb);
+#endif
 #endif
 	return colour;
 }

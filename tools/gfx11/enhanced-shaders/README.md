@@ -19,6 +19,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_bounce.fx` | 2026 realistic: light between surfaces, corners, short sun shadows; in place of `openbf2_gtao.fx` |
 | `openbf2_cull.hlsl` | compute shader: which things are in the picture, for draws whose arguments lie on the graphics card. NOT RUN YET: no code calls it |
 | `openbf2_sprites.hlsl` | compute shader: the four corners of each smoke and fire sprite, so the processor writes a sixth of the bytes. NOT RUN YET: no code calls it |
+| `pack-enhanced-shaders.ps1 -Out <folder> -Grey` | a zip of 2026 realistic for measuring: walls, ground, roads, soldiers and vehicles show only their light. Light = (2 * value / 255) ^ 2.2, 1 = open flat ground in the sun. Turn exposure, glare, fog and mirrors off for it |
 | `OpenBF2_RadialFog.hlsli`, `add-radial-fog.py` | fog by the real distance to the camera (switch `radialFog`), and the script that puts it into the overrides |
 | `openbf2_lighttiles.hlsl` | compute shader: which lights reach which tile of the picture (`manyLights`). NOT RUN YET: no code calls it until the renderer has compute. `Geom/EnhancedLightTiles.h` does the same on the processor |
 | `OpenBF2_LampAir.hlsli` | 2026 realistic: lamps, flashes and explosions light the fog round them |

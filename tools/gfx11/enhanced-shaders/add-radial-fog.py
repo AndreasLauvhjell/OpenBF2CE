@@ -25,7 +25,7 @@ def per_pixel(text, name):
     if 'OBF2_FogHere' in text: return text
     nl = '\r\n' if '\r\n' in text else '\n'
     for old, new in (('calcFog(OBF2_FogWay(Out.Pos));', 'OBF2_FogCorner(Out.Pos);      // with radialFog in the pixel shader'),
-                     ('\treturn color;', '\tcolor.rgb = OBF2_FogHere(color.rgb, VsOut.OBF2Clip);      // switch radialFog' + nl + '\treturn color;')):
+                     ('\treturn color;', '\tcolor.rgb = OBF2_FogHere(color.rgb, VsOut.OBF2Clip);      // switch radialFog' + nl + '#ifdef OBF2_GREY' + nl + '\tcolor.rgb = OBF2_LightOnly(color.rgb);' + nl + '#endif' + nl + '\treturn color;')):
         assert text.count(old) == 1, (name, old)
         text = text.replace(old, new)
     return text

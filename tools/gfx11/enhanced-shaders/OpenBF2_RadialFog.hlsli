@@ -25,6 +25,9 @@ float4 OBF2ClipToWorld[3];
 #endif
 float OBF2_FogWay(float4 clip)
 {
+#ifdef OBF2_GREY
+	clip = float4(0.0, 0.0, 0.0, 0.0);      // the measuring view has no fog
+#endif
 	if (OBF2SwitchState.w < 0.5) return clip.w;
 	return length(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw)));
 }

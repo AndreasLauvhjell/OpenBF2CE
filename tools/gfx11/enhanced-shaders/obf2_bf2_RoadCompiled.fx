@@ -242,6 +242,9 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 #endif
 	final.rgb *= light.xyz;
 	final.rgb = OBF2_FogHere(final.rgb, indata.OBF2Clip);      // switch radialFog
+#ifdef OBF2_GREY
+	final.rgb = OBF2_LightOnly(final.rgb);
+#endif
 
 	return final;
 }

@@ -197,6 +197,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	color.a *= VsOut.ZFade;
 	
 	color.rgb = OBF2_FogHere(color.rgb, VsOut.OBF2Clip);      // switch radialFog
+#ifdef OBF2_GREY
+	color.rgb = OBF2_LightOnly(color.rgb);
+#endif
 	return color;
 };
 

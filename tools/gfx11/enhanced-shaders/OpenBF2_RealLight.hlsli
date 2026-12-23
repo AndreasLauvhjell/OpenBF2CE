@@ -29,13 +29,24 @@ static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun 
 static float3 obf2Shine = float3(0.0, 0.0, 0.0);            // sky that shows in the surface at a flat angle (OpenBF2_SkyShine.hlsli) ...
 static float3 obf2ShineOn = float3(1.0, 1.0, 1.0);          // ... and the colour that this light will be multiplied with
 
+#ifdef OBF2_GREY
+// Measuring view (pack-enhanced-shaders.ps1 -Grey): walls, ground, roads, soldiers and vehicles show their light and nothing else: no texture, highlight, lamp or fog. The picture is
+// 0.5 * light ^ (1 / 2.2), so light = (2 * value / 255) ^ 2.2. 1 = open flat ground in the sun. Plants keep their look, their light comes from the vertices.
+static float3 obf2LightHere = float3(-1.0, -1.0, -1.0);
+float3 OBF2_LightOnly(float3 colour) { return obf2LightHere.g < 0.0 ? colour : 0.5 * pow(max(obf2LightHere, 1e-6), 1.0 / 2.2); }
+#endif
+
 // The bumps of a wall (normal map). sun and stock light as they would be here on the flat wall; a sun below 0 = no bumps. See obf2BumpGain.
 static float obf2FlatSun = -1.0;
 static float obf2FlatStock = 1.0;
 
 static float obf2Upright = 0.0;                             // 0 = looks up, 1 = looks to the side or down: which part of the sky it sees (skyDirection)
 
+#ifdef OBF2_GREY
+float obf2Inside() { return OBF2_REAL_INSIDE_EYE; }      // the light of the played version, which has `exposure` on, also when the measuring view has it off
+#else
 float obf2Inside() { return lerp(OBF2_REAL_INSIDE, OBF2_REAL_INSIDE_EYE, OBF2RealLight[4].x); }     // smallest part of the sky light in a house
+#endif
 
 // Blue of a light map to a number from 0 (the map saw no sky here) to 1 (open). The compressed picture has steps of 0.03 in blue. So about one step at each end counts as the end: else dark floors
 // and open ground get blotches.
@@ -73,6 +84,9 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 	float3 nearSun = OBF2RealLight[1].rgb * ring * min(max(sun, 0.0) / max(OBF2RealLight[1].w, 1e-3), 2.0);
 	float3 around = lerp(skyLight, obf2Around.rgb, obf2Around.w) + obf2GroundLight;
 	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + nearSun + around * obf2Relief;
+#ifdef OBF2_GREY
+	obf2LightHere = light;
+#endif
 	float3 shown = obf2Lum(open) * obf2Film(light);
 	if (obf2FlatSun >= 0.0)
 	{

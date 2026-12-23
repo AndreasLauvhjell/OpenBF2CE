@@ -258,6 +258,9 @@ vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip)
 	vec4 top = tex2D(ssampler4Wrap, indata.Tex0b);
 	vec3 outColor = colormap * light * 4 * lerp(top.x, top.z, indata.BlendValueAndWater.y);
 #endif
+#ifdef OBF2_GREY
+	outColor = OBF2_LightOnly(outColor);
+#endif
 	return vec4(lerp(outColor, terrainWaterColor.rgb, water), 1);
 }
 #endif
@@ -483,6 +486,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #endif
 	//tl: this 2* is the one missing from the light calculation above!
 	vec3 fogOutColor = lerp(FogColor, outColor*2, indata.FogAndFade2.x);
+#ifdef OBF2_GREY
+	fogOutColor = OBF2_LightOnly(fogOutColor);
+#endif
 	return vec4(chartcontrib * fogOutColor, chartcontrib);
 #endif
 }
@@ -719,6 +725,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 #endif
           //tl: this 2* is the one missing from the light calculation above!
           vec3 fogOutColor = lerp(FogColor, outColor*2, indata.FogAndFade2.x);
+#ifdef OBF2_GREY
+          fogOutColor = OBF2_LightOnly(fogOutColor);
+#endif
           return vec4(chartcontrib * fogOutColor, chartcontrib);
 #endif 
 }
@@ -915,6 +924,9 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	
 	//tl: this 2* is the one missing from the light calculation above!
 	vec3 fogOutColor = lerp(FogColor, outColor*2, indata.FogAndFade2.x);
+#ifdef OBF2_GREY
+	fogOutColor = OBF2_LightOnly(fogOutColor);
+#endif
 	return vec4(chartcontrib * fogOutColor, chartcontrib);
 #endif	
 }

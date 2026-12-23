@@ -479,6 +479,11 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 
 	outColor.a = diffuseTex.a*Transparency.a;
 
+#ifdef OBF2_GREY
+	#if !_POINTLIGHT_
+	outColor.rgb = OBF2_LightOnly(outColor.rgb);
+	#endif
+#endif
 	return outColor;
 }
 
