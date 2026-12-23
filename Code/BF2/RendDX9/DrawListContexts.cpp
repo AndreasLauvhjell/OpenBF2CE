@@ -17,6 +17,7 @@ namespace hfe {
 namespace dx9rend {
 
 extern void* g_rendererBase;
+namespace Ra { void raShaderUseReleaseAll(); }   // Ra/RaShader.cpp
 extern void* g_stateManager;   // StateManager.cpp: the engine's shared StateManager
 void* stateManagerContextCreate(void* contextDevice);      // StateManager.cpp
 void  stateManagerContextBegin(void* handle);
@@ -129,6 +130,7 @@ void run(Worker* w)
             } catch (...) {
                 std::fprintf(stderr, "[ctx] slot %u: the list threw; what it recorded so far is kept\n", w->slot);
             }
+            Ra::raShaderUseReleaseAll();   // a list that threw or ended inside a begun shader: the use locks of this thread go back
             stateManagerContextEnd(w->manager);
         }
         else

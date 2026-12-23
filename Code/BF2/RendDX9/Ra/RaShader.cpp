@@ -1251,8 +1251,18 @@ bool RaShader::selectTechnique(unsigned int key)
 namespace {
 std::recursive_mutex g_shaderUseLocks[64];
 thread_local std::vector<std::recursive_mutex*> t_shaderUseHeld;
-bool shaderUseLocksOn() { static const bool on = ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2; return on; }
+bool shaderUseLocksOn() { return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2; }   // read at every begin: the switch can change at run time (end() only looks at the held list)
+void shaderUseReleaseLast()
+{
+    if (t_shaderUseHeld.empty()) return;
+    std::recursive_mutex* const use = t_shaderUseHeld.back();
+    t_shaderUseHeld.pop_back();
+    use->unlock();
 }
+}
+
+// A list that ended (or threw) with shaders still begun: every lock this thread holds goes back (DrawListContexts.cpp, after each list).
+void raShaderUseReleaseAll() { while (!t_shaderUseHeld.empty()) shaderUseReleaseLast(); }
 // +0x08, sub_1004B410 (0xC9 B).
 unsigned int RaShader::begin(RenderQueueEntry* entry)
 {
@@ -1264,10 +1274,12 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
     }
 
     unsigned int passes = 0;
+    bool locked = false;
     if (m_effect)
     {
         if (shaderUseLocksOn())
         {
+            locked = true;
             std::recursive_mutex* const use = &g_shaderUseLocks[(reinterpret_cast<uintptr_t>(this) >> 4) % 64];
             use->lock();
             t_shaderUseHeld.push_back(use);
@@ -1290,6 +1302,8 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         applyParameterSet(m_globalParameters, entry, 0);         // sub_1004B210(this + 0x58)
         if (passes != 1)
             g_raBindings = 0;       // only pass 0 was asked about
+        if (passes == 0 && locked)   // the callers call end() only after a pass count above 0: this begin has no end
+            shaderUseReleaseLast();
     }
 
     return passes;
@@ -1303,12 +1317,7 @@ void RaShader::end()
     static_cast<ID3DXEffect*>(m_effect)->End();
     shaderManagerSetActiveRaEffect(0);
     stateManagerPop();
-    if (!t_shaderUseHeld.empty())   // the lock of the begin that this end closes
-    {
-        std::recursive_mutex* const use = t_shaderUseHeld.back();
-        t_shaderUseHeld.pop_back();
-        use->unlock();
-    }
+    shaderUseReleaseLast();   // the lock of the begin that this end closes (none: nothing happens)
 }
 
 
