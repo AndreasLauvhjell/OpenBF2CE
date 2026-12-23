@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -1823,12 +1824,30 @@ inline float entryCameraDistance(const RenderQueueEntry* e)
         &static_cast<const Ra::RaObjectParameters*>(e->objectParameters)->tail220);
 }
 
+// [CHOSEN, not recovered] BF2_DX_OBJSTEP (z-fighting fix 3, off by default): at equal camera distance the order of two entries is fixed by the world position of the object
+// (the world matrix translation in the object block), so the same object wins in every frame and on every thread. Same switch as the view-space push in StaticMesh.cpp.
+inline bool entryObjectOrderOn()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_OBJSTEP"); return e && std::atol(e) > 0; }();
+    return on;
+}
+inline bool entryObjectBefore(const RenderQueueEntry* a, const RenderQueueEntry* b)
+{
+    const float* const ta = &static_cast<const Ra::RaObjectParameters*>(a->objectParameters)->world.value[12];
+    const float* const tb = &static_cast<const Ra::RaObjectParameters*>(b->objectParameters)->world.value[12];
+    for (int i = 0; i < 3; ++i)
+        if (ta[i] != tb[i]) return ta[i] < tb[i];
+    return false;
+}
+
 // Sort mode 1: front to back.
 struct RenderEntryNearerFirst
 {
     bool operator()(RenderQueueEntry* a, RenderQueueEntry* b) const
     {
-        return entryCameraDistance(a) < entryCameraDistance(b);
+        const float da = entryCameraDistance(a), db = entryCameraDistance(b);
+        if (da != db || !entryObjectOrderOn()) return da < db;
+        return entryObjectBefore(a, b);
     }
 };
 
@@ -1837,7 +1856,9 @@ struct RenderEntryFartherFirst
 {
     bool operator()(RenderQueueEntry* a, RenderQueueEntry* b) const
     {
-        return entryCameraDistance(a) > entryCameraDistance(b);
+        const float da = entryCameraDistance(a), db = entryCameraDistance(b);
+        if (da != db || !entryObjectOrderOn()) return da > db;
+        return entryObjectBefore(a, b);
     }
 };
 
@@ -1870,6 +1891,7 @@ struct RenderEntryGrouped
             return a->techniqueKey < b->techniqueKey;
         if (a->material != b->material)
             return a->material < b->material;
+        if (da == db && entryObjectOrderOn()) return entryObjectBefore(a, b);
         return da < db;
     }
 };
