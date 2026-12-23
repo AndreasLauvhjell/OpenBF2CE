@@ -30,6 +30,11 @@ namespace {
 // Base names (lower case) of the stock files that have an enhanced replacement. Water files are NOT here: Real-water owns that redirect.
 const char* const kRedirected[] = {
     "terrainshader_hi.fx",
+    "terrainshader_shared.fx",        // this one and the next four: only the fog (add-radial-fog.py)
+    "rashaderbmadditive.fx",
+    "rashader1dif.fx",
+    "rashader1dif1boneskinned.fx",
+    "rashader2difdet.fx",
     "rashaderstm.fx",
     "rashaderbm.fx",
     "rashadersm.fx",

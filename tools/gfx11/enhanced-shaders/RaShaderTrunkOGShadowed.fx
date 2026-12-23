@@ -12,6 +12,7 @@
 #include "shaders/dataTypes.fx"
 #include "shaders/RaCommon.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
@@ -82,7 +83,7 @@ float2 tex0	: TEXCOORD0
 
 	Out.Pos		= mul(float4(inPos.xyz, 1), WorldViewProjection);
 
-	Out.Fog		= calcFog(Out.Pos.w);
+	Out.Fog		= calcFog(OBF2_FogWay(Out.Pos));
 	Out.Tex0	= tex0 / 32767.0f;
 	Out.TexShadow = calcShadowProjection(float4(inPos.xyz, 1));
 #if OBF2_SHARP_SUN

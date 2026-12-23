@@ -5,6 +5,7 @@
 #include "shaders/RaCommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_Decals = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -102,7 +103,7 @@ OUT_vsDecal vsDecal(appdata input)
 	
 	Out.Texture0 = input.TexCoordsInstanceIndexAndAlpha.xy;
 	
-	Out.Fog = calcFog(Out.HPos.w); 	 
+	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 
 #if OBF2_REALISM && OBF2_SM5
 	// A mark on the ground has no object, so its matrix changes nothing.
 	mat4x3 obf2Owner = instanceTransformations[index];
@@ -239,7 +240,7 @@ OUT_vsDecalShadowed vsDecalShadowed(appdata input)
 	Out.TexShadow.z -= 0.007;
 	
 	Out.Texture0 = input.TexCoordsInstanceIndexAndAlpha.xy;
-	Out.Fog = calcFog(Out.HPos.w); 	 
+	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 
 	
 	return Out;
 }

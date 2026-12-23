@@ -31,6 +31,7 @@ string Category = "Effects\\Lighting";
 #include "shaders\racommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_Undergrowth = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -228,7 +229,7 @@ VS2PS VShader(
  		outdata.TexShadow = calcShadowProjection(pos);
  	}
  		
- 	outdata.Fog = calcFog(outdata.Pos.w);
+ 	outdata.Fog = calcFog(OBF2_FogWay(outdata.Pos));
  	
  	outdata.LightAndScale.rgb = 0;
  	for (int i=0; i<lightCount; i++)
@@ -337,7 +338,7 @@ VS2PS_Simple VShader_Simple(
  		outdata.TexShadow = calcShadowProjection(pos);
  	}
  		
- 	outdata.Fog = calcFog(outdata.Pos.w);
+ 	outdata.Fog = calcFog(OBF2_FogWay(outdata.Pos));
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	indata.TerrainLightmap.y *= OBF2_CloudShade(pos.xyz);

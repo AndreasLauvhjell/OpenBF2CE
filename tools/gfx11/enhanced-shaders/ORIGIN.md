@@ -28,6 +28,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `openbf2_bounce.fx` | own code after a published paper (Therrien, Levesque, Gilet 2023: "Screen Space Indirect Lighting with Visibility Bitmask"); no code copied |
 | `openbf2_cull.hlsl` | own code; boxes and balls against six planes, the common method |
 | `openbf2_sprites.hlsl` | own code after our `psmWriteParticleVertices` |
+| `OpenBF2_RadialFog.hlsli`, `add-radial-fog.py` | own code; fog by the real distance, a common method |
 | `openbf2_lighttiles.hlsl` | own code; a ball against the four sides of a tile, the common method of tiled lighting |
 | `OpenBF2_LampAir.hlsli` | own code; closed sum of our own falloff curve along a ray, checked against a plain sum |
 | `OpenBF2_LateFog.hlsli`, `gen-smokeair.py` | own code; the light of the fog is that of `OpenBF2_FogLight.hlsli` |

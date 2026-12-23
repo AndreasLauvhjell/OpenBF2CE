@@ -59,6 +59,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |
+| `openbf2.gfx.enhanced.radialFog 0\|1` | 0 | Fog by the real distance, so nobody sees farther at the sides of the picture. 2026. |
 | `openbf2.gfx.enhanced.sunHaze 0\|1` | 0 | Warmer fog towards the sun. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.volumetricFog 0\|1` | 0 | Light and shade from the sun in the fog. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.water 0\|1` | 0 | The water file of the tier zip. Tier 2010+. |

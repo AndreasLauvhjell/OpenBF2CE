@@ -40,6 +40,7 @@
 
 #include "shaders/openbf2_orig_waterbase.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if !(OBF2_TIER >= 2020 && OBF2_SM5)
 #undef OBF2_WATER_DEPTHCOLOR                             // it needs the picture of what lies under the water. The light map does not help: its r is the depth on lakes only, not on the sea
 #endif
@@ -83,7 +84,16 @@ OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
 	Out.Far = Out.Base.Pos.xyw;
 #if OBF2_REALISM
 	Out.Base.Fog = 1.0;
+#else
+	Out.Base.Fog = calcFog(OBF2_FogWay(Out.Base.Pos));
 #endif
+	return Out;
+}
+#else
+OPENBF2_VS_OUT obf2WaterFogVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
+{
+	OPENBF2_VS_OUT Out = openbf2WaterVertexShader(inPos, lmtex);
+	Out.Fog = calcFog(OBF2_FogWay(Out.Pos));
 	return Out;
 }
 #endif
@@ -203,7 +213,7 @@ in OPENBF2_VS_OUT VsData
 vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 {
 	vec3 fog = FogColor.rgb;
-	scalar f = calcFog(In.Far.z);
+	scalar f = calcFog(OBF2_FogWay(float4(In.Far.xy, 0.0, In.Far.z)));
 	vec3 toWater = In.Base.Position - WorldSpaceCamPos.xyz;
 #ifdef OBF2_WATER_DEPTHCOLOR
 	OBF2_WaterDepthPrepare(toWater, In.Far);
@@ -227,7 +237,7 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 	{
 		scalar metres = length(toWater);
 		float2 pixel = float2(In.Far.x / In.Far.z * 0.5 + 0.5, 0.5 - In.Far.y / In.Far.z * 0.5) * OBF2ManyLightsParams.yz;
-		water.rgb = OBF2_LampAirOnScreen(water.rgb, OBF2_LampsInAir(WorldSpaceCamPos, toWater / metres, metres, pixel, FogRange, FogColor.w, In.Far.z / metres, OBF2FogLight[3].w));
+		water.rgb = OBF2_LampAirOnScreen(water.rgb, OBF2_LampsInAir(WorldSpaceCamPos, toWater / metres, metres, pixel, FogRange, FogColor.w, OBF2_FogWay(float4(In.Far.xy, 0.0, In.Far.z)) / metres, OBF2FogLight[3].w));
 	}
 	return water;
 #endif
@@ -242,7 +252,7 @@ technique defaultTechnique
 		vertexshader	= compile vs_2_0 obf2WaterVS();
 		pixelshader		= compile PSMODEL obf2WaterPS();
 #else
-		vertexshader	= compile vs_2_0 openbf2WaterVertexShader();
+		vertexshader	= compile vs_2_0 obf2WaterFogVS();
 		pixelshader		= compile PSMODEL openbf2Water();
 #endif
 

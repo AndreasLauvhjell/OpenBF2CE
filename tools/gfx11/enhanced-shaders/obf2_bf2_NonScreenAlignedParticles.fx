@@ -3,6 +3,7 @@
 #include "shaders/FXCommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_NonScreenAlignedParticles = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -123,7 +124,7 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform float4x4 myWV, uniform floa
  	Out.texCoords2.xy = ((input.pos + (hemiMapInfo.z/2)).xz - hemiMapInfo.xy) / hemiMapInfo.z;	
  	Out.texCoords2.y = 1 - Out.texCoords2.y;
  	
-	Out.Fog = calcFog(Out.HPos.w); 	 
+	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 
 #if OBF2_REALISM && OBF2_SM5
 	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
 	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);

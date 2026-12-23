@@ -2,6 +2,7 @@
 #include "shaders/dataTypes.fx"
 #include "shaders/RaCommon.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaCommon (RaDefines defines OBF2_SM5)
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderTrunkSTMDetail = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -111,7 +112,7 @@ VS_OUTPUT basicVertexShader
 	Out.OBF2World = OBF2_SunMapWorld(Out.Pos);
 #endif
 
-	Out.Fog		= calcFog(Out.Pos.w);
+	Out.Fog		= calcFog(OBF2_FogWay(Out.Pos));
 	Out.Tex0	= tex0 * TexUnpack;
 #ifndef BASEDIFFUSEONLY
 	Out.Tex1	= tex1 * TexUnpack;

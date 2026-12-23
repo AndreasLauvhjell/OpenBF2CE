@@ -31,6 +31,7 @@
 
 #include "shaders/RaCommon.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaCommon (RaDefines defines OBF2_SM5)
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -50,7 +51,10 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_SunMap.hlsli"
 #endif
+#ifndef OBF2_SWITCHSTATE
+#define OBF2_SWITCHSTATE
 float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/EnhancedTextures.cpp)
+#endif
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
 #define OBF2_SKYSHINE 1
@@ -277,9 +281,9 @@ vsStaticMesh(VS_IN indata)
 	#endif
 	 
 	 #if _POINTLIGHT_
-		Out.ColorOrPointLightFog.a = calcFog(Out.Pos.w);
+		Out.ColorOrPointLightFog.a = calcFog(OBF2_FogWay(Out.Pos));
 	#else
-		Out.Fog = calcFog(Out.Pos.w);
+		Out.Fog = calcFog(OBF2_FogWay(Out.Pos));
 	#endif
 
 	return Out;

@@ -69,8 +69,9 @@ VS_OUT bounceVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos
 float distanceIn(sampler2D depth, float2 uv) { return HazeUp.w / (tex2Dlod(depth, float4(uv, 0, 0)).r - HazeRight.w); }
 float viewZ(float2 uv) { return distanceIn(DepthSampler, uv); }
 float3 viewRay(float2 uv) { return (uv.x * 2.0 - 1.0) * HazeRight.xyz + (1.0 - uv.y * 2.0) * HazeUp.xyz + HazeForward.xyz; }      // times z = place relative to the camera
-float clearAt(float z)      // calcFog: 1 = no fog
+float clearAt(float z, float2 uv)      // calcFog: 1 = no fog
 {
+	if (HazeForward.w > 0.5) z *= length(viewRay(uv));      // switch radialFog
 	float2 v = z * HazeFog.xy + HazeFog.zw;
 	return saturate(max(v.y, HazeFogColor.w) - v.x * v.x * v.x);
 }
@@ -198,7 +199,7 @@ float4 lightPS(VS_OUT i) : COLOR
 			shade += share * saturate((lift - OBF2_BOUNCE_LIFT) / OBF2_BOUNCE_LIFT) * saturate((OBF2_BOUNCE_SHADE - far) / (0.6 * OBF2_BOUNCE_SHADE));
 			float front = saturate(dot(normalAt(at), -l) * 6.0) * saturate((reach - far) / (0.4 * reach));      // a thing that shows its back throws nothing here
 			if (front <= 0.0) continue;
-			float3 colour = withoutFog(min(tex2Dlod(SoftSampler, float4(at + 0.5 * FogvSize.xy, 0, 0)).rgb, 2.0), clearAt(z));      // between four pixels: their mean. At most 2: the edge of a wall in front of the sun must not shine like the sun
+			float3 colour = withoutFog(min(tex2Dlod(SoftSampler, float4(at + 0.5 * FogvSize.xy, 0, 0)).rgb, 2.0), clearAt(z, at));      // between four pixels: their mean. At most 2: the edge of a wall in front of the sun must not shine like the sun
 			light += pow(colour, 2.2) * (share * front);
 		}
 	}
@@ -251,7 +252,7 @@ float4 sunPS(VS_OUT i) : COLOR
 	if (z >= fade.y) return float4(1.0, away);
 	// A pixel with no light above that of the sky has no sun to lose: no search. The largest distance tells the filter of the last draw to leave it out. Well below the limit only, so that a dark spot
 	// in a sunny ground texture still helps its neighbours.
-	if (lightOf(withoutFog(tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb, clearAt(z))) < 0.8 * lightOfSky()) return float4(1.0, 1.0, 1.0, 1.0);
+	if (lightOf(withoutFog(tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb, clearAt(z, uv))) < 0.8 * lightOfSky()) return float4(1.0, 1.0, 1.0, 1.0);
 	float3 p = viewRay(uv) * z;
 	// each pixel of a 4 x 4 square starts at another place, neighbours far apart; the filter of the last draw puts the 16 together
 	float2 a = fmod(pixel, 2.0), b = floor(fmod(pixel, 4.0) * 0.5);
@@ -325,7 +326,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	}
 
 	const float power = max(BounceKnown.y, 0.4);
-	float clear = clearAt(front);
+	float clear = clearAt(front, uv);
 	float3 surface = withoutFog(scene.rgb, clear);
 	float now = lightOf(surface);
 	float sky = min(now, lightOfSky());

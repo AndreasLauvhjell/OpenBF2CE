@@ -5,6 +5,7 @@
 #include "shaders/raCommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -148,7 +149,7 @@ VS2PS RoadCompiledVS(APP2VS input)
 	outdata.ZFade = 1 - saturate((cameraDist * vFadeoutValues.x) - vFadeoutValues.y);
 	outdata.ZFade *= input.Alpha;
 	
-	outdata.Fog = calcFog(outdata.Pos.w);
+	outdata.Fog = calcFog(OBF2_FogWay(outdata.Pos));
 	
 	return outdata;
 }
@@ -266,7 +267,7 @@ VS2PSDx9 RoadCompiledVSDx9(APP2VS input)
 	outdata.ZFade = (outdata.ZFade - vFadeoutValues.x) * vFadeoutValues.y;
 	outdata.ZFade = 1 - saturate(outdata.ZFade);
 	
-	outdata.Fog = calcFog(outdata.Pos.w);
+	outdata.Fog = calcFog(OBF2_FogWay(outdata.Pos));
 	
 	return outdata;
 }

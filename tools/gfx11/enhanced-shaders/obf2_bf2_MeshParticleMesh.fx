@@ -3,6 +3,7 @@
 #include "shaders/FXCommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_MeshParticleMesh = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -96,7 +97,7 @@ OUT_vsDiffuse vsDiffuse
  	Out.GroundUV.xy = ((Pos.xyz + (hemiMapInfo.z/2)).xz - hemiMapInfo.xy)/ hemiMapInfo.z;	
  	Out.LerpAndLMapIntOffset = saturate(clamp((Pos.y - hemiShadowAltitude) / 10.f, 0.f, 1.0f) + lightmapIntensityOffset);
  	
- 	 Out.Fog = calcFog(Out.HPos.w); 	 
+ 	 Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 
 #if OBF2_REALISM && OBF2_SM5
 	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
 	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);

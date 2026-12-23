@@ -2,6 +2,7 @@
 #include "shaders/dataTypes.fx"
 #include "shaders/RaCommon.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaCommon (RaDefines defines OBF2_SM5)
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderTrunkOG = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -74,7 +75,7 @@ float2 tex0	: TEXCOORD0
 
 	Out.Pos		= mul(float4(inPos.xyz, 1), WorldViewProjection);
 
-	Out.Fog		= calcFog(Out.Pos.w);
+	Out.Fog		= calcFog(OBF2_FogWay(Out.Pos));
 	Out.Tex0	= tex0 / 32767.0f;
 
 	normal = normal * 2.0f - 1.0f;

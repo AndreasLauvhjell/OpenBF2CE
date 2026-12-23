@@ -1345,7 +1345,9 @@ void setGfx_shockwave(bool v) { ::bf2gfx11::enhanced::get().shockwave.store(v ? 
 bool getGfx_mirror() { return ::bf2gfx11::enhanced::get().mirror.load() != 0; }
 void setGfx_mirror(bool v) { ::bf2gfx11::enhanced::get().mirror.store(v ? 1 : 0); }
 bool getGfx_cloudShade() { return ::bf2gfx11::enhanced::get().cloudShade.load() != 0; }
+bool getGfx_radialFog() { return ::bf2gfx11::enhanced::get().radialFog.load() != 0; }
 void setGfx_cloudShade(bool v) { ::bf2gfx11::enhanced::get().cloudShade.store(v ? 1 : 0); }
+void setGfx_radialFog(bool v) { ::bf2gfx11::enhanced::get().radialFog.store(v ? 1 : 0); }
 bool getGfx_sunHaze() { return ::bf2gfx11::enhanced::get().sunHaze.load() != 0; }
 void setGfx_sunHaze(bool v) { ::bf2gfx11::enhanced::get().sunHaze.store(v ? 1 : 0); }
 bool getGfx_volumetricFog() { return ::bf2gfx11::enhanced::get().volumetricFog.load() != 0; }
@@ -1465,6 +1467,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bloom", bool, true, getGfx_bloom(), 
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shockwave", bool, true, getGfx_shockwave(), setGfx_shockwave, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.mirror", bool, true, getGfx_mirror(), setGfx_mirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.radialFog", bool, true, getGfx_radialFog(), setGfx_radialFog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)

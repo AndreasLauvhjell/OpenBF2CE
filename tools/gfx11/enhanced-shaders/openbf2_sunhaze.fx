@@ -33,11 +33,12 @@ float4 hazePS(VS_OUT i) : COLOR
 {
 	float4 scene = tex2Dlod(SceneSampler, float4(i.Tex, 0, 0));
 	float z = HazeUp.w / (tex2Dlod(DepthSampler, float4(i.Tex, 0, 0)).r - HazeRight.w);
-	float2 fogVals = z * HazeFog.xy + HazeFog.zw;
-	float clear = saturate(max(fogVals.y, HazeFogColor.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog
 	// The sky dome writes depth too and lies behind the farthest ground (see openbf2_gtao.fx), so it gets at least the tint of that ground.
 	float2 screen = float2(i.Tex.x * 2.0 - 1.0, 1.0 - i.Tex.y * 2.0);
-	float3 ray = normalize(screen.x * HazeRight.xyz + screen.y * HazeUp.xyz + HazeForward.xyz);
+	float3 ray = screen.x * HazeRight.xyz + screen.y * HazeUp.xyz + HazeForward.xyz;
+	float2 fogVals = z * (HazeForward.w > 0.5 ? length(ray) : 1.0) * HazeFog.xy + HazeFog.zw;       // switch radialFog: the real distance
+	float clear = saturate(max(fogVals.y, HazeFogColor.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog
+	ray = normalize(ray);
 	// 1 towards the sun, 0 away from it, on the compass only. Third power: average 5/16 round the horizon, which is taken off. A sun high in the sky gives little.
 	float2 flat = ray.xz * rsqrt(max(dot(ray.xz, ray.xz), 1e-6));
 	float2 sun = HazeSun.xz;

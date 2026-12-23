@@ -2,6 +2,7 @@
 #include "shaders/RaCommon.fx"
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaDefines (OBF2_SM5)
+#include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderBM = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -335,9 +336,9 @@ BMVariableVSOutput vs(BMVariableVSInput input)
 #endif
 
 #if _POINTLIGHT_
-	Out.SpecularLightOrPointFog = calcFog(Out.HPos.w);
+	Out.SpecularLightOrPointFog = calcFog(OBF2_FogWay(Out.HPos));
 #else
-	Out.Fog = calcFog(Out.HPos.w); 		//always fog
+	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 		//always fog
 #endif
 	
 	return Out;
