@@ -5,6 +5,7 @@
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../RendDX9/Texture.h"
+#include "../RendDX9/AtomicRef.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginAbi.h"
@@ -138,7 +139,7 @@ float enhancedSizeCode(const void* engineTexture)
 
 void enhancedDropReference(dx9rend::EngineTexture* texture)
 {
-    if (texture && --texture->refCount == 0)
+    if (texture && ::renddx9ref::refDec(texture->refCount) == 0)
     {
         dx9rend::textureDtor(texture);
         ::renddx9abi::engineFree(texture);
