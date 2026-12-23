@@ -3028,7 +3028,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     else
                         skyListener->onRenderPathNotification(0);
                     if (sw(1715))
-                        skyDome()->drawFlare(0);
+                        { playListWait(6); skyDome()->drawFlare(0); }   // the sky list (slot 6) uses the same effect: the flare waits for it
                 }
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
@@ -3096,7 +3096,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                skyDome()->drawFlare(1);
+                { playListWait(6); skyDome()->drawFlare(1); }
             }
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
@@ -3181,7 +3181,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // not null-test the SkyDome global; this function guards it like its other sky calls.
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                skyDome()->drawFlare(2);
+                { playListWait(6); skyDome()->drawFlare(2); }
             }
 
             {

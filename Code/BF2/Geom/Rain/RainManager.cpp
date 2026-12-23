@@ -13,6 +13,7 @@
 
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #include "../../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
+#include "../../Core/Mt/MtSwitches.h"   // waitForDraw
 #include "RainManager.h"
 #include "../../Math/Mat4.h"
 #include "../../RendDX9/RendDX9Base.h"
@@ -763,6 +764,7 @@ void RainManager::render()
 // buffer for the current mode; disabling keeps everything.
 void RainManager::setEnabled(bool enabled)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     m_enabled = enabled;
     if (enabled)
     {
@@ -776,6 +778,7 @@ bool RainManager::getEnabled() const { return m_enabled; }
 // PE 0x101581B0.
 void RainManager::setTexture(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     if (m_texture)
         dx9rend::textureReleaseRef(m_texture);
     m_texture = 0;
@@ -788,6 +791,7 @@ void RainManager::setTexture(const std::string& name)
 // pointers).
 void RainManager::setParticleCount(unsigned int count)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     if (createVertexBuffer(count))
         m_particles.resize(count);
     else
