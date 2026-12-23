@@ -1089,6 +1089,17 @@ void* postProductionFrameWorkInterface(void* owner)
     return frameWorkOf(static_cast<PostProductionOwner*>(owner));
 }
 
+// dx12-enhanced: a pass over the scene that has its own switch and needs the scene as a texture.
+static bool enhancedPassOn()
+{
+    if (!::bf2gfx11::active()) return false;
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    const auto set = [](const auto& value) { return value.load(std::memory_order_relaxed) != 0; };
+    if (set(on.exposure) || (set(on.glare) && geom::enhancedTierRealism() != 0)) return true;
+    return !rendererPostMultisampleActive()     // the others read the depth of the scene
+        && (set(on.bounceLight) || set(on.volumetricFog) || set(on.sunHaze) || set(on.temporalAA) || set(on.waterMirror) || (set(on.water) && set(on.waterDepthColor)) || set(on.streetMirror));
+}
+
 // sub_1004F1C0 - whether post-production is active, on the published owner (false while none is
 // published): a noise texture, glow, a started tinnitus, TV, +0x220, flashbang or a gas-mask blend.
 bool postProductionFrameWorkIsActive()
@@ -1110,6 +1121,7 @@ bool postProductionFrameWorkIsActive()
         && (::bf2gfx11::enhanced::get().ssao.load(std::memory_order_relaxed)                              // contact shadow
             || ::bf2gfx11::enhanced::get().dof.load(std::memory_order_relaxed)))                          // depth of field
         return true;
+    if (enhancedPassOn()) return true;          // dx12-enhanced: without it these passes ran only beside one of the switches above
     return o->tinnitus.state == 1
         || Bt<39>(o)
         || o->preset
