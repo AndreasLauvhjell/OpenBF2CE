@@ -1231,8 +1231,16 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     k.vertexData.clear();
     k.vertexBlock = nullptr; k.vertexBlockSize = 0; k.pixelBlock = nullptr; k.pixelBlockSize = 0;
     // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: a block the facade packed into the job arena is referenced, not copied (older readable block: one copy into this job's arena).
-    const bool vsFrame = frameMem_ && vs->effectConstants && vs->frameBlock.size && frameTakeBlock(vs->frameBlock, k.vertexBlock, k.vertexBlockSize);
-    const bool psFrame = frameMem_ && ps->effectConstants && ps->frameBlock.size && frameTakeBlock(ps->frameBlock, k.pixelBlock, k.pixelBlockSize);
+    // A context takes the block of its own slot (the shader object's block belongs to the owner thread); it lives in this context's arena, so it cannot be too old.
+    auto contextBlock = [this](const void* shader, const uint8_t*& ptr, uint32_t& size) {
+        const ContextConstants* const slot = frameMem_ ? constantSlotIfAny(shader) : nullptr;
+        if (!slot || !slot->held || !slot->fsize) return false;
+        ptr = slot->fdata; size = slot->fsize; return true;
+    };
+    const bool vsFrame = owner_ ? contextBlock(vs, k.vertexBlock, k.vertexBlockSize)
+                                : frameMem_ && vs->effectConstants && vs->frameBlock.size && frameTakeBlock(vs->frameBlock, k.vertexBlock, k.vertexBlockSize);
+    const bool psFrame = owner_ ? contextBlock(ps, k.pixelBlock, k.pixelBlockSize)
+                                : frameMem_ && ps->effectConstants && ps->frameBlock.size && frameTakeBlock(ps->frameBlock, k.pixelBlock, k.pixelBlockSize);
     const std::vector<uint8_t>* const vsBlock = vsFrame ? nullptr : effectBlock(vs, vs->effectConstants, vs->constants);
     const std::vector<uint8_t>* const psBlock = psFrame ? nullptr : effectBlock(ps, ps->effectConstants, ps->constants);
     if (vs->constantSize && !vsFrame) {
@@ -1765,10 +1773,12 @@ void Device::bindVertexStream(uint32_t i)
     bindStreamBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
 }
 
+static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up);   // [TEMP] BF2_DX_DRAWSTATS
 HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
 {
     D9_DEVICE_LOCK();
     if (!primitives) return D3DERR_INVALIDCALL;
+    if (drawStatsOn()) drawStatsOther(primitives, 0, false);   // [TEMP] BF2_DX_DRAWSTATS
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
     uint32_t shift = 0;
     if (!bindRangedStream(start, vertexCount(type, primitives), shift))
@@ -1803,6 +1813,17 @@ std::mutex g_drawStatLock;
 std::map<std::string, DrawStat>& drawStatMap() { static std::map<std::string, DrawStat> m; return m; }
 }
 bool drawStatsOn() { static const bool on = std::getenv("BF2_DX_DRAWSTATS") != nullptr; return on; }
+namespace {
+// [TEMP] BF2_DX_DRAWSTATS: the draws that are not indexed-from-a-buffer (DrawPrimitive, DrawPrimitiveUP, DrawIndexedPrimitiveUP): per label, the draws, primitives and user-pointer bytes.
+struct OtherStat { unsigned long long draws = 0, prims = 0, bytes = 0, ups = 0; };
+std::map<std::string, OtherStat>& otherStatMap() { static std::map<std::string, OtherStat> m; return m; }
+}
+static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up)
+{
+    std::lock_guard<std::mutex> lock(g_drawStatLock);
+    OtherStat& o = otherStatMap()[t_drawLabel ? t_drawLabel : "(none)"];
+    ++o.draws; o.prims += primitives; o.bytes += bytes; if (up) ++o.ups;
+}
 void drawLabelSet(const char* label) { t_drawLabel = label; }
 static void drawStatsNote(const State& s, INT base, UINT startIndex, UINT primitives)
 {
@@ -1860,6 +1881,13 @@ void drawStatsReport(uint32_t frames)
         const DrawStat& d = all[i].second;
         log("[TEMP dx drawstats]   %-34s %7.1f draws  %7.1f runs  %6.1f prims/draw  longest run %llu", all[i].first.c_str(), d.draws / f, d.runs / f, d.draws ? static_cast<double>(d.prims) / d.draws : 0.0, d.maxRun);
     }
+    {
+        std::vector<std::pair<std::string, OtherStat>> other(otherStatMap().begin(), otherStatMap().end());
+        std::sort(other.begin(), other.end(), [](const std::pair<std::string, OtherStat>& a, const std::pair<std::string, OtherStat>& b) { return a.second.draws > b.second.draws; });
+        for (size_t i = 0; i < other.size() && i < 8; ++i)
+            log("[TEMP dx drawstats] not indexed: %-30s %7.1f draws/frame  %6.1f prims/draw  %6.1f of them from user memory  %8.0f bytes/frame", other[i].first.c_str(), other[i].second.draws / f, other[i].second.draws ? static_cast<double>(other[i].second.prims) / other[i].second.draws : 0.0, other[i].second.ups / f, other[i].second.bytes / f);
+        otherStatMap().clear();
+    }
     drawStatMap().clear();
 }
 
@@ -1900,6 +1928,7 @@ HRESULT Device::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitives, const vo
     D9_DEVICE_LOCK();
     if (!primitives || !data || !stride) return D3DERR_INVALIDCALL;
     const uint32_t count = vertexCount(type, primitives);
+    if (drawStatsOn()) drawStatsOther(primitives, static_cast<unsigned long long>(count) * stride, true);   // [TEMP] BF2_DX_DRAWSTATS
     // D3D9 unbinds stream 0 after a user pointer draw
     if (prepareDraw(type, state.declaration, state.fvf)) {
         uint32_t offset;
@@ -1927,6 +1956,7 @@ HRESULT Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT minVertex, UI
     D9_DEVICE_LOCK();
     if (!primitives || !data || !indices || !stride || type == D3DPT_TRIANGLEFAN) return D3DERR_INVALIDCALL;
     const uint32_t count = vertexCount(type, primitives);
+    if (drawStatsOn()) drawStatsOther(primitives, static_cast<unsigned long long>(vertices) * stride, true);   // [TEMP] BF2_DX_DRAWSTATS
     const bool wide = format == D3DFMT_INDEX32;
     if (prepareDraw(type, state.declaration, state.fvf)) {
         uint32_t offset, at;

@@ -284,6 +284,8 @@ public:
     bf2rhi::Device& gpu() { return *gpuRef_; }
     // BF2_DX_FRAMEMEM: true when effect constants of this device are packed into the job's arena (deferred draws, not a recording context, switch on).
     bool frameMemOn() const { return frameMem_; }
+    bool hasFrameArena() const { return arena_ != nullptr; }
+    ContextConstants* constantSlotIfAny(const void* shader) { const auto it = constantSlots_.find(shader); return it == constantSlots_.end() ? nullptr : &it->second; }
     uint64_t frameEpoch() const { return frameEpoch_; }
     uint8_t* frameAlloc(size_t bytes) { return arena_->alloc(bytes); }
     // A block the effect may keep using at the next apply: written in this chunk or the one before.

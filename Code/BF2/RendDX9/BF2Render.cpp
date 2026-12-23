@@ -2755,11 +2755,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
     const StageFrameScope stageFrameScope;   // [TEMP] BF2_STAGETIMES
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
+        stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
         if (sceneBegun)
         {
+            stageMark("01 frame setup");   // [TEMP] BF2_STAGETIMES
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
             if (!objectsExtractedEarly())
@@ -2789,6 +2791,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (!g_drawFrame->lists->beside) g_drawFrame->lists->waitReady(2);       // the overgrowth adds entries to the queues that are flushed next
             const auto waitList = [](int stage) { if (g_drawFrame && g_drawFrame->lists) g_drawFrame->lists->waitReady(stage); };
 
+            stageMark("02 frame clear");   // [TEMP] BF2_STAGETIMES
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
             {
@@ -2796,6 +2799,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 dev->Clear(0, 0, 7, 0, 1.0f, 0);
             }
 
+            stageMark("03 particles, constants, lights");   // [TEMP] BF2_STAGETIMES
             const DrawList* const particleLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasParticles ? g_drawFrame->lists->particles : 0;     // openbf2.mt.particleList
             if (sw(1695) && geom::g_ParticleSystemManager && !particleLists)
             {
@@ -2864,6 +2868,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (g_raShaderConstants && g_PostProductionFrameWorkOwner)
                 postProductionUpdateFog(underwaterDepth());
 
+            stageMark("04 object extract");   // [TEMP] BF2_STAGETIMES
             if (sw(1693) && drawerOf(m_objectDrawer) && !objectsExtractedEarly())
             {
                 objectDrawer(drawerOf(m_objectDrawer))->slot_0x18(timeF);
@@ -2872,6 +2877,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (!objectsExtractedEarly())
                 renderPacketExtractQueues();                 // packet copy of the queued objects (openbf2.mt.packet)
             objectsExtractedEarly() = false;
+            stageMark("05 MZ queue, terrain");   // [TEMP] BF2_STAGETIMES
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
 
             // Terrain is available after the level's terrain.create command.
@@ -2887,6 +2893,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrain = geom::g_Terrain;
             }
 
+            stageMark("06 world pass");   // [TEMP] BF2_STAGETIMES
             // The world pass publishes the renderer-owned accumulation
             // target and its lazily initialized projection vectors, then the current base Hemi map
             // and its four constants. The shipped guard is only byte +0x69D; the old source also
@@ -2971,6 +2978,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrain = geom::g_Terrain;
             }
 
+            stageMark("07 pre-detail terrain, roads");   // [TEMP] BF2_STAGETIMES
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (terrainLists)
                 playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
@@ -3018,6 +3026,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     noteOnce(128u, "SkyDome (draw pass)");
             }
 
+            stageMark("08 fog pass, decals, water");   // [TEMP] BF2_STAGETIMES
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
             if (sw(1693) && isCameraUnderWater())
@@ -3067,6 +3076,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
             }
             renderQueueFlush(0x40, 1);                       // RSMTFogTransparentPass
+            stageMark("09 sky, weather");   // [TEMP] BF2_STAGETIMES
             const DrawList* const skyLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasSky ? g_drawFrame->lists->sky : 0;
             if (skyLists)
                 playWorldList(skyLists[1], 10, 0x80);
@@ -3086,6 +3096,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 postProductionPass();
             }
 
+            stageMark("10 first person");   // [TEMP] BF2_STAGETIMES
             if (m_clearDepthBeforeFirstPerson)
             {
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person
@@ -3112,6 +3123,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x20, m_clearDepthBeforeFirstPerson);              // RSMTDelta1PersonTransparency
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
 
+            stageMark("11 overlay setup");   // [TEMP] BF2_STAGETIMES
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
             // after the console draw (0x10030AE7..0x10030AFA). The shipped body never releases the
@@ -3135,6 +3147,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 QueueProfiler::end();
             }
 
+            stageMark("12 nametags");   // [TEMP] BF2_STAGETIMES
             // render 6 / I2: the world is drawn. The particle end-of-frame step moves here (it only resets the sprite and NSA frame state),
             // and the game thread may now update the particles and cull the terrain while this thread paints the nametags and the HUD.
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
@@ -3164,6 +3177,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
 
             {
+            stageMark("13 hud manager");   // [TEMP] BF2_STAGETIMES
             if (sw(1713) && m_hudManager)
             {
                 if (g_drawHudList >= 0)
@@ -3189,6 +3203,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             }
 
+            stageMark("14 debug overlays");   // [TEMP] BF2_STAGETIMES
             if (m_byte6DD)                                                             // +0x6DD
                 rendererDrawOverlayTexture(this);                                      // sub_10028FD0
             if (m_performanceTestActive)                                               // +0x888
@@ -3209,6 +3224,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 #endif
             }
 
+            stageMark("15 debug graphs");   // [TEMP] BF2_STAGETIMES
             // The three debug graphs: render-time (ms), FPS, draw calls. PE 0x100308B3
             // samples the total profiler's unsigned counter 0, then stores it as a float.
             {
@@ -3295,6 +3311,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     geom::debugLineGraphSetFlag05(gDraw, sw(1712));
             }
 
+            stageMark("16 counters, console");   // [TEMP] BF2_STAGETIMES
             // PE 0x10030AAF..0x10030ABA: the device/state-manager counter overlay.
             if (sw(1706))
             {
@@ -3330,13 +3347,16 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
 
+            stageMark("17 play lists join");   // [TEMP] BF2_STAGETIMES
             playListsJoin();                                 // openbf2.mt.drawContexts: the recordings go to the layer before the frame ends
             renderPacketEndFrame();
             if (g_renderEntryPool)
                 renderRingResetPool();                       // the pool of the side this thread draws (render 6; side 0 otherwise)
 
+            stageMark("18 endScene");   // [TEMP] BF2_STAGETIMES
             endScene();
 
+            stageMark("19 movie");   // [TEMP] BF2_STAGETIMES
             // PE 0x10030B29..0x10030B30: the movie frame is captured only after a scene that
             // began; a failed beginScene jumps past it to the present test (0x1002FE46).
             if (movie)

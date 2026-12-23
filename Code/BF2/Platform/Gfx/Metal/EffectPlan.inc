@@ -298,10 +298,11 @@
                 : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants);
             // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: the block goes into the job arena; the device shader then carries a FrameBlock and the vector is not the source.
             bf2d9::Device* const fm = (slot || ps.base.empty()) ? nullptr : bf2d9::frameMemDevice(dev());
+            bf2d9::Device* const cm = (slot && !ps.base.empty()) ? bf2d9::frameMemContext() : nullptr;   // a recording context with an arena of its own: the block goes there, the slot points at it
             bf2d9::FrameBlock& frameBlock = ps.vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->frameBlock
                                                       : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->frameBlock;
             bool upToDate = false;
-            if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held && (fm ? fm->frameBlockFresh(frameBlock) : !frameBlock.size)) {
+            if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held && (cm ? slot->fsize != 0 : fm ? fm->frameBlockFresh(frameBlock) : (slot ? true : !frameBlock.size))) {
                 if (ps.seenGeneration == live().generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
                     stamp = 1;
@@ -309,6 +310,7 @@
                     if (ps.stamp == stamp) { upToDate = true; ps.seenGeneration = live().generation; ++bf2d9::perfStats().effectPackSkips; }
                 }
             }
+            const unsigned long long directStart = bf2d9::perfNow();
             if (!upToDate) {
                 if (!stamp) { stamp = 1; for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p)); }
                 std::uint8_t* image;
@@ -316,10 +318,15 @@
                     image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
                     std::memcpy(image, ps.base.data(), ps.base.size());
                     frameBlock = bf2d9::FrameBlock{ image, static_cast<std::uint32_t>(ps.base.size()), fm->frameEpoch() };
+                } else if (cm) {
+                    image = cm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
+                    std::memcpy(image, ps.base.data(), ps.base.size());
+                    slot->fdata = image; slot->fsize = static_cast<std::uint32_t>(ps.base.size());
                 } else {
                     bytes = ps.base;
                     image = bytes.data();
                     if (!slot) frameBlock = bf2d9::FrameBlock();
+                    else { slot->fdata = nullptr; slot->fsize = 0; }
                 }
                 for (const DirectRun& r : ps.runs) {
                     const std::uint32_t* words = live().runtime.parameterWords(r.parameter) + r.source;
@@ -338,8 +345,10 @@
                 if (slot) { slot->stamp = stamp; slot->stampObject = static_cast<const void*>(ps.deviceObject); }
                 ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = live().generation; ps.object = static_cast<const void*>(ps.deviceObject);
                 ++bf2d9::perfStats().effectPlanPacks;
+                bf2d9::perfStats().effectDirect += bf2d9::perfNow() - directStart;
+                ++bf2d9::perfStats().effectDirects;
             }
-            if (capture) capture->add(9, ps.shader->object, fm ? Capture::hash(frameBlock.data, frameBlock.size) : Capture::hash(bytes.data(), bytes.size()), 0);
+            if (capture) capture->add(9, ps.shader->object, cm ? Capture::hash(slot->fdata, slot->fsize) : fm ? Capture::hash(frameBlock.data, frameBlock.size) : Capture::hash(bytes.data(), bytes.size()), 0);
             done = true;
         }
 #endif
@@ -359,8 +368,15 @@
                 const std::uint64_t stamp = live().runtime.constantsStamp(*ps.shader);
                 if (!constantsCurrent(*ps.shader, stamp)) {
                     static thread_local bf2fx::Registers scratch;
+#if defined(BF2_FX_FACADE_D3D11)
+                    const unsigned long long mapStart = bf2d9::perfNow();
+#endif
                     live().runtime.mapConstantsInto(*ps.shader, scratch);
                     applyConstants(*ps.shader, scratch);
+#if defined(BF2_FX_FACADE_D3D11)
+                    bf2d9::perfStats().effectMap += bf2d9::perfNow() - mapStart;
+                    ++bf2d9::perfStats().effectMaps;
+#endif
                 }
 #if defined(BF2_FX_FACADE_D3D11)
                 ps.thread = std::this_thread::get_id(); ps.seenGeneration = live().generation; ps.object = static_cast<const void*>(ps.deviceObject);

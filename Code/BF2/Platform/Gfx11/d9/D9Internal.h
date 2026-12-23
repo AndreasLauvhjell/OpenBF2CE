@@ -109,8 +109,11 @@ bool contextBound();
 bool contextsRecording();   // Q1 check: some drawing context is open (the owner thread asks it before it uses an effect)
 // [CHOSEN, not recovered] Q1: the constant block an effect packs for a device shader, per recording context. A thread bound to a context gets its own block (cleared when the context opens), so two contexts that
 // use one effect never write the same bytes; the owner thread (null) keeps the block inside the shader object. The stamp belongs to the bytes, so it is kept here.
-struct ContextConstants { std::vector<uint8_t> bytes; bool held = false; uint64_t stamp = 0; const void* stampObject = nullptr; };
+struct ContextConstants { std::vector<uint8_t> bytes; const uint8_t* fdata = nullptr; uint32_t fsize = 0; /* BF2_DX_FRAMEMEM in a context: the block is in the context's arena (fsize 0: `bytes` is the source) */ bool held = false; uint64_t stamp = 0; const void* stampObject = nullptr; };
 ContextConstants* contextConstants(const void* shaderObject);
+// BF2_DX_FRAMEMEM with contexts: the context device bound to this thread when it records into a frame arena of its own (null: the owner thread or no frame memory).
+class Device;
+Device* frameMemContext();
 // Q1 step 3: one object per (recording context, key) for the effect facade (its own state instance of an effect). Null: the thread is not a context. Dropped when the context opens again.
 struct ContextLocal { std::shared_ptr<void> object; };
 // Q1 step 3 exact order: every contextOpen takes the next epoch number on the owner thread. A context knows the epoch of its open; the owner knows the latest one.
@@ -129,6 +132,7 @@ struct PerfStats {
     static constexpr unsigned PerfFrames = 600;
     unsigned frames = 0;
     unsigned long long effectPack = 0, effectPacks = 0, effectPackBytes = 0, effectPackSkips = 0; unsigned long long effectPlanPacks = 0, effectPlanApplies = 0, effectOldApplies = 0, effectPlanFast = 0, effectPlanDynamic = 0; /* M13 plan: constants written straight from the parameters */ // packConstantBuffer inside the effect apply (item 8 profile)
+    unsigned long long effectDirect = 0, effectDirects = 0, effectMap = 0, effectMaps = 0;   // [TEMP] split of the constant work: direct block fill vs mapConstants+apply (BF2_DX_PERF=1)
     unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
     // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;

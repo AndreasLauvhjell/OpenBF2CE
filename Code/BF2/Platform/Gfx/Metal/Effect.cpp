@@ -1027,23 +1027,25 @@ public:
 #if defined(BF2_FX_FACADE_D3D11)
     // [CHOSEN, not recovered] BF2_DX_RADIRECT=1|2 (off by default; 2 = every fast write is repeated through the normal setter and the words are compared, the first difference is logged
     // with the parameter name). See Platform/Gfx11/FastParams.h. What the normal setter does that this path leaves out, and why it does not matter here:
-    // checkout / ownerWillWrite (contexts: refused below), pullShared and pushShared (only for parameters of an effect pool: refused in bind; the pass apply pulls),
+    // (checkout runs in setFloats, so contexts work: live() is the context's own copy under BF2_DX_CTXEFFECT) pullShared and pushShared (only for parameters of an effect pool: refused in bind; the pass apply pulls),
     // the handle lookup and the shape and type conversion (done once in bind: a Float parameter takes the words as they are).
     struct FastToken { std::uint32_t parameter = 0; };
-    std::unordered_map<std::uint32_t, FastToken> fastTokens;
+    std::unordered_map<std::uint32_t, FastToken> fastTokens;   // node based: a token pointer stays valid
+    std::mutex fastMutex;                                       // contexts bind their first parameters at the same time
     void* bind(const void* d3dxHandle) override {
-        if (!fastParamsMode() || contextEffectsOn()) return nullptr;
+        if (!fastParamsMode()) return nullptr;
         const HandleInfo* const i = info(reinterpret_cast<D3DXHANDLE>(const_cast<void*>(d3dxHandle)));
         if (!i || i->kind != HandleInfo::Parameter || i->b != UINT32_MAX || i->c != UINT32_MAX || i->d != UINT32_MAX) return nullptr;
         if (pool && std::find(sharedParameters.begin(), sharedParameters.end(), i->a) != sharedParameters.end()) return nullptr;
         if (!live().runtime.floatParameterFits(i->a)) return nullptr;
+        std::lock_guard<std::mutex> guard(fastMutex);
         FastToken& t = fastTokens[i->a];
         t.parameter = i->a;
         return &t;
     }
     bool setFloats(void* token, const float* values, unsigned count) override {
         if (!token || !values || !count) return false;
-        if (bf2d9::contextBound() || bf2d9::contextsRecording()) return false;
+        checkout();   // what parameter(h) does first: the owner's snapshot for the contexts of this epoch, the context's own effect instance or its lock
         const std::uint32_t parameter = static_cast<FastToken*>(token)->parameter;
         if (!live().runtime.setFloatsDirect(parameter, values, count)) return false;
         if (fastParamsMode() == 2) {
@@ -1617,6 +1619,7 @@ public:
         if (packed.empty()) { constantStamps.erase(shader.object); return; } // an asm block reads the device registers
         if (bf2d9::ContextConstants* slot = bf2d9::contextConstants(bf2d9::shaderKey(object->second, shader.stage == bf2fx::VertexShader))) {   // Q1: not the shared shader object
             slot->bytes.swap(packed);
+            slot->fdata = nullptr; slot->fsize = 0;   // the vector is the source (BF2_DX_FRAMEMEM in a context: not a block of the arena)
             slot->held = true; slot->stamp = live().runtime.constantsStamp(shader); slot->stampObject = static_cast<const void*>(object->second);
             if (capture) capture->add(9, shader.object, Capture::hash(slot->bytes.data(), slot->bytes.size()), 0);
             return;

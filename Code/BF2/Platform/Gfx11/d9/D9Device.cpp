@@ -115,6 +115,11 @@ Device* frameMemDevice(IDirect3DDevice9* device)
     Device* const d = static_cast<Device*>(device);
     return (d && d->frameMemOn() && !contextBound() && !contextsRecording()) ? d : nullptr;
 }
+Device* frameMemContext()
+{
+    Device* const c = Device::boundContext();
+    return (c && c->ownerDevice() && c->frameMemOn() && c->hasFrameArena()) ? c : nullptr;
+}
 IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner)
 {
     Device* const c = Device::boundContext();
@@ -516,6 +521,8 @@ Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&o
     deferred_ = true;
     async_ = split_ = false;
     elide_ = owner.elide_;
+    frameMem_ = owner.frameMem_;   // [CHOSEN, not recovered] BF2_DX_FRAMEMEM with contexts: a context takes an arena from the owner at each open and hands it to its job at the end
+    frameMemPoison_ = owner.frameMemPoison_;
     window_ = owner.window_;
     parameters_ = owner.parameters_;
     zeros_ = owner.zeros_;
@@ -547,6 +554,11 @@ void Device::beginChildFrame(bool ordered)
     holdAll(state, true);
     for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
     setTarget(depth_, o.depth_.surface);
+    if (frameMem_) {   // owner thread: an arena from the owner's spare ones (or a new one) for this recording
+        if (!o.spare_.empty()) { arena_ = std::move(o.spare_.front()); o.spare_.pop_front(); }
+        else if (!arena_) arena_.reset(new FrameArena);
+        ++frameEpoch_;
+    }
     list_.reset();
     resetEmitted();
     items_.clear();
@@ -587,6 +599,7 @@ void Device::endChildFrame()
     job->held.swap(held_);
     job->list.swap(list_);
     list_.reset();
+    job->arena = std::move(arena_);   // the blocks of the packets live as long as the job (the owner recycles the arena when it reuses the job)
     resetEmitted();
     job->present = false;
     job->interval = 0;
@@ -609,6 +622,7 @@ void Device::endChildFrame()
             std::swap(place.packetCount, job->packetCount);
             place.held.swap(job->held);
             place.list.swap(job->list);
+            place.arena = std::move(job->arena);
             if (expandedHere) { place.expanded.swap(job->expanded); place.expandedDone = true; }
             place.present = false;
             place.interval = 0;
@@ -1867,11 +1881,15 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (perf.lastWall)
             log("perf: constant packing %.2f ms/frame in the effect apply (%llu packs, %llu KB per frame, %llu blocks kept unchanged; the rest of apply is parameter evaluation and state setters)",
                 perf.effectPack * ms, perf.effectPacks / perf.frames, perf.effectPackBytes / 1024 / perf.frames, perf.effectPackSkips / perf.frames);
+        if (perf.lastWall && (perf.effectDirects || perf.effectMaps))
+            log("perf: [TEMP] constants per frame: direct block fill %.3f ms (%llu fills), mapConstants + apply %.3f ms (%llu runs, shaders without a direct list)",
+                perf.effectDirect * ms, perf.effectDirects / perf.frames, perf.effectMap * ms, perf.effectMaps / perf.frames);
         if (perf.lastWall && (perf.effectPlanApplies || perf.effectOldApplies))
             log("perf: pass plan %llu applies/frame (%llu constant blocks written, %llu skipped by the effect version, %llu dynamic states), old walk %llu applies/frame",
                 perf.effectPlanApplies / perf.frames, perf.effectPlanPacks / perf.frames, perf.effectPlanFast / perf.frames, perf.effectPlanDynamic / perf.frames, perf.effectOldApplies / perf.frames);
         perf.effectPlanApplies = perf.effectOldApplies = perf.effectPlanPacks = perf.effectPlanFast = perf.effectPlanDynamic = 0;
         perf.effectPack = perf.effectPacks = perf.effectPackBytes = perf.effectPackSkips = 0;
+        perf.effectDirect = perf.effectDirects = perf.effectMap = perf.effectMaps = 0;
         if (perf.lastWall && (perf.dropTarget || perf.dropShader || perf.dropLink || perf.dropPipeline || perf.dropIndices ||
                               perf.effectFailed))
             log("perf: dropped draws per frame: no target/declaration %llu, no shader %llu, link failed %llu, "

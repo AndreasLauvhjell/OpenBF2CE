@@ -386,6 +386,7 @@ private:
     uint64_t gpuPrevEnd_ = 0, gpuFrequency_ = 0;
     double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
     double gpuDelay_ = 0, gpuDelayMax_ = 0;   // ms from the submit of a list to the end of its GPU work (queue wait + work)
+    std::atomic<uint64_t> statBarriers_{ 0 }, statPasses_{ 0 }, statCbBytes_{ 0 }, statCopies_{ 0 }, statUploads_{ 0 }, statDraws_{ 0 };   // [TEMP] BF2_DX_GPUTIME: what the replay asks of the GPU, per frame
     uint64_t gpuLists_ = 0, gpuReports_ = 0;
     static constexpr uint32_t GpuTimeSlots = 512;
     uint32_t occlusionNext_ = 0, timestampNext_ = 0;
@@ -849,6 +850,8 @@ void D3D12Device::reclaim(Frame& f)
             if (++gpuReports_ % 120 == 0) {
                 std::fprintf(stderr, "[TEMP gputime] per frame over 120: %.3f ms GPU busy in command lists, longest list %.3f ms, idle between lists %.3f ms, %.1f lists; submit to GPU done: %.3f ms average, %.3f ms longest\n",
                              gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0, gpuLists_ ? gpuDelay_ / double(gpuLists_) : 0.0, gpuDelayMax_);
+                std::fprintf(stderr, "[TEMP gputime] asked of the GPU per frame: %.1f barriers, %.1f passes, %.1f texture uploads, %.1f copies/resolves, %.0f KB of constant buffers\n",
+                             statBarriers_.exchange(0) / 120.0, statPasses_.exchange(0) / 120.0, statUploads_.exchange(0) / 120.0, statCopies_.exchange(0) / 120.0, statCbBytes_.exchange(0) / 120.0 / 1024.0);
                 std::fflush(stderr);
                 gpuBusy_ = gpuLongest_ = gpuGap_ = gpuDelay_ = gpuDelayMax_ = 0; gpuLists_ = 0;
             }
@@ -1518,6 +1521,7 @@ struct Replayer final : CommandSink {
     {
         if (before == after) return;
         D3D12_RESOURCE_BARRIER b = {};
+        device.statBarriers_.fetch_add(1, std::memory_order_relaxed);
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         b.Transition.pResource = resource;
         b.Transition.Subresource = subresource;
@@ -1556,6 +1560,7 @@ struct Replayer final : CommandSink {
     void beginPass(const PassTargets& p) override
     {
         endPass();
+        device.statPasses_.fetch_add(1, std::memory_order_relaxed);
         pass = p;
         inPass = true;
         {   // decided before the barriers: a read-only view exists only for a sampled, single-sample, non-cube depth texture
@@ -1784,6 +1789,7 @@ struct Replayer final : CommandSink {
                 const uint32_t need = align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
+                device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
                 std::memset(a.cpu, 0, need);
                 if (k.size) std::memcpy(a.cpu, k.data, k.size);
@@ -1873,6 +1879,7 @@ struct Replayer final : CommandSink {
                 const uint32_t need = (pad && stage == 0) ? 65536u : align(std::max(std::max(k.size, b.constantSize[slot]), 16u), 256);
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
+                device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
                 if (!a.cpu) return false;
                 std::memset(a.cpu, 0, need);
                 if (k.size) std::memcpy(a.cpu, k.data, k.size);
@@ -1959,6 +1966,7 @@ struct Replayer final : CommandSink {
         from.PlacedFootprint.Footprint = { f.resource, width, height, depthSlices, pitch };
         barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_COPY_DEST, to.SubresourceIndex);
         c->CopyTextureRegion(&to, r.x, r.y, r.z, &from, nullptr);
+        device.statUploads_.fetch_add(1, std::memory_order_relaxed);
         barrier(t->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, t->rest, to.SubresourceIndex);
     }
 
@@ -1988,6 +1996,7 @@ struct Replayer final : CommandSink {
             barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
             barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
             c->ResolveSubresource(out->resource.Get(), outSub, in->resource.Get(), inSub, formatInfo(in->format).view);
+            device.statCopies_.fetch_add(1, std::memory_order_relaxed);
             barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
             barrier(out->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, out->rest, outSub);
             return;
@@ -2002,6 +2011,7 @@ struct Replayer final : CommandSink {
             a.Type = b.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             a.SubresourceIndex = outSub + plane * out->levels * (out->cube ? 6 : 1);
             b.SubresourceIndex = inSub + plane * in->levels * (in->cube ? 6 : 1);
+            device.statCopies_.fetch_add(1, std::memory_order_relaxed);
             if (!from.width) {
                 c->CopyTextureRegion(&a, 0, 0, 0, &b, nullptr);
             } else {

@@ -1217,6 +1217,10 @@ long long g_stageFrameStart = 0, g_stageLastFrameStart = 0, g_stageDrawTicks = 0
 unsigned g_stageFrames = 0;
 long long g_stageFenceTicks = 0; unsigned long long g_stageFencePolls = 0, g_stageFenceWaits = 0;
 size_t g_stageCur = static_cast<size_t>(-1);
+struct MarkAcc { std::string name; long long ticks; long long named; unsigned long long calls; };   // drawStage sections: ticks = all, named = the part inside queue stages
+std::vector<MarkAcc> g_markAcc;
+size_t g_markCur = static_cast<size_t>(-1);
+long long g_markStart = 0, g_markNamed0 = 0;
 bool stageOn() { static const bool on = std::getenv("BF2_STAGETIMES") != nullptr; return on; }
 long long stageNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 void stageReport()
@@ -1233,6 +1237,13 @@ void stageReport()
         std::fprintf(stderr, "[TEMP stage]   %-36s %8.3f ms/frame  %8.1f calls/frame\n", sorted[i].name.c_str(), sorted[i].ticks * ms, sorted[i].calls / static_cast<double>(g_stageFrames));
     std::fflush(stderr);
     for (StageAcc& a : g_stageAcc) { a.ticks = 0; a.calls = 0; }
+    {
+        std::vector<MarkAcc> marks(g_markAcc);
+        std::sort(marks.begin(), marks.end(), [](const MarkAcc& a, const MarkAcc& b) { return a.ticks - a.named > b.ticks - b.named; });
+        for (size_t i = 0; i < marks.size() && i < 12; ++i)
+            std::fprintf(stderr, "[TEMP stage]   section %-34s %8.3f ms/frame outside queues (%.3f with queue stages inside)\n", marks[i].name.c_str(), (marks[i].ticks - marks[i].named) * ms, marks[i].ticks * ms);
+        for (MarkAcc& m : g_markAcc) { m.ticks = 0; m.named = 0; m.calls = 0; }
+    }
     std::fprintf(stderr, "[TEMP stage]   fence ring wait (inside presentTail)    %8.3f ms/frame  %8.2f polls/frame  %5.2f waits that needed a poll/frame\n", g_stageFenceTicks * ms, g_stageFencePolls / static_cast<double>(g_stageFrames), g_stageFenceWaits / static_cast<double>(g_stageFrames));
     g_stageFenceTicks = 0; g_stageFencePolls = 0; g_stageFenceWaits = 0;
     g_stageDrawTicks = g_stageTailTicks = g_stageIntervalTicks = g_stageNamedTicks = 0;
@@ -1405,6 +1416,24 @@ void stageTimeEnter(const void* key, const char* name)
     ++g_stageAcc[g_stageCur].calls;
     g_stageStart = now;
 }
+void stageMark(const char* name)
+{
+    if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
+    const long long now = stageNow();
+    if (g_markCur != static_cast<size_t>(-1)) {
+        g_markAcc[g_markCur].ticks += now - g_markStart;
+        g_markAcc[g_markCur].named += g_stageNamedTicks - g_markNamed0;
+        g_markCur = static_cast<size_t>(-1);
+    }
+    if (!name) return;
+    size_t i = 0;
+    while (i < g_markAcc.size() && g_markAcc[i].name != name) ++i;
+    if (i == g_markAcc.size()) g_markAcc.push_back({ name, 0, 0, 0 });
+    g_markCur = i;
+    ++g_markAcc[i].calls;
+    g_markStart = now;
+    g_markNamed0 = g_stageNamedTicks;
+}
 void stageTimeLeave()
 {
     if (!stageOn() || g_stageCur == static_cast<size_t>(-1) || GetCurrentThreadId() != g_stageThread) return;
@@ -1425,6 +1454,7 @@ void stageFrameEnter()
 void stageFrameLeave()
 {
     if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
+    stageMark(0);
     stageTimeLeave();
     g_stageDrawTicks += stageNow() - g_stageFrameStart;
     if (++g_stageFrames >= 600) stageReport();
