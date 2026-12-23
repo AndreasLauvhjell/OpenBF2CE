@@ -232,6 +232,10 @@ class SwapChain;
 // state, constants, textures) while it builds the list: the draw thread's own list holds only what depends on live data (vertex and index
 // buffer binds, the draws themselves, buffer and texture updates, queries, copies). Items say where in that list the submit thread inserts
 // what; see Device::expand.
+// [CHOSEN, not recovered] BF2_DX_PACKSTATE=1|2 (off by default; 2 = packets also keep their own copy and translate compares): the render and sampler states a draw saw are kept once per job, a new entry
+// only when they differ from the last one. A packet names its entries by index. The draw thread owns the lists until enqueue() hands them to the job.
+struct RenderSnap { DWORD v[256]; };
+struct SamplerSnap { DWORD v[kStages][14]; };
 struct DrawPacket {
     VertexShader* vs = nullptr;
     PixelShader* ps = nullptr;
@@ -248,6 +252,8 @@ struct DrawPacket {
     // (texRefs, bufRefs), each object once per job. kNoRef = nothing bound. A context keeps the old way (its objects are shared with the owner thread).
     static constexpr uint32_t kNoRef = 0xFFFFFFFFu;
     bool byIndex = false;
+    bool snapState = false;                   // BF2_DX_PACKSTATE: render/sampler are not copied here, renderIdx/samplerIdx name the job's entries
+    uint32_t renderIdx = 0, samplerIdx = 0;
     uint32_t textureIdx[kStages];
     uint32_t indexBufferIdx = kNoRef;
     bool vertexStageBound[4] = {};            // vertex texture stages that have a texture bound at all
@@ -569,6 +575,8 @@ private:
         std::vector<DrawPacket> packets;      // the first packetCount are in use; the elements are reused
         std::vector<bf2rhi::TextureRef> texRefs;   // BF2_DX_PACKREF: what byIndex packets name
         std::vector<bf2rhi::BufferRef> bufRefs;
+        std::vector<RenderSnap> renderSnaps;       // BF2_DX_PACKSTATE
+        std::vector<SamplerSnap> samplerSnaps;
         size_t packetCount = 0;
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
         bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
@@ -612,7 +620,8 @@ private:
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
     std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
-    bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs);
+    bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,
+                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps);
     void expand(Job& job, bool standalone = false);
     // [CHOSEN, not recovered] Q9 (BF2_DX_CTXEXPAND=1): called on the thread that recorded a context, as owner_->expandStandalone(job): translates the job into job.expanded with an own emitted state, pass and
     // list (the TranslateScope of the PARALLELX workers), starting from a full state as every expand() does. The owner and the translate thread then only play it. Needs xActive_ (the shared caches lock).
@@ -625,10 +634,12 @@ private:
     // BF2_DX_PACKREF: the entry of an object in the reference lists of the job being recorded (put there on first use in this job)
     std::vector<bf2rhi::TextureRef> texRefs_;
     std::vector<bf2rhi::BufferRef> bufRefs_;
+    std::vector<RenderSnap> renderSnaps_;     // BF2_DX_PACKSTATE
+    std::vector<SamplerSnap> samplerSnaps_;
     uint64_t refSerial_ = nextSerial();       // names the lists above; a new one whenever they are handed to a job or let go
     uint32_t refTexture(Image& image);
     uint32_t refBuffer(BufferData* host, const bf2rhi::BufferRef& buffer);
-    void resetRefs() { texRefs_.clear(); bufRefs_.clear(); refSerial_ = nextSerial(); }
+    void resetRefs() { texRefs_.clear(); bufRefs_.clear(); renderSnaps_.clear(); samplerSnaps_.clear(); refSerial_ = nextSerial(); }
     void drawArrays(uint32_t vertices, uint32_t first);
     void drawIndexedList(uint32_t indices, uint32_t first, int32_t base);
     void finishDraw();

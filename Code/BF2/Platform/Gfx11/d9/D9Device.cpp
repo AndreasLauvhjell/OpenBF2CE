@@ -794,8 +794,15 @@ void Device::releaseForReset()
 {
     std::lock_guard<std::mutex> lock(childMutex_);
     if (childActive_) return;   // joinPending waited for it; a context that is still recording keeps its objects until its job is joined
+    for (size_t i = 0; i < packetCount_; ++i) {
+        for (bf2rhi::TextureRef& t : packets_[i].texture) t.reset();
+        for (DrawPacket::Stream& s : packets_[i].stream) s.buffer.reset();
+        packets_[i].indexBuffer.reset();
+    }
     packetCount_ = 0;
     resetRefs();
+    passCache_ = bf2rhi::PassDesc();   // the kept pass holds the targets of the last draw
+    passCacheValid_ = false;
     items_.clear();
     passes_.clear();
     pending_ = nullptr;
@@ -1044,6 +1051,8 @@ void Device::enqueue(bool present, uint32_t interval)
         job->held.swap(held_);
         job->texRefs.swap(texRefs_);   // BF2_DX_PACKREF: the lists the packets name go with them; the stamps of the old serial no longer match
         job->bufRefs.swap(bufRefs_);
+        job->renderSnaps.swap(renderSnaps_);
+        job->samplerSnaps.swap(samplerSnaps_);
         refSerial_ = nextSerial();
     }
     job->list.swap(list_);
@@ -1761,6 +1770,8 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
         }
         packetCount_ = 0;
         resetRefs();
+        passCache_ = bf2rhi::PassDesc();   // the kept pass holds the targets of the last draw
+        passCacheValid_ = false;
         pending_ = nullptr;
         for (Held* h : held_) h->drop();
         held_.clear();

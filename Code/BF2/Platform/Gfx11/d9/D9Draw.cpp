@@ -1255,6 +1255,38 @@ uint32_t Device::refBuffer(BufferData* host, const bf2rhi::BufferRef& buffer)
     return at;
 }
 
+static int packStateMode()
+{
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_PACKSTATE"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("PACKSTATE"); return v; }();
+    return mode;
+}
+
+static const DWORD (&packetRender(const DrawPacket& k, const std::vector<RenderSnap>& snaps))[256]
+{
+    if (!k.snapState) return k.render;
+    const DWORD (&r)[256] = snaps[k.renderIdx].v;
+    if (packStateMode() == 2) {
+        static bf2selfcheck::Counter& chk = bf2selfcheck::get("PACKSTATE");
+        const bool differs = std::memcmp(r, k.render, sizeof k.render) != 0;
+        chk.note(differs);
+        if (differs) std::fprintf(stderr, "[PACKSTATE check] the render states of an entry differ from the packet's own copy\n");
+    }
+    return r;
+}
+
+static const DWORD (&packetSampler(const DrawPacket& k, const std::vector<SamplerSnap>& snaps, uint32_t stage))[14]
+{
+    if (!k.snapState) return k.sampler[stage];
+    const DWORD (&r)[14] = snaps[k.samplerIdx].v[stage];
+    if (packStateMode() == 2) {
+        static bf2selfcheck::Counter& chk = bf2selfcheck::get("PACKSTATE");
+        const bool differs = std::memcmp(r, k.sampler[stage], sizeof r) != 0;
+        chk.note(differs);
+        if (differs) std::fprintf(stderr, "[PACKSTATE check] the sampler states of stage %u differ from the packet's own copy\n", stage);
+    }
+    return r;
+}
+
 static const bf2rhi::TextureRef& packetTexture(const DrawPacket& k, uint32_t s, const std::vector<bf2rhi::TextureRef>& refs)
 {
     if (!k.byIndex) return k.texture[s];
@@ -1331,8 +1363,23 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         k.elements.assign(plan.elements.begin(), plan.elements.end());
         k.elementsFrom = plan.serial;
     }
-    std::memcpy(k.render, state.render, sizeof k.render);
-    std::memcpy(k.sampler, state.sampler, sizeof k.sampler);
+    k.snapState = packStateMode() != 0 && !owner_;
+    if (k.snapState) {
+        if (renderSnaps_.empty() || std::memcmp(renderSnaps_.back().v, state.render, sizeof state.render)) {
+            renderSnaps_.emplace_back();
+            std::memcpy(renderSnaps_.back().v, state.render, sizeof state.render);
+        }
+        k.renderIdx = static_cast<uint32_t>(renderSnaps_.size() - 1);
+        if (samplerSnaps_.empty() || std::memcmp(samplerSnaps_.back().v, state.sampler, sizeof state.sampler)) {
+            samplerSnaps_.emplace_back();
+            std::memcpy(samplerSnaps_.back().v, state.sampler, sizeof state.sampler);
+        }
+        k.samplerIdx = static_cast<uint32_t>(samplerSnaps_.size() - 1);
+    }
+    if (!k.snapState || packStateMode() == 2) {
+        std::memcpy(k.render, state.render, sizeof k.render);
+        std::memcpy(k.sampler, state.sampler, sizeof k.sampler);
+    }
     k.viewport = state.viewport;
     k.scissor = state.scissor;
     for (uint32_t s = 0; s < kStages; ++s) {
@@ -1470,11 +1517,12 @@ void Device::invalidateEmitted()
 
 // Submit thread (or whoever translates): the second half of prepareDraw, from a packet. Mirrors prepareDraw; keep the two in step until the
 // old path is retired.
-bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs)
+bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,
+                        const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps)
 {
     VertexShader* vs = k.vs;
     PixelShader* ps = k.ps;
-    const DWORD (&rs)[256] = k.render;
+    const DWORD (&rs)[256] = packetRender(k, renderSnaps);
     PixelShader::Linked* linked;
     {   // BF2_DX_PARALLELX: the link cache is shared by the workers of one run
         std::unique_lock<std::mutex> shared(translateMutex_, std::defer_lock);
@@ -1651,12 +1699,12 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out, const 
         if (s.first >= 16) continue;
         const bf2rhi::TextureRef& t = packetTexture(k, s.first, texRefs);
         emitTexture(bf2rhi::Stage::Pixel, s.second, readable(t ? t : black_));
-        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, k.sampler[s.first]));
+        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, packetSampler(k, samplerSnaps, s.first)));
     }
     for (uint32_t i = 0; i < 4; ++i) {
         if (!k.vertexStageBound[i]) continue;
         emitTexture(bf2rhi::Stage::Vertex, i, readable(packetTexture(k, kVertexStage0 + i, texRefs)));
-        emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, k.sampler[kVertexStage0 + i]));
+        emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, packetSampler(k, samplerSnaps, kVertexStage0 + i)));
     }
     for (uint32_t s = 0; s < kStreams; ++s)
         if (k.stream[s].set) out.setVertexBuffer(s, packetStream(k, s, bufRefs), k.stream[s].offset, k.stream[s].stride);
@@ -1695,7 +1743,7 @@ bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, b
         scope_ = &scope;
         if (open) r.list->beginPass(r.pass);
         const size_t begin = first + count * w / workers, end = first + count * (w + 1) / workers;
-        for (size_t i = begin; i < end; ++i) translateDraw(job.packets[job.items[i].index], *r.list, job.texRefs, job.bufRefs);
+        for (size_t i = begin; i < end; ++i) translateDraw(job.packets[job.items[i].index], *r.list, job.texRefs, job.bufRefs, job.renderSnaps, job.samplerSnaps);
         scope_ = nullptr;
     };
     xActive_.store(true, std::memory_order_release);
@@ -1767,7 +1815,7 @@ void Device::expand(Job& job, bool standalone)
                 out = translateRun(job, i, end, out);
                 i = end - 1;
             } else {
-                translateDraw(job.packets[item.index], *out, job.texRefs, job.bufRefs);   // a failed translation records nothing: the draw is dropped
+                translateDraw(job.packets[item.index], *out, job.texRefs, job.bufRefs, job.renderSnaps, job.samplerSnaps);   // a failed translation records nothing: the draw is dropped
             }
             break;
         }
@@ -1784,6 +1832,8 @@ void Device::expand(Job& job, bool standalone)
     }
     job.texRefs.clear();   // BF2_DX_PACKREF: one reference per distinct object, let go here
     job.bufRefs.clear();
+    job.renderSnaps.clear();
+    job.samplerSnaps.clear();
     job.passes.clear();
     job.items.clear();
     job.packetCount = 0;
