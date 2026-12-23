@@ -34,6 +34,8 @@ const WeaponKind kWeapons[] = {
     { "e_muzz_coax_fp",       1.2f,  6.0f },
     { "e_muzz_25mm",          2.4f, 11.0f },
     { "e_muzz_tunguska",      2.4f, 11.0f },
+    { "e_muzz_tunguska_sa19", 3.0f, 14.0f },      // the motor of a missile that leaves its tube
+    { "e_muzz_flaredispenser", 1.2f, 8.0f },
     { "e_muzz_handgunsilenced", 0.0f, 0.0f },     // no light, and the original one stays out too
 };
 const float kFlashColour[3] = { 1.00f, 0.80f, 0.50f };
@@ -106,7 +108,7 @@ bool weaponLightsStart(const std::string& name, unsigned long long key, float x,
 {
     if (name.compare(0, 7, "e_muzz_") != 0 || !weaponLightsWanted()) return false;
     const WeaponKind* kind = 0;
-    for (const WeaponKind& k : kWeapons) if (name == k.name) kind = &k;
+    for (const WeaponKind& k : kWeapons) if (sameName(k.name, name.c_str())) kind = &k;
     if (!kind) return false;
     if (!(kind->level > 0.0f)) return true;
     const double now = nowSeconds();
