@@ -9,12 +9,15 @@
 #pragma once
 
 #include "../Math/Vec3.h"
+#include <string>
 
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
 // Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
 constexpr int kRealSurfaceFloats = 24;      // OBF2RealLight in OpenBF2_RealLight.hlsli
 bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats]);
+// Name of the folder of the level that is loaded, in small letters. Any thread that may read settings.
+std::string enhancedLevelName();
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.
 void enhancedGroundSky(float out[4]);
 // Switch glare: the disc of the sun in the sky, OBF2SunDisc in obf2_bf2_SkyDome.fx. toGround = way of the light that the flare of the level uses. False = no disc: switch off, night, grey weather.

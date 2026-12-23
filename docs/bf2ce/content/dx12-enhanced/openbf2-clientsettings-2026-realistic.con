@@ -42,6 +42,8 @@ rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). D
 openbf2.gfx.enhanced.sunMapSize 4096
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
 openbf2.gfx.enhanced.groundShadows 1
+rem New, finer light maps on walls, roofs and bridges from files of the level. 0 or 1. Default 0. Needs the zip with the lightmaps-new files. Read when a level loads.
+openbf2.gfx.enhanced.objectLight 1
 rem The edge of a moving shadow gets wider with the distance. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softShadows 1
 rem Trees get the moving sun shadow. 0 or 1. Default 0.

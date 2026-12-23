@@ -722,5 +722,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[16])
     return g_bounceMap.texture;
 }
 
+std::string enhancedLevelName() { return levelName(); }
+
 } } }
 #endif

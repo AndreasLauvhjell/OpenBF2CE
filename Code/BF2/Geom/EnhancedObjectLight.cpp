@@ -1,0 +1,152 @@
+// [CHOSEN, not recovered] See EnhancedObjectLight.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "EnhancedObjectLight.h"
+#include "EnhancedHeightMaps.h"
+#include "EnhancedRealLight.h"
+#include "EnhancedShaderRedirect.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../RendDX9/Texture.h"
+#include "../../RendDX9Abi/HfeAbi.h"
+#include "../../RendDX9Abi/PluginAbi.h"
+#include "../../RendDX9Abi/Frontier.h"          // logf
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace dice { namespace hfe {
+
+namespace dx9rend
+{
+    void* textureManagerGetTexture(const std::string& name);                    // TextureManager.cpp
+}
+
+namespace geom {
+
+namespace {
+
+const int kPages = 16;
+
+struct Place
+{
+    int page;
+    float offset[4];                    // width, height, u, v
+};
+
+struct ObjectLight
+{
+    std::string level;                  // that was looked for, also when it has no files
+    std::unordered_map<std::string, Place> places;
+    dx9rend::EngineTexture* pages[kPages] = {};     // one reference each, until the next level
+    unsigned int missed = 0;
+} g_objects;                            // under the LoadLock of StaticMesh::loadLightmap
+
+std::vector<std::string> splitLine(const std::string& text, std::size_t& from)
+{
+    std::size_t to = text.find('\n', from);
+    if (to == std::string::npos) to = text.size();
+    std::vector<std::string> fields(1);
+    for (std::size_t i = from; i < to; ++i)
+    {
+        const char c = text[i];
+        if (c == ',') fields.push_back(std::string());
+        else if (c != '\r') fields.back() += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    from = to + 1;
+    return fields;
+}
+
+void clearLevel()
+{
+    for (dx9rend::EngineTexture*& page : g_objects.pages)
+    {
+        enhancedDropReference(page);
+        page = 0;
+    }
+    g_objects.places.clear();
+    g_objects.missed = 0;
+}
+
+// 0 = the level has new light maps, else the reason for the log
+const char* readLevel(const std::string& base)
+{
+    std::string text;
+    if (!enhancedReadText((base + ".objmaps.csv").c_str(), text)) return "no file";
+    std::size_t from = 0;
+    const std::vector<std::string> heading = splitLine(text, from);
+    const char* const names[10] = { "mesh", "key", "x", "y", "z", "new_page", "new_width", "new_height", "new_u", "new_v" };
+    std::size_t column[10];
+    for (int n = 0; n < 10; ++n)
+    {
+        column[n] = heading.size();
+        for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == names[n]) column[n] = c;
+        if (column[n] == heading.size()) return "a column is missing in the table";
+    }
+
+    bool used[kPages] = {};
+    while (from < text.size())
+    {
+        const std::vector<std::string> line = splitLine(text, from);
+        if (line.size() < heading.size()) continue;
+        Place place;
+        place.page = std::atoi(line[column[5]].c_str());
+        for (int i = 0; i < 4; ++i) place.offset[i] = static_cast<float>(std::atof(line[column[6 + i]].c_str()));
+        const float* const o = place.offset;
+        if (place.page < 0 || place.page >= kPages || !(o[0] > 0.0f && o[1] > 0.0f && o[2] >= 0.0f && o[3] >= 0.0f && o[0] + o[2] <= 1.0f && o[1] + o[3] <= 1.0f)) return "a bad place in the table";
+        // The name as the engine makes it (staticMeshLightmapObjectName): whole metres, cut towards zero.
+        char where[64];
+        std::snprintf(where, sizeof(where), "=%02d=%d=%d=%d", std::atoi(line[column[1]].c_str()), static_cast<int>(std::atof(line[column[2]].c_str())),
+                      static_cast<int>(std::atof(line[column[3]].c_str())), static_cast<int>(std::atof(line[column[4]].c_str())));
+        g_objects.places[line[column[0]] + where] = place;
+        used[place.page] = true;
+    }
+    if (g_objects.places.empty()) return "the table is empty";
+
+    for (int k = 0; k < kPages; ++k)
+    {
+        if (!used[k]) continue;
+        const std::string file = base + ".objlight-" + std::to_string(k) + ".dds";
+        if (!enhancedFileExists(file)) return "a page is missing";
+        g_objects.pages[k] = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file));
+        if (!g_objects.pages[k] || !g_objects.pages[k]->baseTexture) return "a page can not be read";
+    }
+    return 0;
+}
+
+} // namespace
+
+bool enhancedObjectLight(const std::string& objectName, float offset[4], dx9rend::EngineTexture*& texture)
+{
+    if (!::bf2gfx11::active() || ::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0 || enhancedTierRealism() == 0 || !enhancedRaOverridesMounted()) return false;
+    const std::string level = enhancedLevelName();
+    if (level != g_objects.level)
+    {
+        clearLevel();
+        g_objects.level = level;
+        const char* const fault = readLevel("objects/lightmaps-new/" + level);
+        ::renddx9abi::logf("[enhanced light] new light maps of the objects of %s: %s, %u place(s)", level.c_str(), fault ? fault : "read", static_cast<unsigned int>(g_objects.places.size()));
+        if (fault) clearLevel();
+    }
+    if (g_objects.places.empty()) return false;
+
+    std::string name(objectName);
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::unordered_map<std::string, Place>::const_iterator found = g_objects.places.find(name);
+    if (found == g_objects.places.end())
+    {
+        if (++g_objects.missed <= 20) ::renddx9abi::logf("[enhanced light] %s has no new light map, it keeps the original one", name.c_str());
+        return false;
+    }
+    const Place& place = found->second;
+    offset[0] = -place.offset[0];       // negative = a new page
+    for (int i = 1; i < 4; ++i) offset[i] = place.offset[i];
+    texture = g_objects.pages[place.page];
+    dx9rend::textureAddRef(texture);
+    return true;
+}
+
+} } }
+#endif

@@ -26,6 +26,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_LateFog.hlsli`, `gen-smokeair.py` | 2026 realistic: smoke, dust and debris get the lit fog of `volumetricFog`. The script puts both files into the four particle shaders; run it after `gen-nonscreen.py`, `gen-trail.py` and `gen-meshparticle.py` |
 | `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | 2026: the still world seen from the sun, for sharp sun shadows on everything near the camera (`sunMap`). The first file draws the picture, the second one reads it |
 | `OpenBF2_GroundShadow.hlsli` | 2026: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
+| `OpenBF2_ObjectLight.hlsli` | 2026 realistic: reads the new light maps of walls, roofs and bridges (`objectLight`) |
 | `OpenBF2_ThingShade.hlsli` | 2026 realistic: the same shade on soldiers, vehicles and weapons, and the sun in the shade taken away from the sun alone |
 | `OpenBF2_StreetMirror.hlsli` | 2026 realistic: the street shows in windows, roads and metal (`streetMirror`). It reads the picture that `openbf2_watersource.fx` made one frame before |
 | `OpenBF2_WaterMirror.hlsli` | 2020, 2026: calm water mirrors its banks (`waterMirror`) |

@@ -55,6 +55,7 @@ float3 obf2BounceLight(float3 at, float3 n)
 	float2 turn = obf2BounceAt(2.0, at).xy;
 	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
 	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
+	if (obf2SkyKnown >= 0.0) seen = obf2SkyKnown;                                                // a new light map knows it better: no leaks through walls
 	seen *= 1.0 - 0.5 * OBF2RealLight[2].w;                                                      // skyDirection, see OBF2_RealLight
 	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
 	return max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside());

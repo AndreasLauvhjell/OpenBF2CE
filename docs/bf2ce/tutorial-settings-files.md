@@ -50,6 +50,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and trees on everything within 280 m. Tier 2026 realistic, there also inside smoke and dust; tier 2026 faithful: on houses, ground, grass and trees. |
 | `openbf2.gfx.enhanced.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
+| `openbf2.gfx.enhanced.objectLight 0\|1` | 0 | New, finer light maps for walls, roofs and bridges. Tier 2026 realistic, needs the zip with the files. Read when a level loads. About 350 MB more memory on the graphics card. |
 | `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, and where pieces of a fence overlap. Set it before the level loads. Tier 2020+. |
 | `openbf2.gfx.enhanced.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
 | `openbf2.gfx.enhanced.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
