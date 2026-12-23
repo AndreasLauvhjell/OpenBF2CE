@@ -1004,7 +1004,9 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 		// Switch wetGround: puddles (alpha of the detail texture) and the mud round them
 		float obf2Lod = log2(max(max(length(obf2Dx), length(obf2Dy)) * 512.0, 1.0));
 		float4 obf2Wide = obf2CellReadLod(dsampler3Wrap, obf2Uv, max(obf2Lod, 4.0), obf2Cells);
-		obf2Wet = obf2WetMask(detailmap.w, obf2Wide.w) * (1.0 - saturate(indata.BlendValueAndFade.w));
+		// A texture without a mask has the alpha 1 everywhere (Detail_Dirt01 at Daqing). That is no puddle: such a layer stays as it is.
+		float obf2Masked = tex2Dlod(dsampler3Wrap, float4(obf2Uv, 0, 16)).w < 0.9 ? 1.0 : 0.0;
+		obf2Wet = obf2WetMask(detailmap.w, obf2Wide.w) * ((1.0 - saturate(indata.BlendValueAndFade.w)) * obf2Masked);
 		detailmap.rgb = lerp(detailmap.rgb, obf2Wide.rgb * OBF2_WET_BOTTOM, obf2Wet.x);            // the painted grey away: dark mud under water
 	}
 #endif

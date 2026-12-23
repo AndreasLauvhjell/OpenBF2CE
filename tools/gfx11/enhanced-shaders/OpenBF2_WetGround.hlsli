@@ -5,7 +5,7 @@
 //   * In a puddle the painted grey goes away, the mud under the water is dark, and the surface mirrors with the angle (Schlick).
 //   * It mirrors what the picture of the frame before shows there: clouds, houses, trees, vehicles. So only things that are in the picture show, and nobody sees round a corner.
 //   * The mud round a puddle is wet: darker, with a weak shine at a flat angle.
-// Only layers with an environment map get this, so dry levels do not change.
+// Only layers with an environment map and a mask in the alpha of their texture get this (mud, swamp, spilled oil), so dry ground does not change.
 //
 //   OBF2GroundLook.w = strength      OBF2StreetSource, OBF2StreetMirror: see OpenBF2_StreetMirror.hlsli
 #ifndef OBF2_WETGROUND_HLSLI
