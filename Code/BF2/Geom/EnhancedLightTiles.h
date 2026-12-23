@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] openbf2.gfx.enhanced.manyLights: which lights reach which tile of the picture. NOT BUILT YET, NOT RUN.
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.manyLights: which lights reach which tile of the picture. Built 2026-12-23 (x64), this form not yet seen in the game.
 //
 // packTextureData marks a light in every tile of a rectangle round it, and in all tiles when the light reaches the camera. That rectangle is too large for most lights, and a little too small
 // for a light far from the middle of the picture (its size leaves out how the distance along the view changes inside the ball). Here the ball of the light is tested against the four sides

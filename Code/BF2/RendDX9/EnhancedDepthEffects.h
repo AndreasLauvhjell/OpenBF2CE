@@ -6,12 +6,12 @@
 //   openbf2.gfx.enhanced.dof    very light depth of field (openbf2_dof.fx, tier 2020 and 2026)
 //   openbf2.gfx.enhanced.softParticles   soft smoke (OpenBF2_SoftSmoke.hlsli in the particle shader; Geom/EnhancedTextures.cpp hands the depth over)
 //   openbf2.gfx.enhanced.sunHaze   warmer fog towards the sun (openbf2_sunhaze.fx, tier 2020 and 2026)
-//   openbf2.gfx.enhanced.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Not built yet
-//   openbf2.gfx.enhanced.bounceLight   light from one surface to the next, corners, short sun shadows of small things (openbf2_bounce.fx, "2026 realistic" only). Not built yet
-//   openbf2.gfx.enhanced.handShade   the weapon throws shadows on itself (openbf2_handdepth.fx and OpenBF2_HandShade.hlsli, "2026 realistic" only). Not built yet
-//   openbf2.gfx.enhanced.waterDepthColor   water gets darker with its depth (the same picture, OpenBF2_WaterDepth.hlsli). Not built yet
-//   openbf2.gfx.enhanced.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Not built yet
-//   openbf2.gfx.enhanced.streetMirror   windows, roads and metal mirror the street (the picture of the water mirror, one frame old, and OpenBF2_StreetMirror.hlsli, "2026 realistic" only). Not built yet
+//   openbf2.gfx.enhanced.volumetricFog   light, shade and beams in the fog (openbf2_fogvolume.fx, tier 2020 and 2026). Built 2026-12-23 (x64), this form not yet seen in the game
+//   openbf2.gfx.enhanced.bounceLight   light from one surface to the next, corners, short sun shadows of small things (openbf2_bounce.fx, "2026 realistic" only). Built 2026-12-23 (x64), this form not yet seen in the game
+//   openbf2.gfx.enhanced.handShade   the weapon throws shadows on itself (openbf2_handdepth.fx and OpenBF2_HandShade.hlsli, "2026 realistic" only). Built 2026-12-23 (x64), this form not yet seen in the game
+//   openbf2.gfx.enhanced.waterDepthColor   water gets darker with its depth (the same picture, OpenBF2_WaterDepth.hlsli). Built 2026-12-23 (x64), this form not yet seen in the game
+//   openbf2.gfx.enhanced.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Built 2026-12-23 (x64), this form not yet seen in the game
+//   openbf2.gfx.enhanced.streetMirror   windows, roads and metal mirror the street (the picture of the water mirror, one frame old, and OpenBF2_StreetMirror.hlsli, "2026 realistic" only). Built 2026-12-23 (x64), this form not yet seen in the game
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
 // draw is under way (the two release calls).
 #pragma once

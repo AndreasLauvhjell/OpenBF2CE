@@ -1,6 +1,6 @@
 # Shader tiers for the DX11/DX12 renderer
 
-Status, 2026-12-23: work in progress. Built, and run on four maps; the last commit that was built and run is `1789c3795`. Everything after it is NOT built and NOT run, and the light of each map (`realLight`, the light of `volumetricFog`) is NOT shader-checked either. See [What was tested](#what-was-tested).
+Status, 2026-12-23: work in progress. Built, and run on four maps; the last commit that was built and run is `1789c3795`. What came after it was built on 2026-12-23 (x64) without errors, but is not yet seen in the game in this form. The shaders compile. The newest lines of program code (fog per pixel, near light on walls) are not built. See [What was tested](#what-was-tested).
 
 This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture.
 

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Rewrites pixel shader text for ps_5_1 without the compiler's Direct3D 9 compatibility mode. NOT BUILT YET, NOT RUN.
+// [CHOSEN, not recovered] Rewrites pixel shader text for ps_5_1 without the compiler's Direct3D 9 compatibility mode. Built 2026-12-23 (x64) and used by the offline tool tools/gfx11/fxsm51.cpp. The game does not call it yet.
 //
 // Why: a table of all textures ("bindless") needs ps_5_1, and D3DCompile refuses ps_5_1 together with D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY. Without that flag it refuses tex2D, a sampler
 // that is texture and sampler in one, writes to global variables, and COLOR as an output. This file changes those four things in the text and nothing else, so the .fx files stay as they are.

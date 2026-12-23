@@ -1,5 +1,5 @@
 // Offline tool: compiles every pixel shader of one .fx effect a second time as ps_5_1 without the Direct3D 9 compatibility mode (Platform/Gfx11/fx/Sm51Text.h), once with bound textures and once
-// with the table of all textures, and compares both with the ps_5_0 shader the game uses. NOT BUILT YET, NOT RUN.
+// with the table of all textures, and compares both with the ps_5_0 shader the game uses. It ran on all own effects of the 2026 versions on 2026-12-23.
 // Usage: fxsm51 <stage root> <effect path relative to the root> <defines file> [folder for the text of failed shaders]
 // Prints one line per shader: ok or FAIL, technique, pass, instructions 5_0 / 5_1 / table. Exit code 1 when one failed.
 #include "../../Code/BF2/Platform/Gfx11/fx/Sm5Compiler.h"

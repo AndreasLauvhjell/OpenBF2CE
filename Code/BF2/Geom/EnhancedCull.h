@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Culling on the graphics card: the data of tools/gfx11/enhanced-shaders/openbf2_cull.hlsl, and the same test on the processor. NOT BUILT YET, NOT RUN, nothing calls it.
+// [CHOSEN, not recovered] Culling on the graphics card: the data of tools/gfx11/enhanced-shaders/openbf2_cull.hlsl, and the same test on the processor. Nothing includes it yet, so it is not in the build. Not run.
 //
 // The processor hands over one CullObject per thing and one finished DrawIndexedArguments per draw. The compute shader sets how many instances of each draw are in the picture.
 // Change the shader and this file together.

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See Sm51Text.h. NOT BUILT YET, NOT RUN.
+// [CHOSEN, not recovered] See Sm51Text.h. Built 2026-12-23 (x64) and used by the offline tool tools/gfx11/fxsm51.cpp. The game does not call it yet.
 #include "Sm51Text.h"
 #include <cctype>
 #include <cstring>
