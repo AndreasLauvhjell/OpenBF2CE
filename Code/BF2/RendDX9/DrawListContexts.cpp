@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
+#if defined(_MSC_VER)
+#include <intrin.h>       // _mm_pause (BF2_DX_CTXSPIN)
+#endif
 #include "RendDX9Base.h"
 #include "../Platform/Gfx11/Switch.h"
 
@@ -120,6 +123,19 @@ void run(Worker* w)
         void* context = 0;
         DrawThreadState state{};
         {
+            // [CHOSEN, not recovered] BF2_DX_CTXSPIN=<microseconds> (off by default): a worker that has just finished a list looks for the next one this long before it sleeps on the condition
+            // variable; a list handed over within that time starts without the wake-up delay of a sleeping thread (the cost is a busy processor for that time).
+            static const unsigned spinUs = [] { const char* e = std::getenv("BF2_DX_CTXSPIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
+            if (spinUs)
+            {
+                const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(spinUs);
+                for (;;)
+                {
+                    { std::lock_guard<std::mutex> peek(w->mutex); if (w->list != 0) break; }
+                    if (std::chrono::steady_clock::now() >= until) break;
+                    _mm_pause();
+                }
+            }
             std::unique_lock<std::mutex> lock(w->mutex);
             w->cv.wait(lock, [w] { return w->list != 0; });
             list = w->list;
