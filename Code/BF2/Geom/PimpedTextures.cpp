@@ -391,10 +391,11 @@ void fillValues(Values& v, unsigned width, unsigned height)
         if (viewRows(v)) v.sunMapTexture = map->baseTexture;
         else std::memset(v.sunMap, 0, sizeof(v.sunMap));     // no place for a pixel: no shadow from the picture
     }
-    if (dx9rend::pimpedFogOwnsGlow() && pimpedRealFog(v.fogLight))      // water, smoke and debris: only when the fog pass draws too, or they and the land get different fog
+    const bool fogPass = dx9rend::pimpedFogDrawsView();
+    if (fogPass && pimpedRealFog(v.fogLight))                // water, smoke and debris: only when the fog pass draws too, or they and the land get different fog
         viewRows(v);                                         // the direction of a place (OpenBF2_LateFog.hlsli)
     v.switches[0] = dx9rend::pimpedContactOwnsCorners() ? 1.0f : 0.0f;
-    v.switches[1] = dx9rend::pimpedFogOwnsGlow() ? 1.0f : 0.0f;
+    v.switches[1] = fogPass ? 1.0f : 0.0f;
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
     if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed))
     {
@@ -441,7 +442,7 @@ void fillLights(Values& v, unsigned width, unsigned height)
     if (!set.texture[0] || !set.texture[1] || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
     v.texture[0] = set.texture[0];
     v.texture[1] = set.texture[1];
-    v.params[0] = ::bf2gfx11::pimped::get().lampFog.load(std::memory_order_relaxed) && dx9rend::pimpedFogOwnsGlow() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
+    v.params[0] = ::bf2gfx11::pimped::get().lampFog.load(std::memory_order_relaxed) && dx9rend::pimpedFogDrawsView() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
     v.params[1] = static_cast<float>(frame.viewWidth);
     v.params[2] = static_cast<float>(frame.viewHeight);
     v.params[3] = ::bf2gfx11::pimped::get().lightFalloff.load(std::memory_order_relaxed) ? 1.0f : 0.0f;

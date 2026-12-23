@@ -564,6 +564,11 @@ bool pimpedSceneDepthReady()
 }
 
 bool pimpedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::pimped::get().volumetricFog) && geom::pimpedTierRealism() != 0; }
+bool pimpedFogDrawsView()
+{
+    ViewValues view;
+    return pimpedFogOwnsGlow() && rendererGetRenderView() && readView(view);
+}
 bool pimpedContactOwnsCorners()
 {
     float light[geom::kRealSurfaceFloats];
