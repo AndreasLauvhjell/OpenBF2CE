@@ -1023,6 +1023,7 @@ void D3D12Device::wait(uint64_t value)
 
 void D3D12Device::waitIdle()
 {
+    flushRecorded();   // BF2_DX12_EXECMERGE: lists that were collected and not sent yet go first (the callers send them before; this is the guard)
     execute();
     signal();
     wait(signalled_);
