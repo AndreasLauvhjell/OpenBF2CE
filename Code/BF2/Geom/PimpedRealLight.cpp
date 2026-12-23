@@ -57,10 +57,11 @@ struct Colour
 Colour g_colours[8];                    // draw thread only
 float g_sky = 1.0f;
 
-// The sun and the sky of a clear day: 111,000 lux from the sun, 20,000 lux in the shade. The maps have about 2 to 1 in place of 5 to 1. The picture has no exposure control yet, so this goes
-// a part of the way: open ground in the sun keeps about its brightness and the shade gets darker. A map whose own sun is weak against its sky is an overcast one: there the light gets softer.
-const float kSunnySun = 0.15f, kSunnySky = -0.28f;          // change of the light at strength 1
-const float kOvercastSun = -0.20f, kOvercastSky = 0.08f;
+// The sun and the sky of a clear day: 111,000 lux from the sun, 20,000 lux in the shade. The maps have about 2 to 1 in place of 5 to 1. With these numbers a
+// sunny map gets about 5 to 1. A map whose own sun is weak against its sky is an overcast one: there the light gets softer. One pair for each group until there is a table with values per map.
+// Without exposure control (not there yet) light surfaces in the sun can get white; realLightStrength 0.5 goes half of the way.
+const float kSunnySun = 0.35f, kSunnySky = -0.40f;          // change of the light at strength 1: sun x 1.35, sky x 0.6
+const float kOvercastSun = -0.50f, kOvercastSky = 0.10f;    // sun x 0.5, sky x 1.1
 
 } // namespace
 
@@ -109,11 +110,9 @@ void pimpedFogLight(float sun[4], float sky[4])
 {
     for (int i = 0; i < 4; ++i) sun[i] = sky[i] = 0.5f;
     if (!g_LightManager || !g_LightManager->getSkyLight()) return;
-    const Vec3 a = g_colours[2].changed ? g_colours[2].map : g_LightManager->getStaticSunColor(), b = g_colours[3].changed ? g_colours[3].map : g_LightManager->getStaticSkyColor();
-    const float la = (std::max)(brightness(a), 0.01f), lb = (std::max)(brightness(b), 0.01f);
-    const float share = (std::min)(0.65f, (std::max)(0.15f, la / (la + 1.6f * lb)));      // how much of the light in the fog comes straight from the sun: about one half on a sunny map
-    sun[0] = share * a.x / la; sun[1] = share * a.y / la; sun[2] = share * a.z / la; sun[3] = share;
-    sky[0] = (1.0f - share) * b.x / lb; sky[1] = (1.0f - share) * b.y / lb; sky[2] = (1.0f - share) * b.z / lb; sky[3] = 1.0f - share;
+    const Vec3 a = g_LightManager->getStaticSunColor(), b = g_LightManager->getStaticSkyColor();        // what the houses get now: a white wall has  sun * N.L + sky
+    sun[0] = a.x; sun[1] = a.y; sun[2] = a.z; sun[3] = 0.0f;
+    sky[0] = b.x; sky[1] = b.y; sky[2] = b.z; sky[3] = 0.0f;
 }
 
 namespace {

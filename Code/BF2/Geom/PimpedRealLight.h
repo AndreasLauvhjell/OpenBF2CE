@@ -12,7 +12,7 @@ void pimpedRealLightTick();
 // What the sky light of vehicles is multiplied with (their shader reads no colour that belongs to them alone). 1 = off.
 float pimpedRealLightSky();
 
-// The light in the fog of the map (openbf2_fogvolume.fx): share of the sun and of the sky, each with its colour. rgb of both together = 1 per channel on average.
+// The light in the fog of the map (openbf2_fogvolume.fx): the sun and the sky colour that houses get now, with the change of realLight in it.
 void pimpedFogLight(float sun[4], float sky[4]);
 
 // A map of the ground for the fog: x = 1 where the sun reaches the ground, 0 = shade (the baked shadow map of the level), y = height of the ground in metres. Made once per level.

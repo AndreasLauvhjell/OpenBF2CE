@@ -106,15 +106,10 @@
 #define OBF2_FOG_BEAM_SIZE       OBF2_PICK(  11.0,  11.0,  11.0,  11.0,  16.0  )   // metres between two beams, about
 #define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
 
-// "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there. Units: metres, micrometres and shares of the light.
-#define OBF2_FOGR_DROP           12.0                                              // droplet diameter in micrometres, 5 to 50 (Jendersie and d'Eon 2023). Fog on land: 10 to 20. Larger = smaller and brighter glow round the sun
-#define OBF2_FOGR_ONCE           0.40                                              // light that was scattered once: the narrow glow
-#define OBF2_FOGR_TWICE          0.35                                              // ... a few times: a wide glow (g 0.45)
-#define OBF2_FOGR_OFTEN          0.25                                              // ... many times: nearly the same from all sides (g 0.15). The three together are 1
-#define OBF2_FOGR_TWICE_SHADE    0.35                                              // ... part of the second light that still reaches fog in the shade
-#define OBF2_FOGR_OFTEN_SHADE    0.70                                              // ... and of the third
-#define OBF2_FOGR_USUAL          0.75                                              // glow value that has the fog colour of the map. The average round the horizon is about 0.7
-#define OBF2_FOGR_SKY_SHADE      0.15                                              // shaded fog also loses this part of its sky light: a house or a wood hides part of the sky
+// "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there.
+#define OBF2_FOGR_USUAL          0.35                                              // cosine of the angle to the sun (70 degrees) where sunlit fog has the brightness of the fog colour of the map
+#define OBF2_FOGR_TINT           0.35                                              // part of the hue of the map's fog colour. The rest of the colour comes from the sun and the sky of the map
+#define OBF2_FOGR_LAYER          100.0                                             // metres: the fog layer lies this high over the ground at the camera
 #define OBF2_FOGR_MIST           0.30                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
 #define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place

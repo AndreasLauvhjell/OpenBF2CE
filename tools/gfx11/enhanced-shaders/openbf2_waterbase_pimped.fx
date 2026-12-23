@@ -184,8 +184,16 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 {
 	vec4 water = openbf2Water(In.Base);
 	vec3 fog = FogColor.rgb;
-	if (OBF2FogLight[0].w > 0.5) fog = OBF2_FogColour(FogColor.rgb, normalize(In.Base.Position - WorldSpaceCamPos), -Lights[0].dir, OBF2FogLight[0].rgb, OBF2FogLight[1].rgb, 1.0);
-	water.rgb = lerp(fog, water.rgb, calcFog(In.Far));
+	scalar f = calcFog(In.Far);
+	if (OBF2FogLight[0].w > 0.5)
+	{
+		vec3 view = normalize(In.Base.Position - WorldSpaceCamPos), sun = -Lights[0].dir;
+		scalar all = 3.912 * FogRange.x / (1.0 - FogRange.z) * OBF2_FOGR_LAYER;                 // as in openbf2_fogvolume.fx; the water is the low end of the layer
+		vec3 light = OBF2_FogColour(FogColor.rgb, OBF2_FogSource(dot(view, sun), view.y, sun.y, all, all, 1.0), sun.y, all, OBF2FogLight[0].rgb, OBF2FogLight[1].rgb);
+		scalar part = 1.0 - pow(max(f, 1e-6), OBF2_FOG_F);
+		water.rgb = water.rgb * f + light * part;
+	}
+	else water.rgb = lerp(fog, water.rgb, f);
 	return water;
 }
 #endif
