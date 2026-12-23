@@ -111,6 +111,9 @@ struct RaMaterialParameters
     // [CHOSEN, not recovered] openbf2.gfx.pimped.surface (PimpedSurface.h)
     Texture       surfaceMap;              // "OBF2SurfaceMap"
     Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, 1 = the texture is in the table
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight: the crown of a tree (PimpedCrown.h)
+    Vec4          crownCentre;             // "OBF2CrownCentre": x, y, z, density for each metre
+    Vec4          crownSize;               // "OBF2CrownSize": 1 / half size for x, y, z, thickness (0 = no crown)
 };
 
 #if defined(_M_IX86)

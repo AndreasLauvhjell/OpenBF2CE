@@ -25,6 +25,8 @@
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "OverGrowthCell.h"
 #include "OvergrowthShadowReceiver.h"   // [CHOSEN] dx12-pimped: sun shadow receiver matrices
+#include "../PimpedCrown.h"             // [CHOSEN] dx12-pimped: shade inside the crown of a tree
+#include "../../Game/Objects/Visual/LightSource.h"
 
 #include <cfloat>
 #include <cmath>
@@ -69,7 +71,7 @@ inline RaMaterialParameters& streamMaterial(OverGrowthCellMesh* stream)
 // normal D3DCOLOR, texcoord SHORT2.
 struct OverGrowthCellVertex
 {
-    short         position[4];     // +0x00 x, y, z = (world - cell centre) * 109.22334; w = shadow * 32767
+    short         position[4];     // +0x00 x, y, z = (world - cell centre) * 109.22334; w = shadow * 32767 ([CHOSEN] with the crown: PimpedCrownPacker::pack)
     unsigned char normal[4];       // +0x08 D3DCOLOR bytes: [0] z, [1] y, [2] x = (n + 1) * 127.5;
                                    //       [3] (var_17D) is never written by the shipped body; [CHOSEN] here it holds the bend in the wind
     short         texCoord[2];     // +0x0C u, v = (clamp(t, -1, 1) * atlas scale + atlas offset) * 32767
@@ -271,6 +273,15 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
         const float width = bounds.radius * 2.0f;
         liftScale = (world.m[0] * world.m[0] + world.m[1] * world.m[1] + world.m[2] * world.m[2]) / (width > 1.0f ? width : 1.0f) / kWindLiftRange;
     }
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic. Without a sun (level not ready) the crown throws no shade.
+    Vec3 toSun = { 0.0f, 0.0f, 0.0f };
+    if (g_LightManager)
+        if (world::LightSource* const sky = g_LightManager->getSkyLight())
+        {
+            const Vec3 fromSun = sky->getDirection();
+            toSun.x = -fromSun.x; toSun.y = -fromSun.y; toSun.z = -fromSun.z;
+        }
+    const PimpedCrownPacker crown(*t, world, toSun);
     for (unsigned int materialIndex = 0; remaining != 0; ++materialIndex, --remaining)
     {
         const std::string unusedName;                                           // var_9C
@@ -326,7 +337,7 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
             vertex.position[0] = static_cast<short>(ftol2(scaledX));
             vertex.position[1] = static_cast<short>(ftol2(scaledY));
             vertex.position[2] = static_cast<short>(ftol2(scaledZ));
-            vertex.position[3] = shadowWord;
+            vertex.position[3] = crown.pack(shadowWord, shadow, source);
 
             vertex.texCoord[0] = static_cast<short>(ftol2(
                 (clampFloat(source[6], -1.0f, 1.0f) * scaleU + offsetU) * kShortScale));   // +0x18

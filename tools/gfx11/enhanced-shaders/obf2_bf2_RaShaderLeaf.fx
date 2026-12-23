@@ -21,6 +21,7 @@ int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the ren
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_Crown.hlsli"
 #endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
@@ -72,6 +73,9 @@ struct VS_OUTPUT
 #endif
 	vec4 Color  : COLOR0;
 	scalar Fog	: FOG;
+#if OBF2_REALISM && OBF2_SM5 && _HASSHADOW_ && !defined(_POINTLIGHT_)
+	float2 OBF2Crown : TEXCOORD4;   // sky that is left inside the crown, direction of the leaf (OpenBF2_Crown.hlsli)
+#endif
 #if OBF2_LEAF_TRANSLUCENT
 	float3 ViewObj : TEXCOORD3;   // [bf2ce-pimped 2015+] object space vector camera -> vertex (sun is also in object space: Lights[0].dir)
 #endif
@@ -158,15 +162,29 @@ VS_OUTPUT basicVertexShader
 	scalar LdotN	= saturate( (dot(normal, -Lights[0].dir ) + 0.6 ) / 1.4 );
 #endif
 
-#if OBF2_REALISM && OBF2_SM5 && !defined(_POINTLIGHT_) && !_HASSHADOW_
-	// Switch realLight: light of the original game on open ground, and the parts of sun and sky at this leaf.
+#if OBF2_REALISM && OBF2_SM5 && !defined(_POINTLIGHT_)
+	// Switch realLight: shade inside the crown. With the switch off all of it is 1.
+	vec3 obf2ToSun = -normalize(Lights[0].dir);
 	#ifdef OVERGROWTH
-		float obf2Baked = inPos.w / 32767;
+		float3 obf2Far = OBF2_CrownFar(inPos.w);
+		float obf2Baked = obf2Far.x;
+		float2 obf2Crown = obf2Far.yz;
+		inPos.w = obf2Baked * 32767;
+		float obf2HasCrown = obf2CrownStrength() * OBF2RealLight[4].z;
 	#else
 		float obf2Baked = 1.0;
+		float2 obf2Crown = OBF2_Crown(inPos.xyz, obf2ToSun);
+		float obf2HasCrown = OBF2CrownSize.w > 0.0 ? obf2CrownStrength() : 0.0;
 	#endif
+	LdotN = OBF2_CrownLeaf(LdotN, dot(normal, obf2ToSun), obf2HasCrown) * obf2Crown.x;
+#if _HASSHADOW_
+	Out.OBF2Crown = float2(obf2Crown.y, obf2HasCrown > 0.0 ? normal.y : 1.0);
+#else
+	// Light of the original game on open ground, and the parts of sun and sky at this leaf.
 	vec3 obf2Open = CEXP(Lights[0].color.rgb) * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + OverGrowthAmbient.rgb;
 	float obf2SunPart = LdotN * obf2Baked * obf2Baked * OBF2_CloudShadeClip(Out.Pos);
+	OBF2_CrownGround(normal.y, obf2Baked, obf2HasCrown);
+#endif
 #endif
 
 #ifdef OVERGROWTH
@@ -187,7 +205,7 @@ VS_OUTPUT basicVertexShader
 #elif !defined(_POINTLIGHT_)
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
 	#if OBF2_REALISM && OBF2_SM5
-		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Baked, obf2Open) / CEXP(1);
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Baked * obf2Crown.y, obf2Open) / CEXP(1);
 	#endif
 #endif
 
@@ -223,8 +241,10 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	{
 		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
 		vec3 obf2SkyFull = CEXP(OverGrowthAmbient.rgb);
+		float obf2SkyPart = obf2Lum(obf2Sky) / max(obf2Lum(obf2SkyFull), 0.004);
+		OBF2_CrownGround(VsOut.OBF2Crown.y, obf2SkyPart, VsOut.OBF2Crown.y < 1.0 ? obf2CrownStrength() : 0.0);
 		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2 * obf2Sunlit + obf2Sky, 2 * obf2Sunlit * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004),
-			obf2Lum(obf2Sky) / max(obf2Lum(obf2SkyFull), 0.004), obf2SunFull * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
+			obf2SkyPart * VsOut.OBF2Crown.x, obf2SunFull * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
 	}
 	else obf2Sunlit = 1.0;
 #endif
@@ -331,6 +351,10 @@ string TemplateParameters[] =
 	"NormalUnpack",
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	"ObjRadius",
+#endif
+#if OBF2_REALISM && OBF2_SM5 && OBF2_TIER >= 2020 && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
+	"OBF2CrownCentre",
+	"OBF2CrownSize",
 #endif
 	"TexUnpack"
 };

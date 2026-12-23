@@ -1,0 +1,46 @@
+// OpenBF2: a tree has depth (openbf2.gfx.pimped.realLight, "2026 realistic"). Own code. Include after OpenBF2_RealLight.hlsli.
+//
+// The original game lights each leaf by its direction from the middle of the tree only: a leaf deep inside the crown is as bright as one on the outside. Here the crown is an ellipsoid that is
+// evenly filled with leaves, and the light of the sun and of the sky gets weaker on its way through it. The renderer finds the ellipsoid (Geom/PimpedCrown.h, the same formula).
+//   OBF2RealLight[4] : y = strength 0..1 (crownShade)   z = 1 when distant trees carry the result in the fourth value of their position
+#ifndef OBF2_CROWN_HLSLI
+#define OBF2_CROWN_HLSLI
+
+float obf2CrownStrength() { return OBF2RealLight[4].y * OBF2RealLight[0].w; }        // 0 with realLight off: then nothing changes
+
+// Sun on a leaf. The original curve has no light at all on the far side of the crown, because it knows nothing of the leaves before it. With the crown the leaves do this, and the curve only says
+// how much leaves of this side turn to the sun.
+float OBF2_CrownLeaf(float stock, float nDotL, float on) { return lerp(stock, saturate((nDotL + 1.5) / 2.5), on); }
+
+// Light of the sun that comes up from the ground, under the crown. up = height in the crown, -1 to 1 (the normal of a leaf points away from the middle).
+void OBF2_CrownGround(float up, float baked, float on)
+{
+	if (on > 0.0) OBF2_GroundBounce(0.3 * on * saturate(0.5 - 0.5 * up) * exp(-0.5 * (1.0 + up)), baked);
+}
+
+#if defined(OVERGROWTH) || defined(OBF2_CROWN_FAR)      // the trunks of distant trees define OBF2_CROWN_FAR
+// Distant trees. w = the fourth value of the position: 6 bits baked shade, 5 bits sun, 4 bits sky. x = baked shade, y = sun, z = sky.
+float3 OBF2_CrownFar(float w)
+{
+	if (OBF2RealLight[4].z <= 0.0) return float3(w / 32767.0, 1.0, 1.0);
+	float baked = floor(w / 512.0);
+	w -= baked * 512.0;
+	float sun = floor(w / 16.0);
+	return float3(baked / 63.0, lerp(1.0, float2(sun / 31.0, (w - sun * 16.0) / 15.0), obf2CrownStrength()));
+}
+#else
+float4 OBF2CrownCentre;      // place in the tree, w = density for each metre
+float4 OBF2CrownSize;        // 1 / half size, w = thickness, 0 = no crown
+
+// Part of the sun (x) and of the sky (y) that is left at a point of the tree. toSun has the length 1.
+float2 OBF2_Crown(float3 p, float3 toSun)
+{
+	if (OBF2CrownSize.w <= 0.0) return float2(1.0, 1.0);
+	float3 q = (p - OBF2CrownCentre.xyz) * OBF2CrownSize.xyz, d = toSun * OBF2CrownSize.xyz;
+	float perMetre = length(d), b = dot(q, d) / perMetre, r2 = dot(q, q), s = sqrt(max(b * b + 1.0 - r2, 0.0)), far2 = max(r2, 1.0);
+	float metres = (max(s - b, 0.0) - max(-s - b, 0.0)) / perMetre;
+	float sky = (0.50 * (1.0 - min(r2, 1.0)) + 0.34 * (1.0 - q.y / sqrt(far2))) / far2;
+	return lerp(1.0, exp(-float2(OBF2CrownCentre.w * metres, OBF2CrownSize.w * sky)), obf2CrownStrength());
+}
+#endif
+#endif

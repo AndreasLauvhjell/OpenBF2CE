@@ -151,6 +151,10 @@ float fogLightOf(float v)
 } // namespace
 
 bool pimpedRoofShadeOn() { return ::bf2gfx11::pimped::get().realLight.load(std::memory_order_relaxed) != 0 && pimpedTierRealism() != 0; }      // PimpedRoofShade.h
+bool pimpedCrownPacked()                                                                                                                                                        // PimpedCrown.h
+{
+    return ::bf2gfx11::active() && pimpedTierRealism() != 0 && dx9rend::g_Renderer && !static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack();
+}
 bool pimpedThingShadeOn()                                                                                                                                                       // PimpedStand.h
 {
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
@@ -177,6 +181,9 @@ bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
     if (on.skyDirection.load(std::memory_order_relaxed)) { out[11] = skySide(v, gain, out[7], out + 12); out[15] = 1.0f; }
     // With `exposure` the eye opens in a dark house, so the dark there can be real.
     if (on.exposure.load(std::memory_order_relaxed)) out[16] = (std::min)((std::max)(on.exposureStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
+    // Shade inside the crowns of trees (OpenBF2_Crown.hlsli): strength, and 1 = the far trees carry it in their shadow value.
+    out[17] = (std::min)((std::max)(on.crownShade.load(std::memory_order_relaxed), 0.0f), 1.0f);
+    out[18] = pimpedCrownPacked() ? 1.0f : 0.0f;
     return out[3] > 0.0f;
 }
 

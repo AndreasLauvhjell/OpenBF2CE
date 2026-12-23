@@ -23,6 +23,7 @@
 #include "StaticMeshTemplate.h"
 #include "PimpedSurface.h"
 #include "PimpedHeightMaps.h"
+#include "PimpedCrown.h"
 #include "../Game/Main/IVideoOptions.h"   // setupTechnique reads getQuality(2)
 #include "../GeomMisc/Debug.h"
 
@@ -163,7 +164,10 @@ const RaParameterName kRaParameterNames[] =
     { "OBF2HeightParams",       RA_MATERIAL_OFFSET(heightParams)           },
     // [CHOSEN, not recovered] openbf2.gfx.pimped.surface, see PimpedSurface.h
     { "OBF2SurfaceMap",         RA_MATERIAL_OFFSET(surfaceMap)             },
-    { "OBF2SurfaceRow",         RA_MATERIAL_OFFSET(surfaceRow)             }
+    { "OBF2SurfaceRow",         RA_MATERIAL_OFFSET(surfaceRow)             },
+    // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, see PimpedCrown.h
+    { "OBF2CrownCentre",        RA_MATERIAL_OFFSET(crownCentre)            },
+    { "OBF2CrownSize",          RA_MATERIAL_OFFSET(crownSize)              }
 };
 
 #if defined(_M_IX86)
@@ -282,6 +286,8 @@ void raParametersConstruct(void* storage)
     p->surfaceMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->surfaceMap.value = 0;    // [CHOSEN, not recovered] surface
     p->surfaceRow.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->surfaceRow.value[i] = 0.0f;
+    p->crownCentre.vptr = p->crownSize.vptr = dx9rend::Ra::raHolderVec4();                 // [CHOSEN, not recovered] crown of a tree
+    for (int i = 0; i < 4; ++i) p->crownCentre.value[i] = p->crownSize.value[i] = 0.0f;
 
     raRegisterParameterNames();
 }
@@ -405,6 +411,8 @@ void raParametersCopyConstruct(void* storage, const void* source)
     p->surfaceMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->surfaceMap.value = s->surfaceMap.value;   // [CHOSEN, not recovered] surface
     p->surfaceRow.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->surfaceRow.value[i] = s->surfaceRow.value[i];
+    p->crownCentre.vptr = p->crownSize.vptr = dx9rend::Ra::raHolderVec4();                 // [CHOSEN, not recovered] crown of a tree
+    for (int i = 0; i < 4; ++i) { p->crownCentre.value[i] = s->crownCentre.value[i]; p->crownSize.value[i] = s->crownSize.value[i]; }
 
     p->posUnpack.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->posUnpack.value[i] = s->posUnpack.value[i];
@@ -488,6 +496,7 @@ void raParametersAssign(void* storage, const void* source)
     for (int i = 0; i < 4; ++i) p->heightParams.value[i] = s->heightParams.value[i];
     raAssignTexture(p->surfaceMap, s->surfaceMap);                                         // [CHOSEN, not recovered] surface
     for (int i = 0; i < 4; ++i) p->surfaceRow.value[i] = s->surfaceRow.value[i];
+    for (int i = 0; i < 4; ++i) { p->crownCentre.value[i] = s->crownCentre.value[i]; p->crownSize.value[i] = s->crownSize.value[i]; }      // [CHOSEN, not recovered] crown of a tree
     for (int i = 0; i < 4; ++i) p->posUnpack.value[i] = s->posUnpack.value[i];
     p->texUnpack.value       = s->texUnpack.value;
     p->normalUnpack.value[0] = s->normalUnpack.value[0];
@@ -1856,6 +1865,8 @@ void StaticMeshTemplate::finalizeMaterials()
             }
         }
     }
+
+    pimpedCrownFill(*this);      // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic
 
     // The second pass: eight bytes per vertex for every uv set the material's flags do NOT drive.
     // It uses the RAW combo flags, not the quality-masked ones, and it returns 0 without touching

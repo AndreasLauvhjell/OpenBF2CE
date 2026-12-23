@@ -16,6 +16,8 @@
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
+#define OBF2_CROWN_FAR 1
+#include "shaders/OpenBF2_Crown.hlsli"
 #endif
 #include "shaders/OpenBF2_Wind.hlsli"
 #endif
@@ -80,12 +82,20 @@ float2 tex0	: TEXCOORD0
 	normal = normal * 2.0f - 1.0f;
 
 	float LdotN	= saturate((dot(normal, -Lights[0].dir)));
+#if OBF2_REALISM && OBF2_SM5
+	float3 obf2Far = OBF2_CrownFar(inPos.w);      // shade of the crown, 1 with the switch realLight off
+	inPos.w = obf2Far.x * 32767;
+	LdotN *= obf2Far.y;
+#endif
 
 	Out.Color.rgb = CEXP(Lights[0].color) * LdotN * (inPos.w / 32767) * (inPos.w / 32767);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.Color.rgb *= OBF2_CloudShadeClip(Out.Pos);   // cloud shadows
 #endif
 	Out.Ambient.rgb = OverGrowthAmbient * (inPos.w / 32767);
+#if OBF2_REALISM && OBF2_SM5
+	Out.Ambient.rgb *= obf2Far.z;
+#endif
 
 	return Out;
 }

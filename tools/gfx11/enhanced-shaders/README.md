@@ -21,6 +21,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | 2026 realistic: light of smoke, readers of the sun shadow map and the bounce light of a level |
 | `OpenBF2_GroundShadow.hlsli` | 2026 realistic: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
 | `OpenBF2_ThingShade.hlsli` | 2026 realistic: the same shade on soldiers, vehicles and weapons, and the sun in the shade taken away from the sun alone |
+| `OpenBF2_Crown.hlsli` | 2026 realistic: shade inside and under the crown of a tree (`crownShade`) |
 | `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |
 | `OpenBF2_Wind.hlsli` | wind in grass, trees and tree shadows, push from explosions and helicopters |
 | `OpenBF2_Surface.hlsli` | roughness and metal for the sun highlight |

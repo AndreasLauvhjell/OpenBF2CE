@@ -9,6 +9,7 @@ int OBF2_Active_bf2_RaShaderTrunkSTMDetail = OBF2_TIER;   // proof marker, read 
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_Crown.hlsli"
 #endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
@@ -37,6 +38,9 @@ struct VS_OUTPUT
 #endif
 	vec4 Color  : COLOR0;
 	scalar Fog	: FOG;
+#if OBF2_REALISM && OBF2_SM5 && _HASSHADOW_
+	scalar OBF2Sky : TEXCOORD3;   // sky that is left under the crown (OpenBF2_Crown.hlsli)
+#endif
 };
 
 texture	DetailMap;
@@ -104,6 +108,13 @@ VS_OUTPUT basicVertexShader
 
 	//scalar LdotN	= saturate( (dot(normal, -Lights[0].dir ) + 0.6 ) / 1.4 );
 	scalar LdotN	= saturate( dot(normal, -Lights[0].dir ));
+#if OBF2_REALISM && OBF2_SM5
+	float2 obf2Crown = OBF2_Crown(inPos.xyz, -normalize(Lights[0].dir));      // shade of the crown, 1 with the switch realLight off
+	LdotN *= obf2Crown.x;
+	#if _HASSHADOW_
+		Out.OBF2Sky = obf2Crown.y;
+	#endif
+#endif
 	Out.Color.rgb = Lights[0].color * LdotN;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.Color.rgb *= OBF2_CloudShadeClip(Out.Pos);   // cloud shadows: sun part only, the ambient comes after this
@@ -115,8 +126,8 @@ VS_OUTPUT basicVertexShader
 #else
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
 	#if OBF2_REALISM && OBF2_SM5
-		// Switch realLight. The sky counts in full: the trunk has no light map.
-		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * OBF2_CloudShadeClip(Out.Pos), 1.0, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
+		// Switch realLight. The trunk has no light map: the sky is what the crown leaves.
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * OBF2_CloudShadeClip(Out.Pos), obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
 	#endif
 #endif
 
@@ -142,7 +153,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	#endif
 	vertexColor.rgb += OverGrowthAmbient/2;
 	#if OBF2_REALISM && OBF2_SM5
-		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart, 1.0, obf2SunFull * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart, VsOut.OBF2Sky, obf2SunFull * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
 	#endif
 #endif
 
@@ -166,6 +177,10 @@ string TemplateParameters[] =
 	"TexUnpack",
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	"ObjRadius",
+#endif
+#if OBF2_REALISM && OBF2_SM5 && OBF2_TIER >= 2020
+	"OBF2CrownCentre",
+	"OBF2CrownSize",
 #endif
 	"DiffuseMap"
 #ifndef BASEDIFFUSEONLY

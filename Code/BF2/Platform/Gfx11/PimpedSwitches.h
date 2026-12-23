@@ -57,6 +57,7 @@ struct Switches {
     std::atomic<int> realLight{0};         // sun and sky light of the real weather of each map (only with the zip "2026 realistic", not on xpack maps)
     std::atomic<float> realLightStrength{1.0f};    // ... 0..1, part of the way from the light of the original game
     std::atomic<float> realLightContrast{1.5f};    // ... from light to picture. 1.0 = the plain eye, 1.8 = slide film; higher = darker shade
+    std::atomic<float> crownShade{1.0f};   // ... 0..1: leaves inside and under the crown of a tree are darker than those on the outside
     std::atomic<int> skyDirection{0};      // the sky is not the same on all sides: brighter round the sun, whiter low down (only with realLight 1)
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zip "2026 realistic")
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
@@ -130,6 +131,7 @@ inline Switches::Switches() {
     groundShadows = envFlag("BF2_GFX_PIMPED_GROUNDSHADOWS");
     realLightStrength = envFloat("BF2_GFX_PIMPED_REALLIGHTSTRENGTH", 1.0f);
     realLightContrast = envFloat("BF2_GFX_PIMPED_REALLIGHTCONTRAST", 1.5f);
+    crownShade = envFloat("BF2_GFX_PIMPED_CROWNSHADE", 1.0f);
     bounceLight = envFlag("BF2_GFX_PIMPED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_PIMPED_BOUNCELIGHTSTRENGTH", 1.0f);
     exposure = envFlag("BF2_GFX_PIMPED_EXPOSURE");
