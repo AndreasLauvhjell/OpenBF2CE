@@ -588,6 +588,9 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     bf2fx::setVertexFogClamp(std::getenv("BF2_DX_NOFOGCLAMP") == nullptr);   // D3D9 clamps oFog to 0..1 before interpolation
     elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(4, std::max(1, std::atoi(ahead))));
+    // [CHOSEN, not recovered] BF2_DX_CTXOWNERCHUNK=1: with ordered contexts (drawContexts 3) the place of every open context is fixed in the queue, so what the owner records after the open can be handed over
+    // in pieces like without contexts (the last range and the late queues then do not reach the translate thread in one lump at the end of the frame). Needs BF2_DX_CHUNK. Off: no pieces while a context is open.
+    ownerChunk_ = std::getenv("BF2_DX_CTXOWNERCHUNK") && std::getenv("BF2_DX_CTXOWNERCHUNK")[0] == '1';
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
     if (chunkDraws_) chunkFirst_ = std::max(8u, chunkDraws_ / 3);
     if (const char* first = std::getenv("BF2_DX_CHUNK_FIRST")) chunkFirst_ = static_cast<uint32_t>(std::max(1, std::atoi(first)));
@@ -802,7 +805,7 @@ void Device::beginChildFrame(bool ordered)
     finished_.reset();
     childDone_ = false;
     childActive_ = true;
-    if (o.activeChildren_.fetch_add(1, std::memory_order_acq_rel) == 0) g_openGeneration.fetch_add(1, std::memory_order_acq_rel);   // a new set of open contexts: the stamps of the last set are stale
+    if (o.activeChildren_.fetch_add(1, std::memory_order_acq_rel) == 0) { g_openGeneration.fetch_add(1, std::memory_order_acq_rel); o.ownerRecordedOpen_.store(false, std::memory_order_release); }   // a new set of open contexts: the stamps of the last set are stale
     g_recordingContexts.fetch_add(1, std::memory_order_acq_rel);
     {   // what the owner had bound when the context opened is bound in the context too
         const uint64_t gen = g_openGeneration.load(std::memory_order_acquire);
@@ -1338,7 +1341,11 @@ void Device::enqueue(bool present, uint32_t interval)
             ++framesQueued_;
         }
         watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
-                    [this] { return queue_.size() - pendingJobs_ < std::max<size_t>(chunkDraws_ ? 8u : 2u, size_t(frameAhead_) + 1); }, [this] { return queueState(); });
+                    [this] {
+                        if (queue_.size() - pendingJobs_ < std::max<size_t>(chunkDraws_ ? 8u : 2u, size_t(frameAhead_) + 1)) return true;
+                        // BF2_DX_CTXOWNERCHUNK: pieces behind a place that is not filled yet cannot be consumed before it is, so they do not count (hard cap 64 jobs)
+                        return ownerChunk_ && pendingJobs_ && queue_.size() < 64;
+                    }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
@@ -1375,6 +1382,7 @@ void Device::enqueue(bool present, uint32_t interval)
     job->frameId = presentsEnqueued_;   // the frame of this piece (the present piece belongs to the frame it ends)
     if (present) ++presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame number of what follows
     job->interval = interval;
+    if (ownerChunk_ && !present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands behind a place of an open context
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
     queueCv_.notify_all();
@@ -1387,6 +1395,11 @@ bool Device::uploadsGoEarly(const CtxStamp& stamp)
     if (!list_.empty() || !items_.empty()) {   // the owner has recorded since the contexts opened: its own commands may read the old contents, so the write keeps the normal order
         static std::atomic<int> noted{0};
         if (noted.fetch_add(1) < 4) log("[ctx] an upload while contexts are open stays in the owner's order (the owner has recorded already)");
+        return false;
+    }
+    if (ownerRecordedOpen_.load(std::memory_order_acquire)) {   // BF2_DX_CTXOWNERCHUNK: the owner queued draws behind a context's place; an early upload would go in front of them and change what they read
+        static std::atomic<int> noted{0};
+        if (noted.fetch_add(1) < 4) log("[ctx] an upload while contexts are open stays in the owner's order (the owner handed over a piece since the open)");
         return false;
     }
     if (stamp.v.load(std::memory_order_acquire) == g_openGeneration.load(std::memory_order_acquire)) {   // an open context bound it: the context job has to see the old contents

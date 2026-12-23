@@ -768,6 +768,8 @@ private:
     uint32_t chunkFirst_ = 0;
     long long chunkTicks_ = 0, chunkOpened_ = 0;   // QueryPerformanceCounter ticks
     bool firstPiece_ = true;                       // draw thread: no piece of this frame has been handed over yet
+    bool ownerChunk_ = false;                      // [CHOSEN, not recovered] BF2_DX_CTXOWNERCHUNK=1 (needs BF2_DX_CHUNK): the owner hands over pieces while ordered contexts are open
+    std::atomic<bool> ownerRecordedOpen_{ false }; // owner: it queued commands behind an open context's place since the contexts opened (an early upload would go in front of them)
     unsigned spinUs_ = 0;
     std::atomic<unsigned long long> translateWaitTicks_{ 0 }, submitWaitTicks_{ 0 };   // QPC ticks spent waiting for a piece since the last perf line
     std::atomic<unsigned> translateSleeps_{ 0 }, submitSleeps_{ 0 }, piecesSent_{ 0 };   // sleeps on the condition variable, pieces handed over

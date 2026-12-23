@@ -489,7 +489,9 @@ bool Device::chunkDue()
     ++chunkCount_;
     bool due = chunkCount_ >= (firstPiece_ ? chunkFirst_ : chunkDraws_);
     if (!due && chunkTicks_ && chunkCount_ >= 8 && bf2inputlat::qpcNow() - chunkOpened_ >= chunkTicks_) due = true;
-    return due && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed);
+    if (!due || list_.empty()) return false;
+    // Contexts open: no piece, except BF2_DX_CTXOWNERCHUNK with ordered contexts (their places are fixed in the queue, a piece goes behind them like the seal at an open does).
+    return !activeChildren_.load(std::memory_order_relaxed) || (ownerChunk_ && ordered_ && !owner_);
 }
 
 bool perfOn()
