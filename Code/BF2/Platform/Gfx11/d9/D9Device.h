@@ -39,16 +39,29 @@ inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; 
 
 // [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1 (deferred draws only, off by default): effect constant blocks are packed into per-job memory and the draw packets point at
 // them, instead of vector -> shader vector -> packet vector copies. See META/notes/graphics/dx12/frame-memory-design-2026-12-23.md for the lifetime rules.
-// A FrameBlock lives in the arena of one job; `epoch` names that arena (Device::frameEpoch_ at the time it was written), `frame` its age in presented frames.
+// Arena header: never freed (headers are pooled and reused), so a block can ask after its arena even when the arena object is gone. `generation` goes up at every reset and when the arena
+// is destroyed: a FrameBlock names (header, generation) and is readable exactly while the two still match, whichever device wrote or reads it.
+struct ArenaHeader { std::atomic<uint64_t> generation{ 1 }; };
+ArenaHeader* acquireArenaHeader();
+void releaseArenaHeader(ArenaHeader* header);   // bumps the generation first
+// A FrameBlock lives in the arena of one job. `epoch` (the writing device's Device::frameEpoch_) only says how recently it was packed (frameBlockFresh); whether the memory is still there is the header.
 struct FrameBlock {
     const uint8_t* data = nullptr;
     uint32_t size = 0;                        // 0: no block (the shader's vector is the source)
     uint64_t epoch = 0;
-    uint64_t frame = 0;                       // the owner's presented-frame count when it was written (Device::frameCount): the lifetime of the arena is counted in these, not in epochs
+    const ArenaHeader* header = nullptr;
+    uint64_t generation = 0;
+    bool readable() const { return header && header->generation.load(std::memory_order_acquire) == generation; }
 };
 // Bump memory in pages that never move: a pointer stays valid until reset(). Written by the draw thread only; read by the thread that consumes the job.
 class FrameArena {
 public:
+    FrameArena() : header_(acquireArenaHeader()) {}
+    ~FrameArena() { releaseArenaHeader(header_); }
+    FrameArena(const FrameArena&) = delete;
+    FrameArena& operator=(const FrameArena&) = delete;
+    const ArenaHeader* header() const { return header_; }
+    uint64_t generation() const { return header_->generation.load(std::memory_order_acquire); }
     uint8_t* alloc(size_t bytes)
     {
         const size_t need = (bytes + 63) & ~size_t(63);
@@ -69,6 +82,7 @@ public:
     // All pointers handed out so far become invalid. BF2_DX_FRAMEMEM_POISON=1 fills the memory with 0xDD first, so a late reader shows itself.
     void reset(bool poison)
     {
+        header_->generation.fetch_add(1, std::memory_order_acq_rel);   // before the memory is touched: every block of this arena stops being readable
         for (Page& p : pages_) { if (poison) std::memset(p.base, 0xDD, p.used); p.used = 0; }
         cursor_ = 0;
     }
@@ -78,6 +92,7 @@ private:
     struct Page { std::unique_ptr<uint8_t[]> mem; uint8_t* base = nullptr; size_t size = 0, used = 0; };
     std::vector<Page> pages_;
     size_t cursor_ = 0;
+    ArenaHeader* header_;
 };
 
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
@@ -339,9 +354,11 @@ public:
     uint64_t frameEpoch() const { return frameEpoch_; }
     // The frames presented so far, counted on the owner at Present; a context reads its owner's. An arena lives 3 of these after its job came back (see trimLimbo).
     uint64_t frameCount() const { return (owner_ ? owner_->frameCount_ : frameCount_).load(std::memory_order_relaxed); }
+    // The block the effect just packed at `block` (in this device's arena).
+    FrameBlock frameMake(const uint8_t* block, uint32_t bytes) const { FrameBlock b; b.data = block; b.size = bytes; b.epoch = frameEpoch_; b.header = arena_->header(); b.generation = arena_->generation(); return b; }
     uint8_t* frameAlloc(size_t bytes) { return arena_->alloc(bytes); }
     // A block the effect may keep using at the next apply: written in this chunk or the one before.
-    bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.frame + 1 >= frameCount(); }
+    bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.readable(); }
     bool frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
     // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
     // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
@@ -709,9 +726,9 @@ private:
     bool frameMemPoison_ = false;
     uint64_t frameEpoch_ = 1;
     std::atomic<uint64_t> frameCount_{ 0 };   // owner: ++ at Present
-    uint64_t limboFreedEpoch_ = 0;            // owner: the newest arena epoch that was freed early (limbo cap, no Present for a long time); blocks of that epoch or older are not readable
+    size_t limboBytes_ = 0;                   // owner: the bytes of the arenas in limbo_ (cap, see trimLimbo)
     std::unique_ptr<FrameArena> arena_;
-    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame, epoch; };
+    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame; size_t bytes; };
     std::deque<LimboEntry> limbo_;   // arena + the frame count and epoch at its push: released when 3 frames were presented since (or at once past the cap, see trimLimbo)
     std::deque<std::unique_ptr<FrameArena>> spare_;
     std::vector<std::unique_ptr<Job>> stock_;   // context: clean jobs for the pieces of one recording (filled by the owner at open, so the worker never touches free_)

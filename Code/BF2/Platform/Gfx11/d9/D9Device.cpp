@@ -91,6 +91,27 @@ ContextConstants* contextConstants(const void* shaderObject)
     Device* const c = Device::boundContext();
     return c ? c->constantSlot(shaderObject) : nullptr;
 }
+// Arena headers: allocated once, never freed (a block may ask after an arena that is long gone), reused by later arenas with a higher generation.
+namespace {
+std::mutex g_headerLock;
+std::vector<ArenaHeader*>& headerPool() { static std::vector<ArenaHeader*>* pool = new std::vector<ArenaHeader*>; return *pool; }
+}
+ArenaHeader* acquireArenaHeader()
+{
+    std::lock_guard<std::mutex> lock(g_headerLock);
+    std::vector<ArenaHeader*>& pool = headerPool();
+    if (pool.empty()) return new ArenaHeader;
+    ArenaHeader* h = pool.back();
+    pool.pop_back();
+    return h;
+}
+void releaseArenaHeader(ArenaHeader* header)
+{
+    if (!header) return;
+    header->generation.fetch_add(1, std::memory_order_acq_rel);   // every block of the dead arena stops being readable
+    std::lock_guard<std::mutex> lock(g_headerLock);
+    headerPool().push_back(header);
+}
 static std::atomic<uint64_t> g_epochCounter{ 0 };
 uint64_t contextEpoch() { Device* const c = Device::boundContext(); return c ? c->epoch() : 0; }
 uint64_t currentContextEpoch() { return g_epochCounter.load(std::memory_order_acquire); }
@@ -649,7 +670,9 @@ void Device::recycleJob(Job& job)
         for (Held* h : job.held) h->drop();
         job.held.clear();
         if (frameMem_ && job.arena) {
-            limbo_.push_back({ std::move(job.arena), frameCount_.load(std::memory_order_relaxed), frameEpoch_ });
+            const size_t bytes = job.arena->capacity();
+            limbo_.push_back({ std::move(job.arena), frameCount_.load(std::memory_order_relaxed), bytes });
+            limboBytes_ += bytes;
             trimLimbo();
         }
     }
@@ -666,24 +689,22 @@ void Device::recycleJob(Job& job)
 void Device::trimLimbo()
 {
     // [CHOSEN, not recovered] Counted in presented frames, not epochs: an owner epoch is one flush chunk and a frame has hundreds of them, so an epoch count freed arenas within a fraction of a frame.
-    // Cap: with no Present for a long time (loading) the list would grow with every job; past the cap the oldest arena goes at once and its epoch is remembered (limboFreedEpoch_): a block
-    // of that epoch or older is then not readable (frameTakeBlock), the same way as an expired one.
+    // Whether a block may still be read is not decided here: every reset bumps the generation of the arena header (FrameBlock::readable), so an early free is always safe for the readers.
+    // Cap: with no Present for a long time (loading) the list would grow with every job; only then, with no context recording, the oldest arenas go once the list holds more than
+    // 256 MB. A normal frame never reaches that.
     const uint64_t frames = frameCount_.load(std::memory_order_relaxed);
-    while (!limbo_.empty() && limbo_.front().frame + 3 <= frames) {
-        std::unique_ptr<FrameArena> old = std::move(limbo_.front().arena);
+    auto release = [this]() {
+        LimboEntry e = std::move(limbo_.front());
         limbo_.pop_front();
-        old->reset(frameMemPoison_);
-        spare_.push_back(std::move(old));
-    }
-    const size_t cap = size_t(8) * (size_t(frameAhead_) + contexts_.size()) + 32;
-    while (limbo_.size() > cap) {
-        std::unique_ptr<FrameArena> old = std::move(limbo_.front().arena);
-        if (limbo_.front().epoch > limboFreedEpoch_) limboFreedEpoch_ = limbo_.front().epoch;
-        limbo_.pop_front();
-        old->reset(frameMemPoison_);
-        spare_.push_back(std::move(old));
-    }
+        limboBytes_ -= e.bytes;
+        e.arena->reset(frameMemPoison_);
+        spare_.push_back(std::move(e.arena));
+    };
+    while (!limbo_.empty() && limbo_.front().frame + 3 <= frames) release();
+    if (activeChildren_.load() == 0)
+        while (limbo_.size() > 1 && limboBytes_ > size_t(256) * 1024 * 1024) release();
 }
+
 
 void Device::trimFree()
 {

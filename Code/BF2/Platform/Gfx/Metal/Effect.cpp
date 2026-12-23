@@ -1606,7 +1606,7 @@ public:
             if (!bytes) { constantStamps.erase(shader.object); return; }   // an asm block reads the device registers
             std::uint8_t* const block = fm->frameAlloc(bytes);
             bf2gfx11::packConstantBufferInto(shader, r.f, block);
-            const bf2d9::FrameBlock fb{ block, bytes, fm->frameEpoch(), fm->frameCount() };
+            const bf2d9::FrameBlock fb = fm->frameMake(block, bytes);
             if (vertex) {
                 auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
                 target->frameBlock = fb;
