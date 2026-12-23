@@ -3124,7 +3124,7 @@ void RenderQueueTable::flushWorldPass()
         {
             static DrawList s_rangeLists[2];
             struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
-            std::size_t total = 0;
+            std::size_t total = 0, at = 0, done = 0;
             for (std::size_t i = 0; i < order.size(); ++i) total += order[i].second->entriesNow().size();
             // Two queues that draw entries of one RaShader must not be on two threads: begin() writes the shader's active technique and its profiler.
             // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
@@ -3145,7 +3145,51 @@ void RenderQueueTable::flushWorldPass()
                     reach[i] = running;
                 }
             }
-            std::size_t at = 0, done = 0;
+            // [CHOSEN, not recovered] BF2_DX_CTXSTEAL=1 (off by default): the queues are cut into more, smaller ranges (at the same allowed borders, at least BF2_DX_CTXSTEALMIN entries each, default 48,
+            // at most 8). In frame order each range goes to a context slot (13, 14) that has finished its last range; when both are busy the draw thread flushes that range itself and takes the next
+            // free slot afterwards. The place of every range in the order of the frame stays the one it has here; only who records it changes. The last range is always the draw thread's.
+            static const bool steal = [] { const char* e = std::getenv("BF2_DX_CTXSTEAL"); return e && e[0] == '1'; }();
+            if (steal)
+            {
+                static const std::size_t minEntries = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
+                const std::size_t pieces = (std::min)(static_cast<std::size_t>(8), (std::max)(static_cast<std::size_t>(wantedRanges), total / minEntries));
+                static DrawList s_stealLists[2];
+                std::size_t from = 0, counted = 0;
+                for (std::size_t piece = 0; piece < pieces && from < order.size(); ++piece)
+                {
+                    std::size_t end = from;
+                    if (piece + 1 == pieces) end = order.size();
+                    else
+                    {
+                        const std::size_t goal = total * (piece + 1) / pieces;
+                        while (end < order.size() && (counted < goal || end == from)) { counted += order[end].second->entriesNow().size(); ++end; }
+                        while (end < order.size() && reach[end - 1] >= end) { counted += order[end].second->entriesNow().size(); ++end; }   // only at a border that shares no shader
+                    }
+                    unsigned slotUsed = 0;
+                    if (end < order.size())
+                    {
+                        if (playListSlotIdle(13)) slotUsed = 13;
+                        else if (playListSlotIdle(14)) slotUsed = 14;
+                    }
+                    if (slotUsed)
+                    {
+                        DrawList& list = s_stealLists[slotUsed - 13];
+                        list.clear();
+                        for (std::size_t k = from; k < end; ++k)
+                        {
+                            const QueueFlushCall call = { order[k].second, t_ringSide };
+                            drawListAdd(list, call);
+                        }
+                        playList(list, slotUsed, true, 3);
+                    }
+                    else
+                        for (std::size_t k = from; k < end; ++k) order[k].second->flushWithArg(1);
+                    from = end;
+                }
+                for (; from < order.size(); ++from) order[from].second->flushWithArg(1);
+                at = order.size();
+            }
+            else
             for (unsigned int range = 0; range + 1 < wantedRanges; ++range)
             {
                 const std::size_t goal = total * (range + 1) / wantedRanges;

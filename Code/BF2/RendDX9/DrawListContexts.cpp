@@ -264,6 +264,17 @@ void playListWait(unsigned slot)
     if (ctxLog()) g_owner.waitMs += msSince(waitStart);
 }
 
+bool playListSlotIdle(unsigned slot)
+{
+    namespace mt = ::dice::hfe::mt;
+    if (slot >= kSlots || mt::value(mt::DrawContexts) < 3 || mt::value(mt::Render) < 4 || !::bf2gfx11::active()) return false;
+    if (busyWorkers() >= maxBusyWorkers()) return false;
+    Worker* const w = g_worker[slot];
+    if (!w) return true;
+    std::lock_guard<std::mutex> lock(w->mutex);
+    return !w->busy;
+}
+
 // [CHOSEN, not recovered] BF2_DX_CTXHUDLATE=1 (drawContexts 3, off by default): the HUD context (slot 15) is not waited for at the end of the frame. Present is queued behind its
 // place; the draw thread waits for it when it plays the HUD again (playListWait(15)), before the hud job fills the same deferred list (hudJobWait), and at Reset.
 bool hudLate()
@@ -323,6 +334,7 @@ namespace dx9rend {
 
 void playList(const DrawList& list, unsigned, bool, unsigned) { list.play(); }
 void playListWait(unsigned) {}
+bool playListSlotIdle(unsigned) { return false; }
 void playListsJoin() {}
 void hudJobWait() {}
 
