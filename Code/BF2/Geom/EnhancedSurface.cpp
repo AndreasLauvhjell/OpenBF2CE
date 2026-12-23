@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedSurface.h"
 #include "EnhancedHeightMaps.h"                   // enhancedBaseName, enhancedReadText, enhancedDropReference
+#include "EnhancedModelNormals.h"
 #include "EnhancedShaderRedirect.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
@@ -58,6 +59,8 @@ void enhancedBindSurface(RaMaterialParameters& material)
 {
     for (float& v : material.surfaceRow.value) v = 0.0f;        // roughness 0: not known, the highlight stays
     if (::bf2gfx11::active()) material.surfaceRow.value[3] = enhancedSizeCode(material.detailMap.value && material.normalMap.value ? material.normalMap.value : material.diffuseMap.value);      // closeDetail
+    if (const dx9rend::EngineTexture* const normals = material.detailMap.value ? 0 : static_cast<const dx9rend::EngineTexture*>(material.normalMap.value))      // vehicles and weapons only
+        if (enhancedNormalMapTurned(normals->name)) material.surfaceRow.value[3] = material.surfaceRow.value[3] > 0.0f ? -material.surfaceRow.value[3] : -0.25f;      // below 0 = turn red round; 0.25 = no size
     if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().surface.load(std::memory_order_relaxed) || !enhancedRaOverridesMounted()) return;
     const dx9rend::EngineTexture* const source = static_cast<const dx9rend::EngineTexture*>(material.detailMap.value ? material.detailMap.value : material.diffuseMap.value);
     if (!source) return;

@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace dice { namespace hfe { namespace geom {
 
@@ -21,6 +22,7 @@ namespace {
 std::mutex g_lock;
 bool g_read = false;
 std::unordered_map<std::string, std::string> g_table;      // colour map (enhancedBaseName) -> path of the normal map
+std::unordered_set<std::string> g_turned;                  // normal maps (enhancedBaseName) with red the other way round
 
 // The archives are mounted at the start of the game and stay, so the table is read once.
 void readTable()
@@ -28,6 +30,20 @@ void readTable()
     if (g_read || !::dice::hfe::fileManager) return;
     g_read = true;
     std::string text;
+    if (enhancedReadText("objects/normals-turned.csv", text))
+    {
+        for (std::size_t from = 0; from < text.size();)
+        {
+            std::size_t to = text.find('\n', from);
+            if (to == std::string::npos) to = text.size();
+            const std::string line = text.substr(from, to - from);
+            from = to + 1;
+            const std::size_t comma = line.find(',');
+            if (comma != std::string::npos && comma != 0 && line.compare(comma + 1, 1, "r") == 0) g_turned.insert(enhancedBaseName(line.substr(0, comma) + ".dds"));
+        }
+        ::renddx9abi::logf("[enhanced normals] objects/normals-turned.csv: red is turned back in %u normal map(s)", static_cast<unsigned int>(g_turned.size()));
+    }
+    text.clear();
     if (!enhancedReadText("objects/modelnormals.csv", text))
     {
         ::renddx9abi::logf("[enhanced normals] no objects/modelnormals.csv: weapons and wrecks stay as in the original game");
@@ -61,6 +77,14 @@ bool enhancedModelNormalMap(const std::string& diffuseMap, std::string& normalMa
     if (found == g_table.end()) return false;
     normalMap = found->second;
     return true;
+}
+
+bool enhancedNormalMapTurned(const std::string& normalMap)
+{
+    if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().modelNormals.load(std::memory_order_relaxed)) return false;
+    std::lock_guard<std::mutex> guard(g_lock);
+    readTable();
+    return g_turned.count(enhancedBaseName(normalMap)) != 0;
 }
 
 } } }

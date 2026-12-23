@@ -384,7 +384,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5 && (_HASNORMALMAP_ || _HASCOLORMAPGLOSS_)
 	{	// not where the alpha is transparency: glass and the marks of a sight stay as they are
 		float2 obf2Dx = ddx(input.TexDiffuse.xy), obf2Dy = ddy(input.TexDiffuse.xy);
-		input.TexDiffuse.xy += OBF2_CloseMove(input.TexDiffuse.xy, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4));      // switch closeDetail. Only where a texel covers more than two pixels, so the finest mip level stays the right one
+		input.TexDiffuse.xy += OBF2_CloseMove(input.TexDiffuse.xy, obf2Dx, obf2Dy, abs(OBF2SurfaceRow.w), OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.4));      // switch closeDetail. Only where a texel covers more than two pixels, so the finest mip level stays the right one
 	}
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
@@ -405,6 +405,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		vec4 tanNormal = tex2D(NormalMapSampler, input.TexDiffuse);
 	#endif
 		tanNormal.xyz = tanNormal.xyz * 2 - 1;
+	#if OBF2_TIER >= 2020 && OBF2_SM5
+		if (OBF2SurfaceRow.w < 0.0) tanNormal.x = -tanNormal.x;      // this normal map was made with red the other way round (switch modelNormals)
+	#endif
 		#if _USERENORMALIZEDTEXTURES_
 			tanNormal.xyz = normalize(tanNormal.xyz);
 		#endif

@@ -9,7 +9,7 @@
 //
 // Constants and texture (one set per material; who sets them: note 21):
 //   OBF2SurfaceParams : per view.     x = 1 when the switch is on, y = roughness 0.05..1 (0 = not known), z = metal 0..1: values from the console, for tests. They win over the table
-//   OBF2SurfaceRow    : per material. x = roughness, y = metal (Geom/EnhancedSurface.cpp), z = 1 when the map below belongs to this material, w = size of the texture (OpenBF2_CloseDetail.hlsli)
+//   OBF2SurfaceRow    : per material. x = roughness, y = metal (Geom/EnhancedSurface.cpp), z = 1 when the map below belongs to this material, w = size of the texture (OpenBF2_CloseDetail.hlsli); vehicles: below 0 = red of the normal map is turned round
 //   OBF2SurfaceMap    : red = roughness, green = metal, same coordinates as the detail texture (houses) or the colour texture (vehicles). Never read without the flag
 #ifndef OBF2_SURFACE_HLSLI
 #define OBF2_SURFACE_HLSLI
