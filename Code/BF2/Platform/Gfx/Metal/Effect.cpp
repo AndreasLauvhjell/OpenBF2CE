@@ -12,6 +12,7 @@
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../../Gfx11/FastParams.h"   // [CHOSEN, not recovered] BF2_DX_RADIRECT
+#include "../../Gfx11/StateWrites.h"       // BF2_DX_PASSREOPEN
 #include "../../Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
 #include "../../Gfx11/SelfCheck.h"   // [TEMP] the =2 self checks announce themselves and count
 #include "../Unsupported.h"
@@ -1469,6 +1470,20 @@ public:
         }
     };
     Capture* capture = nullptr;
+#if defined(BF2_FX_FACADE_D3D11)
+    // [CHOSEN, not recovered] BF2_DX_PASSREOPEN=1|2 (off by default; 2 also checks the claim). A BeginPass of the pass that is already open, with nothing written to the
+    // engine StateManager since this effect's own last BeginPass or CommitChanges, does the work of a CommitChanges: the pass's states and shaders are already there.
+    struct Reopen { bool valid = false; const void* manager = nullptr; int technique = -1; int pass = -1; std::uint64_t writes = 0; } reopen;
+    static int passReopenMode() { static const int m = [] { const char* e = std::getenv("BF2_DX_PASSREOPEN"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("PASSREOPEN"); return v; }(); return m; }
+    bool canReopen(UINT pass) const {
+        return reopen.valid && reopen.manager && reopen.manager == static_cast<const void*>(mgr()) && reopen.technique == live().current && reopen.pass == int(pass)
+            && reopen.writes == bf2d9::stateWrites();
+    }
+    void noteReopen(UINT pass) {
+        reopen.manager = static_cast<const void*>(mgr()); reopen.technique = live().current; reopen.pass = int(pass); reopen.writes = bf2d9::stateWrites();
+        reopen.valid = reopen.manager != nullptr && !recording && !broken && !capture;
+    }
+#endif
     bool forceConstants = false;   // the check packs the constants of every shader, whatever the stamps say
     // Device-facing setters; D3DX routes everything through the installed state manager. While
     // Begin records the technique's state (recording), they note the state they would set.
@@ -1919,6 +1934,7 @@ public:
         checkout();
 #if defined(BF2_FX_FACADE_D3D11)
         bf2d9::sectionCount(bf2d9::ScBegin);
+        reopen.valid = false;
 #endif
         if (live().current < 0 || live().begun) return D3DERR_INVALIDCALL;
 #if defined(BF2_FX_FACADE_D3D11)
@@ -1962,6 +1978,14 @@ public:
 #endif
             return D3DERR_INVALIDCALL;
         }
+#if defined(BF2_FX_FACADE_D3D11)
+        if (passReopenMode() && canReopen(pass)) {
+            live().active = int(pass);
+            const HRESULT reopened = reopenPass();
+            noteReopen(pass);
+            return reopened;
+        }
+#endif
         live().active = int(pass);
 #if defined(__APPLE__)
         if (bf2metal::drawTraceEnabled() || bf2hitch::enabled())
@@ -1973,6 +1997,7 @@ public:
         const HRESULT applied = apply(false);
         bf2d9::perfStats().effectApply += bf2d9::perfNow() - applyStart;
         if (FAILED(applied)) ++bf2d9::perfStats().effectFailed;
+        if (passReopenMode()) { if (SUCCEEDED(applied)) noteReopen(pass); else reopen.valid = false; }
         return applied;
 #else
         return apply(false);
@@ -1992,6 +2017,7 @@ public:
         ++bf2d9::perfStats().effectCommits;
         const HRESULT committed = live().applied == live().generation ? D3D_OK : apply(true);
         bf2d9::perfStats().effectCommit += bf2d9::perfNow() - commitStart;
+        if (reopen.valid) { if (SUCCEEDED(committed)) reopen.writes = bf2d9::stateWrites(); else reopen.valid = false; }
         return committed;
 #else
         return live().applied == live().generation ? D3D_OK : apply(true);
@@ -2010,6 +2036,7 @@ public:
 #endif
         live().begun = false; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
+        reopen.valid = false;
         const unsigned long long restoreStart = bf2d9::perfNow();
 #endif
         if (saved) restore();

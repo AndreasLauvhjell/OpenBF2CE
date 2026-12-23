@@ -476,6 +476,44 @@
         (void)shaderIndex;
     }
 
+#if defined(BF2_FX_FACADE_D3D11)
+    // BF2_DX_PASSREOPEN: the work of a BeginPass of the pass that is already open. At 2 every op the short path leaves out is checked: it must be a set that the
+    // engine StateManager would ignore anyway (the device already has the value), and the ops it keeps must be a part of the full list.
+    HRESULT reopenPass() {
+        pullShared();
+        if (passReopenMode() == 2 && planEnabled() && !recording && !broken) {
+            if (PassPlan* const plan = planFor()) {
+                Capture shortList, fullList;
+                capture = &shortList;
+                for (const std::uint32_t i : plan->commitOps) planRunOp(*plan, plan->ops[i], true);
+                capture = &fullList;
+                for (const PlanOp& op : plan->ops) planRunOp(*plan, op, false);
+                capture = nullptr;
+                std::vector<std::array<std::uint64_t, 4>> left = fullList.events;
+                bool different = false;
+                for (const auto& e : shortList.events) {
+                    auto at = std::find(left.begin(), left.end(), e);
+                    if (at == left.end()) different = true; else left.erase(at);
+                }
+                const bf2d9::StateRedundantProbe probe = bf2d9::stateRedundantProbe();
+                void* const manager = static_cast<void*>(mgr());
+                for (const auto& e : left) {
+                    bool redundant = false;
+                    if (probe) {
+                        if (e[0] == 1) redundant = probe(manager, 1, unsigned(e[1]), 0, std::uintptr_t(e[2]));
+                        else if (e[0] == 3) redundant = probe(manager, 3, unsigned(e[1]), unsigned(e[2]), std::uintptr_t(e[3]));
+                        else if (e[0] == 8) redundant = probe(manager, 8, e[1] == bf2fx::VertexShader ? 1u : 0u, 0, std::uintptr_t(e[2]));
+                    }
+                    if (!redundant) different = true;
+                }
+                static bf2selfcheck::Counter& chk = bf2selfcheck::get("PASSREOPEN");
+                chk.note(different);
+            }
+        }
+        return live().applied == live().generation ? D3D_OK : apply(true);
+    }
+#endif
+
     HRESULT planCheck(PassPlan& plan, bool commit) {
         Capture oldWalk, planned;
         forceConstants = true;
