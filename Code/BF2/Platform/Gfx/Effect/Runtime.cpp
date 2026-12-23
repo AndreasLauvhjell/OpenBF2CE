@@ -436,10 +436,96 @@ uint64_t Runtime::constantsStamp(const Shader& shader) const {
     }
     return stamp;
 }
+// The runs of one struct binding, register by register as putStructBinding stores them. False: a shape it would refuse.
+bool Runtime::planStruct(const Binding& binding,const Value& v,uint32_t parameter,size_t wordCount,CopyPlan& plan) {
+    const auto& t=binding.type;
+    if(v.type.members.size()!=t.members.size()) return false;
+    try {checkStruct(v.type);} catch(const Refused&) {return false;}
+    for(size_t m=0;m<t.members.size();++m) {
+        const auto& c=t.members[m];const auto& p=v.type.members[m];
+        if(c.name!=p.name || c.cls>3 || c.rows!=p.rows || c.columns!=p.columns || std::max(1u,c.elements)!=elements(p)) return false;
+    }
+    const size_t first=binding.index,end=first+binding.count,stride=structWords(v.type);
+    if(end>65536/4) return false;
+    if(plan.image.size()<end*4){plan.image.resize(end*4,0.0f);plan.known.resize(end*4,0);}
+    std::fill(plan.known.begin()+first*4,plan.known.begin()+end*4,uint8_t(1));
+    size_t reg=first;
+    for(uint32_t e=0;e<elements(t) && reg<end;++e) {
+        size_t offset=e*stride;
+        for(size_t m=0;m<t.members.size() && reg<end;++m) {
+            const auto& mt=v.type.members[m];
+            const bool columns=t.members[m].cls==3;
+            const uint32_t vectors=columns?mt.columns:mt.rows,width=columns?mt.rows:mt.columns;
+            for(uint32_t me=0;me<elements(mt);++me) for(uint32_t j=0;j<vectors && reg<end;++j,++reg) for(uint32_t k=0;k<width;++k) {
+                const size_t src=offset+(me*mt.rows+(columns?k:j))*4+(columns?j:k),dst=reg*4+k;
+                if(src>=wordCount) return false;
+                if(!plan.runs.empty()) {
+                    CopyRun& last=plan.runs.back();
+                    if(last.parameter==parameter && last.set==2 && last.type==mt.type && last.source+last.count==src && last.target+last.count==dst){++last.count;continue;}
+                }
+                plan.runs.push_back({parameter,uint32_t(src),uint32_t(dst),1,2,uint32_t(mt.type)});
+            }
+            offset+=memberWords(mt);
+        }
+    }
+    return true;
+}
+// Whether the plan puts every word of its parameters where the generic conversion puts it: both run once on values that are different in every word.
+bool Runtime::planProven(const Shader& shader,const CopyPlan& plan) const try {
+    const auto& handles=handlesOf(shader);
+    Registers generic;
+    std::unordered_map<uint32_t,Words> patterns;
+    for(size_t bi=0;bi<shader.bindings.size();++bi) if(shader.bindings[bi].set!=3) {
+        const uint32_t parameter=handles[bi].parameter;
+        auto found=patterns.find(parameter);
+        if(found==patterns.end()) {
+            // The same bits for every type: a small float, whose word is also a valid integer.
+            Words words(values_[parameter].size());
+            for(size_t i=0;i<words.size();++i) words[i]=bits<uint32_t>(1.0f+float((bi*4099+i)&0xFFFFF)*0.0625f);
+            found=patterns.emplace(parameter,std::move(words)).first;
+        }
+        putBinding(shader.bindings[bi],*value(handles[bi]),found->second,generic);
+    }
+    std::vector<float> f(plan.image.size(),0.0f);
+    for(const CopyRun& run:plan.runs) if(run.set==2) {
+        const Words& words=patterns.at(run.parameter);
+        for(uint32_t k=0;k<run.count;++k) f.at(run.target+k)=float(number(words.at(run.source+k),run.type));
+    }
+    generic.f.resize(std::max(generic.f.size(),f.size()),0.0f);generic.knownF.resize(generic.f.size(),0);f.resize(generic.f.size(),0.0f);
+    // The static constants of the shader are in neither: they are written after the runs in both ways, and the plan has them marked as known.
+    std::vector<uint8_t> known=plan.known;known.resize(generic.f.size(),0);
+    for(const auto& s:plan.statics) if(s.first<known.size() && !generic.knownF[s.first]) known[s.first]=0;
+    return std::memcmp(f.data(),generic.f.data(),f.size()*sizeof(float))==0 && known==generic.knownF;
+} catch(const std::exception&) {return false;}
+// For BF2_DX_DRAWRUN: which value of a setter call ends up in each storage word of a parameter. `rows`: the setter brings 16 floats per matrix or 4 per vector of an array
+// (SetMatrix, SetMatrixArray, SetVectorArray); otherwise the values are packed (SetFloatArray, SetVector, SetValue). 0xFFFF: no setter writes the word.
+bool Runtime::setterIndices(uint32_t parameter,bool rows,std::vector<uint16_t>& out) const {
+    out.clear();
+    if(parameter>=data_.parameters.size() || parameter>=values_.size()) return false;
+    const auto& t=data_.parameters[parameter].value.type;
+    Handle h;h.parameter=parameter;
+    if(rows && (structType(t) || !numeric(t) || t.columns>4 || !t.columns || !t.rows || t.rows>4)) return false;
+    const auto list=components(h);
+    if(list.empty() || list.size()>=0xFFFF || values_[parameter].size()>=0xFFFF) return false;
+    out.assign(values_[parameter].size(),uint16_t(0xFFFF));
+    const bool matrix=t.cls==2 || t.cls==3;
+    const size_t per=rows?size_t(t.rows)*t.columns:0;
+    for(size_t i=0;i<list.size();++i) {
+        size_t from=i;
+        if(rows) from=matrix?i/per*16+i%per/t.columns*4+i%per%t.columns:i/per*4+i%per;
+        if(from>=0xFFFF) return false;
+        out[list[i].word]=uint16_t(from);
+    }
+    return true;
+}
 const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
     std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     auto found=copyPlans_.find(&shader);
     if(found!=copyPlans_.end()) return found->second;
+    // [CHOSEN, not recovered] BF2_DX_STRUCTPLAN=1 (off by default): a struct constant (the lights of the mesh shaders) gets copy runs too. Without it one struct sends the whole shader
+    // down the generic conversion at every commit that changed a value. Each plan with a struct is compared once with the generic conversion before it is used (planProven).
+    static const bool structPlan=[]{const char* e=std::getenv("BF2_DX_STRUCTPLAN");return e && std::atoi(e)>0;}();
+    bool structs=false;
     CopyPlan plan;plan.valid=shader.preshader.instructions.empty();
     const auto& handles=handlesOf(shader);
     auto grow=[&](uint32_t set,size_t size) {
@@ -452,6 +538,7 @@ const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
         const Handle h=handles[bi];
         if(!h || b.set>2){plan.valid=false;break;}
         const Value& v=*value(h);const Words& words=values_[h.parameter];
+        if(structPlan && structType(v.type) && structType(t)) {plan.valid=b.set==2 && planStruct(b,v,h.parameter,words.size(),plan);structs=true;continue;}
         if(structType(v.type) || structType(t) || !numeric(v.type) || !numeric(t)){plan.valid=false;break;}
         const bool columns=t.cls==3;
         const uint32_t vectors=(t.cls==2 || t.cls==3)?(columns?t.columns:t.rows):t.rows;
@@ -481,6 +568,10 @@ const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
         if(kind==Float){grow(2,index+4);for(size_t i=0;i<4;++i){plan.known[index+i]=1;plan.statics.push_back({uint32_t(index+i),bits<float>(c.value.words[i])});}}
         else if(kind==Int){grow(1,index+4);for(size_t i=0;i<4;++i){plan.knownI[index+i]=1;plan.staticsI.push_back({uint32_t(index+i),bits<int32_t>(c.value.words[i])});}}
         else {grow(0,index+1);plan.knownB[index]=1;plan.staticsB.push_back({uint32_t(index),uint8_t(c.value.words[0]!=0)});}
+    }
+    if(plan.valid && structs && !planProven(shader,plan)) {
+        plan.valid=false;
+        std::fprintf(stderr,"[STRUCTPLAN] shader object %u: the copy plan and the generic conversion differ, the generic conversion stays\n",unsigned(shader.object));
     }
     return copyPlans_.emplace(&shader,std::move(plan)).first->second;
 }

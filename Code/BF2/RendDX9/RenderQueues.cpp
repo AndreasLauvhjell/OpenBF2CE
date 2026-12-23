@@ -1991,6 +1991,8 @@ void RenderQueue::drawWalkDefault()
     unsigned int  passCount  = 0;
     void*         lastMaterial = 0;
     unsigned int  lastKey    = 0;
+    const bool    runs       = drawRunMode(DrawRunMeshes) != 0;    // [CHOSEN, not recovered] BF2_DX_DRAWRUN (Ra/RaDrawRun.h)
+    bool          run        = false;
 
     for (unsigned int i = 0; ; ++i)
     {
@@ -2007,6 +2009,11 @@ void RenderQueue::drawWalkDefault()
         {
             if (shader)
             {
+                if (run)
+                {
+                    Ra::raDrawRunClose();
+                    run = false;
+                }
                 if (activePass != -1)
                 {
                     shader->endPass();
@@ -2054,6 +2061,9 @@ void RenderQueue::drawWalkDefault()
                 // openbf2.mt.unbuiltBones: its bones were left live by the extract; it is left out of this one frame.
                 if (draw && !renderPacketSkipUnbuilt(e))
                 {
+                    const DrawRunAnswer answer = run ? shader->runDraw(e, e) : DrawRunNormal;
+                    if (answer == DrawRunDone)
+                        continue;
                     shader->applyTemplateParameters(e);            // +0x14
                     shader->applyInstanceParameters(e);            // +0x10
                     if (transparentPass)
@@ -2066,12 +2076,25 @@ void RenderQueue::drawWalkDefault()
                         stateManagerSetRenderState(20, 6);         // D3DRS_DESTBLEND = invsrcalpha
                     }
                     shader->draw(e);                               // +0x18
+                    if (answer == DrawRunCheck)
+                        Ra::raDrawRunCompare();
+                    else if (runs)
+                    {
+                        // The entries that follow with this shader and technique.
+                        unsigned int next = i + 1;
+                        const unsigned int end = static_cast<unsigned int>(entriesNow().size());
+                        while (next < end && next - i <= 64u && entriesNow()[next]->shader == shader && (sharedKey || entriesNow()[next]->techniqueKey == lastKey))
+                            ++next;
+                        run = passCount == 1 && shader->runOpen(e, e, next - i - 1);
+                    }
                 }
             }
             begunPass = 0;
         }
     }
 
+    if (run)
+        Ra::raDrawRunClose();
     if (shader)
     {
         if (activePass != -1)
@@ -2101,6 +2124,13 @@ void RenderQueue::drawWalkNear()
     shader->beginPass(0);
     const unsigned int count = static_cast<unsigned int>(entriesNow().size());
     const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
+    // [CHOSEN, not recovered] BF2_DX_DRAWRUN (Ra/RaDrawRun.h). While a run is open the effect keeps the template values of the entry that opened it: the entries whose template values the effect
+    // and the run have are noted here, and the set of a new material is applied by the first entry that needs it.
+    const bool runs = drawRunMode(DrawRunMeshes) != 0;
+    bool run = false;
+    unsigned int left = count;
+    RenderQueueEntry* effectTemplates = 0;
+    RenderQueueEntry* runTemplates = 0;
 
     for (unsigned int i = 0; i < count; )
     {
@@ -2108,7 +2138,12 @@ void RenderQueue::drawWalkNear()
         void* const material = items[i]->material;
         const bool applied = materialApplyStreams(material, shader);   // material +0x04
         items = &entriesNow()[0];
-        shader->applyTemplateParameters(items[i]);                 // +0x14
+        RenderQueueEntry* const templates = items[i];
+        if (!run)
+        {
+            shader->applyTemplateParameters(templates);            // +0x14
+            effectTemplates = templates;
+        }
 
         for (unsigned int j = i; j < count; ++j)
         {
@@ -2129,6 +2164,7 @@ void RenderQueue::drawWalkNear()
             if (e && e->material == material)
             {
                 items[j] = 0;
+                --left;
                 if (!applied)
                 {
 #if defined(BF2_GFX_DX11)
@@ -2150,8 +2186,26 @@ void RenderQueue::drawWalkNear()
                 }
                 else if (!renderPacketSkipUnbuilt(e))         // openbf2.mt.unbuiltBones
                 {
-                    shader->applyInstanceParameters(e);            // +0x10
-                    shader->draw(e);                               // +0x18
+                    const DrawRunAnswer answer = run ? shader->runDraw(runTemplates == templates ? 0 : templates, e) : DrawRunNormal;
+                    if (answer != DrawRunNormal)
+                        runTemplates = templates;
+                    if (answer != DrawRunDone)
+                    {
+                        if (effectTemplates != templates)
+                        {
+                            shader->applyTemplateParameters(templates);
+                            effectTemplates = templates;
+                        }
+                        shader->applyInstanceParameters(e);        // +0x10
+                        shader->draw(e);                           // +0x18
+                        if (answer == DrawRunCheck)
+                            Ra::raDrawRunCompare();
+                        else if (runs)
+                        {
+                            run = shader->runOpen(templates, e, left);
+                            runTemplates = templates;
+                        }
+                    }
                 }
                 items = &entriesNow()[0];
             }
@@ -2165,6 +2219,8 @@ void RenderQueue::drawWalkNear()
         }
     }
 done:
+    if (run)
+        Ra::raDrawRunClose();
     shader->endPass();
     shader->end();                                                 // +0x0C
 }

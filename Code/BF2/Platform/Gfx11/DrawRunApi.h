@@ -16,7 +16,7 @@ struct IDirect3DIndexBuffer9;
 
 namespace bf2drawrun {
 
-enum { kMaxTextures = 8, kMaxStreams = 4 };
+enum { kMaxTextures = 16, kMaxStreams = 4 };
 
 // What one draw changes against the draw before it. A null block, no texture, no stream and no index buffer: only the index range is new.
 struct Draw {

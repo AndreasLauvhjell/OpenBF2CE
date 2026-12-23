@@ -25,6 +25,7 @@ struct RunParameter {
     struct Place { unsigned pixel, byteOffset, from, floats; } place[kMaxPlaces] = {};   // floats [from, from + floats) of the value (order of SetFloatArray) go to this offset
     unsigned stage[kMaxStages] = {};            // device texture stages
 };
+struct RunWord { unsigned short from; unsigned short pixel; unsigned byteOffset; };   // float `from` of the value goes to this offset of the vertex (0) or pixel (1) constant block
 
 class Api {
 public:
@@ -38,6 +39,9 @@ public:
     virtual bool runLayout(RunLayout& out) = 0;
     // Where a parameter of this effect goes in the open pass (after runLayout answered true). False: the parameter needs the normal path.
     virtual bool runParameter(const void* d3dxHandle, RunParameter& out) = 0;
+    // The same for a numeric parameter of any shape (matrices, bone arrays, light structs), word by word, ordered by block and offset. `rows`: the setter brings 16 floats per matrix or 4 per
+    // vector of an array (SetMatrix, SetMatrixArray, SetVectorArray); else the packed order of SetFloatArray and SetValue. Gives the number of words (0: the pass does not read it), -1: normal path.
+    virtual int runWords(const void* d3dxHandle, bool rows, RunWord* out, unsigned most) = 0;
 protected:
     ~Api() {}
 };

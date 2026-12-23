@@ -139,6 +139,7 @@ public:
     }
     const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
     size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
+    bool setterIndices(uint32_t parameter,bool rows,std::vector<uint16_t>& out) const;
 private:
     // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
     // draw path asks for each shader binding on every apply). The description never changes after construction.
@@ -152,6 +153,8 @@ private:
     // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
     const CopyPlan& copyPlanOf(const Shader&) const;
+    static bool planStruct(const Binding& binding,const Value& value,uint32_t parameter,size_t wordCount,CopyPlan& plan);   // BF2_DX_STRUCTPLAN
+    bool planProven(const Shader& shader,const CopyPlan& plan) const;
     mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;

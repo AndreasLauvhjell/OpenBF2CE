@@ -23,6 +23,7 @@
 #include "RendDX9Base.h"
 #if defined(BF2_GFX_DX11)
 #include "../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
+#include "../Platform/Gfx11/DrawRunApi.h"   // BF2_DX_DRAWRUN
 #endif
 
 #include <cstring>
@@ -1605,6 +1606,45 @@ void stateManagerPreDrawApply()
 // Owner-TU entry points for the three dice binding slots.  Their retail callers dispatch through
 // the primary vtable, but the concrete owner and exact slot bodies are recovered here; direct
 // calls avoid duplicating an x86-only raw-vtable ABI at every wrapper boundary.
+#if defined(BF2_GFX_DX11)
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (Ra/RaDrawRun.cpp): the streams and the index buffer that wait for the next draw of this thread. They stay waiting: the next draw that goes the
+// normal way sends them. False: something else waits too (a state, a texture, a declaration, a shader, constants, a target), so the next draw is not a plain change to the one before.
+bool stateManagerRunChanges(bf2drawrun::Draw& changes)
+{
+    StateManager* const self = sm();
+    if (self->renderStates.countPending || self->textures.countPending || self->renderTargetDirty || self->depthStencilDirty || self->vertexDeclDirty
+        || self->vertexShaderDirty || self->pixelShaderDirty || self->vsConstMin < self->vsConstMax || self->psConstMin < self->psConstMax)
+        return false;
+    for (unsigned int stage = 0; stage <= self->maxStageTouched; ++stage)
+        if (self->samplers[stage].countPending || self->textureTransforms[stage].countPending)
+            return false;
+    for (unsigned int stream = 0; stream <= self->maxStreamTouched; ++stream)
+    {
+        if (!self->streamDirty[stream])
+            continue;
+        if (changes.streams == bf2drawrun::kMaxStreams)
+            return false;
+        bf2drawrun::Draw::Stream& s = changes.stream[changes.streams++];
+        s.stream = stream;
+        s.buffer = static_cast<IDirect3DVertexBuffer9*>(self->streamVB[stream]);
+        s.offset = self->streamOffset[stream];
+        s.stride = self->streamStride[stream];
+    }
+    if (self->indicesDirty)
+    {
+        changes.indices = static_cast<IDirect3DIndexBuffer9*>(self->indices);
+        return changes.indices != 0;
+    }
+    return true;
+}
+
+// The texture the last draw of this thread used on a stage.
+IDirect3DBaseTexture9* stateManagerDeviceTexture(unsigned int stage)
+{
+    return reinterpret_cast<IDirect3DBaseTexture9*>(sm()->textures.cells[stage].f0Device);
+}
+#endif
+
 void stateManagerSetIndices(IDirect3DIndexBuffer9* indices)
 {
     smSetIndices(sm(), indices);

@@ -349,15 +349,46 @@
         }
         return true;
     }
+    // The plan of the open pass when `d3dxHandle` is a whole parameter that a draw run may change: it only feeds constants or textures. Null: the normal path.
+    PassPlan* planRunParameter(const void* d3dxHandle, const HandleInfo*& i) {
+        i = info(reinterpret_cast<D3DXHANDLE>(const_cast<void*>(d3dxHandle)));
+        if (!i || i->kind != HandleInfo::Parameter || i->b != UINT32_MAX || i->c != UINT32_MAX || i->d != UINT32_MAX) return nullptr;
+        if (pool && std::find(sharedParameters.begin(), sharedParameters.end(), i->a) != sharedParameters.end()) return nullptr;   // a pool value has other readers
+        PassPlan* const plan = planFor();
+        if (!plan || plan->runs != 1) return nullptr;
+        for (const PlanDynamic& d : plan->dynamics)
+            if (std::find(d.inputs.begin(), d.inputs.end(), i->a) != d.inputs.end()) return nullptr;   // changes a state, not only constants
+        return plan;
+    }
+    int runWords(const void* d3dxHandle, bool rows, bf2fastparams::RunWord* out, unsigned most) override {
+        const HandleInfo* i = nullptr;
+        PassPlan* const plan = planRunParameter(d3dxHandle, i);
+        if (!plan) return -1;
+        std::vector<std::uint16_t> from;
+        if (!live().runtime.setterIndices(i->a, rows, from)) return -1;
+        unsigned count = 0;
+        for (const PlanShader& ps : plan->shaders)
+            for (const DirectRun& r : ps.runs) {
+                if (r.parameter != i->a) continue;
+                if (r.srcType != bf2fx::Float || r.dstKind != bf2fx::Float) return -1;
+                for (std::uint32_t k = 0; k < r.words; ++k) {
+                    if (r.source + k >= from.size()) return -1;
+                    if (from[r.source + k] == 0xFFFF) continue;   // padding of a row: no setter writes it
+                    if (count == most) return -1;
+                    out[count].from = from[r.source + k];
+                    out[count].pixel = ps.vertex ? 0 : 1;
+                    out[count].byteOffset = r.byteOffset + k * 4;
+                    ++count;
+                }
+            }
+        std::sort(out, out + count, [](const bf2fastparams::RunWord& a, const bf2fastparams::RunWord& b) { return a.pixel != b.pixel ? a.pixel < b.pixel : a.byteOffset < b.byteOffset; });
+        return static_cast<int>(count);
+    }
     bool runParameter(const void* d3dxHandle, bf2fastparams::RunParameter& out) override {
         out = bf2fastparams::RunParameter();
-        const HandleInfo* const i = info(reinterpret_cast<D3DXHANDLE>(const_cast<void*>(d3dxHandle)));
-        if (!i || i->kind != HandleInfo::Parameter || i->b != UINT32_MAX || i->c != UINT32_MAX || i->d != UINT32_MAX) return false;
-        if (pool && std::find(sharedParameters.begin(), sharedParameters.end(), i->a) != sharedParameters.end()) return false;   // a pool value has other readers
-        PassPlan* const plan = planFor();
-        if (!plan || plan->runs != 1) return false;
-        for (const PlanDynamic& d : plan->dynamics)
-            if (std::find(d.inputs.begin(), d.inputs.end(), i->a) != d.inputs.end()) return false;   // changes a state, not only constants
+        const HandleInfo* i = nullptr;
+        PassPlan* const plan = planRunParameter(d3dxHandle, i);
+        if (!plan) return false;
         const auto& type = live().runtime.description().parameters[i->a].value.type;
         if (textureType(type)) {
             out.texture = true;

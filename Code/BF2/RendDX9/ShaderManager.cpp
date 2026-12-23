@@ -1333,6 +1333,13 @@ void* shaderManagerOnlyCurrentEffect()
     return *slots.current98 && !*slots.rawA0 && !*slots.states9C ? effectD3dxHandle(*slots.current98) : 0;
 }
 
+// The same for the mesh queues (Ra/RaDrawRun.cpp): the effect of the RaShader between begin and end, when no other effect is active.
+void* shaderManagerOnlyRaEffect()
+{
+    const EffectSlots slots = effectSlots(static_cast<ShaderManager*>(g_shaderManager));
+    return !*slots.current98 && !*slots.states9C ? *slots.rawA0 : 0;
+}
+
 // sub_10022420, the active RA effect, kept at +0xA0 (`rawEffectA0` above): what
 // RaShader::begin installs and RaShader::end clears, and the first of the three effects the
 // pre-draw apply (sub_10026880) commits before every device draw - which is how a Ra shader's

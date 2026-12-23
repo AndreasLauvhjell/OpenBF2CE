@@ -20,8 +20,16 @@ namespace dx9rend {
 
 class DrawList;
 
+/// Who uses runs: recorded lists and HUD batches, or the mesh queues (Ra/RaDrawRun.h). BF2_DX_DRAWRUNPARTS: a sum, 1 = lists and HUD, 2 = meshes (default 3).
+enum DrawRunPart { DrawRunLists, DrawRunMeshes, DrawRunParts };
+
 /// 0 off, 1 on, 2 checked. Always 0 when Direct3D 9 renders.
-int drawRunMode();
+int drawRunMode(DrawRunPart part = DrawRunLists);
+
+/// [TEMP] BF2_DX_DRAWRUNLOG=1: every ten seconds how many draws went out as changes and why the others did not. RETIRE-WHEN: the switch is on by default.
+enum DrawRunWhy { DrawRunShort, DrawRunNoEffect, DrawRunPass, DrawRunPacket, DrawRunParameter, DrawRunState, DrawRunLayer, DrawRunWhyCount };
+void drawRunNote(DrawRunPart part, DrawRunWhy why);
+void drawRunCount(DrawRunPart part, unsigned int sequences, unsigned int draws, unsigned int changes);
 
 /// The recorded calls. Each answers false when the call has to be recorded as before (runs are off).
 /// Float values: `floats` is what the effect takes from `data` (order of SetFloatArray), `bytes` what the normal setter reads; `count` is the argument of setValue.

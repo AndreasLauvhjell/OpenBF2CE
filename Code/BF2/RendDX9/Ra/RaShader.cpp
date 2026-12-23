@@ -1208,6 +1208,11 @@ unsigned int g_raReleaseClipPlanesAfterUse = 0;
 // [CHOSEN, not recovered] The bindings of the shader between begin and end, null while its parameters go through the effect.
 thread_local RaTechniqueBindings* g_raBindings = 0;   // per thread: a recording thread sets its own shader state
 
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN with openbf2.mt.drawLean: the material blocks the last recorded entry took its template and instance values from. The next entry of the same material
+// sets only the object, light and lighting values. 0 = unknown.
+thread_local const void* g_raRunTemplate = 0;
+thread_local const void* g_raRunInstance = 0;
+
 // [CHOSEN, not recovered] openbf2.mt.drawLean: the material block whose instance values the registers hold. Entry after entry of
 // one material then sets only the object, light and lighting values. 0 = unknown: after a pass or a template set begins.
 static thread_local const void* g_raInstanceMaterial = 0;
@@ -1329,6 +1334,7 @@ void RaShader::beginPass(unsigned int pass)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
     g_raInstanceMaterial = 0;
     raDirectPassActive(m_effect && g_raBindings);
+    raDrawRunNewPass();
 }
 
 // PE 0x1004AF10.
@@ -1451,6 +1457,59 @@ void RaShader::draw(RenderQueueEntry* entry)
                                    static_cast<UINT>(startIndex),
                                    static_cast<UINT>(primitiveCount));   // device +0x148
     }
+}
+
+bool RaShader::runOpen(RenderQueueEntry* templates, RenderQueueEntry* entry, unsigned int entries)
+{
+    if (!m_effect || !g_raBindings || !raDrawRunOpen(g_raBindings, entries))
+        return false;
+    const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
+    g_raRunTemplate = lean ? templates->materialParameters : 0;
+    g_raRunInstance = lean ? entry->materialParameters : 0;
+    return true;
+}
+
+DrawRunAnswer RaShader::runDraw(RenderQueueEntry* templates, RenderQueueEntry* entry)
+{
+    typedef int (__thiscall* IntSlotFn)(void*);
+    if (entry->lighting.tail0FC.size() >= 16u)          // clip planes go to the device
+    {
+        raDrawRunClose();
+        return DrawRunNormal;
+    }
+
+    // The holders and the order of applyTemplateParameters, applyInstanceParameters and applyParameterSet.
+    const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
+    raDrawRunBegin();
+    for (int set = 0; set < 2; ++set)
+    {
+        RenderQueueEntry* const from = set ? entry : templates;
+        if (!from)
+            continue;
+        const std::vector<RaBoundParameter>* const parameters = set ? m_instanceParameters : m_templateParameters;
+        RaDirectSet* const bindings = set ? g_raBindings->instances : g_raBindings->templates;
+        const void*& material = set ? g_raRunInstance : g_raRunTemplate;
+        const bool known = material && material == from->materialParameters;
+        if (!known)
+            applyParameterVector(from->materialParameters, parameters[0], &bindings[0]);
+        applyParameterVector(from->objectParameters, parameters[1], &bindings[1]);
+        if (!known)
+            applyParameterVector(raShaderConstantsRead(), parameters[2], &bindings[2]);
+        applyParameterVector(&from->lightArray, parameters[4], &bindings[4]);
+        applyParameterVector(&from->lighting, parameters[3], &bindings[3]);
+        material = lean ? from->materialParameters : 0;
+    }
+
+    // As draw().
+    void* const material = entry->material;
+    void** const slots = *static_cast<void***>(material);
+    const int primitives = reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material);
+    if (!primitives)
+        return raDrawRunEnd(0, 0, 0, 0);
+    const int startIndex = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material) + static_cast<int>(entry->lighting.tail10C);
+    const int baseVertex = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
+    const int type       = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
+    return raDrawRunEnd(static_cast<unsigned int>(primitives), static_cast<unsigned int>(type), baseVertex, static_cast<unsigned int>(startIndex));
 }
 
 // sub_1004AFD0, read in full. GetParameterByName(0, "ShaderVersion") is D3DX slot +0x24 and GetInt

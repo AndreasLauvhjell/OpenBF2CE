@@ -42,7 +42,9 @@ extern void* g_rendererBase;
 
 #if !defined(BF2_GFX_DX11)
 
-int drawRunMode() { return 0; }
+int drawRunMode(DrawRunPart) { return 0; }
+void drawRunNote(DrawRunPart, DrawRunWhy) {}
+void drawRunCount(DrawRunPart, unsigned int, unsigned int, unsigned int) {}
 bool drawRunFloats(DrawList&, void*, const void*, std::size_t, unsigned int, unsigned int) { return false; }
 bool drawRunFloat(DrawList&, void*, float) { return false; }
 bool drawRunTexture(DrawList&, void*, const void*, unsigned int) { return false; }
@@ -56,14 +58,70 @@ void drawRunClose() {}
 
 #else
 
-int drawRunMode()
+int drawRunMode(DrawRunPart part)
 {
     static const int mode = []
     {
         const char* const text = std::getenv("BF2_DX_DRAWRUN");
         return text && ::bf2gfx11::active() ? std::atoi(text) : 0;
     }();
-    return mode;
+    static const int parts = []
+    {
+        const char* const text = std::getenv("BF2_DX_DRAWRUNPARTS");
+        return text ? std::atoi(text) : 3;
+    }();
+    return (parts >> part) & 1 ? mode : 0;
+}
+
+namespace {
+
+struct Statistics { std::atomic<unsigned long long> sequences{ 0 }, draws{ 0 }, changes{ 0 }, why[DrawRunWhyCount]; };
+Statistics& statistics(int part) { static Statistics s[DrawRunParts]; return s[part]; }
+bool statisticsOn()
+{
+    static const bool on = []
+    {
+        const char* const text = std::getenv("BF2_DX_DRAWRUNLOG");
+        if (!text || !std::atoi(text))
+            return false;
+        std::thread([]
+        {
+            static const char* const kPart[DrawRunParts] = { "lists and HUD", "meshes" };
+            static const char* const kWhy[DrawRunWhyCount] = { "too few draws", "other effect kind", "pass", "packet", "parameter", "state or declaration", "layer refused a draw" };
+            for (;;)
+            {
+                std::this_thread::sleep_for(std::chrono::seconds(10));
+                for (int part = 0; part < DrawRunParts; ++part)
+                {
+                    Statistics& s = statistics(part);
+                    std::fprintf(stderr, "[DRAWRUN] %s: sequences %llu, draws %llu, as changes %llu; ended or not started:", kPart[part],
+                                 s.sequences.exchange(0), s.draws.exchange(0), s.changes.exchange(0));
+                    for (int i = 0; i < DrawRunWhyCount; ++i)
+                        std::fprintf(stderr, "%s %s %llu", i ? "," : "", kWhy[i], s.why[i].exchange(0));
+                    std::fprintf(stderr, "\n");
+                }
+            }
+        }).detach();
+        return true;
+    }();
+    return on;
+}
+
+} // anonymous namespace
+
+void drawRunNote(DrawRunPart part, DrawRunWhy why)
+{
+    if (statisticsOn())
+        statistics(part).why[why].fetch_add(1, std::memory_order_relaxed);
+}
+
+void drawRunCount(DrawRunPart part, unsigned int sequences, unsigned int draws, unsigned int changes)
+{
+    if (!statisticsOn())
+        return;
+    statistics(part).sequences.fetch_add(sequences, std::memory_order_relaxed);
+    statistics(part).draws.fetch_add(draws, std::memory_order_relaxed);
+    statistics(part).changes.fetch_add(changes, std::memory_order_relaxed);
 }
 
 namespace {
@@ -85,35 +143,7 @@ struct Head { unsigned int draws, bytes; };     // of the ops that follow
 const std::size_t kOpBytes = (sizeof(Op) + 7u) & ~static_cast<std::size_t>(7u);
 const void* opData(const Op& op) { return reinterpret_cast<const char*>(&op) + kOpBytes; }
 
-// [TEMP] BF2_DX_DRAWRUNLOG=1: every ten seconds how many draws of recorded lists went out as changes and why the others did not. RETIRE-WHEN: the switch is on by default.
-enum Why { WhyShort, WhyNoEffect, WhyPass, WhyPacket, WhyParameter, WhyLayer, WhyCount };
-const char* const kWhy[WhyCount] = { "too few draws", "other effect kind", "pass", "packet", "parameter", "layer refused a draw" };
-struct Statistics { std::atomic<unsigned long long> sequences{ 0 }, draws{ 0 }, changes{ 0 }, why[WhyCount]; };
-Statistics& statistics() { static Statistics s; return s; }
-bool statisticsOn()
-{
-    static const bool on = []
-    {
-        const char* const text = std::getenv("BF2_DX_DRAWRUNLOG");
-        if (!text || !std::atoi(text))
-            return false;
-        std::thread([]
-        {
-            for (;;)
-            {
-                std::this_thread::sleep_for(std::chrono::seconds(10));
-                Statistics& s = statistics();
-                std::fprintf(stderr, "[DRAWRUN] sequences %llu, draws %llu, as changes %llu; ended or not started:", s.sequences.exchange(0), s.draws.exchange(0), s.changes.exchange(0));
-                for (int i = 0; i < WhyCount; ++i)
-                    std::fprintf(stderr, "%s %s %llu", i ? "," : "", kWhy[i], s.why[i].exchange(0));
-                std::fprintf(stderr, "\n");
-            }
-        }).detach();
-        return true;
-    }();
-    return on;
-}
-void note(Why why) { if (statisticsOn()) statistics().why[why].fetch_add(1, std::memory_order_relaxed); }
+void note(DrawRunWhy why) { drawRunNote(DrawRunLists, why); }
 
 // The recorded call the way it always was.
 void playNormal(const Op& op)
@@ -153,13 +183,9 @@ public:
         const char* const end = at + head.bytes;
         unsigned int left = head.draws;
         const bool enough = left >= 3;
-        if (statisticsOn())
-        {
-            statistics().sequences.fetch_add(1, std::memory_order_relaxed);
-            statistics().draws.fetch_add(left, std::memory_order_relaxed);
-            if (!enough)
-                note(WhyShort);
-        }
+        drawRunCount(DrawRunLists, 1, left, 0);
+        if (!enough)
+            note(DrawRunShort);
         bool open = false;
         bool refused = !enough;         // this effect or pass takes no runs: not asked again for this sequence
         for (; at != end; at += static_cast<const Op*>(static_cast<const void*>(at))->size * 8u)
@@ -171,7 +197,7 @@ public:
                     playNormal(op);
                 else if (!change(op))
                 {
-                    note(WhyParameter);
+                    note(DrawRunParameter);
                     close();
                     open = false;
                     playNormal(op);
@@ -192,7 +218,7 @@ public:
             if (open)
             {
                 if (left)
-                    note(WhyLayer);
+                    note(DrawRunLayer);
                 close();
                 open = false;
             }
@@ -204,11 +230,7 @@ public:
     // The same for draws that are not recorded (drawRunOpen ... drawRunClose).
     bool open(unsigned int draws)
     {
-        if (statisticsOn())
-        {
-            statistics().sequences.fetch_add(1, std::memory_order_relaxed);
-            statistics().draws.fetch_add(draws + 1, std::memory_order_relaxed);
-        }
+        drawRunCount(DrawRunLists, 1, draws + 1, 0);
         bool refused = false;
         return begin(draws, refused);
     }
@@ -232,7 +254,7 @@ public:
         }
         if (!taken || !draw(d, false))
         {
-            note(taken ? WhyLayer : WhyParameter);
+            note(taken ? DrawRunLayer : DrawRunParameter);
             close();
             return DrawRunNormal;
         }
@@ -250,7 +272,7 @@ private:
         if (!effect || FAILED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) || !api)
         {
             refused = true;
-            note(WhyNoEffect);
+            note(DrawRunNoEffect);
             return false;
         }
         effect->Release();              // the same object: the pass that is open keeps it alive
@@ -259,7 +281,7 @@ private:
         if (!m_api->runLayout(m_layout))
         {
             refused = true;
-            note(WhyPass);
+            note(DrawRunPass);
             return false;
         }
         m_recorder = ::bf2gfx11::drawRunRecorder(static_cast<RendDX9Base*>(g_rendererBase)->device);
@@ -267,7 +289,7 @@ private:
         if (!m_recorder || !m_recorder->runOpen(left, drawRunMode() == 2, m_layout.shader, m_block, size) || (m_layout.bytes[0] && size[0] != m_layout.bytes[0]) || (m_layout.bytes[1] && size[1] != m_layout.bytes[1]))
         {
             refused = true;
-            note(WhyPacket);
+            note(DrawRunPacket);
             return false;
         }
         m_values = 0;
@@ -396,8 +418,7 @@ private:
                 rendererCountIndexedDraw(d.primCount);
             else
                 rendererCountDraw(d.primCount);
-            if (statisticsOn())
-                statistics().changes.fetch_add(1, std::memory_order_relaxed);
+            drawRunCount(DrawRunLists, 0, 0, 1);
         }
         return true;
     }
