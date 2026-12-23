@@ -17,6 +17,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_exposure.fx` | 2026 realistic: the eye gets used to dark and bright places, each part of the picture for itself (`localExposure`), and the glare of very bright light |
 | `openbf2_taa.fx` | 2026: smooth edges over time (leaves, wires, roofs), then the lost sharpness back. Also makes a full-size picture from a smaller world picture (`temporalScale`) |
 | `openbf2_bounce.fx` | 2026 realistic: light between surfaces, corners, short sun shadows; in place of `openbf2_gtao.fx` |
+| `openbf2_cull.hlsl` | compute shader: which things are in the picture, for draws whose arguments lie on the graphics card. NOT RUN YET: no code calls it |
 | `openbf2_lighttiles.hlsl` | compute shader: which lights reach which tile of the picture (`manyLights`). NOT RUN YET: no code calls it until the renderer has compute. `Geom/EnhancedLightTiles.h` does the same on the processor |
 | `OpenBF2_LampAir.hlsli` | 2026 realistic: lamps, flashes and explosions light the fog round them |
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | 2026 realistic: light of smoke (with `sunMap` also sun and shade inside the smoke), readers of the sun shadow map and the bounce light of a level |
