@@ -86,10 +86,23 @@ void obf2HexGrid(float2 uv, out float3 w, out float2 o1, out float2 o2, out floa
 	o3 = obf2Hash(base + float2(1.0 - s, s));
 }
 
+// Weights for sharp cells: the fourth power. A sample that would count for less than about 2 % gets exactly 0, and is then not read at all: in the middle of a cell one read does the work of three.
+float3 obf2HexSharp(float3 w)
+{
+	w = w * w;
+	w = w * w;
+	w = max(w / (w.x + w.y + w.z) - 0.02, 0.0);
+	return w / (w.x + w.y + w.z);
+}
+
 // The detail texture through the hex cells of one pixel: weights and offsets come from obf2HexGrid, so samples beside the pixel (relief) show the same stones.
 float3 obf2Detail(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
-	return tex2Dgrad(dsampler3Wrap, uv + o1, dx, dy).rgb * w.x + tex2Dgrad(dsampler3Wrap, uv + o2, dx, dy).rgb * w.y + tex2Dgrad(dsampler3Wrap, uv + o3, dx, dy).rgb * w.z;
+	float3 c = float3(0.0, 0.0, 0.0);
+	[branch] if (w.x > 0.0) c += tex2Dgrad(dsampler3Wrap, uv + o1, dx, dy).rgb * w.x;
+	[branch] if (w.y > 0.0) c += tex2Dgrad(dsampler3Wrap, uv + o2, dx, dy).rgb * w.y;
+	[branch] if (w.z > 0.0) c += tex2Dgrad(dsampler3Wrap, uv + o3, dx, dy).rgb * w.z;
+	return c;
 }
 
 #if OBF2_TIER >= 2020
@@ -99,8 +112,7 @@ float3 obf2SideDetail(float2 uv, float2 dx, float2 dy, float3 mean)
 {
 	float3 w; float2 o1, o2, o3;
 	obf2HexGrid(uv, w, o1, o2, o3);
-	w = w * w; w = w * w;
-	w /= (w.x + w.y + w.z);
+	w = obf2HexSharp(w);
 	return (obf2Detail(uv, dx, dy, w, o1, o2, o3) - mean) / max(sqrt(dot(w, w)), 0.4);
 }
 #endif
@@ -108,7 +120,11 @@ float3 obf2SideDetail(float2 uv, float2 dx, float2 dy, float3 mean)
 // The same from one blurred mip level.
 float3 obf2DetailLod(float2 uv, float lod, float3 w, float2 o1, float2 o2, float2 o3)
 {
-	return tex2Dlod(dsampler3Wrap, float4(uv + o1, 0, lod)).rgb * w.x + tex2Dlod(dsampler3Wrap, float4(uv + o2, 0, lod)).rgb * w.y + tex2Dlod(dsampler3Wrap, float4(uv + o3, 0, lod)).rgb * w.z;
+	float3 c = float3(0.0, 0.0, 0.0);
+	[branch] if (w.x > 0.0) c += tex2Dlod(dsampler3Wrap, float4(uv + o1, 0, lod)).rgb * w.x;
+	[branch] if (w.y > 0.0) c += tex2Dlod(dsampler3Wrap, float4(uv + o2, 0, lod)).rgb * w.y;
+	[branch] if (w.z > 0.0) c += tex2Dlod(dsampler3Wrap, float4(uv + o3, 0, lod)).rgb * w.z;
+	return c;
 }
 #endif
 
@@ -126,12 +142,15 @@ float3 obf2Sides(float3 nrm)
 // the sharp stones of the detail map. So where a texel is larger than a pixel, the map is read with a wider filter (2^OBF2_GROUND_SOFT texels, about half a metre): the large light and
 // dark patches stay, the detail map draws the stones. From the distance where a texel is as small as a pixel (about 60 m) it is the stock look-up. A filter keeps the average.
 // `soft` = how much the detail map can draw here (obf2SoftShare), 0 = the stock look-up: where the detail map is gone, the low-detail map is all there is, and it must stay sharp.
-float4 obf2LowSoft(float2 uv, float soft)
+// `share` = how much this side counts; 0 = it is not read.
+float4 obf2LowSoft(float2 uv, float soft, float share)
 {
 	float2 dx = ddx(uv), dy = ddy(uv);
 	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);          // short side of the pixel, in texels
 	float grow = texels < 1.0 ? exp2(soft * (OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75) - log2(texels))) : 1.0;
-	return tex2Dgrad(sampler4Wrap, uv, dx * grow, dy * grow);
+	float4 low = float4(0.0, 0.0, 0.0, 0.0);
+	[branch] if (share > 0.0) low = tex2Dgrad(sampler4Wrap, uv, dx * grow, dy * grow);
+	return low;
 }
 // 1 near the camera. 0 where the game has half faded out the detail map (`fade` = BlendValueAndFade.w), or where a pixel covers 16 texels of it (about 100 m): only its average is left there.
 float obf2SoftShare(float2 detailUv, float fade)
@@ -153,7 +172,8 @@ float4 OBF2SunDirection;
 #define OBF2_PARALLAX_GROUND 1
 #include "shaders/OpenBF2_Parallax.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
-// One side of the rock ground with grains close to the eye (switch closeDetail). dx, dy = size of the pixel on the texture, share = weight of this side, tone = sum for the brightness of all sides.
+// One side of the rock ground with grains close to the eye (switch closeDetail). dx, dy = size of the pixel on the texture, share = weight of this side (0 = not read), tone = sum for the brightness of
+// all sides.
 float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share, inout float tone)
 {
 	[branch] if (share > 0.02)
@@ -161,7 +181,9 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 		uv += OBF2_CloseMove(uv, dx, dy, OBF2GroundHeightParams.w, 1.0);
 		tone += (OBF2_CloseTone(1.0) - 1.0) * share;
 	}
-	return tex2Dgrad(map, uv, dx, dy).rgb;
+	float3 c = float3(0.0, 0.0, 0.0);
+	[branch] if (share > 0.0) c = tex2Dgrad(map, uv, dx, dy).rgb;
+	return c;
 }
 #endif
 struct Hi_VS2PS_FullDetail
@@ -222,10 +244,10 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// The stock file mixes up the texture coordinates of the sides here: x got those of the near top view, z those of x. Now the same as in the far pass (Shared_PS_LowDetail).
 	float obf2Soft = obf2SoftShare(indata.Tex3.xy, indata.BlendValueAndFade.w);
-	vec4 yplaneLowDetailmap = obf2LowSoft(indata.Tex5, obf2Soft);
-	vec4 xplaneLowDetailmap = obf2LowSoft(indata.Tex0.wz, obf2Soft);
-	vec4 zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft);
 	indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
+	vec4 yplaneLowDetailmap = obf2LowSoft(indata.Tex5, obf2Soft, 1.0);
+	vec4 xplaneLowDetailmap = obf2LowSoft(indata.Tex0.wz, obf2Soft, indata.BlendValueAndFade.x);
+	vec4 zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft, indata.BlendValueAndFade.z);
 #else
 	vec4 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex5);
 	vec4 xplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.xy);
@@ -262,8 +284,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float obf2StepShort = min(length(obf2Dx), length(obf2Dy));
 		float3 obf2W; float2 obf2O1, obf2O2, obf2O3;
 		obf2HexGrid(obf2Uv, obf2W, obf2O1, obf2O2, obf2O3);
-		obf2W = obf2W * obf2W; obf2W = obf2W * obf2W;           // ^4: sharper cells
-		obf2W /= (obf2W.x + obf2W.y + obf2W.z);
+		obf2W = obf2HexSharp(obf2W);
 		#if OBF2_TIER >= 2020
 			// Depth from a height map (openbf2.gfx.pimped.parallax). From here on every read of the ground uses the moved coordinates; the cells and the size of the pixel stay.
 			[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5)
@@ -283,7 +304,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			// ground keeps its brightness. The band is empty where the long side of a pixel covers 16 texels (about 12 m in front of a standing soldier).
 			float obf2Lod = log2(max(obf2StepLong * 1024.0, 1.0)) + 1.0;
 			float obf2Shape = saturate((5.0 - obf2Lod) * 0.5);
-			obf2Mix += (obf2DetailLod(obf2Uv, obf2Lod, obf2W, obf2O1, obf2O2, obf2O3) - obf2DetailLod(obf2Uv, 5.0, obf2W, obf2O1, obf2O2, obf2O3)) * ((OBF2_GROUND_CONTRAST - 1.0) * obf2Shape);
+			[branch] if (obf2Shape > 0.0) obf2Mix += (obf2DetailLod(obf2Uv, obf2Lod, obf2W, obf2O1, obf2O2, obf2O3) - obf2DetailLod(obf2Uv, 5.0, obf2W, obf2O1, obf2O2, obf2O3)) * ((OBF2_GROUND_CONTRAST - 1.0) * obf2Shape);
 		#endif
 		detailmap = saturate(obf2Mean + (obf2Mix - obf2Mean) * obf2Keep);
 		#if OBF2_TIER >= 2020
@@ -295,15 +316,16 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			[branch] if (obf2Side.x + obf2Side.z > 0.01)
 			{
 				float3 obf2Sum = (detailmap - obf2Mean) * obf2Side.y;
-				if (obf2Side.x > 0.01) obf2Sum += obf2SideDetail(obf2UvX, obf2DxX, obf2DyX, obf2Mean) * obf2Side.x;
-				if (obf2Side.z > 0.01) obf2Sum += obf2SideDetail(obf2UvZ, obf2DxZ, obf2DyZ, obf2Mean) * obf2Side.z;
+				[branch] if (obf2Side.x > 0.01) obf2Sum += obf2SideDetail(obf2UvX, obf2DxX, obf2DyX, obf2Mean) * obf2Side.x;
+				[branch] if (obf2Side.z > 0.01) obf2Sum += obf2SideDetail(obf2UvZ, obf2DxZ, obf2DyZ, obf2Mean) * obf2Side.z;
 				detailmap = saturate(obf2Mean + obf2Sum / sqrt(dot(obf2Side, obf2Side)));    // three independent pictures mixed are flatter than one: this gives the contrast back
 			}
 			// Close to the camera a finer copy of the detail map adds a micro pattern (minus its average). Fades out where a pixel covers 1/1024 of the texture (about
 			// 3 m away): farther out the finer copy is smaller than a pixel and would be noise.
 			{
 				float obf2Near = saturate(1.0 - obf2StepLong * 1024.0) * obf2Side.y;
-				float3 obf2Micro = tex2Dgrad(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61), obf2Dx * 5.3, obf2Dy * 5.3).rgb;
+				float3 obf2Micro = obf2Mean;
+				[branch] if (obf2Near > 0.0) obf2Micro = tex2Dgrad(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61), obf2Dx * 5.3, obf2Dy * 5.3).rgb;
 				detailmap *= (1.0 + OBF2_GROUND_MICRO * (1.0 - OBF2CloseDetail.x) * obf2Near * (obf2Micro - obf2Mean)) * OBF2_CloseTone(obf2Side.y);
 			}
 		#endif
@@ -340,10 +362,14 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float2 obf2Axis = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 		float obf2E = max(OBF2_GROUND_RELIEF_STEP, 0.75 * obf2StepShort);          // never finer than the pixel
 		float2 obf2Shift = obf2ToSun / obf2SunLen * obf2Axis * obf2E;
-		float obf2Rise = dot(obf2Detail(obf2Uv + obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3) - obf2Detail(obf2Uv - obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3),
-		                     float3(0.299, 0.587, 0.114)) * obf2Keep / (2.0 * obf2E);
 		float obf2Flat = saturate(indata.BlendValueAndFade.y * 1.5);               // flat ground only: on a cliff these texture axes mean nothing
-		float obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y;   // ends where a pixel is longer than the step between the two samples (about 12 m)
+		float obf2Much = saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y, obf2Delta = 0.0;      // ends where a pixel is longer than the step between the two samples (about 12 m)
+		[branch] if (obf2Much > 0.0 && accumlights.w > 0.0)                       // no sun: nothing to change
+		{
+			float obf2Rise = dot(obf2Detail(obf2Uv + obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3) - obf2Detail(obf2Uv - obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3),
+			                     float3(0.299, 0.587, 0.114)) * obf2Keep / (2.0 * obf2E);
+			obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * obf2Much;
+		}
 		obf2Delta -= clamp(OBF2_CLOSE_GROUND * dot(obf2Grain.yz, obf2ToSun * obf2Axis) / max(-OBF2SunDirection.y, 0.25), -0.3, 0.3) * obf2Side.y;      // switch closeDetail: grains that look away from the sun
 		light.rgb = max(light.rgb + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	}
@@ -514,6 +540,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
  
           vec4 component = tex2D(sampler2Clamp, indata.Tex7);
           scalar chartcontrib = dot(vComponentsel, component); 
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	clip(chartcontrib > 0.0 ? 1.0 : -1.0);   // this layer is not used here, see Hi_PS_FullDetail
+#endif
  
 #if HIGHTERRAIN
           vec3 yplaneDetailmap = tex2D(dsampler3Wrap, indata.Tex6.xy);
@@ -526,18 +555,15 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           // Rock (the layers with side projection come here, not to Hi_PS_FullDetail). Stripes on slopes came from two things: the stock blend uses the sides already on gentle slopes, and the
           // low-detail map lies over the stones as long soft streaks. See obf2Sides and obf2LowSoft.
           float obf2Soft = obf2SoftShare(indata.Tex6.xy, indata.BlendValueAndFade.w);
-          yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy, obf2Soft).rgb;
-          xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy, obf2Soft).rgb;
-          zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft).rgb;
+          yplaneLowDetailmap = obf2LowSoft(indata.Tex5.xy, obf2Soft, 1.0).rgb;
+          xplaneLowDetailmap = obf2LowSoft(indata.Tex3.xy, obf2Soft, indata.BlendValueAndFade.x).rgb;
+          zplaneLowDetailmap = obf2LowSoft(indata.Tex3.wz, obf2Soft, indata.BlendValueAndFade.z).rgb;
           float2 obf2Top = indata.Tex6.xy;
-          // Grains close to the eye (switch closeDetail)
+          // The detail map from the sides that this place faces, with grains close to the eye (switch closeDetail)
           float obf2Tone = 1.0;
-          [branch] if (OBF2CloseDetail.x > 0.0)
-          {
-              yplaneDetailmap = obf2RockSide(dsampler3Wrap, obf2Top, ddx(indata.Tex6.xy), ddy(indata.Tex6.xy), indata.BlendValueAndFade.y, obf2Tone);
-              xplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex0.wz, ddx(indata.Tex0.wz), ddy(indata.Tex0.wz), indata.BlendValueAndFade.x, obf2Tone);
-              zplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex6.wz, ddx(indata.Tex6.wz), ddy(indata.Tex6.wz), indata.BlendValueAndFade.z, obf2Tone);
-          }
+          yplaneDetailmap = obf2RockSide(dsampler3Wrap, obf2Top, ddx(indata.Tex6.xy), ddy(indata.Tex6.xy), indata.BlendValueAndFade.y, obf2Tone);
+          xplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex0.wz, ddx(indata.Tex0.wz), ddy(indata.Tex0.wz), indata.BlendValueAndFade.x, obf2Tone);
+          zplaneDetailmap = obf2RockSide(dsampler6Wrap, indata.Tex6.wz, ddx(indata.Tex6.wz), ddy(indata.Tex6.wz), indata.BlendValueAndFade.z, obf2Tone);
 #endif
  
           vec3 lowComponent = tex2D(sampler5Clamp, indata.Tex7);

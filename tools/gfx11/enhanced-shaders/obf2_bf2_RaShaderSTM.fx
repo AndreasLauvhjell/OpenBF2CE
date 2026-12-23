@@ -695,7 +695,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
 		{
 			obf2Joint = OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy);
-			lightmap.g *= OBF2_ParallaxSun(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec));
+			[branch] if (lightmap.g > 0.004) lightmap.g *= OBF2_ParallaxSun(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec));
 		}
 #endif
 		
@@ -703,14 +703,14 @@ psStaticMesh(VS_OUT indata) : COLOR
 #if OBF2_REALISM && OBF2_SM5
 			{	// The light map and the moving shadow map both hold the shadow of a house: the darker one counts, not the product of the two.
 				scalar obf2Moving;
-				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.pimped.softShadows
+				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.pimped.softShadows
 				else obf2Moving = getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 #else
 #if OBF2_TIER >= 2020 && OBF2_SM5
 			if (OBF2SoftShadowParams.x > 0.0)   // openbf2.gfx.pimped.softShadows
-				lightmap.g *= OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
+				lightmap.g *= OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
 			else
 #endif
 			lightmap.g *= getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3);
@@ -815,14 +815,14 @@ psStaticMesh(VS_OUT indata) : COLOR
 #if OBF2_REALISM && OBF2_SM5
 			{	// The light map and the moving shadow map both hold the shadow of a house: the darker one counts, not the product of the two.
 				scalar obf2Moving;
-				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.pimped.softShadows
+				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.pimped.softShadows
 				else obf2Moving = getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 #else
 #if OBF2_TIER >= 2020 && OBF2_SM5
 			if (OBF2SoftShadowParams.x > 0.0)   // openbf2.gfx.pimped.softShadows
-				lightmap.g *= OBF2_SoftShadow(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
+				lightmap.g *= OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);
 			else
 #endif
 			lightmap.g *= getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3);		

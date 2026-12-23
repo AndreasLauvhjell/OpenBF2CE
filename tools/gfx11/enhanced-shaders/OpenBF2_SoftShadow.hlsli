@@ -68,4 +68,12 @@ float OBF2_SoftShadow(sampler2D map, float4 at, float4x4 trap, float4x4 ortho, f
 	}
 	return lit / OBF2_SHADOW_TAPS;
 }
+
+// The same for a surface that gets only the share `sun` of the sun: where there is none, nothing is looked for.
+float OBF2_SoftShadowOf(float sun, sampler2D map, float4 at, float4x4 trap, float4x4 ortho, float4 clip)
+{
+	float lit = 1.0;
+	[branch] if (sun > 0.004) lit = OBF2_SoftShadow(map, at, trap, ortho, clip);
+	return lit;
+}
 #endif

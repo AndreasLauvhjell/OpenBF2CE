@@ -111,9 +111,9 @@ sampler OBF2GroundHeightSampler = sampler_state { Texture = (OBF2GroundHeightMap
 float obf2GroundHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
 	float h = 0.0;
-	[branch] if (w.x > 0.02) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).a * w.x;
-	[branch] if (w.y > 0.02) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).a * w.y;
-	[branch] if (w.z > 0.02) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).a * w.z;
+	[branch] if (w.x > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).a * w.x;
+	[branch] if (w.y > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).a * w.y;
+	[branch] if (w.z > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).a * w.z;
 	return h;
 }
 
@@ -122,9 +122,9 @@ float obf2GroundHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, flo
 float obf2GroundOpen(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
 	float g = 0.0;
-	[branch] if (w.x > 0.02) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).g * w.x;
-	[branch] if (w.y > 0.02) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).g * w.y;
-	[branch] if (w.z > 0.02) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).g * w.z;
+	[branch] if (w.x > 0.0) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).g * w.x;
+	[branch] if (w.y > 0.0) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).g * w.y;
+	[branch] if (w.z > 0.0) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).g * w.z;
 	return g;
 }
 #endif
@@ -161,8 +161,8 @@ float2 OBF2_ParallaxShiftGround(float2 uv, float2 dx, float2 dy, float3 w, float
 }
 
 #if OBF2_REALISM
-// As OBF2_ParallaxSun (x) and OBF2_ParallaxSky (y), for the ground. sun = direction to the sun in the world.
-float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 sun, float2 axis, float3 normal)
+// As OBF2_ParallaxSun (x) and OBF2_ParallaxSky (y), for the ground. sun = direction to the sun in the world, sunHere = share of the sun that arrives (0 = no look for shadows).
+float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 sun, float2 axis, float3 normal, float sunHere)
 {
 	float2 full = OBF2GroundHeightParams.xy;
 	float up = dot(sun, normal) / max(normal.y, 0.25);
@@ -178,7 +178,7 @@ float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float
 		float deep = max(around - start, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
 		sky = lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
 	}
-	[branch] if (up <= 0.0) return float2(1.0, sky);
+	[branch] if (up <= 0.0 || sunHere <= 0.004) return float2(1.0, sky);
 	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
 		float rise = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;
