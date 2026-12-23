@@ -21,6 +21,8 @@ namespace dx9rend {
 
 extern void* g_rendererBase;
 namespace Ra { void raShaderUseReleaseAll(); }   // Ra/RaShader.cpp
+void effectContextStateEnter();   // Effect.cpp: technique and pass state of the effects this thread touches go to its own side table
+void effectContextStateLeave();
 extern void* g_stateManager;   // StateManager.cpp: the engine's shared StateManager
 void* stateManagerContextCreate(void* contextDevice);      // StateManager.cpp
 void  stateManagerContextBegin(void* handle);
@@ -151,6 +153,7 @@ void run(Worker* w)
             stateManagerContextBegin(w->manager);
             ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager), g_stateManager);
             try {   // [CHOSEN, not recovered] Q8: an exception in a list must not leave the reserved place in the owner's queue empty (the submit thread would wait for it for ever)
+                struct EffectSide { EffectSide() { effectContextStateEnter(); } ~EffectSide() { effectContextStateLeave(); } } effectSide;   // [CHOSEN, not recovered] per-thread technique and pass state of the effect wrappers
                 DrawThreadState threadCopy = state; threadCopy.worker = true;
                 const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
 

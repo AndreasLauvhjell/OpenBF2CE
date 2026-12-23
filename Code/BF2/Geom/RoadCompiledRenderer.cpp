@@ -719,27 +719,12 @@ void RoadCompiledRenderer::updateFrameConstants()
         halfTexel[1] = half.y;
     }
 
-    static unsigned int s_texProjOnce = 0;          // dword_1025DF6C
-    static float s_texProjScale[4];                 // dword_1025DF5C
-    static float s_texProjOffset[4];                // flt_1025DF4C
-    if ((s_texProjOnce & 1u) == 0)
-    {
-        s_texProjOnce |= 1u;
-        s_texProjScale[0] = 0.5f;
-        s_texProjScale[1] = -0.5f;
-        s_texProjScale[2] = 1.0f;
-        s_texProjScale[3] = 1.0f;
-    }
-    if ((s_texProjOnce & 2u) == 0)
-    {
-        s_texProjOnce |= 2u;
-        s_texProjOffset[2] = 0.0f;
-        s_texProjOffset[3] = 0.0f;
-        s_texProjOffset[0] = halfTexel[0] + 0.5f;
-        s_texProjOffset[1] = halfTexel[1] + 0.5f;
-    }
-    m_paramTexProjScale->setValue(s_texProjScale, 0);
-    m_paramTexProjOffset->setValue(s_texProjOffset, 0);
+    // Retail fills these once (dword_1025DF6C flags, dword_1025DF5C / flt_1025DF4C values) on the first call; the offset keeps the half texel of that first call.
+    // [CHOSEN, not recovered] a function-local static fills both before any thread can read them (roads are drawn by several drawing contexts), same values as retail.
+    struct TexProj { float scale[4]; float offset[4]; };
+    static const TexProj s_texProj = { { 0.5f, -0.5f, 1.0f, 1.0f }, { halfTexel[0] + 0.5f, halfTexel[1] + 0.5f, 0.0f, 0.0f } };
+    m_paramTexProjScale->setValue(s_texProj.scale, 0);
+    m_paramTexProjOffset->setValue(s_texProj.offset, 0);
 
     m_paramSinglePointColor->setValue(raConstantAt(kRaSinglePointColor), 0);
     m_paramTexLayer2->setValue(dx9rend::rendererGetHemiScratchTexture(), 0);

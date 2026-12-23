@@ -22,6 +22,7 @@
 #include "../GeomMisc/Debug.h"
 
 #include <new>
+#include <memory>
 #include <map>
 #include <string>
 #include <vector>
@@ -285,16 +286,17 @@ public:
     const std::string& name() const { return m_string0C; }
     typedef std::map<std::string, EffectTechnique> TechniqueMap;
     TechniqueMap& techniqueMap() { return m_techniques; }
-    const std::string& currentTechniqueName() const { return m_string38; }
+    const std::string& currentTechniqueName() const { const Side* s = side(); return s ? s->name : m_string38; }
     unsigned int currentTechniquePassCount() const
     {
-        return m_currentTechnique ? m_currentTechnique->passes : 0u;
+        const EffectTechnique* const t = currentTechnique();
+        return t ? t->passes : 0u;
     }
 
     // sub_1001DB60 / sub_1001DB70 read +0x34 - the current technique record - directly; this is
     // that read for the two seams below.
     unsigned char* currentTechniqueRecord() const
-    { return reinterpret_cast<unsigned char*>(m_currentTechnique); }
+    { return reinterpret_cast<unsigned char*>(currentTechnique()); }
 
     // sub_1001DB00 - the cached int parameter "ShaderVersion": re-read from D3DX while +0x74 is
     // set (the constructor sets it), answered from +0x70. Terrain::drawMain selects its light pass
@@ -305,6 +307,13 @@ public:
     void  clearTextureParameters();
 
 private:
+    // [CHOSEN, not recovered] drawing contexts: the technique, its name and the open-pass flag of this effect for a thread that plays a draw list (a context worker, see
+    // effectContextStateEnter). Two workers play lists on one wrapper (terrain lists 0 and 1, CTXTERRPAR); the retail fields below are one set for the whole process, so each
+    // of them would end the pass of the other and copy the name string at the same time. The side table holds the state outside the class (no layout change). On the owner
+    // thread and on every thread that did not enter it, side() is null and the fields below are used as before.
+    struct Side { EffectTechnique* technique; std::string name; unsigned char passOpen; };
+    Side* side() const;
+    EffectTechnique* currentTechnique() const { const Side* s = side(); return s ? s->technique : m_currentTechnique; }
     void*            m_vptr;          // +0x00
     int              m_refCount;      // +0x04
     ID3DXEffect*     m_d3dxEffect;    // +0x08
@@ -786,11 +795,12 @@ const std::string& effectName(void* effect)
 // compiled effect answers ID3DXEffect::IsParameterUsed(handle, currentTechnique->handle).
 bool Effect::isParameterUsed(void* handle) const
 {
-    if (!m_currentTechnique)
+    const EffectTechnique* const technique = currentTechnique();
+    if (!technique)
         return true;
 
     return m_d3dxEffect->IsParameterUsed(::renddx9abi::d3dxHandle(handle),
-                                         ::renddx9abi::d3dxHandle(m_currentTechnique->handle)) != 0;
+                                         ::renddx9abi::d3dxHandle(technique->handle)) != 0;
 }
 
 bool effectIsParameterUsed(void* effect, void* parameter)
@@ -942,9 +952,9 @@ unsigned int Effect::begin()
 #endif
     m_d3dxEffect->Begin(&passes, smDisabled ? 0u : 7u);
 
-    if (m_currentTechnique)
+    if (const EffectTechnique* const technique = currentTechnique())
     {
-        void* declWrapper = m_currentTechnique->declaration;
+        void* declWrapper = technique->declaration;
         if (declWrapper)
         {
             // sub_100147C0 - the decl wrapper's bind: StateManager SetVertexDeclaration with the
@@ -957,21 +967,68 @@ unsigned int Effect::begin()
     return passes;
 }
 
+namespace {
+thread_local bool t_sideOn = false;
+}
+
 void Effect::beginPass(unsigned int index)
 {
-    if (m_byte6C)
+    unsigned char& passOpen = side() ? side()->passOpen : m_byte6C;
+    if (passOpen)
         m_d3dxEffect->EndPass();
     m_d3dxEffect->BeginPass(index);
-    m_byte6C = 1;
+    passOpen = 1;
 }
 
 void Effect::end()
 {
-    if (m_byte6C)
+    unsigned char& passOpen = side() ? side()->passOpen : m_byte6C;
+    if (passOpen)
         m_d3dxEffect->EndPass();
     m_d3dxEffect->End();
-    m_byte6C = 0;
+    passOpen = 0;
     shaderManagerSetCurrentEffect(0);
+}
+
+namespace {
+std::map<const void*, std::shared_ptr<void>>& sideTable()   // Effect* -> Effect::Side (this thread's), see Effect::side
+{
+    static thread_local std::map<const void*, std::shared_ptr<void>> table;
+    return table;
+}
+}
+
+Effect::Side* Effect::side() const
+{
+    if (!t_sideOn)
+        return 0;
+    std::shared_ptr<void>& slot = sideTable()[this];
+    if (!slot)
+    {
+        const std::shared_ptr<Side> fresh = std::make_shared<Side>();
+        fresh->technique = m_currentTechnique;
+        fresh->name = m_string38;
+        fresh->passOpen = 0;
+        slot = fresh;
+    }
+    return static_cast<Side*>(slot.get());
+}
+
+// A drawing-context worker calls these around the play of one list: the effects it touches keep their technique and pass state in this thread's side table, which is thrown away at
+// the end of the list (a technique pointer must not outlive an effect rebuild).
+void effectContextStateEnter()
+{
+    static const bool on = std::getenv("BF2_DX_CTXEFFECTSIDE") && std::getenv("BF2_DX_CTXEFFECTSIDE")[0] == '1';   // off: the retail fields on every thread
+    if (!on)
+        return;
+    sideTable().clear();   // a state left from an earlier list may name a technique of an effect that was rebuilt since
+    t_sideOn = true;
+}
+
+void effectContextStateLeave()
+{
+    t_sideOn = false;
+    sideTable().clear();
 }
 
 
@@ -1010,9 +1067,17 @@ bool Effect::setTechniqueRecord(unsigned char* record)
         return true;
     }
     EffectTechnique* technique = reinterpret_cast<EffectTechnique*>(record);
-    m_currentTechnique = technique;
-    m_string38 = technique->name;
-    m_d3dxEffect->SetTechnique(::renddx9abi::d3dxHandle(m_currentTechnique->handle));
+    if (Side* const s = side())
+    {
+        s->technique = technique;
+        s->name = technique->name;
+    }
+    else
+    {
+        m_currentTechnique = technique;
+        m_string38 = technique->name;
+    }
+    m_d3dxEffect->SetTechnique(::renddx9abi::d3dxHandle(technique->handle));
     return true;
 }
 
