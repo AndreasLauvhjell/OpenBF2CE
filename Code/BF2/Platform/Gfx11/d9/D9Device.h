@@ -244,6 +244,12 @@ struct DrawPacket {
     DWORD render[256];
     DWORD sampler[kStages][14];
     bf2rhi::TextureRef texture[kStages];      // empty when the stage has no GPU texture
+    // [CHOSEN, not recovered] BF2_DX_PACKREF=1|2 (off by default; 2 = both ways, translate compares): byIndex packets hold no reference counted pointers; they name entries of the job's lists
+    // (texRefs, bufRefs), each object once per job. kNoRef = nothing bound. A context keeps the old way (its objects are shared with the owner thread).
+    static constexpr uint32_t kNoRef = 0xFFFFFFFFu;
+    bool byIndex = false;
+    uint32_t textureIdx[kStages];
+    uint32_t indexBufferIdx = kNoRef;
     bool vertexStageBound[4] = {};            // vertex texture stages that have a texture bound at all
     D3DVIEWPORT9 viewport = {};
     RECT scissor = {};
@@ -256,7 +262,7 @@ struct DrawPacket {
     std::vector<uint8_t> pixelRegisters;      // the device registers c0.. the pixel shader may read
     bool pixelEffectBlock = false;
     // what the draw call bound and drew
-    struct Stream { bf2rhi::BufferRef buffer; uint32_t offset = 0, stride = 0; bool set = false; };
+    struct Stream { bf2rhi::BufferRef buffer; uint32_t bufferIdx = 0xFFFFFFFFu; uint32_t offset = 0, stride = 0; bool set = false; };
     Stream stream[kStreams];
     bf2rhi::BufferRef indexBuffer;
     bool indexSet = false, indexWide = false, indexed = false;
@@ -561,6 +567,8 @@ private:
         std::vector<bf2rhi::PassDesc> passes;
         std::unique_ptr<FrameArena> arena;    // BF2_DX_FRAMEMEM: the constant blocks the packets of this job point at
         std::vector<DrawPacket> packets;      // the first packetCount are in use; the elements are reused
+        std::vector<bf2rhi::TextureRef> texRefs;   // BF2_DX_PACKREF: what byIndex packets name
+        std::vector<bf2rhi::BufferRef> bufRefs;
         size_t packetCount = 0;
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
         bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
@@ -604,7 +612,7 @@ private:
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
     std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
-    bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out);
+    bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs);
     void expand(Job& job, bool standalone = false);
     // [CHOSEN, not recovered] Q9 (BF2_DX_CTXEXPAND=1): called on the thread that recorded a context, as owner_->expandStandalone(job): translates the job into job.expanded with an own emitted state, pass and
     // list (the TranslateScope of the PARALLELX workers), starting from a full state as every expand() does. The owner and the translate thread then only play it. Needs xActive_ (the shared caches lock).
@@ -612,8 +620,15 @@ private:
     void setEmitList(bf2rhi::CommandList* list) { if (scope_) scope_->list = list; else emitList_ = list; }
     void invalidateEmitted();                 // raw commands changed state behind the translation's back
     DrawPacket* pending_ = nullptr;           // the packet prepareDraw has filled and finishDraw has not queued yet (draw thread)
-    void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride);
-    void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset);
+    void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host = nullptr);   // host: whose refStamp names the entry (BF2_DX_PACKREF)
+    void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset, BufferData* host = nullptr);
+    // BF2_DX_PACKREF: the entry of an object in the reference lists of the job being recorded (put there on first use in this job)
+    std::vector<bf2rhi::TextureRef> texRefs_;
+    std::vector<bf2rhi::BufferRef> bufRefs_;
+    uint64_t refSerial_ = nextSerial();       // names the lists above; a new one whenever they are handed to a job or let go
+    uint32_t refTexture(Image& image);
+    uint32_t refBuffer(BufferData* host, const bf2rhi::BufferRef& buffer);
+    void resetRefs() { texRefs_.clear(); bufRefs_.clear(); refSerial_ = nextSerial(); }
     void drawArrays(uint32_t vertices, uint32_t first);
     void drawIndexedList(uint32_t indices, uint32_t first, int32_t base);
     void finishDraw();

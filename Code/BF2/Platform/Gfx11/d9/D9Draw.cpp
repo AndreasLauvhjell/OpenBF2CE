@@ -1229,6 +1229,71 @@ bool Device::frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& 
     uint8_t* const z = frameAlloc(b.size); std::memset(z, 0, b.size); ptr = z; size = b.size; return true;
 }
 
+// [CHOSEN, not recovered] BF2_DX_PACKREF=1|2: see DrawPacket::byIndex. 2 = a packet also keeps the reference counted pointers and translateDraw checks that the entry it reads is the same object.
+static int packRefMode()
+{
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_PACKREF"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("PACKREF"); return v; }();
+    return mode;
+}
+
+uint32_t Device::refTexture(Image& image)
+{
+    if (image.refStamp == refSerial_ && image.refIndex < texRefs_.size() && texRefs_[image.refIndex].get() == image.texture.get()) return image.refIndex;
+    image.refStamp = refSerial_;
+    image.refIndex = static_cast<uint32_t>(texRefs_.size());
+    texRefs_.push_back(image.texture);
+    return image.refIndex;
+}
+
+uint32_t Device::refBuffer(BufferData* host, const bf2rhi::BufferRef& buffer)
+{
+    if (!buffer) return DrawPacket::kNoRef;
+    if (host && host->refStamp == refSerial_ && host->refIndex < bufRefs_.size() && bufRefs_[host->refIndex].get() == buffer.get()) return host->refIndex;
+    const uint32_t at = static_cast<uint32_t>(bufRefs_.size());
+    bufRefs_.push_back(buffer);
+    if (host) { host->refStamp = refSerial_; host->refIndex = at; }
+    return at;
+}
+
+static const bf2rhi::TextureRef& packetTexture(const DrawPacket& k, uint32_t s, const std::vector<bf2rhi::TextureRef>& refs)
+{
+    if (!k.byIndex) return k.texture[s];
+    static const bf2rhi::TextureRef none;
+    const bf2rhi::TextureRef& r = k.textureIdx[s] < refs.size() ? refs[k.textureIdx[s]] : none;
+    if (packRefMode() == 2) {
+        static bf2selfcheck::Counter& chk = bf2selfcheck::get("PACKREF");
+        chk.note(r.get() != k.texture[s].get());
+        if (r.get() != k.texture[s].get()) std::fprintf(stderr, "[PACKREF check] texture slot %u: the entry is not the object the packet captured\n", s);
+    }
+    return r;
+}
+
+static const bf2rhi::BufferRef& packetStream(const DrawPacket& k, uint32_t s, const std::vector<bf2rhi::BufferRef>& refs)
+{
+    if (!k.byIndex) return k.stream[s].buffer;
+    static const bf2rhi::BufferRef none;
+    const bf2rhi::BufferRef& r = k.stream[s].bufferIdx < refs.size() ? refs[k.stream[s].bufferIdx] : none;
+    if (packRefMode() == 2) {
+        static bf2selfcheck::Counter& chk = bf2selfcheck::get("PACKREF");
+        chk.note(r.get() != k.stream[s].buffer.get());
+        if (r.get() != k.stream[s].buffer.get()) std::fprintf(stderr, "[PACKREF check] vertex stream %u: the entry is not the buffer the packet captured\n", s);
+    }
+    return r;
+}
+
+static const bf2rhi::BufferRef& packetIndexBuffer(const DrawPacket& k, const std::vector<bf2rhi::BufferRef>& refs)
+{
+    if (!k.byIndex) return k.indexBuffer;
+    static const bf2rhi::BufferRef none;
+    const bf2rhi::BufferRef& r = k.indexBufferIdx < refs.size() ? refs[k.indexBufferIdx] : none;
+    if (packRefMode() == 2) {
+        static bf2selfcheck::Counter& chk = bf2selfcheck::get("PACKREF");
+        chk.note(r.get() != k.indexBuffer.get());
+        if (r.get() != k.indexBuffer.get()) std::fprintf(stderr, "[PACKREF check] index buffer: the entry is not the buffer the packet captured\n");
+    }
+    return r;
+}
+
 bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post)
 {
     const ElementPlan& plan = planFor(*vs, *declaration);
@@ -1239,8 +1304,10 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (chunkDue()) { if (owner_) contextPiece(); else enqueue(false, 0); }   // see chunkDraws_
     if (packetCount_ == packets_.size()) packets_.emplace_back();
     DrawPacket& k = packets_[packetCount_];
-    for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; }
+    for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; s.bufferIdx = DrawPacket::kNoRef; }
     k.indexBuffer.reset();
+    k.indexBufferIdx = DrawPacket::kNoRef;
+    k.byIndex = packRefMode() != 0 && !owner_;
     k.indexSet = false;
     k.indexed = false;
     k.count = k.first = 0;
@@ -1271,7 +1338,11 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     for (uint32_t s = 0; s < kStages; ++s) {
         BaseTexture* t = fromInterface(state.textures[s]);
         const bf2rhi::TextureRef* const want = (t && t->image->texture) ? &t->image->texture : nullptr;
-        if (capFast) {
+        if (k.byIndex) {
+            k.textureIdx[s] = want ? refTexture(*t->image) : DrawPacket::kNoRef;
+            if (packRefMode() == 2) { if (want) k.texture[s] = *want; else k.texture[s].reset(); }
+            else if (k.texture[s]) k.texture[s].reset();
+        } else if (capFast) {
             if (want ? k.texture[s].get() != want->get() : k.texture[s] != nullptr) {
                 if (want) k.texture[s] = *want; else k.texture[s].reset();
             }
@@ -1325,20 +1396,22 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
 // The vertex/index bindings and the draw command of a draw: written into the list at once, or (deferred) into the packet that
 // prepareDraw started, which finishDraw then queues. Not elided: a DISCARD rename of a dynamic buffer needs the bind after the update.
-void Device::bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride)
+void Device::bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host)
 {
     if (!pending_) { list_.setVertexBuffer(stream, buffer, offset, stride); return; }
     DrawPacket::Stream& s = pending_->stream[stream];
-    s.buffer = buffer;
+    if (pending_->byIndex) { s.bufferIdx = refBuffer(host, buffer); if (packRefMode() == 2) s.buffer = buffer; }
+    else s.buffer = buffer;
     s.offset = offset;
     s.stride = stride;
     s.set = true;
 }
 
-void Device::bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset)
+void Device::bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset, BufferData* host)
 {
     if (!pending_) { list_.setIndexBuffer(buffer, wide, offset); return; }
-    pending_->indexBuffer = buffer;
+    if (pending_->byIndex) { pending_->indexBufferIdx = refBuffer(host, buffer); if (packRefMode() == 2) pending_->indexBuffer = buffer; }
+    else pending_->indexBuffer = buffer;
     pending_->indexWide = wide;
     pending_->indexOffset = offset;
     pending_->indexSet = true;
@@ -1397,7 +1470,7 @@ void Device::invalidateEmitted()
 
 // Submit thread (or whoever translates): the second half of prepareDraw, from a packet. Mirrors prepareDraw; keep the two in step until the
 // old path is retired.
-bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
+bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs)
 {
     VertexShader* vs = k.vs;
     PixelShader* ps = k.ps;
@@ -1576,18 +1649,18 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
-        const bf2rhi::TextureRef& t = k.texture[s.first];
+        const bf2rhi::TextureRef& t = packetTexture(k, s.first, texRefs);
         emitTexture(bf2rhi::Stage::Pixel, s.second, readable(t ? t : black_));
         emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, k.sampler[s.first]));
     }
     for (uint32_t i = 0; i < 4; ++i) {
         if (!k.vertexStageBound[i]) continue;
-        emitTexture(bf2rhi::Stage::Vertex, i, readable(k.texture[kVertexStage0 + i]));
+        emitTexture(bf2rhi::Stage::Vertex, i, readable(packetTexture(k, kVertexStage0 + i, texRefs)));
         emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, k.sampler[kVertexStage0 + i]));
     }
     for (uint32_t s = 0; s < kStreams; ++s)
-        if (k.stream[s].set) out.setVertexBuffer(s, k.stream[s].buffer, k.stream[s].offset, k.stream[s].stride);
-    if (k.indexSet) out.setIndexBuffer(k.indexBuffer, k.indexWide, k.indexOffset);
+        if (k.stream[s].set) out.setVertexBuffer(s, packetStream(k, s, bufRefs), k.stream[s].offset, k.stream[s].stride);
+    if (k.indexSet) out.setIndexBuffer(packetIndexBuffer(k, bufRefs), k.indexWide, k.indexOffset);
     if (k.indexed) out.drawIndexed(k.count, k.first, k.base);
     else out.draw(k.count, k.first);
     return true;
@@ -1622,7 +1695,7 @@ bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, b
         scope_ = &scope;
         if (open) r.list->beginPass(r.pass);
         const size_t begin = first + count * w / workers, end = first + count * (w + 1) / workers;
-        for (size_t i = begin; i < end; ++i) translateDraw(job.packets[job.items[i].index], *r.list);
+        for (size_t i = begin; i < end; ++i) translateDraw(job.packets[job.items[i].index], *r.list, job.texRefs, job.bufRefs);
         scope_ = nullptr;
     };
     xActive_.store(true, std::memory_order_release);
@@ -1694,7 +1767,7 @@ void Device::expand(Job& job, bool standalone)
                 out = translateRun(job, i, end, out);
                 i = end - 1;
             } else {
-                translateDraw(job.packets[item.index], *out);   // a failed translation records nothing: the draw is dropped
+                translateDraw(job.packets[item.index], *out, job.texRefs, job.bufRefs);   // a failed translation records nothing: the draw is dropped
             }
             break;
         }
@@ -1709,6 +1782,8 @@ void Device::expand(Job& job, bool standalone)
         for (DrawPacket::Stream& s : k.stream) s.buffer.reset();
         k.indexBuffer.reset();
     }
+    job.texRefs.clear();   // BF2_DX_PACKREF: one reference per distinct object, let go here
+    job.bufRefs.clear();
     job.passes.clear();
     job.items.clear();
     job.packetCount = 0;
@@ -1829,7 +1904,7 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t stride = state.streamStride[i];
     BufferData& data = vb->data;
     if (converted_[i].empty() || !stride || data.memory.size() < stride) {
-        bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride);
+        bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride, &data);
         return;
     }
     // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
@@ -1998,7 +2073,7 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
                         bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);
     if (!ranged)
         for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
-    bindIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
+    bindIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0, &state.indices->data);
     drawIndexedList(vertexCount(type, primitives), startIndex, base - static_cast<INT>(shift));
     finishDraw();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11

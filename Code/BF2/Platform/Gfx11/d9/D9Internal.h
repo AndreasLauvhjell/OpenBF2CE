@@ -289,6 +289,8 @@ struct Image {
     uint32_t faces = 1, levels = 1;
     std::vector<Level> data;       // face * levels + level
     bf2rhi::TextureRef texture;    // empty for system memory images
+    uint64_t refStamp = 0;         // BF2_DX_PACKREF: the draw thread's reference list (Device::texRefs_) this image was last put into, and where; draw thread only
+    uint32_t refIndex = 0;
     bool locked = false;
     RECT lockRect = {};
     uint32_t lockSub = 0;
@@ -391,6 +393,8 @@ public:
 struct BufferData {
     Device* device = nullptr;
     bf2rhi::BufferRef buffer;
+    uint64_t refStamp = 0;         // BF2_DX_PACKREF: as Image::refStamp
+    uint32_t refIndex = 0;
     std::vector<uint8_t> memory;
     DWORD usage = 0;
     D3DPOOL pool = D3DPOOL_DEFAULT;
