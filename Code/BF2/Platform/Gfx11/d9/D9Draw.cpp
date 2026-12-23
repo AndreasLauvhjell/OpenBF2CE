@@ -1385,6 +1385,34 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     const bf2rhi::PassDesc& pass = xp();
     const bf2rhi::TextureRef& depth = pass.depth;
 
+    // [CHOSEN, not recovered] BF2_DX_PIPELAST=1|2 (off by default; 2 = also builds the description and compares): a draw whose pipeline inputs equal those of the draw before on this thread
+    // (shaders, element list plan, topology, the render states a pipeline reads, the pass targets) takes the same pipeline: no description, no vector copy, no lock, no hash lookup.
+    static const int pipeLast = [] { const char* e = std::getenv("BF2_DX_PIPELAST"); return e ? std::atoi(e) : 0; }();
+    struct PipeKey {
+        const void* vs; const void* shader; uint64_t elementsFrom; uint32_t type, x8Mask, colorCount;
+        const void* color[4]; const void* depth; DWORD rs[34];
+        bool operator==(const PipeKey& o) const { return std::memcmp(this, &o, sizeof *this) == 0; }
+    };
+    struct PipeLast { PipeKey key; bf2rhi::PipelineRef ref; bool valid = false; };
+    static thread_local PipeLast last;
+    PipeKey key;
+    bool reuse = false;
+    if (pipeLast) {
+        std::memset(&key, 0, sizeof key);   // padding too: the key is compared as bytes
+        key.vs = vs; key.shader = linked->shader.get(); key.elementsFrom = k.elementsFrom; key.type = static_cast<uint32_t>(k.type); key.x8Mask = k.x8Mask; key.colorCount = pass.colorCount;
+        for (uint32_t i = 0; i < pass.colorCount && i < 4; ++i) key.color[i] = pass.color[i].texture.get();
+        key.depth = depth.get();
+        const D3DRENDERSTATETYPE used[34] = { D3DRS_FILLMODE, D3DRS_CULLMODE, D3DRS_SCISSORTESTENABLE, D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE,
+            D3DRS_ZFUNC, D3DRS_STENCILENABLE, D3DRS_STENCILMASK, D3DRS_STENCILWRITEMASK, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILFUNC,
+            D3DRS_TWOSIDEDSTENCILMODE, D3DRS_CCW_STENCILFAIL, D3DRS_CCW_STENCILZFAIL, D3DRS_CCW_STENCILPASS, D3DRS_CCW_STENCILFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND,
+            D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_SRCBLENDALPHA, D3DRS_DESTBLENDALPHA, D3DRS_BLENDOPALPHA, D3DRS_COLORWRITEENABLE,
+            D3DRS_COLORWRITEENABLE1, D3DRS_COLORWRITEENABLE2, D3DRS_COLORWRITEENABLE3, D3DRS_ADAPTIVETESS_Y, D3DRS_POINTSIZE };
+        for (int i = 0; i < 34; ++i) key.rs[i] = rs[used[i]];
+        reuse = last.valid && k.elementsFrom && last.key == key;
+    }
+    bf2rhi::PipelineRef pipeline;
+    if (reuse) pipeline = last.ref;
+    if (!reuse || pipeLast == 2) {
     bf2rhi::PipelineDesc d;
     d.vertex = vs->shader;
     d.pixel = linked->shader;
@@ -1447,11 +1475,18 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     }
     if (depth) d.depthFormat = depth->format;
     if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
-    bf2rhi::PipelineRef pipeline;
+    bf2rhi::PipelineRef built;
     {
         std::lock_guard<std::mutex> lock(pipelineMutex_);
-        pipeline = pipelines_.get(*gpuRef_, d);
+        built = pipelines_.get(*gpuRef_, d);
     }
+    if (reuse && built.get() != pipeline.get()) {
+        static std::atomic<unsigned> shown{ 0 };
+        if (shown.fetch_add(1) < 8) log("[PIPELAST check] the pipeline of the draw before differs from the one built for this draw");
+    }
+    pipeline = built;
+    }   // !reuse || check
+    if (pipeLast && pipeline) { last.key = key; last.ref = pipeline; last.valid = true; }
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
         return false;
@@ -1472,7 +1507,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     viewport.minDepth = v.MinZ;
     viewport.maxDepth = v.MaxZ;
     emitViewport(viewport);
-    if (d.raster.scissor) emitScissor({ k.scissor.left, k.scissor.top, k.scissor.right, k.scissor.bottom });
+    if (rs[D3DRS_SCISSORTESTENABLE]) emitScissor({ k.scissor.left, k.scissor.top, k.scissor.right, k.scissor.bottom });
 
     if (vs->constantSize) {
         if (k.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexBlock, k.vertexBlockSize);

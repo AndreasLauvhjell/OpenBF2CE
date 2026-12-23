@@ -686,6 +686,8 @@ void Device::contextPiece()
     Device& o = *owner_;
     if (!placeholder_ || queriesOpen_ || list_.empty()) { chunkCount_ = 0; return; }   // not ordered, or a query is open across the border: no piece
     std::unique_ptr<Job> job(new Job);
+    job->items.reserve(chunkDraws_ * 2 + 16);     // the swap below hands these (empty, with room) to the context for its next piece: no growth by doubling per piece
+    job->packets.reserve(chunkDraws_ + 8);
     job->items.swap(items_);
     job->passes.swap(passes_);
     job->packets.swap(packets_);
