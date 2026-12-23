@@ -327,6 +327,7 @@ public:
     Device& active() { return (t_context_ && t_context_->owner_ == this) ? *t_context_ : *this; }
     static void bindContext(Device* context);   // this thread records into `context` (null: back to the main device)
     Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
+    void borrowVectors();   // owner thread, in beginChildFrame: see the definition
     void beginChildFrame(bool ordered = false);                     // owner thread: the context starts from a copy of the owner's state and targets
     void endChildFrame();                       // worker thread: the recording becomes a job waiting for joinChildren
     void contextPiece();                        // worker thread (ordered contexts, BF2_DX_CTXCHUNK): the draws so far become a job in the reserved place; a new place follows it

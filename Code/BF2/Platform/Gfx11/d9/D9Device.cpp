@@ -594,6 +594,30 @@ Device* Device::context(uint32_t slot)
     return contexts_[slot].get();
 }
 
+// [CHOSEN, not recovered] Job vectors for a context. Every recording used to end with the context's vectors (items, passes, packets with all their buffers) handed to the owner and the context getting
+// empty ones back: each frame the context built its packets from nothing (several heap blocks per draw). Now a context takes the vectors of a finished job from the owner's free_ list at its open
+// (owner thread, the same thread that reuses those jobs in enqueue), and the job keeps its `held` list and its arena untouched: the rules for those (only the owner drops, the arena waits in limbo_)
+// stay as they are. The emptied job goes to the FRONT of free_, so the owner (which takes from the back) still finds jobs with room. BF2_DX_NOJOBPOOL=1: as before.
+void Device::borrowVectors()
+{
+    static const bool off = std::getenv("BF2_DX_NOJOBPOOL") != nullptr;
+    if (off || !owner_) return;
+    Device& o = *owner_;
+    std::unique_ptr<Job> donor;
+    {
+        std::lock_guard<std::mutex> queueLock(o.queueMutex_);
+        if (!o.free_.empty()) { donor = std::move(o.free_.back()); o.free_.pop_back(); }
+    }
+    if (!donor) return;
+    if (donor->packetCount == 0 && donor->packets.size() > packets_.size()) {
+        items_.swap(donor->items);
+        passes_.swap(donor->passes);
+        packets_.swap(donor->packets);
+    }
+    std::lock_guard<std::mutex> queueLock(o.queueMutex_);
+    o.free_.insert(o.free_.begin(), std::move(donor));
+}
+
 // Owner thread, before the worker starts: the context begins with the owner's state, targets and bound objects, an empty list and no elision state.
 void Device::beginChildFrame(bool ordered)
 {
@@ -615,6 +639,7 @@ void Device::beginChildFrame(bool ordered)
     }
     list_.reset();
     resetEmitted();
+    borrowVectors();
     items_.clear();
     passes_.clear();
     packetCount_ = 0;
@@ -747,6 +772,7 @@ void Device::contextPiece()
     }
     placeholder_ = following;
     o.queueCv_.notify_all();
+    borrowVectors();   // the next piece starts with the vectors of a finished job (the free_ list is guarded by the queue lock, the donor is idle)
 }
 
 uint32_t Device::joinChildren(bool flushOwnerFirst)
