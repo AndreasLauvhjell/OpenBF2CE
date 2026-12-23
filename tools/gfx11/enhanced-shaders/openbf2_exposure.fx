@@ -106,15 +106,19 @@ float exposureNow() { return pow(max(lerp(1.0, tex2Dlod(LastSampler, float4(0.5,
 // Sixteen reads, each between the pixels: a soft hat, two texels of the target wide. The places are the same for every ratio of the sizes.
 static const float kGlarePlace[4] = { -0.75, -0.25, 0.25, 0.75 };
 static const float kGlareWeight[4] = { 0.125, 0.375, 0.375, 0.125 };
+// The middle of the texel that is drawn. The quad has the texture places of a target as large as the screen: in a small picture they lie nearly half a texel too far up and left, and over five pictures
+// the glow would stand a tenth of the screen beside its light.
+float2 glareMiddle(float2 tex) { return (floor(tex / GlareParams.xy) + 0.5) * GlareParams.xy; }
 
 float4 glareFirstPS(VS_OUT i) : COLOR
 {
 	float exposure = exposureNow();
+	float2 middle = glareMiddle(i.Tex);
 	float3 sum = 0.0;
 	[loop] for (int y = 0; y < 4; ++y)
 		[unroll] for (int x = 0; x < 4; ++x)
 		{
-			float3 light = pow(max(tex2Dlod(SceneSampler, float4(i.Tex + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb, 0.0) * exposure, 2.2);
+			float3 light = pow(max(tex2Dlod(SceneSampler, float4(middle + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb, 0.0) * exposure, 2.2);
 			float bright = dot(light, float3(0.299, 0.587, 0.114));
 			sum += min(light * (max(bright - OBF2_GLARE_FROM, 0.0) / max(bright, 0.0001)), 50000.0) * (kGlareWeight[x] * kGlareWeight[y]);      // a half float ends at 65504
 		}
@@ -123,10 +127,11 @@ float4 glareFirstPS(VS_OUT i) : COLOR
 
 float4 glareNextPS(VS_OUT i) : COLOR
 {
+	float2 middle = glareMiddle(i.Tex);
 	float3 sum = 0.0;
 	[loop] for (int y = 0; y < 4; ++y)
 		[unroll] for (int x = 0; x < 4; ++x)
-			sum += tex2Dlod(SceneSampler, float4(i.Tex + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb * (kGlareWeight[x] * kGlareWeight[y]);
+			sum += tex2Dlod(SceneSampler, float4(middle + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb * (kGlareWeight[x] * kGlareWeight[y]);
 	return float4(sum, 1.0);
 }
 
