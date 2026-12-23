@@ -24,6 +24,7 @@
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../Physics/HeightmapCluster.h"
 #include "../RendDX9/RendDX9Base.h"
+#include "../RendDX9/DrawList.h"
 #include "../RendDX9/QueryManager.h"
 #include "../RendDX9/QueueProfiler.h"
 #include "../RendDX9/ShaderParameter.h"
@@ -1239,6 +1240,14 @@ bool SkyDome::pimpedDisc(bool set)
 {
     if (!::bf2gfx11::active())
         return false;
+    if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
+    {
+        // The dome is recorded on another thread (openbf2.mt.skyList). The light of the level and the effect belong to the draw thread, so this waits until the list plays.
+        struct Call { SkyDome* self; static void run(const void* p) { static_cast<const Call*>(p)->self->pimpedDisc(true); } };
+        const Call call = { this };
+        if (set) dx9rend::drawListAdd(*list, call);
+        return false;
+    }
     static bool s_there = false;                                // the shader holds a disc now. Draw thread
     const bool wanted = ::bf2gfx11::pimped::get().glare.load(std::memory_order_relaxed) != 0;
     if (!wanted && !(set && s_there))
