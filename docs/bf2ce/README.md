@@ -76,7 +76,9 @@ The workflow `release-bf2cebase.yml` ran on GitHub on 2026-12-21 and made the pr
 You do not build anything. Two downloads go into your Battlefield 2 folder:
 
 1. The program ZIP from the GitHub release (`bf2cebase-<version>-windows-x64-programs.zip`). It makes `openbf2\client` (BF2.exe, plugin DLLs, `BF2OpenAL.dll`) and `openbf2\server` (`bf2_w64ded.exe`). It has only program files.
-2. The ModDB package (the mod folder `mods\bf2ce-base`, `alsoft.ini` for HRTF, `README-BF2CE.txt`), made by hand.
+2. The data ZIP (the mod folder `mods\bf2ce-base`, `alsoft.ini` for HRTF, `README-BF2CE.txt`), published separately on ModDB.
+
+Use BF2CE in another mod: see [use-in-another-mod.md](use-in-another-mod.md).
 
 The client needs the 64-bit `d3dx9_24.dll` and `d3dx9_25.dll` (see Requirements). They are not in the ZIP.
 

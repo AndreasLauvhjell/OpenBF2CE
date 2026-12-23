@@ -34,7 +34,7 @@ Use
      BF2.exe. Start it with the Battlefield 2 folder as working folder (shortcut: "Start in" = the
      Battlefield 2 folder). Checked in test starts: cd to the Battlefield 2 folder, BF2.exe run from a
      different folder: works. Not tested: starting without that working folder.
-  2. Get the data files (mod folder bf2ce-base, HRTF settings) from the ModDB package (published separately on ModDB) and unpack them
+  2. Get the data files (mod folder bf2ce-base, HRTF settings) from the data ZIP (published separately on ModDB) and unpack them
      into the same folder.
   3. The client needs the 64-bit d3dx9_24.dll and d3dx9_25.dll. Install the "DirectX End-User Runtime
      (June 2010)" from Microsoft. Both 64-bit DLLs are needed. They are not in this ZIP.
