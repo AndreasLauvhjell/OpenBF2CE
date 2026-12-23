@@ -158,6 +158,9 @@ struct PerfStats {
     unsigned long long lastWall = 0;
 };
 PerfStats& perfStats();
+// PerfStats::techniques is a std::map that every thread that draws (the draw thread and the context threads) may insert into: only through this, and read/cleared under perfTechniqueLock().
+void perfCountTechnique(const std::string& name);
+std::mutex& perfTechniqueLock();
 // [TEMP] BF2_DX_BLACKWATCH: one line per draw of the frame being built (slot 0) and of the one before (slot 1)
 std::vector<std::string>& diagDraws(int slot);
 bool diagEnabled();

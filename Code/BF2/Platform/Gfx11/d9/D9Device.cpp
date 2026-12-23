@@ -2441,16 +2441,20 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 "pipeline failed %llu, no index buffer %llu; effect calls refused %llu",
                 perf.dropTarget / perf.frames, perf.dropShader / perf.frames, perf.dropLink / perf.frames,
                 perf.dropPipeline / perf.frames, perf.dropIndices / perf.frames, perf.effectFailed / perf.frames);
-        if (perf.lastWall && !perf.techniques.empty()) {
+        std::map<std::string, unsigned> techniques;
+        {
+            std::lock_guard<std::mutex> guard(perfTechniqueLock());   // context threads count into it too
+            techniques.swap(perf.techniques);
+        }
+        if (perf.lastWall && !techniques.empty()) {
             std::string line = "perf: effect begins per frame by technique:";
-            for (const auto& t : perf.techniques) {
+            for (const auto& t : techniques) {
                 char count[32];
                 std::snprintf(count, sizeof count, "=%.2f", double(t.second) / perf.frames);
                 line += " " + t.first + count;
             }
             log("%s", line.c_str());
         }
-        perf.techniques.clear();
         perf.dropTarget = perf.dropShader = perf.dropLink = perf.dropPipeline = perf.dropIndices = perf.effectFailed = 0;
         perf.lastWall = now;
         perf.frames = 0;

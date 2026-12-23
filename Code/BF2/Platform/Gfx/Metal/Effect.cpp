@@ -1776,7 +1776,7 @@ public:
         if (t < 0) {
 #if defined(BF2_FX_FACADE_D3D11)
             ++bf2d9::perfStats().effectFailed;
-            ++bf2d9::perfStats().techniques["<SetTechnique failed>"];
+            bf2d9::perfCountTechnique("<SetTechnique failed>");
 #endif
             return D3DERR_INVALIDCALL;
         }
@@ -1954,7 +1954,7 @@ public:
         live().begun = true; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
         // [CHOSEN, not recovered] a map lookup by string and a string copy per Begin only when somebody reads them: the per-technique count is a PERF line, the technique name is for the diag dumps
-        if (bf2d9::perfOn()) ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
+        if (bf2d9::perfOn()) bf2d9::perfCountTechnique(live().runtime.description().techniques[std::size_t(live().current)].name);
         if (bf2d9::diagEnabled()) bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
         {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
             static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;

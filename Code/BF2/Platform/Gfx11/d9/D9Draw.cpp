@@ -448,7 +448,7 @@ std::vector<std::string>& diagDraws(int slot)
 static bool& dumpedFlag() { static bool f = false; return f; }
 std::string& diagTechnique()
 {
-    static std::string name;
+    static thread_local std::string name;   // "this thread" (the header says so): context threads no longer write one shared string
     return name;
 }
 
@@ -468,6 +468,18 @@ PerfStats& perfStats()
 {
     static PerfStats stats;
     return stats;
+}
+
+std::mutex& perfTechniqueLock()
+{
+    static std::mutex lock;
+    return lock;
+}
+
+void perfCountTechnique(const std::string& name)
+{
+    std::lock_guard<std::mutex> guard(perfTechniqueLock());
+    ++perfStats().techniques[name];
 }
 
 bool Device::chunkDue()
@@ -760,7 +772,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             const Level& l = targets_[0].image->data[targets_[0].level];
             char key[64];
             std::snprintf(key, sizeof key, "RT_fmt%u_%ux%u", unsigned(targets_[0].image->d3dFormat), unsigned(l.width), unsigned(l.height));
-            ++perf.techniques[key];
+            perfCountTechnique(key);
         }
     }
     struct Done {
