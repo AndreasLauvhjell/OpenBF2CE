@@ -333,7 +333,11 @@ void fillValues(Values& v, unsigned width, unsigned height)
         v.fogLight[3] = 1.0f;
     }
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
-    if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed)) v.parallax[0] = ::bf2gfx11::pimped::get().parallaxStrength.load(std::memory_order_relaxed);
+    if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed))
+    {
+        v.parallax[0] = ::bf2gfx11::pimped::get().parallaxStrength.load(std::memory_order_relaxed);
+        v.parallax[1] = ::bf2gfx11::pimped::get().parallaxShadow.load(std::memory_order_relaxed);        // read by "2026 realistic" only
+    }
     if (::bf2gfx11::pimped::get().waterMirror.load(std::memory_order_relaxed)) v.waterSource = dx9rend::pimpedWaterSource(v.water);      // OpenBF2_WaterMirror.hlsli
     // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)
     if (::bf2gfx11::pimped::get().softShadows.load(std::memory_order_relaxed) && g_LightManager && g_LightManager->getShadowMapSize() > 0)

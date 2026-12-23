@@ -283,6 +283,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			{
 				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
+				#if OBF2_REALISM
+					light -= 2 * accumlights.w * vSunColor.rgb * ((1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y);
+				#endif
 			}
 		#endif
 		float obf2Keep = 1.0 / max(sqrt(dot(obf2W, obf2W)), 0.4);   // the blend of three samples is flatter than one sample: this gives the contrast back
@@ -533,6 +536,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
               float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
               obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
               yplaneDetailmap = tex2Dgrad(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy).rgb;
+              #if OBF2_REALISM
+                  light -= 2 * accumlights.w * vSunColor.rgb * ((1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y);
+              #endif
           }
           indata.BlendValueAndFade.xyz = lerp(obf2Sides(indata.Nrm), indata.BlendValueAndFade.xyz, saturate(indata.BlendValueAndFade.w));   // where the far pass takes over: its blend
 #endif

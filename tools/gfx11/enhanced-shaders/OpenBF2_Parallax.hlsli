@@ -6,7 +6,7 @@
 // the flat part keeps its place, high parts come out and low parts go in. The flat part is the mean height, read from the smallest level of the height map (measured in the first 12 maps:
 // mean and most frequent value are 0.02 apart or less, at 0.46 to 0.68). For the heights of the original game it is 0.5, their own design (bias = -0.5 * scale).
 //
-//   OBF2ParallaxParams : per view.     x = strength, 0 = off
+//   OBF2ParallaxParams : per view.     x = strength, 0 = off   y = how dark the small shadows of the relief are (0..1, "2026 realistic" only), 0 = no shadows
 //   OBF2HeightParams   : per material. x, y = full height of the relief in texture coordinates (u, v; not the same on a long strip), z = 1 when OBF2HeightMap belongs to this material
 //   OBF2HeightMap      : <normal map>_h.dds, height in the alpha channel, white = high. Never read without the flag
 // The ground (define OBF2_PARALLAX_GROUND before the include) has the same three for its near detail map, set for each layer that is drawn: OBF2GroundHeightMap, OBF2GroundHeightParams.
@@ -48,6 +48,26 @@ float2 OBF2_ParallaxShift(sampler2D heights, float2 uv, float2 dx, float2 dy, fl
 	}
 	return way * (saturate(h) - flatPart);
 }
+
+#if OBF2_REALISM
+// How much of the sun reaches a point of the relief, 1 = all: from the point a ray goes towards the sun, up to the top of the relief. Where the relief is higher than the ray, there is shade.
+// uv = the coordinates after the move, sun = direction to the sun in tangent space, the rest as above.
+float OBF2_ParallaxSun(sampler2D heights, float2 uv, float2 dx, float2 dy, float2 full, float3 sun)
+{
+	if (OBF2ParallaxParams.y <= 0.0 || sun.z <= 0.0) return 1.0;                                            // the wall looks away from the sun: it has no sun light anyway
+	float fade = saturate((OBF2ParallaxParams.x / max(min(length(dx / full), length(dy / full)), 1e-6) - 1.0) * 0.5);
+	[branch] if (fade <= 0.0) return 1.0;
+	float2 way = sun.xy * float2(1.0, -1.0) / max(sun.z, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;       // of the ray, from the bottom of the relief to its top
+	float start = tex2Dgrad(heights, uv, dx, dy).a, shade = 0.0;
+	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
+	{
+		float up = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;                               // height over the point
+		float over = tex2Dgrad(heights, uv + way * up, dx, dy).a - start - up;                                // how far the relief stands over the ray
+		shade = max(shade, over - 0.02);
+	}
+	return 1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y;
+}
+#endif
 
 // The same move for another set of texture coordinates on the same wall (base colour, dirt, cracks). The move is written as steps on the screen: shift = a * dx + b * dy.
 float2 OBF2_ParallaxFollow(float2 shift, float2 dx, float2 dy, float2 otherDx, float2 otherDy)
@@ -102,5 +122,25 @@ float2 OBF2_ParallaxShiftGround(float2 uv, float2 dx, float2 dy, float3 w, float
 	}
 	return way * (saturate(h) - flatPart);
 }
+
+#if OBF2_REALISM
+// As OBF2_ParallaxSun, for the ground. sun = direction to the sun in the world.
+float OBF2_ParallaxSunGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 sun, float2 axis, float3 normal)
+{
+	float2 full = OBF2GroundHeightParams.xy;
+	float up = dot(sun, normal) / max(normal.y, 0.25);
+	if (OBF2ParallaxParams.y <= 0.0 || up <= 0.0) return 1.0;
+	float fade = saturate((OBF2ParallaxParams.x / max(sqrt(length(dx / full) * length(dy / full)), 1e-6) - 1.0) * 0.5);
+	[branch] if (fade <= 0.0) return 1.0;
+	float2 way = sun.xz * axis / max(up, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;
+	float start = obf2GroundHeight(uv, dx, dy, w, o1, o2, o3), shade = 0.0;
+	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
+	{
+		float rise = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;
+		shade = max(shade, obf2GroundHeight(uv + way * rise, dx, dy, w, o1, o2, o3) - start - rise - 0.02);
+	}
+	return 1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y;
+}
+#endif
 #endif
 #endif

@@ -613,6 +613,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
 #endif
+#if OBF2_PARALLAX && OBF2_REALISM
+		// Small shadows of the relief: in the joints between bricks, behind the folds of sandbags.
+		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
+			lightmap.g *= OBF2_ParallaxSun(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec));
+#endif
 		
 		#if _SHADOW_
 #if OBF2_TIER >= 2020 && OBF2_SM5

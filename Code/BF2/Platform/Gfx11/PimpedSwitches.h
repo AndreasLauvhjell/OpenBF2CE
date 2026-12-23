@@ -48,6 +48,7 @@ struct Switches {
     std::atomic<float> surfaceMetal{0.0f};      // ... 0..1, same
     std::atomic<int> parallax{0};          // depth in flat walls from height maps (tier 2020 and up). The height maps are loaded with a level: turn it on before
     std::atomic<float> parallaxStrength{1.0f};  // ... 1 = the height that the table gives, 0..4
+    std::atomic<float> parallaxShadow{0.8f};    // ... how dark the small shadows in the relief are, 0..1 (only with the zip "2026 realistic")
     std::atomic<int> softShadows{0};       // edges of sun shadows on ground and houses get wider with the distance to the thing that throws them (tier 2020 and up)
     std::atomic<float> softShadowsStrength{1.0f};  // ... 1 = the width in OpenBF2_Strength.fxh, 0..2
     std::atomic<int> waterMirror{0};       // calm water mirrors what stands on its banks and is in the picture (tier 2020 and up, needs water)
@@ -106,6 +107,7 @@ inline Switches::Switches() {
     surfaceMetal = envFloat("BF2_GFX_PIMPED_SURFACEMETAL", 0.0f);
     parallax = envFlag("BF2_GFX_PIMPED_PARALLAX");
     parallaxStrength = envFloat("BF2_GFX_PIMPED_PARALLAXSTRENGTH", 1.0f);
+    parallaxShadow = envFloat("BF2_GFX_PIMPED_PARALLAXSHADOW", 0.8f);
     softShadows = envFlag("BF2_GFX_PIMPED_SOFTSHADOWS");
     softShadowsStrength = envFloat("BF2_GFX_PIMPED_SOFTSHADOWSSTRENGTH", 1.0f);
     waterMirror = envFlag("BF2_GFX_PIMPED_WATERMIRROR");
