@@ -26,7 +26,8 @@
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_sunhaze.fx
 //   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/PimpedRealLight.cpp), only for "2026 realistic"
 //   TEXLAYER5, SUNSHADEPLACE, SUNSHADESIZE  ray traced sun shadow map of the level, see OpenBF2_SunShade.hlsli
-//   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there
+//   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there,
+//              w = 1: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame
 //   FOGVSIZE   1/width, 1/height of the scene, 1/width, 1/height of the half-size targets      FOGVCAMERA  world position of the camera, w = seconds
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -232,7 +233,7 @@ float4 applyPS(VS_OUT i) : COLOR
 }
 
 #else   // ---------------------------------------------------------------- realistic ----------------------------------------------------------------
-#define OBF2_FOGR_STEPS 16            // along the view ray
+#define OBF2_FOGR_STEPS (FogvGround.w > 0.5 ? 8 : 16)            // along the view ray
 #include "shaders/OpenBF2_FogLight.hlsli"
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SunShade.hlsli"
@@ -261,6 +262,8 @@ float4 lightPS(VS_OUT i) : COLOR
 	float metres = length(ray);
 	float2 cell = fmod(own, 4.0);                                                          // 16 offsets, each used once in the filter of the last draw
 	float jitter = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
+	if (FogvGround.w > 0.5) jitter = frac(jitter + FogvGround.z);
+	const int steps = OBF2_FOGR_STEPS;
 	float full = (1.0 - HazeFog.z) / max(HazeFog.x, 1e-6);                                 // distance where the fog of the map is complete
 	float end = min(z, full);
 	float mist = FogvGround.y > 0.5 ? OBF2_FOGR_MIST * saturate((600.0 - full) / 300.0) / full : 0.0;      // extra fog per metre
@@ -268,9 +271,9 @@ float4 lightPS(VS_OUT i) : COLOR
 	float through = 1.0;                                                                   // light of the scene that gets through the extra fog
 	float before = clearAt(0.0), weights = 1e-5, lit = 1e-5;                               // no fog on the way: nothing shades it
 	float dust = 0.0, dustBefore = 1.0;                                                    // metres of dust in the sun on the way, counted less far away and high up
-	for (int k = 0; k < OBF2_FOGR_STEPS; ++k)
+	for (int k = 0; k < steps; ++k)
 	{
-		float a = float(k) / OBF2_FOGR_STEPS, b = float(k + 1) / OBF2_FOGR_STEPS;
+		float a = float(k) / float(steps), b = float(k + 1) / float(steps);
 		float za = end * a * sqrt(a), zb = end * b * sqrt(b);                              // short steps close to the camera
 		float along = lerp(za, zb, jitter);
 		float3 place = ray * along + FogvCamera.xyz;

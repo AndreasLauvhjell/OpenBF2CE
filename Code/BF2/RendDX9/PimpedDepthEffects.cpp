@@ -754,7 +754,9 @@ void pimpedDrawVolumetricFog()
     float light[16], extent = 0.0f;
     geom::pimpedRealFog(light);
     EngineTexture* const shade = geom::pimpedTierRealism() != 0 ? geom::pimpedGroundShade(extent) : 0;
-    const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, 0.0f, 0.0f };      // metres to a part of the map, 1 = there is a map
+    float pattern[4];
+    framePattern(pattern);
+    const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, pattern[0], pattern[2] };      // metres to a part of the map, 1 = there is a map, then where this frame reads
     setValue(effect, "FOGVSUN", light);
     setValue(effect, "FOGVREST0", light + 4);
     setValue(effect, "FOGVREST5", light + 8);
