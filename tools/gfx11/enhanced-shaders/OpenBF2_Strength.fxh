@@ -217,7 +217,7 @@
 #define OBF2_MARK_DEPTH          0.10                                              // bullet holes (2026 realistic, switches realLight and parallax): depth of a black place, as a part of the size of the mark
 #define OBF2_WATER_CLEAR         3.0                                               // colour by depth (off by default): metres of water where 1/10 of the bottom is left. The light maps of the original game end there too
 #define OBF2_WATER_BEND          0.25                                              // ... how far a slope of the surface moves what is 1 metre under it: 1 - 1 / 1.33
-#define OBF2_WATER_RIPPLE        0.40                                              // ... share of the ripples that do it. The normal map of the original water is taken as steeper than real ripples (a guess)
+#define OBF2_WATER_RIPPLE        1.00                                              // ... share of the ripples that do it. Measured: the normal map of the original water is calm, slope 0.07 (a light wind has 0.12), so all of it
 #if OBF2_REALISM
 #define OBF2_WATER_SKY           0.22                                              // ... light of the sky in deep water, seen from above. The original game: 0.4 at every angle
 #else

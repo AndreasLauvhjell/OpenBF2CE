@@ -68,7 +68,8 @@ float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metr
 {
 	float strength = OBF2WaterFoam[0].z * saturate(2.0 - metres / 150.0);
 	float2 uv = world.xz * OBF2WaterFoam[0].x + 0.5;
-	[branch] if (strength > 0.0 && all(abs(uv - 0.5) < 0.499))
+	strength *= saturate((0.499 - max(abs(uv.x - 0.5), abs(uv.y - 0.5))) * 40.0);      // no edge where the map of the foam ends
+	[branch] if (strength > 0.0)
 	{
 		float deep = world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv, 0, 0)).y;
 		[branch] if (deep > -0.3 && deep < OBF2_FOAM_SEA)

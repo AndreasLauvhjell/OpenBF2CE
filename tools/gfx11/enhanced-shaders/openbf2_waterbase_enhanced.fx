@@ -179,7 +179,7 @@ in OPENBF2_VS_OUT VsData
 
 #if defined(OBF2_WATER_LOOK)
 #ifdef OBF2_WATER_GLITTER
-	vec3 TN2 = tex3D(WaterMapSampler, VsData.Tex * 3.1) * 2 - 1;
+	vec3 TN2 = tex3D(WaterMapSampler, VsData.Tex * vec3(3.1, 3.1, 1.76)) * 2 - 1;      // 1.76 = root of 3.1: short waves change faster, but not as much as they are shorter
 #else
 	vec3 TN2 = vec3(0,0,0);
 #endif

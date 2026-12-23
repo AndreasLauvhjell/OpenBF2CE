@@ -73,7 +73,7 @@ float obf2SunLines(float3 bottom, float deep)
 			float3 tex;
 			tex.xy = (top + float2(j == 1 ? reach : 0.0, j == 2 ? reach : 0.0)) / float2(29.13, 31.81) + WaterScroll.xy * WaterCycleTime;
 			tex.z = WaterCycleTime * 10.0 + tex.x * 0.7 + tex.y * 1.13;       // as in the vertex shader
-			n[j] = tex3Dlod(WaterMapSampler, float4(tex * scale, 0)).xyz * 2.0 - 1.0;
+			n[j] = tex3Dlod(WaterMapSampler, float4(tex.xy * scale, tex.z * sqrt(scale), 0)).xyz * 2.0 - 1.0;      // short waves change faster, by the root of their size
 		}
 		float bend = OBF2_WATER_BEND * OBF2_WATER_RIPPLE * min(deep, 1.0) / reach * (k == 0 ? 1.0 : 0.6);
 		float4 change = float4(n[1].xz - n[0].xz, n[2].xz - n[0].xz) * bend;
@@ -81,7 +81,7 @@ float obf2SunLines(float3 bottom, float deep)
 	}
 	// Lines that are thinner than a pixel would flicker.
 	float pixel = OBF2WaterFar.z * length(OBF2WaterTurn) / max(-OBF2WaterRay.y, 0.02);
-	return lerp(1.0, min(light, 2.5), OBF2_WATER_SUNLINES * saturate(deep * 4.0) * saturate(2.0 - pixel / OBF2_WATER_THINNEST));
+	return lerp(1.0, min(light, 2.5), OBF2_WATER_SUNLINES * saturate(deep * 4.0 - 0.08) * saturate(OBF2_WATER_CLEAR - deep) * saturate(2.0 - pixel / OBF2_WATER_THINNEST));      // starts and ends at 0
 }
 
 // envcol = what the water mirrors, share = how much of it (0..1), colour = colour of the water of the map, glint = light of the sun on the water, mask = alpha of the original water,
