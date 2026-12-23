@@ -11,5 +11,7 @@ $out = foreach ($l in $lines) {
     "fileManager.mountArchive openbf2_shaders_$($names[$Tier])_client.zip Shaders"
   } else { $l }
 }
+$zip = Join-Path (Split-Path $con) "openbf2_shaders_$($names[$Tier])_client.zip"
+if (-not (Test-Path $zip)) { Write-Host "STOP: $zip is missing, nothing changed. Run pack-pimped-shaders.ps1 first."; exit 1 }
 Set-Content -Path $con -Value $out -Encoding ASCII
 Write-Host "tier $Tier selected: openbf2_shaders_$($names[$Tier])_client.zip"
