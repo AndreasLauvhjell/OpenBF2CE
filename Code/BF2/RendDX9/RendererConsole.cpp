@@ -1421,7 +1421,9 @@ void setGfx_skyShine(float v) { ::bf2gfx11::enhanced::get().skyShine.store(v > 0
 float getGfx_streetMirror() { return ::bf2gfx11::enhanced::get().streetMirror.load(); }
 void setGfx_streetMirror(float v) { ::bf2gfx11::enhanced::get().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_closeDetail() { return ::bf2gfx11::enhanced::get().closeDetail.load(); }
+float getGfx_waterFoam() { return ::bf2gfx11::enhanced::get().waterFoam.load(); }
 void setGfx_closeDetail(float v) { ::bf2gfx11::enhanced::get().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+void setGfx_waterFoam(float v) { ::bf2gfx11::enhanced::get().waterFoam.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_skyDetail() { return ::bf2gfx11::enhanced::get().skyDetail.load(); }
 void setGfx_skyDetail(float v) { ::bf2gfx11::enhanced::get().skyDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_handShade() { return ::bf2gfx11::enhanced::get().handShade.load(); }
@@ -1495,6 +1497,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.exposureStrength", float, true, getG
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyShine", float, true, getGfx_skyShine(), setGfx_skyShine, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.streetMirror", float, true, getGfx_streetMirror(), setGfx_streetMirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.closeDetail", float, true, getGfx_closeDetail(), setGfx_closeDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterFoam", float, true, getGfx_waterFoam(), setGfx_waterFoam, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDetail", float, true, getGfx_skyDetail(), setGfx_skyDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.handShade", float, true, getGfx_handShade(), setGfx_handShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)

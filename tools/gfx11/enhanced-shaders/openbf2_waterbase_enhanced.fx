@@ -46,6 +46,7 @@
 #include "shaders/OpenBF2_WaterLook.fxh"
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_WaterMirror.hlsli"
+#include "shaders/OpenBF2_WaterFoam.hlsli"
 #endif
 
 #ifdef OPENBF2_WATER
@@ -189,6 +190,9 @@ in OPENBF2_VS_OUT VsData
 	finalColor.a = max(finalColor.a, foam * lightmap.r);
 #endif
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	finalColor = OBF2_WaterFoamOver(float4(finalColor.rgb, saturate(finalColor.a)), VsData.Position, length(lookup), TN, saturate(shadFac));     // openbf2.gfx.enhanced.waterFoam, 0 change while it is off
+#endif
 #if OBF2_SM5
 	finalColor.a = saturate(finalColor.a);               // the sum above goes over 1 in deep water. A target of 8 bits stops it, a float target (openbf2.gfx.enhanced.floatScene) does not
 #endif

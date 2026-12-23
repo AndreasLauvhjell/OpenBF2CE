@@ -33,6 +33,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_GroundShadow.hlsli`, `OpenBF2_ThingShade.hlsli`, `pack-ground-shadow.py` | own code; the filter is the well known Catmull-Rom spline |
 | `OpenBF2_StreetMirror.hlsli` | own code; the common method of reflections from the picture, one direction of the GGX lobe for each pixel, checked against a traced street |
 | `OpenBF2_WaterDepth.hlsli` | own code; the law of absorption (Beer and Lambert) and of refraction (Snell). The share of the reflection in `OpenBF2_WaterLook.fxh` follows Bruneton, Neyret and Holzschuch, "Real-time realistic ocean lighting" (2010), formula only |
+| `OpenBF2_WaterFoam.hlsli` | own code; waves in shallow water move with sqrt(g * depth), the net of foam is the usual distance to the nearest random points (Worley) |
 | `OpenBF2_CloseDetail.hlsli` | own code; value noise in six sizes (a well known method), the strengths chosen on pictures of the game |
 | `openbf2_handdepth.fx`, `OpenBF2_HandShade.hlsli` | own code; the common method of screen space shadows and corner shade, tuned against a traced model of a rifle |
 | `OpenBF2_SkyShine.hlsli` | own code; text book formulas (GGX, Smith, Schlick), the short curve is fitted to our own sum over them |

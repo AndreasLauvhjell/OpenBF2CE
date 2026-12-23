@@ -53,6 +53,7 @@ struct Switches {
     std::atomic<int> softShadows{0};       // edges of sun shadows on ground and houses get wider with the distance to the thing that throws them (tier 2020 and up)
     std::atomic<float> softShadowsStrength{1.0f};  // ... 1 = the width in OpenBF2_Strength.fxh, 0..2
     std::atomic<int> waterMirror{0};       // calm water mirrors what stands on its banks and is in the picture (tier 2020 and up, needs water)
+    std::atomic<float> waterFoam{0.0f};            // 0..1, waves that break on the shore (needs water 1; OpenBF2_WaterFoam.hlsli)
     std::atomic<float> waterMirrorStrength{1.0f};  // ... 0..1
     std::atomic<int> realLight{0};         // sun and sky light of the real weather of each map (only with the zip "2026 realistic", not on xpack maps)
     std::atomic<float> realLightStrength{1.0f};    // ... 0..1, part of the way from the light of the original game
@@ -137,6 +138,7 @@ inline Switches::Switches() {
     softShadows = envFlag("BF2_GFX_ENHANCED_SOFTSHADOWS");
     softShadowsStrength = envFloat("BF2_GFX_ENHANCED_SOFTSHADOWSSTRENGTH", 1.0f);
     waterMirror = envFlag("BF2_GFX_ENHANCED_WATERMIRROR");
+    waterFoam = envFloat("BF2_GFX_ENHANCED_WATERFOAM", 0.0f);
     waterMirrorStrength = envFloat("BF2_GFX_ENHANCED_WATERMIRRORSTRENGTH", 1.0f);
     realLight = envFlag("BF2_GFX_ENHANCED_REALLIGHT");
     skyDirection = envFlag("BF2_GFX_ENHANCED_SKYDIRECTION");

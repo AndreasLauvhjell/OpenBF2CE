@@ -28,6 +28,10 @@ void enhancedGroundShadeReady(bool ready);
 // `extent` = metres from the middle to the edge. 0 when there is no level or no such map. Draw thread.
 dx9rend::EngineTexture* enhancedGroundShade(float& extent);
 
+// Switch waterFoam: waves that break on the shore. The map of enhancedGroundShade, whose heights give the depth of the water. values = OBF2WaterFoam in OpenBF2_WaterFoam.hlsli. 0 = off or no level.
+// Draw thread.
+dx9rend::EngineTexture* enhancedWaterFoam(float values[12]);
+
 // The sun shadow map of the level, ray traced beforehand: objects/sunshade/<level>.sunshade or common/sunshade/<level>.sunshade in a mounted archive (format: docs/bf2ce/dx12-enhanced.md).
 // G16R16: x = share of the sun on the ground, y = height where the shade ends. Read once per level, "2026 realistic" only. 0 when the level has no such file. Draw thread.
 // values: lowest x, lowest z, 1 / metres per texel, lowest height | range of the heights, texels in x, texels in z, 1

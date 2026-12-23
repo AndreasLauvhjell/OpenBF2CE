@@ -226,6 +226,10 @@
 #define OBF2_WATER_SLOPE_FAR     0.15                                              // ... and at 150 metres. 0.12 to 0.15 is a light wind
 #define OBF2_WATER_SUNLINES      0.60                                              // ... strength of the bright lines on a shallow bottom (2026 realistic)
 #define OBF2_WATER_THINNEST      0.05                                              // ... metres on the bottom for two pixels where these lines start to go away
+#define OBF2_FOAM_SEA            1.4                                               // waves that break on the shore (off by default): metres of water where they begin to break on the sea ...
+#define OBF2_FOAM_LAKE           0.35                                              // ... and on lakes and rivers
+#define OBF2_FOAM_WAVES          16.0                                              // ... waves in the 100 seconds of the clock (Geom/EnhancedRealLight.cpp). A whole number, or they jump when it starts again
+#define OBF2_FOAM_WHITE          0.70                                              // ... how white foam is, for the light on open ground
 #define OBF2_CONTACT_FULL        OBF2_PICK(  0,     0,     0,     0,     0     )   // contact shadow: 1 = worked out at full size (75 reads per pixel), 0 = at half size (35). The picture itself always stays at full size
 #define OBF2_BLOOM_FULL          OBF2_PICK(  1,     1,     1,     1,     0     )   // bloom and sun rays: 1 = every read (2026: 61), 0 = fewer reads in better places (19 to 47, about 33)
 #define OBF2_BLOOM_STRENGTH      OBF2_PICK(  0.60,  0.60,  0.60,  0.70,  0.90  )   // light that bright spots give to the darker pixels around them (an evenly bright sky stays)

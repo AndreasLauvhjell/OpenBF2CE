@@ -28,7 +28,7 @@
 
 namespace dice { namespace hfe {
 
-namespace dx9rend { extern IBase* g_Renderer; }     // BF2Render.cpp
+namespace dx9rend { extern IBase* g_Renderer; extern double g_waterClock; }     // BF2Render.cpp
 
 namespace geom {
 
@@ -401,6 +401,39 @@ dx9rend::EngineTexture* enhancedGroundShade(float& extent)
     }
     extent = g_shade.extent;
     return g_shade.texture;
+}
+
+dx9rend::EngineTexture* enhancedWaterFoam(float values[12])
+{
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    const float strength = on.waterFoam.load(std::memory_order_relaxed);
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!(strength > 0.0f) || !on.water.load(std::memory_order_relaxed) || !terrain) return 0;
+    float extent = 0.0f;
+    dx9rend::EngineTexture* const map = enhancedGroundShade(extent);
+    if (!map || !(extent > 0.0f)) return 0;
+    // [CHOSEN] Levels at the open sea. The others have lakes, rivers and harbours: a thin line of foam only.
+    static const char* const kSea[] = { "wake_island_2007", "operation_clean_sweep", "gulf_of_oman" };
+    static const void* seenSky = 0;                          // draw thread only
+    static bool sea = false;
+    const void* const sky = g_LightManager->getSkyLight();   // enhancedGroundShade gives no map without a light manager
+    if (sky != seenSky)
+    {
+        const std::string name = levelName();
+        seenSky = sky;
+        sea = false;
+        for (const char* const level : kSea) if (name == level) sea = true;
+    }
+    Vec3 sun, light;
+    terrain->getSunColor(&sun);
+    terrain->getGIColorTimes2(&light);
+    values[0] = 0.5f / extent;
+    values[1] = static_cast<float>(std::fmod(dx9rend::g_waterClock, 100.0) / 100.0);
+    values[2] = strength;
+    values[3] = sea ? 1.0f : 0.0f;
+    values[4] = sun.x; values[5] = sun.y; values[6] = sun.z; values[7] = 0.0f;
+    values[8] = light.x; values[9] = light.y; values[10] = light.z; values[11] = 0.0f;
+    return map;
 }
 
 namespace {

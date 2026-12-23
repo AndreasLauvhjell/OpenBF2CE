@@ -64,6 +64,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.water 0\|1` | 0 | The water file of the tier zip. Tier 2010+. |
 | `openbf2.gfx.enhanced.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
 | `openbf2.gfx.enhanced.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |
+| `openbf2.gfx.enhanced.waterFoam 0..1` | 0 | Waves break on the shore and leave foam. Needs `water 1`. |
 
 ## Server file: `openbf2-serversettings.con`
 
