@@ -118,6 +118,7 @@ float sunNear(float3 p, float3 n, float z, float jitter)
 	float2 tan2 = float2(dot(HazeRight.xyz, HazeRight.xyz), dot(HazeUp.xyz, HazeUp.xyz));
 	float bias = 0.008 + 0.0012 * z;
 	float3 from = p + n * bias * 2.0;
+	float open = 1.0;
 	const int steps = OBF2_BOUNCE_SUNSTEPS;
 	for (int k = 0; k < steps; ++k)
 	{
@@ -129,9 +130,13 @@ float sunNear(float3 p, float3 n, float z, float jitter)
 		float2 ndc = float2(dot(q, HazeRight.xyz), dot(q, HazeUp.xyz)) / (tan2 * qz);
 		if (max(abs(ndc.x), abs(ndc.y)) > 1.0) break;
 		float behind = qz - viewZ(float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5));
-		if (behind > bias && behind < OBF2_BOUNCE_SUN_THICK + 0.01 * z) return t * t;       // the end of the shadow is soft. The first thing on the way counts: the later ones give more light
+		if (behind > bias && behind < OBF2_BOUNCE_SUN_THICK + 0.01 * z)
+		{
+			open = t * t;                                                                  // the end of the shadow is soft. The first thing on the way counts: the later ones give more light
+			break;
+		}
 	}
-	return 1.0;
+	return open;
 }
 
 float4 lightPS(VS_OUT i) : COLOR

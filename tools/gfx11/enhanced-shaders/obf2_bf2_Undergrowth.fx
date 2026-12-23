@@ -237,9 +237,8 @@ VS2PS VShader(
 }
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
-// The alpha test comes after the shader. Most of a card of grass is empty, so what that test will throw away ends here, before all the reads for light and shadow. The same formula as at the end of the
-// shaders; one step of 8 bits is left to the test itself.
-#define OBF2_GRASS_EMPTY(alpha) clip((alpha) * Transparency_x8.a * 8.0 * 255.0 - float(alphaRefValue) + 1.0);
+// The alpha test comes after the shader. Most of a card of grass is empty, so that part ends here, before the reads for light and shadow. The same formula as at the end of the shaders.
+#define OBF2_GRASS_EMPTY(alpha) clip((alpha) * Transparency_x8.a * 8.0 - 0.5 / 255.0);
 #else
 #define OBF2_GRASS_EMPTY(alpha)
 #endif
